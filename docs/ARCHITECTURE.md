@@ -1,0 +1,72 @@
+# Architecture
+
+## Vue d'ensemble
+
+Monorepo pnpm + Cargo. L'UI ne parle jamais directement au réseau ni aux fichiers :
+elle passe par des **commandes Tauri** et reçoit des **événements** streamés.
+
+```
+UI React → commande Tauri → glm-core
+  → routeur (local Ollama / cloud opt-in / agent externe)
+  → assemblage prompt (persona + mémoire RAG + outils + skills)
+  → glm-llm  ou  glm-agents (adaptateur CLI)
+  → événements streamés (token, tool_use, file_change, cost, status)
+  → UI (append-only, sans re-render global)
+```
+
+La boucle d'outils est bornée à **8 itérations** par message. Tout est persisté :
+sessions, traces, coûts, tokens, diffs.
+
+## Crates Rust
+
+| Crate | Rôle | Jalon |
+|---|---|---|
+| `glm-core` | Domaine : bots, sessions, messages, routage, chemins de données | M0 |
+| `glm-llm` | Providers (Ollama, OpenAI-compatible, Anthropic, Google), streaming, tool-calling normalisé | M1 |
+| `glm-agents` | Adaptateurs de CLIs, flotte, worktrees git isolés | M4 |
+| `glm-mcp` | Client MCP (stdio/HTTP) et serveur MCP exposant les outils de GLM | M3 |
+| `glm-memory` | SQLite (WAL), FTS5, sqlite-vec, RAG | M1–M2 |
+| `glm-voice` | STT (faster-whisper / whisper-rs) et TTS (Piper) | M5 |
+| `glm-tools` | Outils sandboxés via `bwrap` | M2–M3 |
+| `glm-avatars` | Générateur procédural de Dots, export PNG/SVG | M2 |
+
+`apps/desktop/src-tauri` est le seul binaire graphique. Il expose les commandes
+Tauri et délègue au domaine.
+
+## Données
+
+Tout vit dans `~/.local/share/glm-desktop/` (respect de `XDG_DATA_HOME`) :
+
+```
+glm-desktop/
+├── glm.db              # SQLite (WAL, FTS5) — M1
+├── skills/<nom>/SKILL.md
+├── bots/               # packs importés
+├── artifacts/          # exports locaux
+└── logs/               # journal d'audit local
+```
+
+Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
+
+## IPC
+
+- Commandes : `invoke("app_info")` au démarrage (M0) ; chat, bots, flotte ensuite.
+- Événements (constantes dans `packages/shared/src/index.ts`) :
+  `chat://token`, `chat://done`, `chat://error`, `agent://status`.
+- Streaming : channels Tauri, append-only côté UI (pas de re-render global).
+
+## Démarrage
+
+1. `main.rs` → `glm_desktop_lib::run()`.
+2. Tauri force `GDK_BACKEND=wayland` si `WAYLAND_DISPLAY` est présent et que
+   l'utilisateur n'a rien imposé.
+3. La fenêtre charge l'UI Vite (dev) ou `dist/` (production).
+4. L'UI applique le thème persistant, appelle `app_info`, affiche le shell.
+
+## Sécurité
+
+- Sandbox `bwrap` pour tout outil exécutant du code ; réseau coupé sauf outil web.
+- Chemins hors du répertoire personnel interdits par défaut.
+- Permissions par bot (allowlist d'outils) ; shell/web/fichiers derrière approbation.
+- Agents CLI confinés au dépôt choisi ; confirmation avant le premier appel d'un
+  serveur MCP.

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=GLM Desktop
+GenericName=Assistant IA local
+Comment=Assistant local, bots compagnons et flotte d'agents de code
+Exec=glm-desktop
+Icon=glm-desktop
+Terminal=false
+Categories=Utility;Development;Office;
+Keywords=IA;AI;assistant;chat;llm;ollama;agent;
+StartupNotify=true
+StartupWMClass=glm-desktop

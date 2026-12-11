@@ -1,0 +1,38 @@
+[workspace]
+resolver = "2"
+members = [
+  "apps/desktop/src-tauri",
+  "crates/glm-core",
+  "crates/glm-llm",
+  "crates/glm-agents",
+  "crates/glm-mcp",
+  "crates/glm-memory",
+  "crates/glm-voice",
+  "crates/glm-tools",
+  "crates/glm-avatars",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77"
+license = "MIT"
+authors = ["GLM Desktop contributors"]
+
+[workspace.dependencies]
+glm-core = { path = "crates/glm-core" }
+glm-llm = { path = "crates/glm-llm" }
+glm-agents = { path = "crates/glm-agents" }
+glm-mcp = { path = "crates/glm-mcp" }
+glm-memory = { path = "crates/glm-memory" }
+glm-voice = { path = "crates/glm-voice" }
+glm-tools = { path = "crates/glm-tools" }
+glm-avatars = { path = "crates/glm-avatars" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

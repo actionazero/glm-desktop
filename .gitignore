@@ -1,0 +1,17 @@
+node_modules/
+dist/
+target/
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/target/
+.env
+.env.local
+*.log
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
+playwright-report/
+test-results/
+coverage/
+.vite/
+pnpm-debug.log

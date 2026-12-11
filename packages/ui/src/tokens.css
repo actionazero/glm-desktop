@@ -1,0 +1,111 @@
+/*
+ * Graphite Aurora — design tokens (annexe B du cahier des charges).
+ * Toute couleur, rayon, durée ou espacement de l'application vient d'ici.
+ * Aucune valeur arbitraire dans les composants.
+ */
+
+:root,
+[data-theme="dark"] {
+  --bg-0: #07090c;
+  --bg-1: #0b0f14;
+  --bg-2: #10161d;
+  --bg-3: #161d26;
+  --border: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.12);
+  --text-1: #e8eef4;
+  --text-2: #9aa7b4;
+  --text-3: #5d6b7a;
+  --accent: #7c6bff;
+  --accent-2: #34d3c8;
+  --gradient: linear-gradient(135deg, #7c6bff, #34d3c8);
+  --user-bubble: rgba(124, 107, 255, 0.14);
+  --code-bg: #0a0e13;
+  --success: #3ddc97;
+  --warning: #ffc857;
+  --danger: #ff6b6b;
+  --radius-s: 6px;
+  --radius-m: 10px;
+  --radius-l: 14px;
+  --radius-xl: 20px;
+  --radius-pill: 999px;
+  --dur-1: 120ms;
+  --dur-2: 160ms;
+  --dur-3: 240ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Dérivés (toujours calculés depuis les tokens ci-dessus). */
+  --glass-bg: rgba(11, 15, 20, 0.72);
+  --glass-blur: blur(20px) saturate(140%);
+  --accent-soft: rgba(124, 107, 255, 0.16);
+  --accent-softer: rgba(124, 107, 255, 0.08);
+  --accent-2-soft: rgba(52, 211, 200, 0.14);
+  --danger-soft: rgba(255, 107, 107, 0.14);
+  --success-soft: rgba(61, 220, 151, 0.14);
+  --hover: rgba(255, 255, 255, 0.04);
+  --active: rgba(255, 255, 255, 0.07);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --shadow-2: 0 12px 32px rgba(0, 0, 0, 0.42);
+  --focus-ring: 0 0 0 2px var(--bg-0), 0 0 0 4px var(--accent);
+  --grain-opacity: 0.03;
+
+  /* Typographie. */
+  --font-ui: "Inter Variable", "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+  --text-3xl: 32px;
+  --leading: 1.6;
+
+  /* Layout. */
+  --sidebar-w: 272px;
+  --sidebar-w-collapsed: 64px;
+  --topbar-h: 48px;
+  --panel-w: 420px;
+  --chat-max: 760px;
+  --composer-min: 56px;
+  --composer-max: 240px;
+
+  /* Espacements (échelle 4 px). */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+}
+
+[data-theme="light"] {
+  --bg-0: #ffffff;
+  --bg-1: #f6f8fa;
+  --bg-2: #eef2f6;
+  --bg-3: #e6ecf2;
+  --border: rgba(15, 23, 42, 0.1);
+  --border-strong: rgba(15, 23, 42, 0.18);
+  --text-1: #0f172a;
+  --text-2: #475569;
+  --text-3: #94a3b8;
+  --code-bg: #f1f5f9;
+  --glass-bg: rgba(255, 255, 255, 0.76);
+  --hover: rgba(15, 23, 42, 0.04);
+  --active: rgba(15, 23, 42, 0.07);
+  --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.08);
+  --shadow-2: 0 12px 32px rgba(15, 23, 42, 0.14);
+  --grain-opacity: 0;
+}
+
+[data-theme="oled"] {
+  --bg-0: #000000;
+  --bg-1: #050505;
+  --bg-2: #0a0a0a;
+  --bg-3: #101010;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --code-bg: #050505;
+  --glass-bg: rgba(0, 0, 0, 0.8);
+}

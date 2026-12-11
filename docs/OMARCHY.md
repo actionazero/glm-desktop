@@ -1,0 +1,84 @@
+# Intégration Omarchy / Hyprland
+
+## Wayland natif
+
+Tauri 2 utilise WebKitGTK, qui fonctionne nativement sous Wayland. Au démarrage,
+le backend force `GDK_BACKEND=wayland` **uniquement si** `WAYLAND_DISPLAY` est
+présent et que l'utilisateur n'a pas déjà fixé `GDK_BACKEND`. Pas d'Electron, pas
+de XWayland imposé.
+
+## Règles de fenêtre Hyprland
+
+À ajouter **à la main** dans votre configuration (`~/.config/hypr/`), sans
+écraser les fichiers gérés par Omarchy :
+
+```conf
+# ~/.config/hypr/conf.d/glm-desktop.conf (ou tout fichier chargé par votre config)
+windowrulev2 = float,class:^(glm-desktop)$
+windowrulev2 = size 1280 840,class:^(glm-desktop)$
+windowrulev2 = center,class:^(glm-desktop)$
+windowrulev2 = opacity 0.96 0.96,class:^(glm-desktop)$
+```
+
+> Utilisez le mécanisme d'inclusion déjà en place dans votre configuration
+> Omarchy. GLM Desktop ne modifie jamais `~/.config/hypr/` tout seul.
+
+## Raccourci global
+
+```conf
+bind = SUPER, G, exec, glm-desktop
+```
+
+Documenté, **pas écrit automatiquement** : c'est à vous de l'ajouter.
+
+## Notifications
+
+`notify-send` respecte le daemon d'Omarchy (dunst ou mako) ; les notifications
+proactives des Dots sont **opt-in**.
+
+```bash
+notify-send -a "GLM Desktop" "Agent terminé" "Le diff est prêt à être revu."
+```
+
+## Presse-papiers, captures, audio
+
+- Presse-papiers : `wl-clipboard` (`wl-paste`, `wl-copy`).
+- Captures : `grim` + `slurp`, avec `xdg-desktop-portal-hyprland` installé pour
+  le portail.
+- Audio : PipeWire.
+
+## Service Ollama (utilisateur)
+
+Configuration fournie au jalon M6, **activation seulement après accord** :
+
+```ini
+# ~/.config/systemd/user/glm-ollama.service.d/override.conf
+[Service]
+Environment="OLLAMA_MAX_LOADED_MODELS=1"
+Environment="OLLAMA_KEEP_ALIVE=10m"
+Environment="OLLAMA_NUM_CTX=8192"
+```
+
+```bash
+systemctl --user daemon-reload
+systemctl --user restart ollama.service
+```
+
+## Installation du paquet
+
+```bash
+makepkg -si          # construit et installe glm-desktop (pacman)
+glm-desktop          # lancement
+```
+
+Dépendances runtime : `webkit2gtk-4.1`, `gtk3`, `libsoup3`, `bubblewrap`,
+`wl-clipboard`, `grim`, `slurp`.
+
+## Diagnostic
+
+```bash
+glm doctor           # GPU/CUDA, RAM, zram, Ollama, modèles, CLIs agents, ports
+glm doctor benchmark # tok/s, latence, RAM/VRAM réels
+```
+
+Disponible au jalon M6.

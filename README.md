@@ -1,0 +1,78 @@
+# GLM Desktop
+
+Application de bureau Linux : assistant IA local, bots compagnons animés (**Dots**) et
+flotte d'agents de code supervisée. Conçue pour **Omarchy** (Arch Linux + Hyprland),
+utilisable sur un ASUS TUF A15 (16 Go RAM, GTX 1660 Ti 6 Go) et au-delà.
+
+> **Local-first, privé par défaut.** Aucune télémétrie, aucun compte. Le réseau ne
+> sort que vers les providers explicitement activés et les outils web approuvés.
+
+## État du projet
+
+| Jalon | Contenu | État |
+|---|---|---|
+| **M0** | Socle : monorepo, Tauri 2 + React 19, design « Graphite Aurora », shell UI, CI | ✅ |
+| M1 | Chat local : streaming Ollama, markdown/code, sessions SQLite | ⏳ |
+| M2 | Dots & bots : avatars réactifs, mémoire FTS5, outils sandboxés | ⏳ |
+| M3 | Écosystème : MCP, skills, web, pièces jointes, RAG | ⏳ |
+| M4 | Flotte d'agents : Claude Code, OpenCode, Codex, Gemini | ⏳ |
+| M5 | Multimodal : voix, vision, artifacts, i18n complet | ⏳ |
+| M6 | Durcissement : PKGBUILD/AppImage, `glm doctor`, perf | ⏳ |
+
+## Prérequis (Arch / Omarchy)
+
+```bash
+# Outils de build
+sudo pacman -S --needed base-devel rust nodejs pnpm \
+  gtk3 webkit2gtk-4.1 libsoup3 \
+  bubblewrap wl-clipboard grim slurp tesseract ollama
+
+# Rust (si absent) — rustup installe dans ~/.cargo
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+source "$HOME/.cargo/env"
+```
+
+## Développement
+
+```bash
+pnpm install          # dépendances JS du monorepo
+pnpm dev              # UI seule dans le navigateur (aperçu, sans backend)
+pnpm tauri dev        # application complète (Tauri + Wayland)
+```
+
+## Vérifications
+
+```bash
+pnpm typecheck        # TypeScript strict
+pnpm test             # vitest (UI)
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check
+pnpm build            # bundle UI (dist/)
+```
+
+Tout-en-un : `pnpm check` (nécessite `cargo` dans le `PATH`).
+
+## Structure
+
+```
+apps/desktop/          Tauri + React (src/ UI, src-tauri/ Rust)
+crates/                glm-core, glm-llm, glm-agents, glm-mcp,
+                       glm-memory, glm-voice, glm-tools, glm-avatars
+packages/ui            tokens CSS « Graphite Aurora »
+packages/shared        types IPC partagés
+docs/                  ARCHITECTURE, DESIGN, ADAPTERS, OMARCHY, DECISIONS
+```
+
+## Documentation
+
+- [ARCHITECTURE](docs/ARCHITECTURE.md) — crates, flux de données, IPC
+- [DESIGN](docs/DESIGN.md) — design system « Graphite Aurora »
+- [ADAPTERS](docs/ADAPTERS.md) — adaptateurs de CLIs d'agents
+- [OMARCHY](docs/OMARCHY.md) — intégration Hyprland, raccourci, notifications
+- [DECISIONS](docs/DECISIONS.md) — choix techniques et arbitrages
+- [CHANGELOG](docs/CHANGELOG.md)
+
+## Licence
+
+MIT.
