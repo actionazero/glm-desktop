@@ -31,6 +31,7 @@ export function DotAvatar({
   const eyeOffset = dot.eyeGap / 2;
   const leftEye = 50 - eyeOffset;
   const rightEye = 50 + eyeOffset;
+  const lensRadius = dot.eyeStyle === "wide" ? 8.4 : 7;
 
   const style = {
     "--dot-accent": dot.accent,
@@ -87,6 +88,27 @@ export function DotAvatar({
             />
           )}
 
+          {dot.accessory === "glasses" && (
+            <g
+              stroke={dot.ink}
+              strokeWidth="1.9"
+              fill="none"
+              strokeLinecap="round"
+            >
+              <circle cx={leftEye} cy={dot.eyeY} r={lensRadius} />
+              <circle cx={rightEye} cy={dot.eyeY} r={lensRadius} />
+              <path
+                d={`M${leftEye + lensRadius} ${dot.eyeY - 1} Q50 ${dot.eyeY - 2.6} ${rightEye - lensRadius} ${dot.eyeY - 1}`}
+              />
+              <path
+                d={`M${leftEye - lensRadius} ${dot.eyeY - 1} L${leftEye - lensRadius - 5} ${dot.eyeY - 2.4}`}
+              />
+              <path
+                d={`M${rightEye + lensRadius} ${dot.eyeY - 1} L${rightEye + lensRadius + 5} ${dot.eyeY - 2.4}`}
+              />
+            </g>
+          )}
+
           <g className="dot-eyes">
             {dot.eyeStyle === "sleepy" ? (
               <>
@@ -140,19 +162,6 @@ export function DotAvatar({
               </>
             )}
           </g>
-
-          {dot.accessory === "glasses" && (
-            <g
-              stroke={dot.ink}
-              strokeWidth="2.2"
-              fill="none"
-              opacity="0.9"
-            >
-              <circle cx={leftEye} cy={dot.eyeY} r="9" />
-              <circle cx={rightEye} cy={dot.eyeY} r="9" />
-              <path d={`M${leftEye + 9} ${dot.eyeY} L${rightEye - 9} ${dot.eyeY}`} />
-            </g>
-          )}
 
           {dot.accessory === "headphones" && (
             <g stroke={dot.ink} fill={dot.accent}>

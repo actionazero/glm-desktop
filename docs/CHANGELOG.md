@@ -30,6 +30,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   foi, et un modèle invalide pour le provider courant est remplacé au chargement.
 - Les erreurs de provider ne laissent plus une sélection incohérente entre le
   modèle affiché et le provider utilisé.
+- Avatar Dot : les yeux « wide » ne se chevauchent plus et les lunettes ont une
+  vraie monture (verres distincts, pont et branches) au lieu d'un 8. Écart des
+  yeux adapté au style et à l'accessoire.
 
 ### Vérifié
 

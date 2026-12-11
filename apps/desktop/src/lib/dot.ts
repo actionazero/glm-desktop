@@ -86,6 +86,15 @@ export function createDot(seed: string): DotTraits {
   const eyeStyleRoll = random();
   const eyeStyle: DotTraits["eyeStyle"] =
     eyeStyleRoll < 0.55 ? "round" : eyeStyleRoll < 0.8 ? "wide" : "sleepy";
+  // Les grands yeux ont besoin de plus d'espace pour ne pas se toucher.
+  const baseGap = 9 + Math.round(random() * 3);
+  const wideGap = eyeStyle === "wide" ? baseGap + 5 : eyeStyle === "sleepy" ? baseGap + 3 : baseGap;
+  // Les lunettes ajoutent une monture : on écarte encore les yeux pour que
+  // les deux verres restent distincts et ne forment pas un 8.
+  const eyeGap =
+    accessory === "glasses"
+      ? Math.max(wideGap, eyeStyle === "wide" ? 21 : 17)
+      : wideGap;
 
   return {
     seed,
@@ -94,8 +103,8 @@ export function createDot(seed: string): DotTraits {
     ink: "#0b0f14",
     points: createBodyPoints(hash),
     eyeStyle,
-    eyeGap: 9 + Math.round(random() * 3),
-    eyeY: 43 + Math.round(random() * 4),
+    eyeGap,
+    eyeY: 44 + Math.round(random() * 4),
     accessory,
     hasCheeks: random() > 0.45,
     hasFreckles: random() > 0.7,

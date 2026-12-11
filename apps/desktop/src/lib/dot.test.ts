@@ -28,6 +28,20 @@ describe("createDot", () => {
     expect(JSON.stringify(a)).not.toBe(JSON.stringify(b));
   });
 
+  it("écarte assez les yeux larges et les montures de lunettes", () => {
+    for (let index = 0; index < 200; index += 1) {
+      const dot = createDot(`seed-${index}`);
+      if (dot.eyeStyle === "wide") {
+        // Deux yeux larges font 12,8 de large : sans cet écart ils fusionnent.
+        expect(dot.eyeGap).toBeGreaterThanOrEqual(14);
+      }
+      if (dot.accessory === "glasses") {
+        // Les deux verres (rayon ≈ 8,4) doivent rester distincts.
+        expect(dot.eyeGap).toBeGreaterThanOrEqual(17);
+      }
+    }
+  });
+
   it("produit 10 points dans le cadre 0-100", () => {
     const dot = createDot("researcher");
     expect(dot.points).toHaveLength(10);
