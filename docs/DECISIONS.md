@@ -64,3 +64,17 @@ Le composer est honnête : envoyer affiche que le streaming arrive au jalon M1.
 `rust-toolchain.toml` fixe `stable` + `clippy` + `rustfmt`. Le projet compile avec
 Rust 1.100 (novembre 2026). `rust-version = 1.77` est le plancher déclaré par le
 workspace (minimum Tauri 2).
+
+## D011 — CLI Tauri via pnpm, pas `cargo install tauri-cli`
+
+Le cahier des charges mentionne `cargo tauri dev/build`. Nous utilisons le paquet
+`@tauri-apps/cli` (binaire précompilé, installé par pnpm) : mêmes commandes, sans
+45 minutes de compilation de `cargo-tauri`. Équivalences :
+
+| Cahier des charges | Ici |
+|---|---|
+| `cargo tauri dev` | `pnpm tauri dev` |
+| `cargo tauri build` | `pnpm tauri build` |
+
+`cargo tauri` reste possible si `cargo install tauri-cli --version "^2"` est fait.
+
