@@ -323,4 +323,32 @@ for line in sys.stdin:
         assert!(!result.is_error);
         client.close().await;
     }
+    #[tokio::test]
+    #[ignore = "nécessite npx et le paquet @modelcontextprotocol/server-filesystem"]
+    async fn calls_a_real_filesystem_server() {
+        let home = std::env::var("HOME").expect("HOME");
+        let client = McpClient::connect(
+            "npx",
+            &[
+                "-y".to_string(),
+                "@modelcontextprotocol/server-filesystem".to_string(),
+                home.clone(),
+            ],
+            &[],
+        )
+        .await
+        .expect("connexion filesystem");
+
+        assert!(client
+            .tools
+            .iter()
+            .any(|tool| tool.name == "list_directory"));
+        let result = client
+            .call_tool("list_directory", json!({ "path": home }))
+            .await
+            .expect("appel list_directory");
+        assert!(!result.text.is_empty());
+        assert!(!result.is_error);
+        client.close().await;
+    }
 }
