@@ -12,9 +12,12 @@ import { ChatView } from "./components/ChatView";
 import { Composer } from "./components/Composer";
 import { ErrorBanner } from "./components/ErrorBanner";
 import { BotsView } from "./components/BotsView";
+import { McpView } from "./components/McpView";
+import { SkillsView } from "./components/SkillsView";
 import { SidePanel } from "./components/SidePanel";
 import { DoctorDialog } from "./components/DoctorDialog";
 import { MemoryDialog } from "./components/MemoryDialog";
+import { WebDialog } from "./components/WebDialog";
 import { useAppStore } from "./store/app";
 import { useChatStore } from "./store/chat";
 import { fetchAppInfo, inTauri } from "./lib/tauri";
@@ -28,6 +31,8 @@ export default function App() {
   const view = useAppStore((state) => state.view);
   const memoryOpen = useAppStore((state) => state.memoryOpen);
   const setMemoryOpen = useAppStore((state) => state.setMemoryOpen);
+  const webOpen = useAppStore((state) => state.webOpen);
+  const setWebOpen = useAppStore((state) => state.setWebOpen);
   const sidebarCollapsed = useAppStore((state) => state.sidebarCollapsed);
   const setAppInfo = useAppStore((state) => state.setAppInfo);
   const setRuntime = useAppStore((state) => state.setRuntime);
@@ -93,6 +98,15 @@ export default function App() {
         event.preventDefault();
         const store = useAppStore.getState();
         store.setView(store.view === "bots" ? "chat" : "bots");
+      } else if (key === "m" && event.shiftKey) {
+        event.preventDefault();
+        useAppStore.getState().setView("mcp");
+      } else if (key === "k" && event.shiftKey) {
+        event.preventDefault();
+        useAppStore.getState().setView("skills");
+      } else if (key === "w" && event.shiftKey) {
+        event.preventDefault();
+        useAppStore.getState().setWebOpen(true);
       } else if (key === "m") {
         event.preventDefault();
         const store = useAppStore.getState();
@@ -115,6 +129,10 @@ export default function App() {
         <ErrorBanner />
         {view === "bots" ? (
           <BotsView />
+        ) : view === "mcp" ? (
+          <McpView />
+        ) : view === "skills" ? (
+          <SkillsView />
         ) : (
           <>
             <ChatView />
@@ -128,6 +146,7 @@ export default function App() {
         open={memoryOpen}
         onClose={() => setMemoryOpen(false)}
       />
+      <WebDialog open={webOpen} onClose={() => setWebOpen(false)} />
     </div>
   );
 }

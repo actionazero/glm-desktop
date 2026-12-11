@@ -82,3 +82,16 @@ glm doctor benchmark # tok/s, latence, RAM/VRAM réels
 ```
 
 Disponible au jalon M6.
+
+## MCP et recherche web (M3)
+
+- **MCP** : la vue « MCP » liste deux serveurs seedés — *GLM (intégré)*
+  (`glm-desktop --mcp`) et *Filesystem* (`npx @modelcontextprotocol/server-filesystem ~`).
+  Chaque appel d'outil demande une confirmation explicite. Ajoutez vos serveurs
+  (stdio) depuis l'interface.
+- **SearXNG** (recommandé, local) : exposez l'API JSON sur
+  `http://127.0.0.1:8888` et laissez `GLM_SEARXNG_URL` vide, ou pointez vers une
+  autre instance.
+- **Tavily / Brave** (opt-in) : `GLM_TAVILY_API_KEY` ou `GLM_BRAVE_API_KEY`.
+- **Pièces jointes** : texte, code, PDF, DOCX, XLSX, PPTX — extraction locale,
+  aucun envoi réseau.

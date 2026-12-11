@@ -2,6 +2,34 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [0.4.0] — M3 : écosystème
+
+### Ajouté
+
+- Client MCP stdio (JSON-RPC 2.0) : connexion, `tools/list`, `tools/call`,
+  fermeture propre, délai de 30 s, corrélation des réponses.
+- Serveur MCP intégré (`glm-desktop --mcp`) exposant date, sessions, bots et
+  recherche mémoire ; deux serveurs seedés (GLM intégré + Filesystem npx).
+- Vue MCP : connexion/déconnexion, « Tout connecter », inventaire des outils,
+  appel avec **confirmation explicite** et affichage du résultat.
+- Compétences locales (`SKILL.md`) : deux exemples seedés, chargement à la
+  demande par correspondance, création et suppression dans l'interface.
+- Recherche web (SearXNG local, Tavily/Brave en opt-in), lecture de page
+  (extraction lisible) et insertion des résultats dans le composer.
+- Pièces jointes : extraction texte/code/PDF/DOCX/XLSX/PPTX, découpage,
+  index FTS5 et extraits cités dans le prompt.
+- Migration SQLite v3 (serveurs MCP, pièces jointes, index FTS5 dédié).
+- Raccourcis Ctrl+Shift+M / K / W.
+- Tests : 72 tests Rust (+1 live ignoré), 16 tests UI.
+
+### Notes
+
+- Le tool-calling automatique (le modèle décide d'appeler un outil MCP) sera
+  branché avec la flotte d'agents (M4) ; en M3, l'appel est explicite depuis la
+  vue MCP, avec confirmation.
+- Transport MCP HTTP non implémenté (stdio uniquement) ; voir D023.
+- Les images jointes sont acceptées mais non analysées (vision en M5).
+
 ## [0.3.0] — M2 : Dots & bots
 
 ### Ajouté

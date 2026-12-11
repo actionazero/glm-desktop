@@ -3,6 +3,7 @@ import {
   CircleDot,
   FileCode,
   FileText,
+  Globe,
   Languages,
   Moon,
   PanelRight,
@@ -33,6 +34,7 @@ export function Topbar() {
   const locale = useAppStore((state) => state.locale);
   const toggleLocale = useAppStore((state) => state.toggleLocale);
   const panelOpen = useAppStore((state) => state.panelOpen);
+  const setWebOpen = useAppStore((state) => state.setWebOpen);
   const view = useAppStore((state) => state.view);
   const togglePanel = useAppStore((state) => state.togglePanel);
 
@@ -65,9 +67,13 @@ export function Topbar() {
         <h1>
           {view === "bots"
             ? t("bots.title")
-            : activeSession?.title ?? t("nav.newChat")}
+            : view === "mcp"
+              ? t("mcp.title")
+              : view === "skills"
+                ? t("skills.title")
+                : activeSession?.title ?? t("nav.newChat")}
         </h1>
-        <span className="topbar-badge">M2</span>
+        <span className="topbar-badge">M3</span>
       </div>
 
       <div className="topbar-actions">
@@ -112,6 +118,16 @@ export function Topbar() {
         <button
           type="button"
           className="icon-button"
+          onClick={() => setWebOpen(true)}
+          title={t("web.title")}
+          aria-label={t("web.title")}
+        >
+          <Globe size={18} strokeWidth={1.5} />
+        </button>
+
+        <button
+          type="button"
+          className="icon-button"
           onClick={cycleTheme}
           title={`${t("topbar.theme")} · ${t(THEME_KEY[theme])}`}
           aria-label={`${t("topbar.theme")} · ${t(THEME_KEY[theme])}`}
@@ -147,6 +163,7 @@ export function Topbar() {
           {notice}
         </div>
       )}
+
     </header>
   );
 }

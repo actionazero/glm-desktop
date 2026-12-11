@@ -97,8 +97,52 @@ fn system_prompt(db: &glm_memory::Db, session_id: &str) -> Result<String, String
                 prompt.push('\n');
             }
         }
+
+        // Pièces jointes : extraits + passages pertinents, avec citation du nom.
+        let attachments = db.list_attachments(session_id).unwrap_or_default();
+        if !attachments.is_empty() {
+            prompt.push_str(
+                "\n\nPièces jointes de la conversation (cite le nom du fichier entre crochets, par exemple [rapport.pdf], quand tu t'appuies dessus) :\n",
+            );
+            for attachment in attachments.iter().take(3) {
+                let text = db.attachment_text(&attachment.id).unwrap_or_default();
+                let excerpt = truncate_chars(&text, 1_500);
+                if !excerpt.trim().is_empty() {
+                    prompt.push_str(&format!("\n### [{}]\n{}\n", attachment.name, excerpt));
+                }
+            }
+            let hits = db
+                .search_attachment_chunks(&last_user.content, session_id, 4)
+                .unwrap_or_default();
+            if !hits.is_empty() {
+                prompt.push_str("\nExtraits pertinents :\n");
+                for hit in hits {
+                    let excerpt = truncate_chars(&hit.content.replace('\n', " "), 500);
+                    prompt.push_str(&format!("- [{}] {}\n", hit.name, excerpt));
+                }
+            }
+        }
+
+        // Compétences locales pertinentes (chargées à la demande).
+        let skill_matches = crate::skills::matching_skills(&last_user.content, 2);
+        for skill in skill_matches {
+            prompt.push_str(&format!(
+                "\n\n### Compétence : {}\n{}\n",
+                skill.name,
+                truncate_chars(&skill.content, 2_500)
+            ));
+        }
     }
     Ok(prompt)
+}
+
+fn truncate_chars(value: &str, max: usize) -> String {
+    if value.chars().count() <= max {
+        return value.to_string();
+    }
+    let mut truncated: String = value.chars().take(max).collect();
+    truncated.push('…');
+    truncated
 }
 
 fn append_assistant(
@@ -798,6 +842,33 @@ mod tests {
         let prompt = system_prompt(&db, &session.id).expect("prompt");
         assert!(prompt.contains("Coder"));
         assert!(prompt.contains("Rust tous les jours"));
+    }
+
+    #[test]
+    fn prompt_includes_attachments_with_citation_names() {
+        let db = glm_memory::Db::open_in_memory().expect("db");
+        let session = db.create_session("Test", None, "glm").expect("session");
+        db.append_message(NewMessage {
+            session_id: &session.id,
+            role: "user",
+            content: "Que dit le rapport sur les coûts ?",
+            reasoning: None,
+            model: None,
+        })
+        .expect("message");
+        db.add_attachment(
+            &session.id,
+            "rapport.pdf",
+            "/tmp/rapport.pdf",
+            "pdf",
+            1024,
+            "Les coûts ont augmenté de 12 % en 2026. Le budget reste maîtrisé.",
+        )
+        .expect("pièce jointe");
+
+        let prompt = system_prompt(&db, &session.id).expect("prompt");
+        assert!(prompt.contains("[rapport.pdf]"));
+        assert!(prompt.contains("12 %"));
     }
 
     #[test]

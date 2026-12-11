@@ -80,6 +80,73 @@ export interface HardwareInfo {
   ramAvailableMib: number;
 }
 
+
+/** Serveur MCP configuré (stdio). */
+export interface McpServer {
+  id: string;
+  name: string;
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+  transport: string;
+  enabled: boolean;
+  createdAt: number;
+}
+
+export interface McpTool {
+  name: string;
+  description: string;
+  inputSchema: unknown;
+}
+
+export interface McpServerView {
+  server: McpServer;
+  connected: boolean;
+  serverName: string | null;
+  tools: McpTool[];
+  error: string | null;
+}
+
+export interface ToolCallResult {
+  text: string;
+  isError: boolean;
+}
+
+/** Compétence locale (SKILL.md). */
+export interface Skill {
+  id: string;
+  name: string;
+  description: string;
+  content: string;
+  path: string;
+}
+
+export interface SearchResult {
+  title: string;
+  url: string;
+  snippet: string;
+  source: string;
+}
+
+export interface FetchedPage {
+  url: string;
+  title: string;
+  text: string;
+  truncated: boolean;
+}
+
+/** Pièce jointe ingérée dans une conversation. */
+export interface Attachment {
+  id: string;
+  sessionId: string;
+  name: string;
+  path: string;
+  kind: string;
+  size: number;
+  chars: number;
+  createdAt: number;
+}
+
 export interface OllamaModel {
   name: string;
   size: number;

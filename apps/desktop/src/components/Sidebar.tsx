@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
 import {
+  BookOpen,
   Bot,
   Brain,
   MessageSquarePlus,
   PanelLeftClose,
   PanelLeftOpen,
+  Plug,
   Search,
   Settings,
   Stethoscope,
@@ -239,6 +241,30 @@ export function Sidebar() {
         >
           <Bot size={18} strokeWidth={1.5} />
           {!collapsed && <span>{t("nav.bots")}</span>}
+        </button>
+        <button
+          type="button"
+          className="sidebar-action"
+          title={t("nav.mcp")}
+          onClick={() => {
+            setView("mcp");
+            setSearchOpen(false);
+          }}
+        >
+          <Plug size={18} strokeWidth={1.5} />
+          {!collapsed && <span>{t("nav.mcp")}</span>}
+        </button>
+        <button
+          type="button"
+          className="sidebar-action"
+          title={t("nav.skills")}
+          onClick={() => {
+            setView("skills");
+            setSearchOpen(false);
+          }}
+        >
+          <BookOpen size={18} strokeWidth={1.5} />
+          {!collapsed && <span>{t("nav.skills")}</span>}
         </button>
         <button
           type="button"

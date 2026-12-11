@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import type {
+  Attachment,
   Bot,
   ChatErrorPayload,
   ChatMessage,
@@ -49,6 +50,7 @@ interface ChatState {
   bots: Bot[];
   activeBot: Bot | null;
   hardware: HardwareInfo | null;
+  attachments: Attachment[];
 
   init: () => Promise<void>;
   refreshSessions: () => Promise<void>;
@@ -71,6 +73,9 @@ interface ChatState {
   updateBot: (botId: string, input: BotInput) => Promise<Bot | null>;
   deleteBot: (botId: string) => Promise<void>;
   setSessionBot: (botId: string) => Promise<void>;
+  loadAttachments: () => Promise<void>;
+  attachFile: (path: string) => Promise<Attachment | null>;
+  removeAttachment: (attachmentId: string) => Promise<void>;
 
   onToken: (payload: TokenPayload) => void;
   onThinking: (payload: TokenPayload) => void;
@@ -183,6 +188,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   bots: [],
   activeBot: null,
   hardware: null,
+  attachments: [],
 
   init: async () => {
     if (!inTauri()) {
@@ -273,6 +279,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         defaultBot(get().bots);
       set({ messages, stream: null, status: "idle", activeBot: bot });
       if (session?.model) get().setModel(session.model);
+      void get().loadAttachments();
     } catch (error) {
       set({ status: "idle", error: errorMessage(error) });
     }
@@ -299,6 +306,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         status: "idle",
         error: null,
         activeBot: bot ?? null,
+        attachments: [],
       }));
       useAppStore.getState().setView("chat");
     } catch (error) {
@@ -584,6 +592,58 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         activeBot: bot,
       }));
       if (bot.model) get().setModel(bot.model);
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+
+
+  loadAttachments: async () => {
+    const sessionId = get().activeSessionId;
+    if (!inTauri() || !sessionId) {
+      set({ attachments: [] });
+      return;
+    }
+    try {
+      const attachments = await invoke<Attachment[]>("list_attachments", {
+        sessionId,
+      });
+      set({ attachments });
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+
+  attachFile: async (path) => {
+    if (!inTauri()) return null;
+    let sessionId = get().activeSessionId;
+    if (!sessionId) {
+      await get().newChat();
+      sessionId = get().activeSessionId;
+    }
+    if (!sessionId) return null;
+    try {
+      const attachment = await invoke<Attachment>("ingest_attachment", {
+        sessionId,
+        path,
+      });
+      set((state) => ({ attachments: [...state.attachments, attachment] }));
+      return attachment;
+    } catch (error) {
+      set({ error: errorMessage(error) });
+      return null;
+    }
+  },
+
+  removeAttachment: async (attachmentId) => {
+    if (!inTauri()) return;
+    try {
+      await invoke("delete_attachment", { attachmentId });
+      set((state) => ({
+        attachments: state.attachments.filter(
+          (attachment) => attachment.id !== attachmentId,
+        ),
+      }));
     } catch (error) {
       set({ error: errorMessage(error) });
     }

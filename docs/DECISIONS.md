@@ -159,3 +159,36 @@ par `OLLAMA_MAX_LOADED_MODELS=1`.
 liens symboliques qui en sortent. Le shell sandboxé utilise `bwrap --unshare-all`
 (sans réseau sauf demande explicite), monte le répertoire personnel en lecture-
 écriture et le système en lecture seule, et exige une approbation explicite.
+
+## D023 — Client MCP maison plutôt que `rmcp`
+
+Le cahier des charges cite `rmcp`. Nous implémentons un client stdio minimal
+(JSON-RPC 2.0, corrélation par id, timeout 30 s) : ~250 lignes testées, aucune
+surface d'API instable, et le serveur intégré partage les mêmes types. `rmcp`
+pourra remplacer cette couche si le transport HTTP/streamable devient
+nécessaire ; le contrat interne (`connect`, `list_tools`, `call_tool`) ne bouge
+pas. Transport HTTP non implémenté en M3.
+
+## D024 — Appel MCP explicite avec confirmation
+
+M3 fournit l'inventaire et l'appel manuel des outils, chaque appel passant par
+une modale de confirmation (arguments JSON visibles, avertissement). Le
+tool-calling automatique — le modèle choisit un outil, GLM demande confirmation,
+puis poursuit la génération — partage le registre d'outils et arrive avec la
+flotte d'agents (M4), pour ne pas implémenter deux boucles concurrentes.
+
+## D025 — Recherche web : SearXNG d'abord
+
+SearXNG local (`http://127.0.0.1:8888`, JSON activé) est essayé en premier :
+aucune clé, aucune fuite. Sinon `GLM_TAVILY_API_KEY` puis `GLM_BRAVE_API_KEY`
+sont utilisés (opt-in explicite par variable d'environnement). Sans l'un des
+trois, l'erreur explique quoi configurer. La lecture de page extrait le texte
+d'`article`/`main` (titres, paragraphes, listes) et le tronque à 20 000 car.
+
+## D026 — Pièces jointes : extraction locale, pas de cloud
+
+PDF (`pdf-extract`), DOCX/PPTX (XML OOXML via `zip` + `quick-xml`), XLSX
+(`calamine`), texte/code en lecture directe. Les fichiers sont lus localement,
+découpés en extraits de 1 200 caractères et indexés en FTS5 ; le prompt reçoit
+les extraits pertinents avec le nom du fichier entre crochets. Les images sont
+acceptées mais leur contenu n'est pas analysé avant M5 (vision).

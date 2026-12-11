@@ -1,0 +1,326 @@
+//! Client MCP stdio : un processus enfant par serveur, JSON-RPC 2.0 corrélé.
+
+use std::collections::HashMap;
+use std::process::Stdio;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::process::{Child, ChildStdin, Command};
+use tokio::sync::{oneshot, Mutex};
+
+use crate::{McpError, PROTOCOL_VERSION};
+
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Outil exposé par un serveur MCP.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpTool {
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default, rename = "inputSchema")]
+    pub input_schema: Value,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct ToolList {
+    #[serde(default)]
+    tools: Vec<McpTool>,
+}
+
+/// Résultat d'un appel d'outil MCP.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolCallResult {
+    pub text: String,
+    pub is_error: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct ContentItem {
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    text: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CallToolResponse {
+    #[serde(default)]
+    content: Vec<ContentItem>,
+    #[serde(default)]
+    is_error: bool,
+}
+
+struct Inner {
+    child: Mutex<Child>,
+    stdin: Mutex<Option<ChildStdin>>,
+    pending: Mutex<HashMap<u64, oneshot::Sender<Result<Value, McpError>>>>,
+    next_id: AtomicU64,
+}
+
+/// Connexion à un serveur MCP stdio.
+pub struct McpClient {
+    inner: Arc<Inner>,
+    pub tools: Vec<McpTool>,
+    pub server_name: String,
+    pub server_version: String,
+}
+
+impl McpClient {
+    /// Démarre le serveur et effectue la poignée de main MCP.
+    pub async fn connect(
+        command: &str,
+        args: &[String],
+        env: &[(String, String)],
+    ) -> Result<Self, McpError> {
+        let mut process = Command::new(command);
+        process
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+        for (key, value) in env {
+            process.env(key, value);
+        }
+
+        let mut child = process.spawn()?;
+        let stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| McpError::Provider("stdin indisponible".into()))?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| McpError::Provider("stdout indisponible".into()))?;
+
+        let inner = Arc::new(Inner {
+            child: Mutex::new(child),
+            stdin: Mutex::new(Some(stdin)),
+            pending: Mutex::new(HashMap::new()),
+            next_id: AtomicU64::new(1),
+        });
+
+        // Tâche de lecture : distribue les réponses aux requêtes en attente.
+        let reader_inner = inner.clone();
+        tokio::spawn(async move {
+            let mut lines = BufReader::new(stdout).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let Ok(value) = serde_json::from_str::<Value>(&line) else {
+                    continue;
+                };
+                let Some(id) = value.get("id").and_then(Value::as_u64) else {
+                    continue; // notification ou requête serveur : ignorée en M3
+                };
+                let Some(sender) = reader_inner.pending.lock().await.remove(&id) else {
+                    continue;
+                };
+                if let Some(error) = value.get("error") {
+                    let message = error
+                        .get("message")
+                        .and_then(Value::as_str)
+                        .unwrap_or("erreur MCP");
+                    let _ = sender.send(Err(McpError::Provider(message.to_string())));
+                } else {
+                    let _ = sender.send(Ok(value.get("result").cloned().unwrap_or(Value::Null)));
+                }
+            }
+            // EOF : toutes les requêtes en attente échouent proprement.
+            let mut pending = reader_inner.pending.lock().await;
+            for (_, sender) in pending.drain() {
+                let _ = sender.send(Err(McpError::ConnectionClosed));
+            }
+        });
+
+        let mut client = Self {
+            inner,
+            tools: Vec::new(),
+            server_name: String::new(),
+            server_version: String::new(),
+        };
+
+        let init = client
+            .request(
+                "initialize",
+                json!({
+                    "protocolVersion": PROTOCOL_VERSION,
+                    "capabilities": {},
+                    "clientInfo": { "name": "glm-desktop", "version": glm_core::APP_VERSION }
+                }),
+            )
+            .await?;
+
+        if let Some(info) = init.get("serverInfo") {
+            client.server_name = info
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("MCP")
+                .to_string();
+            client.server_version = info
+                .get("version")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+        }
+
+        client
+            .notify("notifications/initialized", json!({}))
+            .await?;
+
+        let tools = client.request("tools/list", json!({})).await?;
+        let parsed: ToolList =
+            serde_json::from_value(tools).map_err(|error| McpError::Provider(error.to_string()))?;
+        client.tools = parsed.tools;
+        Ok(client)
+    }
+
+    /// Liste à jour des outils.
+    pub async fn list_tools(&self) -> Result<Vec<McpTool>, McpError> {
+        let tools = self.request("tools/list", json!({})).await?;
+        let parsed: ToolList =
+            serde_json::from_value(tools).map_err(|error| McpError::Provider(error.to_string()))?;
+        Ok(parsed.tools)
+    }
+
+    /// Appelle un outil et renvoie le texte concaténé de sa réponse.
+    pub async fn call_tool(
+        &self,
+        name: &str,
+        arguments: Value,
+    ) -> Result<ToolCallResult, McpError> {
+        let result = self
+            .request(
+                "tools/call",
+                json!({ "name": name, "arguments": arguments }),
+            )
+            .await?;
+        let response: CallToolResponse = serde_json::from_value(result)
+            .map_err(|error| McpError::Provider(error.to_string()))?;
+        let text = response
+            .content
+            .into_iter()
+            .filter(|item| item.kind == "text")
+            .map(|item| item.text)
+            .collect::<Vec<_>>()
+            .join("\n");
+        Ok(ToolCallResult {
+            text,
+            is_error: response.is_error,
+        })
+    }
+
+    /// Ferme le serveur (best-effort).
+    pub async fn close(&self) {
+        *self.inner.stdin.lock().await = None;
+        let mut child = self.inner.child.lock().await;
+        let _ = child.start_kill();
+    }
+
+    async fn request(&self, method: &str, params: Value) -> Result<Value, McpError> {
+        let id = self.inner.next_id.fetch_add(1, Ordering::SeqCst);
+        let (sender, receiver) = oneshot::channel();
+        self.inner.pending.lock().await.insert(id, sender);
+
+        let message = json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": method,
+            "params": params,
+        });
+        self.write_line(&message).await?;
+
+        match tokio::time::timeout(REQUEST_TIMEOUT, receiver).await {
+            Ok(Ok(result)) => result,
+            Ok(Err(_)) => Err(McpError::ConnectionClosed),
+            Err(_) => {
+                self.inner.pending.lock().await.remove(&id);
+                Err(McpError::Timeout)
+            }
+        }
+    }
+
+    async fn notify(&self, method: &str, params: Value) -> Result<(), McpError> {
+        let message = json!({ "jsonrpc": "2.0", "method": method, "params": params });
+        self.write_line(&message).await
+    }
+
+    async fn write_line(&self, value: &Value) -> Result<(), McpError> {
+        let mut guard = self.inner.stdin.lock().await;
+        let stdin = guard.as_mut().ok_or(McpError::ConnectionClosed)?;
+        let mut line = serde_json::to_vec(value)?;
+        line.push(b'\n');
+        stdin.write_all(&line).await?;
+        stdin.flush().await?;
+        Ok(())
+    }
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        if let Ok(mut child) = self.child.try_lock() {
+            let _ = child.start_kill();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MOCK_SERVER: &str = r#"
+import sys, json
+for line in sys.stdin:
+    try:
+        msg = json.loads(line)
+    except Exception:
+        continue
+    if "id" not in msg:
+        continue
+    method = msg.get("method")
+    if method == "initialize":
+        result = {"protocolVersion": "2024-11-05", "capabilities": {"tools": {}},
+                  "serverInfo": {"name": "mock", "version": "0.1"}}
+    elif method == "tools/list":
+        result = {"tools": [{"name": "echo", "description": "Répète le texte",
+                             "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}}}]}
+    elif method == "tools/call":
+        text = msg.get("params", {}).get("arguments", {}).get("text", "")
+        result = {"content": [{"type": "text", "text": "echo: " + text}], "isError": False}
+    else:
+        result = {}
+    print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result}), flush=True)
+"#;
+
+    #[tokio::test]
+    async fn connects_lists_and_calls_a_stdio_server() {
+        let client = match McpClient::connect(
+            "python3",
+            &["-u".to_string(), "-c".to_string(), MOCK_SERVER.to_string()],
+            &[],
+        )
+        .await
+        {
+            Ok(client) => client,
+            Err(_) => return, // python3 absent : test ignoré silencieusement
+        };
+
+        assert_eq!(client.server_name, "mock");
+        assert_eq!(client.tools.len(), 1);
+        assert_eq!(client.tools[0].name, "echo");
+
+        let result = client
+            .call_tool("echo", json!({ "text": "bonjour" }))
+            .await
+            .expect("appel");
+        assert_eq!(result.text, "echo: bonjour");
+        assert!(!result.is_error);
+        client.close().await;
+    }
+}

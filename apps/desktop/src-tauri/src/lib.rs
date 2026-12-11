@@ -3,9 +3,17 @@
 //! M1 : chat local streamé (Ollama), sessions SQLite, export, arrêt et
 //! régénération. Les bots et la flotte arrivent aux jalons suivants.
 
+mod attachments;
 mod chat;
 mod commands;
+mod commands_files;
+mod commands_mcp;
+mod commands_skills;
+mod commands_web;
+mod mcp;
+mod skills;
 mod state;
+mod web;
 
 use glm_core::AppInfo;
 use tauri::Manager;
@@ -16,6 +24,13 @@ use commands::{
     list_messages, list_sessions, ollama_models, regenerate, rename_session, search_memories,
     search_messages, send_message, set_session_bot, stop_generation, update_bot,
 };
+use commands_files::{attachment_text, delete_attachment, ingest_attachment, list_attachments};
+use commands_mcp::{
+    call_mcp_tool, connect_mcp_server, delete_mcp_server, disconnect_mcp_server, list_mcp_servers,
+    save_mcp_server,
+};
+use commands_skills::{create_skill, delete_skill, list_skills};
+use commands_web::{web_fetch, web_search};
 use state::AppState;
 
 /// Informations de l'application, affichées par le panneau « Doctor ».
@@ -34,10 +49,25 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Destroyed = event {
+                let state = window.app_handle().state::<AppState>();
+                let mcp = state.mcp.clone();
+                tauri::async_runtime::spawn(async move {
+                    mcp.close_all().await;
+                });
+            }
+        })
         .setup(|app| {
             let data_dir = glm_core::data_dir();
             std::fs::create_dir_all(&data_dir)?;
             let db = glm_memory::Db::open(data_dir.join(glm_memory::DATABASE_FILE))?;
+            let executable = std::env::current_exe()
+                .map(|path| path.to_string_lossy().into_owned())
+                .unwrap_or_else(|_| "glm-desktop".to_string());
+            let home = std::env::var("HOME").unwrap_or_default();
+            db.seed_mcp_defaults(&executable, &home)?;
+            skills::seed_examples();
             app.manage(AppState::new(db));
             Ok(())
         })
@@ -65,7 +95,22 @@ pub fn run() {
             delete_memory,
             search_memories,
             search_messages,
-            hardware_info
+            hardware_info,
+            list_skills,
+            create_skill,
+            delete_skill,
+            web_search,
+            web_fetch,
+            list_mcp_servers,
+            connect_mcp_server,
+            disconnect_mcp_server,
+            call_mcp_tool,
+            save_mcp_server,
+            delete_mcp_server,
+            ingest_attachment,
+            list_attachments,
+            delete_attachment,
+            attachment_text
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer GLM Desktop");

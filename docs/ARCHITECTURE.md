@@ -24,7 +24,7 @@ sessions, traces, coûts, tokens, diffs.
 | `glm-core` | Domaine : bots, sessions, messages, routage, chemins de données | M0 |
 | `glm-llm` | Providers (Ollama, OpenAI-compatible, Anthropic, Google), streaming, tool-calling normalisé | M1 |
 | `glm-agents` | Adaptateurs de CLIs, flotte, worktrees git isolés | M4 |
-| `glm-mcp` | Client MCP (stdio/HTTP) et serveur MCP exposant les outils de GLM | M3 |
+| `glm-mcp` | Client MCP stdio + serveur MCP intégré (`--mcp`) | M3 |
 | `glm-memory` | SQLite (WAL), FTS5, bots, mémoire, RAG | M1–M2 |
 | `glm-voice` | STT (faster-whisper / whisper-rs) et TTS (Piper) | M5 |
 | `glm-tools` | Outils sandboxés via `bwrap` (primitives) | M2 |
@@ -41,6 +41,7 @@ Tout vit dans `~/.local/share/glm-desktop/` (respect de `XDG_DATA_HOME`) :
 glm-desktop/
 ├── glm.db              # SQLite (WAL, FTS5, bots, mémoire)
 ├── skills/<nom>/SKILL.md
+├── glm.db              # + bots, mémoires, MCP, pièces jointes
 ├── bots/               # packs importés
 ├── artifacts/          # exports locaux
 └── logs/               # journal d'audit local
@@ -58,7 +59,11 @@ Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
   `stop_generation`, `regenerate`, `edit_message`, `ollama_models`,
   `export_session`, `list_bots`, `create_bot`, `update_bot`, `delete_bot`,
   `set_session_bot`, `list_memories`, `add_memory`, `delete_memory`,
-  `search_memories`, `search_messages`, `hardware_info`.
+  `search_memories`, `search_messages`, `hardware_info`, `list_skills`,
+  `create_skill`, `delete_skill`, `web_search`, `web_fetch`, `list_mcp_servers`,
+  `connect_mcp_server`, `disconnect_mcp_server`, `call_mcp_tool`,
+  `save_mcp_server`, `delete_mcp_server`, `ingest_attachment`,
+  `list_attachments`, `delete_attachment`, `attachment_text`.
 - Streaming : channels Tauri, append-only côté UI (pas de re-render global).
 
 ## Démarrage

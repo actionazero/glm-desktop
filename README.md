@@ -14,7 +14,7 @@ utilisable sur un ASUS TUF A15 (16 Go RAM, GTX 1660 Ti 6 Go) et au-delà.
 | **M0** | Socle : monorepo, Tauri 2 + React 19, design « Graphite Aurora », shell UI, CI | ✅ |
 | **M1** | Chat local : streaming Ollama, markdown/code, sessions SQLite, stop, régénération, export | ✅ |
 | **M2** | Dots & bots : 3 présets, Botothèque, mémoire FTS5, budget VRAM, outils sandboxés | ✅ |
-| M3 | Écosystème : MCP, skills, web, pièces jointes, RAG | ⏳ |
+| **M3** | Écosystème : MCP client/serveur, skills, web, pièces jointes, RAG | ✅ |
 | M4 | Flotte d'agents : Claude Code, OpenCode, Codex, Gemini | ⏳ |
 | M5 | Multimodal : voix, vision, artifacts, i18n complet | ⏳ |
 | M6 | Durcissement : PKGBUILD/AppImage, `glm doctor`, perf | ⏳ |
@@ -81,6 +81,21 @@ Tout-en-un : `pnpm check` (nécessite `cargo` dans le `PATH`).
   répertoire personnel, shell via `bwrap` (réseau coupé par défaut, approbation
   explicite), capture `grim`.
 - Raccourcis : **Ctrl+B** Botothèque, **Ctrl+M** Mémoire, **Ctrl+Shift+N** nouveau bot.
+
+## Écosystème (M3)
+
+- **MCP** : client stdio (JSON-RPC 2.0) et serveur intégré (`glm-desktop --mcp`).
+  Deux serveurs sont fournis : GLM (intégré : date, sessions, bots, mémoire) et
+  Filesystem (`npx @modelcontextprotocol/server-filesystem`). Connexion,
+  inventaire des outils et appel **avec confirmation explicite**.
+- **Compétences** : `skills/<id>/SKILL.md`, chargées à la demande quand elles
+  correspondent au message ; création/suppression dans l'interface.
+- **Web** : recherche via SearXNG local (ou Tavily/Brave opt-in), lecture de
+  pages et insertion des résultats (sources citées) dans le composer.
+- **Pièces jointes** : texte, code, PDF, DOCX, XLSX, PPTX ; découpage et index
+  FTS5, extraits cités `[fichier]` dans le prompt.
+- Raccourcis : **Ctrl+Shift+M** MCP, **Ctrl+Shift+K** Compétences,
+  **Ctrl+Shift+W** recherche web.
 
 
 ## Structure

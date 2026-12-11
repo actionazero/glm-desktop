@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 pub const DATABASE_FILE: &str = "glm.db";
 pub const DEFAULT_SESSION_TITLE: &str = "Nouveau chat";
 
@@ -116,6 +116,61 @@ CREATE TRIGGER memories_fts_au AFTER UPDATE OF content ON memories BEGIN
 END;
 "#;
 
+const MIGRATION_V3: &str = r#"
+CREATE TABLE mcp_servers (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL,
+    command    TEXT NOT NULL,
+    args       TEXT NOT NULL DEFAULT '[]',
+    env        TEXT NOT NULL DEFAULT '{}',
+    transport  TEXT NOT NULL DEFAULT 'stdio',
+    enabled    INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE attachments (
+    id         TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    name       TEXT NOT NULL,
+    path       TEXT NOT NULL,
+    kind       TEXT NOT NULL,
+    size       INTEGER NOT NULL,
+    chars      INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX idx_attachments_session ON attachments(session_id);
+
+CREATE TABLE attachment_chunks (
+    id            TEXT PRIMARY KEY,
+    attachment_id TEXT NOT NULL REFERENCES attachments(id) ON DELETE CASCADE,
+    seq           INTEGER NOT NULL,
+    content       TEXT NOT NULL
+);
+CREATE INDEX idx_chunks_attachment ON attachment_chunks(attachment_id, seq);
+
+CREATE VIRTUAL TABLE attachment_chunks_fts USING fts5(
+    content,
+    content='attachment_chunks',
+    content_rowid='rowid',
+    tokenize="unicode61 remove_diacritics 2"
+);
+
+CREATE TRIGGER attachment_chunks_ai AFTER INSERT ON attachment_chunks BEGIN
+    INSERT INTO attachment_chunks_fts(rowid, content) VALUES (new.rowid, new.content);
+END;
+
+CREATE TRIGGER attachment_chunks_ad AFTER DELETE ON attachment_chunks BEGIN
+    INSERT INTO attachment_chunks_fts(attachment_chunks_fts, rowid, content)
+    VALUES ('delete', old.rowid, old.content);
+END;
+
+CREATE TRIGGER attachment_chunks_au AFTER UPDATE OF content ON attachment_chunks BEGIN
+    INSERT INTO attachment_chunks_fts(attachment_chunks_fts, rowid, content)
+    VALUES ('delete', old.rowid, old.content);
+    INSERT INTO attachment_chunks_fts(rowid, content) VALUES (new.rowid, new.content);
+END;
+"#;
+
 #[derive(Debug, thiserror::Error)]
 pub enum MemoryError {
     #[error("base de données : {0}")]
@@ -202,6 +257,43 @@ pub struct MemoryItem {
     pub created_at: i64,
 }
 
+/// Serveur MCP configuré (stdio).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpServer {
+    pub id: String,
+    pub name: String,
+    pub command: String,
+    pub args: Vec<String>,
+    pub env: std::collections::BTreeMap<String, String>,
+    pub transport: String,
+    pub enabled: bool,
+    pub created_at: i64,
+}
+
+/// Pièce jointe ingérée (texte extrait + découpage RAG).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Attachment {
+    pub id: String,
+    pub session_id: String,
+    pub name: String,
+    pub path: String,
+    pub kind: String,
+    pub size: u64,
+    pub chars: u64,
+    pub created_at: i64,
+}
+
+/// Extrait de pièce jointe trouvé par recherche plein texte.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChunkHit {
+    pub attachment_id: String,
+    pub name: String,
+    pub content: String,
+}
+
 /// Accès à la base SQLite locale.
 pub struct Db {
     connection: Mutex<Connection>,
@@ -249,6 +341,9 @@ impl Db {
         }
         if version < 2 {
             connection.execute_batch(MIGRATION_V2)?;
+        }
+        if version < 3 {
+            connection.execute_batch(MIGRATION_V3)?;
         }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
@@ -820,6 +915,239 @@ impl Db {
         }
         Ok(messages)
     }
+    // ---- Serveurs MCP ---------------------------------------------------
+
+    pub fn list_mcp_servers(&self) -> Result<Vec<McpServer>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, name, command, args, env, transport, enabled, created_at
+             FROM mcp_servers ORDER BY created_at ASC, name ASC",
+        )?;
+        let rows = statement.query_map([], map_mcp_server)?;
+        let mut servers = Vec::new();
+        for row in rows {
+            servers.push(row?);
+        }
+        Ok(servers)
+    }
+
+    pub fn get_mcp_server(&self, id: &str) -> Result<Option<McpServer>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT id, name, command, args, env, transport, enabled, created_at
+                 FROM mcp_servers WHERE id = ?1",
+                [id],
+                map_mcp_server,
+            )
+            .optional()?)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn save_mcp_server(
+        &self,
+        id: Option<&str>,
+        name: &str,
+        command: &str,
+        args: &[String],
+        env: &std::collections::BTreeMap<String, String>,
+        enabled: bool,
+    ) -> Result<McpServer, MemoryError> {
+        let name = name.trim();
+        let command = command.trim();
+        if name.is_empty() {
+            return Err(MemoryError::Invalid("nom de serveur vide".into()));
+        }
+        if command.is_empty() {
+            return Err(MemoryError::Invalid("commande vide".into()));
+        }
+        let id = id
+            .map(str::to_string)
+            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        let now = now_ms();
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO mcp_servers (id, name, command, args, env, transport, enabled, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, 'stdio', ?6, ?7)
+             ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                command = excluded.command,
+                args = excluded.args,
+                env = excluded.env,
+                enabled = excluded.enabled",
+            params![
+                id,
+                name,
+                command,
+                serde_json::to_string(args).unwrap_or_else(|_| "[]".into()),
+                serde_json::to_string(env).unwrap_or_else(|_| "{}".into()),
+                if enabled { 1 } else { 0 },
+                now
+            ],
+        )?;
+        drop(connection);
+        self.get_mcp_server(&id)?
+            .ok_or_else(|| MemoryError::Invalid("serveur introuvable".into()))
+    }
+
+    pub fn delete_mcp_server(&self, id: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute("DELETE FROM mcp_servers WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    /// Insère les deux serveurs par défaut s'ils n'existent pas.
+    pub fn seed_mcp_defaults(&self, executable: &str, home: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        let now = now_ms();
+        connection.execute(
+            "INSERT OR IGNORE INTO mcp_servers
+                (id, name, command, args, env, transport, enabled, created_at)
+             VALUES ('glm-builtin', 'GLM (intégré)', ?1, ?2, '{}', 'stdio', 1, ?3)",
+            params![
+                executable,
+                serde_json::to_string(&["--mcp"]).unwrap_or_else(|_| "[]".into()),
+                now
+            ],
+        )?;
+        let args = serde_json::to_string(&["-y", "@modelcontextprotocol/server-filesystem", home])
+            .unwrap_or_else(|_| "[]".into());
+        connection.execute(
+            "INSERT OR IGNORE INTO mcp_servers
+                (id, name, command, args, env, transport, enabled, created_at)
+             VALUES ('filesystem', 'Filesystem', 'npx', ?1, '{}', 'stdio', 1, ?2)",
+            params![args, now],
+        )?;
+        Ok(())
+    }
+
+    // ---- Pièces jointes -------------------------------------------------
+
+    pub fn add_attachment(
+        &self,
+        session_id: &str,
+        name: &str,
+        path: &str,
+        kind: &str,
+        size: u64,
+        text: &str,
+    ) -> Result<Attachment, MemoryError> {
+        self.require_session(session_id)?;
+        let attachment = Attachment {
+            id: uuid::Uuid::new_v4().to_string(),
+            session_id: session_id.to_string(),
+            name: name.to_string(),
+            path: path.to_string(),
+            kind: kind.to_string(),
+            size,
+            chars: text.chars().count() as u64,
+            created_at: now_ms(),
+        };
+        let chunks = chunk_text(text);
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction()?;
+        transaction.execute(
+            "INSERT INTO attachments (id, session_id, name, path, kind, size, chars, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                attachment.id,
+                attachment.session_id,
+                attachment.name,
+                attachment.path,
+                attachment.kind,
+                attachment.size as i64,
+                attachment.chars as i64,
+                attachment.created_at
+            ],
+        )?;
+        for (seq, chunk) in chunks.iter().enumerate() {
+            transaction.execute(
+                "INSERT INTO attachment_chunks (id, attachment_id, seq, content)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    uuid::Uuid::new_v4().to_string(),
+                    attachment.id,
+                    seq as i64,
+                    chunk
+                ],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(attachment)
+    }
+
+    pub fn list_attachments(&self, session_id: &str) -> Result<Vec<Attachment>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, session_id, name, path, kind, size, chars, created_at
+             FROM attachments WHERE session_id = ?1 ORDER BY created_at ASC",
+        )?;
+        let rows = statement.query_map([session_id], map_attachment)?;
+        let mut attachments = Vec::new();
+        for row in rows {
+            attachments.push(row?);
+        }
+        Ok(attachments)
+    }
+
+    pub fn delete_attachment(&self, id: &str) -> Result<(), MemoryError> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction()?;
+        transaction.execute(
+            "DELETE FROM attachment_chunks WHERE attachment_id = ?1",
+            [id],
+        )?;
+        transaction.execute("DELETE FROM attachments WHERE id = ?1", [id])?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Texte complet d'une pièce jointe (concaténation des extraits).
+    pub fn attachment_text(&self, id: &str) -> Result<String, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT content FROM attachment_chunks WHERE attachment_id = ?1 ORDER BY seq ASC",
+        )?;
+        let rows = statement.query_map([id], |row| row.get::<_, String>(0))?;
+        let mut parts = Vec::new();
+        for row in rows {
+            parts.push(row?);
+        }
+        Ok(parts.join("\n"))
+    }
+
+    /// Recherche les extraits pertinents d'une session (RAG avec citation).
+    pub fn search_attachment_chunks(
+        &self,
+        query: &str,
+        session_id: &str,
+        limit: u32,
+    ) -> Result<Vec<ChunkHit>, MemoryError> {
+        let Some(fts) = fts_query(query) else {
+            return Ok(Vec::new());
+        };
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT a.id, a.name, c.content
+             FROM attachment_chunks_fts f
+             JOIN attachment_chunks c ON c.rowid = f.rowid
+             JOIN attachments a ON a.id = c.attachment_id
+             WHERE attachment_chunks_fts MATCH ?1 AND a.session_id = ?2
+             ORDER BY bm25(attachment_chunks_fts) LIMIT ?3",
+        )?;
+        let rows = statement.query_map(params![fts, session_id, limit], |row| {
+            Ok(ChunkHit {
+                attachment_id: row.get(0)?,
+                name: row.get(1)?,
+                content: row.get(2)?,
+            })
+        })?;
+        let mut hits = Vec::new();
+        for row in rows {
+            hits.push(row?);
+        }
+        Ok(hits)
+    }
 }
 
 fn map_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<Session> {
@@ -890,6 +1218,68 @@ fn fts_query(input: &str) -> Option<String> {
     } else {
         Some(tokens.join(" OR "))
     }
+}
+
+fn map_mcp_server(row: &rusqlite::Row<'_>) -> rusqlite::Result<McpServer> {
+    let args: String = row.get(3)?;
+    let env: String = row.get(4)?;
+    Ok(McpServer {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        command: row.get(2)?,
+        args: serde_json::from_str(&args).unwrap_or_default(),
+        env: serde_json::from_str(&env).unwrap_or_default(),
+        transport: row.get(5)?,
+        enabled: row.get::<_, i64>(6)? != 0,
+        created_at: row.get(7)?,
+    })
+}
+
+fn map_attachment(row: &rusqlite::Row<'_>) -> rusqlite::Result<Attachment> {
+    Ok(Attachment {
+        id: row.get(0)?,
+        session_id: row.get(1)?,
+        name: row.get(2)?,
+        path: row.get(3)?,
+        kind: row.get(4)?,
+        size: row.get::<_, i64>(5)? as u64,
+        chars: row.get::<_, i64>(6)? as u64,
+        created_at: row.get(7)?,
+    })
+}
+
+/// Découpe un texte en extraits d'environ 1 200 caractères, aux frontières de
+/// lignes quand c'est possible.
+fn chunk_text(text: &str) -> Vec<String> {
+    const MAX: usize = 1200;
+    let mut chunks = Vec::new();
+    let mut current = String::new();
+    for line in text.lines() {
+        if current.chars().count() + line.chars().count() + 1 > MAX && !current.is_empty() {
+            chunks.push(std::mem::take(&mut current));
+        }
+        if line.chars().count() > MAX {
+            // Ligne très longue : découpe brute.
+            let mut buffer = String::new();
+            for character in line.chars() {
+                buffer.push(character);
+                if buffer.chars().count() >= MAX {
+                    chunks.push(std::mem::take(&mut buffer));
+                }
+            }
+            current.push_str(&buffer);
+        } else {
+            current.push_str(line);
+        }
+        current.push('\n');
+    }
+    if !current.trim().is_empty() {
+        chunks.push(current);
+    }
+    if chunks.is_empty() {
+        chunks.push(String::new());
+    }
+    chunks
 }
 
 pub fn now_ms() -> i64 {
