@@ -95,3 +95,12 @@ Disponible au jalon M6.
 - **Tavily / Brave** (opt-in) : `GLM_TAVILY_API_KEY` ou `GLM_BRAVE_API_KEY`.
 - **Pièces jointes** : texte, code, PDF, DOCX, XLSX, PPTX — extraction locale,
   aucun envoi réseau.
+
+## Voix et vision (M5)
+
+- **Vision locale** : `ollama pull qwen2.5vl:3b` (3,2 Go). Collez une capture
+  (Ctrl+V) ou utilisez le bouton image ; OCR `tesseract` en secours.
+- **Dictée** : `pacman -S pipewire-tools whisper-cpp` puis
+  `export GLM_WHISPER_MODEL=/chemin/ggml-base.bin`. Variante :
+  `GLM_STT_COMMAND='mon-outil {input}'`.
+- **Lecture** : `pacman -S piper` puis `export GLM_PIPER_VOICE=/chemin/voix.onnx`.

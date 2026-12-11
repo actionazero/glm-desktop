@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
+import { invoke } from "@tauri-apps/api/core";
 import {
   ArrowUp,
   FileText,
+  ImageDown,
+  Mic,
   Paperclip,
   RotateCcw,
   Square,
@@ -31,11 +34,15 @@ export function Composer() {
   const attachments = useChatStore((state) => state.attachments);
   const attachFile = useChatStore((state) => state.attachFile);
   const removeAttachment = useChatStore((state) => state.removeAttachment);
+  const pasteImage = useChatStore((state) => state.pasteImage);
+  const voice = useChatStore((state) => state.voice);
+  const setChatError = useChatStore((state) => state.setError);
 
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
   const [value, setValue] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const streaming = status === "streaming";
+  const [dictating, setDictating] = useState(false);
 
   useEffect(() => {
     const element = textareaRef.current;
@@ -80,6 +87,22 @@ export function Composer() {
     }
   }
 
+  async function dictate() {
+    if (!voice?.sttReady || dictating) return;
+    setDictating(true);
+    try {
+      const text = await invoke<string>("dictate", { seconds: 8 });
+      if (text.trim()) {
+        setValue((current) => (current ? `${current} ${text.trim()}` : text.trim()));
+        textareaRef.current?.focus();
+      }
+    } catch (error) {
+      setChatError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setDictating(false);
+    }
+  }
+
   function submit() {
     const text = value.trim();
     if (!text || disabled || streaming) return;
@@ -97,7 +120,7 @@ export function Composer() {
               <span className="attachment-name">{attachment.name}</span>
               <span className="attachment-size">
                 {attachment.kind === "image"
-                  ? t("composer.imageSoon")
+                  ? t("composer.image")
                   : formatSize(attachment.size)}
               </span>
               <button
@@ -131,6 +154,27 @@ export function Composer() {
           <Paperclip size={18} strokeWidth={1.5} />
         </button>
 
+        <button
+          type="button"
+          className="icon-button composer-attach"
+          title={t("composer.pasteImage")}
+          aria-label={t("composer.pasteImage")}
+          onClick={() => void pasteImage()}
+        >
+          <ImageDown size={18} strokeWidth={1.5} />
+        </button>
+
+        <button
+          type="button"
+          className={`icon-button composer-attach ${dictating ? "is-active" : ""}`}
+          title={voice?.sttReady ? t("composer.dictate") : t("composer.voiceUnavailable")}
+          aria-label={t("composer.dictate")}
+          onClick={() => void dictate()}
+          disabled={!voice?.sttReady || dictating}
+        >
+          <Mic size={18} strokeWidth={1.5} />
+        </button>
+
         <textarea
           id="composer-input"
           ref={textareaRef}
@@ -141,6 +185,15 @@ export function Composer() {
           placeholder={placeholder}
           disabled={disabled}
           onChange={(event) => setValue(event.target.value)}
+          onPaste={(event) => {
+            const hasImage = Array.from(event.clipboardData.files).some((file) =>
+              file.type.startsWith("image/"),
+            );
+            if (hasImage) {
+              event.preventDefault();
+              void pasteImage();
+            }
+          }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();

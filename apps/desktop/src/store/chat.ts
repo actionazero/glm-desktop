@@ -14,8 +14,10 @@ import type {
   SendResult,
   Session,
   TokenPayload,
+  VoiceStatus,
 } from "@glm/shared";
 import { errorMessage, inTauri } from "../lib/tauri";
+import { extractArtifacts } from "../lib/artifacts";
 import { useAppStore } from "./app";
 
 export interface StreamState {
@@ -51,6 +53,7 @@ interface ChatState {
   activeBot: Bot | null;
   hardware: HardwareInfo | null;
   attachments: Attachment[];
+  voice: VoiceStatus | null;
 
   init: () => Promise<void>;
   refreshSessions: () => Promise<void>;
@@ -76,6 +79,7 @@ interface ChatState {
   loadAttachments: () => Promise<void>;
   attachFile: (path: string) => Promise<Attachment | null>;
   removeAttachment: (attachmentId: string) => Promise<void>;
+  pasteImage: () => Promise<void>;
 
   onToken: (payload: TokenPayload) => void;
   onThinking: (payload: TokenPayload) => void;
@@ -102,6 +106,13 @@ function pickModel(models: OllamaModel[], stored: string | null): string | null 
     if (match) return match.name;
   }
   return models[0]?.name ?? stored;
+}
+
+function visionModel(models: OllamaModel[]): string | null {
+  return (
+    models.find((model) => /(vl|vision)/i.test(model.name))?.name ??
+    null
+  );
 }
 
 function defaultBot(bots: Bot[]): Bot | null {
@@ -189,6 +200,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   activeBot: null,
   hardware: null,
   attachments: [],
+  voice: null,
 
   init: async () => {
     if (!inTauri()) {
@@ -196,12 +208,13 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       return;
     }
 
-    const [sessionsResult, modelsResult, botsResult, hardwareResult] =
+    const [sessionsResult, modelsResult, botsResult, hardwareResult, voiceResult] =
       await Promise.allSettled([
         invoke<Session[]>("list_sessions"),
         invoke<OllamaStatus>("ollama_models"),
         invoke<Bot[]>("list_bots"),
         invoke<HardwareInfo>("hardware_info"),
+        invoke<VoiceStatus>("voice_status"),
       ]);
 
     const sessions =
@@ -226,6 +239,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       selectedModel: selected,
       bots,
       hardware,
+      voice: voiceResult.status === "fulfilled" ? voiceResult.value : null,
       activeBot: defaultBot(bots),
       ready: true,
       error:
@@ -628,6 +642,10 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         path,
       });
       set((state) => ({ attachments: [...state.attachments, attachment] }));
+      if (attachment.kind === "image") {
+        const vision = visionModel(get().models);
+        if (vision) get().setModel(vision);
+      }
       return attachment;
     } catch (error) {
       set({ error: errorMessage(error) });
@@ -644,6 +662,33 @@ export const useChatStore = create<ChatState>()((set, get) => ({
           (attachment) => attachment.id !== attachmentId,
         ),
       }));
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+
+  pasteImage: async () => {
+    if (!inTauri()) return;
+    let sessionId = get().activeSessionId;
+    if (!sessionId) {
+      await get().newChat();
+      sessionId = get().activeSessionId;
+    }
+    if (!sessionId) return;
+    try {
+      const attachment = await invoke<Attachment | null>(
+        "paste_clipboard_image",
+        { sessionId },
+      );
+      if (!attachment) {
+        set({ error: "Aucune image dans le presse-papiers." });
+        return;
+      }
+      set((state) => ({ attachments: [...state.attachments, attachment] }));
+      if (attachment.kind === "image") {
+        const vision = visionModel(get().models);
+        if (vision) get().setModel(vision);
+      }
     } catch (error) {
       set({ error: errorMessage(error) });
     }
@@ -698,6 +743,12 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       stream: null,
       status: "idle",
     });
+    const artifacts = extractArtifacts(payload.content);
+    if (artifacts.length > 0) {
+      const app = useAppStore.getState();
+      app.setArtifact(artifacts[artifacts.length - 1]);
+      app.setPanelTab("artifacts");
+    }
     void get().refreshSessions();
   },
 

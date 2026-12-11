@@ -1,15 +1,19 @@
 import { memo, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import {
+  Boxes,
   Check,
   Copy,
   GitBranch,
   Pencil,
   RefreshCw,
+  Volume2,
   X,
 } from "lucide-react";
 import type { Bot, ChatMessage } from "@glm/shared";
 import { DotAvatar } from "./DotAvatar";
 import { Markdown } from "./Markdown";
+import { extractArtifacts } from "../lib/artifacts";
 import { useChatStore } from "../store/chat";
 import { useAppStore } from "../store/app";
 import { translate, type MessageKey } from "../i18n";
@@ -42,9 +46,14 @@ export const MessageItem = memo(function MessageItem({
   const regenerate = useChatStore((state) => state.regenerate);
   const edit = useChatStore((state) => state.edit);
   const branch = useChatStore((state) => state.branch);
+  const setArtifact = useAppStore((state) => state.setArtifact);
+  const togglePanel = useAppStore((state) => state.togglePanel);
+  const voice = useChatStore((state) => state.voice);
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(message.content);
+
+  const artifacts = message.role === "assistant" ? extractArtifacts(message.content) : [];
 
   if (hidden) return null;
   if (!message.content && message.role === "assistant") return null;
@@ -205,6 +214,32 @@ export const MessageItem = memo(function MessageItem({
           >
             <GitBranch size={14} />
           </button>
+          {voice?.ttsReady && (
+            <button
+              type="button"
+              className="message-action"
+              onClick={() => void invoke("speak", { text: message.content })}
+              title={t("message.speak")}
+              aria-label={t("message.speak")}
+            >
+              <Volume2 size={14} />
+            </button>
+          )}
+          {artifacts.length > 0 && (
+            <button
+              type="button"
+              className="message-action message-action--artifact"
+              onClick={() => {
+                setArtifact(artifacts[artifacts.length - 1]);
+                togglePanel("artifacts");
+              }}
+              title={t("message.artifact")}
+              aria-label={t("message.artifact")}
+            >
+              <Boxes size={14} />
+              <span>{artifacts.length}</span>
+            </button>
+          )}
         </div>
       </div>
     </article>

@@ -66,6 +66,7 @@ fn history(db: &glm_memory::Db, session_id: &str) -> Result<Vec<LlmMessage>, Str
             Some(LlmMessage {
                 role,
                 content: message.content,
+                images: Vec::new(),
             })
         })
         .collect())
@@ -134,6 +135,42 @@ fn system_prompt(db: &glm_memory::Db, session_id: &str) -> Result<String, String
         }
     }
     Ok(prompt)
+}
+
+/// Ajoute les images jointes (base64) au dernier message utilisateur.
+fn attach_images(
+    db: &glm_memory::Db,
+    session_id: &str,
+    conversation: &mut [LlmMessage],
+) -> Result<(), String> {
+    use base64::Engine;
+
+    let attachments = db.list_attachments(session_id).map_err(failure)?;
+    let mut images = Vec::new();
+    for attachment in attachments
+        .into_iter()
+        .filter(|attachment| attachment.kind == "image")
+        .take(4)
+    {
+        let Ok(bytes) = std::fs::read(&attachment.path) else {
+            continue;
+        };
+        if bytes.len() > 10_000_000 {
+            continue;
+        }
+        images.push(base64::engine::general_purpose::STANDARD.encode(bytes));
+    }
+    if images.is_empty() {
+        return Ok(());
+    }
+    if let Some(last_user) = conversation
+        .iter_mut()
+        .rev()
+        .find(|message| message.role == Role::User)
+    {
+        last_user.images = images;
+    }
+    Ok(())
 }
 
 fn truncate_chars(value: &str, max: usize) -> String {
@@ -275,11 +312,12 @@ pub fn send_message(
         })
         .map_err(failure)?;
 
-    let conversation = build_conversation(
+    let mut conversation = build_conversation(
         &system_prompt(&state.db, &session_id)?,
         &history(&state.db, &session_id)?,
         PromptBudget::default(),
     );
+    attach_images(&state.db, &session_id, &mut conversation)?;
 
     let assistant_message = append_assistant(&state.db, &session_id, &model)?;
     start_generation(
@@ -329,11 +367,12 @@ pub fn regenerate(
         .delete_messages_after(&session_id, target.seq - 1)
         .map_err(failure)?;
 
-    let conversation = build_conversation(
+    let mut conversation = build_conversation(
         &system_prompt(&state.db, &session_id)?,
         &history(&state.db, &session_id)?,
         PromptBudget::default(),
     );
+    attach_images(&state.db, &session_id, &mut conversation)?;
     let assistant = append_assistant(&state.db, &session_id, &model)?;
     start_generation(
         app,
@@ -387,11 +426,12 @@ pub fn edit_message(
         .delete_messages_after(&session_id, target.seq)
         .map_err(failure)?;
 
-    let conversation = build_conversation(
+    let mut conversation = build_conversation(
         &system_prompt(&state.db, &session_id)?,
         &history(&state.db, &session_id)?,
         PromptBudget::default(),
     );
+    attach_images(&state.db, &session_id, &mut conversation)?;
     let assistant = append_assistant(&state.db, &session_id, &model)?;
     start_generation(
         app,

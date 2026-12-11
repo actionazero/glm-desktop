@@ -77,6 +77,21 @@ const fr = {
   "dot.state.happy": "content",
   "dot.state.error": "erreur",
   "lang.toggle": "Changer de langue",
+  "composer.dictate": "Dicter 8 secondes",
+  "composer.dictating": "Dictée…",
+  "composer.voiceUnavailable":
+    "Dictée indisponible : installez whisper-cli + pw-record et définissez GLM_WHISPER_MODEL.",
+  "message.speak": "Lire à voix haute",
+  "message.artifact": "Ouvrir l'artifact",
+  "artifact.empty":
+    "Aucun artifact pour l'instant. Demandez à GLM un rapport HTML ou un graphique.",
+  "artifact.copy": "Copier le code",
+  "artifact.export": "Exporter l'artifact",
+  "artifact.exportHtml": "Exporter en HTML",
+  "artifact.exportMd": "Exporter en Markdown",
+  "artifact.exported": "Artifact exporté : {path}",
+  "composer.pasteImage": "Coller une capture d'écran",
+  "composer.image": "image · OCR",
   "nav.fleet": "Flotte",
   "fleet.title": "Flotte d'agents",
   "fleet.subtitle":
@@ -325,6 +340,21 @@ const en: Record<MessageKey, string> = {
   "dot.state.happy": "happy",
   "dot.state.error": "error",
   "lang.toggle": "Switch language",
+  "composer.dictate": "Dictate for 8 seconds",
+  "composer.dictating": "Dictating…",
+  "composer.voiceUnavailable":
+    "Dictation unavailable: install whisper-cli + pw-record and set GLM_WHISPER_MODEL.",
+  "message.speak": "Read aloud",
+  "message.artifact": "Open artifact",
+  "artifact.empty":
+    "No artifact yet. Ask GLM for an HTML report or a chart.",
+  "artifact.copy": "Copy code",
+  "artifact.export": "Export artifact",
+  "artifact.exportHtml": "Export as HTML",
+  "artifact.exportMd": "Export as Markdown",
+  "artifact.exported": "Artifact exported: {path}",
+  "composer.pasteImage": "Paste a screenshot",
+  "composer.image": "image · OCR",
   "nav.fleet": "Fleet",
   "fleet.title": "Agent fleet",
   "fleet.subtitle":

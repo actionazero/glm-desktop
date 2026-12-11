@@ -176,6 +176,14 @@ export interface AgentRun {
   updatedAt: number;
 }
 
+export interface VoiceStatus {
+  stt: string | null;
+  tts: string | null;
+  recorder: string | null;
+  sttReady: boolean;
+  ttsReady: boolean;
+}
+
 export interface OllamaModel {
   name: string;
   size: number;

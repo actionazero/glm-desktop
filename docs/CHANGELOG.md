@@ -2,6 +2,30 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [0.6.0] — M5 : multimodal
+
+### Ajouté
+
+- Vision locale : images jointes envoyées à Ollama (`images` base64) ;
+  bascule automatique vers un modèle vision à l'ajout d'une image.
+- Capture collée : `wl-paste` → fichier local → pièce jointe (bouton ou Ctrl+V),
+  OCR `tesseract` en secours.
+- Artifacts : extraction des blocs html/svg/mermaid/chart, panneau latéral
+  sandboxé (`iframe srcdoc`, scripts autorisés, réseau coupé), rendu Chart.js
+  paresseux, copie et export HTML/Markdown.
+- Panneau artifact ouvert automatiquement à la fin d'une réponse contenant un
+  artifact.
+- Voix : détection whisper/piper/pw-record, dictée 8 s et lecture à voix haute
+  via adaptateurs locaux (aucun modèle embarqué).
+- Voix : boutons micro et « lire » dans l'interface.
+- CSP adaptée aux artifacts (scripts inline dans l'iframe sandboxée uniquement).
+- Tests : 82 tests Rust (+2 live ignorés), 16 tests UI.
+
+### Vérifié
+
+- Capture d'écran collée → description visuelle correcte par `qwen2.5vl:3b`.
+- Rapport HTML généré par GLM → rendu dans le panneau Artifacts.
+
 ## [0.5.0] — M4 : flotte d'agents
 
 ### Ajouté

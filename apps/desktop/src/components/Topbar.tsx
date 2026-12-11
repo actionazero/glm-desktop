@@ -75,7 +75,7 @@ export function Topbar() {
                   ? t("fleet.title")
                   : activeSession?.title ?? t("nav.newChat")}
         </h1>
-        <span className="topbar-badge">M4</span>
+        <span className="topbar-badge">M5</span>
       </div>
 
       <div className="topbar-actions">

@@ -1,6 +1,7 @@
 import { Boxes, Users, X } from "lucide-react";
 import { useAppStore } from "../store/app";
 import { translate } from "../i18n";
+import { ArtifactPanel } from "./ArtifactPanel";
 
 export function SidePanel() {
   const panelOpen = useAppStore((state) => state.panelOpen);
@@ -49,12 +50,16 @@ export function SidePanel() {
       </header>
 
       <div className="side-panel-body">
-        <div className="panel-empty">
-          <span className="panel-empty-icon" aria-hidden="true">
-            {panelTab === "artifacts" ? <Boxes size={26} /> : <Users size={26} />}
-          </span>
-          <p>{t("panel.empty")}</p>
-        </div>
+        {panelTab === "artifacts" ? (
+          <ArtifactPanel />
+        ) : (
+          <div className="panel-empty">
+            <span className="panel-empty-icon" aria-hidden="true">
+              <Users size={26} />
+            </span>
+            <p>{t("panel.empty")}</p>
+          </div>
+        )}
       </div>
     </aside>
   );

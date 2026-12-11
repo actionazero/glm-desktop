@@ -22,6 +22,9 @@ pub enum Role {
 pub struct Message {
     pub role: Role,
     pub content: String,
+    /// Images jointes (base64), uniquement sur les messages utilisateur.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<String>,
 }
 
 impl Message {
@@ -29,6 +32,7 @@ impl Message {
         Self {
             role,
             content: content.into(),
+            images: Vec::new(),
         }
     }
 

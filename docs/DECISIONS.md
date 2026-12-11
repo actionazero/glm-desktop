@@ -215,3 +215,36 @@ M4 lance la mission saisie par l'utilisateur sur k agents, chacun dans son
 worktree. La décomposition par GLM (superviseur) et le tool-calling pendant la
 génération arrivent après le socle de la flotte : la valeur d'acceptation
 (parallélisme, isolation, diffs) ne dépend pas du modèle.
+
+## D030 — Artifacts dans une iframe sandboxée
+
+Les blocs ```html/svg/mermaid/chart sont extraits des réponses et rendus dans une
+iframe `srcdoc` avec `sandbox="allow-scripts"` (origine unique, pas d'accès au
+parent). Le réseau reste bloqué par la CSP. `mermaid` est rendu hors iframe par
+le composant existant ; `chart` utilise Chart.js chargé à la demande dans le
+panneau (JSON uniquement, aucune fonction exécutée). La CSP autorise les scripts
+inline pour que les artifacts interactifs fonctionnent ; le contenu du modèle
+n'est jamais injecté dans le document principal.
+
+## D031 — Vision locale + OCR de secours
+
+Les images sont stockées sous `~/.local/share/glm-desktop/attachments/` et
+envoyées en base64 dans le dernier message utilisateur (4 images max, 10 Mio
+chacune) à un modèle compatible (testé : `qwen2.5vl:3b`, installé avec l'accord
+de l'utilisateur). Tesseract extrait aussi le texte à l'ingestion : sans modèle
+vision, le prompt contient au moins l'OCR. Une image jointe bascule
+automatiquement le modèle sélectionné vers un modèle « vl/vision » disponible.
+
+## D032 — Voix : adaptateurs, aucun modèle embarqué
+
+La dictée utilise `pw-record` puis `whisper-cli` (`GLM_WHISPER_MODEL`) ou une
+commande libre (`GLM_STT_COMMAND` avec `{input}`). La synthèse utilise `piper`
+(`GLM_PIPER_VOICE`) et `aplay`. Les binaires sont détectés à l'exécution et les
+boutons sont désactivés avec une explication si absents ; rien n'est téléchargé
+automatiquement.
+
+## D033 — Un modèle vision plus lent mais local
+
+`qwen2.5vl:3b` (3,2 Go) tient dans 6 Go de VRAM et reste local. Il est plus lent
+qu'un 1,5B (charge et génération) ; l'interface bascule dessus uniquement pour
+les images, le reste du chat garde le modèle choisi.

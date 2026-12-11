@@ -26,7 +26,7 @@ sessions, traces, coûts, tokens, diffs.
 | `glm-agents` | Adaptateurs de CLIs, flotte, worktrees git isolés | M4 |
 | `glm-mcp` | Client MCP stdio + serveur MCP intégré (`--mcp`) | M3 |
 | `glm-memory` | SQLite (WAL), FTS5, bots, mémoire, RAG | M1–M2 |
-| `glm-voice` | STT (faster-whisper / whisper-rs) et TTS (Piper) | M5 |
+| `glm-voice` | STT (whisper-cli / commande) et TTS (Piper) — adaptateurs | M5 |
 | `glm-tools` | Outils sandboxés via `bwrap` (primitives) | M2 |
 | `glm-avatars` | Générateur procédural de Dots, export PNG/SVG | M2 (rendu UI) |
 
@@ -66,7 +66,8 @@ Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
   `save_mcp_server`, `delete_mcp_server`, `ingest_attachment`,
   `list_attachments`, `delete_attachment`, `attachment_text`, `detect_agents`,
   `start_fleet`, `list_agent_runs`, `get_agent_run`, `stop_agent_run`,
-  `delete_agent_run`.
+  `delete_agent_run`, `paste_clipboard_image`, `save_text_file`, `voice_status`,
+  `dictate`, `speak`.
 - Streaming : channels Tauri, append-only côté UI (pas de re-render global).
 
 ## Démarrage

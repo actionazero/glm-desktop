@@ -10,11 +10,13 @@ mod commands_files;
 mod commands_fleet;
 mod commands_mcp;
 mod commands_skills;
+mod commands_voice;
 mod commands_web;
 mod fleet;
 mod mcp;
 mod skills;
 mod state;
+mod voice;
 mod web;
 
 use glm_core::AppInfo;
@@ -26,7 +28,10 @@ use commands::{
     list_messages, list_sessions, ollama_models, regenerate, rename_session, search_memories,
     search_messages, send_message, set_session_bot, stop_generation, update_bot,
 };
-use commands_files::{attachment_text, delete_attachment, ingest_attachment, list_attachments};
+use commands_files::{
+    attachment_text, delete_attachment, ingest_attachment, list_attachments, paste_clipboard_image,
+    save_text_file,
+};
 use commands_fleet::{
     delete_agent_run, detect_agents, get_agent_run, list_agent_runs, start_fleet, stop_agent_run,
 };
@@ -35,6 +40,7 @@ use commands_mcp::{
     save_mcp_server,
 };
 use commands_skills::{create_skill, delete_skill, list_skills};
+use commands_voice::{dictate, speak, voice_status};
 use commands_web::{web_fetch, web_search};
 use state::AppState;
 
@@ -117,12 +123,17 @@ pub fn run() {
             list_attachments,
             delete_attachment,
             attachment_text,
+            paste_clipboard_image,
+            save_text_file,
             detect_agents,
             start_fleet,
             list_agent_runs,
             get_agent_run,
             stop_agent_run,
-            delete_agent_run
+            delete_agent_run,
+            voice_status,
+            dictate,
+            speak
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer GLM Desktop");

@@ -23,7 +23,7 @@ Les secrets de l'utilisateur ne quittent jamais la machine sans consentement exp
 Tu mémorises seulement ce que l'utilisateur accepte. \
 Formate proprement : markdown, code avec language, tableaux pour les comparaisons. \
 Raisonne étape par étape pour les problèmes complexes et montre le raisonnement dans la zone dédiée. \
-Termine par l'essentiel, sans formule de politesse superflue.";
+Termine par l'essentiel, sans formule de politesse superflue. Pour une page, un graphique ou un diagramme destiné à être visualisé, produis un artifact autonome dans un bloc de code html, svg, mermaid ou chart (sans réseau).";
 
 /// Bot prédéfini, installé à la création de la base.
 #[derive(Debug, Clone, Copy)]

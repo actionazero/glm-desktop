@@ -16,7 +16,7 @@ utilisable sur un ASUS TUF A15 (16 Go RAM, GTX 1660 Ti 6 Go) et au-delà.
 | **M2** | Dots & bots : 3 présets, Botothèque, mémoire FTS5, budget VRAM, outils sandboxés | ✅ |
 | **M3** | Écosystème : MCP client/serveur, skills, web, pièces jointes, RAG | ✅ |
 | **M4** | Flotte d'agents : OpenCode, Claude Code, Codex, Gemini, worktrees, kanban | ✅ |
-| M5 | Multimodal : voix, vision, artifacts, i18n complet | ⏳ |
+| **M5** | Multimodal : vision locale, artifacts, voix (adaptateurs), i18n fr/en | ✅ |
 | M6 | Durcissement : PKGBUILD/AppImage, `glm doctor`, perf | ⏳ |
 
 ## Prérequis (Arch / Omarchy)
@@ -110,6 +110,21 @@ Tout-en-un : `pnpm check` (nécessite `cargo` dans le `PATH`).
   touché).
 - Raccourcis : **Ctrl+Shift+F** Flotte, **Ctrl+Shift+N** nouvelle mission.
 - Événements temps réel `fleet://update` ; arrêt propre à la fermeture.
+
+## Multimodal (M5)
+
+- **Vision locale** : collez une capture d'écran (Ctrl+V ou bouton image) ; le
+  modèle vision local (`qwen2.5vl:3b`) décrit l'image. Bascule automatique vers
+  un modèle vision quand une image est jointe.
+- **OCR de secours** : `tesseract` extrait le texte des images et l'ajoute au
+  contexte (utile sans modèle vision).
+- **Artifacts** : les blocs `html`, `svg`, `mermaid` et `chart` produits par GLM
+  s'ouvrent dans le panneau latéral (iframe sandboxée, sans réseau), avec copie
+  et export HTML/Markdown.
+- **Voix** : dictée (enregistreur + whisper/commande configurable) et lecture
+  Piper, activées si les binaires sont présents (`GLM_WHISPER_MODEL`,
+  `GLM_STT_COMMAND`, `GLM_PIPER_VOICE`).
+- **i18n** : interface complète en français et en anglais.
 
 
 ## Structure

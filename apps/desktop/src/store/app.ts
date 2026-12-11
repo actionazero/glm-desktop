@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { immer } from "zustand/middleware/immer";
 import type { AppInfo, Locale, ThemeName } from "@glm/shared";
+import type { Artifact } from "../lib/artifacts";
 
 export type PanelTab = "artifacts" | "fleet";
 export type AppView = "chat" | "bots" | "mcp" | "skills" | "fleet";
@@ -19,6 +20,7 @@ interface AppState {
   view: AppView;
   memoryOpen: boolean;
   webOpen: boolean;
+  artifact: Artifact | null;
 
   setTheme: (theme: ThemeName) => void;
   cycleTheme: () => void;
@@ -35,6 +37,7 @@ interface AppState {
   setView: (view: AppView) => void;
   setMemoryOpen: (open: boolean) => void;
   setWebOpen: (open: boolean) => void;
+  setArtifact: (artifact: Artifact | null) => void;
 }
 
 const THEME_ORDER: ThemeName[] = ["dark", "light", "oled"];
@@ -54,6 +57,7 @@ export const useAppStore = create<AppState>()(
       view: "chat",
       memoryOpen: false,
       webOpen: false,
+      artifact: null,
 
       setTheme: (theme) =>
         set((state) => {
@@ -121,6 +125,10 @@ export const useAppStore = create<AppState>()(
       setWebOpen: (open) =>
         set((state) => {
           state.webOpen = open;
+        }),
+      setArtifact: (artifact) =>
+        set((state) => {
+          state.artifact = artifact;
         }),
     })),
     {

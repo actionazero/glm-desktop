@@ -67,7 +67,7 @@ pub fn extract(path: &Path) -> Result<(String, String), String> {
         "docx" => extract_docx(path)?,
         "spreadsheet" => extract_spreadsheet(path)?,
         "slides" => extract_pptx(path)?,
-        "image" => String::new(),
+        "image" => ocr_image(path).unwrap_or_default(),
         _ => {
             return Err(format!(
                 "Format « .{extension} » non pris en charge pour l'instant."
@@ -77,6 +77,25 @@ pub fn extract(path: &Path) -> Result<(String, String), String> {
 
     let truncated: String = text.chars().take(MAX_TEXT_CHARS).collect();
     Ok((kind, truncated))
+}
+
+/// OCR de secours pour les images (tesseract), utilisé si aucun modèle vision.
+fn ocr_image(path: &Path) -> Option<String> {
+    let output = std::process::Command::new("tesseract")
+        .arg(path)
+        .arg("stdout")
+        .args(["-l", "fra+eng"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if text.is_empty() {
+        None
+    } else {
+        Some(text)
+    }
 }
 
 fn extract_docx(path: &Path) -> Result<String, String> {
