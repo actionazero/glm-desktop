@@ -13,7 +13,7 @@ utilisable sur un ASUS TUF A15 (16 Go RAM, GTX 1660 Ti 6 Go) et au-delà.
 |---|---|---|
 | **M0** | Socle : monorepo, Tauri 2 + React 19, design « Graphite Aurora », shell UI, CI | ✅ |
 | **M1** | Chat local : streaming Ollama, markdown/code, sessions SQLite, stop, régénération, export | ✅ |
-| M2 | Dots & bots : avatars réactifs, mémoire FTS5, outils sandboxés | ⏳ |
+| **M2** | Dots & bots : 3 présets, Botothèque, mémoire FTS5, budget VRAM, outils sandboxés | ✅ |
 | M3 | Écosystème : MCP, skills, web, pièces jointes, RAG | ⏳ |
 | M4 | Flotte d'agents : Claude Code, OpenCode, Codex, Gemini | ⏳ |
 | M5 | Multimodal : voix, vision, artifacts, i18n complet | ⏳ |
@@ -63,6 +63,24 @@ Tout-en-un : `pnpm check` (nécessite `cargo` dans le `PATH`).
 - Raisonnement (`thinking`) replié dans un accordéon pendant la génération.
 - Modèles locaux listés par `/api/tags` ; sélecteur dans la barre supérieure.
 - Raccourci **Ctrl+L** : focus du composer.
+
+## Dots & bots (M2)
+
+- **Botothèque** : trois présets (GLM, Coder, Researcher) avec personas dédiées,
+  avatars procéduraux et création de bots personnalisés (nom, persona, avatar
+  régénérable au dé).
+- Chaque conversation est liée à un bot ; son persona est le system prompt et
+  son avatar réagit pendant le streaming (le Dot « parle »).
+- **Mémoire FTS5** : faits ajoutés avec consentement (global ou par bot),
+  recherchables, consultables et effaçables ; les faits pertinents sont injectés
+  dans le prompt (RAG local).
+- **Budget VRAM** : le sélecteur de modèle lit la VRAM libre (`nvidia-smi`) et
+  signale les modèles qui dépassent la mémoire disponible. Un seul modèle à la
+  fois (`OLLAMA_MAX_LOADED_MODELS=1`).
+- **Outils sandboxés** (`glm-tools`) : lecture/écriture/liste confinées au
+  répertoire personnel, shell via `bwrap` (réseau coupé par défaut, approbation
+  explicite), capture `grim`.
+- Raccourcis : **Ctrl+B** Botothèque, **Ctrl+M** Mémoire, **Ctrl+Shift+N** nouveau bot.
 
 
 ## Structure

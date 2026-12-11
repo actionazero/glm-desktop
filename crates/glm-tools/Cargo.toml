@@ -6,3 +6,10 @@ rust-version.workspace = true
 license.workspace = true
 description = "Outils sandboxés de GLM Desktop (bubblewrap)"
 
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

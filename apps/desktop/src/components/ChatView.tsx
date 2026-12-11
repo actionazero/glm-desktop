@@ -10,11 +10,13 @@ export function ChatView() {
   const locale = useAppStore((state) => state.locale);
   const togglePanel = useAppStore((state) => state.togglePanel);
   const messages = useChatStore((state) => state.messages);
+  const activeBot = useChatStore((state) => state.activeBot);
   const stream = useChatStore((state) => state.stream);
   const ready = useChatStore((state) => state.ready);
   const modelsError = useChatStore((state) => state.modelsError);
   const refreshModels = useChatStore((state) => state.refreshModels);
   const loading = useChatStore((state) => state.status === "loading");
+  const setView = useAppStore((state) => state.setView);
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -49,11 +51,18 @@ export function ChatView() {
           <section className="empty-state" aria-labelledby="empty-title">
             <div className="dot-stage">
               <span className="dot-stage-halo" aria-hidden="true" />
-              <DotAvatar seed="glm" size={132} glow name="GLM" />
+              <DotAvatar
+                seed={activeBot?.avatarSeed ?? "glm"}
+                size={132}
+                glow
+                name={activeBot?.name ?? "GLM"}
+              />
             </div>
 
             <h2 id="empty-title" className="empty-title">
-              {t("empty.title")}
+              {translate(locale, "empty.title", {
+                name: activeBot?.name ?? "GLM",
+              })}
             </h2>
             <p className="empty-subtitle">{t("empty.subtitle")}</p>
 
@@ -85,8 +94,7 @@ export function ChatView() {
               <button
                 type="button"
                 className="cta-button"
-                title="Jalon M2"
-                disabled
+                onClick={() => setView("bots")}
               >
                 <Bot size={16} strokeWidth={1.5} />
                 {t("empty.cta.bots")}

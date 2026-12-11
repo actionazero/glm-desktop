@@ -25,10 +25,10 @@ sessions, traces, coûts, tokens, diffs.
 | `glm-llm` | Providers (Ollama, OpenAI-compatible, Anthropic, Google), streaming, tool-calling normalisé | M1 |
 | `glm-agents` | Adaptateurs de CLIs, flotte, worktrees git isolés | M4 |
 | `glm-mcp` | Client MCP (stdio/HTTP) et serveur MCP exposant les outils de GLM | M3 |
-| `glm-memory` | SQLite (WAL), FTS5, sqlite-vec, RAG | M1–M2 |
+| `glm-memory` | SQLite (WAL), FTS5, bots, mémoire, RAG | M1–M2 |
 | `glm-voice` | STT (faster-whisper / whisper-rs) et TTS (Piper) | M5 |
-| `glm-tools` | Outils sandboxés via `bwrap` | M2–M3 |
-| `glm-avatars` | Générateur procédural de Dots, export PNG/SVG | M2 |
+| `glm-tools` | Outils sandboxés via `bwrap` (primitives) | M2 |
+| `glm-avatars` | Générateur procédural de Dots, export PNG/SVG | M2 (rendu UI) |
 
 `apps/desktop/src-tauri` est le seul binaire graphique. Il expose les commandes
 Tauri et délègue au domaine.
@@ -39,7 +39,7 @@ Tout vit dans `~/.local/share/glm-desktop/` (respect de `XDG_DATA_HOME`) :
 
 ```
 glm-desktop/
-├── glm.db              # SQLite (WAL, FTS5) — M1
+├── glm.db              # SQLite (WAL, FTS5, bots, mémoire)
 ├── skills/<nom>/SKILL.md
 ├── bots/               # packs importés
 ├── artifacts/          # exports locaux
@@ -56,7 +56,9 @@ Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
 - Commandes M1 : `list_sessions`, `create_session`, `rename_session`,
   `delete_session`, `list_messages`, `branch_session`, `send_message`,
   `stop_generation`, `regenerate`, `edit_message`, `ollama_models`,
-  `export_session`.
+  `export_session`, `list_bots`, `create_bot`, `update_bot`, `delete_bot`,
+  `set_session_bot`, `list_memories`, `add_memory`, `delete_memory`,
+  `search_memories`, `search_messages`, `hardware_info`.
 - Streaming : channels Tauri, append-only côté UI (pas de re-render global).
 
 ## Démarrage

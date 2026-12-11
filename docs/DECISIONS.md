@@ -120,3 +120,42 @@ et longues sessions), avec mesure réelle avant/après. Décision réversible.
 Le plugin `tauri-plugin-dialog` ouvre le sélecteur de fichier natif ; le contenu
 est généré et écrit par Rust (`export_session`), jamais par la webview. Markdown
 et HTML (contenu échappé) sont produits à partir des messages persistés.
+
+## D018 — Les bots vivent en base, les présets sont seedés
+
+Une table `bots` (persona, seed d'avatar, modèle, outils, skills, périmètre
+mémoire) remplace le simple identifiant `dot_id`. Les trois présets sont insérés
+de façon idempotente à l'ouverture de la base (`INSERT OR IGNORE`), ce qui
+préserve les personnalisations et permet d'en ajouter sans migration. Un bot
+prédéfini ne peut pas être supprimé ; les sessions d'un bot supprimé sont
+réattribuées à GLM.
+
+## D019 — FTS5 pour la mémoire et l'historique
+
+SQLite embarqué (rusqlite `bundled`) inclut FTS5. Deux index à contenu externe
+(`messages_fts`, `memories_fts`) sont maintenus par triggers et tolèrent les
+accents (`unicode61 remove_diacritics 2`). La migration v2 rétro-indexe les
+messages existants. Les requêtes utilisateur sont transformées en mots-clés
+cités reliés par OR : aucune syntaxe FTS5 arbitraire n'est exécutée.
+
+## D020 — RAG maintenant, tool-calling au M3
+
+Les mémoires pertinentes (5 max, globales + bot) sont ajoutées au system prompt
+à chaque envoi. Le tool-calling (le modèle appelle un outil) n'est pas encore
+activé : `glm-tools` fournit les primitives sandboxées, mais le registre commun
+outils/MCP arrive au M3. Éviter deux implémentations concurrentes.
+
+## D021 — Budget VRAM estimé, jamais bloquant
+
+`hardware_info` interroge `nvidia-smi` (VRAM totale/libre) et `/proc/meminfo`.
+L'estimation d'un modèle = taille du fichier + 800 Mio de marge. Un dépassement
+affiche un avertissement mais ne bloque pas la sélection : l'utilisateur reste
+maître, et Ollama peut charger sur CPU. Un seul modèle à la fois est recommandé
+par `OLLAMA_MAX_LOADED_MODELS=1`.
+
+## D022 — Outils confinés par résolution lexicale + canonicalisation
+
+`glm-tools` refuse `..`, les chemins absolus hors du répertoire personnel et les
+liens symboliques qui en sortent. Le shell sandboxé utilise `bwrap --unshare-all`
+(sans réseau sauf demande explicite), monte le répertoire personnel en lecture-
+écriture et le système en lecture seule, et exige une approbation explicite.

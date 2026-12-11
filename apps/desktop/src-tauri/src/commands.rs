@@ -2,10 +2,14 @@
 
 use std::path::PathBuf;
 
-use glm_core::{build_conversation, derive_title, PromptBudget, DEFAULT_SYSTEM_PROMPT};
+use glm_core::{
+    build_conversation, derive_title, PromptBudget, DEFAULT_BOT_ID, DEFAULT_SYSTEM_PROMPT,
+};
 use glm_llm::ollama::ModelInfo;
 use glm_llm::{Message as LlmMessage, Role};
-use glm_memory::{Message as StoredMessage, NewMessage, Session, DEFAULT_SESSION_TITLE};
+use glm_memory::{
+    Bot, MemoryItem, Message as StoredMessage, NewMessage, Session, DEFAULT_SESSION_TITLE,
+};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
@@ -67,6 +71,36 @@ fn history(db: &glm_memory::Db, session_id: &str) -> Result<Vec<LlmMessage>, Str
         .collect())
 }
 
+/// Persona du bot de la session + mémoires pertinentes (RAG FTS5).
+fn system_prompt(db: &glm_memory::Db, session_id: &str) -> Result<String, String> {
+    let session = db.require_session(session_id).map_err(failure)?;
+    let bot = db.get_bot(&session.bot_id).map_err(failure)?;
+    let mut prompt = bot
+        .as_ref()
+        .map(|bot| bot.persona.trim())
+        .filter(|persona| !persona.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| DEFAULT_SYSTEM_PROMPT.to_string());
+
+    let messages = db.list_messages(session_id).map_err(failure)?;
+    if let Some(last_user) = messages.iter().rev().find(|message| message.role == "user") {
+        let memories = db
+            .search_memories(&last_user.content, Some(&session.bot_id), 5)
+            .unwrap_or_default();
+        if !memories.is_empty() {
+            prompt.push_str(
+                "\n\nMémoires que l'utilisateur a acceptées (utilise-les seulement si elles sont pertinentes, sans les répéter inutilement) :\n",
+            );
+            for memory in memories {
+                prompt.push_str("- ");
+                prompt.push_str(&memory.content);
+                prompt.push('\n');
+            }
+        }
+    }
+    Ok(prompt)
+}
+
 fn append_assistant(
     db: &glm_memory::Db,
     session_id: &str,
@@ -103,10 +137,18 @@ pub fn list_sessions(state: State<'_, AppState>) -> Result<Vec<Session>, String>
 pub fn create_session(
     state: State<'_, AppState>,
     model: Option<String>,
+    bot_id: Option<String>,
 ) -> Result<Session, String> {
+    let bot_id = bot_id.unwrap_or_else(|| DEFAULT_BOT_ID.to_string());
+    let bot = state.db.get_bot(&bot_id).map_err(failure)?;
+    let bot_id = bot
+        .as_ref()
+        .map(|bot| bot.id.clone())
+        .unwrap_or_else(|| DEFAULT_BOT_ID.to_string());
+    let model = model.or_else(|| bot.and_then(|bot| bot.model));
     state
         .db
-        .create_session(DEFAULT_SESSION_TITLE, model.as_deref(), "glm")
+        .create_session(DEFAULT_SESSION_TITLE, model.as_deref(), &bot_id)
         .map_err(failure)
 }
 
@@ -190,7 +232,7 @@ pub fn send_message(
         .map_err(failure)?;
 
     let conversation = build_conversation(
-        DEFAULT_SYSTEM_PROMPT,
+        &system_prompt(&state.db, &session_id)?,
         &history(&state.db, &session_id)?,
         PromptBudget::default(),
     );
@@ -244,7 +286,7 @@ pub fn regenerate(
         .map_err(failure)?;
 
     let conversation = build_conversation(
-        DEFAULT_SYSTEM_PROMPT,
+        &system_prompt(&state.db, &session_id)?,
         &history(&state.db, &session_id)?,
         PromptBudget::default(),
     );
@@ -302,7 +344,7 @@ pub fn edit_message(
         .map_err(failure)?;
 
     let conversation = build_conversation(
-        DEFAULT_SYSTEM_PROMPT,
+        &system_prompt(&state.db, &session_id)?,
         &history(&state.db, &session_id)?,
         PromptBudget::default(),
     );
@@ -475,6 +517,215 @@ fn escape_html(value: &str) -> String {
         .replace('"', "&quot;")
 }
 
+// ---- Bots ---------------------------------------------------------------
+
+#[tauri::command]
+pub fn list_bots(state: State<'_, AppState>) -> Result<Vec<Bot>, String> {
+    state.db.list_bots().map_err(failure)
+}
+
+#[tauri::command]
+pub fn create_bot(
+    state: State<'_, AppState>,
+    name: String,
+    persona: String,
+    avatar_seed: String,
+    model: Option<String>,
+) -> Result<Bot, String> {
+    state
+        .db
+        .create_bot(&name, &persona, &avatar_seed, model.as_deref())
+        .map_err(failure)
+}
+
+#[tauri::command]
+pub fn update_bot(
+    state: State<'_, AppState>,
+    bot_id: String,
+    name: String,
+    persona: String,
+    avatar_seed: String,
+    model: Option<String>,
+) -> Result<Bot, String> {
+    state
+        .db
+        .update_bot(&bot_id, &name, &persona, &avatar_seed, model.as_deref())
+        .map_err(failure)
+}
+
+#[tauri::command]
+pub fn delete_bot(state: State<'_, AppState>, bot_id: String) -> Result<(), String> {
+    if let Ok(mut map) = state.generations.lock() {
+        let sessions: Vec<String> = state
+            .db
+            .list_sessions()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|session| session.bot_id == bot_id)
+            .map(|session| session.id)
+            .collect();
+        for session in sessions {
+            if let Some(token) = map.remove(&session) {
+                token.cancel();
+            }
+        }
+    }
+    state.db.delete_bot(&bot_id).map_err(failure)
+}
+
+#[tauri::command]
+pub fn set_session_bot(
+    state: State<'_, AppState>,
+    session_id: String,
+    bot_id: String,
+) -> Result<Session, String> {
+    state
+        .db
+        .set_session_bot(&session_id, &bot_id)
+        .map_err(failure)
+}
+
+// ---- Mémoire ------------------------------------------------------------
+
+#[tauri::command]
+pub fn list_memories(
+    state: State<'_, AppState>,
+    limit: Option<u32>,
+) -> Result<Vec<MemoryItem>, String> {
+    state
+        .db
+        .list_memories(limit.unwrap_or(100))
+        .map_err(failure)
+}
+
+#[tauri::command]
+pub fn add_memory(
+    state: State<'_, AppState>,
+    content: String,
+    scope: Option<String>,
+    bot_id: Option<String>,
+) -> Result<MemoryItem, String> {
+    state
+        .db
+        .add_memory(
+            &content,
+            scope.as_deref().unwrap_or("global"),
+            bot_id.as_deref(),
+            None,
+        )
+        .map_err(failure)
+}
+
+#[tauri::command]
+pub fn delete_memory(state: State<'_, AppState>, memory_id: String) -> Result<(), String> {
+    state.db.delete_memory(&memory_id).map_err(failure)
+}
+
+#[tauri::command]
+pub fn search_memories(
+    state: State<'_, AppState>,
+    query: String,
+    bot_id: Option<String>,
+    limit: Option<u32>,
+) -> Result<Vec<MemoryItem>, String> {
+    state
+        .db
+        .search_memories(&query, bot_id.as_deref(), limit.unwrap_or(20))
+        .map_err(failure)
+}
+
+#[tauri::command]
+pub fn search_messages(
+    state: State<'_, AppState>,
+    query: String,
+    limit: Option<u32>,
+) -> Result<Vec<StoredMessage>, String> {
+    state
+        .db
+        .search_messages(&query, limit.unwrap_or(20))
+        .map_err(failure)
+}
+
+// ---- Matériel -----------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GpuInfo {
+    pub name: String,
+    pub total_mib: u64,
+    pub free_mib: u64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct HardwareInfo {
+    pub gpu: Option<GpuInfo>,
+    pub ram_total_mib: u64,
+    pub ram_available_mib: u64,
+}
+
+#[tauri::command]
+pub fn hardware_info() -> HardwareInfo {
+    let gpu = std::process::Command::new("nvidia-smi")
+        .args([
+            "--query-gpu=name,memory.total,memory.free",
+            "--format=csv,noheader,nounits",
+        ])
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .and_then(|output| parse_nvidia_smi(&String::from_utf8_lossy(&output.stdout)));
+
+    let (ram_total_mib, ram_available_mib) = std::fs::read_to_string("/proc/meminfo")
+        .map(|content| parse_meminfo(&content))
+        .unwrap_or((0, 0));
+
+    HardwareInfo {
+        gpu,
+        ram_total_mib,
+        ram_available_mib,
+    }
+}
+
+fn parse_nvidia_smi(output: &str) -> Option<GpuInfo> {
+    let line = output.lines().find(|line| !line.trim().is_empty())?;
+    let parts: Vec<&str> = line.rsplitn(3, ',').collect();
+    if parts.len() != 3 {
+        return None;
+    }
+    let free_mib = parts[0].trim().parse().ok()?;
+    let total_mib = parts[1].trim().parse().ok()?;
+    let name = parts[2].trim().to_string();
+    Some(GpuInfo {
+        name,
+        total_mib,
+        free_mib,
+    })
+}
+
+fn parse_meminfo(content: &str) -> (u64, u64) {
+    let mut total = 0;
+    let mut available = 0;
+    for line in content.lines() {
+        if let Some(value) = line.strip_prefix("MemTotal:") {
+            total = value
+                .split_whitespace()
+                .next()
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or(0)
+                / 1024;
+        } else if let Some(value) = line.strip_prefix("MemAvailable:") {
+            available = value
+                .split_whitespace()
+                .next()
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or(0)
+                / 1024;
+        }
+    }
+    (total, available)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -502,6 +753,51 @@ mod tests {
         })
         .expect("message");
         (db, session)
+    }
+
+    #[test]
+    fn parses_nvidia_smi_output() {
+        let gpu = parse_nvidia_smi("NVIDIA GeForce GTX 1660 Ti, 6144, 5200\n").expect("gpu");
+        assert_eq!(gpu.name, "NVIDIA GeForce GTX 1660 Ti");
+        assert_eq!(gpu.total_mib, 6144);
+        assert_eq!(gpu.free_mib, 5200);
+    }
+
+    #[test]
+    fn rejects_invalid_nvidia_smi_output() {
+        assert!(parse_nvidia_smi("").is_none());
+        assert!(parse_nvidia_smi("pas un gpu").is_none());
+    }
+
+    #[test]
+    fn parses_meminfo() {
+        let content = "MemTotal:       16000000 kB\nMemAvailable:    8000000 kB\n";
+        assert_eq!(parse_meminfo(content), (15625, 7812));
+    }
+
+    #[test]
+    fn prompt_uses_bot_persona_and_retrieved_memories() {
+        let db = glm_memory::Db::open_in_memory().expect("db");
+        let session = db.create_session("Test", None, "coder").expect("session");
+        db.add_memory(
+            "L'utilisateur écrit du Rust tous les jours.",
+            "global",
+            None,
+            None,
+        )
+        .expect("mémoire");
+        db.append_message(NewMessage {
+            session_id: &session.id,
+            role: "user",
+            content: "Comment progresser en Rust ?",
+            reasoning: None,
+            model: None,
+        })
+        .expect("message");
+
+        let prompt = system_prompt(&db, &session.id).expect("prompt");
+        assert!(prompt.contains("Coder"));
+        assert!(prompt.contains("Rust tous les jours"));
     }
 
     #[test]

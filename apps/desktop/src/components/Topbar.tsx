@@ -33,6 +33,7 @@ export function Topbar() {
   const locale = useAppStore((state) => state.locale);
   const toggleLocale = useAppStore((state) => state.toggleLocale);
   const panelOpen = useAppStore((state) => state.panelOpen);
+  const view = useAppStore((state) => state.view);
   const togglePanel = useAppStore((state) => state.togglePanel);
 
   const sessions = useChatStore((state) => state.sessions);
@@ -61,8 +62,12 @@ export function Topbar() {
   return (
     <header className="topbar">
       <div className="topbar-title">
-        <h1>{activeSession?.title ?? t("nav.newChat")}</h1>
-        <span className="topbar-badge">M1</span>
+        <h1>
+          {view === "bots"
+            ? t("bots.title")
+            : activeSession?.title ?? t("nav.newChat")}
+        </h1>
+        <span className="topbar-badge">M2</span>
       </div>
 
       <div className="topbar-actions">
@@ -81,7 +86,7 @@ export function Topbar() {
 
         {pickerOpen && <ModelPicker onClose={() => setPickerOpen(false)} />}
 
-        {activeSession && (
+        {view === "chat" && activeSession && (
           <div className="topbar-export">
             <button
               type="button"

@@ -11,8 +11,10 @@ import { Topbar } from "./components/Topbar";
 import { ChatView } from "./components/ChatView";
 import { Composer } from "./components/Composer";
 import { ErrorBanner } from "./components/ErrorBanner";
+import { BotsView } from "./components/BotsView";
 import { SidePanel } from "./components/SidePanel";
 import { DoctorDialog } from "./components/DoctorDialog";
+import { MemoryDialog } from "./components/MemoryDialog";
 import { useAppStore } from "./store/app";
 import { useChatStore } from "./store/chat";
 import { fetchAppInfo, inTauri } from "./lib/tauri";
@@ -23,6 +25,9 @@ export default function App() {
   const theme = useAppStore((state) => state.theme);
   const locale = useAppStore((state) => state.locale);
   const panelOpen = useAppStore((state) => state.panelOpen);
+  const view = useAppStore((state) => state.view);
+  const memoryOpen = useAppStore((state) => state.memoryOpen);
+  const setMemoryOpen = useAppStore((state) => state.setMemoryOpen);
   const sidebarCollapsed = useAppStore((state) => state.sidebarCollapsed);
   const setAppInfo = useAppStore((state) => state.setAppInfo);
   const setRuntime = useAppStore((state) => state.setRuntime);
@@ -79,9 +84,19 @@ export default function App() {
   // Ctrl+L : ramène le focus dans le composer (comme la barre d'adresse).
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "l") {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      const key = event.key.toLowerCase();
+      if (key === "l") {
         event.preventDefault();
         document.getElementById("composer-input")?.focus();
+      } else if (key === "b") {
+        event.preventDefault();
+        const store = useAppStore.getState();
+        store.setView(store.view === "bots" ? "chat" : "bots");
+      } else if (key === "m") {
+        event.preventDefault();
+        const store = useAppStore.getState();
+        store.setMemoryOpen(!store.memoryOpen);
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -97,12 +112,22 @@ export default function App() {
       <Sidebar />
       <main className="app-main">
         <Topbar />
-        <ChatView />
         <ErrorBanner />
-        <Composer />
+        {view === "bots" ? (
+          <BotsView />
+        ) : (
+          <>
+            <ChatView />
+            <Composer />
+          </>
+        )}
       </main>
       <SidePanel />
       <DoctorDialog />
+      <MemoryDialog
+        open={memoryOpen}
+        onClose={() => setMemoryOpen(false)}
+      />
     </div>
   );
 }

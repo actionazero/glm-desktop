@@ -1,3 +1,4 @@
+import type { Bot } from "@glm/shared";
 import { useChatStore } from "../store/chat";
 import { useAppStore } from "../store/app";
 import { translate } from "../i18n";
@@ -5,7 +6,7 @@ import { DotAvatar } from "./DotAvatar";
 import { Markdown } from "./Markdown";
 import { MessageItem } from "./MessageItem";
 
-function StreamingMessage() {
+function StreamingMessage({ bot }: { bot: Bot | null }) {
   const stream = useChatStore((state) => state.stream);
   const locale = useAppStore((state) => state.locale);
   if (!stream) return null;
@@ -14,14 +15,14 @@ function StreamingMessage() {
   return (
     <article className="message message--assistant is-streaming">
       <DotAvatar
-        seed="glm"
+        seed={bot?.avatarSeed ?? "glm"}
         size={32}
-        name="GLM"
+        name={bot?.name ?? "GLM"}
         state={waiting ? "thinking" : "speaking"}
       />
       <div className="message__body" aria-live="polite">
         <header className="message__meta">
-          <strong>GLM</strong>
+          <strong>{bot?.name ?? "GLM"}</strong>
           <span className="message__time">
             {waiting
               ? translate(locale, "chat.thinking")
@@ -54,6 +55,7 @@ function StreamingMessage() {
 export function MessageList() {
   const messages = useChatStore((state) => state.messages);
   const stream = useChatStore((state) => state.stream);
+  const bot = useChatStore((state) => state.activeBot);
 
   return (
     <div className="message-list">
@@ -61,10 +63,11 @@ export function MessageList() {
         <MessageItem
           key={message.id}
           message={message}
+          bot={bot}
           hidden={stream?.messageId === message.id}
         />
       ))}
-      <StreamingMessage />
+      <StreamingMessage bot={bot} />
     </div>
   );
 }

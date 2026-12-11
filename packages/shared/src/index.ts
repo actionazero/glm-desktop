@@ -23,7 +23,7 @@ export interface Session {
   id: string;
   title: string;
   model: string | null;
-  dotId: string;
+  botId: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -39,6 +39,45 @@ export interface ChatMessage {
   tokensOut: number | null;
   createdAt: number;
   seq: number;
+}
+
+
+/** Bot compagnon (Dot) : persona, avatar déterministe et permissions. */
+export interface Bot {
+  id: string;
+  name: string;
+  persona: string;
+  avatarSeed: string;
+  avatarPalette: string | null;
+  model: string | null;
+  tools: string[];
+  skills: string[];
+  memoryScope: string;
+  isPreset: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Fait mémorisé avec consentement explicite. */
+export interface MemoryItem {
+  id: string;
+  content: string;
+  scope: string;
+  botId: string | null;
+  sessionId: string | null;
+  createdAt: number;
+}
+
+export interface GpuInfo {
+  name: string;
+  totalMib: number;
+  freeMib: number;
+}
+
+export interface HardwareInfo {
+  gpu: GpuInfo | null;
+  ramTotalMib: number;
+  ramAvailableMib: number;
 }
 
 export interface OllamaModel {

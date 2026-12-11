@@ -11,8 +11,10 @@ use glm_core::AppInfo;
 use tauri::Manager;
 
 use commands::{
-    branch_session, create_session, delete_session, edit_message, export_session, list_messages,
-    list_sessions, ollama_models, regenerate, rename_session, send_message, stop_generation,
+    add_memory, branch_session, create_bot, create_session, delete_bot, delete_memory,
+    delete_session, edit_message, export_session, hardware_info, list_bots, list_memories,
+    list_messages, list_sessions, ollama_models, regenerate, rename_session, search_memories,
+    search_messages, send_message, set_session_bot, stop_generation, update_bot,
 };
 use state::AppState;
 
@@ -52,7 +54,18 @@ pub fn run() {
             regenerate,
             edit_message,
             ollama_models,
-            export_session
+            export_session,
+            list_bots,
+            create_bot,
+            update_bot,
+            delete_bot,
+            set_session_bot,
+            list_memories,
+            add_memory,
+            delete_memory,
+            search_memories,
+            search_messages,
+            hardware_info
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer GLM Desktop");

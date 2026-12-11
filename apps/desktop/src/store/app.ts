@@ -4,6 +4,7 @@ import { immer } from "zustand/middleware/immer";
 import type { AppInfo, Locale, ThemeName } from "@glm/shared";
 
 export type PanelTab = "artifacts" | "fleet";
+export type AppView = "chat" | "bots";
 
 interface AppState {
   theme: ThemeName;
@@ -15,6 +16,8 @@ interface AppState {
   appInfo: AppInfo | null;
   runtime: "tauri" | "browser";
   activeSessionId: string | null;
+  view: AppView;
+  memoryOpen: boolean;
 
   setTheme: (theme: ThemeName) => void;
   cycleTheme: () => void;
@@ -28,6 +31,8 @@ interface AppState {
   setAppInfo: (info: AppInfo | null) => void;
   setRuntime: (runtime: "tauri" | "browser") => void;
   setActiveSession: (id: string | null) => void;
+  setView: (view: AppView) => void;
+  setMemoryOpen: (open: boolean) => void;
 }
 
 const THEME_ORDER: ThemeName[] = ["dark", "light", "oled"];
@@ -44,6 +49,8 @@ export const useAppStore = create<AppState>()(
       appInfo: null,
       runtime: "browser",
       activeSessionId: null,
+      view: "chat",
+      memoryOpen: false,
 
       setTheme: (theme) =>
         set((state) => {
@@ -99,6 +106,14 @@ export const useAppStore = create<AppState>()(
       setActiveSession: (id) =>
         set((state) => {
           state.activeSessionId = id;
+        }),
+      setView: (view) =>
+        set((state) => {
+          state.view = view;
+        }),
+      setMemoryOpen: (open) =>
+        set((state) => {
+          state.memoryOpen = open;
         }),
     })),
     {

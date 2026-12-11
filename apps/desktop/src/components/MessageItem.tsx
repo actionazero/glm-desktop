@@ -7,7 +7,7 @@ import {
   RefreshCw,
   X,
 } from "lucide-react";
-import type { ChatMessage } from "@glm/shared";
+import type { Bot, ChatMessage } from "@glm/shared";
 import { DotAvatar } from "./DotAvatar";
 import { Markdown } from "./Markdown";
 import { useChatStore } from "../store/chat";
@@ -29,9 +29,11 @@ function formatTime(timestamp: number, locale: string): string {
 
 export const MessageItem = memo(function MessageItem({
   message,
+  bot,
   hidden = false,
 }: {
   message: ChatMessage;
+  bot?: Bot | null;
   hidden?: boolean;
 }) {
   const t = useT();
@@ -148,10 +150,14 @@ export const MessageItem = memo(function MessageItem({
 
   return (
     <article className="message message--assistant">
-      <DotAvatar seed="glm" size={32} name="GLM" />
+      <DotAvatar
+        seed={bot?.avatarSeed ?? "glm"}
+        size={32}
+        name={bot?.name ?? "GLM"}
+      />
       <div className="message__body">
         <header className="message__meta">
-          <strong>GLM</strong>
+          <strong>{bot?.name ?? "GLM"}</strong>
           <span className="message__time">{formatTime(message.createdAt, locale)}</span>
           {message.model && <span className="message__model">{message.model}</span>}
           {message.tokensOut !== null && message.tokensOut > 0 && (

@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
 pub const DATABASE_FILE: &str = "glm.db";
 pub const DEFAULT_SESSION_TITLE: &str = "Nouveau chat";
 
@@ -41,6 +41,81 @@ CREATE INDEX idx_messages_session ON messages(session_id, seq);
 CREATE UNIQUE INDEX idx_messages_session_seq ON messages(session_id, seq);
 "#;
 
+const MIGRATION_V2: &str = r#"
+CREATE TABLE bots (
+    id             TEXT PRIMARY KEY,
+    name           TEXT NOT NULL,
+    persona        TEXT NOT NULL,
+    avatar_seed    TEXT NOT NULL,
+    avatar_palette TEXT,
+    model          TEXT,
+    tools          TEXT NOT NULL DEFAULT '[]',
+    skills         TEXT NOT NULL DEFAULT '[]',
+    memory_scope   TEXT NOT NULL DEFAULT 'session',
+    is_preset      INTEGER NOT NULL DEFAULT 0,
+    created_at     INTEGER NOT NULL,
+    updated_at     INTEGER NOT NULL
+);
+
+ALTER TABLE sessions RENAME COLUMN dot_id TO bot_id;
+CREATE INDEX IF NOT EXISTS idx_sessions_bot ON sessions(bot_id);
+
+CREATE VIRTUAL TABLE messages_fts USING fts5(
+    content,
+    content='messages',
+    content_rowid='rowid',
+    tokenize="unicode61 remove_diacritics 2"
+);
+
+CREATE TRIGGER messages_fts_ai AFTER INSERT ON messages BEGIN
+    INSERT INTO messages_fts(rowid, content) VALUES (new.rowid, new.content);
+END;
+
+CREATE TRIGGER messages_fts_ad AFTER DELETE ON messages BEGIN
+    INSERT INTO messages_fts(messages_fts, rowid, content)
+    VALUES ('delete', old.rowid, old.content);
+END;
+
+CREATE TRIGGER messages_fts_au AFTER UPDATE OF content ON messages BEGIN
+    INSERT INTO messages_fts(messages_fts, rowid, content)
+    VALUES ('delete', old.rowid, old.content);
+    INSERT INTO messages_fts(rowid, content) VALUES (new.rowid, new.content);
+END;
+
+INSERT INTO messages_fts(rowid, content) SELECT rowid, content FROM messages;
+
+CREATE TABLE memories (
+    id         TEXT PRIMARY KEY,
+    content    TEXT NOT NULL,
+    scope      TEXT NOT NULL DEFAULT 'global',
+    bot_id     TEXT,
+    session_id TEXT,
+    created_at INTEGER NOT NULL
+);
+
+CREATE VIRTUAL TABLE memories_fts USING fts5(
+    content,
+    content='memories',
+    content_rowid='rowid',
+    tokenize="unicode61 remove_diacritics 2"
+);
+
+CREATE TRIGGER memories_fts_ai AFTER INSERT ON memories BEGIN
+    INSERT INTO memories_fts(rowid, content) VALUES (new.rowid, new.content);
+END;
+
+CREATE TRIGGER memories_fts_ad AFTER DELETE ON memories BEGIN
+    INSERT INTO memories_fts(memories_fts, rowid, content)
+    VALUES ('delete', old.rowid, old.content);
+END;
+
+CREATE TRIGGER memories_fts_au AFTER UPDATE OF content ON memories BEGIN
+    INSERT INTO memories_fts(memories_fts, rowid, content)
+    VALUES ('delete', old.rowid, old.content);
+    INSERT INTO memories_fts(rowid, content) VALUES (new.rowid, new.content);
+END;
+"#;
+
 #[derive(Debug, thiserror::Error)]
 pub enum MemoryError {
     #[error("base de données : {0}")]
@@ -49,6 +124,10 @@ pub enum MemoryError {
     SessionNotFound(String),
     #[error("message inconnu : {0}")]
     MessageNotFound(String),
+    #[error("bot inconnu : {0}")]
+    BotNotFound(String),
+    #[error("mémoire inconnue : {0}")]
+    MemoryNotFound(String),
     #[error("accès concurrent à la base : {0}")]
     Poisoned(String),
     #[error("entrée invalide : {0}")]
@@ -62,7 +141,7 @@ pub struct Session {
     pub id: String,
     pub title: String,
     pub model: Option<String>,
-    pub dot_id: String,
+    pub bot_id: String,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -91,6 +170,36 @@ pub struct NewMessage<'a> {
     pub content: &'a str,
     pub reasoning: Option<&'a str>,
     pub model: Option<&'a str>,
+}
+
+/// Bot compagnon (Dot) : persona, avatar déterministe et permissions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Bot {
+    pub id: String,
+    pub name: String,
+    pub persona: String,
+    pub avatar_seed: String,
+    pub avatar_palette: Option<String>,
+    pub model: Option<String>,
+    pub tools: Vec<String>,
+    pub skills: Vec<String>,
+    pub memory_scope: String,
+    pub is_preset: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+/// Fait mémorisé par l'utilisateur (mémoire sémantique).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryItem {
+    pub id: String,
+    pub content: String,
+    pub scope: String,
+    pub bot_id: Option<String>,
+    pub session_id: Option<String>,
+    pub created_at: i64,
 }
 
 /// Accès à la base SQLite locale.
@@ -122,6 +231,7 @@ impl Db {
             connection: Mutex::new(connection),
         };
         db.migrate()?;
+        db.seed_presets()?;
         Ok(db)
     }
 
@@ -137,8 +247,31 @@ impl Db {
         if version < 1 {
             connection.execute_batch(MIGRATION_V1)?;
         }
-        if version < SCHEMA_VERSION {
-            connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+        if version < 2 {
+            connection.execute_batch(MIGRATION_V2)?;
+        }
+        connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+        Ok(())
+    }
+
+    /// Installe les bots prédéfinis manquants (idempotent).
+    fn seed_presets(&self) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        let now = now_ms();
+        for preset in glm_core::PRESET_BOTS {
+            connection.execute(
+                "INSERT OR IGNORE INTO bots
+                    (id, name, persona, avatar_seed, avatar_palette, model, tools, skills,
+                     memory_scope, is_preset, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, NULL, NULL, '[]', '[]', 'session', 1, ?5, ?5)",
+                params![
+                    preset.id,
+                    preset.name,
+                    preset.persona,
+                    preset.avatar_seed,
+                    now
+                ],
+            )?;
         }
         Ok(())
     }
@@ -153,7 +286,7 @@ impl Db {
     pub fn list_sessions(&self) -> Result<Vec<Session>, MemoryError> {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
-            "SELECT id, title, model, dot_id, created_at, updated_at
+            "SELECT id, title, model, bot_id, created_at, updated_at
              FROM sessions
              ORDER BY updated_at DESC, created_at DESC, rowid DESC",
         )?;
@@ -169,7 +302,7 @@ impl Db {
         let connection = self.lock()?;
         Ok(connection
             .query_row(
-                "SELECT id, title, model, dot_id, created_at, updated_at FROM sessions WHERE id = ?1",
+                "SELECT id, title, model, bot_id, created_at, updated_at FROM sessions WHERE id = ?1",
                 [id],
                 map_session,
             )
@@ -185,7 +318,7 @@ impl Db {
         &self,
         title: &str,
         model: Option<&str>,
-        dot_id: &str,
+        bot_id: &str,
     ) -> Result<Session, MemoryError> {
         let id = uuid::Uuid::new_v4().to_string();
         let now = now_ms();
@@ -193,19 +326,19 @@ impl Db {
             id,
             title: title.trim().to_string(),
             model: model.map(str::to_string),
-            dot_id: dot_id.to_string(),
+            bot_id: bot_id.to_string(),
             created_at: now,
             updated_at: now,
         };
         let connection = self.lock()?;
         connection.execute(
-            "INSERT INTO sessions (id, title, model, dot_id, created_at, updated_at)
+            "INSERT INTO sessions (id, title, model, bot_id, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![
                 session.id,
                 session.title,
                 session.model,
-                session.dot_id,
+                session.bot_id,
                 session.created_at,
                 session.updated_at
             ],
@@ -387,7 +520,7 @@ impl Db {
         let branch = self.create_session(
             &format!("Branche — {}", original.title),
             original.model.as_deref(),
-            &original.dot_id,
+            &original.bot_id,
         )?;
 
         let mut connection = self.lock()?;
@@ -435,6 +568,258 @@ impl Db {
 
         Ok(branch)
     }
+    // ---- Bots -----------------------------------------------------------
+
+    pub fn list_bots(&self) -> Result<Vec<Bot>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, name, persona, avatar_seed, avatar_palette, model, tools, skills,
+                    memory_scope, is_preset, created_at, updated_at
+             FROM bots ORDER BY is_preset DESC, created_at ASC, name ASC",
+        )?;
+        let rows = statement.query_map([], map_bot)?;
+        let mut bots = Vec::new();
+        for row in rows {
+            bots.push(row?);
+        }
+        Ok(bots)
+    }
+
+    pub fn get_bot(&self, id: &str) -> Result<Option<Bot>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT id, name, persona, avatar_seed, avatar_palette, model, tools, skills,
+                        memory_scope, is_preset, created_at, updated_at
+                 FROM bots WHERE id = ?1",
+                [id],
+                map_bot,
+            )
+            .optional()?)
+    }
+
+    pub fn require_bot(&self, id: &str) -> Result<Bot, MemoryError> {
+        self.get_bot(id)?
+            .ok_or_else(|| MemoryError::BotNotFound(id.to_string()))
+    }
+
+    pub fn create_bot(
+        &self,
+        name: &str,
+        persona: &str,
+        avatar_seed: &str,
+        model: Option<&str>,
+    ) -> Result<Bot, MemoryError> {
+        let name = name.trim();
+        let persona = persona.trim();
+        if name.is_empty() {
+            return Err(MemoryError::Invalid("nom de bot vide".into()));
+        }
+        if persona.is_empty() {
+            return Err(MemoryError::Invalid("persona vide".into()));
+        }
+        let now = now_ms();
+        let bot = Bot {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: name.to_string(),
+            persona: persona.to_string(),
+            avatar_seed: avatar_seed.trim().to_string(),
+            avatar_palette: None,
+            model: model.map(str::to_string),
+            tools: Vec::new(),
+            skills: Vec::new(),
+            memory_scope: "session".into(),
+            is_preset: false,
+            created_at: now,
+            updated_at: now,
+        };
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO bots
+                (id, name, persona, avatar_seed, avatar_palette, model, tools, skills,
+                 memory_scope, is_preset, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, ?10, ?10)",
+            params![
+                bot.id,
+                bot.name,
+                bot.persona,
+                bot.avatar_seed,
+                bot.avatar_palette,
+                bot.model,
+                serde_json::to_string(&bot.tools).unwrap_or_else(|_| "[]".into()),
+                serde_json::to_string(&bot.skills).unwrap_or_else(|_| "[]".into()),
+                bot.memory_scope,
+                now
+            ],
+        )?;
+        Ok(bot)
+    }
+
+    pub fn update_bot(
+        &self,
+        id: &str,
+        name: &str,
+        persona: &str,
+        avatar_seed: &str,
+        model: Option<&str>,
+    ) -> Result<Bot, MemoryError> {
+        let name = name.trim();
+        let persona = persona.trim();
+        if name.is_empty() {
+            return Err(MemoryError::Invalid("nom de bot vide".into()));
+        }
+        if persona.is_empty() {
+            return Err(MemoryError::Invalid("persona vide".into()));
+        }
+        let connection = self.lock()?;
+        let updated = connection.execute(
+            "UPDATE bots SET name = ?2, persona = ?3, avatar_seed = ?4, model = ?5, updated_at = ?6
+             WHERE id = ?1",
+            params![id, name, persona, avatar_seed.trim(), model, now_ms()],
+        )?;
+        if updated == 0 {
+            return Err(MemoryError::BotNotFound(id.to_string()));
+        }
+        drop(connection);
+        self.require_bot(id)
+    }
+
+    pub fn delete_bot(&self, id: &str) -> Result<(), MemoryError> {
+        let bot = self.require_bot(id)?;
+        if bot.is_preset {
+            return Err(MemoryError::Invalid(
+                "un bot prédéfini ne peut pas être supprimé".into(),
+            ));
+        }
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE sessions SET bot_id = ?2 WHERE bot_id = ?1",
+            params![id, glm_core::DEFAULT_BOT_ID],
+        )?;
+        connection.execute("DELETE FROM bots WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    pub fn set_session_bot(&self, session_id: &str, bot_id: &str) -> Result<Session, MemoryError> {
+        self.require_bot(bot_id)?;
+        let connection = self.lock()?;
+        let updated = connection.execute(
+            "UPDATE sessions SET bot_id = ?2, updated_at = ?3 WHERE id = ?1",
+            params![session_id, bot_id, now_ms()],
+        )?;
+        if updated == 0 {
+            return Err(MemoryError::SessionNotFound(session_id.to_string()));
+        }
+        drop(connection);
+        self.require_session(session_id)
+    }
+
+    // ---- Mémoire --------------------------------------------------------
+
+    pub fn add_memory(
+        &self,
+        content: &str,
+        scope: &str,
+        bot_id: Option<&str>,
+        session_id: Option<&str>,
+    ) -> Result<MemoryItem, MemoryError> {
+        let content = content.trim();
+        if content.is_empty() {
+            return Err(MemoryError::Invalid("mémoire vide".into()));
+        }
+        let item = MemoryItem {
+            id: uuid::Uuid::new_v4().to_string(),
+            content: content.to_string(),
+            scope: scope.to_string(),
+            bot_id: bot_id.map(str::to_string),
+            session_id: session_id.map(str::to_string),
+            created_at: now_ms(),
+        };
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO memories (id, content, scope, bot_id, session_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                item.id,
+                item.content,
+                item.scope,
+                item.bot_id,
+                item.session_id,
+                item.created_at
+            ],
+        )?;
+        Ok(item)
+    }
+
+    pub fn list_memories(&self, limit: u32) -> Result<Vec<MemoryItem>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, content, scope, bot_id, session_id, created_at
+             FROM memories ORDER BY created_at DESC LIMIT ?1",
+        )?;
+        let rows = statement.query_map([limit], map_memory)?;
+        let mut items = Vec::new();
+        for row in rows {
+            items.push(row?);
+        }
+        Ok(items)
+    }
+
+    pub fn delete_memory(&self, id: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        let deleted = connection.execute("DELETE FROM memories WHERE id = ?1", [id])?;
+        if deleted == 0 {
+            return Err(MemoryError::MemoryNotFound(id.to_string()));
+        }
+        Ok(())
+    }
+
+    /// Recherche les mémoires pertinentes (globales + celles du bot).
+    pub fn search_memories(
+        &self,
+        query: &str,
+        bot_id: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<MemoryItem>, MemoryError> {
+        let Some(fts) = fts_query(query) else {
+            return Ok(Vec::new());
+        };
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT m.id, m.content, m.scope, m.bot_id, m.session_id, m.created_at
+             FROM memories_fts f JOIN memories m ON m.rowid = f.rowid
+             WHERE memories_fts MATCH ?1
+               AND (m.scope = 'global' OR m.bot_id = ?2)
+             ORDER BY bm25(memories_fts) LIMIT ?3",
+        )?;
+        let rows = statement.query_map(params![fts, bot_id.unwrap_or(""), limit], map_memory)?;
+        let mut items = Vec::new();
+        for row in rows {
+            items.push(row?);
+        }
+        Ok(items)
+    }
+
+    /// Recherche plein texte dans l'historique des messages.
+    pub fn search_messages(&self, query: &str, limit: u32) -> Result<Vec<Message>, MemoryError> {
+        let Some(fts) = fts_query(query) else {
+            return Ok(Vec::new());
+        };
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT m.id, m.session_id, m.role, m.content, m.reasoning, m.model,
+                    m.tokens_in, m.tokens_out, m.created_at, m.seq
+             FROM messages_fts f JOIN messages m ON m.rowid = f.rowid
+             WHERE messages_fts MATCH ?1
+             ORDER BY bm25(messages_fts) LIMIT ?2",
+        )?;
+        let rows = statement.query_map(params![fts, limit], map_message)?;
+        let mut messages = Vec::new();
+        for row in rows {
+            messages.push(row?);
+        }
+        Ok(messages)
+    }
 }
 
 fn map_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<Session> {
@@ -442,7 +827,7 @@ fn map_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<Session> {
         id: row.get(0)?,
         title: row.get(1)?,
         model: row.get(2)?,
-        dot_id: row.get(3)?,
+        bot_id: row.get(3)?,
         created_at: row.get(4)?,
         updated_at: row.get(5)?,
     })
@@ -461,6 +846,50 @@ fn map_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<Message> {
         created_at: row.get(8)?,
         seq: row.get(9)?,
     })
+}
+
+fn map_bot(row: &rusqlite::Row<'_>) -> rusqlite::Result<Bot> {
+    let tools: String = row.get(6)?;
+    let skills: String = row.get(7)?;
+    Ok(Bot {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        persona: row.get(2)?,
+        avatar_seed: row.get(3)?,
+        avatar_palette: row.get(4)?,
+        model: row.get(5)?,
+        tools: serde_json::from_str(&tools).unwrap_or_default(),
+        skills: serde_json::from_str(&skills).unwrap_or_default(),
+        memory_scope: row.get(8)?,
+        is_preset: row.get::<_, i64>(9)? != 0,
+        created_at: row.get(10)?,
+        updated_at: row.get(11)?,
+    })
+}
+
+fn map_memory(row: &rusqlite::Row<'_>) -> rusqlite::Result<MemoryItem> {
+    Ok(MemoryItem {
+        id: row.get(0)?,
+        content: row.get(1)?,
+        scope: row.get(2)?,
+        bot_id: row.get(3)?,
+        session_id: row.get(4)?,
+        created_at: row.get(5)?,
+    })
+}
+
+/// Transforme une saisie libre en requête FTS5 sûre (mots en OR).
+fn fts_query(input: &str) -> Option<String> {
+    let tokens: Vec<String> = input
+        .split(|character: char| !character.is_alphanumeric())
+        .filter(|token| token.chars().count() >= 2)
+        .map(|token| format!("\"{}\"", token.replace('"', "")))
+        .collect();
+    if tokens.is_empty() {
+        None
+    } else {
+        Some(tokens.join(" OR "))
+    }
 }
 
 pub fn now_ms() -> i64 {
@@ -635,5 +1064,194 @@ mod tests {
             db.require_session("absente"),
             Err(MemoryError::SessionNotFound(_))
         ));
+    }
+}
+
+#[cfg(test)]
+mod m2_tests {
+    use super::*;
+
+    fn db() -> Db {
+        Db::open_in_memory().expect("base mémoire")
+    }
+
+    #[test]
+    fn seeds_the_three_preset_bots() {
+        let db = db();
+        let bots = db.list_bots().expect("bots");
+        assert_eq!(bots.len(), 3);
+        let ids: Vec<&str> = bots.iter().map(|bot| bot.id.as_str()).collect();
+        assert!(ids.contains(&"glm"));
+        assert!(ids.contains(&"coder"));
+        assert!(ids.contains(&"researcher"));
+        assert!(bots.iter().all(|bot| bot.is_preset));
+        assert!(bots.iter().all(|bot| !bot.persona.is_empty()));
+    }
+
+    #[test]
+    fn creates_updates_and_deletes_custom_bots() {
+        let db = db();
+        let bot = db
+            .create_bot(
+                "Mathieu",
+                "Tu es un bot de test.",
+                "mathieu-1",
+                Some("qwen"),
+            )
+            .expect("création");
+        assert!(!bot.is_preset);
+        assert_eq!(db.list_bots().expect("bots").len(), 4);
+
+        let updated = db
+            .update_bot(&bot.id, "Mathieu 2", "Nouvelle persona.", "mathieu-2", None)
+            .expect("mise à jour");
+        assert_eq!(updated.name, "Mathieu 2");
+        assert_eq!(updated.avatar_seed, "mathieu-2");
+
+        db.delete_bot(&bot.id).expect("suppression");
+        assert_eq!(db.list_bots().expect("bots").len(), 3);
+    }
+
+    #[test]
+    fn refuses_to_delete_a_preset_bot() {
+        let db = db();
+        let error = db.delete_bot("glm").expect_err("suppression interdite");
+        assert!(error.to_string().contains("prédéfini"));
+    }
+
+    #[test]
+    fn assigns_a_bot_to_a_session() {
+        let db = db();
+        let session = db.create_session("chat", None, "glm").expect("session");
+        let updated = db
+            .set_session_bot(&session.id, "coder")
+            .expect("changement de bot");
+        assert_eq!(updated.bot_id, "coder");
+        assert!(db.set_session_bot(&session.id, "inconnu").is_err());
+    }
+
+    #[test]
+    fn deleting_a_bot_reassigns_its_sessions() {
+        let db = db();
+        let bot = db
+            .create_bot("Temporaire", "persona", "temp", None)
+            .expect("bot");
+        let session = db.create_session("chat", None, &bot.id).expect("session");
+        db.delete_bot(&bot.id).expect("suppression");
+        let reloaded = db.require_session(&session.id).expect("session");
+        assert_eq!(reloaded.bot_id, "glm");
+    }
+
+    #[test]
+    fn stores_searches_and_deletes_memories() {
+        let db = db();
+        db.add_memory(
+            "L'utilisateur travaille sur Omarchy avec Hyprland.",
+            "global",
+            None,
+            None,
+        )
+        .expect("mémoire");
+        db.add_memory("Préférence : réponses courtes.", "global", None, None)
+            .expect("mémoire");
+
+        let found = db.search_memories("Hyprland", None, 5).expect("recherche");
+        assert_eq!(found.len(), 1);
+        assert!(found[0].content.contains("Omarchy"));
+
+        let all = db.list_memories(10).expect("liste");
+        assert_eq!(all.len(), 2);
+        db.delete_memory(&all[0].id).expect("suppression");
+        assert_eq!(db.list_memories(10).expect("liste").len(), 1);
+    }
+
+    #[test]
+    fn memory_search_is_accent_insensitive() {
+        let db = db();
+        db.add_memory("L'utilisateur habite à Besançon.", "global", None, None)
+            .expect("mémoire");
+        let found = db.search_memories("besancon", None, 5).expect("recherche");
+        assert_eq!(found.len(), 1);
+    }
+
+    #[test]
+    fn scopes_memories_by_bot() {
+        let db = db();
+        db.add_memory("souvenir du bot coder", "bot", Some("coder"), None)
+            .expect("mémoire");
+        assert_eq!(
+            db.search_memories("souvenir", Some("glm"), 5)
+                .expect("recherche")
+                .len(),
+            0
+        );
+        assert_eq!(
+            db.search_memories("souvenir", Some("coder"), 5)
+                .expect("recherche")
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn indexes_messages_for_full_text_search() {
+        let db = db();
+        let session = db.create_session("chat", None, "glm").expect("session");
+        db.append_message(NewMessage {
+            session_id: &session.id,
+            role: "user",
+            content: "Comment configurer Waybar sur Hyprland ?",
+            reasoning: None,
+            model: None,
+        })
+        .expect("message");
+
+        let found = db.search_messages("Waybar", 5).expect("recherche");
+        assert_eq!(found.len(), 1);
+        assert!(found[0].content.contains("Waybar"));
+    }
+
+    #[test]
+    fn fts_query_rejects_punctuation_only() {
+        assert!(fts_query("!!! ???").is_none());
+        assert_eq!(
+            fts_query("chat local").as_deref(),
+            Some("\"chat\" OR \"local\"")
+        );
+    }
+
+    #[test]
+    fn migrates_a_v1_database_and_backfills_fts() {
+        let directory = tempfile::tempdir().expect("répertoire");
+        let path = directory.path().join(DATABASE_FILE);
+        {
+            let connection = rusqlite::Connection::open(&path).expect("v1");
+            connection.execute_batch(MIGRATION_V1).expect("schéma v1");
+            connection
+                .pragma_update(None, "user_version", 1)
+                .expect("version");
+            connection
+                .execute(
+                    "INSERT INTO sessions (id, title, model, dot_id, created_at, updated_at)
+                     VALUES ('s1', 'ancienne', NULL, 'glm', 1, 1)",
+                    [],
+                )
+                .expect("session v1");
+            connection
+                .execute(
+                    "INSERT INTO messages
+                        (id, session_id, role, content, reasoning, model, tokens_in, tokens_out, created_at, seq)
+                     VALUES ('m1', 's1', 'user', 'souvenir de migration', NULL, NULL, NULL, NULL, 1, 1)",
+                    [],
+                )
+                .expect("message v1");
+        }
+
+        let db = Db::open(&path).expect("migration");
+        assert_eq!(db.schema_version().expect("version"), SCHEMA_VERSION);
+        assert_eq!(db.list_bots().expect("bots").len(), 3);
+        let found = db.search_messages("migration", 5).expect("recherche");
+        assert_eq!(found.len(), 1);
+        assert_eq!(db.require_session("s1").expect("session").bot_id, "glm");
     }
 }

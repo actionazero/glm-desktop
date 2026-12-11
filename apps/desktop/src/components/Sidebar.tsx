@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   Bot,
-  MessageSquare,
+  Brain,
   MessageSquarePlus,
   PanelLeftClose,
   PanelLeftOpen,
@@ -63,12 +63,15 @@ export function Sidebar() {
   const locale = useAppStore((state) => state.locale);
   const runtime = useAppStore((state) => state.runtime);
   const setDoctorOpen = useAppStore((state) => state.setDoctorOpen);
+  const setView = useAppStore((state) => state.setView);
+  const setMemoryOpen = useAppStore((state) => state.setMemoryOpen);
 
   const sessions = useChatStore((state) => state.sessions);
   const activeSessionId = useChatStore((state) => state.activeSessionId);
   const openSession = useChatStore((state) => state.openSession);
   const newChat = useChatStore((state) => state.newChat);
   const deleteSession = useChatStore((state) => state.deleteSession);
+  const bots = useChatStore((state) => state.bots);
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -113,7 +116,10 @@ export function Sidebar() {
         <button
           type="button"
           className="new-chat-button"
-          onClick={() => void newChat()}
+          onClick={() => {
+            void newChat();
+            setView("chat");
+          }}
           title={t("nav.newChat")}
         >
           <MessageSquarePlus size={18} strokeWidth={1.5} />
@@ -180,10 +186,20 @@ export function Sidebar() {
                     <button
                       type="button"
                       className="session-button"
-                      onClick={() => void openSession(session.id)}
+                      onClick={() => {
+                        void openSession(session.id);
+                        setView("chat");
+                      }}
                       title={session.title}
                     >
-                      <MessageSquare size={15} strokeWidth={1.5} aria-hidden="true" />
+                      <DotAvatar
+                        seed={
+                          bots.find((bot) => bot.id === session.botId)
+                            ?.avatarSeed ?? "glm"
+                        }
+                        size={18}
+                        name={session.botId}
+                      />
                       <span className="session-title">{session.title}</span>
                       <span className="session-time">
                         {formatSessionTime(session)}
@@ -212,9 +228,26 @@ export function Sidebar() {
       </div>
 
       <footer className="sidebar-footer">
-        <button type="button" className="sidebar-action" title={t("nav.bots")}>
+        <button
+          type="button"
+          className="sidebar-action"
+          title={t("nav.bots")}
+          onClick={() => {
+            setView("bots");
+            setSearchOpen(false);
+          }}
+        >
           <Bot size={18} strokeWidth={1.5} />
           {!collapsed && <span>{t("nav.bots")}</span>}
+        </button>
+        <button
+          type="button"
+          className="sidebar-action"
+          title={t("nav.memory")}
+          onClick={() => setMemoryOpen(true)}
+        >
+          <Brain size={18} strokeWidth={1.5} />
+          {!collapsed && <span>{t("nav.memory")}</span>}
         </button>
         <button
           type="button"

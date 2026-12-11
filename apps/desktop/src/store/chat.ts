@@ -2,10 +2,12 @@ import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import type {
+  Bot,
   ChatErrorPayload,
   ChatMessage,
   DonePayload,
   GenerationOutcome,
+  HardwareInfo,
   OllamaModel,
   OllamaStatus,
   SendResult,
@@ -13,6 +15,7 @@ import type {
   TokenPayload,
 } from "@glm/shared";
 import { errorMessage, inTauri } from "../lib/tauri";
+import { useAppStore } from "./app";
 
 export interface StreamState {
   sessionId: string;
@@ -23,6 +26,13 @@ export interface StreamState {
 }
 
 export type ChatStatus = "idle" | "loading" | "streaming";
+
+export interface BotInput {
+  name: string;
+  persona: string;
+  avatarSeed: string;
+  model: string | null;
+}
 
 interface ChatState {
   ready: boolean;
@@ -36,12 +46,16 @@ interface ChatState {
   modelsLoading: boolean;
   modelsError: string | null;
   selectedModel: string | null;
+  bots: Bot[];
+  activeBot: Bot | null;
+  hardware: HardwareInfo | null;
 
   init: () => Promise<void>;
   refreshSessions: () => Promise<void>;
   refreshModels: () => Promise<void>;
   openSession: (id: string) => Promise<void>;
-  newChat: () => Promise<void>;
+  newChat: (botId?: string) => Promise<void>;
+  startChatWithBot: (botId: string) => Promise<void>;
   deleteSession: (id: string) => Promise<void>;
   renameSession: (id: string, title: string) => Promise<void>;
   send: (content: string) => Promise<void>;
@@ -52,6 +66,11 @@ interface ChatState {
   exportSession: (format: "md" | "html") => Promise<string | null>;
   setModel: (name: string) => void;
   setError: (message: string | null) => void;
+  refreshHardware: () => Promise<void>;
+  createBot: (input: BotInput) => Promise<Bot | null>;
+  updateBot: (botId: string, input: BotInput) => Promise<Bot | null>;
+  deleteBot: (botId: string) => Promise<void>;
+  setSessionBot: (botId: string) => Promise<void>;
 
   onToken: (payload: TokenPayload) => void;
   onThinking: (payload: TokenPayload) => void;
@@ -78,6 +97,10 @@ function pickModel(models: OllamaModel[], stored: string | null): string | null 
     if (match) return match.name;
   }
   return models[0]?.name ?? stored;
+}
+
+function defaultBot(bots: Bot[]): Bot | null {
+  return bots.find((bot) => bot.id === "glm") ?? bots[0] ?? null;
 }
 
 function readStoredModel(): string | null {
@@ -157,6 +180,9 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   modelsLoading: false,
   modelsError: null,
   selectedModel: readStoredModel(),
+  bots: [],
+  activeBot: null,
+  hardware: null,
 
   init: async () => {
     if (!inTauri()) {
@@ -164,13 +190,19 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       return;
     }
 
-    const [sessionsResult, modelsResult] = await Promise.allSettled([
-      invoke<Session[]>("list_sessions"),
-      invoke<OllamaStatus>("ollama_models"),
-    ]);
+    const [sessionsResult, modelsResult, botsResult, hardwareResult] =
+      await Promise.allSettled([
+        invoke<Session[]>("list_sessions"),
+        invoke<OllamaStatus>("ollama_models"),
+        invoke<Bot[]>("list_bots"),
+        invoke<HardwareInfo>("hardware_info"),
+      ]);
 
     const sessions =
       sessionsResult.status === "fulfilled" ? sessionsResult.value : [];
+    const bots = botsResult.status === "fulfilled" ? botsResult.value : [];
+    const hardware =
+      hardwareResult.status === "fulfilled" ? hardwareResult.value : null;
     let models: OllamaModel[] = [];
     let modelsError: string | null = null;
     if (modelsResult.status === "fulfilled") {
@@ -186,6 +218,9 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       models,
       modelsError,
       selectedModel: selected,
+      bots,
+      hardware,
+      activeBot: defaultBot(bots),
       ready: true,
       error:
         sessionsResult.status === "rejected"
@@ -220,6 +255,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         modelsLoading: false,
       });
       if (selected) get().setModel(selected);
+      void get().refreshHardware();
     } catch (error) {
       set({ modelsLoading: false, modelsError: errorMessage(error) });
     }
@@ -231,19 +267,30 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     try {
       const messages = await invoke<ChatMessage[]>("list_messages", { sessionId: id });
       if (get().activeSessionId !== id) return;
-      set({ messages, stream: null, status: "idle" });
       const session = get().sessions.find((item) => item.id === id);
+      const bot =
+        get().bots.find((item) => item.id === session?.botId) ??
+        defaultBot(get().bots);
+      set({ messages, stream: null, status: "idle", activeBot: bot });
       if (session?.model) get().setModel(session.model);
     } catch (error) {
       set({ status: "idle", error: errorMessage(error) });
     }
   },
 
-  newChat: async () => {
+  newChat: async (botId) => {
     if (!inTauri()) return;
     try {
-      const model = get().selectedModel;
-      const session = await invoke<Session>("create_session", { model });
+      const bot =
+        get().bots.find((item) => item.id === botId) ??
+        get().activeBot ??
+        defaultBot(get().bots);
+      const model = bot?.model ?? get().selectedModel;
+      if (bot?.model) get().setModel(bot.model);
+      const session = await invoke<Session>("create_session", {
+        model,
+        botId: bot?.id,
+      });
       set((state) => ({
         sessions: [session, ...state.sessions],
         activeSessionId: session.id,
@@ -251,10 +298,16 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         stream: null,
         status: "idle",
         error: null,
+        activeBot: bot ?? null,
       }));
+      useAppStore.getState().setView("chat");
     } catch (error) {
       set({ error: errorMessage(error) });
     }
+  },
+
+  startChatWithBot: async (botId) => {
+    await get().newChat(botId);
   },
 
   deleteSession: async (id) => {
@@ -268,7 +321,13 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         if (next) {
           await get().openSession(next.id);
         } else {
-          set({ activeSessionId: null, messages: [], stream: null, status: "idle" });
+          set({
+            activeSessionId: null,
+            messages: [],
+            stream: null,
+            status: "idle",
+            activeBot: defaultBot(get().bots),
+          });
         }
       }
     } catch (error) {
@@ -437,6 +496,96 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     } catch (error) {
       set({ error: errorMessage(error) });
       return null;
+    }
+  },
+
+
+  refreshHardware: async () => {
+    if (!inTauri()) return;
+    try {
+      const hardware = await invoke<HardwareInfo>("hardware_info");
+      set({ hardware });
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+
+  createBot: async (input) => {
+    if (!inTauri()) return null;
+    try {
+      const bot = await invoke<Bot>("create_bot", {
+        name: input.name,
+        persona: input.persona,
+        avatarSeed: input.avatarSeed,
+        model: input.model,
+      });
+      set((state) => ({ bots: [...state.bots, bot] }));
+      return bot;
+    } catch (error) {
+      set({ error: errorMessage(error) });
+      return null;
+    }
+  },
+
+  updateBot: async (botId, input) => {
+    if (!inTauri()) return null;
+    try {
+      const bot = await invoke<Bot>("update_bot", {
+        botId,
+        name: input.name,
+        persona: input.persona,
+        avatarSeed: input.avatarSeed,
+        model: input.model,
+      });
+      set((state) => ({
+        bots: state.bots.map((item) => (item.id === botId ? bot : item)),
+        activeBot: state.activeBot?.id === botId ? bot : state.activeBot,
+      }));
+      return bot;
+    } catch (error) {
+      set({ error: errorMessage(error) });
+      return null;
+    }
+  },
+
+  deleteBot: async (botId) => {
+    if (!inTauri()) return;
+    try {
+      await invoke("delete_bot", { botId });
+      const bots = get().bots.filter((bot) => bot.id !== botId);
+      set({
+        bots,
+        activeBot:
+          get().activeBot?.id === botId ? defaultBot(bots) : get().activeBot,
+      });
+      await get().refreshSessions();
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+
+  setSessionBot: async (botId) => {
+    const bot = get().bots.find((item) => item.id === botId) ?? null;
+    const sessionId = get().activeSessionId;
+    if (!bot) return;
+    if (!sessionId) {
+      set({ activeBot: bot });
+      return;
+    }
+    try {
+      const session = await invoke<Session>("set_session_bot", {
+        sessionId,
+        botId,
+      });
+      set((state) => ({
+        sessions: state.sessions.map((item) =>
+          item.id === sessionId ? session : item,
+        ),
+        activeBot: bot,
+      }));
+      if (bot.model) get().setModel(bot.model);
+    } catch (error) {
+      set({ error: errorMessage(error) });
     }
   },
 

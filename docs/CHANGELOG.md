@@ -2,6 +2,35 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [0.3.0] — M2 : Dots & bots
+
+### Ajouté
+
+- Table `bots` + trois présets (GLM, Coder, Researcher) avec personas propres ;
+  CRUD des bots personnalisés, avatar procédural régénérable depuis un seed.
+- Sessions liées à un bot (`bot_id`) : persona utilisée comme system prompt,
+  avatar et nom du bot dans les messages, la barre latérale et le streaming.
+- Botothèque : grille de cartes, création/édition (nom, modèle, persona, avatar),
+  suppression confirmée (les conversations sont réattribuées à GLM).
+- Mémoire FTS5 (`memories` + index plein texte, recherche insensible aux accents),
+  périmètre global ou par bot, ajout/consultation/suppression confirmée.
+- RAG local : les faits pertinents sont injectés dans le system prompt.
+- Index FTS5 de l'historique des messages avec backfill à la migration.
+- Budget VRAM dans le sélecteur de modèle (`nvidia-smi`, RAM en repli),
+  avertissement au-delà de la mémoire libre, modèles recommandés.
+- `glm-tools` : confinement de chemins, lecture/écriture/liste, shell `bwrap`
+  (réseau coupé, approbation), capture `grim` — primitives prêtes pour le
+  registre d'outils du M3.
+- Raccourcis Ctrl+B, Ctrl+M, Ctrl+Shift+N.
+- Tests : 55 tests Rust (+1 live ignoré), 16 tests UI.
+
+### Notes
+
+- Le tool-calling du modèle (le LLM décide d'appeler un outil) n'est pas encore
+  branché : il partage le registre d'outils avec MCP au jalon M3 (décision D020).
+- La migration v2 transforme `sessions.dot_id` en `bot_id` et indexe l'historique
+  existant.
+
 ## [0.2.0] — M1 : chat local
 
 ### Ajouté

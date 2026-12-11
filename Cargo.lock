@@ -1158,15 +1158,15 @@ dependencies = [
 
 [[package]]
 name = "glm-agents"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "glm-avatars"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "glm-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "glm-llm",
  "serde",
@@ -1175,7 +1175,7 @@ dependencies = [
 
 [[package]]
 name = "glm-desktop"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "glm-core",
@@ -1191,7 +1191,7 @@ dependencies = [
 
 [[package]]
 name = "glm-llm"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "futures-util",
  "reqwest 0.12.28",
@@ -1204,14 +1204,16 @@ dependencies = [
 
 [[package]]
 name = "glm-mcp"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "glm-memory"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
+ "glm-core",
  "rusqlite",
  "serde",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
  "uuid",
@@ -1219,11 +1221,16 @@ dependencies = [
 
 [[package]]
 name = "glm-tools"
-version = "0.2.0"
+version = "0.3.0"
+dependencies = [
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "glm-voice"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "glob"

@@ -25,6 +25,52 @@ Formate proprement : markdown, code avec language, tableaux pour les comparaison
 Raisonne étape par étape pour les problèmes complexes et montre le raisonnement dans la zone dédiée. \
 Termine par l'essentiel, sans formule de politesse superflue.";
 
+/// Bot prédéfini, installé à la création de la base.
+#[derive(Debug, Clone, Copy)]
+pub struct PresetBot {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub persona: &'static str,
+    pub avatar_seed: &'static str,
+}
+
+pub const DEFAULT_BOT_ID: &str = "glm";
+
+pub const CODER_PERSONA: &str = "Tu es Coder, le bot de programmation de GLM Desktop. \
+Tu écris du code propre, lisible et testé, dans le langage demandé, et tu précises toujours le langage des blocs de code. \
+Tu expliques brièvement les décisions importantes, sans commenter chaque ligne. \
+Tu signales les cas limites, les erreurs possibles et les tests à ajouter. \
+Tu n'inventes jamais d'API : si tu ne connais pas une fonction ou un flag, tu le dis et tu proposes de vérifier. \
+Tu réponds dans la langue de l'utilisateur, en français par défaut.";
+
+pub const RESEARCHER_PERSONA: &str = "Tu es Researcher, le bot de recherche de GLM Desktop. \
+Tu structures tes réponses : question, éléments fiables, incertitudes, sources. \
+Tu distingues clairement ce qui est établi, ce qui est probable et ce qui est inconnu. \
+Tu n'inventes jamais de faits, de chiffres, de citations ni de liens ; sans outil de recherche, tu le dis explicitement. \
+Tu proposes les prochaines vérifications utiles. \
+Tu réponds dans la langue de l'utilisateur, en français par défaut.";
+
+pub const PRESET_BOTS: [PresetBot; 3] = [
+    PresetBot {
+        id: DEFAULT_BOT_ID,
+        name: "GLM",
+        persona: DEFAULT_SYSTEM_PROMPT,
+        avatar_seed: "glm",
+    },
+    PresetBot {
+        id: "coder",
+        name: "Coder",
+        persona: CODER_PERSONA,
+        avatar_seed: "coder",
+    },
+    PresetBot {
+        id: "researcher",
+        name: "Researcher",
+        persona: RESEARCHER_PERSONA,
+        avatar_seed: "researcher",
+    },
+];
+
 /// Informations exposées à l'UI via la commande `app_info`.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
