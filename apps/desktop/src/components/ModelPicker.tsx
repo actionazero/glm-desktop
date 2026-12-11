@@ -33,6 +33,7 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
   const refreshHardware = useChatStore((state) => state.refreshHardware);
 
   const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
 
   const t = (key: MessageKey) => translate(locale, key);
 
@@ -54,6 +55,29 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
       }))
       .filter((group) => group.models.length > 0);
   }, [groups, query]);
+
+  const flatModels = useMemo(
+    () =>
+      filtered.flatMap((group) =>
+        group.models.map((model) => ({ group, model })),
+      ),
+    [filtered],
+  );
+
+  useEffect(() => {
+    setActive(0);
+  }, [query]);
+
+  useEffect(() => {
+    if (flatModels.length === 0) return;
+    setActive((current) => Math.min(current, flatModels.length - 1));
+  }, [flatModels.length]);
+
+  useEffect(() => {
+    document
+      .querySelector<HTMLElement>(`[data-model-index="${active}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [active]);
 
   const pinnedModels = useMemo(() => {
     return (groups ?? []).flatMap((group) =>
@@ -100,6 +124,25 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
           value={query}
           placeholder={t("model.search")}
           onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown") {
+              event.preventDefault();
+              setActive((index) =>
+                flatModels.length === 0
+                  ? 0
+                  : Math.min(index + 1, flatModels.length - 1),
+              );
+            } else if (event.key === "ArrowUp") {
+              event.preventDefault();
+              setActive((index) => Math.max(index - 1, 0));
+            } else if (event.key === "Enter") {
+              const entry = flatModels[active];
+              if (entry) {
+                event.preventDefault();
+                select(entry.group.providerId, entry.model);
+              }
+            }
+          }}
         />
       </div>
 
@@ -162,12 +205,21 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
               const selected =
                 model.name === selectedModel &&
                 group.providerId === selectedProviderId;
+              const index = flatModels.findIndex(
+                (entry) =>
+                  entry.group.providerId === group.providerId &&
+                  entry.model.name === model.name,
+              );
               return (
                 <div className="model-row" key={model.name}>
                   <button
                     type="button"
-                    className={`model-option ${selected ? "is-selected" : ""}`}
+                    data-model-index={index}
+                    className={`model-option ${selected ? "is-selected" : ""} ${
+                      index === active ? "is-active" : ""
+                    }`}
                     onClick={() => select(group.providerId, model)}
+                    onMouseEnter={() => setActive(index)}
                   >
                     <span className="model-option-main">
                       <span className="model-option-name">

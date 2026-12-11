@@ -38,11 +38,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - Serveur MCP HTTP local connecté, outil `ping_http` appelé (`pong HTTP`).
 - Notification `notify-send` reçue (Quickshell), PNG/PDF produits par Chrome.
 - 500 messages : 13–16 lignes montées, ouverture au dernier message.
+- GPU activé (accord utilisateur) : `qwen2.5:1.5b` 16,8 → 139,3 tok/s,
+  `qwen2.5vl:3b` 8,7 → 85,5 tok/s, `qwen3:8b` 15,7 tok/s (79 % GPU).
+- Tool-calling local `qwen3:8b` (`list_directory`, 2 itérations).
 - 101 tests Rust (+ tests live ignorés), 17 tests UI, clippy et fmt verts.
 
 ### Limites
 
-- GPU non activé (accord utilisateur requis pour `ollama-cuda` + `cuda`).
+- `qwen3:8b` ne tient pas à 100 % dans 6 Go de VRAM (contexte 8192 → 73 % GPU).
 - Anthropic/Google toujours non testés avec de vraies clés.
 - Le défilement virtualisé est validé par test DOM et vérification visuelle, sans
   trace de profiling frame par frame.

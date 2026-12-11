@@ -190,8 +190,9 @@ docs/                  ARCHITECTURE, DESIGN, ADAPTERS, OMARCHY, DECISIONS
 
 ## Performances (machine cible)
 
-Démarrage **0,46 s**, RAM idle **310 Mo PSS**, premier token à chaud **64 ms**,
-16,9 tok/s sur CPU. Détails et méthode : [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+Démarrage **0,47 s**, RAM idle **310 Mo PSS**. Ollama GPU (GTX 1660 Ti) :
+**139 tok/s** sur `qwen2.5:1.5b`, **85 tok/s** sur `qwen2.5vl:3b`. Détails et
+méthode : [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
 ## Documentation
 

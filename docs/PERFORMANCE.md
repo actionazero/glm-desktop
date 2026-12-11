@@ -49,10 +49,9 @@ glm doctor benchmark
   WebKitNetworkProcess ~25 Mo. Sans le renderer DMA-BUF
   (`WEBKIT_DISABLE_DMABUF_RENDERER=1`), le RSS descend à ~443 Mo et le PSS à
   ~274 Mo.
-- **Ollama tourne ici sur CPU** (`ollama ps` : 100 % CPU) : le paquet Arch
-  `ollama` n'embarque pas CUDA. `glm doctor` le signale. Pour le GPU :
-  `pkexec pacman -S ollama-cuda` (dépend de `cuda`), puis redémarrer Ollama.
-  Sur GPU, le premier token et le débit devraient être nettement meilleurs.
+- **Ollama tourne sur GPU** depuis M8 : `ollama-cuda` + `cuda` installés,
+  service redémarré, `ollama ps` indique `100% GPU` pour les modèles ≤ 3 Go.
+  Voir la section GPU ci-dessous pour les mesures avant/après.
 - Le premier token à froid inclut le chargement du modèle (1,6 s) ; à chaud il
   est de ~64 ms sur ce CPU.
 - Les vues secondaires et les gros composants (Markdown/shiki, mermaid,
@@ -75,7 +74,23 @@ vérifié sur l'application (session « Perf 500 messages ») sans blocage visib
 
 ## GPU (M8)
 
-Ollama tourne actuellement **100 % CPU** (GTX 1660 Ti non utilisée). Le passage
-à `ollama-cuda` + `cuda` n'est pas appliqué : il nécessite l'accord explicite de
-l'utilisateur (paquets lourds, redémarrage du service). Un benchmark avant/après
-sera ajouté ici une fois l'accord donné.
+`ollama-cuda` + `cuda` installés avec l'accord de l'utilisateur, service Ollama
+redémarré. La GTX 1660 Ti est détectée (`compute=7.5`, 5,6 Gio disponibles) et
+les modèles tournent sur GPU (`ollama ps` → `100% GPU` pour 1,5b et 3b).
+
+Mesures réelles `glm doctor benchmark` (même machine, même prompt) :
+
+| Modèle | Avant (CPU) | Après (GPU) | Gain | Chargement | VRAM |
+|---|---|---|---|---|---|
+| `qwen2.5:1.5b` (1,0 Go) | 16,8 tok/s | **139,3 tok/s** | ×8,3 | 3,4 s → 3,3 s | +1,2 Go, 100 % GPU |
+| `qwen2.5vl:3b` (3,2 Go) | 8,7 tok/s | **85,5 tok/s** | ×9,8 | 7,9 s → 5,4 s | +5,2 Go, 100 % GPU |
+| `qwen3:8b` Q4_K_M (5,2 Go) | non mesuré | **15,7 tok/s** | — | 6,8 s | 21 % CPU / 79 % GPU (6 Git) |
+
+`qwen3:8b` ne tient pas entièrement dans 6 Go avec le contexte de 4096 du
+benchmark : Ollama répartit 79 % sur GPU et 21 % sur CPU. Avec le contexte 8192
+de l'application, la répartition observée est 73 % GPU / 27 % CPU. Le gain reste
+réel par rapport au CPU seul, mais le modèle n'est pas 100 % GPU.
+
+Tool-calling vérifié en local avec `qwen3:8b` : `list_directory` exécuté en
+pleine génération (2 itérations, réponse « 10 »), et avec `qwen2.5:1.5b`.
+

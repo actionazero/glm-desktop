@@ -3572,3 +3572,9 @@ body.grain-on::before {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.model-option.is-active {
+  background: var(--bg-3);
+  outline: 1px solid var(--border-strong);
+  outline-offset: -1px;
+}
