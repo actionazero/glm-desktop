@@ -3,7 +3,11 @@
 //! M1 implémente le client Ollama : `/api/chat` en NDJSON streamé, `/api/tags`
 //! pour la liste des modèles. Les providers cloud arrivent au jalon M3.
 
+pub mod anthropic;
+pub mod google;
 pub mod ollama;
+pub mod openai;
+pub mod provider;
 
 use serde::{Deserialize, Serialize};
 
@@ -61,10 +65,24 @@ pub struct Usage {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum ChatEvent {
-    Token { delta: String },
-    Thinking { delta: String },
-    Done { usage: Usage, stopped: bool },
-    Error { message: String },
+    Token {
+        delta: String,
+    },
+    Thinking {
+        delta: String,
+    },
+    ToolCall {
+        id: String,
+        name: String,
+        arguments: serde_json::Value,
+    },
+    Done {
+        usage: Usage,
+        stopped: bool,
+    },
+    Error {
+        message: String,
+    },
 }
 
 /// Erreur de la couche LLM.

@@ -1,11 +1,13 @@
 //! Commandes Tauri du chat local (sessions, messages, génération, export).
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use glm_core::{
     build_conversation, derive_title, PromptBudget, DEFAULT_BOT_ID, DEFAULT_SYSTEM_PROMPT,
 };
-use glm_llm::ollama::ModelInfo;
+use glm_llm::provider::ModelInfo;
+use glm_llm::provider::{self, Provider};
 use glm_llm::{Message as LlmMessage, Role};
 use glm_memory::{
     Bot, MemoryItem, Message as StoredMessage, NewMessage, Session, DEFAULT_SESSION_TITLE,
@@ -14,6 +16,7 @@ use serde::Serialize;
 use tauri::{AppHandle, State};
 
 use crate::chat::start_generation;
+use crate::commands_providers::provider_config;
 use crate::state::AppState;
 
 #[derive(Debug, Serialize)]
@@ -173,6 +176,62 @@ fn attach_images(
     Ok(())
 }
 
+/// Construit le provider demandé (clé lue dans Secret Service).
+fn resolve_provider(db: &glm_memory::Db, provider_id: &str) -> Result<Arc<dyn Provider>, String> {
+    let stored = db.require_provider(provider_id).map_err(failure)?;
+    if !stored.enabled {
+        return Err("Ce provider est désactivé dans les réglages.".into());
+    }
+    let cloud_enabled = db
+        .get_setting("providers.cloudEnabled")
+        .ok()
+        .flatten()
+        .map(|value| value != "false")
+        .unwrap_or(true);
+    let is_local = stored.protocol == "ollama"
+        || stored.base_url.contains("localhost")
+        || stored.base_url.contains("127.0.0.1");
+    if !cloud_enabled && !is_local {
+        return Err("Le cloud est désactivé (Réglages → Confidentialité).".into());
+    }
+    let config = provider_config(&stored)?;
+    Ok(provider::build(&config))
+}
+
+/// Vérifie le budget quotidien (0 = désactivé).
+fn ensure_budget(db: &glm_memory::Db, force: bool) -> Result<(), String> {
+    if force {
+        return Ok(());
+    }
+    let budget: f64 = db
+        .get_setting("providers.budgetDaily")
+        .ok()
+        .flatten()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(5.0);
+    if budget <= 0.0 {
+        return Ok(());
+    }
+    let midnight = chrono::Local::now()
+        .date_naive()
+        .and_hms_opt(0, 0, 0)
+        .map(|naive| {
+            naive
+                .and_local_timezone(chrono::Local)
+                .single()
+                .map(|datetime| datetime.timestamp_millis())
+                .unwrap_or(0)
+        })
+        .unwrap_or(0);
+    let spent = db.cost_since(midnight).unwrap_or(0.0);
+    if spent >= budget {
+        return Err(format!(
+            "Budget quotidien atteint ({spent:.2} $ / {budget:.2} $). Ajustez le budget dans Réglages → Modèles & Providers."
+        ));
+    }
+    Ok(())
+}
+
 fn truncate_chars(value: &str, max: usize) -> String {
     if value.chars().count() <= max {
         return value.to_string();
@@ -275,12 +334,17 @@ pub fn branch_session(
 // ---- Génération ---------------------------------------------------------
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn send_message(
     app: AppHandle,
     state: State<'_, AppState>,
     session_id: String,
     content: String,
     model: String,
+    provider_id: Option<String>,
+    price_in: Option<f64>,
+    price_out: Option<f64>,
+    force: Option<bool>,
 ) -> Result<SendResult, String> {
     let content = content.trim().to_string();
     if content.is_empty() {
@@ -290,6 +354,11 @@ pub fn send_message(
         return Err("Message trop long (32 000 caractères maximum).".into());
     }
     let model = clean_model(&model)?;
+    let provider_id = provider_id
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| "ollama-local".to_string());
+    ensure_budget(&state.db, force.unwrap_or(false))?;
+    let provider = resolve_provider(&state.db, &provider_id)?;
     let mut session = state.db.require_session(&session_id).map_err(failure)?;
 
     if session.title == DEFAULT_SESSION_TITLE {
@@ -325,7 +394,11 @@ pub fn send_message(
         state.inner().clone(),
         session_id.clone(),
         assistant_message.id.clone(),
+        provider,
+        provider_id,
         model,
+        price_in,
+        price_out,
         conversation,
     );
 
@@ -343,14 +416,22 @@ pub fn stop_generation(state: State<'_, AppState>, session_id: String) -> Result
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn regenerate(
     app: AppHandle,
     state: State<'_, AppState>,
     session_id: String,
     message_id: String,
     model: String,
+    provider_id: Option<String>,
+    price_in: Option<f64>,
+    price_out: Option<f64>,
 ) -> Result<GenerationOutcome, String> {
     let model = clean_model(&model)?;
+    let provider_id = provider_id
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| "ollama-local".to_string());
+    let provider = resolve_provider(&state.db, &provider_id)?;
     let session = state.db.require_session(&session_id).map_err(failure)?;
     let target = state
         .db
@@ -379,7 +460,11 @@ pub fn regenerate(
         state.inner().clone(),
         session_id.clone(),
         assistant.id.clone(),
+        provider,
+        provider_id,
         model,
+        price_in,
+        price_out,
         conversation,
     );
 
@@ -390,6 +475,7 @@ pub fn regenerate(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn edit_message(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -397,6 +483,9 @@ pub fn edit_message(
     message_id: String,
     content: String,
     model: String,
+    provider_id: Option<String>,
+    price_in: Option<f64>,
+    price_out: Option<f64>,
 ) -> Result<GenerationOutcome, String> {
     let content = content.trim().to_string();
     if content.is_empty() {
@@ -406,6 +495,10 @@ pub fn edit_message(
         return Err("Message trop long (32 000 caractères maximum).".into());
     }
     let model = clean_model(&model)?;
+    let provider_id = provider_id
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| "ollama-local".to_string());
+    let provider = resolve_provider(&state.db, &provider_id)?;
     let session = state.db.require_session(&session_id).map_err(failure)?;
     let target = state
         .db
@@ -438,7 +531,11 @@ pub fn edit_message(
         state.inner().clone(),
         session_id.clone(),
         assistant.id.clone(),
+        provider,
+        provider_id,
         model,
+        price_in,
+        price_out,
         conversation,
     );
 

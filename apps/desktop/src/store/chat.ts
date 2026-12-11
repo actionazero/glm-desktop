@@ -11,6 +11,8 @@ import type {
   HardwareInfo,
   OllamaModel,
   OllamaStatus,
+  ProviderModels,
+  ProviderView,
   SendResult,
   Session,
   TokenPayload,
@@ -49,6 +51,12 @@ interface ChatState {
   modelsLoading: boolean;
   modelsError: string | null;
   selectedModel: string | null;
+  selectedProviderId: string | null;
+  selectedPriceIn: number | null;
+  selectedPriceOut: number | null;
+  providers: ProviderView[];
+  modelGroups: ProviderModels[] | null;
+  pins: Array<[string, string]>;
   bots: Bot[];
   activeBot: Bot | null;
   hardware: HardwareInfo | null;
@@ -58,6 +66,9 @@ interface ChatState {
   init: () => Promise<void>;
   refreshSessions: () => Promise<void>;
   refreshModels: () => Promise<void>;
+  loadAllModels: () => Promise<void>;
+  refreshProviders: () => Promise<void>;
+  togglePin: (providerId: string, model: string) => Promise<void>;
   openSession: (id: string) => Promise<void>;
   newChat: (botId?: string) => Promise<void>;
   startChatWithBot: (botId: string) => Promise<void>;
@@ -69,7 +80,12 @@ interface ChatState {
   edit: (messageId: string, content: string) => Promise<void>;
   branch: (messageId: string) => Promise<void>;
   exportSession: (format: "md" | "html") => Promise<string | null>;
-  setModel: (name: string) => void;
+  setModel: (
+    name: string,
+    providerId?: string,
+    priceIn?: number | null,
+    priceOut?: number | null,
+  ) => void;
   setError: (message: string | null) => void;
   refreshHardware: () => Promise<void>;
   createBot: (input: BotInput) => Promise<Bot | null>;
@@ -88,6 +104,7 @@ interface ChatState {
 }
 
 const MODEL_STORAGE_KEY = "glm-desktop/selected-model";
+const SELECTION_KEY = "glm-desktop/selection";
 
 const PREFERRED_MODELS = [
   "qwen3:8b",
@@ -124,6 +141,31 @@ function readStoredModel(): string | null {
     return localStorage.getItem(MODEL_STORAGE_KEY);
   } catch {
     return null;
+  }
+}
+
+interface StoredSelection {
+  provider?: string;
+  model?: string;
+  priceIn?: number | null;
+  priceOut?: number | null;
+}
+
+function readSelection(): StoredSelection | null {
+  try {
+    const raw = localStorage.getItem(SELECTION_KEY);
+    return raw ? (JSON.parse(raw) as StoredSelection) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSelection(selection: StoredSelection) {
+  try {
+    localStorage.setItem(SELECTION_KEY, JSON.stringify(selection));
+    if (selection.model) localStorage.setItem(MODEL_STORAGE_KEY, selection.model);
+  } catch {
+    // stockage indisponible
   }
 }
 
@@ -195,7 +237,13 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   models: [],
   modelsLoading: false,
   modelsError: null,
-  selectedModel: readStoredModel(),
+  selectedModel: readSelection()?.model ?? readStoredModel(),
+  selectedProviderId: readSelection()?.provider ?? "ollama-local",
+  selectedPriceIn: readSelection()?.priceIn ?? null,
+  selectedPriceOut: readSelection()?.priceOut ?? null,
+  providers: [],
+  modelGroups: null,
+  pins: [],
   bots: [],
   activeBot: null,
   hardware: null,
@@ -208,12 +256,13 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       return;
     }
 
-    const [sessionsResult, modelsResult, botsResult, voiceResult] =
+    const [sessionsResult, modelsResult, botsResult, voiceResult, providersResult] =
       await Promise.allSettled([
         invoke<Session[]>("list_sessions"),
         invoke<OllamaStatus>("ollama_models"),
         invoke<Bot[]>("list_bots"),
         invoke<VoiceStatus>("voice_status"),
+        invoke<ProviderView[]>("list_providers"),
       ]);
 
     const sessions =
@@ -228,12 +277,20 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       modelsError = errorMessage(modelsResult.reason);
     }
 
-    const selected = pickModel(models, get().selectedModel);
+    const providers =
+      providersResult.status === "fulfilled" ? providersResult.value : [];
+    const storedProvider = get().selectedProviderId ?? "ollama-local";
+    const selected =
+      storedProvider === "ollama-local"
+        ? pickModel(models, get().selectedModel)
+        : get().selectedModel ?? models[0]?.name ?? null;
     set({
       sessions,
       models,
       modelsError,
       selectedModel: selected,
+      selectedProviderId: storedProvider,
+      providers,
       bots,
       voice: voiceResult.status === "fulfilled" ? voiceResult.value : null,
       activeBot: defaultBot(bots),
@@ -259,21 +316,71 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   },
 
   refreshModels: async () => {
+    await get().loadAllModels();
+    void get().refreshHardware();
+  },
+
+  loadAllModels: async () => {
     if (!inTauri()) return;
-    set({ modelsLoading: true, modelsError: null });
+    set({ modelsLoading: true });
     try {
-      const status = await invoke<OllamaStatus>("ollama_models");
-      const selected = pickModel(status.models, get().selectedModel);
+      const [groups, pins] = await Promise.all([
+        invoke<ProviderModels[]>("list_all_models"),
+        invoke<Array<[string, string]>>("list_model_pins"),
+      ]);
+      const flat = groups.flatMap((group) => group.models);
+      const ollama = groups.find((group) => group.providerId === "ollama-local");
+      let selectedModel = get().selectedModel;
+      let selectedProvider = get().selectedProviderId;
+      if (!selectedModel && flat.length > 0) {
+        const firstGroup = groups.find((group) => group.models.length > 0);
+        selectedModel = firstGroup?.models[0]?.name ?? flat[0].name;
+        selectedProvider = firstGroup?.providerId ?? selectedProvider;
+      }
       set({
-        models: status.models,
-        modelsError: status.error,
-        selectedModel: selected,
+        modelGroups: groups,
+        models: flat,
+        pins,
         modelsLoading: false,
+        modelsError: ollama?.error ?? null,
+        selectedModel,
+        selectedProviderId: selectedProvider,
       });
-      if (selected) get().setModel(selected);
-      void get().refreshHardware();
+      if (selectedModel && selectedProvider) {
+        const model = flat.find((entry) => entry.name === selectedModel);
+        writeSelection({
+          provider: selectedProvider,
+          model: selectedModel,
+          priceIn: model?.priceIn ?? null,
+          priceOut: model?.priceOut ?? null,
+        });
+      }
     } catch (error) {
       set({ modelsLoading: false, modelsError: errorMessage(error) });
+    }
+  },
+
+  refreshProviders: async () => {
+    if (!inTauri()) return;
+    try {
+      const providers = await invoke<ProviderView[]>("list_providers");
+      set({ providers });
+      if (!providers.some((entry) => entry.provider.id === get().selectedProviderId)) {
+        const fallback = providers[0]?.provider.id ?? "ollama-local";
+        set({ selectedProviderId: fallback });
+      }
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+
+  togglePin: async (providerId, model) => {
+    try {
+      await invoke<boolean>("toggle_model_pin", { providerId, model });
+      const pins = await invoke<Array<[string, string]>>("list_model_pins");
+      set({ pins });
+    } catch (error) {
+      set({ error: errorMessage(error) });
     }
   },
 
@@ -288,7 +395,18 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         get().bots.find((item) => item.id === session?.botId) ??
         defaultBot(get().bots);
       set({ messages, stream: null, status: "idle", activeBot: bot });
-      if (session?.model) get().setModel(session.model);
+      const lastProvider = [...messages]
+        .reverse()
+        .find((message) => message.role === "assistant" && message.providerId)
+        ?.providerId;
+      if (lastProvider) {
+        get().setModel(
+          session?.model ?? get().selectedModel ?? "",
+          lastProvider,
+        );
+      } else if (session?.model) {
+        get().setModel(session.model);
+      }
       void get().loadAttachments();
     } catch (error) {
       set({ status: "idle", error: errorMessage(error) });
@@ -392,6 +510,10 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         sessionId,
         content: text,
         model,
+        providerId: get().selectedProviderId ?? "ollama-local",
+        priceIn: get().selectedPriceIn,
+        priceOut: get().selectedPriceOut,
+        force: false,
       });
       set((state) => ({
         activeSessionId: result.session.id,
@@ -433,6 +555,9 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         sessionId: message.sessionId,
         messageId,
         model,
+        providerId: get().selectedProviderId ?? "ollama-local",
+        priceIn: get().selectedPriceIn,
+        priceOut: get().selectedPriceOut,
       });
       set((state) => ({
         sessions: [
@@ -459,6 +584,9 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         messageId,
         content: text,
         model,
+        providerId: get().selectedProviderId ?? "ollama-local",
+        priceIn: get().selectedPriceIn,
+        priceOut: get().selectedPriceOut,
       });
       set((state) => ({
         sessions: [
@@ -690,13 +818,20 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     }
   },
 
-  setModel: (name) => {
-    set({ selectedModel: name });
-    try {
-      localStorage.setItem(MODEL_STORAGE_KEY, name);
-    } catch {
-      // stockage indisponible : le modèle reste en mémoire
-    }
+  setModel: (name, providerId, priceIn, priceOut) => {
+    const provider = providerId ?? get().selectedProviderId ?? "ollama-local";
+    set({
+      selectedModel: name,
+      selectedProviderId: provider,
+      selectedPriceIn: priceIn ?? null,
+      selectedPriceOut: priceOut ?? null,
+    });
+    writeSelection({
+      provider,
+      model: name,
+      priceIn: priceIn ?? null,
+      priceOut: priceOut ?? null,
+    });
   },
 
   setError: (message) => set({ error: message }),
@@ -733,6 +868,8 @@ export const useChatStore = create<ChatState>()((set, get) => ({
               reasoning: payload.reasoning || null,
               tokensIn: payload.usage.promptTokens,
               tokensOut: payload.usage.evalTokens,
+              providerId: payload.providerId,
+              costUsd: payload.costUsd,
             }
           : message,
       ),
@@ -744,6 +881,9 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       const app = useAppStore.getState();
       app.setArtifact(artifacts[artifacts.length - 1]);
       app.setPanelTab("artifacts");
+    }
+    if (useAppStore.getState().autoRead && payload.content.trim()) {
+      void invoke("speak", { text: payload.content }).catch(() => undefined);
     }
     void get().refreshSessions();
   },

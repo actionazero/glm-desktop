@@ -68,7 +68,10 @@ Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
   `list_attachments`, `delete_attachment`, `attachment_text`, `detect_agents`,
   `start_fleet`, `list_agent_runs`, `get_agent_run`, `stop_agent_run`,
   `delete_agent_run`, `paste_clipboard_image`, `save_text_file`, `voice_status`,
-  `dictate`, `speak`.
+  `dictate`, `speak`, `list_providers`, `save_provider`, `delete_provider`,
+  `test_provider`, `list_provider_models`, `list_all_models`, `get_settings`,
+  `set_setting`, `db_stats`, `run_doctor`, `run_benchmark`, `export_data`,
+  `purge_attachments`, `cleanup_fleet_worktrees`.
 - Streaming : channels Tauri, append-only côté UI (pas de re-render global).
 
 ## Démarrage

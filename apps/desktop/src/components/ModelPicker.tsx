@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { AlertTriangle, Check, RefreshCw } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Check, Pin, RefreshCw, Search, Settings2, Sparkles } from "lucide-react";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { translate, type MessageKey } from "../i18n";
@@ -10,156 +10,244 @@ function formatSize(bytes: number, locale: string): string {
   return `${value.toFixed(1)} ${locale === "fr" ? "Go" : "GB"}`;
 }
 
-const RECOMMENDED = ["qwen3:8b", "qwen2.5-coder:7b", "gemma3:4b"];
-
-const OVERHEAD_MIB = 800;
-
-function gib(mib: number): string {
-  return `${(mib / 1024).toFixed(1)}`;
+function formatPrice(value: number): string {
+  return value < 0.01 ? value.toFixed(4) : value.toFixed(2);
 }
 
 export function ModelPicker({ onClose }: { onClose: () => void }) {
   const locale = useAppStore((state) => state.locale);
-  const models = useChatStore((state) => state.models);
+  const setView = useAppStore((state) => state.setView);
+  const setSettingsSection = useAppStore((state) => state.setSettingsSection);
+
+  const groups = useChatStore((state) => state.modelGroups);
+  const providers = useChatStore((state) => state.providers);
   const selectedModel = useChatStore((state) => state.selectedModel);
-  const modelsError = useChatStore((state) => state.modelsError);
+  const selectedProviderId = useChatStore((state) => state.selectedProviderId);
   const modelsLoading = useChatStore((state) => state.modelsLoading);
-  const refreshModels = useChatStore((state) => state.refreshModels);
+  const modelsError = useChatStore((state) => state.modelsError);
+  const pins = useChatStore((state) => state.pins);
+  const loadAllModels = useChatStore((state) => state.loadAllModels);
+  const togglePin = useChatStore((state) => state.togglePin);
   const setModel = useChatStore((state) => state.setModel);
   const hardware = useChatStore((state) => state.hardware);
   const refreshHardware = useChatStore((state) => state.refreshHardware);
-  const ref = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!hardware) void refreshHardware();
-  }, [hardware, refreshHardware]);
-
-  const freeMib = hardware?.gpu?.freeMib ?? hardware?.ramAvailableMib ?? 0;
-  const totalMib = hardware?.gpu?.totalMib ?? hardware?.ramTotalMib ?? 0;
-
-  const missingRecommended = RECOMMENDED.filter(
-    (name) => !models.some((model) => model.name === name),
-  );
+  const [query, setQuery] = useState("");
 
   const t = (key: MessageKey) => translate(locale, key);
 
   useEffect(() => {
-    function onPointerDown(event: MouseEvent) {
-      if (ref.current && !ref.current.contains(event.target as Node)) onClose();
-    }
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [onClose]);
+    void loadAllModels();
+    if (!hardware) void refreshHardware();
+  }, [loadAllModels, refreshHardware, hardware]);
+
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return (groups ?? [])
+      .map((group) => ({
+        ...group,
+        models: needle
+          ? group.models.filter((model) =>
+              model.name.toLowerCase().includes(needle),
+            )
+          : group.models,
+      }))
+      .filter((group) => group.models.length > 0);
+  }, [groups, query]);
+
+  const pinnedModels = useMemo(() => {
+    return (groups ?? []).flatMap((group) =>
+      group.models
+        .filter((model) =>
+          pins.some(
+            ([providerId, name]) =>
+              providerId === group.providerId && name === model.name,
+          ),
+        )
+        .map((model) => ({ group, model })),
+    );
+  }, [groups, pins]);
+
+  const freeVram = hardware?.gpu?.freeMib ?? hardware?.ramAvailableMib ?? 0;
+
+  function select(providerId: string, model: { name: string; priceIn?: number | null; priceOut?: number | null }) {
+    setModel(model.name, providerId, model.priceIn ?? null, model.priceOut ?? null);
+    onClose();
+  }
 
   return (
-    <div
-      className="model-popover"
-      ref={ref}
-      role="dialog"
-      aria-label={t("model.title")}
-    >
+    <div className="model-popover" role="dialog" aria-label={t("model.title")}>
       <header className="model-popover-header">
         <span>{t("model.title")}</span>
-        <button
-          type="button"
-          className="icon-button"
-          onClick={() => void refreshModels()}
-          title={t("model.refresh")}
-          aria-label={t("model.refresh")}
-          disabled={modelsLoading}
-        >
-          <RefreshCw
-            size={15}
-            strokeWidth={1.6}
-            className={modelsLoading ? "spin" : undefined}
-          />
-        </button>
+        <div className="model-popover-tools">
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => void loadAllModels()}
+            title={t("model.refresh")}
+            aria-label={t("model.refresh")}
+            disabled={modelsLoading}
+          >
+            <RefreshCw size={15} className={modelsLoading ? "spin" : undefined} />
+          </button>
+        </div>
       </header>
 
-      {modelsError && (
-        <p className="model-error" role="alert">
-          {t("model.unreachable").replace("{url}", "127.0.0.1:11434")}
-        </p>
-      )}
+      <div className="model-search">
+        <Search size={14} strokeWidth={1.5} />
+        <input
+          autoFocus
+          value={query}
+          placeholder={t("model.search")}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </div>
 
-      {hardware && (
+      {hardware?.gpu && freeVram > 0 && (
         <p className="model-budget">
-          {hardware.gpu
-            ? translate(locale, "model.budgetVram", {
-                free: gib(freeMib),
-                total: gib(totalMib),
-              })
-            : translate(locale, "model.budgetRam", { free: gib(freeMib) })}
+          VRAM libre : {(freeVram / 1024).toFixed(1)} / {(hardware.gpu.totalMib / 1024).toFixed(1)} Go
           <span>{t("model.oneAtATime")}</span>
         </p>
       )}
 
-      <ul className="model-list">
-        {models.map((model) => {
-          const requiredMib = Math.round(model.size / (1024 * 1024)) + OVERHEAD_MIB;
-          const exceeds = freeMib > 0 && requiredMib > freeMib;
-          return (
-            <li key={model.name}>
-              <button
-                type="button"
-                className={`model-option ${
-                  model.name === selectedModel ? "is-selected" : ""
-                } ${exceeds ? "is-over-budget" : ""}`}
-                onClick={() => {
-                  setModel(model.name);
-                  onClose();
-                }}
-                title={exceeds ? t("model.exceeds") : undefined}
-              >
-                <span className="model-option-main">
-                  <span className="model-option-name">{model.name}</span>
-                  <span className="model-option-meta">
-                    {[model.parameterSize, model.quantization, formatSize(model.size, locale)]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
+      {groups === null && modelsLoading && (
+        <p className="model-empty">{t("model.loading")}</p>
+      )}
+
+      {modelsError && (
+        <p className="model-error" role="alert">
+          Ollama : {modelsError}
+        </p>
+      )}
+
+      {pinnedModels.length > 0 && query === "" && (
+        <div className="model-pinned">
+          <span className="model-group-title">{t("model.pinned")}</span>
+          {pinnedModels.map(({ group, model }) => (
+            <button
+              type="button"
+              key={`pin-${group.providerId}-${model.name}`}
+              className="model-option is-pinned"
+              onClick={() => select(group.providerId, model)}
+            >
+              <span className="model-option-main">
+                <span className="model-option-name">{model.name}</span>
+                <span className="model-option-meta">{group.providerName}</span>
+              </span>
+              <Pin size={13} className="model-pin is-on" />
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="model-groups">
+        {filtered.map((group) => (
+          <section className="model-group" key={group.providerId}>
+            <header className="model-group-head">
+              <span className="model-group-title">
+                {group.providerName}
+                <span className={`model-badge ${group.local ? "is-local" : "is-cloud"}`}>
+                  {group.local
+                    ? group.protocol === "ollama"
+                      ? t("model.local")
+                      : t("model.custom")
+                    : t("model.cloud")}
                 </span>
-                {exceeds ? (
-                  <AlertTriangle
-                    size={15}
-                    strokeWidth={1.8}
-                    className="model-warning"
-                    aria-label={t("model.exceeds")}
-                  />
-                ) : (
-                  model.name === selectedModel && (
-                    <Check size={15} strokeWidth={2} />
-                  )
-                )}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+              </span>
+            </header>
+            {group.error && (
+              <p className="model-group-error">{group.error}</p>
+            )}
+            {group.models.map((model) => {
+              const selected =
+                model.name === selectedModel &&
+                group.providerId === selectedProviderId;
+              return (
+                <div className="model-row" key={model.name}>
+                  <button
+                    type="button"
+                    className={`model-option ${selected ? "is-selected" : ""}`}
+                    onClick={() => select(group.providerId, model)}
+                  >
+                    <span className="model-option-main">
+                      <span className="model-option-name">
+                        {model.name}
+                        {model.vision && (
+                          <span className="model-cap" title="Vision">
+                            vision
+                          </span>
+                        )}
+                        {model.tools && (
+                          <span className="model-cap" title="Outils">
+                            tools
+                          </span>
+                        )}
+                      </span>
+                      <span className="model-option-meta">
+                        {[
+                          model.parameterSize,
+                          model.quantization,
+                          formatSize(model.size, locale),
+                          model.contextLength
+                            ? `${Math.round(model.contextLength / 1000)}k ctx`
+                            : null,
+                          model.priceIn != null && model.priceOut != null
+                            ? `$${formatPrice(model.priceIn)}/$${formatPrice(model.priceOut)} /M`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </span>
+                    {selected && <Check size={15} strokeWidth={2} />}
+                  </button>
+                  <button
+                    type="button"
+                    className="model-pin-button"
+                    onClick={() => void togglePin(group.providerId, model.name)}
+                    title={t("model.pin")}
+                    aria-label={t("model.pin")}
+                  >
+                    <Pin
+                      size={12}
+                      className={
+                        pins.some(
+                          ([providerId, name]) =>
+                            providerId === group.providerId && name === model.name,
+                        )
+                          ? "model-pin is-on"
+                          : "model-pin"
+                      }
+                    />
+                  </button>
+                </div>
+              );
+            })}
+          </section>
+        ))}
+      </div>
 
-      {missingRecommended.length > 0 && (
-        <details className="model-recommended">
-          <summary>{t("model.recommended")}</summary>
-          <ul>
-            {missingRecommended.map((name) => (
-              <li key={name}>
-                <code>ollama pull {name}</code>
-              </li>
-            ))}
-          </ul>
-        </details>
+      {filtered.length === 0 && !modelsLoading && (
+        <p className="model-empty">{t("model.noResults")}</p>
       )}
 
-      {models.length === 0 && !modelsLoading && !modelsError && (
-        <p className="model-empty">{t("model.empty")}</p>
+      {providers.length === 0 && (
+        <p className="model-empty">{t("model.noProviders")}</p>
       )}
+
+      <button
+        type="button"
+        className="model-manage"
+        onClick={() => {
+          setSettingsSection("providers");
+          setView("settings");
+          onClose();
+        }}
+      >
+        <Settings2 size={14} strokeWidth={1.5} />
+        {t("model.manage")}
+        <Sparkles size={12} className="model-manage-spark" />
+      </button>
     </div>
   );
 }

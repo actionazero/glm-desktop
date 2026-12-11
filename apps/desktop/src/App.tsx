@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
   ChatErrorPayload,
@@ -15,6 +16,8 @@ import { SidePanel } from "./components/SidePanel";
 import { DoctorDialog } from "./components/DoctorDialog";
 import { MemoryDialog } from "./components/MemoryDialog";
 import { WebDialog } from "./components/WebDialog";
+import { SettingsView } from "./components/SettingsView";
+import { applyAppearance } from "./lib/appearance";
 
 const BotsView = lazy(() =>
   import("./components/BotsView").then((module) => ({ default: module.BotsView })),
@@ -90,6 +93,25 @@ export default function App() {
     };
   }, []);
 
+  // Préférences globales (apparence, Entrée, lecture auto, raccourcis).
+  useEffect(() => {
+    if (!inTauri()) return;
+    let cancelled = false;
+    void invoke<Record<string, string>>("get_settings")
+      .then((settings) => {
+        if (cancelled) return;
+        applyAppearance(settings);
+        useAppStore.getState().setPreferences({
+          enterToSend: settings["general.enterToSend"] !== "false",
+          autoRead: settings["voice.autoRead"] === "true",
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Chargement initial des sessions et des modèles.
   useEffect(() => {
     if (chatInitialized) return;
@@ -102,9 +124,16 @@ export default function App() {
     function onKeyDown(event: KeyboardEvent) {
       if (!(event.ctrlKey || event.metaKey)) return;
       const key = event.key.toLowerCase();
-      if (key === "l") {
+      if (key === ",") {
+        event.preventDefault();
+        useAppStore.getState().setView("settings");
+      } else if (key === "l") {
         event.preventDefault();
         document.getElementById("composer-input")?.focus();
+      } else if (key === "p" && event.shiftKey) {
+        event.preventDefault();
+        const store = useAppStore.getState();
+        store.setModelPickerOpen(!store.modelPickerOpen);
       } else if (key === "b") {
         event.preventDefault();
         const store = useAppStore.getState();
@@ -161,6 +190,8 @@ export default function App() {
             <SkillsView />
           ) : view === "fleet" ? (
             <FleetView />
+          ) : view === "settings" ? (
+            <SettingsView />
           ) : (
             <>
               <ChatView />

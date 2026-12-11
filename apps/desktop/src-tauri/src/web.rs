@@ -99,13 +99,21 @@ fn searxng_base() -> String {
 }
 
 /// Recherche web : SearXNG local d'abord, puis Tavily/Brave si configurés.
-pub async fn search(query: &str) -> Result<Vec<SearchResult>, String> {
+pub async fn search(
+    query: &str,
+    searxng_url: Option<&str>,
+    tavily_key: Option<&str>,
+    brave_key: Option<&str>,
+) -> Result<Vec<SearchResult>, String> {
     let query = query.trim();
     if query.is_empty() {
         return Err("Recherche vide.".into());
     }
     let http = client()?;
-    let base = searxng_base();
+    let base = searxng_url
+        .filter(|value| !value.trim().is_empty())
+        .map(|value| value.trim_end_matches('/').to_string())
+        .unwrap_or_else(searxng_base);
 
     if let Ok(results) = searxng_search(&http, &base, query).await {
         if !results.is_empty() {
@@ -113,22 +121,24 @@ pub async fn search(query: &str) -> Result<Vec<SearchResult>, String> {
         }
     }
 
-    if let Ok(key) = std::env::var("GLM_TAVILY_API_KEY") {
-        if !key.trim().is_empty() {
-            if let Ok(results) = tavily_search(&http, &key, query).await {
-                if !results.is_empty() {
-                    return Ok(results);
-                }
+    let tavily = tavily_key
+        .map(str::to_string)
+        .or_else(|| std::env::var("GLM_TAVILY_API_KEY").ok());
+    if let Some(key) = tavily.filter(|key| !key.trim().is_empty()) {
+        if let Ok(results) = tavily_search(&http, &key, query).await {
+            if !results.is_empty() {
+                return Ok(results);
             }
         }
     }
 
-    if let Ok(key) = std::env::var("GLM_BRAVE_API_KEY") {
-        if !key.trim().is_empty() {
-            if let Ok(results) = brave_search(&http, &key, query).await {
-                if !results.is_empty() {
-                    return Ok(results);
-                }
+    let brave = brave_key
+        .map(str::to_string)
+        .or_else(|| std::env::var("GLM_BRAVE_API_KEY").ok());
+    if let Some(key) = brave.filter(|key| !key.trim().is_empty()) {
+        if let Ok(results) = brave_search(&http, &key, query).await {
+            if !results.is_empty() {
+                return Ok(results);
             }
         }
     }

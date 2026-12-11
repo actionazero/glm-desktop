@@ -297,7 +297,15 @@ export function Sidebar() {
           <Stethoscope size={18} strokeWidth={1.5} />
           {!collapsed && <span>{t("nav.doctor")}</span>}
         </button>
-        <button type="button" className="sidebar-action" title={t("nav.settings")}>
+        <button
+          type="button"
+          className="sidebar-action"
+          title={t("nav.settings")}
+          onClick={() => {
+            setView("settings");
+            setSearchOpen(false);
+          }}
+        >
           <Settings size={18} strokeWidth={1.5} />
           {!collapsed && <span>{t("nav.settings")}</span>}
         </button>

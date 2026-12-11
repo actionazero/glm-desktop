@@ -5,7 +5,7 @@ import type { AppInfo, Locale, ThemeName } from "@glm/shared";
 import type { Artifact } from "../lib/artifacts";
 
 export type PanelTab = "artifacts" | "fleet";
-export type AppView = "chat" | "bots" | "mcp" | "skills" | "fleet";
+export type AppView = "chat" | "bots" | "mcp" | "skills" | "fleet" | "settings";
 
 interface AppState {
   theme: ThemeName;
@@ -18,9 +18,13 @@ interface AppState {
   runtime: "tauri" | "browser";
   activeSessionId: string | null;
   view: AppView;
+  settingsSection: string;
   memoryOpen: boolean;
   webOpen: boolean;
   artifact: Artifact | null;
+  enterToSend: boolean;
+  autoRead: boolean;
+  modelPickerOpen: boolean;
 
   setTheme: (theme: ThemeName) => void;
   cycleTheme: () => void;
@@ -35,9 +39,12 @@ interface AppState {
   setRuntime: (runtime: "tauri" | "browser") => void;
   setActiveSession: (id: string | null) => void;
   setView: (view: AppView) => void;
+  setSettingsSection: (section: string) => void;
   setMemoryOpen: (open: boolean) => void;
   setWebOpen: (open: boolean) => void;
   setArtifact: (artifact: Artifact | null) => void;
+  setPreferences: (preferences: { enterToSend?: boolean; autoRead?: boolean }) => void;
+  setModelPickerOpen: (open: boolean) => void;
 }
 
 const THEME_ORDER: ThemeName[] = ["dark", "light", "oled"];
@@ -55,9 +62,13 @@ export const useAppStore = create<AppState>()(
       runtime: "browser",
       activeSessionId: null,
       view: "chat",
+      settingsSection: "general",
       memoryOpen: false,
       webOpen: false,
       artifact: null,
+      enterToSend: true,
+      autoRead: false,
+      modelPickerOpen: false,
 
       setTheme: (theme) =>
         set((state) => {
@@ -118,6 +129,10 @@ export const useAppStore = create<AppState>()(
         set((state) => {
           state.view = view;
         }),
+      setSettingsSection: (section) =>
+        set((state) => {
+          state.settingsSection = section;
+        }),
       setMemoryOpen: (open) =>
         set((state) => {
           state.memoryOpen = open;
@@ -129,6 +144,19 @@ export const useAppStore = create<AppState>()(
       setArtifact: (artifact) =>
         set((state) => {
           state.artifact = artifact;
+        }),
+      setPreferences: (preferences) =>
+        set((state) => {
+          if (preferences.enterToSend !== undefined) {
+            state.enterToSend = preferences.enterToSend;
+          }
+          if (preferences.autoRead !== undefined) {
+            state.autoRead = preferences.autoRead;
+          }
+        }),
+      setModelPickerOpen: (open) =>
+        set((state) => {
+          state.modelPickerOpen = open;
         }),
     })),
     {

@@ -9,11 +9,14 @@ mod commands;
 mod commands_files;
 mod commands_fleet;
 mod commands_mcp;
+mod commands_providers;
+mod commands_settings;
 mod commands_skills;
 mod commands_voice;
 mod commands_web;
 mod fleet;
 mod mcp;
+mod secrets;
 mod skills;
 mod state;
 mod voice;
@@ -41,6 +44,14 @@ use commands_fleet::{
 use commands_mcp::{
     call_mcp_tool, connect_mcp_server, delete_mcp_server, disconnect_mcp_server, list_mcp_servers,
     save_mcp_server,
+};
+use commands_providers::{
+    delete_provider, list_all_models, list_model_pins, list_provider_catalog, list_provider_models,
+    list_providers, save_provider, test_provider, toggle_model_pin,
+};
+use commands_settings::{
+    cleanup_fleet_worktrees, clear_integration_key, db_stats, export_data, get_settings,
+    purge_attachments, run_benchmark, run_doctor, set_integration_key, set_setting,
 };
 use commands_skills::{create_skill, delete_skill, list_skills};
 use commands_voice::{dictate, speak, voice_status};
@@ -144,7 +155,26 @@ pub fn run() {
             delete_agent_run,
             voice_status,
             dictate,
-            speak
+            speak,
+            list_provider_catalog,
+            list_providers,
+            save_provider,
+            delete_provider,
+            test_provider,
+            list_provider_models,
+            list_all_models,
+            toggle_model_pin,
+            list_model_pins,
+            get_settings,
+            set_setting,
+            db_stats,
+            run_doctor,
+            purge_attachments,
+            cleanup_fleet_worktrees,
+            set_integration_key,
+            clear_integration_key,
+            run_benchmark,
+            export_data
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer GLM Desktop");

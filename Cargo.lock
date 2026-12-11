@@ -92,6 +92,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "async-trait"
+version = "0.1.92"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "82f6aeea286b8eb4dd3431a1be1b59d290ace00f5bfd8e2a159bc2a05e2c1667"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "atk"
 version = "0.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1434,7 +1445,7 @@ dependencies = [
 
 [[package]]
 name = "glm-agents"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "glm-core",
  "serde",
@@ -1445,11 +1456,11 @@ dependencies = [
 
 [[package]]
 name = "glm-avatars"
-version = "1.0.0"
+version = "1.1.0"
 
 [[package]]
 name = "glm-cli"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "glm-agents",
  "glm-core",
@@ -1461,7 +1472,7 @@ dependencies = [
 
 [[package]]
 name = "glm-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "glm-llm",
  "serde",
@@ -1470,7 +1481,7 @@ dependencies = [
 
 [[package]]
 name = "glm-desktop"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "base64 0.22.1",
  "calamine",
@@ -1497,8 +1508,9 @@ dependencies = [
 
 [[package]]
 name = "glm-llm"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
+ "async-trait",
  "futures-util",
  "reqwest 0.12.28",
  "serde",
@@ -1510,7 +1522,7 @@ dependencies = [
 
 [[package]]
 name = "glm-mcp"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "glm-core",
@@ -1524,7 +1536,7 @@ dependencies = [
 
 [[package]]
 name = "glm-memory"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "glm-core",
  "rusqlite",
@@ -1537,7 +1549,7 @@ dependencies = [
 
 [[package]]
 name = "glm-tools"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "serde",
  "tempfile",
@@ -1546,7 +1558,7 @@ dependencies = [
 
 [[package]]
 name = "glm-voice"
-version = "1.0.0"
+version = "1.1.0"
 
 [[package]]
 name = "glob"

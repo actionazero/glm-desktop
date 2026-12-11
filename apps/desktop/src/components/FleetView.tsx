@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
+import { invoke } from "@tauri-apps/api/core";
 import {
   Copy,
   FolderGit2,
@@ -47,6 +48,24 @@ function MissionDialog({ onClose }: { onClose: () => void }) {
   const [repo, setRepo] = useState("");
   const [task, setTask] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
+  const [prefilled, setPrefilled] = useState(false);
+
+  useEffect(() => {
+    if (prefilled || agents.length === 0) return;
+    setPrefilled(true);
+    void invoke<Record<string, string>>("get_settings")
+      .then((settings) => {
+        const raw = settings["fleet.defaultAgents"];
+        if (!raw) return;
+        try {
+          const ids = JSON.parse(raw) as string[];
+          setSelected(ids.filter((id) => agents.some((agent) => agent.id === id && agent.installed)));
+        } catch {
+          // réglage invalide : aucune présélection
+        }
+      })
+      .catch(() => undefined);
+  }, [agents, prefilled]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

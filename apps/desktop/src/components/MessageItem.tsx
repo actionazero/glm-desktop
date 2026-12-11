@@ -174,6 +174,11 @@ export const MessageItem = memo(function MessageItem({
               {message.tokensIn ?? 0} → {message.tokensOut} tokens
             </span>
           )}
+          {message.costUsd != null && message.costUsd > 0 && (
+            <span className="message__cost">
+              ${message.costUsd < 0.0001 ? message.costUsd.toFixed(6) : message.costUsd.toFixed(4)}
+            </span>
+          )}
         </header>
 
         {message.reasoning && (

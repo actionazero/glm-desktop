@@ -41,9 +41,12 @@ export function Topbar() {
   const sessions = useChatStore((state) => state.sessions);
   const activeSessionId = useChatStore((state) => state.activeSessionId);
   const selectedModel = useChatStore((state) => state.selectedModel);
+  const selectedProviderId = useChatStore((state) => state.selectedProviderId);
+  const providers = useChatStore((state) => state.providers);
+  const pickerOpen = useAppStore((state) => state.modelPickerOpen);
+  const setPickerOpen = useAppStore((state) => state.setModelPickerOpen);
   const exportSession = useChatStore((state) => state.exportSession);
 
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   const t = (key: MessageKey) => translate(locale, key);
@@ -73,9 +76,11 @@ export function Topbar() {
                 ? t("skills.title")
                 : view === "fleet"
                   ? t("fleet.title")
-                  : activeSession?.title ?? t("nav.newChat")}
+                  : view === "settings"
+                    ? t("settings.title")
+                    : activeSession?.title ?? t("nav.newChat")}
         </h1>
-        <span className="topbar-badge">M5</span>
+        <span className="topbar-badge">M7</span>
       </div>
 
       <div className="topbar-actions">
@@ -83,13 +88,18 @@ export function Topbar() {
           type="button"
           className="model-pill"
           title={t("topbar.model")}
-          onClick={() => setPickerOpen((open) => !open)}
+          onClick={() => setPickerOpen(!pickerOpen)}
           aria-haspopup="dialog"
           aria-expanded={pickerOpen}
         >
           <Sparkles size={15} strokeWidth={1.5} />
           <span>{selectedModel ?? "—"}</span>
-          <span className="pill-tag">{t("topbar.local")}</span>
+          <span className="pill-tag">
+            {providers.find((entry) => entry.provider.id === selectedProviderId)
+              ?.local
+              ? t("topbar.local")
+              : t("topbar.cloud")}
+          </span>
         </button>
 
         {pickerOpen && <ModelPicker onClose={() => setPickerOpen(false)} />}

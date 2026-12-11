@@ -36,6 +36,7 @@ export function Composer() {
   const removeAttachment = useChatStore((state) => state.removeAttachment);
   const pasteImage = useChatStore((state) => state.pasteImage);
   const voice = useChatStore((state) => state.voice);
+  const enterToSend = useAppStore((state) => state.enterToSend);
   const setChatError = useChatStore((state) => state.setError);
 
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
@@ -195,7 +196,8 @@ export function Composer() {
             }
           }}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
+            if (event.key !== "Enter" || event.shiftKey) return;
+            if (event.ctrlKey || event.metaKey || enterToSend) {
               event.preventDefault();
               submit();
             }

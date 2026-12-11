@@ -2,6 +2,40 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.1.0] — M7 : providers & réglages
+
+### Ajouté
+
+- Abstraction `Provider` avec 4 protocoles (Ollama, OpenAI-compatible,
+  Anthropic, Google) et événements normalisés.
+- Catalogue de providers (OpenAI, Anthropic, Google, Mistral, xAI, Groq,
+  DeepSeek, OpenRouter, Together, LM Studio, vLLM, Ollama compat, Personnalisé).
+- Clés API dans le Secret Service (`secret-tool`), affichage masqué, test de
+  connexion, suppression ; aucune clé en clair sur disque.
+- Sélecteur de modèles groupé par provider (badges Local/Cloud/Perso), recherche,
+  épingles, contexte, vision/tools, prix.
+- Coût réel par message (`cost_usd`) et budget quotidien bloquant.
+- Réglages complets : 10 sections avec persistance SQLite et application live
+  (langue, Entrée, apparence, providers, voix, mémoire/données, confidentialité,
+  intégrations, flotte, raccourcis, à propos).
+- Export JSON des données, purge des pièces jointes, nettoyage des worktrees,
+  doctor/benchmark depuis l'UI.
+- Raccourci Ctrl+, et Ctrl+Shift+P (sélecteur de modèles).
+
+### Vérifié
+
+- Streaming réel DeepSeek (`deepseek-flash`) et OpenRouter
+  (`qwen/qwen4-35b-a3b`), coût affiché.
+- Endpoint personnalisé (mock OpenAI local) en streaming.
+- Régression Ollama local.
+- 92 tests Rust (+3 live ignorés), 16 tests UI.
+
+### Limites
+
+- Anthropic/Google non testés avec de vraies clés.
+- Personnalisation des raccourcis, import JSON, audit des outils et vérification
+  de mise à jour restent partiels (documentés dans Réglages).
+
 ## [1.0.0] — M6 : durcissement
 
 ### Ajouté

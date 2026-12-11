@@ -27,7 +27,7 @@ chrono = "0.4"
 base64 = "0.22"
 tauri-plugin-dialog = "2"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
-tokio = { version = "1", features = ["rt-multi-thread"] }
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
 scraper = "0.29.0"
 pdf-extract = "0.12.1"
 calamine = "0.38.0"

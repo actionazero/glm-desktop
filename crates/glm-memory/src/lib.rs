@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA_VERSION: i64 = 4;
+pub const SCHEMA_VERSION: i64 = 5;
 pub const DATABASE_FILE: &str = "glm.db";
 pub const DEFAULT_SESSION_TITLE: &str = "Nouveau chat";
 
@@ -191,6 +191,40 @@ CREATE TABLE agent_runs (
 );
 "#;
 
+const MIGRATION_V5: &str = r#"
+CREATE TABLE providers (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL,
+    protocol   TEXT NOT NULL,
+    base_url   TEXT NOT NULL,
+    enabled    INTEGER NOT NULL DEFAULT 1,
+    is_builtin INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+INSERT OR IGNORE INTO providers
+    (id, name, protocol, base_url, enabled, is_builtin, created_at, updated_at)
+VALUES ('ollama-local', 'Ollama (local)', 'ollama', 'http://127.0.0.1:11434', 1, 1, 0, 0);
+
+CREATE TABLE settings (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE model_pins (
+    provider_id TEXT NOT NULL,
+    model       TEXT NOT NULL,
+    created_at  INTEGER NOT NULL,
+    PRIMARY KEY (provider_id, model)
+);
+
+ALTER TABLE messages ADD COLUMN provider_id TEXT;
+ALTER TABLE messages ADD COLUMN cost_usd REAL;
+CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at);
+"#;
+
 #[derive(Debug, thiserror::Error)]
 pub enum MemoryError {
     #[error("base de données : {0}")]
@@ -203,6 +237,8 @@ pub enum MemoryError {
     BotNotFound(String),
     #[error("mémoire inconnue : {0}")]
     MemoryNotFound(String),
+    #[error("provider inconnu : {0}")]
+    ProviderNotFound(String),
     #[error("accès concurrent à la base : {0}")]
     Poisoned(String),
     #[error("entrée invalide : {0}")]
@@ -222,7 +258,7 @@ pub struct Session {
 }
 
 /// Message persisté.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Message {
     pub id: String,
@@ -233,6 +269,8 @@ pub struct Message {
     pub model: Option<String>,
     pub tokens_in: Option<u32>,
     pub tokens_out: Option<u32>,
+    pub provider_id: Option<String>,
+    pub cost_usd: Option<f64>,
     pub created_at: i64,
     pub seq: i64,
 }
@@ -335,6 +373,20 @@ pub struct AgentRun {
     pub updated_at: i64,
 }
 
+/// Provider configuré (local ou cloud). La clé vit dans Secret Service.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Provider {
+    pub id: String,
+    pub name: String,
+    pub protocol: String,
+    pub base_url: String,
+    pub enabled: bool,
+    pub is_builtin: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
 /// Accès à la base SQLite locale.
 pub struct Db {
     connection: Mutex<Connection>,
@@ -388,6 +440,9 @@ impl Db {
         }
         if version < 4 {
             connection.execute_batch(MIGRATION_V4)?;
+        }
+        if version < 5 {
+            connection.execute_batch(MIGRATION_V5)?;
         }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
@@ -524,7 +579,8 @@ impl Db {
     pub fn list_messages(&self, session_id: &str) -> Result<Vec<Message>, MemoryError> {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
-            "SELECT id, session_id, role, content, reasoning, model, tokens_in, tokens_out, created_at, seq
+            "SELECT id, session_id, role, content, reasoning, model, tokens_in, tokens_out,
+                    created_at, seq, provider_id, cost_usd
              FROM messages WHERE session_id = ?1 ORDER BY seq ASC",
         )?;
         let rows = statement.query_map([session_id], map_message)?;
@@ -539,7 +595,8 @@ impl Db {
         let connection = self.lock()?;
         Ok(connection
             .query_row(
-                "SELECT id, session_id, role, content, reasoning, model, tokens_in, tokens_out, created_at, seq
+                "SELECT id, session_id, role, content, reasoning, model, tokens_in, tokens_out,
+                        created_at, seq, provider_id, cost_usd
                  FROM messages WHERE id = ?1",
                 [id],
                 map_message,
@@ -587,6 +644,8 @@ impl Db {
             model: message.model.map(str::to_string),
             tokens_in: None,
             tokens_out: None,
+            provider_id: None,
+            cost_usd: None,
             created_at: now,
             seq: next_seq,
         })
@@ -947,7 +1006,7 @@ impl Db {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
             "SELECT m.id, m.session_id, m.role, m.content, m.reasoning, m.model,
-                    m.tokens_in, m.tokens_out, m.created_at, m.seq
+                    m.tokens_in, m.tokens_out, m.created_at, m.seq, m.provider_id, m.cost_usd
              FROM messages_fts f JOIN messages m ON m.rowid = f.rowid
              WHERE messages_fts MATCH ?1
              ORDER BY bm25(messages_fts) LIMIT ?2",
@@ -1338,6 +1397,206 @@ impl Db {
         connection.execute("DELETE FROM agent_runs WHERE id = ?1", [id])?;
         Ok(())
     }
+
+    // ---- Providers ------------------------------------------------------
+
+    pub fn list_providers(&self) -> Result<Vec<Provider>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, name, protocol, base_url, enabled, is_builtin, created_at, updated_at
+             FROM providers ORDER BY is_builtin DESC, created_at ASC, name ASC",
+        )?;
+        let rows = statement.query_map([], map_provider)?;
+        let mut providers = Vec::new();
+        for row in rows {
+            providers.push(row?);
+        }
+        Ok(providers)
+    }
+
+    pub fn get_provider(&self, id: &str) -> Result<Option<Provider>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT id, name, protocol, base_url, enabled, is_builtin, created_at, updated_at
+                 FROM providers WHERE id = ?1",
+                [id],
+                map_provider,
+            )
+            .optional()?)
+    }
+
+    pub fn require_provider(&self, id: &str) -> Result<Provider, MemoryError> {
+        self.get_provider(id)?
+            .ok_or_else(|| MemoryError::ProviderNotFound(id.to_string()))
+    }
+
+    pub fn save_provider(
+        &self,
+        id: Option<&str>,
+        name: &str,
+        protocol: &str,
+        base_url: &str,
+        enabled: bool,
+    ) -> Result<Provider, MemoryError> {
+        let name = name.trim();
+        let base_url = base_url.trim();
+        if name.is_empty() || base_url.is_empty() {
+            return Err(MemoryError::Invalid("nom ou URL vide".into()));
+        }
+        let id = id
+            .map(str::to_string)
+            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        let now = now_ms();
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO providers (id, name, protocol, base_url, enabled, is_builtin, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?6)
+             ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                protocol = excluded.protocol,
+                base_url = excluded.base_url,
+                enabled = excluded.enabled,
+                updated_at = excluded.updated_at",
+            params![id, name, protocol, base_url, if enabled { 1 } else { 0 }, now],
+        )?;
+        drop(connection);
+        self.require_provider(&id)
+    }
+
+    pub fn delete_provider(&self, id: &str) -> Result<(), MemoryError> {
+        let provider = self.require_provider(id)?;
+        if provider.is_builtin {
+            return Err(MemoryError::Invalid(
+                "le provider local intégré ne peut pas être supprimé".into(),
+            ));
+        }
+        let connection = self.lock()?;
+        connection.execute("DELETE FROM providers WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    // ---- Réglages -------------------------------------------------------
+
+    pub fn get_setting(&self, key: &str) -> Result<Option<String>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
+                row.get(0)
+            })
+            .optional()?)
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+            params![key, value, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn all_settings(&self) -> Result<std::collections::BTreeMap<String, String>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare("SELECT key, value FROM settings")?;
+        let rows = statement.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?;
+        let mut settings = std::collections::BTreeMap::new();
+        for row in rows {
+            let (key, value) = row?;
+            settings.insert(key, value);
+        }
+        Ok(settings)
+    }
+
+    pub fn toggle_model_pin(&self, provider_id: &str, model: &str) -> Result<bool, MemoryError> {
+        let connection = self.lock()?;
+        let deleted = connection.execute(
+            "DELETE FROM model_pins WHERE provider_id = ?1 AND model = ?2",
+            params![provider_id, model],
+        )?;
+        if deleted > 0 {
+            return Ok(false);
+        }
+        connection.execute(
+            "INSERT INTO model_pins (provider_id, model, created_at) VALUES (?1, ?2, ?3)",
+            params![provider_id, model, now_ms()],
+        )?;
+        Ok(true)
+    }
+
+    pub fn list_model_pins(&self) -> Result<Vec<(String, String)>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement =
+            connection.prepare("SELECT provider_id, model FROM model_pins ORDER BY created_at")?;
+        let rows = statement.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?;
+        let mut pins = Vec::new();
+        for row in rows {
+            pins.push(row?);
+        }
+        Ok(pins)
+    }
+
+    /// Met à jour le provider, le coût et les tokens d'un message terminé.
+    pub fn set_message_usage(
+        &self,
+        id: &str,
+        provider_id: Option<&str>,
+        cost_usd: Option<f64>,
+        tokens_in: Option<u32>,
+        tokens_out: Option<u32>,
+    ) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        let updated = connection.execute(
+            "UPDATE messages SET provider_id = ?2, cost_usd = ?3, tokens_in = ?4, tokens_out = ?5
+             WHERE id = ?1",
+            params![id, provider_id, cost_usd, tokens_in, tokens_out],
+        )?;
+        if updated == 0 {
+            return Err(MemoryError::MessageNotFound(id.to_string()));
+        }
+        Ok(())
+    }
+
+    pub fn cost_since(&self, timestamp: i64) -> Result<f64, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection.query_row(
+            "SELECT COALESCE(SUM(cost_usd), 0) FROM messages WHERE created_at >= ?1",
+            [timestamp],
+            |row| row.get(0),
+        )?)
+    }
+
+    pub fn counts(&self) -> Result<(i64, i64, i64, i64), MemoryError> {
+        let connection = self.lock()?;
+        let sessions =
+            connection.query_row("SELECT COUNT(*) FROM sessions", [], |row| row.get(0))?;
+        let messages =
+            connection.query_row("SELECT COUNT(*) FROM messages", [], |row| row.get(0))?;
+        let attachments =
+            connection.query_row("SELECT COUNT(*) FROM attachments", [], |row| row.get(0))?;
+        let memories =
+            connection.query_row("SELECT COUNT(*) FROM memories", [], |row| row.get(0))?;
+        Ok((sessions, messages, attachments, memories))
+    }
+
+    pub fn delete_all_attachments(&self) -> Result<Vec<String>, MemoryError> {
+        let mut connection = self.lock()?;
+        let paths = {
+            let mut statement = connection.prepare("SELECT path FROM attachments")?;
+            let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+            rows.collect::<Result<Vec<_>, _>>()?
+        };
+        let transaction = connection.transaction()?;
+        transaction.execute("DELETE FROM attachment_chunks", [])?;
+        transaction.execute("DELETE FROM attachments", [])?;
+        transaction.commit()?;
+        Ok(paths)
+    }
 }
 
 fn map_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<Session> {
@@ -1363,6 +1622,8 @@ fn map_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<Message> {
         tokens_out: row.get(7)?,
         created_at: row.get(8)?,
         seq: row.get(9)?,
+        provider_id: row.get(10)?,
+        cost_usd: row.get(11)?,
     })
 }
 
@@ -1489,6 +1750,19 @@ fn map_agent_run(row: &rusqlite::Row<'_>) -> rusqlite::Result<AgentRun> {
         deletions: row.get::<_, i64>(12)? as u32,
         created_at: row.get(13)?,
         updated_at: row.get(14)?,
+    })
+}
+
+fn map_provider(row: &rusqlite::Row<'_>) -> rusqlite::Result<Provider> {
+    Ok(Provider {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        protocol: row.get(2)?,
+        base_url: row.get(3)?,
+        enabled: row.get::<_, i64>(4)? != 0,
+        is_builtin: row.get::<_, i64>(5)? != 0,
+        created_at: row.get(6)?,
+        updated_at: row.get(7)?,
     })
 }
 

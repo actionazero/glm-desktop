@@ -263,3 +263,40 @@ Le backend logue `GLM_STARTUP_MS=<ms>` au premier `app_info` (chargement de
 l'UI). Cela permet de mesurer le vrai démarrage (process → interface prête) sans
 chronomètre externe. Les vues secondaires sont chargées à la demande et
 `nvidia-smi` n'est plus appelé au démarrage.
+
+## D036 — Un trait Provider, quatre protocoles
+
+`glm_llm::provider::Provider` expose `list_models`, `chat` (stream) et
+`test_connection`. Ollama est encapsulé sans régression ; OpenAI-compatible
+couvre OpenAI, Mistral, xAI, Groq, DeepSeek, OpenRouter, Together, LM Studio,
+vLLM et les gateways maison. Anthropic et Google ont leur propre code SSE.
+Les flags/URLs restent éditables et sont à revérifier à chaque évolution d'API.
+
+## D037 — Clés dans le Secret Service, jamais en SQLite
+
+Les clés sont écrites/lues via `secret-tool` (service `glm-desktop`). L'UI ne
+reçoit qu'un aperçu masqué. Aucun fallback en clair : si le daemon est absent,
+l'enregistrement échoue. Les presets du catalogue utilisent des identifiants
+stables pour réutiliser une clé déjà enregistrée.
+
+## D038 — Coûts et budget
+
+Les métadonnées OpenRouter fournissent les prix réels ; les autres providers
+utilisent un catalogue d'estimations. Le coût est calculé dans le backend à
+partir des tokens du `Done` et des prix transmis par l'UI, puis persisté sur le
+message. Le budget quotidien (USD) est vérifié avant chaque envoi ; 0 le
+désactive.
+
+## D039 — Réglages génériques en clé/valeur
+
+Les préférences sont stockées dans `settings(key, value)` avec des préfixes
+(`general.`, `appearance.`, `providers.`, …). L'UI applique les changements en
+live (zoom, densité, animations, Entrée) et les recharge au démarrage. Les
+secrets d'intégration (Tavily/Brave) ne passent jamais par cette table.
+
+## D040 — Limites assumées du M7
+
+Anthropic/Google sont implémentés mais non testés faute de clés. La
+personnalisation des raccourcis, l'import JSON, l'audit des outils et la
+vérification de mise à jour restent à compléter (M8/M9) ; aucun bouton factice
+n'est affiché pour ces éléments.

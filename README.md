@@ -18,6 +18,7 @@ utilisable sur un ASUS TUF A15 (16 Go RAM, GTX 1660 Ti 6 Go) et au-delà.
 | **M4** | Flotte d'agents : OpenCode, Claude Code, Codex, Gemini, worktrees, kanban | ✅ |
 | **M5** | Multimodal : vision locale, artifacts, voix (adaptateurs), i18n fr/en | ✅ |
 | **M6** | Durcissement : PKGBUILD, `glm doctor` + benchmark, perf, docs | ✅ |
+| **M7** | Providers & endpoints (4 protocoles) + Réglages complets — v1.1.0 | ✅ |
 
 ## Prérequis (Arch / Omarchy)
 
@@ -155,6 +156,19 @@ packages/ui            tokens CSS « Graphite Aurora »
 packages/shared        types IPC partagés
 docs/                  ARCHITECTURE, DESIGN, ADAPTERS, OMARCHY, DECISIONS
 ```
+
+## Providers & Réglages (v1.1)
+
+- **4 protocoles** : Ollama, OpenAI-compatible, Anthropic, Google Gemini ; tout
+  endpoint éditable (LM Studio, vLLM, proxy LiteLLM, gateway maison).
+- **Clés dans le Secret Service**, affichage masqué, test de connexion, cloud
+  globalement désactivable ; jamais de clé en SQLite.
+- **Sélecteur groupé** par provider avec badges Local / Cloud / Perso, recherche,
+  épingles, contexte, capacités et prix.
+- **Coût par message** et **budget quotidien** bloquant.
+- **Réglages** : 10 sections (général, apparence, providers, voix, mémoire,
+  confidentialité, intégrations, flotte, raccourcis, à propos).
+- Détails et limites : [docs/PROVIDERS.md](docs/PROVIDERS.md).
 
 ## Performances (machine cible)
 

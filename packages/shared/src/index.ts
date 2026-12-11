@@ -37,6 +37,8 @@ export interface ChatMessage {
   model: string | null;
   tokensIn: number | null;
   tokensOut: number | null;
+  providerId?: string | null;
+  costUsd?: number | null;
   createdAt: number;
   seq: number;
 }
@@ -190,6 +192,53 @@ export interface OllamaModel {
   parameterSize: string;
   quantization: string;
   family: string;
+  contextLength?: number | null;
+  vision?: boolean;
+  tools?: boolean;
+  priceIn?: number | null;
+  priceOut?: number | null;
+}
+
+export interface Provider {
+  id: string;
+  name: string;
+  protocol: string;
+  baseUrl: string;
+  enabled: boolean;
+  isBuiltin: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ProviderView {
+  provider: Provider;
+  hasKey: boolean;
+  keyHint: string | null;
+  local: boolean;
+}
+
+export interface ProviderCatalogEntry {
+  name: string;
+  protocol: string;
+  baseUrl: string;
+  keyHint: string;
+  local: boolean;
+}
+
+export interface ProviderTestResult {
+  ok: boolean;
+  latencyMs: number;
+  models: number;
+  error: string | null;
+}
+
+export interface ProviderModels {
+  providerId: string;
+  providerName: string;
+  protocol: string;
+  local: boolean;
+  models: OllamaModel[];
+  error: string | null;
 }
 
 export interface OllamaStatus {
@@ -228,6 +277,8 @@ export interface DonePayload {
   reasoning: string;
   usage: Usage;
   stopped: boolean;
+  providerId: string;
+  costUsd: number | null;
 }
 
 export interface ChatErrorPayload {
