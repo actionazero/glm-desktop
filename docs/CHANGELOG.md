@@ -41,7 +41,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - GPU activé (accord utilisateur) : `qwen2.5:1.5b` 16,8 → 139,3 tok/s,
   `qwen2.5vl:3b` 8,7 → 85,5 tok/s, `qwen3:8b` 15,7 tok/s (79 % GPU).
 - Tool-calling local `qwen3:8b` (`list_directory`, 2 itérations).
-- 101 tests Rust (+ tests live ignorés), 17 tests UI, clippy et fmt verts.
+- 94 tests Rust (+4 tests live ignorés), 17 tests UI, clippy et fmt verts.
 
 ### Limites
 
