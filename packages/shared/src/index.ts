@@ -147,6 +147,35 @@ export interface Attachment {
   createdAt: number;
 }
 
+
+/** Adaptateur de CLI d'agent de code. */
+export interface AgentInfo {
+  id: string;
+  name: string;
+  binary: string;
+  installed: boolean;
+  version: string | null;
+}
+
+/** Exécution d'un agent sur un worktree isolé. */
+export interface AgentRun {
+  id: string;
+  repo: string;
+  agent: string;
+  task: string;
+  worktree: string;
+  branch: string;
+  status: string;
+  exitCode: number | null;
+  output: string;
+  diff: string;
+  filesChanged: number;
+  insertions: number;
+  deletions: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface OllamaModel {
   name: string;
   size: number;

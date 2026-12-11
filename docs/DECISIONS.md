@@ -192,3 +192,26 @@ PDF (`pdf-extract`), DOCX/PPTX (XML OOXML via `zip` + `quick-xml`), XLSX
 découpés en extraits de 1 200 caractères et indexés en FTS5 ; le prompt reçoit
 les extraits pertinents avec le nom du fichier entre crochets. Les images sont
 acceptées mais leur contenu n'est pas analysé avant M5 (vision).
+
+## D027 — Worktrees sous le répertoire de données
+
+Chaque exécution reçoit `~/.local/share/glm-desktop/worktrees/<run-id>` et une
+branche `glm/<8 premiers caractères>`. Le dépôt principal n'est jamais modifié :
+les diffs sont calculés dans le worktree (`git add -A`, `git diff --cached HEAD`)
+et le worktree est supprimé avec sa branche à la suppression de l'exécution. Les
+processus sont tués à la fermeture de la fenêtre (`cancel_all`).
+
+## D028 — Flags headless : OpenCode vérifié, les autres best-effort
+
+Seul OpenCode 2.5.1 est installé sur la machine cible : les flags
+`run --format json --auto --archived` sont testés de bout en bout. Les commandes
+Claude Code, Codex et Gemini suivent leur documentation actuelle mais n'ont pas
+pu être validées ici ; `docs/ADAPTERS.md` liste ce qui doit être revérifié. Les
+adaptateurs échouent proprement si le binaire est absent.
+
+## D029 — La flotte exécute une mission, pas une décomposition automatique
+
+M4 lance la mission saisie par l'utilisateur sur k agents, chacun dans son
+worktree. La décomposition par GLM (superviseur) et le tool-calling pendant la
+génération arrivent après le socle de la flotte : la valeur d'acceptation
+(parallélisme, isolation, diffs) ne dépend pas du modèle.

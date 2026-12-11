@@ -7,9 +7,11 @@ mod attachments;
 mod chat;
 mod commands;
 mod commands_files;
+mod commands_fleet;
 mod commands_mcp;
 mod commands_skills;
 mod commands_web;
+mod fleet;
 mod mcp;
 mod skills;
 mod state;
@@ -25,6 +27,9 @@ use commands::{
     search_messages, send_message, set_session_bot, stop_generation, update_bot,
 };
 use commands_files::{attachment_text, delete_attachment, ingest_attachment, list_attachments};
+use commands_fleet::{
+    delete_agent_run, detect_agents, get_agent_run, list_agent_runs, start_fleet, stop_agent_run,
+};
 use commands_mcp::{
     call_mcp_tool, connect_mcp_server, delete_mcp_server, disconnect_mcp_server, list_mcp_servers,
     save_mcp_server,
@@ -53,6 +58,7 @@ pub fn run() {
             if let tauri::WindowEvent::Destroyed = event {
                 let state = window.app_handle().state::<AppState>();
                 let mcp = state.mcp.clone();
+                state.fleet.cancel_all();
                 tauri::async_runtime::spawn(async move {
                     mcp.close_all().await;
                 });
@@ -110,7 +116,13 @@ pub fn run() {
             ingest_attachment,
             list_attachments,
             delete_attachment,
-            attachment_text
+            attachment_text,
+            detect_agents,
+            start_fleet,
+            list_agent_runs,
+            get_agent_run,
+            stop_agent_run,
+            delete_agent_run
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer GLM Desktop");

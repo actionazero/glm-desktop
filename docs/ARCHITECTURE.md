@@ -53,7 +53,8 @@ Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
 
 - Commandes : `invoke("app_info")` au démarrage (M0) ; chat, bots, flotte ensuite.
 - Événements (constantes dans `packages/shared/src/index.ts`) :
-  `chat://token`, `chat://thinking`, `chat://done`, `chat://error`, `agent://status`.
+  `chat://token`, `chat://thinking`, `chat://done`, `chat://error`,
+  `fleet://update`, `agent://status`.
 - Commandes M1 : `list_sessions`, `create_session`, `rename_session`,
   `delete_session`, `list_messages`, `branch_session`, `send_message`,
   `stop_generation`, `regenerate`, `edit_message`, `ollama_models`,
@@ -63,7 +64,9 @@ Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
   `create_skill`, `delete_skill`, `web_search`, `web_fetch`, `list_mcp_servers`,
   `connect_mcp_server`, `disconnect_mcp_server`, `call_mcp_tool`,
   `save_mcp_server`, `delete_mcp_server`, `ingest_attachment`,
-  `list_attachments`, `delete_attachment`, `attachment_text`.
+  `list_attachments`, `delete_attachment`, `attachment_text`, `detect_agents`,
+  `start_fleet`, `list_agent_runs`, `get_agent_run`, `stop_agent_run`,
+  `delete_agent_run`.
 - Streaming : channels Tauri, append-only côté UI (pas de re-render global).
 
 ## Démarrage

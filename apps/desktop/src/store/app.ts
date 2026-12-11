@@ -4,7 +4,7 @@ import { immer } from "zustand/middleware/immer";
 import type { AppInfo, Locale, ThemeName } from "@glm/shared";
 
 export type PanelTab = "artifacts" | "fleet";
-export type AppView = "chat" | "bots" | "mcp" | "skills";
+export type AppView = "chat" | "bots" | "mcp" | "skills" | "fleet";
 
 interface AppState {
   theme: ThemeName;

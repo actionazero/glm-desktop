@@ -7,6 +7,7 @@ use glm_llm::ollama::{OllamaClient, DEFAULT_BASE_URL};
 use glm_memory::Db;
 use tokio_util::sync::CancellationToken;
 
+use crate::fleet::FleetManager;
 use crate::mcp::McpManager;
 
 #[derive(Clone)]
@@ -17,6 +18,8 @@ pub struct AppState {
     pub generations: Arc<Mutex<HashMap<String, CancellationToken>>>,
     /// Connexions MCP actives.
     pub mcp: Arc<McpManager>,
+    /// Exécutions d'agents en cours.
+    pub fleet: Arc<FleetManager>,
 }
 
 impl AppState {
@@ -31,6 +34,7 @@ impl AppState {
             ollama: Arc::new(OllamaClient::new(Some(base_url))),
             generations: Arc::new(Mutex::new(HashMap::new())),
             mcp: Arc::new(McpManager::default()),
+            fleet: Arc::new(FleetManager::default()),
         }
     }
 }

@@ -13,7 +13,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 rust-version = "1.88"
 license = "MIT"
@@ -23,6 +23,7 @@ glm-core = { path = "crates/glm-core" }
 glm-llm = { path = "crates/glm-llm" }
 glm-memory = { path = "crates/glm-memory" }
 glm-mcp = { path = "crates/glm-mcp" }
+glm-agents = { path = "crates/glm-agents" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

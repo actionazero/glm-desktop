@@ -15,7 +15,7 @@ utilisable sur un ASUS TUF A15 (16 Go RAM, GTX 1660 Ti 6 Go) et au-delà.
 | **M1** | Chat local : streaming Ollama, markdown/code, sessions SQLite, stop, régénération, export | ✅ |
 | **M2** | Dots & bots : 3 présets, Botothèque, mémoire FTS5, budget VRAM, outils sandboxés | ✅ |
 | **M3** | Écosystème : MCP client/serveur, skills, web, pièces jointes, RAG | ✅ |
-| M4 | Flotte d'agents : Claude Code, OpenCode, Codex, Gemini | ⏳ |
+| **M4** | Flotte d'agents : OpenCode, Claude Code, Codex, Gemini, worktrees, kanban | ✅ |
 | M5 | Multimodal : voix, vision, artifacts, i18n complet | ⏳ |
 | M6 | Durcissement : PKGBUILD/AppImage, `glm doctor`, perf | ⏳ |
 
@@ -96,6 +96,20 @@ Tout-en-un : `pnpm check` (nécessite `cargo` dans le `PATH`).
   FTS5, extraits cités `[fichier]` dans le prompt.
 - Raccourcis : **Ctrl+Shift+M** MCP, **Ctrl+Shift+K** Compétences,
   **Ctrl+Shift+W** recherche web.
+
+## Flotte d'agents (M4)
+
+- Adaptateurs **OpenCode, Claude Code, Codex CLI, Gemini CLI** (détection du
+  binaire et de la version ; flags headless dans `docs/ADAPTERS.md`).
+- Une mission sur un dépôt git : chaque agent reçoit un **worktree isolé** et sa
+  branche `glm/<id>` — aucun conflit possible entre agents.
+- Kanban (en cours / terminées / échecs) : statut, branche, fichiers modifiés,
+  `+n/−n`, sortie de l'agent, diff complet, arrêt et suppression.
+- Les agents réutilisent leur propre authentification ; GLM ne stocke aucun
+  identifiant et ne modifie jamais le dépôt principal (seul le worktree est
+  touché).
+- Raccourcis : **Ctrl+Shift+F** Flotte, **Ctrl+Shift+N** nouvelle mission.
+- Événements temps réel `fleet://update` ; arrêt propre à la fermeture.
 
 
 ## Structure

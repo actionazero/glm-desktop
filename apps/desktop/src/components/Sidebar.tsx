@@ -7,6 +7,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plug,
+  Rocket,
   Search,
   Settings,
   Stethoscope,
@@ -265,6 +266,18 @@ export function Sidebar() {
         >
           <BookOpen size={18} strokeWidth={1.5} />
           {!collapsed && <span>{t("nav.skills")}</span>}
+        </button>
+        <button
+          type="button"
+          className="sidebar-action"
+          title={t("nav.fleet")}
+          onClick={() => {
+            setView("fleet");
+            setSearchOpen(false);
+          }}
+        >
+          <Rocket size={18} strokeWidth={1.5} />
+          {!collapsed && <span>{t("nav.fleet")}</span>}
         </button>
         <button
           type="button"

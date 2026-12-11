@@ -12,6 +12,7 @@ import { ChatView } from "./components/ChatView";
 import { Composer } from "./components/Composer";
 import { ErrorBanner } from "./components/ErrorBanner";
 import { BotsView } from "./components/BotsView";
+import { FleetView } from "./components/FleetView";
 import { McpView } from "./components/McpView";
 import { SkillsView } from "./components/SkillsView";
 import { SidePanel } from "./components/SidePanel";
@@ -20,6 +21,7 @@ import { MemoryDialog } from "./components/MemoryDialog";
 import { WebDialog } from "./components/WebDialog";
 import { useAppStore } from "./store/app";
 import { useChatStore } from "./store/chat";
+import { useFleetStore } from "./store/fleet";
 import { fetchAppInfo, inTauri } from "./lib/tauri";
 
 let chatInitialized = false;
@@ -107,6 +109,14 @@ export default function App() {
       } else if (key === "w" && event.shiftKey) {
         event.preventDefault();
         useAppStore.getState().setWebOpen(true);
+      } else if (key === "f" && event.shiftKey) {
+        event.preventDefault();
+        useAppStore.getState().setView("fleet");
+      } else if (key === "n" && event.shiftKey) {
+        if (useAppStore.getState().view === "fleet") {
+          event.preventDefault();
+          useFleetStore.getState().setMissionOpen(true);
+        }
       } else if (key === "m") {
         event.preventDefault();
         const store = useAppStore.getState();
@@ -133,6 +143,8 @@ export default function App() {
           <McpView />
         ) : view === "skills" ? (
           <SkillsView />
+        ) : view === "fleet" ? (
+          <FleetView />
         ) : (
           <>
             <ChatView />

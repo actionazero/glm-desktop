@@ -21,6 +21,7 @@ glm-core.workspace = true
 glm-llm.workspace = true
 glm-memory.workspace = true
 glm-mcp.workspace = true
+glm-agents.workspace = true
 tokio-util.workspace = true
 chrono = "0.4"
 tauri-plugin-dialog = "2"

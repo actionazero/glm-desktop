@@ -71,9 +71,11 @@ export function Topbar() {
               ? t("mcp.title")
               : view === "skills"
                 ? t("skills.title")
-                : activeSession?.title ?? t("nav.newChat")}
+                : view === "fleet"
+                  ? t("fleet.title")
+                  : activeSession?.title ?? t("nav.newChat")}
         </h1>
-        <span className="topbar-badge">M3</span>
+        <span className="topbar-badge">M4</span>
       </div>
 
       <div className="topbar-actions">

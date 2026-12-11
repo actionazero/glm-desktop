@@ -1,0 +1,543 @@
+import { useEffect, useMemo, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { open } from "@tauri-apps/plugin-dialog";
+import {
+  Copy,
+  FolderGit2,
+  GitBranch,
+  Plus,
+  Rocket,
+  Square,
+  Terminal,
+  Trash2,
+  X,
+} from "lucide-react";
+import type { AgentRun } from "@glm/shared";
+import { useAppStore } from "../store/app";
+import { useFleetStore } from "../store/fleet";
+import { errorMessage } from "../lib/tauri";
+import { translate, type MessageKey } from "../i18n";
+import { DotAvatar } from "./DotAvatar";
+import { ConfirmDialog } from "./ConfirmDialog";
+
+const EVENT_UPDATE = "fleet://update";
+
+function statusKey(status: string): MessageKey {
+  switch (status) {
+    case "running":
+      return "fleet.status.running";
+    case "done":
+      return "fleet.status.done";
+    case "failed":
+      return "fleet.status.failed";
+    case "stopped":
+      return "fleet.status.stopped";
+    default:
+      return "fleet.status.queued";
+  }
+}
+
+function MissionDialog({ onClose }: { onClose: () => void }) {
+  const locale = useAppStore((state) => state.locale);
+  const agents = useFleetStore((state) => state.agents);
+  const start = useFleetStore((state) => state.start);
+  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars);
+
+  const [repo, setRepo] = useState("");
+  const [task, setTask] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function browse() {
+    try {
+      const directory = await open({
+        directory: true,
+        multiple: false,
+        title: t("fleet.chooseRepo"),
+      });
+      if (typeof directory === "string") setRepo(directory);
+    } catch {
+      // annulé
+    }
+  }
+
+  function toggle(id: string) {
+    setSelected((current) =>
+      current.includes(id)
+        ? current.filter((item) => item !== id)
+        : [...current, id],
+    );
+  }
+
+  async function launch() {
+    if (!repo.trim() || !task.trim() || selected.length === 0 || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await start(repo.trim(), task.trim(), selected);
+      onClose();
+    } catch (launchError) {
+      setError(errorMessage(launchError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal modal--mission"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mission-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header className="modal-header">
+          <div className="modal-title">
+            <span className="modal-icon">
+              <Rocket size={18} strokeWidth={1.5} />
+            </span>
+            <h2 id="mission-title">{t("fleet.mission")}</h2>
+          </div>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onClose}
+            aria-label={t("common.close")}
+          >
+            <X size={17} strokeWidth={1.5} />
+          </button>
+        </header>
+
+        <div className="modal-body mission-body">
+          <label className="field">
+            <span>{t("fleet.repo")}</span>
+            <div className="mission-repo">
+              <input
+                value={repo}
+                autoFocus
+                placeholder={t("fleet.repoPlaceholder")}
+                onChange={(event) => setRepo(event.target.value)}
+              />
+              <button type="button" className="cta-button" onClick={() => void browse()}>
+                <FolderGit2 size={15} strokeWidth={1.5} />
+                {t("fleet.browse")}
+              </button>
+            </div>
+          </label>
+
+          <label className="field">
+            <span>{t("fleet.task")}</span>
+            <textarea
+              value={task}
+              rows={5}
+              maxLength={8000}
+              placeholder={t("fleet.taskPlaceholder")}
+              onChange={(event) => setTask(event.target.value)}
+            />
+          </label>
+
+          <div className="field">
+            <span>{t("fleet.agents")}</span>
+            <div className="mission-agents">
+              {agents.map((agent) => {
+                const checked = selected.includes(agent.id);
+                return (
+                  <button
+                    type="button"
+                    key={agent.id}
+                    className={`mission-agent ${checked ? "is-checked" : ""}`}
+                    onClick={() => agent.installed && toggle(agent.id)}
+                    disabled={!agent.installed}
+                    aria-pressed={checked}
+                  >
+                    <DotAvatar seed={agent.id} size={26} name={agent.name} />
+                    <span className="mission-agent-text">
+                      <strong>{agent.name}</strong>
+                      <span>
+                        {agent.installed
+                          ? agent.version ?? t("fleet.installed")
+                          : t("fleet.notInstalled")}
+                      </span>
+                    </span>
+                    <span className="mission-agent-mark">{checked ? "✓" : "+"}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <span className="field-hint">{t("fleet.instances")}</span>
+          </div>
+
+          {error && (
+            <p className="mission-error" role="alert">
+              {error}
+            </p>
+          )}
+
+          <div className="modal-actions">
+            <button type="button" className="cta-button" onClick={onClose}>
+              {t("common.cancel")}
+            </button>
+            <button
+              type="button"
+              className="cta-button cta-primary"
+              onClick={() => void launch()}
+              disabled={
+                !repo.trim() || !task.trim() || selected.length === 0 || busy
+              }
+            >
+              <Rocket size={15} strokeWidth={1.5} />
+              {busy ? t("fleet.launching") : t("fleet.launch")}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RunCard({
+  run,
+  onDiff,
+  onLog,
+  onDelete,
+}: {
+  run: AgentRun;
+  onDiff: () => void;
+  onLog: () => void;
+  onDelete: () => void;
+}) {
+  const locale = useAppStore((state) => state.locale);
+  const agents = useFleetStore((state) => state.agents);
+  const stop = useFleetStore((state) => state.stop);
+  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars);
+
+  const agentName =
+    agents.find((agent) => agent.id === run.agent)?.name ?? run.agent;
+  const running = run.status === "running" || run.status === "queued";
+
+  return (
+    <article className={`run-card run-card--${run.status}`}>
+      <header className="run-card-head">
+        <DotAvatar seed={run.agent} size={30} name={agentName} />
+        <div className="run-card-title">
+          <strong>{agentName}</strong>
+          <span className={`run-status run-status--${run.status}`}>
+            {t(statusKey(run.status))}
+          </span>
+        </div>
+      </header>
+
+      <p className="run-task">{run.task}</p>
+
+      <div className="run-meta">
+        <span className="run-branch" title={run.branch}>
+          <GitBranch size={12} />
+          {run.branch}
+        </span>
+        {run.filesChanged > 0 && (
+          <span className="run-stats">
+            {t("fleet.files", { count: run.filesChanged })}{" "}
+            <span className="run-add">+{run.insertions}</span>{" "}
+            <span className="run-del">−{run.deletions}</span>
+          </span>
+        )}
+      </div>
+
+      <footer className="run-actions">
+        <button
+          type="button"
+          className="text-button"
+          onClick={onDiff}
+          disabled={!run.diff}
+        >
+          {t("fleet.diff")}
+        </button>
+        <button
+          type="button"
+          className="text-button"
+          onClick={onLog}
+          disabled={!run.output}
+        >
+          <Terminal size={13} /> {t("fleet.log")}
+        </button>
+        <span className="run-actions-spacer" />
+        {running ? (
+          <button
+            type="button"
+            className="text-button run-stop"
+            onClick={() => void stop(run.id)}
+          >
+            <Square size={12} /> {t("fleet.stop")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="text-button run-delete"
+            onClick={onDelete}
+          >
+            <Trash2 size={13} /> {t("fleet.delete")}
+          </button>
+        )}
+      </footer>
+    </article>
+  );
+}
+
+function PanelDialog({
+  title,
+  content,
+  onClose,
+}: {
+  title: string;
+  content: string;
+  onClose: () => void;
+}) {
+  const locale = useAppStore((state) => state.locale);
+  const [copied, setCopied] = useState(false);
+  const t = (key: MessageKey) => translate(locale, key);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal modal--panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="panel-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header className="modal-header">
+          <div className="modal-title">
+            <span className="modal-icon">
+              <Terminal size={18} strokeWidth={1.5} />
+            </span>
+            <h2 id="panel-title">{title}</h2>
+          </div>
+          <div className="panel-actions">
+            <button
+              type="button"
+              className="cta-button"
+              onClick={() => void copy()}
+            >
+              <Copy size={14} strokeWidth={1.5} />
+              {copied ? t("fleet.copied") : t("fleet.copy")}
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              onClick={onClose}
+              aria-label={t("common.close")}
+            >
+              <X size={17} strokeWidth={1.5} />
+            </button>
+          </div>
+        </header>
+        <div className="modal-body panel-body">
+          <pre>{content}</pre>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function FleetView() {
+  const locale = useAppStore((state) => state.locale);
+  const agents = useFleetStore((state) => state.agents);
+  const runs = useFleetStore((state) => state.runs);
+  const loading = useFleetStore((state) => state.loading);
+  const error = useFleetStore((state) => state.error);
+  const load = useFleetStore((state) => state.load);
+  const apply = useFleetStore((state) => state.apply);
+  const remove = useFleetStore((state) => state.remove);
+  const setError = useFleetStore((state) => state.setError);
+  const missionOpen = useFleetStore((state) => state.missionOpen);
+  const setMissionOpen = useFleetStore((state) => state.setMissionOpen);
+
+  const [panel, setPanel] = useState<{ title: string; content: string } | null>(
+    null,
+  );
+  const [pendingDelete, setPendingDelete] = useState<AgentRun | null>(null);
+
+  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    const listener = listen<AgentRun>(EVENT_UPDATE, (event) =>
+      apply(event.payload),
+    );
+    return () => {
+      void listener.then((unlisten) => unlisten());
+    };
+  }, [apply]);
+
+  const groups = useMemo(
+    () => ({
+      active: runs.filter(
+        (run) => run.status === "queued" || run.status === "running",
+      ),
+      done: runs.filter((run) => run.status === "done"),
+      failed: runs.filter(
+        (run) => run.status === "failed" || run.status === "stopped",
+      ),
+    }),
+    [runs],
+  );
+
+  const agentName = (id: string) =>
+    agents.find((agent) => agent.id === id)?.name ?? id;
+
+  return (
+    <div className="fleet-view">
+      <div className="fleet-column">
+        <header className="fleet-header">
+          <div>
+            <h2 className="fleet-title">
+              <Rocket size={20} strokeWidth={1.5} />
+              {t("fleet.title")}
+            </h2>
+            <p className="fleet-subtitle">{t("fleet.subtitle")}</p>
+          </div>
+          <button
+            type="button"
+            className="cta-button cta-primary"
+            onClick={() => setMissionOpen(true)}
+            autoFocus
+          >
+            <Plus size={16} strokeWidth={1.5} />
+            {t("fleet.new")}
+          </button>
+        </header>
+
+        {error && (
+          <div className="fleet-error" role="alert">
+            <span>{error}</span>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => setError(null)}
+            >
+              {t("common.dismiss")}
+            </button>
+          </div>
+        )}
+
+        <div className="fleet-agents">
+          {agents.map((agent) => (
+            <span
+              key={agent.id}
+              className={`fleet-agent-chip ${agent.installed ? "is-online" : ""}`}
+              title={agent.binary}
+            >
+              <span className="fleet-agent-dot" />
+              {agent.name}
+              <span className="fleet-agent-version">
+                {agent.installed ? agent.version : t("fleet.notInstalled")}
+              </span>
+            </span>
+          ))}
+        </div>
+
+        {runs.length === 0 && !loading ? (
+          <div className="fleet-empty">
+            <DotAvatar seed="fleet" size={96} glow state="happy" name="Fleet" />
+            <p>{t("fleet.empty")}</p>
+            <span>{t("fleet.emptyHint")}</span>
+            <button
+              type="button"
+              className="cta-button cta-primary"
+              onClick={() => setMissionOpen(true)}
+            >
+              <Plus size={15} strokeWidth={1.5} />
+              {t("fleet.new")}
+            </button>
+          </div>
+        ) : (
+          <div className="kanban">
+            {(
+              [
+                ["active", t("fleet.active"), groups.active],
+                ["done", t("fleet.done"), groups.done],
+                ["failed", t("fleet.failed"), groups.failed],
+              ] as const
+            ).map(([key, label, items]) => (
+              <section className="kanban-column" key={key}>
+                <header className="kanban-head">
+                  <span>{label}</span>
+                  <span className="kanban-count">{items.length}</span>
+                </header>
+                <div className="kanban-cards">
+                  {items.map((run) => (
+                    <RunCard
+                      key={run.id}
+                      run={run}
+                      onDiff={() =>
+                        setPanel({
+                          title: t("fleet.diffTitle", {
+                            agent: agentName(run.agent),
+                          }),
+                          content: run.diff || t("fleet.noDiff"),
+                        })
+                      }
+                      onLog={() =>
+                        setPanel({
+                          title: t("fleet.logTitle", {
+                            agent: agentName(run.agent),
+                          }),
+                          content: run.output || t("fleet.noDiff"),
+                        })
+                      }
+                      onDelete={() => setPendingDelete(run)}
+                    />
+                  ))}
+                  {items.length === 0 && (
+                    <p className="kanban-empty">—</p>
+                  )}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {missionOpen && <MissionDialog onClose={() => setMissionOpen(false)} />}
+
+      {panel && (
+        <PanelDialog
+          title={panel.title}
+          content={panel.content}
+          onClose={() => setPanel(null)}
+        />
+      )}
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={t("fleet.deleteTitle")}
+        message={t("fleet.deleteMessage")}
+        confirmLabel={t("fleet.delete")}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          const target = pendingDelete;
+          setPendingDelete(null);
+          if (target) void remove(target.id);
+        }}
+      />
+    </div>
+  );
+}

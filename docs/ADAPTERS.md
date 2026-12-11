@@ -1,6 +1,6 @@
 # Adaptateurs d'agents
 
-> Statut : spécification. Implémentation au **jalon M4**.
+> Statut : implémenté (M4). Vérifié de bout en bout avec **OpenCode 2.5.1** ; les autres adaptateurs restent à valider sur une machine où ils sont installés.
 > ⚠️ Les flags des CLIs évoluent vite : **chaque flag ci-dessous doit être
 > revérifié dans la documentation du CLI au moment du build** (§17.3). Rien ici
 > n'est une promesse d'API stable.
@@ -42,10 +42,10 @@ Status { state }
 
 | Agent | Transport à privilégier | À vérifier au build |
 |---|---|---|
-| Claude Code | mode headless JSON (`-p`, `--output-format stream-json`) | présence et forme exacte des événements |
-| OpenCode | mode headless / `run` avec sortie JSON | flags de session et de sortie |
-| Codex CLI | `exec --json` | schéma des événements |
-| Gemini CLI | mode non interactif JSON | flags actuels |
+| Claude Code | `claude -p <prompt> --output-format stream-json --verbose` | flags et schéma d'événements |
+| OpenCode | `opencode run --format json --auto --archived <prompt>` | ✅ vérifié (2.5.1) |
+| Codex CLI | `codex exec --json --full-auto <prompt>` | options d'auto-approbation |
+| Gemini CLI | `gemini -p <prompt> --output-format json --yolo` | flags actuels |
 
 En l'absence de mode JSON stable : PTY via `portable-pty`, parsing best-effort,
 et repli documenté dans `docs/DECISIONS.md`.

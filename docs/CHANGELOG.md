@@ -2,6 +2,31 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [0.5.0] — M4 : flotte d'agents
+
+### Ajouté
+
+- Adaptateurs OpenCode, Claude Code, Codex CLI, Gemini CLI : détection,
+  version, commande headless.
+- Worktrees git isolés par agent (`glm/<id>`) sous le répertoire de données ;
+  calcul du diff stagé et des statistiques.
+- Vue Flotte : carte par exécution, kanban en cours / terminées / échecs,
+  statut temps réel, branche, fichiers modifiés, `+n/−n`, sortie et diff
+  complets, arrêt et suppression (avec nettoyage du worktree).
+- Événements `fleet://update`, persistance SQLite (`agent_runs`, migration v4).
+- Raccourcis Ctrl+Shift+F et Ctrl+Shift+N.
+- Tests : worktrees isolés en parallèle, parsing des événements OpenCode,
+  création/fin d'exécutions.
+
+### Notes
+
+- Vérifié de bout en bout avec **OpenCode 2.5.1** (quatre exécutions, deux en
+  parallèle, quatre worktrees, diffs visibles). Les flags des autres CLIs sont
+  documentés mais non testés sur cette machine (non installés).
+- Le tool-calling automatique de GLM pendant la génération reste à brancher ;
+  la flotte exécute la mission fournie par l'utilisateur, chaque agent étant
+  autonome.
+
 ## [0.4.0] — M3 : écosystème
 
 ### Ajouté

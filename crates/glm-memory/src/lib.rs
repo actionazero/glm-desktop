@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 pub const DATABASE_FILE: &str = "glm.db";
 pub const DEFAULT_SESSION_TITLE: &str = "Nouveau chat";
 
@@ -171,6 +171,26 @@ CREATE TRIGGER attachment_chunks_au AFTER UPDATE OF content ON attachment_chunks
 END;
 "#;
 
+const MIGRATION_V4: &str = r#"
+CREATE TABLE agent_runs (
+    id            TEXT PRIMARY KEY,
+    repo          TEXT NOT NULL,
+    agent         TEXT NOT NULL,
+    task          TEXT NOT NULL,
+    worktree      TEXT NOT NULL,
+    branch        TEXT NOT NULL,
+    status        TEXT NOT NULL,
+    exit_code     INTEGER,
+    output        TEXT NOT NULL DEFAULT '',
+    diff          TEXT NOT NULL DEFAULT '',
+    files_changed INTEGER NOT NULL DEFAULT 0,
+    insertions    INTEGER NOT NULL DEFAULT 0,
+    deletions     INTEGER NOT NULL DEFAULT 0,
+    created_at    INTEGER NOT NULL,
+    updated_at    INTEGER NOT NULL
+);
+"#;
+
 #[derive(Debug, thiserror::Error)]
 pub enum MemoryError {
     #[error("base de données : {0}")]
@@ -294,6 +314,27 @@ pub struct ChunkHit {
     pub content: String,
 }
 
+/// Exécution d'un agent de code sur un worktree isolé.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentRun {
+    pub id: String,
+    pub repo: String,
+    pub agent: String,
+    pub task: String,
+    pub worktree: String,
+    pub branch: String,
+    pub status: String,
+    pub exit_code: Option<i32>,
+    pub output: String,
+    pub diff: String,
+    pub files_changed: u32,
+    pub insertions: u32,
+    pub deletions: u32,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
 /// Accès à la base SQLite locale.
 pub struct Db {
     connection: Mutex<Connection>,
@@ -344,6 +385,9 @@ impl Db {
         }
         if version < 3 {
             connection.execute_batch(MIGRATION_V3)?;
+        }
+        if version < 4 {
+            connection.execute_batch(MIGRATION_V4)?;
         }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
@@ -1148,6 +1192,152 @@ impl Db {
         }
         Ok(hits)
     }
+
+    // ---- Exécutions d'agents --------------------------------------------
+
+    pub fn create_agent_run(
+        &self,
+        repo: &str,
+        agent: &str,
+        task: &str,
+        worktree: &str,
+        branch: &str,
+    ) -> Result<AgentRun, MemoryError> {
+        let now = now_ms();
+        let run = AgentRun {
+            id: uuid::Uuid::new_v4().to_string(),
+            repo: repo.to_string(),
+            agent: agent.to_string(),
+            task: task.to_string(),
+            worktree: worktree.to_string(),
+            branch: branch.to_string(),
+            status: "queued".into(),
+            exit_code: None,
+            output: String::new(),
+            diff: String::new(),
+            files_changed: 0,
+            insertions: 0,
+            deletions: 0,
+            created_at: now,
+            updated_at: now,
+        };
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO agent_runs
+                (id, repo, agent, task, worktree, branch, status, exit_code, output, diff,
+                 files_changed, insertions, deletions, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'queued', NULL, '', '', 0, 0, 0, ?7, ?7)",
+            params![
+                run.id,
+                run.repo,
+                run.agent,
+                run.task,
+                run.worktree,
+                run.branch,
+                now
+            ],
+        )?;
+        Ok(run)
+    }
+
+    pub fn list_agent_runs(&self) -> Result<Vec<AgentRun>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, repo, agent, task, worktree, branch, status, exit_code, output, diff,
+                    files_changed, insertions, deletions, created_at, updated_at
+             FROM agent_runs ORDER BY created_at DESC",
+        )?;
+        let rows = statement.query_map([], map_agent_run)?;
+        let mut runs = Vec::new();
+        for row in rows {
+            runs.push(row?);
+        }
+        Ok(runs)
+    }
+
+    pub fn get_agent_run(&self, id: &str) -> Result<Option<AgentRun>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT id, repo, agent, task, worktree, branch, status, exit_code, output, diff,
+                        files_changed, insertions, deletions, created_at, updated_at
+                 FROM agent_runs WHERE id = ?1",
+                [id],
+                map_agent_run,
+            )
+            .optional()?)
+    }
+
+    pub fn set_agent_run_worktree(
+        &self,
+        id: &str,
+        worktree: &str,
+        branch: &str,
+    ) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE agent_runs SET worktree = ?2, branch = ?3, updated_at = ?4 WHERE id = ?1",
+            params![id, worktree, branch, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_agent_run_status(&self, id: &str, status: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE agent_runs SET status = ?2, updated_at = ?3 WHERE id = ?1",
+            params![id, status, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn update_agent_run_output(&self, id: &str, output: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE agent_runs SET output = ?2, updated_at = ?3 WHERE id = ?1",
+            params![id, output, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn finish_agent_run(
+        &self,
+        id: &str,
+        status: &str,
+        exit_code: Option<i32>,
+        output: &str,
+        diff: &str,
+        files_changed: u32,
+        insertions: u32,
+        deletions: u32,
+    ) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE agent_runs
+             SET status = ?2, exit_code = ?3, output = ?4, diff = ?5,
+                 files_changed = ?6, insertions = ?7, deletions = ?8, updated_at = ?9
+             WHERE id = ?1",
+            params![
+                id,
+                status,
+                exit_code,
+                output,
+                diff,
+                files_changed as i64,
+                insertions as i64,
+                deletions as i64,
+                now_ms()
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_agent_run(&self, id: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute("DELETE FROM agent_runs WHERE id = ?1", [id])?;
+        Ok(())
+    }
 }
 
 fn map_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<Session> {
@@ -1280,6 +1470,26 @@ fn chunk_text(text: &str) -> Vec<String> {
         chunks.push(String::new());
     }
     chunks
+}
+
+fn map_agent_run(row: &rusqlite::Row<'_>) -> rusqlite::Result<AgentRun> {
+    Ok(AgentRun {
+        id: row.get(0)?,
+        repo: row.get(1)?,
+        agent: row.get(2)?,
+        task: row.get(3)?,
+        worktree: row.get(4)?,
+        branch: row.get(5)?,
+        status: row.get(6)?,
+        exit_code: row.get(7)?,
+        output: row.get(8)?,
+        diff: row.get(9)?,
+        files_changed: row.get::<_, i64>(10)? as u32,
+        insertions: row.get::<_, i64>(11)? as u32,
+        deletions: row.get::<_, i64>(12)? as u32,
+        created_at: row.get(13)?,
+        updated_at: row.get(14)?,
+    })
 }
 
 pub fn now_ms() -> i64 {
@@ -1643,5 +1853,44 @@ mod m2_tests {
         let found = db.search_messages("migration", 5).expect("recherche");
         assert_eq!(found.len(), 1);
         assert_eq!(db.require_session("s1").expect("session").bot_id, "glm");
+    }
+}
+
+#[cfg(test)]
+mod m4_tests {
+    use super::*;
+
+    #[test]
+    fn creates_lists_and_finishes_agent_runs() {
+        let db = Db::open_in_memory().expect("db");
+        let run = db
+            .create_agent_run("/tmp/repo", "opencode", "fais X", "/tmp/wt", "glm/abc")
+            .expect("run");
+        assert_eq!(run.status, "queued");
+        assert_eq!(db.list_agent_runs().expect("liste").len(), 1);
+
+        db.set_agent_run_status(&run.id, "running").expect("statut");
+        db.update_agent_run_output(&run.id, "ligne 1")
+            .expect("sortie");
+        db.finish_agent_run(
+            &run.id,
+            "done",
+            Some(0),
+            "ligne 1\nligne 2",
+            "diff --git a/x b/x",
+            1,
+            2,
+            0,
+        )
+        .expect("fin");
+
+        let finished = db.get_agent_run(&run.id).expect("run").expect("présent");
+        assert_eq!(finished.status, "done");
+        assert_eq!(finished.exit_code, Some(0));
+        assert_eq!(finished.files_changed, 1);
+        assert!(finished.diff.contains("diff --git"));
+
+        db.delete_agent_run(&run.id).expect("suppression");
+        assert!(db.list_agent_runs().expect("liste").is_empty());
     }
 }
