@@ -238,9 +238,14 @@ fn doctor() -> ExitCode {
 
     let data = glm_core::data_dir();
     let db = data.join(glm_memory::DATABASE_FILE);
-    let db_size = std::fs::metadata(&db)
-        .map(|meta| format!("{:.1} Mo", meta.len() as f64 / 1_000_000.0))
-        .unwrap_or_else(|_| "absente".into());
+    let db_size = {
+        let mut bytes = 0u64;
+        for suffix in ["", "-wal", "-shm"] {
+            let path = std::path::PathBuf::from(format!("{}{suffix}", db.display()));
+            bytes += std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0);
+        }
+        format!("{:.1} Mo", bytes as f64 / 1_000_000.0)
+    };
     println!(
         "Données     {} · base {} · {}",
         data.to_string_lossy(),
