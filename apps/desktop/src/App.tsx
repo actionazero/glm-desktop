@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { listen } from "@tauri-apps/api/event";
 import type {
   ChatErrorPayload,
@@ -11,14 +11,23 @@ import { Topbar } from "./components/Topbar";
 import { ChatView } from "./components/ChatView";
 import { Composer } from "./components/Composer";
 import { ErrorBanner } from "./components/ErrorBanner";
-import { BotsView } from "./components/BotsView";
-import { FleetView } from "./components/FleetView";
-import { McpView } from "./components/McpView";
-import { SkillsView } from "./components/SkillsView";
 import { SidePanel } from "./components/SidePanel";
 import { DoctorDialog } from "./components/DoctorDialog";
 import { MemoryDialog } from "./components/MemoryDialog";
 import { WebDialog } from "./components/WebDialog";
+
+const BotsView = lazy(() =>
+  import("./components/BotsView").then((module) => ({ default: module.BotsView })),
+);
+const McpView = lazy(() =>
+  import("./components/McpView").then((module) => ({ default: module.McpView })),
+);
+const SkillsView = lazy(() =>
+  import("./components/SkillsView").then((module) => ({ default: module.SkillsView })),
+);
+const FleetView = lazy(() =>
+  import("./components/FleetView").then((module) => ({ default: module.FleetView })),
+);
 import { useAppStore } from "./store/app";
 import { useChatStore } from "./store/chat";
 import { useFleetStore } from "./store/fleet";
@@ -137,20 +146,28 @@ export default function App() {
       <main className="app-main">
         <Topbar />
         <ErrorBanner />
-        {view === "bots" ? (
-          <BotsView />
-        ) : view === "mcp" ? (
-          <McpView />
-        ) : view === "skills" ? (
-          <SkillsView />
-        ) : view === "fleet" ? (
-          <FleetView />
-        ) : (
-          <>
-            <ChatView />
-            <Composer />
-          </>
-        )}
+        <Suspense
+          fallback={
+            <div className="view-loading" role="status">
+              Chargement…
+            </div>
+          }
+        >
+          {view === "bots" ? (
+            <BotsView />
+          ) : view === "mcp" ? (
+            <McpView />
+          ) : view === "skills" ? (
+            <SkillsView />
+          ) : view === "fleet" ? (
+            <FleetView />
+          ) : (
+            <>
+              <ChatView />
+              <Composer />
+            </>
+          )}
+        </Suspense>
       </main>
       <SidePanel />
       <DoctorDialog />

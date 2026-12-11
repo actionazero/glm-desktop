@@ -15,3 +15,8 @@ test-results/
 coverage/
 .vite/
 pnpm-debug.log
+
+pkg/
+src/
+*.pkg.tar.zst
+*.AppImage

@@ -27,7 +27,12 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
   const refreshModels = useChatStore((state) => state.refreshModels);
   const setModel = useChatStore((state) => state.setModel);
   const hardware = useChatStore((state) => state.hardware);
+  const refreshHardware = useChatStore((state) => state.refreshHardware);
   const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!hardware) void refreshHardware();
+  }, [hardware, refreshHardware]);
 
   const freeMib = hardware?.gpu?.freeMib ?? hardware?.ramAvailableMib ?? 0;
   const totalMib = hardware?.gpu?.totalMib ?? hardware?.ramTotalMib ?? 0;

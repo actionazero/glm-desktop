@@ -1137,6 +1137,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b1f9e3d69d39e4862ffed03ed071a76f9a13ba1d9109d355b0f0aa6b15e393c4"
 dependencies = [
  "futures-core",
+ "futures-sink",
 ]
 
 [[package]]
@@ -1433,7 +1434,7 @@ dependencies = [
 
 [[package]]
 name = "glm-agents"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "glm-core",
  "serde",
@@ -1444,11 +1445,23 @@ dependencies = [
 
 [[package]]
 name = "glm-avatars"
-version = "0.6.0"
+version = "1.0.0"
+
+[[package]]
+name = "glm-cli"
+version = "1.0.0"
+dependencies = [
+ "glm-agents",
+ "glm-core",
+ "glm-memory",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "glm-core"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "glm-llm",
  "serde",
@@ -1457,7 +1470,7 @@ dependencies = [
 
 [[package]]
 name = "glm-desktop"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "calamine",
@@ -1484,7 +1497,7 @@ dependencies = [
 
 [[package]]
 name = "glm-llm"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "futures-util",
  "reqwest 0.12.28",
@@ -1497,7 +1510,7 @@ dependencies = [
 
 [[package]]
 name = "glm-mcp"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "glm-core",
@@ -1511,7 +1524,7 @@ dependencies = [
 
 [[package]]
 name = "glm-memory"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "glm-core",
  "rusqlite",
@@ -1524,7 +1537,7 @@ dependencies = [
 
 [[package]]
 name = "glm-tools"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "tempfile",
@@ -1533,7 +1546,7 @@ dependencies = [
 
 [[package]]
 name = "glm-voice"
-version = "0.6.0"
+version = "1.0.0"
 
 [[package]]
 name = "glob"
@@ -3218,6 +3231,7 @@ checksum = "eddd3ca559203180a307f12d114c268abf583f59b03cb906fd0b3ff8646c1147"
 dependencies = [
  "base64 0.22.1",
  "bytes",
+ "futures-channel",
  "futures-core",
  "futures-util",
  "http",

@@ -208,20 +208,17 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       return;
     }
 
-    const [sessionsResult, modelsResult, botsResult, hardwareResult, voiceResult] =
+    const [sessionsResult, modelsResult, botsResult, voiceResult] =
       await Promise.allSettled([
         invoke<Session[]>("list_sessions"),
         invoke<OllamaStatus>("ollama_models"),
         invoke<Bot[]>("list_bots"),
-        invoke<HardwareInfo>("hardware_info"),
         invoke<VoiceStatus>("voice_status"),
       ]);
 
     const sessions =
       sessionsResult.status === "fulfilled" ? sessionsResult.value : [];
     const bots = botsResult.status === "fulfilled" ? botsResult.value : [];
-    const hardware =
-      hardwareResult.status === "fulfilled" ? hardwareResult.value : null;
     let models: OllamaModel[] = [];
     let modelsError: string | null = null;
     if (modelsResult.status === "fulfilled") {
@@ -238,7 +235,6 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       modelsError,
       selectedModel: selected,
       bots,
-      hardware,
       voice: voiceResult.status === "fulfilled" ? voiceResult.value : null,
       activeBot: defaultBot(bots),
       ready: true,

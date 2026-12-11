@@ -29,6 +29,7 @@ sessions, traces, coûts, tokens, diffs.
 | `glm-voice` | STT (whisper-cli / commande) et TTS (Piper) — adaptateurs | M5 |
 | `glm-tools` | Outils sandboxés via `bwrap` (primitives) | M2 |
 | `glm-avatars` | Générateur procédural de Dots, export PNG/SVG | M2 (rendu UI) |
+| `glm-cli` | Binaire `glm` : diagnostic et benchmark | M6 |
 
 `apps/desktop/src-tauri` est le seul binaire graphique. Il expose les commandes
 Tauri et délègue au domaine.

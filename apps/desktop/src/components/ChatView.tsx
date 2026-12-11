@@ -1,10 +1,13 @@
-import { useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { Bot, RotateCcw, Sparkles, Users } from "lucide-react";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { translate } from "../i18n";
 import { DotAvatar } from "./DotAvatar";
-import { MessageList } from "./MessageList";
+
+const MessageList = lazy(() =>
+  import("./MessageList").then((module) => ({ default: module.MessageList })),
+);
 
 export function ChatView() {
   const locale = useAppStore((state) => state.locale);
@@ -112,7 +115,17 @@ export function ChatView() {
             <span className="empty-hint">{t("empty.hint")}</span>
           </section>
         ) : (
-          <MessageList />
+          <Suspense
+            fallback={
+              <div className="chat-loading" role="status">
+                <span className="skeleton-line" />
+                <span className="skeleton-line" />
+                <span className="skeleton-line" />
+              </div>
+            }
+          >
+            <MessageList />
+          </Suspense>
         )}
       </div>
     </div>

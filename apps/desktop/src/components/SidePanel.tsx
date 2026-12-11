@@ -1,7 +1,11 @@
 import { Boxes, Users, X } from "lucide-react";
 import { useAppStore } from "../store/app";
+import { lazy, Suspense } from "react";
 import { translate } from "../i18n";
-import { ArtifactPanel } from "./ArtifactPanel";
+
+const ArtifactPanel = lazy(() =>
+  import("./ArtifactPanel").then((module) => ({ default: module.ArtifactPanel })),
+);
 
 export function SidePanel() {
   const panelOpen = useAppStore((state) => state.panelOpen);
@@ -51,7 +55,9 @@ export function SidePanel() {
 
       <div className="side-panel-body">
         {panelTab === "artifacts" ? (
-          <ArtifactPanel />
+          <Suspense fallback={<div className="panel-empty">…</div>}>
+            <ArtifactPanel />
+          </Suspense>
         ) : (
           <div className="panel-empty">
             <span className="panel-empty-icon" aria-hidden="true">

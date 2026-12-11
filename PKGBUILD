@@ -1,43 +1,61 @@
 # Maintainer: GLM Desktop contributors
 pkgname=glm-desktop
-pkgver=0.1.0
+pkgver=1.0.0
 pkgrel=1
-pkgdesc="Assistant IA local : chat, bots compagnons (Dots) et flotte d'agents supervisée"
+pkgdesc="Assistant IA local : chat, bots compagnons (Dots), flotte d'agents et artefacts"
 arch=('x86_64' 'aarch64')
 url="https://github.com/glm-desktop/glm-desktop"
 license=('MIT')
 depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3')
 optdepends=(
   'bubblewrap: sandbox des outils'
-  'wl-clipboard: presse-papiers Wayland'
+  'wl-clipboard: presse-papiers Wayland (captures collées)'
   'grim: captures d''écran'
   'slurp: sélection de zone'
-  'tesseract: OCR de secours'
+  'tesseract: OCR de secours des images'
   'ollama: modèles locaux'
   'xdg-desktop-portal-hyprland: portail de capture'
+  'whisper-cpp: dictée locale'
+  'piper: synthèse vocale'
+  'pipewire-tools: enregistrement du microphone (pw-record)'
 )
 makedepends=('rust' 'nodejs' 'pnpm' 'base-devel')
+conflicts=('glm-desktop-git')
 source=()
 sha256sums=()
 
-# Ce PKGBUILD se lance depuis l'archive du dépôt (voir README, jalon M6) :
+# Ce PKGBUILD s'utilise depuis l'archive du dépôt (voir README) :
 #   git clone … && cd glm-desktop && makepkg -si
 
 build() {
   cd "$startdir"
 
+  export PATH="$HOME/.cargo/bin:$PATH"
   export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+  # Éviter les CFLAGS Arch (-fno-plt) qui cassent l'assembly de `ring` avec LTO.
+  unset CFLAGS CXXFLAGS LDFLAGS RUSTFLAGS
   pnpm install --frozen-lockfile
   pnpm tauri build --no-bundle
+  cargo build --release -p glm-cli
 }
 
 package() {
   install -Dm755 "$startdir/target/release/glm-desktop" \
     "$pkgdir/usr/bin/glm-desktop"
+  install -Dm755 "$startdir/target/release/glm" \
+    "$pkgdir/usr/bin/glm"
+
   install -Dm644 "$startdir/packaging/glm-desktop.desktop" \
     "$pkgdir/usr/share/applications/glm-desktop.desktop"
   install -Dm644 "$startdir/apps/desktop/src-tauri/icons/128x128.png" \
     "$pkgdir/usr/share/icons/hicolor/128x128/apps/glm-desktop.png"
+  install -Dm644 "$startdir/apps/desktop/src-tauri/icons/32x32.png" \
+    "$pkgdir/usr/share/icons/hicolor/32x32/apps/glm-desktop.png"
+
   install -Dm644 "$startdir/LICENSE" \
     "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$startdir/README.md" \
+    "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 "$startdir/docs/OMARCHY.md" \
+    "$pkgdir/usr/share/doc/$pkgname/OMARCHY.md"
 }

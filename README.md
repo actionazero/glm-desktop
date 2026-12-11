@@ -17,7 +17,7 @@ utilisable sur un ASUS TUF A15 (16 Go RAM, GTX 1660 Ti 6 Go) et au-delà.
 | **M3** | Écosystème : MCP client/serveur, skills, web, pièces jointes, RAG | ✅ |
 | **M4** | Flotte d'agents : OpenCode, Claude Code, Codex, Gemini, worktrees, kanban | ✅ |
 | **M5** | Multimodal : vision locale, artifacts, voix (adaptateurs), i18n fr/en | ✅ |
-| M6 | Durcissement : PKGBUILD/AppImage, `glm doctor`, perf | ⏳ |
+| **M6** | Durcissement : PKGBUILD, `glm doctor` + benchmark, perf, docs | ✅ |
 
 ## Prérequis (Arch / Omarchy)
 
@@ -38,6 +38,24 @@ source "$HOME/.cargo/env"
 pnpm install          # dépendances JS du monorepo
 pnpm dev              # UI seule dans le navigateur (aperçu, sans backend)
 pnpm tauri dev        # application complète (Tauri + Wayland)
+```
+
+## Installation (Omarchy / Arch)
+
+```bash
+makepkg -si          # construit le paquet, installe glm-desktop et la CLI glm
+glm doctor           # diagnostic matériel, Ollama, agents, outils
+glm doctor benchmark # latence, tok/s, RAM/VRAM réels
+glm-desktop          # lancement
+```
+
+Ou en développement : `pnpm tauri dev`.
+
+**AppImage** (autres distributions) :
+
+```bash
+pnpm tauri build --bundles appimage
+# → target/release/bundle/appimage/GLM Desktop_1.0.0_amd64.AppImage
 ```
 
 ## Vérifications
@@ -138,6 +156,11 @@ packages/shared        types IPC partagés
 docs/                  ARCHITECTURE, DESIGN, ADAPTERS, OMARCHY, DECISIONS
 ```
 
+## Performances (machine cible)
+
+Démarrage **0,46 s**, RAM idle **310 Mo PSS**, premier token à chaud **64 ms**,
+16,9 tok/s sur CPU. Détails et méthode : [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+
 ## Documentation
 
 - [ARCHITECTURE](docs/ARCHITECTURE.md) — crates, flux de données, IPC
@@ -145,6 +168,7 @@ docs/                  ARCHITECTURE, DESIGN, ADAPTERS, OMARCHY, DECISIONS
 - [ADAPTERS](docs/ADAPTERS.md) — adaptateurs de CLIs d'agents
 - [OMARCHY](docs/OMARCHY.md) — intégration Hyprland, raccourci, notifications
 - [DECISIONS](docs/DECISIONS.md) — choix techniques et arbitrages
+- [PERFORMANCE](docs/PERFORMANCE.md)
 - [CHANGELOG](docs/CHANGELOG.md)
 
 ## Licence

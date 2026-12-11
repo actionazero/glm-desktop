@@ -19,8 +19,11 @@ mod state;
 mod voice;
 mod web;
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
+
 use glm_core::AppInfo;
-use tauri::Manager;
+use tauri::{Manager, State};
 
 use commands::{
     add_memory, branch_session, create_bot, create_session, delete_bot, delete_memory,
@@ -44,15 +47,23 @@ use commands_voice::{dictate, speak, voice_status};
 use commands_web::{web_fetch, web_search};
 use state::AppState;
 
+static STARTED: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+static STARTUP_LOGGED: AtomicBool = AtomicBool::new(false);
+
 /// Informations de l'application, affichées par le panneau « Doctor ».
 #[tauri::command]
-fn app_info() -> AppInfo {
+fn app_info(_state: State<'_, AppState>) -> AppInfo {
+    if !STARTUP_LOGGED.swap(true, Ordering::Relaxed) {
+        let elapsed = STARTED.get_or_init(Instant::now).elapsed().as_millis();
+        eprintln!("GLM_STARTUP_MS={elapsed}");
+    }
     AppInfo::current(tauri::VERSION)
 }
 
 /// Démarre l'application.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    STARTED.get_or_init(Instant::now);
     // Wayland natif par défaut sur Hyprland, sans écraser un choix explicite.
     if std::env::var_os("GDK_BACKEND").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_some() {
         std::env::set_var("GDK_BACKEND", "wayland");

@@ -2491,3 +2491,12 @@
 .artifact-chart canvas {
   max-width: 100%;
 }
+
+.view-loading {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}

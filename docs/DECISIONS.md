@@ -248,3 +248,18 @@ automatiquement.
 `qwen2.5vl:3b` (3,2 Go) tient dans 6 Go de VRAM et reste local. Il est plus lent
 qu'un 1,5B (charge et génération) ; l'interface bascule dessus uniquement pour
 les images, le reste du chat garde le modèle choisi.
+
+## D034 — PKGBUILD depuis le checkout
+
+Le PKGBUILD se construit depuis l'arbre du dépôt (`$startdir`) : adapté à
+Omarchy et à une installation locale reproductible, sans dépendre d'un dépôt
+distant. `makepkg -si` construit l'application release, la CLI `glm`, et
+installe desktop/icônes/licence/docs. AppImage reste produit par
+`pnpm tauri build` pour les distributions non-Arch.
+
+## D035 — Mesure de démarrage instrumentée
+
+Le backend logue `GLM_STARTUP_MS=<ms>` au premier `app_info` (chargement de
+l'UI). Cela permet de mesurer le vrai démarrage (process → interface prête) sans
+chronomètre externe. Les vues secondaires sont chargées à la demande et
+`nvidia-smi` n'est plus appelé au démarrage.

@@ -77,11 +77,14 @@ Dépendances runtime : `webkit2gtk-4.1`, `gtk3`, `libsoup3`, `bubblewrap`,
 ## Diagnostic
 
 ```bash
-glm doctor           # GPU/CUDA, RAM, zram, Ollama, modèles, CLIs agents, ports
-glm doctor benchmark # tok/s, latence, RAM/VRAM réels
+glm doctor                          # GPU/CUDA, RAM, zram, Ollama, modèles, agents, outils
+glm doctor benchmark                # premier token, tok/s, chargement, RAM/VRAM
+glm doctor benchmark --model nom    # modèle précis
+glm doctor benchmark --json         # sortie machine
 ```
 
-Disponible au jalon M6.
+Le diagnostic sort en code 0 si Ollama répond et qu'au moins un modèle est
+installé ; sinon 1, avec les commandes de correction.
 
 ## MCP et recherche web (M3)
 

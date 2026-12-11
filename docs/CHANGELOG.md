@@ -2,6 +2,26 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.0.0] — M6 : durcissement
+
+### Ajouté
+
+- CLI `glm` : `glm doctor` (système, GPU/CUDA, RAM, zram, Ollama, modèles,
+  agents, outils, données) et `glm doctor benchmark` (premier token, tok/s,
+  chargement, RAM/VRAM, JSON optionnel).
+- PKGBUILD complet (application + CLI + desktop + icônes + licence + docs),
+  AppImage via la configuration Tauri.
+- Mesure de démarrage (`GLM_STARTUP_MS`) et chargement paresseux des vues
+  (Botothèque, MCP, Compétences, Flotte) pour réduire le temps de démarrage.
+- `hardware_info` chargé à l'ouverture du sélecteur de modèle, plus au démarrage.
+- Documentation d'installation et de performance.
+
+### Vérifié
+
+- `makepkg` puis installation pacman, lancement de l'application installée.
+- `glm doctor` vert, benchmark réel sur la GTX 1660 Ti.
+- Budgets de performance mesurés (voir `docs/PERFORMANCE.md`).
+
 ## [0.6.0] — M5 : multimodal
 
 ### Ajouté
