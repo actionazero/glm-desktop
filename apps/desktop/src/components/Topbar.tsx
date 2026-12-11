@@ -1,5 +1,8 @@
+import { useState } from "react";
 import {
   CircleDot,
+  FileCode,
+  FileText,
   Languages,
   Moon,
   PanelRight,
@@ -8,7 +11,9 @@ import {
 } from "lucide-react";
 import type { ThemeName } from "@glm/shared";
 import { useAppStore } from "../store/app";
-import { translate } from "../i18n";
+import { useChatStore } from "../store/chat";
+import { translate, type MessageKey } from "../i18n";
+import { ModelPicker } from "./ModelPicker";
 
 const THEME_ICON: Record<ThemeName, typeof Moon> = {
   dark: Moon,
@@ -16,11 +21,11 @@ const THEME_ICON: Record<ThemeName, typeof Moon> = {
   oled: CircleDot,
 };
 
-const THEME_KEY = {
+const THEME_KEY: Record<ThemeName, MessageKey> = {
   dark: "topbar.theme.dark",
   light: "topbar.theme.light",
   oled: "topbar.theme.oled",
-} as const;
+};
 
 export function Topbar() {
   const theme = useAppStore((state) => state.theme);
@@ -29,15 +34,35 @@ export function Topbar() {
   const toggleLocale = useAppStore((state) => state.toggleLocale);
   const panelOpen = useAppStore((state) => state.panelOpen);
   const togglePanel = useAppStore((state) => state.togglePanel);
-  const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
 
+  const sessions = useChatStore((state) => state.sessions);
+  const activeSessionId = useChatStore((state) => state.activeSessionId);
+  const selectedModel = useChatStore((state) => state.selectedModel);
+  const exportSession = useChatStore((state) => state.exportSession);
+
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const t = (key: MessageKey) => translate(locale, key);
   const ThemeIcon = THEME_ICON[theme];
+  const activeSession = sessions.find((session) => session.id === activeSessionId);
+
+  async function handleExport(format: "md" | "html") {
+    const path = await exportSession(format);
+    if (!path) return;
+    setNotice(
+      translate(locale, "export.done", {
+        path: path.split("/").pop() ?? path,
+      }),
+    );
+    window.setTimeout(() => setNotice(null), 4500);
+  }
 
   return (
     <header className="topbar">
       <div className="topbar-title">
-        <h1>Nouveau chat</h1>
-        <span className="topbar-badge">M0</span>
+        <h1>{activeSession?.title ?? t("nav.newChat")}</h1>
+        <span className="topbar-badge">M1</span>
       </div>
 
       <div className="topbar-actions">
@@ -45,11 +70,39 @@ export function Topbar() {
           type="button"
           className="model-pill"
           title={t("topbar.model")}
+          onClick={() => setPickerOpen((open) => !open)}
+          aria-haspopup="dialog"
+          aria-expanded={pickerOpen}
         >
           <Sparkles size={15} strokeWidth={1.5} />
-          <span>qwen3:8b</span>
+          <span>{selectedModel ?? "—"}</span>
           <span className="pill-tag">{t("topbar.local")}</span>
         </button>
+
+        {pickerOpen && <ModelPicker onClose={() => setPickerOpen(false)} />}
+
+        {activeSession && (
+          <div className="topbar-export">
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => void handleExport("md")}
+              title={t("export.md")}
+              aria-label={t("export.md")}
+            >
+              <FileText size={18} strokeWidth={1.5} />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => void handleExport("html")}
+              title={t("export.html")}
+              aria-label={t("export.html")}
+            >
+              <FileCode size={18} strokeWidth={1.5} />
+            </button>
+          </div>
+        )}
 
         <button
           type="button"
@@ -83,6 +136,12 @@ export function Topbar() {
           <PanelRight size={18} strokeWidth={1.5} />
         </button>
       </div>
+
+      {notice && (
+        <div className="topbar-toast" role="status">
+          {notice}
+        </div>
+      )}
     </header>
   );
 }

@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Capacités de la fenêtre principale de GLM Desktop",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "dialog:default"]
 }

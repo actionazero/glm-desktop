@@ -1,12 +1,23 @@
 import { useEffect } from "react";
+import { listen } from "@tauri-apps/api/event";
+import type {
+  ChatErrorPayload,
+  DonePayload,
+  TokenPayload,
+} from "@glm/shared";
+import { IPC_EVENTS } from "@glm/shared";
 import { Sidebar } from "./components/Sidebar";
 import { Topbar } from "./components/Topbar";
 import { ChatView } from "./components/ChatView";
 import { Composer } from "./components/Composer";
+import { ErrorBanner } from "./components/ErrorBanner";
 import { SidePanel } from "./components/SidePanel";
 import { DoctorDialog } from "./components/DoctorDialog";
 import { useAppStore } from "./store/app";
-import { fetchAppInfo } from "./lib/tauri";
+import { useChatStore } from "./store/chat";
+import { fetchAppInfo, inTauri } from "./lib/tauri";
+
+let chatInitialized = false;
 
 export default function App() {
   const theme = useAppStore((state) => state.theme);
@@ -36,6 +47,47 @@ export default function App() {
     };
   }, [setAppInfo, setRuntime]);
 
+  // Écoute des événements de streaming (une seule fois par fenêtre).
+  useEffect(() => {
+    if (!inTauri()) return;
+    const listeners = Promise.all([
+      listen<TokenPayload>(IPC_EVENTS.chatToken, (event) =>
+        useChatStore.getState().onToken(event.payload),
+      ),
+      listen<TokenPayload>(IPC_EVENTS.chatThinking, (event) =>
+        useChatStore.getState().onThinking(event.payload),
+      ),
+      listen<DonePayload>(IPC_EVENTS.chatDone, (event) =>
+        useChatStore.getState().onDone(event.payload),
+      ),
+      listen<ChatErrorPayload>(IPC_EVENTS.chatError, (event) =>
+        useChatStore.getState().onError(event.payload),
+      ),
+    ]);
+    return () => {
+      void listeners.then((unlisten) => unlisten.forEach((fn) => fn()));
+    };
+  }, []);
+
+  // Chargement initial des sessions et des modèles.
+  useEffect(() => {
+    if (chatInitialized) return;
+    chatInitialized = true;
+    void useChatStore.getState().init();
+  }, []);
+
+  // Ctrl+L : ramène le focus dans le composer (comme la barre d'adresse).
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "l") {
+        event.preventDefault();
+        document.getElementById("composer-input")?.focus();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   return (
     <div
       className="app-shell"
@@ -46,6 +98,7 @@ export default function App() {
       <main className="app-main">
         <Topbar />
         <ChatView />
+        <ErrorBanner />
         <Composer />
       </main>
       <SidePanel />

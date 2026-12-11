@@ -6,6 +6,3 @@ rust-version.workspace = true
 license.workspace = true
 description = "Générateur procédural d'avatars Dots"
 
-[dependencies]
-serde.workspace = true
-serde_json.workspace = true

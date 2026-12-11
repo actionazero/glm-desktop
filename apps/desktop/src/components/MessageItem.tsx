@@ -1,0 +1,206 @@
+import { memo, useState } from "react";
+import {
+  Check,
+  Copy,
+  GitBranch,
+  Pencil,
+  RefreshCw,
+  X,
+} from "lucide-react";
+import type { ChatMessage } from "@glm/shared";
+import { DotAvatar } from "./DotAvatar";
+import { Markdown } from "./Markdown";
+import { useChatStore } from "../store/chat";
+import { useAppStore } from "../store/app";
+import { translate, type MessageKey } from "../i18n";
+
+function useT() {
+  const locale = useAppStore((state) => state.locale);
+  return (key: MessageKey, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars);
+}
+
+function formatTime(timestamp: number, locale: string): string {
+  return new Date(timestamp).toLocaleTimeString(locale, {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+export const MessageItem = memo(function MessageItem({
+  message,
+  hidden = false,
+}: {
+  message: ChatMessage;
+  hidden?: boolean;
+}) {
+  const t = useT();
+  const locale = useAppStore((state) => state.locale);
+  const status = useChatStore((state) => state.status);
+  const regenerate = useChatStore((state) => state.regenerate);
+  const edit = useChatStore((state) => state.edit);
+  const branch = useChatStore((state) => state.branch);
+  const [copied, setCopied] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(message.content);
+
+  if (hidden) return null;
+  if (!message.content && message.role === "assistant") return null;
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(message.content);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  if (message.role === "user") {
+    return (
+      <article className="message message--user">
+        <div className="message__user-wrap">
+          {editing ? (
+            <form
+              className="message-edit"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!draft.trim()) return;
+                setEditing(false);
+                void edit(message.id, draft);
+              }}
+            >
+              <textarea
+                value={draft}
+                rows={3}
+                autoFocus
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    setEditing(false);
+                    setDraft(message.content);
+                  }
+                }}
+              />
+              <div className="message-edit-actions">
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => {
+                    setEditing(false);
+                    setDraft(message.content);
+                  }}
+                >
+                  <X size={14} /> {t("message.cancel")}
+                </button>
+                <button
+                  type="submit"
+                  className="text-button is-primary"
+                  disabled={!draft.trim() || status === "streaming"}
+                >
+                  {t("message.save")}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="message__bubble">{message.content}</div>
+          )}
+
+          {!editing && (
+            <div className="message__actions">
+              <button
+                type="button"
+                className="message-action"
+                onClick={copy}
+                title={t("message.copy")}
+                aria-label={t("message.copy")}
+              >
+                {copied ? <Check size={14} /> : <Copy size={14} />}
+              </button>
+              <button
+                type="button"
+                className="message-action"
+                onClick={() => {
+                  setDraft(message.content);
+                  setEditing(true);
+                }}
+                title={t("message.edit")}
+                aria-label={t("message.edit")}
+              >
+                <Pencil size={14} />
+              </button>
+              <button
+                type="button"
+                className="message-action"
+                onClick={() => void branch(message.id)}
+                title={t("message.branch")}
+                aria-label={t("message.branch")}
+              >
+                <GitBranch size={14} />
+              </button>
+            </div>
+          )}
+        </div>
+      </article>
+    );
+  }
+
+  return (
+    <article className="message message--assistant">
+      <DotAvatar seed="glm" size={32} name="GLM" />
+      <div className="message__body">
+        <header className="message__meta">
+          <strong>GLM</strong>
+          <span className="message__time">{formatTime(message.createdAt, locale)}</span>
+          {message.model && <span className="message__model">{message.model}</span>}
+          {message.tokensOut !== null && message.tokensOut > 0 && (
+            <span className="message__tokens">
+              {message.tokensIn ?? 0} → {message.tokensOut} tokens
+            </span>
+          )}
+        </header>
+
+        {message.reasoning && (
+          <details className="thinking">
+            <summary>{t("message.reasoning")}</summary>
+            <Markdown content={message.reasoning} className="thinking__content" />
+          </details>
+        )}
+
+        <Markdown content={message.content} />
+
+        <div className="message__actions">
+          <button
+            type="button"
+            className="message-action"
+            onClick={copy}
+            title={t("message.copy")}
+            aria-label={t("message.copy")}
+          >
+            {copied ? <Check size={14} /> : <Copy size={14} />}
+          </button>
+          <button
+            type="button"
+            className="message-action"
+            onClick={() => void regenerate(message.id)}
+            title={t("message.regenerate")}
+            aria-label={t("message.regenerate")}
+            disabled={status === "streaming"}
+          >
+            <RefreshCw size={14} />
+          </button>
+          <button
+            type="button"
+            className="message-action"
+            onClick={() => void branch(message.id)}
+            title={t("message.branch")}
+            aria-label={t("message.branch")}
+          >
+            <GitBranch size={14} />
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+});

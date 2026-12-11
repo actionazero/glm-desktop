@@ -1,0 +1,526 @@
+//! Commandes Tauri du chat local (sessions, messages, génération, export).
+
+use std::path::PathBuf;
+
+use glm_core::{build_conversation, derive_title, PromptBudget, DEFAULT_SYSTEM_PROMPT};
+use glm_llm::ollama::ModelInfo;
+use glm_llm::{Message as LlmMessage, Role};
+use glm_memory::{Message as StoredMessage, NewMessage, Session, DEFAULT_SESSION_TITLE};
+use serde::Serialize;
+use tauri::{AppHandle, State};
+
+use crate::chat::start_generation;
+use crate::state::AppState;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SendResult {
+    pub session: Session,
+    pub user_message: StoredMessage,
+    pub assistant_message: StoredMessage,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GenerationOutcome {
+    pub session: Session,
+    pub messages: Vec<StoredMessage>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OllamaStatus {
+    pub reachable: bool,
+    pub base_url: String,
+    pub models: Vec<ModelInfo>,
+    pub error: Option<String>,
+}
+
+fn failure(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+fn clean_model(model: &str) -> Result<String, String> {
+    let model = model.trim();
+    if model.is_empty() {
+        return Err("Aucun modèle sélectionné.".into());
+    }
+    Ok(model.to_string())
+}
+
+fn history(db: &glm_memory::Db, session_id: &str) -> Result<Vec<LlmMessage>, String> {
+    let messages = db.list_messages(session_id).map_err(failure)?;
+    Ok(messages
+        .into_iter()
+        .filter(|message| !message.content.trim().is_empty())
+        .filter_map(|message| {
+            let role = match message.role.as_str() {
+                "user" => Role::User,
+                "assistant" => Role::Assistant,
+                _ => return None,
+            };
+            Some(LlmMessage {
+                role,
+                content: message.content,
+            })
+        })
+        .collect())
+}
+
+fn append_assistant(
+    db: &glm_memory::Db,
+    session_id: &str,
+    model: &str,
+) -> Result<StoredMessage, String> {
+    db.append_message(NewMessage {
+        session_id,
+        role: "assistant",
+        content: "",
+        reasoning: None,
+        model: Some(model),
+    })
+    .map_err(failure)
+}
+
+fn cancel_generation(state: &AppState, session_id: &str) {
+    let mut generations = state
+        .generations
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(token) = generations.remove(session_id) {
+        token.cancel();
+    }
+}
+
+// ---- Sessions -----------------------------------------------------------
+
+#[tauri::command]
+pub fn list_sessions(state: State<'_, AppState>) -> Result<Vec<Session>, String> {
+    state.db.list_sessions().map_err(failure)
+}
+
+#[tauri::command]
+pub fn create_session(
+    state: State<'_, AppState>,
+    model: Option<String>,
+) -> Result<Session, String> {
+    state
+        .db
+        .create_session(DEFAULT_SESSION_TITLE, model.as_deref(), "glm")
+        .map_err(failure)
+}
+
+#[tauri::command]
+pub fn rename_session(
+    state: State<'_, AppState>,
+    session_id: String,
+    title: String,
+) -> Result<Session, String> {
+    state
+        .db
+        .rename_session(&session_id, &title)
+        .map_err(failure)?;
+    state.db.require_session(&session_id).map_err(failure)
+}
+
+#[tauri::command]
+pub fn delete_session(state: State<'_, AppState>, session_id: String) -> Result<(), String> {
+    cancel_generation(&state, &session_id);
+    state.db.delete_session(&session_id).map_err(failure)
+}
+
+#[tauri::command]
+pub fn list_messages(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> Result<Vec<StoredMessage>, String> {
+    state.db.list_messages(&session_id).map_err(failure)
+}
+
+#[tauri::command]
+pub fn branch_session(
+    state: State<'_, AppState>,
+    session_id: String,
+    message_id: String,
+) -> Result<Session, String> {
+    state
+        .db
+        .branch_session(&session_id, &message_id)
+        .map_err(failure)
+}
+
+// ---- Génération ---------------------------------------------------------
+
+#[tauri::command]
+pub fn send_message(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    session_id: String,
+    content: String,
+    model: String,
+) -> Result<SendResult, String> {
+    let content = content.trim().to_string();
+    if content.is_empty() {
+        return Err("Le message est vide.".into());
+    }
+    if content.chars().count() > 32_000 {
+        return Err("Message trop long (32 000 caractères maximum).".into());
+    }
+    let model = clean_model(&model)?;
+    let mut session = state.db.require_session(&session_id).map_err(failure)?;
+
+    if session.title == DEFAULT_SESSION_TITLE {
+        let title = derive_title(&content);
+        state
+            .db
+            .rename_session(&session_id, &title)
+            .map_err(failure)?;
+        session.title = title;
+    }
+
+    let user_message = state
+        .db
+        .append_message(NewMessage {
+            session_id: &session_id,
+            role: "user",
+            content: &content,
+            reasoning: None,
+            model: Some(&model),
+        })
+        .map_err(failure)?;
+
+    let conversation = build_conversation(
+        DEFAULT_SYSTEM_PROMPT,
+        &history(&state.db, &session_id)?,
+        PromptBudget::default(),
+    );
+
+    let assistant_message = append_assistant(&state.db, &session_id, &model)?;
+    start_generation(
+        app,
+        state.inner().clone(),
+        session_id.clone(),
+        assistant_message.id.clone(),
+        model,
+        conversation,
+    );
+
+    Ok(SendResult {
+        session,
+        user_message,
+        assistant_message,
+    })
+}
+
+#[tauri::command]
+pub fn stop_generation(state: State<'_, AppState>, session_id: String) -> Result<(), String> {
+    cancel_generation(&state, &session_id);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn regenerate(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    session_id: String,
+    message_id: String,
+    model: String,
+) -> Result<GenerationOutcome, String> {
+    let model = clean_model(&model)?;
+    let session = state.db.require_session(&session_id).map_err(failure)?;
+    let target = state
+        .db
+        .get_message(&message_id)
+        .map_err(failure)?
+        .ok_or_else(|| "Message introuvable.".to_string())?;
+    if target.session_id != session_id || target.role != "assistant" {
+        return Err("Ce message ne peut pas être régénéré.".into());
+    }
+
+    cancel_generation(&state, &session_id);
+    state
+        .db
+        .delete_messages_after(&session_id, target.seq - 1)
+        .map_err(failure)?;
+
+    let conversation = build_conversation(
+        DEFAULT_SYSTEM_PROMPT,
+        &history(&state.db, &session_id)?,
+        PromptBudget::default(),
+    );
+    let assistant = append_assistant(&state.db, &session_id, &model)?;
+    start_generation(
+        app,
+        state.inner().clone(),
+        session_id.clone(),
+        assistant.id.clone(),
+        model,
+        conversation,
+    );
+
+    Ok(GenerationOutcome {
+        session,
+        messages: state.db.list_messages(&session_id).map_err(failure)?,
+    })
+}
+
+#[tauri::command]
+pub fn edit_message(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    session_id: String,
+    message_id: String,
+    content: String,
+    model: String,
+) -> Result<GenerationOutcome, String> {
+    let content = content.trim().to_string();
+    if content.is_empty() {
+        return Err("Le message est vide.".into());
+    }
+    if content.chars().count() > 32_000 {
+        return Err("Message trop long (32 000 caractères maximum).".into());
+    }
+    let model = clean_model(&model)?;
+    let session = state.db.require_session(&session_id).map_err(failure)?;
+    let target = state
+        .db
+        .get_message(&message_id)
+        .map_err(failure)?
+        .ok_or_else(|| "Message introuvable.".to_string())?;
+    if target.session_id != session_id || target.role != "user" {
+        return Err("Seul un message utilisateur peut être édité.".into());
+    }
+
+    cancel_generation(&state, &session_id);
+    state
+        .db
+        .update_message_content(&message_id, &content)
+        .map_err(failure)?;
+    state
+        .db
+        .delete_messages_after(&session_id, target.seq)
+        .map_err(failure)?;
+
+    let conversation = build_conversation(
+        DEFAULT_SYSTEM_PROMPT,
+        &history(&state.db, &session_id)?,
+        PromptBudget::default(),
+    );
+    let assistant = append_assistant(&state.db, &session_id, &model)?;
+    start_generation(
+        app,
+        state.inner().clone(),
+        session_id.clone(),
+        assistant.id.clone(),
+        model,
+        conversation,
+    );
+
+    Ok(GenerationOutcome {
+        session,
+        messages: state.db.list_messages(&session_id).map_err(failure)?,
+    })
+}
+
+// ---- Modèles et export --------------------------------------------------
+
+#[tauri::command]
+pub async fn ollama_models(state: State<'_, AppState>) -> Result<OllamaStatus, String> {
+    let client = state.ollama.clone();
+    let base_url = client.base_url().to_string();
+    match client.list_models().await {
+        Ok(models) => Ok(OllamaStatus {
+            reachable: true,
+            base_url,
+            models,
+            error: None,
+        }),
+        Err(error) => Ok(OllamaStatus {
+            reachable: false,
+            base_url,
+            models: Vec::new(),
+            error: Some(error.to_string()),
+        }),
+    }
+}
+
+#[tauri::command]
+pub fn export_session(
+    state: State<'_, AppState>,
+    session_id: String,
+    format: String,
+    path: String,
+) -> Result<String, String> {
+    let session = state.db.require_session(&session_id).map_err(failure)?;
+    let messages = state.db.list_messages(&session_id).map_err(failure)?;
+    let timestamp = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
+
+    let document = match format.as_str() {
+        "md" => render_markdown(&session, &messages, &timestamp),
+        "html" => render_html(&session, &messages, &timestamp),
+        other => return Err(format!("Format d'export inconnu : {other}")),
+    };
+
+    let path = PathBuf::from(path);
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| format!("Dossier d'export : {error}"))?;
+        }
+    }
+    std::fs::write(&path, document).map_err(|error| format!("Écriture impossible : {error}"))?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+fn render_markdown(session: &Session, messages: &[StoredMessage], timestamp: &str) -> String {
+    let mut output = format!(
+        "# {}\n\n_Exporté depuis GLM Desktop le {timestamp} — modèle {}_\n\n",
+        session.title,
+        session.model.as_deref().unwrap_or("local")
+    );
+    for message in messages {
+        if message.content.trim().is_empty() {
+            continue;
+        }
+        let author = if message.role == "user" {
+            "Vous"
+        } else {
+            "GLM"
+        };
+        output.push_str(&format!("## {author}\n\n{}\n\n", message.content.trim()));
+        if let Some(reasoning) = message.reasoning.as_deref() {
+            if !reasoning.trim().is_empty() {
+                output.push_str(&format!(
+                    "<details><summary>Raisonnement</summary>\n\n{}\n\n</details>\n\n",
+                    reasoning.trim()
+                ));
+            }
+        }
+        output.push_str("---\n\n");
+    }
+    output
+}
+
+fn render_html(session: &Session, messages: &[StoredMessage], timestamp: &str) -> String {
+    let mut body = String::new();
+    for message in messages {
+        if message.content.trim().is_empty() {
+            continue;
+        }
+        let author = if message.role == "user" {
+            "Vous"
+        } else {
+            "GLM"
+        };
+        let class = if message.role == "user" {
+            "user"
+        } else {
+            "assistant"
+        };
+        body.push_str(&format!(
+            "<article class=\"{class}\"><h2>{author}</h2><pre>{}</pre>",
+            escape_html(message.content.trim())
+        ));
+        if let Some(reasoning) = message.reasoning.as_deref() {
+            if !reasoning.trim().is_empty() {
+                body.push_str(&format!(
+                    "<details><summary>Raisonnement</summary><pre>{}</pre></details>",
+                    escape_html(reasoning.trim())
+                ));
+            }
+        }
+        body.push_str("</article>");
+    }
+
+    format!(
+        r#"<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>{title}</title>
+<style>
+:root {{ color-scheme: dark; }}
+body {{ margin: 0; padding: 48px 24px; background: #07090c; color: #e8eef4;
+  font: 15px/1.6 Inter, system-ui, sans-serif; }}
+main {{ max-width: 760px; margin: 0 auto; }}
+header {{ border-bottom: 1px solid rgba(255,255,255,.09); margin-bottom: 32px; padding-bottom: 16px; }}
+h1 {{ font-size: 28px; margin: 0 0 8px; }}
+.meta {{ color: #9aa7b4; font-size: 13px; }}
+article {{ margin: 0 0 28px; padding: 16px 20px; border: 1px solid rgba(255,255,255,.07);
+  border-radius: 14px; background: #0b0f14; }}
+article.user {{ background: rgba(124,107,255,.12); border-color: rgba(124,107,255,.25); }}
+h2 {{ font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: #9aa7b4; margin: 0 0 10px; }}
+pre {{ margin: 0; white-space: pre-wrap; word-break: break-word; font: inherit; }}
+details {{ margin-top: 12px; color: #9aa7b4; }}
+summary {{ cursor: pointer; font-size: 13px; }}
+</style>
+</head>
+<body>
+<main>
+<header><h1>{title}</h1><p class="meta">Exporté depuis GLM Desktop le {timestamp}</p></header>
+{body}
+</main>
+</body>
+</html>
+"#,
+        title = escape_html(&session.title),
+    )
+}
+
+fn escape_html(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glm_memory::{Db, NewMessage};
+
+    fn fixture() -> (Db, Session) {
+        let db = Db::open_in_memory().expect("db");
+        let session = db
+            .create_session("Test", Some("qwen"), "glm")
+            .expect("session");
+        db.append_message(NewMessage {
+            session_id: &session.id,
+            role: "user",
+            content: "Bonjour <script>",
+            reasoning: None,
+            model: None,
+        })
+        .expect("message");
+        db.append_message(NewMessage {
+            session_id: &session.id,
+            role: "assistant",
+            content: "Salut",
+            reasoning: Some("réfléchi"),
+            model: Some("qwen"),
+        })
+        .expect("message");
+        (db, session)
+    }
+
+    #[test]
+    fn markdown_export_contains_both_turns() {
+        let (db, session) = fixture();
+        let messages = db.list_messages(&session.id).expect("messages");
+        let markdown = render_markdown(&session, &messages, "2026-01-01 10:00");
+        assert!(markdown.contains("# Test"));
+        assert!(markdown.contains("## Vous"));
+        assert!(markdown.contains("## GLM"));
+        assert!(markdown.contains("réfléchi"));
+    }
+
+    #[test]
+    fn html_export_escapes_content() {
+        let (db, session) = fixture();
+        let messages = db.list_messages(&session.id).expect("messages");
+        let html = render_html(&session, &messages, "2026-01-01 10:00");
+        assert!(html.contains("&lt;script&gt;"));
+        assert!(!html.contains("<script>"));
+    }
+}

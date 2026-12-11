@@ -1,48 +1,111 @@
-import { Bot, Sparkles, Users } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { Bot, RotateCcw, Sparkles, Users } from "lucide-react";
 import { useAppStore } from "../store/app";
+import { useChatStore } from "../store/chat";
 import { translate } from "../i18n";
 import { DotAvatar } from "./DotAvatar";
+import { MessageList } from "./MessageList";
 
 export function ChatView() {
   const locale = useAppStore((state) => state.locale);
   const togglePanel = useAppStore((state) => state.togglePanel);
+  const messages = useChatStore((state) => state.messages);
+  const stream = useChatStore((state) => state.stream);
+  const ready = useChatStore((state) => state.ready);
+  const modelsError = useChatStore((state) => state.modelsError);
+  const refreshModels = useChatStore((state) => state.refreshModels);
+  const loading = useChatStore((state) => state.status === "loading");
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
 
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const stickRef = useRef(true);
+
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element || !stickRef.current) return;
+    element.scrollTop = element.scrollHeight;
+  }, [messages, stream?.content, stream?.reasoning, loading]);
+
+  const empty = messages.length === 0 && !stream;
+
   return (
-    <div className="chat-scroll">
+    <div
+      className="chat-scroll"
+      ref={scrollRef}
+      onScroll={(event) => {
+        const element = event.currentTarget;
+        stickRef.current =
+          element.scrollHeight - element.scrollTop - element.clientHeight < 96;
+      }}
+    >
       <div className="chat-column">
-        <section className="empty-state" aria-labelledby="empty-title">
-          <div className="dot-stage">
-            <span className="dot-stage-halo" aria-hidden="true" />
-            <DotAvatar seed="glm" size={132} glow name="GLM" />
+        {!ready || loading ? (
+          <div className="chat-loading" role="status">
+            <span className="skeleton-line" />
+            <span className="skeleton-line" />
+            <span className="skeleton-line" />
           </div>
+        ) : empty ? (
+          <section className="empty-state" aria-labelledby="empty-title">
+            <div className="dot-stage">
+              <span className="dot-stage-halo" aria-hidden="true" />
+              <DotAvatar seed="glm" size={132} glow name="GLM" />
+            </div>
 
-          <h2 id="empty-title" className="empty-title">
-            {t("empty.title")}
-          </h2>
-          <p className="empty-subtitle">{t("empty.subtitle")}</p>
+            <h2 id="empty-title" className="empty-title">
+              {t("empty.title")}
+            </h2>
+            <p className="empty-subtitle">{t("empty.subtitle")}</p>
 
-          <div className="empty-actions">
-            <button type="button" className="cta-button cta-primary">
-              <Sparkles size={16} strokeWidth={1.5} />
-              {t("empty.cta.chat")}
-            </button>
-            <button type="button" className="cta-button">
-              <Bot size={16} strokeWidth={1.5} />
-              {t("empty.cta.bots")}
-            </button>
-            <button
-              type="button"
-              className="cta-button"
-              onClick={() => togglePanel("fleet")}
-            >
-              <Users size={16} strokeWidth={1.5} />
-              {t("empty.cta.fleet")}
-            </button>
-          </div>
+            {modelsError && (
+              <div className="empty-warning" role="alert">
+                <p>{t("empty.ollamaDown")}</p>
+                <button
+                  type="button"
+                  className="cta-button"
+                  onClick={() => void refreshModels()}
+                >
+                  <RotateCcw size={15} strokeWidth={1.5} />
+                  {t("common.retry")}
+                </button>
+              </div>
+            )}
 
-          <span className="empty-hint">{t("empty.hint")}</span>
-        </section>
+            <div className="empty-actions">
+              <button
+                type="button"
+                className="cta-button cta-primary"
+                onClick={() => {
+                  document.getElementById("composer-input")?.focus();
+                }}
+              >
+                <Sparkles size={16} strokeWidth={1.5} />
+                {t("empty.cta.chat")}
+              </button>
+              <button
+                type="button"
+                className="cta-button"
+                title="Jalon M2"
+                disabled
+              >
+                <Bot size={16} strokeWidth={1.5} />
+                {t("empty.cta.bots")}
+              </button>
+              <button
+                type="button"
+                className="cta-button"
+                onClick={() => togglePanel("fleet")}
+              >
+                <Users size={16} strokeWidth={1.5} />
+                {t("empty.cta.fleet")}
+              </button>
+            </div>
+
+            <span className="empty-hint">{t("empty.hint")}</span>
+          </section>
+        ) : (
+          <MessageList />
+        )}
       </div>
     </div>
   );

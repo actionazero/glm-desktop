@@ -18,3 +18,8 @@ tauri = { version = "2", features = [] }
 serde.workspace = true
 serde_json.workspace = true
 glm-core.workspace = true
+glm-llm.workspace = true
+glm-memory.workspace = true
+tokio-util.workspace = true
+chrono = "0.4"
+tauri-plugin-dialog = "2"

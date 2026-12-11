@@ -12,7 +12,7 @@ utilisable sur un ASUS TUF A15 (16 Go RAM, GTX 1660 Ti 6 Go) et au-delà.
 | Jalon | Contenu | État |
 |---|---|---|
 | **M0** | Socle : monorepo, Tauri 2 + React 19, design « Graphite Aurora », shell UI, CI | ✅ |
-| M1 | Chat local : streaming Ollama, markdown/code, sessions SQLite | ⏳ |
+| **M1** | Chat local : streaming Ollama, markdown/code, sessions SQLite, stop, régénération, export | ✅ |
 | M2 | Dots & bots : avatars réactifs, mémoire FTS5, outils sandboxés | ⏳ |
 | M3 | Écosystème : MCP, skills, web, pièces jointes, RAG | ⏳ |
 | M4 | Flotte d'agents : Claude Code, OpenCode, Codex, Gemini | ⏳ |
@@ -52,6 +52,18 @@ pnpm build            # bundle UI (dist/)
 ```
 
 Tout-en-un : `pnpm check` (nécessite `cargo` dans le `PATH`).
+
+## Chat local (M1)
+
+- Streaming token par token via Ollama (`/api/chat`), rendu markdown (GFM,
+  tableaux, KaTeX) et blocs de code **shiki** (copier, retour à la ligne).
+- Sessions et messages persistés en SQLite (`~/.local/share/glm-desktop/glm.db`).
+- Arrêt de la génération, régénération, édition d'un message, branche de
+  conversation, export Markdown/HTML.
+- Raisonnement (`thinking`) replié dans un accordéon pendant la génération.
+- Modèles locaux listés par `/api/tags` ; sélecteur dans la barre supérieure.
+- Raccourci **Ctrl+L** : focus du composer.
+
 
 ## Structure
 

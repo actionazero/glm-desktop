@@ -1,6 +1,6 @@
 {
   "name": "@glm/desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -18,10 +18,18 @@
     "@glm/shared": "workspace:*",
     "@glm/ui": "workspace:*",
     "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
     "immer": "^11.2.14",
+    "katex": "^0.19.1",
     "lucide-react": "^1.89.0",
+    "mermaid": "^12.4.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "rehype-katex": "^7.0.1",
+    "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0",
+    "shiki": "^4.6.1",
     "zustand": "^5.1.0"
   },
   "devDependencies": {

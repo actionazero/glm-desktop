@@ -1,15 +1,61 @@
+import { useMemo, useState } from "react";
 import {
   Bot,
+  MessageSquare,
   MessageSquarePlus,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
   Settings,
   Stethoscope,
+  Trash2,
+  X,
 } from "lucide-react";
+import type { Session } from "@glm/shared";
 import { useAppStore } from "../store/app";
-import { translate } from "../i18n";
+import { useChatStore } from "../store/chat";
+import { translate, type MessageKey } from "../i18n";
 import { DotAvatar } from "./DotAvatar";
+import { ConfirmDialog } from "./ConfirmDialog";
+
+type GroupKey = "today" | "yesterday" | "previous";
+
+function startOfToday(): number {
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  return date.getTime();
+}
+
+function groupSessions(sessions: Session[]): Array<{ key: GroupKey; items: Session[] }> {
+  const today = startOfToday();
+  const yesterday = today - 24 * 60 * 60 * 1000;
+  const groups: Record<GroupKey, Session[]> = {
+    today: [],
+    yesterday: [],
+    previous: [],
+  };
+
+  for (const session of sessions) {
+    if (session.updatedAt >= today) groups.today.push(session);
+    else if (session.updatedAt >= yesterday) groups.yesterday.push(session);
+    else groups.previous.push(session);
+  }
+
+  return (["today", "yesterday", "previous"] as const)
+    .map((key) => ({ key, items: groups[key] }))
+    .filter((group) => group.items.length > 0);
+}
+
+function formatSessionTime(session: Session): string {
+  const date = new Date(session.updatedAt);
+  if (session.updatedAt >= startOfToday()) {
+    return date.toLocaleTimeString(undefined, {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+  return date.toLocaleDateString(undefined, { day: "2-digit", month: "short" });
+}
 
 export function Sidebar() {
   const collapsed = useAppStore((state) => state.sidebarCollapsed);
@@ -17,7 +63,28 @@ export function Sidebar() {
   const locale = useAppStore((state) => state.locale);
   const runtime = useAppStore((state) => state.runtime);
   const setDoctorOpen = useAppStore((state) => state.setDoctorOpen);
-  const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
+
+  const sessions = useChatStore((state) => state.sessions);
+  const activeSessionId = useChatStore((state) => state.activeSessionId);
+  const openSession = useChatStore((state) => state.openSession);
+  const newChat = useChatStore((state) => state.newChat);
+  const deleteSession = useChatStore((state) => state.deleteSession);
+
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<Session | null>(null);
+
+  const t = (key: MessageKey) => translate(locale, key);
+
+  const filtered = useMemo(() => {
+    const normalized = query.trim().toLowerCase();
+    if (!normalized) return sessions;
+    return sessions.filter((session) =>
+      session.title.toLowerCase().includes(normalized),
+    );
+  }, [sessions, query]);
+
+  const groups = useMemo(() => groupSessions(filtered), [filtered]);
 
   return (
     <aside className="sidebar" data-collapsed={collapsed || undefined}>
@@ -43,29 +110,109 @@ export function Sidebar() {
       </header>
 
       <nav className="sidebar-actions" aria-label="Actions principales">
-        <button type="button" className="new-chat-button" title={t("nav.newChat")}>
+        <button
+          type="button"
+          className="new-chat-button"
+          onClick={() => void newChat()}
+          title={t("nav.newChat")}
+        >
           <MessageSquarePlus size={18} strokeWidth={1.5} />
           {!collapsed && <span>{t("nav.newChat")}</span>}
         </button>
-        <button type="button" className="sidebar-action" title={t("nav.search")}>
+        <button
+          type="button"
+          className={`sidebar-action ${searchOpen ? "is-active" : ""}`}
+          title={t("nav.search")}
+          onClick={() => {
+            setSearchOpen((open) => !open);
+            if (searchOpen) setQuery("");
+          }}
+        >
           <Search size={18} strokeWidth={1.5} />
           {!collapsed && <span>{t("nav.search")}</span>}
         </button>
       </nav>
 
+      {!collapsed && searchOpen && (
+        <div className="sidebar-search">
+          <Search size={14} strokeWidth={1.5} aria-hidden="true" />
+          <input
+            autoFocus
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t("sidebar.searchPlaceholder")}
+            aria-label={t("sidebar.searchPlaceholder")}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                setSearchOpen(false);
+                setQuery("");
+              }
+            }}
+          />
+          {query && (
+            <button
+              type="button"
+              className="icon-button sidebar-search-clear"
+              onClick={() => setQuery("")}
+              aria-label="Effacer"
+            >
+              <X size={13} />
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="sidebar-sessions">
-        {!collapsed && <h2 className="sidebar-heading">{t("sidebar.today")}</h2>}
-        <p className="sidebar-empty">
-          {collapsed ? "" : t("sidebar.empty")}
-        </p>
+        {!collapsed &&
+          groups.map((group) => (
+            <section key={group.key} aria-labelledby={`group-${group.key}`}>
+              <h2 className="sidebar-heading" id={`group-${group.key}`}>
+                {t(`sidebar.${group.key}` as MessageKey)}
+              </h2>
+              <ul className="session-list">
+                {group.items.map((session) => (
+                  <li
+                    key={session.id}
+                    className={`session-item ${
+                      session.id === activeSessionId ? "is-active" : ""
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      className="session-button"
+                      onClick={() => void openSession(session.id)}
+                      title={session.title}
+                    >
+                      <MessageSquare size={15} strokeWidth={1.5} aria-hidden="true" />
+                      <span className="session-title">{session.title}</span>
+                      <span className="session-time">
+                        {formatSessionTime(session)}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="session-delete"
+                      onClick={() => setPendingDelete(session)}
+                      title={t("sidebar.delete")}
+                      aria-label={t("sidebar.delete")}
+                    >
+                      <Trash2 size={13} strokeWidth={1.5} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+
+        {!collapsed && groups.length === 0 && (
+          <p className="sidebar-empty">
+            {sessions.length === 0 ? t("sidebar.empty") : t("sidebar.noResults")}
+          </p>
+        )}
       </div>
 
       <footer className="sidebar-footer">
-        <button
-          type="button"
-          className="sidebar-action"
-          title={t("nav.bots")}
-        >
+        <button type="button" className="sidebar-action" title={t("nav.bots")}>
           <Bot size={18} strokeWidth={1.5} />
           {!collapsed && <span>{t("nav.bots")}</span>}
         </button>
@@ -78,11 +225,7 @@ export function Sidebar() {
           <Stethoscope size={18} strokeWidth={1.5} />
           {!collapsed && <span>{t("nav.doctor")}</span>}
         </button>
-        <button
-          type="button"
-          className="sidebar-action"
-          title={t("nav.settings")}
-        >
+        <button type="button" className="sidebar-action" title={t("nav.settings")}>
           <Settings size={18} strokeWidth={1.5} />
           {!collapsed && <span>{t("nav.settings")}</span>}
         </button>
@@ -103,6 +246,21 @@ export function Sidebar() {
           </div>
         )}
       </footer>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={t("session.delete.title")}
+        message={translate(locale, "session.delete.message", {
+          title: pendingDelete?.title ?? "",
+        })}
+        confirmLabel={t("session.delete.confirm")}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          const target = pendingDelete;
+          setPendingDelete(null);
+          if (target) void deleteSession(target.id);
+        }}
+      />
     </aside>
   );
 }

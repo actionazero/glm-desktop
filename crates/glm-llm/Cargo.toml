@@ -7,5 +7,10 @@ license.workspace = true
 description = "Providers LLM, streaming et tool-calling normalisé"
 
 [dependencies]
+futures-util = "0.3.34"
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
 serde.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
+tokio = { version = "1.53.3", features = ["rt-multi-thread", "macros"] }
+tokio-util = { version = "0.7.19", features = ["rt"] }

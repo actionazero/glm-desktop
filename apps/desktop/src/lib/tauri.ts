@@ -16,3 +16,10 @@ export async function fetchAppInfo(): Promise<AppInfo | null> {
     return null;
   }
 }
+
+/** Normalise une erreur Tauri (chaîne ou Error) en message affichable. */
+export function errorMessage(error: unknown): string {
+  if (typeof error === "string") return error;
+  if (error instanceof Error) return error.message;
+  return String(error);
+}

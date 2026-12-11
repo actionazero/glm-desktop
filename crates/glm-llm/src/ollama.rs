@@ -1,0 +1,409 @@
+//! Client Ollama : streaming NDJSON de `/api/chat` et liste des modèles.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures_util::StreamExt;
+use serde::{Deserialize, Serialize};
+use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
+use tokio_util::sync::CancellationToken;
+
+use crate::{ChatEvent, LlmError, Message, Usage};
+
+pub const DEFAULT_BASE_URL: &str = "http://127.0.0.1:11434";
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+const NUM_CTX: u32 = 8192;
+
+/// Modèle installé localement, tel que rapporté par Ollama.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelInfo {
+    pub name: String,
+    pub size: u64,
+    pub parameter_size: String,
+    pub quantization: String,
+    pub family: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+struct ModelDetails {
+    #[serde(default)]
+    parameter_size: String,
+    #[serde(default)]
+    quantization_level: String,
+    #[serde(default)]
+    family: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct TagEntry {
+    name: String,
+    #[serde(default)]
+    size: u64,
+    #[serde(default)]
+    details: ModelDetails,
+}
+
+#[derive(Debug, Deserialize)]
+struct TagsResponse {
+    #[serde(default)]
+    models: Vec<TagEntry>,
+}
+
+#[derive(Debug, Serialize)]
+struct ChatRequestBody<'a> {
+    model: &'a str,
+    messages: &'a [Message],
+    stream: bool,
+    options: ChatOptions,
+}
+
+#[derive(Debug, Serialize)]
+struct ChatOptions {
+    temperature: f32,
+    num_ctx: u32,
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct OllamaMessage {
+    #[serde(default)]
+    content: String,
+    #[serde(default)]
+    thinking: String,
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct OllamaChunk {
+    #[serde(default)]
+    message: Option<OllamaMessage>,
+    #[serde(default)]
+    done: bool,
+    #[serde(default)]
+    error: Option<String>,
+    #[serde(default)]
+    prompt_eval_count: Option<u32>,
+    #[serde(default)]
+    eval_count: Option<u32>,
+}
+
+/// Client HTTP minimal pour un serveur Ollama local.
+#[derive(Debug, Clone)]
+pub struct OllamaClient {
+    base_url: String,
+    http: reqwest::Client,
+}
+
+impl OllamaClient {
+    pub fn new(base_url: Option<String>) -> Self {
+        let base_url = base_url
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| DEFAULT_BASE_URL.to_string());
+        let base_url = base_url.trim_end_matches('/').to_string();
+        let http = reqwest::Client::builder()
+            .connect_timeout(CONNECT_TIMEOUT)
+            .build()
+            .expect("client HTTP reqwest");
+        Self { base_url, http }
+    }
+
+    pub fn base_url(&self) -> &str {
+        &self.base_url
+    }
+
+    /// Vrai si le serveur Ollama répond.
+    pub async fn ping(&self) -> bool {
+        match self
+            .http
+            .get(format!("{}/api/tags", self.base_url))
+            .send()
+            .await
+        {
+            Ok(response) => response.status().is_success(),
+            Err(_) => false,
+        }
+    }
+
+    /// Liste les modèles installés (vide si Ollama est injoignable).
+    pub async fn list_models(&self) -> Result<Vec<ModelInfo>, LlmError> {
+        let response = self
+            .http
+            .get(format!("{}/api/tags", self.base_url))
+            .send()
+            .await?
+            .error_for_status()?;
+        let tags: TagsResponse = response.json().await?;
+        Ok(tags
+            .models
+            .into_iter()
+            .map(|entry| ModelInfo {
+                name: entry.name,
+                size: entry.size,
+                parameter_size: entry.details.parameter_size,
+                quantization: entry.details.quantization_level,
+                family: entry.details.family,
+            })
+            .collect())
+    }
+
+    /// Démarre une génération et renvoie le flux d'événements normalisés.
+    ///
+    /// L'abandon du [`CancellationToken`] interrompt la requête HTTP, puis émet
+    /// un `Done { stopped: true }` pour que l'appelant persiste le texte partiel.
+    pub fn spawn_chat(
+        self: Arc<Self>,
+        model: String,
+        messages: Vec<Message>,
+        cancel: CancellationToken,
+    ) -> UnboundedReceiver<ChatEvent> {
+        let (sender, receiver) = unbounded_channel();
+        tokio::spawn(async move {
+            if let Err(error) = self.stream_chat(&model, &messages, &cancel, &sender).await {
+                let _ = sender.send(ChatEvent::Error {
+                    message: error.to_string(),
+                });
+            }
+        });
+        receiver
+    }
+
+    async fn stream_chat(
+        &self,
+        model: &str,
+        messages: &[Message],
+        cancel: &CancellationToken,
+        sender: &UnboundedSender<ChatEvent>,
+    ) -> Result<(), LlmError> {
+        let body = ChatRequestBody {
+            model,
+            messages,
+            stream: true,
+            options: ChatOptions {
+                temperature: 0.7,
+                num_ctx: NUM_CTX,
+            },
+        };
+
+        let response = self
+            .http
+            .post(format!("{}/api/chat", self.base_url))
+            .json(&body)
+            .send()
+            .await?;
+
+        let status = response.status();
+        if !status.is_success() {
+            let detail = response.text().await.unwrap_or_default();
+            return Err(LlmError::Provider(format!(
+                "Ollama a répondu {status} — {detail}"
+            )));
+        }
+
+        let mut stream = response.bytes_stream();
+        let mut buffer = String::new();
+        let mut usage = Usage::default();
+        let mut done_sent = false;
+
+        loop {
+            tokio::select! {
+                _ = cancel.cancelled() => {
+                    if !done_sent {
+                        let _ = sender.send(ChatEvent::Done { usage, stopped: true });
+                    }
+                    return Ok(());
+                }
+                next = stream.next() => {
+                    let Some(chunk) = next else { break };
+                    let bytes = match chunk {
+                        Ok(bytes) => bytes,
+                        Err(error) => {
+                            if cancel.is_cancelled() {
+                                let _ = sender.send(ChatEvent::Done { usage, stopped: true });
+                                return Ok(());
+                            }
+                            return Err(error.into());
+                        }
+                    };
+                    buffer.push_str(&String::from_utf8_lossy(&bytes));
+
+                    while let Some(position) = buffer.find('\n') {
+                        let line: String = buffer.drain(..=position).collect();
+                        for event in parse_line(line.trim())? {
+                            if let ChatEvent::Done { usage: reported, .. } = &event {
+                                usage = *reported;
+                                done_sent = true;
+                            }
+                            let _ = sender.send(event);
+                        }
+                    }
+                }
+            }
+        }
+
+        let rest = buffer.trim();
+        if !rest.is_empty() {
+            for event in parse_line(rest)? {
+                if let ChatEvent::Done {
+                    usage: reported, ..
+                } = &event
+                {
+                    usage = *reported;
+                    done_sent = true;
+                }
+                let _ = sender.send(event);
+            }
+        }
+
+        if !done_sent {
+            let _ = sender.send(ChatEvent::Done {
+                usage,
+                stopped: cancel.is_cancelled(),
+            });
+        }
+
+        Ok(())
+    }
+}
+
+/// Convertit une ligne NDJSON d'Ollama en événements normalisés.
+fn parse_line(line: &str) -> Result<Vec<ChatEvent>, LlmError> {
+    let line = line.trim();
+    if line.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let chunk: OllamaChunk = serde_json::from_str(line)?;
+
+    if let Some(error) = chunk.error {
+        return Err(LlmError::Provider(error));
+    }
+
+    if chunk.done {
+        return Ok(vec![ChatEvent::Done {
+            usage: Usage {
+                prompt_tokens: chunk.prompt_eval_count.unwrap_or(0),
+                eval_tokens: chunk.eval_count.unwrap_or(0),
+            },
+            stopped: false,
+        }]);
+    }
+
+    let mut events = Vec::new();
+    if let Some(message) = chunk.message {
+        if !message.thinking.is_empty() {
+            events.push(ChatEvent::Thinking {
+                delta: message.thinking,
+            });
+        }
+        if !message.content.is_empty() {
+            events.push(ChatEvent::Token {
+                delta: message.content,
+            });
+        }
+    }
+    Ok(events)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_content_token() {
+        let events =
+            parse_line(r#"{"message":{"role":"assistant","content":"Bonjour"},"done":false}"#)
+                .expect("parsing");
+        assert_eq!(
+            events,
+            vec![ChatEvent::Token {
+                delta: "Bonjour".into()
+            }]
+        );
+    }
+
+    #[test]
+    fn parses_thinking_token() {
+        let events = parse_line(
+            r#"{"message":{"role":"assistant","content":"","thinking":"je réfléchis"}}"#,
+        )
+        .expect("parsing");
+        assert_eq!(
+            events,
+            vec![ChatEvent::Thinking {
+                delta: "je réfléchis".into()
+            }]
+        );
+    }
+
+    #[test]
+    fn parses_done_with_usage() {
+        let events =
+            parse_line(r#"{"done":true,"prompt_eval_count":18,"eval_count":42}"#).expect("parsing");
+        assert_eq!(
+            events,
+            vec![ChatEvent::Done {
+                usage: Usage {
+                    prompt_tokens: 18,
+                    eval_tokens: 42
+                },
+                stopped: false
+            }]
+        );
+    }
+
+    #[test]
+    fn reports_provider_errors() {
+        let error = parse_line(r#"{"error":"model not found"}"#).expect_err("erreur attendue");
+        assert!(error.to_string().contains("model not found"));
+    }
+
+    #[test]
+    fn ignores_empty_lines() {
+        assert!(parse_line("   ").expect("parsing").is_empty());
+    }
+
+    #[test]
+    fn parses_tags_response() {
+        let tags: TagsResponse = serde_json::from_str(
+            r#"{"models":[{"name":"qwen2.5:1.5b","size":986000000,
+                "details":{"parameter_size":"1.5B","quantization_level":"Q4_K_M","family":"qwen2"}}]}"#,
+        )
+        .expect("tags");
+        assert_eq!(tags.models.len(), 1);
+        assert_eq!(tags.models[0].details.parameter_size, "1.5B");
+    }
+
+    #[test]
+    fn normalizes_base_url() {
+        let client = OllamaClient::new(Some("http://localhost:11434/".into()));
+        assert_eq!(client.base_url(), "http://localhost:11434");
+    }
+
+    #[tokio::test]
+    #[ignore = "nécessite un serveur Ollama local avec au moins un modèle"]
+    async fn streams_from_a_live_ollama() {
+        use crate::Message;
+
+        let client = std::sync::Arc::new(OllamaClient::new(None));
+        let models = client.list_models().await.expect("liste des modèles");
+        assert!(!models.is_empty(), "aucun modèle installé");
+
+        let model = std::env::var("GLM_TEST_MODEL").unwrap_or_else(|_| models[0].name.clone());
+        let mut receiver = client.spawn_chat(
+            model,
+            vec![Message::user("Réponds uniquement par le mot OK.")],
+            CancellationToken::new(),
+        );
+
+        let mut text = String::new();
+        while let Some(event) = receiver.recv().await {
+            match event {
+                ChatEvent::Token { delta } => text.push_str(&delta),
+                ChatEvent::Done { .. } => break,
+                ChatEvent::Error { message } => panic!("erreur Ollama : {message}"),
+                ChatEvent::Thinking { .. } => {}
+            }
+        }
+
+        assert!(text.to_uppercase().contains("OK"), "réponse : {text:?}");
+    }
+}

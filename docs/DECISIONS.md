@@ -78,3 +78,45 @@ Le cahier des charges mentionne `cargo tauri dev/build`. Nous utilisons le paque
 
 `cargo tauri` reste possible si `cargo install tauri-cli --version "^2"` est fait.
 
+
+## D012 — Streaming lancé depuis un contexte runtime Tauri
+
+`OllamaClient::spawn_chat` utilise `tokio::spawn`. Appelé depuis une commande
+Tauri synchrone (thread principal, hors runtime), il panique et fait tomber le
+processus. La tâche de génération est donc créée par `tauri::async_runtime::spawn`,
+et le client est instancié **à l'intérieur** de cette tâche. Test live :
+`cargo test -p glm-llm -- --ignored` (nécessite Ollama).
+
+## D013 — SQLite : rusqlite `bundled`, une connexion derrière un Mutex
+
+`rusqlite` avec SQLite embarqué évite toute dépendance de version système.
+Une seule `Connection` protégée par `Mutex` suffit (écritures rapides, WAL) et
+simplifie les garanties d'ordre. Les migrations sont versionnées par
+`PRAGMA user_version`. Les messages utilisent un `seq` croissant par session,
+ce qui rend la troncature (régénération/édition) triviale.
+
+## D014 — Markdown : shiki et mermaid en imports dynamiques
+
+`shiki` et `mermaid` pèsent plusieurs centaines de kilo-octets. Ils sont chargés
+à la demande (premier bloc de code / premier diagramme) et le highlighter est
+partagé entre blocs. Le bundle initial reste à ~230 kB gzip ; le budget global
+(≤ 3 Mo gz) est respecté, chunks paresseux compris.
+
+## D015 — Buffer de tokens à une frame
+
+Les deltas de tokens arrivent plusieurs dizaines de fois par seconde. Ils sont
+accumulés puis appliqués une fois par `requestAnimationFrame`, et immédiatement
+vidés sur `done`/`error`. Le flux est append-only : seuls le bloc en streaming et
+l'auto-scroll réagissent, les messages terminés sont mémoïsés (`React.memo`).
+
+## D016 — Pas encore de liste virtualisée
+
+`react-window` est prévu par le cahier des charges, mais une virtualisation à
+hauteur variable complique l'auto-scroll et le streaming. Reporté au M2 (mémoire
+et longues sessions), avec mesure réelle avant/après. Décision réversible.
+
+## D017 — Export : dialogue système + écriture côté Rust
+
+Le plugin `tauri-plugin-dialog` ouvre le sélecteur de fichier natif ; le contenu
+est généré et écrit par Rust (`export_session`), jamais par la webview. Markdown
+et HTML (contenu échappé) sont produits à partir des messages persistés.

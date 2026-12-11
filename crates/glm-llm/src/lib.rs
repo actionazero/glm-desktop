@@ -1,12 +1,109 @@
 //! Providers LLM (Ollama local, cloud opt-in), streaming et tool-calling.
 //!
-//! Implémenté au jalon M1 : client Ollama `/api/chat`, événements de stream.
+//! M1 implémente le client Ollama : `/api/chat` en NDJSON streamé, `/api/tags`
+//! pour la liste des modèles. Les providers cloud arrivent au jalon M3.
+
+pub mod ollama;
+
+use serde::{Deserialize, Serialize};
 
 /// Rôles normalisés d'un message de chat.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Role {
     System,
     User,
     Assistant,
     Tool,
+}
+
+/// Message envoyé au modèle.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Message {
+    pub role: Role,
+    pub content: String,
+}
+
+impl Message {
+    pub fn new(role: Role, content: impl Into<String>) -> Self {
+        Self {
+            role,
+            content: content.into(),
+        }
+    }
+
+    pub fn system(content: impl Into<String>) -> Self {
+        Self::new(Role::System, content)
+    }
+
+    pub fn user(content: impl Into<String>) -> Self {
+        Self::new(Role::User, content)
+    }
+
+    pub fn assistant(content: impl Into<String>) -> Self {
+        Self::new(Role::Assistant, content)
+    }
+}
+
+/// Consommation de tokens rapportée par le provider.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Usage {
+    pub prompt_tokens: u32,
+    pub eval_tokens: u32,
+}
+
+/// Événement normalisé d'un stream de chat, identique quel que soit le provider.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum ChatEvent {
+    Token { delta: String },
+    Thinking { delta: String },
+    Done { usage: Usage, stopped: bool },
+    Error { message: String },
+}
+
+/// Erreur de la couche LLM.
+#[derive(Debug, thiserror::Error)]
+pub enum LlmError {
+    #[error("requête HTTP : {0}")]
+    Http(#[from] reqwest::Error),
+    #[error("réponse illisible : {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("{0}")]
+    Provider(String),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn message_serializes_role_in_lowercase() {
+        let message = Message::user("bonjour");
+        let value = serde_json::to_value(&message).expect("sérialisation");
+        assert_eq!(value["role"], "user");
+        assert_eq!(value["content"], "bonjour");
+    }
+
+    #[test]
+    fn chat_event_is_tagged_and_camel_case() {
+        let event = ChatEvent::Token {
+            delta: "salut".into(),
+        };
+        let value = serde_json::to_value(&event).expect("sérialisation");
+        assert_eq!(value["type"], "token");
+        assert_eq!(value["delta"], "salut");
+
+        let done = ChatEvent::Done {
+            usage: Usage {
+                prompt_tokens: 12,
+                eval_tokens: 34,
+            },
+            stopped: false,
+        };
+        let value = serde_json::to_value(&done).expect("sérialisation");
+        assert_eq!(value["type"], "done");
+        assert_eq!(value["usage"]["promptTokens"], 12);
+    }
 }
