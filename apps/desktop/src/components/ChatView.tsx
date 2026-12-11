@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { lazy, Suspense, useRef } from "react";
 import { Bot, RotateCcw, Sparkles, Users } from "lucide-react";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
@@ -23,26 +23,11 @@ export function ChatView() {
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
 
   const scrollRef = useRef<HTMLDivElement>(null);
-  const stickRef = useRef(true);
-
-  useEffect(() => {
-    const element = scrollRef.current;
-    if (!element || !stickRef.current) return;
-    element.scrollTop = element.scrollHeight;
-  }, [messages, stream?.content, stream?.reasoning, loading]);
 
   const empty = messages.length === 0 && !stream;
 
   return (
-    <div
-      className="chat-scroll"
-      ref={scrollRef}
-      onScroll={(event) => {
-        const element = event.currentTarget;
-        stickRef.current =
-          element.scrollHeight - element.scrollTop - element.clientHeight < 96;
-      }}
-    >
+    <div className="chat-scroll" ref={scrollRef}>
       <div className="chat-column">
         {!ready || loading ? (
           <div className="chat-loading" role="status">
@@ -124,7 +109,7 @@ export function ChatView() {
               </div>
             }
           >
-            <MessageList />
+            <MessageList scrollRef={scrollRef} />
           </Suspense>
         )}
       </div>

@@ -136,6 +136,19 @@ mod tests {
         assert!(status.success(), "git {args:?}");
     }
 
+    fn unique_id(prefix: &str) -> String {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        format!(
+            "{prefix}{}-{}-{nanos}",
+            std::process::id(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+        )
+    }
+
     fn repository() -> tempfile::TempDir {
         let directory = tempfile::tempdir().expect("tempdir");
         let repo = directory.path();
@@ -152,9 +165,8 @@ mod tests {
     fn two_worktrees_are_isolated() {
         let directory = repository();
         let repo = directory.path();
-        let stamp = format!("{}-{}", std::process::id(), glm_memory_now());
-        let first = prepare_worktree(repo, &format!("a{stamp}")).expect("worktree A");
-        let second = prepare_worktree(repo, &format!("b{stamp}")).expect("worktree B");
+        let first = prepare_worktree(repo, &unique_id("a")).expect("worktree A");
+        let second = prepare_worktree(repo, &unique_id("b")).expect("worktree B");
 
         std::fs::write(first.path.join("alpha.txt"), "bonjour\n").expect("alpha");
         std::fs::write(second.path.join("beta.txt"), "monde\n").expect("beta");
@@ -180,12 +192,5 @@ mod tests {
         let directory = tempfile::tempdir().expect("tempdir");
         let error = prepare_worktree(directory.path(), "run").expect_err("refus");
         assert!(matches!(error, AgentError::NotARepository(_)));
-    }
-
-    fn glm_memory_now() -> u128 {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|duration| duration.as_nanos())
-            .unwrap_or(0)
     }
 }

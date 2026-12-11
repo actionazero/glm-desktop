@@ -109,11 +109,13 @@ accumulés puis appliqués une fois par `requestAnimationFrame`, et immédiateme
 vidés sur `done`/`error`. Le flux est append-only : seuls le bloc en streaming et
 l'auto-scroll réagissent, les messages terminés sont mémoïsés (`React.memo`).
 
-## D016 — Pas encore de liste virtualisée
+## D016 — Liste virtualisée (résolue au M8)
 
-`react-window` est prévu par le cahier des charges, mais une virtualisation à
-hauteur variable complique l'auto-scroll et le streaming. Reporté au M2 (mémoire
-et longues sessions), avec mesure réelle avant/après. Décision réversible.
+Reportée au M2 puis au M8 car la hauteur variable compliquait l'auto-scroll.
+Solution retenue : `@tanstack/react-virtual` avec `measureElement`, overscan de
+6 lignes et estimation haute des hauteurs (sous-estimer ouvrait les longues
+sessions au milieu). Sur 500 messages, 13 à 16 lignes sont montées et la
+session s'ouvre sur le dernier message après calibration (≈ 2,5 s).
 
 ## D017 — Export : dialogue système + écriture côté Rust
 
@@ -300,3 +302,37 @@ Anthropic/Google sont implémentés mais non testés faute de clés. La
 personnalisation des raccourcis, l'import JSON, l'audit des outils et la
 vérification de mise à jour restent à compléter (M8/M9) ; aucun bouton factice
 n'est affiché pour ces éléments.
+
+## D041 — Boucle d'outils bornée, approbations explicites
+
+Le registre d'outils est commun aux quatre protocoles et aux serveurs MCP. La
+boucle est bornée à 8 itérations ; chaque appel destructif (shell, web, écriture,
+MCP) passe par `chat://approval` et un `oneshot` côté backend, avec refus par
+défaut au bout de 300 s. Les appels exécutés sont persistés (`tool_calls`) et
+affichés dans un accordéon par message. Aucun outil « silencieux ».
+
+## D042 — MCP HTTP streamable avec délai réglable
+
+Le transport HTTP (POST JSON-RPC, session id, SSE) est ajouté à côté de stdio.
+Le délai est un réglage (`integrations.mcpTimeoutSec`) appliqué au client
+`reqwest` et au flux SSE. Les serveurs MCP restent approuvés à l'appel.
+
+## D043 — Merge de flotte derrière approbation
+
+La flotte ne modifie jamais la branche courante. Les diffs sont appliqués dans
+un worktree `glm/integration-*` ; les conflits et les tests sont montrés avant
+toute écriture définitive. `apply_fleet_merge` refuse en cas de conflit ou
+d'échec de tests, et un rapport de mission est produit pour la trace.
+
+## D044 — Notifications opt-in
+
+`notify-send` n'est appelé que si `notifications.enabled=true`, à la fin d'une
+réponse et d'une mission d'agent. Le daemon d'Omarchy (Quickshell) applique ses
+propres règles (mode silencieux en plein écran).
+
+## D045 — Exports PNG/PDF locaux
+
+Les exports passent par Chrome/Chromium headless déjà installé, sur un HTML
+généré côté Rust et supprimé après usage. Pas de dépendance JavaScript
+supplémentaire ni de service distant. Si Chrome est absent, la commande renvoie
+une erreur explicite.

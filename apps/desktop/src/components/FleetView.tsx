@@ -6,6 +6,7 @@ import {
   Copy,
   FolderGit2,
   GitBranch,
+  GitMerge,
   Plus,
   Rocket,
   Square,
@@ -20,6 +21,7 @@ import { errorMessage } from "../lib/tauri";
 import { translate, type MessageKey } from "../i18n";
 import { DotAvatar } from "./DotAvatar";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { MergeDialog } from "./MergeDialog";
 
 const EVENT_UPDATE = "fleet://update";
 
@@ -42,13 +44,19 @@ function MissionDialog({ onClose }: { onClose: () => void }) {
   const locale = useAppStore((state) => state.locale);
   const agents = useFleetStore((state) => state.agents);
   const start = useFleetStore((state) => state.start);
+  const draft = useFleetStore((state) => state.missionDraft);
+  const setDraft = useFleetStore((state) => state.setMissionDraft);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
 
   const [repo, setRepo] = useState("");
-  const [task, setTask] = useState("");
+  const [task, setTask] = useState(draft);
   const [selected, setSelected] = useState<string[]>([]);
   const [prefilled, setPrefilled] = useState(false);
+
+  useEffect(() => {
+    if (draft) setDraft("");
+  }, [draft, setDraft]);
 
   useEffect(() => {
     if (prefilled || agents.length === 0) return;
@@ -388,6 +396,7 @@ export function FleetView() {
   const [panel, setPanel] = useState<{ title: string; content: string } | null>(
     null,
   );
+  const [mergeOpen, setMergeOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<AgentRun | null>(null);
 
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
@@ -433,15 +442,27 @@ export function FleetView() {
             </h2>
             <p className="fleet-subtitle">{t("fleet.subtitle")}</p>
           </div>
-          <button
-            type="button"
-            className="cta-button cta-primary"
-            onClick={() => setMissionOpen(true)}
-            autoFocus
-          >
-            <Plus size={16} strokeWidth={1.5} />
-            {t("fleet.new")}
-          </button>
+          <div className="fleet-header-actions">
+            {groups.done.length > 0 && (
+              <button
+                type="button"
+                className="cta-button"
+                onClick={() => setMergeOpen(true)}
+              >
+                <GitMerge size={16} strokeWidth={1.5} />
+                {t("fleet.merge")}
+              </button>
+            )}
+            <button
+              type="button"
+              className="cta-button cta-primary"
+              onClick={() => setMissionOpen(true)}
+              autoFocus
+            >
+              <Plus size={16} strokeWidth={1.5} />
+              {t("fleet.new")}
+            </button>
+          </div>
         </header>
 
         {error && (
@@ -536,6 +557,16 @@ export function FleetView() {
       </div>
 
       {missionOpen && <MissionDialog onClose={() => setMissionOpen(false)} />}
+
+      {mergeOpen && (
+        <MergeDialog
+          runs={groups.done}
+          onClose={() => {
+            setMergeOpen(false);
+            void load();
+          }}
+        />
+      )}
 
       {panel && (
         <PanelDialog

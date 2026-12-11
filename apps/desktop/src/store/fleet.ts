@@ -9,6 +9,7 @@ interface FleetState {
   loading: boolean;
   error: string | null;
   missionOpen: boolean;
+  missionDraft: string;
   load: () => Promise<void>;
   start: (repo: string, task: string, agents: string[]) => Promise<AgentRun[]>;
   stop: (runId: string) => Promise<void>;
@@ -16,6 +17,7 @@ interface FleetState {
   apply: (run: AgentRun) => void;
   setError: (message: string | null) => void;
   setMissionOpen: (open: boolean) => void;
+  setMissionDraft: (draft: string) => void;
 }
 
 export const useFleetStore = create<FleetState>()((set, get) => ({
@@ -24,6 +26,7 @@ export const useFleetStore = create<FleetState>()((set, get) => ({
   loading: false,
   error: null,
   missionOpen: false,
+  missionDraft: "",
 
   load: async () => {
     if (!inTauri()) return;
@@ -88,4 +91,6 @@ export const useFleetStore = create<FleetState>()((set, get) => ({
   setError: (message) => set({ error: message }),
 
   setMissionOpen: (open) => set({ missionOpen: open }),
+
+  setMissionDraft: (draft) => set({ missionDraft: draft }),
 }));

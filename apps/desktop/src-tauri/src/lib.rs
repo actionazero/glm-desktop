@@ -6,6 +6,7 @@
 mod attachments;
 mod chat;
 mod commands;
+mod commands_export;
 mod commands_files;
 mod commands_fleet;
 mod commands_mcp;
@@ -16,9 +17,11 @@ mod commands_voice;
 mod commands_web;
 mod fleet;
 mod mcp;
+mod notifications;
 mod secrets;
 mod skills;
 mod state;
+mod tools;
 mod voice;
 mod web;
 
@@ -31,15 +34,18 @@ use tauri::{Manager, State};
 use commands::{
     add_memory, branch_session, create_bot, create_session, delete_bot, delete_memory,
     delete_session, edit_message, export_session, hardware_info, list_bots, list_memories,
-    list_messages, list_sessions, ollama_models, regenerate, rename_session, search_memories,
-    search_messages, send_message, set_session_bot, stop_generation, update_bot,
+    list_messages, list_sessions, list_tool_calls, ollama_models, regenerate, rename_session,
+    resolve_tool_approval, search_memories, search_messages, send_message, set_session_bot,
+    stop_generation, update_bot,
 };
+use commands_export::{export_artifact_png, export_conversation_pdf};
 use commands_files::{
     attachment_text, delete_attachment, ingest_attachment, list_attachments, paste_clipboard_image,
-    save_text_file,
+    resolve_mention_path, save_text_file,
 };
 use commands_fleet::{
-    delete_agent_run, detect_agents, get_agent_run, list_agent_runs, start_fleet, stop_agent_run,
+    apply_fleet_merge, cleanup_fleet_merge, delete_agent_run, detect_agents, get_agent_run,
+    list_agent_runs, propose_fleet_merge, start_fleet, stop_agent_run,
 };
 use commands_mcp::{
     call_mcp_tool, connect_mcp_server, delete_mcp_server, disconnect_mcp_server, list_mcp_servers,
@@ -147,12 +153,16 @@ pub fn run() {
             attachment_text,
             paste_clipboard_image,
             save_text_file,
+            resolve_mention_path,
             detect_agents,
             start_fleet,
             list_agent_runs,
             get_agent_run,
             stop_agent_run,
             delete_agent_run,
+            propose_fleet_merge,
+            apply_fleet_merge,
+            cleanup_fleet_merge,
             voice_status,
             dictate,
             speak,
@@ -174,7 +184,11 @@ pub fn run() {
             set_integration_key,
             clear_integration_key,
             run_benchmark,
-            export_data
+            export_data,
+            resolve_tool_approval,
+            list_tool_calls,
+            export_artifact_png,
+            export_conversation_pdf
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer GLM Desktop");

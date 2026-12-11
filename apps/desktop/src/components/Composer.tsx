@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -13,13 +13,20 @@ import {
 } from "lucide-react";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
+import { useFleetStore } from "../store/fleet";
 import { translate } from "../i18n";
+import type { Skill } from "@glm/shared";
 
 function formatSize(bytes: number): string {
   if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} Mo`;
   if (bytes >= 1_000) return `${Math.round(bytes / 1_000)} ko`;
   return `${bytes} o`;
 }
+
+type Suggestion =
+  | { kind: "command"; value: string; label: string; hint: string }
+  | { kind: "bot"; value: string; label: string; hint: string }
+  | { kind: "file" };
 
 export function Composer() {
   const locale = useAppStore((state) => state.locale);
@@ -38,12 +45,19 @@ export function Composer() {
   const voice = useChatStore((state) => state.voice);
   const enterToSend = useAppStore((state) => state.enterToSend);
   const setChatError = useChatStore((state) => state.setError);
+  const bots = useChatStore((state) => state.bots);
+  const startChatWithBot = useChatStore((state) => state.startChatWithBot);
+  const setView = useAppStore((state) => state.setView);
+  const setMissionOpen = useFleetStore((state) => state.setMissionOpen);
+  const setMissionDraft = useFleetStore((state) => state.setMissionDraft);
 
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
   const [value, setValue] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const streaming = status === "streaming";
   const [dictating, setDictating] = useState(false);
+  const [suggestIndex, setSuggestIndex] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
     const element = textareaRef.current;
@@ -73,6 +87,159 @@ export function Composer() {
         : models.length === 0
           ? t("composer.noModel")
           : t("composer.placeholder");
+
+  const commands = useMemo(
+    () => [
+      { value: "/web", label: t("composer.cmd.web"), hint: t("composer.cmd.webHint") },
+      { value: "/image", label: t("composer.cmd.image"), hint: t("composer.cmd.imageHint") },
+      { value: "/fleet", label: t("composer.cmd.fleet"), hint: t("composer.cmd.fleetHint") },
+      { value: "/skill", label: t("composer.cmd.skill"), hint: t("composer.cmd.skillHint") },
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [locale],
+  );
+
+  const suggestions = useMemo<Suggestion[]>(() => {
+    if (dismissed) return [];
+    const trimmedStart = value.trimStart();
+    if (trimmedStart.startsWith("/") && !trimmedStart.includes(" ")) {
+      const query = trimmedStart.toLowerCase();
+      return commands
+        .filter((command) => command.value.startsWith(query))
+        .map((command) => ({ kind: "command" as const, ...command }));
+    }
+    const match = /(^|\s)@([^\s@]*)$/.exec(value);
+    if (!match) return [];
+    const query = (match[2] ?? "").toLowerCase();
+    const botMatches = bots
+      .filter(
+        (bot) =>
+          bot.name.toLowerCase().includes(query) ||
+          bot.id.toLowerCase().includes(query),
+      )
+      .slice(0, 6)
+      .map((bot) => ({
+        kind: "bot" as const,
+        value: bot.id,
+        label: bot.name,
+        hint: t("composer.mention.bot"),
+      }));
+    return [...botMatches, { kind: "file" as const }];
+  }, [value, commands, bots, locale, dismissed]);
+
+  const menuOpen = suggestions.length > 0;
+  const activeSuggestion = suggestions[Math.min(suggestIndex, suggestions.length - 1)];
+
+  useEffect(() => {
+    setSuggestIndex(0);
+  }, [value]);
+
+  function resetMenus() {
+    setDismissed(true);
+  }
+
+  async function pickImage() {
+    if (runtime !== "tauri") return;
+    try {
+      const selected = await open({
+        multiple: false,
+        directory: false,
+        title: t("composer.pickImage"),
+        filters: [
+          {
+            name: t("composer.image"),
+            extensions: ["png", "jpg", "jpeg", "webp", "gif"],
+          },
+        ],
+      });
+      if (typeof selected === "string") void attachFile(selected);
+    } catch {
+      // annulé
+    }
+  }
+
+  async function chooseSuggestion(suggestion: Suggestion) {
+    if (suggestion.kind === "file") {
+      setDismissed(true);
+      setValue(value.replace(/@[^\s@]*$/, ""));
+      await pickFile();
+      return;
+    }
+    if (suggestion.kind === "bot") {
+      setDismissed(true);
+      setValue("");
+      await startChatWithBot(suggestion.value);
+      return;
+    }
+    setDismissed(true);
+    if (suggestion.value === "/image") {
+      setValue("");
+      await pickImage();
+      return;
+    }
+    setValue(`${suggestion.value} `);
+    setDismissed(false);
+    textareaRef.current?.focus();
+  }
+
+  async function resolveAttachmentMentions(text: string) {
+    if (runtime !== "tauri") return;
+    const tokens = [...text.matchAll(/(^|\s)@([^\s@]+)/g)]
+      .map((match) => match[2])
+      .filter(Boolean);
+    for (const token of tokens) {
+      if (bots.some((bot) => bot.id === token || bot.name === token)) continue;
+      try {
+        const path = await invoke<string | null>("resolve_mention_path", { token });
+        if (path) await attachFile(path);
+      } catch {
+        // mention non résolue : texte conservé tel quel
+      }
+    }
+  }
+
+  async function runWebCommand(query: string) {
+    if (!query) return;
+    try {
+      const results = await invoke<
+        { title: string; url: string; snippet: string }[]
+      >("web_search", { query });
+      if (results.length === 0) {
+        setChatError(t("composer.webEmpty"));
+        return;
+      }
+      const body = results
+        .map(
+          (result, index) =>
+            `${index + 1}. ${result.title} — ${result.url}\n   ${result.snippet}`,
+        )
+        .join("\n");
+      void send(
+        `${translate(locale, "composer.webHeader", { query })}\n\n${body}\n\n${translate(locale, "composer.webFooter")}`,
+      );
+    } catch (error) {
+      setChatError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function runSkillCommand(name: string, rest: string) {
+    try {
+      const skills = await invoke<Skill[]>("list_skills");
+      const skill = skills.find(
+        (candidate) =>
+          candidate.name.toLowerCase() === name.toLowerCase() ||
+          candidate.id.toLowerCase() === name.toLowerCase(),
+      );
+      if (!skill) {
+        setChatError(translate(locale, "composer.skillUnknown", { name }));
+        return;
+      }
+      const prefix = `${translate(locale, "composer.skillHeader", { name: skill.name })}\n\n${skill.content.trim()}`;
+      void send(rest ? `${prefix}\n\n${translate(locale, "composer.skillRequest")}\n${rest}` : prefix);
+    } catch (error) {
+      setChatError(error instanceof Error ? error.message : String(error));
+    }
+  }
 
   async function pickFile() {
     if (runtime !== "tauri") return;
@@ -107,8 +274,43 @@ export function Composer() {
   function submit() {
     const text = value.trim();
     if (!text || disabled || streaming) return;
+
+    if (text.startsWith("/")) {
+      const [command, ...restParts] = text.split(/\s+/);
+      const rest = restParts.join(" ").trim();
+      if (command === "/web") {
+        setValue("");
+        void runWebCommand(rest);
+        return;
+      }
+      if (command === "/image") {
+        setValue("");
+        void pickImage();
+        return;
+      }
+      if (command === "/fleet") {
+        setValue("");
+        setMissionDraft(rest);
+        setMissionOpen(true);
+        setView("fleet");
+        return;
+      }
+      if (command === "/skill") {
+        const [name, ...requestParts] = rest.split(/\s+/);
+        if (name) {
+          setValue("");
+          void runSkillCommand(name, requestParts.join(" ").trim());
+          return;
+        }
+      }
+    }
+
     setValue("");
-    void send(text);
+    setDismissed(true);
+    void (async () => {
+      await resolveAttachmentMentions(text);
+      await send(text);
+    })();
   }
 
   return (
@@ -134,6 +336,37 @@ export function Composer() {
                 <X size={12} />
               </button>
             </span>
+          ))}
+        </div>
+      )}
+
+      {menuOpen && (
+        <div className="composer-suggest" role="listbox" aria-label={t("composer.suggest")}>
+          {suggestions.map((suggestion, index) => (
+            <button
+              key={`${suggestion.kind}-${"value" in suggestion ? suggestion.value : "file"}`}
+              type="button"
+              role="option"
+              aria-selected={index === suggestIndex}
+              className={`composer-suggest-item ${index === suggestIndex ? "is-active" : ""}`}
+              onMouseEnter={() => setSuggestIndex(index)}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => void chooseSuggestion(suggestion)}
+            >
+              {suggestion.kind === "file" ? (
+                <>
+                  <span className="composer-suggest-label">{t("composer.mention.file")}</span>
+                  <span className="composer-suggest-hint">{t("composer.mention.fileHint")}</span>
+                </>
+              ) : (
+                <>
+                  <span className="composer-suggest-label">
+                    {suggestion.kind === "command" ? suggestion.value : `@${suggestion.label}`}
+                  </span>
+                  <span className="composer-suggest-hint">{suggestion.hint}</span>
+                </>
+              )}
+            </button>
           ))}
         </div>
       )}
@@ -185,7 +418,10 @@ export function Composer() {
           autoFocus
           placeholder={placeholder}
           disabled={disabled}
-          onChange={(event) => setValue(event.target.value)}
+          onChange={(event) => {
+            setDismissed(false);
+            setValue(event.target.value);
+          }}
           onPaste={(event) => {
             const hasImage = Array.from(event.clipboardData.files).some((file) =>
               file.type.startsWith("image/"),
@@ -196,6 +432,30 @@ export function Composer() {
             }
           }}
           onKeyDown={(event) => {
+            if (menuOpen) {
+              if (event.key === "ArrowDown") {
+                event.preventDefault();
+                setSuggestIndex((index) => (index + 1) % suggestions.length);
+                return;
+              }
+              if (event.key === "ArrowUp") {
+                event.preventDefault();
+                setSuggestIndex(
+                  (index) => (index - 1 + suggestions.length) % suggestions.length,
+                );
+                return;
+              }
+              if (event.key === "Escape") {
+                event.preventDefault();
+                resetMenus();
+                return;
+              }
+              if ((event.key === "Enter" || event.key === "Tab") && activeSuggestion) {
+                event.preventDefault();
+                void chooseSuggestion(activeSuggestion);
+                return;
+              }
+            }
             if (event.key !== "Enter" || event.shiftKey) return;
             if (event.ctrlKey || event.metaKey || enterToSend) {
               event.preventDefault();

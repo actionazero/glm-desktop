@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Boxes,
@@ -8,6 +8,7 @@ import {
   Pencil,
   RefreshCw,
   Volume2,
+  Wrench,
   X,
 } from "lucide-react";
 import type { Bot, ChatMessage } from "@glm/shared";
@@ -49,6 +50,11 @@ export const MessageItem = memo(function MessageItem({
   const setArtifact = useAppStore((state) => state.setArtifact);
   const togglePanel = useAppStore((state) => state.togglePanel);
   const voice = useChatStore((state) => state.voice);
+  const allToolCalls = useChatStore((state) => state.toolCalls);
+  const toolCalls = useMemo(
+    () => allToolCalls.filter((call) => call.messageId === message.id),
+    [allToolCalls, message.id],
+  );
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(message.content);
@@ -189,6 +195,35 @@ export const MessageItem = memo(function MessageItem({
         )}
 
         <Markdown content={message.content} />
+
+        {toolCalls.length > 0 && (
+          <details className="tool-usage">
+            <summary>
+              <Wrench size={13} strokeWidth={1.5} />
+              {translate(locale, "tools.used", { count: toolCalls.length })}
+            </summary>
+            <div className="tool-usage-list">
+              {toolCalls.map((call) => (
+                <div className="tool-entry" key={call.id}>
+                  <header>
+                    <span className="tool-entry-name">{call.name}</span>
+                    <span className={`tool-entry-status is-${call.status}`}>
+                      {call.status}
+                    </span>
+                    {call.durationMs != null && (
+                      <span className="tool-entry-duration">{call.durationMs} ms</span>
+                    )}
+                  </header>
+                  <details>
+                    <summary>{translate(locale, "tools.details")}</summary>
+                    <pre>{call.arguments}</pre>
+                    <pre>{call.result}</pre>
+                  </details>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
 
         <div className="message__actions">
           <button

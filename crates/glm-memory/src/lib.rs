@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA_VERSION: i64 = 5;
+pub const SCHEMA_VERSION: i64 = 6;
 pub const DATABASE_FILE: &str = "glm.db";
 pub const DEFAULT_SESSION_TITLE: &str = "Nouveau chat";
 
@@ -225,6 +225,20 @@ ALTER TABLE messages ADD COLUMN cost_usd REAL;
 CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at);
 "#;
 
+const MIGRATION_V6: &str = r#"
+CREATE TABLE tool_calls (
+    id          TEXT PRIMARY KEY,
+    message_id  TEXT NOT NULL,
+    name        TEXT NOT NULL,
+    arguments   TEXT NOT NULL,
+    result      TEXT NOT NULL DEFAULT '',
+    status      TEXT NOT NULL,
+    duration_ms INTEGER,
+    created_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tool_calls_message ON tool_calls(message_id);
+"#;
+
 #[derive(Debug, thiserror::Error)]
 pub enum MemoryError {
     #[error("base de données : {0}")]
@@ -387,6 +401,20 @@ pub struct Provider {
     pub updated_at: i64,
 }
 
+/// Appel d'outil exécuté pendant une génération.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolCallRecord {
+    pub id: String,
+    pub message_id: String,
+    pub name: String,
+    pub arguments: String,
+    pub result: String,
+    pub status: String,
+    pub duration_ms: Option<u64>,
+    pub created_at: i64,
+}
+
 /// Accès à la base SQLite locale.
 pub struct Db {
     connection: Mutex<Connection>,
@@ -443,6 +471,9 @@ impl Db {
         }
         if version < 5 {
             connection.execute_batch(MIGRATION_V5)?;
+        }
+        if version < 6 {
+            connection.execute_batch(MIGRATION_V6)?;
         }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
@@ -1054,6 +1085,7 @@ impl Db {
         command: &str,
         args: &[String],
         env: &std::collections::BTreeMap<String, String>,
+        transport: &str,
         enabled: bool,
     ) -> Result<McpServer, MemoryError> {
         let name = name.trim();
@@ -1071,12 +1103,13 @@ impl Db {
         let connection = self.lock()?;
         connection.execute(
             "INSERT INTO mcp_servers (id, name, command, args, env, transport, enabled, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, 'stdio', ?6, ?7)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
              ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name,
                 command = excluded.command,
                 args = excluded.args,
                 env = excluded.env,
+                transport = excluded.transport,
                 enabled = excluded.enabled",
             params![
                 id,
@@ -1084,6 +1117,7 @@ impl Db {
                 command,
                 serde_json::to_string(args).unwrap_or_else(|_| "[]".into()),
                 serde_json::to_string(env).unwrap_or_else(|_| "{}".into()),
+                transport,
                 if enabled { 1 } else { 0 },
                 now
             ],
@@ -1596,6 +1630,73 @@ impl Db {
         transaction.execute("DELETE FROM attachments", [])?;
         transaction.commit()?;
         Ok(paths)
+    }
+
+    // ---- Appels d'outils -------------------------------------------------
+
+    pub fn add_tool_call(
+        &self,
+        message_id: &str,
+        name: &str,
+        arguments: &str,
+        result: &str,
+        status: &str,
+        duration_ms: Option<u64>,
+    ) -> Result<ToolCallRecord, MemoryError> {
+        let record = ToolCallRecord {
+            id: uuid::Uuid::new_v4().to_string(),
+            message_id: message_id.to_string(),
+            name: name.to_string(),
+            arguments: arguments.to_string(),
+            result: result.to_string(),
+            status: status.to_string(),
+            duration_ms,
+            created_at: now_ms(),
+        };
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO tool_calls
+                (id, message_id, name, arguments, result, status, duration_ms, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                record.id,
+                record.message_id,
+                record.name,
+                record.arguments,
+                record.result,
+                record.status,
+                record.duration_ms.map(|value| value as i64),
+                record.created_at
+            ],
+        )?;
+        Ok(record)
+    }
+
+    pub fn list_tool_calls(&self, session_id: &str) -> Result<Vec<ToolCallRecord>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT t.id, t.message_id, t.name, t.arguments, t.result, t.status,
+                    t.duration_ms, t.created_at
+             FROM tool_calls t JOIN messages m ON m.id = t.message_id
+             WHERE m.session_id = ?1 ORDER BY t.created_at ASC",
+        )?;
+        let rows = statement.query_map([session_id], |row| {
+            Ok(ToolCallRecord {
+                id: row.get(0)?,
+                message_id: row.get(1)?,
+                name: row.get(2)?,
+                arguments: row.get(3)?,
+                result: row.get(4)?,
+                status: row.get(5)?,
+                duration_ms: row.get::<_, Option<i64>>(6)?.map(|value| value as u64),
+                created_at: row.get(7)?,
+            })
+        })?;
+        let mut calls = Vec::new();
+        for row in rows {
+            calls.push(row?);
+        }
+        Ok(calls)
     }
 }
 

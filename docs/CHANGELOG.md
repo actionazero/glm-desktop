@@ -2,6 +2,51 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.2.0] — M8 : puissance
+
+### Ajouté
+
+- **Tool-calling automatique** en pleine génération : registre commun (outils
+  intégrés, outils MCP, compétences), boucle bornée à 8 itérations, approbations
+  UI pour shell/web/écriture/MCP, événements `chat://tool` et `chat://approval`,
+  accordéon « Outils utilisés » par message, tokens et coût cumulés.
+- **Supervision de flotte** : proposition de merge sur branche d'intégration,
+  application `--3way` des diffs, détection des conflits, tests automatisés
+  (`fleet.testCommand`), application après confirmation explicite et rapport de
+  mission.
+- **Virtualisation** de la liste des messages (`@tanstack/react-virtual`) :
+  500 messages sans monter tout le DOM, ouverture au dernier message.
+- **MCP transport HTTP streamable** (JSON-RPC, sessions, SSE) avec délai
+  d'attente réglable.
+- **Notifications** système opt-in à la fin d'une réponse et d'une mission.
+- **Exports** : artifacts en PNG, conversation en PDF via Chrome headless.
+- **Composer** : commandes `/web`, `/image`, `/fleet`, `/skill`, mentions `@bot`
+  et `@fichier` (résolution et pièce jointe).
+- Nouveaux réglages : notifications, délai MCP, commande de test de flotte.
+
+### Corrigé
+
+- Restauration du modèle/provider d'une session : le dernier message réussi fait
+  foi, et un modèle invalide pour le provider courant est remplacé au chargement.
+- Les erreurs de provider ne laissent plus une sélection incohérente entre le
+  modèle affiché et le provider utilisé.
+
+### Vérifié
+
+- Tool-call réel : `list_directory` (Ollama `qwen2.5:1.5b`) et
+  `write_file` + `read_file` (DeepSeek `deepseek-flash`) avec approbation.
+- Serveur MCP HTTP local connecté, outil `ping_http` appelé (`pong HTTP`).
+- Notification `notify-send` reçue (Quickshell), PNG/PDF produits par Chrome.
+- 500 messages : 13–16 lignes montées, ouverture au dernier message.
+- 101 tests Rust (+ tests live ignorés), 17 tests UI, clippy et fmt verts.
+
+### Limites
+
+- GPU non activé (accord utilisateur requis pour `ollama-cuda` + `cuda`).
+- Anthropic/Google toujours non testés avec de vraies clés.
+- Le défilement virtualisé est validé par test DOM et vérification visuelle, sans
+  trace de profiling frame par frame.
+
 ## [1.1.0] — M7 : providers & réglages
 
 ### Ajouté

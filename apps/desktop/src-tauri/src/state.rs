@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use glm_llm::ollama::{OllamaClient, DEFAULT_BASE_URL};
 use glm_memory::Db;
+use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
 use crate::fleet::FleetManager;
@@ -20,6 +21,10 @@ pub struct AppState {
     pub mcp: Arc<McpManager>,
     /// Exécutions d'agents en cours.
     pub fleet: Arc<FleetManager>,
+    /// Approbations d'outils en attente.
+    pub approvals: Arc<Mutex<HashMap<String, oneshot::Sender<bool>>>>,
+    /// Propositions de merge en attente d'approbation.
+    pub merges: Arc<Mutex<HashMap<String, glm_agents::MergeProposal>>>,
 }
 
 impl AppState {
@@ -35,6 +40,8 @@ impl AppState {
             generations: Arc::new(Mutex::new(HashMap::new())),
             mcp: Arc::new(McpManager::default()),
             fleet: Arc::new(FleetManager::default()),
+            approvals: Arc::new(Mutex::new(HashMap::new())),
+            merges: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 }

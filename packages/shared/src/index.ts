@@ -281,6 +281,58 @@ export interface DonePayload {
   costUsd: number | null;
 }
 
+export interface MergeConflict {
+  runId: string;
+  files: string[];
+  message: string;
+}
+
+export interface TestReport {
+  command: string;
+  success: boolean;
+  output: string;
+  durationMs: number;
+}
+
+export interface MergeProposal {
+  base: string;
+  branch: string;
+  worktree: string;
+  files: string[];
+  conflicts: MergeConflict[];
+  diff: string;
+  tests: TestReport | null;
+}
+
+export interface MergeResult {
+  branch: string;
+  commit: string;
+  worktree: string;
+  files: string[];
+  tests: TestReport | null;
+  report: string;
+}
+
+export interface ToolCallRecord {
+  id: string;
+  messageId: string;
+  name: string;
+  arguments: string;
+  result: string;
+  status: string;
+  durationMs: number | null;
+  createdAt: number;
+}
+
+export interface ToolApproval {
+  sessionId: string;
+  messageId: string;
+  callId: string;
+  name: string;
+  arguments: unknown;
+  requiresApproval: boolean;
+}
+
 export interface ChatErrorPayload {
   sessionId: string;
   messageId: string;
@@ -293,6 +345,8 @@ export const IPC_EVENTS = {
   chatThinking: "chat://thinking",
   chatDone: "chat://done",
   chatError: "chat://error",
+  chatTool: "chat://tool",
+  chatApproval: "chat://approval",
   agentStatus: "agent://status",
 } as const;
 

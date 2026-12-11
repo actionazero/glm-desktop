@@ -3,12 +3,13 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use glm_mcp::{McpClient, McpTool, ToolCallResult};
+use glm_mcp::{McpClient, McpHttpClient, McpTool, ToolCallResult};
 use glm_memory::McpServer;
 use serde::Serialize;
 use serde_json::Value;
 use tauri::State;
 
+use crate::mcp::McpHandle;
 use crate::state::AppState;
 
 #[derive(Debug, Serialize)]
@@ -30,8 +31,8 @@ fn view(state: &AppState, server: McpServer) -> McpServerView {
         Some(client) => McpServerView {
             server,
             connected: true,
-            server_name: Some(client.server_name.clone()),
-            tools: client.tools.clone(),
+            server_name: Some(client.server_name()),
+            tools: client.tools(),
             error: None,
         },
         None => McpServerView {
@@ -44,12 +45,31 @@ fn view(state: &AppState, server: McpServer) -> McpServerView {
     }
 }
 
-async fn connect_server(state: &AppState, server: &McpServer) -> Result<Arc<McpClient>, String> {
+async fn connect_server(state: &AppState, server: &McpServer) -> Result<Arc<McpHandle>, String> {
     let env: Vec<(String, String)> = server
         .env
         .iter()
         .map(|(key, value)| (key.clone(), value.clone()))
         .collect();
+
+    if server.transport == "http" {
+        let timeout = state
+            .db
+            .get_setting("integrations.mcpTimeoutSec")
+            .ok()
+            .flatten()
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(30);
+        let mut client = McpHttpClient::connect(&server.command, &env, timeout)
+            .await
+            .map_err(|error| format!("Connexion MCP HTTP impossible : {error}"))?;
+        if let Ok(tools) = client.list_tools().await {
+            client.tools = tools;
+        }
+        let handle = Arc::new(McpHandle::Http(Arc::new(client)));
+        state.mcp.insert(server.id.clone(), handle.clone());
+        return Ok(handle);
+    }
 
     let mut client = McpClient::connect(&server.command, &server.args, &env)
         .await
@@ -57,12 +77,12 @@ async fn connect_server(state: &AppState, server: &McpServer) -> Result<Arc<McpC
     if let Ok(tools) = client.list_tools().await {
         client.tools = tools;
     }
-    let client = Arc::new(client);
-    state.mcp.insert(server.id.clone(), client.clone());
-    Ok(client)
+    let handle = Arc::new(McpHandle::Stdio(Arc::new(client)));
+    state.mcp.insert(server.id.clone(), handle.clone());
+    Ok(handle)
 }
 
-async fn ensure_connected(state: &AppState, server_id: &str) -> Result<Arc<McpClient>, String> {
+async fn ensure_connected(state: &AppState, server_id: &str) -> Result<Arc<McpHandle>, String> {
     if let Some(client) = state.mcp.client(server_id) {
         return Ok(client);
     }
@@ -139,6 +159,7 @@ pub async fn call_mcp_tool(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn save_mcp_server(
     state: State<'_, AppState>,
     server_id: Option<String>,
@@ -147,10 +168,19 @@ pub fn save_mcp_server(
     args: Vec<String>,
     env: BTreeMap<String, String>,
     enabled: bool,
+    transport: Option<String>,
 ) -> Result<McpServer, String> {
     let server = state
         .db
-        .save_mcp_server(server_id.as_deref(), &name, &command, &args, &env, enabled)
+        .save_mcp_server(
+            server_id.as_deref(),
+            &name,
+            &command,
+            &args,
+            &env,
+            &transport.unwrap_or_else(|| "stdio".to_string()),
+            enabled,
+        )
         .map_err(failure)?;
     if let Some(client) = state.mcp.remove(&server.id) {
         tauri::async_runtime::spawn(async move {

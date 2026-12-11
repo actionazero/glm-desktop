@@ -70,6 +70,9 @@ fn history(db: &glm_memory::Db, session_id: &str) -> Result<Vec<LlmMessage>, Str
                 role,
                 content: message.content,
                 images: Vec::new(),
+                tool_calls: Vec::new(),
+                tool_call_id: None,
+                tool_name: None,
             })
         })
         .collect())
@@ -624,7 +627,11 @@ fn render_markdown(session: &Session, messages: &[StoredMessage], timestamp: &st
     output
 }
 
-fn render_html(session: &Session, messages: &[StoredMessage], timestamp: &str) -> String {
+pub(crate) fn render_html(
+    session: &Session,
+    messages: &[StoredMessage],
+    timestamp: &str,
+) -> String {
     let mut body = String::new();
     for message in messages {
         if message.content.trim().is_empty() {
@@ -1027,4 +1034,32 @@ mod tests {
         assert!(html.contains("&lt;script&gt;"));
         assert!(!html.contains("<script>"));
     }
+}
+
+#[tauri::command]
+pub fn resolve_tool_approval(
+    state: State<'_, AppState>,
+    call_id: String,
+    approved: bool,
+) -> Result<(), String> {
+    let sender = state
+        .approvals
+        .lock()
+        .map_err(|error| error.to_string())?
+        .remove(&call_id);
+    match sender {
+        Some(sender) => {
+            let _ = sender.send(approved);
+            Ok(())
+        }
+        None => Err("Demande d'approbation introuvable.".into()),
+    }
+}
+
+#[tauri::command]
+pub fn list_tool_calls(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> Result<Vec<glm_memory::ToolCallRecord>, String> {
+    state.db.list_tool_calls(&session_id).map_err(failure)
 }

@@ -158,6 +158,7 @@ export function McpView() {
   );
 
   const [name, setName] = useState("");
+  const [transport, setTransport] = useState<"stdio" | "http">("stdio");
   const [command, setCommand] = useState("");
   const [args, setArgs] = useState("");
   const [adding, setAdding] = useState(false);
@@ -221,9 +222,10 @@ export function McpView() {
         serverId: null,
         name: name.trim(),
         command: command.trim(),
-        args: args.trim() ? args.trim().split(/\s+/) : [],
+        args: transport === "stdio" && args.trim() ? args.trim().split(/\s+/) : [],
         env: {},
         enabled: true,
+        transport,
       });
       setName("");
       setCommand("");
@@ -371,21 +373,33 @@ export function McpView() {
               />
             </label>
             <label className="field">
-              <span>{t("mcp.command")}</span>
+              <span>{t("mcp.transport")}</span>
+              <select
+                value={transport}
+                onChange={(event) => setTransport(event.target.value as "stdio" | "http")}
+              >
+                <option value="stdio">stdio</option>
+                <option value="http">HTTP (streamable)</option>
+              </select>
+            </label>
+            <label className="field field--wide">
+              <span>{transport === "http" ? t("mcp.url") : t("mcp.command")}</span>
               <input
                 value={command}
-                placeholder="npx"
+                placeholder={transport === "http" ? "https://exemple.dev/mcp" : "npx"}
                 onChange={(event) => setCommand(event.target.value)}
               />
             </label>
-            <label className="field field--wide">
-              <span>{t("mcp.args")}</span>
-              <input
-                value={args}
-                placeholder="-y @scope/mon-serveur"
-                onChange={(event) => setArgs(event.target.value)}
-              />
-            </label>
+            {transport === "stdio" && (
+              <label className="field field--wide">
+                <span>{t("mcp.args")}</span>
+                <input
+                  value={args}
+                  placeholder="-y @scope/mon-serveur"
+                  onChange={(event) => setArgs(event.target.value)}
+                />
+              </label>
+            )}
             <button
               type="button"
               className="cta-button cta-primary"

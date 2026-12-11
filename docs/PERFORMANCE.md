@@ -58,3 +58,24 @@ glm doctor benchmark
 - Les vues secondaires et les gros composants (Markdown/shiki, mermaid,
   Chart.js, artifacts) sont chargés à la demande : le bundle initial est passé
   de 234 ko à 99 ko gzip.
+
+## Virtualisation des messages (M8)
+
+Session de test réelle : **500 messages** persistés (alternance question/réponse).
+
+| Métrique | Avant M8 | M8 |
+|---|---|---|
+| Lignes montées dans le DOM | 500 | **13 à 16** |
+| Ouverture de la session | haut de liste | **dernier message** (calibration ≈ 2,5 s) |
+| Défilement | monte les 500 messages | virtualisé, overscan 6 lignes |
+
+Test automatisé (`apps/desktop/src/components/MessageList.test.tsx`) : 500
+messages en store → moins de 40 lignes rendues. Le défilement manuel a été
+vérifié sur l'application (session « Perf 500 messages ») sans blocage visible.
+
+## GPU (M8)
+
+Ollama tourne actuellement **100 % CPU** (GTX 1660 Ti non utilisée). Le passage
+à `ollama-cuda` + `cuda` n'est pas appliqué : il nécessite l'accord explicite de
+l'utilisateur (paquets lourds, redémarrage du service). Un benchmark avant/après
+sera ajouté ici une fois l'accord donné.

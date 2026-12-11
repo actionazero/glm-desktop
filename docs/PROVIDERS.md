@@ -52,14 +52,23 @@ est donc réutilisée automatiquement.
 | OpenRouter | `qwen/qwen4-35b-a3b` | ✅ streaming réel, 330 → 19 tokens, coût calculé |
 | Endpoint personnalisé | mock OpenAI local (`mock-chat`) | ✅ streaming SSE, 8 → 6 tokens |
 | Ollama local (régression) | `qwen2.5:1.5b` | ✅ streaming, provider `ollama-local` |
+| DeepSeek (outils) | `deepseek-flash` | ✅ tool-call `write_file` → `read_file`, approbations, coût cumulé |
+| Ollama (outils) | `qwen2.5:1.5b` | ✅ tool-call `list_directory` en pleine génération |
 
 Anthropic et Google sont implémentés selon leur documentation actuelle mais
 n'ont pas pu être testés avec de vraies clés sur cette machine.
 
-## Limites connues (M7)
+## Tool-calling (M8)
 
-- Le tool-calling multi-tours automatique arrive en M8 ; les deltas d'appels
-  d'outils sont déjà normalisés mais pas encore exécutés en boucle.
-- Les prix sont des estimations du catalogue, sauf OpenRouter qui expose ses
-  prix réels.
-- Le transport MCP HTTP et l'audit des outils restent en M8.
+Les quatre protocoles reçoivent le schéma des outils et renvoient des appels
+normalisés (`ChatEvent::ToolCall`). Les noms et arguments sont validés par le
+registre backend ; la boucle est bornée à 8 itérations et chaque appel
+destructif exige une approbation UI. Le coût et les tokens de tous les tours
+sont cumulés sur le message assistant.
+
+## Limites connues
+
+- Anthropic et Google sont testés sur leur schéma, mais pas avec de vraies clés.
+- Les prix restent des estimations du catalogue, sauf OpenRouter.
+- Les appels d'outils dépendent du support natif du modèle ; un modèle sans
+  tool-calling se comporte comme avant (aucun appel).

@@ -1,0 +1,286 @@
+//! Registre d'outils du tool-calling : outils intégrés + outils MCP connectés.
+
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use glm_llm::ToolDefinition;
+use glm_tools::Sandbox;
+use serde_json::{json, Value};
+
+use crate::secrets;
+use crate::state::AppState;
+use crate::web;
+
+const MAX_RESULT_CHARS: usize = 20_000;
+
+#[derive(Debug, Clone)]
+pub struct ToolSpec {
+    pub definition: ToolDefinition,
+    pub requires_approval: bool,
+    pub mcp: Option<(String, String)>,
+}
+
+fn schema(properties: Value, required: Vec<&str>) -> Value {
+    json!({ "type": "object", "properties": properties, "required": required })
+}
+
+pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
+    let mut tools = vec![
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "read_file".into(),
+                description: "Lit un fichier texte du répertoire personnel.".into(),
+                parameters: schema(json!({ "path": { "type": "string" } }), vec!["path"]),
+            },
+            requires_approval: false,
+            mcp: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "list_directory".into(),
+                description: "Liste un dossier du répertoire personnel.".into(),
+                parameters: schema(json!({ "path": { "type": "string" } }), vec!["path"]),
+            },
+            requires_approval: false,
+            mcp: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "write_file".into(),
+                description: "Écrit un fichier texte (approbation requise).".into(),
+                parameters: schema(
+                    json!({
+                        "path": { "type": "string" },
+                        "content": { "type": "string" }
+                    }),
+                    vec!["path", "content"],
+                ),
+            },
+            requires_approval: true,
+            mcp: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "run_shell".into(),
+                description: "Exécute une commande shell sandboxée (approbation requise).".into(),
+                parameters: schema(json!({ "command": { "type": "string" } }), vec!["command"]),
+            },
+            requires_approval: true,
+            mcp: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "web_search".into(),
+                description: "Cherche sur le web configuré (approbation requise).".into(),
+                parameters: schema(json!({ "query": { "type": "string" } }), vec!["query"]),
+            },
+            requires_approval: true,
+            mcp: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "fetch_url".into(),
+                description: "Lit une page web et renvoie son texte (approbation requise).".into(),
+                parameters: schema(json!({ "url": { "type": "string" } }), vec!["url"]),
+            },
+            requires_approval: true,
+            mcp: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "screenshot".into(),
+                description: "Capture l'écran courant dans un fichier (approbation requise)."
+                    .into(),
+                parameters: schema(json!({ "path": { "type": "string" } }), vec![]),
+            },
+            requires_approval: true,
+            mcp: None,
+        },
+    ];
+
+    if let Ok(skills) = crate::skills::list_skills() {
+        for skill in skills {
+            tools.push(ToolSpec {
+                definition: ToolDefinition {
+                    name: format!("skill__{}", skill.id),
+                    description: format!("Compétence « {} » : {}", skill.name, skill.description),
+                    parameters: schema(json!({}), vec![]),
+                },
+                requires_approval: false,
+                mcp: None,
+            });
+        }
+    }
+
+    for (server_id, server_tools) in state.mcp.tools() {
+        for tool in server_tools {
+            tools.push(ToolSpec {
+                definition: ToolDefinition {
+                    name: format!("mcp__{server_id}__{}", tool.name),
+                    description: format!("MCP {server_id} : {}", tool.description),
+                    parameters: tool.input_schema,
+                },
+                requires_approval: true,
+                mcp: Some((server_id.clone(), tool.name)),
+            });
+        }
+    }
+
+    tools
+}
+
+fn sandbox() -> Result<Sandbox, String> {
+    let home = std::env::var_os("HOME").ok_or("HOME introuvable")?;
+    Sandbox::new(PathBuf::from(home)).map_err(|error| error.to_string())
+}
+
+pub async fn execute(
+    state: &AppState,
+    spec: &ToolSpec,
+    arguments: &Value,
+) -> Result<String, String> {
+    let name = spec.definition.name.as_str();
+    let text = match name {
+        "read_file" => {
+            let path = arguments
+                .get("path")
+                .and_then(Value::as_str)
+                .ok_or("path manquant")?;
+            sandbox()?
+                .read_text(path)
+                .map_err(|error| error.to_string())?
+        }
+        "list_directory" => {
+            let path = arguments.get("path").and_then(Value::as_str).unwrap_or(".");
+            let entries = sandbox()?
+                .list_dir(path)
+                .map_err(|error| error.to_string())?;
+            entries
+                .into_iter()
+                .map(|entry| {
+                    format!(
+                        "{} {}{}",
+                        if entry.is_dir { "[DIR]" } else { "[FILE]" },
+                        entry.name,
+                        if entry.is_dir {
+                            String::new()
+                        } else {
+                            format!(" ({} o)", entry.size)
+                        }
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+        "write_file" => {
+            let path = arguments
+                .get("path")
+                .and_then(Value::as_str)
+                .ok_or("path manquant")?;
+            let content = arguments
+                .get("content")
+                .and_then(Value::as_str)
+                .ok_or("content manquant")?;
+            let written = sandbox()?
+                .write_text(path, content)
+                .map_err(|error| error.to_string())?;
+            format!("Fichier écrit : {}", written.to_string_lossy())
+        }
+        "run_shell" => {
+            let command = arguments
+                .get("command")
+                .and_then(Value::as_str)
+                .ok_or("command manquante")?;
+            let output = sandbox()?
+                .run_shell(command, false, true)
+                .map_err(|error| error.to_string())?;
+            format!(
+                "code {}\n{}{}",
+                output.status.code().unwrap_or(-1),
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            )
+        }
+        "web_search" => {
+            let query = arguments
+                .get("query")
+                .and_then(Value::as_str)
+                .ok_or("query manquante")?;
+            let searxng = state
+                .db
+                .get_setting("integrations.searxngUrl")
+                .ok()
+                .flatten();
+            let tavily = secrets::load("integration-tavily")?;
+            let brave = secrets::load("integration-brave")?;
+            let results = web::search(
+                query,
+                searxng.as_deref(),
+                tavily.as_deref(),
+                brave.as_deref(),
+            )
+            .await?;
+            results
+                .into_iter()
+                .map(|result| format!("- {} — {}\n  {}", result.title, result.url, result.snippet))
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+        "fetch_url" => {
+            let url = arguments
+                .get("url")
+                .and_then(Value::as_str)
+                .ok_or("url manquante")?;
+            let page = web::fetch_page(url).await?;
+            format!("{}\n{}\n\n{}", page.title, page.url, page.text)
+        }
+        name if name.starts_with("skill__") => {
+            let skill_id = name.trim_start_matches("skill__");
+            let skills = crate::skills::list_skills()?;
+            let skill = skills
+                .into_iter()
+                .find(|skill| skill.id == skill_id)
+                .ok_or_else(|| format!("Compétence introuvable : {skill_id}"))?;
+            format!("# {}\n\n{}", skill.name, skill.content)
+        }
+        "screenshot" => {
+            let path = arguments
+                .get("path")
+                .and_then(Value::as_str)
+                .unwrap_or("Captures/capture-glm.png");
+            let written = sandbox()?
+                .screenshot(path)
+                .map_err(|error| error.to_string())?;
+            format!("Capture enregistrée : {}", written.to_string_lossy())
+        }
+        _ => {
+            if let Some((server_id, tool_name)) = &spec.mcp {
+                let client = state
+                    .mcp
+                    .client(server_id)
+                    .ok_or_else(|| format!("Serveur MCP {server_id} non connecté"))?;
+                let result = client
+                    .call_tool(tool_name, arguments.clone())
+                    .await
+                    .map_err(|error| error.to_string())?;
+                result.text
+            } else {
+                return Err(format!("Outil inconnu : {name}"));
+            }
+        }
+    };
+
+    Ok(text.chars().take(MAX_RESULT_CHARS).collect())
+}
+
+pub fn requires_approval(spec: &ToolSpec, _arguments: &Value) -> bool {
+    spec.requires_approval
+}
+
+/// Petit utilitaire pour mesurer une durée d'outil.
+pub fn elapsed_ms(started: Instant) -> u64 {
+    started.elapsed().as_millis() as u64
+}
+
+#[allow(dead_code)]
+fn _keep_duration_import(_: Duration) {}

@@ -5,9 +5,11 @@
 //! l'écosystème ; voir `docs/DECISIONS.md`.
 
 pub mod client;
+pub mod http;
 pub mod server;
 
 pub use client::{McpClient, McpTool, ToolCallResult};
+pub use http::McpHttpClient;
 pub use server::serve_stdio;
 
 /// Version du protocole MCP annoncée par le client et le serveur.
@@ -19,6 +21,8 @@ pub enum McpError {
     Io(#[from] std::io::Error),
     #[error("message JSON-RPC invalide : {0}")]
     Json(#[from] serde_json::Error),
+    #[error("transport HTTP MCP : {0}")]
+    Http(#[from] reqwest::Error),
     #[error("le serveur MCP ne répond pas (délai dépassé)")]
     Timeout,
     #[error("connexion MCP fermée")]

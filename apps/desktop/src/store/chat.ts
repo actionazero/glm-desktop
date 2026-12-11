@@ -16,6 +16,8 @@ import type {
   SendResult,
   Session,
   TokenPayload,
+  ToolApproval,
+  ToolCallRecord,
   VoiceStatus,
 } from "@glm/shared";
 import { errorMessage, inTauri } from "../lib/tauri";
@@ -62,6 +64,8 @@ interface ChatState {
   hardware: HardwareInfo | null;
   attachments: Attachment[];
   voice: VoiceStatus | null;
+  toolCalls: ToolCallRecord[];
+  approval: ToolApproval | null;
 
   init: () => Promise<void>;
   refreshSessions: () => Promise<void>;
@@ -80,6 +84,7 @@ interface ChatState {
   edit: (messageId: string, content: string) => Promise<void>;
   branch: (messageId: string) => Promise<void>;
   exportSession: (format: "md" | "html") => Promise<string | null>;
+
   setModel: (
     name: string,
     providerId?: string,
@@ -96,11 +101,15 @@ interface ChatState {
   attachFile: (path: string) => Promise<Attachment | null>;
   removeAttachment: (attachmentId: string) => Promise<void>;
   pasteImage: () => Promise<void>;
+  loadToolCalls: (sessionId: string) => Promise<void>;
+  resolveApproval: (approved: boolean) => Promise<void>;
 
   onToken: (payload: TokenPayload) => void;
   onThinking: (payload: TokenPayload) => void;
   onDone: (payload: DonePayload) => void;
   onError: (payload: ChatErrorPayload) => void;
+  onTool: (record: ToolCallRecord) => void;
+  onApproval: (approval: ToolApproval) => void;
 }
 
 const MODEL_STORAGE_KEY = "glm-desktop/selected-model";
@@ -249,6 +258,8 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   hardware: null,
   attachments: [],
   voice: null,
+  toolCalls: [],
+  approval: null,
 
   init: async () => {
     if (!inTauri()) {
@@ -303,6 +314,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
 
     const first = sessions[0];
     if (first) await get().openSession(first.id);
+    void get().loadAllModels();
   },
 
   refreshSessions: async () => {
@@ -336,6 +348,13 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         const firstGroup = groups.find((group) => group.models.length > 0);
         selectedModel = firstGroup?.models[0]?.name ?? flat[0].name;
         selectedProvider = firstGroup?.providerId ?? selectedProvider;
+      } else if (selectedModel && selectedProvider) {
+        // Le modèle restauré doit appartenir au provider courant.
+        const group = groups.find((entry) => entry.providerId === selectedProvider);
+        const valid = group?.models.some((model) => model.name === selectedModel);
+        if (group && group.models.length > 0 && !valid) {
+          selectedModel = group.models[0].name;
+        }
       }
       set({
         modelGroups: groups,
@@ -395,19 +414,19 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         get().bots.find((item) => item.id === session?.botId) ??
         defaultBot(get().bots);
       set({ messages, stream: null, status: "idle", activeBot: bot });
-      const lastProvider = [...messages]
+      const lastAssistant = [...messages]
         .reverse()
-        .find((message) => message.role === "assistant" && message.providerId)
-        ?.providerId;
-      if (lastProvider) {
-        get().setModel(
-          session?.model ?? get().selectedModel ?? "",
-          lastProvider,
+        .find(
+          (message) =>
+            message.role === "assistant" && message.providerId && message.model,
         );
+      if (lastAssistant?.providerId && lastAssistant.model) {
+        get().setModel(lastAssistant.model, lastAssistant.providerId);
       } else if (session?.model) {
         get().setModel(session.model);
       }
       void get().loadAttachments();
+      void get().loadToolCalls(id);
     } catch (error) {
       set({ status: "idle", error: errorMessage(error) });
     }
@@ -435,6 +454,8 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         error: null,
         activeBot: bot ?? null,
         attachments: [],
+        toolCalls: [],
+        approval: null,
       }));
       useAppStore.getState().setView("chat");
     } catch (error) {
@@ -818,6 +839,33 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     }
   },
 
+
+  loadToolCalls: async (sessionId) => {
+    if (!inTauri()) return;
+    try {
+      const records = await invoke<ToolCallRecord[]>("list_tool_calls", {
+        sessionId,
+      });
+      set({ toolCalls: records });
+    } catch {
+      // l'historique d'outils est secondaire
+    }
+  },
+
+  resolveApproval: async (approved) => {
+    const approval = get().approval;
+    set({ approval: null });
+    if (!approval) return;
+    try {
+      await invoke("resolve_tool_approval", {
+        callId: approval.callId,
+        approved,
+      });
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+
   setModel: (name, providerId, priceIn, priceOut) => {
     const provider = providerId ?? get().selectedProviderId ?? "ollama-local";
     set({
@@ -887,6 +935,16 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     }
     void get().refreshSessions();
   },
+
+  onTool: (record) => {
+    set((state) => ({
+      toolCalls: state.toolCalls.some((item) => item.id === record.id)
+        ? state.toolCalls.map((item) => (item.id === record.id ? record : item))
+        : [...state.toolCalls, record],
+    }));
+  },
+
+  onApproval: (approval) => set({ approval }),
 
   onError: (payload) => {
     flushStreamBuffer();

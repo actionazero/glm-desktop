@@ -229,6 +229,28 @@
   padding: var(--space-3) 0 var(--space-6);
 }
 
+/* Liste virtualisée : les lignes sont positionnées par le virtualiseur. */
+.message-list--virtual {
+  position: relative;
+  display: block;
+  padding: 0;
+  overflow: visible;
+}
+
+.message-list-inner {
+  position: relative;
+  width: 100%;
+}
+
+.message-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  padding-bottom: var(--space-5);
+  will-change: transform;
+}
+
 .message {
   display: flex;
   gap: var(--space-3);
@@ -3121,4 +3143,432 @@ body.grain-on::before {
   z-index: 999;
   opacity: 0.03;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---------------- Outils (M8) ---------------- */
+
+.tool-usage {
+  margin: 8px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: color-mix(in srgb, var(--bg-1) 70%, transparent);
+  overflow: hidden;
+}
+
+.tool-usage > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  cursor: pointer;
+  list-style: none;
+}
+
+.tool-usage > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tool-usage-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+}
+
+.tool-entry {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tool-entry:last-child {
+  border-bottom: none;
+}
+
+.tool-entry header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tool-entry-name {
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.tool-entry-status {
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-3);
+  color: var(--text-3);
+  font-size: 9px;
+  text-transform: uppercase;
+}
+
+.tool-entry-status.is-done {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.tool-entry-status.is-denied {
+  background: var(--warning);
+  color: #1a1206;
+}
+
+.tool-entry-status.is-failed {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.tool-entry-duration {
+  margin-left: auto;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+
+.tool-entry details {
+  margin-top: 4px;
+}
+
+.tool-entry details summary {
+  color: var(--text-3);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.tool-entry pre {
+  max-height: 180px;
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  overflow: auto;
+  border-radius: var(--radius-s);
+  background: var(--code-bg);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  white-space: pre-wrap;
+}
+
+.modal--approval {
+  width: min(560px, 100%);
+}
+
+.tool-arguments {
+  max-height: 220px;
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--code-bg);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+
+/* ---------------- Merge de flotte (M8) ---------------- */
+
+.fleet-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.modal--merge {
+  width: min(760px, 100%);
+}
+
+.merge-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.merge-intro {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.merge-repo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-1);
+  cursor: pointer;
+}
+
+.merge-repo-path {
+  flex: 1;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.merge-repo-count {
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.merge-runs {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  overflow: hidden;
+}
+
+.merge-run {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.merge-run:last-child {
+  border-bottom: none;
+}
+
+.merge-run-agent {
+  min-width: 80px;
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.merge-run-branch {
+  flex: 1;
+  overflow: hidden;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.merge-run-stats {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.merge-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.merge-summary div {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-1);
+}
+
+.merge-summary dt {
+  color: var(--text-3);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.merge-summary dd {
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--text-1);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.merge-summary code {
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.merge-conflicts {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--warning) 40%, var(--border));
+  border-radius: var(--radius-m);
+  background: color-mix(in srgb, var(--warning) 10%, var(--bg-1));
+}
+
+.merge-conflicts > p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  color: var(--warning);
+  font-size: var(--text-xs);
+}
+
+.merge-conflict {
+  display: flex;
+  gap: var(--space-2);
+  padding: 3px 0;
+  font-size: 11px;
+}
+
+.merge-conflict strong {
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.merge-conflict span {
+  color: var(--text-2);
+}
+
+.merge-hint {
+  margin: 6px 0 0;
+  color: var(--text-3);
+  font-size: 10px;
+}
+
+.merge-tests {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  overflow: hidden;
+}
+
+.merge-tests > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.merge-tests.is-ok > summary {
+  color: var(--success);
+}
+
+.merge-tests.is-fail > summary {
+  color: var(--danger);
+}
+
+.merge-tests pre,
+.merge-diff pre {
+  max-height: 220px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+  background: var(--code-bg);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  white-space: pre-wrap;
+}
+
+.merge-diff {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  overflow: hidden;
+}
+
+.merge-diff > summary {
+  padding: 7px 10px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.merge-success {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--success);
+  font-size: var(--text-sm);
+}
+
+.merge-report {
+  max-height: 340px;
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--code-bg);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  white-space: pre-wrap;
+}
+
+.setting-input {
+  width: 220px;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+/* ---------------- Commandes et mentions du composer (M8) ---------------- */
+
+.composer-wrap {
+  position: relative;
+}
+
+.composer-suggest {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  padding: 4px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-1);
+  box-shadow: var(--shadow-l);
+}
+
+.composer-suggest-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: 7px 9px;
+  border: none;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-1);
+  text-align: left;
+  cursor: pointer;
+}
+
+.composer-suggest-item.is-active,
+.composer-suggest-item:hover {
+  background: var(--bg-3);
+}
+
+.composer-suggest-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.composer-suggest-hint {
+  flex: 1;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

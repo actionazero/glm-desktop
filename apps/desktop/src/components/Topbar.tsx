@@ -1,7 +1,10 @@
 import { useState } from "react";
+import { save } from "@tauri-apps/plugin-dialog";
+import { invoke } from "@tauri-apps/api/core";
 import {
   CircleDot,
   FileCode,
+  FileDown,
   FileText,
   Globe,
   Languages,
@@ -53,6 +56,35 @@ export function Topbar() {
   const ThemeIcon = THEME_ICON[theme];
   const activeSession = sessions.find((session) => session.id === activeSessionId);
 
+  async function handlePdf() {
+    if (!activeSessionId) return;
+    const slug = (activeSession?.title ?? "conversation")
+      .toLowerCase()
+      .replace(/[^a-z0-9àâçéèêëîïôûùüÿñæœ]+/gi, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60);
+    const path = await save({
+      title: "Exporter en PDF",
+      defaultPath: `${slug || "conversation"}.pdf`,
+      filters: [{ name: "PDF", extensions: ["pdf"] }],
+    });
+    if (!path) return;
+    try {
+      const written = await invoke<string>("export_conversation_pdf", {
+        sessionId: activeSessionId,
+        path,
+      });
+      setNotice(
+        translate(locale, "export.done", {
+          path: written.split("/").pop() ?? written,
+        }),
+      );
+      window.setTimeout(() => setNotice(null), 4500);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : String(error));
+    }
+  }
+
   async function handleExport(format: "md" | "html") {
     const path = await exportSession(format);
     if (!path) return;
@@ -80,7 +112,7 @@ export function Topbar() {
                     ? t("settings.title")
                     : activeSession?.title ?? t("nav.newChat")}
         </h1>
-        <span className="topbar-badge">M7</span>
+        <span className="topbar-badge">M8</span>
       </div>
 
       <div className="topbar-actions">
@@ -123,6 +155,15 @@ export function Topbar() {
               aria-label={t("export.html")}
             >
               <FileCode size={18} strokeWidth={1.5} />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => void handlePdf()}
+              title={t("export.pdf")}
+              aria-label={t("export.pdf")}
+            >
+              <FileDown size={18} strokeWidth={1.5} />
             </button>
           </div>
         )}

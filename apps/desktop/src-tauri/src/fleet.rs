@@ -211,8 +211,21 @@ fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, kind: AgentKind) {
             diff.deletions,
         );
         state.fleet.remove(&run.id);
+        crate::notifications::notify_if_enabled(
+            &state.db,
+            "Agent terminé",
+            &format!("{} · {}", agent_label(status), run.agent),
+        );
         emit_run(&app, &state, &run.id);
     });
+}
+
+fn agent_label(status: &str) -> &str {
+    match status {
+        "done" => "Mission réussie",
+        "stopped" => "Mission arrêtée",
+        _ => "Mission en échec",
+    }
 }
 
 fn finish(

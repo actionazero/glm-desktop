@@ -5,6 +5,8 @@ import type {
   ChatErrorPayload,
   DonePayload,
   TokenPayload,
+  ToolApproval,
+  ToolCallRecord,
 } from "@glm/shared";
 import { IPC_EVENTS } from "@glm/shared";
 import { Sidebar } from "./components/Sidebar";
@@ -15,6 +17,7 @@ import { ErrorBanner } from "./components/ErrorBanner";
 import { SidePanel } from "./components/SidePanel";
 import { DoctorDialog } from "./components/DoctorDialog";
 import { MemoryDialog } from "./components/MemoryDialog";
+import { ApprovalDialog } from "./components/ApprovalDialog";
 import { WebDialog } from "./components/WebDialog";
 import { SettingsView } from "./components/SettingsView";
 import { applyAppearance } from "./lib/appearance";
@@ -86,6 +89,12 @@ export default function App() {
       ),
       listen<ChatErrorPayload>(IPC_EVENTS.chatError, (event) =>
         useChatStore.getState().onError(event.payload),
+      ),
+      listen<ToolCallRecord>(IPC_EVENTS.chatTool, (event) =>
+        useChatStore.getState().onTool(event.payload),
+      ),
+      listen<ToolApproval>(IPC_EVENTS.chatApproval, (event) =>
+        useChatStore.getState().onApproval(event.payload),
       ),
     ]);
     return () => {
@@ -202,6 +211,7 @@ export default function App() {
       </main>
       <SidePanel />
       <DoctorDialog />
+      <ApprovalDialog />
       <MemoryDialog
         open={memoryOpen}
         onClose={() => setMemoryOpen(false)}

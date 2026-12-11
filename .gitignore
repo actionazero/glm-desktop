@@ -17,6 +17,6 @@ coverage/
 pnpm-debug.log
 
 pkg/
-src/
+/src/
 *.pkg.tar.zst
 *.AppImage

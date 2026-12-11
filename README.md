@@ -19,6 +19,7 @@ utilisable sur un ASUS TUF A15 (16 Go RAM, GTX 1660 Ti 6 Go) et au-delà.
 | **M5** | Multimodal : vision locale, artifacts, voix (adaptateurs), i18n fr/en | ✅ |
 | **M6** | Durcissement : PKGBUILD, `glm doctor` + benchmark, perf, docs | ✅ |
 | **M7** | Providers & endpoints (4 protocoles) + Réglages complets — v1.1.0 | ✅ |
+| **M8** | Tool-calling, merge de flotte, virtualisation, MCP HTTP, notifications, exports, composer — v1.2.0 | ✅ |
 
 ## Prérequis (Arch / Omarchy)
 
@@ -156,6 +157,23 @@ packages/ui            tokens CSS « Graphite Aurora »
 packages/shared        types IPC partagés
 docs/                  ARCHITECTURE, DESIGN, ADAPTERS, OMARCHY, DECISIONS
 ```
+
+## Puissance (v1.2)
+
+- **Tool-calling automatique** : le modèle reçoit les outils intégrés (fichiers,
+  shell, web, capture), les outils MCP connectés et les compétences ; boucle
+  bornée à 8 itérations, approbation pour shell/web/écriture, accordéon
+  « Outils utilisés » par message (nom, arguments, résultat, durée).
+- **Merge de flotte** : analyse des diffs, branche d'intégration, tests dans le
+  worktree, conflits signalés, application **uniquement après approbation** et
+  rapport de mission.
+- **Virtualisation** de la liste des messages (TanStack Virtual) : 500 messages
+  ouverts au dernier message, seules les lignes proches du viewport sont montées.
+- **MCP HTTP streamable** en plus de stdio, délai d'attente réglable.
+- **Notifications** `notify-send` opt-in (fin de réponse, fin de mission).
+- **Exports** : artifacts en PNG, conversation en PDF (Chrome headless local).
+- **Composer** : `/web`, `/image`, `/fleet`, `/skill`, mentions `@bot` et
+  `@chemin/vers/fichier`.
 
 ## Providers & Réglages (v1.1)
 

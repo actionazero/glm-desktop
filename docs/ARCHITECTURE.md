@@ -23,8 +23,8 @@ sessions, traces, coûts, tokens, diffs.
 |---|---|---|
 | `glm-core` | Domaine : bots, sessions, messages, routage, chemins de données | M0 |
 | `glm-llm` | Providers (Ollama, OpenAI-compatible, Anthropic, Google), streaming, tool-calling normalisé | M1 |
-| `glm-agents` | Adaptateurs de CLIs, flotte, worktrees git isolés | M4 |
-| `glm-mcp` | Client MCP stdio + serveur MCP intégré (`--mcp`) | M3 |
+| `glm-agents` | Adaptateurs de CLIs, flotte, worktrees git isolés, merge supervisé | M4–M8 |
+| `glm-mcp` | Client MCP stdio + **HTTP streamable**, serveur MCP intégré (`--mcp`) | M3–M8 |
 | `glm-memory` | SQLite (WAL), FTS5, bots, mémoire, RAG | M1–M2 |
 | `glm-voice` | STT (whisper-cli / commande) et TTS (Piper) — adaptateurs | M5 |
 | `glm-tools` | Outils sandboxés via `bwrap` (primitives) | M2 |
@@ -55,7 +55,7 @@ Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
 - Commandes : `invoke("app_info")` au démarrage (M0) ; chat, bots, flotte ensuite.
 - Événements (constantes dans `packages/shared/src/index.ts`) :
   `chat://token`, `chat://thinking`, `chat://done`, `chat://error`,
-  `fleet://update`, `agent://status`.
+  `chat://tool`, `chat://approval`, `fleet://update`, `agent://status`.
 - Commandes M1 : `list_sessions`, `create_session`, `rename_session`,
   `delete_session`, `list_messages`, `branch_session`, `send_message`,
   `stop_generation`, `regenerate`, `edit_message`, `ollama_models`,
@@ -71,8 +71,62 @@ Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
   `dictate`, `speak`, `list_providers`, `save_provider`, `delete_provider`,
   `test_provider`, `list_provider_models`, `list_all_models`, `get_settings`,
   `set_setting`, `db_stats`, `run_doctor`, `run_benchmark`, `export_data`,
-  `purge_attachments`, `cleanup_fleet_worktrees`.
+  `purge_attachments`, `cleanup_fleet_worktrees`, `resolve_tool_approval`,
+  `list_tool_calls`, `propose_fleet_merge`, `apply_fleet_merge`,
+  `cleanup_fleet_merge`, `export_artifact_png`, `export_conversation_pdf`,
+  `resolve_mention_path`.
 - Streaming : channels Tauri, append-only côté UI (pas de re-render global).
+
+## Boucle d'outils (M8)
+
+À chaque tour, le backend construit `Vec<ToolDefinition>` depuis un registre
+commun : outils intégrés (lecture/écriture/listage, shell sandboxé, web, capture),
+outils des serveurs MCP connectés (`mcp__<serveur>__<outil>`) et compétences
+locales (`skill__<id>`). Les quatre protocoles traduisent ce schéma dans leur
+format natif et normalisent les appels en `ChatEvent::ToolCall`.
+
+`chat::start_generation` boucle au maximum 8 fois :
+
+1. stream du tour (tokens/thinking affichés, usage cumulé) ;
+2. si le modèle demande des outils, chaque appel passe par
+   `tools::requires_approval` ; shell, web, écriture et outils MCP émettent
+   `chat://approval` et attendent la décision (`resolve_tool_approval`, timeout
+   300 s, refus par défaut) ;
+3. exécution, persistance dans `tool_calls`, événement `chat://tool`, puis ajout
+   d'un message `assistant` (tool_calls) + `tool` (résultat) dans la conversation ;
+4. nouvel appel au provider. Le coût et les tokens sont cumulés sur tous les
+   tours et persistés sur le message assistant.
+
+## Virtualisation (M8)
+
+La liste utilise `@tanstack/react-virtual` avec des hauteurs dynamiques
+(`measureElement`). Seules les lignes du viewport et l'overscan sont montées
+(≈ 13–16 lignes pour 500 messages). Le conteneur de défilement reste
+`.chat-scroll` ; l'auto-scroll suit la fin tant que l'utilisateur n'est pas
+remonté, et l'ouverture d'une session longue recolle au dernier message après
+mesure des hauteurs réelles.
+
+## Merge de flotte (M8)
+
+`propose_fleet_merge` crée une branche `glm/integration-<horodatage>` dans un
+worktree dédié, applique les diffs `--3way` des exécutions terminées, signale
+les conflits et lance la commande de test configurée
+(`fleet.testCommand`, ex. `pnpm test`). `apply_fleet_merge` refuse tant que des
+conflits subsistent ou que les tests échouent, puis commite sur la branche
+d'intégration. La branche courante de l'utilisateur n'est jamais modifiée ;
+l'approbation passe par une confirmation explicite dans l'UI.
+
+## MCP HTTP (M8)
+
+Le client `McpHttpClient` parle JSON-RPC 2.0 en POST, gère l'en-tête
+`Mcp-Session-Id` et accepte les réponses JSON ou SSE. Le délai d'attente est
+réglable (`integrations.mcpTimeoutSec`, 1–600 s) et appliqué au client HTTP.
+
+## Exports (M8)
+
+Les PDF et PNG passent par Chrome/Chromium headless local
+(`--print-to-pdf`, `--screenshot`) sur un HTML généré côté Rust, supprimé après
+usage. Aucun service distant n'intervient.
 
 ## Démarrage
 

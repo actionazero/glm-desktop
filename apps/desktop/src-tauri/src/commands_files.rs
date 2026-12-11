@@ -133,3 +133,26 @@ pub fn save_text_file(path: String, content: String) -> Result<String, String> {
     std::fs::write(&target, content).map_err(|error| error.to_string())?;
     Ok(target.to_string_lossy().into_owned())
 }
+
+/// Résout une mention `@chemin` du composer : fichier relatif au domicile,
+/// absolu ou avec `~`, en restant dans le répertoire personnel.
+#[tauri::command]
+pub fn resolve_mention_path(token: String) -> Option<String> {
+    let home = std::env::var_os("HOME").map(PathBuf::from)?;
+    let cleaned = token.trim().trim_start_matches('@');
+    if cleaned.is_empty() {
+        return None;
+    }
+    let candidate = if let Some(rest) = cleaned.strip_prefix("~/") {
+        home.join(rest)
+    } else if cleaned.starts_with('/') {
+        PathBuf::from(cleaned)
+    } else {
+        home.join(cleaned)
+    };
+    let canonical = candidate.canonicalize().ok()?;
+    if !canonical.starts_with(&home) || !canonical.is_file() {
+        return None;
+    }
+    Some(canonical.to_string_lossy().into_owned())
+}

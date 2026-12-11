@@ -1,0 +1,378 @@
+//! Provider Anthropic : Messages API + SSE.
+
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
+
+use async_trait::async_trait;
+use futures_util::StreamExt;
+use serde_json::{json, Value};
+use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
+use tokio_util::sync::CancellationToken;
+
+use crate::provider::{
+    trim_trailing_slash, ChatStream, ModelInfo, Protocol, Provider, ProviderHealth,
+};
+use crate::{ChatEvent, LlmError, Message, Role, ToolDefinition, Usage};
+
+const ANTHROPIC_VERSION: &str = "2023-06-01";
+const MAX_TOKENS: u32 = 8192;
+
+#[derive(Clone)]
+pub struct AnthropicProvider {
+    http: reqwest::Client,
+    base_url: String,
+    api_key: Option<String>,
+}
+
+impl AnthropicProvider {
+    pub fn new(base_url: &str, api_key: Option<String>) -> Self {
+        Self {
+            http: reqwest::Client::builder()
+                .connect_timeout(Duration::from_secs(10))
+                .build()
+                .expect("client HTTP"),
+            base_url: trim_trailing_slash(base_url),
+            api_key,
+        }
+    }
+
+    fn api_root(&self) -> String {
+        if self.base_url.ends_with("/v1") {
+            self.base_url.clone()
+        } else {
+            format!("{}/v1", self.base_url)
+        }
+    }
+
+    fn request(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+    ) -> Result<reqwest::RequestBuilder, LlmError> {
+        let key = self
+            .api_key
+            .as_deref()
+            .filter(|key| !key.is_empty())
+            .ok_or_else(|| LlmError::Provider("Clé API Anthropic manquante.".into()))?;
+        Ok(self
+            .http
+            .request(method, format!("{}{path}", self.api_root()))
+            .header("x-api-key", key)
+            .header("anthropic-version", ANTHROPIC_VERSION))
+    }
+}
+
+#[async_trait]
+impl Provider for AnthropicProvider {
+    fn protocol(&self) -> Protocol {
+        Protocol::Anthropic
+    }
+
+    fn base_url(&self) -> String {
+        self.base_url.clone()
+    }
+
+    async fn list_models(&self) -> Result<Vec<ModelInfo>, LlmError> {
+        let response = self
+            .request(reqwest::Method::GET, "/models")?
+            .send()
+            .await?;
+        let status = response.status();
+        if !status.is_success() {
+            let body = response.text().await.unwrap_or_default();
+            return Err(LlmError::Provider(format!(
+                "Listing Anthropic : HTTP {status} — {}",
+                body.chars().take(300).collect::<String>()
+            )));
+        }
+        let payload: Value = response.json().await?;
+        Ok(payload
+            .get("data")
+            .and_then(Value::as_array)
+            .map(|entries| {
+                entries
+                    .iter()
+                    .filter_map(|entry| entry.get("id").and_then(Value::as_str))
+                    .map(ModelInfo::simple)
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
+    async fn chat(
+        &self,
+        model: &str,
+        messages: Vec<Message>,
+        tools: Vec<ToolDefinition>,
+        cancel: CancellationToken,
+    ) -> Result<ChatStream, LlmError> {
+        let (sender, receiver) = unbounded_channel();
+        let client = self.clone();
+        let model = model.to_string();
+        tokio::spawn(async move {
+            if let Err(error) = client
+                .stream_chat(&model, &messages, &tools, &cancel, &sender)
+                .await
+            {
+                let _ = sender.send(ChatEvent::Error {
+                    message: error.to_string(),
+                });
+            }
+        });
+        Ok(receiver)
+    }
+
+    async fn test_connection(&self) -> Result<ProviderHealth, LlmError> {
+        let started = Instant::now();
+        let models = self.list_models().await?;
+        Ok(ProviderHealth {
+            latency_ms: started.elapsed().as_millis(),
+            version: None,
+            models: models.len(),
+        })
+    }
+}
+
+impl AnthropicProvider {
+    async fn stream_chat(
+        &self,
+        model: &str,
+        messages: &[Message],
+        tools: &[ToolDefinition],
+        cancel: &CancellationToken,
+        sender: &UnboundedSender<ChatEvent>,
+    ) -> Result<(), LlmError> {
+        let system: Vec<String> = messages
+            .iter()
+            .filter(|message| message.role == Role::System)
+            .map(|message| message.content.clone())
+            .collect();
+        let conversation = anthropic_messages(messages);
+
+        let mut body = json!({
+            "model": model,
+            "max_tokens": MAX_TOKENS,
+            "stream": true,
+            "messages": conversation,
+        });
+        if !system.is_empty() {
+            body["system"] = json!(system.join("\n\n"));
+        }
+        if !tools.is_empty() {
+            body["tools"] = json!(tools
+                .iter()
+                .map(|tool| json!({
+                    "name": tool.name,
+                    "description": tool.description,
+                    "input_schema": tool.parameters,
+                }))
+                .collect::<Vec<_>>());
+        }
+
+        let response = self
+            .request(reqwest::Method::POST, "/messages")?
+            .json(&body)
+            .send()
+            .await?;
+        let status = response.status();
+        if !status.is_success() {
+            let detail = response.text().await.unwrap_or_default();
+            return Err(LlmError::Provider(format!(
+                "Anthropic : HTTP {status} — {}",
+                detail.chars().take(500).collect::<String>()
+            )));
+        }
+
+        let mut stream = response.bytes_stream();
+        let mut buffer = String::new();
+        let mut usage = Usage::default();
+        let mut tools: BTreeMap<u64, (String, String, String)> = BTreeMap::new();
+        let mut finished = false;
+
+        'outer: loop {
+            tokio::select! {
+                _ = cancel.cancelled() => {
+                    let _ = sender.send(ChatEvent::Done { usage, stopped: true });
+                    return Ok(());
+                }
+                chunk = stream.next() => {
+                    let Some(chunk) = chunk else { break };
+                    let bytes = match chunk {
+                        Ok(bytes) => bytes,
+                        Err(error) => {
+                            if cancel.is_cancelled() {
+                                let _ = sender.send(ChatEvent::Done { usage, stopped: true });
+                                return Ok(());
+                            }
+                            return Err(error.into());
+                        }
+                    };
+                    buffer.push_str(&String::from_utf8_lossy(&bytes));
+                    while let Some(position) = buffer.find('\n') {
+                        let line: String = buffer.drain(..=position).collect();
+                        let line = line.trim();
+                        let Some(payload) = line.strip_prefix("data:") else {
+                            continue;
+                        };
+                        let Ok(value) = serde_json::from_str::<Value>(payload.trim()) else {
+                            continue;
+                        };
+                        match value.get("type").and_then(Value::as_str).unwrap_or("") {
+                            "message_start" => {
+                                if let Some(tokens) = value
+                                    .pointer("/message/usage/input_tokens")
+                                    .and_then(Value::as_u64)
+                                {
+                                    usage.prompt_tokens = tokens as u32;
+                                }
+                            }
+                            "content_block_start" => {
+                                let index = value.get("index").and_then(Value::as_u64).unwrap_or(0);
+                                if value.pointer("/content_block/type").and_then(Value::as_str) == Some("tool_use") {
+                                    let entry = tools.entry(index).or_default();
+                                    entry.0 = value.pointer("/content_block/id").and_then(Value::as_str).unwrap_or("").to_string();
+                                    entry.1 = value.pointer("/content_block/name").and_then(Value::as_str).unwrap_or("").to_string();
+                                }
+                            }
+                            "content_block_delta" => {
+                                let index = value.get("index").and_then(Value::as_u64).unwrap_or(0);
+                                match value.pointer("/delta/type").and_then(Value::as_str) {
+                                    Some("text_delta") => {
+                                        if let Some(text) = value.pointer("/delta/text").and_then(Value::as_str) {
+                                            let _ = sender.send(ChatEvent::Token { delta: text.to_string() });
+                                        }
+                                    }
+                                    Some("thinking_delta") => {
+                                        if let Some(text) = value.pointer("/delta/thinking").and_then(Value::as_str) {
+                                            let _ = sender.send(ChatEvent::Thinking { delta: text.to_string() });
+                                        }
+                                    }
+                                    Some("input_json_delta") => {
+                                        if let Some(partial) = value.pointer("/delta/partial_json").and_then(Value::as_str) {
+                                            tools.entry(index).or_default().2.push_str(partial);
+                                        }
+                                    }
+                                    _ => {}
+                                }
+                            }
+                            "message_delta" => {
+                                if let Some(tokens) = value
+                                    .pointer("/usage/output_tokens")
+                                    .and_then(Value::as_u64)
+                                {
+                                    usage.eval_tokens = tokens as u32;
+                                }
+                            }
+                            "message_stop" => {
+                                finished = true;
+                                break 'outer;
+                            }
+                            "error" => {
+                                let message = value
+                                    .pointer("/error/message")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("erreur Anthropic");
+                                return Err(LlmError::Provider(message.to_string()));
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+
+        for (_, (id, name, arguments)) in tools {
+            if name.is_empty() {
+                continue;
+            }
+            let parsed = serde_json::from_str(&arguments).unwrap_or(Value::String(arguments));
+            let _ = sender.send(ChatEvent::ToolCall {
+                id,
+                name,
+                arguments: parsed,
+            });
+        }
+        let _ = sender.send(ChatEvent::Done {
+            usage,
+            stopped: cancel.is_cancelled() && !finished,
+        });
+        Ok(())
+    }
+}
+
+fn anthropic_messages(messages: &[Message]) -> Vec<Value> {
+    let mut output: Vec<Value> = Vec::new();
+    for message in messages {
+        if message.role == Role::System {
+            continue;
+        }
+        if message.role == Role::Tool {
+            let block = json!({
+                "type": "tool_result",
+                "tool_use_id": message.tool_call_id,
+                "content": message.content,
+            });
+            if let Some(last) = output.last_mut() {
+                if last.get("role").and_then(Value::as_str) == Some("user") {
+                    if let Some(blocks) = last.get_mut("content").and_then(Value::as_array_mut) {
+                        blocks.push(block);
+                        continue;
+                    }
+                }
+            }
+            output.push(json!({ "role": "user", "content": [block] }));
+            continue;
+        }
+        if message.role == Role::Assistant && !message.tool_calls.is_empty() {
+            let mut blocks: Vec<Value> = Vec::new();
+            if !message.content.is_empty() {
+                blocks.push(json!({ "type": "text", "text": message.content }));
+            }
+            for call in &message.tool_calls {
+                blocks.push(json!({
+                    "type": "tool_use",
+                    "id": call.id,
+                    "name": call.name,
+                    "input": call.arguments,
+                }));
+            }
+            output.push(json!({ "role": "assistant", "content": blocks }));
+            continue;
+        }
+        let role = if message.role == Role::Assistant {
+            "assistant"
+        } else {
+            "user"
+        };
+        if message.images.is_empty() {
+            output.push(json!({ "role": role, "content": message.content }));
+        } else {
+            let mut blocks = vec![json!({ "type": "text", "text": message.content })];
+            for image in &message.images {
+                blocks.push(json!({
+                    "type": "image",
+                    "source": { "type": "base64", "media_type": "image/png", "data": image }
+                }));
+            }
+            output.push(json!({ "role": role, "content": blocks }));
+        }
+    }
+    output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn requires_api_key() {
+        let provider = AnthropicProvider::new("https://api.anthropic.com", None);
+        assert!(provider.request(reqwest::Method::GET, "/models").is_err());
+    }
+
+    #[test]
+    fn builds_v1_root_once() {
+        let provider = AnthropicProvider::new("https://api.anthropic.com/v1/", Some("k".into()));
+        assert_eq!(provider.api_root(), "https://api.anthropic.com/v1");
+    }
+}

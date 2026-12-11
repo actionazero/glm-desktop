@@ -9,7 +9,7 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio_util::sync::CancellationToken;
 
 use crate::provider::{ChatStream, ModelInfo, Protocol, Provider, ProviderHealth};
-use crate::{ChatEvent, LlmError, Message, Usage};
+use crate::{ChatEvent, LlmError, Message, Role, ToolDefinition, Usage};
 
 pub const DEFAULT_BASE_URL: &str = "http://127.0.0.1:11434";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -43,9 +43,11 @@ struct TagsResponse {
 #[derive(Debug, Serialize)]
 struct ChatRequestBody<'a> {
     model: &'a str,
-    messages: &'a [Message],
+    messages: &'a [serde_json::Value],
     stream: bool,
     options: ChatOptions,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tools: Option<Vec<serde_json::Value>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -60,6 +62,22 @@ struct OllamaMessage {
     content: String,
     #[serde(default)]
     thinking: String,
+    #[serde(default)]
+    tool_calls: Vec<OllamaToolCall>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct OllamaToolCall {
+    #[serde(default)]
+    function: OllamaFunction,
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct OllamaFunction {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    arguments: serde_json::Value,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -144,11 +162,15 @@ impl OllamaClient {
         self: Arc<Self>,
         model: String,
         messages: Vec<Message>,
+        tools: Vec<ToolDefinition>,
         cancel: CancellationToken,
     ) -> UnboundedReceiver<ChatEvent> {
         let (sender, receiver) = unbounded_channel();
         tokio::spawn(async move {
-            if let Err(error) = self.stream_chat(&model, &messages, &cancel, &sender).await {
+            if let Err(error) = self
+                .stream_chat(&model, &messages, &tools, &cancel, &sender)
+                .await
+            {
                 let _ = sender.send(ChatEvent::Error {
                     message: error.to_string(),
                 });
@@ -161,17 +183,34 @@ impl OllamaClient {
         &self,
         model: &str,
         messages: &[Message],
+        tools: &[ToolDefinition],
         cancel: &CancellationToken,
         sender: &UnboundedSender<ChatEvent>,
     ) -> Result<(), LlmError> {
+        let converted: Vec<serde_json::Value> = messages.iter().map(ollama_message).collect();
         let body = ChatRequestBody {
             model,
-            messages,
+            messages: &converted,
             stream: true,
             options: ChatOptions {
                 temperature: 0.7,
                 num_ctx: NUM_CTX,
             },
+            tools: (!tools.is_empty()).then(|| {
+                tools
+                    .iter()
+                    .map(|tool| {
+                        serde_json::json!({
+                            "type": "function",
+                            "function": {
+                                "name": tool.name,
+                                "description": tool.description,
+                                "parameters": tool.parameters,
+                            }
+                        })
+                    })
+                    .collect()
+            }),
         };
 
         let response = self
@@ -256,6 +295,40 @@ impl OllamaClient {
 }
 
 /// Convertit une ligne NDJSON d'Ollama en événements normalisés.
+fn ollama_message(message: &Message) -> serde_json::Value {
+    if message.role == Role::Tool {
+        return serde_json::json!({
+            "role": "tool",
+            "content": message.content,
+            "tool_name": message.tool_name,
+        });
+    }
+    if !message.tool_calls.is_empty() {
+        return serde_json::json!({
+            "role": "assistant",
+            "content": message.content,
+            "tool_calls": message
+                .tool_calls
+                .iter()
+                .map(|call| serde_json::json!({
+                    "function": { "name": call.name, "arguments": call.arguments }
+                }))
+                .collect::<Vec<_>>(),
+        });
+    }
+    let role = match message.role {
+        Role::System => "system",
+        Role::User => "user",
+        Role::Assistant => "assistant",
+        Role::Tool => "tool",
+    };
+    let mut value = serde_json::json!({ "role": role, "content": message.content });
+    if !message.images.is_empty() {
+        value["images"] = serde_json::json!(message.images);
+    }
+    value
+}
+
 fn parse_line(line: &str) -> Result<Vec<ChatEvent>, LlmError> {
     let line = line.trim();
     if line.is_empty() {
@@ -288,6 +361,16 @@ fn parse_line(line: &str) -> Result<Vec<ChatEvent>, LlmError> {
         if !message.content.is_empty() {
             events.push(ChatEvent::Token {
                 delta: message.content,
+            });
+        }
+        for (index, call) in message.tool_calls.into_iter().enumerate() {
+            if call.function.name.is_empty() {
+                continue;
+            }
+            events.push(ChatEvent::ToolCall {
+                id: format!("{}-{index}", call.function.name),
+                name: call.function.name,
+                arguments: call.function.arguments,
             });
         }
     }
@@ -382,6 +465,7 @@ mod tests {
         let mut receiver = client.spawn_chat(
             model,
             vec![Message::user("Réponds uniquement par le mot OK.")],
+            Vec::new(),
             CancellationToken::new(),
         );
 
@@ -434,12 +518,13 @@ impl Provider for OllamaProvider {
         &self,
         model: &str,
         messages: Vec<Message>,
+        tools: Vec<ToolDefinition>,
         cancel: CancellationToken,
     ) -> Result<ChatStream, LlmError> {
         Ok(self
             .client
             .clone()
-            .spawn_chat(model.to_string(), messages, cancel))
+            .spawn_chat(model.to_string(), messages, tools, cancel))
     }
 
     async fn test_connection(&self) -> Result<ProviderHealth, LlmError> {

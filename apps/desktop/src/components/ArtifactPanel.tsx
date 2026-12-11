@@ -53,6 +53,30 @@ export function ArtifactPanel() {
     }
   }
 
+  async function exportPng() {
+    if (!artifact) return;
+    try {
+      const path = await save({
+        title: t("artifact.export"),
+        defaultPath: `${slugify(artifact.title)}.png`,
+        filters: [{ name: "PNG", extensions: ["png"] }],
+      });
+      if (!path) return;
+      const written = await invoke<string>("export_artifact_png", {
+        html: document,
+        path,
+      });
+      setNotice(
+        t("artifact.exported", {
+          path: written.split("/").pop() ?? written,
+        }),
+      );
+      window.setTimeout(() => setNotice(null), 4000);
+    } catch (error) {
+      setNotice(errorMessage(error));
+    }
+  }
+
   async function exportAs(format: "html" | "md") {
     if (!artifact) return;
     try {
@@ -104,6 +128,14 @@ export function ArtifactPanel() {
             title={t("artifact.exportHtml")}
           >
             <Download size={13} /> HTML
+          </button>
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => void exportPng()}
+            title={t("artifact.exportPng")}
+          >
+            <Download size={13} /> PNG
           </button>
           <button
             type="button"
