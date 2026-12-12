@@ -94,3 +94,34 @@ réel par rapport au CPU seul, mais le modèle n'est pas 100 % GPU.
 Tool-calling vérifié en local avec `qwen3:8b` : `list_directory` exécuté en
 pleine génération (2 itérations, réponse « 10 »), et avec `qwen2.5:1.5b`.
 
+
+## Paquet final installé (M12)
+
+Paquet Arch/Omarchy construit avec `makepkg -f --nodeps` puis installé avec
+`pacman -U` :
+
+| Métrique | Valeur |
+|---|---|
+| Version | `glm-desktop 1.2.0-1` |
+| Archive | 13 Mo (`.pkg.tar.zst`) |
+| Taille installée | **24,4 MiB** (22 fichiers) |
+| AppImage | 110 Mo |
+| Binaire CLI | `glm 1.2.0` |
+
+Vérifications natives : entrée `.desktop` (`Utility;Development;Office;`),
+icônes 128/256/512, lancement de `/usr/bin/glm-desktop`, `glm doctor` OK,
+`glm doctor benchmark` fonctionnel.
+
+Mesures sur le paquet installé (3 lancements, cache chaud) :
+
+| Métrique | Budget | Mesuré |
+|---|---|---|
+| Démarrage interface prête | ≤ 2 s | **462–479 ms** (moy. 470 ms) |
+| RAM idle PSS | ≤ 400 Mo | **343–352 Mo** (moy. 349 Mo) |
+| RAM idle RSS (somme) | ≤ 400 Mo | 543–553 Mo (pages partagées comptées 3×) |
+| Processus | — | 3 (app + WebKit ×2) |
+| Benchmark GPU `qwen3:8b` | — | 15,7 tok/s (79 % GPU) |
+
+Le coût mémoire a légèrement augmenté depuis le M6 (310 → 349 Mo PSS) avec
+la liste virtualisée, le tool-calling et les providers ; il reste sous le
+budget de 400 Mo.

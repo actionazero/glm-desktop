@@ -64,7 +64,7 @@ pnpm tauri dev        # application complète (Tauri + Wayland)
 Depuis la [release GitHub](https://github.com/actionazero/glm-desktop/releases/latest) :
 
 - `glm-desktop-1.2.0-1-x86_64.pkg.tar.zst` — paquet Arch/Omarchy ;
-- `GLM.Desktop_1.2.0_amd64.AppImage` — autres distributions ;
+- `GLM-Desktop_1.2.0_amd64.AppImage` — autres distributions ;
 - `SHA256SUMS` — empreintes des fichiers.
 
 **Arch / Omarchy** (paquet natif, vérifié sur cette machine) :
@@ -78,8 +78,8 @@ glm doctor benchmark # latence, tok/s, RAM/VRAM réels
 **AppImage** :
 
 ```bash
-chmod +x GLM.Desktop_1.2.0_amd64.AppImage
-./GLM.Desktop_1.2.0_amd64.AppImage
+chmod +x GLM-Desktop_1.2.0_amd64.AppImage
+./GLM-Desktop_1.2.0_amd64.AppImage
 ```
 
 ## Installation depuis les sources (Omarchy / Arch)
@@ -221,7 +221,7 @@ docs/                  ARCHITECTURE, DESIGN, ADAPTERS, OMARCHY, DECISIONS
 
 ## Performances (machine cible)
 
-Démarrage **0,47 s**, RAM idle **310 Mo PSS**. Ollama GPU (GTX 1660 Ti) :
+Démarrage **0,47 s**, RAM idle **349 Mo PSS**. Ollama GPU (GTX 1660 Ti) :
 **139 tok/s** sur `qwen2.5:1.5b`, **85 tok/s** sur `qwen2.5vl:3b`. Détails et
 méthode : [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 

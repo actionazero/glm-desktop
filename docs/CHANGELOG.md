@@ -45,6 +45,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   `qwen2.5vl:3b` 8,7 → 85,5 tok/s, `qwen3:8b` 15,7 tok/s (79 % GPU).
 - Tool-calling local `qwen3:8b` (`list_directory`, 2 itérations).
 - 94 tests Rust (+4 tests live ignorés), 17 tests UI, clippy et fmt verts.
+- Publication GitHub : dépôt public `actionazero/glm-desktop`, CI, 8 captures
+  réelles et release v1.2.0 (paquet pacman + AppImage + SHA256SUMS).
+- Paquet final installé nativement sur Omarchy : 24,4 MiB, démarrage 462–479 ms,
+  RAM idle 343–352 Mo PSS, `glm doctor` et benchmark GPU OK.
 
 ### Limites
 
