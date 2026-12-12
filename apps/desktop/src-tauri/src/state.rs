@@ -11,6 +11,7 @@ use tokio_util::sync::CancellationToken;
 use crate::connections::ConnectionManager;
 use crate::fleet::FleetManager;
 use crate::mcp::McpManager;
+use crate::terminal::TerminalManager;
 
 /// Approbation en attente d'une réponse de l'utilisateur.
 pub struct PendingApproval {
@@ -38,6 +39,8 @@ pub struct AppState {
     pub fleet: Arc<FleetManager>,
     /// Connecteurs applicatifs.
     pub connections: Arc<ConnectionManager>,
+    /// Terminaux système (PTY).
+    pub terminal: Arc<TerminalManager>,
     /// Approbations d'outils en attente.
     pub approvals: Arc<Mutex<HashMap<String, PendingApproval>>>,
     /// Approbations « Cette session » (mémoire uniquement).
@@ -61,6 +64,7 @@ impl AppState {
             mcp: Arc::new(McpManager::default()),
             fleet: Arc::new(FleetManager::default()),
             connections: Arc::new(ConnectionManager::new(db)),
+            terminal: Arc::new(TerminalManager::default()),
             approvals: Arc::new(Mutex::new(HashMap::new())),
             approval_session: Arc::new(Mutex::new(HashMap::new())),
             merges: Arc::new(Mutex::new(HashMap::new())),

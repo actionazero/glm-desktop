@@ -41,9 +41,15 @@ const ConnectionsView = lazy(() =>
 const FleetView = lazy(() =>
   import("./components/FleetView").then((module) => ({ default: module.FleetView })),
 );
+const TerminalPanel = lazy(() =>
+  import("./components/TerminalPanel").then((module) => ({
+    default: module.TerminalPanel,
+  })),
+);
 import { useAppStore } from "./store/app";
 import { useChatStore } from "./store/chat";
 import { useFleetStore } from "./store/fleet";
+import { useTerminalStore } from "./store/terminal";
 import { useWorkspaceStore } from "./store/workspace";
 import { fetchAppInfo, inTauri } from "./lib/tauri";
 
@@ -175,7 +181,25 @@ export default function App() {
       if (key === ",") {
         event.preventDefault();
         useAppStore.getState().setView("settings");
+      } else if (key === "`" || event.code === "Backquote") {
+        event.preventDefault();
+        const terminal = useTerminalStore.getState();
+        if (!terminal.open) {
+          terminal.setOpen(true);
+          window.setTimeout(() => {
+            const id = useTerminalStore.getState().activeId;
+            if (id) {
+              void import("./components/TerminalPanel").then((module) =>
+                module.focusTerminal(id),
+              );
+            }
+          }, 180);
+        } else {
+          terminal.setOpen(false);
+          document.getElementById("composer-input")?.focus();
+        }
       } else if (key === "l") {
+        if (document.activeElement?.closest(".terminal-panel")) return;
         event.preventDefault();
         document.getElementById("composer-input")?.focus();
       } else if (key === "p" && event.shiftKey) {
@@ -251,6 +275,9 @@ export default function App() {
               <Composer />
             </>
           )}
+        </Suspense>
+        <Suspense fallback={null}>
+          <TerminalPanel hidden={view !== "chat"} />
         </Suspense>
       </main>
       <SidePanel />

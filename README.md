@@ -33,6 +33,7 @@ utilisable sur un ASUS TUF A15 (16 Go RAM, GTX 1660 Ti 6 Go) et au-delà.
 | **M17** | Connexions : 12 connecteurs (messageries, email, calendrier, notes, forge), OAuth2 loopback, keyring, sync, outils — v1.7.0 | ✅ |
 | **M18** | Approbations : « Toujours autoriser » (session/persistant), liste révocable, liste noire, mode confiance, badge auto — v1.8.0 | ✅ |
 | **M19** | Flotte : registre extensible, 14 adaptateurs intégrés, agents personnalisés avec testeur — v1.9.0 | ✅ |
+| **M20** | Terminal système intégré (PTY, onglets, signaux) + outil agent `run_command` — v1.10.0 | ✅ |
 
 ## Captures
 
@@ -66,18 +67,18 @@ pnpm dev              # UI seule dans le navigateur (aperçu, sans backend)
 pnpm tauri dev        # application complète (Tauri + Wayland)
 ```
 
-## Téléchargement (v1.9.0)
+## Téléchargement (v1.10.0)
 
 Depuis la [release GitHub](https://github.com/actionazero/glm-desktop/releases/latest) :
 
-- `glm-desktop-1.9.0-1-x86_64.pkg.tar.zst` — paquet Arch/Omarchy ;
-- `GLM-Desktop_1.9.0_amd64.AppImage` — autres distributions ;
+- `glm-desktop-1.10.0-1-x86_64.pkg.tar.zst` — paquet Arch/Omarchy ;
+- `GLM-Desktop_1.10.0_amd64.AppImage` — autres distributions ;
 - `SHA256SUMS` — empreintes des fichiers.
 
 **Arch / Omarchy** (paquet natif, vérifié sur cette machine) :
 
 ```bash
-pkexec pacman -U glm-desktop-1.9.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-1.10.0-1-x86_64.pkg.tar.zst
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 glm doctor benchmark # latence, tok/s, RAM/VRAM réels
 ```
@@ -85,7 +86,7 @@ glm doctor benchmark # latence, tok/s, RAM/VRAM réels
 **AppImage** :
 
 ```bash
-chmod +x GLM-Desktop_1.9.0_amd64.AppImage
+chmod +x GLM-Desktop_1.10.0_amd64.AppImage
 ./GLM-Desktop_1.3.0_amd64.AppImage
 ```
 
@@ -168,6 +169,20 @@ Tout-en-un : `pnpm check` (nécessite `cargo` dans le `PATH`).
   touché).
 - Raccourcis : **Ctrl+Shift+F** Flotte, **Ctrl+Shift+N** nouvelle mission.
 - Événements temps réel `fleet://update` ; arrêt propre à la fermeture.
+
+## Terminal intégré (M20)
+
+- **Ctrl+`** affiche ou masque le panneau terminal ; le focus revient au terminal
+  à l'ouverture, et **Ctrl+L** ramène au composer.
+- Chaque onglet est un vrai shell système persistant (`$SHELL`, sinon zsh/bash),
+  avec couleurs ANSI, redimensionnement du PTY, `Ctrl+C` (SIGINT), `Ctrl+D`
+  (EOF) et `Ctrl+L` (effacement).
+- **+** crée un onglet, **×** le ferme (SIGTERM puis SIGKILL du groupe), la
+  poignée supérieure redimensionne le panneau.
+- L'agent peut appeler **`run_command`** avec `command`, `cwd` et `timeout`
+  (120 s par défaut) : stdout/stderr et code de sortie reviennent dans la
+  conversation. Toute commande passe par l'approbation (la liste noire
+  « shell » interdit l'auto-approbation).
 
 ## Multimodal (M5)
 

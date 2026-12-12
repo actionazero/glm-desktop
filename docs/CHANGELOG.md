@@ -2,6 +2,34 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.10.0] — 2026-12-12
+
+### Ajouté
+
+- **Panneau terminal intégré** ancré sous le chat, redimensionnable à la
+  souris, repliable, avec onglets multiples (création/fermeture), buffer
+  effaçable et indicateur en cours/terminé avec code de sortie.
+- **PTY réel** (`portable-pty`) : shell système persistant par onglet, couleurs
+  ANSI, redimensionnement du PTY, `Ctrl+C` (SIGINT), `Ctrl+D` (EOF),
+  `Ctrl+L` (effacement).
+- Titre d'onglet synchronisé avec le répertoire courant (`zsh — ~/projet`).
+- **Outil agent `run_command`** : commande shell, `cwd`, timeout configurable
+  (120 s par défaut, 600 s max), sortie stdout/stderr et code de sortie
+  renvoyés au modèle. Toujours soumis à approbation et **jamais
+  auto-approuvable** (liste noire « shell »).
+- Raccourci **Ctrl+`** pour afficher/masquer le terminal et rendre le focus au
+  terminal ou au composer.
+- Tests UI (onglets, envoi, sortie, code de sortie, fermeture) et Rust
+  (`run_command` succès/échec/timeout, registre d'outils).
+
+### Vérifié
+
+- Shell réel : `ls`, `pwd`, `cd /tmp` (titre mis à jour), `echo $?`, `false`
+  (code 1), commande longue interrompue par Ctrl+C.
+- Appel agent réel `run_command` : approbation, sortie `TEST_RUN_COMMAND`,
+  code 0.
+- 69 tests UI et 148 tests Rust ; fmt, clippy, tsc, vitest et build verts.
+
 ## [1.9.0] — 2026-12-12
 
 ### Ajouté

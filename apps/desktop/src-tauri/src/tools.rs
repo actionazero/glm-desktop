@@ -78,6 +78,23 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         },
         ToolSpec {
             definition: ToolDefinition {
+                name: "run_command".into(),
+                description: "Exécute une commande shell réelle dans un dossier de travail (approbation requise, timeout 120 s par défaut).".into(),
+                parameters: schema(
+                    json!({
+                        "command": { "type": "string" },
+                        "cwd": { "type": "string" },
+                        "timeout": { "type": "number" }
+                    }),
+                    vec!["command"],
+                ),
+            },
+            requires_approval: true,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
                 name: "web_search".into(),
                 description: "Cherche sur le web configuré (approbation requise).".into(),
                 parameters: schema(json!({ "query": { "type": "string" } }), vec!["query"]),
@@ -198,6 +215,7 @@ pub async fn execute(
 ) -> Result<String, String> {
     let name = spec.definition.name.as_str();
     let text = match name {
+        "run_command" => return run_command(state, arguments).await,
         "read_file" => {
             let path = arguments
                 .get("path")
@@ -345,5 +363,106 @@ pub fn elapsed_ms(started: Instant) -> u64 {
     started.elapsed().as_millis() as u64
 }
 
-#[allow(dead_code)]
-fn _keep_duration_import(_: Duration) {}
+async fn run_command(state: &AppState, arguments: &Value) -> Result<String, String> {
+    let command = arguments
+        .get("command")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "Commande vide.".to_string())?;
+    let timeout_secs = arguments
+        .get("timeout")
+        .and_then(Value::as_u64)
+        .unwrap_or(120)
+        .clamp(1, 600);
+    let cwd = arguments
+        .get("cwd")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            state
+                .db
+                .get_setting(crate::commands_settings::WORKING_DIR_KEY)
+                .ok()
+                .flatten()
+                .filter(|value| !value.trim().is_empty())
+                .map(PathBuf::from)
+        })
+        .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+        .ok_or_else(|| "Dossier de travail introuvable.".to_string())?;
+    if !cwd.is_dir() {
+        return Err(format!(
+            "Dossier de travail introuvable : {}",
+            cwd.display()
+        ));
+    }
+
+    let shell = std::env::var("SHELL")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| "/bin/sh".to_string());
+    let mut process = tokio::process::Command::new(shell);
+    process
+        .arg("-lc")
+        .arg(command)
+        .current_dir(&cwd)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true);
+
+    let output = tokio::time::timeout(Duration::from_secs(timeout_secs), process.output())
+        .await
+        .map_err(|_| format!("Commande interrompue après {timeout_secs} s (timeout)."))?
+        .map_err(|error| format!("Exécution impossible : {error}"))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let code = output.status.code().unwrap_or(-1);
+    let mut report = format!("$ {command}\nDossier : {}\n", cwd.display());
+    if !stdout.trim().is_empty() {
+        report.push_str("stdout:\n");
+        report.push_str(&stdout);
+        if !stdout.ends_with('\n') {
+            report.push('\n');
+        }
+    }
+    if !stderr.trim().is_empty() {
+        report.push_str("stderr:\n");
+        report.push_str(&stderr);
+        if !stderr.ends_with('\n') {
+            report.push('\n');
+        }
+    }
+    report.push_str(&format!("[code de sortie : {code}]"));
+    Ok(report.chars().take(MAX_RESULT_CHARS).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn run_command_reports_output_and_exit_code() {
+        let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
+        let out = run_command(
+            &state,
+            &json!({ "command": "printf bonjour; exit 3", "timeout": 10 }),
+        )
+        .await
+        .expect("commande");
+        assert!(out.contains("bonjour"));
+        assert!(out.contains("[code de sortie : 3]"));
+    }
+
+    #[tokio::test]
+    async fn run_command_times_out() {
+        let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
+        let error = run_command(&state, &json!({ "command": "sleep 3", "timeout": 1 }))
+            .await
+            .expect_err("timeout");
+        assert!(error.contains("timeout"));
+    }
+}

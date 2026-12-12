@@ -17,6 +17,7 @@ mod commands_memory;
 mod commands_providers;
 mod commands_settings;
 mod commands_skills;
+mod commands_terminal;
 mod commands_voice;
 mod commands_web;
 mod connections;
@@ -27,6 +28,7 @@ mod notifications;
 mod secrets;
 mod skills;
 mod state;
+mod terminal;
 mod tools;
 mod updater;
 mod voice;
@@ -85,6 +87,9 @@ use commands_skills::{
     create_skill, delete_skill, duplicate_skill, list_skills, restore_builtin_skill,
     restore_builtin_skills, update_skill,
 };
+use commands_terminal::{
+    terminal_close, terminal_create, terminal_cwd, terminal_resize, terminal_write,
+};
 use commands_voice::{dictate, speak, voice_status};
 use commands_web::{web_fetch, web_search};
 use state::AppState;
@@ -120,6 +125,7 @@ pub fn run() {
                 let mcp = state.mcp.clone();
                 let connections = state.connections.clone();
                 state.fleet.cancel_all();
+                state.terminal.close_all();
                 tauri::async_runtime::spawn(async move {
                     connections.stop_whatsapp().await;
                     mcp.close_all().await;
@@ -257,6 +263,11 @@ pub fn run() {
             connection_whatsapp_start,
             connection_whatsapp_stop,
             connection_events,
+            terminal_create,
+            terminal_write,
+            terminal_resize,
+            terminal_close,
+            terminal_cwd,
             resolve_tool_approval,
             list_tool_calls,
             approvals_list,
