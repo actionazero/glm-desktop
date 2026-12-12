@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   BookOpen,
+  Cable,
   Bot,
   Brain,
   MessageSquarePlus,
@@ -266,6 +267,18 @@ export function Sidebar() {
         >
           <BookOpen size={18} strokeWidth={1.5} />
           {!collapsed && <span>{t("nav.skills")}</span>}
+        </button>
+        <button
+          type="button"
+          className="sidebar-action"
+          title={t("nav.connections")}
+          onClick={() => {
+            setView("connections");
+            setSearchOpen(false);
+          }}
+        >
+          <Cable size={18} strokeWidth={1.5} />
+          {!collapsed && <span>{t("nav.connections")}</span>}
         </button>
         <button
           type="button"

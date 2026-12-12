@@ -2,6 +2,53 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.7.0] — 2026-12-12
+
+### Ajouté
+
+- **Système de Connexions** (`glm-connect`) : trait de connecteur, capacités
+  (`read_messages`, `send_message`, `list_channels`, `read_events`,
+  `create_event`, `search_notes`, `read_note`, `append_note`, `list_repos`,
+  `read_issues`, `create_issue`, `create_page`), statuts temps réel, OAuth2
+  loopback avec PKCE, jetons/mots de passe dans le **Secret Service**
+  uniquement, lecture seule par défaut, approbation avant chaque envoi.
+- **12 connecteurs** : Telegram, WhatsApp (passerelle locale Baileys, QR code
+  dans la modale), Discord, Matrix, Gmail, Google Calendar, IMAP/SMTP,
+  Outlook/M365, Obsidian (Local REST API), Notion, GitHub et Slack.
+- **Panneau Connexions** : 12 cartes groupées (Messageries, Email & Calendrier,
+  Productivité & Forge), recherche, statuts vert/orange/rouge/gris, compteur
+  d'actifs, « Tout réévaluer », modale de détail (capacités, étapes d'auth,
+  configuration, test, déconnexion, purge, journal des 5 dernières syncs),
+  flux unifié des 10 derniers événements.
+- **Réglages → Connexions** : activation par connecteur, autorisation d'envoi,
+  purge des données, intervalle de synchronisation (30 s à 15 min).
+- **Boucle de fond** non bloquante avec rate-limit (1 appel / 2 s / service),
+  événements `connections://update`, journal et flux.
+- **Tool-calling** : chaque capacité devient `connection_<id>_<capability>`,
+  avec approbation pour les envois/créations et respect du mode lecture seule.
+- **Barre de source** sur les réponses ayant utilisé un connecteur.
+
+### Vérifié
+
+- OAuth2 loopback complet contre un serveur mock local (PKCE, state, callback,
+  échange du code) en test Rust.
+- Tool-calling réel : **GitHub** avec PAT du compte (liste des dépôts réelle),
+  **Telegram** et **Slack** via APIs mock, source affichée sur la réponse.
+- Sync automatique réelle sur les connecteurs mock (journal et événements).
+- Aucun jeton dans SQLite : seuls les états/configurations non secrètes sont
+  stockés.
+- 48 tests UI (+4 connexions, source message) et 135 tests Rust ; fmt, clippy,
+  tsc et vitest verts.
+
+### Limites
+
+- Telegram réel et WhatsApp réel nécessitent un bot @BotFather / un compte
+  WhatsApp à appairer, non disponibles dans cet environnement ; validation par
+  mocks locaux. IMAP/SMTP est vérifié par configuration et code, sans serveur
+  de messagerie réel ici.
+- Les dépendances Node Baileys doivent être installées pour la passerelle
+  WhatsApp réelle.
+
 ## [1.6.0] — 2026-12-12
 
 ### Ajouté

@@ -8,6 +8,7 @@ use glm_memory::Db;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
+use crate::connections::ConnectionManager;
 use crate::fleet::FleetManager;
 use crate::mcp::McpManager;
 
@@ -21,6 +22,8 @@ pub struct AppState {
     pub mcp: Arc<McpManager>,
     /// Exécutions d'agents en cours.
     pub fleet: Arc<FleetManager>,
+    /// Connecteurs applicatifs.
+    pub connections: Arc<ConnectionManager>,
     /// Approbations d'outils en attente.
     pub approvals: Arc<Mutex<HashMap<String, oneshot::Sender<bool>>>>,
     /// Propositions de merge en attente d'approbation.
@@ -34,12 +37,14 @@ impl AppState {
             .filter(|value| !value.trim().is_empty())
             .unwrap_or_else(|| DEFAULT_BASE_URL.to_string());
 
+        let db = Arc::new(db);
         Self {
-            db: Arc::new(db),
+            db: db.clone(),
             ollama: Arc::new(OllamaClient::new(Some(base_url))),
             generations: Arc::new(Mutex::new(HashMap::new())),
             mcp: Arc::new(McpManager::default()),
             fleet: Arc::new(FleetManager::default()),
+            connections: Arc::new(ConnectionManager::new(db)),
             approvals: Arc::new(Mutex::new(HashMap::new())),
             merges: Arc::new(Mutex::new(HashMap::new())),
         }

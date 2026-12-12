@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use glm_connect::{Capability, ConnectorId};
 use glm_llm::ToolDefinition;
 use glm_tools::Sandbox;
 use serde_json::{json, Value};
@@ -18,6 +19,7 @@ pub struct ToolSpec {
     pub definition: ToolDefinition,
     pub requires_approval: bool,
     pub mcp: Option<(String, String)>,
+    pub connection: Option<(ConnectorId, Capability)>,
 }
 
 fn schema(properties: Value, required: Vec<&str>) -> Value {
@@ -35,6 +37,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             },
             requires_approval: false,
             mcp: None,
+            connection: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -45,6 +48,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             },
             requires_approval: false,
             mcp: None,
+            connection: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -60,6 +64,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             },
             requires_approval: true,
             mcp: None,
+            connection: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -69,6 +74,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             },
             requires_approval: true,
             mcp: None,
+            connection: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -78,6 +84,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             },
             requires_approval: true,
             mcp: None,
+            connection: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -87,6 +94,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             },
             requires_approval: true,
             mcp: None,
+            connection: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -97,6 +105,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             },
             requires_approval: true,
             mcp: None,
+            connection: None,
         },
     ];
 
@@ -110,6 +119,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
                 },
                 requires_approval: false,
                 mcp: None,
+                connection: None,
             });
         }
     }
@@ -124,8 +134,44 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
                 },
                 requires_approval: true,
                 mcp: Some((server_id.clone(), tool.name)),
+                connection: None,
             });
         }
+    }
+
+    for (id, capability) in state.connections.tool_specs() {
+        let name = format!("connection_{}_{}", id.as_str(), capability.as_str());
+        tools.push(ToolSpec {
+            definition: ToolDefinition {
+                name,
+                description: format!(
+                    "Connecteur {} : {}. Lecture seule par défaut ; les envois nécessitent l'autorisation du connecteur et une approbation.",
+                    id.label(),
+                    capability.as_str()
+                ),
+                parameters: schema(
+                    json!({
+                        "channel": { "type": "string" },
+                        "text": { "type": "string" },
+                        "query": { "type": "string" },
+                        "to": { "type": "string" },
+                        "subject": { "type": "string" },
+                        "title": { "type": "string" },
+                        "start": { "type": "string" },
+                        "end": { "type": "string" },
+                        "path": { "type": "string" },
+                        "repo": { "type": "string" },
+                        "parent": { "type": "string" },
+                        "id": { "type": "string" },
+                        "limit": { "type": "number" }
+                    }),
+                    vec![],
+                ),
+            },
+            requires_approval: capability.requires_approval(),
+            mcp: None,
+            connection: Some((id, capability)),
+        });
     }
 
     tools
@@ -265,6 +311,12 @@ pub async fn execute(
             format!("Capture enregistrée : {}", written.to_string_lossy())
         }
         _ => {
+            if let Some((connection_id, capability)) = spec.connection {
+                return state
+                    .connections
+                    .execute(connection_id, capability, arguments)
+                    .await;
+            }
             if let Some((server_id, tool_name)) = &spec.mcp {
                 let client = state
                     .mcp

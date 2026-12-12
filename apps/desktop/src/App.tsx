@@ -33,6 +33,11 @@ const McpView = lazy(() =>
 const SkillsView = lazy(() =>
   import("./components/SkillsView").then((module) => ({ default: module.SkillsView })),
 );
+const ConnectionsView = lazy(() =>
+  import("./components/ConnectionsView").then((module) => ({
+    default: module.ConnectionsView,
+  })),
+);
 const FleetView = lazy(() =>
   import("./components/FleetView").then((module) => ({ default: module.FleetView })),
 );
@@ -190,6 +195,9 @@ export default function App() {
       } else if (key === "w" && event.shiftKey) {
         event.preventDefault();
         useAppStore.getState().setWebOpen(true);
+      } else if (key === "c" && event.shiftKey) {
+        event.preventDefault();
+        useAppStore.getState().setView("connections");
       } else if (key === "f" && event.shiftKey) {
         event.preventDefault();
         useAppStore.getState().setView("fleet");
@@ -231,6 +239,8 @@ export default function App() {
             <McpView />
           ) : view === "skills" ? (
             <SkillsView />
+          ) : view === "connections" ? (
+            <ConnectionsView />
           ) : view === "fleet" ? (
             <FleetView />
           ) : view === "settings" ? (

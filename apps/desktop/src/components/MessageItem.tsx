@@ -6,6 +6,7 @@ import {
   Check,
   Copy,
   GitBranch,
+  Link2,
   Pencil,
   RefreshCw,
   Volume2,
@@ -16,6 +17,7 @@ import type { Bot, ChatMessage } from "@glm/shared";
 import { DotAvatar } from "./DotAvatar";
 import { Markdown } from "./Markdown";
 import { extractArtifacts } from "../lib/artifacts";
+import { connectionFromToolName } from "../lib/connections";
 import { useChatStore } from "../store/chat";
 import { useAppStore } from "../store/app";
 import { translate, type MessageKey } from "../i18n";
@@ -61,6 +63,14 @@ export const MessageItem = memo(function MessageItem({
   const [draft, setDraft] = useState(message.content);
 
   const artifacts = message.role === "assistant" ? extractArtifacts(message.content) : [];
+  const connectionSources = useMemo(() => {
+    const sources = new Set<string>();
+    for (const call of toolCalls) {
+      const id = connectionFromToolName(call.name);
+      if (id) sources.add(id);
+    }
+    return [...sources];
+  }, [toolCalls]);
 
   if (hidden) return null;
   if (!message.content && message.role === "assistant") return null;
@@ -218,6 +228,19 @@ export const MessageItem = memo(function MessageItem({
         )}
 
         <Markdown content={message.content} />
+
+        {connectionSources.length > 0 && (
+          <div className="message-sources">
+            {connectionSources.map((id) => (
+              <span className="message-source" key={id}>
+                <Link2 size={12} strokeWidth={1.8} />
+                {t("message.sourceUsed", {
+                  name: t(`connections.${id}.label` as MessageKey),
+                })}
+              </span>
+            ))}
+          </div>
+        )}
 
         {toolCalls.length > 0 && (
           <details className="tool-usage">

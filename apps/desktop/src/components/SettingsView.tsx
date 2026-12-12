@@ -5,6 +5,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import {
   Activity,
   BookOpen,
+  Cable,
   Cpu,
   Database,
   Download,
@@ -18,12 +19,14 @@ import {
   Search,
   Settings2,
   Shield,
+  Trash2,
   X,
 } from "lucide-react";
 import type {
   OllamaModel,
   ProviderCatalogEntry,
   ProviderTestResult,
+  ConnectionView,
   ProviderView,
   UpdateInfo,
   VoiceStatus,
@@ -56,6 +59,7 @@ const SECTIONS: Array<{ id: string; key: MessageKey; icon: typeof Settings2 }> =
   { id: "privacy", key: "settings.section.privacy", icon: Shield },
   { id: "integrations", key: "settings.section.integrations", icon: Plug },
   { id: "fleet", key: "settings.section.fleet", icon: Rocket },
+  { id: "connections", key: "settings.section.connections", icon: Cable },
   { id: "shortcuts", key: "settings.section.shortcuts", icon: Keyboard },
   { id: "updates", key: "settings.section.updates", icon: Download },
   { id: "about", key: "settings.section.about", icon: Info },
@@ -303,6 +307,7 @@ export function SettingsView() {
   const [catalog, setCatalog] = useState<ProviderCatalogEntry[]>([]);
   const [voice, setVoice] = useState<VoiceStatus | null>(null);
   const [mcpCount, setMcpCount] = useState(0);
+  const [connections, setConnections] = useState<ConnectionView[]>([]);
   const [skillCount, setSkillCount] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [editor, setEditor] = useState<ProviderView | "new" | null>(null);
@@ -330,8 +335,7 @@ export function SettingsView() {
     translate(locale, key, vars);
 
   const load = useCallback(async () => {
-    const [settingsResult, statsResult, providersResult, catalogResult, voiceResult, mcpResult, skillsResult] =
-      await Promise.allSettled([
+    const results = await Promise.allSettled([
         invoke<SettingsMap>("get_settings"),
         invoke<DbStats>("db_stats"),
         invoke<ProviderView[]>("list_providers"),
@@ -339,7 +343,10 @@ export function SettingsView() {
         invoke<VoiceStatus>("voice_status"),
         invoke<Array<unknown>>("list_mcp_servers"),
         invoke<Array<unknown>>("list_skills"),
+        invoke<ConnectionView[]>("connections_list"),
       ]);
+    const [settingsResult, statsResult, providersResult, catalogResult, voiceResult, mcpResult, skillsResult] =
+      results;
 
     if (settingsResult.status === "fulfilled") setSettings(settingsResult.value);
     if (statsResult.status === "fulfilled") setStats(statsResult.value);
@@ -348,6 +355,10 @@ export function SettingsView() {
     if (voiceResult.status === "fulfilled") setVoice(voiceResult.value);
     if (mcpResult.status === "fulfilled") setMcpCount(mcpResult.value.length);
     if (skillsResult.status === "fulfilled") setSkillCount(skillsResult.value.length);
+    const connectionsResult = results[7];
+    if (connectionsResult?.status === "fulfilled") {
+      setConnections(connectionsResult.value);
+    }
   }, []);
 
   useEffect(() => {
@@ -1213,6 +1224,107 @@ export function SettingsView() {
               </tbody>
             </table>
             <p className="settings-footnote">{t("settings.shortcuts.rebind")}</p>
+          </>
+        )}
+
+        {section === "connections" && (
+          <>
+            <h3>{t("settings.section.connections")}</h3>
+            <p className="settings-footnote">
+              {t("settings.connections.intro")}
+            </p>
+            <div className="setting-row">
+              <div>
+                <strong>{t("settings.connections.open")}</strong>
+              </div>
+              <button
+                type="button"
+                className="cta-button"
+                onClick={() => setView("connections")}
+              >
+                <Cable size={14} />
+                {t("nav.connections")}
+              </button>
+            </div>
+            <label className="field">
+              <span>{t("settings.connections.interval")}</span>
+              <select
+                value={get("connections.interval", "120")}
+                onChange={(event) =>
+                  update("connections.interval", event.target.value)
+                }
+              >
+                {[30, 60, 120, 300, 600, 900].map((value) => (
+                  <option key={value} value={value}>
+                    {value < 60
+                      ? t("connections.seconds", { count: value })
+                      : t("connections.minutes", {
+                          count: Math.round(value / 60),
+                        })}
+                  </option>
+                ))}
+              </select>
+              <span className="field-hint">
+                {t("settings.connections.intervalHint")}
+              </span>
+            </label>
+            <div className="connection-settings-list">
+              {connections.map((connection) => (
+                <div className="connection-settings-row" key={connection.id}>
+                  <div>
+                    <strong>
+                      {t(`connections.${connection.id}.label` as MessageKey)}
+                    </strong>
+                    <span>
+                      {t(
+                        `connections.status.${connection.status}` as MessageKey,
+                      )}
+                    </span>
+                  </div>
+                  <label className="connection-settings-toggle">
+                    <input
+                      type="checkbox"
+                      checked={connection.enabled}
+                      onChange={async () => {
+                        await invoke("connection_set_enabled", {
+                          id: connection.id,
+                          enabled: !connection.enabled,
+                        }).catch(() => undefined);
+                        await load();
+                      }}
+                    />
+                    {t("connections.enabled")}
+                  </label>
+                  <label className="connection-settings-toggle">
+                    <input
+                      type="checkbox"
+                      checked={connection.sendAllowed}
+                      onChange={async () => {
+                        await invoke("connection_set_send_allowed", {
+                          id: connection.id,
+                          allowed: !connection.sendAllowed,
+                        }).catch(() => undefined);
+                        await load();
+                      }}
+                    />
+                    {t("connections.sendAllowed")}
+                  </label>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={async () => {
+                      await invoke("connection_purge", {
+                        id: connection.id,
+                      }).catch(() => undefined);
+                      await load();
+                    }}
+                  >
+                    <Trash2 size={13} />
+                    {t("connections.purge")}
+                  </button>
+                </div>
+              ))}
+            </div>
           </>
         )}
 

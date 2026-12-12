@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA_VERSION: i64 = 9;
+pub const SCHEMA_VERSION: i64 = 10;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -267,6 +267,40 @@ const MIGRATION_V9: &str = r#"
 ALTER TABLE messages ADD COLUMN skills TEXT;
 "#;
 
+const MIGRATION_V10: &str = r#"
+CREATE TABLE connections (
+    id           TEXT PRIMARY KEY,
+    enabled      INTEGER NOT NULL DEFAULT 1,
+    send_allowed INTEGER NOT NULL DEFAULT 0,
+    config       TEXT NOT NULL DEFAULT '{}',
+    state        TEXT NOT NULL DEFAULT 'needs-auth',
+    message      TEXT,
+    last_sync    INTEGER,
+    last_test    INTEGER,
+    created_at   INTEGER NOT NULL,
+    updated_at   INTEGER NOT NULL
+);
+
+CREATE TABLE connection_logs (
+    id            TEXT PRIMARY KEY,
+    connection_id TEXT NOT NULL,
+    level         TEXT NOT NULL,
+    message       TEXT NOT NULL,
+    created_at    INTEGER NOT NULL
+);
+CREATE INDEX idx_connection_logs ON connection_logs(connection_id, created_at DESC);
+
+CREATE TABLE connection_events (
+    id            TEXT PRIMARY KEY,
+    connection_id TEXT NOT NULL,
+    kind          TEXT NOT NULL,
+    title         TEXT NOT NULL,
+    body          TEXT NOT NULL DEFAULT '',
+    created_at    INTEGER NOT NULL
+);
+CREATE INDEX idx_connection_events ON connection_events(created_at DESC);
+"#;
+
 #[derive(Debug, thiserror::Error)]
 pub enum MemoryError {
     #[error("base de données : {0}")]
@@ -383,6 +417,43 @@ pub struct UserMemory {
     pub created_at: i64,
     pub updated_at: i64,
     pub last_used_at: Option<i64>,
+}
+
+/// État non secret d'un connecteur applicatif.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectionRecord {
+    pub id: String,
+    pub enabled: bool,
+    pub send_allowed: bool,
+    pub config: String,
+    pub state: String,
+    pub message: Option<String>,
+    pub last_sync: Option<i64>,
+    pub last_test: Option<i64>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectionLog {
+    pub id: String,
+    pub connection_id: String,
+    pub level: String,
+    pub message: String,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectionEvent {
+    pub id: String,
+    pub connection_id: String,
+    pub kind: String,
+    pub title: String,
+    pub body: String,
+    pub created_at: i64,
 }
 
 /// Serveur MCP configuré (stdio).
@@ -540,6 +611,9 @@ impl Db {
         }
         if version < 9 {
             connection.execute_batch(MIGRATION_V9)?;
+        }
+        if version < 10 {
+            connection.execute_batch(MIGRATION_V10)?;
         }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
@@ -1600,6 +1674,221 @@ impl Db {
         Ok(hits)
     }
 
+    // ---- Connexions applicatives ---------------------------------------
+
+    pub fn ensure_connection(&self, id: &str) -> Result<ConnectionRecord, MemoryError> {
+        let now = now_ms();
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT OR IGNORE INTO connections
+                (id, enabled, send_allowed, config, state, created_at, updated_at)
+             VALUES (?1, 1, 0, '{}', 'needs-auth', ?2, ?2)",
+            params![id, now],
+        )?;
+        connection
+            .query_row(
+                "SELECT id, enabled, send_allowed, config, state, message,
+                        last_sync, last_test, created_at, updated_at
+                 FROM connections WHERE id = ?1",
+                [id],
+                map_connection,
+            )
+            .map_err(Into::into)
+    }
+
+    pub fn list_connections(&self) -> Result<Vec<ConnectionRecord>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, enabled, send_allowed, config, state, message,
+                    last_sync, last_test, created_at, updated_at
+             FROM connections ORDER BY id ASC",
+        )?;
+        let rows = statement.query_map([], map_connection)?;
+        let mut items = Vec::new();
+        for row in rows {
+            items.push(row?);
+        }
+        Ok(items)
+    }
+
+    pub fn get_connection(&self, id: &str) -> Result<Option<ConnectionRecord>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT id, enabled, send_allowed, config, state, message,
+                        last_sync, last_test, created_at, updated_at
+                 FROM connections WHERE id = ?1",
+                [id],
+                map_connection,
+            )
+            .optional()?)
+    }
+
+    pub fn update_connection_config(&self, id: &str, config: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE connections SET config = ?2, updated_at = ?3 WHERE id = ?1",
+            params![id, config, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_connection_enabled(&self, id: &str, enabled: bool) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE connections SET enabled = ?2, state = CASE WHEN ?2 = 0 THEN 'disabled' ELSE state END,
+                    updated_at = ?3 WHERE id = ?1",
+            params![id, i64::from(enabled), now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_connection_send_allowed(&self, id: &str, allowed: bool) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE connections SET send_allowed = ?2, updated_at = ?3 WHERE id = ?1",
+            params![id, i64::from(allowed), now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_connection_state(
+        &self,
+        id: &str,
+        state: &str,
+        message: Option<&str>,
+    ) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE connections SET state = ?2, message = ?3, updated_at = ?4 WHERE id = ?1",
+            params![id, state, message, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn mark_connection_synced(&self, id: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE connections SET last_sync = ?2, updated_at = ?2 WHERE id = ?1",
+            params![id, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn mark_connection_tested(&self, id: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE connections SET last_test = ?2, updated_at = ?2 WHERE id = ?1",
+            params![id, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn add_connection_log(
+        &self,
+        connection_id: &str,
+        level: &str,
+        message: &str,
+    ) -> Result<(), MemoryError> {
+        let now = now_ms();
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO connection_logs (id, connection_id, level, message, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                uuid::Uuid::new_v4().to_string(),
+                connection_id,
+                level,
+                message,
+                now
+            ],
+        )?;
+        connection.execute(
+            "DELETE FROM connection_logs WHERE connection_id = ?1 AND id NOT IN (
+                SELECT id FROM connection_logs WHERE connection_id = ?1
+                ORDER BY created_at DESC LIMIT 50
+             )",
+            [connection_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn connection_logs(
+        &self,
+        connection_id: &str,
+        limit: u32,
+    ) -> Result<Vec<ConnectionLog>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, connection_id, level, message, created_at
+             FROM connection_logs WHERE connection_id = ?1
+             ORDER BY created_at DESC LIMIT ?2",
+        )?;
+        let rows = statement.query_map(params![connection_id, limit], map_connection_log)?;
+        let mut items = Vec::new();
+        for row in rows {
+            items.push(row?);
+        }
+        Ok(items)
+    }
+
+    pub fn add_connection_event(
+        &self,
+        connection_id: &str,
+        kind: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<(), MemoryError> {
+        let now = now_ms();
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO connection_events (id, connection_id, kind, title, body, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                uuid::Uuid::new_v4().to_string(),
+                connection_id,
+                kind,
+                title,
+                body,
+                now
+            ],
+        )?;
+        connection.execute(
+            "DELETE FROM connection_events WHERE id NOT IN (
+                SELECT id FROM connection_events ORDER BY created_at DESC LIMIT 200
+             )",
+            [],
+        )?;
+        Ok(())
+    }
+
+    pub fn connection_events(&self, limit: u32) -> Result<Vec<ConnectionEvent>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, connection_id, kind, title, body, created_at
+             FROM connection_events ORDER BY created_at DESC LIMIT ?1",
+        )?;
+        let rows = statement.query_map([limit], map_connection_event)?;
+        let mut items = Vec::new();
+        for row in rows {
+            items.push(row?);
+        }
+        Ok(items)
+    }
+
+    pub fn purge_connection_data(&self, connection_id: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "DELETE FROM connection_logs WHERE connection_id = ?1",
+            [connection_id],
+        )?;
+        connection.execute(
+            "DELETE FROM connection_events WHERE connection_id = ?1",
+            [connection_id],
+        )?;
+        Ok(())
+    }
+
     // ---- Exécutions d'agents --------------------------------------------
 
     #[allow(clippy::too_many_arguments)]
@@ -2241,6 +2530,42 @@ fn map_agent_run(row: &rusqlite::Row<'_>) -> rusqlite::Result<AgentRun> {
         deletions: row.get::<_, i64>(13)? as u32,
         created_at: row.get(14)?,
         updated_at: row.get(15)?,
+    })
+}
+
+fn map_connection(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConnectionRecord> {
+    Ok(ConnectionRecord {
+        id: row.get(0)?,
+        enabled: row.get::<_, i64>(1)? != 0,
+        send_allowed: row.get::<_, i64>(2)? != 0,
+        config: row.get(3)?,
+        state: row.get(4)?,
+        message: row.get(5)?,
+        last_sync: row.get(6)?,
+        last_test: row.get(7)?,
+        created_at: row.get(8)?,
+        updated_at: row.get(9)?,
+    })
+}
+
+fn map_connection_log(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConnectionLog> {
+    Ok(ConnectionLog {
+        id: row.get(0)?,
+        connection_id: row.get(1)?,
+        level: row.get(2)?,
+        message: row.get(3)?,
+        created_at: row.get(4)?,
+    })
+}
+
+fn map_connection_event(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConnectionEvent> {
+    Ok(ConnectionEvent {
+        id: row.get(0)?,
+        connection_id: row.get(1)?,
+        kind: row.get(2)?,
+        title: row.get(3)?,
+        body: row.get(4)?,
+        created_at: row.get(5)?,
     })
 }
 

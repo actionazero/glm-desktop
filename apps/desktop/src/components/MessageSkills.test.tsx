@@ -40,6 +40,37 @@ afterEach(() => {
 });
 
 describe("MessageItem — compétences", () => {
+  it("affiche la barre de source d'un connecteur utilisé", () => {
+    useChatStore.setState({
+      status: "idle",
+      voice: null,
+      toolCalls: [
+        {
+          id: "call-1",
+          messageId: "assistant-1",
+          name: "connection_github_read_issues",
+          arguments: "{}",
+          result: "[]",
+          status: "done",
+          durationMs: 12,
+          createdAt: 1_700_000_000_000,
+        },
+      ],
+    });
+    render(
+      <MessageItem
+        message={{
+          ...message,
+          id: "assistant-1",
+          role: "assistant",
+          content: "Voici les issues.",
+          skills: [],
+        }}
+      />,
+    );
+    expect(screen.getByText(/Source : GitHub/)).toBeTruthy();
+  });
+
   it("affiche la pill, le score et le corps injecté", () => {
     render(<MessageItem message={message} />);
     expect(screen.getByText(/Compétence : Revue de sécurité/)).toBeTruthy();

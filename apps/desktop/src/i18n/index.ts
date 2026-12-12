@@ -171,6 +171,7 @@ const fr = {
   "settings.section.privacy": "Confidentialité",
   "settings.section.integrations": "Intégrations",
   "settings.section.fleet": "Flotte",
+  "settings.section.connections": "Connexions",
   "settings.section.shortcuts": "Raccourcis",
   "settings.section.updates": "Mises à jour",
   "settings.updates.current": "Version installée",
@@ -414,6 +415,137 @@ const fr = {
   "fleet.copy": "Copier",
   "fleet.copied": "Copié",
   "nav.mcp": "MCP",
+  "nav.connections": "Connexions",
+  "connections.title": "Connexions",
+  "connections.subtitle":
+    "Reliez GLM à vos messageries, votre email, votre calendrier, vos notes et vos forges. Lecture seule par défaut, approbation avant chaque envoi.",
+  "connections.search": "Rechercher une connexion…",
+  "connections.filter.all": "Tout",
+  "connections.category.messaging": "Messageries",
+  "connections.category.email-calendar": "Email & Calendrier",
+  "connections.category.productivity": "Productivité & Forge",
+  "connections.status.connected": "Connecté",
+  "connections.status.needs-auth": "Connexion requise",
+  "connections.status.error": "Erreur",
+  "connections.status.disabled": "Désactivé",
+  "connections.auth.oauth2": "OAuth2",
+  "connections.auth.token": "Jeton / API key",
+  "connections.auth.password": "Identifiant + mot de passe",
+  "connections.auth.gateway": "Passerelle locale",
+  "connections.capabilitiesCount": "{count} capacité(s)",
+  "connections.sendOn": "envoi autorisé",
+  "connections.readOnly": "lecture seule",
+  "connections.connect": "Connecter",
+  "connections.configure": "Configurer",
+  "connections.reevaluate": "Tout réévaluer",
+  "connections.reevaluated": "{count} connecteur(s) actif(s).",
+  "connections.feed": "Flux",
+  "connections.feedTitle": "Derniers événements",
+  "connections.feedEmpty": "Aucun événement pour l'instant.",
+  "connections.interval": "Synchronisation",
+  "connections.seconds": "toutes les {count} s",
+  "connections.minutes": "toutes les {count} min",
+  "connections.enabled": "Connecteur activé",
+  "connections.sendAllowed": "Permettre l'envoi",
+  "connections.baseUrl": "URL de base / endpoint",
+  "connections.username": "Nom d'utilisateur",
+  "connections.clientId": "Client ID OAuth",
+  "connections.clientSecret": "Client secret OAuth",
+  "connections.secretKept": "Stocké dans le Secret Service",
+  "connections.oauthAuthorizeUrl": "URL d'autorisation OAuth (optionnel)",
+  "connections.oauthTokenUrl": "URL du jeton OAuth (optionnel)",
+  "connections.oauthOverrideHint": "Surcharge pour test / self-hosted",
+  "connections.oauthStart": "Connecter avec OAuth",
+  "connections.oauthPending": "En attente du navigateur…",
+  "connections.tokenSaved": "Jeton enregistré dans le Secret Service.",
+  "connections.tokenPlaceholder": "Collez le jeton du bot / PAT",
+  "connections.passwordPlaceholder": "Mot de passe IMAP/SMTP",
+  "connections.test": "Tester",
+  "connections.testOk": "Connexion vérifiée.",
+  "connections.testFailed": "La connexion a échoué.",
+  "connections.disconnect": "Déconnecter",
+  "connections.disconnectTitle": "Déconnecter ce service ?",
+  "connections.disconnectMessage":
+    "Le jeton de {name} sera supprimé du Secret Service. Les données de synchronisation restent locales jusqu'à leur purge.",
+  "connections.purge": "Purger",
+  "connections.purged": "Données de synchronisation purgées.",
+  "connections.logs": "Journal des synchronisations",
+  "connections.noLogs": "Aucune entrée.",
+  "connections.lastSync": "Dernière sync :",
+  "connections.neverSynced": "Jamais synchronisé.",
+  "connections.saved": "Configuration enregistrée.",
+  "connections.whatsappStart": "Démarrer l'appairage",
+  "connections.whatsappStop": "Arrêter la passerelle",
+  "connections.whatsappHint":
+    "La passerelle locale Baileys affiche un QR code à scanner depuis WhatsApp. Aucun port public n'est ouvert.",
+  "connections.whatsappStarting": "Passerelle WhatsApp démarrée.",
+  "connections.telegram.label": "Telegram",
+  "connections.telegram.description":
+    "Bot Telegram : lire les messages, lister les conversations et répondre (envoi désactivé par défaut).",
+  "connections.telegram.steps":
+    "Créez un bot avec @BotFather, collez son jeton, testez la connexion, puis activez l'envoi si nécessaire.",
+  "connections.whatsapp.label": "WhatsApp",
+  "connections.whatsapp.description":
+    "Passerelle locale Baileys avec appairage par QR code : lire, lister les conversations et envoyer.",
+  "connections.whatsapp.steps":
+    "Installez la passerelle (dépendances Node), démarrez l'appairage, scannez le QR code depuis WhatsApp. La session reste locale.",
+  "connections.discord.label": "Discord",
+  "connections.discord.description":
+    "Bot Discord : lire les messages d'un salon, lister les serveurs et poster si l'envoi est activé.",
+  "connections.discord.steps":
+    "Créez une application Discord, ajoutez un bot, invitez-le sur un serveur et collez son jeton.",
+  "connections.matrix.label": "Matrix",
+  "connections.matrix.description":
+    "Client Matrix : lire les salons rejoins, envoyer des messages et lister les rooms.",
+  "connections.matrix.steps":
+    "Renseignez l'URL de votre homeserver et collez un access token Matrix.",
+  "connections.gmail.label": "Gmail",
+  "connections.gmail.description":
+    "Lire les emails et envoyer via Gmail (scope gmail.modify) après consentement OAuth.",
+  "connections.gmail.steps":
+    "Créez un client OAuth Google de type Desktop, collez client ID et secret, puis autorisez Gmail.",
+  "connections.google-calendar.label": "Google Calendar",
+  "connections.google-calendar.description":
+    "Lister les événements à venir et créer des événements dans l'agenda principal.",
+  "connections.google-calendar.steps":
+    "Utilisez le même client OAuth Google que Gmail ou un client dédié, puis autorisez Calendar.",
+  "connections.imap.label": "IMAP / SMTP",
+  "connections.imap.description":
+    "Boîte email générique : lire les en-têtes de l'INBOX et envoyer par SMTP (self-hosted inclus).",
+  "connections.imap.steps":
+    "Renseignez les hôtes/ports IMAP et SMTP, l'identifiant et le mot de passe. Le secret reste dans le Secret Service.",
+  "connections.outlook.label": "Outlook / M365",
+  "connections.outlook.description":
+    "Lire les emails et les événements Outlook/Microsoft 365, et envoyer si activé.",
+  "connections.outlook.steps":
+    "Créez une application Microsoft Entra, collez client ID et secret, puis autorisez Mail.Read et Calendars.Read.",
+  "connections.obsidian.label": "Obsidian",
+  "connections.obsidian.description":
+    "Rechercher, lire et ajouter des notes via le plugin Local REST API d'Obsidian.",
+  "connections.obsidian.steps":
+    "Installez le plugin Local REST API dans Obsidian, notez le port et collez la clé API.",
+  "connections.notion.label": "Notion",
+  "connections.notion.description":
+    "Rechercher des pages, lire des blocs et créer des pages si l'envoi est activé.",
+  "connections.notion.steps":
+    "Créez une intégration Notion, partagez une page avec elle, puis collez le token interne.",
+  "connections.github.label": "GitHub",
+  "connections.github.description":
+    "Lister vos dépôts, lire les issues et créer une issue dans un dépôt si activé.",
+  "connections.github.steps":
+    "Collez un PAT GitHub (ou utilisez OAuth) avec le scope repo ; testez sur actionazero/glm-desktop.",
+  "connections.slack.label": "Slack",
+  "connections.slack.description":
+    "Lire l'historique d'un salon, lister les salons et poster si l'envoi est activé.",
+  "connections.slack.steps":
+    "Créez une app Slack avec un bot token, invitez le bot dans un salon, puis collez le jeton.",
+  "message.sourceUsed": "Source : {name}",
+  "settings.connections.intro":
+    "Chaque connecteur se configure dans le panneau Connexions. Les jetons restent dans le Secret Service.",
+  "settings.connections.open": "Ouvrir les connexions",
+  "settings.connections.interval": "Intervalle de synchronisation",
+  "settings.connections.intervalHint":
+    "Entre 30 secondes et 15 minutes ; les appels sont limités à un toutes les 2 secondes par service.",
   "nav.skills": "Compétences",
   "mcp.title": "Serveurs MCP",
   "mcp.subtitle":
@@ -745,6 +877,7 @@ const en: Record<MessageKey, string> = {
   "settings.section.privacy": "Privacy",
   "settings.section.integrations": "Integrations",
   "settings.section.fleet": "Fleet",
+  "settings.section.connections": "Connections",
   "settings.section.shortcuts": "Shortcuts",
   "settings.section.updates": "Updates",
   "settings.updates.current": "Installed version",
@@ -988,6 +1121,137 @@ const en: Record<MessageKey, string> = {
   "fleet.copy": "Copy",
   "fleet.copied": "Copied",
   "nav.mcp": "MCP",
+  "nav.connections": "Connections",
+  "connections.title": "Connections",
+  "connections.subtitle":
+    "Connect GLM to your messaging, email, calendar, notes and code forge. Read-only by default, approval before every send.",
+  "connections.search": "Search a connection…",
+  "connections.filter.all": "All",
+  "connections.category.messaging": "Messaging",
+  "connections.category.email-calendar": "Email & Calendar",
+  "connections.category.productivity": "Productivity & Forge",
+  "connections.status.connected": "Connected",
+  "connections.status.needs-auth": "Connection required",
+  "connections.status.error": "Error",
+  "connections.status.disabled": "Disabled",
+  "connections.auth.oauth2": "OAuth2",
+  "connections.auth.token": "Token / API key",
+  "connections.auth.password": "Username + password",
+  "connections.auth.gateway": "Local gateway",
+  "connections.capabilitiesCount": "{count} capability(ies)",
+  "connections.sendOn": "sending allowed",
+  "connections.readOnly": "read-only",
+  "connections.connect": "Connect",
+  "connections.configure": "Configure",
+  "connections.reevaluate": "Re-evaluate all",
+  "connections.reevaluated": "{count} active connector(s).",
+  "connections.feed": "Feed",
+  "connections.feedTitle": "Recent events",
+  "connections.feedEmpty": "No events yet.",
+  "connections.interval": "Sync",
+  "connections.seconds": "every {count}s",
+  "connections.minutes": "every {count} min",
+  "connections.enabled": "Connector enabled",
+  "connections.sendAllowed": "Allow sending",
+  "connections.baseUrl": "Base URL / endpoint",
+  "connections.username": "Username",
+  "connections.clientId": "OAuth client ID",
+  "connections.clientSecret": "OAuth client secret",
+  "connections.secretKept": "Stored in Secret Service",
+  "connections.oauthAuthorizeUrl": "OAuth authorize URL (optional)",
+  "connections.oauthTokenUrl": "OAuth token URL (optional)",
+  "connections.oauthOverrideHint": "Override for tests / self-hosting",
+  "connections.oauthStart": "Connect with OAuth",
+  "connections.oauthPending": "Waiting for browser…",
+  "connections.tokenSaved": "Token saved in the Secret Service.",
+  "connections.tokenPlaceholder": "Paste the bot token / PAT",
+  "connections.passwordPlaceholder": "IMAP/SMTP password",
+  "connections.test": "Test",
+  "connections.testOk": "Connection verified.",
+  "connections.testFailed": "Connection failed.",
+  "connections.disconnect": "Disconnect",
+  "connections.disconnectTitle": "Disconnect this service?",
+  "connections.disconnectMessage":
+    "{name}'s token will be removed from the Secret Service. Local sync data remains until purged.",
+  "connections.purge": "Purge",
+  "connections.purged": "Sync data purged.",
+  "connections.logs": "Sync log",
+  "connections.noLogs": "No entries.",
+  "connections.lastSync": "Last sync:",
+  "connections.neverSynced": "Never synced.",
+  "connections.saved": "Configuration saved.",
+  "connections.whatsappStart": "Start pairing",
+  "connections.whatsappStop": "Stop gateway",
+  "connections.whatsappHint":
+    "The local Baileys gateway shows a QR code to scan from WhatsApp. No public port is opened.",
+  "connections.whatsappStarting": "WhatsApp gateway started.",
+  "connections.telegram.label": "Telegram",
+  "connections.telegram.description":
+    "Telegram bot: read messages, list conversations and reply (sending disabled by default).",
+  "connections.telegram.steps":
+    "Create a bot with @BotFather, paste its token, test the connection, then enable sending if needed.",
+  "connections.whatsapp.label": "WhatsApp",
+  "connections.whatsapp.description":
+    "Local Baileys gateway with QR pairing: read, list conversations and send.",
+  "connections.whatsapp.steps":
+    "Install the gateway (Node dependencies), start pairing and scan the QR code from WhatsApp. The session stays local.",
+  "connections.discord.label": "Discord",
+  "connections.discord.description":
+    "Discord bot: read channel messages, list guilds and post when sending is enabled.",
+  "connections.discord.steps":
+    "Create a Discord application, add a bot, invite it to a server and paste its token.",
+  "connections.matrix.label": "Matrix",
+  "connections.matrix.description":
+    "Matrix client: read joined rooms, send messages and list rooms.",
+  "connections.matrix.steps":
+    "Enter your homeserver URL and paste a Matrix access token.",
+  "connections.gmail.label": "Gmail",
+  "connections.gmail.description":
+    "Read emails and send through Gmail (gmail.modify scope) after OAuth consent.",
+  "connections.gmail.steps":
+    "Create a Google OAuth Desktop client, paste client ID and secret, then authorize Gmail.",
+  "connections.google-calendar.label": "Google Calendar",
+  "connections.google-calendar.description":
+    "List upcoming events and create events in the primary calendar.",
+  "connections.google-calendar.steps":
+    "Reuse the Google OAuth client or create a dedicated one, then authorize Calendar.",
+  "connections.imap.label": "IMAP / SMTP",
+  "connections.imap.description":
+    "Generic mailbox: read INBOX headers and send through SMTP (self-hosted included).",
+  "connections.imap.steps":
+    "Enter IMAP/SMTP hosts and ports, username and password. The secret stays in the Secret Service.",
+  "connections.outlook.label": "Outlook / M365",
+  "connections.outlook.description":
+    "Read Outlook/Microsoft 365 emails and events, and send when enabled.",
+  "connections.outlook.steps":
+    "Create a Microsoft Entra app, paste client ID and secret, then authorize Mail.Read and Calendars.Read.",
+  "connections.obsidian.label": "Obsidian",
+  "connections.obsidian.description":
+    "Search, read and append notes through Obsidian's Local REST API plugin.",
+  "connections.obsidian.steps":
+    "Install the Local REST API plugin in Obsidian, note the port and paste the API key.",
+  "connections.notion.label": "Notion",
+  "connections.notion.description":
+    "Search pages, read blocks and create pages when sending is enabled.",
+  "connections.notion.steps":
+    "Create a Notion integration, share a page with it, then paste the internal token.",
+  "connections.github.label": "GitHub",
+  "connections.github.description":
+    "List your repos, read issues and create an issue when enabled.",
+  "connections.github.steps":
+    "Paste a GitHub PAT (or use OAuth) with repo scope; test on actionazero/glm-desktop.",
+  "connections.slack.label": "Slack",
+  "connections.slack.description":
+    "Read channel history, list channels and post when sending is enabled.",
+  "connections.slack.steps":
+    "Create a Slack app with a bot token, invite the bot to a channel, then paste the token.",
+  "message.sourceUsed": "Source: {name}",
+  "settings.connections.intro":
+    "Each connector is configured in the Connections panel. Tokens stay in the Secret Service.",
+  "settings.connections.open": "Open connections",
+  "settings.connections.interval": "Sync interval",
+  "settings.connections.intervalHint":
+    "Between 30 seconds and 15 minutes; calls are limited to one every 2 seconds per service.",
   "nav.skills": "Skills",
   "mcp.title": "MCP servers",
   "mcp.subtitle":

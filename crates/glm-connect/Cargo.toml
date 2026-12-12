@@ -1,0 +1,20 @@
+[package]
+name = "glm-connect"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Connecteurs applicatifs de GLM Desktop (OAuth2, tokens, messageries, email, notes, forge)"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "blocking"] }
+tokio = { version = "1", features = ["time", "sync", "rt"] }
+base64 = "0.22"
+sha2 = "0.10"
+urlencoding = "2"
+
+[dev-dependencies]
+tempfile = "3"

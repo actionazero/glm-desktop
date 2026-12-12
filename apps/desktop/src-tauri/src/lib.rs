@@ -6,6 +6,7 @@
 mod attachments;
 mod chat;
 mod commands;
+mod commands_connections;
 mod commands_export;
 mod commands_files;
 mod commands_fleet;
@@ -16,6 +17,7 @@ mod commands_settings;
 mod commands_skills;
 mod commands_voice;
 mod commands_web;
+mod connections;
 mod fleet;
 mod mcp;
 mod memory;
@@ -40,6 +42,12 @@ use commands::{
     list_messages, list_sessions, list_tool_calls, ollama_models, regenerate, rename_session,
     resolve_tool_approval, search_memories, search_messages, send_message, set_session_bot,
     stop_generation, update_bot,
+};
+use commands_connections::{
+    connection_disconnect, connection_events, connection_get, connection_oauth_start,
+    connection_purge, connection_save_config, connection_set_enabled, connection_set_password,
+    connection_set_send_allowed, connection_set_token, connection_test, connection_whatsapp_start,
+    connection_whatsapp_stop, connections_list, connections_reevaluate,
 };
 use commands_export::{export_artifact_png, export_conversation_pdf};
 use commands_files::{
@@ -104,8 +112,10 @@ pub fn run() {
             if let tauri::WindowEvent::Destroyed = event {
                 let state = window.app_handle().state::<AppState>();
                 let mcp = state.mcp.clone();
+                let connections = state.connections.clone();
                 state.fleet.cancel_all();
                 tauri::async_runtime::spawn(async move {
+                    connections.stop_whatsapp().await;
                     mcp.close_all().await;
                 });
             }
@@ -121,6 +131,22 @@ pub fn run() {
             db.seed_mcp_defaults(&executable, &home)?;
             let _ = skills::seed_builtin_skills();
             app.manage(AppState::new(db));
+            let handle = app.handle().clone();
+            let state = app.state::<AppState>().inner().clone();
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    let interval = state
+                        .db
+                        .get_setting("connections.interval")
+                        .ok()
+                        .flatten()
+                        .and_then(|value| value.parse::<u64>().ok())
+                        .unwrap_or(120)
+                        .clamp(30, 900);
+                    tokio::time::sleep(std::time::Duration::from_secs(interval)).await;
+                    state.connections.sync_all(&handle).await;
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -206,6 +232,21 @@ pub fn run() {
             clear_integration_key,
             run_benchmark,
             export_data,
+            connections_list,
+            connection_get,
+            connection_save_config,
+            connection_set_enabled,
+            connection_set_send_allowed,
+            connection_set_token,
+            connection_set_password,
+            connection_test,
+            connection_disconnect,
+            connection_purge,
+            connections_reevaluate,
+            connection_oauth_start,
+            connection_whatsapp_start,
+            connection_whatsapp_stop,
+            connection_events,
             resolve_tool_approval,
             list_tool_calls,
             user_memory_list,

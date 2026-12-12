@@ -219,6 +219,56 @@ export interface AgentRun {
   updatedAt: number;
 }
 
+export type ConnectionCategory =
+  | "messaging"
+  | "email-calendar"
+  | "productivity";
+
+export type ConnectionAuth = "oauth2" | "token" | "password" | "gateway";
+export type ConnectionStatus = "connected" | "needs-auth" | "error" | "disabled";
+
+export interface ConnectorConfigView {
+  baseUrl: string;
+  clientId: string;
+  username: string;
+  extra: Record<string, string>;
+}
+
+export interface ConnectionLogView {
+  level: string;
+  message: string;
+  createdAt: number;
+}
+
+export interface ConnectionView {
+  id: string;
+  label: string;
+  icon: string;
+  category: ConnectionCategory;
+  auth: ConnectionAuth;
+  capabilities: string[];
+  defaultBaseUrl: string | null;
+  oauthSupported: boolean;
+  enabled: boolean;
+  sendAllowed: boolean;
+  status: ConnectionStatus;
+  message: string | null;
+  config: ConnectorConfigView;
+  hasSecret: boolean;
+  lastSync: number | null;
+  lastTest: number | null;
+  logs: ConnectionLogView[];
+}
+
+export interface ConnectionEventItem {
+  id: string;
+  connectionId: string;
+  kind: string;
+  title: string;
+  body: string;
+  createdAt: number;
+}
+
 export interface UpdateAsset {
   name: string;
   url: string;

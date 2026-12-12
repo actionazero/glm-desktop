@@ -112,8 +112,10 @@ export function Topbar() {
               ? t("mcp.title")
               : view === "skills"
                 ? t("skills.title")
-                : view === "fleet"
-                  ? t("fleet.title")
+                : view === "connections"
+                  ? t("connections.title")
+                  : view === "fleet"
+                    ? t("fleet.title")
                   : view === "settings"
                     ? t("settings.title")
                     : activeSession?.title ?? t("nav.newChat")}
