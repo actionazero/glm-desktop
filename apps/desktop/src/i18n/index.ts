@@ -49,6 +49,11 @@ const fr = {
   "empty.hint": "Chat local · Ollama · privé par défaut",
   "empty.ollamaDown":
     "Ollama ne répond pas. Démarrez-le avec « ollama serve », puis réessayez.",
+  "messageNav.label": "Navigation entre les messages",
+  "messageNav.previous": "Message précédent",
+  "messageNav.next": "Message suivant",
+  "messageNav.latest": "Aller au message le plus récent",
+  "messageNav.position": "Message {position} sur {total}",
   "composer.placeholder": "Écrivez un message…",
   "composer.send": "Envoyer",
   "composer.attach": "Joindre un fichier",
@@ -572,6 +577,11 @@ const en: Record<MessageKey, string> = {
   "empty.hint": "Local chat · Ollama · private by default",
   "empty.ollamaDown":
     "Ollama is not responding. Start it with “ollama serve”, then try again.",
+  "messageNav.label": "Message navigation",
+  "messageNav.previous": "Previous message",
+  "messageNav.next": "Next message",
+  "messageNav.latest": "Jump to most recent message",
+  "messageNav.position": "Message {position} of {total}",
   "composer.placeholder": "Write a message…",
   "composer.send": "Send",
   "composer.attach": "Attach a file",

@@ -2,6 +2,29 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.5.0] — 2026-12-12
+
+### Ajouté
+
+- **Widget de navigation entre messages** : pilule flottante en bas à droite
+  de la zone de chat (au-dessus du composer, jamais par-dessus), avec boutons
+  circulaires ↑ / ↓ et indicateur de position `n / total`. Les ancres sont les
+  messages de l'utilisateur ; le widget apparaît dès 2 messages lorsqu'on
+  remonte dans la conversation et disparaît en bas. ↑ est désactivé sur la
+  première ancre, ↓ devient « aller au message le plus récent » sur la
+  dernière. Clic/shortcut → défilement doux et surbrillance ~1,5 s de la cible.
+- **Raccourcis Ctrl+↑ / Ctrl+↓** (hors champs de saisie), navigation via
+  `scrollToIndex` du virtualiseur TanStack (fonctionne sur les conversations
+  virtualisées de 500+ messages, sans `scrollIntoView`).
+
+### Vérifié
+
+- Conversation réelle de 500 messages (250 ancres) : navigation jusqu'à la
+  première ancre, saut à la 250ᵉ, « plus récent » depuis la dernière, retour
+  par Ctrl+↑ depuis le bas ; indicateur et surbrillance corrects.
+- 34 tests UI (dont widget, visibilité, bornes, callbacks, position, reset),
+  118 tests Rust, fmt, clippy, tsc et vitest verts.
+
 ## [1.4.1] — 2026-12-12
 
 ### Corrigé

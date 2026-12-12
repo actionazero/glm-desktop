@@ -1,4 +1,11 @@
-import { useEffect, useRef, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { Bot } from "@glm/shared";
 import { useChatStore } from "../store/chat";
@@ -7,6 +14,7 @@ import { translate } from "../i18n";
 import { DotAvatar } from "./DotAvatar";
 import { Markdown } from "./Markdown";
 import { MessageItem } from "./MessageItem";
+import { MessageNavigator } from "./MessageNavigator";
 
 function StreamingMessage({ bot }: { bot: Bot | null }) {
   const stream = useChatStore((state) => state.stream);
@@ -88,11 +96,26 @@ export function MessageList({
     initialRect: { width: 800, height: 720 },
   });
 
+  // Ancres de navigation : messages de l'utilisateur (comme ChatGPT).
+  const anchors = useMemo(
+    () =>
+      messages
+        .map((message, index) => ({ id: message.id, index }))
+        .filter((_, index) => messages[index]?.role === "user"),
+    [messages],
+  );
+
+  const [atBottom, setAtBottom] = useState(true);
+  const [anchorPosition, setAnchorPosition] = useState(1);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const highlightTimer = useRef<number | null>(null);
+
   const stickRef = useRef(true);
   const innerRef = useRef<HTMLDivElement>(null);
   const pendingBottom = useRef(true);
   const lastCount = useRef(0);
   const lastSession = useRef<string | null>(null);
+  const previousCount = useRef(messages.length);
 
   useEffect(() => {
     const element = scrollRef.current;
@@ -121,7 +144,132 @@ export function MessageList({
     lastSession.current = sessionId;
     stickRef.current = true;
     pendingBottom.current = true;
+    setAtBottom(true);
+    setAnchorPosition(1);
+    setHighlightId(null);
   }, [sessionId]);
+
+  // Envoi d'un nouveau message : retour au plus récent.
+  useEffect(() => {
+    if (messages.length > previousCount.current && anchors.length > 0) {
+      setAnchorPosition(anchors.length);
+      setAtBottom(true);
+      setHighlightId(null);
+    }
+    previousCount.current = messages.length;
+  }, [messages.length, anchors.length]);
+
+  // Position courante : ancre utilisateur la plus proche du haut du viewport.
+  const updateNavigation = useCallback(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    const bottom =
+      element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+    setAtBottom(bottom);
+    if (anchors.length === 0) {
+      setAnchorPosition(1);
+      return;
+    }
+    let position = 1;
+    const top = element.scrollTop;
+    for (let index = 0; index < anchors.length; index += 1) {
+      const offset = virtualizer.getOffsetForIndex(anchors[index].index, "start");
+      if (offset && offset[0] <= top + 8) {
+        position = index + 1;
+      } else {
+        break;
+      }
+    }
+    setAnchorPosition(position);
+  }, [anchors, scrollRef, virtualizer]);
+
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    let timer = 0;
+    const schedule = () => {
+      if (timer) return;
+      timer = window.setTimeout(() => {
+        timer = 0;
+        updateNavigation();
+      }, 16);
+    };
+    element.addEventListener("scroll", schedule, { passive: true });
+    const inner = innerRef.current;
+    const observer = inner ? new ResizeObserver(schedule) : null;
+    observer?.observe(inner as Element);
+    schedule();
+    return () => {
+      element.removeEventListener("scroll", schedule);
+      observer?.disconnect();
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [scrollRef, updateNavigation]);
+
+  const goToAnchor = useCallback(
+    (position: number) => {
+      const anchor = anchors[position - 1];
+      if (!anchor) return;
+      setAnchorPosition(position);
+      setHighlightId(anchor.id);
+      virtualizer.scrollToIndex(anchor.index, {
+        align: "start",
+        behavior: "smooth",
+      });
+      if (highlightTimer.current) window.clearTimeout(highlightTimer.current);
+      highlightTimer.current = window.setTimeout(() => {
+        setHighlightId(null);
+      }, 1600);
+    },
+    [anchors, virtualizer],
+  );
+
+  const goPrevious = useCallback(() => {
+    if (anchorPosition > 1) goToAnchor(anchorPosition - 1);
+  }, [anchorPosition, goToAnchor]);
+
+  const goNext = useCallback(() => {
+    if (anchorPosition < anchors.length) {
+      goToAnchor(anchorPosition + 1);
+    } else {
+      virtualizer.scrollToEnd({ behavior: "smooth" });
+    }
+  }, [anchorPosition, anchors.length, goToAnchor, virtualizer]);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimer.current) window.clearTimeout(highlightTimer.current);
+    };
+  }, []);
+
+  // Raccourcis Ctrl+↑ / Ctrl+↓ (ignorés pendant la saisie de texte).
+  useEffect(() => {
+    if (anchors.length === 0) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey)
+        return;
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest(
+          "input, textarea, select, [contenteditable='true']",
+        )
+      ) {
+        return;
+      }
+      event.preventDefault();
+      if (event.key === "ArrowUp") {
+        if (atBottom) goToAnchor(anchors.length);
+        else goPrevious();
+      } else {
+        goNext();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [anchors.length, atBottom, goNext, goPrevious, goToAnchor]);
+
+  const navigationVisible = messages.length >= 2 && anchors.length > 0 && !atBottom;
 
   // Suit la fin de la conversation (nouveaux messages, streaming, chargement).
   useEffect(() => {
@@ -183,7 +331,9 @@ export function MessageList({
               key={item.key}
               data-index={item.index}
               ref={virtualizer.measureElement}
-              className="message-row"
+              className={`message-row ${
+                messages[item.index]?.id === highlightId ? "is-nav-target" : ""
+              }`}
               style={{ transform: `translateY(${item.start}px)` }}
             >
               <MessageItem
@@ -196,6 +346,13 @@ export function MessageList({
         </div>
       </div>
       <StreamingMessage bot={bot} />
+      <MessageNavigator
+        visible={navigationVisible}
+        position={anchorPosition}
+        total={anchors.length}
+        onPrevious={goPrevious}
+        onNext={goNext}
+      />
     </>
   );
 }
