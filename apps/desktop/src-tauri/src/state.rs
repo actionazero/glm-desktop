@@ -12,6 +12,20 @@ use crate::connections::ConnectionManager;
 use crate::fleet::FleetManager;
 use crate::mcp::McpManager;
 
+/// Approbation en attente d'une réponse de l'utilisateur.
+pub struct PendingApproval {
+    pub tool_name: String,
+    pub sender: oneshot::Sender<bool>,
+}
+
+/// Approbation de portée « session », perdue au redémarrage.
+#[derive(Debug, Clone)]
+pub struct SessionApproval {
+    pub created_at: i64,
+    pub times_used: i64,
+    pub last_used_at: Option<i64>,
+}
+
 #[derive(Clone)]
 pub struct AppState {
     pub db: Arc<Db>,
@@ -25,7 +39,9 @@ pub struct AppState {
     /// Connecteurs applicatifs.
     pub connections: Arc<ConnectionManager>,
     /// Approbations d'outils en attente.
-    pub approvals: Arc<Mutex<HashMap<String, oneshot::Sender<bool>>>>,
+    pub approvals: Arc<Mutex<HashMap<String, PendingApproval>>>,
+    /// Approbations « Cette session » (mémoire uniquement).
+    pub approval_session: Arc<Mutex<HashMap<String, SessionApproval>>>,
     /// Propositions de merge en attente d'approbation.
     pub merges: Arc<Mutex<HashMap<String, glm_agents::MergeProposal>>>,
 }
@@ -46,6 +62,7 @@ impl AppState {
             fleet: Arc::new(FleetManager::default()),
             connections: Arc::new(ConnectionManager::new(db)),
             approvals: Arc::new(Mutex::new(HashMap::new())),
+            approval_session: Arc::new(Mutex::new(HashMap::new())),
             merges: Arc::new(Mutex::new(HashMap::new())),
         }
     }

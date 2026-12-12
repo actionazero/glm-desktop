@@ -3,9 +3,11 @@
 //! M1 : chat local streamé (Ollama), sessions SQLite, export, arrêt et
 //! régénération. Les bots et la flotte arrivent aux jalons suivants.
 
+mod approvals;
 mod attachments;
 mod chat;
 mod commands;
+mod commands_approvals;
 mod commands_connections;
 mod commands_export;
 mod commands_files;
@@ -42,6 +44,9 @@ use commands::{
     list_messages, list_sessions, list_tool_calls, ollama_models, regenerate, rename_session,
     resolve_tool_approval, search_memories, search_messages, send_message, set_session_bot,
     stop_generation, update_bot,
+};
+use commands_approvals::{
+    approvals_list, approvals_revoke, approvals_revoke_all, approvals_set_blacklist,
 };
 use commands_connections::{
     connection_disconnect, connection_events, connection_get, connection_oauth_start,
@@ -249,6 +254,10 @@ pub fn run() {
             connection_events,
             resolve_tool_approval,
             list_tool_calls,
+            approvals_list,
+            approvals_revoke,
+            approvals_revoke_all,
+            approvals_set_blacklist,
             user_memory_list,
             user_memory_upsert,
             user_memory_delete,

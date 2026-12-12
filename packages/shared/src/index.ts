@@ -432,6 +432,7 @@ export interface ToolCallRecord {
   result: string;
   status: string;
   durationMs: number | null;
+  autoApproved: boolean;
   createdAt: number;
 }
 
@@ -442,6 +443,31 @@ export interface ToolApproval {
   name: string;
   arguments: unknown;
   requiresApproval: boolean;
+  autoApprovable: boolean;
+  alwaysAllowEnabled: boolean;
+}
+
+export interface ApprovalEntry {
+  toolName: string;
+  scope: "session" | "persistent";
+  createdAt: number;
+  timesUsed: number;
+  lastUsedAt: number | null;
+}
+
+export interface ToolSecurityEntry {
+  name: string;
+  requiresApproval: boolean;
+  blacklisted: boolean;
+  defaultBlacklisted: boolean;
+  reason: string;
+}
+
+export interface ApprovalsView {
+  approvals: ApprovalEntry[];
+  tools: ToolSecurityEntry[];
+  alwaysAllow: boolean;
+  trustMode: boolean;
 }
 
 export interface ChatErrorPayload {

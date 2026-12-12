@@ -101,7 +101,7 @@ pub fn get_settings(state: State<'_, AppState>) -> Result<BTreeMap<String, Strin
 
 #[tauri::command]
 pub fn set_setting(state: State<'_, AppState>, key: String, value: String) -> Result<(), String> {
-    const PREFIXES: [&str; 14] = [
+    const PREFIXES: [&str; 15] = [
         "general.",
         "appearance.",
         "voice.",
@@ -116,6 +116,7 @@ pub fn set_setting(state: State<'_, AppState>, key: String, value: String) -> Re
         "update.",
         "skills.",
         "connections.",
+        "tools.",
     ];
     if !PREFIXES.iter().any(|prefix| key.starts_with(prefix)) {
         return Err(format!("Clé de réglage inconnue : {key}"));

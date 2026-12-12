@@ -53,6 +53,7 @@ describe("MessageItem — compétences", () => {
           result: "[]",
           status: "done",
           durationMs: 12,
+          autoApproved: false,
           createdAt: 1_700_000_000_000,
         },
       ],
@@ -69,6 +70,38 @@ describe("MessageItem — compétences", () => {
       />,
     );
     expect(screen.getByText(/Source : GitHub/)).toBeTruthy();
+  });
+
+  it("affiche le badge auto d'un outil auto-approuvé", () => {
+    useChatStore.setState({
+      status: "idle",
+      voice: null,
+      toolCalls: [
+        {
+          id: "call-2",
+          messageId: "assistant-2",
+          name: "web_search",
+          arguments: "{}",
+          result: "[]",
+          status: "done",
+          durationMs: 8,
+          autoApproved: true,
+          createdAt: 1_700_000_000_000,
+        },
+      ],
+    });
+    render(
+      <MessageItem
+        message={{
+          ...message,
+          id: "assistant-2",
+          role: "assistant",
+          content: "Résultats de recherche.",
+          skills: [],
+        }}
+      />,
+    );
+    expect(screen.getByText("auto")).toBeTruthy();
   });
 
   it("affiche la pill, le score et le corps injecté", () => {

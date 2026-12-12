@@ -1199,15 +1199,30 @@ pub fn resolve_tool_approval(
     state: State<'_, AppState>,
     call_id: String,
     approved: bool,
+    scope: Option<String>,
 ) -> Result<(), String> {
-    let sender = state
+    let pending = state
         .approvals
         .lock()
         .map_err(|error| error.to_string())?
         .remove(&call_id);
-    match sender {
-        Some(sender) => {
-            let _ = sender.send(approved);
+    match pending {
+        Some(pending) => {
+            if approved {
+                if let Some(scope) = scope.as_deref() {
+                    if matches!(scope, "session" | "persistent")
+                        && crate::approvals::always_allow_enabled(&state)
+                        && !crate::approvals::tool_blacklisted_by_name(&state, &pending.tool_name)
+                    {
+                        if let Err(error) =
+                            crate::approvals::store_approval(&state, &pending.tool_name, scope)
+                        {
+                            eprintln!("approbation non enregistrée : {error}");
+                        }
+                    }
+                }
+            }
+            let _ = pending.sender.send(approved);
             Ok(())
         }
         None => Err("Demande d'approbation introuvable.".into()),

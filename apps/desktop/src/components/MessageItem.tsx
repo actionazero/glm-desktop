@@ -256,6 +256,9 @@ export const MessageItem = memo(function MessageItem({
                     <span className={`tool-entry-status is-${call.status}`}>
                       {call.status}
                     </span>
+                    {call.autoApproved && (
+                      <span className="tool-entry-auto">{translate(locale, "tools.auto")}</span>
+                    )}
                     {call.durationMs != null && (
                       <span className="tool-entry-duration">{call.durationMs} ms</span>
                     )}

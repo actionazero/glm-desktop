@@ -2,6 +2,36 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.8.0] — 2026-12-12
+
+### Ajouté
+
+- **Bouton « Toujours autoriser »** dans la modale d'approbation d'outil, avec
+  deux portées : **Cette session** (mémoire, jusqu'au redémarrage) et
+  **Pour toujours** (SQLite). Clic simple = persistant, `Maj+Entrée` =
+  persistant, `Entrée` = une fois, `Échap` = refuser.
+- **Liste révocable dans Réglages → Confidentialité → Outils & approbations** :
+  outil, portée, nombre d'utilisations, dernier usage, révocation unitaire et
+  globale.
+- **Liste noire de sécurité** : shell, écriture/suppression de fichiers,
+  envois via connecteurs, requêtes web sortantes et outils MCP externes ne
+  sont jamais auto-approuvables par défaut ; le bouton est grisé avec une
+  explication. Surcharge explicite possible en mode avancé.
+- **Mode confiance opt-in** (désactivé par défaut) pour zéro confirmation,
+  avec avertissement de sécurité visible.
+- **Badge « auto »** dans l'accordéon « Outils utilisés » pour chaque outil
+  exécuté sans modale, et compteurs d'usage en temps réel.
+- Migration SQLite **v11** : `tool_approvals`, `tool_approval_blacklist`,
+  colonne `auto_approved` sur `tool_calls`. Aucune donnée secrète.
+
+### Vérifié
+
+- Cycle réel complet : modale → « Toujours autoriser » → second appel sans
+  modale et badge « auto » ; persistance après redémarrage ; révocation
+  unitaire et globale ; portée session effacée au redémarrage ; outil sensible
+  (`fetch_url`) toujours confirmé avec bouton grisé.
+- 58 tests UI et 142 tests Rust ; fmt, clippy, tsc, vitest et build verts.
+
 ## [1.7.0] — 2026-12-12
 
 ### Ajouté

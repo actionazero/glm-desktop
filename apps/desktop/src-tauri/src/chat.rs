@@ -64,6 +64,8 @@ struct ApprovalPayload {
     name: String,
     arguments: Value,
     requires_approval: bool,
+    auto_approvable: bool,
+    always_allow_enabled: bool,
 }
 
 /// Lance une génération en arrière-plan et retourne son jeton d'annulation.
@@ -250,10 +252,30 @@ pub fn start_generation(
                     .find(|spec| spec.definition.name == call.name);
                 let mut status = "failed";
                 let mut duration = None;
+                let mut auto_approved = false;
                 let result = match spec {
                     None => format!("Outil inconnu : {}", call.name),
                     Some(spec) if tools::requires_approval(spec, &call.arguments) => {
-                        if request_approval(&app, &state, &session_id, &assistant_id, &call).await {
+                        let scope = crate::approvals::auto_scope(&state, spec);
+                        let approved = match scope {
+                            Some(_) => {
+                                auto_approved = true;
+                                crate::approvals::mark_used(&state, &call.name);
+                                true
+                            }
+                            None => {
+                                request_approval(
+                                    &app,
+                                    &state,
+                                    &session_id,
+                                    &assistant_id,
+                                    &call,
+                                    spec,
+                                )
+                                .await
+                            }
+                        };
+                        if approved {
                             let started = Instant::now();
                             let result = tools::execute(&state, spec, &call.arguments).await;
                             duration = Some(tools::elapsed_ms(started));
@@ -291,6 +313,7 @@ pub fn start_generation(
                     &result,
                     status,
                     duration,
+                    auto_approved,
                 ) {
                     let _ = app.emit(EVENT_TOOL, record);
                 }
@@ -372,13 +395,20 @@ async fn request_approval(
     session_id: &str,
     message_id: &str,
     call: &ToolCall,
+    spec: &tools::ToolSpec,
 ) -> bool {
     let (sender, receiver) = oneshot::channel();
     {
         let Ok(mut approvals) = state.approvals.lock() else {
             return false;
         };
-        approvals.insert(call.id.clone(), sender);
+        approvals.insert(
+            call.id.clone(),
+            crate::state::PendingApproval {
+                tool_name: call.name.clone(),
+                sender,
+            },
+        );
     }
     let _ = app.emit(
         EVENT_APPROVAL,
@@ -389,6 +419,8 @@ async fn request_approval(
             name: call.name.clone(),
             arguments: call.arguments.clone(),
             requires_approval: true,
+            auto_approvable: !crate::approvals::is_blacklisted(state, spec),
+            always_allow_enabled: crate::approvals::always_allow_enabled(state),
         },
     );
     match tokio::time::timeout(APPROVAL_TIMEOUT, receiver).await {

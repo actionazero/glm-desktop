@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { ShieldAlert, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, Clock3, Infinity as InfinityIcon, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { translate, type MessageKey } from "../i18n";
@@ -9,11 +9,49 @@ export function ApprovalDialog() {
   const resolve = useChatStore((state) => state.resolveApproval);
   const locale = useAppStore((state) => state.locale);
   const denyRef = useRef<HTMLButtonElement>(null);
-  const t = (key: MessageKey) => translate(locale, key);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars);
 
   useEffect(() => {
-    if (approval) denyRef.current?.focus();
+    if (approval) {
+      denyRef.current?.focus();
+      setMenuOpen(false);
+    }
   }, [approval]);
+
+  useEffect(() => {
+    if (!approval) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        void resolve(false);
+        return;
+      }
+      if (event.key === "Enter") {
+        const target = event.target instanceof Element ? event.target : null;
+        if (target?.closest(".approval-menu")) {
+          // Laisse le bouton du menu appliquer sa propre portée.
+          return;
+        }
+        event.preventDefault();
+        if (event.shiftKey) {
+          if (approval!.alwaysAllowEnabled && approval!.autoApprovable) {
+            void resolve(true, "persistent");
+          }
+          return;
+        }
+        if (target?.closest(".approval-always__main")) {
+          // Entrée sur « Toujours autoriser » = clic simple (persistant).
+          void resolve(true, "persistent");
+          return;
+        }
+        void resolve(true);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [approval, resolve]);
 
   if (!approval) return null;
 
@@ -23,6 +61,8 @@ export function ApprovalDialog() {
   } catch {
     argumentsText = String(approval.arguments);
   }
+
+  const alwaysDisabled = !approval.autoApprovable;
 
   return (
     <div className="modal-backdrop" onClick={() => void resolve(false)}>
@@ -56,7 +96,8 @@ export function ApprovalDialog() {
           </p>
           <p className="tool-description">{t("tools.approvalIntro")}</p>
           <pre className="tool-arguments">{argumentsText}</pre>
-          <div className="modal-actions">
+
+          <div className="modal-actions modal-actions--approval">
             <button
               ref={denyRef}
               type="button"
@@ -72,7 +113,73 @@ export function ApprovalDialog() {
             >
               {t("tools.allow")}
             </button>
+            {approval.alwaysAllowEnabled && (
+              <div className="approval-always">
+                <button
+                  type="button"
+                  className="cta-button approval-always__main"
+                  disabled={alwaysDisabled}
+                  title={
+                    alwaysDisabled
+                      ? t("tools.alwaysDisabledHint")
+                      : t("tools.alwaysPersistentHint")
+                  }
+                  onClick={() => void resolve(true, "persistent")}
+                >
+                  <ShieldCheck size={14} strokeWidth={1.7} />
+                  {t("tools.alwaysAllow")}
+                </button>
+                <button
+                  type="button"
+                  className="cta-button approval-always__caret"
+                  disabled={alwaysDisabled}
+                  aria-label={t("tools.scopeMenu")}
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  title={t("tools.scopeMenu")}
+                  onClick={() => setMenuOpen((open) => !open)}
+                >
+                  <ChevronDown size={14} strokeWidth={1.8} />
+                </button>
+                {menuOpen && !alwaysDisabled && (
+                  <div className="approval-menu" role="menu">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => void resolve(true, "session")}
+                    >
+                      <Clock3 size={14} strokeWidth={1.7} />
+                      <span>
+                        <strong>{t("tools.alwaysSession")}</strong>
+                        <small>{t("tools.alwaysSessionHint")}</small>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => void resolve(true, "persistent")}
+                    >
+                      <InfinityIcon size={14} strokeWidth={1.7} />
+                      <span>
+                        <strong>{t("tools.alwaysPersistent")}</strong>
+                        <small>{t("tools.alwaysPersistentHint")}</small>
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
+
+          {approval.autoApprovable ? (
+            <p className="approval-note">
+              {t("tools.autoExplain", { name: approval.name })}
+            </p>
+          ) : (
+            <p className="approval-note approval-note--warning">
+              {t("tools.blacklistedHint")}
+            </p>
+          )}
         </div>
       </div>
     </div>

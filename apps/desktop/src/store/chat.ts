@@ -102,7 +102,10 @@ interface ChatState {
   removeAttachment: (attachmentId: string) => Promise<void>;
   pasteImage: () => Promise<void>;
   loadToolCalls: (sessionId: string) => Promise<void>;
-  resolveApproval: (approved: boolean) => Promise<void>;
+  resolveApproval: (
+    approved: boolean,
+    scope?: "once" | "session" | "persistent",
+  ) => Promise<void>;
 
   onToken: (payload: TokenPayload) => void;
   onThinking: (payload: TokenPayload) => void;
@@ -853,7 +856,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     }
   },
 
-  resolveApproval: async (approved) => {
+  resolveApproval: async (approved, scope = "once") => {
     const approval = get().approval;
     set({ approval: null });
     if (!approval) return;
@@ -861,6 +864,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       await invoke("resolve_tool_approval", {
         callId: approval.callId,
         approved,
+        scope: approved && scope !== "once" ? scope : null,
       });
     } catch (error) {
       set({ error: errorMessage(error) });

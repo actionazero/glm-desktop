@@ -1,0 +1,399 @@
+//! Approbations « Toujours autoriser » : portées, liste noire et mode confiance.
+
+use std::collections::HashMap;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::Serialize;
+
+use crate::state::{AppState, SessionApproval};
+use crate::tools::ToolSpec;
+
+pub const ALWAYS_ALLOW_KEY: &str = "tools.alwaysAllow";
+pub const TRUST_MODE_KEY: &str = "tools.trustMode";
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApprovalView {
+    pub tool_name: String,
+    pub scope: String,
+    pub created_at: i64,
+    pub times_used: i64,
+    pub last_used_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolSecurityView {
+    pub name: String,
+    pub requires_approval: bool,
+    pub blacklisted: bool,
+    pub default_blacklisted: bool,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApprovalsView {
+    pub approvals: Vec<ApprovalView>,
+    pub tools: Vec<ToolSecurityView>,
+    pub always_allow: bool,
+    pub trust_mode: bool,
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+/// Outils en lecture seule qui n'ont jamais besoin d'une confirmation.
+fn is_read_only(name: &str) -> bool {
+    matches!(
+        name,
+        "read_file" | "list_directory" | "web_search" | "screenshot"
+    ) || name.starts_with("skill__")
+}
+
+/// Raison de liste noire par défaut, `None` si l'outil est auto-approuvable.
+pub fn default_blacklist_reason(spec: &ToolSpec) -> Option<&'static str> {
+    let name = spec.definition.name.as_str();
+    if spec.connection.is_some() {
+        return if spec.requires_approval {
+            Some("connection-write")
+        } else {
+            None
+        };
+    }
+    if spec.mcp.is_some() {
+        return Some("mcp");
+    }
+    match name {
+        "run_shell" => Some("shell"),
+        "write_file" | "delete_file" | "remove_file" => Some("write"),
+        "fetch_url" => Some("outbound"),
+        _ if is_read_only(name) => None,
+        _ => Some("unknown"),
+    }
+}
+
+pub fn always_allow_enabled(state: &AppState) -> bool {
+    state
+        .db
+        .get_setting(ALWAYS_ALLOW_KEY)
+        .ok()
+        .flatten()
+        .map(|value| value != "false")
+        .unwrap_or(true)
+}
+
+pub fn trust_mode_enabled(state: &AppState) -> bool {
+    state
+        .db
+        .get_setting(TRUST_MODE_KEY)
+        .ok()
+        .flatten()
+        .map(|value| value == "true")
+        .unwrap_or(false)
+}
+
+pub fn is_blacklisted(state: &AppState, spec: &ToolSpec) -> bool {
+    let name = spec.definition.name.as_str();
+    match state.db.get_tool_blacklist_override(name) {
+        Ok(Some(value)) => value,
+        _ => default_blacklist_reason(spec).is_some(),
+    }
+}
+
+/// Liste noire par nom, utilisée par la commande de résolution.
+pub fn tool_blacklisted_by_name(state: &AppState, name: &str) -> bool {
+    crate::tools::definitions(state)
+        .iter()
+        .find(|spec| spec.definition.name == name)
+        .map(|spec| is_blacklisted(state, spec))
+        .unwrap_or(true)
+}
+
+fn session_has(state: &AppState, tool: &str) -> bool {
+    state
+        .approval_session
+        .lock()
+        .map(|entries| entries.contains_key(tool))
+        .unwrap_or(false)
+}
+
+fn persistent_has(state: &AppState, tool: &str) -> bool {
+    state.db.get_tool_approval(tool).ok().flatten().is_some()
+}
+
+/// Portée d'auto-approbation active pour cet outil : `session`, `persistent`
+/// ou `trust`. `None` signifie qu'il faut afficher la modale.
+pub fn auto_scope(state: &AppState, spec: &ToolSpec) -> Option<&'static str> {
+    if trust_mode_enabled(state) {
+        return Some("trust");
+    }
+    if !always_allow_enabled(state) || is_blacklisted(state, spec) {
+        return None;
+    }
+    let name = spec.definition.name.as_str();
+    if session_has(state, name) {
+        Some("session")
+    } else if persistent_has(state, name) {
+        Some("persistent")
+    } else {
+        None
+    }
+}
+
+/// Enregistre une approbation. `scope` vaut `session` ou `persistent`.
+pub fn store_approval(state: &AppState, tool: &str, scope: &str) -> Result<(), String> {
+    match scope {
+        "session" => {
+            let mut entries = state
+                .approval_session
+                .lock()
+                .map_err(|error| error.to_string())?;
+            entries.entry(tool.to_string()).or_insert(SessionApproval {
+                created_at: now_ms(),
+                times_used: 0,
+                last_used_at: None,
+            });
+            Ok(())
+        }
+        "persistent" => state
+            .db
+            .upsert_tool_approval(tool, "persistent")
+            .map(|_| ())
+            .map_err(|error| error.to_string()),
+        other => Err(format!("Portée d'approbation inconnue : {other}")),
+    }
+}
+
+/// Incrémente le compteur de l'approbation réellement utilisée.
+pub fn mark_used(state: &AppState, tool: &str) {
+    let session = session_has(state, tool);
+    if session {
+        if let Ok(mut entries) = state.approval_session.lock() {
+            if let Some(entry) = entries.get_mut(tool) {
+                entry.times_used += 1;
+                entry.last_used_at = Some(now_ms());
+            }
+        }
+    } else {
+        let _ = state.db.touch_tool_approval(tool);
+    }
+}
+
+pub fn revoke(state: &AppState, tool: &str) -> Result<(), String> {
+    if let Ok(mut entries) = state.approval_session.lock() {
+        entries.remove(tool);
+    }
+    state
+        .db
+        .delete_tool_approval(tool)
+        .map_err(|error| error.to_string())
+}
+
+pub fn revoke_all(state: &AppState) -> Result<(), String> {
+    if let Ok(mut entries) = state.approval_session.lock() {
+        entries.clear();
+    }
+    state
+        .db
+        .clear_tool_approvals()
+        .map_err(|error| error.to_string())
+}
+
+pub fn view(state: &AppState) -> Result<ApprovalsView, String> {
+    let mut approvals = Vec::new();
+    if let Ok(entries) = state.approval_session.lock() {
+        for (tool_name, entry) in entries.iter() {
+            approvals.push(ApprovalView {
+                tool_name: tool_name.clone(),
+                scope: "session".into(),
+                created_at: entry.created_at,
+                times_used: entry.times_used,
+                last_used_at: entry.last_used_at,
+            });
+        }
+    }
+    for record in state
+        .db
+        .list_tool_approvals()
+        .map_err(|error| error.to_string())?
+    {
+        approvals.push(ApprovalView {
+            tool_name: record.tool_name,
+            scope: record.scope,
+            created_at: record.created_at,
+            times_used: record.times_used,
+            last_used_at: record.last_used_at,
+        });
+    }
+    approvals.sort_by(|left, right| {
+        left.tool_name
+            .to_lowercase()
+            .cmp(&right.tool_name.to_lowercase())
+    });
+
+    let overrides: HashMap<String, bool> = state
+        .db
+        .list_tool_blacklist()
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .collect();
+    let mut tools = Vec::new();
+    for spec in crate::tools::definitions(state) {
+        if !spec.requires_approval {
+            continue;
+        }
+        let name = spec.definition.name.clone();
+        let default_reason = default_blacklist_reason(&spec);
+        let default_blacklisted = default_reason.is_some();
+        let (blacklisted, reason) = match overrides.get(&name) {
+            Some(value) => (
+                *value,
+                if *value {
+                    "explicit".to_string()
+                } else {
+                    "allowed".to_string()
+                },
+            ),
+            None => (
+                default_blacklisted,
+                default_reason.unwrap_or("allowed").to_string(),
+            ),
+        };
+        tools.push(ToolSecurityView {
+            name,
+            requires_approval: spec.requires_approval,
+            blacklisted,
+            default_blacklisted,
+            reason,
+        });
+    }
+    tools.sort_by(|left, right| left.name.cmp(&right.name));
+
+    Ok(ApprovalsView {
+        approvals,
+        tools,
+        always_allow: always_allow_enabled(state),
+        trust_mode: trust_mode_enabled(state),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glm_llm::ToolDefinition;
+    use glm_memory::Db;
+    use serde_json::json;
+
+    fn spec(name: &str, requires_approval: bool) -> ToolSpec {
+        ToolSpec {
+            definition: ToolDefinition {
+                name: name.into(),
+                description: String::new(),
+                parameters: json!({ "type": "object", "properties": {} }),
+            },
+            requires_approval,
+            mcp: None,
+            connection: None,
+        }
+    }
+
+    fn state() -> AppState {
+        AppState::new(Db::open_in_memory().expect("base"))
+    }
+
+    #[test]
+    fn classifies_safe_and_sensitive_tools() {
+        assert_eq!(default_blacklist_reason(&spec("web_search", true)), None);
+        assert_eq!(
+            default_blacklist_reason(&spec("run_shell", true)),
+            Some("shell")
+        );
+        assert_eq!(
+            default_blacklist_reason(&spec("write_file", true)),
+            Some("write")
+        );
+        assert_eq!(
+            default_blacklist_reason(&spec("fetch_url", true)),
+            Some("outbound")
+        );
+        assert_eq!(
+            default_blacklist_reason(&spec("skill__review", false)),
+            None
+        );
+    }
+
+    #[test]
+    fn session_and_persistent_approvals_drive_auto_approval() {
+        let state = state();
+        let web = spec("web_search", true);
+        assert_eq!(auto_scope(&state, &web), None);
+
+        store_approval(&state, "web_search", "session").expect("session");
+        assert_eq!(auto_scope(&state, &web), Some("session"));
+        mark_used(&state, "web_search");
+        mark_used(&state, "web_search");
+        let view = view(&state).expect("vue");
+        assert_eq!(view.approvals.len(), 1);
+        assert_eq!(view.approvals[0].times_used, 2);
+
+        revoke(&state, "web_search").expect("révocation");
+        assert_eq!(auto_scope(&state, &web), None);
+
+        store_approval(&state, "web_search", "persistent").expect("persistant");
+        assert_eq!(auto_scope(&state, &web), Some("persistent"));
+    }
+
+    #[test]
+    fn blacklist_blocks_approvals_and_can_be_overridden() {
+        let state = state();
+        let shell = spec("run_shell", true);
+        assert!(is_blacklisted(&state, &shell));
+        store_approval(&state, "run_shell", "persistent").expect("stockage");
+        assert_eq!(auto_scope(&state, &shell), None);
+
+        state
+            .db
+            .set_tool_blacklist("run_shell", false)
+            .expect("surcharge");
+        assert!(!is_blacklisted(&state, &shell));
+        assert_eq!(auto_scope(&state, &shell), Some("persistent"));
+    }
+
+    #[test]
+    fn always_allow_toggle_and_trust_mode_are_honoured() {
+        let state = state();
+        let shell = spec("run_shell", true);
+        store_approval(&state, "run_shell", "persistent").expect("stockage");
+
+        state
+            .db
+            .set_setting(ALWAYS_ALLOW_KEY, "false")
+            .expect("réglage");
+        assert_eq!(auto_scope(&state, &shell), None);
+        state
+            .db
+            .set_setting(ALWAYS_ALLOW_KEY, "true")
+            .expect("réglage");
+
+        state
+            .db
+            .set_setting(TRUST_MODE_KEY, "true")
+            .expect("réglage");
+        assert_eq!(auto_scope(&state, &shell), Some("trust"));
+    }
+
+    #[test]
+    fn revoking_all_clears_both_scopes() {
+        let state = state();
+        store_approval(&state, "web_search", "session").expect("session");
+        store_approval(&state, "fetch_url", "persistent").expect("persistant");
+        assert_eq!(view(&state).expect("vue").approvals.len(), 2);
+        revoke_all(&state).expect("tout révoquer");
+        assert!(view(&state).expect("vue").approvals.is_empty());
+    }
+}

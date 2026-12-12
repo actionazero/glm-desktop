@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA_VERSION: i64 = 10;
+pub const SCHEMA_VERSION: i64 = 11;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -301,6 +301,24 @@ CREATE TABLE connection_events (
 CREATE INDEX idx_connection_events ON connection_events(created_at DESC);
 "#;
 
+const MIGRATION_V11: &str = r#"
+CREATE TABLE tool_approvals (
+    tool_name    TEXT PRIMARY KEY,
+    scope        TEXT NOT NULL CHECK (scope IN ('persistent', 'session')),
+    created_at   INTEGER NOT NULL,
+    times_used   INTEGER NOT NULL DEFAULT 0,
+    last_used_at INTEGER
+);
+
+CREATE TABLE tool_approval_blacklist (
+    tool_name   TEXT PRIMARY KEY,
+    blacklisted INTEGER NOT NULL,
+    created_at  INTEGER NOT NULL
+);
+
+ALTER TABLE tool_calls ADD COLUMN auto_approved INTEGER NOT NULL DEFAULT 0;
+"#;
+
 #[derive(Debug, thiserror::Error)]
 pub enum MemoryError {
     #[error("base de données : {0}")]
@@ -540,7 +558,19 @@ pub struct ToolCallRecord {
     pub result: String,
     pub status: String,
     pub duration_ms: Option<u64>,
+    pub auto_approved: bool,
     pub created_at: i64,
+}
+
+/// Approbation persistante « Toujours autoriser » d'un outil.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolApprovalRecord {
+    pub tool_name: String,
+    pub scope: String,
+    pub created_at: i64,
+    pub times_used: i64,
+    pub last_used_at: Option<i64>,
 }
 
 /// Accès à la base SQLite locale.
@@ -614,6 +644,9 @@ impl Db {
         }
         if version < 10 {
             connection.execute_batch(MIGRATION_V10)?;
+        }
+        if version < 11 {
+            connection.execute_batch(MIGRATION_V11)?;
         }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
@@ -2241,6 +2274,7 @@ impl Db {
 
     // ---- Appels d'outils -------------------------------------------------
 
+    #[allow(clippy::too_many_arguments)]
     pub fn add_tool_call(
         &self,
         message_id: &str,
@@ -2249,6 +2283,7 @@ impl Db {
         result: &str,
         status: &str,
         duration_ms: Option<u64>,
+        auto_approved: bool,
     ) -> Result<ToolCallRecord, MemoryError> {
         let record = ToolCallRecord {
             id: uuid::Uuid::new_v4().to_string(),
@@ -2258,13 +2293,14 @@ impl Db {
             result: result.to_string(),
             status: status.to_string(),
             duration_ms,
+            auto_approved,
             created_at: now_ms(),
         };
         let connection = self.lock()?;
         connection.execute(
             "INSERT INTO tool_calls
-                (id, message_id, name, arguments, result, status, duration_ms, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                (id, message_id, name, arguments, result, status, duration_ms, auto_approved, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 record.id,
                 record.message_id,
@@ -2273,6 +2309,7 @@ impl Db {
                 record.result,
                 record.status,
                 record.duration_ms.map(|value| value as i64),
+                record.auto_approved as i64,
                 record.created_at
             ],
         )?;
@@ -2283,7 +2320,7 @@ impl Db {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
             "SELECT t.id, t.message_id, t.name, t.arguments, t.result, t.status,
-                    t.duration_ms, t.created_at
+                    t.duration_ms, t.auto_approved, t.created_at
              FROM tool_calls t JOIN messages m ON m.id = t.message_id
              WHERE m.session_id = ?1 ORDER BY t.created_at ASC",
         )?;
@@ -2296,7 +2333,8 @@ impl Db {
                 result: row.get(4)?,
                 status: row.get(5)?,
                 duration_ms: row.get::<_, Option<i64>>(6)?.map(|value| value as u64),
-                created_at: row.get(7)?,
+                auto_approved: row.get::<_, i64>(7)? != 0,
+                created_at: row.get(8)?,
             })
         })?;
         let mut calls = Vec::new();
@@ -2304,6 +2342,141 @@ impl Db {
             calls.push(row?);
         }
         Ok(calls)
+    }
+
+    // ---- Approbations persistantes d'outils ------------------------------
+
+    pub fn list_tool_approvals(&self) -> Result<Vec<ToolApprovalRecord>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT tool_name, scope, created_at, times_used, last_used_at
+             FROM tool_approvals ORDER BY created_at ASC",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(ToolApprovalRecord {
+                tool_name: row.get(0)?,
+                scope: row.get(1)?,
+                created_at: row.get(2)?,
+                times_used: row.get(3)?,
+                last_used_at: row.get(4)?,
+            })
+        })?;
+        let mut approvals = Vec::new();
+        for row in rows {
+            approvals.push(row?);
+        }
+        Ok(approvals)
+    }
+
+    pub fn get_tool_approval(
+        &self,
+        tool_name: &str,
+    ) -> Result<Option<ToolApprovalRecord>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT tool_name, scope, created_at, times_used, last_used_at
+                 FROM tool_approvals WHERE tool_name = ?1",
+                [tool_name],
+                |row| {
+                    Ok(ToolApprovalRecord {
+                        tool_name: row.get(0)?,
+                        scope: row.get(1)?,
+                        created_at: row.get(2)?,
+                        times_used: row.get(3)?,
+                        last_used_at: row.get(4)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    pub fn upsert_tool_approval(
+        &self,
+        tool_name: &str,
+        scope: &str,
+    ) -> Result<ToolApprovalRecord, MemoryError> {
+        let now = now_ms();
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO tool_approvals (tool_name, scope, created_at, times_used)
+             VALUES (?1, ?2, ?3, 0)
+             ON CONFLICT(tool_name) DO UPDATE SET scope = excluded.scope",
+            params![tool_name, scope, now],
+        )?;
+        drop(connection);
+        self.get_tool_approval(tool_name)?
+            .ok_or_else(|| MemoryError::Invalid("approbation introuvable".into()))
+    }
+
+    pub fn touch_tool_approval(&self, tool_name: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE tool_approvals
+             SET times_used = times_used + 1, last_used_at = ?2
+             WHERE tool_name = ?1",
+            params![tool_name, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_tool_approval(&self, tool_name: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "DELETE FROM tool_approvals WHERE tool_name = ?1",
+            [tool_name],
+        )?;
+        Ok(())
+    }
+
+    pub fn clear_tool_approvals(&self) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute("DELETE FROM tool_approvals", [])?;
+        Ok(())
+    }
+
+    /// Surcharges explicites de la liste noire (seules les lignes modifiées).
+    pub fn list_tool_blacklist(&self) -> Result<Vec<(String, bool)>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement =
+            connection.prepare("SELECT tool_name, blacklisted FROM tool_approval_blacklist")?;
+        let rows = statement.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? != 0))
+        })?;
+        let mut entries = Vec::new();
+        for row in rows {
+            entries.push(row?);
+        }
+        Ok(entries)
+    }
+
+    pub fn get_tool_blacklist_override(
+        &self,
+        tool_name: &str,
+    ) -> Result<Option<bool>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT blacklisted FROM tool_approval_blacklist WHERE tool_name = ?1",
+                [tool_name],
+                |row| Ok(row.get::<_, i64>(0)? != 0),
+            )
+            .optional()?)
+    }
+
+    pub fn set_tool_blacklist(
+        &self,
+        tool_name: &str,
+        blacklisted: bool,
+    ) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO tool_approval_blacklist (tool_name, blacklisted, created_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(tool_name) DO UPDATE SET blacklisted = excluded.blacklisted",
+            params![tool_name, blacklisted as i64, now_ms()],
+        )?;
+        Ok(())
     }
 }
 
@@ -3083,5 +3256,73 @@ mod user_memory_tests {
             .expect("deux");
         assert_eq!(db.user_memory_clear().expect("vidage"), 2);
         assert!(db.user_memory_list(None).expect("liste").is_empty());
+    }
+
+    #[test]
+    fn stores_lists_and_revokes_tool_approvals() {
+        let db = db();
+        assert!(db.list_tool_approvals().expect("liste").is_empty());
+
+        let saved = db
+            .upsert_tool_approval("web_search", "persistent")
+            .expect("approbation");
+        assert_eq!(saved.tool_name, "web_search");
+        assert_eq!(saved.scope, "persistent");
+        assert_eq!(saved.times_used, 0);
+
+        db.touch_tool_approval("web_search").expect("usage");
+        db.touch_tool_approval("web_search").expect("usage");
+        let reloaded = db
+            .get_tool_approval("web_search")
+            .expect("lecture")
+            .expect("présente");
+        assert_eq!(reloaded.times_used, 2);
+        assert!(reloaded.last_used_at.is_some());
+
+        db.upsert_tool_approval("read_file", "persistent")
+            .expect("approbation");
+        assert_eq!(db.list_tool_approvals().expect("liste").len(), 2);
+        db.delete_tool_approval("web_search").expect("révocation");
+        assert!(db
+            .get_tool_approval("web_search")
+            .expect("lecture")
+            .is_none());
+        db.clear_tool_approvals().expect("vidage");
+        assert!(db.list_tool_approvals().expect("liste").is_empty());
+    }
+
+    #[test]
+    fn persists_blacklist_overrides_and_auto_approval_flags() {
+        let db = db();
+        assert!(db.list_tool_blacklist().expect("liste").is_empty());
+        db.set_tool_blacklist("run_shell", true)
+            .expect("liste noire");
+        db.set_tool_blacklist("web_search", false).expect("retrait");
+        let entries = db.list_tool_blacklist().expect("liste");
+        assert_eq!(entries.len(), 2);
+        assert!(entries
+            .iter()
+            .any(|(name, value)| name == "run_shell" && *value));
+        assert!(entries
+            .iter()
+            .any(|(name, value)| name == "web_search" && !*value));
+
+        let session = db.create_session("outils", None, "glm").expect("session");
+        let message = db
+            .append_message(NewMessage {
+                session_id: &session.id,
+                role: "assistant",
+                content: "test",
+                reasoning: None,
+                model: None,
+            })
+            .expect("message");
+        let call = db
+            .add_tool_call(&message.id, "web_search", "{}", "ok", "done", Some(3), true)
+            .expect("appel");
+        assert!(call.auto_approved);
+        let listed = db.list_tool_calls(&session.id).expect("liste");
+        assert_eq!(listed.len(), 1);
+        assert!(listed[0].auto_approved);
     }
 }
