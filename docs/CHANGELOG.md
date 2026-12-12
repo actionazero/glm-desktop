@@ -2,6 +2,29 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [Non publié]
+
+### Ajouté
+
+- **Dossier de travail** : bouton dossier dans la barre supérieure (nom du
+  dossier courant, chemin complet en infobulle), menu « Parcourir… » avec la
+  boîte de dialogue native, les cinq derniers dossiers et « Retirer le
+  dossier ». Choix persisté en SQLite et validé côté Rust (chemin existant,
+  répertoire, chemin canonique, récents sans doublon, cinq maximum).
+- Le trombone du composer ouvre le sélecteur de fichiers dans le dossier de
+  travail ; « Nouvelle mission » de la flotte le pré-remplit comme dépôt avec
+  un badge « non-git » non bloquant ; `glm-tools` l'ajoute comme racine
+  autorisée sans affaiblir le confinement (refus de `..` et des liens
+  symboliques sortants inchangé).
+
+### Vérifié
+
+- Boîte de dialogue GTK native ouverte et dossier choisi sous
+  Hyprland/Wayland ; libellé, toast et persistance après redémarrage complet ;
+  trombone ouvert dans le dossier ; flotte pré-remplie avec le badge
+  « non-git ».
+- 103 tests Rust (+4 live ignorés), 22 tests UI, fmt et clippy verts.
+
 ## [1.2.0] — M8 : puissance
 
 ### Ajouté

@@ -17,6 +17,7 @@ import {
 import type { AgentRun } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useFleetStore } from "../store/fleet";
+import { useWorkspaceStore } from "../store/workspace";
 import { errorMessage } from "../lib/tauri";
 import { translate, type MessageKey } from "../i18n";
 import { DotAvatar } from "./DotAvatar";
@@ -46,13 +47,15 @@ function MissionDialog({ onClose }: { onClose: () => void }) {
   const start = useFleetStore((state) => state.start);
   const draft = useFleetStore((state) => state.missionDraft);
   const setDraft = useFleetStore((state) => state.setMissionDraft);
+  const workingDir = useWorkspaceStore((state) => state.workingDir);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
 
-  const [repo, setRepo] = useState("");
+  const [repo, setRepo] = useState(workingDir ?? "");
   const [task, setTask] = useState(draft);
   const [selected, setSelected] = useState<string[]>([]);
   const [prefilled, setPrefilled] = useState(false);
+  const [repoIsGit, setRepoIsGit] = useState<boolean | null>(null);
 
   useEffect(() => {
     if (draft) setDraft("");
@@ -74,6 +77,30 @@ function MissionDialog({ onClose }: { onClose: () => void }) {
       })
       .catch(() => undefined);
   }, [agents, prefilled]);
+
+  // Badge « non-git » : information seule, le choix manuel reste possible.
+  useEffect(() => {
+    const trimmed = repo.trim();
+    if (!trimmed) {
+      setRepoIsGit(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void invoke<boolean>("is_git_repo", { path: trimmed })
+        .then((value) => {
+          if (!cancelled) setRepoIsGit(value);
+        })
+        .catch(() => {
+          if (!cancelled) setRepoIsGit(null);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [repo]);
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -140,7 +167,12 @@ function MissionDialog({ onClose }: { onClose: () => void }) {
 
         <div className="modal-body mission-body">
           <label className="field">
-            <span>{t("fleet.repo")}</span>
+            <span>
+              {t("fleet.repo")}
+              {repo.trim() !== "" && repoIsGit === false && (
+                <span className="repo-badge">{t("fleet.notGit")}</span>
+              )}
+            </span>
             <div className="mission-repo">
               <input
                 value={repo}

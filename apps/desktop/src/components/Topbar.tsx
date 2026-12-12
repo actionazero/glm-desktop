@@ -18,6 +18,7 @@ import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { translate, type MessageKey } from "../i18n";
 import { ModelPicker } from "./ModelPicker";
+import { WorkingDirMenu } from "./WorkingDirMenu";
 
 const THEME_ICON: Record<ThemeName, typeof Moon> = {
   dark: Moon,
@@ -51,6 +52,11 @@ export function Topbar() {
   const exportSession = useChatStore((state) => state.exportSession);
 
   const [notice, setNotice] = useState<string | null>(null);
+
+  function notify(message: string) {
+    setNotice(message);
+    window.setTimeout(() => setNotice(null), 4500);
+  }
 
   const t = (key: MessageKey) => translate(locale, key);
   const ThemeIcon = THEME_ICON[theme];
@@ -135,6 +141,8 @@ export function Topbar() {
         </button>
 
         {pickerOpen && <ModelPicker onClose={() => setPickerOpen(false)} />}
+
+        <WorkingDirMenu onNotice={notify} />
 
         {view === "chat" && activeSession && (
           <div className="topbar-export">

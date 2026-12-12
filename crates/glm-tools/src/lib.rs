@@ -34,25 +34,68 @@ pub struct DirEntry {
     pub size: u64,
 }
 
-/// Périmètre d'action des outils : tout est confiné sous `root`.
+/// Périmètre d'action des outils : tout est confiné sous `root`, plus
+/// éventuellement le dossier de travail choisi par l'utilisateur.
 #[derive(Debug, Clone)]
 pub struct Sandbox {
     root: PathBuf,
+    extra_roots: Vec<PathBuf>,
 }
 
 impl Sandbox {
     /// Crée un bac à sable. `root` doit exister (répertoire personnel).
     pub fn new(root: impl AsRef<Path>) -> Result<Self, ToolError> {
+        Self::with_extra_roots(root, std::iter::empty::<PathBuf>())
+    }
+
+    /// Crée un bac à sable avec des racines autorisées supplémentaires
+    /// (dossier de travail). Les chemins invalides ou absents sont ignorés ;
+    /// le confinement de `root` reste inchangé.
+    pub fn with_extra_roots<I, P>(root: impl AsRef<Path>, additional: I) -> Result<Self, ToolError>
+    where
+        I: IntoIterator<Item = P>,
+        P: AsRef<Path>,
+    {
         let root = std::fs::canonicalize(root)?;
-        Ok(Self { root })
+        let mut extra_roots: Vec<PathBuf> = Vec::new();
+        for candidate in additional {
+            let Ok(canonical) = std::fs::canonicalize(candidate) else {
+                continue;
+            };
+            if !canonical.is_dir() || canonical == root || extra_roots.contains(&canonical) {
+                continue;
+            }
+            extra_roots.push(canonical);
+        }
+        Ok(Self { root, extra_roots })
     }
 
     pub fn root(&self) -> &Path {
         &self.root
     }
 
-    /// Résout un chemin relatif (ou absolu) sous `root`, en refusant `..` et
-    /// les liens symboliques qui sortiraient du périmètre.
+    /// Racines autorisées, de la plus large à la plus étroite (les parents
+    /// d'abord pour que les montages `bwrap` se superposent correctement).
+    fn authorized_roots(&self) -> Vec<&Path> {
+        let mut roots: Vec<&Path> = vec![&self.root];
+        for extra in &self.extra_roots {
+            // Une racine déjà accessible sous le home n'a pas besoin d'être
+            // montée une seconde fois.
+            if extra.starts_with(&self.root) {
+                continue;
+            }
+            roots.push(extra);
+        }
+        roots.sort_by_key(|path| path.components().count());
+        roots
+    }
+
+    fn is_authorized(&self, path: &Path) -> bool {
+        path.starts_with(&self.root) || self.extra_roots.iter().any(|root| path.starts_with(root))
+    }
+
+    /// Résout un chemin relatif (ou absolu) sous `root` ou une racine autorisée,
+    /// en refusant `..` et les liens symboliques qui sortiraient du périmètre.
     pub fn resolve(&self, candidate: &str) -> Result<PathBuf, ToolError> {
         if candidate.trim().is_empty() {
             return Err(ToolError::OutsideRoot(candidate.to_string()));
@@ -64,7 +107,7 @@ impl Sandbox {
             self.root.join(raw)
         };
         let normalized = normalize_lexically(&joined)?;
-        if !normalized.starts_with(&self.root) {
+        if !self.is_authorized(&normalized) {
             return Err(ToolError::OutsideRoot(candidate.to_string()));
         }
 
@@ -77,7 +120,7 @@ impl Sandbox {
         if let Some(existing) = existing {
             if existing.exists() {
                 let canonical = std::fs::canonicalize(&existing)?;
-                if !canonical.starts_with(&self.root) {
+                if !self.is_authorized(&canonical) {
                     return Err(ToolError::OutsideRoot(candidate.to_string()));
                 }
             }
@@ -142,18 +185,21 @@ impl Sandbox {
             }
         }
 
+        // `/tmp` est monté avant les racines autorisées : sinon un dossier de
+        // travail situé sous /tmp serait masqué par le tmpfs.
+        process.arg("--tmpfs").arg("/tmp");
+
+        for root in self.authorized_roots() {
+            process.arg("--bind").arg(root).arg(root);
+        }
+
         process
-            .arg("--bind")
-            .arg(&self.root)
-            .arg(&self.root)
             .arg("--chdir")
             .arg(&self.root)
             .arg("--proc")
             .arg("/proc")
             .arg("--dev")
             .arg("/dev")
-            .arg("--tmpfs")
-            .arg("/tmp")
             .arg("--clearenv")
             .arg("--setenv")
             .arg("HOME")
@@ -246,6 +292,107 @@ mod tests {
     fn rejects_empty_paths() {
         let (_directory, sandbox) = sandbox();
         assert!(sandbox.resolve("   ").is_err());
+    }
+
+    #[test]
+    fn allows_paths_under_an_extra_root() {
+        let (directory, _sandbox) = sandbox();
+        let extra = tempfile::tempdir().expect("racine supplémentaire");
+        std::fs::write(extra.path().join("note.txt"), "bonjour").expect("écriture");
+        let sandbox = Sandbox::with_extra_roots(directory.path(), [extra.path()]).expect("sandbox");
+        let absolute = extra.path().join("note.txt");
+        assert_eq!(
+            sandbox
+                .read_text(absolute.to_str().expect("chemin UTF-8"))
+                .expect("lecture"),
+            "bonjour"
+        );
+        assert!(sandbox
+            .resolve("notes/test.md")
+            .expect("home")
+            .starts_with(sandbox.root()));
+    }
+
+    #[test]
+    fn extra_roots_do_not_weaken_confinement() {
+        let (directory, _sandbox) = sandbox();
+        let extra = tempfile::tempdir().expect("racine supplémentaire");
+        let outside = tempfile::tempdir().expect("hors périmètre");
+        let sandbox = Sandbox::with_extra_roots(directory.path(), [extra.path()]).expect("sandbox");
+        assert!(sandbox
+            .resolve(outside.path().to_str().expect("chemin UTF-8"))
+            .is_err());
+        assert!(sandbox.resolve("../secret").is_err());
+        let escape = format!("{}/../secret", extra.path().display());
+        assert!(sandbox.resolve(&escape).is_err());
+    }
+
+    #[test]
+    fn extra_roots_reject_symlink_escapes() {
+        use std::os::unix::fs::symlink;
+
+        let (directory, _sandbox) = sandbox();
+        let extra = tempfile::tempdir().expect("racine supplémentaire");
+        let outside = tempfile::tempdir().expect("hors périmètre");
+        std::fs::write(outside.path().join("secret.txt"), "secret").expect("écriture");
+        symlink(
+            outside.path().join("secret.txt"),
+            extra.path().join("lien.txt"),
+        )
+        .expect("lien fichier");
+        symlink(outside.path(), extra.path().join("lien")).expect("lien dossier");
+        let sandbox = Sandbox::with_extra_roots(directory.path(), [extra.path()]).expect("sandbox");
+        assert!(sandbox
+            .read_text(extra.path().join("lien.txt").to_str().expect("UTF-8"))
+            .is_err());
+        assert!(sandbox
+            .read_text(
+                extra
+                    .path()
+                    .join("lien/secret.txt")
+                    .to_str()
+                    .expect("UTF-8")
+            )
+            .is_err());
+    }
+
+    #[test]
+    fn binds_extra_roots_in_the_shell() {
+        let (directory, _sandbox) = sandbox();
+        let extra = tempfile::tempdir().expect("racine supplémentaire");
+        let sandbox = Sandbox::with_extra_roots(directory.path(), [extra.path()]).expect("sandbox");
+        let command = sandbox.sandboxed_shell("echo ok", false);
+        let args: Vec<String> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        let extra_path = extra.path().to_string_lossy().into_owned();
+        let bind_index = args
+            .windows(3)
+            .position(|pair| pair[0] == "--bind" && pair[1] == extra_path && pair[2] == extra_path)
+            .expect("extra root monté");
+        let tmpfs_index = args
+            .iter()
+            .position(|arg| arg == "--tmpfs")
+            .expect("tmpfs /tmp");
+        assert!(tmpfs_index < bind_index);
+        assert!(args
+            .windows(3)
+            .any(|pair| pair[0] == "--chdir" && pair[1] == sandbox.root().to_string_lossy()));
+    }
+
+    #[test]
+    fn ignores_invalid_extra_roots() {
+        let (directory, _sandbox) = sandbox();
+        let sandbox =
+            Sandbox::with_extra_roots(directory.path(), [Path::new("/chemin/qui/n/existe/pas")])
+                .expect("sandbox");
+        let command = sandbox.sandboxed_shell("echo ok", false);
+        let args: Vec<String> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert!(!args.iter().any(|arg| arg == "/chemin/qui/n/existe/pas"));
     }
 
     #[test]

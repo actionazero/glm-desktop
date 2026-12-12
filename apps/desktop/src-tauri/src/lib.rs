@@ -45,7 +45,7 @@ use commands_files::{
 };
 use commands_fleet::{
     apply_fleet_merge, cleanup_fleet_merge, delete_agent_run, detect_agents, get_agent_run,
-    list_agent_runs, propose_fleet_merge, start_fleet, stop_agent_run,
+    is_git_repo, list_agent_runs, propose_fleet_merge, start_fleet, stop_agent_run,
 };
 use commands_mcp::{
     call_mcp_tool, connect_mcp_server, delete_mcp_server, disconnect_mcp_server, list_mcp_servers,
@@ -56,8 +56,9 @@ use commands_providers::{
     list_providers, save_provider, test_provider, toggle_model_pin,
 };
 use commands_settings::{
-    cleanup_fleet_worktrees, clear_integration_key, db_stats, export_data, get_settings,
-    purge_attachments, run_benchmark, run_doctor, set_integration_key, set_setting,
+    cleanup_fleet_worktrees, clear_integration_key, clear_working_dir, db_stats, export_data,
+    get_settings, get_working_dir, list_recent_dirs, purge_attachments, run_benchmark, run_doctor,
+    set_integration_key, set_setting, set_working_dir,
 };
 use commands_skills::{create_skill, delete_skill, list_skills};
 use commands_voice::{dictate, speak, voice_status};
@@ -155,6 +156,7 @@ pub fn run() {
             save_text_file,
             resolve_mention_path,
             detect_agents,
+            is_git_repo,
             start_fleet,
             list_agent_runs,
             get_agent_run,
@@ -177,6 +179,10 @@ pub fn run() {
             list_model_pins,
             get_settings,
             set_setting,
+            get_working_dir,
+            set_working_dir,
+            list_recent_dirs,
+            clear_working_dir,
             db_stats,
             run_doctor,
             purge_attachments,

@@ -14,6 +14,7 @@ import {
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { useFleetStore } from "../store/fleet";
+import { useWorkspaceStore } from "../store/workspace";
 import { translate } from "../i18n";
 import type { Skill } from "@glm/shared";
 
@@ -50,6 +51,7 @@ export function Composer() {
   const setView = useAppStore((state) => state.setView);
   const setMissionOpen = useFleetStore((state) => state.setMissionOpen);
   const setMissionDraft = useFleetStore((state) => state.setMissionDraft);
+  const workingDir = useWorkspaceStore((state) => state.workingDir);
 
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
   const [value, setValue] = useState("");
@@ -248,6 +250,7 @@ export function Composer() {
         multiple: false,
         directory: false,
         title: t("composer.attach"),
+        defaultPath: workingDir ?? undefined,
       });
       if (typeof selected === "string") void attachFile(selected);
     } catch {

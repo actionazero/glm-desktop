@@ -29,7 +29,8 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "read_file".into(),
-                description: "Lit un fichier texte du répertoire personnel.".into(),
+                description:
+                    "Lit un fichier texte du répertoire personnel ou du dossier de travail.".into(),
                 parameters: schema(json!({ "path": { "type": "string" } }), vec!["path"]),
             },
             requires_approval: false,
@@ -38,7 +39,8 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "list_directory".into(),
-                description: "Liste un dossier du répertoire personnel.".into(),
+                description: "Liste un dossier du répertoire personnel ou du dossier de travail."
+                    .into(),
                 parameters: schema(json!({ "path": { "type": "string" } }), vec!["path"]),
             },
             requires_approval: false,
@@ -129,9 +131,18 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
     tools
 }
 
-fn sandbox() -> Result<Sandbox, String> {
+fn sandbox(state: &AppState) -> Result<Sandbox, String> {
     let home = std::env::var_os("HOME").ok_or("HOME introuvable")?;
-    Sandbox::new(PathBuf::from(home)).map_err(|error| error.to_string())
+    let working_dir: Vec<PathBuf> = state
+        .db
+        .get_setting(crate::commands_settings::WORKING_DIR_KEY)
+        .ok()
+        .flatten()
+        .filter(|value| !value.trim().is_empty())
+        .map(PathBuf::from)
+        .into_iter()
+        .collect();
+    Sandbox::with_extra_roots(PathBuf::from(home), working_dir).map_err(|error| error.to_string())
 }
 
 pub async fn execute(
@@ -146,13 +157,13 @@ pub async fn execute(
                 .get("path")
                 .and_then(Value::as_str)
                 .ok_or("path manquant")?;
-            sandbox()?
+            sandbox(state)?
                 .read_text(path)
                 .map_err(|error| error.to_string())?
         }
         "list_directory" => {
             let path = arguments.get("path").and_then(Value::as_str).unwrap_or(".");
-            let entries = sandbox()?
+            let entries = sandbox(state)?
                 .list_dir(path)
                 .map_err(|error| error.to_string())?;
             entries
@@ -181,7 +192,7 @@ pub async fn execute(
                 .get("content")
                 .and_then(Value::as_str)
                 .ok_or("content manquant")?;
-            let written = sandbox()?
+            let written = sandbox(state)?
                 .write_text(path, content)
                 .map_err(|error| error.to_string())?;
             format!("Fichier écrit : {}", written.to_string_lossy())
@@ -191,7 +202,7 @@ pub async fn execute(
                 .get("command")
                 .and_then(Value::as_str)
                 .ok_or("command manquante")?;
-            let output = sandbox()?
+            let output = sandbox(state)?
                 .run_shell(command, false, true)
                 .map_err(|error| error.to_string())?;
             format!(
@@ -248,7 +259,7 @@ pub async fn execute(
                 .get("path")
                 .and_then(Value::as_str)
                 .unwrap_or("Captures/capture-glm.png");
-            let written = sandbox()?
+            let written = sandbox(state)?
                 .screenshot(path)
                 .map_err(|error| error.to_string())?;
             format!("Capture enregistrée : {}", written.to_string_lossy())

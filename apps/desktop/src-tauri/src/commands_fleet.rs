@@ -14,6 +14,22 @@ pub fn detect_agents() -> Vec<AgentInfo> {
     detect_all()
 }
 
+/// Vrai si `path` est (ou est à l'intérieur d')un dépôt git.
+#[tauri::command]
+pub fn is_git_repo(path: String) -> bool {
+    let candidate = Path::new(&path);
+    if !candidate.is_dir() {
+        return false;
+    }
+    std::process::Command::new("git")
+        .arg("-C")
+        .arg(candidate)
+        .args(["rev-parse", "--is-inside-work-tree"])
+        .output()
+        .map(|output| output.status.success())
+        .unwrap_or(false)
+}
+
 #[tauri::command]
 pub fn start_fleet(
     app: AppHandle,

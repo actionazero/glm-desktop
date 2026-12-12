@@ -37,6 +37,7 @@ const FleetView = lazy(() =>
 import { useAppStore } from "./store/app";
 import { useChatStore } from "./store/chat";
 import { useFleetStore } from "./store/fleet";
+import { useWorkspaceStore } from "./store/workspace";
 import { fetchAppInfo, inTauri } from "./lib/tauri";
 
 let chatInitialized = false;
@@ -126,6 +127,7 @@ export default function App() {
     if (chatInitialized) return;
     chatInitialized = true;
     void useChatStore.getState().init();
+    void useWorkspaceStore.getState().load();
   }, []);
 
   // Ctrl+L : ramène le focus dans le composer (comme la barre d'adresse).
