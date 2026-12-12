@@ -1,6 +1,6 @@
 pkgbase = glm-desktop
 	pkgdesc = Assistant IA local : chat, bots compagnons (Dots), flotte d'agents et artefacts
-	pkgver = 1.15.1
+	pkgver = 1.15.2
 	pkgrel = 1
 	url = https://github.com/glm-desktop/glm-desktop
 	arch = x86_64

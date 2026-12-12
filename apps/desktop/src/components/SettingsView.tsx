@@ -1388,14 +1388,20 @@ export function SettingsView() {
                 {[
                   ["Ctrl + ,", t("settings.title")],
                   ["Ctrl + L", t("settings.shortcuts.composer")],
+                  ["Entrée / Maj + Entrée", t("settings.shortcuts.enter")],
+                  ["Ctrl + Shift + Entrée", t("agent.resume")],
+                  ["Ctrl + `", t("terminal.title")],
+                  ["Ctrl + Shift + P", t("topbar.model")],
                   ["Ctrl + B", t("nav.bots")],
                   ["Ctrl + M", t("nav.memory")],
                   ["Ctrl + Shift + M", t("nav.mcp")],
                   ["Ctrl + Shift + K", t("nav.skills")],
                   ["Ctrl + Shift + W", t("web.title")],
+                  ["Ctrl + Shift + C", t("nav.connections")],
                   ["Ctrl + Shift + F", t("nav.fleet")],
-                  ["Ctrl + Shift + N", t("settings.shortcuts.newMission")],
-                  ["Entrée / Maj + Entrée", t("settings.shortcuts.enter")],
+                  ["Ctrl + Shift + T", t("panel.tasks")],
+                  ["Ctrl + Shift + U", t("panel.preview")],
+                  ["Ctrl + Shift + N", t("settings.shortcuts.newChat")],
                 ].map(([keys, action]) => (
                   <tr key={keys}>
                     <td><kbd>{keys}</kbd></td>

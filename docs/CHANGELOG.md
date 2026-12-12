@@ -2,6 +2,15 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.15.2] — 2026-12-12
+
+### Corrigé
+
+- **Liste des raccourcis complète** dans Réglages : terminal (``Ctrl + ` ``),
+  sélecteur de modèle, connexions, Mission Control, aperçu navigateur et reprise
+  d'exécution (`Ctrl + Shift + Entrée`) y figurent désormais, avec la
+  description exacte de `Ctrl + Shift + N` (nouvelle conversation ou mission).
+
 ## [1.15.1] — 2026-12-12
 
 ### Corrigé
