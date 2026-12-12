@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import type { UserMemory } from "@glm/shared";
 import { UserMemoryPanel } from "./UserMemoryPanel";
@@ -138,6 +138,36 @@ describe("UserMemoryPanel", () => {
         "user_memory_upsert",
         expect.objectContaining({ content: "Je préfère les réponses courtes." }),
       ),
+    );
+  });
+
+  it("supprime un souvenir après confirmation", async () => {
+    render(<UserMemoryPanel open onClose={() => undefined} />);
+    await waitFor(() =>
+      expect(screen.getByText("Je préfère les réponses en français.")).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByLabelText("Effacer"));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Effacer" }));
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("user_memory_delete", {
+        memoryId: "mem-1",
+      }),
+    );
+  });
+
+  it("vide toute la mémoire après confirmation", async () => {
+    render(<UserMemoryPanel open onClose={() => undefined} />);
+    await waitFor(() =>
+      expect(screen.getByText("Je préfère les réponses en français.")).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Vider la mémoire" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Vider la mémoire" }),
+    );
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("user_memory_clear"),
     );
   });
 });

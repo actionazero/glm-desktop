@@ -2,6 +2,17 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.8.1] — 2026-12-12
+
+### Corrigé
+
+- **Suppression des souvenirs** : la boîte de confirmation « Vider toute la
+  mémoire ? » et « Effacer ce souvenir ? » passait sous le panneau Mémoire
+  (z-index), ce qui masquait et rendait inutilisable le bouton de confirmation.
+  Les modales passent désormais au-dessus des panneaux latéraux ; la
+  suppression unitaire et la purge complète sont de nouveau opérationnelles.
+- Tests de régression ajoutés pour la suppression unitaire et le vidage complet.
+
 ## [1.8.0] — 2026-12-12
 
 ### Ajouté
