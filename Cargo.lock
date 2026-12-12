@@ -1445,7 +1445,7 @@ dependencies = [
 
 [[package]]
 name = "glm-agents"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "glm-core",
  "serde",
@@ -1456,11 +1456,11 @@ dependencies = [
 
 [[package]]
 name = "glm-avatars"
-version = "1.2.0"
+version = "1.3.0"
 
 [[package]]
 name = "glm-cli"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "glm-agents",
  "glm-core",
@@ -1472,7 +1472,7 @@ dependencies = [
 
 [[package]]
 name = "glm-core"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "glm-llm",
  "serde",
@@ -1481,7 +1481,7 @@ dependencies = [
 
 [[package]]
 name = "glm-desktop"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "base64 0.22.1",
  "calamine",
@@ -1509,7 +1509,7 @@ dependencies = [
 
 [[package]]
 name = "glm-llm"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -1523,7 +1523,7 @@ dependencies = [
 
 [[package]]
 name = "glm-mcp"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "chrono",
  "futures-util",
@@ -1539,7 +1539,7 @@ dependencies = [
 
 [[package]]
 name = "glm-memory"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "glm-core",
  "rusqlite",
@@ -1552,7 +1552,7 @@ dependencies = [
 
 [[package]]
 name = "glm-tools"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "serde",
  "tempfile",
@@ -1561,7 +1561,7 @@ dependencies = [
 
 [[package]]
 name = "glm-voice"
-version = "1.2.0"
+version = "1.3.0"
 
 [[package]]
 name = "glob"
