@@ -7,6 +7,7 @@ use glm_connect::{Capability, ConnectorId};
 use glm_llm::ToolDefinition;
 use glm_tools::Sandbox;
 use serde_json::{json, Value};
+use tauri::Emitter;
 
 use crate::secrets;
 use crate::state::AppState;
@@ -283,6 +284,88 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         },
         ToolSpec {
             definition: ToolDefinition {
+                name: "browser_navigate".into(),
+                description: "Ouvre une URL dans le navigateur Playwright et l'affiche dans l'aperçu.".into(),
+                parameters: schema(json!({ "url": { "type": "string" } }), vec!["url"]),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "browser_click".into(),
+                description: "Clique sur un élément de la page via un sélecteur CSS (approbation requise).".into(),
+                parameters: schema(json!({ "selector": { "type": "string" } }), vec!["selector"]),
+            },
+            requires_approval: true,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "browser_screenshot".into(),
+                description: "Prend une capture de la page courante avec Playwright.".into(),
+                parameters: schema(json!({}), vec![]),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "browser_evaluate".into(),
+                description: "Évalue une expression JavaScript dans la page courante (ex. document.title) — approbation requise.".into(),
+                parameters: schema(
+                    json!({ "expression": { "type": "string" } }),
+                    vec!["expression"],
+                ),
+            },
+            requires_approval: true,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "browser_get_console_logs".into(),
+                description: "Récupère les erreurs console de la page courante (Playwright).".into(),
+                parameters: schema(json!({}), vec![]),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "run_in_background".into(),
+                description: "Lance une commande shell longue en arrière-plan (sandbox) et rend la main immédiatement. La tâche est suivie dans Mission Control.".into(),
+                parameters: schema(
+                    json!({
+                        "command": { "type": "string" },
+                        "task_name": { "type": "string" }
+                    }),
+                    vec!["command", "task_name"],
+                ),
+            },
+            requires_approval: true,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "check_background_task".into(),
+                description: "Renvoie l'état, les logs et le code de sortie d'une tâche d'arrière-plan.".into(),
+                parameters: schema(
+                    json!({ "task_name": { "type": "string" } }),
+                    vec!["task_name"],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
                 name: "web_search".into(),
                 description: "Cherche sur le web configuré (approbation requise).".into(),
                 parameters: schema(json!({ "query": { "type": "string" } }), vec!["query"]),
@@ -382,7 +465,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
     tools
 }
 
-fn sandbox(state: &AppState) -> Result<Sandbox, String> {
+pub(crate) fn sandbox_for(state: &AppState) -> Result<Sandbox, String> {
     let home = std::env::var_os("HOME").ok_or("HOME introuvable")?;
     let working_dir: Vec<PathBuf> = state
         .db
@@ -412,7 +495,7 @@ pub async fn execute(
             if glm_tools::security::is_sensitive_path(path) {
                 return Err("Fichier sensible protégé : accès interdit.".into());
             }
-            sandbox(state)?
+            sandbox_for(state)?
                 .read_text(path)
                 .map_err(|error| error.to_string())?
         }
@@ -433,7 +516,7 @@ pub async fn execute(
                 .get("end_line")
                 .and_then(Value::as_u64)
                 .unwrap_or(start as u64 + 199) as usize;
-            let text = sandbox(state)?
+            let text = sandbox_for(state)?
                 .read_text(path)
                 .map_err(|error| error.to_string())?;
             let lines: Vec<&str> = text.lines().collect();
@@ -448,7 +531,7 @@ pub async fn execute(
         }
         "list_files" => {
             let path = arguments.get("path").and_then(Value::as_str).unwrap_or(".");
-            let root = sandbox(state)?
+            let root = sandbox_for(state)?
                 .resolve(path)
                 .map_err(|error| error.to_string())?;
             let mut files = Vec::new();
@@ -467,7 +550,7 @@ pub async fn execute(
             let base = arguments.get("path").and_then(Value::as_str).unwrap_or(".");
             let regex =
                 regex::Regex::new(pattern).map_err(|error| format!("Regex invalide : {error}"))?;
-            let root = sandbox(state)?
+            let root = sandbox_for(state)?
                 .resolve(base)
                 .map_err(|error| error.to_string())?;
             let mut results = Vec::new();
@@ -494,7 +577,7 @@ pub async fn execute(
             if old.is_empty() {
                 return Err("old_string vide : remplacement refusé.".into());
             }
-            let sandbox = sandbox(state)?;
+            let sandbox = sandbox_for(state)?;
             let text = sandbox.read_text(path).map_err(|error| error.to_string())?;
             let occurrences = text.matches(old).count();
             if occurrences == 0 {
@@ -513,7 +596,7 @@ pub async fn execute(
         }
         "list_directory" => {
             let path = arguments.get("path").and_then(Value::as_str).unwrap_or(".");
-            let entries = sandbox(state)?
+            let entries = sandbox_for(state)?
                 .list_dir(path)
                 .map_err(|error| error.to_string())?;
             entries
@@ -542,7 +625,7 @@ pub async fn execute(
                 .get("content")
                 .and_then(Value::as_str)
                 .ok_or("content manquant")?;
-            let written = sandbox(state)?
+            let written = sandbox_for(state)?
                 .write_text(path, content)
                 .map_err(|error| error.to_string())?;
             format!("Fichier écrit : {}", written.to_string_lossy())
@@ -552,7 +635,7 @@ pub async fn execute(
                 .get("command")
                 .and_then(Value::as_str)
                 .ok_or("command manquante")?;
-            let output = sandbox(state)?
+            let output = sandbox_for(state)?
                 .run_shell(command, false, true)
                 .map_err(|error| error.to_string())?;
             format!(
@@ -772,6 +855,130 @@ pub async fn execute(
             );
             format!("Worktree supprimé : {path}")
         }
+        "browser_navigate" => {
+            let url = arguments
+                .get("url")
+                .and_then(Value::as_str)
+                .ok_or("url manquante")?;
+            let result = call_playwright(state, "browser_navigate", json!({ "url": url })).await?;
+            if let Ok(mut slot) = state.browser_url.lock() {
+                *slot = url.to_string();
+            }
+            emit_preview(state, url);
+            result.text
+        }
+        "browser_click" => {
+            let selector = arguments
+                .get("selector")
+                .and_then(Value::as_str)
+                .ok_or("selector manquant")?;
+            call_playwright(
+                state,
+                "browser_click",
+                json!({ "element": selector, "target": selector }),
+            )
+            .await?
+            .text
+        }
+        "browser_screenshot" => {
+            let result = call_playwright(state, "browser_take_screenshot", json!({})).await?;
+            let url = state
+                .browser_url
+                .lock()
+                .map(|value| value.clone())
+                .unwrap_or_default();
+            emit_preview(state, &url);
+            let mut text = result.text;
+            if let Some(encoded) = result.images.first() {
+                use base64::Engine;
+                if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(encoded) {
+                    let dir = glm_core::data_dir().join("screenshots");
+                    let _ = std::fs::create_dir_all(&dir);
+                    let path = dir.join(format!(
+                        "capture-{}.png",
+                        chrono::Local::now().format("%Y%m%d-%H%M%S")
+                    ));
+                    let _ = std::fs::write(&path, &bytes);
+                    text.push_str(&format!("\nCapture enregistrée : {}", path.display()));
+                    if let Some(description) = describe_screenshot(state, &bytes).await {
+                        text.push_str(&format!("\nAnalyse visuelle : {description}"));
+                    }
+                }
+            }
+            text
+        }
+        "browser_evaluate" => {
+            let expression = arguments
+                .get("expression")
+                .and_then(Value::as_str)
+                .ok_or("expression manquante")?;
+            let result = call_playwright(
+                state,
+                "browser_evaluate",
+                json!({ "function": format!("() => ({expression})") }),
+            )
+            .await?;
+            result.text
+        }
+        "browser_get_console_logs" => {
+            call_playwright(
+                state,
+                "browser_console_messages",
+                json!({ "level": "error" }),
+            )
+            .await?
+            .text
+        }
+        "run_in_background" => {
+            let command = arguments
+                .get("command")
+                .and_then(Value::as_str)
+                .ok_or("command manquante")?;
+            let name = arguments
+                .get("task_name")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let app = state
+                .app_handle
+                .lock()
+                .ok()
+                .and_then(|value| value.clone())
+                .ok_or("Application indisponible.")?;
+            let view = state
+                .background
+                .spawn(app, state.clone(), command.to_string(), name.to_string())
+                .await?;
+            format!(
+                "Tâche « {} » lancée en arrière-plan (id {}). Utilise check_background_task avec son nom pour lire les logs.",
+                view.name, view.id
+            )
+        }
+        "check_background_task" => {
+            let name = arguments
+                .get("task_name")
+                .and_then(Value::as_str)
+                .ok_or("task_name manquante")?;
+            let view = state
+                .background
+                .get(name)
+                .await
+                .ok_or("Tâche introuvable.")?;
+            format!(
+                "Tâche « {} » — {} (code {:?})\nCommande : {}\nSortie :\n{}",
+                view.name,
+                view.status,
+                view.exit_code,
+                view.command,
+                view.output
+                    .chars()
+                    .rev()
+                    .take(12000)
+                    .collect::<String>()
+                    .chars()
+                    .rev()
+                    .collect::<String>()
+            )
+        }
         "web_search" => {
             let query = arguments
                 .get("query")
@@ -819,7 +1026,7 @@ pub async fn execute(
                 .get("path")
                 .and_then(Value::as_str)
                 .unwrap_or("Captures/capture-glm.png");
-            let written = sandbox(state)?
+            let written = sandbox_for(state)?
                 .screenshot(path)
                 .map_err(|error| error.to_string())?;
             format!("Capture enregistrée : {}", written.to_string_lossy())
@@ -977,6 +1184,117 @@ pub fn classify(
         .and_then(Value::as_str)
         .unwrap_or_default();
     Some(glm_tools::security::classify_command(command))
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PreviewPayload {
+    url: String,
+}
+
+fn emit_preview(state: &AppState, url: &str) {
+    let Some(app) = state.app_handle.lock().ok().and_then(|value| value.clone()) else {
+        return;
+    };
+    let _ = app.emit("browser://preview", PreviewPayload { url: url.into() });
+}
+
+async fn call_playwright(
+    state: &AppState,
+    tool: &str,
+    arguments: Value,
+) -> Result<glm_mcp::client::ToolCallResult, String> {
+    let client = crate::commands_mcp::ensure_connected(state, "playwright")
+        .await
+        .map_err(|error| format!("Navigateur Playwright indisponible : {error}"))?;
+    let result = client
+        .call_tool(tool, arguments)
+        .await
+        .map_err(|error| format!("Navigateur : {error}"))?;
+    if result.is_error {
+        Err(result.text)
+    } else {
+        Ok(result)
+    }
+}
+
+fn looks_like_vision(model: &str) -> bool {
+    let name = model.to_lowercase();
+    [
+        "vl",
+        "vision",
+        "llava",
+        "minicpm-v",
+        "glm-4v",
+        "gpt-4o",
+        "gpt-4.1",
+        "gpt-5",
+        "claude",
+        "gemini",
+        "pixtral",
+        "qvq",
+    ]
+    .iter()
+    .any(|marker| name.contains(marker))
+}
+
+fn vision_target(state: &AppState) -> Option<(String, String)> {
+    let (provider, model) = state
+        .active_model
+        .lock()
+        .ok()
+        .and_then(|value| value.clone())?;
+    if looks_like_vision(&model) {
+        return Some((provider, model));
+    }
+    let vision_model = state
+        .db
+        .get_setting("vision.model")
+        .ok()
+        .flatten()
+        .filter(|value| !value.trim().is_empty())?;
+    let vision_provider = state
+        .db
+        .get_setting("vision.provider")
+        .ok()
+        .flatten()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or(provider);
+    Some((vision_provider, vision_model))
+}
+
+/// Décrit une capture via le modèle actif (si vision) ou le modèle de secours.
+async fn describe_screenshot(state: &AppState, bytes: &[u8]) -> Option<String> {
+    use base64::Engine;
+    let (provider_id, model) = vision_target(state)?;
+    let provider = crate::commands::resolve_provider(&state.db, &provider_id).ok()?;
+    let image = base64::engine::general_purpose::STANDARD.encode(bytes);
+    let mut message = glm_llm::Message::new(
+        glm_llm::Role::User,
+        "Décris précisément cette capture d'écran de page web : structure visible, textes, erreurs éventuelles et différences avec l'interface attendue.".to_string(),
+    );
+    message.images = vec![image];
+    let mut receiver = provider
+        .chat(
+            &model,
+            vec![message],
+            Vec::new(),
+            tokio_util::sync::CancellationToken::new(),
+        )
+        .await
+        .ok()?;
+    let mut description = String::new();
+    while let Some(event) = receiver.recv().await {
+        if let glm_llm::ChatEvent::Token { delta } = event {
+            description.push_str(&delta);
+        }
+    }
+    let description = description.trim().to_string();
+    if description.is_empty() {
+        None
+    } else {
+        Some(description)
+    }
 }
 
 fn working_directory(state: &AppState) -> Option<String> {
@@ -1249,6 +1567,15 @@ mod tests {
         std::env::remove_var("GLM_SECRET_TEST");
         assert!(!out.contains("do-not-leak"));
         assert!(out.contains("[code de sortie : 0]"));
+    }
+
+    #[test]
+    fn vision_detection_par_nom_de_modele() {
+        assert!(looks_like_vision("glm-4v-plus"));
+        assert!(looks_like_vision("qwen2.5-vl:7b"));
+        assert!(looks_like_vision("gpt-4o"));
+        assert!(!looks_like_vision("glm-4.6"));
+        assert!(!looks_like_vision("qwen2.5-coder"));
     }
 
     #[tokio::test]

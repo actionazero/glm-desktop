@@ -1,9 +1,11 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
   AgentBudget,
   AgentCheckpoint,
+  BackgroundTaskView,
+  BrowserPreviewPayload,
   SubagentView,
   ChatErrorPayload,
   DonePayload,
@@ -23,6 +25,7 @@ import { DoctorDialog } from "./components/DoctorDialog";
 import { MemoryDialog } from "./components/MemoryDialog";
 import { UserMemoryPanel } from "./components/UserMemoryPanel";
 import { ApprovalDialog } from "./components/ApprovalDialog";
+import { TaskToasts } from "./components/TaskToasts";
 import { WebDialog } from "./components/WebDialog";
 import { SettingsView } from "./components/SettingsView";
 import { applyAppearance } from "./lib/appearance";
@@ -58,9 +61,12 @@ import { useAppStore } from "./store/app";
 import { useChatStore } from "./store/chat";
 import { useFleetStore } from "./store/fleet";
 import { useSubagentsStore } from "./store/subagents";
+import { useTasksStore } from "./store/tasks";
+import { usePreviewStore } from "./store/preview";
 import { useTerminalStore } from "./store/terminal";
 import { useWorkspaceStore } from "./store/workspace";
 import { fetchAppInfo, inTauri } from "./lib/tauri";
+import { translate } from "./i18n";
 
 let chatInitialized = false;
 
@@ -78,6 +84,8 @@ export default function App() {
   const sidebarCollapsed = useAppStore((state) => state.sidebarCollapsed);
   const setAppInfo = useAppStore((state) => state.setAppInfo);
   const setRuntime = useAppStore((state) => state.setRuntime);
+  const setPanelTab = useAppStore((state) => state.setPanelTab);
+  const [closePrompt, setClosePrompt] = useState<number | null>(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -129,6 +137,16 @@ export default function App() {
       ),
       listen<SubagentView>(IPC_EVENTS.subagentUpdate, (event) =>
         useSubagentsStore.getState().apply(event.payload),
+      ),
+      listen<BackgroundTaskView>(IPC_EVENTS.backgroundUpdate, (event) =>
+        useTasksStore.getState().apply(event.payload),
+      ),
+      listen<BrowserPreviewPayload>(IPC_EVENTS.browserPreview, (event) => {
+        usePreviewStore.getState().setUrl(event.payload.url);
+        if (event.payload.url) setPanelTab("preview");
+      }),
+      listen<number>(IPC_EVENTS.closeRequested, (event) =>
+        setClosePrompt(event.payload),
       ),
     ]);
     return () => {
@@ -190,6 +208,8 @@ export default function App() {
     void useChatStore.getState().init();
     void useWorkspaceStore.getState().load();
     void useSubagentsStore.getState().load();
+    void useTasksStore.getState().load();
+    void usePreviewStore.getState().load();
   }, []);
 
   // Ctrl+L : ramène le focus dans le composer (comme la barre d'adresse).
@@ -247,10 +267,19 @@ export default function App() {
       } else if (key === "f" && event.shiftKey) {
         event.preventDefault();
         useAppStore.getState().setView("fleet");
+      } else if (key === "t" && event.shiftKey) {
+        event.preventDefault();
+        useAppStore.getState().togglePanel("tasks");
+      } else if (key === "u" && event.shiftKey) {
+        event.preventDefault();
+        useAppStore.getState().togglePanel("preview");
       } else if (key === "n" && event.shiftKey) {
+        event.preventDefault();
         if (useAppStore.getState().view === "fleet") {
-          event.preventDefault();
           useFleetStore.getState().setMissionOpen(true);
+        } else {
+          void useChatStore.getState().newChat();
+          document.getElementById("composer-input")?.focus();
         }
       } else if (key === "m") {
         event.preventDefault();
@@ -317,6 +346,50 @@ export default function App() {
         onClose={() => setDotsMemoryOpen(false)}
       />
       <WebDialog open={webOpen} onClose={() => setWebOpen(false)} />
+      <TaskToasts />
+      {closePrompt !== null && (
+        <div className="modal-backdrop" onClick={() => setClosePrompt(null)}>
+          <div
+            className="modal modal--small"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="close-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="modal-header">
+              <h2 id="close-title">{translate(locale, "close.title")}</h2>
+            </header>
+            <div className="modal-body">
+              <p className="modal-text">
+                {translate(locale, "close.message", { count: closePrompt })}
+              </p>
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="button button--ghost"
+                  onClick={() => setClosePrompt(null)}
+                >
+                  {translate(locale, "close.stay")}
+                </button>
+                <button
+                  type="button"
+                  className="button button--ghost"
+                  onClick={() => invoke("quit_app", { cancelTasks: true })}
+                >
+                  {translate(locale, "close.cancel")}
+                </button>
+                <button
+                  type="button"
+                  className="button button--primary"
+                  onClick={() => invoke("quit_app", { cancelTasks: false })}
+                >
+                  {translate(locale, "close.daemon")}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

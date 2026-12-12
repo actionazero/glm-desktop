@@ -5,10 +5,12 @@
 
 mod approvals;
 mod attachments;
+mod background;
 mod chat;
 mod checkpoints;
 mod commands;
 mod commands_approvals;
+mod commands_background;
 mod commands_checkpoints;
 mod commands_connections;
 mod commands_export;
@@ -53,6 +55,10 @@ use commands::{
 };
 use commands_approvals::{
     approvals_list, approvals_revoke, approvals_revoke_all, approvals_set_blacklist,
+};
+use commands_background::{
+    background_cancel, background_cancel_all, background_list, background_running,
+    browser_current_url, open_browser_preview, quit_app,
 };
 use commands_checkpoints::{checkpoint_latest, checkpoint_rollback};
 use commands_connections::{
@@ -126,6 +132,16 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let state = window.app_handle().state::<AppState>();
+                if state.background.running_count() > 0
+                    && !commands_background::ALLOW_CLOSE.load(Ordering::Relaxed)
+                {
+                    api.prevent_close();
+                    use tauri::Emitter;
+                    let _ = window.emit("app://close-requested", state.background.running_count());
+                }
+            }
             if let tauri::WindowEvent::Destroyed = event {
                 let state = window.app_handle().state::<AppState>();
                 let mcp = state.mcp.clone();
@@ -282,6 +298,13 @@ pub fn run() {
             connection_events,
             checkpoint_latest,
             checkpoint_rollback,
+            background_list,
+            background_cancel,
+            background_cancel_all,
+            background_running,
+            open_browser_preview,
+            browser_current_url,
+            quit_app,
             subagents_list,
             subagent_cancel,
             terminal_create,

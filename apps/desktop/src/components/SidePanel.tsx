@@ -1,10 +1,16 @@
-import { Boxes, Users, X } from "lucide-react";
+import { Boxes, Globe, Terminal, Users, X } from "lucide-react";
 import { useAppStore } from "../store/app";
 import { lazy, Suspense } from "react";
 import { translate } from "../i18n";
 
 const ArtifactPanel = lazy(() =>
   import("./ArtifactPanel").then((module) => ({ default: module.ArtifactPanel })),
+);
+const MissionControl = lazy(() =>
+  import("./MissionControl").then((module) => ({ default: module.MissionControl })),
+);
+const BrowserPreview = lazy(() =>
+  import("./BrowserPreview").then((module) => ({ default: module.BrowserPreview })),
 );
 
 export function SidePanel() {
@@ -41,6 +47,26 @@ export function SidePanel() {
             <Users size={15} strokeWidth={1.5} />
             {t("panel.fleet")}
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={panelTab === "tasks"}
+            className={`panel-tab ${panelTab === "tasks" ? "is-active" : ""}`}
+            onClick={() => setPanelTab("tasks")}
+          >
+            <Terminal size={15} strokeWidth={1.5} />
+            {t("panel.tasks")}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={panelTab === "preview"}
+            className={`panel-tab ${panelTab === "preview" ? "is-active" : ""}`}
+            onClick={() => setPanelTab("preview")}
+          >
+            <Globe size={15} strokeWidth={1.5} />
+            {t("panel.preview")}
+          </button>
         </div>
         <button
           type="button"
@@ -57,6 +83,14 @@ export function SidePanel() {
         {panelTab === "artifacts" ? (
           <Suspense fallback={<div className="panel-empty">…</div>}>
             <ArtifactPanel />
+          </Suspense>
+        ) : panelTab === "tasks" ? (
+          <Suspense fallback={<div className="panel-empty">…</div>}>
+            <MissionControl />
+          </Suspense>
+        ) : panelTab === "preview" ? (
+          <Suspense fallback={<div className="panel-empty">…</div>}>
+            <BrowserPreview />
           </Suspense>
         ) : (
           <div className="panel-empty">

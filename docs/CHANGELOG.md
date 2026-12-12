@@ -2,6 +2,39 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.15.0] — 2026-12-12
+
+### Ajouté
+
+- **Computer Use** : serveur MCP Playwright pré-configuré et activé par défaut ;
+  outils `browser_navigate`, `browser_click`, `browser_screenshot`,
+  `browser_evaluate` (approbation requise) et `browser_get_console_logs`.
+- **Multimodal** : les images renvoyées par MCP sont conservées ; les captures
+  sont enregistrées et décrites par le modèle actif s'il est multimodal, ou par
+  le modèle de secours `vision.provider` / `vision.model`.
+- **Boucle de vérification UI** : le prompt système impose de lancer le serveur,
+  naviguer sur localhost, capturer l'écran et lire la console après toute
+  modification front-end.
+- **Tâches asynchrones** : `run_in_background(command, task_name)` dans un
+  sous-processus sandboxé, `check_background_task(task_name)` pour les logs et
+  le code de sortie ; limite de 8 tâches simultanées.
+- **Mission Control** : panneau latéral (Ctrl+Maj+T) listant les tâches avec
+  statut, durée, logs et arrêt individuel ; toasts de fin ou d'échec.
+- **Aperçu navigateur** : onglet latéral (Ctrl+Maj+R) affichant l'URL suivie par
+  l'agent, avec saisie d'URL et rechargement.
+- **Fermeture** : si des tâches tournent, choix entre les laisser continuer en
+  daemon (processus orphelin) ou les annuler avant de quitter.
+
+### Vérifié
+
+- Page HTML locale servie sur `localhost:8765`, navigation Playwright, capture
+  d'écran et titre `Mission Control Test` confirmé.
+- Erreur JS injectée (`notDefinedFunction is not defined`) retrouvée via
+  `browser_get_console_logs`, fichier corrigé par l'agent, console vérifiée.
+- `sleep 10 && echo Done` lancé en arrière-plan : chat immédiatement utilisable,
+  carte Mission Control « Terminée, 10 s, code 0 » et toast affiché.
+- 81 tests UI et 164 tests Rust ; fmt, clippy, tsc et build verts.
+
 ## [1.14.0] — 2026-12-12
 
 ### Ajouté

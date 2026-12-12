@@ -490,6 +490,21 @@ export interface ToolApproval {
   securityReason: string | null;
 }
 
+export interface BackgroundTaskView {
+  id: string;
+  name: string;
+  command: string;
+  status: string;
+  output: string;
+  exitCode: number | null;
+  startedAt: number;
+  endedAt: number | null;
+}
+
+export interface BrowserPreviewPayload {
+  url: string;
+}
+
 export interface SubagentLog {
   name: string;
   status: string;
@@ -578,6 +593,9 @@ export const IPC_EVENTS = {
   chatBudget: "chat://budget",
   checkpointCreated: "checkpoint://created",
   subagentUpdate: "subagent://update",
+  backgroundUpdate: "background://update",
+  browserPreview: "browser://preview",
+  closeRequested: "app://close-requested",
   agentStatus: "agent://status",
 } as const;
 

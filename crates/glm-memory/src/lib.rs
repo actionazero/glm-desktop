@@ -1647,6 +1647,14 @@ impl Db {
              VALUES ('filesystem', 'Filesystem', 'npx', ?1, '{}', 'stdio', 1, ?2)",
             params![args, now],
         )?;
+        let browser_args = serde_json::to_string(&["-y", "@playwright/mcp@latest"])
+            .unwrap_or_else(|_| "[]".into());
+        connection.execute(
+            "INSERT OR IGNORE INTO mcp_servers
+                (id, name, command, args, env, transport, enabled, created_at)
+             VALUES ('playwright', 'Playwright (navigateur)', 'npx', ?1, '{}', 'stdio', 1, ?2)",
+            params![browser_args, now],
+        )?;
         Ok(())
     }
 

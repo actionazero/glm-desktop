@@ -85,7 +85,10 @@ pub(crate) async fn connect_server(
     Ok(handle)
 }
 
-async fn ensure_connected(state: &AppState, server_id: &str) -> Result<Arc<McpHandle>, String> {
+pub(crate) async fn ensure_connected(
+    state: &AppState,
+    server_id: &str,
+) -> Result<Arc<McpHandle>, String> {
     if let Some(client) = state.mcp.client(server_id) {
         return Ok(client);
     }

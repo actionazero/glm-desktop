@@ -22,6 +22,8 @@ struct ContentItem {
     kind: String,
     #[serde(default)]
     text: String,
+    #[serde(default)]
+    data: String,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -129,15 +131,18 @@ impl McpHttpClient {
             .ok_or_else(|| McpError::Provider("réponse vide".into()))?;
         let response: CallToolResponse = serde_json::from_value(result)
             .map_err(|error| McpError::Provider(error.to_string()))?;
-        let text = response
-            .content
-            .into_iter()
-            .filter(|item| item.kind == "text")
-            .map(|item| item.text)
-            .collect::<Vec<_>>()
-            .join("\n");
+        let mut text = Vec::new();
+        let mut images = Vec::new();
+        for item in response.content {
+            match item.kind.as_str() {
+                "text" => text.push(item.text),
+                "image" if !item.data.is_empty() => images.push(item.data),
+                _ => {}
+            }
+        }
         Ok(ToolCallResult {
-            text,
+            text: text.join("\n"),
+            images,
             is_error: response.is_error,
         })
     }

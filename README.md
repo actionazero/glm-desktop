@@ -38,6 +38,7 @@ utilisable sur un ASUS TUF A15 (16 Go RAM, GTX 1660 Ti 6 Go) et au-delà.
 | **M22** | Sécurité : classification SAFE/WRITE/DESTRUCTIVE/PRIVILEGED, garde-fou secrets, édition atomique — v1.12.0 | ✅ |
 | **M23** | Mémoire persistante, checkpoints Git et worktrees d'exploration — v1.13.0 | ✅ |
 | **M24** | MCP stdio/HTTP/SSE, sous-agents parallèles et vue d'orchestration — v1.14.0 | ✅ |
+| **M25** | Computer Use (Playwright, captures, console), tâches d'arrière-plan et Mission Control — v1.15.0 | ✅ |
 
 ## Captures
 
@@ -71,18 +72,18 @@ pnpm dev              # UI seule dans le navigateur (aperçu, sans backend)
 pnpm tauri dev        # application complète (Tauri + Wayland)
 ```
 
-## Téléchargement (v1.14.0)
+## Téléchargement (v1.15.0)
 
 Depuis la [release GitHub](https://github.com/actionazero/glm-desktop/releases/latest) :
 
-- `glm-desktop-1.14.0-1-x86_64.pkg.tar.zst` — paquet Arch/Omarchy ;
-- `GLM-Desktop_1.14.0_amd64.AppImage` — autres distributions ;
+- `glm-desktop-1.15.0-1-x86_64.pkg.tar.zst` — paquet Arch/Omarchy ;
+- `GLM-Desktop_1.15.0_amd64.AppImage` — autres distributions ;
 - `SHA256SUMS` — empreintes des fichiers.
 
 **Arch / Omarchy** (paquet natif, vérifié sur cette machine) :
 
 ```bash
-pkexec pacman -U glm-desktop-1.14.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-1.15.0-1-x86_64.pkg.tar.zst
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 glm doctor benchmark # latence, tok/s, RAM/VRAM réels
 ```
@@ -90,7 +91,7 @@ glm doctor benchmark # latence, tok/s, RAM/VRAM réels
 **AppImage** :
 
 ```bash
-chmod +x GLM-Desktop_1.14.0_amd64.AppImage
+chmod +x GLM-Desktop_1.15.0_amd64.AppImage
 ./GLM-Desktop_1.3.0_amd64.AppImage
 ```
 
@@ -173,6 +174,20 @@ Tout-en-un : `pnpm check` (nécessite `cargo` dans le `PATH`).
   touché).
 - Raccourcis : **Ctrl+Shift+F** Flotte, **Ctrl+Shift+N** nouvelle mission.
 - Événements temps réel `fleet://update` ; arrêt propre à la fermeture.
+
+## Computer Use & arrière-plan (M25)
+
+- **Navigateur** : Playwright MCP pré-configuré ; `browser_navigate`,
+  `browser_click`, `browser_screenshot`, `browser_evaluate` (approbation) et
+  `browser_get_console_logs`. Les captures sont enregistrées et analysées par un
+  modèle multimodal (actif ou de secours `vision.provider` / `vision.model`).
+- **Vérification UI** : après une modification front-end, l'agent lance le
+  serveur, navigue sur `localhost`, capture et lit la console avant de conclure.
+- **Tâches asynchrones** : `run_in_background` (sandbox, 8 max),
+  `check_background_task` pour les logs et le code de sortie.
+- **Mission Control** (Ctrl+Maj+T) : statut, durée, logs, arrêt individuel et
+  toasts de fin ; **Aperçu navigateur** (Ctrl+Maj+R).
+- **Fermeture** : laisser les tâches continuer en daemon ou les annuler.
 
 ## MCP & sous-agents (M24)
 
