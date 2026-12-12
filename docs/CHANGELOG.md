@@ -2,6 +2,31 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.16.0] — 2026-12-13
+
+### Ajouté
+
+- **Contexte Ollama configurable** : le fournisseur Ollama utilise l'API native
+  `/api/chat` avec `options.num_ctx`. La valeur par défaut passe de 8 192 à
+  **32 768 tokens**, et un champ « Taille du contexte (tokens) » apparaît dans
+  l'éditeur du fournisseur (Réglages → Modèles). Le libellé « Type de
+  fournisseur » remplace « Protocole » et propose « Ollama (natif) ».
+- **Agrandissement automatique** : si Ollama répond 400 avec une erreur de
+  contexte (`exceeds the available context size`, `context length exceeded`…),
+  la requête est réessayée en doublant `num_ctx` (jusqu'à 262 144, 4 essais)
+  sans interrompre la génération.
+- **Erreur actionnable** : si la fenêtre reste insuffisante, le message indique
+  le modèle, la valeur utilisée, le plafond et le chemin pour l'augmenter
+  (Réglages → Modèles).
+
+### Vérifié
+
+- Ollama réel (`qwen2.5:1.5b`) : message simple avec `num_ctx=8192` puis défaut
+  `num_ctx=32768` ; `ollama ps` confirme `CONTEXT 32768`.
+- Corps HTTP natif capturé par un serveur de test : `options.num_ctx` présent,
+  doublement 1024 → 2048 après une erreur de contexte.
+- 83 tests UI et 169 tests Rust ; fmt, clippy, tsc et build verts.
+
 ## [1.15.2] — 2026-12-12
 
 ### Corrigé

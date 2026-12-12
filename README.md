@@ -39,6 +39,7 @@ utilisable sur un ASUS TUF A15 (16 Go RAM, GTX 1660 Ti 6 Go) et au-delà.
 | **M23** | Mémoire persistante, checkpoints Git et worktrees d'exploration — v1.13.0 | ✅ |
 | **M24** | MCP stdio/HTTP/SSE, sous-agents parallèles et vue d'orchestration — v1.14.0 | ✅ |
 | **M25** | Computer Use (Playwright, captures, console), tâches d'arrière-plan et Mission Control — v1.15.0 | ✅ |
+| **M26** | Contexte Ollama natif (`num_ctx`) configurable et agrandissement automatique — v1.16.0 | ✅ |
 
 ## Captures
 
@@ -72,18 +73,18 @@ pnpm dev              # UI seule dans le navigateur (aperçu, sans backend)
 pnpm tauri dev        # application complète (Tauri + Wayland)
 ```
 
-## Téléchargement (v1.15.2)
+## Téléchargement (v1.16.0)
 
 Depuis la [release GitHub](https://github.com/actionazero/glm-desktop/releases/latest) :
 
-- `glm-desktop-1.15.2-1-x86_64.pkg.tar.zst` — paquet Arch/Omarchy ;
-- `GLM-Desktop_1.15.2_amd64.AppImage` — autres distributions ;
+- `glm-desktop-1.16.0-1-x86_64.pkg.tar.zst` — paquet Arch/Omarchy ;
+- `GLM-Desktop_1.16.0_amd64.AppImage` — autres distributions ;
 - `SHA256SUMS` — empreintes des fichiers.
 
 **Arch / Omarchy** (paquet natif, vérifié sur cette machine) :
 
 ```bash
-pkexec pacman -U glm-desktop-1.15.2-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-1.16.0-1-x86_64.pkg.tar.zst
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 glm doctor benchmark # latence, tok/s, RAM/VRAM réels
 ```
@@ -91,7 +92,7 @@ glm doctor benchmark # latence, tok/s, RAM/VRAM réels
 **AppImage** :
 
 ```bash
-chmod +x GLM-Desktop_1.15.2_amd64.AppImage
+chmod +x GLM-Desktop_1.16.0_amd64.AppImage
 ./GLM-Desktop_1.3.0_amd64.AppImage
 ```
 
@@ -174,6 +175,16 @@ Tout-en-un : `pnpm check` (nécessite `cargo` dans le `PATH`).
   touché).
 - Raccourcis : **Ctrl+Shift+F** Flotte, **Ctrl+Shift+N** nouvelle mission.
 - Événements temps réel `fleet://update` ; arrêt propre à la fermeture.
+
+## Contexte Ollama (M26)
+
+- L'API native `/api/chat` reçoit toujours `options.num_ctx`, avec **32 768
+  tokens** par défaut.
+- Champ **« Taille du contexte (tokens) »** dans l'éditeur du fournisseur
+  Ollama (Réglages → Modèles), stocké par fournisseur.
+- En cas d'erreur 400 « contexte dépassé », la requête double automatiquement
+  `num_ctx` (jusqu'à 262 144) avant de réessayer ; sinon un message clair
+  indique la limite et le réglage à augmenter.
 
 ## Computer Use & arrière-plan (M25)
 

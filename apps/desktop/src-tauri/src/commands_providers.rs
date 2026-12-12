@@ -84,7 +84,26 @@ fn is_local(provider: &Provider) -> bool {
         || provider.base_url.contains("127.0.0.1")
 }
 
-pub(crate) fn provider_config(provider: &Provider) -> Result<ProviderConfig, String> {
+/// Fenêtre de contexte configurée pour un fournisseur Ollama.
+///
+/// La clé spécifique au fournisseur est prioritaire, puis le réglage global,
+/// puis la valeur par défaut (32 768 tokens).
+pub(crate) fn ollama_num_ctx(db: &glm_memory::Db, provider_id: &str) -> Option<u32> {
+    let read = |key: &str| {
+        db.get_setting(key)
+            .ok()
+            .flatten()
+            .and_then(|value| value.trim().parse::<u32>().ok())
+            .filter(|value| *value >= 512)
+            .map(|value| value.min(glm_llm::ollama::MAX_NUM_CTX))
+    };
+    read(&format!("ollama.numCtx.{provider_id}")).or_else(|| read("ollama.numCtx"))
+}
+
+pub(crate) fn provider_config(
+    provider: &Provider,
+    num_ctx: Option<u32>,
+) -> Result<ProviderConfig, String> {
     let protocol = parse_protocol(&provider.protocol)?;
     let api_key = if protocol == Protocol::Ollama {
         None
@@ -97,6 +116,7 @@ pub(crate) fn provider_config(provider: &Provider) -> Result<ProviderConfig, Str
         protocol,
         base_url: provider.base_url.clone(),
         api_key,
+        num_ctx,
     })
 }
 
@@ -268,7 +288,7 @@ pub async fn test_provider(
     provider_id: String,
 ) -> Result<TestResult, String> {
     let provider = state.db.require_provider(&provider_id).map_err(failure)?;
-    let config = provider_config(&provider)?;
+    let config = provider_config(&provider, ollama_num_ctx(&state.db, &provider.id))?;
     let client = provider::build(&config);
     match tokio::time::timeout(Duration::from_secs(15), client.test_connection()).await {
         Ok(Ok(health)) => Ok(TestResult {
@@ -298,7 +318,7 @@ pub async fn list_provider_models(
     provider_id: String,
 ) -> Result<Vec<ModelInfo>, String> {
     let provider = state.db.require_provider(&provider_id).map_err(failure)?;
-    let config = provider_config(&provider)?;
+    let config = provider_config(&provider, ollama_num_ctx(&state.db, &provider.id))?;
     let client = provider::build(&config);
     let mut models = tokio::time::timeout(Duration::from_secs(15), client.list_models())
         .await
@@ -319,7 +339,7 @@ pub async fn list_all_models(state: State<'_, AppState>) -> Result<Vec<ProviderM
 
     for provider in providers.into_iter().filter(|provider| provider.enabled) {
         let local = is_local(&provider);
-        let config = match provider_config(&provider) {
+        let config = match provider_config(&provider, ollama_num_ctx(&state.db, &provider.id)) {
             Ok(config) => config,
             Err(error) => {
                 results.push(ProviderModels {
@@ -443,4 +463,33 @@ fn enrich(provider_name: &str, model: &mut ModelInfo) {
     let tools = !id.contains("embed") && !id.contains("whisper");
     model.vision = model.vision || vision;
     model.tools = model.tools || tools;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ollama_num_ctx_prefers_provider_then_global() {
+        let db = glm_memory::Db::open_in_memory().expect("base");
+        assert_eq!(ollama_num_ctx(&db, "ollama-local"), None);
+
+        db.set_setting("ollama.numCtx", "65536").expect("global");
+        assert_eq!(ollama_num_ctx(&db, "ollama-local"), Some(65_536));
+
+        db.set_setting("ollama.numCtx.ollama-local", "131072")
+            .expect("spécifique");
+        assert_eq!(ollama_num_ctx(&db, "ollama-local"), Some(131_072));
+
+        db.set_setting("ollama.numCtx.ollama-local", "10")
+            .expect("invalide");
+        assert_eq!(ollama_num_ctx(&db, "ollama-local"), Some(65_536));
+
+        db.set_setting("ollama.numCtx.ollama-local", "999999999")
+            .expect("trop grand");
+        assert_eq!(
+            ollama_num_ctx(&db, "ollama-local"),
+            Some(glm_llm::ollama::MAX_NUM_CTX)
+        );
+    }
 }

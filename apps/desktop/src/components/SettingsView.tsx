@@ -119,18 +119,35 @@ function ProviderEditor({
   const [protocol, setProtocol] = useState(provider?.provider.protocol ?? "openai");
   const [baseUrl, setBaseUrl] = useState(provider?.provider.baseUrl ?? "");
   const [apiKey, setApiKey] = useState("");
+  const [numCtx, setNumCtx] = useState("32768");
   const [enabled, setEnabled] = useState(provider?.provider.enabled ?? true);
   const [clearKey, setClearKey] = useState(false);
   const [catalogId, setCatalogId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    if (protocol !== "ollama") return;
+    let cancelled = false;
+    void invoke<Record<string, string>>("get_settings")
+      .then((settings) => {
+        if (cancelled) return;
+        const id = provider?.provider.id;
+        const specific = id ? settings[`ollama.numCtx.${id}`] : undefined;
+        setNumCtx(specific ?? settings["ollama.numCtx"] ?? "32768");
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [protocol, provider?.provider.id]);
+
   async function submit() {
     if (!name.trim() || !baseUrl.trim() || busy) return;
     setBusy(true);
     setError(null);
     try {
-      await invoke("save_provider", {
+      const saved = await invoke<ProviderView>("save_provider", {
         input: {
           id: provider?.provider.id ?? catalogId,
           name: name.trim(),
@@ -141,6 +158,17 @@ function ProviderEditor({
           clearKey,
         },
       });
+      if (protocol === "ollama") {
+        const parsed = Math.round(Number(numCtx));
+        const value =
+          Number.isFinite(parsed) && parsed >= 512
+            ? Math.min(parsed, 262144)
+            : 32768;
+        await invoke("set_setting", {
+          key: `ollama.numCtx.${saved.provider.id}`,
+          value: String(value),
+        }).catch(() => undefined);
+      }
       await onSaved();
       onClose();
     } catch (saveError) {
@@ -216,7 +244,7 @@ function ProviderEditor({
               <option value="openai">OpenAI-compatible</option>
               <option value="anthropic">Anthropic</option>
               <option value="google">Google Gemini</option>
-              <option value="ollama">Ollama</option>
+              <option value="ollama">{t("settings.providers.protocolOllama")}</option>
             </select>
           </label>
 
@@ -228,6 +256,21 @@ function ProviderEditor({
               onChange={(event) => setBaseUrl(event.target.value)}
             />
           </label>
+
+          {protocol === "ollama" && (
+            <label className="field">
+              <span>{t("settings.providers.numCtx")}</span>
+              <input
+                type="number"
+                min={512}
+                max={262144}
+                step={1024}
+                value={numCtx}
+                onChange={(event) => setNumCtx(event.target.value)}
+              />
+              <span className="field-hint">{t("settings.providers.numCtxHint")}</span>
+            </label>
+          )}
 
           {protocol !== "ollama" && (
             <label className="field">

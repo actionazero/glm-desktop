@@ -237,7 +237,10 @@ pub(crate) fn resolve_provider(
     if !cloud_enabled && !is_local {
         return Err("Le cloud est désactivé (Réglages → Confidentialité).".into());
     }
-    let config = provider_config(&stored)?;
+    let config = provider_config(
+        &stored,
+        crate::commands_providers::ollama_num_ctx(db, &stored.id),
+    )?;
     Ok(provider::build(&config))
 }
 

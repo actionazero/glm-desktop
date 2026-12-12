@@ -68,6 +68,9 @@ pub struct ProviderConfig {
     pub base_url: String,
     #[serde(skip_serializing, default)]
     pub api_key: Option<String>,
+    /// Fenêtre de contexte demandée (tokens), utilisée par Ollama (`num_ctx`).
+    #[serde(default)]
+    pub num_ctx: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -99,6 +102,7 @@ pub fn build(config: &ProviderConfig) -> Arc<dyn Provider> {
         Protocol::Ollama => Arc::new(crate::ollama::OllamaProvider::new(
             &config.base_url,
             config.api_key.clone(),
+            config.num_ctx,
         )),
         Protocol::OpenAiCompat => Arc::new(crate::openai::OpenAiProvider::new(
             &config.base_url,

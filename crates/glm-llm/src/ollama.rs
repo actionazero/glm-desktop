@@ -12,8 +12,14 @@ use crate::provider::{ChatStream, ModelInfo, Protocol, Provider, ProviderHealth}
 use crate::{ChatEvent, LlmError, Message, Role, ToolDefinition, Usage};
 
 pub const DEFAULT_BASE_URL: &str = "http://127.0.0.1:11434";
+/// Fenêtre de contexte par défaut : assez large pour un usage conversationnel
+/// courant, sans dépasser la plupart des modèles locaux.
+pub const DEFAULT_NUM_CTX: u32 = 32_768;
+/// Plafond de sécurité pour l'agrandissement automatique.
+pub const MAX_NUM_CTX: u32 = 262_144;
+const MIN_NUM_CTX: u32 = 512;
+const MAX_CTX_ATTEMPTS: u32 = 4;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
-const NUM_CTX: u32 = 8192;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct ModelDetails {
@@ -99,10 +105,16 @@ struct OllamaChunk {
 pub struct OllamaClient {
     base_url: String,
     http: reqwest::Client,
+    num_ctx: u32,
 }
 
 impl OllamaClient {
     pub fn new(base_url: Option<String>) -> Self {
+        Self::with_num_ctx(base_url, None)
+    }
+
+    /// Construit un client avec une fenêtre de contexte explicite.
+    pub fn with_num_ctx(base_url: Option<String>, num_ctx: Option<u32>) -> Self {
         let base_url = base_url
             .filter(|value| !value.trim().is_empty())
             .unwrap_or_else(|| DEFAULT_BASE_URL.to_string());
@@ -111,7 +123,18 @@ impl OllamaClient {
             .connect_timeout(CONNECT_TIMEOUT)
             .build()
             .expect("client HTTP reqwest");
-        Self { base_url, http }
+        let num_ctx = num_ctx
+            .unwrap_or(DEFAULT_NUM_CTX)
+            .clamp(MIN_NUM_CTX, MAX_NUM_CTX);
+        Self {
+            base_url,
+            http,
+            num_ctx,
+        }
+    }
+
+    pub fn num_ctx(&self) -> u32 {
+        self.num_ctx
     }
 
     pub fn base_url(&self) -> &str {
@@ -188,45 +211,74 @@ impl OllamaClient {
         sender: &UnboundedSender<ChatEvent>,
     ) -> Result<(), LlmError> {
         let converted: Vec<serde_json::Value> = messages.iter().map(ollama_message).collect();
-        let body = ChatRequestBody {
-            model,
-            messages: &converted,
-            stream: true,
-            options: ChatOptions {
-                temperature: 0.7,
-                num_ctx: NUM_CTX,
-            },
-            tools: (!tools.is_empty()).then(|| {
-                tools
-                    .iter()
-                    .map(|tool| {
-                        serde_json::json!({
-                            "type": "function",
-                            "function": {
-                                "name": tool.name,
-                                "description": tool.description,
-                                "parameters": tool.parameters,
-                            }
-                        })
+        let tool_payload: Option<Vec<serde_json::Value>> = (!tools.is_empty()).then(|| {
+            tools
+                .iter()
+                .map(|tool| {
+                    serde_json::json!({
+                        "type": "function",
+                        "function": {
+                            "name": tool.name,
+                            "description": tool.description,
+                            "parameters": tool.parameters,
+                        }
                     })
-                    .collect()
-            }),
-        };
+                })
+                .collect()
+        });
 
-        let response = self
-            .http
-            .post(format!("{}/api/chat", self.base_url))
-            .json(&body)
-            .send()
-            .await?;
+        let mut num_ctx = self.num_ctx;
+        let mut attempts = 0;
+        let response = loop {
+            let body = ChatRequestBody {
+                model,
+                messages: &converted,
+                stream: true,
+                options: ChatOptions {
+                    temperature: 0.7,
+                    num_ctx,
+                },
+                tools: tool_payload.clone(),
+            };
+            eprintln!("OLLAMA_CHAT model={model} num_ctx={num_ctx}");
+            let response = self
+                .http
+                .post(format!("{}/api/chat", self.base_url))
+                .json(&body)
+                .send()
+                .await?;
 
-        let status = response.status();
-        if !status.is_success() {
+            let status = response.status();
+            if status.is_success() {
+                break response;
+            }
+
             let detail = response.text().await.unwrap_or_default();
+            if is_context_overflow(&detail) && attempts < MAX_CTX_ATTEMPTS {
+                let next = num_ctx.saturating_mul(2).min(MAX_NUM_CTX);
+                if next > num_ctx {
+                    eprintln!(
+                        "OLLAMA_NUM_CTX_OVERFLOW model={model} from={num_ctx} to={next} detail={detail}"
+                    );
+                    num_ctx = next;
+                    attempts += 1;
+                    continue;
+                }
+            }
+            if is_context_overflow(&detail) {
+                let model_limit =
+                    ollama_model_context_length(&self.http, &self.base_url, model).await;
+                return Err(LlmError::Provider(context_overflow_message(
+                    model,
+                    num_ctx,
+                    model_limit,
+                    &detail,
+                )));
+            }
             return Err(LlmError::Provider(format!(
                 "Ollama a répondu {status} — {detail}"
             )));
-        }
+        };
 
         let mut stream = response.bytes_stream();
         let mut buffer = String::new();
@@ -327,6 +379,58 @@ fn ollama_message(message: &Message) -> serde_json::Value {
         value["images"] = serde_json::json!(message.images);
     }
     value
+}
+
+/// Détecte les erreurs de fenêtre de contexte renvoyées par Ollama.
+pub fn is_context_overflow(detail: &str) -> bool {
+    let detail = detail.to_lowercase();
+    detail.contains("exceeds the available context size")
+        || detail.contains("exceeds the context length")
+        || detail.contains("input length exceeds the context")
+        || detail.contains("context length exceeded")
+        || (detail.contains("context") && detail.contains("exceed"))
+}
+
+/// Limite de contexte annoncée par Ollama pour ce modèle, si disponible.
+async fn ollama_model_context_length(
+    http: &reqwest::Client,
+    base_url: &str,
+    model: &str,
+) -> Option<u32> {
+    let response = http
+        .post(format!("{base_url}/api/show"))
+        .json(&serde_json::json!({ "model": model }))
+        .send()
+        .await
+        .ok()?;
+    let value: serde_json::Value = response.json().await.ok()?;
+    value
+        .get("model_info")
+        .and_then(serde_json::Value::as_object)
+        .and_then(|info| {
+            info.iter()
+                .find(|(key, _)| key.ends_with(".context_length"))
+                .and_then(|(_, value)| value.as_u64())
+        })
+        .map(|value| value as u32)
+}
+
+/// Message d'erreur actionnable quand `num_ctx` ne suffit toujours pas.
+fn context_overflow_message(
+    model: &str,
+    num_ctx: u32,
+    model_limit: Option<u32>,
+    detail: &str,
+) -> String {
+    let limit = match model_limit {
+        Some(limit) => format!("limite du modèle : {limit} tokens"),
+        None => format!("plafond de l'application : {MAX_NUM_CTX} tokens"),
+    };
+    format!(
+        "Contexte trop grand pour le modèle « {model} » : Ollama a refusé la requête \
+         même avec une fenêtre de {num_ctx} tokens ({limit}). Augmentez « Taille du contexte \
+         (tokens) » dans Réglages → Modèles ou réduisez la conversation. Détail Ollama : {detail}"
+    )
 }
 
 fn parse_line(line: &str) -> Result<Vec<ChatEvent>, LlmError> {
@@ -452,6 +556,142 @@ mod tests {
         assert_eq!(client.base_url(), "http://localhost:11434");
     }
 
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    /// Petit serveur HTTP qui capture le corps des requêtes puis répond.
+    fn mock_ollama(
+        responses: Vec<(u16, &'static str)>,
+    ) -> (String, std::thread::JoinHandle<Vec<String>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("port libre");
+        let address = listener.local_addr().expect("adresse");
+        let handle = std::thread::spawn(move || {
+            let mut bodies = Vec::new();
+            for (status, body) in responses {
+                let (mut stream, _) = listener.accept().expect("connexion");
+                let mut buffer = Vec::new();
+                let mut chunk = [0u8; 1024];
+                let (header_end, content_length) = loop {
+                    let read = stream.read(&mut chunk).expect("lecture");
+                    if read == 0 {
+                        break (0, 0);
+                    }
+                    buffer.extend_from_slice(&chunk[..read]);
+                    let text = String::from_utf8_lossy(&buffer).to_string();
+                    if let Some(position) = text.find("\r\n\r\n") {
+                        let headers = &text[..position];
+                        let length = headers
+                            .lines()
+                            .find_map(|line| {
+                                let (name, value) = line.split_once(':')?;
+                                if name.eq_ignore_ascii_case("content-length") {
+                                    value.trim().parse::<usize>().ok()
+                                } else {
+                                    None
+                                }
+                            })
+                            .unwrap_or(0);
+                        break (position + 4, length);
+                    }
+                };
+                while buffer.len() < header_end + content_length {
+                    let read = stream.read(&mut chunk).expect("lecture corps");
+                    if read == 0 {
+                        break;
+                    }
+                    buffer.extend_from_slice(&chunk[..read]);
+                }
+                bodies.push(String::from_utf8_lossy(&buffer[header_end..]).to_string());
+                let reason = if status == 200 { "OK" } else { "Bad Request" };
+                let response = format!(
+                    "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                stream.write_all(response.as_bytes()).expect("réponse");
+            }
+            bodies
+        });
+        (format!("http://{address}"), handle)
+    }
+
+    async fn collect(client: Arc<OllamaClient>, model: &str) -> (String, Option<String>) {
+        let mut receiver = client.spawn_chat(
+            model.to_string(),
+            vec![Message::user("Bonjour")],
+            Vec::new(),
+            CancellationToken::new(),
+        );
+        let mut text = String::new();
+        let mut error = None;
+        while let Some(event) = receiver.recv().await {
+            match event {
+                ChatEvent::Token { delta } => text.push_str(&delta),
+                ChatEvent::Done { .. } => break,
+                ChatEvent::Error { message } => {
+                    error = Some(message);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        (text, error)
+    }
+
+    #[tokio::test]
+    async fn injects_num_ctx_in_native_request() {
+        let ok = "{\"message\":{\"role\":\"assistant\",\"content\":\"OK\"},\"done\":false}\n{\"done\":true,\"prompt_eval_count\":3,\"eval_count\":1}\n";
+        let (base, server) = mock_ollama(vec![(200, ok)]);
+        let client = Arc::new(OllamaClient::with_num_ctx(Some(base), Some(8192)));
+        let (text, error) = collect(client, "qwen2.5:1.5b").await;
+        let bodies = server.join().expect("serveur");
+        assert!(error.is_none(), "erreur : {error:?}");
+        assert_eq!(text, "OK");
+        assert!(
+            bodies[0].contains("\"num_ctx\":8192"),
+            "corps : {}",
+            bodies[0]
+        );
+        assert!(bodies[0].contains("\"options\""));
+    }
+
+    #[tokio::test]
+    async fn doubles_num_ctx_when_context_is_exceeded() {
+        let overflow = "{\"error\":\"the input length exceeds the available context size\"}";
+        let ok = "{\"message\":{\"role\":\"assistant\",\"content\":\"OK\"},\"done\":false}\n{\"done\":true}\n";
+        let (base, server) = mock_ollama(vec![(400, overflow), (200, ok)]);
+        let client = Arc::new(OllamaClient::with_num_ctx(Some(base), Some(1024)));
+        let (text, error) = collect(client, "qwen2.5:1.5b").await;
+        let bodies = server.join().expect("serveur");
+        assert!(error.is_none(), "erreur : {error:?}");
+        assert_eq!(text, "OK");
+        assert_eq!(bodies.len(), 2);
+        assert!(
+            bodies[0].contains("\"num_ctx\":1024"),
+            "corps 1 : {}",
+            bodies[0]
+        );
+        assert!(
+            bodies[1].contains("\"num_ctx\":2048"),
+            "corps 2 : {}",
+            bodies[1]
+        );
+    }
+
+    #[test]
+    fn detects_context_overflow_errors() {
+        assert!(is_context_overflow(
+            "{\"error\":\"the input length exceeds the available context size\"}"
+        ));
+        assert!(is_context_overflow("context length exceeded"));
+        assert!(!is_context_overflow("model not found"));
+        let message = context_overflow_message("qwen3:8b", 32768, Some(32768), "détail");
+        assert!(message.contains("Taille du contexte"));
+        assert!(message.contains("32768"));
+        assert!(message.contains("limite du modèle"));
+        let message = context_overflow_message("qwen3:8b", 32768, None, "détail");
+        assert!(message.contains("plafond de l'application"));
+    }
+
     #[tokio::test]
     #[ignore = "nécessite un serveur Ollama local avec au moins un modèle"]
     async fn streams_from_a_live_ollama() {
@@ -491,10 +731,10 @@ pub struct OllamaProvider {
 }
 
 impl OllamaProvider {
-    pub fn new(base_url: &str, _api_key: Option<String>) -> Self {
+    pub fn new(base_url: &str, _api_key: Option<String>, num_ctx: Option<u32>) -> Self {
         let base_url = base_url.trim_end_matches('/').to_string();
         Self {
-            client: Arc::new(OllamaClient::new(Some(base_url.clone()))),
+            client: Arc::new(OllamaClient::with_num_ctx(Some(base_url.clone()), num_ctx)),
             base_url,
         }
     }
