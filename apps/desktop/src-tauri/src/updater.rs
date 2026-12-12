@@ -315,7 +315,8 @@ pub async fn download_update(
 /// Vrai si un agent d'authentification polkit tourne sur la session.
 #[tauri::command]
 pub fn polkit_agent_available() -> bool {
-    const AGENTS: [&str; 8] = [
+    // Omarchy embarque son agent polkit dans Quickshell (plugin omarchy.polkit).
+    const AGENTS: [&str; 9] = [
         "hyprpolkitagent",
         "polkit-kde-authentication-agent-1",
         "polkit-gnome-authentication-agent-1",
@@ -324,6 +325,7 @@ pub fn polkit_agent_available() -> bool {
         "xfce-polkit",
         "gnome-shell",
         "polkit-1-auth-agent",
+        "quickshell",
     ];
     let Ok(entries) = std::fs::read_dir("/proc") else {
         return false;
@@ -393,10 +395,11 @@ pub async fn install_update(path: String) -> Result<InstallResult, String> {
 
     let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
     text.push_str(&String::from_utf8_lossy(&output.stderr));
+    let ok = output.status.success();
     Ok(InstallResult {
-        ok: output.status.success(),
+        ok,
         output: text,
-        fallback_command: None,
+        fallback_command: if ok { None } else { Some(fallback) },
     })
 }
 
