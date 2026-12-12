@@ -185,6 +185,9 @@ function MissionDialog({ onClose }: { onClose: () => void }) {
                 {t("fleet.browse")}
               </button>
             </div>
+            {repo.trim() !== "" && repoIsGit === false && (
+              <span className="field-hint">{t("fleet.directHint")}</span>
+            )}
           </label>
 
           <label className="field">
@@ -226,7 +229,11 @@ function MissionDialog({ onClose }: { onClose: () => void }) {
                 );
               })}
             </div>
-            <span className="field-hint">{t("fleet.instances")}</span>
+            <span className="field-hint">
+              {repoIsGit === false
+                ? t("fleet.directInstances")
+                : t("fleet.instances")}
+            </span>
           </div>
 
           {error && (
@@ -297,6 +304,9 @@ function RunCard({
           <GitBranch size={12} />
           {run.branch}
         </span>
+        {run.mode === "direct" && (
+          <span className="run-mode">{t("fleet.modeDirect")}</span>
+        )}
         {run.filesChanged > 0 && (
           <span className="run-stats">
             {t("fleet.files", { count: run.filesChanged })}{" "}
@@ -475,7 +485,7 @@ export function FleetView() {
             <p className="fleet-subtitle">{t("fleet.subtitle")}</p>
           </div>
           <div className="fleet-header-actions">
-            {groups.done.length > 0 && (
+            {groups.done.some((run) => run.mode === "worktree") && (
               <button
                 type="button"
                 className="cta-button"
@@ -592,7 +602,7 @@ export function FleetView() {
 
       {mergeOpen && (
         <MergeDialog
-          runs={groups.done}
+          runs={groups.done.filter((run) => run.mode === "worktree")}
           onClose={() => {
             setMergeOpen(false);
             void load();

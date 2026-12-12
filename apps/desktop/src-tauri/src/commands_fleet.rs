@@ -109,6 +109,9 @@ fn merge_inputs(state: &AppState, run_ids: &[String]) -> Result<(String, Vec<Mer
                 run.agent
             ));
         }
+        if run.mode == "direct" {
+            return Err("Le merge n'est pas disponible en mode direct (dossier non-git).".into());
+        }
         if run.worktree.is_empty() || !Path::new(&run.worktree).is_dir() {
             return Err(format!("Le worktree de {} est introuvable.", run.agent));
         }

@@ -7,6 +7,7 @@ import type {
   TokenPayload,
   ToolApproval,
   ToolCallRecord,
+  UpdateInfo,
 } from "@glm/shared";
 import { IPC_EVENTS } from "@glm/shared";
 import { Sidebar } from "./components/Sidebar";
@@ -17,6 +18,7 @@ import { ErrorBanner } from "./components/ErrorBanner";
 import { SidePanel } from "./components/SidePanel";
 import { DoctorDialog } from "./components/DoctorDialog";
 import { MemoryDialog } from "./components/MemoryDialog";
+import { UserMemoryPanel } from "./components/UserMemoryPanel";
 import { ApprovalDialog } from "./components/ApprovalDialog";
 import { WebDialog } from "./components/WebDialog";
 import { SettingsView } from "./components/SettingsView";
@@ -49,6 +51,8 @@ export default function App() {
   const view = useAppStore((state) => state.view);
   const memoryOpen = useAppStore((state) => state.memoryOpen);
   const setMemoryOpen = useAppStore((state) => state.setMemoryOpen);
+  const dotsMemoryOpen = useAppStore((state) => state.dotsMemoryOpen);
+  const setDotsMemoryOpen = useAppStore((state) => state.setDotsMemoryOpen);
   const webOpen = useAppStore((state) => state.webOpen);
   const setWebOpen = useAppStore((state) => state.setWebOpen);
   const sidebarCollapsed = useAppStore((state) => state.sidebarCollapsed);
@@ -115,6 +119,34 @@ export default function App() {
           enterToSend: settings["general.enterToSend"] !== "false",
           autoRead: settings["voice.autoRead"] === "true",
         });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Vérification automatique des mises à jour (1×/24 h, désactivable).
+  useEffect(() => {
+    if (!inTauri()) return;
+    let cancelled = false;
+    void invoke<Record<string, string>>("get_settings")
+      .then((settings) => {
+        if (cancelled || settings["update.auto"] === "false") return;
+        const last = Number(settings["update.lastAutoCheck"] ?? 0);
+        if (Number.isFinite(last) && Date.now() - last < 86_400_000) return;
+        void invoke<UpdateInfo>("check_update", { force: false })
+          .then((info) => {
+            if (cancelled) return;
+            useAppStore
+              .getState()
+              .setPendingUpdate(info.available ? info : null);
+            void invoke("set_setting", {
+              key: "update.lastAutoCheck",
+              value: String(Date.now()),
+            }).catch(() => undefined);
+          })
+          .catch(() => undefined);
       })
       .catch(() => undefined);
     return () => {
@@ -214,9 +246,13 @@ export default function App() {
       <SidePanel />
       <DoctorDialog />
       <ApprovalDialog />
-      <MemoryDialog
+      <UserMemoryPanel
         open={memoryOpen}
         onClose={() => setMemoryOpen(false)}
+      />
+      <MemoryDialog
+        open={dotsMemoryOpen}
+        onClose={() => setDotsMemoryOpen(false)}
       />
       <WebDialog open={webOpen} onClose={() => setWebOpen(false)} />
     </div>

@@ -10,8 +10,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA_VERSION: i64 = 6;
+pub const SCHEMA_VERSION: i64 = 8;
 pub const DATABASE_FILE: &str = "glm.db";
+/// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
+pub const USER_MEMORY_MAX_CHARS: usize = 300;
 pub const DEFAULT_SESSION_TITLE: &str = "Nouveau chat";
 
 const MIGRATION_V1: &str = r#"
@@ -239,6 +241,28 @@ CREATE TABLE tool_calls (
 CREATE INDEX IF NOT EXISTS idx_tool_calls_message ON tool_calls(message_id);
 "#;
 
+const MIGRATION_V7: &str = r#"
+CREATE TABLE user_memories (
+    id           TEXT PRIMARY KEY,
+    content      TEXT NOT NULL,
+    normalized   TEXT NOT NULL DEFAULT '',
+    category     TEXT NOT NULL DEFAULT 'fact',
+    importance   INTEGER NOT NULL DEFAULT 3,
+    pinned       INTEGER NOT NULL DEFAULT 0,
+    source       TEXT NOT NULL DEFAULT 'manual',
+    created_at   INTEGER NOT NULL,
+    updated_at   INTEGER NOT NULL,
+    last_used_at INTEGER
+);
+CREATE INDEX idx_user_memories_score
+    ON user_memories(pinned DESC, importance DESC, updated_at DESC);
+CREATE INDEX idx_user_memories_normalized ON user_memories(normalized);
+"#;
+
+const MIGRATION_V8: &str = r#"
+ALTER TABLE agent_runs ADD COLUMN mode TEXT NOT NULL DEFAULT 'worktree';
+"#;
+
 #[derive(Debug, thiserror::Error)]
 pub enum MemoryError {
     #[error("base de données : {0}")]
@@ -329,6 +353,21 @@ pub struct MemoryItem {
     pub created_at: i64,
 }
 
+/// Mémoire persistante de l'utilisateur (conversations), distincte des Dots.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UserMemory {
+    pub id: String,
+    pub content: String,
+    pub category: String,
+    pub importance: i64,
+    pub pinned: bool,
+    pub source: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub last_used_at: Option<i64>,
+}
+
 /// Serveur MCP configuré (stdio).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -376,6 +415,7 @@ pub struct AgentRun {
     pub task: String,
     pub worktree: String,
     pub branch: String,
+    pub mode: String,
     pub status: String,
     pub exit_code: Option<i32>,
     pub output: String,
@@ -474,6 +514,12 @@ impl Db {
         }
         if version < 6 {
             connection.execute_batch(MIGRATION_V6)?;
+        }
+        if version < 7 {
+            connection.execute_batch(MIGRATION_V7)?;
+        }
+        if version < 8 {
+            connection.execute_batch(MIGRATION_V8)?;
         }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
@@ -1029,6 +1075,223 @@ impl Db {
         Ok(items)
     }
 
+    // ---- Mémoire persistante utilisateur ---------------------------------
+
+    /// Liste les souvenirs de l'utilisateur (pinned d'abord, puis importance
+    /// et récence), avec recherche insensible aux accents.
+    pub fn user_memory_list(&self, search: Option<&str>) -> Result<Vec<UserMemory>, MemoryError> {
+        let connection = self.lock()?;
+        let needle = search.map(normalize_user_memory).unwrap_or_default();
+        let mut statement = connection.prepare(
+            "SELECT id, content, category, importance, pinned, source,
+                    created_at, updated_at, last_used_at
+             FROM user_memories
+             WHERE (?1 = '' OR normalized LIKE '%' || ?1 || '%')
+             ORDER BY pinned DESC, importance DESC, updated_at DESC",
+        )?;
+        let rows = statement.query_map([needle], map_user_memory)?;
+        let mut items = Vec::new();
+        for row in rows {
+            items.push(row?);
+        }
+        Ok(items)
+    }
+
+    /// Ajoute ou fusionne un souvenir. Les doublons exacts (contenu normalisé)
+    /// et quasi identiques (Jaccard ≥ 0,8) sont fusionnés au lieu d'être
+    /// dupliqués. Retourne l'entrée finale.
+    pub fn user_memory_upsert(
+        &self,
+        content: &str,
+        category: &str,
+        importance: i64,
+        source: &str,
+    ) -> Result<UserMemory, MemoryError> {
+        let content = content.trim();
+        if content.is_empty() {
+            return Err(MemoryError::Invalid("mémoire vide".into()));
+        }
+        if content.chars().count() > USER_MEMORY_MAX_CHARS {
+            return Err(MemoryError::Invalid(format!(
+                "mémoire trop longue (max {USER_MEMORY_MAX_CHARS} caractères)"
+            )));
+        }
+        let category = normalize_category(category);
+        let importance = importance.clamp(1, 5);
+        let source = if source == "auto" { "auto" } else { "manual" };
+        let normalized = normalize_user_memory(content);
+        let now = now_ms();
+
+        let connection = self.lock()?;
+        let existing = connection
+            .query_row(
+                "SELECT id, content, category, importance, pinned, source,
+                        created_at, updated_at, last_used_at
+                 FROM user_memories WHERE normalized = ?1 LIMIT 1",
+                [&normalized],
+                map_user_memory,
+            )
+            .optional()?;
+
+        let candidate = match existing {
+            Some(item) => Some(item),
+            None => {
+                let mut statement = connection.prepare(
+                    "SELECT id, content, category, importance, pinned, source,
+                            created_at, updated_at, last_used_at
+                     FROM user_memories",
+                )?;
+                let rows = statement.query_map([], map_user_memory)?;
+                let mut best: Option<(f64, UserMemory)> = None;
+                for row in rows {
+                    let item = row?;
+                    let score =
+                        memory_similarity(&normalized, &normalize_user_memory(&item.content));
+                    if score >= 0.8
+                        && best
+                            .as_ref()
+                            .map(|(value, _)| score > *value)
+                            .unwrap_or(true)
+                    {
+                        best = Some((score, item));
+                    }
+                }
+                best.map(|(_, item)| item)
+            }
+        };
+
+        if let Some(item) = candidate {
+            let keep_longer = content.chars().count() > item.content.chars().count();
+            let merged_content = if keep_longer {
+                content.to_string()
+            } else {
+                item.content.clone()
+            };
+            let merged_category = if item.category == "fact" {
+                category
+            } else {
+                item.category.clone()
+            };
+            connection.execute(
+                "UPDATE user_memories
+                 SET content = ?2, normalized = ?3, category = ?4, importance = ?5,
+                     updated_at = ?6
+                 WHERE id = ?1",
+                params![
+                    item.id,
+                    merged_content,
+                    normalize_user_memory(&merged_content),
+                    merged_category,
+                    item.importance.max(importance),
+                    now
+                ],
+            )?;
+            return connection
+                .query_row(
+                    "SELECT id, content, category, importance, pinned, source,
+                            created_at, updated_at, last_used_at
+                     FROM user_memories WHERE id = ?1",
+                    [&item.id],
+                    map_user_memory,
+                )
+                .map_err(Into::into);
+        }
+
+        let item = UserMemory {
+            id: uuid::Uuid::new_v4().to_string(),
+            content: content.to_string(),
+            category,
+            importance,
+            pinned: false,
+            source: source.to_string(),
+            created_at: now,
+            updated_at: now,
+            last_used_at: None,
+        };
+        connection.execute(
+            "INSERT INTO user_memories
+                (id, content, normalized, category, importance, pinned, source,
+                 created_at, updated_at, last_used_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, ?7, NULL)",
+            params![
+                item.id,
+                item.content,
+                normalized,
+                item.category,
+                item.importance,
+                item.source,
+                now
+            ],
+        )?;
+        Ok(item)
+    }
+
+    pub fn user_memory_delete(&self, id: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        let deleted = connection.execute("DELETE FROM user_memories WHERE id = ?1", [id])?;
+        if deleted == 0 {
+            return Err(MemoryError::MemoryNotFound(id.to_string()));
+        }
+        Ok(())
+    }
+
+    pub fn user_memory_toggle_pin(&self, id: &str) -> Result<bool, MemoryError> {
+        let connection = self.lock()?;
+        let updated = connection.execute(
+            "UPDATE user_memories SET pinned = 1 - pinned, updated_at = ?2 WHERE id = ?1",
+            params![id, now_ms()],
+        )?;
+        if updated == 0 {
+            return Err(MemoryError::MemoryNotFound(id.to_string()));
+        }
+        let pinned: i64 = connection.query_row(
+            "SELECT pinned FROM user_memories WHERE id = ?1",
+            [id],
+            |row| row.get(0),
+        )?;
+        Ok(pinned != 0)
+    }
+
+    pub fn user_memory_clear(&self) -> Result<usize, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection.execute("DELETE FROM user_memories", [])?)
+    }
+
+    /// Mémoires à injecter (pinned puis importance/récence), sous un budget
+    /// approximatif en caractères (~4 caractères par token).
+    pub fn user_memories_for_prompt(
+        &self,
+        max_chars: usize,
+    ) -> Result<Vec<UserMemory>, MemoryError> {
+        let items = self.user_memory_list(None)?;
+        let mut selected = Vec::new();
+        let mut used = 0usize;
+        for item in items {
+            let length = item.content.chars().count() + 3;
+            if !selected.is_empty() && used + length > max_chars {
+                break;
+            }
+            used += length;
+            selected.push(item);
+        }
+        Ok(selected)
+    }
+
+    pub fn touch_user_memories(&self, ids: &[String]) -> Result<(), MemoryError> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let now = now_ms();
+        let connection = self.lock()?;
+        for id in ids {
+            connection.execute(
+                "UPDATE user_memories SET last_used_at = ?2 WHERE id = ?1",
+                params![id, now],
+            )?;
+        }
+        Ok(())
+    }
+
     /// Recherche plein texte dans l'historique des messages.
     pub fn search_messages(&self, query: &str, limit: u32) -> Result<Vec<Message>, MemoryError> {
         let Some(fts) = fts_query(query) else {
@@ -1288,6 +1551,7 @@ impl Db {
 
     // ---- Exécutions d'agents --------------------------------------------
 
+    #[allow(clippy::too_many_arguments)]
     pub fn create_agent_run(
         &self,
         repo: &str,
@@ -1295,6 +1559,7 @@ impl Db {
         task: &str,
         worktree: &str,
         branch: &str,
+        mode: &str,
     ) -> Result<AgentRun, MemoryError> {
         let now = now_ms();
         let run = AgentRun {
@@ -1304,6 +1569,7 @@ impl Db {
             task: task.to_string(),
             worktree: worktree.to_string(),
             branch: branch.to_string(),
+            mode: mode.to_string(),
             status: "queued".into(),
             exit_code: None,
             output: String::new(),
@@ -1317,9 +1583,9 @@ impl Db {
         let connection = self.lock()?;
         connection.execute(
             "INSERT INTO agent_runs
-                (id, repo, agent, task, worktree, branch, status, exit_code, output, diff,
+                (id, repo, agent, task, worktree, branch, mode, status, exit_code, output, diff,
                  files_changed, insertions, deletions, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'queued', NULL, '', '', 0, 0, 0, ?7, ?7)",
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'queued', NULL, '', '', 0, 0, 0, ?8, ?8)",
             params![
                 run.id,
                 run.repo,
@@ -1327,6 +1593,7 @@ impl Db {
                 run.task,
                 run.worktree,
                 run.branch,
+                run.mode,
                 now
             ],
         )?;
@@ -1336,7 +1603,7 @@ impl Db {
     pub fn list_agent_runs(&self) -> Result<Vec<AgentRun>, MemoryError> {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
-            "SELECT id, repo, agent, task, worktree, branch, status, exit_code, output, diff,
+            "SELECT id, repo, agent, task, worktree, branch, mode, status, exit_code, output, diff,
                     files_changed, insertions, deletions, created_at, updated_at
              FROM agent_runs ORDER BY created_at DESC",
         )?;
@@ -1352,7 +1619,7 @@ impl Db {
         let connection = self.lock()?;
         Ok(connection
             .query_row(
-                "SELECT id, repo, agent, task, worktree, branch, status, exit_code, output, diff,
+                "SELECT id, repo, agent, task, worktree, branch, mode, status, exit_code, output, diff,
                         files_changed, insertions, deletions, created_at, updated_at
                  FROM agent_runs WHERE id = ?1",
                 [id],
@@ -1747,6 +2014,73 @@ fn map_bot(row: &rusqlite::Row<'_>) -> rusqlite::Result<Bot> {
     })
 }
 
+fn map_user_memory(row: &rusqlite::Row<'_>) -> rusqlite::Result<UserMemory> {
+    Ok(UserMemory {
+        id: row.get(0)?,
+        content: row.get(1)?,
+        category: row.get(2)?,
+        importance: row.get(3)?,
+        pinned: row.get::<_, i64>(4)? != 0,
+        source: row.get(5)?,
+        created_at: row.get(6)?,
+        updated_at: row.get(7)?,
+        last_used_at: row.get(8)?,
+    })
+}
+
+/// Normalise un souvenir pour le dédoublonnage : minuscules, sans accents,
+/// ponctuation remplacée par des espaces simples.
+pub fn normalize_user_memory(input: &str) -> String {
+    let mut output = String::with_capacity(input.len());
+    let mut previous_space = true;
+    for character in input.to_lowercase().chars() {
+        let mapped = match character {
+            'à' | 'â' | 'ä' | 'á' | 'ã' | 'å' => 'a',
+            'ç' => 'c',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'î' | 'ï' | 'í' | 'ì' => 'i',
+            'ô' | 'ö' | 'ó' | 'ò' | 'õ' => 'o',
+            'ù' | 'û' | 'ü' | 'ú' => 'u',
+            'ÿ' | 'ý' => 'y',
+            'ñ' => 'n',
+            'œ' => 'o',
+            'æ' => 'a',
+            other => other,
+        };
+        if mapped.is_alphanumeric() {
+            output.push(mapped);
+            previous_space = false;
+        } else if !previous_space {
+            output.push(' ');
+            previous_space = true;
+        }
+    }
+    output.trim().to_string()
+}
+
+fn normalize_category(category: &str) -> String {
+    match category.trim().to_lowercase().as_str() {
+        "preference" => "preference",
+        "project" => "project",
+        "correction" => "correction",
+        _ => "fact",
+    }
+    .to_string()
+}
+
+/// Similarité de Jaccard sur les mots normalisés.
+fn memory_similarity(left: &str, right: &str) -> f64 {
+    use std::collections::BTreeSet;
+    let left: BTreeSet<&str> = left.split_whitespace().collect();
+    let right: BTreeSet<&str> = right.split_whitespace().collect();
+    if left.is_empty() || right.is_empty() {
+        return 0.0;
+    }
+    let intersection = left.intersection(&right).count() as f64;
+    let union = left.union(&right).count() as f64;
+    intersection / union
+}
+
 fn map_memory(row: &rusqlite::Row<'_>) -> rusqlite::Result<MemoryItem> {
     Ok(MemoryItem {
         id: row.get(0)?,
@@ -1842,15 +2176,16 @@ fn map_agent_run(row: &rusqlite::Row<'_>) -> rusqlite::Result<AgentRun> {
         task: row.get(3)?,
         worktree: row.get(4)?,
         branch: row.get(5)?,
-        status: row.get(6)?,
-        exit_code: row.get(7)?,
-        output: row.get(8)?,
-        diff: row.get(9)?,
-        files_changed: row.get::<_, i64>(10)? as u32,
-        insertions: row.get::<_, i64>(11)? as u32,
-        deletions: row.get::<_, i64>(12)? as u32,
-        created_at: row.get(13)?,
-        updated_at: row.get(14)?,
+        mode: row.get(6)?,
+        status: row.get(7)?,
+        exit_code: row.get(8)?,
+        output: row.get(9)?,
+        diff: row.get(10)?,
+        files_changed: row.get::<_, i64>(11)? as u32,
+        insertions: row.get::<_, i64>(12)? as u32,
+        deletions: row.get::<_, i64>(13)? as u32,
+        created_at: row.get(14)?,
+        updated_at: row.get(15)?,
     })
 }
 
@@ -2239,7 +2574,14 @@ mod m4_tests {
     fn creates_lists_and_finishes_agent_runs() {
         let db = Db::open_in_memory().expect("db");
         let run = db
-            .create_agent_run("/tmp/repo", "opencode", "fais X", "/tmp/wt", "glm/abc")
+            .create_agent_run(
+                "/tmp/repo",
+                "opencode",
+                "fais X",
+                "/tmp/wt",
+                "glm/abc",
+                "worktree",
+            )
             .expect("run");
         assert_eq!(run.status, "queued");
         assert_eq!(db.list_agent_runs().expect("liste").len(), 1);
@@ -2267,5 +2609,99 @@ mod m4_tests {
 
         db.delete_agent_run(&run.id).expect("suppression");
         assert!(db.list_agent_runs().expect("liste").is_empty());
+    }
+}
+
+#[cfg(test)]
+mod user_memory_tests {
+    use super::*;
+
+    fn db() -> Db {
+        Db::open_in_memory().expect("base mémoire")
+    }
+
+    #[test]
+    fn deduplicates_normalized_content_and_merges_similar_entries() {
+        let db = db();
+        let first = db
+            .user_memory_upsert(
+                "Je préfère les réponses en français.",
+                "preference",
+                4,
+                "manual",
+            )
+            .expect("première");
+        let same = db
+            .user_memory_upsert("je prefere les reponses en francais", "fact", 3, "auto")
+            .expect("doublon");
+        assert_eq!(first.id, same.id);
+        assert_eq!(same.importance, 4);
+
+        let project = db
+            .user_memory_upsert("Mon projet s'appelle Aurora.", "project", 5, "manual")
+            .expect("projet");
+        let merged = db
+            .user_memory_upsert("Mon projet s'appelle Aurora Desktop.", "project", 3, "auto")
+            .expect("fusion");
+        assert_eq!(project.id, merged.id);
+        assert!(merged.content.contains("Aurora Desktop"));
+        assert_eq!(db.user_memory_list(None).expect("liste").len(), 2);
+    }
+
+    #[test]
+    fn rejects_entries_longer_than_the_limit() {
+        let db = db();
+        let error = db
+            .user_memory_upsert(&"a".repeat(USER_MEMORY_MAX_CHARS + 1), "fact", 3, "auto")
+            .expect_err("trop long");
+        assert!(matches!(error, MemoryError::Invalid(_)));
+    }
+
+    #[test]
+    fn orders_pinned_first_and_respects_the_prompt_budget() {
+        let db = db();
+        db.user_memory_upsert("Fait secondaire.", "fact", 2, "manual")
+            .expect("fait");
+        let pinned = db
+            .user_memory_upsert("Épingle importante.", "preference", 1, "manual")
+            .expect("pinned");
+        db.user_memory_toggle_pin(&pinned.id).expect("épingle");
+        db.user_memory_upsert("Projet prioritaire.", "project", 5, "manual")
+            .expect("projet");
+
+        let all = db.user_memory_list(None).expect("liste");
+        assert!(all[0].pinned);
+        assert_eq!(all[1].content, "Projet prioritaire.");
+
+        let budget = db.user_memories_for_prompt(30).expect("budget");
+        assert!(!budget.is_empty());
+        let chars: usize = budget
+            .iter()
+            .map(|item| item.content.chars().count() + 3)
+            .sum();
+        assert!(chars <= 30);
+        assert!(budget[0].pinned);
+
+        let ids: Vec<String> = budget.iter().map(|item| item.id.clone()).collect();
+        db.touch_user_memories(&ids).expect("touché");
+        let refreshed = db.user_memory_list(None).expect("liste");
+        assert!(
+            refreshed
+                .iter()
+                .filter(|item| item.last_used_at.is_some())
+                .count()
+                >= 1
+        );
+    }
+
+    #[test]
+    fn clears_every_user_memory() {
+        let db = db();
+        db.user_memory_upsert("un", "fact", 1, "manual")
+            .expect("un");
+        db.user_memory_upsert("deux", "fact", 1, "manual")
+            .expect("deux");
+        assert_eq!(db.user_memory_clear().expect("vidage"), 2);
+        assert!(db.user_memory_list(None).expect("liste").is_empty());
     }
 }

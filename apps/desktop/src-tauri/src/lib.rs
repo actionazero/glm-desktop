@@ -10,6 +10,7 @@ mod commands_export;
 mod commands_files;
 mod commands_fleet;
 mod commands_mcp;
+mod commands_memory;
 mod commands_providers;
 mod commands_settings;
 mod commands_skills;
@@ -17,11 +18,13 @@ mod commands_voice;
 mod commands_web;
 mod fleet;
 mod mcp;
+mod memory;
 mod notifications;
 mod secrets;
 mod skills;
 mod state;
 mod tools;
+mod updater;
 mod voice;
 mod web;
 
@@ -51,6 +54,10 @@ use commands_mcp::{
     call_mcp_tool, connect_mcp_server, delete_mcp_server, disconnect_mcp_server, list_mcp_servers,
     save_mcp_server,
 };
+use commands_memory::{
+    user_memory_clear, user_memory_delete, user_memory_list, user_memory_set_enabled,
+    user_memory_toggle_pin, user_memory_upsert,
+};
 use commands_providers::{
     delete_provider, list_all_models, list_model_pins, list_provider_catalog, list_provider_models,
     list_providers, save_provider, test_provider, toggle_model_pin,
@@ -64,6 +71,7 @@ use commands_skills::{create_skill, delete_skill, list_skills};
 use commands_voice::{dictate, speak, voice_status};
 use commands_web::{web_fetch, web_search};
 use state::AppState;
+use updater::{check_update, download_update, install_update, polkit_agent_available, restart_app};
 
 static STARTED: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 static STARTUP_LOGGED: AtomicBool = AtomicBool::new(false);
@@ -193,6 +201,17 @@ pub fn run() {
             export_data,
             resolve_tool_approval,
             list_tool_calls,
+            user_memory_list,
+            user_memory_upsert,
+            user_memory_delete,
+            user_memory_toggle_pin,
+            user_memory_clear,
+            user_memory_set_enabled,
+            check_update,
+            download_update,
+            install_update,
+            polkit_agent_available,
+            restart_app,
             export_artifact_png,
             export_conversation_pdf
         ])

@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { immer } from "zustand/middleware/immer";
-import type { AppInfo, Locale, ThemeName } from "@glm/shared";
+import type { AppInfo, Locale, ThemeName, UpdateInfo } from "@glm/shared";
 import type { Artifact } from "../lib/artifacts";
 
 export type PanelTab = "artifacts" | "fleet";
@@ -20,11 +20,13 @@ interface AppState {
   view: AppView;
   settingsSection: string;
   memoryOpen: boolean;
+  dotsMemoryOpen: boolean;
   webOpen: boolean;
   artifact: Artifact | null;
   enterToSend: boolean;
   autoRead: boolean;
   modelPickerOpen: boolean;
+  pendingUpdate: UpdateInfo | null;
 
   setTheme: (theme: ThemeName) => void;
   cycleTheme: () => void;
@@ -41,10 +43,12 @@ interface AppState {
   setView: (view: AppView) => void;
   setSettingsSection: (section: string) => void;
   setMemoryOpen: (open: boolean) => void;
+  setDotsMemoryOpen: (open: boolean) => void;
   setWebOpen: (open: boolean) => void;
   setArtifact: (artifact: Artifact | null) => void;
   setPreferences: (preferences: { enterToSend?: boolean; autoRead?: boolean }) => void;
   setModelPickerOpen: (open: boolean) => void;
+  setPendingUpdate: (info: UpdateInfo | null) => void;
 }
 
 const THEME_ORDER: ThemeName[] = ["dark", "light", "oled"];
@@ -64,11 +68,13 @@ export const useAppStore = create<AppState>()(
       view: "chat",
       settingsSection: "general",
       memoryOpen: false,
+      dotsMemoryOpen: false,
       webOpen: false,
       artifact: null,
       enterToSend: true,
       autoRead: false,
       modelPickerOpen: false,
+      pendingUpdate: null,
 
       setTheme: (theme) =>
         set((state) => {
@@ -137,6 +143,10 @@ export const useAppStore = create<AppState>()(
         set((state) => {
           state.memoryOpen = open;
         }),
+      setDotsMemoryOpen: (open) =>
+        set((state) => {
+          state.dotsMemoryOpen = open;
+        }),
       setWebOpen: (open) =>
         set((state) => {
           state.webOpen = open;
@@ -157,6 +167,10 @@ export const useAppStore = create<AppState>()(
       setModelPickerOpen: (open) =>
         set((state) => {
           state.modelPickerOpen = open;
+        }),
+      setPendingUpdate: (info) =>
+        set((state) => {
+          state.pendingUpdate = info;
         }),
     })),
     {

@@ -70,6 +70,21 @@ export interface MemoryItem {
   createdAt: number;
 }
 
+/** Mémoire persistante de l'utilisateur (conversations), distincte des Dots. */
+export type UserMemoryCategory = "preference" | "fact" | "project" | "correction";
+
+export interface UserMemory {
+  id: string;
+  content: string;
+  category: UserMemoryCategory;
+  importance: number;
+  pinned: boolean;
+  source: "auto" | "manual";
+  createdAt: number;
+  updatedAt: number;
+  lastUsedAt: number | null;
+}
+
 export interface GpuInfo {
   name: string;
   totalMib: number;
@@ -167,6 +182,7 @@ export interface AgentRun {
   task: string;
   worktree: string;
   branch: string;
+  mode: "worktree" | "direct";
   status: string;
   exitCode: number | null;
   output: string;
@@ -176,6 +192,26 @@ export interface AgentRun {
   deletions: number;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface UpdateAsset {
+  name: string;
+  url: string;
+  size: number;
+}
+
+export interface UpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  available: boolean;
+  tagName: string;
+  htmlUrl: string;
+  notes: string;
+  publishedAt: string;
+  package: UpdateAsset | null;
+  sums: UpdateAsset | null;
+  checkedAt: number;
+  fromCache: boolean;
 }
 
 export interface VoiceStatus {

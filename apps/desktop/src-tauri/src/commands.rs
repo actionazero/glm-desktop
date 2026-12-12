@@ -89,6 +89,22 @@ fn system_prompt(db: &glm_memory::Db, session_id: &str) -> Result<String, String
         .map(str::to_string)
         .unwrap_or_else(|| DEFAULT_SYSTEM_PROMPT.to_string());
 
+    // Mémoire persistante de l'utilisateur (tous providers) : pinned d'abord,
+    // puis importance × récence, budget ~1000 tokens (≈ 4 000 caractères).
+    if crate::commands_memory::injection_enabled(db) {
+        let memories = db.user_memories_for_prompt(4_000).unwrap_or_default();
+        if !memories.is_empty() {
+            prompt.push_str(
+                "\n\n## Mémoire\nSouvenirs durables de l'utilisateur (préférences, projet, corrections). Utilise-les quand ils sont pertinents, sans les répéter inutilement :\n",
+            );
+            for memory in &memories {
+                prompt.push_str(&format!("- [{}] {}\n", memory.category, memory.content));
+            }
+            let ids: Vec<String> = memories.iter().map(|memory| memory.id.clone()).collect();
+            let _ = db.touch_user_memories(&ids);
+        }
+    }
+
     let messages = db.list_messages(session_id).map_err(failure)?;
     if let Some(last_user) = messages.iter().rev().find(|message| message.role == "user") {
         let memories = db
@@ -986,6 +1002,35 @@ mod tests {
         let prompt = system_prompt(&db, &session.id).expect("prompt");
         assert!(prompt.contains("Coder"));
         assert!(prompt.contains("Rust tous les jours"));
+    }
+
+    #[test]
+    fn prompt_injects_user_memories_for_every_provider() {
+        let db = glm_memory::Db::open_in_memory().expect("db");
+        let session = db.create_session("Test", None, "glm").expect("session");
+        db.user_memory_upsert(
+            "Je préfère toujours les réponses en français.",
+            "preference",
+            5,
+            "manual",
+        )
+        .expect("souvenir");
+        db.append_message(NewMessage {
+            session_id: &session.id,
+            role: "user",
+            content: "Quelles sont mes préférences ?",
+            reasoning: None,
+            model: None,
+        })
+        .expect("message");
+
+        let prompt = system_prompt(&db, &session.id).expect("prompt");
+        assert!(prompt.contains("## Mémoire"));
+        assert!(prompt.contains("réponses en français"));
+
+        db.set_setting("memory.inject", "false").expect("réglage");
+        let prompt = system_prompt(&db, &session.id).expect("prompt");
+        assert!(!prompt.contains("## Mémoire"));
     }
 
     #[test]

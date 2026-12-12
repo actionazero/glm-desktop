@@ -2,6 +2,7 @@
 
 pub mod adapter;
 pub mod merge;
+pub mod mode;
 pub mod worktree;
 
 pub use adapter::{detect_all, AgentInfo, AgentKind};
@@ -9,6 +10,7 @@ pub use merge::{
     apply_merge, cleanup_merge_worktree, propose_merge, run_tests, MergeConflict, MergeInput,
     MergeProposal, MergeResult, TestReport,
 };
+pub use mode::{resolve_fleet_target, FleetMode};
 pub use worktree::{compute_diff, prepare_worktree, remove_worktree, Diff, Worktree};
 
 #[derive(Debug, thiserror::Error)]

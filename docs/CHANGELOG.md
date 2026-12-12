@@ -2,6 +2,47 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.4.0] — 2026-12-12
+
+### Ajouté
+
+- **Mémoire persistante utilisateur** (`user_memories`), distincte de la
+  mémoire FTS5 des Dots : catégorie (préférence, fait, projet, correction),
+  importance 1–5, épinglage, source auto/manuel, dates de création, mise à
+  jour et dernière utilisation.
+- **Extraction automatique** après chaque échange : appel léger au modèle
+  actif en arrière-plan, JSON strict, dédoublonnage par contenu normalisé,
+  fusion des entrées quasi identiques (Jaccard ≥ 0,8), refus au-delà de
+  300 caractères, désactivable dans les réglages.
+- **Injection dans le prompt système** pour tous les providers : épinglés
+  d'abord, puis importance × récence, budget ~1 000 tokens, mise à jour de
+  `last_used_at`.
+- **Panneau Mémoire** (drawer latéral) : recherche, ajout manuel, édition en
+  ligne, épinglage, suppression, vidage complet, compteur. Réglages → Mémoire :
+  auto-mémorisation et injection (ON par défaut), accès séparé à la mémoire
+  des Dots.
+- **Flotte en mode direct** sur dossier non-git : détection
+  `git rev-parse --is-inside-work-tree`, exécution avec `cwd` = dossier (aucun
+  worktree), file d'attente séquentielle par dossier pour plusieurs agents,
+  badge et indications « mode direct », rapport et sortie identiques. Le mode
+  worktree des dépôts git reste strictement inchangé.
+- **Mises à jour in-app** : `check_update` (API GitHub, User-Agent, cache 1 h,
+  comparaison semver stricte), vérification automatique 1×/24 h désactivable,
+  téléchargement du `.pkg.tar.zst` avec barre de progression et vérification
+  SHA256 depuis `SHA256SUMS`, installation `pkexec pacman -U`, commande de
+  secours copiable si aucun agent polkit, redémarrage proposé.
+
+### Vérifié
+
+- Extraction réelle avec `qwen3:8b` : deux souvenirs en base (préférence
+  français, projet Aurora), puis nouvelle conversation après redémarrage :
+  le modèle répond en s'appuyant sur la mémoire injectée (`last_used_at` mis à
+  jour).
+- Mission réelle OpenCode sur un dossier non-git en mode direct : fichier
+  `preuve-direct.txt` créé, statut `done`, code 0.
+- 118 tests Rust (+4 live ignorés), 26 tests UI ; fmt, clippy `-D warnings`,
+  tsc et vitest verts.
+
 ## [1.3.0] — 2026-12-12
 
 ### Ajouté

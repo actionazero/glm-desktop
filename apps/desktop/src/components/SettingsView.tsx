@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { save } from "@tauri-apps/plugin-dialog";
 import {
   Activity,
   BookOpen,
   Cpu,
   Database,
+  Download,
   Info,
   Keyboard,
   Mic,
   Palette,
   Plug,
+  RefreshCw,
   Rocket,
   Search,
   Settings2,
@@ -22,12 +25,13 @@ import type {
   ProviderCatalogEntry,
   ProviderTestResult,
   ProviderView,
+  UpdateInfo,
   VoiceStatus,
 } from "@glm/shared";
 import type { ThemeName } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
-import { errorMessage } from "../lib/tauri";
+import { errorMessage, inTauri } from "../lib/tauri";
 import { applyAppearance } from "../lib/appearance";
 import { translate, type MessageKey } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -53,6 +57,7 @@ const SECTIONS: Array<{ id: string; key: MessageKey; icon: typeof Settings2 }> =
   { id: "integrations", key: "settings.section.integrations", icon: Plug },
   { id: "fleet", key: "settings.section.fleet", icon: Rocket },
   { id: "shortcuts", key: "settings.section.shortcuts", icon: Keyboard },
+  { id: "updates", key: "settings.section.updates", icon: Download },
   { id: "about", key: "settings.section.about", icon: Info },
 ];
 
@@ -282,6 +287,9 @@ export function SettingsView() {
   const setSection = useAppStore((state) => state.setSettingsSection);
   const setView = useAppStore((state) => state.setView);
   const setMemoryOpen = useAppStore((state) => state.setMemoryOpen);
+  const setDotsMemoryOpen = useAppStore((state) => state.setDotsMemoryOpen);
+  const pendingUpdate = useAppStore((state) => state.pendingUpdate);
+  const setPendingUpdate = useAppStore((state) => state.setPendingUpdate);
   const setPreferences = useAppStore((state) => state.setPreferences);
   const appInfo = useAppStore((state) => state.appInfo);
 
@@ -304,6 +312,16 @@ export function SettingsView() {
   const [doctorOutput, setDoctorOutput] = useState<string | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
   const [purgeOpen, setPurgeOpen] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<{
+    downloaded: number;
+    total: number;
+  } | null>(null);
+  const [updateInstalled, setUpdateInstalled] = useState(false);
+  const [fallbackCommand, setFallbackCommand] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [integrationKeys, setIntegrationKeys] = useState<Record<string, string>>({});
   const searchRef = useRef<HTMLInputElement>(null);
@@ -335,6 +353,21 @@ export function SettingsView() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (pendingUpdate) setUpdateInfo(pendingUpdate);
+  }, [pendingUpdate]);
+
+  useEffect(() => {
+    if (!inTauri()) return;
+    const listener = listen<{ downloaded: number; total: number }>(
+      "update://progress",
+      (event) => setUpdateProgress(event.payload),
+    );
+    return () => {
+      void listener.then((unlisten) => unlisten());
+    };
+  }, []);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -371,6 +404,58 @@ export function SettingsView() {
 
   async function refresh() {
     await Promise.all([load(), refreshProviders()]);
+  }
+
+  async function checkUpdates(force: boolean) {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    setUpdateError(null);
+    setFallbackCommand(null);
+    try {
+      const info = await invoke<UpdateInfo>("check_update", { force });
+      setUpdateInfo(info);
+      setPendingUpdate(info.available ? info : null);
+    } catch (error) {
+      setUpdateError(errorMessage(error));
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }
+
+  async function downloadAndInstall() {
+    const info = updateInfo;
+    if (!info?.package || !info.sums || installingUpdate) return;
+    setInstallingUpdate(true);
+    setUpdateError(null);
+    setFallbackCommand(null);
+    setUpdateInstalled(false);
+    try {
+      const path = await invoke<string>("download_update", {
+        url: info.package.url,
+        name: info.package.name,
+        sumsUrl: info.sums.url,
+      });
+      const result = await invoke<{
+        ok: boolean;
+        output: string;
+        fallbackCommand: string | null;
+      }>("install_update", { path });
+      if (result.ok) {
+        setUpdateInstalled(true);
+      } else if (result.fallbackCommand) {
+        setFallbackCommand(result.fallbackCommand);
+        setUpdateError(t("settings.updates.noAgent"));
+      } else {
+        setUpdateError(
+          result.output.trim() || t("settings.updates.failed"),
+        );
+      }
+    } catch (error) {
+      setUpdateError(errorMessage(error));
+    } finally {
+      setInstallingUpdate(false);
+      setUpdateProgress(null);
+    }
   }
 
   const visibleSections = useMemo(() => {
@@ -862,6 +947,22 @@ export function SettingsView() {
               <div><span>{t("settings.memory.attachments")}</span><strong>{stats?.attachments ?? "—"}</strong></div>
               <div><span>{t("settings.memory.memories")}</span><strong>{stats?.memories ?? "—"}</strong></div>
             </div>
+            <Toggle
+              checked={get("memory.autoExtract", "true") !== "false"}
+              onChange={(value) =>
+                update("memory.autoExtract", value ? "true" : "false")
+              }
+              label={t("settings.memory.auto")}
+              hint={t("settings.memory.autoHint")}
+            />
+            <Toggle
+              checked={get("memory.inject", "true") !== "false"}
+              onChange={(value) =>
+                update("memory.inject", value ? "true" : "false")
+              }
+              label={t("settings.memory.inject")}
+              hint={t("settings.memory.injectHint")}
+            />
             <div className="setting-row">
               <div>
                 <strong>{t("settings.memory.manage")}</strong>
@@ -869,6 +970,15 @@ export function SettingsView() {
               </div>
               <button type="button" className="cta-button" onClick={() => setMemoryOpen(true)}>
                 {t("settings.memory.open")}
+              </button>
+            </div>
+            <div className="setting-row">
+              <div>
+                <strong>{t("settings.memory.dotsManage")}</strong>
+                <p>{t("settings.memory.dotsManageHint")}</p>
+              </div>
+              <button type="button" className="cta-button" onClick={() => setDotsMemoryOpen(true)}>
+                {t("settings.memory.openDots")}
               </button>
             </div>
             <div className="setting-row">
@@ -1095,6 +1205,145 @@ export function SettingsView() {
               </tbody>
             </table>
             <p className="settings-footnote">{t("settings.shortcuts.rebind")}</p>
+          </>
+        )}
+
+        {section === "updates" && (
+          <>
+            <h3>{t("settings.section.updates")}</h3>
+            <div className="update-card">
+              <div className="update-current">
+                <span>{t("settings.updates.current")}</span>
+                <strong>v{appInfo?.version ?? "—"}</strong>
+              </div>
+              <Toggle
+                checked={get("update.auto", "true") !== "false"}
+                onChange={(value) =>
+                  update("update.auto", value ? "true" : "false")
+                }
+                label={t("settings.updates.auto")}
+                hint={t("settings.updates.autoHint")}
+              />
+              <div className="update-actions">
+                <button
+                  type="button"
+                  className="cta-button"
+                  onClick={() => void checkUpdates(true)}
+                  disabled={checkingUpdate}
+                >
+                  <RefreshCw
+                    size={14}
+                    className={checkingUpdate ? "spin" : undefined}
+                  />
+                  {checkingUpdate
+                    ? t("settings.updates.checking")
+                    : t("settings.updates.check")}
+                </button>
+              </div>
+
+              {updateError && (
+                <p className="update-error" role="alert">
+                  {updateError}
+                </p>
+              )}
+
+              {updateInfo && !updateInfo.available && !updateError && (
+                <p className="update-ok">
+                  {t("settings.updates.upToDate", {
+                    version: updateInfo.latestVersion,
+                  })}
+                </p>
+              )}
+
+              {updateInfo?.available && (
+                <div className="update-available">
+                  <strong>
+                    {t("settings.updates.available", {
+                      version: updateInfo.latestVersion,
+                    })}
+                  </strong>
+                  <p className="settings-footnote">
+                    {t("settings.updates.notesHint")}
+                  </p>
+                  {installingUpdate && updateProgress && (
+                    <div className="update-progress" aria-hidden="true">
+                      <span
+                        style={{
+                          width: `${
+                            updateProgress.total > 0
+                              ? Math.round(
+                                  (updateProgress.downloaded /
+                                    updateProgress.total) *
+                                    100,
+                                )
+                              : 0
+                          }%`,
+                        }}
+                      />
+                    </div>
+                  )}
+                  {!updateInstalled ? (
+                    <button
+                      type="button"
+                      className="cta-button cta-primary"
+                      onClick={() => void downloadAndInstall()}
+                      disabled={installingUpdate || !updateInfo.package}
+                    >
+                      <Download size={14} />
+                      {installingUpdate
+                        ? t("settings.updates.downloading", {
+                            percent:
+                              updateProgress && updateProgress.total > 0
+                                ? Math.round(
+                                    (updateProgress.downloaded /
+                                      updateProgress.total) *
+                                      100,
+                                  )
+                                : 0,
+                          })
+                        : t("settings.updates.download", {
+                            version: updateInfo.latestVersion,
+                          })}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="cta-button cta-primary"
+                      onClick={() => void invoke("restart_app")}
+                    >
+                      <RefreshCw size={14} />
+                      {t("settings.updates.restart")}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {fallbackCommand && (
+                <div className="update-fallback">
+                  <code>{fallbackCommand}</code>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(fallbackCommand);
+                        setNotice(t("settings.updates.copied"));
+                      } catch {
+                        // presse-papiers indisponible
+                      }
+                    }}
+                  >
+                    {t("settings.updates.copy")}
+                  </button>
+                </div>
+              )}
+
+              {updateInstalled && (
+                <p className="update-ok">
+                  {t("settings.updates.installed")}
+                </p>
+              )}
+            </div>
           </>
         )}
 

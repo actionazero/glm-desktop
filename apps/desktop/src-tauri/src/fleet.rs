@@ -3,10 +3,10 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::process::Stdio;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use glm_agents::{compute_diff, prepare_worktree, AgentKind};
+use glm_agents::{compute_diff, prepare_worktree, resolve_fleet_target, AgentKind, FleetMode};
 use glm_memory::AgentRun;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter};
@@ -25,6 +25,8 @@ const FLUSH_INTERVAL: Duration = Duration::from_millis(800);
 #[derive(Default)]
 pub struct FleetManager {
     cancels: Mutex<HashMap<String, CancellationToken>>,
+    /// Verrous par dossier : en mode direct, un seul agent écrit à la fois.
+    direct_locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 impl FleetManager {
@@ -59,6 +61,18 @@ impl FleetManager {
             cancels.remove(run_id);
         }
     }
+
+    /// Verrou FIFO partagé par dossier (mode direct sans git).
+    pub fn direct_lock(&self, repo: &str) -> Arc<tokio::sync::Mutex<()>> {
+        let mut locks = self
+            .direct_locks
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        locks
+            .entry(repo.to_string())
+            .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
+            .clone()
+    }
 }
 
 /// Prépare un worktree par agent puis lance les processus en parallèle.
@@ -83,57 +97,83 @@ pub fn start_fleet(
         return Err("Sélectionnez au moins un agent.".into());
     }
 
-    let root =
-        glm_agents::adapter::repository_root(Path::new(repo)).map_err(|error| error.to_string())?;
+    let (root, mode) = resolve_fleet_target(Path::new(repo)).map_err(|error| error.to_string())?;
     let root_text = root.to_string_lossy().into_owned();
 
     let mut runs = Vec::new();
     for kind in kinds {
         let run = state
             .db
-            .create_agent_run(&root_text, kind.id(), task, "", "")
+            .create_agent_run(&root_text, kind.id(), task, "", "", mode.as_str())
             .map_err(|error| error.to_string())?;
 
-        let worktree = match prepare_worktree(&root, &run.id) {
-            Ok(worktree) => worktree,
-            Err(error) => {
-                let _ = state.db.delete_agent_run(&run.id);
-                return Err(format!(
-                    "Impossible de créer le worktree pour {} : {error}",
-                    kind.name()
-                ));
-            }
-        };
-        state
-            .db
-            .set_agent_run_worktree(&run.id, &worktree.path.to_string_lossy(), &worktree.branch)
-            .map_err(|error| error.to_string())?;
+        if mode == FleetMode::Worktree {
+            let worktree = match prepare_worktree(&root, &run.id) {
+                Ok(worktree) => worktree,
+                Err(error) => {
+                    let _ = state.db.delete_agent_run(&run.id);
+                    return Err(format!(
+                        "Impossible de créer le worktree pour {} : {error}",
+                        kind.name()
+                    ));
+                }
+            };
+            state
+                .db
+                .set_agent_run_worktree(&run.id, &worktree.path.to_string_lossy(), &worktree.branch)
+                .map_err(|error| error.to_string())?;
+        }
+
         let run = state
             .db
             .get_agent_run(&run.id)
             .map_err(|error| error.to_string())?
             .ok_or_else(|| "Exécution introuvable.".to_string())?;
 
-        spawn_run(app.clone(), state.clone(), run.clone(), kind);
+        spawn_run(app.clone(), state.clone(), run.clone(), kind, mode);
         runs.push(run);
     }
 
     Ok(runs)
 }
 
-fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, kind: AgentKind) {
+fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, kind: AgentKind, mode: FleetMode) {
     let cancel = CancellationToken::new();
     state.fleet.insert(run.id.clone(), cancel.clone());
 
     tauri::async_runtime::spawn(async move {
+        // Mode direct : files d'attente séquentielles par dossier non-git.
+        let _direct_lock;
+        let _direct_guard;
+        if mode == FleetMode::Direct {
+            _direct_lock = Some(state.fleet.direct_lock(&run.repo));
+            _direct_guard = Some(tokio::select! {
+                _ = cancel.cancelled() => {
+                    let _ = state.db.set_agent_run_status(&run.id, "stopped");
+                    emit_run(&app, &state, &run.id);
+                    state.fleet.remove(&run.id);
+                    return;
+                }
+                guard = _direct_lock.as_ref().expect("verrou direct").lock() => guard,
+            });
+        } else {
+            _direct_lock = None;
+            _direct_guard = None;
+        }
+
         let _ = state.db.set_agent_run_status(&run.id, "running");
         emit_run(&app, &state, &run.id);
 
         let (binary, args) = kind.build_command(&run.task);
+        let working_directory = if mode == FleetMode::Direct {
+            run.repo.clone()
+        } else {
+            run.worktree.clone()
+        };
         let mut command = Command::new(&binary);
         command
             .args(&args)
-            .current_dir(&run.worktree)
+            .current_dir(&working_directory)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -191,7 +231,11 @@ fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, kind: AgentKind) {
         }
 
         let exit_code = child.wait().await.ok().and_then(|status| status.code());
-        let diff = compute_diff(Path::new(&run.worktree)).unwrap_or_default();
+        let diff = if mode == FleetMode::Direct {
+            glm_agents::Diff::default()
+        } else {
+            compute_diff(Path::new(&run.worktree)).unwrap_or_default()
+        };
         let status = if stopped {
             "stopped"
         } else if exit_code == Some(0) {
@@ -341,6 +385,41 @@ mod tests {
         .expect("usage");
         assert!(usage.contains("120"));
         assert!(usage.contains("0.0042"));
+    }
+
+    #[test]
+    fn records_a_complete_direct_mission_on_a_non_git_folder() {
+        let directory = tempfile::tempdir().expect("dossier non-git");
+        let db = glm_memory::Db::open_in_memory().expect("base");
+        let repo = directory.path().to_string_lossy().into_owned();
+        let run = db
+            .create_agent_run(&repo, "test", "écris un fichier", "", "", "direct")
+            .expect("création");
+        assert_eq!(run.mode, "direct");
+        assert!(run.worktree.is_empty());
+
+        let output = std::process::Command::new("/bin/sh")
+            .arg("-c")
+            .arg("printf bonjour > resultat.txt && echo mission-terminee")
+            .current_dir(directory.path())
+            .output()
+            .expect("exécution directe");
+        assert!(output.status.success());
+        assert!(directory.path().join("resultat.txt").exists());
+
+        let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+        db.finish_agent_run(&run.id, "done", output.status.code(), &stdout, "", 0, 0, 0)
+            .expect("rapport");
+
+        let stored = db
+            .get_agent_run(&run.id)
+            .expect("lecture")
+            .expect("présent");
+        assert_eq!(stored.status, "done");
+        assert_eq!(stored.mode, "direct");
+        assert!(stored.output.contains("mission-terminee"));
+        assert!(stored.diff.is_empty());
+        assert!(stored.worktree.is_empty());
     }
 
     #[test]

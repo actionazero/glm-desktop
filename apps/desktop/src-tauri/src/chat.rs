@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use glm_llm::provider::Provider;
-use glm_llm::{ChatEvent, Message, ToolCall, Usage};
+use glm_llm::{ChatEvent, Message, Role, ToolCall, Usage};
 use glm_memory::Db;
 use serde::Serialize;
 use serde_json::Value;
@@ -96,6 +96,17 @@ pub fn start_generation(
     let generations = state.generations.clone();
     let cancel_task = cancel.clone();
     let registry = tools::definitions(&state);
+    // Texte utilisateur le plus récent, pour l'extraction de mémoire à la fin.
+    let memory_user = conversation
+        .iter()
+        .rev()
+        .find(|message| message.role == Role::User)
+        .map(|message| message.content.clone())
+        .unwrap_or_default();
+    let memory_provider = provider.clone();
+    let memory_model = model.clone();
+    let memory_db = db.clone();
+    let memory_app = app.clone();
 
     tauri::async_runtime::spawn(async move {
         let mut content = String::new();
@@ -317,6 +328,11 @@ pub fn start_generation(
                 total_usage.eval_tokens
             ),
         );
+        let memory_assistant = if stopped {
+            String::new()
+        } else {
+            content.clone()
+        };
         let _ = app.emit(
             EVENT_DONE,
             DonePayload {
@@ -330,6 +346,17 @@ pub fn start_generation(
                 cost_usd: cost,
             },
         );
+
+        if !stopped {
+            crate::memory::spawn_extraction(
+                memory_app,
+                memory_db,
+                memory_provider,
+                memory_model,
+                memory_user,
+                memory_assistant,
+            );
+        }
 
         if let Ok(mut map) = generations.lock() {
             map.remove(&session_id);
