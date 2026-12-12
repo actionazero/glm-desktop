@@ -1084,6 +1084,14 @@ export function SettingsView() {
               </div>
             ))}
             <Toggle
+              checked={get("skills.autoMatch", "true") !== "false"}
+              onChange={(value) =>
+                update("skills.autoMatch", value ? "true" : "false")
+              }
+              label={t("settings.integrations.skillsAuto")}
+              hint={t("settings.integrations.skillsAutoHint")}
+            />
+            <Toggle
               checked={get("notifications.enabled", "false") === "true"}
               onChange={(value) => update("notifications.enabled", value ? "true" : "false")}
               label={t("settings.integrations.notifications")}

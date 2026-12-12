@@ -67,7 +67,10 @@ use commands_settings::{
     get_settings, get_working_dir, list_recent_dirs, purge_attachments, run_benchmark, run_doctor,
     set_integration_key, set_setting, set_working_dir,
 };
-use commands_skills::{create_skill, delete_skill, list_skills};
+use commands_skills::{
+    create_skill, delete_skill, duplicate_skill, list_skills, restore_builtin_skill,
+    restore_builtin_skills, update_skill,
+};
 use commands_voice::{dictate, speak, voice_status};
 use commands_web::{web_fetch, web_search};
 use state::AppState;
@@ -116,7 +119,7 @@ pub fn run() {
                 .unwrap_or_else(|_| "glm-desktop".to_string());
             let home = std::env::var("HOME").unwrap_or_default();
             db.seed_mcp_defaults(&executable, &home)?;
-            skills::seed_examples();
+            let _ = skills::seed_builtin_skills();
             app.manage(AppState::new(db));
             Ok(())
         })
@@ -147,7 +150,11 @@ pub fn run() {
             hardware_info,
             list_skills,
             create_skill,
+            update_skill,
+            duplicate_skill,
             delete_skill,
+            restore_builtin_skills,
+            restore_builtin_skill,
             web_search,
             web_fetch,
             list_mcp_servers,

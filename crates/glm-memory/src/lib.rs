@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA_VERSION: i64 = 8;
+pub const SCHEMA_VERSION: i64 = 9;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -263,6 +263,10 @@ const MIGRATION_V8: &str = r#"
 ALTER TABLE agent_runs ADD COLUMN mode TEXT NOT NULL DEFAULT 'worktree';
 "#;
 
+const MIGRATION_V9: &str = r#"
+ALTER TABLE messages ADD COLUMN skills TEXT;
+"#;
+
 #[derive(Debug, thiserror::Error)]
 pub enum MemoryError {
     #[error("base de données : {0}")]
@@ -295,6 +299,17 @@ pub struct Session {
     pub updated_at: i64,
 }
 
+/// Compétence injectée dans un message (instantané au moment de l'envoi).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessageSkill {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub content: String,
+    pub score: f64,
+}
+
 /// Message persisté.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -311,6 +326,8 @@ pub struct Message {
     pub cost_usd: Option<f64>,
     pub created_at: i64,
     pub seq: i64,
+    #[serde(default)]
+    pub skills: Vec<MessageSkill>,
 }
 
 /// Message à insérer.
@@ -521,6 +538,9 @@ impl Db {
         if version < 8 {
             connection.execute_batch(MIGRATION_V8)?;
         }
+        if version < 9 {
+            connection.execute_batch(MIGRATION_V9)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -657,7 +677,7 @@ impl Db {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
             "SELECT id, session_id, role, content, reasoning, model, tokens_in, tokens_out,
-                    created_at, seq, provider_id, cost_usd
+                    created_at, seq, provider_id, cost_usd, skills
              FROM messages WHERE session_id = ?1 ORDER BY seq ASC",
         )?;
         let rows = statement.query_map([session_id], map_message)?;
@@ -673,7 +693,7 @@ impl Db {
         Ok(connection
             .query_row(
                 "SELECT id, session_id, role, content, reasoning, model, tokens_in, tokens_out,
-                        created_at, seq, provider_id, cost_usd
+                        created_at, seq, provider_id, cost_usd, skills
                  FROM messages WHERE id = ?1",
                 [id],
                 map_message,
@@ -725,6 +745,7 @@ impl Db {
             cost_usd: None,
             created_at: now,
             seq: next_seq,
+            skills: Vec::new(),
         })
     }
 
@@ -761,6 +782,24 @@ impl Db {
     }
 
     /// Supprime les messages dont `seq` est strictement supérieur à `seq`.
+    /// Enregistre les compétences injectées dans un message utilisateur.
+    pub fn set_message_skills(&self, id: &str, skills: &[MessageSkill]) -> Result<(), MemoryError> {
+        let raw = if skills.is_empty() {
+            None
+        } else {
+            Some(
+                serde_json::to_string(skills)
+                    .map_err(|error| MemoryError::Invalid(format!("compétences : {error}")))?,
+            )
+        };
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE messages SET skills = ?2 WHERE id = ?1",
+            params![id, raw],
+        )?;
+        Ok(())
+    }
+
     pub fn delete_messages_after(&self, session_id: &str, seq: i64) -> Result<(), MemoryError> {
         let connection = self.lock()?;
         connection.execute(
@@ -802,7 +841,7 @@ impl Db {
         let transaction = connection.transaction()?;
         {
             let mut statement = transaction.prepare(
-                "SELECT role, content, reasoning, model, tokens_in, tokens_out, created_at, seq
+                "SELECT role, content, reasoning, model, tokens_in, tokens_out, created_at, seq, skills
                  FROM messages WHERE session_id = ?1 AND seq <= ?2 ORDER BY seq ASC",
             )?;
             let rows = statement.query_map(params![session_id, target.seq], |row| {
@@ -815,15 +854,25 @@ impl Db {
                     row.get::<_, Option<u32>>(5)?,
                     row.get::<_, i64>(6)?,
                     row.get::<_, i64>(7)?,
+                    row.get::<_, Option<String>>(8)?,
                 ))
             })?;
             for row in rows {
-                let (role, content, reasoning, model, tokens_in, tokens_out, created_at, seq) =
-                    row?;
+                let (
+                    role,
+                    content,
+                    reasoning,
+                    model,
+                    tokens_in,
+                    tokens_out,
+                    created_at,
+                    seq,
+                    skills,
+                ) = row?;
                 transaction.execute(
                     "INSERT INTO messages
-                        (id, session_id, role, content, reasoning, model, tokens_in, tokens_out, created_at, seq)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                        (id, session_id, role, content, reasoning, model, tokens_in, tokens_out, created_at, seq, skills)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                     params![
                         uuid::Uuid::new_v4().to_string(),
                         branch.id,
@@ -834,7 +883,8 @@ impl Db {
                         tokens_in,
                         tokens_out,
                         created_at,
-                        seq
+                        seq,
+                        skills
                     ],
                 )?;
             }
@@ -1300,7 +1350,8 @@ impl Db {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
             "SELECT m.id, m.session_id, m.role, m.content, m.reasoning, m.model,
-                    m.tokens_in, m.tokens_out, m.created_at, m.seq, m.provider_id, m.cost_usd
+                    m.tokens_in, m.tokens_out, m.created_at, m.seq, m.provider_id, m.cost_usd,
+                    m.skills
              FROM messages_fts f JOIN messages m ON m.rowid = f.rowid
              WHERE messages_fts MATCH ?1
              ORDER BY bm25(messages_fts) LIMIT ?2",
@@ -1992,6 +2043,10 @@ fn map_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<Message> {
         seq: row.get(9)?,
         provider_id: row.get(10)?,
         cost_usd: row.get(11)?,
+        skills: row
+            .get::<_, Option<String>>(12)?
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_default(),
     })
 }
 

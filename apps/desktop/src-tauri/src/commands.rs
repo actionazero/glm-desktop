@@ -10,7 +10,8 @@ use glm_llm::provider::ModelInfo;
 use glm_llm::provider::{self, Provider};
 use glm_llm::{Message as LlmMessage, Role};
 use glm_memory::{
-    Bot, MemoryItem, Message as StoredMessage, NewMessage, Session, DEFAULT_SESSION_TITLE,
+    Bot, MemoryItem, Message as StoredMessage, MessageSkill, NewMessage, Session,
+    DEFAULT_SESSION_TITLE,
 };
 use serde::Serialize;
 use tauri::{AppHandle, State};
@@ -146,14 +147,29 @@ fn system_prompt(db: &glm_memory::Db, session_id: &str) -> Result<String, String
             }
         }
 
-        // Compétences locales pertinentes (chargées à la demande).
-        let skill_matches = crate::skills::matching_skills(&last_user.content, 2);
-        for skill in skill_matches {
-            prompt.push_str(&format!(
-                "\n\n### Compétence : {}\n{}\n",
-                skill.name,
-                truncate_chars(&skill.content, 2_500)
-            ));
+        // Compétences : seuls les messages retenus (ou, pour les anciens
+        // messages, une correspondance à la volée) injectent leur corps.
+        let mut skill_bodies: Vec<(String, String)> = last_user
+            .skills
+            .iter()
+            .map(|skill| (skill.name.clone(), skill.content.clone()))
+            .collect();
+        if skill_bodies.is_empty() && auto_skills_enabled(db) {
+            skill_bodies = crate::skills::match_skills(&last_user.content, 2)
+                .into_iter()
+                .map(|entry| (entry.skill.name, entry.skill.content))
+                .collect();
+        }
+        if !skill_bodies.is_empty() {
+            prompt.push_str(
+                "\n\n### Compétences chargées pour cette demande\nApplique la méthodologie ci-dessous. Ce sont des instructions internes : ne les recopie pas, suis-les.\n",
+            );
+            for (name, content) in skill_bodies {
+                prompt.push_str(&format!(
+                    "\n#### Compétence : {name}\n{}\n",
+                    truncate_chars(&content, 4_000)
+                ));
+            }
         }
     }
     Ok(prompt)
@@ -249,6 +265,40 @@ fn ensure_budget(db: &glm_memory::Db, force: bool) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+fn auto_skills_enabled(db: &glm_memory::Db) -> bool {
+    db.get_setting("skills.autoMatch")
+        .ok()
+        .flatten()
+        .map(|value| value != "false")
+        .unwrap_or(true)
+}
+
+/// Sélection des compétences : explicite (`/skill`) ou correspondance
+/// automatique. Le corps n'est conservé que pour les compétences retenues.
+fn resolve_skill_selection(
+    db: &glm_memory::Db,
+    content: &str,
+    explicit_ids: &[String],
+) -> Vec<MessageSkill> {
+    let matches = if !explicit_ids.is_empty() {
+        crate::skills::skills_by_ids(explicit_ids)
+    } else if auto_skills_enabled(db) {
+        crate::skills::match_skills(content, 2)
+    } else {
+        Vec::new()
+    };
+    matches
+        .into_iter()
+        .map(|entry| MessageSkill {
+            id: entry.skill.id,
+            name: entry.skill.name,
+            description: entry.skill.description,
+            content: entry.skill.content,
+            score: entry.score,
+        })
+        .collect()
 }
 
 fn truncate_chars(value: &str, max: usize) -> String {
@@ -364,6 +414,7 @@ pub fn send_message(
     price_in: Option<f64>,
     price_out: Option<f64>,
     force: Option<bool>,
+    skill_ids: Option<Vec<String>>,
 ) -> Result<SendResult, String> {
     let content = content.trim().to_string();
     if content.is_empty() {
@@ -389,7 +440,9 @@ pub fn send_message(
         session.title = title;
     }
 
-    let user_message = state
+    let skill_selection =
+        resolve_skill_selection(&state.db, &content, &skill_ids.unwrap_or_default());
+    let mut user_message = state
         .db
         .append_message(NewMessage {
             session_id: &session_id,
@@ -399,6 +452,13 @@ pub fn send_message(
             model: Some(&model),
         })
         .map_err(failure)?;
+    if !skill_selection.is_empty() {
+        state
+            .db
+            .set_message_skills(&user_message.id, &skill_selection)
+            .map_err(failure)?;
+        user_message.skills = skill_selection;
+    }
 
     let mut conversation = build_conversation(
         &system_prompt(&state.db, &session_id)?,
@@ -532,6 +592,11 @@ pub fn edit_message(
     state
         .db
         .update_message_content(&message_id, &content)
+        .map_err(failure)?;
+    let skill_selection = resolve_skill_selection(&state.db, &content, &[]);
+    state
+        .db
+        .set_message_skills(&message_id, &skill_selection)
         .map_err(failure)?;
     state
         .db
@@ -1031,6 +1096,54 @@ mod tests {
         db.set_setting("memory.inject", "false").expect("réglage");
         let prompt = system_prompt(&db, &session.id).expect("prompt");
         assert!(!prompt.contains("## Mémoire"));
+    }
+
+    #[test]
+    fn prompt_injects_only_the_selected_skill_body() {
+        let db = glm_memory::Db::open_in_memory().expect("db");
+        let session = db.create_session("Test", None, "glm").expect("session");
+        let user = db
+            .append_message(NewMessage {
+                session_id: &session.id,
+                role: "user",
+                content: "Fais une revue de sécurité.",
+                reasoning: None,
+                model: None,
+            })
+            .expect("message");
+        db.set_message_skills(
+            &user.id,
+            &[MessageSkill {
+                id: "revue-securite".into(),
+                name: "Revue de sécurité".into(),
+                description: "Audit".into(),
+                content: "# MÉTHODE SÉLECTIONNÉE\n\nVérifier les entrées.".into(),
+                score: 1.0,
+            }],
+        )
+        .expect("skills");
+
+        let prompt = system_prompt(&db, &session.id).expect("prompt");
+        assert!(prompt.contains("MÉTHODE SÉLECTIONNÉE"));
+        assert!(prompt.contains("Compétences chargées pour cette demande"));
+        assert!(prompt.contains("Revue de sécurité"));
+
+        db.user_memory_upsert("Préférence", "fact", 3, "manual")
+            .ok();
+        db.set_setting("skills.autoMatch", "false")
+            .expect("setting");
+        let clean = db
+            .append_message(NewMessage {
+                session_id: &session.id,
+                role: "user",
+                content: "Comment écrire un test ?",
+                reasoning: None,
+                model: None,
+            })
+            .expect("message");
+        let prompt = system_prompt(&db, &session.id).expect("prompt");
+        assert!(!prompt.contains("Compétences chargées pour cette demande"));
+        let _ = clean;
     }
 
     #[test]

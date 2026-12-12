@@ -28,6 +28,14 @@ export interface Session {
   updatedAt: number;
 }
 
+export interface MessageSkill {
+  id: string;
+  name: string;
+  description: string;
+  content: string;
+  score: number;
+}
+
 export interface ChatMessage {
   id: string;
   sessionId: string;
@@ -41,6 +49,7 @@ export interface ChatMessage {
   costUsd?: number | null;
   createdAt: number;
   seq: number;
+  skills?: MessageSkill[];
 }
 
 
@@ -130,12 +139,28 @@ export interface ToolCallResult {
 }
 
 /** Compétence locale (SKILL.md). */
+export type SkillCategory =
+  | "development"
+  | "writing"
+  | "analysis"
+  | "productivity"
+  | "learning"
+  | "system"
+  | "other";
+
+export type SkillRequirement = "web" | "vision" | "tools" | "artifacts";
+
 export interface Skill {
   id: string;
   name: string;
   description: string;
   content: string;
   path: string;
+  keywords: string[];
+  category: SkillCategory;
+  version: string;
+  requires: SkillRequirement[];
+  builtin: boolean;
 }
 
 export interface SearchResult {

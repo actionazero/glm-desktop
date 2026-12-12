@@ -16,6 +16,7 @@ import { useChatStore } from "../store/chat";
 import { useFleetStore } from "../store/fleet";
 import { useWorkspaceStore } from "../store/workspace";
 import { translate } from "../i18n";
+import { resolveSkillCommand } from "../lib/skills";
 import type { Skill } from "@glm/shared";
 
 function formatSize(bytes: number): string {
@@ -27,6 +28,7 @@ function formatSize(bytes: number): string {
 type Suggestion =
   | { kind: "command"; value: string; label: string; hint: string }
   | { kind: "bot"; value: string; label: string; hint: string }
+  | { kind: "skill"; value: string; label: string; hint: string }
   | { kind: "file" };
 
 export function Composer() {
@@ -52,6 +54,7 @@ export function Composer() {
   const setMissionOpen = useFleetStore((state) => state.setMissionOpen);
   const setMissionDraft = useFleetStore((state) => state.setMissionDraft);
   const workingDir = useWorkspaceStore((state) => state.workingDir);
+  const [skills, setSkills] = useState<Skill[]>([]);
 
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
   const [value, setValue] = useState("");
@@ -60,6 +63,13 @@ export function Composer() {
   const [dictating, setDictating] = useState(false);
   const [suggestIndex, setSuggestIndex] = useState(0);
   const [dismissed, setDismissed] = useState(false);
+
+  useEffect(() => {
+    if (runtime !== "tauri") return;
+    void invoke<Skill[]>("list_skills")
+      .then(setSkills)
+      .catch(() => undefined);
+  }, [runtime]);
 
   useEffect(() => {
     const element = textareaRef.current;
@@ -110,6 +120,23 @@ export function Composer() {
         .filter((command) => command.value.startsWith(query))
         .map((command) => ({ kind: "command" as const, ...command }));
     }
+    const skillMatch = /^\/skill\s+([^\s]*)$/.exec(trimmedStart);
+    if (skillMatch) {
+      const query = skillMatch[1].toLowerCase();
+      return skills
+        .filter(
+          (skill) =>
+            skill.name.toLowerCase().includes(query) ||
+            skill.id.toLowerCase().includes(query),
+        )
+        .slice(0, 8)
+        .map((skill) => ({
+          kind: "skill" as const,
+          value: skill.id,
+          label: skill.name,
+          hint: t("composer.skillHint"),
+        }));
+    }
     const match = /(^|\s)@([^\s@]*)$/.exec(value);
     if (!match) return [];
     const query = (match[2] ?? "").toLowerCase();
@@ -127,7 +154,7 @@ export function Composer() {
         hint: t("composer.mention.bot"),
       }));
     return [...botMatches, { kind: "file" as const }];
-  }, [value, commands, bots, locale, dismissed]);
+  }, [value, commands, bots, locale, dismissed, skills]);
 
   const menuOpen = suggestions.length > 0;
   const activeSuggestion = suggestions[Math.min(suggestIndex, suggestions.length - 1)];
@@ -165,6 +192,12 @@ export function Composer() {
       setDismissed(true);
       setValue(value.replace(/@[^\s@]*$/, ""));
       await pickFile();
+      return;
+    }
+    if (suggestion.kind === "skill") {
+      setDismissed(true);
+      setValue(`/skill ${suggestion.label} `);
+      textareaRef.current?.focus();
       return;
     }
     if (suggestion.kind === "bot") {
@@ -224,20 +257,23 @@ export function Composer() {
     }
   }
 
-  async function runSkillCommand(name: string, rest: string) {
+  /**
+   * `/skill <nom ou id> [demande]` : le nom peut contenir des espaces.
+   * On résout le préfixe le plus long qui correspond à une compétence.
+   */
+  async function runSkillCommand(input: string) {
     try {
-      const skills = await invoke<Skill[]>("list_skills");
-      const skill = skills.find(
-        (candidate) =>
-          candidate.name.toLowerCase() === name.toLowerCase() ||
-          candidate.id.toLowerCase() === name.toLowerCase(),
-      );
-      if (!skill) {
-        setChatError(translate(locale, "composer.skillUnknown", { name }));
+      const available = skills.length > 0 ? skills : await invoke<Skill[]>("list_skills");
+      const resolved = resolveSkillCommand(available, input);
+      if (!resolved) {
+        setChatError(translate(locale, "composer.skillUnknown", { name: input.trim() }));
         return;
       }
-      const prefix = `${translate(locale, "composer.skillHeader", { name: skill.name })}\n\n${skill.content.trim()}`;
-      void send(rest ? `${prefix}\n\n${translate(locale, "composer.skillRequest")}\n${rest}` : prefix);
+      const message =
+        resolved.request ||
+        translate(locale, "composer.skillApply", { name: resolved.skill.name });
+      await resolveAttachmentMentions(message);
+      await send(message, [resolved.skill.id]);
     } catch (error) {
       setChatError(error instanceof Error ? error.message : String(error));
     }
@@ -298,13 +334,10 @@ export function Composer() {
         setView("fleet");
         return;
       }
-      if (command === "/skill") {
-        const [name, ...requestParts] = rest.split(/\s+/);
-        if (name) {
-          setValue("");
-          void runSkillCommand(name, requestParts.join(" ").trim());
-          return;
-        }
+      if (command === "/skill" && rest) {
+        setValue("");
+        void runSkillCommand(rest);
+        return;
       }
     }
 
@@ -364,7 +397,11 @@ export function Composer() {
               ) : (
                 <>
                   <span className="composer-suggest-label">
-                    {suggestion.kind === "command" ? suggestion.value : `@${suggestion.label}`}
+                    {suggestion.kind === "command"
+                      ? suggestion.value
+                      : suggestion.kind === "bot"
+                        ? `@${suggestion.label}`
+                        : suggestion.label}
                   </span>
                   <span className="composer-suggest-hint">{suggestion.hint}</span>
                 </>

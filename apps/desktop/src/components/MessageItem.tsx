@@ -1,6 +1,7 @@
 import { memo, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
+  BookOpen,
   Boxes,
   Check,
   Copy,
@@ -122,6 +123,28 @@ export const MessageItem = memo(function MessageItem({
             </form>
           ) : (
             <div className="message__bubble">{message.content}</div>
+          )}
+
+          {!editing && message.skills && message.skills.length > 0 && (
+            <div className="message-skills">
+              {message.skills.map((skill) => (
+                <div className="message-skill" key={skill.id}>
+                  <span className="message-skill-pill">
+                    <BookOpen size={12} strokeWidth={1.6} />
+                    {t("message.skillUsed", { name: skill.name })}
+                    <span className="message-skill-score">
+                      {t("message.skillScore", {
+                        percent: Math.round(skill.score * 100),
+                      })}
+                    </span>
+                  </span>
+                  <details className="message-skill-details">
+                    <summary>{t("message.skillDetails")}</summary>
+                    <pre>{skill.content}</pre>
+                  </details>
+                </div>
+              ))}
+            </div>
           )}
 
           {!editing && (

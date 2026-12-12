@@ -2,6 +2,54 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.6.0] — 2026-12-12
+
+### Ajouté
+
+- **Bibliothèque intégrée de 24 compétences** embarquées dans le binaire
+  (`include_str!`), toutes rédigées en français avec frontmatter canonique
+  (`name`, `description`, `keywords` FR/EN, `category`, `version`,
+  `requires`) et une méthodologie dense de 61 à 71 lignes (objectif, quand,
+  étapes, format de sortie, checklist). Catégories : développement (6),
+  rédaction (4), analyse (5), productivité (5), apprentissage (3), système (1).
+- **Seed au démarrage** : chaque intégrée absente est copiée ; aucun fichier
+  existant (même modifié ou supprimé puis recréé) n'est jamais écrasé.
+  Bouton « Restaurer les intégrées » pour recopier les manquantes.
+- **Moteur de correspondance** : score normalisé calculé uniquement sur le
+  nom, la description et les keywords (jamais le corps), insensible aux
+  accents et à la casse, bilingue, seuil de déclenchement, top-1 avec
+  désambiguïsation top-2 en cas de quasi-égalité. Le corps n'est injecté que
+  pour les compétences retenues (budget et métadonnées par message).
+- **Transparence** : pill « Compétence : X » sur le message utilisateur,
+  score de pertinence et accordéon « Méthodologie injectée ».
+- **Invocation explicite** : `/skill <nom ou id>` avec autocomplétion
+  (noms multi-mots acceptés), bouton « Utiliser » sur chaque carte et dans
+  le détail (squelette pré-rempli dans le composer).
+- **Vue Compétences** : recherche instantanée, filtres par catégorie avec
+  compteurs, cartes (badge Intégrée/Personnelle, version, ressources
+  web/vision/outils/artifacts), modale de détail, création/édition complète
+  (keywords, catégorie, requires), duplication, suppression, restauration.
+- **Réglages → Intégrations** : auto-chargement des compétences (ON par
+  défaut).
+
+### Vérifié
+
+- Installation fraîche simulée : **24 compétences** seedées, contenu dense ;
+  suppression d'une intégrée puis « Restaurer » → retour à 24, toast « 1
+  compétence restaurée ».
+- « fais une revue de sécurité de ce fichier » + code : pill Revue de sécurité
+  (100 %), méthodologie suivie (synthèse, tableau par sévérité, OWASP).
+- Recherche profonde avec `web_search` réel (SearXNG local) et `fetch_url`,
+  sources citées.
+- Rapport HTML rendu dans Artifacts ; diagramme Mermaid valide rendu dans
+  Artifacts.
+- `/skill resume` → autocomplétion puis message « Applique la compétence
+  Résumé structuré » avec métadonnées de compétence.
+- Injection vérifiée : seules les compétences retenues sont stockées et
+  injectées ; désactivation auto respectée.
+- 125 tests Rust (+4 live ignorés), 43 tests UI ; fmt, clippy, tsc et vitest
+  verts.
+
 ## [1.5.0] — 2026-12-12
 
 ### Ajouté

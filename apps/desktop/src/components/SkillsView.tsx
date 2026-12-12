@@ -1,29 +1,78 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { BookOpen, Plus, Trash2, X } from "lucide-react";
-import type { Skill } from "@glm/shared";
+import {
+  BookOpen,
+  Boxes,
+  Check,
+  Copy,
+  Eye,
+  Globe,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  Trash2,
+  Wrench,
+  X,
+} from "lucide-react";
+import type {
+  Skill,
+  SkillCategory,
+  SkillRequirement,
+} from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { errorMessage } from "../lib/tauri";
 import { translate, type MessageKey } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
 
+const CATEGORIES: SkillCategory[] = [
+  "development",
+  "writing",
+  "analysis",
+  "productivity",
+  "learning",
+  "system",
+  "other",
+];
+
+const REQUIREMENTS: SkillRequirement[] = ["web", "vision", "tools", "artifacts"];
+
+const REQUIREMENT_ICON: Record<SkillRequirement, typeof Globe> = {
+  web: Globe,
+  vision: Eye,
+  tools: Wrench,
+  artifacts: Boxes,
+};
+
+type EditorState = { mode: "create" } | { mode: "edit"; skill: Skill } | null;
+
 export function SkillsView() {
   const locale = useAppStore((state) => state.locale);
-  const t = (key: MessageKey) => translate(locale, key);
+  const setView = useAppStore((state) => state.setView);
+  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars);
 
   const [skills, setSkills] = useState<Skill[]>([]);
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<SkillCategory | "all">("all");
+  const [selected, setSelected] = useState<Skill | null>(null);
+  const [editor, setEditor] = useState<EditorState>(null);
+  const [pendingDelete, setPendingDelete] = useState<Skill | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [editorOpen, setEditorOpen] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [content, setContent] = useState("");
+  const [keywords, setKeywords] = useState("");
+  const [editCategory, setEditCategory] = useState<SkillCategory>("development");
+  const [requires, setRequires] = useState<SkillRequirement[]>([]);
   const [saving, setSaving] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<Skill | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const result = await invoke<Skill[]>("list_skills");
-      setSkills(result);
+      setSkills(await invoke<Skill[]>("list_skills"));
       setError(null);
     } catch (loadError) {
       setError(errorMessage(loadError));
@@ -34,19 +83,89 @@ export function SkillsView() {
     void refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const counts = useMemo(() => {
+    const result: Record<string, number> = { all: skills.length };
+    for (const entry of CATEGORIES) result[entry] = 0;
+    for (const skill of skills) {
+      result[skill.category] = (result[skill.category] ?? 0) + 1;
+    }
+    return result;
+  }, [skills]);
+
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return skills.filter((skill) => {
+      if (category !== "all" && skill.category !== category) return false;
+      if (!needle) return true;
+      return (
+        skill.name.toLowerCase().includes(needle) ||
+        skill.id.toLowerCase().includes(needle) ||
+        skill.description.toLowerCase().includes(needle) ||
+        skill.keywords.some((keyword) => keyword.toLowerCase().includes(needle))
+      );
+    });
+  }, [skills, query, category]);
+
+  const groups = useMemo(() => {
+    const visibleCategories =
+      category === "all" ? CATEGORIES : [category as SkillCategory];
+    return visibleCategories
+      .map((entry) => ({
+        category: entry,
+        items: filtered.filter((skill) => skill.category === entry),
+      }))
+      .filter((group) => group.items.length > 0);
+  }, [filtered, category]);
+
+  function openEditor(skill?: Skill) {
+    if (skill) {
+      setName(skill.name);
+      setDescription(skill.description);
+      setContent(skill.content);
+      setKeywords(skill.keywords.join(", "));
+      setEditCategory(skill.category);
+      setRequires(skill.requires);
+      setEditor({ mode: "edit", skill });
+    } else {
+      setName("");
+      setDescription("");
+      setContent("");
+      setKeywords("");
+      setEditCategory("development");
+      setRequires([]);
+      setEditor({ mode: "create" });
+    }
+  }
+
   async function save() {
     if (!name.trim() || !content.trim() || saving) return;
     setSaving(true);
     try {
-      await invoke("create_skill", {
+      const payload = {
         name: name.trim(),
         description: description.trim(),
         content: content.trim(),
-      });
-      setEditorOpen(false);
-      setName("");
-      setDescription("");
-      setContent("");
+        keywords: keywords.trim(),
+        category: editCategory,
+        requires: requires.join(", "),
+      };
+      if (editor?.mode === "edit") {
+        await invoke("update_skill", {
+          skillId: editor.skill.id,
+          ...payload,
+        });
+        setNotice(t("skills.updated"));
+      } else {
+        await invoke("create_skill", payload);
+      }
+      setEditor(null);
+      setSelected(null);
       await refresh();
     } catch (saveError) {
       setError(errorMessage(saveError));
@@ -58,10 +177,132 @@ export function SkillsView() {
   async function remove(skill: Skill) {
     try {
       await invoke("delete_skill", { skillId: skill.id });
+      if (selected?.id === skill.id) setSelected(null);
       await refresh();
     } catch (deleteError) {
       setError(errorMessage(deleteError));
     }
+  }
+
+  async function duplicate(skill: Skill) {
+    try {
+      const copy = await invoke<Skill>("duplicate_skill", { skillId: skill.id });
+      setNotice(t("skills.duplicated", { name: copy.name }));
+      await refresh();
+    } catch (copyError) {
+      setError(errorMessage(copyError));
+    }
+  }
+
+  async function restore() {
+    if (restoring) return;
+    setRestoring(true);
+    try {
+      const restored = await invoke<number>("restore_builtin_skills");
+      setNotice(
+        restored > 0
+          ? t("skills.restored", { count: restored })
+          : t("skills.restoreNone"),
+      );
+      await refresh();
+    } catch (restoreError) {
+      setError(errorMessage(restoreError));
+    } finally {
+      setRestoring(false);
+    }
+  }
+
+  function useSkill(skill: Skill) {
+    window.dispatchEvent(
+      new CustomEvent("glm:composer-draft", {
+        detail: t("skills.useDraft", { name: skill.name }),
+      }),
+    );
+    setSelected(null);
+    setView("chat");
+    window.setTimeout(() => {
+      document.getElementById("composer-input")?.focus();
+    }, 80);
+  }
+
+  function categoryLabel(entry: SkillCategory) {
+    return t(`skills.category.${entry}` as MessageKey);
+  }
+
+  function requirements(skill: Skill) {
+    return skill.requires.map((entry) => {
+      const Icon = REQUIREMENT_ICON[entry];
+      return (
+        <span
+          className="skill-requires-badge"
+          key={entry}
+          title={t(`skills.requires.${entry}` as MessageKey)}
+        >
+          <Icon size={12} strokeWidth={1.6} />
+          {t(`skills.requires.${entry}` as MessageKey)}
+        </span>
+      );
+    });
+  }
+
+  function card(skill: Skill) {
+    return (
+      <article className="skill-card" key={skill.id}>
+        <header className="skill-card-head">
+          <button
+            type="button"
+            className="skill-card-title"
+            onClick={() => setSelected(skill)}
+            title={t("skills.open")}
+          >
+            <span className="skill-card-name">{skill.name}</span>
+            <span
+              className={`skill-origin ${skill.builtin ? "is-builtin" : ""}`}
+            >
+              {skill.builtin ? t("skills.builtin") : t("skills.personal")}
+            </span>
+          </button>
+          <span className="skill-version">
+            {t("skills.version", { version: skill.version })}
+          </span>
+        </header>
+        <p className="skill-description">{skill.description}</p>
+        <div className="skill-card-meta">
+          <span className={`skill-category is-${skill.category}`}>
+            {categoryLabel(skill.category)}
+          </span>
+          {requirements(skill)}
+        </div>
+        <footer className="skill-card-actions">
+          <button
+            type="button"
+            className="cta-button cta-primary"
+            onClick={() => useSkill(skill)}
+          >
+            {t("skills.use")}
+          </button>
+          <span className="skill-card-spacer" />
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => openEditor(skill)}
+            title={t("skills.edit")}
+            aria-label={t("skills.edit")}
+          >
+            <Pencil size={14} strokeWidth={1.5} />
+          </button>
+          <button
+            type="button"
+            className="icon-button memory-delete"
+            onClick={() => setPendingDelete(skill)}
+            title={t("skills.delete")}
+            aria-label={t("skills.delete")}
+          >
+            <Trash2 size={14} strokeWidth={1.5} />
+          </button>
+        </footer>
+      </article>
+    );
   }
 
   return (
@@ -72,18 +313,66 @@ export function SkillsView() {
             <h2 className="skills-title">
               <BookOpen size={20} strokeWidth={1.5} />
               {t("skills.title")}
+              <span className="skills-count">{skills.length}</span>
             </h2>
             <p className="skills-subtitle">{t("skills.subtitle")}</p>
           </div>
-          <button
-            type="button"
-            className="cta-button cta-primary"
-            onClick={() => setEditorOpen(true)}
-          >
-            <Plus size={16} strokeWidth={1.5} />
-            {t("skills.new")}
-          </button>
+          <div className="skills-header-actions">
+            <button
+              type="button"
+              className="cta-button"
+              onClick={() => void restore()}
+              disabled={restoring}
+            >
+              <RotateCcw size={15} strokeWidth={1.5} />
+              {t("skills.restore")}
+            </button>
+            <button
+              type="button"
+              className="cta-button cta-primary"
+              onClick={() => openEditor()}
+            >
+              <Plus size={16} strokeWidth={1.5} />
+              {t("skills.new")}
+            </button>
+          </div>
         </header>
+
+        <div className="skills-toolbar">
+          <div className="skills-search">
+            <Search size={15} strokeWidth={1.5} />
+            <input
+              value={query}
+              placeholder={t("skills.search")}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            {query && (
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setQuery("")}
+                aria-label={t("skills.search")}
+              >
+                <X size={14} strokeWidth={1.5} />
+              </button>
+            )}
+          </div>
+          <div className="skills-filters" role="tablist">
+            {(["all", ...CATEGORIES] as const).map((entry) => (
+              <button
+                key={entry}
+                type="button"
+                role="tab"
+                aria-selected={category === entry}
+                className={`skill-filter ${category === entry ? "is-active" : ""}`}
+                onClick={() => setCategory(entry)}
+              >
+                {entry === "all" ? t("skills.filter.all") : categoryLabel(entry)}
+                <span>{counts[entry] ?? 0}</span>
+              </button>
+            ))}
+          </div>
+        </div>
 
         {error && (
           <p className="mcp-error" role="alert">
@@ -91,40 +380,140 @@ export function SkillsView() {
           </p>
         )}
 
-        <div className="skills-grid">
-          {skills.map((skill) => (
-            <article className="skill-card" key={skill.id}>
-              <header className="skill-card-head">
-                <h3>{skill.name}</h3>
-                <button
-                  type="button"
-                  className="icon-button skill-delete"
-                  onClick={() => setPendingDelete(skill)}
-                  title={t("skills.delete")}
-                  aria-label={t("skills.delete")}
-                >
-                  <Trash2 size={15} strokeWidth={1.5} />
-                </button>
-              </header>
-              <p className="skill-description">{skill.description}</p>
-              <p className="skill-preview">
-                {skill.content.slice(0, 220)}
-                {skill.content.length > 220 ? "…" : ""}
-              </p>
-              <span className="skill-path">{skill.path}</span>
-            </article>
-          ))}
-        </div>
+        {groups.map((group) => (
+          <section className="skills-group" key={group.category}>
+            <header className="skills-group-head">
+              <h3>{categoryLabel(group.category)}</h3>
+              <span>{group.items.length}</span>
+            </header>
+            <div className="skills-grid">{group.items.map(card)}</div>
+          </section>
+        ))}
 
-        {skills.length === 0 && !error && (
+        {filtered.length === 0 && !error && (
           <p className="skills-empty">{t("skills.empty")}</p>
         )}
 
         <p className="skills-hint">{t("skills.hint")}</p>
       </div>
 
-      {editorOpen && (
-        <div className="modal-backdrop" onClick={() => setEditorOpen(false)}>
+      {notice && (
+        <div className="topbar-toast skills-toast" role="status">
+          {notice}
+        </div>
+      )}
+
+      {selected && (
+        <div className="modal-backdrop" onClick={() => setSelected(null)}>
+          <div
+            className="modal modal--skill"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="skill-detail-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="modal-header">
+              <div className="modal-title">
+                <span className="modal-icon">
+                  <BookOpen size={18} strokeWidth={1.5} />
+                </span>
+                <div>
+                  <h2 id="skill-detail-title">{selected.name}</h2>
+                  <span className="skill-detail-meta">
+                    <span
+                      className={`skill-origin ${
+                        selected.builtin ? "is-builtin" : ""
+                      }`}
+                    >
+                      {selected.builtin
+                        ? t("skills.builtin")
+                        : t("skills.personal")}
+                    </span>
+                    <span>{categoryLabel(selected.category)}</span>
+                    <span>
+                      {t("skills.version", { version: selected.version })}
+                    </span>
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setSelected(null)}
+                aria-label={t("common.close")}
+              >
+                <X size={17} strokeWidth={1.5} />
+              </button>
+            </header>
+            <div className="modal-body skill-detail">
+              <p className="skill-detail-description">
+                {selected.description}
+              </p>
+              {selected.requires.length > 0 && (
+                <div className="skill-detail-row">
+                  <span className="skill-detail-label">
+                    {t("skills.requires")}
+                  </span>
+                  <div className="skill-detail-badges">
+                    {requirements(selected)}
+                  </div>
+                </div>
+              )}
+              {selected.keywords.length > 0 && (
+                <div className="skill-detail-row">
+                  <span className="skill-detail-label">
+                    {t("skills.keywords")}
+                  </span>
+                  <div className="skill-keywords">
+                    {selected.keywords.map((keyword) => (
+                      <span key={keyword}>{keyword}</span>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <pre className="skill-detail-content">{selected.content}</pre>
+            </div>
+            <footer className="modal-actions skill-detail-actions">
+              <button
+                type="button"
+                className="cta-button cta-primary"
+                onClick={() => useSkill(selected)}
+                title={t("skills.useHint")}
+              >
+                <Check size={15} strokeWidth={2} />
+                {t("skills.use")}
+              </button>
+              <button
+                type="button"
+                className="cta-button"
+                onClick={() => void duplicate(selected)}
+              >
+                <Copy size={14} strokeWidth={1.5} />
+                {t("skills.duplicate")}
+              </button>
+              <button
+                type="button"
+                className="cta-button"
+                onClick={() => openEditor(selected)}
+              >
+                <Pencil size={14} strokeWidth={1.5} />
+                {t("skills.edit")}
+              </button>
+              <button
+                type="button"
+                className="cta-button cta-danger"
+                onClick={() => setPendingDelete(selected)}
+              >
+                <Trash2 size={14} strokeWidth={1.5} />
+                {t("skills.delete")}
+              </button>
+            </footer>
+          </div>
+        </div>
+      )}
+
+      {editor && (
+        <div className="modal-backdrop" onClick={() => setEditor(null)}>
           <div
             className="modal modal--editor"
             role="dialog"
@@ -137,12 +526,16 @@ export function SkillsView() {
                 <span className="modal-icon">
                   <BookOpen size={18} strokeWidth={1.5} />
                 </span>
-                <h2 id="skill-editor-title">{t("skills.create")}</h2>
+                <h2 id="skill-editor-title">
+                  {editor.mode === "edit"
+                    ? t("skills.editTitle")
+                    : t("skills.create")}
+                </h2>
               </div>
               <button
                 type="button"
                 className="icon-button"
-                onClick={() => setEditorOpen(false)}
+                onClick={() => setEditor(null)}
                 aria-label={t("common.close")}
               >
                 <X size={17} strokeWidth={1.5} />
@@ -162,7 +555,6 @@ export function SkillsView() {
                   value={name}
                   autoFocus
                   maxLength={60}
-                  placeholder="Revue de sécurité"
                   onChange={(event) => setName(event.target.value)}
                 />
               </label>
@@ -170,17 +562,69 @@ export function SkillsView() {
                 <span>{t("skills.description")}</span>
                 <input
                   value={description}
-                  maxLength={200}
+                  maxLength={240}
                   placeholder={t("skills.descriptionPlaceholder")}
                   onChange={(event) => setDescription(event.target.value)}
                 />
               </label>
               <label className="field">
+                <span>{t("skills.keywordsLabel")}</span>
+                <input
+                  value={keywords}
+                  placeholder={t("skills.keywordsPlaceholder")}
+                  onChange={(event) => setKeywords(event.target.value)}
+                />
+              </label>
+              <div className="skill-editor-row">
+                <label className="field">
+                  <span>{t("skills.categoryLabel")}</span>
+                  <select
+                    value={editCategory}
+                    onChange={(event) =>
+                      setEditCategory(event.target.value as SkillCategory)
+                    }
+                  >
+                    {CATEGORIES.map((entry) => (
+                      <option key={entry} value={entry}>
+                        {categoryLabel(entry)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="field">
+                  <span>{t("skills.requiresLabel")}</span>
+                  <div className="skill-requires-picker">
+                    {REQUIREMENTS.map((entry) => {
+                      const checked = requires.includes(entry);
+                      return (
+                        <button
+                          type="button"
+                          key={entry}
+                          className={`skill-requires-toggle ${
+                            checked ? "is-checked" : ""
+                          }`}
+                          aria-pressed={checked}
+                          onClick={() =>
+                            setRequires((current) =>
+                              checked
+                                ? current.filter((item) => item !== entry)
+                                : [...current, entry],
+                            )
+                          }
+                        >
+                          {t(`skills.requires.${entry}` as MessageKey)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+              <label className="field">
                 <span>{t("skills.content")}</span>
                 <textarea
                   value={content}
-                  rows={10}
-                  maxLength={20000}
+                  rows={14}
+                  maxLength={40000}
                   placeholder={t("skills.contentPlaceholder")}
                   onChange={(event) => setContent(event.target.value)}
                 />
@@ -191,7 +635,7 @@ export function SkillsView() {
                 <button
                   type="button"
                   className="cta-button"
-                  onClick={() => setEditorOpen(false)}
+                  onClick={() => setEditor(null)}
                 >
                   {t("common.cancel")}
                 </button>
@@ -200,7 +644,9 @@ export function SkillsView() {
                   className="cta-button cta-primary"
                   disabled={!name.trim() || !content.trim() || saving}
                 >
-                  {t("skills.create")}
+                  {editor.mode === "edit"
+                    ? t("skills.save")
+                    : t("skills.create")}
                 </button>
               </div>
             </form>

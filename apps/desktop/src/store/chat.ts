@@ -78,7 +78,7 @@ interface ChatState {
   startChatWithBot: (botId: string) => Promise<void>;
   deleteSession: (id: string) => Promise<void>;
   renameSession: (id: string, title: string) => Promise<void>;
-  send: (content: string) => Promise<void>;
+  send: (content: string, skillIds?: string[]) => Promise<void>;
   stop: () => Promise<void>;
   regenerate: (messageId: string) => Promise<void>;
   edit: (messageId: string, content: string) => Promise<void>;
@@ -509,7 +509,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     }
   },
 
-  send: async (content) => {
+  send: async (content, skillIds) => {
     const text = content.trim();
     if (!text || get().status === "streaming") return;
     const model = get().selectedModel;
@@ -535,6 +535,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         priceIn: get().selectedPriceIn,
         priceOut: get().selectedPriceOut,
         force: false,
+        skillIds: skillIds ?? [],
       });
       set((state) => ({
         activeSessionId: result.session.id,
