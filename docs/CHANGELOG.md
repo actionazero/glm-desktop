@@ -2,6 +2,15 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.15.1] — 2026-12-12
+
+### Corrigé
+
+- **« Toujours autoriser » pour les outils MCP** : le bouton n'est plus
+  désactivé. Les outils MCP restent soumis à approbation, mais l'utilisateur
+  peut choisir de les mémoriser pour la session ou de façon persistante, comme
+  les autres outils. Le blocage des arguments référençant un secret reste actif.
+
 ## [1.15.0] — 2026-12-12
 
 ### Ajouté

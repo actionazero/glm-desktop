@@ -65,8 +65,11 @@ pub fn default_blacklist_reason(spec: &ToolSpec) -> Option<&'static str> {
             None
         };
     }
+    // Les outils MCP restent soumis à approbation (`requires_approval`), mais
+    // l'utilisateur peut choisir de les mémoriser comme n'importe quel outil.
+    // Les arguments référençant un secret restent bloqués dans `tools::execute`.
     if spec.mcp.is_some() {
-        return Some("mcp");
+        return None;
     }
     match name {
         "run_shell" | "run_command" => Some("shell"),
@@ -302,6 +305,19 @@ mod tests {
         }
     }
 
+    fn mcp_spec(name: &str) -> ToolSpec {
+        ToolSpec {
+            definition: ToolDefinition {
+                name: name.into(),
+                description: String::new(),
+                parameters: json!({ "type": "object", "properties": {} }),
+            },
+            requires_approval: true,
+            mcp: Some(("playwright".into(), "browser_navigate".into())),
+            connection: None,
+        }
+    }
+
     fn state() -> AppState {
         AppState::new(Db::open_in_memory().expect("base"))
     }
@@ -329,6 +345,17 @@ mod tests {
             default_blacklist_reason(&spec("skill__review", false)),
             None
         );
+    }
+
+    #[test]
+    fn mcp_tools_can_be_remembered() {
+        let state = state();
+        let mcp = mcp_spec("mcp__playwright__browser_navigate");
+        assert_eq!(default_blacklist_reason(&mcp), None);
+        assert!(!is_blacklisted(&state, &mcp));
+        store_approval(&state, "mcp__playwright__browser_navigate", "persistent")
+            .expect("approbation");
+        assert_eq!(auto_scope(&state, &mcp), Some("persistent"));
     }
 
     #[test]
