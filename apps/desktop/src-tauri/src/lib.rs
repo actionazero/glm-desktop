@@ -60,8 +60,9 @@ use commands_files::{
     resolve_mention_path, save_text_file,
 };
 use commands_fleet::{
-    apply_fleet_merge, cleanup_fleet_merge, delete_agent_run, detect_agents, get_agent_run,
-    is_git_repo, list_agent_runs, propose_fleet_merge, start_fleet, stop_agent_run,
+    apply_fleet_merge, cleanup_fleet_merge, custom_agent_delete, custom_agent_save,
+    custom_agents_list, delete_agent_run, detect_agents, get_agent_run, is_git_repo,
+    list_agent_runs, propose_fleet_merge, start_fleet, stop_agent_run, test_custom_agent,
 };
 use commands_mcp::{
     call_mcp_tool, connect_mcp_server, delete_mcp_server, disconnect_mcp_server, list_mcp_servers,
@@ -202,6 +203,10 @@ pub fn run() {
             save_text_file,
             resolve_mention_path,
             detect_agents,
+            custom_agents_list,
+            custom_agent_save,
+            custom_agent_delete,
+            test_custom_agent,
             is_git_repo,
             start_fleet,
             list_agent_runs,

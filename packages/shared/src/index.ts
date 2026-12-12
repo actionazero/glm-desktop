@@ -197,6 +197,46 @@ export interface AgentInfo {
   binary: string;
   installed: boolean;
   version: string | null;
+  kind: "builtin" | "custom";
+  outputFormat: "plain" | "ndjson" | "json";
+  installHint: string;
+  docUrl: string;
+  avatar: string;
+  error: string | null;
+  validated: boolean;
+}
+
+export interface CustomAgent {
+  id: string;
+  name: string;
+  avatarSeed: string;
+  detectionCommand: string;
+  commandTemplate: string;
+  outputFormat: "plain" | "ndjson" | "json";
+  env: string;
+  docUrl: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CustomAgentInput {
+  id: string | null;
+  name: string;
+  avatarSeed: string;
+  detectionCommand: string;
+  commandTemplate: string;
+  outputFormat: "plain" | "ndjson" | "json";
+  env: string;
+  docUrl: string;
+}
+
+export interface AgentTestResult {
+  success: boolean;
+  output: string;
+  exitCode: number | null;
+  durationMs: number;
+  fileCreated: boolean;
+  directory: string;
 }
 
 /** Exécution d'un agent sur un worktree isolé. */

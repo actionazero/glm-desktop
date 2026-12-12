@@ -2,6 +2,40 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.9.0] — 2026-12-12
+
+### Ajouté
+
+- **Registre d'agents extensible** : `AgentSpec` unifié (détection, template
+  headless, format de sortie, hint d'installation, documentation, avatar),
+  détection au démarrage et bouton « Réévaluer ».
+- **14 adaptateurs intégrés** : Claude Code, OpenCode, Codex CLI, Gemini CLI,
+  Aider, Goose, Crush, Amp, Qwen Code, GitHub Copilot CLI, Amazon Q Developer
+  CLI, Droid, iFlow CLI et Plandex. Chaque fiche indique la version détectée ou
+  une commande d'installation copiable ; le statut de validation réelle est
+  documenté dans `docs/ADAPTERS.md`.
+- **Galerie groupée** dans « Nouvelle mission » : Installés / Disponibles /
+  Personnalisés, recherche instantanée, badges, documentation et hints.
+- **Agents personnalisés** (table `custom_agents`, migration v12) : nom, avatar
+  procédural, commande de détection, template `{{mission}}` / `{{cwd}}` /
+  `{{timeout}}`, format `plain`/`ndjson`/`json`, variables d'environnement.
+  Création, édition, suppression et **testeur intégré** dans un dossier
+  temporaire.
+- **Rendu de template sans shell** : la mission reste un seul argument, même
+  avec guillemets, `$` ou `;`.
+- Compteur dans la Flotte : « X installés · Y disponibles · Z personnalisés ».
+
+### Vérifié
+
+- Non-régression OpenCode : mission git réelle, worktree, diff `+1`, kanban et
+  stats.
+- Aider 0.86.2 installé via `uv` puis mission réelle : fichier créé et diff
+  vérifiés.
+- Agent personnalisé créé et testé via l'UI (wrapper local), mission exécutée
+  en worktree avec carte, sortie et diff.
+- Les cartes « Disponibles » affichent leur hint sans erreur.
+- 66 tests UI et 146 tests Rust ; fmt, clippy, tsc, vitest et build verts.
+
 ## [1.8.1] — 2026-12-12
 
 ### Corrigé

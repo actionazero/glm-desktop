@@ -1,17 +1,25 @@
 //! Commandes Tauri : flotte d'agents et worktrees.
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
-use glm_agents::{detect_all, AgentInfo, MergeInput, MergeProposal, MergeResult};
-use glm_memory::AgentRun;
+use glm_agents::{builtins, AgentInfo, AgentSpec, MergeInput, MergeProposal, MergeResult};
+use glm_memory::{AgentRun, CustomAgent};
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
 use crate::fleet;
 use crate::state::AppState;
 
 #[tauri::command]
-pub fn detect_agents() -> Vec<AgentInfo> {
-    detect_all()
+pub fn detect_agents(state: State<'_, AppState>) -> Vec<AgentInfo> {
+    let mut agents = builtins().iter().map(AgentSpec::detect).collect::<Vec<_>>();
+    if let Ok(customs) = state.db.list_custom_agents() {
+        for custom in customs {
+            agents.push(fleet::custom_spec(&custom).detect());
+        }
+    }
+    agents
 }
 
 /// Vrai si `path` est (ou est à l'intérieur d')un dépôt git.
@@ -196,4 +204,177 @@ pub async fn apply_fleet_merge(
 pub fn cleanup_fleet_merge(repo: String, worktree: String) -> Result<(), String> {
     glm_agents::cleanup_merge_worktree(Path::new(&repo), Path::new(&worktree));
     Ok(())
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomAgentInput {
+    pub id: Option<String>,
+    pub name: String,
+    pub avatar_seed: Option<String>,
+    pub detection_command: String,
+    pub command_template: String,
+    pub output_format: String,
+    pub env: String,
+    pub doc_url: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentTestResult {
+    pub success: bool,
+    pub output: String,
+    pub exit_code: Option<i32>,
+    pub duration_ms: u64,
+    pub file_created: bool,
+    pub directory: String,
+}
+
+fn validated_env(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok("{}".into());
+    }
+    let parsed: std::collections::BTreeMap<String, String> = serde_json::from_str(trimmed)
+        .map_err(|error| format!("Variables d'environnement invalides (JSON attendu) : {error}"))?;
+    serde_json::to_string(&parsed).map_err(|error| error.to_string())
+}
+
+fn validated_format(raw: &str) -> String {
+    match raw {
+        "ndjson" | "json" => raw.to_string(),
+        _ => "plain".into(),
+    }
+}
+
+#[tauri::command]
+pub fn custom_agents_list(state: State<'_, AppState>) -> Result<Vec<CustomAgent>, String> {
+    state
+        .db
+        .list_custom_agents()
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn custom_agent_save(
+    state: State<'_, AppState>,
+    input: CustomAgentInput,
+) -> Result<CustomAgent, String> {
+    let env = validated_env(&input.env)?;
+    let avatar = input
+        .avatar_seed
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| input.name.trim().to_lowercase().replace(' ', "-"));
+    state
+        .db
+        .save_custom_agent(
+            input.id.as_deref(),
+            &input.name,
+            &avatar,
+            &input.detection_command,
+            &input.command_template,
+            &validated_format(&input.output_format),
+            &env,
+            &input.doc_url,
+        )
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn custom_agent_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    state
+        .db
+        .delete_custom_agent(&id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn test_custom_agent(input: CustomAgentInput) -> Result<AgentTestResult, String> {
+    let env = validated_env(&input.env)?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|value| value.as_nanos())
+        .unwrap_or(0);
+    let directory = std::env::temp_dir().join(format!("glm-agent-test-{stamp}"));
+    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    let directory_text = directory.to_string_lossy().into_owned();
+
+    let env_map: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(&env).unwrap_or_default();
+    let spec = AgentSpec::custom(
+        "test-agent".into(),
+        input.name.clone(),
+        input.detection_command.clone(),
+        input.command_template.clone(),
+        glm_agents::OutputFormat::from_str(&validated_format(&input.output_format)),
+        env_map.into_iter().collect(),
+        input
+            .avatar_seed
+            .clone()
+            .unwrap_or_else(|| "test-agent".into()),
+        input.doc_url.clone(),
+    );
+    let mission = "Cree un fichier test.txt contenant le texte ok.";
+    let started = Instant::now();
+    let (binary, args) = match spec.build_command(mission, &directory_text, 60) {
+        Ok(command) => command,
+        Err(error) => {
+            let _ = std::fs::remove_dir_all(&directory);
+            return Ok(AgentTestResult {
+                success: false,
+                output: error.to_string(),
+                exit_code: None,
+                duration_ms: started.elapsed().as_millis() as u64,
+                file_created: false,
+                directory: directory_text,
+            });
+        }
+    };
+
+    let mut command = tokio::process::Command::new(&binary);
+    command
+        .args(&args)
+        .envs(spec.env.iter().map(|(key, value)| (key, value)))
+        .current_dir(&directory)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true);
+
+    let outcome = tokio::time::timeout(Duration::from_secs(60), command.output()).await;
+    let (success, output, exit_code) = match outcome {
+        Ok(Ok(result)) => {
+            let stdout = String::from_utf8_lossy(&result.stdout).into_owned();
+            let stderr = String::from_utf8_lossy(&result.stderr).into_owned();
+            let text = if stderr.trim().is_empty() {
+                stdout
+            } else if stdout.trim().is_empty() {
+                stderr
+            } else {
+                format!("{stdout}\n{stderr}")
+            };
+            (result.status.success(), text, result.status.code())
+        }
+        Ok(Err(error)) => (
+            false,
+            format!("Lancement impossible ({binary}) : {error}"),
+            None,
+        ),
+        Err(_) => (
+            false,
+            "Délai de 60 secondes dépassé pendant le test.".into(),
+            None,
+        ),
+    };
+    let file_created = directory.join("test.txt").is_file();
+    let output: String = output.chars().take(20_000).collect();
+    let _ = std::fs::remove_dir_all(&directory);
+    Ok(AgentTestResult {
+        success,
+        output,
+        exit_code,
+        duration_ms: started.elapsed().as_millis() as u64,
+        file_created,
+        directory: directory_text,
+    })
 }

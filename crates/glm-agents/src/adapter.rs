@@ -1,4 +1,4 @@
-//! Détection des CLIs d'agents et construction de leurs commandes headless.
+//! Registre d'agents de code : détection, templates headless et parsing.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -7,89 +7,143 @@ use serde::Serialize;
 
 use crate::AgentError;
 
+pub const DEFAULT_TIMEOUT_SECS: u64 = 1800;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "lowercase")]
 pub enum AgentKind {
-    ClaudeCode,
-    Codex,
-    OpenCode,
-    Gemini,
+    Builtin,
+    Custom,
 }
 
-impl AgentKind {
-    pub const ALL: [AgentKind; 4] = [
-        AgentKind::ClaudeCode,
-        AgentKind::OpenCode,
-        AgentKind::Codex,
-        AgentKind::Gemini,
-    ];
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OutputFormat {
+    Plain,
+    Ndjson,
+    Json,
+}
 
-    pub fn id(self) -> &'static str {
-        match self {
-            AgentKind::ClaudeCode => "claude-code",
-            AgentKind::Codex => "codex",
-            AgentKind::OpenCode => "opencode",
-            AgentKind::Gemini => "gemini",
+impl OutputFormat {
+    #[allow(clippy::should_implement_trait)]
+    pub fn from_str(value: &str) -> Self {
+        match value {
+            "ndjson" => Self::Ndjson,
+            "json" => Self::Json,
+            _ => Self::Plain,
         }
     }
 
-    pub fn name(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
-            AgentKind::ClaudeCode => "Claude Code",
-            AgentKind::Codex => "Codex CLI",
-            AgentKind::OpenCode => "OpenCode",
-            AgentKind::Gemini => "Gemini CLI",
+            Self::Plain => "plain",
+            Self::Ndjson => "ndjson",
+            Self::Json => "json",
+        }
+    }
+}
+
+/// Description d'un agent, intégré ou personnalisé.
+#[derive(Debug, Clone)]
+pub struct AgentSpec {
+    pub id: String,
+    pub name: String,
+    pub binary: String,
+    pub kind: AgentKind,
+    pub detection: String,
+    pub template: String,
+    pub output_format: OutputFormat,
+    pub install_hint: String,
+    pub doc_url: String,
+    pub avatar: String,
+    pub env: Vec<(String, String)>,
+    /// Vrai si une mission réelle a été exécutée avec cet adaptateur.
+    pub validated: bool,
+}
+
+impl AgentSpec {
+    #[allow(clippy::too_many_arguments)]
+    pub fn custom(
+        id: String,
+        name: String,
+        detection: String,
+        template: String,
+        output_format: OutputFormat,
+        env: Vec<(String, String)>,
+        avatar: String,
+        doc_url: String,
+    ) -> Self {
+        Self {
+            id,
+            name,
+            binary: String::new(),
+            kind: AgentKind::Custom,
+            detection,
+            template,
+            output_format,
+            install_hint: String::new(),
+            doc_url,
+            avatar,
+            env,
+            validated: false,
         }
     }
 
-    pub fn binary(self) -> &'static str {
-        match self {
-            AgentKind::ClaudeCode => "claude",
-            AgentKind::Codex => "codex",
-            AgentKind::OpenCode => "opencode",
-            AgentKind::Gemini => "gemini",
+    /// Construit la commande headless à partir du template.
+    pub fn build_command(
+        &self,
+        mission: &str,
+        cwd: &str,
+        timeout_secs: u64,
+    ) -> Result<(String, Vec<String>), AgentError> {
+        let mut tokens = render_template(&self.template, mission, cwd, timeout_secs)?;
+        if tokens.is_empty() {
+            return Err(AgentError::Unavailable(format!(
+                "template vide pour {}",
+                self.name
+            )));
         }
+        let binary = tokens.remove(0);
+        Ok((binary, tokens))
     }
 
-    /// Commande headless. Les flags évoluent vite : à revérifier à chaque mise
-    /// à jour d'un CLI (voir `docs/ADAPTERS.md`).
-    pub fn build_command(self, prompt: &str) -> (String, Vec<String>) {
-        let binary = self.binary().to_string();
-        let args = match self {
-            AgentKind::OpenCode => vec![
-                "run".to_string(),
-                "--format".to_string(),
-                "json".to_string(),
-                "--auto".to_string(),
-                "--archived".to_string(),
-                prompt.to_string(),
-            ],
-            AgentKind::ClaudeCode => vec![
-                "-p".to_string(),
-                prompt.to_string(),
-                "--output-format".to_string(),
-                "stream-json".to_string(),
-                "--verbose".to_string(),
-            ],
-            AgentKind::Codex => vec![
-                "exec".to_string(),
-                "--json".to_string(),
-                "--full-auto".to_string(),
-                prompt.to_string(),
-            ],
-            AgentKind::Gemini => vec![
-                "-p".to_string(),
-                prompt.to_string(),
-                "--output-format".to_string(),
-                "json".to_string(),
-                "--yolo".to_string(),
-            ],
+    /// Détecte le binaire et sa version.
+    pub fn detect(&self) -> AgentInfo {
+        let detection = if self.detection.trim().is_empty() {
+            vec![self.binary.clone()]
+        } else {
+            match tokenize(&self.detection) {
+                Ok(tokens) if !tokens.is_empty() => tokens,
+                _ => vec![self.binary.clone()],
+            }
         };
-        (binary, args)
-    }
-
-    pub fn from_id(value: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|kind| kind.id() == value)
+        let binary = detection.first().cloned().unwrap_or_default();
+        let path = find_binary(&binary);
+        let installed = path.is_some();
+        let version = path
+            .as_ref()
+            .and_then(|path| read_version(path, &detection[1..], &self.env));
+        let error = if installed {
+            None
+        } else {
+            Some(format!("Commande introuvable : {binary}"))
+        };
+        AgentInfo {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            binary: path
+                .map(|path| path.to_string_lossy().into_owned())
+                .unwrap_or_else(|| binary.clone()),
+            installed,
+            version,
+            kind: self.kind,
+            output_format: self.output_format,
+            install_hint: self.install_hint.clone(),
+            doc_url: self.doc_url.clone(),
+            avatar: self.avatar.clone(),
+            error,
+            validated: self.validated,
+        }
     }
 }
 
@@ -102,29 +156,398 @@ pub struct AgentInfo {
     pub binary: String,
     pub installed: bool,
     pub version: Option<String>,
+    pub kind: AgentKind,
+    pub output_format: OutputFormat,
+    pub install_hint: String,
+    pub doc_url: String,
+    pub avatar: String,
+    pub error: Option<String>,
+    pub validated: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn builtin(
+    id: &str,
+    name: &str,
+    binary: &str,
+    template: &str,
+    output_format: OutputFormat,
+    install_hint: &str,
+    doc_url: &str,
+    validated: bool,
+) -> AgentSpec {
+    AgentSpec {
+        id: id.into(),
+        name: name.into(),
+        binary: binary.into(),
+        kind: AgentKind::Builtin,
+        detection: format!("{binary} --version"),
+        template: template.into(),
+        output_format,
+        install_hint: install_hint.into(),
+        doc_url: doc_url.into(),
+        avatar: id.into(),
+        env: Vec::new(),
+        validated,
+    }
+}
+
+/// Les 14 adaptateurs intégrés.
+pub fn builtins() -> Vec<AgentSpec> {
+    vec![
+        builtin(
+            "claude-code",
+            "Claude Code",
+            "claude",
+            r#"claude -p "{{mission}}" --output-format stream-json --verbose"#,
+            OutputFormat::Ndjson,
+            "npm install -g @anthropic-ai/claude-code",
+            "https://docs.anthropic.com/en/docs/claude-code",
+            false,
+        ),
+        builtin(
+            "opencode",
+            "OpenCode",
+            "opencode",
+            r#"opencode run --format json --auto --archived "{{mission}}""#,
+            OutputFormat::Ndjson,
+            "curl -fsSL https://opencode.ai/install | bash",
+            "https://opencode.ai/docs/",
+            true,
+        ),
+        builtin(
+            "codex",
+            "Codex CLI",
+            "codex",
+            r#"codex exec --json --full-auto "{{mission}}""#,
+            OutputFormat::Ndjson,
+            "npm install -g @openai/codex",
+            "https://developers.openai.com/codex/cli/",
+            false,
+        ),
+        builtin(
+            "gemini",
+            "Gemini CLI",
+            "gemini",
+            r#"gemini -p "{{mission}}" --output-format json --yolo"#,
+            OutputFormat::Json,
+            "npm install -g @google/gemini-cli",
+            "https://github.com/google-gemini/gemini-cli",
+            false,
+        ),
+        builtin(
+            "aider",
+            "Aider",
+            "aider",
+            r#"aider --message "{{mission}}" --yes --no-auto-commits"#,
+            OutputFormat::Plain,
+            "python -m pip install aider-chat",
+            "https://aider.chat/docs/scripting.html",
+            true,
+        ),
+        builtin(
+            "goose",
+            "Goose",
+            "goose",
+            r#"goose run -t "{{mission}}" --no-session --output-format json"#,
+            OutputFormat::Json,
+            "curl -fsSL https://github.com/block/goose/releases/download/stable/download_cli.sh | bash",
+            "https://block.github.io/goose/docs/guides/goose-cli-commands/",
+            false,
+        ),
+        builtin(
+            "crush",
+            "Crush",
+            "crush",
+            r#"crush run "{{mission}}""#,
+            OutputFormat::Plain,
+            "npm install -g @charmland/crush",
+            "https://crush.charm.land/reference/cli",
+            false,
+        ),
+        builtin(
+            "amp",
+            "Amp",
+            "amp",
+            r#"amp -x "{{mission}}""#,
+            OutputFormat::Plain,
+            "npm install -g @sourcegraph/amp",
+            "https://ampcode.com/docs/cli/execute-mode",
+            false,
+        ),
+        builtin(
+            "qwen",
+            "Qwen Code",
+            "qwen",
+            r#"qwen -p "{{mission}}" --output-format json --yolo"#,
+            OutputFormat::Json,
+            "npm install -g @qwen-code/qwen-code",
+            "https://qwenlm.github.io/qwen-code-docs/en/users/overview/",
+            false,
+        ),
+        builtin(
+            "copilot",
+            "GitHub Copilot CLI",
+            "copilot",
+            r#"copilot -p "{{mission}}" --allow-all-tools"#,
+            OutputFormat::Plain,
+            "npm install -g @github/copilot",
+            "https://docs.github.com/copilot/concepts/agents/about-copilot-cli",
+            false,
+        ),
+        builtin(
+            "amazon-q",
+            "Amazon Q Developer CLI",
+            "q",
+            r#"q chat --no-interactive "{{mission}}""#,
+            OutputFormat::Plain,
+            "# Amazon Q CLI a migré vers Kiro CLI — voir la documentation",
+            "https://kiro.dev/docs/cli/",
+            false,
+        ),
+        builtin(
+            "droid",
+            "Droid",
+            "droid",
+            r#"droid exec --auto medium -o stream-json "{{mission}}""#,
+            OutputFormat::Ndjson,
+            "curl -fsSL https://app.factory.ai/cli | sh",
+            "https://docs.factory.ai/docs/droid-exec/overview",
+            false,
+        ),
+        builtin(
+            "iflow",
+            "iFlow CLI",
+            "iflow",
+            r#"iflow -p "{{mission}}" --yolo"#,
+            OutputFormat::Plain,
+            "npm i -g @iflow-ai/iflow-cli",
+            "https://github.com/iflow-ai/iflow-cli",
+            false,
+        ),
+        builtin(
+            "plandex",
+            "Plandex",
+            "plandex",
+            r#"plandex tell "{{mission}}" --auto"#,
+            OutputFormat::Plain,
+            "curl -sL https://plandex.ai/install.sh | bash",
+            "https://docs.plandex.ai/",
+            false,
+        ),
+    ]
 }
 
 pub fn detect_all() -> Vec<AgentInfo> {
-    AgentKind::ALL
-        .into_iter()
-        .map(|kind| {
-            let binary = find_in_path(kind.binary());
-            let installed = binary.is_some();
-            let version = binary.as_ref().and_then(|path| read_version(path));
-            AgentInfo {
-                id: kind.id().to_string(),
-                name: kind.name().to_string(),
-                binary: binary
-                    .map(|path| path.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| kind.binary().to_string()),
-                installed,
-                version,
-            }
-        })
-        .collect()
+    builtins().iter().map(AgentSpec::detect).collect()
 }
 
-fn find_in_path(binary: &str) -> Option<PathBuf> {
+/// Découpe un template en arguments, en respectant les quotes.
+pub fn tokenize(input: &str) -> Result<Vec<String>, AgentError> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut has_token = false;
+    let mut chars = input.chars().peekable();
+    #[derive(PartialEq)]
+    enum Quote {
+        None,
+        Single,
+        Double,
+    }
+    let mut quote = Quote::None;
+
+    while let Some(character) = chars.next() {
+        match quote {
+            Quote::Single => {
+                if character == '\'' {
+                    quote = Quote::None;
+                } else {
+                    current.push(character);
+                }
+            }
+            Quote::Double => match character {
+                '"' => quote = Quote::None,
+                '\\' => {
+                    if let Some(next) = chars.next() {
+                        current.push(next);
+                    }
+                }
+                _ => current.push(character),
+            },
+            Quote::None => match character {
+                '\'' => {
+                    quote = Quote::Single;
+                    has_token = true;
+                }
+                '"' => {
+                    quote = Quote::Double;
+                    has_token = true;
+                }
+                '\\' => {
+                    if let Some(next) = chars.next() {
+                        current.push(next);
+                        has_token = true;
+                    }
+                }
+                value if value.is_whitespace() => {
+                    if has_token {
+                        tokens.push(std::mem::take(&mut current));
+                        has_token = false;
+                    }
+                }
+                _ => {
+                    current.push(character);
+                    has_token = true;
+                }
+            },
+        }
+    }
+    if quote != Quote::None {
+        return Err(AgentError::Unavailable(
+            "guillemet non fermé dans le template".into(),
+        ));
+    }
+    if has_token {
+        tokens.push(current);
+    }
+    Ok(tokens)
+}
+
+/// Rend un template en arguments, sans passer par un shell.
+pub fn render_template(
+    template: &str,
+    mission: &str,
+    cwd: &str,
+    timeout_secs: u64,
+) -> Result<Vec<String>, AgentError> {
+    let timeout = timeout_secs.to_string();
+    Ok(tokenize(template)?
+        .into_iter()
+        .map(|token| {
+            token
+                .replace("{{mission}}", mission)
+                .replace("{{cwd}}", cwd)
+                .replace("{{timeout}}", &timeout)
+        })
+        .collect())
+}
+
+/// Extrait un texte lisible d'une ligne de sortie selon le format.
+pub fn display_line(raw: &str, format: OutputFormat) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if format == OutputFormat::Plain {
+        return Some(trimmed.to_string());
+    }
+    if let Ok(value) = serde_json::from_str::<serde_json::Value>(trimmed) {
+        if value.get("type").and_then(serde_json::Value::as_str) == Some("step_start") {
+            return None;
+        }
+        if let Some(text) = extract_json_text(&value) {
+            return if text.trim().is_empty() {
+                None
+            } else {
+                Some(text)
+            };
+        }
+    }
+    Some(trimmed.to_string())
+}
+
+fn extract_json_text(value: &serde_json::Value) -> Option<String> {
+    let kind = value.get("type").and_then(serde_json::Value::as_str);
+    match kind {
+        Some("text") => value
+            .pointer("/part/text")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string),
+        Some("tool_use") | Some("tool_call") => {
+            let tool = value
+                .pointer("/part/tool")
+                .or_else(|| value.get("toolName"))
+                .or_else(|| value.get("name"))
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("outil");
+            Some(format!("[outil] {tool}"))
+        }
+        Some("step_finish") => {
+            let tokens = value
+                .pointer("/part/tokens")
+                .cloned()
+                .unwrap_or(serde_json::Value::Null);
+            let cost = value
+                .pointer("/part/cost")
+                .and_then(serde_json::Value::as_f64)
+                .unwrap_or(0.0);
+            let input = tokens
+                .get("input")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0);
+            let output = tokens
+                .get("output")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0);
+            if input == 0 && output == 0 && cost == 0.0 {
+                return None;
+            }
+            Some(format!(
+                "[tokens {input} entrée / {output} sortie · {cost:.4} $]"
+            ))
+        }
+        Some("error") => {
+            let message = value
+                .pointer("/error/message")
+                .or_else(|| value.get("message"))
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("erreur");
+            Some(format!("[erreur] {message}"))
+        }
+        Some("step_start") => None,
+        Some("assistant") => {
+            let content = value.pointer("/message/content")?;
+            let parts: Vec<String> = content
+                .as_array()?
+                .iter()
+                .filter_map(|part| {
+                    if part.get("type").and_then(serde_json::Value::as_str) == Some("text") {
+                        part.get("text")
+                            .and_then(serde_json::Value::as_str)
+                            .map(str::to_string)
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            if parts.is_empty() {
+                None
+            } else {
+                Some(parts.join("\n"))
+            }
+        }
+        Some("result") => value
+            .get("result")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string),
+        Some("message") => value
+            .get("content")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string),
+        _ => value
+            .get("text")
+            .or_else(|| value.get("result"))
+            .or_else(|| value.get("message"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string),
+    }
+}
+
+fn find_binary(binary: &str) -> Option<PathBuf> {
+    let candidate = Path::new(binary);
+    if candidate.is_absolute() || binary.contains('/') {
+        return is_executable(candidate).then(|| candidate.to_path_buf());
+    }
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)
         .map(|directory| directory.join(binary))
@@ -137,8 +560,13 @@ fn is_executable(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn read_version(binary: &Path) -> Option<String> {
-    let output = Command::new(binary).arg("--version").output().ok()?;
+fn read_version(binary: &Path, args: &[String], env: &[(String, String)]) -> Option<String> {
+    let mut command = Command::new(binary);
+    command.args(args);
+    for (key, value) in env {
+        command.env(key, value);
+    }
+    let output = command.output().ok()?;
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     let line = stdout.lines().next().or_else(|| stderr.lines().next())?;
@@ -171,30 +599,116 @@ mod tests {
     use super::*;
 
     #[test]
-    fn builds_headless_commands() {
-        let (binary, args) = AgentKind::OpenCode.build_command("fais X");
+    fn registry_has_fourteen_unique_builtins() {
+        let agents = builtins();
+        assert_eq!(agents.len(), 14);
+        let mut ids: Vec<&str> = agents.iter().map(|agent| agent.id.as_str()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), 14);
+        assert!(agents.iter().all(|agent| !agent.doc_url.is_empty()));
+        assert!(agents
+            .iter()
+            .filter(|agent| agent.kind == AgentKind::Builtin)
+            .all(|agent| !agent.install_hint.is_empty()));
+    }
+
+    #[test]
+    fn builds_headless_commands_from_templates() {
+        let opencode = builtins()
+            .into_iter()
+            .find(|agent| agent.id == "opencode")
+            .expect("opencode");
+        let (binary, args) = opencode
+            .build_command("fais X", "/tmp", DEFAULT_TIMEOUT_SECS)
+            .expect("commande");
         assert_eq!(binary, "opencode");
         assert!(args.contains(&"run".to_string()));
-        assert!(args.contains(&"--format".to_string()));
         assert_eq!(args.last().map(String::as_str), Some("fais X"));
 
-        let (binary, args) = AgentKind::Codex.build_command("fais Y");
+        let codex = builtins()
+            .into_iter()
+            .find(|agent| agent.id == "codex")
+            .expect("codex");
+        let (binary, args) = codex
+            .build_command("fais Y", "/tmp", DEFAULT_TIMEOUT_SECS)
+            .expect("commande");
         assert_eq!(binary, "codex");
         assert_eq!(args.first().map(String::as_str), Some("exec"));
     }
 
     #[test]
-    fn maps_ids_both_ways() {
-        for kind in AgentKind::ALL {
-            assert_eq!(AgentKind::from_id(kind.id()), Some(kind));
-        }
-        assert_eq!(AgentKind::from_id("inconnu"), None);
+    fn template_keeps_quotes_and_dollars_in_one_argument() {
+        let spec = AgentSpec::custom(
+            "custom-1".into(),
+            "Test".into(),
+            "echo ok".into(),
+            r#"agent --prompt "{{mission}}" --cwd "{{cwd}}" --timeout "{{timeout}}""#.into(),
+            OutputFormat::Plain,
+            Vec::new(),
+            "custom-1".into(),
+            String::new(),
+        );
+        let mission = "corrige \"ceci\" et $HOME; echo danger";
+        let (binary, args) = spec
+            .build_command(mission, "/tmp/a b", 42)
+            .expect("commande");
+        assert_eq!(binary, "agent");
+        assert_eq!(
+            args,
+            vec!["--prompt", mission, "--cwd", "/tmp/a b", "--timeout", "42"]
+        );
+        assert!(args.contains(&mission.to_string()));
     }
 
     #[test]
-    fn detection_returns_four_entries() {
+    fn rejects_unclosed_quotes() {
+        assert!(tokenize(r#"agent --prompt "oops"#).is_err());
+    }
+
+    #[test]
+    fn parses_plain_ndjson_and_common_events() {
+        assert_eq!(
+            display_line("hello", OutputFormat::Plain),
+            Some("hello".into())
+        );
+        assert_eq!(
+            display_line("hello", OutputFormat::Ndjson),
+            Some("hello".into())
+        );
+        assert_eq!(
+            display_line(
+                r#"{"type":"text","part":{"text":"Bonjour"}}"#,
+                OutputFormat::Ndjson
+            ),
+            Some("Bonjour".into())
+        );
+        assert_eq!(
+            display_line(
+                r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Salut"}]}}"#,
+                OutputFormat::Ndjson
+            ),
+            Some("Salut".into())
+        );
+        assert_eq!(
+            display_line(r#"{"type":"result","result":"fini"}"#, OutputFormat::Json),
+            Some("fini".into())
+        );
+        assert_eq!(
+            display_line(
+                r#"{"type":"step_finish","part":{"cost":0.0042,"tokens":{"input":120,"output":40}}}"#,
+                OutputFormat::Ndjson
+            )
+            .unwrap(),
+            "[tokens 120 entrée / 40 sortie · 0.0042 $]"
+        );
+    }
+
+    #[test]
+    fn detection_returns_fourteen_entries() {
         let agents = detect_all();
-        assert_eq!(agents.len(), 4);
+        assert_eq!(agents.len(), 14);
         assert!(agents.iter().all(|agent| !agent.id.is_empty()));
+        assert!(agents.iter().all(|agent| agent.kind == AgentKind::Builtin));
     }
 }

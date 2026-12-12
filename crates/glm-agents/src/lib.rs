@@ -5,7 +5,10 @@ pub mod merge;
 pub mod mode;
 pub mod worktree;
 
-pub use adapter::{detect_all, AgentInfo, AgentKind};
+pub use adapter::{
+    builtins, detect_all, display_line, render_template, tokenize, AgentInfo, AgentKind, AgentSpec,
+    OutputFormat, DEFAULT_TIMEOUT_SECS,
+};
 pub use merge::{
     apply_merge, cleanup_merge_worktree, propose_merge, run_tests, MergeConflict, MergeInput,
     MergeProposal, MergeResult, TestReport,

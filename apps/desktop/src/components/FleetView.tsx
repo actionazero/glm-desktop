@@ -8,13 +8,16 @@ import {
   GitBranch,
   GitMerge,
   Plus,
+  RefreshCw,
   Rocket,
+  Settings2,
   Square,
   Terminal,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
-import type { AgentRun } from "@glm/shared";
+import type { AgentInfo, AgentRun, CustomAgent } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useFleetStore } from "../store/fleet";
 import { useWorkspaceStore } from "../store/workspace";
@@ -23,6 +26,8 @@ import { translate, type MessageKey } from "../i18n";
 import { DotAvatar } from "./DotAvatar";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { MergeDialog } from "./MergeDialog";
+import { AgentGallery } from "./AgentGallery";
+import { CustomAgentDialog } from "./CustomAgentDialog";
 
 const EVENT_UPDATE = "fleet://update";
 
@@ -203,32 +208,12 @@ function MissionDialog({ onClose }: { onClose: () => void }) {
 
           <div className="field">
             <span>{t("fleet.agents")}</span>
-            <div className="mission-agents">
-              {agents.map((agent) => {
-                const checked = selected.includes(agent.id);
-                return (
-                  <button
-                    type="button"
-                    key={agent.id}
-                    className={`mission-agent ${checked ? "is-checked" : ""}`}
-                    onClick={() => agent.installed && toggle(agent.id)}
-                    disabled={!agent.installed}
-                    aria-pressed={checked}
-                  >
-                    <DotAvatar seed={agent.id} size={26} name={agent.name} />
-                    <span className="mission-agent-text">
-                      <strong>{agent.name}</strong>
-                      <span>
-                        {agent.installed
-                          ? agent.version ?? t("fleet.installed")
-                          : t("fleet.notInstalled")}
-                      </span>
-                    </span>
-                    <span className="mission-agent-mark">{checked ? "✓" : "+"}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <AgentGallery
+              agents={agents}
+              selected={selected}
+              onToggle={toggle}
+              searchable
+            />
             <span className="field-hint">
               {repoIsGit === false
                 ? t("fleet.directInstances")
@@ -422,6 +407,120 @@ function PanelDialog({
   );
 }
 
+function AgentManagerDialog({
+  onClose,
+}: {
+  onClose: () => void;
+}) {
+  const locale = useAppStore((state) => state.locale);
+  const agents = useFleetStore((state) => state.agents);
+  const load = useFleetStore((state) => state.load);
+  const [editing, setEditing] = useState<CustomAgent | null | undefined>(
+    undefined,
+  );
+  const [pendingDelete, setPendingDelete] = useState<CustomAgent | null>(null);
+  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars);
+
+  async function edit(agent: AgentInfo) {
+    const customs = await invoke<CustomAgent[]>("custom_agents_list").catch(
+      () => [],
+    );
+    setEditing(customs.find((item) => item.id === agent.id) ?? null);
+  }
+
+  async function confirmDelete(agent: AgentInfo) {
+    const customs = await invoke<CustomAgent[]>("custom_agents_list").catch(
+      () => [],
+    );
+    setPendingDelete(customs.find((item) => item.id === agent.id) ?? null);
+  }
+
+  async function remove() {
+    if (!pendingDelete) return;
+    await invoke("custom_agent_delete", { id: pendingDelete.id }).catch(
+      () => undefined,
+    );
+    setPendingDelete(null);
+    await load();
+  }
+
+  return (
+    <>
+      <div className="modal-backdrop" onClick={onClose}>
+        <div
+          className="modal modal--agent-manager"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="agent-manager-title"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <header className="modal-header">
+            <div className="modal-title">
+              <span className="modal-icon">
+                <Users size={18} strokeWidth={1.5} />
+              </span>
+              <h2 id="agent-manager-title">{t("fleet.manageAgents")}</h2>
+            </div>
+            <div className="panel-actions">
+              <button
+                type="button"
+                className="cta-button"
+                onClick={() => setEditing(null)}
+              >
+                <Plus size={14} />
+                {t("fleet.addAgent")}
+              </button>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={onClose}
+                aria-label={t("common.close")}
+              >
+                <X size={17} strokeWidth={1.5} />
+              </button>
+            </div>
+          </header>
+          <div className="modal-body agent-manager-body">
+            <AgentGallery
+              agents={agents}
+              onEdit={(agent) => void edit(agent)}
+              onDelete={(agent) => void confirmDelete(agent)}
+              searchable
+            />
+          </div>
+        </div>
+      </div>
+
+      {editing !== undefined && (
+        <CustomAgentDialog
+          initial={editing}
+          onClose={() => setEditing(undefined)}
+          onSaved={async () => {
+            await load();
+            setEditing(undefined);
+          }}
+          onDelete={(agent) => {
+            setEditing(undefined);
+            setPendingDelete(agent);
+          }}
+        />
+      )}
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={t("fleet.deleteAgent")}
+        message={t("fleet.deleteAgentMessage", {
+          name: pendingDelete?.name ?? "",
+        })}
+        confirmLabel={t("fleet.deleteAgent")}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => void remove()}
+      />
+    </>
+  );
+}
+
 export function FleetView() {
   const locale = useAppStore((state) => state.locale);
   const agents = useFleetStore((state) => state.agents);
@@ -440,9 +539,20 @@ export function FleetView() {
   );
   const [mergeOpen, setMergeOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<AgentRun | null>(null);
+  const [managerOpen, setManagerOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
 
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
+
+  const counts = useMemo(() => {
+    const builtin = agents.filter((agent) => agent.kind === "builtin");
+    return {
+      installed: builtin.filter((agent) => agent.installed).length,
+      available: builtin.filter((agent) => !agent.installed).length,
+      custom: agents.filter((agent) => agent.kind === "custom").length,
+    };
+  }, [agents]);
 
   useEffect(() => {
     void load();
@@ -485,6 +595,15 @@ export function FleetView() {
             <p className="fleet-subtitle">{t("fleet.subtitle")}</p>
           </div>
           <div className="fleet-header-actions">
+            <button
+              type="button"
+              className="cta-button"
+              onClick={() => void load()}
+              title={t("fleet.reevaluate")}
+            >
+              <RefreshCw size={15} strokeWidth={1.5} />
+              {t("fleet.reevaluate")}
+            </button>
             {groups.done.some((run) => run.mode === "worktree") && (
               <button
                 type="button"
@@ -497,11 +616,28 @@ export function FleetView() {
             )}
             <button
               type="button"
+              className="cta-button"
+              onClick={() => setManagerOpen(true)}
+              title={t("fleet.manageAgents")}
+            >
+              <Settings2 size={15} strokeWidth={1.5} />
+              {t("fleet.manageAgents")}
+            </button>
+            <button
+              type="button"
+              className="cta-button"
+              onClick={() => setAddOpen(true)}
+            >
+              <Plus size={15} strokeWidth={1.5} />
+              {t("fleet.addAgent")}
+            </button>
+            <button
+              type="button"
               className="cta-button cta-primary"
               onClick={() => setMissionOpen(true)}
               autoFocus
             >
-              <Plus size={16} strokeWidth={1.5} />
+              <Rocket size={16} strokeWidth={1.5} />
               {t("fleet.new")}
             </button>
           </div>
@@ -520,20 +656,14 @@ export function FleetView() {
           </div>
         )}
 
-        <div className="fleet-agents">
-          {agents.map((agent) => (
-            <span
-              key={agent.id}
-              className={`fleet-agent-chip ${agent.installed ? "is-online" : ""}`}
-              title={agent.binary}
-            >
-              <span className="fleet-agent-dot" />
-              {agent.name}
-              <span className="fleet-agent-version">
-                {agent.installed ? agent.version : t("fleet.notInstalled")}
-              </span>
-            </span>
-          ))}
+        <div className="fleet-summary">
+          <span className="fleet-counts">
+            {t("fleet.counts", {
+              installed: counts.installed,
+              available: counts.available,
+              custom: counts.custom,
+            })}
+          </span>
         </div>
 
         {runs.length === 0 && !loading ? (
@@ -599,6 +729,21 @@ export function FleetView() {
       </div>
 
       {missionOpen && <MissionDialog onClose={() => setMissionOpen(false)} />}
+
+      {managerOpen && (
+        <AgentManagerDialog onClose={() => setManagerOpen(false)} />
+      )}
+
+      {addOpen && (
+        <CustomAgentDialog
+          initial={null}
+          onClose={() => setAddOpen(false)}
+          onSaved={async () => {
+            await load();
+            setAddOpen(false);
+          }}
+        />
+      )}
 
       {mergeOpen && (
         <MergeDialog

@@ -6,9 +6,11 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use glm_agents::{compute_diff, prepare_worktree, resolve_fleet_target, AgentKind, FleetMode};
+use glm_agents::{
+    builtins, compute_diff, display_line, prepare_worktree, resolve_fleet_target, AgentSpec,
+    FleetMode, OutputFormat, DEFAULT_TIMEOUT_SECS,
+};
 use glm_memory::AgentRun;
-use serde_json::Value;
 use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::process::Command;
@@ -88,12 +90,11 @@ pub fn start_fleet(
         return Err("La mission est vide.".into());
     }
 
-    let mut kinds = Vec::new();
+    let mut specs = Vec::new();
     for agent in agents {
-        let kind = AgentKind::from_id(agent).ok_or_else(|| format!("Agent inconnu : {agent}"))?;
-        kinds.push(kind);
+        specs.push(resolve_agent(state, agent)?);
     }
-    if kinds.is_empty() {
+    if specs.is_empty() {
         return Err("Sélectionnez au moins un agent.".into());
     }
 
@@ -101,10 +102,10 @@ pub fn start_fleet(
     let root_text = root.to_string_lossy().into_owned();
 
     let mut runs = Vec::new();
-    for kind in kinds {
+    for spec in specs {
         let run = state
             .db
-            .create_agent_run(&root_text, kind.id(), task, "", "", mode.as_str())
+            .create_agent_run(&root_text, &spec.id, task, "", "", mode.as_str())
             .map_err(|error| error.to_string())?;
 
         if mode == FleetMode::Worktree {
@@ -114,7 +115,7 @@ pub fn start_fleet(
                     let _ = state.db.delete_agent_run(&run.id);
                     return Err(format!(
                         "Impossible de créer le worktree pour {} : {error}",
-                        kind.name()
+                        spec.name
                     ));
                 }
             };
@@ -130,14 +131,45 @@ pub fn start_fleet(
             .map_err(|error| error.to_string())?
             .ok_or_else(|| "Exécution introuvable.".to_string())?;
 
-        spawn_run(app.clone(), state.clone(), run.clone(), kind, mode);
+        spawn_run(app.clone(), state.clone(), run.clone(), spec, mode);
         runs.push(run);
     }
 
     Ok(runs)
 }
 
-fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, kind: AgentKind, mode: FleetMode) {
+/// Convertit un profil SQLite en spécification d'agent.
+pub fn custom_spec(custom: &glm_memory::CustomAgent) -> AgentSpec {
+    let env: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(&custom.env).unwrap_or_default();
+    AgentSpec::custom(
+        custom.id.clone(),
+        custom.name.clone(),
+        custom.detection_command.clone(),
+        custom.command_template.clone(),
+        OutputFormat::from_str(&custom.output_format),
+        env.into_iter().collect(),
+        custom.avatar_seed.clone(),
+        custom.doc_url.clone(),
+    )
+}
+
+/// Résout un identifiant vers un adaptateur intégré ou personnalisé.
+pub fn resolve_agent(state: &AppState, id: &str) -> Result<AgentSpec, String> {
+    if let Some(custom) = state
+        .db
+        .get_custom_agent(id)
+        .map_err(|error| error.to_string())?
+    {
+        return Ok(custom_spec(&custom));
+    }
+    builtins()
+        .into_iter()
+        .find(|spec| spec.id == id)
+        .ok_or_else(|| format!("Agent inconnu : {id}"))
+}
+
+fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, spec: AgentSpec, mode: FleetMode) {
     let cancel = CancellationToken::new();
     state.fleet.insert(run.id.clone(), cancel.clone());
 
@@ -164,15 +196,23 @@ fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, kind: AgentKind, mo
         let _ = state.db.set_agent_run_status(&run.id, "running");
         emit_run(&app, &state, &run.id);
 
-        let (binary, args) = kind.build_command(&run.task);
         let working_directory = if mode == FleetMode::Direct {
             run.repo.clone()
         } else {
             run.worktree.clone()
         };
+        let (binary, args) =
+            match spec.build_command(&run.task, &working_directory, DEFAULT_TIMEOUT_SECS) {
+                Ok(command) => command,
+                Err(error) => {
+                    finish(&state, &app, &run, "failed", None, &error.to_string());
+                    return;
+                }
+            };
         let mut command = Command::new(&binary);
         command
             .args(&args)
+            .envs(spec.env.iter().map(|(key, value)| (key, value)))
             .current_dir(&working_directory)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -213,7 +253,7 @@ fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, kind: AgentKind, mo
                 line = receiver.recv() => {
                     match line {
                         Some(line) => {
-                            let text = display_line(&line);
+                            let text = display_line(&line, spec.output_format);
                             if let Some(text) = text {
                                 output.push_str(&text);
                                 output.push('\n');
@@ -302,60 +342,6 @@ fn emit_run(app: &AppHandle, state: &AppState, run_id: &str) {
     }
 }
 
-/// Transforme une ligne de sortie (souvent du JSON) en texte lisible.
-fn display_line(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    if let Ok(value) = serde_json::from_str::<Value>(trimmed) {
-        match value.get("type").and_then(Value::as_str) {
-            Some("text") => {
-                return value
-                    .pointer("/part/text")
-                    .and_then(Value::as_str)
-                    .map(str::to_string)
-                    .filter(|text| !text.trim().is_empty());
-            }
-            Some("tool_use") => {
-                let tool = value
-                    .pointer("/part/tool")
-                    .and_then(Value::as_str)
-                    .unwrap_or("outil");
-                return Some(format!("[outil] {tool}"));
-            }
-            Some("step_finish") => {
-                let tokens = value
-                    .pointer("/part/tokens")
-                    .cloned()
-                    .unwrap_or(Value::Null);
-                let cost = value
-                    .pointer("/part/cost")
-                    .and_then(Value::as_f64)
-                    .unwrap_or(0.0);
-                let input = tokens.get("input").and_then(Value::as_u64).unwrap_or(0);
-                let output = tokens.get("output").and_then(Value::as_u64).unwrap_or(0);
-                if input == 0 && output == 0 && cost == 0.0 {
-                    return None;
-                }
-                return Some(format!(
-                    "[tokens {input} entrée / {output} sortie · {cost:.4} $]"
-                ));
-            }
-            Some("error") => {
-                let message = value
-                    .pointer("/error/message")
-                    .and_then(Value::as_str)
-                    .unwrap_or("erreur");
-                return Some(format!("[erreur] {message}"));
-            }
-            Some("step_start") => return None,
-            _ => {}
-        }
-    }
-    Some(trimmed.to_string())
-}
-
 fn truncate_output(output: &mut String) {
     if output.chars().count() <= MAX_OUTPUT_CHARS {
         return;
@@ -373,14 +359,23 @@ mod tests {
 
     #[test]
     fn parses_opencode_events() {
-        let text = display_line(r#"{"type":"text","part":{"text":"Bonjour"}}"#).expect("texte");
+        let text = display_line(
+            r#"{"type":"text","part":{"text":"Bonjour"}}"#,
+            OutputFormat::Ndjson,
+        )
+        .expect("texte");
         assert_eq!(text, "Bonjour");
 
-        let tool = display_line(r#"{"type":"tool_use","part":{"tool":"write"}}"#).expect("outil");
+        let tool = display_line(
+            r#"{"type":"tool_use","part":{"tool":"write"}}"#,
+            OutputFormat::Ndjson,
+        )
+        .expect("outil");
         assert!(tool.contains("write"));
 
         let usage = display_line(
             r#"{"type":"step_finish","part":{"cost":0.0042,"tokens":{"input":120,"output":40}}}"#,
+            OutputFormat::Ndjson,
         )
         .expect("usage");
         assert!(usage.contains("120"));
@@ -424,7 +419,10 @@ mod tests {
 
     #[test]
     fn keeps_plain_output() {
-        assert_eq!(display_line("hello"), Some("hello".into()));
-        assert_eq!(display_line("   "), None);
+        assert_eq!(
+            display_line("hello", OutputFormat::Plain),
+            Some("hello".into())
+        );
+        assert_eq!(display_line("   ", OutputFormat::Plain), None);
     }
 }

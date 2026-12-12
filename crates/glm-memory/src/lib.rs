@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA_VERSION: i64 = 11;
+pub const SCHEMA_VERSION: i64 = 12;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -319,6 +319,21 @@ CREATE TABLE tool_approval_blacklist (
 ALTER TABLE tool_calls ADD COLUMN auto_approved INTEGER NOT NULL DEFAULT 0;
 "#;
 
+const MIGRATION_V12: &str = r#"
+CREATE TABLE custom_agents (
+    id                TEXT PRIMARY KEY,
+    name              TEXT NOT NULL,
+    avatar_seed       TEXT NOT NULL,
+    detection_command TEXT NOT NULL,
+    command_template  TEXT NOT NULL,
+    output_format     TEXT NOT NULL DEFAULT 'plain',
+    env               TEXT NOT NULL DEFAULT '{}',
+    doc_url           TEXT NOT NULL DEFAULT '',
+    created_at        INTEGER NOT NULL,
+    updated_at        INTEGER NOT NULL
+);
+"#;
+
 #[derive(Debug, thiserror::Error)]
 pub enum MemoryError {
     #[error("base de données : {0}")]
@@ -511,6 +526,22 @@ pub struct ChunkHit {
     pub content: String,
 }
 
+/// Profil d'agent personnalisé (CLI quelconque).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomAgent {
+    pub id: String,
+    pub name: String,
+    pub avatar_seed: String,
+    pub detection_command: String,
+    pub command_template: String,
+    pub output_format: String,
+    pub env: String,
+    pub doc_url: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
 /// Exécution d'un agent de code sur un worktree isolé.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -647,6 +678,9 @@ impl Db {
         }
         if version < 11 {
             connection.execute_batch(MIGRATION_V11)?;
+        }
+        if version < 12 {
+            connection.execute_batch(MIGRATION_V12)?;
         }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
@@ -2072,6 +2106,111 @@ impl Db {
         Ok(())
     }
 
+    // ---- Agents personnalisés -------------------------------------------
+
+    pub fn list_custom_agents(&self) -> Result<Vec<CustomAgent>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, name, avatar_seed, detection_command, command_template,
+                    output_format, env, doc_url, created_at, updated_at
+             FROM custom_agents ORDER BY created_at ASC",
+        )?;
+        let rows = statement.query_map([], map_custom_agent)?;
+        let mut agents = Vec::new();
+        for row in rows {
+            agents.push(row?);
+        }
+        Ok(agents)
+    }
+
+    pub fn get_custom_agent(&self, id: &str) -> Result<Option<CustomAgent>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT id, name, avatar_seed, detection_command, command_template,
+                        output_format, env, doc_url, created_at, updated_at
+                 FROM custom_agents WHERE id = ?1",
+                [id],
+                map_custom_agent,
+            )
+            .optional()?)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn save_custom_agent(
+        &self,
+        id: Option<&str>,
+        name: &str,
+        avatar_seed: &str,
+        detection_command: &str,
+        command_template: &str,
+        output_format: &str,
+        env: &str,
+        doc_url: &str,
+    ) -> Result<CustomAgent, MemoryError> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(MemoryError::Invalid("Nom d'agent vide.".into()));
+        }
+        if command_template.trim().is_empty() {
+            return Err(MemoryError::Invalid(
+                "Template d'appel headless vide.".into(),
+            ));
+        }
+        let now = now_ms();
+        let connection = self.lock()?;
+        let existing = match id {
+            Some(id) => connection
+                .query_row(
+                    "SELECT created_at FROM custom_agents WHERE id = ?1",
+                    [id],
+                    |row| row.get::<_, i64>(0),
+                )
+                .optional()?,
+            None => None,
+        };
+        let id = id
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("custom-{}", uuid::Uuid::new_v4()));
+        let created_at = existing.unwrap_or(now);
+        connection.execute(
+            "INSERT INTO custom_agents
+                (id, name, avatar_seed, detection_command, command_template,
+                 output_format, env, doc_url, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                avatar_seed = excluded.avatar_seed,
+                detection_command = excluded.detection_command,
+                command_template = excluded.command_template,
+                output_format = excluded.output_format,
+                env = excluded.env,
+                doc_url = excluded.doc_url,
+                updated_at = excluded.updated_at",
+            params![
+                id,
+                name,
+                avatar_seed,
+                detection_command,
+                command_template,
+                output_format,
+                env,
+                doc_url,
+                created_at,
+                now
+            ],
+        )?;
+        drop(connection);
+        self.get_custom_agent(&id)?
+            .ok_or_else(|| MemoryError::Invalid("agent personnalisé introuvable".into()))
+    }
+
+    pub fn delete_custom_agent(&self, id: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute("DELETE FROM custom_agents WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
     // ---- Providers ------------------------------------------------------
 
     pub fn list_providers(&self) -> Result<Vec<Provider>, MemoryError> {
@@ -2706,6 +2845,21 @@ fn map_agent_run(row: &rusqlite::Row<'_>) -> rusqlite::Result<AgentRun> {
     })
 }
 
+fn map_custom_agent(row: &rusqlite::Row<'_>) -> rusqlite::Result<CustomAgent> {
+    Ok(CustomAgent {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        avatar_seed: row.get(2)?,
+        detection_command: row.get(3)?,
+        command_template: row.get(4)?,
+        output_format: row.get(5)?,
+        env: row.get(6)?,
+        doc_url: row.get(7)?,
+        created_at: row.get(8)?,
+        updated_at: row.get(9)?,
+    })
+}
+
 fn map_connection(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConnectionRecord> {
     Ok(ConnectionRecord {
         id: row.get(0)?,
@@ -3324,5 +3478,49 @@ mod user_memory_tests {
         let listed = db.list_tool_calls(&session.id).expect("liste");
         assert_eq!(listed.len(), 1);
         assert!(listed[0].auto_approved);
+    }
+
+    #[test]
+    fn creates_updates_and_deletes_custom_agents() {
+        let db = db();
+        assert!(db.list_custom_agents().expect("liste").is_empty());
+        let created = db
+            .save_custom_agent(
+                None,
+                "Mon agent",
+                "seed-1",
+                "monagent --version",
+                r#"monagent run --prompt "{{mission}}""#,
+                "ndjson",
+                r#"{"TOKEN":"x"}"#,
+                "https://example.com/docs",
+            )
+            .expect("création");
+        assert!(created.id.starts_with("custom-"));
+        assert_eq!(created.output_format, "ndjson");
+
+        let updated = db
+            .save_custom_agent(
+                Some(&created.id),
+                "Mon agent v2",
+                "seed-2",
+                "monagent --version",
+                r#"monagent go "{{mission}}""#,
+                "plain",
+                "{}",
+                "",
+            )
+            .expect("mise à jour");
+        assert_eq!(updated.created_at, created.created_at);
+        assert_eq!(updated.name, "Mon agent v2");
+        assert!(updated.updated_at >= created.updated_at);
+
+        let found = db
+            .get_custom_agent(&created.id)
+            .expect("lecture")
+            .expect("présent");
+        assert_eq!(found.command_template, r#"monagent go "{{mission}}""#);
+        db.delete_custom_agent(&created.id).expect("suppression");
+        assert!(db.list_custom_agents().expect("liste").is_empty());
     }
 }

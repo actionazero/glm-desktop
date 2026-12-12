@@ -1,72 +1,46 @@
-# Adaptateurs d'agents
+# Adaptateurs d'agents de la Flotte
 
-> Statut : implémenté (M4). Vérifié de bout en bout avec **OpenCode 2.5.1** ; les autres adaptateurs restent à valider sur une machine où ils sont installés.
-> ⚠️ Les flags des CLIs évoluent vite : **chaque flag ci-dessous doit être
-> revérifié dans la documentation du CLI au moment du build** (§17.3). Rien ici
-> n'est une promesse d'API stable.
+Registre extensible : 14 adaptateurs intégrés + agents personnalisés créés
+dans l'application. Chaque carte affiche **Installé** (version détectée),
+**Disponible** (commande d'installation copiable) ou **Personnalisé**.
 
-## Objectif
+## Statut de validation
 
-Faire tourner une flotte d'agents de code **avec les abonnements déjà installés**
-sur la machine — aucune nouvelle clé API — chacun dans un worktree git isolé,
-supervisé par GLM.
+- **Flags vérifiés** : la commande et les flags headless proviennent de la
+  documentation officielle listée.
+- **Validé en conditions réelles** : une mission a réellement été exécutée sur
+  cette machine avec l'adaptateur, avec sortie et diff vérifiés.
+- Un adaptateur dont les flags n'ont pas pu être confirmés est marqué
+  **non validé en conditions réelles**. Aucun flag n'est présenté comme certain
+  sans source.
 
-## Interface commune (`glm-agents`)
+| Agent | Binaire | Commande headless | Source des flags | Validé en conditions réelles |
+| --- | --- | --- | --- | --- |
+| Claude Code | `claude` | `claude -p "{{mission}}" --output-format stream-json --verbose` | Documentation Anthropic / code existant | Non |
+| OpenCode | `opencode` | `opencode run --format json --auto --archived "{{mission}}"` | Documentation OpenCode / code existant | **Oui** (mission git, worktree, diff) |
+| Codex CLI | `codex` | `codex exec --json --full-auto "{{mission}}"` | Documentation OpenAI Codex / code existant | Non |
+| Gemini CLI | `gemini` | `gemini -p "{{mission}}" --output-format json --yolo` | Documentation Gemini CLI / code existant | Non |
+| Aider | `aider` | `aider --message "{{mission}}" --yes --no-auto-commits` | [Scripting Aider](https://aider.chat/docs/scripting.html) | **Oui** (version 0.86.2, fichier + diff vérifiés) |
+| Goose | `goose` | `goose run -t "{{mission}}" --no-session --output-format json` | [Goose CLI commands](https://block.github.io/goose/docs/guides/goose-cli-commands/) | Non |
+| Crush | `crush` | `crush run "{{mission}}"` | [Crush CLI](https://crush.charm.land/reference/cli) — `run` documenté, flags d'auto-approbation non confirmés | Non |
+| Amp | `amp` | `amp -x "{{mission}}"` | [Amp execute mode](https://ampcode.com/docs/cli/execute-mode) | Non (les outils nécessitant une approbation peuvent faire échouer `-x`) |
+| Qwen Code | `qwen` | `qwen -p "{{mission}}" --output-format json --yolo` | [Qwen Code](https://qwenlm.github.io/qwen-code-docs/) — headless `-p` confirmé, `--yolo` non confirmé sur cette version | Non |
+| GitHub Copilot CLI | `copilot` | `copilot -p "{{mission}}" --allow-all-tools` | [Copilot CLI programmatique](https://docs.github.com/copilot/concepts/agents/about-copilot-cli) | Non |
+| Amazon Q Developer CLI | `q` | `q chat --no-interactive "{{mission}}"` | Amazon Q CLI a migré vers [Kiro CLI](https://kiro.dev/docs/cli/) — flags historiques non confirmés | Non |
+| Droid | `droid` | `droid exec --auto medium -o stream-json "{{mission}}"` | [Droid Exec](https://docs.factory.ai/docs/droid-exec/overview) | Non |
+| iFlow CLI | `iflow` | `iflow -p "{{mission}}" --yolo` | [iFlow CLI](https://github.com/iflow-ai/iflow-cli) — mode headless non documenté, arrêt annoncé en avril 2026 | Non |
+| Plandex | `plandex` | `plandex tell "{{mission}}" --auto` | [Plandex](https://docs.plandex.ai/) — commande `tell`/`--auto` non confirmée dans la doc publique | Non |
 
-```rust
-pub trait AgentAdapter {
-    /// Détecte le binaire, sa version et l'état d'authentification.
-    fn detect(&self) -> AgentStatus;
-    /// Capacités déclarées (streaming JSON, tools, fichiers, coût…).
-    fn capabilities(&self) -> Capabilities;
-    /// Lance une tâche dans un répertoire de travail isolé.
-    fn spawn(&self, task: AgentTask, cwd: &Path) -> Result<AgentRun>;
-    /// Flux d'événements normalisés (token, tool_use, file_change, cost, status).
-    fn events(&self) -> EventStream;
-    fn interrupt(&self, run: &AgentRun) -> Result<()>;
-    fn cleanup(&self, run: AgentRun) -> Result<()>;
-}
-```
+## Agents personnalisés
 
-Événements normalisés, identiques quel que soit le CLI :
+Un agent personnalisé est un template de commande avec :
 
-```
-Token { text }
-ToolUse { name, input }
-FileChange { path, added, removed }
-Cost { tokens_in, tokens_out, usd }
-Status { state }
-```
+- `{{mission}}` : la mission saisie (transmise comme **un seul argument**, sans
+  passer par un shell ; les guillemets, `$` et `;` restent des données) ;
+- `{{cwd}}` : le dossier de travail (worktree ou dossier direct) ;
+- `{{timeout}}` : le délai indicatif en secondes.
 
-## Priorités v1
-
-| Agent | Transport à privilégier | À vérifier au build |
-|---|---|---|
-| Claude Code | `claude -p <prompt> --output-format stream-json --verbose` | flags et schéma d'événements |
-| OpenCode | `opencode run --format json --auto --archived <prompt>` | ✅ vérifié (2.5.1) |
-| Codex CLI | `codex exec --json --full-auto <prompt>` | options d'auto-approbation |
-| Gemini CLI | `gemini -p <prompt> --output-format json --yolo` | flags actuels |
-
-En l'absence de mode JSON stable : PTY via `portable-pty`, parsing best-effort,
-et repli documenté dans `docs/DECISIONS.md`.
-
-## Authentification
-
-On **réutilise** l'authentification des CLIs déjà installés. GLM ne stocke jamais
-d'identifiants de login, ne les copie pas et ne les transmet pas.
-
-## Flotte (mode Orca-like)
-
-1. GLM décompose la tâche en sous-tâches.
-2. Dispatch parallèle vers k agents, **chacun dans `git worktree add`** — jamais
-   deux agents dans le même checkout.
-3. Kanban : une carte par agent (Dot, statut, tokens, coût, diff `+n/−n`) avec
-   voir diff / arrêter / approuver.
-4. Collecte des diffs → tests → proposition de merge avec résumé.
-5. Nettoyage des worktrees et des processus à la fin (succès ou interruption).
-
-## Connexion Orca ADE
-
-Si une API publique est disponible, importer sessions/fleet ; sinon exécuter les
-CLIs en parallèle et présenter les diffs dans le kanban. Aucune dépendance à Orca
-n'est requise pour que GLM fonctionne.
+Format de sortie : `plain`, `ndjson` ou `json`. Les variables
+d'environnement sont un objet JSON. Le bouton **Tester** exécute une
+micro-mission dans un dossier temporaire et affiche la sortie, le code de
+sortie et la présence de `test.txt`.
