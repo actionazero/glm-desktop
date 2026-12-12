@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import type {
+  AgentBudget,
   Attachment,
   Bot,
   ChatErrorPayload,
@@ -66,6 +67,7 @@ interface ChatState {
   voice: VoiceStatus | null;
   toolCalls: ToolCallRecord[];
   approval: ToolApproval | null;
+  budget: AgentBudget | null;
 
   init: () => Promise<void>;
   refreshSessions: () => Promise<void>;
@@ -83,6 +85,7 @@ interface ChatState {
   regenerate: (messageId: string) => Promise<void>;
   edit: (messageId: string, content: string) => Promise<void>;
   branch: (messageId: string) => Promise<void>;
+  resume: () => Promise<void>;
   exportSession: (format: "md" | "html") => Promise<string | null>;
 
   setModel: (
@@ -113,6 +116,7 @@ interface ChatState {
   onError: (payload: ChatErrorPayload) => void;
   onTool: (record: ToolCallRecord) => void;
   onApproval: (approval: ToolApproval) => void;
+  onBudget: (budget: AgentBudget) => void;
 }
 
 const MODEL_STORAGE_KEY = "glm-desktop/selected-model";
@@ -263,6 +267,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   voice: null,
   toolCalls: [],
   approval: null,
+  budget: null,
 
   init: async () => {
     if (!inTauri()) {
@@ -528,7 +533,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     }
     if (!sessionId) return;
 
-    set({ status: "streaming", error: null });
+    set({ status: "streaming", error: null, budget: null });
     try {
       const result = await invoke<SendResult>("send_message", {
         sessionId,
@@ -889,6 +894,42 @@ export const useChatStore = create<ChatState>()((set, get) => ({
 
   setError: (message) => set({ error: message }),
 
+  resume: async () => {
+    const budget = get().budget;
+    const model = get().selectedModel;
+    if (!budget?.exhausted || !budget.checkpoint || !model) return;
+    if (get().status === "streaming") return;
+    set({ status: "streaming", error: null });
+    try {
+      const result = await invoke<GenerationOutcome>("resume_generation", {
+        sessionId: budget.sessionId,
+        messageId: budget.messageId,
+        model,
+        providerId: get().selectedProviderId ?? "ollama-local",
+        priceIn: get().selectedPriceIn,
+        priceOut: get().selectedPriceOut,
+      });
+      const lastAssistant = [...result.messages]
+        .reverse()
+        .find((message) => message.role === "assistant");
+      set({
+        messages: result.messages,
+        budget: { ...budget, exhausted: false, checkpoint: null },
+        stream: lastAssistant
+          ? {
+              sessionId: result.session.id,
+              messageId: lastAssistant.id,
+              content: "",
+              reasoning: "",
+              active: true,
+            }
+          : null,
+      });
+    } catch (error) {
+      set({ status: "idle", error: errorMessage(error) });
+    }
+  },
+
   onToken: (payload) => {
     const stream = get().stream;
     if (!stream || stream.messageId !== payload.messageId) return;
@@ -928,6 +969,8 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       ),
       stream: null,
       status: "idle",
+      budget:
+        get().budget && !get().budget?.exhausted ? null : get().budget,
     });
     const artifacts = extractArtifacts(payload.content);
     if (artifacts.length > 0) {
@@ -950,6 +993,11 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   },
 
   onApproval: (approval) => set({ approval }),
+
+  onBudget: (budget) => {
+    if (budget.sessionId !== get().activeSessionId) return;
+    set({ budget });
+  },
 
   onError: (payload) => {
     flushStreamBuffer();

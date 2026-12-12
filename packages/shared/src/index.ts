@@ -487,6 +487,16 @@ export interface ToolApproval {
   alwaysAllowEnabled: boolean;
 }
 
+export interface AgentBudget {
+  sessionId: string;
+  messageId: string;
+  used: number;
+  total: number;
+  mode: "chat" | "research" | "code";
+  exhausted: boolean;
+  checkpoint: string | null;
+}
+
 export interface ApprovalEntry {
   toolName: string;
   scope: "session" | "persistent";
@@ -524,6 +534,7 @@ export const IPC_EVENTS = {
   chatError: "chat://error",
   chatTool: "chat://tool",
   chatApproval: "chat://approval",
+  chatBudget: "chat://budget",
   agentStatus: "agent://status",
 } as const;
 

@@ -686,6 +686,38 @@ export function SettingsView() {
               label={t("settings.general.enterToSend")}
               hint={t("settings.general.enterToSendHint")}
             />
+            <div className="settings-subsection">
+              <h4>{t("settings.general.budgetTitle")}</h4>
+              <p className="settings-footnote">{t("settings.general.budgetHint")}</p>
+              <div className="budget-fields">
+                {(
+                  [
+                    ["chat", "settings.general.budgetChat", "10"],
+                    ["research", "settings.general.budgetResearch", "30"],
+                    ["code", "settings.general.budgetCode", "50"],
+                  ] as const
+                ).map(([mode, key, fallback]) => (
+                  <label className="field" key={mode}>
+                    <span>{t(key)}</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={200}
+                      value={get(`agent.budget.${mode}`, fallback)}
+                      onChange={(event) => {
+                        const parsed = Number.parseInt(event.target.value, 10);
+                        if (Number.isFinite(parsed)) {
+                          update(
+                            `agent.budget.${mode}`,
+                            String(Math.min(200, Math.max(1, parsed))),
+                          );
+                        }
+                      }}
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
             <div className="setting-row">
               <div>
                 <strong>{t("settings.general.reset")}</strong>

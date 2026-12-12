@@ -40,6 +40,8 @@ export function Composer() {
   const models = useChatStore((state) => state.models);
   const modelsError = useChatStore((state) => state.modelsError);
   const selectedModel = useChatStore((state) => state.selectedModel);
+  const budget = useChatStore((state) => state.budget);
+  const resume = useChatStore((state) => state.resume);
   const refreshModels = useChatStore((state) => state.refreshModels);
   const attachments = useChatStore((state) => state.attachments);
   const attachFile = useChatStore((state) => state.attachFile);
@@ -56,7 +58,8 @@ export function Composer() {
   const workingDir = useWorkspaceStore((state) => state.workingDir);
   const [skills, setSkills] = useState<Skill[]>([]);
 
-  const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
+  const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string | number>) =>
+    translate(locale, key, vars);
   const [value, setValue] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const streaming = status === "streaming";
@@ -527,7 +530,28 @@ export function Composer() {
         )}
       </form>
 
+      {budget?.exhausted && budget.checkpoint && !streaming && (
+        <button
+          type="button"
+          className="cta-button cta-primary budget-resume"
+          onClick={() => void resume()}
+        >
+          <RotateCcw size={14} strokeWidth={1.8} />
+          {t("agent.resume")}
+        </button>
+      )}
+
       <div className="composer-meta">
+        {budget && (
+          <span
+            className={`composer-budget is-${budget.mode} ${
+              budget.exhausted ? "is-exhausted" : ""
+            }`}
+            title={t(`agent.mode.${budget.mode}` as Parameters<typeof t>[0])}
+          >
+            {t("agent.iterations", { used: budget.used, total: budget.total })}
+          </span>
+        )}
         <span className="composer-hint">{t("composer.hint")}</span>
         <span className="composer-model">
           {selectedModel ?? "—"}

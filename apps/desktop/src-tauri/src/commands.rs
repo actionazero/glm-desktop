@@ -555,6 +555,66 @@ pub fn regenerate(
 
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
+pub fn resume_generation(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    session_id: String,
+    message_id: String,
+    model: String,
+    provider_id: Option<String>,
+    price_in: Option<f64>,
+    price_out: Option<f64>,
+) -> Result<GenerationOutcome, String> {
+    let model = clean_model(&model)?;
+    let provider_id = provider_id
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| "ollama-local".to_string());
+    let provider = resolve_provider(&state.db, &provider_id)?;
+    let session = state.db.require_session(&session_id).map_err(failure)?;
+    let target = state
+        .db
+        .get_message(&message_id)
+        .map_err(failure)?
+        .ok_or_else(|| "Message introuvable.".to_string())?;
+    if target.session_id != session_id || target.role != "assistant" {
+        return Err("Ce checkpoint ne peut pas être repris.".into());
+    }
+
+    cancel_generation(&state, &session_id);
+    let mut conversation = build_conversation(
+        &system_prompt(&state.db, &session_id)?,
+        &history(&state.db, &session_id)?,
+        PromptBudget::default(),
+    );
+    conversation.push(glm_llm::Message::user(format!(
+        "Reprise après checkpoint. Voici le résumé de l'exécution précédente :\n\n{}\n\n\
+         Tu disposes d'un nouveau budget d'itérations. Continue la tâche à partir de la \
+         prochaine étape indiquée, sans répéter ce qui est déjà fait.",
+        target.content
+    )));
+    attach_images(&state.db, &session_id, &mut conversation)?;
+    let assistant = append_assistant(&state.db, &session_id, &model)?;
+    start_generation(
+        app,
+        state.inner().clone(),
+        session_id.clone(),
+        assistant.id.clone(),
+        provider,
+        provider_id,
+        model,
+        price_in,
+        price_out,
+        conversation,
+    );
+
+    Ok(GenerationOutcome {
+        session,
+        messages: state.db.list_messages(&session_id).map_err(failure)?,
+    })
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn edit_message(
     app: AppHandle,
     state: State<'_, AppState>,

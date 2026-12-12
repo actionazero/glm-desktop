@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
+  AgentBudget,
   ChatErrorPayload,
   DonePayload,
   TokenPayload,
@@ -112,6 +113,9 @@ export default function App() {
       listen<ToolApproval>(IPC_EVENTS.chatApproval, (event) =>
         useChatStore.getState().onApproval(event.payload),
       ),
+      listen<AgentBudget>(IPC_EVENTS.chatBudget, (event) =>
+        useChatStore.getState().onBudget(event.payload),
+      ),
     ]);
     return () => {
       void listeners.then((unlisten) => unlisten.forEach((fn) => fn()));
@@ -198,6 +202,9 @@ export default function App() {
           terminal.setOpen(false);
           document.getElementById("composer-input")?.focus();
         }
+      } else if (key === "enter" && event.shiftKey) {
+        event.preventDefault();
+        void useChatStore.getState().resume();
       } else if (key === "l") {
         if (document.activeElement?.closest(".terminal-panel")) return;
         event.preventDefault();

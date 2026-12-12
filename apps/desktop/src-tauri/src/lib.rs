@@ -44,8 +44,8 @@ use commands::{
     add_memory, branch_session, create_bot, create_session, delete_bot, delete_memory,
     delete_session, edit_message, export_session, hardware_info, list_bots, list_memories,
     list_messages, list_sessions, list_tool_calls, ollama_models, regenerate, rename_session,
-    resolve_tool_approval, search_memories, search_messages, send_message, set_session_bot,
-    stop_generation, update_bot,
+    resolve_tool_approval, resume_generation, search_memories, search_messages, send_message,
+    set_session_bot, stop_generation, update_bot,
 };
 use commands_approvals::{
     approvals_list, approvals_revoke, approvals_revoke_all, approvals_set_blacklist,
@@ -269,6 +269,7 @@ pub fn run() {
             terminal_close,
             terminal_cwd,
             resolve_tool_approval,
+            resume_generation,
             list_tool_calls,
             approvals_list,
             approvals_revoke,

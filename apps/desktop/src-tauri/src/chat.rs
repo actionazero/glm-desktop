@@ -21,10 +21,113 @@ pub const EVENT_DONE: &str = "chat://done";
 pub const EVENT_ERROR: &str = "chat://error";
 pub const EVENT_TOOL: &str = "chat://tool";
 pub const EVENT_APPROVAL: &str = "chat://approval";
+pub const EVENT_BUDGET: &str = "chat://budget";
 
 const FLUSH_INTERVAL: Duration = Duration::from_millis(900);
 const APPROVAL_TIMEOUT: Duration = Duration::from_secs(300);
-const MAX_TOOL_ITERATIONS: usize = 8;
+const DEFAULT_BUDGET_CHAT: usize = 10;
+const DEFAULT_BUDGET_RESEARCH: usize = 30;
+const DEFAULT_BUDGET_CODE: usize = 50;
+const COMPACTION_THRESHOLD: usize = 15;
+const COMPACTION_EVERY: usize = 10;
+const COMPACTION_KEEP_TOOL_RESULTS: usize = 6;
+const COMPACTION_CHARS: usize = 700;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum BudgetMode {
+    Chat,
+    Research,
+    Code,
+}
+
+impl BudgetMode {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Chat => "chat",
+            Self::Research => "research",
+            Self::Code => "code",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct BudgetConfig {
+    chat: usize,
+    research: usize,
+    code: usize,
+}
+
+impl BudgetConfig {
+    fn load(db: &Db) -> Self {
+        let read = |key: &str, fallback: usize| {
+            db.get_setting(key)
+                .ok()
+                .flatten()
+                .and_then(|value| value.parse::<usize>().ok())
+                .map(|value| value.clamp(1, 200))
+                .unwrap_or(fallback)
+        };
+        Self {
+            chat: read("agent.budget.chat", DEFAULT_BUDGET_CHAT),
+            research: read("agent.budget.research", DEFAULT_BUDGET_RESEARCH),
+            code: read("agent.budget.code", DEFAULT_BUDGET_CODE),
+        }
+    }
+
+    fn for_mode(self, mode: BudgetMode) -> usize {
+        match mode {
+            BudgetMode::Chat => self.chat,
+            BudgetMode::Research => self.research,
+            BudgetMode::Code => self.code,
+        }
+    }
+}
+
+fn mode_for_tool(name: &str) -> BudgetMode {
+    match name {
+        "run_command" | "run_shell" | "write_file" | "screenshot" => BudgetMode::Code,
+        "web_search" | "fetch_url" => BudgetMode::Research,
+        _ if name.starts_with("connection_") => BudgetMode::Research,
+        _ => BudgetMode::Chat,
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BudgetPayload {
+    session_id: String,
+    message_id: String,
+    used: usize,
+    total: usize,
+    mode: String,
+    exhausted: bool,
+    checkpoint: Option<String>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_budget(
+    app: &AppHandle,
+    session_id: &str,
+    message_id: &str,
+    used: usize,
+    total: usize,
+    mode: BudgetMode,
+    exhausted: bool,
+    checkpoint: Option<String>,
+) {
+    let _ = app.emit(
+        EVENT_BUDGET,
+        BudgetPayload {
+            session_id: session_id.to_string(),
+            message_id: message_id.to_string(),
+            used,
+            total,
+            mode: mode.as_str().to_string(),
+            exhausted,
+            checkpoint,
+        },
+    );
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -116,9 +219,31 @@ pub fn start_generation(
         let mut total_usage = Usage::default();
         let mut stopped = false;
         let mut last_flush = Instant::now();
-        let mut finished = false;
+        let budgets = BudgetConfig::load(&db);
+        let mut mode = BudgetMode::Chat;
+        let mut budget_total = budgets.for_mode(mode);
+        let mut budget_used = 0usize;
+        let mut attempts = 0usize;
+        let hard_limit = budgets.code.saturating_mul(4).saturating_add(20).max(60);
+        let mut last_compaction = 0usize;
+        let mut exhausted = false;
+        emit_budget(
+            &app,
+            &session_id,
+            &assistant_id,
+            budget_used,
+            budget_total,
+            mode,
+            false,
+            None,
+        );
 
-        for iteration in 0..MAX_TOOL_ITERATIONS {
+        loop {
+            attempts += 1;
+            if attempts > hard_limit {
+                exhausted = true;
+                break;
+            }
             let definitions: Vec<_> = registry
                 .iter()
                 .map(|spec| spec.definition.clone())
@@ -225,8 +350,15 @@ pub fn start_generation(
 
             if calls.is_empty() || iteration_stopped || cancel_task.is_cancelled() {
                 stopped = iteration_stopped || cancel_task.is_cancelled();
-                finished = true;
                 break;
+            }
+
+            for call in &calls {
+                let needed = mode_for_tool(&call.name);
+                if needed > mode {
+                    mode = needed;
+                    budget_total = budgets.for_mode(mode);
+                }
             }
 
             for call in &mut calls {
@@ -237,7 +369,7 @@ pub fn start_generation(
                         .any(|existing| existing.id == call.id)
                 });
                 if call.id.is_empty() || duplicate {
-                    call.id = format!("{}-{iteration}-{}", call.name, call.id);
+                    call.id = format!("{}-{attempts}-{}", call.name, call.id);
                 }
             }
 
@@ -246,6 +378,7 @@ pub fn start_generation(
                 calls.clone(),
             ));
 
+            let mut iteration_success = false;
             for call in calls {
                 let spec = registry
                     .iter()
@@ -277,14 +410,15 @@ pub fn start_generation(
                         };
                         if approved {
                             let started = Instant::now();
-                            let result = tools::execute(&state, spec, &call.arguments).await;
+                            let result = execute_with_retry(&state, spec, &call.arguments).await;
                             duration = Some(tools::elapsed_ms(started));
                             match result {
                                 Ok(text) => {
                                     status = "done";
+                                    iteration_success = true;
                                     text
                                 }
-                                Err(error) => error,
+                                Err(error) => tool_failure(&call.name, &error),
                             }
                         } else {
                             status = "denied";
@@ -293,14 +427,15 @@ pub fn start_generation(
                     }
                     Some(spec) => {
                         let started = Instant::now();
-                        let result = tools::execute(&state, spec, &call.arguments).await;
+                        let result = execute_with_retry(&state, spec, &call.arguments).await;
                         duration = Some(tools::elapsed_ms(started));
                         match result {
                             Ok(text) => {
                                 status = "done";
+                                iteration_success = true;
                                 text
                             }
-                            Err(error) => error,
+                            Err(error) => tool_failure(&call.name, &error),
                         }
                     }
                 };
@@ -319,10 +454,70 @@ pub fn start_generation(
                 }
                 conversation.push(Message::tool_result(&call, result));
             }
+
+            // Un échec technique ne coûte pas une itération du budget.
+            if iteration_success {
+                budget_used += 1;
+            }
+            emit_budget(
+                &app,
+                &session_id,
+                &assistant_id,
+                budget_used,
+                budget_total,
+                mode,
+                false,
+                None,
+            );
+
+            if budget_used >= COMPACTION_THRESHOLD
+                && budget_used.saturating_sub(last_compaction) >= COMPACTION_EVERY
+            {
+                compact_observations(&mut conversation, COMPACTION_KEEP_TOOL_RESULTS);
+                last_compaction = budget_used;
+            }
+
+            if budget_used >= budget_total {
+                exhausted = true;
+                break;
+            }
         }
 
-        if !finished {
-            content.push_str("\n\n_(limite de 8 itérations d'outils atteinte)_");
+        if exhausted {
+            let checkpoint = build_checkpoint(
+                &app,
+                &session_id,
+                &assistant_id,
+                &provider,
+                &model,
+                &conversation,
+                mode,
+                budget_used,
+                budget_total,
+                &mut total_usage,
+                cancel_task.clone(),
+            )
+            .await;
+            content.push_str("\n\n### Checkpoint\n\n");
+            content.push_str(&checkpoint);
+            let _ = app.emit(
+                EVENT_TOKEN,
+                TokenPayload {
+                    session_id: session_id.clone(),
+                    message_id: assistant_id.clone(),
+                    delta: format!("\n\n### Checkpoint\n\n{checkpoint}"),
+                },
+            );
+            emit_budget(
+                &app,
+                &session_id,
+                &assistant_id,
+                budget_used,
+                budget_total,
+                mode,
+                true,
+                Some(checkpoint),
+            );
         }
 
         persist(&db, &assistant_id, &content, &reasoning, Some(total_usage));
@@ -387,6 +582,114 @@ pub fn start_generation(
     });
 
     cancel
+}
+
+async fn execute_with_retry(
+    state: &AppState,
+    spec: &tools::ToolSpec,
+    arguments: &Value,
+) -> Result<String, String> {
+    match tools::execute(state, spec, arguments).await {
+        Ok(value) => Ok(value),
+        Err(_) => {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            tools::execute(state, spec, arguments).await
+        }
+    }
+}
+
+fn tool_failure(name: &str, error: &str) -> String {
+    format!(
+        "L'outil {name} a échoué après 2 tentatives. Erreur : {error}\n\
+         Utilise un plan B (autre outil ou autre approche) et ne répète pas la même commande à l'identique."
+    )
+}
+
+/// Tronque les anciennes observations pour préserver la fenêtre de contexte.
+fn compact_observations(conversation: &mut [Message], keep_recent: usize) {
+    let indices: Vec<usize> = conversation
+        .iter()
+        .enumerate()
+        .filter(|(_, message)| message.role == Role::Tool)
+        .map(|(index, _)| index)
+        .collect();
+    if indices.len() <= keep_recent {
+        return;
+    }
+    let cutoff = indices.len() - keep_recent;
+    for index in indices.into_iter().take(cutoff) {
+        let length = conversation[index].content.chars().count();
+        if length > COMPACTION_CHARS {
+            let kept: String = conversation[index]
+                .content
+                .chars()
+                .take(COMPACTION_CHARS)
+                .collect();
+            conversation[index].content =
+                format!("{kept}\n[… observation ancienne compressée · {length} caractères ]");
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn build_checkpoint(
+    app: &AppHandle,
+    session_id: &str,
+    assistant_id: &str,
+    provider: &Arc<dyn Provider>,
+    model: &str,
+    conversation: &[Message],
+    mode: BudgetMode,
+    used: usize,
+    total: usize,
+    total_usage: &mut Usage,
+    cancel: CancellationToken,
+) -> String {
+    let prompt = format!(
+        "Le budget d'exécution est atteint ({used}/{total}, mode {}). \
+         Ne lance aucun outil. Produis un checkpoint concis en français : \
+         1) ce qui a été accompli, 2) les résultats clés obtenus, \
+         3) la prochaine étape prévue. Termine par « Prochaine étape : … ».",
+        mode.as_str()
+    );
+    let mut checkpoint_conversation = conversation.to_vec();
+    checkpoint_conversation.push(Message::user(prompt));
+    let mut summary = String::new();
+    if let Ok(mut receiver) = provider
+        .chat(model, checkpoint_conversation, Vec::new(), cancel)
+        .await
+    {
+        while let Some(event) = receiver.recv().await {
+            match event {
+                ChatEvent::Token { delta } => summary.push_str(&delta),
+                ChatEvent::Thinking { .. } => {}
+                ChatEvent::Done { usage, .. } => {
+                    total_usage.prompt_tokens = total_usage
+                        .prompt_tokens
+                        .saturating_add(usage.prompt_tokens);
+                    total_usage.eval_tokens =
+                        total_usage.eval_tokens.saturating_add(usage.eval_tokens);
+                    break;
+                }
+                ChatEvent::Error { .. } => break,
+                ChatEvent::ToolCall { .. } => {}
+            }
+        }
+    }
+    let trimmed = summary.trim();
+    if trimmed.is_empty() {
+        let fallback = format!(
+            "Budget d'exécution épuisé ({used}/{total}, mode {}). \
+             Les observations ci-dessus contiennent les résultats obtenus. \
+             Prochaine étape : reprendre l'exécution avec un nouveau budget.",
+            mode.as_str()
+        );
+        let _ = (app, session_id, assistant_id);
+        fallback
+    } else {
+        let _ = (app, session_id, assistant_id);
+        trimmed.to_string()
+    }
 }
 
 async fn request_approval(
@@ -456,4 +759,49 @@ fn persist(db: &Db, message_id: &str, content: &str, reasoning: &str, usage: Opt
         usage.map(|value| value.prompt_tokens),
         usage.map(|value| value.eval_tokens),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mode_upgrades_with_tool_types() {
+        assert_eq!(mode_for_tool("read_file"), BudgetMode::Chat);
+        assert_eq!(mode_for_tool("web_search"), BudgetMode::Research);
+        assert_eq!(mode_for_tool("run_command"), BudgetMode::Code);
+        assert!(BudgetMode::Code > BudgetMode::Research);
+    }
+
+    #[test]
+    fn budget_defaults_and_settings_are_read() {
+        let db = Db::open_in_memory().expect("base");
+        let defaults = BudgetConfig::load(&db);
+        assert_eq!(defaults.chat, 10);
+        assert_eq!(defaults.research, 30);
+        assert_eq!(defaults.code, 50);
+        db.set_setting("agent.budget.chat", "4").expect("réglage");
+        db.set_setting("agent.budget.code", "999").expect("réglage");
+        let custom = BudgetConfig::load(&db);
+        assert_eq!(custom.chat, 4);
+        assert_eq!(custom.code, 200);
+    }
+
+    #[test]
+    fn compacts_old_tool_observations_only() {
+        let mut conversation = Vec::new();
+        for index in 0..10 {
+            conversation.push(Message::tool_result(
+                &ToolCall {
+                    id: format!("call-{index}"),
+                    name: "web_search".into(),
+                    arguments: serde_json::json!({}),
+                },
+                "x".repeat(2000),
+            ));
+        }
+        compact_observations(&mut conversation, 3);
+        assert!(conversation[0].content.contains("compressée"));
+        assert!(!conversation[9].content.contains("compressée"));
+    }
 }

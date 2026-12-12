@@ -1251,3 +1251,48 @@
   background: transparent;
   cursor: pointer;
 }
+
+/* ---------------- Budget d'exécution ---------------- */
+
+.composer-budget {
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-2);
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.02em;
+}
+
+.composer-budget.is-research {
+  border-color: rgba(103, 215, 208, 0.35);
+  color: #67d7d0;
+}
+
+.composer-budget.is-code {
+  border-color: rgba(124, 107, 255, 0.4);
+  color: var(--accent);
+}
+
+.composer-budget.is-exhausted {
+  border-color: rgba(245, 196, 81, 0.45);
+  color: var(--warning);
+}
+
+.budget-resume {
+  align-self: center;
+  margin: 0 auto 8px;
+}
+
+.budget-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+@media (max-width: 720px) {
+  .budget-fields {
+    grid-template-columns: 1fr;
+  }
+}

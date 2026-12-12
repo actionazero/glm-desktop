@@ -2,6 +2,36 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.11.0] — 2026-12-12
+
+### Ajouté
+
+- **Budget d'itérations dynamique** : 10 (chat), 30 (recherche / web /
+  analyse) et 50 (exécution / code), configurables dans Réglages → Général →
+  Boucle d'agent. Le mode s'élargit automatiquement dès qu'un outil web ou
+  terminal/code est utilisé.
+- **Badge d'itérations** dans le composer (« Itérations : 12/30 ») avec code
+  couleur par mode.
+- **Checkpoint automatique** à l'épuisement du budget : le modèle résume
+  l'accompli, les résultats et la prochaine étape, puis l'agent se met en
+  pause au lieu d'échouer.
+- **Reprise** : bouton « Continuer l'exécution (Réinitialiser le budget) » qui
+  réinjecte le checkpoint et relance la boucle avec un nouveau budget.
+- **Gestion des échecs d'outils** : retry silencieux une fois, message d'erreur
+  explicite (« utilise un plan B »), et échec technique qui **ne consomme pas**
+  d'itération.
+- **Compression de contexte** : à partir de 15 itérations, puis tous les 10
+  tours, les anciennes observations d'outils sont tronquées et les résultats
+  récents conservés.
+- Garde-fou anti-boucle infinie (plafond d'attempts) et tests unitaires
+  (modes, budgets, compaction, reprise UI).
+
+### Vérifié
+
+- Budget réduit à 2 : badge `2/2`, checkpoint généré, bouton de reprise visible.
+- Reprise du checkpoint testée côté store/backend.
+- 72 tests UI et 151 tests Rust ; fmt, clippy, tsc, vitest et build verts.
+
 ## [1.10.0] — 2026-12-12
 
 ### Ajouté
