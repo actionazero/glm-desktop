@@ -259,6 +259,14 @@ export const MessageItem = memo(function MessageItem({
                     {call.autoApproved && (
                       <span className="tool-entry-auto">{translate(locale, "tools.auto")}</span>
                     )}
+                    {call.security && (
+                      <span
+                        className={`tool-entry-security is-${call.security}`}
+                        title={translate(locale, "tools.security")}
+                      >
+                        {call.security.toUpperCase()}
+                      </span>
+                    )}
                     {call.durationMs != null && (
                       <span className="tool-entry-duration">{call.durationMs} ms</span>
                     )}

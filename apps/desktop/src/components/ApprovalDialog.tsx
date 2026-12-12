@@ -95,6 +95,18 @@ export function ApprovalDialog() {
             <strong>{approval.name}</strong>
           </p>
           <p className="tool-description">{t("tools.approvalIntro")}</p>
+          {approval.security === "destructive" && (
+            <div className="approval-security" role="alert">
+              <strong>{t("tools.destructiveTitle")}</strong>
+              <span>
+                {approval.securityReason
+                  ? t("tools.destructiveReason", {
+                      reason: approval.securityReason,
+                    })
+                  : t("tools.destructiveHint")}
+              </span>
+            </div>
+          )}
           <pre className="tool-arguments">{argumentsText}</pre>
 
           <div className="modal-actions modal-actions--approval">

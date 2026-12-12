@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use glm_llm::provider::Provider;
 use glm_llm::{ChatEvent, Message, Role, ToolCall, Usage};
 use glm_memory::Db;
+use glm_tools::security::SecurityClass;
 use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter};
@@ -169,6 +170,8 @@ struct ApprovalPayload {
     requires_approval: bool,
     auto_approvable: bool,
     always_allow_enabled: bool,
+    security: Option<String>,
+    security_reason: Option<String>,
 }
 
 /// Lance une génération en arrière-plan et retourne son jeton d'annulation.
@@ -386,60 +389,92 @@ pub fn start_generation(
                 let mut status = "failed";
                 let mut duration = None;
                 let mut auto_approved = false;
+                let verdict = spec.and_then(|spec| tools::classify(spec, &call.arguments));
+                let security = verdict
+                    .as_ref()
+                    .map(|value| value.class.as_str().to_string());
                 let result = match spec {
                     None => format!("Outil inconnu : {}", call.name),
-                    Some(spec) if tools::requires_approval(spec, &call.arguments) => {
-                        let scope = crate::approvals::auto_scope(&state, spec);
-                        let approved = match scope {
-                            Some(_) => {
-                                auto_approved = true;
-                                crate::approvals::mark_used(&state, &call.name);
-                                true
-                            }
-                            None => {
-                                request_approval(
-                                    &app,
-                                    &state,
-                                    &session_id,
-                                    &assistant_id,
-                                    &call,
-                                    spec,
-                                )
-                                .await
-                            }
-                        };
-                        if approved {
-                            let started = Instant::now();
-                            let result = execute_with_retry(&state, spec, &call.arguments).await;
-                            duration = Some(tools::elapsed_ms(started));
-                            match result {
-                                Ok(text) => {
-                                    status = "done";
-                                    iteration_success = true;
-                                    text
-                                }
-                                Err(error) => tool_failure(&call.name, &error),
-                            }
-                        } else {
-                            status = "denied";
-                            "Appel refusé par l'utilisateur.".to_string()
-                        }
-                    }
                     Some(spec) => {
-                        let started = Instant::now();
-                        let result = execute_with_retry(&state, spec, &call.arguments).await;
-                        duration = Some(tools::elapsed_ms(started));
-                        match result {
-                            Ok(text) => {
-                                status = "done";
-                                iteration_success = true;
-                                text
+                        let class = verdict.as_ref().map(|value| value.class);
+                        if matches!(
+                            class,
+                            Some(SecurityClass::Blocked) | Some(SecurityClass::Privileged)
+                        ) {
+                            status = "blocked";
+                            let reason = verdict
+                                .as_ref()
+                                .map(|value| value.reason.as_str())
+                                .unwrap_or("politique de sécurité");
+                            format!(
+                                "Commande bloquée par la politique de sécurité ({reason}). \
+                                 Utilise une autre approche sans privilèges ni accès aux secrets."
+                            )
+                        } else {
+                            let destructive = class == Some(SecurityClass::Destructive);
+                            let needs_approval = match class {
+                                Some(SecurityClass::Destructive) => true,
+                                Some(SecurityClass::Safe) | Some(SecurityClass::Write) => false,
+                                _ => tools::requires_approval(spec, &call.arguments),
+                            };
+                            let approved = if needs_approval {
+                                let scope = if destructive {
+                                    None
+                                } else {
+                                    crate::approvals::auto_scope(&state, spec)
+                                };
+                                match scope {
+                                    Some(_) => {
+                                        auto_approved = true;
+                                        crate::approvals::mark_used(&state, &call.name);
+                                        true
+                                    }
+                                    None => {
+                                        let warning = if destructive {
+                                            verdict.as_ref().map(|value| {
+                                                (
+                                                    value.class.as_str().to_string(),
+                                                    value.reason.clone(),
+                                                )
+                                            })
+                                        } else {
+                                            None
+                                        };
+                                        request_approval(
+                                            &app,
+                                            &state,
+                                            &session_id,
+                                            &assistant_id,
+                                            &call,
+                                            spec,
+                                            warning,
+                                        )
+                                        .await
+                                    }
+                                }
+                            } else {
+                                true
+                            };
+                            if approved {
+                                let started = Instant::now();
+                                let result =
+                                    execute_with_retry(&state, spec, &call.arguments).await;
+                                duration = Some(tools::elapsed_ms(started));
+                                match result {
+                                    Ok(text) => {
+                                        status = "done";
+                                        iteration_success = true;
+                                        text
+                                    }
+                                    Err(error) => tool_failure(&call.name, &error),
+                                }
+                            } else {
+                                status = "denied";
+                                "Appel refusé par l'utilisateur.".to_string()
                             }
-                            Err(error) => tool_failure(&call.name, &error),
                         }
                     }
                 };
-
                 let arguments = serde_json::to_string(&call.arguments).unwrap_or_default();
                 if let Ok(record) = db.add_tool_call(
                     &assistant_id,
@@ -449,6 +484,7 @@ pub fn start_generation(
                     status,
                     duration,
                     auto_approved,
+                    security.as_deref(),
                 ) {
                     let _ = app.emit(EVENT_TOOL, record);
                 }
@@ -699,6 +735,7 @@ async fn request_approval(
     message_id: &str,
     call: &ToolCall,
     spec: &tools::ToolSpec,
+    security: Option<(String, String)>,
 ) -> bool {
     let (sender, receiver) = oneshot::channel();
     {
@@ -724,6 +761,8 @@ async fn request_approval(
             requires_approval: true,
             auto_approvable: !crate::approvals::is_blacklisted(state, spec),
             always_allow_enabled: crate::approvals::always_allow_enabled(state),
+            security: security.as_ref().map(|(class, _)| class.clone()),
+            security_reason: security.map(|(_, reason)| reason),
         },
     );
     match tokio::time::timeout(APPROVAL_TIMEOUT, receiver).await {

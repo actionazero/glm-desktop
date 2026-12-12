@@ -35,6 +35,7 @@ utilisable sur un ASUS TUF A15 (16 Go RAM, GTX 1660 Ti 6 Go) et au-delà.
 | **M19** | Flotte : registre extensible, 14 adaptateurs intégrés, agents personnalisés avec testeur — v1.9.0 | ✅ |
 | **M20** | Terminal système intégré (PTY, onglets, signaux) + outil agent `run_command` — v1.10.0 | ✅ |
 | **M21** | Boucle d'agent dynamique : budgets 10/30/50, checkpoints, reprise, retries, compaction — v1.11.0 | ✅ |
+| **M22** | Sécurité : classification SAFE/WRITE/DESTRUCTIVE/PRIVILEGED, garde-fou secrets, édition atomique — v1.12.0 | ✅ |
 
 ## Captures
 
@@ -68,18 +69,18 @@ pnpm dev              # UI seule dans le navigateur (aperçu, sans backend)
 pnpm tauri dev        # application complète (Tauri + Wayland)
 ```
 
-## Téléchargement (v1.11.0)
+## Téléchargement (v1.12.0)
 
 Depuis la [release GitHub](https://github.com/actionazero/glm-desktop/releases/latest) :
 
-- `glm-desktop-1.11.0-1-x86_64.pkg.tar.zst` — paquet Arch/Omarchy ;
-- `GLM-Desktop_1.11.0_amd64.AppImage` — autres distributions ;
+- `glm-desktop-1.12.0-1-x86_64.pkg.tar.zst` — paquet Arch/Omarchy ;
+- `GLM-Desktop_1.12.0_amd64.AppImage` — autres distributions ;
 - `SHA256SUMS` — empreintes des fichiers.
 
 **Arch / Omarchy** (paquet natif, vérifié sur cette machine) :
 
 ```bash
-pkexec pacman -U glm-desktop-1.11.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-1.12.0-1-x86_64.pkg.tar.zst
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 glm doctor benchmark # latence, tok/s, RAM/VRAM réels
 ```
@@ -87,7 +88,7 @@ glm doctor benchmark # latence, tok/s, RAM/VRAM réels
 **AppImage** :
 
 ```bash
-chmod +x GLM-Desktop_1.11.0_amd64.AppImage
+chmod +x GLM-Desktop_1.12.0_amd64.AppImage
 ./GLM-Desktop_1.3.0_amd64.AppImage
 ```
 
@@ -170,6 +171,21 @@ Tout-en-un : `pnpm check` (nécessite `cargo` dans le `PATH`).
   touché).
 - Raccourcis : **Ctrl+Shift+F** Flotte, **Ctrl+Shift+N** nouvelle mission.
 - Événements temps réel `fleet://update` ; arrêt propre à la fermeture.
+
+## Sécurité des outils (M22)
+
+- Chaque commande agent est classée : **SAFE** (lecture), **WRITE**
+  (modification projet), **DESTRUCTIVE** (suppression/reset) ou
+  **PRIVILEGED** (sudo/su).
+- SAFE/WRITE s'exécutent directement ; DESTRUCTIVE ouvre une confirmation
+  renforcée ; PRIVILEGED est bloqué. Les secrets (`.env`, `*.pem`, `*.key`,
+  `.ssh`, `id_rsa`) sont interdits au terminal et aux outils de lecture.
+- Les badges SAFE/WRITE/DESTRUCTIVE/PRIVILEGED/BLOQUÉ apparaissent dans
+  « Outils utilisés ».
+- Outils d'édition : `edit_file`, `read_file_range`, `grep_search`,
+  `list_files`.
+- `run_command` s'exécute sans variables d'environnement sensibles ;
+  `run_shell` reste sandboxé par bubblewrap sans réseau.
 
 ## Boucle d'agent (M21)
 

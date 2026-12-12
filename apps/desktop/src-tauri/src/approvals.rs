@@ -70,7 +70,7 @@ pub fn default_blacklist_reason(spec: &ToolSpec) -> Option<&'static str> {
     }
     match name {
         "run_shell" | "run_command" => Some("shell"),
-        "write_file" | "delete_file" | "remove_file" => Some("write"),
+        "write_file" | "delete_file" | "remove_file" | "edit_file" => Some("write"),
         "fetch_url" => Some("outbound"),
         _ if is_read_only(name) => None,
         _ => Some("unknown"),

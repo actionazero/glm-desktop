@@ -5,6 +5,8 @@
 //! Le branchement au tool-calling du modèle arrive avec le registre d'outils
 //! du jalon M3 (MCP).
 
+pub mod security;
+
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output};
 

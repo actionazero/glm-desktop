@@ -2,6 +2,37 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.12.0] — 2026-12-12
+
+### Ajouté
+
+- **Classification de sécurité des commandes** : SAFE (lecture), WRITE
+  (modification projet), DESTRUCTIVE (suppression/reset), PRIVILEGED
+  (sudo/su). SAFE/WRITE s'exécutent directement, DESTRUCTIVE demande une
+  confirmation explicite avec avertissement, PRIVILEGED est bloqué.
+- **Garde-fou secrets** : toute commande ou lecture visant `.env`, `*.pem`,
+  `*.key`, `.ssh/*`, `id_rsa`, etc. est bloquée et l'erreur est renvoyée à
+  l'agent. `grep_search` et `list_files` ignorent ces fichiers.
+- **Badges de sécurité** dans « Outils utilisés » (SAFE, WRITE, DESTRUCTIVE,
+  PRIVILEGED, BLOQUÉ) et bandeau d'avertissement dans le terminal lorsqu'une
+  commande destructrice attend une confirmation.
+- **Nouveaux outils d'édition atomique** : `edit_file` (remplacement exact et
+  unique), `read_file_range` (plage de lignes), `grep_search` (regex avec
+  numéros de ligne), `list_files` (récursif, ignore `.git` et
+  `node_modules`).
+- **Environnement assaini** : `run_command` repart d'un environnement vidé
+  (PATH/HOME/TERM uniquement), sans variables sensibles ni accès
+  presse-papiers ; `run_shell` reste sandboxé via bubblewrap sans réseau.
+- Migration SQLite **v13** : colonne `security` sur `tool_calls`.
+
+### Vérifié
+
+- Commande `rm` réelle : avertissement destructif, confirmation, exécution et
+  badge DESTRUCTIVE enregistré.
+- Tests unitaires : classification, secrets, retry, édition atomique, plages,
+  grep/list, environnement nettoyé, timeout.
+- 73 tests UI et 158 tests Rust ; fmt, clippy, tsc, vitest et build verts.
+
 ## [1.11.0] — 2026-12-12
 
 ### Ajouté

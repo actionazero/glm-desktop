@@ -473,6 +473,7 @@ export interface ToolCallRecord {
   status: string;
   durationMs: number | null;
   autoApproved: boolean;
+  security: string | null;
   createdAt: number;
 }
 
@@ -485,6 +486,8 @@ export interface ToolApproval {
   requiresApproval: boolean;
   autoApprovable: boolean;
   alwaysAllowEnabled: boolean;
+  security: string | null;
+  securityReason: string | null;
 }
 
 export interface AgentBudget {

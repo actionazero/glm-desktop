@@ -52,6 +52,66 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         },
         ToolSpec {
             definition: ToolDefinition {
+                name: "read_file_range".into(),
+                description: "Lit une plage de lignes d'un fichier (start_line et end_line, 1-indexés).".into(),
+                parameters: schema(
+                    json!({
+                        "path": { "type": "string" },
+                        "start_line": { "type": "number" },
+                        "end_line": { "type": "number" }
+                    }),
+                    vec!["path", "start_line", "end_line"],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "list_files".into(),
+                description: "Liste récursivement les fichiers d'un dossier en ignorant .git et node_modules.".into(),
+                parameters: schema(json!({ "path": { "type": "string" } }), vec![]),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "grep_search".into(),
+                description: "Recherche une expression régulière dans le dépôt et renvoie les lignes avec numéros.".into(),
+                parameters: schema(
+                    json!({
+                        "pattern": { "type": "string" },
+                        "path": { "type": "string" }
+                    }),
+                    vec!["pattern"],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "edit_file".into(),
+                description: "Remplace une chaîne exacte et unique dans un fichier (approbation requise).".into(),
+                parameters: schema(
+                    json!({
+                        "path": { "type": "string" },
+                        "old_string": { "type": "string" },
+                        "new_string": { "type": "string" }
+                    }),
+                    vec!["path", "old_string", "new_string"],
+                ),
+            },
+            requires_approval: true,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
                 name: "write_file".into(),
                 description: "Écrit un fichier texte (approbation requise).".into(),
                 parameters: schema(
@@ -69,7 +129,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "run_shell".into(),
-                description: "Exécute une commande shell sandboxée (approbation requise).".into(),
+                description: "Exécute une commande shell sandboxée ; SAFE/WRITE direct, DESTRUCTIVE confirmée, PRIVILEGED bloquée.".into(),
                 parameters: schema(json!({ "command": { "type": "string" } }), vec!["command"]),
             },
             requires_approval: true,
@@ -79,7 +139,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "run_command".into(),
-                description: "Exécute une commande shell réelle dans un dossier de travail (approbation requise, timeout 120 s par défaut).".into(),
+                description: "Exécute une commande shell réelle classifiée (SAFE/WRITE direct, DESTRUCTIVE confirmée, PRIVILEGED bloquée), timeout 120 s par défaut.".into(),
                 parameters: schema(
                     json!({
                         "command": { "type": "string" },
@@ -221,9 +281,107 @@ pub async fn execute(
                 .get("path")
                 .and_then(Value::as_str)
                 .ok_or("path manquant")?;
+            if glm_tools::security::is_sensitive_path(path) {
+                return Err("Fichier sensible protégé : accès interdit.".into());
+            }
             sandbox(state)?
                 .read_text(path)
                 .map_err(|error| error.to_string())?
+        }
+        "read_file_range" => {
+            let path = arguments
+                .get("path")
+                .and_then(Value::as_str)
+                .ok_or("path manquant")?;
+            if glm_tools::security::is_sensitive_path(path) {
+                return Err("Fichier sensible protégé : accès interdit.".into());
+            }
+            let start = arguments
+                .get("start_line")
+                .and_then(Value::as_u64)
+                .unwrap_or(1)
+                .max(1) as usize;
+            let end = arguments
+                .get("end_line")
+                .and_then(Value::as_u64)
+                .unwrap_or(start as u64 + 199) as usize;
+            let text = sandbox(state)?
+                .read_text(path)
+                .map_err(|error| error.to_string())?;
+            let lines: Vec<&str> = text.lines().collect();
+            let end = end.min(lines.len());
+            if start > lines.len() {
+                return Ok(format!("Fichier de {} lignes ; plage vide.", lines.len()));
+            }
+            (start..=end)
+                .map(|number| format!("{number}: {}", lines[number - 1]))
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+        "list_files" => {
+            let path = arguments.get("path").and_then(Value::as_str).unwrap_or(".");
+            let root = sandbox(state)?
+                .resolve(path)
+                .map_err(|error| error.to_string())?;
+            let mut files = Vec::new();
+            collect_files(&root, &root, &mut files, 0);
+            if files.is_empty() {
+                "Aucun fichier.".to_string()
+            } else {
+                files.join("\n")
+            }
+        }
+        "grep_search" => {
+            let pattern = arguments
+                .get("pattern")
+                .and_then(Value::as_str)
+                .ok_or("pattern manquant")?;
+            let base = arguments.get("path").and_then(Value::as_str).unwrap_or(".");
+            let regex =
+                regex::Regex::new(pattern).map_err(|error| format!("Regex invalide : {error}"))?;
+            let root = sandbox(state)?
+                .resolve(base)
+                .map_err(|error| error.to_string())?;
+            let mut results = Vec::new();
+            grep_files(&root, &root, &regex, &mut results, 0);
+            if results.is_empty() {
+                "Aucun résultat.".to_string()
+            } else {
+                results.join("\n")
+            }
+        }
+        "edit_file" => {
+            let path = arguments
+                .get("path")
+                .and_then(Value::as_str)
+                .ok_or("path manquant")?;
+            let old = arguments
+                .get("old_string")
+                .and_then(Value::as_str)
+                .ok_or("old_string manquant")?;
+            let new = arguments
+                .get("new_string")
+                .and_then(Value::as_str)
+                .ok_or("new_string manquant")?;
+            if old.is_empty() {
+                return Err("old_string vide : remplacement refusé.".into());
+            }
+            let sandbox = sandbox(state)?;
+            let text = sandbox.read_text(path).map_err(|error| error.to_string())?;
+            let occurrences = text.matches(old).count();
+            if occurrences == 0 {
+                return Err("Chaîne introuvable dans le fichier.".into());
+            }
+            if occurrences > 1 {
+                return Err(format!(
+                    "Chaîne ambiguë : {occurrences} occurrences. Ajoutez du contexte pour la rendre unique."
+                ));
+            }
+            let updated = text.replacen(old, new, 1);
+            sandbox
+                .write_text(path, &updated)
+                .map_err(|error| error.to_string())?;
+            format!("Fichier modifié : {path}")
         }
         "list_directory" => {
             let path = arguments.get("path").and_then(Value::as_str).unwrap_or(".");
@@ -363,6 +521,119 @@ pub fn elapsed_ms(started: Instant) -> u64 {
     started.elapsed().as_millis() as u64
 }
 
+const MAX_LISTED_FILES: usize = 5000;
+const MAX_GREP_RESULTS: usize = 200;
+
+fn ignored_dir(name: &str) -> bool {
+    matches!(name, ".git" | "node_modules" | ".venv" | "__pycache__")
+}
+
+fn collect_files(
+    root: &std::path::Path,
+    current: &std::path::Path,
+    out: &mut Vec<String>,
+    depth: usize,
+) {
+    if depth > 12 || out.len() >= MAX_LISTED_FILES {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(current) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if glm_tools::security::is_sensitive_path(&name) {
+            continue;
+        }
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_dir() {
+            if ignored_dir(&name) {
+                continue;
+            }
+            collect_files(root, &path, out, depth + 1);
+        } else if file_type.is_file() {
+            if let Ok(relative) = path.strip_prefix(root) {
+                out.push(relative.to_string_lossy().into_owned());
+                if out.len() >= MAX_LISTED_FILES {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+fn grep_files(
+    root: &std::path::Path,
+    current: &std::path::Path,
+    regex: &regex::Regex,
+    out: &mut Vec<String>,
+    depth: usize,
+) {
+    if depth > 12 || out.len() >= MAX_GREP_RESULTS {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(current) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if glm_tools::security::is_sensitive_path(&name) {
+            continue;
+        }
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_dir() {
+            if ignored_dir(&name) {
+                continue;
+            }
+            grep_files(root, &path, regex, out, depth + 1);
+        } else if file_type.is_file() {
+            let Ok(metadata) = entry.metadata() else {
+                continue;
+            };
+            if metadata.len() > 2 * 1024 * 1024 {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let relative = path
+                .strip_prefix(root)
+                .map(|value| value.to_string_lossy().into_owned())
+                .unwrap_or_else(|_| path.to_string_lossy().into_owned());
+            for (index, line) in text.lines().enumerate() {
+                if regex.is_match(line) {
+                    out.push(format!("{relative}:{}: {line}", index + 1));
+                    if out.len() >= MAX_GREP_RESULTS {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Classification de sécurité d'un appel d'outil terminal.
+pub fn classify(
+    spec: &ToolSpec,
+    arguments: &Value,
+) -> Option<glm_tools::security::SecurityVerdict> {
+    let name = spec.definition.name.as_str();
+    if !matches!(name, "run_command" | "run_shell") {
+        return None;
+    }
+    let command = arguments
+        .get("command")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    Some(glm_tools::security::classify_command(command))
+}
+
 async fn run_command(state: &AppState, arguments: &Value) -> Result<String, String> {
     let command = arguments
         .get("command")
@@ -403,11 +674,26 @@ async fn run_command(state: &AppState, arguments: &Value) -> Result<String, Stri
         .ok()
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| "/bin/sh".to_string());
-    let mut process = tokio::process::Command::new(shell);
+    let mut process = tokio::process::Command::new(&shell);
     process
         .arg("-lc")
         .arg(command)
         .current_dir(&cwd)
+        .env_clear()
+        .env(
+            "PATH",
+            std::env::var("PATH").unwrap_or_else(|_| "/usr/local/bin:/usr/bin:/bin".into()),
+        )
+        .env("HOME", std::env::var("HOME").unwrap_or_default())
+        .env(
+            "LANG",
+            std::env::var("LANG").unwrap_or_else(|_| "C.UTF-8".into()),
+        )
+        .env("TERM", "xterm-256color")
+        .env("SHELL", &shell)
+        .env("USER", std::env::var("USER").unwrap_or_default())
+        .env("LOGNAME", std::env::var("LOGNAME").unwrap_or_default())
+        .env("TMPDIR", "/tmp")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -455,6 +741,137 @@ mod tests {
         .expect("commande");
         assert!(out.contains("bonjour"));
         assert!(out.contains("[code de sortie : 3]"));
+    }
+
+    fn file_state(dir: &std::path::Path) -> AppState {
+        let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
+        state
+            .db
+            .set_setting(
+                crate::commands_settings::WORKING_DIR_KEY,
+                &dir.to_string_lossy(),
+            )
+            .expect("dossier");
+        state
+    }
+
+    fn spec_named(state: &AppState, name: &str) -> ToolSpec {
+        definitions(state)
+            .into_iter()
+            .find(|spec| spec.definition.name == name)
+            .expect("outil")
+    }
+
+    #[tokio::test]
+    async fn edits_and_reads_file_ranges() {
+        let dir = tempfile::tempdir().expect("dossier");
+        std::fs::write(dir.path().join("code.rs"), "un\ndeux\ntrois\n").expect("écriture");
+        let state = file_state(dir.path());
+        let read = execute(
+            &state,
+            &spec_named(&state, "read_file_range"),
+            &json!({ "path": dir.path().join("code.rs").to_string_lossy(), "start_line": 2, "end_line": 3 }),
+        )
+        .await
+        .expect("lecture");
+        assert!(read.contains("2: deux"));
+        assert!(!read.contains("1: un"));
+
+        let edit = execute(
+            &state,
+            &spec_named(&state, "edit_file"),
+            &json!({ "path": dir.path().join("code.rs").to_string_lossy(), "old_string": "deux", "new_string": "DEUX" }),
+        )
+        .await
+        .expect("édition");
+        assert!(edit.contains("modifié"));
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("code.rs")).expect("fichier"),
+            "un\nDEUX\ntrois\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn edit_file_rejects_ambiguous_and_missing_text() {
+        let dir = tempfile::tempdir().expect("dossier");
+        std::fs::write(dir.path().join("a.txt"), "x x").expect("écriture");
+        let state = file_state(dir.path());
+        let spec = spec_named(&state, "edit_file");
+        let ambiguous = execute(
+            &state,
+            &spec,
+            &json!({ "path": dir.path().join("a.txt").to_string_lossy(), "old_string": "x", "new_string": "y" }),
+        )
+        .await
+        .expect_err("ambigu");
+        assert!(ambiguous.contains("ambigu"));
+        let missing = execute(
+            &state,
+            &spec,
+            &json!({ "path": dir.path().join("a.txt").to_string_lossy(), "old_string": "absent", "new_string": "y" }),
+        )
+        .await
+        .expect_err("introuvable");
+        assert!(missing.contains("introuvable"));
+    }
+
+    #[tokio::test]
+    async fn lists_files_and_greps_ignoring_build_dirs() {
+        let dir = tempfile::tempdir().expect("dossier");
+        std::fs::create_dir_all(dir.path().join("src")).expect("dossier");
+        std::fs::create_dir_all(dir.path().join("node_modules/pkg")).expect("dossier");
+        std::fs::write(dir.path().join("src/lib.rs"), "fn answer() {}\n").expect("fichier");
+        std::fs::write(dir.path().join("node_modules/pkg/x.js"), "answer\n").expect("fichier");
+        let state = file_state(dir.path());
+        let list = execute(
+            &state,
+            &spec_named(&state, "list_files"),
+            &json!({ "path": dir.path().to_string_lossy() }),
+        )
+        .await
+        .expect("liste");
+        assert!(list.contains("src/lib.rs"));
+        assert!(!list.contains("node_modules"));
+
+        let grep = execute(
+            &state,
+            &spec_named(&state, "grep_search"),
+            &json!({ "pattern": "answer", "path": dir.path().to_string_lossy() }),
+        )
+        .await
+        .expect("grep");
+        assert!(grep.contains("src/lib.rs:1"));
+        assert!(!grep.contains("node_modules"));
+    }
+
+    #[tokio::test]
+    async fn blocks_reading_secret_files() {
+        let dir = tempfile::tempdir().expect("dossier");
+        std::fs::write(dir.path().join(".env"), "TOKEN=secret").expect("fichier");
+        let state = file_state(dir.path());
+        let error = execute(
+            &state,
+            &spec_named(&state, "read_file"),
+            &json!({ "path": dir.path().join(".env").to_string_lossy() }),
+        )
+        .await
+        .expect_err("secret");
+        assert!(error.contains("sensible"));
+    }
+
+    #[tokio::test]
+    async fn run_command_strips_host_secrets_from_environment() {
+        std::env::set_var("GLM_SECRET_TEST", "do-not-leak");
+        let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
+        let out = run_command(
+            &state,
+            &json!({ "command": "printenv GLM_SECRET_TEST || true", "timeout": 10 }),
+        )
+        .await
+        .expect("commande");
+        std::env::remove_var("GLM_SECRET_TEST");
+        assert!(!out.contains("do-not-leak"));
+        assert!(out.contains("[code de sortie : 0]"));
     }
 
     #[tokio::test]

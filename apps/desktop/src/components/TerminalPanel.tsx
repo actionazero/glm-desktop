@@ -7,6 +7,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useAppStore } from "../store/app";
+import { useChatStore } from "../store/chat";
 import { useWorkspaceStore } from "../store/workspace";
 import {
   useTerminalStore,
@@ -189,6 +190,7 @@ export function TerminalPanel({ hidden = false }: { hidden?: boolean }) {
   const collapsed = useTerminalStore((state) => state.collapsed);
   const height = useTerminalStore((state) => state.height);
   const tabs = useTerminalStore((state) => state.tabs);
+  const approval = useChatStore((state) => state.approval);
   const activeId = useTerminalStore((state) => state.activeId);
   const setOpen = useTerminalStore((state) => state.setOpen);
   const setCollapsed = useTerminalStore((state) => state.setCollapsed);
@@ -285,6 +287,12 @@ export function TerminalPanel({ hidden = false }: { hidden?: boolean }) {
           aria-orientation="horizontal"
           aria-label={t("terminal.resize")}
         />
+      )}
+
+      {approval?.security === "destructive" && (
+        <div className="terminal-security" role="alert">
+          {t("terminal.destructiveWarning", { name: approval.name })}
+        </div>
       )}
 
       <header className="terminal-head">

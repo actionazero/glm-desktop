@@ -5599,3 +5599,59 @@ body.grain-on::before {
   color: #6fb7ff;
   font-size: 10px;
 }
+
+.tool-entry-security {
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-3);
+  color: var(--text-3);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.tool-entry-security.is-safe {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.tool-entry-security.is-write {
+  background: rgba(122, 162, 255, 0.16);
+  color: #7aa2ff;
+}
+
+.tool-entry-security.is-destructive,
+.tool-entry-security.is-blocked {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.tool-entry-security.is-privileged {
+  background: rgba(201, 166, 255, 0.16);
+  color: #c9a6ff;
+}
+
+.approval-security {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 11px;
+  border: 1px solid rgba(255, 107, 107, 0.45);
+  border-radius: var(--radius-m);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+.approval-security span {
+  color: var(--text-2);
+}
+
+.terminal-security {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border-bottom: 1px solid rgba(255, 107, 107, 0.4);
+  background: rgba(255, 107, 107, 0.12);
+  color: var(--danger);
+  font-size: 10px;
+}

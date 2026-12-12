@@ -27,6 +27,8 @@ const fr = {
   "terminal.expand": "Déplier le terminal",
   "terminal.hide": "Masquer le terminal",
   "terminal.resize": "Redimensionner le terminal",
+  "terminal.destructiveWarning":
+    "Avertissement : l'agent demande une commande DESTRUCTIVE ({name}).",
   "nav.collapse": "Replier la barre latérale",
   "nav.expand": "Déplier la barre latérale",
   "sidebar.today": "Aujourd'hui",
@@ -186,6 +188,11 @@ const fr = {
   "tools.autoExplain": "« {name} » sera exécuté automatiquement, sans confirmation.",
   "tools.blacklistedHint": "Outil sensible : la confirmation reste obligatoire à chaque appel.",
   "tools.alwaysDisabledHint": "Cet outil ne peut pas être auto-approuvé pour des raisons de sécurité.",
+  "tools.security": "Classification de sécurité",
+  "tools.destructiveTitle": "Commande destructrice",
+  "tools.destructiveHint":
+    "L'agent souhaite exécuter une commande destructrice. Vérifiez-la attentivement.",
+  "tools.destructiveReason": "L'agent souhaite exécuter une commande destructrice : {reason}",
   "settings.search": "Rechercher un réglage…",
   "settings.resetDone": "Réglages réinitialisés.",
   "settings.section.general": "Général",
@@ -831,6 +838,8 @@ const en: Record<MessageKey, string> = {
   "terminal.expand": "Expand terminal",
   "terminal.hide": "Hide terminal",
   "terminal.resize": "Resize terminal",
+  "terminal.destructiveWarning":
+    "Warning: the agent is requesting a DESTRUCTIVE command ({name}).",
   "nav.collapse": "Collapse sidebar",
   "nav.expand": "Expand sidebar",
   "sidebar.today": "Today",
@@ -990,6 +999,11 @@ const en: Record<MessageKey, string> = {
   "tools.autoExplain": "\"{name}\" will run automatically, without confirmation.",
   "tools.blacklistedHint": "Sensitive tool: confirmation is still required on every call.",
   "tools.alwaysDisabledHint": "This tool cannot be auto-approved for security reasons.",
+  "tools.security": "Security classification",
+  "tools.destructiveTitle": "Destructive command",
+  "tools.destructiveHint":
+    "The agent wants to run a destructive command. Review it carefully.",
+  "tools.destructiveReason": "The agent wants to run a destructive command: {reason}",
   "settings.search": "Search settings…",
   "settings.resetDone": "Settings reset.",
   "settings.section.general": "General",

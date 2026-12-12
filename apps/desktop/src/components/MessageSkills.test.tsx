@@ -54,6 +54,7 @@ describe("MessageItem — compétences", () => {
           status: "done",
           durationMs: 12,
           autoApproved: false,
+          security: null,
           createdAt: 1_700_000_000_000,
         },
       ],
@@ -72,6 +73,39 @@ describe("MessageItem — compétences", () => {
     expect(screen.getByText(/Source : GitHub/)).toBeTruthy();
   });
 
+  it("affiche le badge de sécurité d'une commande terminal", () => {
+    useChatStore.setState({
+      status: "idle",
+      voice: null,
+      toolCalls: [
+        {
+          id: "call-sec",
+          messageId: "assistant-sec",
+          name: "run_command",
+          arguments: "{}",
+          result: "ok",
+          status: "done",
+          durationMs: 3,
+          autoApproved: false,
+          security: "destructive",
+          createdAt: 1_700_000_000_000,
+        },
+      ],
+    });
+    render(
+      <MessageItem
+        message={{
+          ...message,
+          id: "assistant-sec",
+          role: "assistant",
+          content: "Commande exécutée.",
+          skills: [],
+        }}
+      />,
+    );
+    expect(screen.getByText("DESTRUCTIVE")).toBeTruthy();
+  });
+
   it("affiche le badge auto d'un outil auto-approuvé", () => {
     useChatStore.setState({
       status: "idle",
@@ -86,6 +120,7 @@ describe("MessageItem — compétences", () => {
           status: "done",
           durationMs: 8,
           autoApproved: true,
+          security: null,
           createdAt: 1_700_000_000_000,
         },
       ],

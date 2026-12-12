@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA_VERSION: i64 = 12;
+pub const SCHEMA_VERSION: i64 = 13;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -319,6 +319,10 @@ CREATE TABLE tool_approval_blacklist (
 ALTER TABLE tool_calls ADD COLUMN auto_approved INTEGER NOT NULL DEFAULT 0;
 "#;
 
+const MIGRATION_V13: &str = r#"
+ALTER TABLE tool_calls ADD COLUMN security TEXT;
+"#;
+
 const MIGRATION_V12: &str = r#"
 CREATE TABLE custom_agents (
     id                TEXT PRIMARY KEY,
@@ -590,6 +594,7 @@ pub struct ToolCallRecord {
     pub status: String,
     pub duration_ms: Option<u64>,
     pub auto_approved: bool,
+    pub security: Option<String>,
     pub created_at: i64,
 }
 
@@ -681,6 +686,9 @@ impl Db {
         }
         if version < 12 {
             connection.execute_batch(MIGRATION_V12)?;
+        }
+        if version < 13 {
+            connection.execute_batch(MIGRATION_V13)?;
         }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
@@ -2423,6 +2431,7 @@ impl Db {
         status: &str,
         duration_ms: Option<u64>,
         auto_approved: bool,
+        security: Option<&str>,
     ) -> Result<ToolCallRecord, MemoryError> {
         let record = ToolCallRecord {
             id: uuid::Uuid::new_v4().to_string(),
@@ -2433,13 +2442,15 @@ impl Db {
             status: status.to_string(),
             duration_ms,
             auto_approved,
+            security: security.map(str::to_string),
             created_at: now_ms(),
         };
         let connection = self.lock()?;
         connection.execute(
             "INSERT INTO tool_calls
-                (id, message_id, name, arguments, result, status, duration_ms, auto_approved, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                (id, message_id, name, arguments, result, status, duration_ms,
+                 auto_approved, security, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
                 record.id,
                 record.message_id,
@@ -2449,6 +2460,7 @@ impl Db {
                 record.status,
                 record.duration_ms.map(|value| value as i64),
                 record.auto_approved as i64,
+                record.security,
                 record.created_at
             ],
         )?;
@@ -2459,7 +2471,7 @@ impl Db {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
             "SELECT t.id, t.message_id, t.name, t.arguments, t.result, t.status,
-                    t.duration_ms, t.auto_approved, t.created_at
+                    t.duration_ms, t.auto_approved, t.security, t.created_at
              FROM tool_calls t JOIN messages m ON m.id = t.message_id
              WHERE m.session_id = ?1 ORDER BY t.created_at ASC",
         )?;
@@ -2473,7 +2485,8 @@ impl Db {
                 status: row.get(5)?,
                 duration_ms: row.get::<_, Option<i64>>(6)?.map(|value| value as u64),
                 auto_approved: row.get::<_, i64>(7)? != 0,
-                created_at: row.get(8)?,
+                security: row.get(8)?,
+                created_at: row.get(9)?,
             })
         })?;
         let mut calls = Vec::new();
@@ -3472,7 +3485,16 @@ mod user_memory_tests {
             })
             .expect("message");
         let call = db
-            .add_tool_call(&message.id, "web_search", "{}", "ok", "done", Some(3), true)
+            .add_tool_call(
+                &message.id,
+                "web_search",
+                "{}",
+                "ok",
+                "done",
+                Some(3),
+                true,
+                Some("safe"),
+            )
             .expect("appel");
         assert!(call.auto_approved);
         let listed = db.list_tool_calls(&session.id).expect("liste");

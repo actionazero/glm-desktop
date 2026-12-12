@@ -21,6 +21,8 @@ function approval(overrides: Partial<ToolApproval> = {}): ToolApproval {
     requiresApproval: true,
     autoApprovable: true,
     alwaysAllowEnabled: true,
+    security: null,
+    securityReason: null,
     ...overrides,
   };
 }
