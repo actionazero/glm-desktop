@@ -28,13 +28,25 @@ pub fn background_cancel_all(state: State<'_, AppState>) -> Result<(), String> {
 }
 
 /// Ferme l'application, en annulant éventuellement les tâches en cours.
+///
+/// Les tâches d'arrière-plan sont des processus indépendants : lorsqu'elles
+/// sont laissées en daemon, elles survivent à la fermeture. Les serveurs MCP,
+/// le terminal et les connecteurs sont toujours arrêtés proprement.
 #[tauri::command]
-pub fn quit_app(app: tauri::AppHandle, state: State<'_, AppState>, cancel_tasks: bool) {
+pub async fn quit_app(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    cancel_tasks: bool,
+) -> Result<(), String> {
     if cancel_tasks {
         state.background.cancel_all();
     }
+    state.terminal.close_all();
+    state.connections.stop_whatsapp().await;
+    state.mcp.close_all().await;
     ALLOW_CLOSE.store(true, Ordering::Relaxed);
     app.exit(0);
+    Ok(())
 }
 
 /// Compte les tâches encore actives (utilisé par l'UI avant fermeture).
