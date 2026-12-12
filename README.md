@@ -1,5 +1,9 @@
 # GLM Desktop
 
+[![CI](https://github.com/actionazero/glm-desktop/actions/workflows/ci.yml/badge.svg)](https://github.com/actionazero/glm-desktop/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/actionazero/glm-desktop)](https://github.com/actionazero/glm-desktop/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Application de bureau Linux : assistant IA local, bots compagnons animés (**Dots**) et
 flotte d'agents de code supervisée. Conçue pour **Omarchy** (Arch Linux + Hyprland),
 utilisable sur un ASUS TUF A15 (16 Go RAM, GTX 1660 Ti 6 Go) et au-delà.
@@ -20,6 +24,19 @@ utilisable sur un ASUS TUF A15 (16 Go RAM, GTX 1660 Ti 6 Go) et au-delà.
 | **M6** | Durcissement : PKGBUILD, `glm doctor` + benchmark, perf, docs | ✅ |
 | **M7** | Providers & endpoints (4 protocoles) + Réglages complets — v1.1.0 | ✅ |
 | **M8** | Tool-calling, merge de flotte, virtualisation, MCP HTTP, notifications, exports, composer — v1.2.0 | ✅ |
+| **M11** | Publication GitHub : dépôt public, captures réelles, release avec paquets | ✅ |
+| **M12** | Paquet final installé nativement sur Omarchy, vérifié et mesuré | ✅ |
+
+## Captures
+
+| | |
+|---|---|
+| ![Accueil](docs/screenshots/hero.png) | ![Chat avec outils](docs/screenshots/chat-tools.png) |
+| ![Botothèque](docs/screenshots/bots.png) | ![Sélecteur de modèles](docs/screenshots/models.png) |
+| ![MCP](docs/screenshots/mcp.png) | ![Compétences](docs/screenshots/skills.png) |
+| ![Flotte d'agents](docs/screenshots/fleet.png) | ![Réglages](docs/screenshots/settings.png) |
+
+Captures réelles prises sur Omarchy (Hyprland, 1920×1080), sans données simulées.
 
 ## Prérequis (Arch / Omarchy)
 
@@ -42,23 +59,37 @@ pnpm dev              # UI seule dans le navigateur (aperçu, sans backend)
 pnpm tauri dev        # application complète (Tauri + Wayland)
 ```
 
-## Installation (Omarchy / Arch)
+## Téléchargement (v1.2.0)
+
+Depuis la [release GitHub](https://github.com/actionazero/glm-desktop/releases/latest) :
+
+- `glm-desktop-1.2.0-1-x86_64.pkg.tar.zst` — paquet Arch/Omarchy ;
+- `GLM.Desktop_1.2.0_amd64.AppImage` — autres distributions ;
+- `SHA256SUMS` — empreintes des fichiers.
+
+**Arch / Omarchy** (paquet natif, vérifié sur cette machine) :
+
+```bash
+pkexec pacman -U glm-desktop-1.2.0-1-x86_64.pkg.tar.zst
+glm doctor           # diagnostic matériel, Ollama, agents, outils
+glm doctor benchmark # latence, tok/s, RAM/VRAM réels
+```
+
+**AppImage** :
+
+```bash
+chmod +x GLM.Desktop_1.2.0_amd64.AppImage
+./GLM.Desktop_1.2.0_amd64.AppImage
+```
+
+## Installation depuis les sources (Omarchy / Arch)
 
 ```bash
 makepkg -si          # construit le paquet, installe glm-desktop et la CLI glm
-glm doctor           # diagnostic matériel, Ollama, agents, outils
-glm doctor benchmark # latence, tok/s, RAM/VRAM réels
-glm-desktop          # lancement
 ```
 
-Ou en développement : `pnpm tauri dev`.
-
-**AppImage** (autres distributions) :
-
-```bash
-pnpm tauri build --bundles appimage
-# → target/release/bundle/appimage/GLM Desktop_1.0.0_amd64.AppImage
-```
+Ou en développement : `pnpm tauri dev`, et pour reconstruire l'AppImage :
+`pnpm tauri build --bundles appimage`.
 
 ## Vérifications
 
