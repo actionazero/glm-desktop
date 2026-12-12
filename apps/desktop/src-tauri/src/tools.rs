@@ -155,6 +155,82 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         },
         ToolSpec {
             definition: ToolDefinition {
+                name: "save_memory".into(),
+                description: "Enregistre une mémoire durable : kind=project|user|lesson, content.".into(),
+                parameters: schema(
+                    json!({
+                        "kind": { "type": "string" },
+                        "content": { "type": "string" }
+                    }),
+                    vec!["kind", "content"],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "rollback_to_checkpoint".into(),
+                description: "Restaure le dépôt au dernier checkpoint Git de la session (approbation requise).".into(),
+                parameters: schema(json!({}), vec![]),
+            },
+            requires_approval: true,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "create_worktree".into(),
+                description: "Crée une branche et un worktree Git isolé pour une expérience risquée.".into(),
+                parameters: schema(
+                    json!({
+                        "repo": { "type": "string" },
+                        "name": { "type": "string" }
+                    }),
+                    vec![],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "merge_worktree".into(),
+                description: "Fusionne une branche/worktree expérimentale dans le dépôt principal (approbation requise).".into(),
+                parameters: schema(
+                    json!({
+                        "repo": { "type": "string" },
+                        "branch": { "type": "string" },
+                        "message": { "type": "string" }
+                    }),
+                    vec!["branch"],
+                ),
+            },
+            requires_approval: true,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "remove_worktree".into(),
+                description: "Supprime un worktree expérimental et sa branche (approbation requise).".into(),
+                parameters: schema(
+                    json!({
+                        "repo": { "type": "string" },
+                        "path": { "type": "string" },
+                        "branch": { "type": "string" }
+                    }),
+                    vec!["path"],
+                ),
+            },
+            requires_approval: true,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
                 name: "web_search".into(),
                 description: "Cherche sur le web configuré (approbation requise).".into(),
                 parameters: schema(json!({ "query": { "type": "string" } }), vec!["query"]),
@@ -434,6 +510,121 @@ pub async fn execute(
                 String::from_utf8_lossy(&output.stderr)
             )
         }
+        "save_memory" => {
+            let kind = arguments
+                .get("kind")
+                .and_then(Value::as_str)
+                .unwrap_or("user");
+            let content = arguments
+                .get("content")
+                .and_then(Value::as_str)
+                .ok_or("content manquant")?
+                .trim();
+            if content.is_empty() {
+                return Err("Mémoire vide.".into());
+            }
+            let category = match kind {
+                "project" => "project",
+                "lesson" | "error" | "correction" => "correction",
+                _ => "preference",
+            };
+            state
+                .db
+                .user_memory_upsert(content, category, 4, "agent")
+                .map_err(|error| error.to_string())?;
+            format!("Mémoire {kind} enregistrée.")
+        }
+        "rollback_to_checkpoint" => {
+            let session = state
+                .active_session
+                .lock()
+                .ok()
+                .and_then(|value| value.clone())
+                .ok_or("Session active introuvable.")?;
+            let checkpoint = crate::checkpoints::latest(&session, state)
+                .ok_or("Aucun checkpoint pour cette session.")?;
+            if checkpoint.rolled_back {
+                return Err("Ce checkpoint a déjà été restauré.".into());
+            }
+            crate::checkpoints::rollback(state, &checkpoint)?
+        }
+        "create_worktree" => {
+            let repo = arguments
+                .get("repo")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .or_else(|| working_directory(state))
+                .ok_or("Dépôt introuvable.")?;
+            let name = arguments
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("experiment");
+            let run_id = format!(
+                "{}-{}",
+                name.replace(
+                    |character: char| !character.is_alphanumeric() && character != '-',
+                    "-"
+                ),
+                uuid::Uuid::new_v4()
+            );
+            let worktree = glm_agents::prepare_worktree(std::path::Path::new(&repo), &run_id)
+                .map_err(|error| error.to_string())?;
+            format!(
+                "Worktree créé : {} (branche {})",
+                worktree.path.to_string_lossy(),
+                worktree.branch
+            )
+        }
+        "merge_worktree" => {
+            let repo = arguments
+                .get("repo")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .or_else(|| working_directory(state))
+                .ok_or("Dépôt introuvable.")?;
+            let branch = arguments
+                .get("branch")
+                .and_then(Value::as_str)
+                .ok_or("branch manquante")?;
+            let message = arguments
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("Fusion expérience agent");
+            let output = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&repo)
+                .args(["merge", "--no-ff", branch, "-m", message])
+                .output()
+                .map_err(|error| error.to_string())?;
+            format!(
+                "code {}\n{}{}",
+                output.status.code().unwrap_or(-1),
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            )
+        }
+        "remove_worktree" => {
+            let repo = arguments
+                .get("repo")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .or_else(|| working_directory(state))
+                .ok_or("Dépôt introuvable.")?;
+            let path = arguments
+                .get("path")
+                .and_then(Value::as_str)
+                .ok_or("path manquant")?;
+            let branch = arguments
+                .get("branch")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            glm_agents::remove_worktree(
+                std::path::Path::new(&repo),
+                std::path::Path::new(path),
+                branch,
+            );
+            format!("Worktree supprimé : {path}")
+        }
         "web_search" => {
             let query = arguments
                 .get("query")
@@ -632,6 +823,16 @@ pub fn classify(
         .and_then(Value::as_str)
         .unwrap_or_default();
     Some(glm_tools::security::classify_command(command))
+}
+
+fn working_directory(state: &AppState) -> Option<String> {
+    state
+        .db
+        .get_setting(crate::commands_settings::WORKING_DIR_KEY)
+        .ok()
+        .flatten()
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| std::env::var("HOME").ok())
 }
 
 async fn run_command(state: &AppState, arguments: &Value) -> Result<String, String> {
@@ -857,6 +1058,28 @@ mod tests {
         .await
         .expect_err("secret");
         assert!(error.contains("sensible"));
+    }
+
+    #[tokio::test]
+    async fn save_memory_records_all_three_kinds() {
+        let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
+        let spec = spec_named(&state, "save_memory");
+        for (kind, expected) in [
+            ("project", "project"),
+            ("user", "preference"),
+            ("lesson", "correction"),
+        ] {
+            execute(
+                &state,
+                &spec,
+                &json!({ "kind": kind, "content": format!("note {kind}") }),
+            )
+            .await
+            .expect("mémoire");
+            let memories = state.db.user_memory_list(None).expect("liste");
+            assert!(memories.iter().any(|item| item.category == expected));
+        }
+        assert_eq!(state.db.user_memory_list(None).expect("liste").len(), 3);
     }
 
     #[tokio::test]

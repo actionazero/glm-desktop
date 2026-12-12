@@ -96,10 +96,15 @@ fn system_prompt(db: &glm_memory::Db, session_id: &str) -> Result<String, String
         let memories = db.user_memories_for_prompt(4_000).unwrap_or_default();
         if !memories.is_empty() {
             prompt.push_str(
-                "\n\n## Mémoire\nSouvenirs durables de l'utilisateur (préférences, projet, corrections). Utilise-les quand ils sont pertinents, sans les répéter inutilement :\n",
+                "\n\n## Mémoire persistante\nMémoire projet (conventions), mémoire utilisateur (préférences) et leçons apprises des erreurs passées. Utilise-les quand ils sont pertinents, sans les répéter inutilement :\n",
             );
             for memory in &memories {
-                prompt.push_str(&format!("- [{}] {}\n", memory.category, memory.content));
+                let label = match memory.category.as_str() {
+                    "project" => "Projet",
+                    "correction" => "Leçon",
+                    _ => "Utilisateur",
+                };
+                prompt.push_str(&format!("- [{label}] {}\n", memory.content));
             }
             let ids: Vec<String> = memories.iter().map(|memory| memory.id.clone()).collect();
             let _ = db.touch_user_memories(&ids);

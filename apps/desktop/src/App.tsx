@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
   AgentBudget,
+  AgentCheckpoint,
   ChatErrorPayload,
   DonePayload,
   TokenPayload,
@@ -115,6 +116,9 @@ export default function App() {
       ),
       listen<AgentBudget>(IPC_EVENTS.chatBudget, (event) =>
         useChatStore.getState().onBudget(event.payload),
+      ),
+      listen<AgentCheckpoint>(IPC_EVENTS.checkpointCreated, (event) =>
+        useChatStore.getState().onCheckpoint(event.payload),
       ),
     ]);
     return () => {

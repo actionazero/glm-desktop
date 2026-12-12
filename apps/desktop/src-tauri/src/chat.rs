@@ -217,6 +217,9 @@ pub fn start_generation(
     let memory_app = app.clone();
 
     tauri::async_runtime::spawn(async move {
+        if let Ok(mut active) = state.active_session.lock() {
+            *active = Some(session_id.clone());
+        }
         let mut content = String::new();
         let mut reasoning = String::new();
         let mut total_usage = Usage::default();
@@ -456,6 +459,24 @@ pub fn start_generation(
                                 true
                             };
                             if approved {
+                                if crate::checkpoints::is_write_tool(
+                                    &call.name,
+                                    security.as_deref(),
+                                ) {
+                                    if let Some(cwd) = crate::checkpoints::tool_cwd(
+                                        &state,
+                                        &call.name,
+                                        &call.arguments,
+                                    ) {
+                                        let _ = crate::checkpoints::ensure_checkpoint(
+                                            &app,
+                                            &state,
+                                            &session_id,
+                                            &assistant_id,
+                                            &cwd,
+                                        );
+                                    }
+                                }
                                 let started = Instant::now();
                                 let result =
                                     execute_with_retry(&state, spec, &call.arguments).await;

@@ -6,8 +6,10 @@
 mod approvals;
 mod attachments;
 mod chat;
+mod checkpoints;
 mod commands;
 mod commands_approvals;
+mod commands_checkpoints;
 mod commands_connections;
 mod commands_export;
 mod commands_files;
@@ -50,6 +52,7 @@ use commands::{
 use commands_approvals::{
     approvals_list, approvals_revoke, approvals_revoke_all, approvals_set_blacklist,
 };
+use commands_checkpoints::{checkpoint_latest, checkpoint_rollback};
 use commands_connections::{
     connection_disconnect, connection_events, connection_get, connection_oauth_start,
     connection_purge, connection_save_config, connection_set_enabled, connection_set_password,
@@ -263,6 +266,8 @@ pub fn run() {
             connection_whatsapp_start,
             connection_whatsapp_stop,
             connection_events,
+            checkpoint_latest,
+            checkpoint_rollback,
             terminal_create,
             terminal_write,
             terminal_resize,

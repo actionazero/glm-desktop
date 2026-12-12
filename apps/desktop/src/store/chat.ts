@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import type {
   AgentBudget,
+  AgentCheckpoint,
   Attachment,
   Bot,
   ChatErrorPayload,
@@ -68,6 +69,7 @@ interface ChatState {
   toolCalls: ToolCallRecord[];
   approval: ToolApproval | null;
   budget: AgentBudget | null;
+  checkpoint: AgentCheckpoint | null;
 
   init: () => Promise<void>;
   refreshSessions: () => Promise<void>;
@@ -86,6 +88,8 @@ interface ChatState {
   edit: (messageId: string, content: string) => Promise<void>;
   branch: (messageId: string) => Promise<void>;
   resume: () => Promise<void>;
+  rollbackCheckpoint: () => Promise<void>;
+  loadCheckpoint: (sessionId: string) => Promise<void>;
   exportSession: (format: "md" | "html") => Promise<string | null>;
 
   setModel: (
@@ -117,6 +121,7 @@ interface ChatState {
   onTool: (record: ToolCallRecord) => void;
   onApproval: (approval: ToolApproval) => void;
   onBudget: (budget: AgentBudget) => void;
+  onCheckpoint: (checkpoint: AgentCheckpoint) => void;
 }
 
 const MODEL_STORAGE_KEY = "glm-desktop/selected-model";
@@ -268,6 +273,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   toolCalls: [],
   approval: null,
   budget: null,
+  checkpoint: null,
 
   init: async () => {
     if (!inTauri()) {
@@ -435,6 +441,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       }
       void get().loadAttachments();
       void get().loadToolCalls(id);
+      void get().loadCheckpoint(id);
     } catch (error) {
       set({ status: "idle", error: errorMessage(error) });
     }
@@ -533,7 +540,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     }
     if (!sessionId) return;
 
-    set({ status: "streaming", error: null, budget: null });
+    set({ status: "streaming", error: null, budget: null, checkpoint: null });
     try {
       const result = await invoke<SendResult>("send_message", {
         sessionId,
@@ -930,6 +937,36 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     }
   },
 
+  rollbackCheckpoint: async () => {
+    const checkpoint = get().checkpoint;
+    const sessionId = checkpoint?.sessionId ?? get().activeSessionId;
+    if (!sessionId) return;
+    try {
+      await invoke<string>("checkpoint_rollback", { sessionId });
+      set((state) => ({
+        checkpoint: state.checkpoint
+          ? { ...state.checkpoint, rolledBack: true }
+          : null,
+        error: null,
+      }));
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+
+  loadCheckpoint: async (sessionId) => {
+    if (!inTauri()) return;
+    try {
+      const checkpoint = await invoke<AgentCheckpoint | null>(
+        "checkpoint_latest",
+        { sessionId },
+      );
+      set({ checkpoint: checkpoint && !checkpoint.rolledBack ? checkpoint : null });
+    } catch {
+      set({ checkpoint: null });
+    }
+  },
+
   onToken: (payload) => {
     const stream = get().stream;
     if (!stream || stream.messageId !== payload.messageId) return;
@@ -989,10 +1026,21 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       toolCalls: state.toolCalls.some((item) => item.id === record.id)
         ? state.toolCalls.map((item) => (item.id === record.id ? record : item))
         : [...state.toolCalls, record],
+      checkpoint:
+        record.name === "rollback_to_checkpoint" &&
+        record.status === "done" &&
+        state.checkpoint
+          ? { ...state.checkpoint, rolledBack: true }
+          : state.checkpoint,
     }));
   },
 
   onApproval: (approval) => set({ approval }),
+
+  onCheckpoint: (checkpoint) => {
+    if (checkpoint.sessionId !== get().activeSessionId) return;
+    set({ checkpoint });
+  },
 
   onBudget: (budget) => {
     if (budget.sessionId !== get().activeSessionId) return;

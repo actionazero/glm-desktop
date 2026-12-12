@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentBudget } from "@glm/shared";
+import type { AgentBudget, AgentCheckpoint } from "@glm/shared";
 import { invoke } from "@tauri-apps/api/core";
 import { useChatStore } from "./chat";
 
@@ -28,6 +28,19 @@ beforeEach(() => {
     status: "streaming",
   });
 });
+
+function checkpoint(): AgentCheckpoint {
+  return {
+    id: "c1",
+    sessionId: "s1",
+    messageId: "m1",
+    repo: "/tmp/repo",
+    commit: "abcdef1234567890",
+    short: "abcdef1",
+    createdAt: 1,
+    rolledBack: false,
+  };
+}
 
 describe("budget d'exécution", () => {
   it("enregistre le budget de la session active", () => {
@@ -60,6 +73,17 @@ describe("budget d'exécution", () => {
       expect.objectContaining({ sessionId: "s1", messageId: "m1" }),
     );
     expect(useChatStore.getState().budget?.exhausted).toBe(false);
+  });
+
+  it("enregistre un checkpoint et le restaure", async () => {
+    useChatStore.getState().onCheckpoint(checkpoint());
+    expect(useChatStore.getState().checkpoint?.short).toBe("abcdef1");
+    vi.mocked(invoke).mockResolvedValueOnce("Rollback effectué");
+    await useChatStore.getState().rollbackCheckpoint();
+    expect(invoke).toHaveBeenCalledWith("checkpoint_rollback", {
+      sessionId: "s1",
+    });
+    expect(useChatStore.getState().checkpoint?.rolledBack).toBe(true);
   });
 
   it("ignore le budget d'une autre session", () => {

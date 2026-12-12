@@ -41,6 +41,8 @@ pub struct AppState {
     pub connections: Arc<ConnectionManager>,
     /// Terminaux système (PTY).
     pub terminal: Arc<TerminalManager>,
+    /// Session active (pour les outils qui ont besoin du contexte courant).
+    pub active_session: Arc<Mutex<Option<String>>>,
     /// Approbations d'outils en attente.
     pub approvals: Arc<Mutex<HashMap<String, PendingApproval>>>,
     /// Approbations « Cette session » (mémoire uniquement).
@@ -65,6 +67,7 @@ impl AppState {
             fleet: Arc::new(FleetManager::default()),
             connections: Arc::new(ConnectionManager::new(db)),
             terminal: Arc::new(TerminalManager::default()),
+            active_session: Arc::new(Mutex::new(None)),
             approvals: Arc::new(Mutex::new(HashMap::new())),
             approval_session: Arc::new(Mutex::new(HashMap::new())),
             merges: Arc::new(Mutex::new(HashMap::new())),

@@ -36,6 +36,7 @@ utilisable sur un ASUS TUF A15 (16 Go RAM, GTX 1660 Ti 6 Go) et au-delà.
 | **M20** | Terminal système intégré (PTY, onglets, signaux) + outil agent `run_command` — v1.10.0 | ✅ |
 | **M21** | Boucle d'agent dynamique : budgets 10/30/50, checkpoints, reprise, retries, compaction — v1.11.0 | ✅ |
 | **M22** | Sécurité : classification SAFE/WRITE/DESTRUCTIVE/PRIVILEGED, garde-fou secrets, édition atomique — v1.12.0 | ✅ |
+| **M23** | Mémoire persistante, checkpoints Git et worktrees d'exploration — v1.13.0 | ✅ |
 
 ## Captures
 
@@ -69,18 +70,18 @@ pnpm dev              # UI seule dans le navigateur (aperçu, sans backend)
 pnpm tauri dev        # application complète (Tauri + Wayland)
 ```
 
-## Téléchargement (v1.12.0)
+## Téléchargement (v1.13.0)
 
 Depuis la [release GitHub](https://github.com/actionazero/glm-desktop/releases/latest) :
 
-- `glm-desktop-1.12.0-1-x86_64.pkg.tar.zst` — paquet Arch/Omarchy ;
-- `GLM-Desktop_1.12.0_amd64.AppImage` — autres distributions ;
+- `glm-desktop-1.13.0-1-x86_64.pkg.tar.zst` — paquet Arch/Omarchy ;
+- `GLM-Desktop_1.13.0_amd64.AppImage` — autres distributions ;
 - `SHA256SUMS` — empreintes des fichiers.
 
 **Arch / Omarchy** (paquet natif, vérifié sur cette machine) :
 
 ```bash
-pkexec pacman -U glm-desktop-1.12.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-1.13.0-1-x86_64.pkg.tar.zst
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 glm doctor benchmark # latence, tok/s, RAM/VRAM réels
 ```
@@ -88,7 +89,7 @@ glm doctor benchmark # latence, tok/s, RAM/VRAM réels
 **AppImage** :
 
 ```bash
-chmod +x GLM-Desktop_1.12.0_amd64.AppImage
+chmod +x GLM-Desktop_1.13.0_amd64.AppImage
 ./GLM-Desktop_1.3.0_amd64.AppImage
 ```
 
@@ -171,6 +172,18 @@ Tout-en-un : `pnpm check` (nécessite `cargo` dans le `PATH`).
   touché).
 - Raccourcis : **Ctrl+Shift+F** Flotte, **Ctrl+Shift+N** nouvelle mission.
 - Événements temps réel `fleet://update` ; arrêt propre à la fermeture.
+
+## Mémoire & checkpoints (M23)
+
+- **Mémoire persistante** : projet (conventions), utilisateur (préférences) et
+  leçons apprises. Injectée dans le prompt système ; l'agent peut écrire via
+  `save_memory`. Gestion dans Réglages → Mémoire.
+- **Checkpoints Git** avant toute modification (dépôt propre uniquement),
+  affichés par « Checkpoint créé : a1b2c3d » avec bouton de restauration.
+- **Rollback** : outil `rollback_to_checkpoint` (confirmation) et bouton UI
+  « Restaurer l'état avant l'exécution ».
+- **Worktrees** : `create_worktree` pour expérimenter sur une branche isolée,
+  `merge_worktree` (confirmation) et `remove_worktree` (confirmation).
 
 ## Sécurité des outils (M22)
 

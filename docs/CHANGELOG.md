@@ -2,6 +2,35 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.13.0] — 2026-12-12
+
+### Ajouté
+
+- **Mémoire persistante inter-sessions** : mémoire projet (conventions),
+  mémoire utilisateur (préférences) et leçons apprises, injectées dans le
+  prompt système de chaque session. Outil `save_memory` pour que l'agent
+  enregistre lui-même une note durable.
+- **Réglages → Mémoire** : accès direct au panneau de gestion (lire, modifier,
+  supprimer), avec les types Projet / Utilisateur / Leçon.
+- **Checkpoints Git automatiques** avant `edit_file`, `write_file` et commandes
+  WRITE/DESTRUCTIVE, uniquement si le dépôt est propre. Bandeau
+  « Checkpoint créé : a1b2c3d » avec bouton
+  « Restaurer l'état avant l'exécution ».
+- **Outil `rollback_to_checkpoint`** (approbation requise) pour restaurer le
+  dernier checkpoint de la session ; UI synchronisée après rollback.
+- **Exploration Git isolée** : outils `create_worktree`, `merge_worktree`
+  (approbation) et `remove_worktree` (approbation).
+- Migration SQLite **v14** : table `agent_checkpoints`.
+
+### Vérifié
+
+- `edit_file` réel : checkpoint créé (`dcab139`), fichier modifié.
+- `rollback_to_checkpoint` réel : fichier restauré, dépôt propre, checkpoint
+  marqué restauré.
+- `save_memory` réel : mémoire projet enregistrée et injectable.
+- `create_worktree` réel : worktree et branche `glm/…` créés.
+- 74 tests UI et 161 tests Rust ; fmt, clippy, tsc, vitest et build verts.
+
 ## [1.12.0] — 2026-12-12
 
 ### Ajouté

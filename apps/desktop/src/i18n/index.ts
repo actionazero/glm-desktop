@@ -141,6 +141,8 @@ const fr = {
   "composer.skillUnknown": "Compétence introuvable : {name}",
 
   "composer.stop": "Arrêter la génération",
+  "composer.checkpointCreated": "Checkpoint créé : {hash}",
+  "composer.restoreCheckpoint": "Restaurer l'état avant l'exécution",
   "composer.hint": "Entrée pour envoyer · Maj+Entrée pour une nouvelle ligne",
   "composer.browser": "Aperçu navigateur — backend non connecté",
   "composer.noModel": "Aucun modèle installé — téléchargez-en un avec ollama pull",
@@ -302,6 +304,13 @@ const fr = {
   "settings.memory.manageHint":
     "Préférences et faits partagés par toutes les conversations.",
   "settings.memory.open": "Gérer",
+  "settings.memory.agentTitle": "Mémoire de l'agent",
+  "settings.memory.agentHint":
+    "Mémoire projet (conventions), mémoire utilisateur (préférences) et leçons apprises des erreurs. Elle est injectée dans le prompt système à chaque session.",
+  "settings.memory.agentManage": "Lire, modifier ou supprimer",
+  "settings.memory.agentManageHint":
+    "Ouvre le panneau Mémoire : ajout manuel, édition, suppression et purge.",
+  "settings.memory.agentOpen": "Ouvrir la mémoire",
   "settings.memory.auto": "Auto-mémorisation",
   "settings.memory.autoHint":
     "Extrait les préférences durables après chaque échange, en arrière-plan.",
@@ -764,7 +773,7 @@ const fr = {
   "memoryPanel.category.preference": "Préférence",
   "memoryPanel.category.fact": "Fait",
   "memoryPanel.category.project": "Projet",
-  "memoryPanel.category.correction": "Correction",
+  "memoryPanel.category.correction": "Leçon apprise",
   "memoryPanel.importance": "Importance",
   "memoryPanel.importanceValue": "{value}/5",
   "memoryPanel.add": "Mémoriser",
@@ -952,6 +961,8 @@ const en: Record<MessageKey, string> = {
   "composer.skillUnknown": "Skill not found: {name}",
 
   "composer.stop": "Stop generation",
+  "composer.checkpointCreated": "Checkpoint created: {hash}",
+  "composer.restoreCheckpoint": "Restore state before execution",
   "composer.hint": "Enter to send · Shift+Enter for a new line",
   "composer.browser": "Browser preview — backend not connected",
   "composer.noModel": "No model installed — download one with ollama pull",
@@ -1113,6 +1124,13 @@ const en: Record<MessageKey, string> = {
   "settings.memory.manageHint":
     "Preferences and facts shared by every conversation.",
   "settings.memory.open": "Manage",
+  "settings.memory.agentTitle": "Agent memory",
+  "settings.memory.agentHint":
+    "Project memory (conventions), user memory (preferences) and lessons learned from failures. Injected into the system prompt for every session.",
+  "settings.memory.agentManage": "Read, edit or delete",
+  "settings.memory.agentManageHint":
+    "Opens the Memory panel: manual add, edit, delete and purge.",
+  "settings.memory.agentOpen": "Open memory",
   "settings.memory.auto": "Automatic memory",
   "settings.memory.autoHint":
     "Extracts durable preferences after each exchange, in the background.",
@@ -1573,7 +1591,7 @@ const en: Record<MessageKey, string> = {
   "memoryPanel.category.preference": "Preference",
   "memoryPanel.category.fact": "Fact",
   "memoryPanel.category.project": "Project",
-  "memoryPanel.category.correction": "Correction",
+  "memoryPanel.category.correction": "Lesson learned",
   "memoryPanel.importance": "Importance",
   "memoryPanel.importanceValue": "{value}/5",
   "memoryPanel.add": "Remember",

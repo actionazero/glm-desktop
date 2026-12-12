@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA_VERSION: i64 = 13;
+pub const SCHEMA_VERSION: i64 = 14;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -323,6 +323,19 @@ const MIGRATION_V13: &str = r#"
 ALTER TABLE tool_calls ADD COLUMN security TEXT;
 "#;
 
+const MIGRATION_V14: &str = r#"
+CREATE TABLE agent_checkpoints (
+    id          TEXT PRIMARY KEY,
+    session_id  TEXT NOT NULL,
+    message_id  TEXT NOT NULL,
+    repo        TEXT NOT NULL,
+    commit_sha  TEXT NOT NULL,
+    created_at  INTEGER NOT NULL,
+    rolled_back INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX idx_agent_checkpoints_session ON agent_checkpoints(session_id, created_at DESC);
+"#;
+
 const MIGRATION_V12: &str = r#"
 CREATE TABLE custom_agents (
     id                TEXT PRIMARY KEY,
@@ -530,6 +543,19 @@ pub struct ChunkHit {
     pub content: String,
 }
 
+/// Point de restauration Git créé avant une modification de l'agent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentCheckpoint {
+    pub id: String,
+    pub session_id: String,
+    pub message_id: String,
+    pub repo: String,
+    pub commit_sha: String,
+    pub created_at: i64,
+    pub rolled_back: bool,
+}
+
 /// Profil d'agent personnalisé (CLI quelconque).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -689,6 +715,9 @@ impl Db {
         }
         if version < 13 {
             connection.execute_batch(MIGRATION_V13)?;
+        }
+        if version < 14 {
+            connection.execute_batch(MIGRATION_V14)?;
         }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
@@ -2219,6 +2248,83 @@ impl Db {
         Ok(())
     }
 
+    // ---- Checkpoints Git -------------------------------------------------
+
+    pub fn create_agent_checkpoint(
+        &self,
+        session_id: &str,
+        message_id: &str,
+        repo: &str,
+        commit_sha: &str,
+    ) -> Result<AgentCheckpoint, MemoryError> {
+        let checkpoint = AgentCheckpoint {
+            id: uuid::Uuid::new_v4().to_string(),
+            session_id: session_id.to_string(),
+            message_id: message_id.to_string(),
+            repo: repo.to_string(),
+            commit_sha: commit_sha.to_string(),
+            created_at: now_ms(),
+            rolled_back: false,
+        };
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO agent_checkpoints
+                (id, session_id, message_id, repo, commit_sha, created_at, rolled_back)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0)",
+            params![
+                checkpoint.id,
+                checkpoint.session_id,
+                checkpoint.message_id,
+                checkpoint.repo,
+                checkpoint.commit_sha,
+                checkpoint.created_at
+            ],
+        )?;
+        Ok(checkpoint)
+    }
+
+    pub fn latest_agent_checkpoint(
+        &self,
+        session_id: &str,
+    ) -> Result<Option<AgentCheckpoint>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT id, session_id, message_id, repo, commit_sha, created_at, rolled_back
+                 FROM agent_checkpoints
+                 WHERE session_id = ?1 ORDER BY created_at DESC LIMIT 1",
+                [session_id],
+                map_agent_checkpoint,
+            )
+            .optional()?)
+    }
+
+    pub fn checkpoint_for_message(
+        &self,
+        message_id: &str,
+        repo: &str,
+    ) -> Result<Option<AgentCheckpoint>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT id, session_id, message_id, repo, commit_sha, created_at, rolled_back
+                 FROM agent_checkpoints
+                 WHERE message_id = ?1 AND repo = ?2 ORDER BY created_at DESC LIMIT 1",
+                params![message_id, repo],
+                map_agent_checkpoint,
+            )
+            .optional()?)
+    }
+
+    pub fn mark_checkpoint_rolled_back(&self, id: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE agent_checkpoints SET rolled_back = 1 WHERE id = ?1",
+            [id],
+        )?;
+        Ok(())
+    }
+
     // ---- Providers ------------------------------------------------------
 
     pub fn list_providers(&self) -> Result<Vec<Provider>, MemoryError> {
@@ -2855,6 +2961,18 @@ fn map_agent_run(row: &rusqlite::Row<'_>) -> rusqlite::Result<AgentRun> {
         deletions: row.get::<_, i64>(13)? as u32,
         created_at: row.get(14)?,
         updated_at: row.get(15)?,
+    })
+}
+
+fn map_agent_checkpoint(row: &rusqlite::Row<'_>) -> rusqlite::Result<AgentCheckpoint> {
+    Ok(AgentCheckpoint {
+        id: row.get(0)?,
+        session_id: row.get(1)?,
+        message_id: row.get(2)?,
+        repo: row.get(3)?,
+        commit_sha: row.get(4)?,
+        created_at: row.get(5)?,
+        rolled_back: row.get::<_, i64>(6)? != 0,
     })
 }
 

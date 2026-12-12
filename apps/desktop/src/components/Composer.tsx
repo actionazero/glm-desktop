@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   ArrowUp,
   FileText,
+  GitCommit,
   ImageDown,
   Mic,
   Paperclip,
@@ -42,6 +43,8 @@ export function Composer() {
   const selectedModel = useChatStore((state) => state.selectedModel);
   const budget = useChatStore((state) => state.budget);
   const resume = useChatStore((state) => state.resume);
+  const checkpoint = useChatStore((state) => state.checkpoint);
+  const rollbackCheckpoint = useChatStore((state) => state.rollbackCheckpoint);
   const refreshModels = useChatStore((state) => state.refreshModels);
   const attachments = useChatStore((state) => state.attachments);
   const attachFile = useChatStore((state) => state.attachFile);
@@ -529,6 +532,22 @@ export function Composer() {
           </button>
         )}
       </form>
+
+      {checkpoint && !checkpoint.rolledBack && (
+        <div className="checkpoint-bar" role="status">
+          <GitCommit size={13} strokeWidth={1.7} />
+          <span>
+            {t("composer.checkpointCreated", { hash: checkpoint.short })}
+          </span>
+          <button
+            type="button"
+            className="text-button checkpoint-restore"
+            onClick={() => void rollbackCheckpoint()}
+          >
+            {t("composer.restoreCheckpoint")}
+          </button>
+        </div>
+      )}
 
       {budget?.exhausted && budget.checkpoint && !streaming && (
         <button

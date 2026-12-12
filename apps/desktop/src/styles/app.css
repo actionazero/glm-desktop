@@ -1296,3 +1296,25 @@
     grid-template-columns: 1fr;
   }
 }
+
+.checkpoint-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto 6px;
+  padding: 4px 10px;
+  border: 1px solid rgba(124, 107, 255, 0.35);
+  border-radius: var(--radius-pill);
+  background: rgba(124, 107, 255, 0.1);
+  color: var(--text-2);
+  font-size: 10px;
+}
+
+.checkpoint-bar code {
+  color: var(--accent);
+  font-family: var(--font-mono);
+}
+
+.checkpoint-restore {
+  color: var(--accent);
+}

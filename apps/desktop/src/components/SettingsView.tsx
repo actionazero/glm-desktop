@@ -1023,11 +1023,11 @@ export function SettingsView() {
             />
             <div className="setting-row">
               <div>
-                <strong>{t("settings.memory.manage")}</strong>
-                <p>{t("settings.memory.manageHint")}</p>
+                <strong>{t("settings.memory.agentManage")}</strong>
+                <p>{t("settings.memory.agentManageHint")}</p>
               </div>
               <button type="button" className="cta-button" onClick={() => setMemoryOpen(true)}>
-                {t("settings.memory.open")}
+                {t("settings.memory.agentOpen")}
               </button>
             </div>
             <div className="setting-row">
@@ -1047,6 +1047,23 @@ export function SettingsView() {
               <button type="button" className="cta-button" onClick={() => void exportData()}>
                 {t("settings.memory.export")}
               </button>
+            </div>
+            <div className="settings-subsection">
+              <h4>{t("settings.memory.agentTitle")}</h4>
+              <p className="settings-footnote">{t("settings.memory.agentHint")}</p>
+              <div className="setting-row">
+                <div>
+                  <strong>{t("settings.memory.agentManage")}</strong>
+                  <p>{t("settings.memory.agentManageHint")}</p>
+                </div>
+                <button
+                  type="button"
+                  className="cta-button"
+                  onClick={() => setMemoryOpen(true)}
+                >
+                  {t("settings.memory.agentOpen")}
+                </button>
+              </div>
             </div>
             <div className="setting-row">
               <div>

@@ -490,6 +490,17 @@ export interface ToolApproval {
   securityReason: string | null;
 }
 
+export interface AgentCheckpoint {
+  id: string;
+  sessionId: string;
+  messageId: string;
+  repo: string;
+  commit: string;
+  short: string;
+  createdAt: number;
+  rolledBack: boolean;
+}
+
 export interface AgentBudget {
   sessionId: string;
   messageId: string;
@@ -538,6 +549,7 @@ export const IPC_EVENTS = {
   chatTool: "chat://tool",
   chatApproval: "chat://approval",
   chatBudget: "chat://budget",
+  checkpointCreated: "checkpoint://created",
   agentStatus: "agent://status",
 } as const;
 
