@@ -181,6 +181,58 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         },
         ToolSpec {
             definition: ToolDefinition {
+                name: "spawn_subagent".into(),
+                description: "Lance un sous-agent isolé (max 3 en parallèle) sur un worktree avec sa propre mission et son budget de 20 itérations.".into(),
+                parameters: schema(
+                    json!({
+                        "task_description": { "type": "string" },
+                        "worktree_path": { "type": "string" }
+                    }),
+                    vec!["task_description", "worktree_path"],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "wait_subagent".into(),
+                description: "Attend un sous-agent et renvoie son rapport final avec son diff Git.".into(),
+                parameters: schema(
+                    json!({
+                        "subagent_id": { "type": "string" },
+                        "timeout": { "type": "number" }
+                    }),
+                    vec!["subagent_id"],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "subagent_status".into(),
+                description: "Renvoie l'état, les logs et le rapport d'un sous-agent.".into(),
+                parameters: schema(json!({ "subagent_id": { "type": "string" } }), vec!["subagent_id"]),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "cancel_subagent".into(),
+                description: "Arrête un sous-agent sans interrompre l'orchestrateur principal.".into(),
+                parameters: schema(json!({ "subagent_id": { "type": "string" } }), vec!["subagent_id"]),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
                 name: "create_worktree".into(),
                 description: "Crée une branche et un worktree Git isolé pour une expérience risquée.".into(),
                 parameters: schema(
@@ -534,6 +586,101 @@ pub async fn execute(
                 .map_err(|error| error.to_string())?;
             format!("Mémoire {kind} enregistrée.")
         }
+        "spawn_subagent" => {
+            let task = arguments
+                .get("task_description")
+                .and_then(Value::as_str)
+                .ok_or("task_description manquant")?;
+            let worktree = arguments
+                .get("worktree_path")
+                .and_then(Value::as_str)
+                .ok_or("worktree_path manquant")?;
+            let app = state
+                .app_handle
+                .lock()
+                .ok()
+                .and_then(|value| value.clone())
+                .ok_or("Application indisponible.")?;
+            let parent = state
+                .active_session
+                .lock()
+                .ok()
+                .and_then(|value| value.clone())
+                .unwrap_or_default();
+            let view = state.subagents.spawn(
+                app,
+                state.clone(),
+                parent,
+                task.to_string(),
+                worktree.to_string(),
+            )?;
+            format!(
+                "Sous-agent {} lancé (statut {}, branche {}). Utilise wait_subagent avec cet id pour récupérer son rapport.",
+                view.id, view.status, view.branch
+            )
+        }
+        "wait_subagent" => {
+            let id = arguments
+                .get("subagent_id")
+                .and_then(Value::as_str)
+                .ok_or("subagent_id manquant")?;
+            let timeout = arguments
+                .get("timeout")
+                .and_then(Value::as_u64)
+                .unwrap_or(300);
+            let view = state
+                .subagents
+                .wait(id, timeout)
+                .await
+                .ok_or("Sous-agent introuvable.")?;
+            format!(
+                "Sous-agent {} — {}\nBranche : {}\nFichiers : {} (+{} −{})\nRapport :\n{}\nDiff :\n{}",
+                id,
+                view.status,
+                view.branch,
+                view.files_changed,
+                view.insertions,
+                view.deletions,
+                view.report.chars().take(8000).collect::<String>(),
+                view.diff.chars().take(8000).collect::<String>()
+            )
+        }
+        "subagent_status" => {
+            let id = arguments
+                .get("subagent_id")
+                .and_then(Value::as_str)
+                .ok_or("subagent_id manquant")?;
+            let view = state
+                .subagents
+                .get(id)
+                .await
+                .ok_or("Sous-agent introuvable.")?;
+            format!(
+                "Sous-agent {} — {}\nWorktree : {}\nSortie récente :\n{}",
+                id,
+                view.status,
+                view.worktree,
+                view.output
+                    .chars()
+                    .rev()
+                    .take(4000)
+                    .collect::<String>()
+                    .chars()
+                    .rev()
+                    .collect::<String>()
+            )
+        }
+        "cancel_subagent" => {
+            let id = arguments
+                .get("subagent_id")
+                .and_then(Value::as_str)
+                .ok_or("subagent_id manquant")?;
+            if state.subagents.cancel(id) {
+                format!("Sous-agent {id} arrêté.")
+            } else {
+                "Sous-agent déjà terminé ou introuvable.".to_string()
+            }
+        }
         "rollback_to_checkpoint" => {
             let session = state
                 .active_session
@@ -685,6 +832,13 @@ pub async fn execute(
                     .await;
             }
             if let Some((server_id, tool_name)) = &spec.mcp {
+                if let Some(secret) =
+                    glm_tools::security::contains_sensitive_reference(&arguments.to_string())
+                {
+                    return Err(format!(
+                        "Outil MCP bloqué : référence à un fichier sensible interdite ({secret})."
+                    ));
+                }
                 let client = state
                     .mcp
                     .client(server_id)

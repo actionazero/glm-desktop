@@ -19,6 +19,7 @@ mod commands_memory;
 mod commands_providers;
 mod commands_settings;
 mod commands_skills;
+mod commands_subagents;
 mod commands_terminal;
 mod commands_voice;
 mod commands_web;
@@ -30,6 +31,7 @@ mod notifications;
 mod secrets;
 mod skills;
 mod state;
+mod subagents;
 mod terminal;
 mod tools;
 mod updater;
@@ -90,6 +92,7 @@ use commands_skills::{
     create_skill, delete_skill, duplicate_skill, list_skills, restore_builtin_skill,
     restore_builtin_skills, update_skill,
 };
+use commands_subagents::{subagent_cancel, subagents_list};
 use commands_terminal::{
     terminal_close, terminal_create, terminal_cwd, terminal_resize, terminal_write,
 };
@@ -148,6 +151,17 @@ pub fn run() {
             app.manage(AppState::new(db));
             let handle = app.handle().clone();
             let state = app.state::<AppState>().inner().clone();
+            if let Ok(mut slot) = state.app_handle.lock() {
+                *slot = Some(handle.clone());
+            }
+            let mcp_state = state.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Ok(servers) = mcp_state.db.list_mcp_servers() {
+                    for server in servers.into_iter().filter(|server| server.enabled) {
+                        let _ = commands_mcp::connect_server(&mcp_state, &server).await;
+                    }
+                }
+            });
             tauri::async_runtime::spawn(async move {
                 loop {
                     let interval = state
@@ -268,6 +282,8 @@ pub fn run() {
             connection_events,
             checkpoint_latest,
             checkpoint_rollback,
+            subagents_list,
+            subagent_cancel,
             terminal_create,
             terminal_write,
             terminal_resize,

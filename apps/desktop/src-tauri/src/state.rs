@@ -5,12 +5,14 @@ use std::sync::{Arc, Mutex};
 
 use glm_llm::ollama::{OllamaClient, DEFAULT_BASE_URL};
 use glm_memory::Db;
+use tauri::AppHandle;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
 use crate::connections::ConnectionManager;
 use crate::fleet::FleetManager;
 use crate::mcp::McpManager;
+use crate::subagents::SubagentManager;
 use crate::terminal::TerminalManager;
 
 /// Approbation en attente d'une réponse de l'utilisateur.
@@ -43,6 +45,12 @@ pub struct AppState {
     pub terminal: Arc<TerminalManager>,
     /// Session active (pour les outils qui ont besoin du contexte courant).
     pub active_session: Arc<Mutex<Option<String>>>,
+    /// Provider et modèle de la génération en cours.
+    pub active_model: Arc<Mutex<Option<(String, String)>>>,
+    /// Sous-agents en cours ou terminés.
+    pub subagents: Arc<SubagentManager>,
+    /// Handle Tauri pour les outils qui doivent émettre des événements.
+    pub app_handle: Arc<Mutex<Option<AppHandle>>>,
     /// Approbations d'outils en attente.
     pub approvals: Arc<Mutex<HashMap<String, PendingApproval>>>,
     /// Approbations « Cette session » (mémoire uniquement).
@@ -68,6 +76,9 @@ impl AppState {
             connections: Arc::new(ConnectionManager::new(db)),
             terminal: Arc::new(TerminalManager::default()),
             active_session: Arc::new(Mutex::new(None)),
+            active_model: Arc::new(Mutex::new(None)),
+            subagents: Arc::new(SubagentManager::default()),
+            app_handle: Arc::new(Mutex::new(None)),
             approvals: Arc::new(Mutex::new(HashMap::new())),
             approval_session: Arc::new(Mutex::new(HashMap::new())),
             merges: Arc::new(Mutex::new(HashMap::new())),

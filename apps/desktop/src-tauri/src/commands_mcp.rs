@@ -45,14 +45,17 @@ fn view(state: &AppState, server: McpServer) -> McpServerView {
     }
 }
 
-async fn connect_server(state: &AppState, server: &McpServer) -> Result<Arc<McpHandle>, String> {
+pub(crate) async fn connect_server(
+    state: &AppState,
+    server: &McpServer,
+) -> Result<Arc<McpHandle>, String> {
     let env: Vec<(String, String)> = server
         .env
         .iter()
         .map(|(key, value)| (key.clone(), value.clone()))
         .collect();
 
-    if server.transport == "http" {
+    if server.transport == "http" || server.transport == "sse" {
         let timeout = state
             .db
             .get_setting("integrations.mcpTimeoutSec")

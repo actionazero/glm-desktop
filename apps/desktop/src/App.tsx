@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import type {
   AgentBudget,
   AgentCheckpoint,
+  SubagentView,
   ChatErrorPayload,
   DonePayload,
   TokenPayload,
@@ -43,6 +44,11 @@ const ConnectionsView = lazy(() =>
 const FleetView = lazy(() =>
   import("./components/FleetView").then((module) => ({ default: module.FleetView })),
 );
+const SubagentPanel = lazy(() =>
+  import("./components/SubagentPanel").then((module) => ({
+    default: module.SubagentPanel,
+  })),
+);
 const TerminalPanel = lazy(() =>
   import("./components/TerminalPanel").then((module) => ({
     default: module.TerminalPanel,
@@ -51,6 +57,7 @@ const TerminalPanel = lazy(() =>
 import { useAppStore } from "./store/app";
 import { useChatStore } from "./store/chat";
 import { useFleetStore } from "./store/fleet";
+import { useSubagentsStore } from "./store/subagents";
 import { useTerminalStore } from "./store/terminal";
 import { useWorkspaceStore } from "./store/workspace";
 import { fetchAppInfo, inTauri } from "./lib/tauri";
@@ -120,6 +127,9 @@ export default function App() {
       listen<AgentCheckpoint>(IPC_EVENTS.checkpointCreated, (event) =>
         useChatStore.getState().onCheckpoint(event.payload),
       ),
+      listen<SubagentView>(IPC_EVENTS.subagentUpdate, (event) =>
+        useSubagentsStore.getState().apply(event.payload),
+      ),
     ]);
     return () => {
       void listeners.then((unlisten) => unlisten.forEach((fn) => fn()));
@@ -179,6 +189,7 @@ export default function App() {
     chatInitialized = true;
     void useChatStore.getState().init();
     void useWorkspaceStore.getState().load();
+    void useSubagentsStore.getState().load();
   }, []);
 
   // Ctrl+L : ramène le focus dans le composer (comme la barre d'adresse).
@@ -283,6 +294,9 @@ export default function App() {
           ) : (
             <>
               <ChatView />
+              <Suspense fallback={null}>
+                <SubagentPanel />
+              </Suspense>
               <Composer />
             </>
           )}

@@ -220,6 +220,9 @@ pub fn start_generation(
         if let Ok(mut active) = state.active_session.lock() {
             *active = Some(session_id.clone());
         }
+        if let Ok(mut active) = state.active_model.lock() {
+            *active = Some((provider_id.clone(), model.clone()));
+        }
         let mut content = String::new();
         let mut reasoning = String::new();
         let mut total_usage = Usage::default();
@@ -749,7 +752,7 @@ async fn build_checkpoint(
     }
 }
 
-async fn request_approval(
+pub(crate) async fn request_approval(
     app: &AppHandle,
     state: &AppState,
     session_id: &str,

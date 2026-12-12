@@ -490,6 +490,33 @@ export interface ToolApproval {
   securityReason: string | null;
 }
 
+export interface SubagentLog {
+  name: string;
+  status: string;
+  security: string | null;
+  result: string;
+}
+
+export interface SubagentView {
+  id: string;
+  parentSession: string;
+  task: string;
+  worktree: string;
+  branch: string;
+  status: string;
+  reasoning: string;
+  output: string;
+  logs: SubagentLog[];
+  report: string;
+  diff: string;
+  filesChanged: number;
+  insertions: number;
+  deletions: number;
+  error: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface AgentCheckpoint {
   id: string;
   sessionId: string;
@@ -550,6 +577,7 @@ export const IPC_EVENTS = {
   chatApproval: "chat://approval",
   chatBudget: "chat://budget",
   checkpointCreated: "checkpoint://created",
+  subagentUpdate: "subagent://update",
   agentStatus: "agent://status",
 } as const;
 

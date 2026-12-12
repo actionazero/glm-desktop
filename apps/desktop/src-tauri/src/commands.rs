@@ -217,7 +217,10 @@ fn attach_images(
 }
 
 /// Construit le provider demandé (clé lue dans Secret Service).
-fn resolve_provider(db: &glm_memory::Db, provider_id: &str) -> Result<Arc<dyn Provider>, String> {
+pub(crate) fn resolve_provider(
+    db: &glm_memory::Db,
+    provider_id: &str,
+) -> Result<Arc<dyn Provider>, String> {
     let stored = db.require_provider(provider_id).map_err(failure)?;
     if !stored.enabled {
         return Err("Ce provider est désactivé dans les réglages.".into());

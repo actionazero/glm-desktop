@@ -107,6 +107,11 @@ pub fn is_sensitive_path(candidate: &str) -> bool {
     )
 }
 
+/// Vrai si un texte (arguments JSON, commande) référence un secret.
+pub fn contains_sensitive_reference(text: &str) -> Option<String> {
+    command_references_secret(text)
+}
+
 fn command_references_secret(command: &str) -> Option<String> {
     for token in tokens(command) {
         if token.is_empty() || token == ".env.example" || token == ".env.sample" {
@@ -256,5 +261,6 @@ mod tests {
         assert!(is_sensitive_path(".ssh/config"));
         assert!(!is_sensitive_path(".env.example"));
         assert!(!is_sensitive_path("src/keyboard.rs"));
+        assert!(contains_sensitive_reference(r#"{"path":".env"}"#).is_some());
     }
 }

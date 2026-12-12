@@ -158,7 +158,7 @@ export function McpView() {
   );
 
   const [name, setName] = useState("");
-  const [transport, setTransport] = useState<"stdio" | "http">("stdio");
+  const [transport, setTransport] = useState<"stdio" | "http" | "sse">("stdio");
   const [command, setCommand] = useState("");
   const [args, setArgs] = useState("");
   const [adding, setAdding] = useState(false);
@@ -376,17 +376,24 @@ export function McpView() {
               <span>{t("mcp.transport")}</span>
               <select
                 value={transport}
-                onChange={(event) => setTransport(event.target.value as "stdio" | "http")}
+                onChange={(event) =>
+                  setTransport(event.target.value as "stdio" | "http" | "sse")
+                }
               >
                 <option value="stdio">stdio</option>
                 <option value="http">HTTP (streamable)</option>
+                <option value="sse">SSE</option>
               </select>
             </label>
             <label className="field field--wide">
-              <span>{transport === "http" ? t("mcp.url") : t("mcp.command")}</span>
+              <span>{transport === "http" || transport === "sse" ? t("mcp.url") : t("mcp.command")}</span>
               <input
                 value={command}
-                placeholder={transport === "http" ? "https://exemple.dev/mcp" : "npx"}
+                placeholder={
+                transport === "http" || transport === "sse"
+                  ? "https://exemple.dev/mcp"
+                  : "npx"
+              }
                 onChange={(event) => setCommand(event.target.value)}
               />
             </label>

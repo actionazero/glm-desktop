@@ -2,6 +2,33 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.14.0] — 2026-12-12
+
+### Ajouté
+
+- **MCP étendu** : transports stdio, HTTP streamable et SSE, connexion
+  automatique des serveurs activés au démarrage, découverte dynamique des
+  outils dans le registre agent, panneau MCP existant (statut + outils).
+- **Sécurité MCP** : les outils MCP restent soumis à approbation et à la liste
+  noire ; toute référence à un secret (`.env`, `.ssh`, `*.pem`, `*.key`) dans
+  les arguments est bloquée.
+- **Sous-agents** : outil `spawn_subagent(task_description, worktree_path)`,
+  jusqu'à 3 en parallèle, budget isolé de 20 itérations, contexte propre,
+  rapports finaux avec diff Git, outils `wait_subagent`, `subagent_status` et
+  `cancel_subagent`.
+- **Vue sous-agents** sous le chat : cartes empilées en temps réel (statut,
+  branche, worktree, tâche), arrêt individuel, panneau dépliable avec
+  raisonnement, logs d'outils, rapport et diff.
+- Les commandes d'arrêt d'un sous-agent sont indépendantes de l'orchestrateur.
+
+### Vérifié
+
+- MCP local réel : outil `mcp__glm-builtin__current_time` découvert, approuvé,
+  exécuté (`2026-12-12 20:15`).
+- Orchestration réelle : deux worktrees, deux sous-agents lancés en parallèle,
+  rapports récupérés via `wait_subagent`, cartes UI affichées.
+- 78 tests UI et 161 tests Rust ; fmt, clippy, tsc, vitest et build verts.
+
 ## [1.13.0] — 2026-12-12
 
 ### Ajouté
