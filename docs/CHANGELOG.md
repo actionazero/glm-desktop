@@ -2,6 +2,20 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.4.1] — 2026-12-12
+
+### Corrigé
+
+- Détection de l'agent polkit fourni par le shell Omarchy (Quickshell) pour
+  l'installation des mises à jour ; en cas d'échec de `pkexec`, la commande
+  `pacman -U` est proposée à la copie.
+
+### Vérifié
+
+- Cycle de mise à jour in-app réel : app 1.4.0 → détection de 1.4.1 →
+  téléchargement vérifié SHA256 → installation `pkexec pacman -U` → relance
+  en 1.4.1.
+
 ## [1.4.0] — 2026-12-12
 
 ### Ajouté
