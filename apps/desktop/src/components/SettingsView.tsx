@@ -1054,6 +1054,24 @@ export function SettingsView() {
             >
               {t("settings.voice.test")}
             </button>
+            <button
+              type="button"
+              className="cta-button"
+              style={{ marginLeft: "var(--space-2)" }}
+              disabled={!voice?.ttsReady}
+              onClick={async () => {
+                try {
+                  await invoke("speak", {
+                    text: t("settings.voice.ttsSample"),
+                  });
+                  setNotice(t("settings.voice.ttsPlayed"));
+                } catch (error) {
+                  setNotice(errorMessage(error));
+                }
+              }}
+            >
+              {t("settings.voice.ttsTest")}
+            </button>
             <p className="settings-footnote">{t("settings.voice.hint")}</p>
           </>
         )}

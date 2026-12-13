@@ -2,6 +2,25 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.18.0] — 2026-12-13
+
+### Ajouté
+
+- **Synthèse vocale Piper complète** : détection de `piper` dans le PATH,
+  `~/.local/bin` ou l'outil `uv`, et détection automatique de la première voix
+  `.onnx` installée dans `~/.local/share/glm-desktop/tts/voices/`.
+- Bouton **« Tester la synthèse »** dans Réglages → Voix, en plus du test de
+  dictée.
+- La lecture d'un message et la lecture automatique des réponses utilisent la
+  voix Piper détectée, sans chemin à saisir.
+- Voix française `fr_FR-siwis-medium` installée et configurée sur la machine.
+
+### Vérifié
+
+- `piper` réel avec la voix française : WAV généré et joué via `aplay`.
+- Test backend `speaks_with_installed_piper` réussi.
+- 93 tests UI et 171 tests Rust ; fmt, clippy, tsc et build verts.
+
 ## [1.17.1] — 2026-12-13
 
 ### Modifié

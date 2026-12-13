@@ -86,6 +86,46 @@ fn whisper_binary() -> Option<String> {
     find(&["whisper-cli", "whisper-cpp", "whisper"])
 }
 
+fn piper_binary() -> Option<String> {
+    find(&["piper"]).or_else(|| {
+        let home = std::env::var_os("HOME")?;
+        let home = PathBuf::from(home);
+        let candidates = [
+            home.join(".local/bin/piper"),
+            home.join(".local/share/uv/tools/piper-tts/bin/piper"),
+        ];
+        candidates
+            .into_iter()
+            .find(|path| path.is_file())
+            .map(|path| path.to_string_lossy().into_owned())
+    })
+}
+
+/// Voix Piper : réglage explicite, sinon première voix .onnx installée par
+/// l'application dans `~/.local/share/glm-desktop/tts/voices`.
+fn piper_voice(config: &VoiceConfig) -> Option<PathBuf> {
+    if let Some(value) = config.piper_voice.as_deref() {
+        let path = PathBuf::from(value);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    let directory = glm_core::data_dir().join("tts").join("voices");
+    let mut voices: Vec<PathBuf> = std::fs::read_dir(directory)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension()
+                .and_then(|value| value.to_str())
+                .map(|value| value.eq_ignore_ascii_case("onnx"))
+                .unwrap_or(false)
+        })
+        .collect();
+    voices.sort();
+    voices.into_iter().next()
+}
+
 fn resolve_engine(config: &VoiceConfig) -> Result<Engine, String> {
     let superwhisper = superwhisper_binary();
     let whisper = whisper_binary();
@@ -130,14 +170,15 @@ fn resolve_engine(config: &VoiceConfig) -> Result<Engine, String> {
 
 pub fn status(config: &VoiceConfig) -> VoiceStatus {
     let recorder = find(&["pw-record"]);
-    let tts = find(&["piper"]);
+    let tts = piper_binary();
+    let voice = piper_voice(config);
     let (stt, stt_ready) = match resolve_engine(config) {
         Ok(Engine::Superwhisper(path)) => (Some(path), recorder.is_some()),
         Ok(Engine::Whisper(path, _)) => (Some(path), recorder.is_some()),
         Ok(Engine::Custom(_)) => (Some("commande personnalisée".into()), recorder.is_some()),
         Err(_) => (None, false),
     };
-    let tts_ready = tts.is_some() && config.piper_voice.is_some();
+    let tts_ready = tts.is_some() && voice.is_some();
     VoiceStatus {
         stt,
         tts,
@@ -307,18 +348,17 @@ fn whisper_transcribe(
 
 /// Synthèse vocale Piper, jouée localement.
 pub fn speak(config: &VoiceConfig, text: &str) -> Result<(), String> {
-    let piper = find(&["piper"]).ok_or("Piper introuvable (installez piper).")?;
-    let voice = config
-        .piper_voice
-        .as_deref()
-        .ok_or("Choisissez une voix Piper (.onnx) dans Réglages → Voix.")?;
+    let piper = piper_binary().ok_or("Piper introuvable (installez piper-tts).")?;
+    let voice = piper_voice(config).ok_or("Aucune voix Piper .onnx trouvée (Réglages → Voix).")?;
 
     let directory = glm_core::data_dir().join("voice");
     std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
     let wav = directory.join(format!("lecture-{}.wav", glm_memory_now()));
 
     let mut child = Command::new(piper)
-        .args(["--model", voice, "--output_file"])
+        .arg("-m")
+        .arg(&voice)
+        .arg("-f")
         .arg(&wav)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -376,7 +416,7 @@ mod tests {
         assert!(status.stt.is_none() || !status.stt.as_deref().unwrap().is_empty());
         assert_eq!(
             status.tts_ready,
-            status.tts.is_some() && config.piper_voice.is_some()
+            status.tts.is_some() && piper_voice(&config).is_some()
         );
     }
 
@@ -405,6 +445,15 @@ mod tests {
         if superwhisper_binary().is_some() {
             assert!(matches!(resolved, Ok(Engine::Superwhisper(_))));
         }
+    }
+
+    #[test]
+    #[ignore = "nécessite Piper, une voix .onnx et une sortie audio"]
+    fn speaks_with_installed_piper() {
+        let config = VoiceConfig::from_env();
+        let status = status(&config);
+        assert!(status.tts_ready, "Piper ou voix .onnx manquant");
+        speak(&config, "Bonjour, je suis GLM.").expect("synthèse");
     }
 
     #[test]
