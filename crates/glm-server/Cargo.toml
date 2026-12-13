@@ -1,0 +1,23 @@
+[package]
+name = "glm-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Serveur local compatible OpenAI (127.0.0.1) pour GLM Desktop et la CLI"
+
+[dependencies]
+async-trait = "0.1.92"
+axum = { version = "0.8", features = ["http1", "json", "tokio"] }
+futures-util = "0.3.34"
+glm-llm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { version = "1", features = ["net", "rt", "sync", "time"] }
+tokio-util.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time"] }

@@ -11,6 +11,7 @@ import {
   Download,
   FileText,
   Image as ImageIcon,
+  Import,
   Info,
   Keyboard,
   Mic,
@@ -19,6 +20,7 @@ import {
   RefreshCw,
   Rocket,
   Search,
+  Server,
   Settings2,
   Shield,
   Trash2,
@@ -49,6 +51,8 @@ import {
 import { applyAppearance } from "../lib/appearance";
 import { translate, type MessageKey } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { SettingsImport } from "./SettingsImport";
+import { SettingsServer } from "./SettingsServer";
 
 type SettingsMap = Record<string, string>;
 
@@ -69,6 +73,8 @@ const SECTIONS: Array<{ id: string; key: MessageKey; icon: typeof Settings2 }> =
   { id: "memory", key: "settings.section.memory", icon: Database },
   { id: "documents", key: "settings.section.documents", icon: FileText },
   { id: "images", key: "settings.section.images", icon: ImageIcon },
+  { id: "server", key: "settings.section.server", icon: Server },
+  { id: "import", key: "settings.section.import", icon: Import },
   { id: "privacy", key: "settings.section.privacy", icon: Shield },
   { id: "integrations", key: "settings.section.integrations", icon: Plug },
   { id: "fleet", key: "settings.section.fleet", icon: Rocket },
@@ -1648,6 +1654,10 @@ export function SettingsView() {
             </div>
           </>
         )}
+
+        {section === "server" && <SettingsServer onNotice={setNotice} />}
+
+        {section === "import" && <SettingsImport onNotice={setNotice} />}
 
         {section === "privacy" && (
           <>

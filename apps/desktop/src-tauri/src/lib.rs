@@ -20,11 +20,13 @@ mod commands_export;
 mod commands_files;
 mod commands_fleet;
 mod commands_images;
+mod commands_import;
 mod commands_mcp;
 mod commands_memory;
 mod commands_profiles;
 mod commands_prompts;
 mod commands_providers;
+mod commands_server;
 mod commands_settings;
 mod commands_skills;
 mod commands_studio;
@@ -42,6 +44,7 @@ mod mcp;
 mod memory;
 mod notifications;
 mod secrets;
+mod server;
 mod skills;
 mod state;
 mod studio;
@@ -102,6 +105,7 @@ use commands_images::{
     images_delete, images_export, images_favorite, images_generate, images_list, images_open,
     images_providers,
 };
+use commands_import::{conversations_import, conversations_preview};
 use commands_mcp::{
     call_mcp_tool, connect_mcp_server, delete_mcp_server, disconnect_mcp_server, list_mcp_servers,
     save_mcp_server,
@@ -119,6 +123,10 @@ use commands_prompts::{
 use commands_providers::{
     delete_provider, list_all_models, list_model_pins, list_provider_catalog, list_provider_models,
     list_providers, save_provider, test_provider, toggle_model_pin,
+};
+use commands_server::{
+    server_clear_token, server_generate_token, server_set_port, server_start, server_status,
+    server_stop,
 };
 use commands_settings::{
     cleanup_fleet_worktrees, clear_integration_key, clear_working_dir, db_stats, export_data,
@@ -189,9 +197,11 @@ pub fn run() {
                 let connections = state.connections.clone();
                 state.fleet.cancel_all();
                 state.terminal.close_all();
+                let server = state.server.clone();
                 tauri::async_runtime::spawn(async move {
                     connections.stop_whatsapp().await;
                     mcp.close_all().await;
+                    server.stop().await;
                 });
             }
         })
@@ -412,6 +422,14 @@ pub fn run() {
             documents_search,
             documents_stats,
             documents_open_path,
+            conversations_preview,
+            conversations_import,
+            server_status,
+            server_start,
+            server_stop,
+            server_generate_token,
+            server_clear_token,
+            server_set_port,
             images_generate,
             images_list,
             images_providers,

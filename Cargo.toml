@@ -10,11 +10,12 @@ members = [
   "crates/glm-voice",
   "crates/glm-tools",
   "crates/glm-avatars",
+  "crates/glm-server",
   "crates/glm-cli",
 ]
 
 [workspace.package]
-version = "1.23.0"
+version = "2.0.0"
 edition = "2021"
 rust-version = "1.88"
 license = "MIT"
@@ -28,6 +29,7 @@ glm-tools = { path = "crates/glm-tools" }
 glm-agents = { path = "crates/glm-agents" }
 glm-connect = { path = "crates/glm-connect" }
 glm-voice = { path = "crates/glm-voice" }
+glm-server = { path = "crates/glm-server" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

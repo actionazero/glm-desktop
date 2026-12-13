@@ -78,7 +78,7 @@ fn parse_protocol(value: &str) -> Result<Protocol, String> {
     }
 }
 
-fn is_local(provider: &Provider) -> bool {
+pub(crate) fn is_local(provider: &Provider) -> bool {
     provider.protocol == "ollama"
         || provider.base_url.contains("localhost")
         || provider.base_url.contains("127.0.0.1")

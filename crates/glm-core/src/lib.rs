@@ -6,6 +6,8 @@ use std::path::PathBuf;
 use glm_llm::{Message, Role};
 use serde::Serialize;
 
+pub mod secrets;
+
 pub const APP_NAME: &str = "GLM Desktop";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 

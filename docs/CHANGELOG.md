@@ -2,6 +2,149 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.0.0] — 2026-12-13
+
+### Ajouté
+
+- **Serveur local compatible OpenAI (M14)** : nouveau crate `glm-server`
+  (axum) partagé par l'application et la CLI. Écoute **127.0.0.1 uniquement**,
+  port configurable (défaut 8765, réglage `server.port`), refus explicite d'un
+  port occupé, arrêt propre (bouton, fermeture de fenêtre, `Ctrl+C`).
+  Endpoints réels : `GET /health`, `GET /v1/models` (providers actifs,
+  identifiants `provider/modèle`, `owned_by`, `context_length`, `local`),
+  `POST /v1/chat/completions` (JSON et SSE `data:` + `[DONE]`) et
+  `POST /v1/completions` (pont texte). Erreurs au format OpenAI
+  (`{"error":{message,type,param,code}}`) avec 400, 401, 403, 404 et 502.
+- **Authentification du serveur** : jeton Bearer optionnel généré par
+  `glm_server::generate_token()`, stocké dans le trousseau (`server-token`),
+  jamais en SQLite ni dans les logs ; comparaison octet par octet à temps
+  constant. Sans jeton, `authorize` refuse toute adresse non locale, en plus de
+  l'écoute sur la boucle locale.
+- **Réglages → Serveur local** : état temps réel (en écoute/arrêté, URL),
+  démarrage/arrêt, port, génération/rotation/suppression du jeton (affiché une
+  seule fois avec copie), exemples `curl`, rappel de confidentialité.
+  Commandes : `server_status`, `server_start`, `server_stop`,
+  `server_set_port`, `server_generate_token`, `server_clear_token`.
+- **CLI `glm` étendue** : `glm serve [--port] [--token]` (headless, SIGINT),
+  `glm models [--json]`, `glm chat "prompt" [--model] [--provider] [--json]`,
+  `glm conversations import <fichier> [--format] [--dry-run] [--json]`,
+  `glm conversations list [--json]`, `glm automations list|run <id>`,
+  `glm prompts list|export [--output]`, option globale `--db <chemin>`, aide
+  `glm help` à jour, codes de sortie 0/1/2. `glm automations run` exécute le
+  prompt avec le modèle du profil (sans outils) et journalise le résultat.
+- **Import de conversations (M14)** : parseurs ChatGPT (arbre `mapping`,
+  `current_node`, branche courante, ignore `system`/`tool` et le non-texte),
+  Claude (`chat_messages`, `sender`, `text`/`content[]`, dates ISO) et GLM
+  Desktop (`conversations[].session/messages`), détection automatique,
+  normalisation `user`/`assistant`, ordre chronologique, insertion
+  transactionnelle et **dédoublonnage** par `(source, source_id)` ou empreinte
+  FNV-1a du contenu. Métadonnées de source uniquement, aucun secret.
+- **Migration SQLite v18** idempotente : table `imported_conversations` et
+  index (`source,source_id` unique, empreinte, session) ; suppression en
+  cascade avec la session.
+- **UI d'import** dans Réglages : choix du format, sélection de fichier JSON,
+  aperçu (titre, nombre de messages, date, extrait, badge « déjà importée »),
+  confirmation via `ConfirmDialog`, résultat et parité fr/en. Commandes :
+  `conversations_preview`, `conversations_import`.
+- **Packaging** : `packaging/aur` (PKGBUILD source tarball, `.SRCINFO`, notes
+  de soumission), `packaging/nix` (flake + dérivation `glm-desktop.nix`,
+  overlay, devShell), `packaging/flathub` (manifeste
+  `com.glm.desktop.yml`, metainfo AppStream, desktop, icônes 128 et
+  256 px, notes) et `packaging/README.md` qui documente la relation avec le
+  `PKGBUILD` racine (build local/AppImage).
+- **Documentation** : README réécrit pour la 2.0 (serveur avec exemples
+  `curl`, CLI, import, packaging, sécurité, installation, limites connues) et
+  section M14 dans `docs/ARCHITECTURE.md`.
+
+### Décidé
+
+- **Un crate serveur sans Tauri** : `glm-server` définit un trait `Backend` ;
+  l'application l'implémente avec sa base et le trousseau, la CLI avec les
+  mêmes mécanismes (`glm_core::secrets`, déplacé depuis l'app pour être
+  partagé). Les tests du serveur utilisent un backend mock, pas de provider
+  réseau.
+- **Aucun outil via l'API** : le serveur appelle `Provider::chat` avec une
+  liste d'outils vide. `tools`/`tool_choice` sont acceptés puis ignorés ; les
+  garde-fous shell/fichier/MCP restent hors de portée de l'API.
+- **Paramètres d'échantillonnage non transmis** : `temperature` et
+  `max_tokens` sont parsés pour la compatibilité mais le trait `Provider`
+  n'expose pas encore ces réglages ; c'est documenté dans le README et l'aide.
+- **Jeton dans le trousseau uniquement** : l'UI ne peut l'afficher qu'au
+  moment de sa génération ; ensuite seul un aperçu masqué (`sk-…abcd`) est
+  exposé. Aucune copie en base.
+- **Dédoublonnage par empreinte de contenu** en plus de l'identifiant de
+  source : deux exports différents de la même conversation ne créent pas deux
+  sessions.
+- **Import headless explicite** : `--dry-run` n'écrit rien ; sans lui, la CLI
+  importe et affiche le rapport. L'UI, elle, impose une confirmation via
+  `ConfirmDialog`.
+- **AUR/Nix/Flathub séparés** : le `PKGBUILD` racine reste la source du build
+  local et de l'AppImage ; `packaging/aur` cible l'archive du tag. Le manifeste
+  Flathub utilise `com.glm.desktop`, aligné sur l'identifiant Tauri ; la
+  propriété du domaine inverse reste à prouver pour Flathub, avec le repli
+  `io.github.actionazero.GlmDesktop` documenté.
+- **Migration v18 séparée** : une seule table et ses index, tous en
+  `IF NOT EXISTS`, rejouable sans perte.
+
+### Vérifié
+
+- `export PATH="$HOME/.cargo/bin:$PATH" && pnpm check` : **typecheck** OK,
+  **170 tests UI** (43 fichiers) OK, `cargo fmt --all -- --check` OK,
+  `cargo clippy --workspace --all-targets -- -D warnings` OK,
+  `cargo test --workspace` : **340 tests Rust OK**, 12 ignorés. Détail :
+  glm-desktop 156, glm-memory 60, glm-cli 24, glm-llm 18, glm-voice 17,
+  glm-tools 15, glm-agents 13, glm-core 13, glm-server 11, glm-mcp 7,
+  glm-connect 6.
+- `pnpm build` OK (tsc + Vite).
+- **Serveur HTTP réel** (sockets locaux, backend mock) : 11 tests dans
+  `glm-server` — `/health` public, `/v1/models` avec jeton absent/faux/bon,
+  accès local sans jeton, refus d'un client non local sans jeton, chat JSON
+  (usage 7/3/10), SSE (contenu reconstruit, `[DONE]`), erreurs JSON (JSON
+  invalide, modèle absent, modèle inconnu 404, messages vides, erreur streamée),
+  pont `/v1/completions`, port occupé, arrêt effectif (connexion refusée après
+  arrêt), validation de port et génération de jeton.
+- **Import Rust** : 9 tests de parsing (détection des trois formats et des
+  exports enveloppés, branche
+  ChatGPT `current_node` avec branche abandonnée, repli sur la feuille la plus
+  récente sans `current_node`, messages système/tool ignorés, dates Claude avec
+  fraction/décalage, chronologie GLM, format explicite incompatible, empreinte
+  stable) et 4 tests base (aperçu sans
+  écriture, ordre/seq, doublons par identifiant et par empreinte, cascade de
+  suppression), fixture ChatGPT réaliste avec arbre et branches.
+- **CLI** : 24 tests (parsing de chaque commande, option `--db`, aide, codes
+  de sortie, import réel dans une base temporaire avec aperçu puis doublon,
+  exécution d'automatisation avec provider mock et historique `done`).
+  Vérification manuelle avec un faux provider OpenAI local (Python) et deux
+  bases temporaires : `glm models`, `glm chat` (texte et JSON), `glm serve`
+  (santé, auth 401/200, chat JSON, SSE, port occupé, SIGINT), imports
+  ChatGPT/Claude/GLM (3 sessions, 7 messages, réimport ignoré), `glm prompts
+  list/export`, `glm automations list/run` (historique réel).
+- **Migration v18** : ouverture d'une base v17 puis v18, rejeu de
+  `MIGRATION_V18`, `PRAGMA user_version = 18` après réouverture.
+- **UI** : 6 nouveaux tests (serveur : état/démarrage/arrêt, port verrouillé,
+  jeton affiché une fois puis supprimé ; import : aperçu + confirmation +
+  appel réel, format transmis et import bloqué si aucun nouveau, erreur
+  affichée) ; parité i18n fr/en.
+- **Packaging** : `.SRCINFO` AUR généré avec `makepkg --printsrcinfo` ;
+  manifeste Flathub validé en YAML et metainfo parsé en XML. Aucun build Nix,
+  Flatpak ni publication AUR n'a été exécuté.
+
+### Limites
+
+- Aucune publication AUR ni Flathub : sommes AUR à générer après le tag, PR
+  Flathub non ouverte, sources hors ligne Cargo/pnpm non générées.
+- `nix`, `flatpak` et `flatpak-builder` absents : builds Nix et Flatpak non
+  exécutés ; hachages Nix volontairement `lib.fakeHash`.
+- Le manifeste Flathub ne construit pas tel quel sans les listes de sources
+  générées (documenté).
+- `temperature`, `max_tokens` et `tools` de l'API OpenAI locale sont acceptés
+  puis ignorés ; aucun outil n'est exposé.
+- L'import ne reprend ni pièces jointes, ni images, ni tool calls des exports ;
+  les conversations sans message texte sont ignorées.
+- Flathub exige la preuve de propriété du domaine `glm.com` pour
+  `com.glm.desktop` ; à défaut, adopter `io.github.actionazero.GlmDesktop` et
+  changer l'identifiant Tauri en même temps.
+
 ## [1.23.0] — 2026-12-13
 
 ### Ajouté

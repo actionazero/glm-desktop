@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.glm.desktop</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>GLM Desktop</name>
+  <summary>Assistant IA local, privé par défaut</summary>
+  <description>
+    <p>
+      GLM Desktop réunit un assistant IA local, des bots compagnons animés
+      (Dots), une flotte d'agents de code supervisée et un serveur local
+      compatible OpenAI. Les modèles peuvent tourner en local avec Ollama ;
+      les providers cloud sont strictement opt-in.
+    </p>
+    <p>
+      Fonctionnalités principales : chat multi-providers avec streaming,
+      documents et recherche RAG, génération d'images, dictée et synthèse
+      vocale, automatisations planifiées, Studio Git, import de conversations
+      ChatGPT/Claude/GLM et API locale compatible OpenAI sur 127.0.0.1.
+    </p>
+    <p>
+      Aucune télémétrie, aucun compte. Les clés API et les jetons restent dans
+      le trousseau système, jamais dans la base de données.
+    </p>
+  </description>
+  <launchable type="desktop-id">com.glm.desktop.desktop</launchable>
+  <url type="homepage">https://github.com/actionazero/glm-desktop</url>
+  <url type="bugtracker">https://github.com/actionazero/glm-desktop/issues</url>
+  <url type="vcs-browser">https://github.com/actionazero/glm-desktop</url>
+  <developer id="com.actionazero">
+    <name>GLM Desktop contributors</name>
+  </developer>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Assistant local et conversation</caption>
+      <image type="source">https://raw.githubusercontent.com/actionazero/glm-desktop/main/docs/screenshots/hero.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Outils et journal d'exécution</caption>
+      <image type="source">https://raw.githubusercontent.com/actionazero/glm-desktop/main/docs/screenshots/chat-tools.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Réglages et serveur local</caption>
+      <image type="source">https://raw.githubusercontent.com/actionazero/glm-desktop/main/docs/screenshots/settings.png</image>
+    </screenshot>
+  </screenshots>
+  <categories>
+    <category>Utility</category>
+    <category>Development</category>
+  </categories>
+  <keywords>
+    <keyword>IA</keyword>
+    <keyword>AI</keyword>
+    <keyword>assistant</keyword>
+    <keyword>chat</keyword>
+    <keyword>LLM</keyword>
+    <keyword>Ollama</keyword>
+    <keyword>agent</keyword>
+  </keywords>
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-chat">mild</content_attribute>
+  </content_rating>
+  <releases>
+    <release version="2.0.0" date="2026-12-13">
+      <description>
+        <p>Serveur local compatible OpenAI, CLI étendue, import de conversations, packaging AUR/Nix/Flathub.</p>
+      </description>
+    </release>
+    <release version="1.23.0" date="2026-12-13"/>
+  </releases>
+</component>

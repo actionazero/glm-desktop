@@ -15,6 +15,7 @@ use crate::connections::ConnectionManager;
 use crate::conversation::VoiceEngine;
 use crate::fleet::FleetManager;
 use crate::mcp::McpManager;
+use crate::server::ServerManager;
 use crate::subagents::SubagentManager;
 use crate::terminal::TerminalManager;
 
@@ -70,6 +71,8 @@ pub struct AppState {
     pub documents_lock: Arc<tokio::sync::Mutex<()>>,
     /// Mode conversation : capture continue, VAD et lecture Piper annulable.
     pub voice: Arc<VoiceEngine>,
+    /// Serveur local compatible OpenAI (M14).
+    pub server: Arc<ServerManager>,
 }
 
 impl AppState {
@@ -100,6 +103,7 @@ impl AppState {
             merges: Arc::new(Mutex::new(HashMap::new())),
             documents_lock: Arc::new(tokio::sync::Mutex::new(())),
             voice: Arc::new(VoiceEngine::new(db.clone())),
+            server: Arc::new(ServerManager::default()),
         }
     }
 }

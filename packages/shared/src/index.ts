@@ -1002,6 +1002,55 @@ export interface SkillDraft {
   manifest: boolean;
 }
 
+/* ------------------------------------------------------------------ */
+/* Serveur local et import de conversations (M14)                     */
+/* ------------------------------------------------------------------ */
+
+/** Format d'import de conversations. */
+export type ImportFormat = "auto" | "chatgpt" | "claude" | "glm";
+
+/** Aperçu d'une conversation avant import. */
+export interface ImportPreview {
+  title: string;
+  source: string;
+  sourceId: string;
+  messageCount: number;
+  createdAt: number;
+  updatedAt: number;
+  duplicate: boolean;
+  excerpt: string;
+}
+
+/** Réponse de `conversations_preview`. */
+export interface ImportPreviewResponse {
+  file: string;
+  format: string;
+  items: ImportPreview[];
+  total: number;
+  duplicates: number;
+  newCount: number;
+}
+
+/** Résultat de `conversations_import`. */
+export interface ImportReport {
+  imported: number;
+  skipped: number;
+  messages: number;
+  source: string;
+  sessions: string[];
+  items: ImportPreview[];
+}
+
+/** État du serveur local compatible OpenAI. */
+export interface ServerStatus {
+  running: boolean;
+  port: number;
+  url: string;
+  authRequired: boolean;
+  tokenHint: string | null;
+  version: string;
+}
+
 /** Événements streamés du backend vers l'UI. */
 export const IPC_EVENTS = {
   chatToken: "chat://token",

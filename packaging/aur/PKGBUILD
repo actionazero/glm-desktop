@@ -1,0 +1,63 @@
+# Maintainer: GLM Desktop contributors
+# PKGBUILD AUR — construit depuis l'archive du tag GitHub v2.0.0.
+#
+# Ce fichier est distinct du PKGBUILD racine (build local depuis un checkout,
+# utilisé pour l'AppImage et le paquet personnel). Voir packaging/README.md.
+pkgname=glm-desktop
+pkgver=2.0.0
+pkgrel=1
+pkgdesc="Assistant IA local : chat, serveur compatible OpenAI, flotte d'agents et artefacts"
+arch=('x86_64' 'aarch64')
+url="https://github.com/actionazero/glm-desktop"
+license=('MIT')
+depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3')
+optdepends=(
+  'bubblewrap: sandbox des outils'
+  'wl-clipboard: presse-papiers Wayland (captures collées)'
+  'grim: captures d''écran'
+  'slurp: sélection de zone'
+  'tesseract: OCR de secours des images'
+  'poppler: OCR des PDF scannés (pdftoppm)'
+  'ollama: modèles locaux'
+  'xdg-desktop-portal-hyprland: portail de capture'
+  'whisper-cpp: dictée locale'
+  'piper: synthèse vocale'
+  'pipewire-tools: enregistrement du microphone (pw-record)'
+  'gnome-keyring: secret-tool pour les clés et jetons'
+)
+makedepends=('rust' 'nodejs' 'pnpm' 'base-devel')
+conflicts=('glm-desktop-git')
+source=("$pkgname-$pkgver.tar.gz::https://github.com/actionazero/glm-desktop/archive/refs/tags/v$pkgver.tar.gz")
+# Remplacer par la somme réelle après publication du tag :
+#   updpkgsums && makepkg --printsrcinfo > .SRCINFO
+sha256sums=('SKIP')
+
+build() {
+  cd "$pkgname-$pkgver"
+
+  export PATH="$HOME/.cargo/bin:$PATH"
+  export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+  # Éviter les CFLAGS Arch (-fno-plt) qui cassent l'assembly de `ring` avec LTO.
+  unset CFLAGS CXXFLAGS LDFLAGS RUSTFLAGS
+  pnpm install --frozen-lockfile
+  pnpm tauri build --no-bundle
+  cargo build --release -p glm-cli
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+
+  install -Dm755 target/release/glm-desktop "$pkgdir/usr/bin/glm-desktop"
+  install -Dm755 target/release/glm "$pkgdir/usr/bin/glm"
+
+  install -Dm644 packaging/glm-desktop.desktop \
+    "$pkgdir/usr/share/applications/glm-desktop.desktop"
+  install -Dm644 apps/desktop/src-tauri/icons/128x128.png \
+    "$pkgdir/usr/share/icons/hicolor/128x128/apps/glm-desktop.png"
+  install -Dm644 apps/desktop/src-tauri/icons/32x32.png \
+    "$pkgdir/usr/share/icons/hicolor/32x32/apps/glm-desktop.png"
+
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 docs/OMARCHY.md "$pkgdir/usr/share/doc/$pkgname/OMARCHY.md"
+}

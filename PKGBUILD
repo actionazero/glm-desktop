@@ -1,10 +1,10 @@
 # Maintainer: GLM Desktop contributors
 pkgname=glm-desktop
-pkgver=1.23.0
+pkgver=2.0.0
 pkgrel=1
-pkgdesc="Assistant IA local : chat, bots compagnons (Dots), flotte d'agents et artefacts"
+pkgdesc="Assistant IA local : chat, serveur compatible OpenAI, flotte d'agents et artefacts"
 arch=('x86_64' 'aarch64')
-url="https://github.com/glm-desktop/glm-desktop"
+url="https://github.com/actionazero/glm-desktop"
 license=('MIT')
 depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3')
 optdepends=(

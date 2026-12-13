@@ -25,11 +25,12 @@ sessions, traces, coûts, tokens, diffs.
 | `glm-llm` | Providers (Ollama, OpenAI-compatible, Anthropic, Google), streaming, tool-calling normalisé | M1 |
 | `glm-agents` | Adaptateurs de CLIs, flotte, worktrees git isolés, merge supervisé | M4–M8 |
 | `glm-mcp` | Client MCP stdio + **HTTP streamable**, serveur MCP intégré (`--mcp`) | M3–M8 |
-| `glm-memory` | SQLite (WAL), FTS5, bots, mémoire, RAG, documents, galerie, profils, prompts, automatisations | M1–M13 |
+| `glm-memory` | SQLite (WAL), FTS5, bots, mémoire, RAG, documents, galerie, profils, prompts, automatisations, import | M1–M14 |
 | `glm-voice` | VAD énergétique, phrases, WAV et réglages voix — logique pure | M5 / M11 |
 | `glm-tools` | Outils sandboxés via `bwrap` (primitives) | M2 |
 | `glm-avatars` | Générateur procédural de Dots, export PNG/SVG | M2 (rendu UI) |
-| `glm-cli` | Binaire `glm` : diagnostic et benchmark | M6 |
+| `glm-server` | Serveur HTTP local compatible OpenAI (auth, SSE), partagé app/CLI | M14 |
+| `glm-cli` | Binaire `glm` : diagnostic, benchmark, serveur, chat, import, prompts | M6 / M14 |
 
 `apps/desktop/src-tauri` est le seul binaire graphique. Il expose les commandes
 Tauri et délègue au domaine.
@@ -66,6 +67,10 @@ Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
   `automation_save`, `automation_delete`, `automation_set_enabled`,
   `automation_runs_list`, `automation_run_now`, `automation_cancel_run`,
   `automation_preview_cron`, `preview_skill_url`, `import_skill_draft`.
+- Commandes M14 : `server_status`, `server_start`, `server_stop`,
+  `server_set_port`, `server_generate_token`, `server_clear_token`,
+  `conversations_preview`, `conversations_import`. Aucun nouvel événement :
+  l'import est synchrone et l'état du serveur est interrogé à la demande.
 - Commandes M12 : `studio_list_dir`, `studio_search_files`,
   `studio_read_file`, `studio_save_file`, `studio_apply_hunk`,
   `studio_git_available`, `studio_git_status`, `studio_git_log`,
@@ -396,3 +401,60 @@ dans l'URL, le binaire et le non-UTF-8, puis valide un `SKILL.md` ou un
 manifeste JSON mono-fichier. `import_skill_draft` réécrit un `SKILL.md` dans
 `skills/<id>/` avec identifiant unique ; rien n'est écrit avant la
 confirmation explicite de l'utilisateur.
+
+## Serveur local et import (M14)
+
+Le crate `glm-server` expose un serveur HTTP local (axum, `127.0.0.1`
+uniquement) partagé par l'application (`Réglages → Serveur local`) et la CLI
+(`glm serve`). Il ne dépend pas de Tauri : le backend est un trait réalisé deux
+fois, une fois avec la base + le trousseau de l'application, une fois par la
+CLI.
+
+```
+Backend (trait)                     glm-server
+  ├─ DesktopBackend (app)             ├─ GET  /health          (public)
+  │    DB + secrets + providers        ├─ GET  /v1/models      (Bearer/local)
+  └─ CliBackend (glm serve)            ├─ POST /v1/chat/completions
+       DB + secret-tool                │     JSON | SSE data: + [DONE]
+                                       └─ POST /v1/completions (pont)
+```
+
+- **Écoute** : `TcpListener::bind("127.0.0.1", port)`, port par défaut 8765
+  (`server.port`), refus explicite `ServerError::PortInUse` si occupé, arrêt
+  propre via `CancellationToken` + `with_graceful_shutdown`.
+- **Authentification** : jeton Bearer optionnel, généré par
+  `glm_server::generate_token()` et stocké dans le trousseau (`server-token`),
+  jamais en SQLite ni dans les logs. La comparaison est à temps constant sur
+  les octets. Sans jeton, `authorize` refuse toute adresse non locale (défense
+  en plus de l'écoute sur la boucle locale).
+- **Modèles** : `/v1/models` interroge les providers activés (délai 8 s),
+  expose `provider/model`, `owned_by`, `context_length` et un booléen `local`.
+  Un client peut envoyer l'identifiant complet ou le nom nu ; le backend nu
+  cherche le modèle chez les providers, local d'abord.
+- **Chat** : messages `system`/`user`/`assistant` (les rôles `tool` et
+  `function` deviennent du contexte utilisateur). Les images data-URL sont
+  transmises au provider. `temperature`, `max_tokens` et `tools` sont acceptés
+  puis ignorés : `Provider::chat` ne les expose pas et le serveur ne fournit
+  **aucun** outil (pas de shell, fichier, MCP ni skill).
+- **Erreurs** : `{"error":{"message","type","param","code"}}` avec 400 (JSON ou
+  requête invalide), 401 (jeton), 403 (non local sans jeton), 404
+  (`model_not_found`) et 502 (`upstream_error`).
+- **App** : `ServerManager` garde le `RunningServer` sous verrou ; l'état
+  (`running`, `port`, `url`, `authRequired`, `tokenHint`) est calculé à la
+  demande. Le serveur est arrêté à la fermeture de la fenêtre.
+- **Import** : la migration SQLite v18 ajoute `imported_conversations`
+  (`source`, `source_id`, `session_id`, titre, compteur, empreinte FNV-1a,
+  date) avec index unique `(source, source_id)`. `glm_memory::import` détecte
+  ChatGPT (`mapping`/`current_node`, branche courante, ignore système/tool),
+  Claude (`chat_messages`, `sender`, dates ISO) et GLM Desktop
+  (`conversations[].session/messages`). Les messages sont normalisés en
+  `user`/`assistant`, remis dans l'ordre et insérés dans une transaction. Un
+  doublon est reconnu par `(source, source_id)` **ou** par empreinte de
+  contenu, donc un réimport du même fichier n'ajoute rien. L'UI Réglages
+  affiche un aperçu (titre, messages, date, badge doublon) et demande une
+  confirmation avant l'écriture.
+- **CLI** : `glm serve`, `glm models`, `glm chat`, `glm conversations
+  import|list`, `glm automations list|run`, `glm prompts list|export`, avec
+  `--json` et `--db <chemin>` pour les bases temporaires. `glm automations run`
+  exécute le prompt avec le modèle du profil (sans outils) et journalise le
+  résultat dans `automation_runs`.

@@ -10,14 +10,19 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+pub mod import;
 mod rag;
+pub use import::{
+    detect_format, parse_export, parse_iso8601_ms, ImportError, ImportFormat, ImportPreview,
+    ImportReport, ImportedConversation, ImportedMessage,
+};
 pub use rag::{
     blob_to_vector, chunk_document, cosine_similarity, local_embedding, normalize_terms,
     reciprocal_rank_fusion, vector_to_blob, TextChunk, CHUNK_OVERLAP_CHARS, CHUNK_TARGET_CHARS,
     LOCAL_EMBEDDING_DIM, LOCAL_EMBEDDING_MODEL, RRF_K,
 };
 
-pub const SCHEMA_VERSION: i64 = 17;
+pub const SCHEMA_VERSION: i64 = 18;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -526,6 +531,30 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_automation_queue_unique
     ON automation_queue(automation_id, scheduled_for);
 CREATE INDEX IF NOT EXISTS idx_automation_queue_due
     ON automation_queue(scheduled_for, created_at);
+"#;
+
+/// v18 — M14 : import de conversations (ChatGPT, Claude, GLM Desktop).
+///
+/// On ne stocke que des métadonnées de source (identifiant, titre, dates,
+/// empreinte, compteur) pour détecter les doublons. Aucun secret, aucune clé :
+/// les messages eux-mêmes restent dans `messages`, liés à leur session.
+const MIGRATION_V18: &str = r#"
+CREATE TABLE IF NOT EXISTS imported_conversations (
+    id            TEXT PRIMARY KEY,
+    source        TEXT NOT NULL,
+    source_id     TEXT NOT NULL,
+    session_id    TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    title         TEXT NOT NULL DEFAULT '',
+    message_count INTEGER NOT NULL DEFAULT 0,
+    fingerprint   TEXT NOT NULL,
+    imported_at   INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_imported_source
+    ON imported_conversations(source, source_id);
+CREATE INDEX IF NOT EXISTS idx_imported_fingerprint
+    ON imported_conversations(fingerprint);
+CREATE INDEX IF NOT EXISTS idx_imported_session
+    ON imported_conversations(session_id);
 "#;
 
 const MIGRATION_V12: &str = r#"
@@ -1174,6 +1203,9 @@ impl Db {
         if version < 17 {
             connection.execute_batch(MIGRATION_V17)?;
         }
+        if version < 18 {
+            connection.execute_batch(MIGRATION_V18)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1203,6 +1235,178 @@ impl Db {
     pub fn schema_version(&self) -> Result<i64, MemoryError> {
         let connection = self.lock()?;
         Ok(connection.query_row("PRAGMA user_version", [], |row| row.get(0))?)
+    }
+
+    // ---- Import de conversations (M14) ---------------------------------
+
+    /// Indique si une conversation a déjà été importée (source ou empreinte).
+    fn import_exists(
+        connection: &Connection,
+        conversation: &ImportedConversation,
+    ) -> Result<bool, MemoryError> {
+        let count: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM imported_conversations
+             WHERE source = ?1 AND (source_id = ?2 OR fingerprint = ?3)",
+            params![
+                conversation.source,
+                conversation.source_id,
+                conversation.fingerprint
+            ],
+            |row| row.get(0),
+        )?;
+        Ok(count > 0)
+    }
+
+    fn preview_item(conversation: &ImportedConversation, duplicate: bool) -> ImportPreview {
+        let excerpt = conversation
+            .messages
+            .iter()
+            .find(|message| message.role == "user")
+            .or_else(|| conversation.messages.first())
+            .map(|message| {
+                let cleaned = message
+                    .content
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                cleaned.chars().take(140).collect::<String>()
+            })
+            .unwrap_or_default();
+        ImportPreview {
+            title: conversation.title.clone(),
+            source: conversation.source.clone(),
+            source_id: conversation.source_id.clone(),
+            message_count: conversation.messages.len(),
+            created_at: conversation.created_at,
+            updated_at: conversation.updated_at,
+            duplicate,
+            excerpt,
+        }
+    }
+
+    /// Aperçu (avec détection de doublons) sans rien écrire.
+    pub fn import_preview(
+        &self,
+        conversations: &[ImportedConversation],
+    ) -> Result<Vec<ImportPreview>, MemoryError> {
+        let connection = self.lock()?;
+        let mut previews = Vec::with_capacity(conversations.len());
+        for conversation in conversations {
+            let duplicate = Self::import_exists(&connection, conversation)?;
+            previews.push(Self::preview_item(conversation, duplicate));
+        }
+        Ok(previews)
+    }
+
+    /// Importe les conversations inconnues et ignore les doublons.
+    pub fn import_conversations(
+        &self,
+        conversations: &[ImportedConversation],
+    ) -> Result<ImportReport, MemoryError> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction()?;
+        let now = now_ms();
+        let mut imported = 0usize;
+        let mut skipped = 0usize;
+        let mut messages = 0usize;
+        let mut sessions = Vec::new();
+        let mut items = Vec::with_capacity(conversations.len());
+        let mut sources: Vec<String> = Vec::new();
+
+        for conversation in conversations {
+            if Self::import_exists(&transaction, conversation)? {
+                skipped += 1;
+                items.push(Self::preview_item(conversation, true));
+                continue;
+            }
+            let session_id = uuid::Uuid::new_v4().to_string();
+            let created_at = if conversation.created_at > 0 {
+                conversation.created_at
+            } else {
+                now
+            };
+            let updated_at = conversation.updated_at.max(created_at);
+            transaction.execute(
+                "INSERT INTO sessions (id, title, model, bot_id, created_at, updated_at)
+                 VALUES (?1, ?2, NULL, ?3, ?4, ?5)",
+                params![
+                    session_id,
+                    conversation.title.trim(),
+                    glm_core::DEFAULT_BOT_ID,
+                    created_at,
+                    updated_at
+                ],
+            )?;
+            for (index, message) in conversation.messages.iter().enumerate() {
+                let message_created_at = message.created_at.unwrap_or(created_at + index as i64);
+                transaction.execute(
+                    "INSERT INTO messages
+                        (id, session_id, role, content, reasoning, model, tokens_in,
+                         tokens_out, provider_id, cost_usd, created_at, seq)
+                     VALUES (?1, ?2, ?3, ?4, NULL, NULL, NULL, NULL, NULL, NULL, ?5, ?6)",
+                    params![
+                        uuid::Uuid::new_v4().to_string(),
+                        session_id,
+                        message.role,
+                        message.content.trim(),
+                        message_created_at,
+                        index as i64 + 1
+                    ],
+                )?;
+            }
+            transaction.execute(
+                "INSERT INTO imported_conversations
+                    (id, source, source_id, session_id, title, message_count,
+                     fingerprint, imported_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    uuid::Uuid::new_v4().to_string(),
+                    conversation.source,
+                    conversation.source_id,
+                    session_id,
+                    conversation.title,
+                    conversation.messages.len() as i64,
+                    conversation.fingerprint,
+                    now
+                ],
+            )?;
+            if !sources.contains(&conversation.source) {
+                sources.push(conversation.source.clone());
+            }
+            imported += 1;
+            messages += conversation.messages.len();
+            sessions.push(session_id);
+            items.push(Self::preview_item(conversation, false));
+        }
+        transaction.commit()?;
+
+        let source = match sources.as_slice() {
+            [] => "none".to_string(),
+            [single] => single.clone(),
+            _ => "mixed".to_string(),
+        };
+        Ok(ImportReport {
+            imported,
+            skipped,
+            messages,
+            source,
+            sessions,
+            items,
+        })
+    }
+
+    /// Nombre de conversations importées, par source.
+    pub fn import_counts(&self) -> Result<Vec<(String, i64)>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT source, COUNT(*) FROM imported_conversations GROUP BY source ORDER BY source",
+        )?;
+        let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        let mut counts = Vec::new();
+        for row in rows {
+            counts.push(row?);
+        }
+        Ok(counts)
     }
 
     // ---- Sessions -------------------------------------------------------
@@ -5642,7 +5846,7 @@ mod user_memory_tests {
         let path = directory.path().join(DATABASE_FILE);
         {
             let db = Db::open(&path).expect("base");
-            assert_eq!(db.schema_version().expect("version"), 17);
+            assert_eq!(db.schema_version().expect("version"), SCHEMA_VERSION);
             let connection = db.lock().expect("verrou");
             // Rejouer la migration sur la même base ne casse rien.
             connection
@@ -5666,7 +5870,118 @@ mod user_memory_tests {
             }
         }
         let reopened = Db::open(&path).expect("réouverture");
-        assert_eq!(reopened.schema_version().expect("version"), 17);
+        assert_eq!(reopened.schema_version().expect("version"), SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn migration_v18_is_idempotent_and_creates_import_table() {
+        let directory = tempfile::tempdir().expect("répertoire");
+        let path = directory.path().join(DATABASE_FILE);
+        {
+            let db = Db::open(&path).expect("base");
+            assert_eq!(db.schema_version().expect("version"), 18);
+            let connection = db.lock().expect("verrou");
+            connection
+                .execute_batch(MIGRATION_V18)
+                .expect("migration idempotente");
+            let count: i64 = connection
+                .query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE name = 'imported_conversations'",
+                    [],
+                    |row| row.get(0),
+                )
+                .expect("sqlite_master");
+            assert_eq!(count, 1);
+        }
+        let reopened = Db::open(&path).expect("réouverture");
+        assert_eq!(reopened.schema_version().expect("version"), 18);
+    }
+
+    fn imported_conversation(source_id: &str, content: &str) -> ImportedConversation {
+        let messages = vec![
+            ImportedMessage {
+                role: "user".into(),
+                content: content.into(),
+                created_at: Some(1_700_000_000_000),
+            },
+            ImportedMessage {
+                role: "assistant".into(),
+                content: "Réponse.".into(),
+                created_at: Some(1_700_000_001_000),
+            },
+        ];
+        ImportedConversation {
+            source: "chatgpt".into(),
+            source_id: source_id.into(),
+            title: format!("Import {source_id}"),
+            created_at: 1_700_000_000_000,
+            updated_at: 1_700_000_060_000,
+            fingerprint: import::fingerprint("chatgpt", source_id, "titre", &messages),
+            messages,
+        }
+    }
+
+    #[test]
+    fn import_conversations_dedupes_and_preserves_order() {
+        let db = db();
+        let conversation = imported_conversation("conv-1", "Bonjour l'import");
+        let preview = db
+            .import_preview(std::slice::from_ref(&conversation))
+            .expect("aperçu");
+        assert_eq!(preview.len(), 1);
+        assert!(!preview[0].duplicate);
+        assert_eq!(preview[0].message_count, 2);
+
+        let report = db
+            .import_conversations(std::slice::from_ref(&conversation))
+            .expect("import");
+        assert_eq!(report.imported, 1);
+        assert_eq!(report.skipped, 0);
+        assert_eq!(report.messages, 2);
+        assert_eq!(report.source, "chatgpt");
+
+        let messages = db.list_messages(&report.sessions[0]).expect("messages");
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].role, "user");
+        assert_eq!(messages[0].content, "Bonjour l'import");
+        assert_eq!(messages[1].role, "assistant");
+        assert_eq!(messages[0].seq, 1);
+        assert_eq!(messages[1].seq, 2);
+
+        let again = db
+            .import_conversations(std::slice::from_ref(&conversation))
+            .expect("second import");
+        assert_eq!(again.imported, 0);
+        assert_eq!(again.skipped, 1);
+        assert!(again.items[0].duplicate);
+        assert_eq!(
+            db.import_counts().expect("comptes"),
+            vec![("chatgpt".into(), 1)]
+        );
+    }
+
+    #[test]
+    fn import_detects_duplicates_by_fingerprint_even_with_another_id() {
+        let db = db();
+        let first = imported_conversation("conv-a", "Contenu identique");
+        db.import_conversations(std::slice::from_ref(&first))
+            .expect("import");
+        let mut second = first.clone();
+        second.source_id = "conv-b".into();
+        let report = db.import_conversations(&[second]).expect("doublon");
+        assert_eq!(report.imported, 0);
+        assert_eq!(report.skipped, 1);
+    }
+
+    #[test]
+    fn deleting_an_imported_session_removes_its_import_record() {
+        let db = db();
+        let conversation = imported_conversation("conv-delete", "À supprimer");
+        let report = db
+            .import_conversations(std::slice::from_ref(&conversation))
+            .expect("import");
+        db.delete_session(&report.sessions[0]).expect("suppression");
+        assert!(db.import_counts().expect("comptes").is_empty());
     }
 
     #[test]
