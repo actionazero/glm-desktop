@@ -91,7 +91,9 @@ export function WorkingDirMenu({
         onClick={() => setMenuOpen(!menuOpen)}
       >
         <FolderOpen size={15} strokeWidth={1.5} />
-        <span>{workingDir ? baseName(workingDir) : t("workingDir.none")}</span>
+        <span className="working-dir-name">
+          {workingDir ? baseName(workingDir) : t("workingDir.none")}
+        </span>
       </button>
 
       {menuOpen && (

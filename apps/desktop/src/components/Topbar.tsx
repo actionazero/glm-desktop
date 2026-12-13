@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -9,6 +9,7 @@ import {
   Globe,
   Languages,
   Moon,
+  MoreHorizontal,
   PanelRight,
   Sparkles,
   Sun,
@@ -32,6 +33,33 @@ const THEME_KEY: Record<ThemeName, MessageKey> = {
   oled: "topbar.theme.oled",
 };
 
+type TopbarMode = "full" | "compact" | "narrow";
+
+const FULL_MIN = 680;
+const COMPACT_MIN = 620;
+
+function useDismiss(
+  open: boolean,
+  setOpen: (open: boolean) => void,
+  ref: React.RefObject<HTMLDivElement | null>,
+) {
+  useEffect(() => {
+    if (!open) return;
+    function onPointer(event: MouseEvent) {
+      if (!ref.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open, ref, setOpen]);
+}
+
 export function Topbar() {
   const theme = useAppStore((state) => state.theme);
   const cycleTheme = useAppStore((state) => state.cycleTheme);
@@ -52,6 +80,32 @@ export function Topbar() {
   const exportSession = useChatStore((state) => state.exportSession);
 
   const [notice, setNotice] = useState<string | null>(null);
+  const [mode, setMode] = useState<TopbarMode>("full");
+  const [exportOpen, setExportOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const rootRef = useRef<HTMLElement>(null);
+  const exportRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLDivElement>(null);
+
+  useDismiss(exportOpen, setExportOpen, exportRef);
+  useDismiss(moreOpen, setMoreOpen, moreRef);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    function update() {
+      const width = root?.clientWidth || window.innerWidth;
+      setMode(width >= FULL_MIN ? "full" : width >= COMPACT_MIN ? "compact" : "narrow");
+    }
+    update();
+    const observer =
+      typeof ResizeObserver !== "undefined" && root ? new ResizeObserver(update) : null;
+    if (root && observer) observer.observe(root);
+    window.addEventListener("resize", update);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, []);
 
   function notify(message: string) {
     setNotice(message);
@@ -61,16 +115,19 @@ export function Topbar() {
   const t = (key: MessageKey) => translate(locale, key);
   const ThemeIcon = THEME_ICON[theme];
   const activeSession = sessions.find((session) => session.id === activeSessionId);
+  const exportAvailable = view === "chat" && Boolean(activeSession);
 
   async function handlePdf() {
     if (!activeSessionId) return;
+    setExportOpen(false);
+    setMoreOpen(false);
     const slug = (activeSession?.title ?? "conversation")
       .toLowerCase()
       .replace(/[^a-z0-9àâçéèêëîïôûùüÿñæœ]+/gi, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 60);
     const path = await save({
-      title: "Exporter en PDF",
+      title: t("export.pdf"),
       defaultPath: `${slug || "conversation"}.pdf`,
       filters: [{ name: "PDF", extensions: ["pdf"] }],
     });
@@ -92,6 +149,8 @@ export function Topbar() {
   }
 
   async function handleExport(format: "md" | "html") {
+    setExportOpen(false);
+    setMoreOpen(false);
     const path = await exportSession(format);
     if (!path) return;
     setNotice(
@@ -102,8 +161,51 @@ export function Topbar() {
     window.setTimeout(() => setNotice(null), 4500);
   }
 
+  function appearanceItems() {
+    return (
+      <>
+        <button
+          type="button"
+          role="menuitem"
+          className="topbar-menu-item"
+          onClick={() => setWebOpen(true)}
+        >
+          <Globe size={15} strokeWidth={1.5} />
+          <span>{t("web.title")}</span>
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          className="topbar-menu-item"
+          onClick={cycleTheme}
+        >
+          <ThemeIcon size={15} strokeWidth={1.5} />
+          <span>{`${t("topbar.theme")} · ${t(THEME_KEY[theme])}`}</span>
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          className="topbar-menu-item"
+          onClick={toggleLocale}
+        >
+          <Languages size={15} strokeWidth={1.5} />
+          <span>{t("lang.toggle")}</span>
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          className="topbar-menu-item"
+          onClick={() => togglePanel()}
+        >
+          <PanelRight size={15} strokeWidth={1.5} />
+          <span>{t("topbar.panel")}</span>
+        </button>
+      </>
+    );
+  }
+
   return (
-    <header className="topbar">
+    <header className="topbar" ref={rootRef} data-mode={mode}>
       <div className="topbar-title">
         <h1>
           {view === "bots"
@@ -116,109 +218,194 @@ export function Topbar() {
                   ? t("connections.title")
                   : view === "fleet"
                     ? t("fleet.title")
-                  : view === "settings"
-                    ? t("settings.title")
-                    : activeSession?.title ?? t("nav.newChat")}
+                    : view === "settings"
+                      ? t("settings.title")
+                      : (activeSession?.title ?? t("nav.newChat"))}
         </h1>
         <span className="topbar-badge">M8</span>
       </div>
 
       <div className="topbar-actions">
-        <button
-          type="button"
-          className="model-pill"
-          title={t("topbar.model")}
-          onClick={() => setPickerOpen(!pickerOpen)}
-          aria-haspopup="dialog"
-          aria-expanded={pickerOpen}
-        >
-          <Sparkles size={15} strokeWidth={1.5} />
-          <span>{selectedModel ?? "—"}</span>
-          <span className="pill-tag">
-            {providers.find((entry) => entry.provider.id === selectedProviderId)
-              ?.local
-              ? t("topbar.local")
-              : t("topbar.cloud")}
-          </span>
-        </button>
+        <div className="topbar-group">
+          <button
+            type="button"
+            className="model-pill"
+            title={t("topbar.model")}
+            onClick={() => setPickerOpen(!pickerOpen)}
+            aria-haspopup="dialog"
+            aria-expanded={pickerOpen}
+          >
+            <Sparkles size={15} strokeWidth={1.5} />
+            {mode !== "narrow" && (
+              <span className="pill-name">{selectedModel ?? "—"}</span>
+            )}
+            {mode === "full" && (
+              <span className="pill-tag">
+                {providers.find((entry) => entry.provider.id === selectedProviderId)?.local
+                  ? t("topbar.local")
+                  : t("topbar.cloud")}
+              </span>
+            )}
+          </button>
+        </div>
 
         {pickerOpen && <ModelPicker onClose={() => setPickerOpen(false)} />}
 
-        <WorkingDirMenu onNotice={notify} />
+        <div className="topbar-group">
+          <WorkingDirMenu onNotice={notify} />
+        </div>
 
-        {view === "chat" && activeSession && (
-          <div className="topbar-export">
+        {mode !== "narrow" && exportAvailable && (
+          <div className="topbar-group" ref={exportRef}>
+            <div className="topbar-menu-wrap">
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setExportOpen(!exportOpen)}
+                title={t("topbar.export")}
+                aria-label={t("topbar.export")}
+                aria-haspopup="menu"
+                aria-expanded={exportOpen}
+              >
+                <FileDown size={18} strokeWidth={1.5} />
+              </button>
+              {exportOpen && (
+                <div className="topbar-menu" role="menu" aria-label={t("topbar.export")}>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="topbar-menu-item"
+                    onClick={() => void handleExport("md")}
+                  >
+                    <FileText size={15} strokeWidth={1.5} />
+                    <span>{t("export.md")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="topbar-menu-item"
+                    onClick={() => void handleExport("html")}
+                  >
+                    <FileCode size={15} strokeWidth={1.5} />
+                    <span>{t("export.html")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="topbar-menu-item"
+                    onClick={() => void handlePdf()}
+                  >
+                    <FileDown size={15} strokeWidth={1.5} />
+                    <span>{t("export.pdf")}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {mode === "full" && (
+          <div className="topbar-group">
             <button
               type="button"
               className="icon-button"
-              onClick={() => void handleExport("md")}
-              title={t("export.md")}
-              aria-label={t("export.md")}
+              onClick={() => setWebOpen(true)}
+              title={t("web.title")}
+              aria-label={t("web.title")}
             >
-              <FileText size={18} strokeWidth={1.5} />
+              <Globe size={18} strokeWidth={1.5} />
             </button>
             <button
               type="button"
               className="icon-button"
-              onClick={() => void handleExport("html")}
-              title={t("export.html")}
-              aria-label={t("export.html")}
+              onClick={cycleTheme}
+              title={`${t("topbar.theme")} · ${t(THEME_KEY[theme])}`}
+              aria-label={`${t("topbar.theme")} · ${t(THEME_KEY[theme])}`}
             >
-              <FileCode size={18} strokeWidth={1.5} />
+              <ThemeIcon size={18} strokeWidth={1.5} />
             </button>
             <button
               type="button"
               className="icon-button"
-              onClick={() => void handlePdf()}
-              title={t("export.pdf")}
-              aria-label={t("export.pdf")}
+              onClick={toggleLocale}
+              title={t("lang.toggle")}
+              aria-label={t("lang.toggle")}
             >
-              <FileDown size={18} strokeWidth={1.5} />
+              <Languages size={18} strokeWidth={1.5} />
+              <span className="lang-code">{locale.toUpperCase()}</span>
             </button>
           </div>
         )}
 
-        <button
-          type="button"
-          className="icon-button"
-          onClick={() => setWebOpen(true)}
-          title={t("web.title")}
-          aria-label={t("web.title")}
-        >
-          <Globe size={18} strokeWidth={1.5} />
-        </button>
+        {mode === "full" && (
+          <div className="topbar-group">
+            <button
+              type="button"
+              className={`icon-button ${panelOpen ? "is-active" : ""}`}
+              onClick={() => togglePanel()}
+              title={t("topbar.panel")}
+              aria-label={t("topbar.panel")}
+              aria-pressed={panelOpen}
+            >
+              <PanelRight size={18} strokeWidth={1.5} />
+            </button>
+          </div>
+        )}
 
-        <button
-          type="button"
-          className="icon-button"
-          onClick={cycleTheme}
-          title={`${t("topbar.theme")} · ${t(THEME_KEY[theme])}`}
-          aria-label={`${t("topbar.theme")} · ${t(THEME_KEY[theme])}`}
-        >
-          <ThemeIcon size={18} strokeWidth={1.5} />
-        </button>
-
-        <button
-          type="button"
-          className="icon-button"
-          onClick={toggleLocale}
-          title={t("lang.toggle")}
-          aria-label={t("lang.toggle")}
-        >
-          <Languages size={18} strokeWidth={1.5} />
-          <span className="lang-code">{locale.toUpperCase()}</span>
-        </button>
-
-        <button
-          type="button"
-          className={`icon-button ${panelOpen ? "is-active" : ""}`}
-          onClick={() => togglePanel()}
-          title={t("topbar.panel")}
-          aria-label={t("topbar.panel")}
-          aria-pressed={panelOpen}
-        >
-          <PanelRight size={18} strokeWidth={1.5} />
-        </button>
+        {mode !== "full" && (
+          <div className="topbar-group" ref={moreRef}>
+            <div className="topbar-menu-wrap">
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setMoreOpen(!moreOpen)}
+                title={t("topbar.more")}
+                aria-label={t("topbar.more")}
+                aria-haspopup="menu"
+                aria-expanded={moreOpen}
+              >
+                <MoreHorizontal size={18} strokeWidth={1.5} />
+              </button>
+              {moreOpen && (
+                <div className="topbar-menu" role="menu" aria-label={t("topbar.more")}>
+                  {mode === "narrow" && exportAvailable && (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="topbar-menu-item"
+                        onClick={() => void handleExport("md")}
+                      >
+                        <FileText size={15} strokeWidth={1.5} />
+                        <span>{t("export.md")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="topbar-menu-item"
+                        onClick={() => void handleExport("html")}
+                      >
+                        <FileCode size={15} strokeWidth={1.5} />
+                        <span>{t("export.html")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="topbar-menu-item"
+                        onClick={() => void handlePdf()}
+                      >
+                        <FileDown size={15} strokeWidth={1.5} />
+                        <span>{t("export.pdf")}</span>
+                      </button>
+                      <div className="topbar-menu-separator" role="separator" />
+                    </>
+                  )}
+                  {appearanceItems()}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {notice && (
@@ -226,7 +413,6 @@ export function Topbar() {
           {notice}
         </div>
       )}
-
     </header>
   );
 }

@@ -2,6 +2,7 @@ import { Boxes, Globe, Terminal, Users, X } from "lucide-react";
 import { useAppStore } from "../store/app";
 import { lazy, Suspense } from "react";
 import { translate } from "../i18n";
+import { Tooltip } from "./Tooltip";
 
 const ArtifactPanel = lazy(() =>
   import("./ArtifactPanel").then((module) => ({ default: module.ArtifactPanel })),
@@ -35,7 +36,7 @@ export function SidePanel() {
             onClick={() => setPanelTab("artifacts")}
           >
             <Boxes size={15} strokeWidth={1.5} />
-            {t("panel.artifacts")}
+            <span className="panel-tab-label">{t("panel.artifacts")}</span>
           </button>
           <button
             type="button"
@@ -45,7 +46,7 @@ export function SidePanel() {
             onClick={() => setPanelTab("fleet")}
           >
             <Users size={15} strokeWidth={1.5} />
-            {t("panel.fleet")}
+            <span className="panel-tab-label">{t("panel.fleet")}</span>
           </button>
           <button
             type="button"
@@ -55,7 +56,7 @@ export function SidePanel() {
             onClick={() => setPanelTab("tasks")}
           >
             <Terminal size={15} strokeWidth={1.5} />
-            {t("panel.tasks")}
+            <span className="panel-tab-label">{t("panel.tasks")}</span>
           </button>
           <button
             type="button"
@@ -65,18 +66,19 @@ export function SidePanel() {
             onClick={() => setPanelTab("preview")}
           >
             <Globe size={15} strokeWidth={1.5} />
-            {t("panel.preview")}
+            <span className="panel-tab-label">{t("panel.preview")}</span>
           </button>
         </div>
-        <button
-          type="button"
-          className="icon-button"
-          onClick={closePanel}
-          title={t("panel.close")}
-          aria-label={t("panel.close")}
-        >
-          <X size={17} strokeWidth={1.5} />
-        </button>
+        <Tooltip label={t("panel.close")}>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={closePanel}
+            aria-label={t("panel.close")}
+          >
+            <X size={17} strokeWidth={1.5} />
+          </button>
+        </Tooltip>
       </header>
 
       <div className="side-panel-body">

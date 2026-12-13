@@ -63,8 +63,8 @@
   /* Layout. */
   --sidebar-w: 272px;
   --sidebar-w-collapsed: 64px;
-  --topbar-h: 48px;
-  --panel-w: 420px;
+  --topbar-h: 56px;
+  --panel-w: clamp(300px, 30vw, 420px);
   --chat-max: 760px;
   --composer-min: 56px;
   --composer-max: 240px;
@@ -78,6 +78,15 @@
   --space-6: 24px;
   --space-8: 32px;
   --space-10: 40px;
+
+  /* Grille d'espacement sémantique (dérivée de l'échelle 4 px). */
+  --space-control: var(--space-2);   /* 8 px entre contrôles interactifs */
+  --space-group: var(--space-4);     /* 16 px entre groupes logiques */
+  --window-gutter: var(--space-3);   /* 12 px de marge de fenêtre */
+  --topbar-padding: var(--space-2);  /* 8 px de padding interne topbar */
+  --control-size: 32px;
+  --control-size-lg: 40px;
+  --separator: rgba(255, 255, 255, 0.1);
 }
 
 [data-theme="light"] {
@@ -87,6 +96,7 @@
   --bg-3: #e6ecf2;
   --border: rgba(15, 23, 42, 0.1);
   --border-strong: rgba(15, 23, 42, 0.18);
+  --separator: rgba(15, 23, 42, 0.1);
   --text-1: #0f172a;
   --text-2: #475569;
   --text-3: #94a3b8;

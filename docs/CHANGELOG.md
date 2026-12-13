@@ -2,6 +2,28 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.16.1] — 2026-12-13
+
+### Corrigé
+
+- **UI** : topbar groupée avec séparateurs et menu ⋯, espacements systématisés
+  (8 px entre contrôles, 16 px entre groupes, 12 px de marge de fenêtre),
+  exports regroupés en un menu, apparence regroupée, hauteur de topbar unifiée.
+- **Panneau droit** : en-tête autonome avec onglets et fermeture, largeur
+  réductible (`clamp(300px, 30vw, 420px)`), info-bulle « Fermer le panneau »
+  clampée dans le viewport.
+- **Accueil** : CTA en ligne ou en colonne selon la largeur, sans wrap 2+1.
+- **Composer** : footer espacé, indices sur une seule ligne tronquée.
+- **Artifacts/Tâches** : cadre pointillé avec marges internes, sans débordement.
+- **Robustesse** : minWidth/minHeight 1024×680, vues compactées sous 760 px
+  (Réglages), captures 1920 → 1024 sans chevauchement ni scroll horizontal.
+
+### Vérifié
+
+- Captures AVANT/APRÈS aux tailles 1920×1040, 1440×900, 1280×800, 1100×700,
+  1024×680 sous Hyprland (échelle 1).
+- 92 tests UI et 169 tests Rust ; fmt, clippy, tsc et build verts.
+
 ## [1.16.0] — 2026-12-13
 
 ### Ajouté

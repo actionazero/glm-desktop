@@ -927,10 +927,9 @@
 .working-dir-pill {
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 28px;
+  gap: var(--space-control);
+  height: var(--control-size);
   max-width: 190px;
-  margin-right: var(--space-2);
   padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
@@ -2919,10 +2918,12 @@
 
 .artifact-view {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  height: 100%;
+  height: auto;
   min-height: 0;
-  margin: calc(var(--space-4) * -1);
+  margin: calc(var(--space-3) * -1);
+  overflow: hidden;
 }
 
 .artifact-toolbar {
@@ -6096,4 +6097,51 @@ body.grain-on::before {
   width: 100%;
   border: 0;
   background: #fff;
+}
+
+
+/* ---------------- Réglages compacts (conteneur principal) ---------------- */
+
+@container (max-width: 760px) {
+  .settings-view {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .settings-nav {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    overflow: visible;
+  }
+
+  .settings-nav-head {
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .settings-nav-head h2 {
+    margin-bottom: var(--space-2);
+    font-size: var(--text-md);
+  }
+
+  .settings-nav nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    max-height: 148px;
+    padding: var(--space-2);
+    overflow-y: auto;
+  }
+
+  .settings-nav-item {
+    flex: 0 0 auto;
+    padding: 6px 8px;
+  }
+
+  .settings-content {
+    padding: var(--space-4);
+  }
+
+  .setting-row {
+    flex-wrap: wrap;
+  }
 }
