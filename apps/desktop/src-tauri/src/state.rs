@@ -11,6 +11,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::background::BackgroundManager;
 use crate::connections::ConnectionManager;
+use crate::conversation::VoiceEngine;
 use crate::fleet::FleetManager;
 use crate::mcp::McpManager;
 use crate::subagents::SubagentManager;
@@ -64,6 +65,8 @@ pub struct AppState {
     pub merges: Arc<Mutex<HashMap<String, glm_agents::MergeProposal>>>,
     /// Sérialise la file d'indexation des documents (une ingestion à la fois).
     pub documents_lock: Arc<tokio::sync::Mutex<()>>,
+    /// Mode conversation : capture continue, VAD et lecture Piper annulable.
+    pub voice: Arc<VoiceEngine>,
 }
 
 impl AppState {
@@ -80,7 +83,7 @@ impl AppState {
             generations: Arc::new(Mutex::new(HashMap::new())),
             mcp: Arc::new(McpManager::default()),
             fleet: Arc::new(FleetManager::default()),
-            connections: Arc::new(ConnectionManager::new(db)),
+            connections: Arc::new(ConnectionManager::new(db.clone())),
             terminal: Arc::new(TerminalManager::default()),
             active_session: Arc::new(Mutex::new(None)),
             active_model: Arc::new(Mutex::new(None)),
@@ -92,6 +95,7 @@ impl AppState {
             approval_session: Arc::new(Mutex::new(HashMap::new())),
             merges: Arc::new(Mutex::new(HashMap::new())),
             documents_lock: Arc::new(tokio::sync::Mutex::new(())),
+            voice: Arc::new(VoiceEngine::new(db.clone())),
         }
     }
 }

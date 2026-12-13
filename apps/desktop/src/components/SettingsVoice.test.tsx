@@ -59,4 +59,38 @@ describe("Réglages — Voix Superwhisper", () => {
     );
     expect(screen.getByText("Superwhisper (Omarchy)", { selector: "option" })).toBeTruthy();
   });
+
+  it("expose les réglages VAD, silence, vitesse et barge-in", async () => {
+    render(<SettingsView />);
+    expect(await screen.findByText("Sensibilité du VAD")).toBeTruthy();
+    expect(screen.getByText("Silence de fin de parole")).toBeTruthy();
+    expect(screen.getByText("Vitesse Piper")).toBeTruthy();
+    expect(screen.getByText("Volume Piper")).toBeTruthy();
+
+    const sliders = screen.getAllByRole("slider");
+    expect(sliders).toHaveLength(4);
+    fireEvent.change(sliders[1], { target: { value: "1200" } });
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("set_setting", {
+        key: "voice.silenceMs",
+        value: "1200",
+      }),
+    );
+
+    const switches = screen.getAllByRole("switch");
+    // barge-in, lecture auto, démarrage automatique du mode conversation.
+    expect(switches).toHaveLength(3);
+    fireEvent.click(switches[0]);
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("set_setting", {
+        key: "voice.bargeIn",
+        value: "false",
+      }),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Ouvrir la Conversation" }),
+    );
+    expect(useAppStore.getState().view).toBe("conversation");
+  });
 });

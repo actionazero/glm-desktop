@@ -13,6 +13,9 @@ import type {
   ToolApproval,
   ToolCallRecord,
   UpdateInfo,
+  VoiceLevelPayload,
+  VoiceStatePayload,
+  VoiceTranscriptPayload,
 } from "@glm/shared";
 import { IPC_EVENTS } from "@glm/shared";
 import { Sidebar } from "./components/Sidebar";
@@ -57,6 +60,11 @@ const GalleryView = lazy(() =>
     default: module.GalleryView,
   })),
 );
+const ConversationView = lazy(() =>
+  import("./components/ConversationView").then((module) => ({
+    default: module.ConversationView,
+  })),
+);
 const SubagentPanel = lazy(() =>
   import("./components/SubagentPanel").then((module) => ({
     default: module.SubagentPanel,
@@ -75,6 +83,11 @@ import { useTasksStore } from "./store/tasks";
 import { usePreviewStore } from "./store/preview";
 import { useTerminalStore } from "./store/terminal";
 import { useWorkspaceStore } from "./store/workspace";
+import {
+  attachVoiceStreaming,
+  detachVoiceStreaming,
+  useVoiceStore,
+} from "./store/voice";
 import { fetchAppInfo, inTauri } from "./lib/tauri";
 import { translate } from "./i18n";
 
@@ -120,6 +133,9 @@ export default function App() {
   // Écoute des événements de streaming (une seule fois par fenêtre).
   useEffect(() => {
     if (!inTauri()) return;
+    // Lecture Piper au fil de l'eau (autoRead ou mode conversation). Attaché
+    // avec les écouteurs pour survivre au double montage de StrictMode.
+    attachVoiceStreaming();
     const listeners = Promise.all([
       listen<TokenPayload>(IPC_EVENTS.chatToken, (event) =>
         useChatStore.getState().onToken(event.payload),
@@ -158,8 +174,18 @@ export default function App() {
       listen<number>(IPC_EVENTS.closeRequested, (event) =>
         setClosePrompt(event.payload),
       ),
+      listen<VoiceStatePayload>(IPC_EVENTS.voiceState, (event) =>
+        useVoiceStore.getState().onState(event.payload),
+      ),
+      listen<VoiceTranscriptPayload>(IPC_EVENTS.voiceTranscript, (event) =>
+        useVoiceStore.getState().onTranscript(event.payload),
+      ),
+      listen<VoiceLevelPayload>(IPC_EVENTS.voiceLevel, (event) =>
+        useVoiceStore.getState().onLevel(event.payload),
+      ),
     ]);
     return () => {
+      detachVoiceStreaming();
       void listeners.then((unlisten) => unlisten.forEach((fn) => fn()));
     };
   }, []);
@@ -176,6 +202,10 @@ export default function App() {
           enterToSend: settings["general.enterToSend"] !== "false",
           autoRead: settings["voice.autoRead"] === "true",
         });
+        // Démarrage explicite seulement : jamais de micro ouvert par défaut.
+        if (settings["voice.conversationAutostart"] === "true") {
+          void useVoiceStore.getState().start();
+        }
       })
       .catch(() => undefined);
     return () => {
@@ -220,6 +250,7 @@ export default function App() {
     void useSubagentsStore.getState().load();
     void useTasksStore.getState().load();
     void usePreviewStore.getState().load();
+    void useVoiceStore.getState().refresh();
   }, []);
 
   // Ctrl+L : ramène le focus dans le composer (comme la barre d'adresse).
@@ -271,6 +302,9 @@ export default function App() {
       } else if (key === "w" && event.shiftKey) {
         event.preventDefault();
         useAppStore.getState().setWebOpen(true);
+      } else if (key === "v" && event.shiftKey) {
+        event.preventDefault();
+        useAppStore.getState().setView("conversation");
       } else if (key === "c" && event.shiftKey) {
         event.preventDefault();
         useAppStore.getState().setView("connections");
@@ -332,6 +366,8 @@ export default function App() {
             <DocumentsView />
           ) : view === "images" ? (
             <GalleryView />
+          ) : view === "conversation" ? (
+            <ConversationView />
           ) : view === "settings" ? (
             <SettingsView />
           ) : (

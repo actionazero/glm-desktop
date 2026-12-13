@@ -2,6 +2,115 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.21.0] — 2026-12-13
+
+### Ajouté
+
+- **Mode Conversation (M11)** : nouvelle vue **Conversation** (barre latérale,
+  `Ctrl+Shift+V`, badge permanent dans la topbar) qui enchaîne :
+  - capture micro continue avec `pw-record` (`--raw`, s16, 16 kHz, mono),
+    trame par trame (20 ms), sur le micro sélectionné dans Superwhisper ;
+  - **VAD énergétique réglable** (seuil RMS logarithmique, attaque de 3 trames,
+    pré-roll de 300 ms) qui clôt un segment après 300–2000 ms de silence ;
+  - transcription du segment par le moteur existant (Superwhisper prioritaire,
+    repli whisper-cli / commande), dans un fil dédié pour ne pas bloquer la
+    capture ;
+  - envoi automatique de la transcription au chat actif, puis lecture de la
+    réponse par Piper ;
+  - états visibles **Écoute / Réflexion / Parole**, niveau micro normalisé,
+    transcription en direct, historique court des segments, bouton d'arrêt.
+- **Barge-in** : quand l'utilisateur reprend la parole pendant la lecture, le
+  backend tue le processus Piper/aplay courant (`SIGTERM` puis `SIGKILL`),
+  vide la file de phrases, repasse en écoute et émet `voice://state` avec
+  `barge_in: true`. Côté UI, la fin du message interrompu n'est pas relue.
+  Le VAD de barge-in est plus strict (seuil × 2,5, attaque ~480 ms) pour
+  limiter les déclenchements sur l'écho des haut-parleurs.
+- **TTS streaming** : `SentenceStream` découpe les tokens au fil de l'eau sur
+  la ponctuation (`. ! ? …`, sauts de ligne, `;`/`:` au-delà de 60 caractères)
+  en préservant les décimaux (`1.21.0`), les abréviations (`M.`, `Dr`) et les
+  guillemets fermants. Chaque phrase est synthétisée puis jouée dès qu'elle
+  est complète ; un seul fil de lecture dépile la file, sans chevauchement.
+- **Réglages Voix** : sensibilité du VAD, silence de fin de parole (300–2000 ms),
+  vitesse Piper (`--length-scale`), volume Piper (`--volume`), barge-in,
+  lecture auto, démarrage automatique du mode conversation. Toutes les valeurs
+  sont bornées côté Rust (`glm_voice::VoiceSettings`). La vitesse et le volume
+  Piper s'appliquent à la phrase suivante ; le VAD et le silence au prochain
+  démarrage de l'écoute.
+- **Backend** : `VoiceEngine` (`conversation.rs`) avec file de lecture
+  annulable et PID publié. Nouvelles commandes Tauri :
+  `voice_conversation_start`, `voice_conversation_stop`,
+  `voice_conversation_status`, `voice_interrupt`, `voice_push_transcript`,
+  `voice_speak_text`, `voice_speak_push`, `voice_speak_flush`.
+  Nouveaux événements : `voice://state`, `voice://transcript`, `voice://level`.
+- **Crate `glm-voice`** : logique pure testable sans matériel — VAD énergétique,
+  découpage en phrases, accumulateur de streaming, lecture/écriture WAV PCM 16
+  bits, réglages bornés.
+- **Tests** : unitaires Rust (phrases, VAD, annulation, réglages, WAV),
+  pipeline réel Piper → WAV → VAD → Superwhisper, démarrage/arrêt réel de la
+  capture, annulation réelle d'une lecture Piper ; tests UI (vue Conversation,
+  store voix, réglages Voix).
+
+### Décidé
+
+- **VAD énergétique plutôt que Silero** : un VAD neuronal exigerait `ort` /
+  `onnxruntime` et un modèle ONNX supplémentaire (plusieurs Mo), pour un gain
+  incertain dans une pièce calme. Le VAD RMS est déterministe, testable avec
+  des échantillons générés, réglable et documenté. Silero pourra être proposé
+  plus tard comme option si le bruit de fond devient un problème réel.
+- **Capture par trames plutôt que segments `pw-record` successifs** : un seul
+  processus `pw-record` tourne pendant le mode ; les segments sont assemblés
+  en mémoire (pré-roll inclus), ce qui évite de perdre l'attaque des mots et
+  les allers-retours de démarrage du micro.
+- **Transcription détachée** : pendant la transcription, la boucle continue de
+  lire le micro et jette les trames, sinon le tampon PipeWire se remplit et le
+  prochain segment serait décalé.
+- **Annulation par PID + génération** : chaque lecture possède une génération ;
+  l'interruption incrémente la génération, vide la file, puis tue le PID publié.
+  Le fil de lecture vérifie sa génération avant chaque phrase et pendant
+  `aplay` (sondage 30 ms).
+- **Aucun secret en base** : les réglages voix sont de simples nombres/booléens
+  dans la table `settings` (préfixe `voice.`). Les chemins de voix et de modèle
+  sont des chemins locaux, pas des secrets.
+
+### Limites connues
+
+- **Barge-in non validé au micro réel** pendant ce jalon : l'annulation du
+  processus de lecture (Piper/aplay) est testée réellement, la détection de
+  parole sur échantillons est testée, mais le couple « haut-parleurs + micro »
+  n'a pas été instrumenté. Avec des enceintes, l'écho de Piper peut déclencher
+  un barge-in involontaire ; un casque est recommandé (et affiché dans l'UI).
+- La transcription Superwhisper prend typiquement 0,5–1,5 s par segment sur la
+  machine de test (cloud/offline selon la configuration). Aucun chevauchement
+  n'est possible : pendant « Réflexion », l'audio est ignoré et jeté.
+- Le VAD énergétique ne distingue pas parole et bruit large bande (musique,
+  ventilateur fort) : baisser la sensibilité ou utiliser un casque.
+- Un segment raté (Superwhisper indisponible, silence) revient en écoute avec
+  un message ; il n'est pas réessayé automatiquement.
+- `pw-record` doit exposer le micro sélectionné dans Superwhisper ; sinon
+  PipeWire choisit la source par défaut. Le mode est Linux/Wayland uniquement.
+- Le découpage en phrases reste heuristique : une abréviation inconnue suivie
+  d'une minuscule peut retarder la lecture jusqu'à la phrase suivante.
+
+### Vérifié
+
+- **Pipeline réel sans microphone** : phrase générée par Piper
+  (`fr_FR-siwis-medium`), découpée par le VAD sur le WAV (trames de 20 ms à la
+  fréquence réelle), transcrite par Superwhisper →
+  « Bonjour, ceci est un test du mode conversation. ».
+- **Annulation réelle de lecture** : `speak_text` lance Piper + `aplay`, puis
+  `interrupt` tue le processus et vide la file (statut `idle`, `pending: 0`).
+- **Capture réelle** : `pw-record` démarre et s'arrête proprement via
+  `voice_conversation_start` / `voice_conversation_stop` sur la machine de
+  test (micro webcam C270).
+- **Tests** : 112 tests Rust `glm-desktop` + 17 `glm-voice` passants,
+  8 tests ignorés (audio/micro/Chrome), 122 tests UI passants.
+  `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D
+  warnings`, `pnpm typecheck`, `pnpm --filter @glm/desktop test`,
+  `cargo test --workspace` et `pnpm build` verts.
+- **Fenêtre Tauri** : non lancée dans une session graphique réelle ; la vue
+  Conversation est vérifiée en jsdom (états, transcription, arrêt, réglages) et
+  la compilation Tauri est verte.
+
 ## [1.20.0] — 2026-12-13
 
 ### Ajouté

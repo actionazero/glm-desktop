@@ -28,6 +28,8 @@ pub struct VoiceConfig {
     pub whisper_model: Option<String>,
     pub stt_command: Option<String>,
     pub piper_voice: Option<String>,
+    /// Réglages du mode conversation (VAD, silence, Piper), bornés.
+    pub settings: glm_voice::VoiceSettings,
 }
 
 impl VoiceConfig {
@@ -43,6 +45,7 @@ impl VoiceConfig {
             piper_voice: std::env::var("GLM_PIPER_VOICE")
                 .ok()
                 .filter(|value| !value.trim().is_empty()),
+            settings: glm_voice::VoiceSettings::default(),
         }
     }
 
@@ -67,6 +70,16 @@ impl VoiceConfig {
         if let Some(value) = setting("voice.piperVoice") {
             config.piper_voice = Some(value);
         }
+        let values = [
+            ("voice.vadSensitivity", setting("voice.vadSensitivity")),
+            ("voice.silenceMs", setting("voice.silenceMs")),
+            ("voice.lengthScale", setting("voice.lengthScale")),
+            ("voice.volume", setting("voice.volume")),
+            ("voice.bargeIn", setting("voice.bargeIn")),
+        ];
+        config.settings = glm_voice::VoiceSettings::from_pairs(
+            values.iter().map(|(key, value)| (*key, value.as_deref())),
+        );
         config
     }
 }
@@ -86,7 +99,7 @@ fn whisper_binary() -> Option<String> {
     find(&["whisper-cli", "whisper-cpp", "whisper"])
 }
 
-fn piper_binary() -> Option<String> {
+pub(crate) fn piper_binary() -> Option<String> {
     find(&["piper"]).or_else(|| {
         let home = std::env::var_os("HOME")?;
         let home = PathBuf::from(home);
@@ -101,9 +114,22 @@ fn piper_binary() -> Option<String> {
     })
 }
 
+/// Enregistreur micro utilisé pour la dictée et le mode conversation.
+pub(crate) fn recorder_binary() -> Option<String> {
+    find(&["pw-record"])
+}
+
+/// Microphone sélectionné dans Superwhisper (mode conversation).
+pub(crate) fn configured_input_device(config: &VoiceConfig) -> Option<String> {
+    match resolve_engine(config) {
+        Ok(Engine::Superwhisper(binary)) => superwhisper_input_device(&binary),
+        _ => None,
+    }
+}
+
 /// Voix Piper : réglage explicite, sinon première voix .onnx installée par
 /// l'application dans `~/.local/share/glm-desktop/tts/voices`.
-fn piper_voice(config: &VoiceConfig) -> Option<PathBuf> {
+pub(crate) fn piper_voice(config: &VoiceConfig) -> Option<PathBuf> {
     if let Some(value) = config.piper_voice.as_deref() {
         let path = PathBuf::from(value);
         if path.is_file() {
@@ -188,7 +214,7 @@ pub fn status(config: &VoiceConfig) -> VoiceStatus {
     }
 }
 
-fn find(candidates: &[&str]) -> Option<String> {
+pub(crate) fn find(candidates: &[&str]) -> Option<String> {
     let path = std::env::var_os("PATH")?;
     for candidate in candidates {
         for directory in std::env::split_paths(&path) {
@@ -404,28 +430,42 @@ fn whisper_transcribe(
     Ok(text.trim().to_string())
 }
 
-/// Synthèse vocale Piper, jouée localement.
-pub fn speak(config: &VoiceConfig, text: &str) -> Result<(), String> {
+/// Chemin de la voix Piper effective (réglage ou première voix installée).
+pub(crate) fn piper_voice_path(config: &VoiceConfig) -> Option<PathBuf> {
+    piper_voice(config)
+}
+
+/// Synthèse vocale Piper dans un fichier WAV.
+///
+/// `--length-scale` règle la vitesse (0.5 = rapide, 2 = lent) et `--volume`
+/// le gain. Ces réglages viennent de Réglages → Voix et sont bornés par
+/// [`glm_voice::VoiceSettings`].
+pub(crate) fn synthesize_wav(config: &VoiceConfig, text: &str, wav: &Path) -> Result<(), String> {
     let piper = piper_binary().ok_or("Piper introuvable (installez piper-tts).")?;
     let voice = piper_voice(config).ok_or("Aucune voix Piper .onnx trouvée (Réglages → Voix).")?;
-
-    let directory = glm_core::data_dir().join("voice");
-    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-    let wav = directory.join(format!("lecture-{}.wav", glm_memory_now()));
+    let settings = config.settings.sanitized();
 
     let mut child = Command::new(piper)
         .arg("-m")
         .arg(&voice)
         .arg("-f")
-        .arg(&wav)
+        .arg(wav)
+        .arg("--length-scale")
+        .arg(format!("{:.2}", settings.length_scale))
+        .arg("--volume")
+        .arg(format!("{:.2}", settings.volume))
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| format!("Piper : {error}"))?;
-    if let Some(stdin) = child.stdin.as_mut() {
+    {
         use std::io::Write;
-        let _ = stdin.write_all(text.as_bytes());
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin
+                .write_all(text.as_bytes())
+                .map_err(|error| format!("Piper (entrée) : {error}"))?;
+        }
     }
     let output = child
         .wait_with_output()
@@ -436,8 +476,35 @@ pub fn speak(config: &VoiceConfig, text: &str) -> Result<(), String> {
             String::from_utf8_lossy(&output.stderr).trim()
         ));
     }
+    if std::fs::metadata(wav).map(|meta| meta.len()).unwrap_or(0) < 64 {
+        return Err("Piper n'a produit aucun audio.".into());
+    }
+    Ok(())
+}
+
+/// Transcrit un WAV avec le moteur de dictée résolu (Superwhisper prioritaire).
+pub(crate) fn transcribe_wav(config: &VoiceConfig, wav: &Path) -> Result<String, String> {
+    let engine = resolve_engine(config)?;
+    let directory = wav.parent().unwrap_or_else(|| Path::new("."));
+    match engine {
+        Engine::Superwhisper(binary) => superwhisper_transcribe(&binary, wav),
+        Engine::Custom(template) => custom_transcribe(&template, wav),
+        Engine::Whisper(binary, model) => whisper_transcribe(&binary, &model, wav, directory),
+    }
+}
+
+/// Synthèse vocale Piper, jouée localement (lecture simple, non annulable).
+///
+/// Le mode conversation et la lecture au fil de l'eau passent par
+/// `conversation::VoiceEngine`, qui contrôle les PID et permet le barge-in.
+pub fn speak(config: &VoiceConfig, text: &str) -> Result<(), String> {
+    let directory = glm_core::data_dir().join("voice");
+    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    let wav = directory.join(format!("lecture-{}.wav", glm_memory_now()));
+    synthesize_wav(config, text, &wav)?;
 
     let played = Command::new("aplay")
+        .arg("-q")
         .arg(&wav)
         .status()
         .map_err(|error| format!("aplay : {error}"))?;

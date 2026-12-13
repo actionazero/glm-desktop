@@ -14,7 +14,7 @@ members = [
 ]
 
 [workspace.package]
-version = "1.20.0"
+version = "1.21.0"
 edition = "2021"
 rust-version = "1.88"
 license = "MIT"
@@ -27,6 +27,7 @@ glm-mcp = { path = "crates/glm-mcp" }
 glm-tools = { path = "crates/glm-tools" }
 glm-agents = { path = "crates/glm-agents" }
 glm-connect = { path = "crates/glm-connect" }
+glm-voice = { path = "crates/glm-voice" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

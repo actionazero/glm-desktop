@@ -412,6 +412,50 @@ export interface VoiceStatus {
   ttsReady: boolean;
 }
 
+/** État visible du mode conversation (M11). */
+export type VoiceModeState = "idle" | "listening" | "thinking" | "speaking";
+
+/** Statut renvoyé par les commandes voix. */
+export interface VoiceSessionStatus {
+  active: boolean;
+  state: VoiceModeState;
+  level: number;
+  speaking: boolean;
+  pending: number;
+  transcript: string | null;
+  error: string | null;
+}
+
+/** Événement `voice://state`. */
+export interface VoiceStatePayload {
+  state: VoiceModeState;
+  active: boolean;
+  bargeIn: boolean;
+  error: string | null;
+}
+
+/** Événement `voice://transcript` (fin de segment transcrite). */
+export interface VoiceTranscriptPayload {
+  text: string;
+  final: boolean;
+  at: number;
+}
+
+/** Événement `voice://level` (niveau micro normalisé 0–1). */
+export interface VoiceLevelPayload {
+  level: number;
+}
+
+/** Réglages Voix affichés dans Réglages → Voix. */
+export interface VoiceSettings {
+  vadSensitivity: number;
+  silenceMs: number;
+  lengthScale: number;
+  volume: number;
+  bargeIn: boolean;
+  autoRead: boolean;
+}
+
 export interface OllamaModel {
   name: string;
   size: number;
@@ -674,6 +718,9 @@ export const IPC_EVENTS = {
   agentStatus: "agent://status",
   documentsProgress: "documents://progress",
   imagesGenerated: "images://generated",
+  voiceState: "voice://state",
+  voiceTranscript: "voice://transcript",
+  voiceLevel: "voice://level",
 } as const;
 
 export type IpcEvent = (typeof IPC_EVENTS)[keyof typeof IPC_EVENTS];

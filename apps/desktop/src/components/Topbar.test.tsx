@@ -75,7 +75,7 @@ describe("Topbar — groupes responsive", () => {
     const { container } = render(<Topbar />);
     const header = container.querySelector(".topbar") as HTMLElement;
     await waitFor(() => expect(header.dataset.mode).toBe("full"));
-    expect(container.querySelectorAll(".topbar-group")).toHaveLength(5);
+    expect(container.querySelectorAll(".topbar-group")).toHaveLength(6);
     expect(screen.getByLabelText("Exporter")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Exporter"));
     expect(screen.getByText("Exporter en Markdown")).toBeTruthy();

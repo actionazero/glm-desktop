@@ -338,6 +338,23 @@ const fr = {
   "settings.voice.whisperModel": "Modèle Whisper (ggml)",
   "settings.voice.sttCommand": "Commande STT personnalisée",
   "settings.voice.piperVoice": "Voix Piper (.onnx)",
+  "settings.voice.vadSensitivity": "Sensibilité du VAD",
+  "settings.voice.vadHint":
+    "0 % = seuil élevé (pièce bruyante), 100 % = très sensible (voix lointaine).",
+  "settings.voice.silence": "Silence de fin de parole",
+  "settings.voice.silenceHint":
+    "Durée de silence qui clôt un segment (300–2000 ms).",
+  "settings.voice.speed": "Vitesse Piper",
+  "settings.voice.speedHint":
+    "0,5 = rapide, 1 = normal, 2 = lent (--length-scale).",
+  "settings.voice.volume": "Volume Piper",
+  "settings.voice.volumeHint": "Gain appliqué par Piper (0,1–2).",
+  "settings.voice.bargeIn": "Interrompre la lecture quand je parle (barge-in)",
+  "settings.voice.conversationAutostart":
+    "Démarrer le mode conversation au lancement",
+  "settings.voice.openConversation": "Ouvrir la Conversation",
+  "settings.voice.conversationHint":
+    "Le mode conversation enchaîne écoute continue, transcription Superwhisper, envoi au chat et lecture Piper phrase par phrase. Les réglages restent dans la base locale, sans secret.",
   "settings.voice.autoRead": "Lire automatiquement les réponses",
   "settings.voice.test": "Tester la dictée (5 s)",
   "settings.voice.listening": "Enregistrement 5 s — parlez maintenant…",
@@ -347,6 +364,42 @@ const fr = {
   "settings.voice.ttsPlayed": "Synthèse vocale jouée.",
   "settings.voice.result": "Transcription : {text}",
   "settings.voice.hint": "Superwhisper, whisper-cli, pw-record et piper sont détectés à l'exécution. Superwhisper est prioritaire en mode automatique ; Piper utilise automatiquement la voix .onnx installée dans le dossier de données.",
+
+  "conversation.title": "Conversation",
+  "conversation.subtitle":
+    "Écoute continue : parlez, GLM transcrit, répond et lit sa réponse à voix haute.",
+  "conversation.start": "Démarrer la conversation",
+  "conversation.stop": "Arrêter la conversation",
+  "conversation.stopShort": "Arrêter",
+  "conversation.interrupt": "Couper la lecture",
+  "conversation.settings": "Réglages Voix",
+  "conversation.controls": "Contrôles du mode conversation",
+  "conversation.thread": "Fil de conversation",
+  "conversation.live": "Transcription en direct",
+  "conversation.lastSegment": "dernier segment",
+  "conversation.you": "Vous",
+  "conversation.assistant": "GLM",
+  "conversation.empty": "Aucun segment pour le moment.",
+  "conversation.emptyHint":
+    "Démarrez l'écoute puis parlez : la fin de parole est détectée après un silence configurable.",
+  "conversation.listeningHint":
+    "Parlez normalement. La lecture s'interrompt si vous reprenez la parole.",
+  "conversation.idleHint":
+    "L'écoute continue utilise le micro et Superwhisper ; les réponses sont lues par Piper.",
+  "conversation.hint":
+    "Un casque évite que le micro capte la voix de Piper (barge-in involontaire).",
+  "conversation.speakingNow": "Lecture en cours · {count} phrase(s) en attente",
+  "conversation.model": "Modèle",
+  "conversation.noModel": "Aucun modèle sélectionné",
+  "conversation.noStt":
+    "Aucun moteur de dictée prêt : activez Superwhisper dans Réglages → Voix.",
+  "conversation.engine": "STT : {stt} · TTS : {tts}",
+  "conversation.engineReady": "prêt",
+  "conversation.engineMissing": "indisponible",
+  "conversation.state.idle": "Inactif",
+  "conversation.state.listening": "Écoute",
+  "conversation.state.thinking": "Réflexion",
+  "conversation.state.speaking": "Parole",
   "settings.memory.db": "Base",
   "settings.memory.sessions": "Sessions",
   "settings.memory.messages": "Messages",
@@ -415,6 +468,7 @@ const fr = {
   "settings.images.visionModelHint":
     "Ex. qwen2.5-vl:7b (Ollama) ou gpt-4o. Laissez vide pour désactiver le secours.",
   "nav.images": "Galerie",
+  "nav.conversation": "Conversation",
   "images.title": "Galerie",
   "images.subtitle":
     "Images générées localement ou dans le cloud, stockées dans ~/.local/share/glm-desktop/images/.",
@@ -1355,6 +1409,22 @@ const en: Record<MessageKey, string> = {
   "settings.voice.whisperModel": "Whisper model (ggml)",
   "settings.voice.sttCommand": "Custom STT command",
   "settings.voice.piperVoice": "Piper voice (.onnx)",
+  "settings.voice.vadSensitivity": "VAD sensitivity",
+  "settings.voice.vadHint":
+    "0 % = high threshold (noisy room), 100 % = very sensitive (distant voice).",
+  "settings.voice.silence": "End-of-speech silence",
+  "settings.voice.silenceHint":
+    "Silence duration that closes a segment (300–2000 ms).",
+  "settings.voice.speed": "Piper speed",
+  "settings.voice.speedHint":
+    "0.5 = fast, 1 = normal, 2 = slow (--length-scale).",
+  "settings.voice.volume": "Piper volume",
+  "settings.voice.volumeHint": "Gain applied by Piper (0.1–2).",
+  "settings.voice.bargeIn": "Interrupt playback when I speak (barge-in)",
+  "settings.voice.conversationAutostart": "Start conversation mode on launch",
+  "settings.voice.openConversation": "Open Conversation",
+  "settings.voice.conversationHint":
+    "Conversation mode chains continuous listening, Superwhisper transcription, automatic chat submission and sentence-by-sentence Piper playback. Settings stay in the local database, with no secrets.",
   "settings.voice.autoRead": "Read answers aloud automatically",
   "settings.voice.test": "Test dictation (5 s)",
   "settings.voice.listening": "Recording for 5 s — speak now…",
@@ -1364,6 +1434,42 @@ const en: Record<MessageKey, string> = {
   "settings.voice.ttsPlayed": "Speech played.",
   "settings.voice.result": "Transcript: {text}",
   "settings.voice.hint": "Superwhisper, whisper-cli, pw-record and piper are detected at runtime. Superwhisper is preferred in automatic mode; Piper automatically uses the .onnx voice installed in the data folder.",
+
+  "conversation.title": "Conversation",
+  "conversation.subtitle":
+    "Continuous listening: speak, GLM transcribes, answers and reads the reply aloud.",
+  "conversation.start": "Start conversation",
+  "conversation.stop": "Stop conversation",
+  "conversation.stopShort": "Stop",
+  "conversation.interrupt": "Stop playback",
+  "conversation.settings": "Voice settings",
+  "conversation.controls": "Conversation controls",
+  "conversation.thread": "Conversation thread",
+  "conversation.live": "Live transcript",
+  "conversation.lastSegment": "last segment",
+  "conversation.you": "You",
+  "conversation.assistant": "GLM",
+  "conversation.empty": "No segment yet.",
+  "conversation.emptyHint":
+    "Start listening and speak: end of speech is detected after a configurable silence.",
+  "conversation.listeningHint":
+    "Speak naturally. Playback stops if you start talking again.",
+  "conversation.idleHint":
+    "Continuous listening uses the microphone and Superwhisper; replies are read by Piper.",
+  "conversation.hint":
+    "Headphones prevent the microphone from picking up Piper (accidental barge-in).",
+  "conversation.speakingNow": "Playing · {count} sentence(s) queued",
+  "conversation.model": "Model",
+  "conversation.noModel": "No model selected",
+  "conversation.noStt":
+    "No dictation engine ready: enable Superwhisper in Settings → Voice.",
+  "conversation.engine": "STT: {stt} · TTS: {tts}",
+  "conversation.engineReady": "ready",
+  "conversation.engineMissing": "unavailable",
+  "conversation.state.idle": "Idle",
+  "conversation.state.listening": "Listening",
+  "conversation.state.thinking": "Thinking",
+  "conversation.state.speaking": "Speaking",
   "settings.memory.db": "Database",
   "settings.memory.sessions": "Sessions",
   "settings.memory.messages": "Messages",
@@ -1432,6 +1538,7 @@ const en: Record<MessageKey, string> = {
   "settings.images.visionModelHint":
     "E.g. qwen2.5-vl:7b (Ollama) or gpt-4o. Leave empty to disable the fallback.",
   "nav.images": "Gallery",
+  "nav.conversation": "Conversation",
   "images.title": "Gallery",
   "images.subtitle":
     "Images generated locally or in the cloud, stored in ~/.local/share/glm-desktop/images/.",

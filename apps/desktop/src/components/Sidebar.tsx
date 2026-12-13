@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import {
+  AudioLines,
   BookOpen,
   Cable,
   Bot,
@@ -317,6 +318,18 @@ export function Sidebar() {
         >
           <ImageIcon size={18} strokeWidth={1.5} />
           {!collapsed && <span>{t("nav.images")}</span>}
+        </button>
+        <button
+          type="button"
+          className="sidebar-action"
+          title={t("nav.conversation")}
+          onClick={() => {
+            setView("conversation");
+            setSearchOpen(false);
+          }}
+        >
+          <AudioLines size={18} strokeWidth={1.5} />
+          {!collapsed && <span>{t("nav.conversation")}</span>}
         </button>
         <button
           type="button"

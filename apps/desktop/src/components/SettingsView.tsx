@@ -663,6 +663,12 @@ export function SettingsView() {
       "providers.budgetDaily": "5",
       "providers.cloudEnabled": "true",
       "voice.autoRead": "false",
+      "voice.vadSensitivity": "0.5",
+      "voice.silenceMs": "700",
+      "voice.lengthScale": "1",
+      "voice.volume": "1",
+      "voice.bargeIn": "true",
+      "voice.conversationAutostart": "false",
     };
     for (const [key, value] of Object.entries(defaults)) {
       await invoke("set_setting", { key, value }).catch(() => undefined);
@@ -1053,11 +1059,111 @@ export function SettingsView() {
                 onChange={(event) => update("voice.piperVoice", event.target.value)}
               />
             </label>
+
+            <div className="field field-range">
+              <div className="field-range-head">
+                <span>{t("settings.voice.vadSensitivity")}</span>
+                <strong>
+                  {Math.round(
+                    Number(get("voice.vadSensitivity", "0.5")) * 100,
+                  )}{" "}
+                  %
+                </strong>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={get("voice.vadSensitivity", "0.5")}
+                onChange={(event) =>
+                  update("voice.vadSensitivity", event.target.value)
+                }
+              />
+              <span className="field-hint">{t("settings.voice.vadHint")}</span>
+            </div>
+
+            <div className="field field-range">
+              <div className="field-range-head">
+                <span>{t("settings.voice.silence")}</span>
+                <strong>{get("voice.silenceMs", "700")} ms</strong>
+              </div>
+              <input
+                type="range"
+                min={300}
+                max={2000}
+                step={50}
+                value={get("voice.silenceMs", "700")}
+                onChange={(event) =>
+                  update("voice.silenceMs", event.target.value)
+                }
+              />
+              <span className="field-hint">
+                {t("settings.voice.silenceHint")}
+              </span>
+            </div>
+
+            <div className="field field-range">
+              <div className="field-range-head">
+                <span>{t("settings.voice.speed")}</span>
+                <strong>{Number(get("voice.lengthScale", "1")).toFixed(2)}×</strong>
+              </div>
+              <input
+                type="range"
+                min={0.5}
+                max={2}
+                step={0.05}
+                value={get("voice.lengthScale", "1")}
+                onChange={(event) =>
+                  update("voice.lengthScale", event.target.value)
+                }
+              />
+              <span className="field-hint">{t("settings.voice.speedHint")}</span>
+            </div>
+
+            <div className="field field-range">
+              <div className="field-range-head">
+                <span>{t("settings.voice.volume")}</span>
+                <strong>{Number(get("voice.volume", "1")).toFixed(2)}</strong>
+              </div>
+              <input
+                type="range"
+                min={0.1}
+                max={2}
+                step={0.05}
+                value={get("voice.volume", "1")}
+                onChange={(event) => update("voice.volume", event.target.value)}
+              />
+              <span className="field-hint">{t("settings.voice.volumeHint")}</span>
+            </div>
+
+            <Toggle
+              checked={get("voice.bargeIn", "true") !== "false"}
+              onChange={(value) => update("voice.bargeIn", value ? "true" : "false")}
+              label={t("settings.voice.bargeIn")}
+            />
             <Toggle
               checked={get("voice.autoRead", "false") === "true"}
               onChange={(value) => update("voice.autoRead", value ? "true" : "false")}
               label={t("settings.voice.autoRead")}
             />
+            <Toggle
+              checked={get("voice.conversationAutostart", "false") === "true"}
+              onChange={(value) =>
+                update("voice.conversationAutostart", value ? "true" : "false")
+              }
+              label={t("settings.voice.conversationAutostart")}
+            />
+            <p className="settings-footnote">
+              {t("settings.voice.conversationHint")}
+            </p>
+            <button
+              type="button"
+              className="cta-button"
+              onClick={() => setView("conversation")}
+            >
+              {t("settings.voice.openConversation")}
+            </button>
             <button
               type="button"
               className="cta-button"

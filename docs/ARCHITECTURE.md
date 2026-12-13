@@ -26,7 +26,7 @@ sessions, traces, coûts, tokens, diffs.
 | `glm-agents` | Adaptateurs de CLIs, flotte, worktrees git isolés, merge supervisé | M4–M8 |
 | `glm-mcp` | Client MCP stdio + **HTTP streamable**, serveur MCP intégré (`--mcp`) | M3–M8 |
 | `glm-memory` | SQLite (WAL), FTS5, bots, mémoire, RAG, documents, galerie d'images | M1–M10 |
-| `glm-voice` | STT (whisper-cli / commande) et TTS (Piper) — adaptateurs | M5 |
+| `glm-voice` | VAD énergétique, phrases, WAV et réglages voix — logique pure | M5 / M11 |
 | `glm-tools` | Outils sandboxés via `bwrap` (primitives) | M2 |
 | `glm-avatars` | Générateur procédural de Dots, export PNG/SVG | M2 (rendu UI) |
 | `glm-cli` | Binaire `glm` : diagnostic et benchmark | M6 |
@@ -45,6 +45,7 @@ glm-desktop/
 ├── bots/               # packs importés
 ├── artifacts/          # exports locaux
 ├── images/             # PNG générés (galerie, noms horodatés + empreinte)
+├── voice/              # segments captés et WAV Piper (nettoyés après usage)
 └── logs/               # journal d'audit local
 ```
 
@@ -57,6 +58,10 @@ Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
   `chat://token`, `chat://thinking`, `chat://done`, `chat://error`,
   `chat://tool`, `chat://approval`, `fleet://update`, `agent://status`,
   `documents://progress`, `images://generated`.
+- Commandes M11 : `voice_conversation_start`, `voice_conversation_stop`,
+  `voice_conversation_status`, `voice_interrupt`, `voice_push_transcript`,
+  `voice_speak_text`, `voice_speak_push`, `voice_speak_flush`.
+  Événements : `voice://state`, `voice://transcript`, `voice://level`.
 - Commandes M10 : `images_generate`, `images_list`, `images_providers`,
   `images_delete`, `images_favorite`, `images_export`, `images_open`.
 - Commandes M9 : `documents_list`, `documents_ingest`, `documents_reindex`,
@@ -157,6 +162,47 @@ prompt → images::ImageConfig::load (réglages + provider/clé Secret Service)
 - **Vision** : `commands::vision_route` conserve le modèle actif s'il est
   multimodal, sinon utilise `vision.provider`/`vision.model` ; la route est
   appliquée à l'envoi, la régénération, l'édition et la reprise.
+
+## Voix conversationnelle (M11)
+
+`apps/desktop/src-tauri/src/conversation.rs` orchestre les processus audio ;
+`crates/glm-voice` contient la logique pure (VAD, phrases, WAV, réglages).
+
+```
+mode conversation
+  ├─ fil de capture : pw-record --raw s16 16 kHz mono (micro Superwhisper)
+  │    └─ trames 20 ms → EnergyVad (seuil RMS réglable, pré-roll 300 ms)
+  │         ├─ fin de parole (300–2000 ms) → WAV segment
+  │         │    └─ fil de transcription (Superwhisper) → voice://transcript
+  │         └─ pendant « Parole » : VAD de barge-in (×2,5) → kill Piper/aplay
+  ├─ fil de lecture : file de phrases → piper (WAV) → aplay (PID publié)
+  └─ état partagé : écoute / réflexion / parole → voice://state + voice://level
+```
+
+- **Capture** : un seul `pw-record` reste ouvert pendant le mode ; le pré-roll
+  conserve 300 ms avant l'attaque. La transcription tourne dans un fil séparé
+  et les trames reçues pendant « Réflexion » sont jetées, ce qui évite de
+  remplir le tampon PipeWire.
+- **Lecture streaming** : l'UI pousse chaque delta de génération via
+  `voice_speak_push` (autoRead ou mode conversation). Le backend accumule et
+  émet les phrases complètes ; `voice_speak_flush` lit le reliquat.
+  `store/voice.ts` s'abonne au store chat, sans dépendance inverse.
+- **Barge-in** : `VoiceEngine::interrupt_playback` incrémente la génération,
+  vide la file et tue le PID courant (`SIGTERM`, puis `SIGKILL`). Le fil de
+  lecture vérifie sa génération avant chaque phrase et toutes les 30 ms pendant
+  `aplay`. L'UI reçoit `barge_in: true` et n'envoie plus les tokens restants de
+  ce message à Piper.
+- **Réglages** (table `settings`, aucun secret) : `voice.vadSensitivity`,
+  `voice.silenceMs`, `voice.lengthScale`, `voice.volume`, `voice.bargeIn`,
+  `voice.autoRead`, `voice.conversationAutostart`, `voice.piperVoice`,
+  `voice.sttProvider`, `voice.whisperModel`, `voice.sttCommand`. Ils sont
+  bornés par `glm_voice::VoiceSettings::sanitized`. La vitesse et le volume
+  Piper sont relus à chaque phrase ; le VAD et le silence s'appliquent au
+  prochain démarrage de l'écoute (redémarrer le mode après modification).
+- **Choix VAD** : énergétique plutôt que Silero (`ort` + modèle lourd) ;
+  documenté dans le CHANGELOG. La limite principale reste l'écho des
+  haut-parleurs, d'où un seuil de barge-in plus élevé et la recommandation
+  d'un casque.
 
 ## Boucle d'outils (M8)
 À chaque tour, le backend construit `Vec<ToolDefinition>` depuis un registre

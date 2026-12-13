@@ -29,7 +29,9 @@ React 19, sans télémétrie ni compte.
 - **Tâches d'arrière-plan** : commandes longues sandboxées, Mission Control,
   logs et toasts de fin.
 - **Voix** : dictée **Superwhisper** (Omarchy) avec repli whisper-cli, synthèse
-  **Piper** avec voix détectée automatiquement.
+  **Piper** avec voix détectée automatiquement, et **mode Conversation** :
+  écoute continue avec VAD réglable, envoi automatique au chat, lecture
+  phrase par phrase et barge-in (couper la voix en reprenant la parole).
 - **Mémoire persistante** : projet, utilisateur et leçons apprises, injectées
   dans le prompt et consultables dans les réglages.
 - **Documents & RAG** : bibliothèque locale (PDF, DOCX, PPTX, XLSX, EPUB, HTML,
@@ -43,7 +45,7 @@ React 19, sans télémétrie ni compte.
 - **UI responsive** : topbar groupée, panneau réductible, 1024→1920 px sans
   débordement ; français et anglais.
 
-## État actuel — v1.20.0
+## État actuel — v1.21.0
 
 | Domaine | État |
 |---|---|
@@ -53,6 +55,7 @@ React 19, sans télémétrie ni compte.
 | MCP stdio / HTTP / SSE et Computer Use | ✅ |
 | Tâches d'arrière-plan, Mission Control, aperçu | ✅ |
 | Dictée Superwhisper et synthèse Piper | ✅ |
+| Conversation continue, VAD, barge-in et TTS streaming | ✅ |
 | Bibliothèque de documents et RAG hybride | ✅ |
 | Images (ComfyUI/A1111/OpenAI/Imagen), galerie et OCR | ✅ |
 | Sécurité, approbations et secrets | ✅ |
@@ -103,13 +106,41 @@ chmod +x GLM-Desktop_1.18.2_amd64.AppImage
    dans le trousseau) ou ajuster le contexte Ollama.
 5. **Réglages → Voix** : Superwhisper est détecté automatiquement ; Piper est
    utilisé pour la lecture si une voix `.onnx` est installée.
+6. **Conversation** (barre latérale ou `Ctrl+Shift+V`) : démarrez l'écoute,
+   parlez, GLM transcrit et répond à voix haute. Le silence de fin de parole,
+   la sensibilité du VAD, la vitesse et le volume Piper se règlent dans
+   Réglages → Voix.
+
+## Conversation vocale (M11)
+
+La vue **Conversation** transforme la dictée ponctuelle en un dialogue mains
+libres :
+
+1. **Écoute continue** — un seul `pw-record` capture le micro (16 kHz, mono) ;
+   un VAD énergétique réglable découpe les segments et clôt la parole après
+   300–2000 ms de silence.
+2. **Transcription** — chaque segment part vers Superwhisper (ou le moteur de
+   dictée configuré) et la transcription est envoyée automatiquement au chat.
+3. **Réponse lue** — Piper lit la réponse **phrase par phrase pendant la
+   génération**, sans attendre la fin du message.
+4. **Barge-in** — si vous reprenez la parole pendant la lecture, Piper est
+   interrompu (processus tué), la file de phrases est vidée et l'écoute reprend.
+5. **État permanent** — la topbar affiche Écoute / Réflexion / Parole, la vue
+   montre le niveau micro et la transcription en direct.
+
+**Prérequis** : `pipewire-tools` (`pw-record`), `piper` avec une voix `.onnx`,
+et Superwhisper (`superwhisper` dans le `PATH`). Un casque est recommandé :
+avec des enceintes, le micro peut capter Piper et déclencher un barge-in
+involontaire. Les réglages (`voice.*`) vivent dans la base locale, sans secret.
 
 ## Prérequis
 
 ```bash
 # Build
 sudo pacman -S --needed base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1 \
-  libsoup3 bubblewrap wl-clipboard grim slurp tesseract poppler ollama
+  libsoup3 bubblewrap wl-clipboard grim slurp tesseract poppler ollama \
+  piper pipewire-tools
+# Superwhisper (Omarchy) fournit la dictée : superwhisper dans le PATH
 
 # OCR français (optionnel, eng est suffisant par défaut)
 sudo pacman -S --needed tesseract-data-fra

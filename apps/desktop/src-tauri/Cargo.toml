@@ -24,6 +24,7 @@ glm-mcp.workspace = true
 glm-agents.workspace = true
 glm-tools.workspace = true
 glm-connect.workspace = true
+glm-voice.workspace = true
 tokio-util.workspace = true
 chrono = "0.4"
 base64 = "0.22"

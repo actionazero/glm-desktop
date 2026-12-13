@@ -14,6 +14,7 @@ export type AppView =
   | "fleet"
   | "documents"
   | "images"
+  | "conversation"
   | "settings";
 
 interface AppState {

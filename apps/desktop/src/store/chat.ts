@@ -1015,9 +1015,9 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       app.setArtifact(artifacts[artifacts.length - 1]);
       app.setPanelTab("artifacts");
     }
-    if (useAppStore.getState().autoRead && payload.content.trim()) {
-      void invoke("speak", { text: payload.content }).catch(() => undefined);
-    }
+    // La lecture automatique est désormais streamée phrase par phrase par
+    // `store/voice.ts` (voice_speak_push / voice_speak_flush), pendant la
+    // génération et non à la fin.
     void get().refreshSessions();
   },
 

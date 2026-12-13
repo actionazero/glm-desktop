@@ -28,6 +28,7 @@ mod commands_terminal;
 mod commands_voice;
 mod commands_web;
 mod connections;
+mod conversation;
 mod documents;
 mod fleet;
 mod images;
@@ -114,7 +115,11 @@ use commands_subagents::{subagent_cancel, subagents_list};
 use commands_terminal::{
     terminal_close, terminal_create, terminal_cwd, terminal_resize, terminal_write,
 };
-use commands_voice::{dictate, speak, voice_status};
+use commands_voice::{
+    dictate, speak, voice_conversation_start, voice_conversation_status, voice_conversation_stop,
+    voice_interrupt, voice_push_transcript, voice_speak_flush, voice_speak_push, voice_speak_text,
+    voice_status,
+};
 use commands_web::{web_fetch, web_search};
 use state::AppState;
 use updater::{check_update, download_update, install_update, polkit_agent_available, restart_app};
@@ -271,6 +276,14 @@ pub fn run() {
             voice_status,
             dictate,
             speak,
+            voice_conversation_start,
+            voice_conversation_stop,
+            voice_conversation_status,
+            voice_interrupt,
+            voice_push_transcript,
+            voice_speak_text,
+            voice_speak_push,
+            voice_speak_flush,
             list_provider_catalog,
             list_providers,
             save_provider,

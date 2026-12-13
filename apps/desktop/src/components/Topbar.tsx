@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import {
+  AudioLines,
   CircleDot,
   FileCode,
   FileDown,
@@ -17,6 +18,7 @@ import {
 import type { ThemeName } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
+import { useVoiceStore } from "../store/voice";
 import { translate, type MessageKey } from "../i18n";
 import { ModelPicker } from "./ModelPicker";
 import { WorkingDirMenu } from "./WorkingDirMenu";
@@ -78,6 +80,8 @@ export function Topbar() {
   const pickerOpen = useAppStore((state) => state.modelPickerOpen);
   const setPickerOpen = useAppStore((state) => state.setModelPickerOpen);
   const exportSession = useChatStore((state) => state.exportSession);
+  const voiceActive = useVoiceStore((state) => state.active);
+  const voiceMode = useVoiceStore((state) => state.mode);
 
   const [notice, setNotice] = useState<string | null>(null);
   const [mode, setMode] = useState<TopbarMode>("full");
@@ -218,14 +222,40 @@ export function Topbar() {
                   ? t("connections.title")
                   : view === "fleet"
                     ? t("fleet.title")
-                    : view === "settings"
-                      ? t("settings.title")
-                      : (activeSession?.title ?? t("nav.newChat"))}
+                    : view === "conversation"
+                      ? t("conversation.title")
+                      : view === "settings"
+                        ? t("settings.title")
+                        : (activeSession?.title ?? t("nav.newChat"))}
         </h1>
-        <span className="topbar-badge">M8</span>
+        <span className="topbar-badge">M11</span>
       </div>
 
       <div className="topbar-actions">
+        <div className="topbar-group">
+          <button
+            type="button"
+            className={`voice-badge ${voiceActive ? "is-live" : ""} is-${voiceMode}`}
+            onClick={() => useAppStore.getState().setView("conversation")}
+            title={t("conversation.title")}
+            aria-label={t("conversation.title")}
+          >
+            <AudioLines size={15} strokeWidth={1.6} />
+            {mode !== "narrow" && (
+              <span>
+                {t(
+                  voiceMode === "listening"
+                    ? "conversation.state.listening"
+                    : voiceMode === "thinking"
+                      ? "conversation.state.thinking"
+                      : voiceMode === "speaking"
+                        ? "conversation.state.speaking"
+                        : "conversation.state.idle",
+                )}
+              </span>
+            )}
+          </button>
+        </div>
         <div className="topbar-group">
           <button
             type="button"
