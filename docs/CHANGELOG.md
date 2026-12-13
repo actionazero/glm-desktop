@@ -131,8 +131,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
 ### Limites
 
-- Aucune publication AUR ni Flathub : sommes AUR à générer après le tag, PR
-  Flathub non ouverte, sources hors ligne Cargo/pnpm non générées.
+- Aucune publication AUR ni Flathub : la somme SHA256 AUR est calculée pour
+  l'archive du tag v2.0.0, mais la PR AUR/Flathub n'est pas ouverte et les
+  sources hors ligne Cargo/pnpm Flathub ne sont pas générées.
 - `nix`, `flatpak` et `flatpak-builder` absents : builds Nix et Flatpak non
   exécutés ; hachages Nix volontairement `lib.fakeHash`.
 - Le manifeste Flathub ne construit pas tel quel sans les listes de sources
