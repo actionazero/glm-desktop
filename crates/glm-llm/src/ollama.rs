@@ -112,6 +112,8 @@ struct OllamaMessage {
 #[derive(Debug, Deserialize, Default)]
 struct OllamaToolCall {
     #[serde(default)]
+    id: String,
+    #[serde(default)]
     function: OllamaFunction,
 }
 
@@ -495,16 +497,8 @@ fn parse_line(line: &str) -> Result<Vec<ChatEvent>, LlmError> {
         return Err(LlmError::Provider(error));
     }
 
-    if chunk.done {
-        return Ok(vec![ChatEvent::Done {
-            usage: Usage {
-                prompt_tokens: chunk.prompt_eval_count.unwrap_or(0),
-                eval_tokens: chunk.eval_count.unwrap_or(0),
-            },
-            stopped: false,
-        }]);
-    }
-
+    // Ollama peut renvoyer `done: true` **et** les `tool_calls` dans le même
+    // message final. On traite donc le message avant le `Done`.
     let mut events = Vec::new();
     if let Some(message) = chunk.message {
         if !message.thinking.is_empty() {
@@ -521,12 +515,27 @@ fn parse_line(line: &str) -> Result<Vec<ChatEvent>, LlmError> {
             if call.function.name.is_empty() {
                 continue;
             }
+            let id = if call.id.trim().is_empty() {
+                format!("{}-{index}", call.function.name)
+            } else {
+                call.id
+            };
             events.push(ChatEvent::ToolCall {
-                id: format!("{}-{index}", call.function.name),
+                id,
                 name: call.function.name,
                 arguments: call.function.arguments,
             });
         }
+    }
+
+    if chunk.done {
+        events.push(ChatEvent::Done {
+            usage: Usage {
+                prompt_tokens: chunk.prompt_eval_count.unwrap_or(0),
+                eval_tokens: chunk.eval_count.unwrap_or(0),
+            },
+            stopped: false,
+        });
     }
     Ok(events)
 }
@@ -575,6 +584,47 @@ mod tests {
                 },
                 stopped: false
             }]
+        );
+    }
+
+    #[test]
+    fn parses_tool_calls_in_the_final_done_chunk() {
+        let events = parse_line(
+            r#"{"message":{"role":"assistant","content":"","tool_calls":[{"id":"call_1","function":{"index":0,"name":"read_file","arguments":{"path":"notes.txt"}}}]},"done":true,"done_reason":"stop","prompt_eval_count":232,"eval_count":41}"#,
+        )
+        .expect("parsing");
+        assert_eq!(
+            events,
+            vec![
+                ChatEvent::ToolCall {
+                    id: "call_1".into(),
+                    name: "read_file".into(),
+                    arguments: serde_json::json!({"path": "notes.txt"}),
+                },
+                ChatEvent::Done {
+                    usage: Usage {
+                        prompt_tokens: 232,
+                        eval_tokens: 41
+                    },
+                    stopped: false
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn generates_a_stable_tool_call_id_when_ollama_omits_it() {
+        let events = parse_line(
+            r#"{"message":{"tool_calls":[{"function":{"name":"list_files","arguments":{}}}]},"done":true}"#,
+        )
+        .expect("parsing");
+        assert_eq!(
+            events[0],
+            ChatEvent::ToolCall {
+                id: "list_files-0".into(),
+                name: "list_files".into(),
+                arguments: serde_json::json!({}),
+            }
         );
     }
 

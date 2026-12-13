@@ -277,7 +277,7 @@ const fr = {
   "settings.section.server": "Serveur local",
   "settings.section.import": "Importer des conversations",
   "settings.server.intro":
-    "Expose les providers configurés via une API compatible OpenAI, sur 127.0.0.1 uniquement. Aucun outil ne peut être exécuté par cette API.",
+    "Expose les providers configurés via une API compatible OpenAI, sur 127.0.0.1 uniquement. Seuls les outils que vous autorisez sont relayés au modèle ; le serveur ne les exécute jamais.",
   "settings.server.state": "État du serveur",
   "settings.server.runningOn": "En écoute sur {url}",
   "settings.server.stoppedHint": "Arrêté. Démarrez-le pour accepter des requêtes locales.",
@@ -306,8 +306,22 @@ const fr = {
   "settings.server.copied": "Copié",
   "settings.server.curlTitle": "Exemples curl",
   "settings.server.curlHint": "Remplacez le modèle par un identifiant affiché par /v1/models.",
+  "settings.server.tools": "Outils exposés à l'API",
+  "settings.server.toolsHint":
+    "Cochez les outils que les clients de l'API peuvent demander. Le serveur transmet leurs définitions au modèle et renvoie les appels au client, qui exécute l'outil et renvoie le résultat au tour suivant.",
+  "settings.server.toolsSecurity":
+    "Sécurité : shell, écritures, worktrees, captures, sous-agents et connecteurs/MCP ne sont jamais exposés, même s'ils sont cochés. La liste noire est appliquée par le serveur, pas seulement par l'interface.",
+  "settings.server.toolsEmpty": "Aucun outil éligible dans le registre.",
+  "settings.server.toolsApproval": "approbation en client",
+  "settings.server.toolsSave": "Enregistrer les outils",
+  "settings.server.toolsSaved": "Liste d'outils enregistrée.",
+  "settings.server.toolsCount": "{count} outil(s) autorisé(s)",
+  "settings.server.toolsRestart":
+    "Redémarrez le serveur pour appliquer cette liste : elle est lue au démarrage.",
+  "settings.server.toolsNone":
+    "Aucun outil autorisé : les requêtes contenant `tools` sont refusées (400 `tools_not_enabled`).",
   "settings.server.privacy":
-    "Le serveur écoute uniquement sur la boucle locale. Il n'expose aucun outil shell, fichier ou MCP.",
+    "Le serveur écoute uniquement sur la boucle locale. L'exécution des outils reste toujours côté client : GLM Desktop ne lance jamais un outil demandé par l'API.",
   "settings.server.refresh": "Actualiser l'état",
   "settings.import.intro":
     "Importez un export ChatGPT, Claude ou GLM Desktop. Un aperçu est affiché avant toute écriture.",
@@ -1677,7 +1691,7 @@ const en: Record<MessageKey, string> = {
   "settings.section.server": "Local server",
   "settings.section.import": "Import conversations",
   "settings.server.intro":
-    "Exposes configured providers through an OpenAI-compatible API on 127.0.0.1 only. No tool can be executed through this API.",
+    "Exposes configured providers through an OpenAI-compatible API on 127.0.0.1 only. Only the tools you allow are relayed to the model; the server never executes them.",
   "settings.server.state": "Server state",
   "settings.server.runningOn": "Listening on {url}",
   "settings.server.stoppedHint": "Stopped. Start it to accept local requests.",
@@ -1706,8 +1720,22 @@ const en: Record<MessageKey, string> = {
   "settings.server.copied": "Copied",
   "settings.server.curlTitle": "curl examples",
   "settings.server.curlHint": "Replace the model with an id returned by /v1/models.",
+  "settings.server.tools": "Tools exposed to the API",
+  "settings.server.toolsHint":
+    "Tick the tools API clients may request. The server relays their definitions to the model and returns the calls to the client, which runs the tool and sends the result back on the next turn.",
+  "settings.server.toolsSecurity":
+    "Security: shell, writes, worktrees, screenshots, subagents and connectors/MCP are never exposed, even when ticked. The blocklist is enforced by the server, not only by the UI.",
+  "settings.server.toolsEmpty": "No eligible tool in the registry.",
+  "settings.server.toolsApproval": "client approval",
+  "settings.server.toolsSave": "Save tools",
+  "settings.server.toolsSaved": "Tool allowlist saved.",
+  "settings.server.toolsCount": "{count} allowed tool(s)",
+  "settings.server.toolsRestart":
+    "Restart the server to apply this list: it is read at startup.",
+  "settings.server.toolsNone":
+    "No allowed tool: requests containing `tools` are refused (400 `tools_not_enabled`).",
   "settings.server.privacy":
-    "The server listens on the loopback interface only. It exposes no shell, file or MCP tool.",
+    "The server listens on the loopback interface only. Tool execution always stays client-side: GLM Desktop never runs a tool requested through the API.",
   "settings.server.refresh": "Refresh state",
   "settings.import.intro":
     "Import a ChatGPT, Claude or GLM Desktop export. A preview is shown before anything is written.",

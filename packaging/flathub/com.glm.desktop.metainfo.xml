@@ -61,6 +61,11 @@
     <content_attribute id="social-chat">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="2.2.0" date="2026-12-13">
+      <description>
+        <p>Function calling OpenAI côté client : outils relayés sans exécution serveur, allowlist et liste noire de sécurité, tool_calls JSON et SSE, tests de conformance.</p>
+      </description>
+    </release>
     <release version="2.1.0" date="2026-12-13">
       <description>
         <p>API locale conforme OpenAI : paramètres d'échantillonnage transmis, embeddings, modèles enrichis et suite E2E de layout.</p>

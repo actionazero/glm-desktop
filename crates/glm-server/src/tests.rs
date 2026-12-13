@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use glm_llm::provider::ChatStream;
-use glm_llm::{ChatEvent, Message, SamplingOptions, Usage};
+use glm_llm::{ChatEvent, Message, SamplingOptions, ToolDefinition, Usage};
 use serde_json::{json, Value};
 use tokio::sync::mpsc::unbounded_channel;
 use tokio_util::sync::CancellationToken;
@@ -19,6 +19,8 @@ use super::*;
 #[derive(Default)]
 struct MockBackend {
     last_options: Mutex<Option<SamplingOptions>>,
+    last_messages: Mutex<Option<Vec<Message>>>,
+    last_tools: Mutex<Option<Vec<ToolDefinition>>>,
 }
 
 #[async_trait]
@@ -28,8 +30,11 @@ impl Backend for MockBackend {
         echo.context_length = Some(32_768);
         echo.tools = true;
         echo.vision = true;
+        let mut tools = ModelEntry::new("mock", "Mock", "tools", true);
+        tools.tools = true;
         vec![
             echo,
+            tools,
             ModelEntry::new("mock", "Mock", "stream-error", true),
             ModelEntry::new("mock", "Mock", "rate-limit", true),
             ModelEntry::new("mock", "Mock", "no-seed", true),
@@ -39,13 +44,16 @@ impl Backend for MockBackend {
     async fn chat(
         &self,
         model: &str,
-        _messages: Vec<Message>,
+        messages: Vec<Message>,
+        tools: Vec<ToolDefinition>,
         options: SamplingOptions,
         _cancel: CancellationToken,
     ) -> Result<ChatStream, ChatError> {
         *self.last_options.lock().expect("verrou") = Some(options.clone());
+        *self.last_messages.lock().expect("verrou") = Some(messages);
+        *self.last_tools.lock().expect("verrou") = Some(tools);
         match model {
-            "mock/echo" | "echo" | "mock/stream-error" | "mock/no-seed" => {
+            "mock/echo" | "mock/tools" | "mock/stream-error" | "mock/no-seed" => {
                 if model == "mock/no-seed" {
                     if let Some(param) = options.first_unsupported(&glm_llm::SamplingCapabilities {
                         seed: false,
@@ -60,6 +68,21 @@ impl Backend for MockBackend {
                     }
                 }
                 let (sender, receiver) = unbounded_channel();
+                if model == "mock/tools" {
+                    let _ = sender.send(ChatEvent::ToolCall {
+                        id: "call_read_1".into(),
+                        name: "read_file".into(),
+                        arguments: json!({ "path": "notes.txt" }),
+                    });
+                    let _ = sender.send(ChatEvent::Done {
+                        usage: Usage {
+                            prompt_tokens: 11,
+                            eval_tokens: 5,
+                        },
+                        stopped: false,
+                    });
+                    return Ok(receiver);
+                }
                 let _ = sender.send(ChatEvent::Thinking {
                     delta: "réfléchit".into(),
                 });
@@ -119,9 +142,18 @@ struct TestServer {
 
 impl TestServer {
     async fn start(token: Option<&str>) -> Self {
+        Self::start_with_tools(token, &[]).await
+    }
+
+    async fn start_with_tools(token: Option<&str>, allowlist: &[&str]) -> Self {
         let backend = Arc::new(MockBackend::default());
         let listener = bind(0).await.expect("écoute");
-        let running = start_with_listener(listener, backend.clone(), token.map(str::to_string))
+        let config = ServerConfig {
+            port: 0,
+            token: token.map(str::to_string),
+            allowed_tools: allowlist.iter().map(|name| name.to_string()).collect(),
+        };
+        let running = start_with_listener(listener, backend.clone(), config)
             .await
             .expect("démarrage");
         Self { running, backend }
@@ -145,6 +177,24 @@ impl TestServer {
             .expect("verrou")
             .clone()
             .expect("options enregistrées")
+    }
+
+    fn last_messages(&self) -> Vec<Message> {
+        self.backend
+            .last_messages
+            .lock()
+            .expect("verrou")
+            .clone()
+            .expect("messages enregistrés")
+    }
+
+    fn last_tools(&self) -> Vec<ToolDefinition> {
+        self.backend
+            .last_tools
+            .lock()
+            .expect("verrou")
+            .clone()
+            .expect("outils enregistrés")
     }
 
     async fn stop(self) {
@@ -258,6 +308,7 @@ async fn non_local_clients_are_refused_without_a_token() {
     let state = ServerState {
         backend: backend.clone(),
         token: None,
+        allowed_tools: HashSet::new(),
         bind: "127.0.0.1:0".into(),
     };
     let remote = SocketAddr::from(([203, 0, 113, 7], 4242));
@@ -267,6 +318,7 @@ async fn non_local_clients_are_refused_without_a_token() {
     let state = ServerState {
         backend,
         token: Some("secret".into()),
+        allowed_tools: HashSet::new(),
         bind: "127.0.0.1:0".into(),
     };
     let mut headers = HeaderMap::new();
@@ -797,7 +849,11 @@ async fn an_occupied_port_is_reported_and_the_server_can_stop() {
     let port = blocker.local_addr().expect("adresse").port();
     let error = start(
         Arc::new(MockBackend::default()),
-        ServerConfig { port, token: None },
+        ServerConfig {
+            port,
+            token: None,
+            allowed_tools: Vec::new(),
+        },
     )
     .await
     .expect_err("port occupé");
@@ -847,4 +903,463 @@ fn estimates_tokens_like_the_rag() {
     assert_eq!(estimated_tokens(&["Bonjour".into()]), 2);
     assert_eq!(estimated_tokens(&["a".into(), "bb".into()]), 2);
     assert_eq!(estimated_tokens(&["".into()]), 1);
+}
+
+// ---- Outils / function calling (v2.2.0) -------------------------------
+
+fn read_file_tool() -> Value {
+    json!({
+        "type": "function",
+        "function": {
+            "name": "read_file",
+            "description": "Lit un fichier texte.",
+            "parameters": {
+                "type": "object",
+                "properties": { "path": { "type": "string" } },
+                "required": ["path"]
+            }
+        }
+    })
+}
+
+#[tokio::test]
+async fn tools_are_refused_until_an_allowlist_is_configured() {
+    let server = TestServer::start(None).await;
+    let response = TestServer::client()
+        .post(server.url("/v1/chat/completions"))
+        .json(&json!({
+            "model": "mock/echo",
+            "messages": [{"role": "user", "content": "Lis notes.txt"}],
+            "tools": [read_file_tool()]
+        }))
+        .send()
+        .await
+        .expect("chat");
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let body: Value = response.json().await.expect("json");
+    assert_eq!(body["error"]["code"], "tools_not_enabled");
+    assert_eq!(body["error"]["param"], "tools");
+    assert_eq!(body["error"]["type"], "invalid_request_error");
+    assert!(body["error"]["message"]
+        .as_str()
+        .expect("message")
+        .contains("allowlist"));
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn tool_calls_are_returned_as_openai_json() {
+    let server = TestServer::start_with_tools(None, &["read_file"]).await;
+    let response = TestServer::client()
+        .post(server.url("/v1/chat/completions"))
+        .json(&json!({
+            "model": "mock/tools",
+            "messages": [{"role": "user", "content": "Lis notes.txt"}],
+            "tools": [read_file_tool()]
+        }))
+        .send()
+        .await
+        .expect("chat");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: Value = response.json().await.expect("json");
+    assert_eq!(body["object"], "chat.completion");
+    assert!(body["id"].as_str().expect("id").starts_with("chatcmpl-"));
+    assert_eq!(body["model"], "mock/tools");
+    assert_eq!(body["choices"][0]["finish_reason"], "tool_calls");
+    let message = &body["choices"][0]["message"];
+    assert_eq!(message["role"], "assistant");
+    assert!(message["content"].is_null());
+    let calls = message["tool_calls"].as_array().expect("tool_calls");
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0]["id"], "call_read_1");
+    assert_eq!(calls[0]["type"], "function");
+    assert_eq!(calls[0]["function"]["name"], "read_file");
+    assert_eq!(
+        calls[0]["function"]["arguments"],
+        "{\"path\":\"notes.txt\"}"
+    );
+    assert_eq!(body["usage"]["prompt_tokens"], 11);
+    assert_eq!(body["usage"]["completion_tokens"], 5);
+    assert_eq!(body["usage"]["total_tokens"], 16);
+
+    let tools = server.last_tools();
+    assert_eq!(tools.len(), 1);
+    assert_eq!(tools[0].name, "read_file");
+    assert_eq!(tools[0].parameters["type"], "object");
+    assert_eq!(tools[0].parameters["properties"]["path"]["type"], "string");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn tool_calls_are_streamed_with_the_openai_golden_sequence() {
+    let server = TestServer::start_with_tools(None, &["read_file"]).await;
+    let response = TestServer::client()
+        .post(server.url("/v1/chat/completions"))
+        .json(&json!({
+            "model": "mock/tools",
+            "messages": [{"role": "user", "content": "Lis notes.txt"}],
+            "stream": true,
+            "tools": [read_file_tool()]
+        }))
+        .send()
+        .await
+        .expect("stream");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.text().await.expect("corps");
+    let frames = sse_frames(&body);
+    assert_eq!(frames.last().copied(), Some("[DONE]"));
+    let payloads: Vec<Value> = frames[..frames.len() - 1]
+        .iter()
+        .map(|frame| serde_json::from_str(frame).expect("JSON SSE"))
+        .collect();
+    assert_eq!(payloads.len(), 3, "rôle, tool_call, fin");
+    let id = payloads[0]["id"].as_str().expect("id");
+    let created = payloads[0]["created"].as_i64().expect("created");
+    for payload in &payloads {
+        assert_eq!(payload["id"], id);
+        assert_eq!(payload["created"], created);
+        assert_eq!(payload["object"], "chat.completion.chunk");
+        assert_eq!(payload["model"], "mock/tools");
+    }
+    assert_eq!(payloads[0]["choices"][0]["delta"]["role"], "assistant");
+    assert!(payloads[0]["choices"][0]["finish_reason"].is_null());
+
+    let delta = &payloads[1]["choices"][0]["delta"]["tool_calls"][0];
+    assert_eq!(delta["index"], 0);
+    assert_eq!(delta["id"], "call_read_1");
+    assert_eq!(delta["type"], "function");
+    assert_eq!(delta["function"]["name"], "read_file");
+    assert_eq!(delta["function"]["arguments"], "{\"path\":\"notes.txt\"}");
+    assert!(payloads[1]["choices"][0]["finish_reason"].is_null());
+
+    assert_eq!(payloads[2]["choices"][0]["finish_reason"], "tool_calls");
+    assert_eq!(payloads[2]["usage"]["prompt_tokens"], 11);
+    assert_eq!(payloads[2]["usage"]["completion_tokens"], 5);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn tool_result_turn_is_forwarded_with_ids_and_names() {
+    let server = TestServer::start_with_tools(None, &["read_file"]).await;
+    let response = TestServer::client()
+        .post(server.url("/v1/chat/completions"))
+        .json(&json!({
+            "model": "mock/echo",
+            "messages": [
+                {"role": "system", "content": "Tu es un assistant."},
+                {"role": "user", "content": "Lis notes.txt"},
+                {
+                    "role": "assistant",
+                    "content": null,
+                    "tool_calls": [{
+                        "id": "call_read_1",
+                        "type": "function",
+                        "function": {
+                            "name": "read_file",
+                            "arguments": "{\"path\":\"notes.txt\"}"
+                        }
+                    }]
+                },
+                {
+                    "role": "tool",
+                    "tool_call_id": "call_read_1",
+                    "name": "read_file",
+                    "content": "contenu du fichier"
+                }
+            ],
+            "tools": [read_file_tool()]
+        }))
+        .send()
+        .await
+        .expect("chat");
+    assert_eq!(response.status(), StatusCode::OK);
+    let messages = server.last_messages();
+    assert_eq!(messages.len(), 4);
+    assert_eq!(messages[0].role, glm_llm::Role::System);
+    assert_eq!(messages[1].role, glm_llm::Role::User);
+    let assistant = &messages[2];
+    assert_eq!(assistant.role, glm_llm::Role::Assistant);
+    assert_eq!(assistant.tool_calls.len(), 1);
+    assert_eq!(assistant.tool_calls[0].id, "call_read_1");
+    assert_eq!(assistant.tool_calls[0].name, "read_file");
+    assert_eq!(assistant.tool_calls[0].arguments["path"], "notes.txt");
+    let result = &messages[3];
+    assert_eq!(result.role, glm_llm::Role::Tool);
+    assert_eq!(result.tool_call_id.as_deref(), Some("call_read_1"));
+    assert_eq!(result.tool_name.as_deref(), Some("read_file"));
+    assert_eq!(result.content, "contenu du fichier");
+    assert_eq!(server.last_tools().len(), 1);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn unknown_and_blocked_tools_are_rejected() {
+    let server = TestServer::start_with_tools(None, &["read_file"]).await;
+    let client = TestServer::client();
+
+    let not_allowed = client
+        .post(server.url("/v1/chat/completions"))
+        .json(&json!({
+            "model": "mock/echo",
+            "messages": [{"role": "user", "content": "Liste"}],
+            "tools": [{
+                "type": "function",
+                "function": { "name": "list_files", "parameters": { "type": "object" } }
+            }]
+        }))
+        .send()
+        .await
+        .expect("outil non autorisé");
+    assert_eq!(not_allowed.status(), StatusCode::BAD_REQUEST);
+    let body: Value = not_allowed.json().await.expect("json");
+    assert_eq!(body["error"]["code"], "tool_not_allowed");
+    assert!(body["error"]["message"]
+        .as_str()
+        .expect("message")
+        .contains("list_files"));
+
+    let blocked = client
+        .post(server.url("/v1/chat/completions"))
+        .json(&json!({
+            "model": "mock/echo",
+            "messages": [{"role": "user", "content": "Exécute"}],
+            "tools": [{
+                "type": "function",
+                "function": { "name": "run_shell", "parameters": { "type": "object" } }
+            }]
+        }))
+        .send()
+        .await
+        .expect("outil bloqué");
+    assert_eq!(blocked.status(), StatusCode::BAD_REQUEST);
+    let body: Value = blocked.json().await.expect("json");
+    assert_eq!(body["error"]["code"], "tool_blocked");
+    assert!(body["error"]["message"]
+        .as_str()
+        .expect("message")
+        .contains("run_shell"));
+    server.stop().await;
+
+    // Même si une configuration contourne `parse_tool_allowlist`, le serveur
+    // refuse toujours l'outil bloqué (liste noire non contournable).
+    let bypass = TestServer::start_with_tools(None, &["read_file", "run_shell"]).await;
+    let response = TestServer::client()
+        .post(bypass.url("/v1/chat/completions"))
+        .json(&json!({
+            "model": "mock/echo",
+            "messages": [{"role": "user", "content": "Exécute"}],
+            "tools": [{
+                "type": "function",
+                "function": { "name": "run_shell", "parameters": { "type": "object" } }
+            }]
+        }))
+        .send()
+        .await
+        .expect("contournement");
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let body: Value = response.json().await.expect("json");
+    assert_eq!(body["error"]["code"], "tool_blocked");
+    bypass.stop().await;
+}
+
+#[tokio::test]
+async fn malformed_tools_are_rejected_explicitly() {
+    let server = TestServer::start_with_tools(None, &["read_file", "list_files"]).await;
+    let client = TestServer::client();
+
+    let duplicate = json!([
+        read_file_tool(),
+        { "type": "function", "function": { "name": "read_file", "parameters": { "type": "object" } } }
+    ]);
+    let array_schema = json!([{
+        "type": "function",
+        "function": { "name": "read_file", "parameters": { "type": "array" } }
+    }]);
+    let string_schema = json!([{
+        "type": "function",
+        "function": { "name": "read_file", "parameters": "objet" }
+    }]);
+    let unknown_field = json!([{
+        "type": "function",
+        "function": { "name": "read_file", "parameters": { "type": "object" }, "strict": true }
+    }]);
+    let unknown_tool_field = json!([{
+        "type": "function",
+        "function": { "name": "read_file", "parameters": { "type": "object" } },
+        "cache": true
+    }]);
+    let wrong_type = json!([{
+        "type": "code_interpreter",
+        "function": { "name": "read_file", "parameters": { "type": "object" } }
+    }]);
+    let mut many = Vec::new();
+    for index in 0..33 {
+        many.push(json!({
+            "type": "function",
+            "function": {
+                "name": format!("tool_{index}"),
+                "parameters": { "type": "object" }
+            }
+        }));
+    }
+    let large = json!([{
+        "type": "function",
+        "function": {
+            "name": "read_file",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "x".repeat(40_000) },
+                    "other": { "type": "string", "description": "y".repeat(40_000) }
+                }
+            }
+        }
+    }]);
+
+    let cases: Vec<(&str, Value)> = vec![
+        ("chaîne", json!("read_file")),
+        ("entrée non objet", json!([true])),
+        (
+            "type manquant",
+            json!([{"function": {"name": "read_file"}}]),
+        ),
+        ("function manquante", json!([{"type": "function"}])),
+        (
+            "nom manquant",
+            json!([{"type": "function", "function": {"parameters": {"type": "object"}}}]),
+        ),
+        (
+            "nom invalide",
+            json!([{"type": "function", "function": {"name": "read file"}}]),
+        ),
+        ("nom en double", duplicate),
+        ("schéma tableau", array_schema),
+        ("schéma chaîne", string_schema),
+        ("champ inconnu", unknown_field),
+        ("champ outil inconnu", unknown_tool_field),
+        ("type non supporté", wrong_type),
+        ("plus de 32 outils", Value::Array(many)),
+        ("plus de 64 Kio", large),
+    ];
+    for (label, tools) in cases {
+        let response = client
+            .post(server.url("/v1/chat/completions"))
+            .json(&json!({
+                "model": "mock/echo",
+                "messages": [{"role": "user", "content": "Lis"}],
+                "tools": tools
+            }))
+            .send()
+            .await
+            .expect("chat");
+        assert_eq!(
+            response.status(),
+            StatusCode::BAD_REQUEST,
+            "cas {label} : doit être refusé"
+        );
+        let body: Value = response.json().await.expect("json");
+        assert_eq!(
+            body["error"]["type"], "invalid_request_error",
+            "cas {label}"
+        );
+        assert!(
+            body["error"]["code"].as_str().is_some(),
+            "cas {label} : code attendu"
+        );
+        assert!(
+            body["error"]["message"].as_str().is_some(),
+            "cas {label} : message attendu"
+        );
+    }
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn tool_choice_is_validated_and_none_hides_tools() {
+    let server = TestServer::start_with_tools(None, &["read_file"]).await;
+    let client = TestServer::client();
+    let body = |choice: Value| {
+        json!({
+            "model": "mock/echo",
+            "messages": [{"role": "user", "content": "Lis notes.txt"}],
+            "tools": [read_file_tool()],
+            "tool_choice": choice
+        })
+    };
+
+    let auto = client
+        .post(server.url("/v1/chat/completions"))
+        .json(&body(json!("auto")))
+        .send()
+        .await
+        .expect("auto");
+    assert_eq!(auto.status(), StatusCode::OK);
+    assert_eq!(server.last_tools().len(), 1);
+
+    let none = client
+        .post(server.url("/v1/chat/completions"))
+        .json(&body(json!("none")))
+        .send()
+        .await
+        .expect("none");
+    assert_eq!(none.status(), StatusCode::OK);
+    assert!(server.last_tools().is_empty());
+
+    let required = client
+        .post(server.url("/v1/chat/completions"))
+        .json(&body(json!("required")))
+        .send()
+        .await
+        .expect("required");
+    assert_eq!(required.status(), StatusCode::BAD_REQUEST);
+    let error: Value = required.json().await.expect("json");
+    assert_eq!(error["error"]["code"], "unsupported_parameter");
+    assert_eq!(error["error"]["param"], "tool_choice");
+
+    let forced = client
+        .post(server.url("/v1/chat/completions"))
+        .json(&body(json!({
+            "type": "function",
+            "function": { "name": "read_file" }
+        })))
+        .send()
+        .await
+        .expect("forcé");
+    assert_eq!(forced.status(), StatusCode::BAD_REQUEST);
+    let error: Value = forced.json().await.expect("json");
+    assert_eq!(error["error"]["code"], "unsupported_parameter");
+
+    let unknown = client
+        .post(server.url("/v1/chat/completions"))
+        .json(&body(json!("bogus")))
+        .send()
+        .await
+        .expect("inconnu");
+    assert_eq!(unknown.status(), StatusCode::BAD_REQUEST);
+    let error: Value = unknown.json().await.expect("json");
+    assert_eq!(error["error"]["code"], "invalid_parameter_value");
+    assert_eq!(error["error"]["param"], "tool_choice");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn tool_messages_require_a_tool_call_id() {
+    let server = TestServer::start(None).await;
+    let response = TestServer::client()
+        .post(server.url("/v1/chat/completions"))
+        .json(&json!({
+            "model": "mock/echo",
+            "messages": [
+                {"role": "user", "content": "Lis"},
+                {"role": "tool", "content": "résultat sans identifiant"}
+            ]
+        }))
+        .send()
+        .await
+        .expect("chat");
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let error: Value = response.json().await.expect("json");
+    assert_eq!(error["error"]["code"], "invalid_parameter_value");
+    assert_eq!(error["error"]["param"], "messages");
+    server.stop().await;
 }

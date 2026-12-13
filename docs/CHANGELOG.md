@@ -2,6 +2,177 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.2.0] — 2026-12-13
+
+### Ajouté
+
+- **Function calling OpenAI relayé, sans exécution serveur** :
+  `POST /v1/chat/completions` accepte le tableau `tools`
+  (`{"type":"function","function":{name,description,parameters}}`). Le serveur
+  valide les définitions, les transmet au provider via
+  `Backend::chat(model, messages, tools, options, cancel)`, puis renvoie les
+  appels au client. Il **ne possède ni sandbox ni registre d'outils** et ne peut
+  donc rien exécuter : l'exécution et les approbations restent côté client.
+  - JSON : `choices[0].message.tool_calls[]` avec `id`, `type: "function"`,
+    `function.name`, `function.arguments` (chaîne JSON), `content: null` si
+    vide, et `finish_reason: "tool_calls"`.
+  - SSE : chunks `delta.tool_calls[]` (`index`, `id`, `type`,
+    `function.name`, `function.arguments`), puis chunk final
+    `finish_reason: "tool_calls"` avec `usage`, puis `[DONE]`.
+  - Tour suivant : `role: "tool"` avec `tool_call_id` et `name` devient
+    `Message::tool_result` ; un assistant avec `tool_calls` devient
+    `Message::assistant_tool_calls`. Un `role: "tool"` sans `tool_call_id` est
+    refusé en 400 `invalid_parameter_value`.
+- **Validation stricte des outils** : `type: "function"` uniquement, noms
+  uniques conformes à `[a-zA-Z0-9_-]{1,64}`, `parameters` JSON Schema **objet**
+  (défaut `{"type":"object","properties":{}}`), description ≤ 4 096 caractères,
+  **32 outils** et **64 Kio** maximum. Tout champ inconnu dans un outil ou dans
+  `tool_choice` renvoie 400 : rien n'est ignoré silencieusement.
+- **`tool_choice`** : `auto` et `none` supportés (`none` retire les définitions
+  du corps provider) ; `required` et l'objet forçant une fonction précise
+  renvoient **400 `unsupported_parameter`** avec un message explicite.
+- **Allowlist persistée** : `Réglages → Serveur local → Outils exposés à
+  l'API`, stockée dans la table `settings` existante sous
+  `server.toolAllowlist` (tableau JSON), **sans nouvelle table ni migration**
+  (schéma SQLite toujours v18). Le serveur la lit **au démarrage** ; l'UI
+  affiche qu'un redémarrage est nécessaire. Nouveaux commandes Tauri :
+  `server_tools_catalog`, `server_tool_allowlist_get`,
+  `server_tool_allowlist_set`.
+- **Liste noire prioritaire et non contournable** : `run_shell`,
+  `run_command`, `run_in_background`, `write_file`, `edit_file`,
+  `remove_worktree`, `rollback_to_checkpoint`, `merge_worktree`,
+  `create_worktree`, `spawn_subagent`, `browser_evaluate`, `screenshot`,
+  `generate_image`, `save_memory`, `browser_click`, plus tout préfixe
+  `connection_` (envoi/connecteurs) et `mcp__`. Ces noms sont retirés à trois niveaux : `parse_tool_allowlist`
+  (lecture SQLite), `router` (construction de l'état) et `parse_tools` (chaque
+  requête). Une requête qui les demande renvoie **400 `tool_blocked`**, même si
+  la base a été modifiée à la main.
+- **Défaut sûr** : sans allowlist, toute requête contenant `tools` renvoie
+  **400 `tools_not_enabled`** (`param: "tools"`). Un outil absent de
+  l'allowlist renvoie **400 `tool_not_allowed`**.
+- **UI SettingsServer** : section « Outils exposés à l'API », cases à cocher
+  des seuls outils éligibles, avertissement sécurité (exécution côté client,
+  liste noire serveur), compteur, bouton d'enregistrement et rappel de
+  redémarrage. i18n fr/en, styles Graphite Aurora (8/16 px, repli responsive
+  sous 640 px).
+- **Correction Ollama** : le message final `done: true` peut aussi contenir
+  `tool_calls` ; le parseur traitait `done` avant le message et perdait l'appel.
+  Le message est désormais traité d'abord, l'`id` Ollama est conservé (repli
+  `name-index` s'il manque). Sans ce correctif, le round-trip réel avec
+  MiniCPM5 renvoyait un contenu vide et `finish_reason: "stop"`.
+
+### Décisions
+
+- **Refus explicite plutôt que retrait silencieux** d'un outil inconnu ou non
+  autorisé : un client qui demande `run_shell` doit comprendre pourquoi il est
+  refusé, et le serveur ne doit jamais « corriger » discrètement une requête.
+  Les codes `tools_not_enabled`, `tool_not_allowed` et `tool_blocked` sont
+  distincts et documentés.
+- **Aucun contrôle du registre dans `glm-server`** : le crate ne dépend pas de
+  l'application. L'UI construit l'allowlist à partir de `tools_catalog` et
+  refuse les outils inconnus, mais le serveur applique surtout la liste noire et
+  l'allowlist. Un nom inventé qui serait ajouté à la main dans `settings` ne
+  serait donc relayé que s'il est valide et non bloqué ; il n'a pas d'exécution
+  côté serveur de toute façon.
+- **`tool_choice: "required"` non supporté** : la couche provider
+  (`Provider::chat_with_options`) ne transporte pas encore ce champ. Plutôt que
+  de l'ignorer, le serveur renvoie 400. `auto`/`none` couvrent les usages
+  courants.
+- **Le serveur ne vérifie pas la capacité `tools` du modèle** : `/v1/models`
+  l'expose, mais un modèle sans support peut simplement répondre sans appel.
+  Un refus 400 serait plus strict mais casserait les modèles Ollama dont la
+  détection de capacité est heuristique.
+- **Allowlist lue au démarrage** : choix assumé pour ne pas reconfigurer un
+  serveur en cours d'exécution ; l'UI l'indique clairement.
+
+### Vérifié
+
+- **Tests Rust** : `cargo test --workspace` — **382 tests, 0 échec**
+  (dont 35 `glm-server`, +12 nouveaux : tools désactivés, `tool_calls` JSON et
+  SSE golden, round-trip `role=tool`, outil inconnu, liste noire, contournement
+  de configuration, 15 cas malformés, `tool_choice`, `tool_call_id` manquant,
+  politique d'allowlist et parsing Ollama du chunk final).
+- **Tests UI** : `pnpm --filter @glm/desktop test` — **176 tests / 44 fichiers
+  verts**, dont 3 nouveaux sur la section outils (liste filtrée, enregistrement,
+  refus par défaut et redémarrage).
+- **`pnpm check` entièrement vert** : typecheck, vitest (176),
+  `cargo fmt --all -- --check`, clippy `--workspace --all-targets -D warnings`,
+  `cargo test --workspace` (382) puis `pnpm e2e` (4/4).
+- **`pnpm build` vert**.
+- **Round-trip réel curl** sur une **copie** de la base
+  (`sqlite3 "file:…/glm.db?mode=ro" ".backup /tmp/opencode/glm22/glm.db"`),
+  allowlist `["read_file"]`, serveur
+  `target/debug/glm --db /tmp/…/glm.db serve --port 9138 --token secret`,
+  modèle Ollama tool-capable
+  `ollama-local/hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M` :
+
+  ```text
+  Outils exposés : 1 (allowlist lue au démarrage)
+  GET /health → {"bind":"127.0.0.1:9138","service":"glm-desktop","status":"ok","version":"2.2.0"}
+
+  POST /v1/chat/completions (tools: read_file) → HTTP 200 en 162,5 s
+  (chargement du modèle ; 41 tokens de complétion)
+  "finish_reason":"tool_calls"
+  "tool_calls":[{"id":"MPLGyl2GslgFt3VjO1PI8txhtjckoPtU","type":"function",
+    "function":{"name":"read_file","arguments":"{\"path\":\"notes.txt\"}"}}]
+  "content":null, usage {"completion_tokens":41,"prompt_tokens":238}
+
+  POST même conversation + assistant tool_calls + role=tool
+  (tool_call_id identique, content « Le marsupial bondit. ») → HTTP 200 en 4,6 s
+  "finish_reason":"stop"
+  "content":"Le fichier `notes.txt` contient le texte suivant :\n\n> **Le
+  marsupial bondit.**\n\nC'est tout le contenu du fichier."
+  usage {"completion_tokens":86,"prompt_tokens":277,"total_tokens":363}
+
+  POST stream:true + tools → SSE
+  data: {…"delta":{"tool_calls":[{"index":0,"id":"DQTA8SmofGSVQFWvEPbnBm1zRcB1NsAL",
+    "type":"function","function":{"name":"read_file",
+    "arguments":"{\"path\":\"notes.txt\"}"}}]},"finish_reason":null}…}
+  data: {…"delta":{},"finish_reason":"tool_calls"}…"usage":{…}}
+  data: [DONE]
+  ```
+
+  Erreurs réelles sur le même serveur :
+
+  ```text
+  tools: [run_shell] → HTTP 400
+  {"code":"tool_blocked","message":"L'outil « run_shell » est bloqué par la
+   politique de sécurité du serveur et ne peut jamais être exposé.",
+   "param":"tools","type":"invalid_request_error"}
+
+  tools: [list_files] (hors allowlist) → HTTP 400
+  {"code":"tool_not_allowed","message":"L'outil « list_files » n'est pas
+   autorisé par l'allowlist du serveur.","param":"tools",
+   "type":"invalid_request_error"}
+
+  copie sans allowlist, tools: [read_file] → HTTP 400
+  {"code":"tools_not_enabled","message":"Aucun outil n'est autorisé par le
+   serveur : activez une allowlist dans Réglages → Serveur local, puis
+   redémarrez le serveur.","param":"tools","type":"invalid_request_error"}
+  ```
+
+  Vérification J1 sur le même serveur : `GET /v1/models` liste
+  `ollama-local/…` avec `capabilities.tools: true`, `glm-local/embedding` avec
+  `embedding_dimensions: 256` ; `POST /v1/embeddings` avec `dimensions: 64`
+  renvoie un vecteur de 64 valeurs (`usage.prompt_tokens: 5`).
+
+### Limites
+
+- L'exécution d'un outil reste **entièrement côté client**. Un client qui
+  reçoit `tool_calls` mais ne renvoie pas `role: "tool"` n'obtient pas de
+  réponse finale : c'est le contrat OpenAI, pas un bug du serveur.
+- `tool_choice: "required"` et le forçage d'une fonction précise ne sont pas
+  transmis (400 explicite). `parallel_tool_calls` n'est pas interprété : les
+  appels multiples éventuels sont relayés avec un `index` croissant.
+- Les définitions sont relayées telles quelles au provider ; le serveur ne
+  vérifie pas que le modèle choisi déclare la capacité `tools`.
+- Un argument d'outil non analysable par le provider est renvoyé tel quel
+  (chaîne JSON brute) dans `function.arguments`, sans correction.
+- L'allowlist ne peut pas être modifiée à chaud : elle est lue au démarrage du
+  serveur (application ou `glm serve`).
+- Aucune exécution réelle d'outil n'a été faite par GLM Desktop pendant la
+  recette : le client curl a simulé `read_file` en renvoyant un contenu fixe.
+
 ## [2.1.0] — 2026-12-13
 
 ### Ajouté

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Check, Copy, KeyRound, Play, RefreshCw, Square, Trash2 } from "lucide-react";
-import type { ServerStatus } from "@glm/shared";
+import { Check, Copy, KeyRound, Play, RefreshCw, ShieldAlert, Square, Trash2 } from "lucide-react";
+import type { ServerStatus, ServerToolEntry } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { errorMessage } from "../lib/tauri";
 import { translate, type MessageKey } from "../i18n";
@@ -14,6 +14,9 @@ export function SettingsServer({ onNotice }: { onNotice: (text: string) => void 
   const [error, setError] = useState<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [tools, setTools] = useState<ServerToolEntry[]>([]);
+  const [allowlist, setAllowlist] = useState<string[]>([]);
+  const [savedAllowlist, setSavedAllowlist] = useState<string[]>([]);
 
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
@@ -25,6 +28,21 @@ export function SettingsServer({ onNotice }: { onNotice: (text: string) => void 
       setPort(String(next.port));
     } catch (cause) {
       setError(errorMessage(cause));
+    }
+    try {
+      const [catalog, saved] = await Promise.all([
+        invoke<ServerToolEntry[] | null>("server_tools_catalog"),
+        invoke<string[] | null>("server_tool_allowlist_get"),
+      ]);
+      setTools(Array.isArray(catalog) ? catalog : []);
+      const current = Array.isArray(saved) ? saved : [];
+      setAllowlist(current);
+      setSavedAllowlist(current);
+    } catch {
+      // Le registre d'outils peut être vide (aucun MCP, aucun skill).
+      setTools([]);
+      setAllowlist([]);
+      setSavedAllowlist([]);
     }
   }, []);
 
@@ -90,6 +108,27 @@ export function SettingsServer({ onNotice }: { onNotice: (text: string) => void 
       setCopied(false);
     }
   };
+
+  const toggleTool = (name: string) => {
+    setAllowlist((previous) =>
+      previous.includes(name)
+        ? previous.filter((entry) => entry !== name)
+        : [...previous, name],
+    );
+  };
+
+  const toolsDirty = JSON.stringify(allowlist) !== JSON.stringify(savedAllowlist);
+
+  const saveTools = () =>
+    run(async () => {
+      const saved = await invoke<string[]>("server_tool_allowlist_set", {
+        tools: allowlist,
+      });
+      const next = Array.isArray(saved) ? saved : [];
+      setAllowlist(next);
+      setSavedAllowlist(next);
+      onNotice(t("settings.server.toolsSaved"));
+    });
 
   return (
     <>
@@ -198,6 +237,64 @@ export function SettingsServer({ onNotice }: { onNotice: (text: string) => void 
           </div>
         )}
 
+        <div className="settings-subsection">
+          <h4>{t("settings.server.tools")}</h4>
+          <p className="settings-footnote">{t("settings.server.toolsHint")}</p>
+          <p className="settings-warning settings-warning--inline">
+            <ShieldAlert size={15} aria-hidden />
+            <span>{t("settings.server.toolsSecurity")}</span>
+          </p>
+          {tools.length === 0 ? (
+            <p className="settings-footnote">{t("settings.server.toolsEmpty")}</p>
+          ) : (
+            <div
+              className="settings-tool-list"
+              role="group"
+              aria-label={t("settings.server.tools")}
+            >
+              {tools.map((tool) => {
+                const checked = allowlist.includes(tool.name);
+                return (
+                  <label key={tool.name} className="settings-tool-row">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={busy}
+                      onChange={() => toggleTool(tool.name)}
+                    />
+                    <span className="settings-tool-main">
+                      <strong>{tool.name}</strong>
+                      <small>{tool.description}</small>
+                    </span>
+                    {tool.requiresApproval && (
+                      <span className="settings-tool-badge">
+                        {t("settings.server.toolsApproval")}
+                      </span>
+                    )}
+                  </label>
+                );
+              })}
+            </div>
+          )}
+          <div className="settings-tool-actions">
+            <button
+              type="button"
+              className="cta-button"
+              disabled={busy || !toolsDirty}
+              onClick={() => void saveTools()}
+            >
+              {t("settings.server.toolsSave")}
+            </button>
+            <span className="settings-footnote">
+              {t("settings.server.toolsCount", { count: allowlist.length })}
+            </span>
+          </div>
+          <p className="settings-footnote">{t("settings.server.toolsRestart")}</p>
+          {allowlist.length === 0 && (
+            <p className="settings-footnote">{t("settings.server.toolsNone")}</p>
+          )}
+        </div>
+
         <details className="settings-advanced">
           <summary>{t("settings.server.curlTitle")}</summary>
           <p className="settings-footnote">{t("settings.server.curlHint")}</p>
@@ -210,6 +307,12 @@ export function SettingsServer({ onNotice }: { onNotice: (text: string) => void 
   -H "Authorization: Bearer $GLM_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{"model":"ollama-local/qwen3:8b","messages":[{"role":"user","content":"Bonjour"}]}'`}
+          </pre>
+          <pre className="settings-mono">
+            {`curl ${status?.url ?? "http://127.0.0.1:8765"}/v1/chat/completions \\
+  -H "Authorization: Bearer $GLM_TOKEN" \\
+  -H "Content-Type: application/json" \\
+  -d '{"model":"ollama-local/qwen3:8b","messages":[{"role":"user","content":"Lis notes.txt"}],"tools":[{"type":"function","function":{"name":"read_file","description":"Lit un fichier","parameters":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}}]}'`}
           </pre>
         </details>
         <p className="settings-footnote">{t("settings.server.privacy")}</p>

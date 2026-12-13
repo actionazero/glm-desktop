@@ -29,7 +29,7 @@ sessions, traces, coûts, tokens, diffs.
 | `glm-voice` | VAD énergétique, phrases, WAV et réglages voix — logique pure | M5 / M11 |
 | `glm-tools` | Outils sandboxés via `bwrap` (primitives) | M2 |
 | `glm-avatars` | Générateur procédural de Dots, export PNG/SVG | M2 (rendu UI) |
-| `glm-server` | Serveur HTTP local compatible OpenAI (auth, SSE, échantillonnage, embeddings), partagé app/CLI | M14–2.1 |
+| `glm-server` | Serveur HTTP local compatible OpenAI (auth, SSE, échantillonnage, embeddings, function calling relayé), partagé app/CLI | M14–2.2 |
 | `glm-cli` | Binaire `glm` : diagnostic, benchmark, serveur, chat, import, prompts | M6 / M14 |
 
 `apps/desktop/src-tauri` est le seul binaire graphique. Il expose les commandes
@@ -69,8 +69,10 @@ Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
   `automation_preview_cron`, `preview_skill_url`, `import_skill_draft`.
 - Commandes M14 : `server_status`, `server_start`, `server_stop`,
   `server_set_port`, `server_generate_token`, `server_clear_token`,
-  `conversations_preview`, `conversations_import`. Aucun nouvel événement :
-  l'import est synchrone et l'état du serveur est interrogé à la demande.
+  `server_tools_catalog`, `server_tool_allowlist_get`,
+  `server_tool_allowlist_set`, `conversations_preview`,
+  `conversations_import`. Aucun nouvel événement : l'import est synchrone et
+  l'état du serveur est interrogé à la demande.
 - Commandes M12 : `studio_list_dir`, `studio_search_files`,
   `studio_read_file`, `studio_save_file`, `studio_apply_hunk`,
   `studio_git_available`, `studio_git_status`, `studio_git_log`,
@@ -438,13 +440,13 @@ Backend (trait)                     glm-server
   (`embedding_dimensions: 256`). Un client peut envoyer l'identifiant complet
   ou le nom nu ; le backend nu cherche le modèle chez les providers, local
   d'abord.
-- **Chat** : messages `system`/`user`/`assistant` (les rôles `tool` et
-  `function` deviennent du contexte utilisateur). Les images data-URL sont
-  transmises au provider. Les options d'échantillonnage sont validées côté
-  serveur (bornes) puis côté backend (capacités du protocole) et transmises au
-  corps HTTP du provider ; un paramètre non supporté renvoie 400. Le serveur ne
-  fournit **aucun** outil (pas de shell, fichier, MCP ni skill) :
-  `tools`/`tool_choice` restent ignorés volontairement.
+- **Chat** : messages `system`/`user`/`assistant`, `tool` (avec
+  `tool_call_id`) et assistant `tool_calls`. Le rôle historique `function`
+  reste converti en contexte utilisateur. Les images data-URL sont transmises
+  au provider. Les options d'échantillonnage sont validées côté serveur (bornes)
+  puis côté backend (capacités du protocole) et transmises au corps HTTP du
+  provider ; un paramètre non supporté renvoie 400. Le serveur **n'exécute
+  aucun outil** : voir la section Function calling ci-dessous.
 - **Embeddings** : `POST /v1/embeddings` valide `input` et `dimensions`, puis
   appelle `Backend::embeddings` ; les backends app/CLI délèguent à
   `glm_memory::local_embedding` (`local-hash-256`, 256D, L2). Le serveur
@@ -474,11 +476,58 @@ Backend (trait)                     glm-server
   exécute le prompt avec le modèle du profil (sans outils) et journalise le
   résultat dans `automation_runs`.
 
+## Function calling relayé (2.2)
+
+```
+Client OpenAI ── tools[] ──▶ glm-server
+                               ├─ validation stricte (32 outils / 64 Kio,
+                               │   type function, JSON Schema objet, noms uniques)
+                               ├─ liste noire prioritaire (shell, écritures,
+                               │   worktrees, captures, sous-agents,
+                               │   connection_*, mcp__*) → 400 tool_blocked
+                               ├─ allowlist server.toolAllowlist → sinon
+                               │   400 tool_not_allowed / tools_not_enabled
+                               └─ Backend::chat(model, messages, tools, …)
+                                    └─ Provider::chat_with_options → HTTP provider
+
+Provider ── ChatEvent::ToolCall(id, name, arguments) ──▶ glm-server
+                               ├─ JSON : choices[0].message.tool_calls
+                               │        finish_reason = "tool_calls"
+                               └─ SSE  : delta.tool_calls (index, id, type,
+                                         name, arguments) puis finish_reason
+                                         "tool_calls" et [DONE]
+```
+
+- **Aucune exécution serveur** : `glm-server` ne connaît ni `Sandbox` ni le
+  registre d'outils de l'application. Il ne fait que valider et relayer.
+- **Allowlist** : `glm_server::tool_policy` centralise la clé
+  `server.toolAllowlist`, le parsing défensif (JSON corrompu = liste vide), la
+  sérialisation et la liste noire. `parse_tool_allowlist` retire les outils
+  bloqués même si SQLite a été modifiée à la main ; `router` refiltre à la
+  construction de l'état ; `parse_tools` revalide à chaque requête. L'app
+  intersecte en plus la liste persistée avec le registre courant au démarrage
+  (`effective_allowlist`), donc un outil MCP déconnecté n'est pas relayé.
+  Trois couches indépendantes, la liste noire gagne toujours.
+- **`tool_choice`** : `auto` et `none` sont supportés (`none` retire les
+  définitions du corps provider) ; `required` et l'objet fonction renvoient
+  400 `unsupported_parameter`, jamais un silence.
+- **Tour suivant** : `WireMessage` accepte `tool_call_id`, `name`,
+  `tool_calls` ; les messages sont convertis en `Message::tool_result` /
+  `Message::assistant_tool_calls`, donc le provider reçoit le round-trip
+  standard. Un `role: "tool"` sans `tool_call_id` est refusé en 400.
+- **UI** : `server_tools_catalog` ne liste que les outils éligibles du registre
+  (`tools::definitions`), `server_tool_allowlist_get/set` lit et écrit la table
+  `settings`. La liste est lue au démarrage du serveur : l'UI affiche qu'un
+  redémarrage est nécessaire.
+- **Tests** : sockets réels + backend mock dans `glm-server/src/tests.rs`
+  (JSON et SSE golden, round-trip `role=tool`, 400 allowlist/blacklist/malformés,
+  `tool_choice`) et tests de la politique dans `tool_policy.rs`.
+
 ## Options d'échantillonnage (2.1)
 
 ```
 glm-server (validation des bornes)
-  → Backend::chat(model, messages, SamplingOptions, cancel)
+  → Backend::chat(model, messages, tools, SamplingOptions, cancel)
       ├─ DesktopBackend / CliBackend : résolution provider
       │    → SamplingCapabilities::for_protocol(protocol)
       │    → first_unsupported() → ChatError::UnsupportedParameter (400)

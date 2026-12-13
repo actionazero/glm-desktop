@@ -18,6 +18,14 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
+- **Function calling côté client 2.2.0** — `/v1/chat/completions` accepte le
+  tableau OpenAI `tools`, relaie les définitions au provider et renvoie
+  `tool_calls` (JSON et SSE) sans **jamais exécuter** l'outil. Le tour suivant
+  (`role: "tool"`, `tool_call_id`, `name`) est converti en `Message::tool_result`
+  et transmis au provider. Une **allowlist** explicite (`Réglages → Serveur
+  local`) et une **liste noire non contournable** (shell, écritures, worktrees,
+  captures, sous-agents, connecteurs/MCP) protègent l'API ; sans allowlist, les
+  requêtes `tools` sont refusées en 400 `tools_not_enabled`.
 - **Conformité OpenAI 2.1.0** — les paramètres d'échantillonnage supportés
   (`temperature`, `top_p`, `max_tokens`, `stop`, `seed`, `presence_penalty`,
   `frequency_penalty`) sont réellement transmis au provider ; un paramètre non
@@ -51,7 +59,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.1.0
+## État actuel — v2.2.0
 
 | Domaine | État |
 |---|---|
@@ -68,6 +76,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 | Automatisations cron/intervalle/connecteur/fichier | ✅ |
 | Profils de sous-agents et bibliothèque de prompts | ✅ |
 | Serveur local compatible OpenAI (paramètres, SSE, embeddings) | ✅ |
+| Function calling OpenAI relayé, allowlist et liste noire | ✅ |
 | E2E layout Playwright (Chrome réel, 4 résolutions) | ✅ |
 | Import ChatGPT / Claude / GLM | ✅ |
 | CLI étendue et aide `glm help` | ✅ |
@@ -95,7 +104,7 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.1.0
+glm --version        # 2.2.0
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
@@ -109,14 +118,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.1.0_amd64.AppImage
-./GLM-Desktop_2.1.0_amd64.AppImage
+chmod +x GLM-Desktop_2.2.0_amd64.AppImage
+./GLM-Desktop_2.2.0_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.1.0
+nix run github:actionazero/glm-desktop/v2.2.0
 ```
 
 La dérivation se trouve dans `packaging/nix/` ; les hachages sont à renseigner
@@ -137,7 +146,8 @@ Les sources hors ligne Cargo/pnpm doivent être générées avant le build (voir
    dans le trousseau) ou ajustez le contexte Ollama.
 5. **Réglages → Serveur local** : démarrez l'API compatible OpenAI si vous
    voulez brancher un outil externe ; générez un jeton si l'accès doit être
-   authentifié.
+   authentifié. Pour le function calling, cochez explicitement les outils
+   exposés puis redémarrez le serveur.
 6. **Réglages → Importer des conversations** : choisissez un export ChatGPT,
    Claude ou GLM, vérifiez l'aperçu, confirmez.
 
@@ -195,6 +205,80 @@ vecteur puis le renormalise ; `input` accepte une chaîne ou jusqu'à 64 chaîne
 (8 192 caractères chacune, 65 536 au total). `encoding_format` n'accepte que
 `float`.
 
+### Outils et function calling
+
+Le serveur suit le protocole OpenAI mais **n'exécute jamais un outil**. Il
+transmet les définitions autorisées au provider, renvoie les `tool_calls` au
+client, puis accepte le tour suivant (`role: "tool"`) pour obtenir la réponse
+finale. L'exécution et les approbations restent côté client.
+
+- **Allowlist** : `Réglages → Serveur local → Outils exposés à l'API`, persistée
+  dans `settings` sous `server.toolAllowlist` (JSON). Le serveur la lit **au
+  démarrage** ; un redémarrage est donc nécessaire après modification.
+- **Défaut sûr** : sans allowlist, toute requête contenant `tools` est refusée
+  en **400 `tools_not_enabled`**.
+- **Liste noire prioritaire** : `run_shell`, `run_command`, `run_in_background`,
+  `write_file`, `edit_file`, `remove_worktree`, `rollback_to_checkpoint`,
+  `merge_worktree`, `create_worktree`, `spawn_subagent`, `browser_evaluate`,
+  `browser_click`, `save_memory`, `screenshot`, `generate_image`, ainsi que
+  tout outil `connection_*` (envoi /
+  connecteurs) et `mcp__*`. Ces outils ne sont **jamais** exposés, même si la
+  base ou un client les demande : 400 `tool_blocked`.
+- **Validation** : `type: "function"`, noms uniques et conformes
+  (`[a-zA-Z0-9_-]{1,64}`), `parameters` JSON Schema **objet**, 32 outils et
+  64 Kio maximum. Un champ inconnu dans un outil est refusé, jamais ignoré.
+  `tool_choice` accepte `auto` et `none` ; `required` et le forçage d'une
+  fonction précise renvoient **400 `unsupported_parameter`**.
+- **Réponse** : `choices[0].message.tool_calls` (`id`, `type: "function"`,
+  `function.name`, `function.arguments` en chaîne JSON) et
+  `finish_reason: "tool_calls"`. En SSE : chunks `delta.tool_calls` (index, id,
+  type, name, arguments), puis `finish_reason: "tool_calls"` et `[DONE]`.
+
+```bash
+# 1) Demander l'outil (allowlist : read_file)
+curl http://127.0.0.1:8765/v1/chat/completions \
+  -H "Authorization: Bearer $GLM_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "ollama-local/qwen3:8b",
+    "messages": [{"role":"user","content":"Lis notes.txt et résume-le."}],
+    "tools": [{
+      "type": "function",
+      "function": {
+        "name": "read_file",
+        "description": "Lit un fichier texte du dossier de travail.",
+        "parameters": {
+          "type": "object",
+          "properties": {"path": {"type": "string"}},
+          "required": ["path"]
+        }
+      }
+    }]
+  }'
+
+# → finish_reason: "tool_calls", message.tool_calls[0].id = "call_…"
+
+# 2) Renvoyer le résultat : le client a exécuté read_file
+curl http://127.0.0.1:8765/v1/chat/completions \
+  -H "Authorization: Bearer $GLM_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "ollama-local/qwen3:8b",
+    "messages": [
+      {"role":"user","content":"Lis notes.txt et résume-le."},
+      {"role":"assistant","content":null,"tool_calls":[{
+        "id":"call_…","type":"function",
+        "function":{"name":"read_file","arguments":"{\"path\":\"notes.txt\"}"}
+      }]},
+      {"role":"tool","tool_call_id":"call_…","name":"read_file",
+       "content":"Le marsupial bondit."}
+    ],
+    "tools": [ /* mêmes définitions */ ]
+  }'
+
+# → finish_reason: "stop", réponse finale du modèle
+```
+
 ```bash
 # Santé
 curl http://127.0.0.1:8765/health
@@ -249,9 +333,14 @@ OPENAI_API_KEY="$GLM_TOKEN" \
 
 **Limites de l'API** :
 
-- `tools` / `tool_choice` sont acceptés puis ignorés : l'API **n'expose aucun
-  outil** (pas de shell, fichier, MCP ni skill). C'est volontaire.
-- Les rôles `tool` et `function` sont convertis en contexte utilisateur.
+- Les outils ne sont exposés que s'ils figurent dans l'allowlist et ne sont pas
+  bloqués. Le serveur ne les exécute pas : un client qui ignore `tool_calls`
+  n'obtiendra pas de réponse finale.
+- Les rôles `tool` (avec `tool_call_id`) et l'assistant `tool_calls` sont
+  transmis au provider. Le rôle historique `function` reste converti en
+  contexte utilisateur.
+- `parallel_tool_calls` n'est pas interprété ; le provider peut renvoyer
+  plusieurs appels, tous relayés avec un `index` croissant.
 - Les images data-URL des messages utilisateur sont transmises au provider
   multimodal ; les URL distantes ne sont pas téléchargées.
 - L'embedding local est **lexical** (mots + trigrammes hachés), pas un modèle
@@ -313,7 +402,7 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.0.1 à calculer après publication |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.1.0 vérifiée |
 | Nix | `packaging/nix/` | flake + dérivation, hachages à renseigner, non construit |
 | Flathub | `packaging/flathub/` | manifeste, AppStream, desktop, icônes, sources hors ligne à générer |
 | Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout |
@@ -412,7 +501,9 @@ Aucune publication (AUR, Flathub) n'a été effectuée. Voir
 - **Clés et jetons dans le Secret Service** (gnome-keyring / KWallet), jamais
   dans SQLite, les logs ou un fichier de configuration.
 - **Serveur local** : boucle locale uniquement, jeton Bearer optionnel,
-  comparaison à temps constant, aucun outil exposé.
+  comparaison à temps constant. Aucun outil n'est exécuté par le serveur ; seuls
+  les outils de l'allowlist et hors liste noire sont exposés (shell, écritures,
+  worktrees, captures, sous-agents et connecteurs/MCP toujours bloqués).
 - **Classification des outils** : SAFE, WRITE, DESTRUCTIVE, PRIVILEGED.
 - **Approbations** ponctuelles, session ou persistantes, révocables ; liste
   noire par défaut pour shell, écritures, réseau et outils MCP.

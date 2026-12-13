@@ -126,7 +126,7 @@ use commands_providers::{
 };
 use commands_server::{
     server_clear_token, server_generate_token, server_set_port, server_start, server_status,
-    server_stop,
+    server_stop, server_tool_allowlist_get, server_tool_allowlist_set, server_tools_catalog,
 };
 use commands_settings::{
     cleanup_fleet_worktrees, clear_integration_key, clear_working_dir, db_stats, export_data,
@@ -430,6 +430,9 @@ pub fn run() {
             server_generate_token,
             server_clear_token,
             server_set_port,
+            server_tools_catalog,
+            server_tool_allowlist_get,
+            server_tool_allowlist_set,
             images_generate,
             images_list,
             images_providers,

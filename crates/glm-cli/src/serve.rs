@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use glm_llm::provider::ChatStream;
-use glm_llm::{Message, SamplingOptions};
+use glm_llm::{Message, SamplingOptions, ToolDefinition};
 use glm_memory::Db;
 use glm_server::{Backend, ChatError, ModelEntry, ServerConfig, ServerError};
 use tokio_util::sync::CancellationToken;
@@ -86,6 +86,7 @@ impl Backend for CliBackend {
         &self,
         model: &str,
         messages: Vec<Message>,
+        tools: Vec<ToolDefinition>,
         options: SamplingOptions,
         cancel: CancellationToken,
     ) -> Result<ChatStream, ChatError> {
@@ -105,7 +106,7 @@ impl Backend for CliBackend {
         }
         target
             .client
-            .chat_with_options(&target.model, messages, Vec::new(), options, cancel)
+            .chat_with_options(&target.model, messages, tools, options, cancel)
             .await
             .map_err(|error| ChatError::Provider(error.to_string()))
     }
@@ -159,6 +160,12 @@ pub fn run(global: &Global, args: &[String]) -> ExitCode {
         .token
         .or_else(|| std::env::var("GLM_SERVER_TOKEN").ok())
         .filter(|value| !value.trim().is_empty());
+    let allowlist = glm_server::parse_tool_allowlist(
+        db.get_setting(glm_server::TOOL_ALLOWLIST_KEY)
+            .ok()
+            .flatten()
+            .as_deref(),
+    );
     let runtime = match runtime() {
         Ok(runtime) => runtime,
         Err(error) => {
@@ -166,11 +173,13 @@ pub fn run(global: &Global, args: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let tool_count = allowlist.len();
     runtime.block_on(async move {
         let backend = Arc::new(CliBackend::new(Arc::new(db)));
         let config = ServerConfig {
             port: parsed.port,
             token: token.clone(),
+            allowed_tools: allowlist,
         };
         let server = match glm_server::start(backend, config).await {
             Ok(server) => server,
@@ -196,6 +205,10 @@ pub fn run(global: &Global, args: &[String]) -> ExitCode {
         );
         println!(
             "Endpoints : /health · /v1/models · /v1/chat/completions · /v1/completions · /v1/embeddings"
+        );
+        println!(
+            "Outils exposés : {} (allowlist lue au démarrage)",
+            tool_count
         );
         println!("Ctrl+C pour arrêter.");
         let _ = tokio::signal::ctrl_c().await;

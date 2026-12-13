@@ -12,13 +12,30 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 let running: boolean;
 let authRequired: boolean;
+let catalog: { name: string; description: string; requiresApproval: boolean; allowed: boolean }[];
+let allowlist: string[];
 
 beforeEach(() => {
   running = false;
   authRequired = false;
+  catalog = [
+    {
+      name: "read_file",
+      description: "Lit un fichier texte.",
+      requiresApproval: false,
+      allowed: false,
+    },
+    {
+      name: "list_files",
+      description: "Liste récursivement les fichiers d'un dossier.",
+      requiresApproval: false,
+      allowed: false,
+    },
+  ];
+  allowlist = [];
   useAppStore.setState({ locale: "fr" });
   vi.mocked(invoke).mockReset();
-  vi.mocked(invoke).mockImplementation(async (command: string) => {
+  vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
     switch (command) {
       case "server_status":
         return {
@@ -50,6 +67,15 @@ beforeEach(() => {
       case "server_clear_token":
         authRequired = false;
         return undefined;
+      case "server_tools_catalog":
+        return catalog.map((tool) => ({ ...tool, allowed: allowlist.includes(tool.name) }));
+      case "server_tool_allowlist_get":
+        return allowlist;
+      case "server_tool_allowlist_set": {
+        const requested = (args as { tools?: string[] } | undefined)?.tools ?? [];
+        allowlist = requested;
+        return allowlist;
+      }
       default:
         return undefined;
     }
@@ -105,5 +131,61 @@ describe("Réglages — serveur local", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Supprimer le jeton/ }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("server_clear_token"));
+  });
+});
+
+describe("Réglages — outils exposés à l'API", () => {
+  it("liste uniquement les outils éligibles et enregistre l'allowlist", async () => {
+    const notice = vi.fn();
+    render(<SettingsServer onNotice={notice} />);
+
+    expect(await screen.findByText("Outils exposés à l'API")).toBeTruthy();
+    expect(screen.getByText("read_file")).toBeTruthy();
+    expect(screen.getByText("list_files")).toBeTruthy();
+    expect(screen.queryByText("run_shell")).toBeNull();
+    expect(screen.getByText(/liste noire est appliquée par le serveur/)).toBeTruthy();
+
+    const listFiles = screen.getByRole("checkbox", { name: /list_files/ }) as HTMLInputElement;
+    expect(listFiles.checked).toBe(false);
+    fireEvent.click(listFiles);
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer les outils" }));
+
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("server_tool_allowlist_set", {
+        tools: ["list_files"],
+      }),
+    );
+    await waitFor(() => expect(notice).toHaveBeenCalledWith("Liste d'outils enregistrée."));
+    expect((screen.getByRole("checkbox", { name: /list_files/ }) as HTMLInputElement).checked).toBe(
+      true,
+    );
+  });
+
+  it("explique le refus par défaut et le redémarrage nécessaire", async () => {
+    render(<SettingsServer onNotice={vi.fn()} />);
+    expect(
+      await screen.findByText(
+        "Aucun outil autorisé : les requêtes contenant `tools` sont refusées (400 `tools_not_enabled`).",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(/Redémarrez le serveur pour appliquer cette liste/)).toBeTruthy();
+    expect(screen.getByText("0 outil(s) autorisé(s)")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Enregistrer les outils" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+  });
+
+  it("préremplit les cases depuis l'allowlist persistée", async () => {
+    allowlist = ["read_file"];
+    render(<SettingsServer onNotice={vi.fn()} />);
+    const readFile = (await screen.findByRole("checkbox", {
+      name: /read_file/,
+    })) as HTMLInputElement;
+    expect(readFile.checked).toBe(true);
+    expect(
+      (screen.getByRole("checkbox", { name: /list_files/ }) as HTMLInputElement).checked,
+    ).toBe(false);
+    expect(screen.getByText("1 outil(s) autorisé(s)")).toBeTruthy();
   });
 });

@@ -11,8 +11,17 @@
 //!   (`temperature`, `top_p`, `max_tokens`, `stop`, `seed`,
 //!   `presence_penalty`, `frequency_penalty`) sont transmis ; les autres sont
 //!   refusés en 400 `unsupported_parameter`, jamais ignorés.
-//! - `tools` / `tool_choice` sont acceptés puis ignorés : aucun outil n'est
-//!   exposé par cette API.
+//! - `tools` / `tool_choice` suivent le protocole OpenAI : le serveur relaie
+//!   les définitions au provider, émet les `tool_calls` et accepte les messages
+//!   `role=tool` au tour suivant. Il **n'exécute jamais** un outil ; seuls les
+//!   outils de l'allowlist (`server.toolAllowlist`) et non bloqués sont
+//!   exposés (voir [`tool_policy`]).
+
+pub mod tool_policy;
+
+pub use tool_policy::{
+    is_tool_blocked, parse_tool_allowlist, serialize_tool_allowlist, TOOL_ALLOWLIST_KEY,
+};
 
 use std::collections::HashSet;
 use std::convert::Infallible;
@@ -30,7 +39,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use futures_util::stream::{self, Stream};
 use glm_llm::provider::ChatStream;
-use glm_llm::{ChatEvent, Message, Role, SamplingOptions, Usage};
+use glm_llm::{ChatEvent, Message, Role, SamplingOptions, ToolCall, ToolDefinition, Usage};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
@@ -147,12 +156,17 @@ pub trait Backend: Send + Sync {
     async fn models(&self) -> Vec<ModelEntry>;
     /// Lance une génération pour `model` (identifiant OpenAI ou nom nu).
     ///
+    /// `tools` contient uniquement les définitions validées et autorisées par
+    /// l'allowlist ; le backend les transmet telles quelles au provider. Le
+    /// serveur ne les exécute jamais.
+    ///
     /// Le backend vérifie que chaque option demandée est supportée par le
     /// provider actif et renvoie [`ChatError::UnsupportedParameter`] sinon.
     async fn chat(
         &self,
         model: &str,
         messages: Vec<Message>,
+        tools: Vec<ToolDefinition>,
         options: SamplingOptions,
         cancel: CancellationToken,
     ) -> Result<ChatStream, ChatError>;
@@ -174,6 +188,10 @@ pub struct ServerConfig {
     pub port: u16,
     /// Jeton Bearer attendu ; `None` = aucune authentification (localhost).
     pub token: Option<String>,
+    /// Outils que l'API peut exposer. Vide = toute requête `tools` est refusée.
+    /// Les outils bloqués sont ignorés même s'ils figurent ici (voir
+    /// [`tool_policy`]).
+    pub allowed_tools: Vec<String>,
 }
 
 impl Default for ServerConfig {
@@ -181,6 +199,7 @@ impl Default for ServerConfig {
         Self {
             port: DEFAULT_PORT,
             token: None,
+            allowed_tools: Vec::new(),
         }
     }
 }
@@ -230,21 +249,21 @@ pub async fn start(
     config: ServerConfig,
 ) -> Result<RunningServer, ServerError> {
     let listener = bind(config.port).await?;
-    start_with_listener(listener, backend, config.token).await
+    start_with_listener(listener, backend, config).await
 }
 
 /// Démarre le serveur sur un listener déjà ouvert (port 0 = éphémère).
 pub async fn start_with_listener(
     listener: TcpListener,
     backend: Arc<dyn Backend>,
-    token: Option<String>,
+    config: ServerConfig,
 ) -> Result<RunningServer, ServerError> {
     let addr = listener
         .local_addr()
         .map_err(|error| ServerError::Io(error.to_string()))?;
     let cancel = CancellationToken::new();
     let task_cancel = cancel.clone();
-    let app = router(backend, token, addr.to_string());
+    let app = router(backend, config, addr.to_string());
     let task = tokio::spawn(async move {
         let service = app.into_make_service_with_connect_info::<SocketAddr>();
         let _ = axum::serve(listener, service)
@@ -259,10 +278,17 @@ pub async fn start_with_listener(
     })
 }
 
-fn router(backend: Arc<dyn Backend>, token: Option<String>, bind: String) -> Router {
+fn router(backend: Arc<dyn Backend>, config: ServerConfig, bind: String) -> Router {
+    let allowed_tools = config
+        .allowed_tools
+        .iter()
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty() && !tool_policy::is_tool_blocked(name))
+        .collect();
     let state = Arc::new(ServerState {
         backend,
-        token,
+        token: config.token,
+        allowed_tools,
         bind,
     });
     Router::new()
@@ -286,6 +312,8 @@ pub fn generate_token() -> String {
 struct ServerState {
     backend: Arc<dyn Backend>,
     token: Option<String>,
+    /// Allowlist effective (outils bloqués déjà retirés).
+    allowed_tools: HashSet<String>,
     bind: String,
 }
 
@@ -360,6 +388,38 @@ impl ApiError {
             error_type: "rate_limit_error",
             param: None,
             code: Some("rate_limit_exceeded"),
+        }
+    }
+    /// `tools` demandés alors qu'aucun outil n'est autorisé.
+    fn tools_not_enabled() -> Self {
+        Self {
+            status: StatusCode::BAD_REQUEST,
+            message: "Aucun outil n'est autorisé par le serveur : activez une allowlist dans Réglages → Serveur local, puis redémarrez le serveur.".into(),
+            error_type: "invalid_request_error",
+            param: Some("tools".into()),
+            code: Some("tools_not_enabled"),
+        }
+    }
+    /// Outil absent de l'allowlist ou du registre exposé.
+    fn tool_not_allowed(name: &str) -> Self {
+        Self {
+            status: StatusCode::BAD_REQUEST,
+            message: format!("L'outil « {name} » n'est pas autorisé par l'allowlist du serveur."),
+            error_type: "invalid_request_error",
+            param: Some("tools".into()),
+            code: Some("tool_not_allowed"),
+        }
+    }
+    /// Outil de la liste noire : jamais exposé, même si l'allowlist le cite.
+    fn tool_blocked(name: &str) -> Self {
+        Self {
+            status: StatusCode::BAD_REQUEST,
+            message: format!(
+                "L'outil « {name} » est bloqué par la politique de sécurité du serveur et ne peut jamais être exposé."
+            ),
+            error_type: "invalid_request_error",
+            param: Some("tools".into()),
+            code: Some("tool_blocked"),
         }
     }
     fn upstream(error: ChatError) -> Self {
@@ -635,6 +695,363 @@ fn sampling_from_body(body: &Value) -> Result<SamplingOptions, ApiError> {
     })
 }
 
+/// Comportement demandé par `tool_choice`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ToolChoice {
+    Auto,
+    None,
+}
+
+impl ToolChoice {
+    fn exposes_tools(self) -> bool {
+        matches!(self, Self::Auto)
+    }
+}
+
+fn unknown_tool_field(scope: &str, field: &str) -> ApiError {
+    ApiError::invalid_parameter(
+        "tools",
+        format!("Champ inconnu `{field}` dans {scope} : la requête est refusée, aucun paramètre n'est ignoré."),
+    )
+}
+
+/// Valide le tableau `tools` au format OpenAI et applique l'allowlist.
+///
+/// - structure stricte (`type: "function"`, `function.name`, JSON Schema
+///   objet) ; tout champ inconnu est refusé ;
+/// - 32 outils et 64 Kio maximum ;
+/// - noms uniques et conformes à la grammaire OpenAI ;
+/// - liste noire prioritaire, puis allowlist.
+fn parse_tools(
+    value: Option<&Value>,
+    allowed: &HashSet<String>,
+) -> Result<Vec<ToolDefinition>, ApiError> {
+    let Some(value) = value else {
+        return Ok(Vec::new());
+    };
+    if value.is_null() {
+        return Ok(Vec::new());
+    }
+    let Value::Array(items) = value else {
+        return Err(ApiError::invalid_parameter(
+            "tools",
+            "`tools` doit être un tableau de définitions de fonctions.",
+        ));
+    };
+    if items.is_empty() {
+        return Ok(Vec::new());
+    }
+    if allowed.is_empty() {
+        return Err(ApiError::tools_not_enabled());
+    }
+    if items.len() > tool_policy::MAX_TOOLS {
+        return Err(ApiError::invalid_parameter(
+            "tools",
+            format!("`tools` accepte au plus {} outils.", tool_policy::MAX_TOOLS),
+        ));
+    }
+    let size = serde_json::to_string(value)
+        .map(|json| json.len())
+        .unwrap_or(0);
+    if size > tool_policy::MAX_TOOLS_BYTES {
+        return Err(ApiError::invalid_parameter(
+            "tools",
+            format!(
+                "`tools` est limité à {} Kio.",
+                tool_policy::MAX_TOOLS_BYTES / 1024
+            ),
+        ));
+    }
+
+    let mut definitions = Vec::with_capacity(items.len());
+    let mut names = HashSet::new();
+    for (index, item) in items.iter().enumerate() {
+        let Some(object) = item.as_object() else {
+            return Err(ApiError::invalid_parameter(
+                "tools",
+                format!("`tools[{index}]` doit être un objet."),
+            ));
+        };
+        for field in object.keys() {
+            if !matches!(field.as_str(), "type" | "function") {
+                return Err(unknown_tool_field(&format!("`tools[{index}]`"), field));
+            }
+        }
+        match object.get("type").and_then(Value::as_str) {
+            Some("function") => {}
+            Some(other) => {
+                return Err(ApiError::unsupported_parameter(
+                    "tools",
+                    format!(
+                        "Type d'outil non pris en charge à l'index {index} : `{other}` (seul `function` l'est)."
+                    ),
+                ))
+            }
+            None => {
+                return Err(ApiError::invalid_parameter(
+                    "tools",
+                    format!("`tools[{index}].type` est requis et doit valoir `function`."),
+                ))
+            }
+        }
+        let Some(function) = object.get("function").and_then(Value::as_object) else {
+            return Err(ApiError::invalid_parameter(
+                "tools",
+                format!("`tools[{index}].function` doit être un objet."),
+            ));
+        };
+        for field in function.keys() {
+            if !matches!(field.as_str(), "name" | "description" | "parameters") {
+                return Err(unknown_tool_field(
+                    &format!("`tools[{index}].function`"),
+                    field,
+                ));
+            }
+        }
+        let Some(name) = function.get("name").and_then(Value::as_str) else {
+            return Err(ApiError::invalid_parameter(
+                "tools",
+                format!("`tools[{index}].function.name` est requis et doit être une chaîne."),
+            ));
+        };
+        let name = name.trim();
+        if !tool_policy::is_valid_tool_name(name) {
+            return Err(ApiError::invalid_parameter(
+                "tools",
+                format!(
+                    "Nom d'outil invalide à l'index {index} : « {name} » (1–{0} caractères [a-zA-Z0-9_-]).",
+                    tool_policy::MAX_TOOL_NAME_CHARS
+                ),
+            ));
+        }
+        if !names.insert(name.to_string()) {
+            return Err(ApiError::invalid_parameter(
+                "tools",
+                format!("Nom d'outil en double : « {name} »."),
+            ));
+        }
+        let description = match function.get("description") {
+            None | Some(Value::Null) => String::new(),
+            Some(Value::String(text)) => {
+                if text.chars().count() > tool_policy::MAX_TOOL_DESCRIPTION_CHARS {
+                    return Err(ApiError::invalid_parameter(
+                        "tools",
+                        format!(
+                            "La description de « {name} » est limitée à {} caractères.",
+                            tool_policy::MAX_TOOL_DESCRIPTION_CHARS
+                        ),
+                    ));
+                }
+                text.clone()
+            }
+            Some(_) => {
+                return Err(ApiError::invalid_parameter(
+                    "tools",
+                    format!("`tools[{index}].function.description` doit être une chaîne."),
+                ))
+            }
+        };
+        let parameters = match function.get("parameters") {
+            None | Some(Value::Null) => json!({ "type": "object", "properties": {} }),
+            Some(Value::Object(schema)) => {
+                if let Some(kind) = schema.get("type").and_then(Value::as_str) {
+                    if kind != "object" {
+                        return Err(ApiError::invalid_parameter(
+                            "tools",
+                            format!(
+                                "`tools[{index}].function.parameters` doit être un JSON Schema d'objet (type `object`)."
+                            ),
+                        ));
+                    }
+                }
+                Value::Object(schema.clone())
+            }
+            Some(_) => {
+                return Err(ApiError::invalid_parameter(
+                    "tools",
+                    format!("`tools[{index}].function.parameters` doit être un JSON Schema objet."),
+                ))
+            }
+        };
+        if tool_policy::is_tool_blocked(name) {
+            return Err(ApiError::tool_blocked(name));
+        }
+        if !allowed.contains(name) {
+            return Err(ApiError::tool_not_allowed(name));
+        }
+        definitions.push(ToolDefinition {
+            name: name.to_string(),
+            description,
+            parameters,
+        });
+    }
+    Ok(definitions)
+}
+
+/// Valide `tool_choice`. `auto` et `none` sont supportés ; `required` et le
+/// forçage d'une fonction précise sont refusés explicitement en 400.
+fn parse_tool_choice(value: Option<&Value>) -> Result<ToolChoice, ApiError> {
+    let Some(value) = value else {
+        return Ok(ToolChoice::Auto);
+    };
+    match value {
+        Value::Null => Ok(ToolChoice::Auto),
+        Value::String(choice) => match choice.as_str() {
+            "auto" => Ok(ToolChoice::Auto),
+            "none" => Ok(ToolChoice::None),
+            "required" => Err(ApiError::unsupported_parameter(
+                "tool_choice",
+                "`tool_choice: \"required\"` n'est pas pris en charge par ce serveur ; utilisez `auto` ou `none`.",
+            )),
+            other => Err(ApiError::invalid_parameter(
+                "tool_choice",
+                format!("Valeur `tool_choice` inconnue : `{other}` (auto, none, required ou objet fonction)."),
+            )),
+        },
+        Value::Object(object) => {
+            for field in object.keys() {
+                if !matches!(field.as_str(), "type" | "function") {
+                    return Err(ApiError::invalid_parameter(
+                        "tool_choice",
+                        format!(
+                            "Champ inconnu `{field}` dans `tool_choice` : la requête est refusée."
+                        ),
+                    ));
+                }
+            }
+            let kind = object.get("type").and_then(Value::as_str);
+            if kind != Some("function") {
+                return Err(ApiError::invalid_parameter(
+                    "tool_choice",
+                    "`tool_choice.type` doit valoir `function`.",
+                ));
+            }
+            let name = object
+                .get("function")
+                .and_then(Value::as_object)
+                .and_then(|function| function.get("name"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            Err(ApiError::unsupported_parameter(
+                "tool_choice",
+                format!(
+                    "Forcer une fonction précise (`{name}`) n'est pas pris en charge ; utilisez `auto` ou `none`."
+                ),
+            ))
+        }
+        _ => Err(ApiError::invalid_parameter(
+            "tool_choice",
+            "`tool_choice` doit être `auto`, `none`, `required` ou un objet fonction.",
+        )),
+    }
+}
+
+/// Convertit les `tool_calls` d'un message assistant OpenAI en appels
+/// normalisés. `arguments` reste une chaîne JSON côté API ; elle est analysée
+/// en `Value` pour le provider.
+fn parse_wire_tool_calls(value: Option<&Value>, index: usize) -> Result<Vec<ToolCall>, ApiError> {
+    let Some(value) = value else {
+        return Ok(Vec::new());
+    };
+    if value.is_null() {
+        return Ok(Vec::new());
+    }
+    let Value::Array(items) = value else {
+        return Err(ApiError::invalid_parameter(
+            "messages",
+            format!("`messages[{index}].tool_calls` doit être un tableau."),
+        ));
+    };
+    let mut calls = Vec::with_capacity(items.len());
+    for (position, item) in items.iter().enumerate() {
+        let Some(object) = item.as_object() else {
+            return Err(ApiError::invalid_parameter(
+                "messages",
+                format!("`messages[{index}].tool_calls[{position}]` doit être un objet."),
+            ));
+        };
+        for field in object.keys() {
+            if !matches!(field.as_str(), "id" | "type" | "function") {
+                return Err(ApiError::invalid_parameter(
+                    "messages",
+                    format!(
+                        "Champ inconnu `{field}` dans `messages[{index}].tool_calls[{position}]`."
+                    ),
+                ));
+            }
+        }
+        if let Some(kind) = object.get("type").and_then(Value::as_str) {
+            if kind != "function" {
+                return Err(ApiError::unsupported_parameter(
+                    "messages",
+                    format!(
+                        "Type de tool_call non pris en charge à l'index {index}.{position} : `{kind}`."
+                    ),
+                ));
+            }
+        }
+        let id = object
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|id| !id.is_empty());
+        let Some(id) = id else {
+            return Err(ApiError::invalid_parameter(
+                "messages",
+                format!("`messages[{index}].tool_calls[{position}].id` est requis."),
+            ));
+        };
+        let Some(function) = object.get("function").and_then(Value::as_object) else {
+            return Err(ApiError::invalid_parameter(
+                "messages",
+                format!("`messages[{index}].tool_calls[{position}].function` est requis."),
+            ));
+        };
+        for field in function.keys() {
+            if !matches!(field.as_str(), "name" | "arguments") {
+                return Err(ApiError::invalid_parameter(
+                    "messages",
+                    format!(
+                        "Champ inconnu `{field}` dans `messages[{index}].tool_calls[{position}].function`."
+                    ),
+                ));
+            }
+        }
+        let name = function
+            .get("name")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|name| !name.is_empty());
+        let Some(name) = name else {
+            return Err(ApiError::invalid_parameter(
+                "messages",
+                format!("`messages[{index}].tool_calls[{position}].function.name` est requis."),
+            ));
+        };
+        let arguments = match function.get("arguments") {
+            None | Some(Value::Null) => Value::Object(serde_json::Map::new()),
+            Some(Value::String(raw)) => {
+                serde_json::from_str(raw).unwrap_or_else(|_| Value::String(raw.clone()))
+            }
+            Some(value @ Value::Object(_)) => value.clone(),
+            Some(_) => {
+                return Err(ApiError::invalid_parameter(
+                    "messages",
+                    format!(
+                        "`messages[{index}].tool_calls[{position}].function.arguments` doit être une chaîne JSON."
+                    ),
+                ))
+            }
+        };
+        calls.push(ToolCall {
+            id: id.to_string(),
+            name: name.to_string(),
+            arguments,
+        });
+    }
+    Ok(calls)
+}
+
 #[derive(Debug, Deserialize)]
 struct WireMessage {
     #[serde(default)]
@@ -643,6 +1060,10 @@ struct WireMessage {
     content: Value,
     #[serde(default)]
     name: Option<String>,
+    #[serde(default)]
+    tool_calls: Option<Value>,
+    #[serde(default)]
+    tool_call_id: Option<String>,
 }
 
 fn wire_content(value: &Value) -> (String, Vec<String>) {
@@ -697,42 +1118,81 @@ fn convert_messages(wire: &[WireMessage]) -> Result<Vec<Message>, ApiError> {
             "`messages` est vide : au moins un message est requis.",
         ));
     }
-    let mut messages = Vec::new();
+    let mut messages: Vec<Message> = Vec::new();
     for (index, message) in wire.iter().enumerate() {
         let (text, images) = wire_content(&message.content);
-        let role = match message.role.as_str() {
-            "system" | "developer" => Role::System,
-            "user" => Role::User,
-            "assistant" => Role::Assistant,
-            // Sans support des outils, les résultats d'outils sont présentés
-            // comme du contexte utilisateur.
-            "tool" | "function" => Role::User,
-            other => {
+        // Les résultats d'outils suivent le protocole OpenAI : ils gardent leur
+        // `tool_call_id` et leur nom, et sont transmis au provider tels quels.
+        if message.role == "tool" {
+            let id = message
+                .tool_call_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|id| !id.is_empty());
+            let Some(id) = id else {
+                return Err(ApiError::invalid_parameter(
+                    "messages",
+                    format!(
+                        "`messages[{index}].tool_call_id` est requis pour un message `role=tool`."
+                    ),
+                ));
+            };
+            if !images.is_empty() {
                 return Err(ApiError::bad_request(format!(
-                    "rôle inconnu à l'index {index} : {other}"
-                )))
+                    "images non prises en charge pour ce rôle (index {index})"
+                )));
             }
-        };
-        let text = match message.role.as_str() {
-            "tool" => format!(
-                "[tool result{}]\n{text}",
-                message
-                    .name
-                    .as_deref()
-                    .map(|name| format!(" {name}"))
-                    .unwrap_or_default()
-            ),
-            "function" => format!(
+            let mut out = Message::new(Role::Tool, text);
+            out.tool_call_id = Some(id.to_string());
+            out.tool_name = message
+                .name
+                .as_deref()
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map(str::to_string);
+            messages.push(out);
+            continue;
+        }
+        if message.role == "function" {
+            let text = format!(
                 "[function result{}]\n{text}",
                 message
                     .name
                     .as_deref()
                     .map(|name| format!(" {name}"))
                     .unwrap_or_default()
-            ),
-            _ => text,
+            );
+            if text.trim().is_empty() && images.is_empty() {
+                continue;
+            }
+            if !images.is_empty() {
+                return Err(ApiError::bad_request(format!(
+                    "images non prises en charge pour ce rôle (index {index})"
+                )));
+            }
+            messages.push(Message::new(Role::User, text));
+            continue;
+        }
+        let role = match message.role.as_str() {
+            "system" | "developer" => Role::System,
+            "user" => Role::User,
+            "assistant" => Role::Assistant,
+            other => {
+                return Err(ApiError::bad_request(format!(
+                    "rôle inconnu à l'index {index} : {other}"
+                )))
+            }
         };
-        if text.trim().is_empty() && images.is_empty() {
+        if message.tool_calls.is_some() && role != Role::Assistant {
+            return Err(ApiError::invalid_parameter(
+                "messages",
+                format!(
+                    "`messages[{index}].tool_calls` n'est valide que pour un message assistant."
+                ),
+            ));
+        }
+        let tool_calls = parse_wire_tool_calls(message.tool_calls.as_ref(), index)?;
+        if text.trim().is_empty() && images.is_empty() && tool_calls.is_empty() {
             continue;
         }
         if role != Role::User && !images.is_empty() {
@@ -740,14 +1200,20 @@ fn convert_messages(wire: &[WireMessage]) -> Result<Vec<Message>, ApiError> {
                 "images non prises en charge pour ce rôle (index {index})"
             )));
         }
-        let mut out = Message::new(role, text);
+        let mut out = if tool_calls.is_empty() {
+            Message::new(role, text)
+        } else {
+            Message::assistant_tool_calls(text, tool_calls)
+        };
         out.images = images;
         messages.push(out);
     }
-    if !messages
-        .iter()
-        .any(|message| message.role != Role::System && !message.content.trim().is_empty())
-    {
+    if !messages.iter().any(|message| {
+        message.role != Role::System
+            && (!message.content.trim().is_empty()
+                || !message.tool_calls.is_empty()
+                || message.role == Role::Tool)
+    }) {
         return Err(ApiError::bad_request(
             "`messages` ne contient aucun message exploitable.",
         ));
@@ -819,6 +1285,22 @@ async fn chat_completions(
         Ok(options) => options,
         Err(error) => return error.into_response(),
     };
+    // Les outils sont validés avant tout appel au provider : structure OpenAI,
+    // liste noire prioritaire, puis allowlist. `tool_choice: none` retire les
+    // définitions du corps provider.
+    let tools = match parse_tools(value.get("tools"), &state.allowed_tools) {
+        Ok(tools) => tools,
+        Err(error) => return error.into_response(),
+    };
+    let tool_choice = match parse_tool_choice(value.get("tool_choice")) {
+        Ok(choice) => choice,
+        Err(error) => return error.into_response(),
+    };
+    let provider_tools = if tool_choice.exposes_tools() {
+        tools
+    } else {
+        Vec::new()
+    };
     let request: ChatRequest = match serde_json::from_value(value) {
         Ok(request) => request,
         Err(error) => {
@@ -839,7 +1321,11 @@ async fn chat_completions(
         Err(error) => return error.into_response(),
     };
     let cancel = CancellationToken::new();
-    let receiver = match state.backend.chat(&model, messages, options, cancel).await {
+    let receiver = match state
+        .backend
+        .chat(&model, messages, provider_tools, options, cancel)
+        .await
+    {
         Ok(receiver) => receiver,
         Err(error) => return ApiError::upstream(error).into_response(),
     };
@@ -851,33 +1337,73 @@ async fn chat_completions(
     }
 }
 
+/// Arguments d'un outil au format OpenAI : toujours une **chaîne JSON**.
+fn tool_arguments(arguments: &Value) -> String {
+    match arguments {
+        Value::String(raw) => raw.clone(),
+        other => serde_json::to_string(other).unwrap_or_else(|_| "{}".into()),
+    }
+}
+
+fn tool_call_json(call: &ToolCall) -> Value {
+    json!({
+        "id": call.id,
+        "type": "function",
+        "function": {
+            "name": call.name,
+            "arguments": tool_arguments(&call.arguments),
+        }
+    })
+}
+
 async fn collect_response(
     mut receiver: UnboundedReceiver<ChatEvent>,
     id: String,
     model: String,
 ) -> Result<Json<Value>, ApiError> {
     let mut content = String::new();
+    let mut tool_calls: Vec<ToolCall> = Vec::new();
     let mut usage = Usage::default();
-    let mut finish = "stop".to_string();
+    let mut stopped = false;
     while let Some(event) = receiver.recv().await {
         match event {
             ChatEvent::Token { delta } => content.push_str(&delta),
             ChatEvent::Thinking { .. } => {}
-            ChatEvent::ToolCall { .. } => {}
+            ChatEvent::ToolCall {
+                id,
+                name,
+                arguments,
+            } => tool_calls.push(ToolCall {
+                id,
+                name,
+                arguments,
+            }),
             ChatEvent::Done {
                 usage: completed,
-                stopped,
+                stopped: cancelled,
             } => {
                 usage = completed;
-                if stopped {
-                    finish = "stop".into();
-                }
+                stopped = cancelled;
             }
             ChatEvent::Error { message } => {
                 return Err(ApiError::upstream(ChatError::Provider(message)))
             }
         }
     }
+    let finish = if !tool_calls.is_empty() && !stopped {
+        "tool_calls"
+    } else {
+        "stop"
+    };
+    let message = if tool_calls.is_empty() {
+        json!({ "role": "assistant", "content": content })
+    } else {
+        json!({
+            "role": "assistant",
+            "content": if content.is_empty() { Value::Null } else { Value::String(content) },
+            "tool_calls": tool_calls.iter().map(tool_call_json).collect::<Vec<_>>(),
+        })
+    };
     Ok(Json(json!({
         "id": id,
         "object": "chat.completion",
@@ -885,7 +1411,7 @@ async fn collect_response(
         "model": model,
         "choices": [{
             "index": 0,
-            "message": { "role": "assistant", "content": content },
+            "message": message,
             "finish_reason": finish,
         }],
         "usage": {
@@ -905,6 +1431,8 @@ struct SseState {
     final_emitted: bool,
     done_sent: bool,
     usage: Usage,
+    tool_index: usize,
+    tool_calls_sent: bool,
 }
 
 fn stream_response(
@@ -921,6 +1449,8 @@ fn stream_response(
         final_emitted: false,
         done_sent: false,
         usage: Usage::default(),
+        tool_index: 0,
+        tool_calls_sent: false,
     };
     let events = stream::unfold(state, |mut state| async move {
         if state.done_sent {
@@ -953,16 +1483,48 @@ fn stream_response(
                         return Some((Ok::<_, Infallible>(Event::default().data(data)), state));
                     }
                     Some(ChatEvent::Thinking { .. }) => continue,
-                    Some(ChatEvent::ToolCall { .. }) => continue,
-                    Some(ChatEvent::Done { usage, .. }) => {
+                    Some(ChatEvent::ToolCall {
+                        id,
+                        name,
+                        arguments,
+                    }) => {
+                        let index = state.tool_index;
+                        state.tool_index += 1;
+                        state.tool_calls_sent = true;
+                        let data = chunk_payload(
+                            &state.id,
+                            state.created,
+                            &state.model,
+                            json!({
+                                "tool_calls": [{
+                                    "index": index,
+                                    "id": id,
+                                    "type": "function",
+                                    "function": {
+                                        "name": name,
+                                        "arguments": tool_arguments(&arguments),
+                                    }
+                                }]
+                            }),
+                            None,
+                            None,
+                        );
+                        return Some((Ok::<_, Infallible>(Event::default().data(data)), state));
+                    }
+                    Some(ChatEvent::Done { usage, stopped }) => {
                         state.usage = usage;
                         state.final_emitted = true;
+                        let finish = if state.tool_calls_sent && !stopped {
+                            "tool_calls"
+                        } else {
+                            "stop"
+                        };
                         let data = chunk_payload(
                             &state.id,
                             state.created,
                             &state.model,
                             json!({}),
-                            Some("stop"),
+                            Some(finish),
                             Some(usage_payload(usage)),
                         );
                         return Some((Ok::<_, Infallible>(Event::default().data(data)), state));
@@ -1271,7 +1833,13 @@ async fn completions(
     let cancel = CancellationToken::new();
     let mut receiver = match state
         .backend
-        .chat(&model, vec![Message::user(prompt)], options, cancel)
+        .chat(
+            &model,
+            vec![Message::user(prompt)],
+            Vec::new(),
+            options,
+            cancel,
+        )
         .await
     {
         Ok(receiver) => receiver,

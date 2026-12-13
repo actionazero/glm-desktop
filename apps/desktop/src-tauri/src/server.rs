@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use glm_llm::provider::{self, ChatStream, ModelInfo, Provider, ProviderConfig};
-use glm_llm::{Message, SamplingOptions};
+use glm_llm::{Message, SamplingOptions, ToolDefinition};
 use glm_memory::Db;
 use glm_server::{Backend, ChatError, ModelEntry, ServerConfig, ServerError};
 use serde::Serialize;
@@ -169,6 +169,7 @@ impl Backend for DesktopBackend {
         &self,
         model: &str,
         messages: Vec<Message>,
+        tools: Vec<ToolDefinition>,
         options: SamplingOptions,
         cancel: CancellationToken,
     ) -> Result<ChatStream, ChatError> {
@@ -184,7 +185,7 @@ impl Backend for DesktopBackend {
             });
         }
         client
-            .chat_with_options(&model_name, messages, Vec::new(), options, cancel)
+            .chat_with_options(&model_name, messages, tools, options, cancel)
             .await
             .map_err(|error| ChatError::Provider(error.to_string()))
     }
@@ -240,6 +241,16 @@ impl ServerManager {
             .unwrap_or(false)
     }
 
+    /// Allowlist lue au démarrage : `server.toolAllowlist` (JSON). Les outils
+    /// bloqués sont retirés même si la base les contient.
+    pub(crate) fn configured_allowlist(db: &Db) -> Vec<String> {
+        let raw = db
+            .get_setting(glm_server::TOOL_ALLOWLIST_KEY)
+            .ok()
+            .flatten();
+        glm_server::parse_tool_allowlist(raw.as_deref())
+    }
+
     /// Jeton configuré (trousseau), chargé à la demande.
     fn configured_token(db: &Db) -> Result<Option<String>, String> {
         if Self::token_enabled(db) {
@@ -274,7 +285,11 @@ impl ServerManager {
         }
     }
 
-    pub async fn start(&self, db: Arc<Db>) -> Result<ServerStatus, String> {
+    pub async fn start(
+        &self,
+        db: Arc<Db>,
+        allowed_tools: Vec<String>,
+    ) -> Result<ServerStatus, String> {
         if let Ok(guard) = self.running.lock() {
             if guard.is_some() {
                 return Ok(self.status(&db));
@@ -301,6 +316,7 @@ impl ServerManager {
             ServerConfig {
                 port,
                 token: token.clone(),
+                allowed_tools,
             },
         )
         .await
@@ -376,6 +392,22 @@ mod tests {
         assert_eq!(
             ServerManager::configured_port(&db),
             glm_server::DEFAULT_PORT
+        );
+    }
+
+    #[test]
+    fn tool_allowlist_is_read_from_settings_and_never_includes_blocked_tools() {
+        let db = Db::open_in_memory().expect("base");
+        assert!(ServerManager::configured_allowlist(&db).is_empty());
+
+        db.set_setting(
+            glm_server::TOOL_ALLOWLIST_KEY,
+            r#"["read_file","run_shell","mcp__x__write","list_files","read_file"]"#,
+        )
+        .expect("allowlist");
+        assert_eq!(
+            ServerManager::configured_allowlist(&db),
+            vec!["read_file".to_string(), "list_files".to_string()]
         );
     }
 }

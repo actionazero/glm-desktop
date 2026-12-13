@@ -1051,6 +1051,14 @@ export interface ServerStatus {
   version: string;
 }
 
+/** Outil du registre exposé au réglage de l'allowlist du serveur. */
+export interface ServerToolEntry {
+  name: string;
+  description: string;
+  requiresApproval: boolean;
+  allowed: boolean;
+}
+
 /** Événements streamés du backend vers l'UI. */
 export const IPC_EVENTS = {
   chatToken: "chat://token",
