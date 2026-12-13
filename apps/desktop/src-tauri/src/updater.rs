@@ -546,10 +546,6 @@ mod tests {
     #[tokio::test]
     #[ignore = "nécessite un réseau et GH_TOKEN pour un dépôt privé"]
     async fn fetches_latest_with_github_token() {
-        assert!(
-            std::env::var("GH_TOKEN").is_ok() || std::env::var("GITHUB_TOKEN").is_ok(),
-            "GH_TOKEN requis"
-        );
         let info = fetch_latest().await.expect("release GitHub");
         assert!(Version::parse(&info.latest_version).is_some());
         assert!(info.package.is_some(), "paquet .pkg.tar.zst attendu");
