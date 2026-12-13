@@ -1,6 +1,6 @@
 # Maintainer: GLM Desktop contributors
 pkgname=glm-desktop
-pkgver=1.16.2
+pkgver=1.17.0
 pkgrel=1
 pkgdesc="Assistant IA local : chat, bots compagnons (Dots), flotte d'agents et artefacts"
 arch=('x86_64' 'aarch64')

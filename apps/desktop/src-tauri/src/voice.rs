@@ -1,14 +1,16 @@
-//! Voix locale : dictée (enregistreur + whisper) et synthèse (Piper).
+//! Voix locale : dictée (Superwhisper / whisper-cli / commande) et synthèse Piper.
 //!
-//! Les binaires sont détectés à l'exécution ; aucun modèle n'est embarqué.
-//! Configuration : `GLM_WHISPER_MODEL` (fichier ggml), `GLM_STT_COMMAND`
-//! (template contenant `{input}`), `GLM_PIPER_VOICE` (fichier .onnx).
+//! Superwhisper est le moteur privilégié sur Omarchy : l'application enregistre
+//! un WAV avec `pw-record`, le fait transcrire par le service `superwhisper`
+//! puis lit le résultat via `superwhisper read`. Les moteurs whisper-cli et
+//! commande personnalisée restent disponibles en repli.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
+use serde_json::Value;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -20,15 +22,122 @@ pub struct VoiceStatus {
     pub tts_ready: bool,
 }
 
-pub fn status() -> VoiceStatus {
-    let stt = find(&["whisper-cli", "whisper-cpp", "whisper"]);
-    let tts = find(&["piper"]);
+#[derive(Debug, Clone, Default)]
+pub struct VoiceConfig {
+    pub provider: String,
+    pub whisper_model: Option<String>,
+    pub stt_command: Option<String>,
+    pub piper_voice: Option<String>,
+}
+
+impl VoiceConfig {
+    pub fn from_env() -> Self {
+        Self {
+            provider: std::env::var("GLM_STT_PROVIDER").unwrap_or_else(|_| "auto".into()),
+            whisper_model: std::env::var("GLM_WHISPER_MODEL")
+                .ok()
+                .filter(|value| !value.trim().is_empty()),
+            stt_command: std::env::var("GLM_STT_COMMAND")
+                .ok()
+                .filter(|value| !value.trim().is_empty()),
+            piper_voice: std::env::var("GLM_PIPER_VOICE")
+                .ok()
+                .filter(|value| !value.trim().is_empty()),
+        }
+    }
+
+    pub fn load(db: &glm_memory::Db) -> Self {
+        let setting = |key: &str| {
+            db.get_setting(key)
+                .ok()
+                .flatten()
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+        };
+        let mut config = Self::from_env();
+        if let Some(value) = setting("voice.sttProvider") {
+            config.provider = value;
+        }
+        if let Some(value) = setting("voice.whisperModel") {
+            config.whisper_model = Some(value);
+        }
+        if let Some(value) = setting("voice.sttCommand") {
+            config.stt_command = Some(value);
+        }
+        if let Some(value) = setting("voice.piperVoice") {
+            config.piper_voice = Some(value);
+        }
+        config
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Engine {
+    Superwhisper(String),
+    Whisper(String, String),
+    Custom(String),
+}
+
+fn superwhisper_binary() -> Option<String> {
+    find(&["superwhisper"])
+}
+
+fn whisper_binary() -> Option<String> {
+    find(&["whisper-cli", "whisper-cpp", "whisper"])
+}
+
+fn resolve_engine(config: &VoiceConfig) -> Result<Engine, String> {
+    let superwhisper = superwhisper_binary();
+    let whisper = whisper_binary();
+    let provider = config.provider.trim().to_lowercase();
+    let explicit = |name: &str| provider == name || provider == format!("{name}-local");
+    if explicit("superwhisper") {
+        let path = superwhisper.ok_or(
+            "Superwhisper introuvable. Installez-le depuis Omarchy ou choisissez whisper-cli.",
+        )?;
+        return Ok(Engine::Superwhisper(path));
+    }
+    if explicit("whisper") {
+        let binary = whisper.ok_or("whisper-cli introuvable.")?;
+        let model = config
+            .whisper_model
+            .clone()
+            .ok_or("Choisissez un modèle Whisper (ggml).")?;
+        return Ok(Engine::Whisper(binary, model));
+    }
+    if explicit("custom") || provider == "commande" {
+        let command = config
+            .stt_command
+            .clone()
+            .ok_or("Renseignez une commande STT personnalisée contenant {input}.")?;
+        return Ok(Engine::Custom(command));
+    }
+    // auto : Superwhisper d'abord, puis whisper-cli, puis commande.
+    if let Some(path) = superwhisper {
+        return Ok(Engine::Superwhisper(path));
+    }
+    if let (Some(binary), Some(model)) = (whisper, config.whisper_model.clone()) {
+        return Ok(Engine::Whisper(binary, model));
+    }
+    if let Some(command) = config.stt_command.clone() {
+        return Ok(Engine::Custom(command));
+    }
+    Err(
+        "Aucun moteur de dictée. Activez Superwhisper (Omarchy) ou configurez whisper-cli dans Réglages → Voix."
+            .into(),
+    )
+}
+
+pub fn status(config: &VoiceConfig) -> VoiceStatus {
     let recorder = find(&["pw-record"]);
-    let stt_ready = stt.is_some()
-        && recorder.is_some()
-        && (std::env::var_os("GLM_STT_COMMAND").is_some()
-            || std::env::var_os("GLM_WHISPER_MODEL").is_some());
-    let tts_ready = tts.is_some() && std::env::var_os("GLM_PIPER_VOICE").is_some();
+    let tts = find(&["piper"]);
+    let (stt, stt_ready) = match resolve_engine(config) {
+        Ok(Engine::Superwhisper(path)) => (Some(path), recorder.is_some()),
+        Ok(Engine::Whisper(path, _)) => (Some(path), recorder.is_some()),
+        Ok(Engine::Custom(_)) => (Some("commande personnalisée".into()), recorder.is_some()),
+        Err(_) => (None, false),
+    };
+    let tts_ready = tts.is_some() && config.piper_voice.is_some();
     VoiceStatus {
         stt,
         tts,
@@ -51,18 +160,11 @@ fn find(candidates: &[&str]) -> Option<String> {
     None
 }
 
-/// Enregistre `seconds` secondes puis transcrit avec l'outil configuré.
-pub fn dictate(seconds: u32) -> Result<String, String> {
-    let status = status();
-    let recorder = status
-        .recorder
-        .as_deref()
+/// Enregistre `seconds` secondes puis transcrit avec le moteur choisi.
+pub fn dictate(config: &VoiceConfig, seconds: u32) -> Result<String, String> {
+    let recorder = find(&["pw-record"])
         .ok_or("Enregistreur introuvable (installez pipewire-tools / pw-record).")?;
-    let stt = status
-        .stt
-        .as_deref()
-        .ok_or("Transcription indisponible (installez whisper-cli).")?;
-
+    let engine = resolve_engine(config)?;
     let directory = glm_core::data_dir().join("voice");
     std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
     let wav = directory.join(format!("dictee-{}.wav", glm_memory_now()));
@@ -91,30 +193,100 @@ pub fn dictate(seconds: u32) -> Result<String, String> {
         return Err("Aucun son capté (microphone indisponible ?).".into());
     }
 
-    if let Ok(template) = std::env::var("GLM_STT_COMMAND") {
-        let command = template.replace("{input}", &shell_quote(&wav));
-        let output = Command::new("sh")
-            .arg("-lc")
-            .arg(command)
-            .output()
-            .map_err(|error| error.to_string())?;
-        if !output.status.success() {
-            return Err(format!(
-                "Transcription échouée : {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            ));
-        }
-        return Ok(String::from_utf8_lossy(&output.stdout).trim().to_string());
-    }
+    let result = match engine {
+        Engine::Superwhisper(binary) => superwhisper_transcribe(&binary, &wav),
+        Engine::Custom(template) => custom_transcribe(&template, &wav),
+        Engine::Whisper(binary, model) => whisper_transcribe(&binary, &model, &wav, &directory),
+    };
+    let _ = std::fs::remove_file(&wav);
+    result
+}
 
-    let model = std::env::var("GLM_WHISPER_MODEL")
-        .map_err(|_| "Définissez GLM_WHISPER_MODEL ou GLM_STT_COMMAND.".to_string())?;
+fn superwhisper_transcribe(binary: &str, wav: &Path) -> Result<String, String> {
+    let output = Command::new(binary)
+        .arg("transcribe")
+        .arg(wav)
+        .output()
+        .map_err(|error| format!("Superwhisper : {error}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "Superwhisper a échoué : {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    let started: Value =
+        serde_json::from_slice(&output.stdout).map_err(|_| "Réponse Superwhisper invalide.")?;
+    if started.get("ok").and_then(Value::as_bool) != Some(true) {
+        return Err(format!(
+            "Superwhisper a refusé la transcription : {}",
+            stdout_text(&output.stdout)
+        ));
+    }
+    let session = started
+        .get("session_id")
+        .and_then(Value::as_u64)
+        .ok_or("Session Superwhisper absente.")?;
+
+    let deadline = Instant::now() + Duration::from_secs(45);
+    loop {
+        let read = Command::new(binary)
+            .arg("read")
+            .output()
+            .map_err(|error| format!("Superwhisper : {error}"))?;
+        if read.status.success() {
+            if let Ok(value) = serde_json::from_slice::<Value>(&read.stdout) {
+                let current = value.get("session_id").and_then(Value::as_u64);
+                if current == Some(session) {
+                    let text = value
+                        .get("text")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .trim()
+                        .to_string();
+                    if !text.is_empty() {
+                        return Ok(text);
+                    }
+                    if let Some(warning) = value.get("warning").and_then(Value::as_str) {
+                        return Err(format!("Superwhisper : {warning}"));
+                    }
+                }
+            }
+        }
+        if Instant::now() >= deadline {
+            return Err("Superwhisper n'a pas renvoyé de transcription (délai dépassé).".into());
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+}
+
+fn custom_transcribe(template: &str, wav: &Path) -> Result<String, String> {
+    let command = template.replace("{input}", &shell_quote(wav));
+    let output = Command::new("sh")
+        .arg("-lc")
+        .arg(command)
+        .output()
+        .map_err(|error| error.to_string())?;
+    if !output.status.success() {
+        return Err(format!(
+            "Transcription échouée : {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+}
+
+fn whisper_transcribe(
+    binary: &str,
+    model: &str,
+    wav: &Path,
+    directory: &Path,
+) -> Result<String, String> {
     let prefix = directory.join(format!("dictee-{}-sortie", glm_memory_now()));
-    let output = Command::new(stt)
+    let output = Command::new(binary)
         .arg("-m")
-        .arg(&model)
+        .arg(model)
         .arg("-f")
-        .arg(&wav)
+        .arg(wav)
         .arg("-nt")
         .arg("-otxt")
         .arg("-of")
@@ -129,28 +301,24 @@ pub fn dictate(seconds: u32) -> Result<String, String> {
     }
     let text_path = PathBuf::from(format!("{}.txt", prefix.to_string_lossy()));
     let text = std::fs::read_to_string(&text_path).map_err(|error| error.to_string())?;
-
-    let _ = std::fs::remove_file(&wav);
     let _ = std::fs::remove_file(&text_path);
     Ok(text.trim().to_string())
 }
 
 /// Synthèse vocale Piper, jouée localement.
-pub fn speak(text: &str) -> Result<(), String> {
-    let status = status();
-    let piper = status
-        .tts
+pub fn speak(config: &VoiceConfig, text: &str) -> Result<(), String> {
+    let piper = find(&["piper"]).ok_or("Piper introuvable (installez piper).")?;
+    let voice = config
+        .piper_voice
         .as_deref()
-        .ok_or("Piper introuvable (installez piper).")?;
-    let voice = std::env::var("GLM_PIPER_VOICE")
-        .map_err(|_| "Définissez GLM_PIPER_VOICE (fichier .onnx).".to_string())?;
+        .ok_or("Choisissez une voix Piper (.onnx) dans Réglages → Voix.")?;
 
     let directory = glm_core::data_dir().join("voice");
     std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
     let wav = directory.join(format!("lecture-{}.wav", glm_memory_now()));
 
     let mut child = Command::new(piper)
-        .args(["--model", &voice, "--output_file"])
+        .args(["--model", voice, "--output_file"])
         .arg(&wav)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -182,6 +350,10 @@ pub fn speak(text: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn stdout_text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).trim().to_string()
+}
+
 fn shell_quote(path: &Path) -> String {
     format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"))
 }
@@ -198,15 +370,52 @@ mod tests {
     use super::*;
 
     #[test]
-    fn status_reports_missing_binaries_without_panicking() {
-        let status = status();
+    fn status_reports_ready_state_without_panicking() {
+        let config = VoiceConfig::from_env();
+        let status = status(&config);
         assert!(status.stt.is_none() || !status.stt.as_deref().unwrap().is_empty());
         assert_eq!(
-            status.stt_ready,
-            status.stt.is_some()
-                && status.recorder.is_some()
-                && (std::env::var_os("GLM_STT_COMMAND").is_some()
-                    || std::env::var_os("GLM_WHISPER_MODEL").is_some())
+            status.tts_ready,
+            status.tts.is_some() && config.piper_voice.is_some()
+        );
+    }
+
+    #[test]
+    fn parses_superwhisper_start_and_result() {
+        let start: Value = serde_json::from_str(r#"{"ok":true,"session_id":7}"#).expect("json");
+        assert_eq!(start.get("session_id").and_then(Value::as_u64), Some(7));
+        let result: Value =
+            serde_json::from_str(r#"{"session_id":7,"text":"Bonjour Omarchy","warning":null}"#)
+                .expect("json");
+        assert_eq!(
+            result.get("text").and_then(Value::as_str),
+            Some("Bonjour Omarchy")
+        );
+    }
+
+    #[test]
+    fn auto_prefers_superwhisper_when_available() {
+        // La machine de test expose superwhisper ; sinon le test reste valide
+        // en vérifiant que la résolution ne panique pas.
+        let config = VoiceConfig {
+            provider: "auto".into(),
+            ..VoiceConfig::default()
+        };
+        let resolved = resolve_engine(&config);
+        if superwhisper_binary().is_some() {
+            assert!(matches!(resolved, Ok(Engine::Superwhisper(_))));
+        }
+    }
+
+    #[test]
+    #[ignore = "nécessite Superwhisper et GLM_TEST_AUDIO (fichier WAV)"]
+    fn transcribes_audio_with_superwhisper() {
+        let audio = std::env::var("GLM_TEST_AUDIO").expect("GLM_TEST_AUDIO");
+        let binary = superwhisper_binary().expect("superwhisper");
+        let text = superwhisper_transcribe(&binary, Path::new(&audio)).expect("transcription");
+        assert!(
+            text.to_lowercase().contains("country") || text.to_lowercase().contains("pays"),
+            "texte : {text}"
         );
     }
 

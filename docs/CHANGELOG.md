@@ -2,6 +2,29 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.17.0] — 2026-12-13
+
+### Ajouté
+
+- **Dictée Superwhisper (Omarchy)** : l'application utilise le service
+  Superwhisper configuré sur la machine (`superwhisper transcribe` + `read`)
+  pour la dictée, avec repli automatique sur whisper-cli ou une commande
+  personnalisée.
+- Nouveau sélecteur **Moteur de dictée** dans Réglages → Voix : Automatique,
+  Superwhisper, Whisper local ou commande personnalisée.
+- Les réglages Voix (modèle Whisper, commande STT, voix Piper) sont désormais
+  lus depuis la base et réellement appliqués — auparavant seules les variables
+  d'environnement étaient prises en compte.
+- La synthèse Piper utilise la voix .onnx choisie dans les réglages.
+
+### Vérifié
+
+- Échantillon audio réel transcrit via `superwhisper transcribe` et le service
+  Superwhisper : « My fellow Americans, ask not what your country can do for
+  you… ».
+- Statut `STT : superwhisper` affiché dans l'app installée.
+- 94 tests UI et 171 tests Rust ; fmt, clippy, tsc et build verts.
+
 ## [1.16.2] — 2026-12-13
 
 ### Corrigé

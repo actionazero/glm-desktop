@@ -1029,21 +1029,41 @@ export function SettingsView() {
               </span>
             </div>
             <label className="field">
-              <span>{t("settings.voice.whisperModel")}</span>
-              <input
-                value={get("voice.whisperModel", "")}
-                placeholder="/chemin/ggml-base.bin"
-                onChange={(event) => update("voice.whisperModel", event.target.value)}
-              />
+              <span>{t("settings.voice.engine")}</span>
+              <select
+                value={get("voice.sttProvider", "auto")}
+                onChange={(event) => update("voice.sttProvider", event.target.value)}
+              >
+                <option value="auto">{t("settings.voice.engineAuto")}</option>
+                <option value="superwhisper">
+                  {t("settings.voice.engineSuperwhisper")}
+                </option>
+                <option value="whisper">{t("settings.voice.engineWhisper")}</option>
+                <option value="custom">{t("settings.voice.engineCustom")}</option>
+              </select>
+              <span className="field-hint">{t("settings.voice.superwhisperHint")}</span>
             </label>
-            <label className="field">
-              <span>{t("settings.voice.sttCommand")}</span>
-              <input
-                value={get("voice.sttCommand", "")}
-                placeholder="mon-outil {input}"
-                onChange={(event) => update("voice.sttCommand", event.target.value)}
-              />
-            </label>
+            {get("voice.sttProvider", "auto") !== "superwhisper" && (
+              <label className="field">
+                <span>{t("settings.voice.whisperModel")}</span>
+                <input
+                  value={get("voice.whisperModel", "")}
+                  placeholder="/chemin/ggml-base.bin"
+                  onChange={(event) => update("voice.whisperModel", event.target.value)}
+                />
+              </label>
+            )}
+            {get("voice.sttProvider", "auto") === "auto" ||
+            get("voice.sttProvider", "auto") === "custom" ? (
+              <label className="field">
+                <span>{t("settings.voice.sttCommand")}</span>
+                <input
+                  value={get("voice.sttCommand", "")}
+                  placeholder="mon-outil {input}"
+                  onChange={(event) => update("voice.sttCommand", event.target.value)}
+                />
+              </label>
+            ) : null}
             <label className="field">
               <span>{t("settings.voice.piperVoice")}</span>
               <input
