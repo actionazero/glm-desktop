@@ -125,9 +125,20 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   jeton affiché une fois puis supprimé ; import : aperçu + confirmation +
   appel réel, format transmis et import bloqué si aucun nouveau, erreur
   affichée) ; parité i18n fr/en.
-- **Packaging** : `.SRCINFO` AUR généré avec `makepkg --printsrcinfo` ;
-  manifeste Flathub validé en YAML et metainfo parsé en XML. Aucun build Nix,
-  Flatpak ni publication AUR n'a été exécuté.
+- **Packaging** : `.SRCINFO` AUR généré avec `makepkg --printsrcinfo`, somme
+  SHA256 de l'archive du tag calculée (`0b47d97c…beb0c`) ; manifeste Flathub
+  validé en YAML, metainfo parsé en XML, identifiant `com.glm.desktop` aligné
+  sur Tauri. Aucun build Nix, Flatpak ni publication AUR n'a été exécuté.
+- **Application installée (2.0.0)** : `pacman -U`, `glm --version` → 2.0.0,
+  `glm doctor` réel sur la machine (Ollama, 7 modèles, agents, sandbox, OCR,
+  TTS), `glm conversations list --json` sur la base réelle (migrée en **v18**,
+  table `imported_conversations` présente). `glm serve --port 9198` avec jeton
+  : `/health` 200, `/v1/models` 401 sans jeton puis 200 avec, arrêt SIGINT et
+  connexion refusée ensuite. Depuis l'application installée : `Ctrl+,` ouvre
+  Réglages, l'onglet **Serveur local** démarre réellement le serveur sur
+  `127.0.0.1:8765` (health 200, arrêt effectif vérifié), et l'onglet
+  **Importer des conversations** affiche format, sélecteur de fichier et zone
+  d'aperçu.
 
 ### Limites
 
@@ -141,7 +152,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - `temperature`, `max_tokens` et `tools` de l'API OpenAI locale sont acceptés
   puis ignorés ; aucun outil n'est exposé.
 - L'import ne reprend ni pièces jointes, ni images, ni tool calls des exports ;
-  les conversations sans message texte sont ignorées.
+  les conversations sans message texte sont ignorées. Dans l'application
+  installée, le sélecteur de fichier et l'import réel n'ont pas été pilotés
+  (vérifiés par tests UI et CLI sur bases temporaires).
+- Aucune génération `/v1/chat/completions` réelle avec un provider cloud n'a
+  été effectuée pendant la vérification finale (pour éviter une consommation
+  de tokens) ; les chemins JSON/SSE sont couverts par les tests serveur et un
+  faux provider local.
 - Flathub exige la preuve de propriété du domaine `glm.com` pour
   `com.glm.desktop` ; à défaut, adopter `io.github.actionazero.GlmDesktop` et
   changer l'identifiant Tauri en même temps.
