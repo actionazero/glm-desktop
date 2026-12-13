@@ -228,8 +228,7 @@ pub fn dictate(config: &VoiceConfig, seconds: u32) -> Result<String, String> {
         .spawn()
         .map_err(|error| format!("Enregistrement : {error}"))?;
     std::thread::sleep(Duration::from_secs(seconds as u64));
-    let _ = child.kill();
-    let _ = child.wait();
+    stop_recorder(&mut child);
 
     if std::fs::metadata(&wav).map(|meta| meta.len()).unwrap_or(0) < 1000 {
         return Err("Aucun son capté (microphone indisponible ?).".into());
@@ -240,7 +239,11 @@ pub fn dictate(config: &VoiceConfig, seconds: u32) -> Result<String, String> {
         Engine::Custom(template) => custom_transcribe(&template, &wav),
         Engine::Whisper(binary, model) => whisper_transcribe(&binary, &model, &wav, &directory),
     };
-    let _ = std::fs::remove_file(&wav);
+    if std::env::var_os("GLM_VOICE_DEBUG").is_some() {
+        eprintln!("GLM_VOICE_WAV={}", wav.display());
+    } else {
+        let _ = std::fs::remove_file(&wav);
+    }
     result
 }
 
@@ -267,6 +270,35 @@ fn superwhisper_input_device(binary: &str) -> Option<String> {
                 }
             })
         })
+}
+
+/// Arrête `pw-record` proprement (SIGINT) pour qu'il finalise l'en-tête WAV.
+/// Un SIGKILL laisse une taille de données à 0 : Superwhisper ne lit alors
+/// aucun échantillon et répond « No speech detected ».
+#[cfg(unix)]
+fn stop_recorder(child: &mut std::process::Child) {
+    let pid = child.id();
+    let _ = Command::new("kill")
+        .args(["-INT", &pid.to_string()])
+        .status();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return,
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            _ => break,
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+#[cfg(not(unix))]
+fn stop_recorder(child: &mut std::process::Child) {
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 fn superwhisper_transcribe(binary: &str, wav: &Path) -> Result<String, String> {
@@ -493,6 +525,15 @@ mod tests {
         if superwhisper_binary().is_some() {
             assert!(matches!(resolved, Ok(Engine::Superwhisper(_))));
         }
+    }
+
+    #[test]
+    #[ignore = "nécessite un microphone et Superwhisper"]
+    fn records_live_dictation() {
+        let config = VoiceConfig::from_env();
+        let text = dictate(&config, 5).expect("dictée");
+        println!("TRANSCRIPTION={text}");
+        assert!(!text.trim().is_empty());
     }
 
     #[test]

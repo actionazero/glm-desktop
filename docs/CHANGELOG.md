@@ -2,6 +2,23 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.18.2] — 2026-12-13
+
+### Corrigé
+
+- **« No speech detected » à chaque dictée** : `pw-record` était arrêté par
+  SIGKILL, ce qui laissait l'en-tête WAV avec une taille de données à zéro.
+  Superwhisper ne lisait alors aucun échantillon. L'enregistreur reçoit
+  maintenant **SIGINT** et finalise proprement le WAV avant transcription.
+- Le micro sélectionné dans Superwhisper reste utilisé.
+- Message d'absence de parole traduit et indicateur d'enregistrement conservés.
+
+### Vérifié
+
+- Test réel : enregistrement par l'application + lecture d'une phrase →
+  transcription correcte (« Bonjour, ceci est un test de dictée… »).
+- 93 tests UI et 172 tests Rust ; fmt, clippy, tsc et build verts.
+
 ## [1.18.1] — 2026-12-13
 
 ### Corrigé
