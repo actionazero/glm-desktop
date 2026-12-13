@@ -4,7 +4,7 @@ Trois canaux distincts, chacun avec ses notes détaillées :
 
 | Dossier | Cible | État |
 |---|---|---|
-| `aur/` | Arch Linux / Omarchy (AUR, build système) | `PKGBUILD` + `.SRCINFO` prêts, non soumis, somme du tag v2.1.0 vérifiée, AUR volontairement en 2.1.0 pour cette étape |
+| `aur/` | Arch Linux / Omarchy (AUR, build système) | `PKGBUILD` + `.SRCINFO` prêts, non soumis, somme du tag v2.2.0 vérifiée, non publié |
 | `nix/` | NixOS et flake `nix run` | dérivation écrite, **non construite** (`nix` absent) |
 | `flathub/` | Flathub (Flatpak GNOME) | manifeste + metainfo + desktop + icônes, **non construits** (`flatpak` absent) |
 

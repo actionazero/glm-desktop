@@ -156,6 +156,23 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   `embedding_dimensions: 256` ; `POST /v1/embeddings` avec `dimensions: 64`
   renvoie un vecteur de 64 valeurs (`usage.prompt_tokens: 5`).
 
+### Publication écosystème (J3)
+
+- **AUR** : recette `packaging/aur` mise à jour en 2.2.0 avec la somme SHA256
+  réelle de l'archive du tag (`f8a98696…`), mais **aucune publication** : pas
+  de compte AUR/clé SSH configurée sur cette machine et l'utilisateur a
+  explicitement demandé de ne pas publier. Les commandes exactes sont dans
+  `packaging/aur/README.md`.
+- **Nix** : le flake et la dérivation sont en 2.2.0, mais `nix` n'est pas
+  installé et l'installation a été refusée ; `nix build` n'a donc **pas** été
+  exécuté, les hachages restent `lib.fakeHash`. Procédure dans
+  `packaging/nix/README.md`.
+- **Flathub** : manifeste/metainfo/desktop/icônes en 2.2.0, **non soumis**
+  (compte Flathub requis, `flatpak-builder` absent, sources hors ligne
+  Cargo/pnpm non générées). Procédure dans `packaging/flathub/README.md`.
+- **J4 (import multimédia)** : non commencé, la condition « J1–J3 livrés et
+  validés » n'étant pas remplie (publication écosystème non effectuée).
+
 ### Limites
 
 - L'exécution d'un outil reste **entièrement côté client**. Un client qui
