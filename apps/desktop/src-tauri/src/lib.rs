@@ -23,6 +23,7 @@ mod commands_memory;
 mod commands_providers;
 mod commands_settings;
 mod commands_skills;
+mod commands_studio;
 mod commands_subagents;
 mod commands_terminal;
 mod commands_voice;
@@ -38,6 +39,7 @@ mod notifications;
 mod secrets;
 mod skills;
 mod state;
+mod studio;
 mod subagents;
 mod terminal;
 mod tools;
@@ -110,6 +112,12 @@ use commands_settings::{
 use commands_skills::{
     create_skill, delete_skill, duplicate_skill, list_skills, restore_builtin_skill,
     restore_builtin_skills, update_skill,
+};
+use commands_studio::{
+    studio_apply_hunk, studio_git_available, studio_git_blame, studio_git_branches,
+    studio_git_diff, studio_git_log, studio_git_stash_list, studio_git_stash_pop,
+    studio_git_stash_push, studio_git_status, studio_list_dir, studio_read_file, studio_save_file,
+    studio_search_files,
 };
 use commands_subagents::{subagent_cancel, subagents_list};
 use commands_terminal::{
@@ -371,7 +379,21 @@ pub fn run() {
             images_delete,
             images_favorite,
             images_export,
-            images_open
+            images_open,
+            studio_list_dir,
+            studio_search_files,
+            studio_read_file,
+            studio_save_file,
+            studio_apply_hunk,
+            studio_git_available,
+            studio_git_status,
+            studio_git_log,
+            studio_git_branches,
+            studio_git_blame,
+            studio_git_stash_list,
+            studio_git_stash_push,
+            studio_git_stash_pop,
+            studio_git_diff
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer GLM Desktop");

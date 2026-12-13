@@ -6,6 +6,7 @@ import {
   Bot,
   Brain,
   FileText,
+  FolderTree,
   Image as ImageIcon,
   MessageSquarePlus,
   PanelLeftClose,
@@ -294,6 +295,18 @@ export function Sidebar() {
         >
           <Rocket size={18} strokeWidth={1.5} />
           {!collapsed && <span>{t("nav.fleet")}</span>}
+        </button>
+        <button
+          type="button"
+          className="sidebar-action"
+          title={t("nav.studio")}
+          onClick={() => {
+            setView("studio");
+            setSearchOpen(false);
+          }}
+        >
+          <FolderTree size={18} strokeWidth={1.5} />
+          {!collapsed && <span>{t("nav.studio")}</span>}
         </button>
         <button
           type="button"

@@ -20,7 +20,9 @@ import {
 import type { AgentInfo, AgentRun, CustomAgent } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useFleetStore } from "../store/fleet";
+import { useStudioStore } from "../store/studio";
 import { useWorkspaceStore } from "../store/workspace";
+import { filterSensitiveDiff } from "../lib/diff";
 import { errorMessage } from "../lib/tauri";
 import { translate, type MessageKey } from "../i18n";
 import { DotAvatar } from "./DotAvatar";
@@ -699,14 +701,19 @@ export function FleetView() {
                     <RunCard
                       key={run.id}
                       run={run}
-                      onDiff={() =>
-                        setPanel({
+                      onDiff={() => {
+                        useStudioStore.getState().openDiff({
                           title: t("fleet.diffTitle", {
                             agent: agentName(run.agent),
                           }),
-                          content: run.diff || t("fleet.noDiff"),
-                        })
-                      }
+                          text: filterSensitiveDiff(run.diff),
+                          readOnly: true,
+                          filePath: null,
+                          source: "fleet",
+                          staged: false,
+                        });
+                        useAppStore.getState().setView("studio");
+                      }}
                       onLog={() =>
                         setPanel({
                           title: t("fleet.logTitle", {

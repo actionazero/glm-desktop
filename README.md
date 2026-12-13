@@ -21,6 +21,10 @@ React 19, sans télémétrie ni compte.
   Gemini ; streaming, markdown/KaTeX, blocs de code Shiki, exports, PDF.
 - **Flotte d'agents** : 14 adaptateurs (OpenCode, Claude Code, Codex, Gemini…),
   worktrees Git isolés, kanban, diff, merge supervisé.
+- **Studio Git & fichiers** : explorateur du dossier de travail, éditeur
+  **CodeMirror 6** avec sauvegarde approuvée, viewer de diff unifié ou côte à
+  côte (application/rejet de hunk), statut, graphe de branches, blame et
+  stash.
 - **Sous-agents** : jusqu'à 3 agents parallèles, budget propre, rapport et diff.
 - **MCP complet** : stdio, HTTP streamable et SSE ; Playwright pré-configuré,
   outils découverts dynamiquement, approbation obligatoire.
@@ -45,7 +49,7 @@ React 19, sans télémétrie ni compte.
 - **UI responsive** : topbar groupée, panneau réductible, 1024→1920 px sans
   débordement ; français et anglais.
 
-## État actuel — v1.21.0
+## État actuel — v1.22.0
 
 | Domaine | État |
 |---|---|
@@ -58,6 +62,7 @@ React 19, sans télémétrie ni compte.
 | Conversation continue, VAD, barge-in et TTS streaming | ✅ |
 | Bibliothèque de documents et RAG hybride | ✅ |
 | Images (ComfyUI/A1111/OpenAI/Imagen), galerie et OCR | ✅ |
+| Studio : explorateur, éditeur CodeMirror, diff et Git | ✅ |
 | Sécurité, approbations et secrets | ✅ |
 | Interface responsive fr/en | ✅ |
 
@@ -132,6 +137,30 @@ libres :
 et Superwhisper (`superwhisper` dans le `PATH`). Un casque est recommandé :
 avec des enceintes, le micro peut capter Piper et déclencher un barge-in
 involontaire. Les réglages (`voice.*`) vivent dans la base locale, sans secret.
+
+## Studio Git & fichiers (M12)
+
+La vue **Studio** (barre latérale ou `Ctrl+Shift+G`) travaille uniquement dans
+le dossier de travail choisi en haut de la fenêtre.
+
+1. **Fichiers** — arborescence paresseuse, recherche par nom et navigation
+   clavier (`↑`/`↓`, `←`/`→`, `Entrée`). Les dossiers de build et les secrets
+   (`.env`, `.ssh`, clés) ne sont jamais listés ni lus.
+2. **Aperçu et édition** — images en data URL, binaires signalés, textes
+   ouverts dans **CodeMirror 6** (coloration, pliage, `Ctrl+S`). L'indicateur
+   « Modifié » précède une sauvegarde qui passe par le bac à sable des outils
+   et une confirmation ; un fichier modifié entre-temps est refusé.
+3. **Diff** — vue unifiée ou côte à côte, navigation par hunk, compteur
+   `+ajouts −suppressions`. Sur un diff du dossier de travail, chaque hunk
+   peut être appliqué ou rejeté après confirmation ; les diffs de la flotte et
+   des sous-agents s'ouvrent ici en lecture seule.
+4. **Git** — statut porcelain (branche, avance/retard, indexé, non suivi,
+   conflits), graphe `git log --graph`, branches locales et distantes, blame
+   par fichier et stash (push/pop confirmés).
+
+Depuis le chat, le bouton **Ouvrir dans le Studio** d'un bloc de code crée un
+tampon éditable ; il suffit d'indiquer un chemin relatif au dossier de travail
+pour l'enregistrer.
 
 ## Prérequis
 
@@ -294,6 +323,7 @@ et les providers cloud restent utilisables.
 | `Ctrl + Shift + W` | Recherche web |
 | `Ctrl + Shift + C` | Connexions |
 | `Ctrl + Shift + F` | Flotte |
+| `Ctrl + Shift + G` | Studio |
 | `Ctrl + Shift + T` | Tâches / Mission Control |
 | `Ctrl + Shift + U` | Aperçu navigateur |
 | `Ctrl + Shift + N` | Nouvelle conversation / mission |

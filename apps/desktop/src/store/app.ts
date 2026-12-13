@@ -14,6 +14,7 @@ export type AppView =
   | "fleet"
   | "documents"
   | "images"
+  | "studio"
   | "conversation"
   | "settings";
 

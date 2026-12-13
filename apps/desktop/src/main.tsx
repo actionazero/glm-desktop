@@ -8,6 +8,7 @@ import "@glm/ui/tokens.css";
 import "./styles/global.css";
 import "./styles/app.css";
 import "./styles/chat.css";
+import "./styles/studio.css";
 import App from "./App";
 
 const root = document.getElementById("root");

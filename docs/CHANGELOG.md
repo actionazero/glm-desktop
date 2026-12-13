@@ -2,6 +2,148 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.22.0] — 2026-12-13
+
+### Ajouté
+
+- **Studio Git & fichiers (M12)** : nouvelle vue **Studio** dans la barre
+  latérale (`Ctrl+Shift+G`), organisée en trois onglets :
+  - **Fichiers** : arborescence paresseuse du dossier de travail
+    (`studio_list_dir`), recherche par nom (`studio_search_files`),
+    navigation clavier (`↑`/`↓`, `←`/`→`, `Entrée`, `Début`/`Fin`). Les
+    dossiers de build (`.git`, `node_modules`, `target`, `dist`, `.venv`,
+    `__pycache__`, `.next`, `.turbo`) ne sont pas listés et les secrets
+    (`.env`, `.ssh`, `*.pem`, clés privées) ne quittent jamais le backend.
+  - **Aperçu** : image (data URL, PNG/JPEG/GIF/WebP/SVG/BMP/ICO/AVIF),
+    fichier binaire détecté par octet NUL et contrôles C0, texte tronqué à
+    2 Mio, images à 8 Mio.
+  - **Éditeur CodeMirror 6** : coloration syntaxique (Rust, TypeScript/TSX,
+    JavaScript/JSX, Python, JSON, Markdown, HTML, CSS, YAML, SQL, C/C++,
+    Java, TOML, Shell), pliage, historique, `Ctrl+S`, indicateur « Modifié »
+    et « Enregistré ». La sauvegarde passe par `studio_save_file` puis le
+    bac à sable `glm-tools` (`Sandbox::write_text`), avec approbation
+    explicite et détection de fichier modifié depuis l'ouverture (mtime).
+  - **Viewer de diff** : unifié et côte à côte, compteur et navigation par
+    hunk, application ou rejet d'un hunk avec confirmation puis écriture
+    contrôlée (`studio_apply_hunk`). Les diffs de la flotte et des
+    sous-agents s'ouvrent dans ce viewer (boutons « Diff » du kanban et
+    « Ouvrir dans le Studio » du panneau).
+  - **Git** : statut porcelain (branche, avance/retard, fichiers suivis,
+    indexés, conflits, non suivis), graphe `git log --all --graph`, branches
+    locales et distantes avec suivi, stash (liste, push, pop) et blame par
+    fichier. Lecture seule par défaut ; stash et application de hunk
+    exigent une approbation.
+- **« Ouvrir dans le Studio »** depuis un bloc de code du chat : l'extrait
+  devient un tampon éditable avec un nom proposé selon le langage
+  (`extrait.ts`, `extrait.rs`…), à enregistrer sous un chemin relatif au
+  dossier de travail.
+- **Backend** : module `studio.rs` (logique testable) et commandes
+  `studio_list_dir`, `studio_search_files`, `studio_read_file`,
+  `studio_save_file`, `studio_apply_hunk`, `studio_git_available`,
+  `studio_git_status`,
+  `studio_git_log`, `studio_git_branches`, `studio_git_blame`,
+  `studio_git_stash_list`, `studio_git_stash_push`, `studio_git_stash_pop`,
+  `studio_git_diff`. Types IPC ajoutés dans `packages/shared`.
+- **Tests** : arborescence, refus des secrets et des échappements, lecture
+  texte/image/binaire, recherche, sauvegarde approuvée et mtime périmé,
+  application/rejet de hunk et détection de dérive, parsing statut / graphe /
+  branches / blame / stash / diff, **dépôt Git réel temporaire** (statut,
+  log, branches, blame, diff, stash push/pop), tests UI (explorateur,
+  recherche, clavier, éditeur, diff viewer, ouverture d'un diff de flotte et
+  de sous-agent), tests de store (sauvegarde, hunk, stash) et i18n fr/en.
+
+### Décidé
+
+- **Une seule source de vérité pour les chemins** : `studio::Workspace`
+  valide tout chemin relatif (refus de `..`, des chemins absolus, de `.git`,
+  des secrets et des liens symboliques hors racine) avant lecture, écriture
+  ou appel Git. Les commandes Git passent le chemin en argument séparé
+  (`-C <dir>`, `-- <path>`), sans shell, avec `GIT_TERMINAL_PROMPT=0`,
+  `GIT_OPTIONAL_LOCKS=0`, un environnement minimal et un timeout de 15 s.
+- **Application de hunk côté Rust plutôt que `git apply`** : le hunk est
+  appliqué au fichier par correspondance exacte des lignes attendues
+  (position du hunk puis fenêtre de ±200 lignes, refus si ambigu). Cela
+  couvre les fichiers non suivis par Git et rend le rejet réversible sans
+  toucher à l'index.
+- **Écritures Git limitées** : seuls `stash push`, `stash pop` et
+  l'application/rejet de hunk écrivent. Aucun `reset --hard`, aucun force
+  push, aucun commit ni merge n'est exposé par le Studio.
+- **Double barrière secrets** : le backend retire les sections sensibles du
+  `git diff`, et le viewer ainsi que les panneaux de flotte/sous-agents
+  réappliquent `filterSensitiveDiff` sur les diffs venus d'agents. Un secret
+  ne peut donc pas apparaître dans le Studio même si un agent l'a modifié.
+- **Aperçu ≠ éditeur** : les fichiers texte s'ouvrent directement dans
+  l'éditeur (avec coloration), les images et binaires dans un aperçu dédié.
+  Un fichier tronqué s'ouvre en lecture seule.
+- **CodeMirror chargé en dynamic import** : chaque langage est un chunk
+  séparé ; l'éditeur n'est chargé que lorsque la vue Studio est ouverte.
+
+### Limites connues
+
+- **CodeMirror en jsdom** : les tests UI remplacent `lib/codemirror` par un
+  faux éditeur (création, `onChange`, destruction) ; le rendu réel n'est pas
+  exercé dans jsdom, qui n'implémente pas `Range.getClientRects`. La
+  coloration et la saisie sont vérifiées par la compilation TypeScript et le
+  build, pas par un test DOM réel.
+- **Application de hunk et contexte** : Git répète trois lignes de contexte
+  autour de chaque hunk. Après l'application d'un hunk, le diff est rechargé
+  avant d'en appliquer un autre ; appliquer plusieurs hunks « en aveugle »
+  sur un fichier déjà modifié est refusé par la vérification de contenu.
+- **Diff binaire** : le contenu n'est pas affiché (Git ne le fournit pas) ;
+  le viewer indique « fichier binaire ».
+- **Racine du dépôt obligatoire** : Git n'est activé que si le dossier de
+  travail est la racine du dépôt. Un sous-dossier est refusé, car Git
+  renverrait des chemins relatifs à la racine, hors du périmètre validé par
+  le Studio.
+- **Diff indexé** : `studio_git_diff` accepte `staged`, mais l'UI n'expose
+  pour l'instant que le diff non indexé (`git diff`) ; `git diff --cached`
+  reste disponible côté commande pour un usage futur.
+- **Blame sur fichier supprimé** : refusé (le fichier doit exister) ; le
+  statut le signale comme supprimé et le diff reste consultable.
+- **Graphe** : limité aux 80 derniers commits (`-n 80`) avec décorations
+  courtes ; les très gros dépôts demandent une pagination qui n'est pas
+  encore exposée.
+- **Stash** : push/pop du stash le plus récent ou d'un index précis ; pas de
+  `apply`, pas de `drop` séparé, pas de message éditable après création.
+- **Brouillons** : changer de fichier avec des modifications non enregistrées
+  les abandonne (l'indicateur « Modifié » est visible, mais aucune boîte de
+  dialogue ne bloque le changement). Appliquer ou rejeter un hunk sur le
+  fichier ouvert exige qu'il soit enregistré : sinon l'opération est refusée
+  avec un message explicite.
+- **Secrets** : les fichiers sensibles sont exclus de l'arbre, de la
+  recherche et des sections de diff (filtrage des blocs `diff --git`) ; un
+  secret déjà présent dans un commit reste visible via `git log` (sujet et
+  métadonnées uniquement, jamais le contenu).
+
+### Vérifié
+
+- **Dépôt Git réel temporaire** : `git init`, commit, modification, puis
+  `studio_git_status` (branche `main`, fichier modifié), `studio_git_log`
+  (commit et graphe), `studio_git_branches` (branche courante),
+  `studio_git_blame` (auteur et lignes), `studio_git_diff` (+ligne), et
+  `stash push` / `pop` réels avec retour du contenu d'origine. Un
+  sous-dossier du dépôt est bien refusé (`studio_git_available` → faux).
+- **Lecture réelle sur ce dépôt** : `git status --porcelain=v1 --branch`
+  renvoie `## main...origin/main` et la liste des fichiers modifiés de la
+  version 1.22.0 ; `git log --graph -n 6` affiche les six derniers commits
+  (dont « mode conversation avec VAD, barge-in et TTS streaming ») ;
+  `git blame --line-porcelain` sur `store/workspace.ts` attribue les lignes à
+  « Action Azero » avec leur SHA.
+- **Application de hunk réelle** : remplacement `deux` → `DEUX`/`deux-bis`
+  puis rejet, contenu restauré à l'identique sur un fichier temporaire.
+- **Refus vérifiés** : `.env`, `.ssh/config`, `.git/config`, `../secret`,
+  chemins absolus, dépôt hors racine, hunk sans approbation, fichier modifié
+  depuis l'ouverture, hunk dont le contenu ne correspond plus.
+- **Tests** : 130 tests Rust `glm-desktop` passants (8 ignorés audio/Chrome),
+  261 tests Rust dans le workspace (12 ignorés), 154 tests UI passants sur
+  38 fichiers. `cargo fmt --all -- --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`,
+  `pnpm typecheck`, `pnpm --filter @glm/desktop test`, `cargo test
+  --workspace` et `pnpm build` verts.
+- **Fenêtre Tauri** : non lancée dans une session graphique réelle ; la vue
+  Studio est vérifiée en jsdom (arbre, recherche, clavier, éditeur, diff) et
+  la compilation Tauri est verte.
+
 ## [1.21.0] — 2026-12-13
 
 ### Ajouté

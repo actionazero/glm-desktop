@@ -58,6 +58,11 @@ Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
   `chat://token`, `chat://thinking`, `chat://done`, `chat://error`,
   `chat://tool`, `chat://approval`, `fleet://update`, `agent://status`,
   `documents://progress`, `images://generated`.
+- Commandes M12 : `studio_list_dir`, `studio_search_files`,
+  `studio_read_file`, `studio_save_file`, `studio_apply_hunk`,
+  `studio_git_available`, `studio_git_status`, `studio_git_log`,
+  `studio_git_branches`, `studio_git_blame`, `studio_git_stash_list`,
+  `studio_git_stash_push`, `studio_git_stash_pop`, `studio_git_diff`.
 - Commandes M11 : `voice_conversation_start`, `voice_conversation_stop`,
   `voice_conversation_status`, `voice_interrupt`, `voice_push_transcript`,
   `voice_speak_text`, `voice_speak_push`, `voice_speak_flush`.
@@ -203,6 +208,61 @@ mode conversation
   documenté dans le CHANGELOG. La limite principale reste l'écho des
   haut-parleurs, d'où un seuil de barge-in plus élevé et la recommandation
   d'un casque.
+
+## Studio Git & fichiers (M12)
+
+La vue **Studio** réunit l'explorateur, l'éditeur et Git autour du dossier de
+travail (`workspace.workingDir`). `apps/desktop/src-tauri/src/studio.rs`
+contient la logique testable ; `commands_studio.rs` expose les commandes
+Tauri ; `store/studio.ts` centralise l'état côté UI.
+
+```
+Studio
+  ├─ Fichiers : studio_list_dir (paresseux) + studio_search_files
+  │    └─ studio_read_file → texte | image (data URL) | binaire
+  ├─ Éditeur CodeMirror 6
+  │    └─ studio_save_file(approved) → Sandbox::write_text (glm-tools)
+  ├─ Diff : parseur unifié côté UI (lib/diff.ts)
+  │    └─ studio_apply_hunk(approved) → vérification puis écriture
+  └─ Git : status / log --graph / branches / blame / stash / diff
+       └─ stash push|pop et apply hunk : approved: true obligatoire
+```
+
+- **Périmètre** : `Workspace::open` lit le dossier de travail (repli `$HOME`)
+  et le canonicalise. `Workspace::resolve` refuse les chemins absolus, `..`,
+  le dossier `.git`, les secrets `glm_tools::security::is_sensitive_path` et
+  les liens symboliques hors racine. Les dossiers de build sont ignorés
+  (`.git`, `node_modules`, `target`, `dist`, `.venv`, `__pycache__`, `.next`,
+  `.turbo`). Git n'est proposé que si le dossier de travail est **la racine**
+  du dépôt (`git rev-parse --show-toplevel`) : un sous-dossier serait renvoyé
+  avec des chemins relatifs à la racine du dépôt, hors du périmètre validé.
+- **Git sans shell** : `tokio::process::Command` avec `git -C <dir> -c
+  core.quotePath=false <args>`, environnement minimal (`PATH`, `HOME`,
+  `LANG`, `GIT_TERMINAL_PROMPT=0`, `GIT_OPTIONAL_LOCKS=0`, `GIT_PAGER=cat`),
+  `kill_on_drop` et timeout de 15 s. Aucun argument n'est interpolé dans une
+  chaîne de shell. `--src-prefix=a/ --dst-prefix=b/` normalise les diffs même
+  si `diff.mnemonicPrefix` est activé.
+- **Diff et secrets** : `filter_sensitive_diff` retire toute section
+  `diff --git` dont la cible est sensible avant de renvoyer le texte à l'UI.
+  `parse_status` ignore de la même façon les fichiers sensibles.
+- **Hunk** : `studio_apply_hunk` reçoit `oldStart`/`newStart`, les lignes
+  attendues et les lignes de remplacement. Il localise la séquence exacte
+  (position du hunk, puis ±200 lignes), refuse une correspondance absente ou
+  ambiguë, puis écrit le fichier avec le style de fin de ligne d'origine.
+  `direction: "revert"` inverse la substitution, ce qui implémente le rejet.
+- **Écritures** : `studio_save_file` et `studio_apply_hunk` exigent
+  `approved: true` ; l'UI n'envoie cette valeur qu'après un `ConfirmDialog`.
+  Le stash suit le même contrat. Aucun `git reset --hard`, aucun force push,
+  aucun commit ni merge n'est exposé.
+- **Éditeur** : `lib/codemirror.ts` crée l'`EditorView` (numéros de ligne,
+  historique, pliage, thème Graphite Aurora par tokens CSS) ; les langages
+  sont chargés en `import()` dynamique depuis `lib/editorLang.ts`. La
+  sauvegarde compare le `mtime` reçu à l'ouverture pour refuser d'écraser un
+  fichier modifié entre-temps.
+- **Ouverture depuis le chat et la flotte** : un bloc de code du chat appelle
+  `openFromChat` (tampon sans chemin, nom proposé par langage) ; les diffs de
+  `FleetView` et `SubagentPanel` appellent `openDiff` en lecture seule et
+  basculent la vue sur Studio.
 
 ## Boucle d'outils (M8)
 À chaque tour, le backend construit `Vec<ToolDefinition>` depuis un registre

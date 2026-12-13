@@ -60,6 +60,11 @@ const GalleryView = lazy(() =>
     default: module.GalleryView,
   })),
 );
+const StudioView = lazy(() =>
+  import("./components/StudioView").then((module) => ({
+    default: module.StudioView,
+  })),
+);
 const ConversationView = lazy(() =>
   import("./components/ConversationView").then((module) => ({
     default: module.ConversationView,
@@ -314,6 +319,10 @@ export default function App() {
       } else if (key === "t" && event.shiftKey) {
         event.preventDefault();
         useAppStore.getState().togglePanel("tasks");
+      } else if (key === "g" && event.shiftKey) {
+        event.preventDefault();
+        const store = useAppStore.getState();
+        store.setView(store.view === "studio" ? "chat" : "studio");
       } else if (key === "u" && event.shiftKey) {
         event.preventDefault();
         useAppStore.getState().togglePanel("preview");
@@ -366,6 +375,8 @@ export default function App() {
             <DocumentsView />
           ) : view === "images" ? (
             <GalleryView />
+          ) : view === "studio" ? (
+            <StudioView />
           ) : view === "conversation" ? (
             <ConversationView />
           ) : view === "settings" ? (

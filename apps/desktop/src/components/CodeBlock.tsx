@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, WrapText } from "lucide-react";
+import { Check, Copy, FolderTree, WrapText } from "lucide-react";
 import { useAppStore } from "../store/app";
+import { useStudioStore } from "../store/studio";
+import { translate } from "../i18n";
 import { MermaidBlock } from "./MermaidBlock";
 
 type ShikiHighlighter = Awaited<
@@ -44,6 +46,7 @@ function normalizeLanguage(language: string): string {
 
 export function CodeBlock({ language, code }: { language: string; code: string }) {
   const theme = useAppStore((state) => state.theme);
+  const locale = useAppStore((state) => state.locale);
   const [html, setHtml] = useState<string>("");
   const [copied, setCopied] = useState(false);
   const [wrap, setWrap] = useState(false);
@@ -88,6 +91,18 @@ export function CodeBlock({ language, code }: { language: string; code: string }
       <header className="code-header">
         <span className="code-lang">{language || "texte"}</span>
         <div className="code-actions">
+          <button
+            type="button"
+            className="code-action code-action--studio"
+            onClick={() => {
+              useStudioStore.getState().openFromChat(code, language);
+              useAppStore.getState().setView("studio");
+            }}
+            title={translate(locale, "studio.openFromChat")}
+            aria-label={translate(locale, "studio.openFromChat")}
+          >
+            <FolderTree size={14} strokeWidth={1.5} />
+          </button>
           <button
             type="button"
             className="code-action"

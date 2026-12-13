@@ -1,7 +1,16 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight, GitBranch, Square, Users } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  FolderTree,
+  GitBranch,
+  Square,
+  Users,
+} from "lucide-react";
 import { useAppStore } from "../store/app";
+import { useStudioStore } from "../store/studio";
 import { useSubagentsStore } from "../store/subagents";
+import { filterSensitiveDiff } from "../lib/diff";
 import { translate, type MessageKey } from "../i18n";
 
 function statusKey(status: string): MessageKey {
@@ -124,7 +133,26 @@ export function SubagentPanel() {
                   {view.diff && (
                     <details>
                       <summary>{t("subagent.diff")}</summary>
-                      <pre>{view.diff}</pre>
+                      <p className="subagent-diff-bar">
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => {
+                            useStudioStore.getState().openDiff({
+                              title: `${t("subagent.diff")} · ${view.branch}`,
+                              text: filterSensitiveDiff(view.diff),
+                              readOnly: true,
+                              filePath: null,
+                              source: "subagent",
+                              staged: false,
+                            });
+                            useAppStore.getState().setView("studio");
+                          }}
+                        >
+                          <FolderTree size={12} /> {t("studio.openDiff")}
+                        </button>
+                      </p>
+                      <pre>{filterSensitiveDiff(view.diff)}</pre>
                     </details>
                   )}
                 </div>

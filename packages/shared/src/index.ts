@@ -701,6 +701,168 @@ export interface ChatErrorPayload {
   message: string;
 }
 
+/* ------------------------------------------------------------------ */
+/* Studio Git & fichiers (M12)                                        */
+/* ------------------------------------------------------------------ */
+
+/** Entrée d'un dossier du dossier de travail (les secrets sont exclus). */
+export interface StudioEntry {
+  path: string;
+  name: string;
+  isDir: boolean;
+  size: number;
+  hidden: boolean;
+}
+
+export interface StudioList {
+  root: string;
+  path: string;
+  entries: StudioEntry[];
+  truncated: boolean;
+}
+
+/** Résultat d'une recherche de fichier par nom. */
+export interface StudioSearchHit {
+  path: string;
+  name: string;
+  isDir: boolean;
+  size: number;
+}
+
+export interface StudioSearch {
+  query: string;
+  hits: StudioSearchHit[];
+  truncated: boolean;
+}
+
+export type StudioFileKind = "text" | "image" | "binary";
+
+/** Fichier ouvert par l'explorateur ou l'éditeur. */
+export interface StudioFile {
+  path: string;
+  name: string;
+  size: number;
+  kind: StudioFileKind;
+  text: string | null;
+  dataUrl: string | null;
+  truncated: boolean;
+  language: string;
+  mtime: number;
+  isSecret: boolean;
+}
+
+export interface StudioSaveResult {
+  path: string;
+  size: number;
+  mtime: number;
+}
+
+export interface GitFileStatus {
+  path: string;
+  index: string;
+  worktree: string;
+  staged: boolean;
+  untracked: boolean;
+  conflicted: boolean;
+}
+
+export interface GitStatusView {
+  isRepo: boolean;
+  branch: string;
+  ahead: number;
+  behind: number;
+  files: GitFileStatus[];
+  clean: boolean;
+}
+
+export interface GitCommit {
+  hash: string;
+  short: string;
+  parents: string[];
+  author: string;
+  email: string;
+  date: string;
+  refs: string;
+  subject: string;
+}
+
+export interface GitLogView {
+  isRepo: boolean;
+  graph: string;
+  commits: GitCommit[];
+}
+
+export interface GitBranch {
+  name: string;
+  current: boolean;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  remote: boolean;
+  head: string;
+  subject: string;
+}
+
+export interface GitBranchesView {
+  isRepo: boolean;
+  current: string;
+  branches: GitBranch[];
+}
+
+export interface GitBlameLine {
+  line: number;
+  sha: string;
+  short: string;
+  author: string;
+  date: string;
+  text: string;
+}
+
+export interface GitBlameView {
+  isRepo: boolean;
+  path: string;
+  lines: GitBlameLine[];
+}
+
+export interface GitStash {
+  index: number;
+  name: string;
+  branch: string;
+  date: string;
+  subject: string;
+}
+
+export interface GitStashView {
+  isRepo: boolean;
+  stashes: GitStash[];
+}
+
+export interface GitDiffView {
+  isRepo: boolean;
+  staged: boolean;
+  path: string | null;
+  text: string;
+  files: string[];
+}
+
+/** Ligne d'un hunk, telle que renvoyée au backend pour application. */
+export interface HunkApplyRequest {
+  path: string;
+  oldStart: number;
+  oldLines: string[];
+  newLines: string[];
+  direction: "apply" | "revert";
+  approved: boolean;
+}
+
+export interface HunkApplyResult {
+  path: string;
+  applied: boolean;
+  mode: "apply" | "revert";
+  linesBefore: number;
+  linesAfter: number;
+}
+
 /** Événements streamés du backend vers l'UI. */
 export const IPC_EVENTS = {
   chatToken: "chat://token",
