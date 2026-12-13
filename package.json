@@ -1,7 +1,7 @@
 {
   "name": "glm-desktop",
   "private": true,
-  "version": "2.0.1",
+  "version": "2.1.0",
   "type": "module",
   "packageManager": "pnpm@12.26.0",
   "engines": {
@@ -14,6 +14,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "lint": "pnpm -r lint",
-    "check": "pnpm typecheck && pnpm test && cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace"
+    "check": "pnpm typecheck && pnpm test && cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && pnpm e2e",
+    "e2e": "pnpm --filter @glm/desktop e2e"
   }
 }

@@ -29,7 +29,7 @@ sessions, traces, coûts, tokens, diffs.
 | `glm-voice` | VAD énergétique, phrases, WAV et réglages voix — logique pure | M5 / M11 |
 | `glm-tools` | Outils sandboxés via `bwrap` (primitives) | M2 |
 | `glm-avatars` | Générateur procédural de Dots, export PNG/SVG | M2 (rendu UI) |
-| `glm-server` | Serveur HTTP local compatible OpenAI (auth, SSE), partagé app/CLI | M14 |
+| `glm-server` | Serveur HTTP local compatible OpenAI (auth, SSE, échantillonnage, embeddings), partagé app/CLI | M14–2.1 |
 | `glm-cli` | Binaire `glm` : diagnostic, benchmark, serveur, chat, import, prompts | M6 / M14 |
 
 `apps/desktop/src-tauri` est le seul binaire graphique. Il expose les commandes
@@ -370,8 +370,10 @@ profil (prompt, provider/modèle, outils, budget)
 ```
 
 Les profils sont distincts des agents CLI de la Flotte : ils ne lancent aucun
-binaire. La température est persistée et validée, mais le trait `Provider`
-n'expose pas encore de paramètre d'échantillonnage.
+binaire. La température du profil est persistée et validée, mais le chemin des
+profils appelle encore `Provider::chat` sans options : elle n'est pas transmise
+à ce jour (le serveur OpenAI local, lui, transmet bien les options via
+`chat_with_options`).
 
 ### Démon de planification
 
@@ -416,7 +418,8 @@ Backend (trait)                     glm-server
   │    DB + secrets + providers        ├─ GET  /v1/models      (Bearer/local)
   └─ CliBackend (glm serve)            ├─ POST /v1/chat/completions
        DB + secret-tool                │     JSON | SSE data: + [DONE]
-                                       └─ POST /v1/completions (pont)
+                                       ├─ POST /v1/completions (pont)
+                                       └─ POST /v1/embeddings  (RAG M9 local)
 ```
 
 - **Écoute** : `TcpListener::bind("127.0.0.1", port)`, port par défaut 8765
@@ -428,17 +431,29 @@ Backend (trait)                     glm-server
   les octets. Sans jeton, `authorize` refuse toute adresse non locale (défense
   en plus de l'écoute sur la boucle locale).
 - **Modèles** : `/v1/models` interroge les providers activés (délai 8 s),
-  expose `provider/model`, `owned_by`, `context_length` et un booléen `local`.
-  Un client peut envoyer l'identifiant complet ou le nom nu ; le backend nu
-  cherche le modèle chez les providers, local d'abord.
+  expose `provider/model`, `owned_by`, `context_length`, `local` et
+  `capabilities {vision, tools, embeddings}` reflétant les `ModelInfo` réels
+  (Ollama `capabilities`/`details`, OpenRouter `architecture`/
+  `supported_parameters`). L'entrée `glm-local/embedding` est toujours ajoutée
+  (`embedding_dimensions: 256`). Un client peut envoyer l'identifiant complet
+  ou le nom nu ; le backend nu cherche le modèle chez les providers, local
+  d'abord.
 - **Chat** : messages `system`/`user`/`assistant` (les rôles `tool` et
   `function` deviennent du contexte utilisateur). Les images data-URL sont
-  transmises au provider. `temperature`, `max_tokens` et `tools` sont acceptés
-  puis ignorés : `Provider::chat` ne les expose pas et le serveur ne fournit
-  **aucun** outil (pas de shell, fichier, MCP ni skill).
-- **Erreurs** : `{"error":{"message","type","param","code"}}` avec 400 (JSON ou
-  requête invalide), 401 (jeton), 403 (non local sans jeton), 404
-  (`model_not_found`) et 502 (`upstream_error`).
+  transmises au provider. Les options d'échantillonnage sont validées côté
+  serveur (bornes) puis côté backend (capacités du protocole) et transmises au
+  corps HTTP du provider ; un paramètre non supporté renvoie 400. Le serveur ne
+  fournit **aucun** outil (pas de shell, fichier, MCP ni skill) :
+  `tools`/`tool_choice` restent ignorés volontairement.
+- **Embeddings** : `POST /v1/embeddings` valide `input` et `dimensions`, puis
+  appelle `Backend::embeddings` ; les backends app/CLI délèguent à
+  `glm_memory::local_embedding` (`local-hash-256`, 256D, L2). Le serveur
+  tronque à `dimensions` et renormalise, estime `prompt_tokens` (4 car./token)
+  et renvoie `object: "list"`, `data[].index`, `usage`.
+- **Erreurs** : `{"error":{"message","type","param","code"}}` avec 400
+  (`invalid_parameter_value`, `unsupported_parameter`, JSON invalide), 401
+  (jeton), 403 (non local sans jeton), 404 (`model_not_found`), 429
+  (`rate_limit_error`/`rate_limit_exceeded`) et 502 (`upstream_error`).
 - **App** : `ServerManager` garde le `RunningServer` sous verrou ; l'état
   (`running`, `port`, `url`, `authRequired`, `tokenHint`) est calculé à la
   demande. Le serveur est arrêté à la fermeture de la fenêtre.
@@ -458,3 +473,54 @@ Backend (trait)                     glm-server
   `--json` et `--db <chemin>` pour les bases temporaires. `glm automations run`
   exécute le prompt avec le modèle du profil (sans outils) et journalise le
   résultat dans `automation_runs`.
+
+## Options d'échantillonnage (2.1)
+
+```
+glm-server (validation des bornes)
+  → Backend::chat(model, messages, SamplingOptions, cancel)
+      ├─ DesktopBackend / CliBackend : résolution provider
+      │    → SamplingCapabilities::for_protocol(protocol)
+      │    → first_unsupported() → ChatError::UnsupportedParameter (400)
+      └─ Provider::chat_with_options(model, messages, tools, options, cancel)
+           ├─ OpenAI-compatible : temperature, top_p, max_tokens, stop, seed,
+           │                      presence_penalty, frequency_penalty
+           ├─ Ollama            : options.temperature/top_p/num_predict/stop/
+           │                      seed/presence_penalty/frequency_penalty
+           ├─ Anthropic         : max_tokens, temperature, top_p,
+           │                      stop_sequences
+           └─ Gemini            : generationConfig (temperature, topP,
+                                  maxOutputTokens, stopSequences, seed,
+                                  presencePenalty, frequencyPenalty)
+```
+
+`Provider::chat` reste l'entrée historique et délègue à
+`chat_with_options(..., SamplingOptions::default())` : le chat desktop, les
+outils, les automatisations et les profils ne changent pas de comportement.
+Les tests vérifient le **corps HTTP construit** (pas seulement l'acceptation
+de la requête) pour chaque protocole.
+
+## Suite E2E de layout (2.1)
+
+`apps/desktop/e2e/layout.spec.ts` tourne dans Chrome système via Playwright
+(`playwright.config.ts`, `webServer` Vite sur 4173). Elle ne dépend pas de
+jsdom : le moteur calcule réellement les boîtes flex.
+
+```
+pnpm e2e
+  → vite --host 127.0.0.1 --port 4173
+  → 4 tests (1024×680, 1024×768, 1366×768, 1920×1080)
+       seed ?e2e=1 (window.__glmE2E, jamais exposé hors de ce mode)
+       .sidebar-sessions visible et hauteur ≥ 96 px
+       13 entrées .sidebar-nav-item : scrollIntoView, clic, aria-current,
+         boîte dans la fenêtre, aucune vue rognée
+       panneau ouvert : 4 onglets + libellés de largeur > 0
+       documentElement.scrollWidth ≤ clientWidth
+       pill modèle : nom complet (texte + title)
+       échec → screenshot + trace dans apps/desktop/e2e-artifacts/
+```
+
+La preuve anti-régression a été exécutée sur l'ancien commit `24037df` dans un
+worktree temporaire : les 4 tests échouent (sessions à 16 px, `.sidebar-nav`
+absent), puis passent sur le code 2.1.0. `pnpm e2e` est la dernière commande de
+`pnpm check`.

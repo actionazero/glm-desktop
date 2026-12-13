@@ -9,6 +9,7 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio_util::sync::CancellationToken;
 
 use crate::provider::{ChatStream, ModelInfo, Protocol, Provider, ProviderHealth};
+use crate::sampling::SamplingOptions;
 use crate::{ChatEvent, LlmError, Message, Role, ToolDefinition, Usage};
 
 pub const DEFAULT_BASE_URL: &str = "http://127.0.0.1:11434";
@@ -29,6 +30,8 @@ struct ModelDetails {
     quantization_level: String,
     #[serde(default)]
     family: String,
+    #[serde(default)]
+    context_length: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -38,6 +41,9 @@ struct TagEntry {
     size: u64,
     #[serde(default)]
     details: ModelDetails,
+    /// Capacités déclarées par Ollama (`vision`, `tools`, `thinking`…).
+    #[serde(default)]
+    capabilities: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -58,8 +64,39 @@ struct ChatRequestBody<'a> {
 
 #[derive(Debug, Serialize)]
 struct ChatOptions {
-    temperature: f32,
+    temperature: f64,
     num_ctx: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    top_p: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    num_predict: Option<u32>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    stop: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    seed: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    presence_penalty: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    frequency_penalty: Option<f64>,
+}
+
+impl ChatOptions {
+    /// Traduit les options normalisées en options natives Ollama.
+    ///
+    /// Sans `temperature` demandée, la valeur historique 0.7 est conservée :
+    /// le chat desktop garde exactement le même comportement.
+    fn from_sampling(options: &SamplingOptions, num_ctx: u32) -> Self {
+        Self {
+            temperature: options.temperature.unwrap_or(0.7),
+            num_ctx,
+            top_p: options.top_p,
+            num_predict: options.max_tokens,
+            stop: options.stop.clone(),
+            seed: options.seed,
+            presence_penalty: options.presence_penalty,
+            frequency_penalty: options.frequency_penalty,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -172,6 +209,9 @@ impl OllamaClient {
                 parameter_size: entry.details.parameter_size,
                 quantization: entry.details.quantization_level,
                 family: entry.details.family,
+                context_length: entry.details.context_length,
+                vision: entry.capabilities.iter().any(|value| value == "vision"),
+                tools: entry.capabilities.iter().any(|value| value == "tools"),
                 ..ModelInfo::default()
             })
             .collect())
@@ -188,10 +228,22 @@ impl OllamaClient {
         tools: Vec<ToolDefinition>,
         cancel: CancellationToken,
     ) -> UnboundedReceiver<ChatEvent> {
+        self.spawn_chat_with_options(model, messages, tools, SamplingOptions::default(), cancel)
+    }
+
+    /// Variante avec options d'échantillonnage explicites.
+    pub fn spawn_chat_with_options(
+        self: Arc<Self>,
+        model: String,
+        messages: Vec<Message>,
+        tools: Vec<ToolDefinition>,
+        options: SamplingOptions,
+        cancel: CancellationToken,
+    ) -> UnboundedReceiver<ChatEvent> {
         let (sender, receiver) = unbounded_channel();
         tokio::spawn(async move {
             if let Err(error) = self
-                .stream_chat(&model, &messages, &tools, &cancel, &sender)
+                .stream_chat(&model, &messages, &tools, &options, &cancel, &sender)
                 .await
             {
                 let _ = sender.send(ChatEvent::Error {
@@ -207,6 +259,7 @@ impl OllamaClient {
         model: &str,
         messages: &[Message],
         tools: &[ToolDefinition],
+        sampling: &SamplingOptions,
         cancel: &CancellationToken,
         sender: &UnboundedSender<ChatEvent>,
     ) -> Result<(), LlmError> {
@@ -234,10 +287,7 @@ impl OllamaClient {
                 model,
                 messages: &converted,
                 stream: true,
-                options: ChatOptions {
-                    temperature: 0.7,
-                    num_ctx,
-                },
+                options: ChatOptions::from_sampling(sampling, num_ctx),
                 tools: tool_payload.clone(),
             };
             eprintln!("OLLAMA_CHAT model={model} num_ctx={num_ctx}");
@@ -655,6 +705,46 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn sampling_options_are_written_to_the_native_request() {
+        let ok = "{\"message\":{\"role\":\"assistant\",\"content\":\"OK\"},\"done\":false}\n{\"done\":true}\n";
+        let (base, server) = mock_ollama(vec![(200, ok)]);
+        let client = Arc::new(OllamaClient::with_num_ctx(Some(base), Some(4096)));
+        let options = SamplingOptions {
+            temperature: Some(0.25),
+            top_p: Some(0.5),
+            max_tokens: Some(77),
+            stop: vec!["FIN".into()],
+            seed: Some(123),
+            presence_penalty: Some(0.5),
+            frequency_penalty: Some(-0.25),
+        };
+        let mut receiver = client.spawn_chat_with_options(
+            "qwen2.5:1.5b".into(),
+            vec![Message::user("Bonjour")],
+            Vec::new(),
+            options,
+            CancellationToken::new(),
+        );
+        while let Some(event) = receiver.recv().await {
+            if matches!(event, ChatEvent::Done { .. } | ChatEvent::Error { .. }) {
+                break;
+            }
+        }
+        let bodies = server.join().expect("serveur");
+        let body = &bodies[0];
+        assert!(body.contains("\"temperature\":0.25"), "corps : {body}");
+        assert!(body.contains("\"top_p\":0.5"), "corps : {body}");
+        assert!(body.contains("\"num_predict\":77"), "corps : {body}");
+        assert!(body.contains("\"stop\":[\"FIN\"]"), "corps : {body}");
+        assert!(body.contains("\"seed\":123"), "corps : {body}");
+        assert!(body.contains("\"presence_penalty\":0.5"), "corps : {body}");
+        assert!(
+            body.contains("\"frequency_penalty\":-0.25"),
+            "corps : {body}"
+        );
+    }
+
+    #[tokio::test]
     async fn doubles_num_ctx_when_context_is_exceeded() {
         let overflow = "{\"error\":\"the input length exceeds the available context size\"}";
         let ok = "{\"message\":{\"role\":\"assistant\",\"content\":\"OK\"},\"done\":false}\n{\"done\":true}\n";
@@ -675,6 +765,18 @@ mod tests {
             "corps 2 : {}",
             bodies[1]
         );
+    }
+
+    #[test]
+    fn parses_ollama_capabilities_and_context_length() {
+        let payload = r#"{"models":[{"name":"vision-tools:latest","size":1,
+            "details":{"parameter_size":"7B","quantization_level":"Q4","family":"llama","context_length":131072},
+            "capabilities":["completion","vision","tools"]}]}"#;
+        let tags: TagsResponse = serde_json::from_str(payload).expect("tags");
+        let entry = &tags.models[0];
+        assert_eq!(entry.details.context_length, Some(131_072));
+        assert!(entry.capabilities.iter().any(|value| value == "vision"));
+        assert!(entry.capabilities.iter().any(|value| value == "tools"));
     }
 
     #[test]
@@ -754,17 +856,21 @@ impl Provider for OllamaProvider {
         self.client.list_models().await
     }
 
-    async fn chat(
+    async fn chat_with_options(
         &self,
         model: &str,
         messages: Vec<Message>,
         tools: Vec<ToolDefinition>,
+        options: SamplingOptions,
         cancel: CancellationToken,
     ) -> Result<ChatStream, LlmError> {
-        Ok(self
-            .client
-            .clone()
-            .spawn_chat(model.to_string(), messages, tools, cancel))
+        Ok(self.client.clone().spawn_chat_with_options(
+            model.to_string(),
+            messages,
+            tools,
+            options,
+            cancel,
+        ))
     }
 
     async fn test_connection(&self) -> Result<ProviderHealth, LlmError> {

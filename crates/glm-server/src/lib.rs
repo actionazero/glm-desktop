@@ -5,9 +5,12 @@
 //! - Authentification optionnelle par jeton Bearer ; sans jeton, seules les
 //!   connexions locales sont acceptées. Le jeton n'est jamais journalisé.
 //! - Endpoints réels : `GET /health`, `GET /v1/models`,
-//!   `POST /v1/chat/completions` (JSON ou SSE) et `POST /v1/completions`.
-//! - Les paramètres d'échantillonnage (`temperature`, `max_tokens`) sont
-//!   acceptés puis ignorés : l'abstraction des providers ne les transmet pas.
+//!   `POST /v1/chat/completions` (JSON ou SSE), `POST /v1/completions` et
+//!   `POST /v1/embeddings`.
+//! - Les paramètres d'échantillonnage supportés par le provider actif
+//!   (`temperature`, `top_p`, `max_tokens`, `stop`, `seed`,
+//!   `presence_penalty`, `frequency_penalty`) sont transmis ; les autres sont
+//!   refusés en 400 `unsupported_parameter`, jamais ignorés.
 //! - `tools` / `tool_choice` sont acceptés puis ignorés : aucun outil n'est
 //!   exposé par cette API.
 
@@ -27,7 +30,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use futures_util::stream::{self, Stream};
 use glm_llm::provider::ChatStream;
-use glm_llm::{ChatEvent, Message, Role, Usage};
+use glm_llm::{ChatEvent, Message, Role, SamplingOptions, Usage};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
@@ -42,6 +45,18 @@ pub const BIND_ADDR: &str = "127.0.0.1";
 pub const DEFAULT_PORT: u16 = 8765;
 /// Taille maximale d'une requête JSON (8 Mio, images comprises).
 const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
+/// Identifiant OpenAI du modèle d'embeddings local (RAG M9).
+pub const EMBEDDING_MODEL_ID: &str = "glm-local/embedding";
+/// Alias historique stocké avec les vecteurs RAG.
+pub const EMBEDDING_MODEL_ALIAS: &str = "local-hash-256";
+/// Dimension du vecteur local, alignée sur `LOCAL_EMBEDDING_DIM` du RAG M9.
+pub const EMBEDDING_DIMENSIONS: usize = 256;
+/// Nombre maximal d'entrées dans une requête d'embeddings.
+const MAX_EMBEDDING_INPUTS: usize = 64;
+/// Longueur maximale d'une entrée d'embeddings (caractères).
+const MAX_EMBEDDING_CHARS: usize = 8_192;
+/// Longueur maximale cumulée d'une requête d'embeddings (caractères).
+const MAX_EMBEDDING_TOTAL_CHARS: usize = 65_536;
 
 /// Erreur du serveur (démarrage ou requête).
 #[derive(Debug, thiserror::Error)]
@@ -61,6 +76,12 @@ pub enum ChatError {
     UnknownModel(String),
     #[error("requête invalide : {0}")]
     InvalidRequest(String),
+    /// Paramètre valide mais non supporté par le provider/modèle actif.
+    #[error("{message}")]
+    UnsupportedParameter { param: String, message: String },
+    /// Limite de débit amont (429 OpenAI).
+    #[error("{0}")]
+    RateLimited(String),
     #[error("provider indisponible : {0}")]
     Provider(String),
 }
@@ -77,6 +98,8 @@ pub struct ModelEntry {
     pub local: bool,
     pub context_length: Option<u32>,
     pub tools: bool,
+    pub vision: bool,
+    pub embeddings: bool,
 }
 
 impl ModelEntry {
@@ -96,6 +119,23 @@ impl ModelEntry {
             local,
             context_length: None,
             tools: false,
+            vision: false,
+            embeddings: false,
+        }
+    }
+
+    /// Entrée virtuelle du modèle d'embeddings local (RAG M9).
+    pub fn embedding() -> Self {
+        Self {
+            id: EMBEDDING_MODEL_ID.to_string(),
+            provider_id: "glm-local".to_string(),
+            provider: "GLM local".to_string(),
+            model: "embedding".to_string(),
+            local: true,
+            context_length: None,
+            tools: false,
+            vision: false,
+            embeddings: true,
         }
     }
 }
@@ -106,12 +146,26 @@ pub trait Backend: Send + Sync {
     /// Modèles disponibles (appelé à chaque `GET /v1/models`).
     async fn models(&self) -> Vec<ModelEntry>;
     /// Lance une génération pour `model` (identifiant OpenAI ou nom nu).
+    ///
+    /// Le backend vérifie que chaque option demandée est supportée par le
+    /// provider actif et renvoie [`ChatError::UnsupportedParameter`] sinon.
     async fn chat(
         &self,
         model: &str,
         messages: Vec<Message>,
+        options: SamplingOptions,
         cancel: CancellationToken,
     ) -> Result<ChatStream, ChatError>;
+
+    /// Calcule des embeddings locaux (256 dimensions par défaut).
+    ///
+    /// Seul [`EMBEDDING_MODEL_ID`] (ou son alias) est accepté ; tout autre
+    /// modèle renvoie [`ChatError::UnknownModel`].
+    async fn embeddings(
+        &self,
+        model: &str,
+        inputs: Vec<String>,
+    ) -> Result<Vec<Vec<f32>>, ChatError>;
 }
 
 /// Configuration d'un démarrage.
@@ -216,6 +270,7 @@ fn router(backend: Arc<dyn Backend>, token: Option<String>, bind: String) -> Rou
         .route("/v1/models", get(models))
         .route("/v1/chat/completions", post(chat_completions))
         .route("/v1/completions", post(completions))
+        .route("/v1/embeddings", post(embeddings))
         .with_state(state)
 }
 
@@ -239,6 +294,7 @@ struct ApiError {
     status: StatusCode,
     message: String,
     error_type: &'static str,
+    param: Option<String>,
     code: Option<&'static str>,
 }
 
@@ -248,7 +304,26 @@ impl ApiError {
             status: StatusCode::BAD_REQUEST,
             message: message.into(),
             error_type: "invalid_request_error",
+            param: None,
             code: None,
+        }
+    }
+    fn invalid_parameter(param: &str, message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::BAD_REQUEST,
+            message: message.into(),
+            error_type: "invalid_request_error",
+            param: Some(param.to_string()),
+            code: Some("invalid_parameter_value"),
+        }
+    }
+    fn unsupported_parameter(param: &str, message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::BAD_REQUEST,
+            message: message.into(),
+            error_type: "invalid_request_error",
+            param: Some(param.to_string()),
+            code: Some("unsupported_parameter"),
         }
     }
     fn unauthorized() -> Self {
@@ -256,6 +331,7 @@ impl ApiError {
             status: StatusCode::UNAUTHORIZED,
             message: "Jeton Bearer absent ou invalide.".into(),
             error_type: "invalid_request_error",
+            param: None,
             code: Some("invalid_api_key"),
         }
     }
@@ -264,6 +340,7 @@ impl ApiError {
             status: StatusCode::FORBIDDEN,
             message: message.into(),
             error_type: "permission_error",
+            param: None,
             code: None,
         }
     }
@@ -272,17 +349,32 @@ impl ApiError {
             status: StatusCode::NOT_FOUND,
             message: message.into(),
             error_type: "invalid_request_error",
+            param: Some("model".into()),
             code: Some("model_not_found"),
+        }
+    }
+    fn rate_limited(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::TOO_MANY_REQUESTS,
+            message: message.into(),
+            error_type: "rate_limit_error",
+            param: None,
+            code: Some("rate_limit_exceeded"),
         }
     }
     fn upstream(error: ChatError) -> Self {
         match error {
             ChatError::UnknownModel(model) => Self::not_found(format!("Modèle inconnu : {model}")),
             ChatError::InvalidRequest(message) => Self::bad_request(message),
+            ChatError::UnsupportedParameter { param, message } => {
+                Self::unsupported_parameter(&param, message)
+            }
+            ChatError::RateLimited(message) => Self::rate_limited(message),
             ChatError::Provider(message) => Self {
                 status: StatusCode::BAD_GATEWAY,
                 message,
                 error_type: "upstream_error",
+                param: None,
                 code: Some("provider_error"),
             },
         }
@@ -295,7 +387,7 @@ impl IntoResponse for ApiError {
             "error": {
                 "message": self.message,
                 "type": self.error_type,
-                "param": Value::Null,
+                "param": self.param,
                 "code": self.code,
             }
         });
@@ -363,11 +455,14 @@ async fn models(
     if let Err(error) = authorize(&state, &headers, connect.0.ip()) {
         return error.into_response();
     }
-    let entries = state.backend.models().await;
+    let mut entries = state.backend.models().await;
+    if !entries.iter().any(|entry| entry.id == EMBEDDING_MODEL_ID) {
+        entries.push(ModelEntry::embedding());
+    }
     let data: Vec<Value> = entries
         .iter()
         .map(|entry| {
-            json!({
+            let mut payload = json!({
                 "id": entry.id,
                 "object": "model",
                 "created": 0,
@@ -376,7 +471,19 @@ async fn models(
                 "model": entry.model,
                 "local": entry.local,
                 "context_length": entry.context_length,
-            })
+                "vision": entry.vision,
+                "tools": entry.tools,
+                "embeddings": entry.embeddings,
+                "capabilities": {
+                    "vision": entry.vision,
+                    "tools": entry.tools,
+                    "embeddings": entry.embeddings,
+                },
+            });
+            if entry.embeddings {
+                payload["embedding_dimensions"] = json!(EMBEDDING_DIMENSIONS);
+            }
+            payload
         })
         .collect();
     Json(json!({ "object": "list", "data": data })).into_response()
@@ -390,14 +497,6 @@ struct ChatRequest {
     messages: Vec<WireMessage>,
     #[serde(default)]
     stream: bool,
-    /// Accepté pour compatibilité, non transmis aux providers.
-    #[serde(default)]
-    #[allow(dead_code)]
-    temperature: Option<f64>,
-    /// Accepté pour compatibilité, non transmis aux providers.
-    #[serde(default)]
-    #[allow(dead_code)]
-    max_tokens: Option<u32>,
     /// Accepté puis ignoré : aucun outil n'est exposé par cette API.
     #[serde(default)]
     #[allow(dead_code)]
@@ -405,6 +504,135 @@ struct ChatRequest {
     #[serde(default)]
     #[allow(dead_code)]
     tool_choice: Option<Value>,
+}
+
+/// Valide et extrait un nombre borné.
+fn number_parameter(
+    body: &Value,
+    param: &str,
+    min: f64,
+    max: f64,
+) -> Result<Option<f64>, ApiError> {
+    let Some(value) = body.get(param) else {
+        return Ok(None);
+    };
+    if value.is_null() {
+        return Ok(None);
+    }
+    let Some(number) = value.as_f64() else {
+        return Err(ApiError::invalid_parameter(
+            param,
+            format!("`{param}` doit être un nombre."),
+        ));
+    };
+    if !number.is_finite() || number < min || number > max {
+        return Err(ApiError::invalid_parameter(
+            param,
+            format!("`{param}` doit être compris entre {min} et {max}."),
+        ));
+    }
+    Ok(Some(number))
+}
+
+/// Extrait `max_tokens` (entier strictement positif).
+fn max_tokens_parameter(body: &Value) -> Result<Option<u32>, ApiError> {
+    let Some(value) = body.get("max_tokens") else {
+        return Ok(None);
+    };
+    if value.is_null() {
+        return Ok(None);
+    }
+    let Some(number) = value.as_u64() else {
+        return Err(ApiError::invalid_parameter(
+            "max_tokens",
+            "`max_tokens` doit être un entier positif.",
+        ));
+    };
+    if number == 0 || number > u32::MAX as u64 {
+        return Err(ApiError::invalid_parameter(
+            "max_tokens",
+            "`max_tokens` doit être compris entre 1 et 4294967295.",
+        ));
+    }
+    Ok(Some(number as u32))
+}
+
+/// Extrait `seed` (entier signé sur 64 bits).
+fn seed_parameter(body: &Value) -> Result<Option<i64>, ApiError> {
+    let Some(value) = body.get("seed") else {
+        return Ok(None);
+    };
+    if value.is_null() {
+        return Ok(None);
+    }
+    let Some(number) = value.as_i64() else {
+        return Err(ApiError::invalid_parameter(
+            "seed",
+            "`seed` doit être un entier.",
+        ));
+    };
+    Ok(Some(number))
+}
+
+/// Extrait `stop` (chaîne ou tableau de chaînes, 4 séquences de 256
+/// caractères maximum comme l'API OpenAI).
+fn stop_parameter(body: &Value) -> Result<Vec<String>, ApiError> {
+    let Some(value) = body.get("stop") else {
+        return Ok(Vec::new());
+    };
+    let items: Vec<Value> = match value {
+        Value::Null => return Ok(Vec::new()),
+        Value::String(text) => vec![Value::String(text.clone())],
+        Value::Array(items) => items.clone(),
+        _ => {
+            return Err(ApiError::invalid_parameter(
+                "stop",
+                "`stop` doit être une chaîne ou un tableau de chaînes.",
+            ))
+        }
+    };
+    if items.len() > 4 {
+        return Err(ApiError::invalid_parameter(
+            "stop",
+            "`stop` accepte au plus 4 séquences.",
+        ));
+    }
+    let mut stops = Vec::with_capacity(items.len());
+    for item in items {
+        let Some(text) = item.as_str() else {
+            return Err(ApiError::invalid_parameter(
+                "stop",
+                "`stop` doit être une chaîne ou un tableau de chaînes.",
+            ));
+        };
+        if text.is_empty() {
+            return Err(ApiError::invalid_parameter(
+                "stop",
+                "Les séquences `stop` ne peuvent pas être vides.",
+            ));
+        }
+        if text.chars().count() > 256 {
+            return Err(ApiError::invalid_parameter(
+                "stop",
+                "Chaque séquence `stop` est limitée à 256 caractères.",
+            ));
+        }
+        stops.push(text.to_string());
+    }
+    Ok(stops)
+}
+
+/// Valide tous les paramètres d'échantillonnage connus d'une requête.
+fn sampling_from_body(body: &Value) -> Result<SamplingOptions, ApiError> {
+    Ok(SamplingOptions {
+        temperature: number_parameter(body, "temperature", 0.0, 2.0)?,
+        top_p: number_parameter(body, "top_p", 0.0, 1.0)?,
+        max_tokens: max_tokens_parameter(body)?,
+        stop: stop_parameter(body)?,
+        seed: seed_parameter(body)?,
+        presence_penalty: number_parameter(body, "presence_penalty", -2.0, 2.0)?,
+        frequency_penalty: number_parameter(body, "frequency_penalty", -2.0, 2.0)?,
+    })
 }
 
 #[derive(Debug, Deserialize)]
@@ -538,19 +766,35 @@ fn completion_id() -> String {
     format!("chatcmpl-{}", Uuid::new_v4().simple())
 }
 
-fn chunk_payload(id: &str, model: &str, delta: Value, finish: Option<&str>) -> String {
+fn chunk_payload(
+    id: &str,
+    created: i64,
+    model: &str,
+    delta: Value,
+    finish: Option<&str>,
+    usage: Option<Value>,
+) -> String {
     serde_json::to_string(&json!({
         "id": id,
         "object": "chat.completion.chunk",
-        "created": unix_seconds(),
+        "created": created,
         "model": model,
         "choices": [{
             "index": 0,
             "delta": delta,
             "finish_reason": finish,
         }],
+        "usage": usage,
     }))
     .unwrap_or_default()
+}
+
+fn usage_payload(usage: Usage) -> Value {
+    json!({
+        "prompt_tokens": usage.prompt_tokens,
+        "completion_tokens": usage.eval_tokens,
+        "total_tokens": usage.prompt_tokens.saturating_add(usage.eval_tokens),
+    })
 }
 
 async fn chat_completions(
@@ -565,7 +809,17 @@ async fn chat_completions(
     if body.len() > MAX_BODY_BYTES {
         return ApiError::bad_request("Requête trop volumineuse (8 Mio maximum).").into_response();
     }
-    let request: ChatRequest = match serde_json::from_slice(&body) {
+    let value: Value = match serde_json::from_slice(&body) {
+        Ok(value) => value,
+        Err(error) => {
+            return ApiError::bad_request(format!("JSON invalide : {error}")).into_response()
+        }
+    };
+    let options = match sampling_from_body(&value) {
+        Ok(options) => options,
+        Err(error) => return error.into_response(),
+    };
+    let request: ChatRequest = match serde_json::from_value(value) {
         Ok(request) => request,
         Err(error) => {
             return ApiError::bad_request(format!("JSON invalide : {error}")).into_response()
@@ -585,7 +839,7 @@ async fn chat_completions(
         Err(error) => return error.into_response(),
     };
     let cancel = CancellationToken::new();
-    let receiver = match state.backend.chat(&model, messages, cancel).await {
+    let receiver = match state.backend.chat(&model, messages, options, cancel).await {
         Ok(receiver) => receiver,
         Err(error) => return ApiError::upstream(error).into_response(),
     };
@@ -646,6 +900,8 @@ struct SseState {
     receiver: UnboundedReceiver<ChatEvent>,
     id: String,
     model: String,
+    created: i64,
+    role_sent: bool,
     final_emitted: bool,
     done_sent: bool,
     usage: Usage,
@@ -660,6 +916,8 @@ fn stream_response(
         receiver,
         id,
         model,
+        created: unix_seconds(),
+        role_sent: false,
         final_emitted: false,
         done_sent: false,
         usage: Usage::default(),
@@ -668,14 +926,28 @@ fn stream_response(
         if state.done_sent {
             return None;
         }
+        if !state.role_sent {
+            state.role_sent = true;
+            let data = chunk_payload(
+                &state.id,
+                state.created,
+                &state.model,
+                json!({ "role": "assistant", "content": "" }),
+                None,
+                None,
+            );
+            return Some((Ok::<_, Infallible>(Event::default().data(data)), state));
+        }
         if !state.final_emitted {
             loop {
                 match state.receiver.recv().await {
                     Some(ChatEvent::Token { delta }) => {
                         let data = chunk_payload(
                             &state.id,
+                            state.created,
                             &state.model,
                             json!({ "content": delta }),
+                            None,
                             None,
                         );
                         return Some((Ok::<_, Infallible>(Event::default().data(data)), state));
@@ -685,7 +957,14 @@ fn stream_response(
                     Some(ChatEvent::Done { usage, .. }) => {
                         state.usage = usage;
                         state.final_emitted = true;
-                        let data = chunk_payload(&state.id, &state.model, json!({}), Some("stop"));
+                        let data = chunk_payload(
+                            &state.id,
+                            state.created,
+                            &state.model,
+                            json!({}),
+                            Some("stop"),
+                            Some(usage_payload(usage)),
+                        );
                         return Some((Ok::<_, Infallible>(Event::default().data(data)), state));
                     }
                     Some(ChatEvent::Error { message }) => {
@@ -716,6 +995,220 @@ fn stream_response(
     Sse::new(events).keep_alive(KeepAlive::default())
 }
 
+/// Extrait et valide le modèle d'embeddings demandé.
+fn embedding_model(body: &Value) -> Result<String, ApiError> {
+    let Some(value) = body.get("model").filter(|value| !value.is_null()) else {
+        return Err(ApiError::bad_request("`model` est requis."));
+    };
+    let Some(text) = value.as_str() else {
+        return Err(ApiError::invalid_parameter(
+            "model",
+            "`model` doit être une chaîne.",
+        ));
+    };
+    let model = text.trim();
+    if model.is_empty() {
+        return Err(ApiError::bad_request("`model` est requis."));
+    }
+    Ok(model.to_string())
+}
+
+/// Extrait `dimensions` (1–256), avec un message conforme sur le paramètre.
+fn embedding_dimensions(body: &Value) -> Result<usize, ApiError> {
+    let Some(value) = body.get("dimensions").filter(|value| !value.is_null()) else {
+        return Ok(EMBEDDING_DIMENSIONS);
+    };
+    let Some(number) = value.as_u64() else {
+        return Err(ApiError::invalid_parameter(
+            "dimensions",
+            format!("`dimensions` doit être un entier entre 1 et {EMBEDDING_DIMENSIONS}."),
+        ));
+    };
+    if !(1..=EMBEDDING_DIMENSIONS as u64).contains(&number) {
+        return Err(ApiError::invalid_parameter(
+            "dimensions",
+            format!("`dimensions` doit être compris entre 1 et {EMBEDDING_DIMENSIONS}."),
+        ));
+    }
+    Ok(number as usize)
+}
+
+/// Extrait `encoding_format` (seul `float` est produit).
+fn embedding_encoding_format(body: &Value) -> Result<(), ApiError> {
+    let Some(value) = body.get("encoding_format").filter(|value| !value.is_null()) else {
+        return Ok(());
+    };
+    let Some(format) = value.as_str() else {
+        return Err(ApiError::invalid_parameter(
+            "encoding_format",
+            "`encoding_format` doit être une chaîne.",
+        ));
+    };
+    if !format.is_empty() && format != "float" {
+        return Err(ApiError::unsupported_parameter(
+            "encoding_format",
+            "Seul `encoding_format: \"float\"` est pris en charge.",
+        ));
+    }
+    Ok(())
+}
+
+/// Extrait `input` (chaîne ou tableau de chaînes) avec des bornes explicites.
+fn embedding_inputs(value: &Value) -> Result<Vec<String>, ApiError> {
+    let items: Vec<Value> = match value {
+        Value::String(text) => vec![Value::String(text.clone())],
+        Value::Array(items) => items.clone(),
+        _ => {
+            return Err(ApiError::invalid_parameter(
+                "input",
+                "`input` doit être une chaîne ou un tableau de chaînes.",
+            ))
+        }
+    };
+    if items.is_empty() {
+        return Err(ApiError::invalid_parameter(
+            "input",
+            "`input` ne peut pas être vide.",
+        ));
+    }
+    if items.len() > MAX_EMBEDDING_INPUTS {
+        return Err(ApiError::invalid_parameter(
+            "input",
+            format!("`input` accepte au plus {MAX_EMBEDDING_INPUTS} entrées."),
+        ));
+    }
+    let mut inputs = Vec::with_capacity(items.len());
+    let mut total = 0usize;
+    for item in items {
+        let Some(text) = item.as_str() else {
+            return Err(ApiError::invalid_parameter(
+                "input",
+                "`input` doit être une chaîne ou un tableau de chaînes.",
+            ));
+        };
+        if text.trim().is_empty() {
+            return Err(ApiError::invalid_parameter(
+                "input",
+                "Les entrées `input` ne peuvent pas être vides.",
+            ));
+        }
+        let length = text.chars().count();
+        if length > MAX_EMBEDDING_CHARS {
+            return Err(ApiError::invalid_parameter(
+                "input",
+                format!("Chaque entrée `input` est limitée à {MAX_EMBEDDING_CHARS} caractères."),
+            ));
+        }
+        total += length;
+        if total > MAX_EMBEDDING_TOTAL_CHARS {
+            return Err(ApiError::invalid_parameter(
+                "input",
+                format!("`input` est limité à {MAX_EMBEDDING_TOTAL_CHARS} caractères au total."),
+            ));
+        }
+        inputs.push(text.to_string());
+    }
+    Ok(inputs)
+}
+
+/// Tronque puis renormalise L2 un vecteur (dimensions OpenAI).
+fn truncate_and_normalize(vector: &[f32], dimensions: usize) -> Vec<f32> {
+    let mut truncated = vector[..vector.len().min(dimensions)].to_vec();
+    let norm = truncated
+        .iter()
+        .map(|value| (*value as f64) * (*value as f64))
+        .sum::<f64>()
+        .sqrt();
+    if norm > 0.0 {
+        for value in &mut truncated {
+            *value = (*value as f64 / norm) as f32;
+        }
+    }
+    truncated
+}
+
+/// Estimation de tokens alignée sur le RAG (4 caractères par token).
+fn estimated_tokens(inputs: &[String]) -> u32 {
+    inputs
+        .iter()
+        .map(|text| (text.chars().count().div_ceil(4)).max(1) as u32)
+        .fold(0u32, u32::saturating_add)
+}
+
+async fn embeddings(
+    State(state): State<Arc<ServerState>>,
+    connect: ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(error) = authorize(&state, &headers, connect.0.ip()) {
+        return error.into_response();
+    }
+    if body.len() > MAX_BODY_BYTES {
+        return ApiError::bad_request("Requête trop volumineuse (8 Mio maximum).").into_response();
+    }
+    let value: Value = match serde_json::from_slice(&body) {
+        Ok(value) => value,
+        Err(error) => {
+            return ApiError::bad_request(format!("JSON invalide : {error}")).into_response()
+        }
+    };
+    let model = match embedding_model(&value) {
+        Ok(model) => model,
+        Err(error) => return error.into_response(),
+    };
+    if model != EMBEDDING_MODEL_ID && model != EMBEDDING_MODEL_ALIAS {
+        return ApiError::not_found(format!(
+            "Modèle d'embeddings inconnu : {model} (utilisez {EMBEDDING_MODEL_ID})."
+        ))
+        .into_response();
+    }
+    if let Err(error) = embedding_encoding_format(&value) {
+        return error.into_response();
+    }
+    let dimensions = match embedding_dimensions(&value) {
+        Ok(dimensions) => dimensions,
+        Err(error) => return error.into_response(),
+    };
+    let input = value.get("input").cloned().unwrap_or(Value::Null);
+    let inputs = match embedding_inputs(&input) {
+        Ok(inputs) => inputs,
+        Err(error) => return error.into_response(),
+    };
+    let prompt_tokens = estimated_tokens(&inputs);
+    let vectors = match state.backend.embeddings(&model, inputs.clone()).await {
+        Ok(vectors) => vectors,
+        Err(error) => return ApiError::upstream(error).into_response(),
+    };
+    if vectors.len() != inputs.len() {
+        return ApiError::upstream(ChatError::Provider(
+            "Le backend n'a pas renvoyé un vecteur par entrée.".into(),
+        ))
+        .into_response();
+    }
+    let data: Vec<Value> = vectors
+        .iter()
+        .enumerate()
+        .map(|(index, vector)| {
+            json!({
+                "object": "embedding",
+                "index": index,
+                "embedding": truncate_and_normalize(vector, dimensions),
+            })
+        })
+        .collect();
+    Json(json!({
+        "object": "list",
+        "data": data,
+        "model": model,
+        "usage": {
+            "prompt_tokens": prompt_tokens,
+            "total_tokens": prompt_tokens,
+        },
+    }))
+    .into_response()
+}
+
 #[derive(Debug, Deserialize)]
 struct CompletionRequest {
     #[serde(default)]
@@ -724,12 +1217,6 @@ struct CompletionRequest {
     prompt: Value,
     #[serde(default)]
     stream: bool,
-    #[serde(default)]
-    #[allow(dead_code)]
-    temperature: Option<f64>,
-    #[serde(default)]
-    #[allow(dead_code)]
-    max_tokens: Option<u32>,
 }
 
 async fn completions(
@@ -741,7 +1228,17 @@ async fn completions(
     if let Err(error) = authorize(&state, &headers, connect.0.ip()) {
         return error.into_response();
     }
-    let request: CompletionRequest = match serde_json::from_slice(&body) {
+    let value: Value = match serde_json::from_slice(&body) {
+        Ok(value) => value,
+        Err(error) => {
+            return ApiError::bad_request(format!("JSON invalide : {error}")).into_response()
+        }
+    };
+    let options = match sampling_from_body(&value) {
+        Ok(options) => options,
+        Err(error) => return error.into_response(),
+    };
+    let request: CompletionRequest = match serde_json::from_value(value) {
         Ok(request) => request,
         Err(error) => {
             return ApiError::bad_request(format!("JSON invalide : {error}")).into_response()
@@ -774,7 +1271,7 @@ async fn completions(
     let cancel = CancellationToken::new();
     let mut receiver = match state
         .backend
-        .chat(&model, vec![Message::user(prompt)], cancel)
+        .chat(&model, vec![Message::user(prompt)], options, cancel)
         .await
     {
         Ok(receiver) => receiver,

@@ -61,6 +61,11 @@
     <content_attribute id="social-chat">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="2.1.0" date="2026-12-13">
+      <description>
+        <p>API locale conforme OpenAI : paramètres d'échantillonnage transmis, embeddings, modèles enrichis et suite E2E de layout.</p>
+      </description>
+    </release>
     <release version="2.0.1" date="2026-12-13">
       <description>
         <p>Correctif : sessions de chat et navigation restaurées, sidebar en sections défilantes, onglets du panneau et pill modèle lisibles.</p>

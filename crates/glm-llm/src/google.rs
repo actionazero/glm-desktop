@@ -11,6 +11,7 @@ use tokio_util::sync::CancellationToken;
 use crate::provider::{
     trim_trailing_slash, ChatStream, ModelInfo, Protocol, Provider, ProviderHealth,
 };
+use crate::sampling::SamplingOptions;
 use crate::{ChatEvent, LlmError, Message, Role, ToolDefinition, Usage};
 
 #[derive(Clone)]
@@ -107,11 +108,12 @@ impl Provider for GoogleProvider {
             .unwrap_or_default())
     }
 
-    async fn chat(
+    async fn chat_with_options(
         &self,
         model: &str,
         messages: Vec<Message>,
         tools: Vec<ToolDefinition>,
+        options: SamplingOptions,
         cancel: CancellationToken,
     ) -> Result<ChatStream, LlmError> {
         let (sender, receiver) = unbounded_channel();
@@ -119,7 +121,7 @@ impl Provider for GoogleProvider {
         let model = model.to_string();
         tokio::spawn(async move {
             if let Err(error) = client
-                .stream_chat(&model, &messages, &tools, &cancel, &sender)
+                .stream_chat(&model, &messages, &tools, &options, &cancel, &sender)
                 .await
             {
                 let _ = sender.send(ChatEvent::Error {
@@ -147,35 +149,11 @@ impl GoogleProvider {
         model: &str,
         messages: &[Message],
         tools: &[ToolDefinition],
+        options: &SamplingOptions,
         cancel: &CancellationToken,
         sender: &UnboundedSender<ChatEvent>,
     ) -> Result<(), LlmError> {
-        let system: Vec<String> = messages
-            .iter()
-            .filter(|message| message.role == Role::System)
-            .map(|message| message.content.clone())
-            .collect();
-        let contents = google_contents(messages);
-
-        let mut body = json!({
-            "contents": contents,
-            "generationConfig": { "maxOutputTokens": 8192 }
-        });
-        if !system.is_empty() {
-            body["systemInstruction"] = json!({ "parts": [{ "text": system.join("\n\n") }] });
-        }
-        if !tools.is_empty() {
-            body["tools"] = json!([{
-                "functionDeclarations": tools
-                    .iter()
-                    .map(|tool| json!({
-                        "name": tool.name,
-                        "description": tool.description,
-                        "parameters": tool.parameters,
-                    }))
-                    .collect::<Vec<_>>()
-            }]);
-        }
+        let body = google_chat_body(messages, tools, options);
 
         let path = format!("/models/{model}:streamGenerateContent?alt=sse");
         let response = self
@@ -276,6 +254,60 @@ impl GoogleProvider {
     }
 }
 
+/// Corps `streamGenerateContent` réellement envoyé à Gemini.
+fn google_chat_body(
+    messages: &[Message],
+    tools: &[ToolDefinition],
+    options: &SamplingOptions,
+) -> Value {
+    let system: Vec<String> = messages
+        .iter()
+        .filter(|message| message.role == Role::System)
+        .map(|message| message.content.clone())
+        .collect();
+    let mut generation = json!({
+        "maxOutputTokens": options.max_tokens.unwrap_or(8192),
+    });
+    if let Some(value) = options.temperature {
+        generation["temperature"] = json!(value);
+    }
+    if let Some(value) = options.top_p {
+        generation["topP"] = json!(value);
+    }
+    if !options.stop.is_empty() {
+        generation["stopSequences"] = json!(options.stop);
+    }
+    if let Some(value) = options.seed {
+        generation["seed"] = json!(value);
+    }
+    if let Some(value) = options.presence_penalty {
+        generation["presencePenalty"] = json!(value);
+    }
+    if let Some(value) = options.frequency_penalty {
+        generation["frequencyPenalty"] = json!(value);
+    }
+    let mut body = json!({
+        "contents": google_contents(messages),
+        "generationConfig": generation,
+    });
+    if !system.is_empty() {
+        body["systemInstruction"] = json!({ "parts": [{ "text": system.join("\n\n") }] });
+    }
+    if !tools.is_empty() {
+        body["tools"] = json!([{
+            "functionDeclarations": tools
+                .iter()
+                .map(|tool| json!({
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": tool.parameters,
+                }))
+                .collect::<Vec<_>>()
+        }]);
+    }
+    body
+}
+
 fn google_contents(messages: &[Message]) -> Vec<Value> {
     let mut output = Vec::new();
     for message in messages {
@@ -341,5 +373,33 @@ mod tests {
     fn requires_api_key() {
         let provider = GoogleProvider::new("https://generativelanguage.googleapis.com", None);
         assert!(provider.request(reqwest::Method::GET, "/models").is_err());
+    }
+
+    #[test]
+    fn sampling_options_are_written_to_the_generation_config() {
+        let options = SamplingOptions {
+            temperature: Some(0.25),
+            top_p: Some(0.75),
+            max_tokens: Some(256),
+            stop: vec!["FIN".into()],
+            seed: Some(11),
+            presence_penalty: Some(0.25),
+            frequency_penalty: Some(-0.125),
+        };
+        let body = google_chat_body(&[Message::user("Salut")], &[], &options);
+        assert_eq!(body["generationConfig"]["temperature"], 0.25);
+        assert_eq!(body["generationConfig"]["topP"], 0.75);
+        assert_eq!(body["generationConfig"]["maxOutputTokens"], 256);
+        assert_eq!(body["generationConfig"]["stopSequences"], json!(["FIN"]));
+        assert_eq!(body["generationConfig"]["seed"], 11);
+        assert_eq!(body["generationConfig"]["presencePenalty"], 0.25);
+        assert_eq!(body["generationConfig"]["frequencyPenalty"], -0.125);
+    }
+
+    #[test]
+    fn default_options_keep_the_historical_output_limit() {
+        let body = google_chat_body(&[Message::user("Salut")], &[], &SamplingOptions::default());
+        assert_eq!(body["generationConfig"]["maxOutputTokens"], 8192);
+        assert!(body["generationConfig"].get("temperature").is_none());
     }
 }

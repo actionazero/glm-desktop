@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use glm_llm::provider::ChatStream;
-use glm_llm::Message;
+use glm_llm::{Message, SamplingOptions};
 use glm_memory::Db;
 use glm_server::{Backend, ChatError, ModelEntry, ServerConfig, ServerError};
 use tokio_util::sync::CancellationToken;
@@ -75,6 +75,7 @@ impl Backend for CliBackend {
                 );
                 entry.context_length = model.context_length;
                 entry.tools = model.tools;
+                entry.vision = model.vision;
                 entries.push(entry);
             }
         }
@@ -85,16 +86,42 @@ impl Backend for CliBackend {
         &self,
         model: &str,
         messages: Vec<Message>,
+        options: SamplingOptions,
         cancel: CancellationToken,
     ) -> Result<ChatStream, ChatError> {
         let target = resolve_target(&self.db, Some(model), None)
             .await
             .map_err(ChatError::UnknownModel)?;
+        let capabilities = target.client.sampling_capabilities();
+        if let Some(param) = options.first_unsupported(&capabilities) {
+            return Err(ChatError::UnsupportedParameter {
+                param: param.to_string(),
+                message: format!(
+                    "Le paramètre `{param}` n'est pas pris en charge par le provider \
+                     {} ({}).",
+                    target.provider_name, target.provider_id
+                ),
+            });
+        }
         target
             .client
-            .chat(&target.model, messages, Vec::new(), cancel)
+            .chat_with_options(&target.model, messages, Vec::new(), options, cancel)
             .await
             .map_err(|error| ChatError::Provider(error.to_string()))
+    }
+
+    async fn embeddings(
+        &self,
+        model: &str,
+        inputs: Vec<String>,
+    ) -> Result<Vec<Vec<f32>>, ChatError> {
+        if model != glm_server::EMBEDDING_MODEL_ID && model != glm_server::EMBEDDING_MODEL_ALIAS {
+            return Err(ChatError::UnknownModel(model.to_string()));
+        }
+        Ok(inputs
+            .iter()
+            .map(|text| glm_memory::local_embedding(text))
+            .collect())
     }
 }
 
@@ -167,7 +194,9 @@ pub fn run(global: &Global, args: &[String]) -> ExitCode {
                 "aucune (localhost uniquement)"
             }
         );
-        println!("Endpoints : /health · /v1/models · /v1/chat/completions · /v1/completions");
+        println!(
+            "Endpoints : /health · /v1/models · /v1/chat/completions · /v1/completions · /v1/embeddings"
+        );
         println!("Ctrl+C pour arrêter.");
         let _ = tokio::signal::ctrl_c().await;
         println!("\nArrêt du serveur…");

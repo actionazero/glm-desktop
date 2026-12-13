@@ -2,15 +2,18 @@
 //!
 //! Le backend réutilise le pipeline providers existant (clés du trousseau,
 //! `num_ctx` Ollama, opt-in cloud) mais ne fournit **aucun outil** : l'API ne
-//! peut donc rien exécuter sur la machine. temperature/max_tokens ne sont pas
-//! transmis (l'abstraction `Provider` ne les expose pas).
+//! peut donc rien exécuter sur la machine. Les options d'échantillonnage sont
+//! validées contre les capacités du provider puis transmises.
+//!
+//! Les embeddings utilisent le repli local déterministe du RAG M9
+//! (`glm_memory::local_embedding`, 256 dimensions), sans réseau.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use glm_llm::provider::{self, ChatStream, ModelInfo, Provider, ProviderConfig};
-use glm_llm::Message;
+use glm_llm::{Message, SamplingOptions};
 use glm_memory::Db;
 use glm_server::{Backend, ChatError, ModelEntry, ServerConfig, ServerError};
 use serde::Serialize;
@@ -154,7 +157,8 @@ impl Backend for DesktopBackend {
                     local,
                 );
                 entry.context_length = model.context_length;
-                entry.tools = false;
+                entry.tools = model.tools;
+                entry.vision = model.vision;
                 entries.push(entry);
             }
         }
@@ -165,13 +169,38 @@ impl Backend for DesktopBackend {
         &self,
         model: &str,
         messages: Vec<Message>,
+        options: SamplingOptions,
         cancel: CancellationToken,
     ) -> Result<ChatStream, ChatError> {
-        let (client, _provider_id, _provider_name, model_name) = self.resolve(model).await?;
+        let (client, provider_id, provider_name, model_name) = self.resolve(model).await?;
+        let capabilities = client.sampling_capabilities();
+        if let Some(param) = options.first_unsupported(&capabilities) {
+            return Err(ChatError::UnsupportedParameter {
+                param: param.to_string(),
+                message: format!(
+                    "Le paramètre `{param}` n'est pas pris en charge par le provider \
+                     {provider_name} ({provider_id})."
+                ),
+            });
+        }
         client
-            .chat(&model_name, messages, Vec::new(), cancel)
+            .chat_with_options(&model_name, messages, Vec::new(), options, cancel)
             .await
             .map_err(|error| ChatError::Provider(error.to_string()))
+    }
+
+    async fn embeddings(
+        &self,
+        model: &str,
+        inputs: Vec<String>,
+    ) -> Result<Vec<Vec<f32>>, ChatError> {
+        if model != glm_server::EMBEDDING_MODEL_ID && model != glm_server::EMBEDDING_MODEL_ALIAS {
+            return Err(ChatError::UnknownModel(model.to_string()));
+        }
+        Ok(inputs
+            .iter()
+            .map(|text| glm_memory::local_embedding(text))
+            .collect())
     }
 }
 
@@ -326,6 +355,13 @@ mod tests {
 
         db.set_setting(PORT_KEY, "9123").expect("port");
         assert_eq!(manager.status(&db).port, 9123);
+    }
+
+    #[test]
+    fn local_embeddings_match_the_server_dimensions() {
+        let vector = glm_memory::local_embedding("Le marsupial bondit.");
+        assert_eq!(vector.len(), glm_server::EMBEDDING_DIMENSIONS);
+        assert_eq!(vector.len(), glm_memory::LOCAL_EMBEDDING_DIM);
     }
 
     #[test]

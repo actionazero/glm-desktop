@@ -86,8 +86,10 @@ Serveur local :
   - Jeton Bearer optionnel (--token ou GLM_SERVER_TOKEN), jamais affiché.
   - Sans jeton, seules les connexions locales sont acceptées.
   - Endpoints : GET /health, GET /v1/models, POST /v1/chat/completions
-    (JSON ou SSE `data:` + `[DONE]`), POST /v1/completions.
-  - temperature/max_tokens/tools sont acceptés puis ignorés (aucun outil exposé).
+    (JSON ou SSE `data:` + `[DONE]`), POST /v1/completions, POST /v1/embeddings.
+  - temperature, top_p, max_tokens, stop, seed et pénalités sont transmis
+    lorsqu'ils sont supportés ; sinon la requête est refusée en 400.
+  - tools/tool_choice sont ignorés (aucun outil exposé).
 
 Codes de sortie : 0 si l'essentiel est prêt, 1 à l'exécution, 2 en cas d'usage
 incorrect.",

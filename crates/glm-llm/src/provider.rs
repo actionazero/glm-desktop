@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+use crate::sampling::{SamplingCapabilities, SamplingOptions};
 use crate::{ChatEvent, LlmError, Message, ToolDefinition};
 
 pub type ChatStream = mpsc::UnboundedReceiver<ChatEvent>;
@@ -86,13 +87,35 @@ pub trait Provider: Send + Sync {
     fn protocol(&self) -> Protocol;
     fn base_url(&self) -> String;
     async fn list_models(&self) -> Result<Vec<ModelInfo>, LlmError>;
+
+    /// Paramètres réellement transmissibles par ce provider.
+    fn sampling_capabilities(&self) -> SamplingCapabilities {
+        SamplingCapabilities::for_protocol(self.protocol())
+    }
+
+    /// Chat avec les options d'échantillonnage par défaut (comportement
+    /// historique de l'application desktop).
     async fn chat(
         &self,
         model: &str,
         messages: Vec<Message>,
         tools: Vec<ToolDefinition>,
         cancel: CancellationToken,
+    ) -> Result<ChatStream, LlmError> {
+        self.chat_with_options(model, messages, tools, SamplingOptions::default(), cancel)
+            .await
+    }
+
+    /// Chat en transmettant explicitement les options d'échantillonnage.
+    async fn chat_with_options(
+        &self,
+        model: &str,
+        messages: Vec<Message>,
+        tools: Vec<ToolDefinition>,
+        options: SamplingOptions,
+        cancel: CancellationToken,
     ) -> Result<ChatStream, LlmError>;
+
     async fn test_connection(&self) -> Result<ProviderHealth, LlmError>;
 }
 

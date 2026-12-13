@@ -2,6 +2,154 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.1.0] — 2026-12-13
+
+### Ajouté
+
+- **Paramètres d'échantillonnage réellement transmis** : `temperature`,
+  `top_p`, `max_tokens`, `stop`, `seed`, `presence_penalty` et
+  `frequency_penalty` traversent désormais `glm-server` → backend desktop/CLI →
+  corps HTTP du provider. `SamplingOptions` et `SamplingCapabilities` vivent
+  dans `glm-llm` ; `chat()` sans options conserve exactement le comportement
+  historique (aucun changement pour le chat desktop).
+  - OpenAI-compatible : tout est transmis.
+  - Ollama : `temperature`, `top_p`, `num_predict` (`max_tokens`), `stop`,
+    `seed`, `presence_penalty`, `frequency_penalty` (options natives).
+  - Anthropic : `temperature`, `top_p`, `max_tokens`, `stop_sequences` ;
+    `seed` et pénalités **refusés**.
+  - Gemini : `temperature`, `topP`, `maxOutputTokens`, `stopSequences`,
+    `seed`, `presencePenalty`, `frequencyPenalty`.
+- **Validation stricte** : bornes 0–2 (température), 0–1 (`top_p`), > 0
+  (`max_tokens`), −2–2 (pénalités), `seed` entier, `stop` chaîne ou tableau
+  (≤ 4 séquences de ≤ 256 caractères). Réponses 400
+  `invalid_parameter_value` avec le paramètre fautif ; un paramètre non
+  supporté renvoie 400 `unsupported_parameter` — aucune ignorance silencieuse.
+- **Variante 429** : `ChatError::RateLimited` → HTTP 429
+  `{"type":"rate_limit_error","code":"rate_limit_exceeded"}`, testée.
+- **`/v1/models` enrichi** : `context_length` (Ollama lit désormais
+  `details.context_length`), capacités `vision`/`tools`/`embeddings` issues
+  des `ModelInfo` réels, et entrée virtuelle `glm-local/embedding`
+  (`embedding_dimensions: 256`, `embeddings: true`). Le backend desktop
+  transmet enfin `ModelInfo.tools`/`vision` au lieu de forcer `tools: false`.
+- **`POST /v1/embeddings`** adossé au RAG M9 (`local_embedding`,
+  `LOCAL_EMBEDDING_MODEL`) : `input` chaîne ou tableau, `model` requis,
+  `dimensions` 1–256 avec troncature + renormalisation L2, réponse
+  `object: "list"` (`data[].embedding`, `index`, `usage.prompt_tokens`
+  estimé, `model`), auth identique, 400/404 conformes, entrées bornées
+  (64 × 8 192 caractères, 65 536 au total), `encoding_format` limité à
+  `float`.
+- **SSE golden** : premier chunk avec `delta.role = "assistant"`, `id` et
+  `created` stables sur tous les chunks, `finish_reason` final, objet
+  `usage` dans le dernier chunk, puis `[DONE]`.
+- **Suite E2E Playwright** (`apps/desktop/e2e/layout.spec.ts`) sur Chrome
+  système réel, jamais jsdom : 1024×680, 1024×768, 1366×768 et 1920×1080.
+  Vérifie `.sidebar-sessions` ≥ 96 px, les 13 vues présentes et atteignables
+  sans rognage, l'ouverture du panneau et la largeur > 0 des quatre onglets,
+  `scrollWidth ≤ clientWidth`, et la pill modèle complète. Captures d'échec
+  dans `apps/desktop/e2e-artifacts/`. `pnpm e2e` est la dernière étape de
+  `pnpm check`. Point d'entrée de test `?e2e=1` (les stores ne sont jamais
+  exposés hors de ce mode).
+
+### Vérifié
+
+- **Tests Rust** : `cargo test --workspace` — 365 tests, 0 échec
+  (dont 23 tests `glm-server` sur sockets réels : SSE golden, JSON,
+  401/404/400/429, format d'erreur exact, embeddings et troncature).
+- **Requêtes provider** : tests unitaires sur le corps construit, pas
+  seulement l'acceptation — OpenAI (`temperature`/`top_p`/`max_tokens`/`stop`/
+  `seed`/pénalités), Ollama (corps natif via serveur mock), Anthropic
+  (`max_tokens`/`stop_sequences`) et Gemini (`generationConfig`).
+- **Tests UI** : typecheck + **173 tests / 44 fichiers** verts ; `pnpm build`
+  vert.
+- **`pnpm check` entièrement vert** : typecheck, vitest (173), `cargo fmt
+  --check`, clippy `-D warnings`, `cargo test --workspace` (365) puis
+  `pnpm e2e` (4/4).
+- **Isolation des tests `glm-agents`** : les identifiants de worktrees de test
+  sont désormais préfixés (`wt-`, `merge-`) pour éviter une collision de noms
+  entre les modules `worktree` et `merge` exécutés en parallèle dans le même
+  processus. Un échec intermittent (`fatal: … existe déjà`) a été reproduit,
+  corrigé et la suite complète rejouée verte.
+- **Preuve E2E d'échec sur 24037df** (code 2.0.0), dans un worktree scratch
+  supprimé après usage :
+
+  ```bash
+  git worktree add --detach /tmp/opencode/glm-e2e-proof 24037df
+  cp -r apps/desktop/e2e apps/desktop/playwright.config.ts \
+        apps/desktop/package.json /tmp/opencode/glm-e2e-proof/apps/desktop/
+  cp apps/desktop/src/lib/e2e.ts /tmp/opencode/glm-e2e-proof/apps/desktop/src/lib/
+  # + import installE2E() dans main.tsx (seam de test uniquement)
+  cd /tmp/opencode/glm-e2e-proof && pnpm install --no-frozen-lockfile
+  pnpm --filter @glm/desktop e2e
+  # → 4 failed / 4
+  #   1024×680, 1024×768, 1366×768 :
+  #   Expected: >= 96 — Received: 16   (.sidebar-sessions écrasée)
+  #   1920×1080 : locator('.sidebar-nav') not found (nav inaccessible)
+  #   captures : e2e-artifacts/layout-layout-1366×768/test-failed-1.png
+  #              e2e-artifacts/layout-layout-1920×1080/test-failed-1.png
+  ```
+
+  Les deux captures sont conservées dans le dépôt :
+  `docs/screenshots/e2e-proof-24037df-1366x768.png` (sessions disparues) et
+  `docs/screenshots/e2e-proof-24037df-1920x1080.png` (liste recouverte par la
+  nav). Sur le code corrigé : `pnpm e2e` → **4 passed (~40 s)**.
+- **Vérification réelle curl** sur le binaire `glm` 2.1.0 et une **copie**
+  de la base (`sqlite3 … ".backup /tmp/opencode/glm-verify.db"`,
+  `providers.cloudEnabled=false`), serveur `glm serve --port 9137 --token
+  secret`, modèle Ollama réel
+  `ollama-local/hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M` :
+
+  ```text
+  GET /health → {"bind":"127.0.0.1:9137","object":"health","service":"glm-desktop","status":"ok","version":"2.1.0"}
+  GET /v1/models sans jeton → HTTP 401
+  {"error":{"code":"invalid_api_key","message":"Jeton Bearer absent ou invalide.","param":null,"type":"invalid_request_error"}}
+  GET /v1/models avec jeton →
+  "context_length":524288,"capabilities":{"embeddings":false,"tools":true,"vision":false}
+  puis {"id":"glm-local/embedding","capabilities":{"embeddings":true,...},"embedding_dimensions":256}
+
+  POST /v1/chat/completions {temperature:0, top_p:0.9, max_tokens:8,
+    stop:["quatre"], seed:42} → HTTP 200
+  usage {"completion_tokens":8,"prompt_tokens":23,"total_tokens":31}
+  (le raisonnement du modèle consomme les 8 tokens : preuve que max_tokens arrive)
+
+  POST sans max_tokens, stop:["quatre"], seed:7 → HTTP 200
+  "content":"un deux trois", finish_reason "stop"
+
+  POST stream:true {temperature:0.2, top_p:0.8, seed:7} →
+  data: {"choices":[{"delta":{"content":"","role":"assistant"},"finish_reason":null,...}],"created":1797194743,...}
+  data: {"choices":[{"delta":{"content":"Bon"},...}],...}
+  data: {"choices":[{"delta":{},"finish_reason":"stop",...}],"usage":{"completion_tokens":73,"prompt_tokens":17,"total_tokens":90}}
+  data: [DONE]
+
+  POST {temperature:3} → HTTP 400
+  {"error":{"code":"invalid_parameter_value","message":"`temperature` doit être compris entre 0 et 2.","param":"temperature","type":"invalid_request_error"}}
+  POST /v1/embeddings {encoding_format:"base64"} → HTTP 400
+  {"error":{"code":"unsupported_parameter","message":"Seul `encoding_format: \"float\"` est pris en charge.","param":"encoding_format","type":"invalid_request_error"}}
+
+  POST /v1/embeddings {input:["Le marsupial bondit.","Un deuxième texte."]} →
+  object "list", 2 vecteurs de 256, usage.prompt_tokens 10, index [0,1]
+  POST dimensions:64 → longueur 64, norme L2 1.0
+  ```
+
+  Le journal du provider confirme quatre appels `OLLAMA_CHAT … num_ctx=32768`
+  pendant ces requêtes.
+
+### Limites
+
+- Les capacités d'échantillonnage sont **par protocole**, pas par modèle
+  individuel ; `vision`/`tools` viennent des métadonnées du provider quand
+  elles existent (Ollama `capabilities`, OpenRouter `architecture`/
+  `supported_parameters`), sinon `false`.
+- L'embedding `glm-local/embedding` est lexical et déterministe (mots +
+  trigrammes hachés), pas un modèle neuronal ; la troncature à `dimensions`
+  perd de l'information et n'est pas équivalente à un modèle natif 64D.
+- Anthropic n'accepte pas `temperature` et `top_p` ensemble ; la combinaison
+  est transmise et l'erreur amont apparaît en 502.
+- Les deltas de raisonnement (`thinking`) ne sont pas exposés dans les chunks
+  OpenAI ; seuls les tokens de contenu le sont.
+- La suite E2E couvre le layout dans Chrome système, pas les interactions
+  Tauri natives ; elle exige un Chrome/Chromium système (aucun téléchargement
+  Playwright).
+
 ## [2.0.1] — 2026-12-13
 
 ### Corrigé

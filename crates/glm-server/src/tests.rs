@@ -1,40 +1,77 @@
-//! Tests HTTP réels : socket local, backend mock, auth, SSE et erreurs.
+//! Tests HTTP réels : socket local, backend mock, auth, SSE, erreurs,
+//! paramètres d'échantillonnage et embeddings.
 
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use glm_llm::provider::ChatStream;
-use glm_llm::{ChatEvent, Message, Usage};
+use glm_llm::{ChatEvent, Message, SamplingOptions, Usage};
 use serde_json::{json, Value};
 use tokio::sync::mpsc::unbounded_channel;
 use tokio_util::sync::CancellationToken;
 
 use super::*;
 
-struct MockBackend;
+#[derive(Default)]
+struct MockBackend {
+    last_options: Mutex<Option<SamplingOptions>>,
+}
 
 #[async_trait]
 impl Backend for MockBackend {
     async fn models(&self) -> Vec<ModelEntry> {
-        vec![ModelEntry::new("mock", "Mock", "echo", true)]
+        let mut echo = ModelEntry::new("mock", "Mock", "echo", true);
+        echo.context_length = Some(32_768);
+        echo.tools = true;
+        echo.vision = true;
+        vec![
+            echo,
+            ModelEntry::new("mock", "Mock", "stream-error", true),
+            ModelEntry::new("mock", "Mock", "rate-limit", true),
+            ModelEntry::new("mock", "Mock", "no-seed", true),
+        ]
     }
 
     async fn chat(
         &self,
         model: &str,
         _messages: Vec<Message>,
+        options: SamplingOptions,
         _cancel: CancellationToken,
     ) -> Result<ChatStream, ChatError> {
+        *self.last_options.lock().expect("verrou") = Some(options.clone());
         match model {
-            "mock/echo" | "echo" => {
+            "mock/echo" | "echo" | "mock/stream-error" | "mock/no-seed" => {
+                if model == "mock/no-seed" {
+                    if let Some(param) = options.first_unsupported(&glm_llm::SamplingCapabilities {
+                        seed: false,
+                        ..glm_llm::SamplingCapabilities::all()
+                    }) {
+                        return Err(ChatError::UnsupportedParameter {
+                            param: param.to_string(),
+                            message: format!(
+                                "Le paramètre `{param}` n'est pas pris en charge par ce modèle."
+                            ),
+                        });
+                    }
+                }
                 let (sender, receiver) = unbounded_channel();
                 let _ = sender.send(ChatEvent::Thinking {
                     delta: "réfléchit".into(),
                 });
+                if model == "mock/stream-error" {
+                    let _ = sender.send(ChatEvent::Token {
+                        delta: "début".into(),
+                    });
+                    let _ = sender.send(ChatEvent::Error {
+                        message: "panne simulée".into(),
+                    });
+                    return Ok(receiver);
+                }
                 let _ = sender.send(ChatEvent::Token {
                     delta: "Bonjour".into(),
                 });
@@ -48,33 +85,46 @@ impl Backend for MockBackend {
                 });
                 Ok(receiver)
             }
-            "mock/stream-error" => {
-                let (sender, receiver) = unbounded_channel();
-                let _ = sender.send(ChatEvent::Token {
-                    delta: "début".into(),
-                });
-                let _ = sender.send(ChatEvent::Error {
-                    message: "panne simulée".into(),
-                });
-                Ok(receiver)
-            }
+            "mock/rate-limit" => Err(ChatError::RateLimited(
+                "Limite de débit du provider atteinte, réessayez plus tard.".into(),
+            )),
             other => Err(ChatError::UnknownModel(other.to_string())),
         }
+    }
+
+    async fn embeddings(
+        &self,
+        model: &str,
+        inputs: Vec<String>,
+    ) -> Result<Vec<Vec<f32>>, ChatError> {
+        if model != EMBEDDING_MODEL_ID && model != EMBEDDING_MODEL_ALIAS {
+            return Err(ChatError::UnknownModel(model.to_string()));
+        }
+        Ok(inputs
+            .iter()
+            .map(|_| {
+                let mut vector = vec![0.0f32; EMBEDDING_DIMENSIONS];
+                vector[0] = 3.0;
+                vector[1] = 4.0;
+                vector
+            })
+            .collect())
     }
 }
 
 struct TestServer {
     running: RunningServer,
+    backend: Arc<MockBackend>,
 }
 
 impl TestServer {
     async fn start(token: Option<&str>) -> Self {
+        let backend = Arc::new(MockBackend::default());
         let listener = bind(0).await.expect("écoute");
-        let running =
-            start_with_listener(listener, Arc::new(MockBackend), token.map(str::to_string))
-                .await
-                .expect("démarrage");
-        Self { running }
+        let running = start_with_listener(listener, backend.clone(), token.map(str::to_string))
+            .await
+            .expect("démarrage");
+        Self { running, backend }
     }
 
     fn url(&self, path: &str) -> String {
@@ -88,9 +138,24 @@ impl TestServer {
             .expect("client")
     }
 
+    fn last_options(&self) -> SamplingOptions {
+        self.backend
+            .last_options
+            .lock()
+            .expect("verrou")
+            .clone()
+            .expect("options enregistrées")
+    }
+
     async fn stop(self) {
         self.running.stop().await;
     }
+}
+
+fn sse_frames(body: &str) -> Vec<&str> {
+    body.lines()
+        .filter_map(|line| line.strip_prefix("data: "))
+        .collect()
 }
 
 #[tokio::test]
@@ -141,6 +206,37 @@ async fn models_requires_the_configured_bearer_token() {
     assert_eq!(body["object"], "list");
     assert_eq!(body["data"][0]["id"], "mock/echo");
     assert_eq!(body["data"][0]["owned_by"], "mock");
+    assert_eq!(body["data"][0]["context_length"], 32_768);
+    assert_eq!(body["data"][0]["vision"], true);
+    assert_eq!(body["data"][0]["tools"], true);
+    assert_eq!(body["data"][0]["embeddings"], false);
+    assert_eq!(body["data"][0]["capabilities"]["vision"], true);
+    assert_eq!(body["data"][0]["capabilities"]["tools"], true);
+    assert_eq!(body["data"][0]["capabilities"]["embeddings"], false);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn models_expose_the_local_embedding_model_and_dimensions() {
+    let server = TestServer::start(None).await;
+    let body: Value = TestServer::client()
+        .get(server.url("/v1/models"))
+        .send()
+        .await
+        .expect("modèles")
+        .json()
+        .await
+        .expect("json");
+    let embedding = body["data"]
+        .as_array()
+        .expect("liste")
+        .iter()
+        .find(|entry| entry["id"] == EMBEDDING_MODEL_ID)
+        .expect("entrée embeddings");
+    assert_eq!(embedding["capabilities"]["embeddings"], true);
+    assert_eq!(embedding["capabilities"]["tools"], false);
+    assert_eq!(embedding["embedding_dimensions"], EMBEDDING_DIMENSIONS);
+    assert_eq!(embedding["local"], true);
     server.stop().await;
 }
 
@@ -158,8 +254,9 @@ async fn without_a_token_local_requests_are_accepted() {
 
 #[tokio::test]
 async fn non_local_clients_are_refused_without_a_token() {
+    let backend = Arc::new(MockBackend::default());
     let state = ServerState {
-        backend: Arc::new(MockBackend),
+        backend: backend.clone(),
         token: None,
         bind: "127.0.0.1:0".into(),
     };
@@ -168,13 +265,32 @@ async fn non_local_clients_are_refused_without_a_token() {
     assert_eq!(error.status, StatusCode::FORBIDDEN);
 
     let state = ServerState {
-        backend: Arc::new(MockBackend),
+        backend,
         token: Some("secret".into()),
         bind: "127.0.0.1:0".into(),
     };
     let mut headers = HeaderMap::new();
     headers.insert("authorization", "Bearer secret".parse().expect("entête"));
     assert!(authorize(&state, &headers, remote.ip()).is_ok());
+}
+
+#[tokio::test]
+async fn chat_completion_requires_a_token_when_configured() {
+    let server = TestServer::start(Some("secret")).await;
+    let response = TestServer::client()
+        .post(server.url("/v1/chat/completions"))
+        .json(&json!({
+            "model": "mock/echo",
+            "messages": [{"role": "user", "content": "Salut"}]
+        }))
+        .send()
+        .await
+        .expect("chat sans jeton");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    let body: Value = response.json().await.expect("json");
+    assert_eq!(body["error"]["type"], "invalid_request_error");
+    assert_eq!(body["error"]["code"], "invalid_api_key");
+    server.stop().await;
 }
 
 #[tokio::test]
@@ -194,8 +310,13 @@ async fn chat_completion_returns_openai_json() {
     assert_eq!(response.status(), StatusCode::OK);
     let body: Value = response.json().await.expect("json");
     assert_eq!(body["object"], "chat.completion");
+    assert!(body["id"].as_str().expect("id").starts_with("chatcmpl-"));
+    assert!(body["created"].as_i64().expect("created") > 0);
+    assert_eq!(body["model"], "mock/echo");
+    assert_eq!(body["choices"][0]["index"], 0);
     assert_eq!(body["choices"][0]["message"]["role"], "assistant");
     assert_eq!(body["choices"][0]["message"]["content"], "Bonjour !");
+    assert_eq!(body["choices"][0]["finish_reason"], "stop");
     assert_eq!(body["usage"]["prompt_tokens"], 7);
     assert_eq!(body["usage"]["completion_tokens"], 3);
     assert_eq!(body["usage"]["total_tokens"], 10);
@@ -203,7 +324,7 @@ async fn chat_completion_returns_openai_json() {
 }
 
 #[tokio::test]
-async fn chat_stream_uses_sse_data_frames_and_done() {
+async fn chat_stream_is_a_golden_openai_sse_sequence() {
     let server = TestServer::start(None).await;
     let response = TestServer::client()
         .post(server.url("/v1/chat/completions"))
@@ -216,27 +337,176 @@ async fn chat_stream_uses_sse_data_frames_and_done() {
         .await
         .expect("stream");
     assert_eq!(response.status(), StatusCode::OK);
+    assert!(response
+        .headers()
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("")
+        .starts_with("text/event-stream"));
     let body = response.text().await.expect("corps");
-    let frames: Vec<&str> = body
-        .lines()
-        .filter_map(|line| line.strip_prefix("data: "))
-        .collect();
-    assert!(frames.len() >= 3, "frames : {body}");
+    let frames = sse_frames(&body);
     assert_eq!(frames.last().copied(), Some("[DONE]"));
+    let payloads: Vec<Value> = frames[..frames.len() - 1]
+        .iter()
+        .map(|frame| serde_json::from_str(frame).expect("JSON SSE"))
+        .collect();
+    assert_eq!(payloads.len(), 4);
+    let id = payloads[0]["id"].as_str().expect("id");
+    assert!(id.starts_with("chatcmpl-"));
+    let created = payloads[0]["created"].as_i64().expect("created");
     let mut content = String::new();
-    for frame in &frames[..frames.len() - 1] {
-        let value: Value = serde_json::from_str(frame).expect("JSON SSE");
-        assert_eq!(value["object"], "chat.completion.chunk");
-        if let Some(delta) = value["choices"][0]["delta"]["content"].as_str() {
-            content.push_str(delta);
-        }
+    for payload in &payloads {
+        assert_eq!(payload["id"], id);
+        assert_eq!(payload["created"], created);
+        assert_eq!(payload["object"], "chat.completion.chunk");
+        assert_eq!(payload["model"], "mock/echo");
+    }
+    assert_eq!(payloads[0]["choices"][0]["delta"]["role"], "assistant");
+    assert_eq!(payloads[0]["choices"][0]["delta"]["content"], "");
+    assert_eq!(payloads[1]["choices"][0]["delta"]["content"], "Bonjour");
+    assert_eq!(payloads[2]["choices"][0]["delta"]["content"], " !");
+    assert!(payloads[1]["choices"][0]["finish_reason"].is_null());
+    assert_eq!(payloads[3]["choices"][0]["finish_reason"], "stop");
+    assert_eq!(payloads[3]["usage"]["prompt_tokens"], 7);
+    assert_eq!(payloads[3]["usage"]["completion_tokens"], 3);
+    assert_eq!(payloads[3]["usage"]["total_tokens"], 10);
+    for payload in &payloads[..3] {
+        content.push_str(
+            payload["choices"][0]["delta"]["content"]
+                .as_str()
+                .unwrap_or(""),
+        );
     }
     assert_eq!(content, "Bonjour !");
     server.stop().await;
 }
 
 #[tokio::test]
-async fn errors_use_the_openai_json_shape() {
+async fn sampling_options_are_forwarded_to_the_backend() {
+    let server = TestServer::start(None).await;
+    let response = TestServer::client()
+        .post(server.url("/v1/chat/completions"))
+        .json(&json!({
+            "model": "mock/echo",
+            "messages": [{"role": "user", "content": "Salut"}],
+            "temperature": 0.25,
+            "top_p": 0.75,
+            "max_tokens": 64,
+            "stop": ["FIN", "STOP"],
+            "seed": 42,
+            "presence_penalty": 0.5,
+            "frequency_penalty": -0.25
+        }))
+        .send()
+        .await
+        .expect("chat");
+    assert_eq!(response.status(), StatusCode::OK);
+    let options = server.last_options();
+    assert_eq!(options.temperature, Some(0.25));
+    assert_eq!(options.top_p, Some(0.75));
+    assert_eq!(options.max_tokens, Some(64));
+    assert_eq!(options.stop, vec!["FIN".to_string(), "STOP".to_string()]);
+    assert_eq!(options.seed, Some(42));
+    assert_eq!(options.presence_penalty, Some(0.5));
+    assert_eq!(options.frequency_penalty, Some(-0.25));
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn invalid_sampling_values_are_rejected_with_the_parameter_name() {
+    let server = TestServer::start(None).await;
+    let client = TestServer::client();
+    let cases = [
+        (json!({"temperature": 2.5}), "temperature"),
+        (json!({"temperature": "chaud"}), "temperature"),
+        (json!({"top_p": -0.1}), "top_p"),
+        (json!({"max_tokens": 0}), "max_tokens"),
+        (json!({"max_tokens": 1.5}), "max_tokens"),
+        (json!({"seed": 1.5}), "seed"),
+        (json!({"presence_penalty": 2.5}), "presence_penalty"),
+        (json!({"frequency_penalty": -3}), "frequency_penalty"),
+        (json!({"stop": 7}), "stop"),
+        (json!({"stop": [""]}), "stop"),
+        (json!({"stop": ["a", "b", "c", "d", "e"]}), "stop"),
+    ];
+    for (extra, param) in cases {
+        let mut body = json!({
+            "model": "mock/echo",
+            "messages": [{"role": "user", "content": "Salut"}]
+        });
+        for (key, value) in extra.as_object().expect("objet") {
+            body[key] = value.clone();
+        }
+        let response = client
+            .post(server.url("/v1/chat/completions"))
+            .json(&body)
+            .send()
+            .await
+            .expect("chat");
+        assert_eq!(
+            response.status(),
+            StatusCode::BAD_REQUEST,
+            "cas {param} : {body}"
+        );
+        let error: Value = response.json().await.expect("json");
+        assert_eq!(error["error"]["type"], "invalid_request_error");
+        assert_eq!(error["error"]["code"], "invalid_parameter_value");
+        assert_eq!(error["error"]["param"], param);
+        assert!(error["error"]["message"].is_string());
+    }
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn unsupported_sampling_parameters_are_rejected_not_ignored() {
+    let server = TestServer::start(None).await;
+    let response = TestServer::client()
+        .post(server.url("/v1/chat/completions"))
+        .json(&json!({
+            "model": "mock/no-seed",
+            "messages": [{"role": "user", "content": "Salut"}],
+            "seed": 42
+        }))
+        .send()
+        .await
+        .expect("chat");
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let body: Value = response.json().await.expect("json");
+    assert_eq!(body["error"]["type"], "invalid_request_error");
+    assert_eq!(body["error"]["code"], "unsupported_parameter");
+    assert_eq!(body["error"]["param"], "seed");
+    assert!(body["error"]["message"]
+        .as_str()
+        .expect("message")
+        .contains("seed"));
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn provider_rate_limits_map_to_429() {
+    let server = TestServer::start(None).await;
+    let response = TestServer::client()
+        .post(server.url("/v1/chat/completions"))
+        .json(&json!({
+            "model": "mock/rate-limit",
+            "messages": [{"role": "user", "content": "Salut"}]
+        }))
+        .send()
+        .await
+        .expect("chat");
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    let body: Value = response.json().await.expect("json");
+    assert_eq!(body["error"]["type"], "rate_limit_error");
+    assert_eq!(body["error"]["code"], "rate_limit_exceeded");
+    assert!(body["error"]["message"]
+        .as_str()
+        .expect("message")
+        .contains("Limite de débit"));
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn errors_use_the_exact_openai_json_shape() {
     let server = TestServer::start(None).await;
     let client = TestServer::client();
 
@@ -250,6 +520,9 @@ async fn errors_use_the_openai_json_shape() {
     assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
     let body: Value = invalid.json().await.expect("json");
     assert_eq!(body["error"]["type"], "invalid_request_error");
+    assert!(body["error"]["param"].is_null());
+    assert!(body["error"]["code"].is_null());
+    assert!(body["error"]["message"].is_string());
 
     let missing_model = client
         .post(server.url("/v1/chat/completions"))
@@ -271,6 +544,8 @@ async fn errors_use_the_openai_json_shape() {
     assert_eq!(unknown.status(), StatusCode::NOT_FOUND);
     let body: Value = unknown.json().await.expect("json");
     assert_eq!(body["error"]["code"], "model_not_found");
+    assert_eq!(body["error"]["param"], "model");
+    assert_eq!(body["error"]["type"], "invalid_request_error");
 
     let empty = client
         .post(server.url("/v1/chat/completions"))
@@ -301,7 +576,11 @@ async fn completions_bridge_maps_a_prompt_to_a_chat() {
     let server = TestServer::start(None).await;
     let response = TestServer::client()
         .post(server.url("/v1/completions"))
-        .json(&json!({"model": "mock/echo", "prompt": "Bonjour"}))
+        .json(&json!({
+            "model": "mock/echo",
+            "prompt": "Bonjour",
+            "temperature": 0.5
+        }))
         .send()
         .await
         .expect("completion");
@@ -309,6 +588,206 @@ async fn completions_bridge_maps_a_prompt_to_a_chat() {
     let body: Value = response.json().await.expect("json");
     assert_eq!(body["object"], "text_completion");
     assert_eq!(body["choices"][0]["text"], "Bonjour !");
+    assert_eq!(server.last_options().temperature, Some(0.5));
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn embeddings_round_trip_dimensions_usage_and_indexes() {
+    let server = TestServer::start(Some("secret")).await;
+    let client = TestServer::client();
+    let response = client
+        .post(server.url("/v1/embeddings"))
+        .bearer_auth("secret")
+        .json(&json!({
+            "model": EMBEDDING_MODEL_ID,
+            "input": ["Bonjour", "le monde"]
+        }))
+        .send()
+        .await
+        .expect("embeddings");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: Value = response.json().await.expect("json");
+    assert_eq!(body["object"], "list");
+    assert_eq!(body["model"], EMBEDDING_MODEL_ID);
+    assert_eq!(body["data"].as_array().expect("data").len(), 2);
+    assert_eq!(body["data"][0]["object"], "embedding");
+    assert_eq!(body["data"][0]["index"], 0);
+    assert_eq!(body["data"][1]["index"], 1);
+    let first = body["data"][0]["embedding"].as_array().expect("vecteur");
+    assert_eq!(first.len(), EMBEDDING_DIMENSIONS);
+    let norm: f64 = first
+        .iter()
+        .map(|value| {
+            let value = value.as_f64().expect("nombre");
+            value * value
+        })
+        .sum::<f64>()
+        .sqrt();
+    assert!((norm - 1.0).abs() < 1e-5, "norme : {norm}");
+    assert_eq!(body["usage"]["prompt_tokens"], 4);
+    assert_eq!(body["usage"]["total_tokens"], 4);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn embeddings_can_be_truncated_and_renormalized() {
+    let server = TestServer::start(None).await;
+    let response = TestServer::client()
+        .post(server.url("/v1/embeddings"))
+        .json(&json!({
+            "model": EMBEDDING_MODEL_ALIAS,
+            "input": "Bonjour",
+            "dimensions": 2
+        }))
+        .send()
+        .await
+        .expect("embeddings");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: Value = response.json().await.expect("json");
+    let vector = body["data"][0]["embedding"].as_array().expect("vecteur");
+    assert_eq!(vector.len(), 2);
+    assert!((vector[0].as_f64().expect("x") - 0.6).abs() < 1e-5);
+    assert!((vector[1].as_f64().expect("y") - 0.8).abs() < 1e-5);
+    let norm = (0.6f64 * 0.6 + 0.8 * 0.8).sqrt();
+    assert!((norm - 1.0).abs() < 1e-9);
+
+    let again = TestServer::client()
+        .post(server.url("/v1/embeddings"))
+        .json(&json!({
+            "model": EMBEDDING_MODEL_ID,
+            "input": "Bonjour",
+            "dimensions": 64
+        }))
+        .send()
+        .await
+        .expect("embeddings 64");
+    let body: Value = again.json().await.expect("json");
+    assert_eq!(
+        body["data"][0]["embedding"]
+            .as_array()
+            .expect("vecteur")
+            .len(),
+        64
+    );
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn embeddings_reject_invalid_requests_like_openai() {
+    let server = TestServer::start(None).await;
+    let client = TestServer::client();
+
+    let unknown = client
+        .post(server.url("/v1/embeddings"))
+        .json(&json!({"model": "inconnu", "input": "x"}))
+        .send()
+        .await
+        .expect("modèle inconnu");
+    assert_eq!(unknown.status(), StatusCode::NOT_FOUND);
+    let body: Value = unknown.json().await.expect("json");
+    assert_eq!(body["error"]["code"], "model_not_found");
+
+    let missing_model = client
+        .post(server.url("/v1/embeddings"))
+        .json(&json!({"input": "x"}))
+        .send()
+        .await
+        .expect("sans modèle");
+    assert_eq!(missing_model.status(), StatusCode::BAD_REQUEST);
+
+    let wrong_model_type = client
+        .post(server.url("/v1/embeddings"))
+        .json(&json!({"model": 42, "input": "x"}))
+        .send()
+        .await
+        .expect("modèle non textuel");
+    assert_eq!(wrong_model_type.status(), StatusCode::BAD_REQUEST);
+    let body: Value = wrong_model_type.json().await.expect("json");
+    assert_eq!(body["error"]["param"], "model");
+    assert_eq!(body["error"]["code"], "invalid_parameter_value");
+
+    for dimensions in [json!(-1), json!(1.5), json!(0), json!(257)] {
+        let response = client
+            .post(server.url("/v1/embeddings"))
+            .json(&json!({
+                "model": EMBEDDING_MODEL_ID,
+                "input": "x",
+                "dimensions": dimensions
+            }))
+            .send()
+            .await
+            .expect("dimensions");
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let body: Value = response.json().await.expect("json");
+        assert_eq!(body["error"]["code"], "invalid_parameter_value");
+        assert_eq!(body["error"]["param"], "dimensions");
+    }
+
+    let empty = client
+        .post(server.url("/v1/embeddings"))
+        .json(&json!({"model": EMBEDDING_MODEL_ID, "input": []}))
+        .send()
+        .await
+        .expect("vide");
+    assert_eq!(empty.status(), StatusCode::BAD_REQUEST);
+
+    let bad_input = client
+        .post(server.url("/v1/embeddings"))
+        .json(&json!({"model": EMBEDDING_MODEL_ID, "input": [1, 2]}))
+        .send()
+        .await
+        .expect("entrées non textuelles");
+    assert_eq!(bad_input.status(), StatusCode::BAD_REQUEST);
+
+    let oversized_entry = "x".repeat(8_193);
+    let oversized_input = client
+        .post(server.url("/v1/embeddings"))
+        .json(&json!({"model": EMBEDDING_MODEL_ID, "input": oversized_entry}))
+        .send()
+        .await
+        .expect("entrée trop longue");
+    assert_eq!(oversized_input.status(), StatusCode::BAD_REQUEST);
+    let body: Value = oversized_input.json().await.expect("json");
+    assert_eq!(body["error"]["param"], "input");
+    assert_eq!(body["error"]["code"], "invalid_parameter_value");
+
+    let too_many: Vec<String> = (0..65).map(|index| format!("entrée {index}")).collect();
+    let oversized = client
+        .post(server.url("/v1/embeddings"))
+        .json(&json!({"model": EMBEDDING_MODEL_ID, "input": too_many}))
+        .send()
+        .await
+        .expect("trop d'entrées");
+    assert_eq!(oversized.status(), StatusCode::BAD_REQUEST);
+
+    let base64 = client
+        .post(server.url("/v1/embeddings"))
+        .json(&json!({
+            "model": EMBEDDING_MODEL_ID,
+            "input": "x",
+            "encoding_format": "base64"
+        }))
+        .send()
+        .await
+        .expect("format");
+    assert_eq!(base64.status(), StatusCode::BAD_REQUEST);
+    let body: Value = base64.json().await.expect("json");
+    assert_eq!(body["error"]["code"], "unsupported_parameter");
+    assert_eq!(body["error"]["param"], "encoding_format");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn embeddings_require_the_bearer_token() {
+    let server = TestServer::start(Some("secret")).await;
+    let response = TestServer::client()
+        .post(server.url("/v1/embeddings"))
+        .json(&json!({"model": EMBEDDING_MODEL_ID, "input": "x"}))
+        .send()
+        .await
+        .expect("embeddings sans jeton");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     server.stop().await;
 }
 
@@ -316,9 +795,12 @@ async fn completions_bridge_maps_a_prompt_to_a_chat() {
 async fn an_occupied_port_is_reported_and_the_server_can_stop() {
     let blocker = bind(0).await.expect("écoute de blocage");
     let port = blocker.local_addr().expect("adresse").port();
-    let error = start(Arc::new(MockBackend), ServerConfig { port, token: None })
-        .await
-        .expect_err("port occupé");
+    let error = start(
+        Arc::new(MockBackend::default()),
+        ServerConfig { port, token: None },
+    )
+    .await
+    .expect_err("port occupé");
     assert!(matches!(error, ServerError::PortInUse(_)));
     drop(blocker);
 
@@ -351,4 +833,18 @@ fn dedupes_models_by_identifier() {
         ModelEntry::new("p", "P", "m", true),
     ];
     assert_eq!(dedupe_models(entries).len(), 1);
+}
+
+#[test]
+fn truncates_and_normalizes_vectors() {
+    let vector = vec![0.0, 3.0, 4.0, 0.0];
+    assert_eq!(truncate_and_normalize(&vector, 3), vec![0.0, 0.6, 0.8]);
+    assert_eq!(truncate_and_normalize(&vector, 256).len(), 4);
+}
+
+#[test]
+fn estimates_tokens_like_the_rag() {
+    assert_eq!(estimated_tokens(&["Bonjour".into()]), 2);
+    assert_eq!(estimated_tokens(&["a".into(), "bb".into()]), 2);
+    assert_eq!(estimated_tokens(&["".into()]), 1);
 }

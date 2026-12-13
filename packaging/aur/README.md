@@ -6,8 +6,8 @@ checkout local.
 
 ## Avant de soumettre
 
-1. Publier le tag `v2.0.1`, puis calculer la somme SHA256 de
-   `archive/refs/tags/v2.0.1.tar.gz` et régénérer le `.SRCINFO` :
+1. La somme SHA256 de l'archive du tag `v2.0.1` est **vérifiée** et le build
+   `makepkg` a réussi. Pour une nouvelle version, publier le tag puis :
    ```bash
    cd packaging/aur
    updpkgsums
@@ -16,7 +16,7 @@ checkout local.
 2. Vérifier le build dans une machine propre :
    ```bash
    makepkg -si
-   glm --version        # doit afficher 2.0.1
+   glm --version        # doit afficher la version publiée
    glm doctor
    ```
 3. Créer le dépôt AUR `glm-desktop` et pousser `PKGBUILD` + `.SRCINFO` :

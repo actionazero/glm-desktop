@@ -430,7 +430,7 @@ mod tests {
             .map(|duration| duration.as_nanos())
             .unwrap_or(0);
         format!(
-            "{prefix}{}-{}-{nanos}",
+            "merge-{prefix}{}-{}-{nanos}",
             std::process::id(),
             NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
         )

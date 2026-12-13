@@ -9,7 +9,10 @@ import "./styles/global.css";
 import "./styles/app.css";
 import "./styles/chat.css";
 import "./styles/studio.css";
+import { installE2E } from "./lib/e2e";
 import App from "./App";
+
+installE2E();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Element #root introuvable");

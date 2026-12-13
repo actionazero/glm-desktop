@@ -16,8 +16,21 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ![Accueil de GLM Desktop](docs/screenshots/hero.png)
 
-## Nouveautés de la 2.0
+## Nouveautés récentes
 
+- **Conformité OpenAI 2.1.0** — les paramètres d'échantillonnage supportés
+  (`temperature`, `top_p`, `max_tokens`, `stop`, `seed`, `presence_penalty`,
+  `frequency_penalty`) sont réellement transmis au provider ; un paramètre non
+  supporté est refusé en **400 `unsupported_parameter`**, jamais ignoré.
+  `/v1/models` expose `context_length` et les capacités `vision`/`tools`/
+  `embeddings`, et **`POST /v1/embeddings`** sert le modèle local
+  `glm-local/embedding` (256 dimensions, troncature documentée).
+- **Suite E2E de layout** — Playwright avec le Chrome système vérifie
+  1024×680, 1024×768, 1366×768 et 1920×1080 sur le moteur de rendu réel :
+  sessions non écrasées, 13 vues atteignables, onglets du panneau visibles,
+  aucun débordement horizontal, pill modèle complète. `pnpm e2e` est intégré à
+  `pnpm check` ; la preuve d'échec sur le code 2.0.0 est archivée dans
+  `docs/screenshots/e2e-proof-24037df-*.png`.
 - **Correctif 2.0.1** — sessions de chat visibles à toute hauteur, sidebar en
   cinq sections avec zones défilantes séparées, onglets du panneau restaurés,
   pill modèle lisible et bannière d'erreur explicite si la base échoue.
@@ -38,7 +51,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.0.1
+## État actuel — v2.1.0
 
 | Domaine | État |
 |---|---|
@@ -54,7 +67,8 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 | Studio : explorateur, éditeur CodeMirror, diff et Git | ✅ |
 | Automatisations cron/intervalle/connecteur/fichier | ✅ |
 | Profils de sous-agents et bibliothèque de prompts | ✅ |
-| Serveur local compatible OpenAI (app + CLI) | ✅ |
+| Serveur local compatible OpenAI (paramètres, SSE, embeddings) | ✅ |
+| E2E layout Playwright (Chrome réel, 4 résolutions) | ✅ |
 | Import ChatGPT / Claude / GLM | ✅ |
 | CLI étendue et aide `glm help` | ✅ |
 | Packaging AUR / Nix / Flathub | ✅ fichiers, builds non exécutés |
@@ -81,7 +95,7 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.0.1
+glm --version        # 2.1.0
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
@@ -95,14 +109,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.0.1_amd64.AppImage
-./GLM-Desktop_2.0.1_amd64.AppImage
+chmod +x GLM-Desktop_2.1.0_amd64.AppImage
+./GLM-Desktop_2.1.0_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.0.1
+nix run github:actionazero/glm-desktop/v2.1.0
 ```
 
 La dérivation se trouve dans `packaging/nix/` ; les hachages sont à renseigner
@@ -142,9 +156,44 @@ GLM_SERVER_TOKEN=… glm serve       # jeton via l'environnement
 - **Authentification optionnelle** : jeton Bearer généré dans l'UI et conservé
   dans le trousseau. Sans jeton, seules les connexions locales sont acceptées.
   Le jeton n'est jamais journalisé ni affiché après sa création.
-- **Modèles** : `/v1/models` liste les providers actifs. Utilisez
-  `provider/model` (par exemple `ollama-local/qwen3:8b`) ou le nom nu si le
-  modèle est unique.
+- **Modèles** : `/v1/models` liste les providers actifs. Chaque entrée donne
+  `id`, `context_length`, `local`, les booléens `vision`/`tools`/`embeddings`
+  (doublés dans l'objet `capabilities`). L'entrée virtuelle
+  `glm-local/embedding` est toujours présente
+  (`embedding_dimensions: 256`). Utilisez `provider/model` (par exemple
+  `ollama-local/qwen3:8b`) ou le nom nu si le modèle est unique.
+
+### Paramètres d'échantillonnage
+
+Les valeurs sont validées puis **transmises au corps HTTP du provider**. Un
+paramètre non supporté par le protocole actif est refusé en **400**, jamais
+ignoré.
+
+| Paramètre | Bornes | OpenAI-compatible | Ollama | Anthropic | Gemini |
+|---|---|---|---|---|---|
+| `temperature` | 0–2 | ✅ | ✅ | ✅ | ✅ |
+| `top_p` | 0–1 | ✅ | ✅ | ✅ | ✅ |
+| `max_tokens` | entier > 0 | ✅ | ✅ (`num_predict`) | ✅ | ✅ (`maxOutputTokens`) |
+| `stop` | chaîne ou ≤ 4 chaînes de ≤ 256 car. | ✅ | ✅ | ✅ (`stop_sequences`) | ✅ (`stopSequences`) |
+| `seed` | entier 64 bits | ✅ | ✅ | ❌ 400 | ✅ |
+| `presence_penalty` | −2–2 | ✅ | ✅ | ❌ 400 | ✅ |
+| `frequency_penalty` | −2–2 | ✅ | ✅ | ❌ 400 | ✅ |
+
+Les valeurs hors bornes renvoient `invalid_parameter_value` avec le nom du
+paramètre ; un paramètre supporté par le protocole mais absent du modèle donne
+`unsupported_parameter`. Les erreurs gardent la forme OpenAI exacte :
+
+```json
+{"error":{"message":"`temperature` doit être compris entre 0 et 2.","type":"invalid_request_error","param":"temperature","code":"invalid_parameter_value"}}
+```
+
+### Embeddings
+
+`POST /v1/embeddings` s'appuie sur le repli local du RAG M9 : déterministe,
+sans réseau, 256 dimensions normalisées L2. `dimensions` (1–256) tronque le
+vecteur puis le renormalise ; `input` accepte une chaîne ou jusqu'à 64 chaînes
+(8 192 caractères chacune, 65 536 au total). `encoding_format` n'accepte que
+`float`.
 
 ```bash
 # Santé
@@ -154,16 +203,21 @@ curl http://127.0.0.1:8765/health
 curl http://127.0.0.1:8765/v1/models \
   -H "Authorization: Bearer $GLM_TOKEN"
 
-# Chat non streamé
+# Chat non streamé avec paramètres réellement transmis
 curl http://127.0.0.1:8765/v1/chat/completions \
   -H "Authorization: Bearer $GLM_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "ollama-local/qwen3:8b",
-    "messages": [{"role":"user","content":"Explique le RAG en trois phrases."}]
+    "messages": [{"role":"user","content":"Explique le RAG en trois phrases."}],
+    "temperature": 0.2,
+    "top_p": 0.8,
+    "max_tokens": 256,
+    "stop": ["FIN"],
+    "seed": 42
   }'
 
-# Chat streamé (SSE, data: … puis [DONE])
+# Chat streamé (SSE, data: … puis finish_reason + usage, [DONE])
 curl -N http://127.0.0.1:8765/v1/chat/completions \
   -H "Authorization: Bearer $GLM_TOKEN" \
   -H "Content-Type: application/json" \
@@ -172,6 +226,17 @@ curl -N http://127.0.0.1:8765/v1/chat/completions \
     "stream": true,
     "messages": [{"role":"user","content":"Bonjour"}]
   }'
+
+# Embeddings (256 dimensions, puis 64)
+curl http://127.0.0.1:8765/v1/embeddings \
+  -H "Authorization: Bearer $GLM_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"glm-local/embedding","input":["Le marsupial bondit."]}'
+
+curl http://127.0.0.1:8765/v1/embeddings \
+  -H "Authorization: Bearer $GLM_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"glm-local/embedding","input":"Bonjour","dimensions":64}'
 ```
 
 Compatible avec tout client qui accepte un `base_url` OpenAI, par exemple :
@@ -184,13 +249,18 @@ OPENAI_API_KEY="$GLM_TOKEN" \
 
 **Limites de l'API** :
 
-- `temperature` et `max_tokens` sont **acceptés puis ignorés** : l'abstraction
-  `Provider` de GLM Desktop ne les transmet pas encore.
 - `tools` / `tool_choice` sont acceptés puis ignorés : l'API **n'expose aucun
   outil** (pas de shell, fichier, MCP ni skill). C'est volontaire.
 - Les rôles `tool` et `function` sont convertis en contexte utilisateur.
 - Les images data-URL des messages utilisateur sont transmises au provider
   multimodal ; les URL distantes ne sont pas téléchargées.
+- L'embedding local est **lexical** (mots + trigrammes hachés), pas un modèle
+  neuronal : il sert au RAG local et à la similarité de texte, pas à des
+  recherches sémantiques fines.
+- Anthropic n'accepte pas `temperature` et `top_p` simultanément ; les deux
+  sont transmis tels quels et l'erreur amont est relayée en 502.
+- Le streaming renvoie des deltas de texte et de raisonnement séparés ; le
+  raisonnement (`thinking`) n'est pas exposé dans les chunks OpenAI.
 
 ## CLI `glm`
 
@@ -375,12 +445,19 @@ pnpm tauri dev     # application complète (Tauri + Wayland)
 
 pnpm typecheck
 pnpm test          # vitest (UI)
+pnpm e2e           # Playwright, Chrome système, 4 résolutions réelles
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 ```
 
-Tout-en-un : `pnpm check` (nécessite `cargo` dans le `PATH`).
+Tout-en-un : `pnpm check` (nécessite `cargo` dans le `PATH`) ; la suite E2E
+est exécutée en dernier.
+
+La suite E2E utilise `/usr/bin/google-chrome-stable` (ou Chromium) détecté sur
+le système : aucun navigateur Playwright n'est téléchargé. Les échecs et leurs
+captures sont archivés dans `apps/desktop/e2e-artifacts/`. Pour une capture de
+référence pendant un passage réussi : `E2E_CAPTURE=1 pnpm e2e`.
 Pour construire l'AppImage : `pnpm tauri build --bundles appimage`.
 Pour le paquet Arch : `makepkg -si`.
 
@@ -426,10 +503,15 @@ docs/                  ARCHITECTURE, DESIGN, ADAPTERS, OMARCHY,
 - **Build Nix et Flatpak non exécutés** (`nix`, `flatpak` et
   `flatpak-builder` absents). Le manifeste Flathub ne construit pas tel quel
   sans les listes de sources hors ligne.
-- **Paramètres d'échantillonnage non transmis** : `temperature` et
-  `max_tokens` de l'API OpenAI locale sont acceptés puis ignorés.
+- **Paramètres d'échantillonnage dépendants du provider** : les pénalités et
+  `seed` ne sont pas supportés par tous les protocoles ; ils sont refusés en
+  400 plutôt qu'ignorés (tableau ci-dessus). Anthropic refuse la combinaison
+  `temperature` + `top_p`, relayée depuis l'amont.
 - **Aucun outil via l'API** : `tools`/`tool_choice` sont ignorés ; l'API ne
   peut pas exécuter de commande, lire un fichier ou appeler MCP.
+- **E2E** : la suite couvre le layout (sessions, navigation, panneau, pill,
+  débordement) dans Chrome système, pas les interactions Tauri natives ni les
+  providers réels. Elle exige un environnement graphique headless fonctionnel.
 - **Import** : seuls les trois formats documentés sont reconnus ; les pièces
   jointes, images et tool calls des exports ne sont pas réimportés. Les dates
   absentes retombent sur la date d'import.

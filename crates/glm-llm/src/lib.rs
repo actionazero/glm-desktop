@@ -8,6 +8,9 @@ pub mod google;
 pub mod ollama;
 pub mod openai;
 pub mod provider;
+pub mod sampling;
+
+pub use sampling::{SamplingCapabilities, SamplingOptions};
 
 use serde::{Deserialize, Serialize};
 

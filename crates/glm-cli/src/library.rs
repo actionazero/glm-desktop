@@ -464,7 +464,7 @@ mod tests {
     use async_trait::async_trait;
     use glm_llm::provider::ChatStream;
     use glm_llm::provider::{ModelInfo, Protocol, ProviderHealth};
-    use glm_llm::{LlmError, Role, ToolDefinition};
+    use glm_llm::{LlmError, Role, SamplingOptions, ToolDefinition};
     use glm_memory::{AutomationInput, PromptInput};
     use tokio::sync::mpsc::unbounded_channel;
 
@@ -485,11 +485,12 @@ mod tests {
         async fn list_models(&self) -> Result<Vec<ModelInfo>, LlmError> {
             Ok(vec![ModelInfo::simple("mock")])
         }
-        async fn chat(
+        async fn chat_with_options(
             &self,
             _model: &str,
             messages: Vec<Message>,
             _tools: Vec<ToolDefinition>,
+            _options: SamplingOptions,
             _cancel: CancellationToken,
         ) -> Result<ChatStream, LlmError> {
             assert!(messages.iter().any(|message| message.role == Role::User));

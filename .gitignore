@@ -12,6 +12,7 @@ apps/desktop/src-tauri/target/
 .DS_Store
 playwright-report/
 test-results/
+e2e-artifacts/
 coverage/
 .vite/
 pnpm-debug.log

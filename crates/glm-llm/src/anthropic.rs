@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 use crate::provider::{
     trim_trailing_slash, ChatStream, ModelInfo, Protocol, Provider, ProviderHealth,
 };
+use crate::sampling::SamplingOptions;
 use crate::{ChatEvent, LlmError, Message, Role, ToolDefinition, Usage};
 
 const ANTHROPIC_VERSION: &str = "2023-06-01";
@@ -99,11 +100,12 @@ impl Provider for AnthropicProvider {
             .unwrap_or_default())
     }
 
-    async fn chat(
+    async fn chat_with_options(
         &self,
         model: &str,
         messages: Vec<Message>,
         tools: Vec<ToolDefinition>,
+        options: SamplingOptions,
         cancel: CancellationToken,
     ) -> Result<ChatStream, LlmError> {
         let (sender, receiver) = unbounded_channel();
@@ -111,7 +113,7 @@ impl Provider for AnthropicProvider {
         let model = model.to_string();
         tokio::spawn(async move {
             if let Err(error) = client
-                .stream_chat(&model, &messages, &tools, &cancel, &sender)
+                .stream_chat(&model, &messages, &tools, &options, &cancel, &sender)
                 .await
             {
                 let _ = sender.send(ChatEvent::Error {
@@ -139,35 +141,11 @@ impl AnthropicProvider {
         model: &str,
         messages: &[Message],
         tools: &[ToolDefinition],
+        options: &SamplingOptions,
         cancel: &CancellationToken,
         sender: &UnboundedSender<ChatEvent>,
     ) -> Result<(), LlmError> {
-        let system: Vec<String> = messages
-            .iter()
-            .filter(|message| message.role == Role::System)
-            .map(|message| message.content.clone())
-            .collect();
-        let conversation = anthropic_messages(messages);
-
-        let mut body = json!({
-            "model": model,
-            "max_tokens": MAX_TOKENS,
-            "stream": true,
-            "messages": conversation,
-        });
-        if !system.is_empty() {
-            body["system"] = json!(system.join("\n\n"));
-        }
-        if !tools.is_empty() {
-            body["tools"] = json!(tools
-                .iter()
-                .map(|tool| json!({
-                    "name": tool.name,
-                    "description": tool.description,
-                    "input_schema": tool.parameters,
-                }))
-                .collect::<Vec<_>>());
-        }
+        let body = anthropic_chat_body(model, messages, tools, options);
 
         let response = self
             .request(reqwest::Method::POST, "/messages")?
@@ -300,6 +278,49 @@ impl AnthropicProvider {
     }
 }
 
+/// Corps `/messages` réellement envoyé à Anthropic.
+fn anthropic_chat_body(
+    model: &str,
+    messages: &[Message],
+    tools: &[ToolDefinition],
+    options: &SamplingOptions,
+) -> Value {
+    let system: Vec<String> = messages
+        .iter()
+        .filter(|message| message.role == Role::System)
+        .map(|message| message.content.clone())
+        .collect();
+    let mut body = json!({
+        "model": model,
+        "max_tokens": options.max_tokens.unwrap_or(MAX_TOKENS),
+        "stream": true,
+        "messages": anthropic_messages(messages),
+    });
+    if let Some(value) = options.temperature {
+        body["temperature"] = json!(value);
+    }
+    if let Some(value) = options.top_p {
+        body["top_p"] = json!(value);
+    }
+    if !options.stop.is_empty() {
+        body["stop_sequences"] = json!(options.stop);
+    }
+    if !system.is_empty() {
+        body["system"] = json!(system.join("\n\n"));
+    }
+    if !tools.is_empty() {
+        body["tools"] = json!(tools
+            .iter()
+            .map(|tool| json!({
+                "name": tool.name,
+                "description": tool.description,
+                "input_schema": tool.parameters,
+            }))
+            .collect::<Vec<_>>());
+    }
+    body
+}
+
 fn anthropic_messages(messages: &[Message]) -> Vec<Value> {
     let mut output: Vec<Value> = Vec::new();
     for message in messages {
@@ -374,5 +395,34 @@ mod tests {
     fn builds_v1_root_once() {
         let provider = AnthropicProvider::new("https://api.anthropic.com/v1/", Some("k".into()));
         assert_eq!(provider.api_root(), "https://api.anthropic.com/v1");
+    }
+
+    #[test]
+    fn sampling_options_are_written_to_the_messages_request() {
+        let options = SamplingOptions {
+            temperature: Some(0.25),
+            top_p: Some(0.5),
+            max_tokens: Some(128),
+            stop: vec!["FIN".into()],
+            ..SamplingOptions::default()
+        };
+        let body = anthropic_chat_body("claude", &[Message::user("Salut")], &[], &options);
+        assert_eq!(body["temperature"], 0.25);
+        assert_eq!(body["top_p"], 0.5);
+        assert_eq!(body["max_tokens"], 128);
+        assert_eq!(body["stop_sequences"], json!(["FIN"]));
+    }
+
+    #[test]
+    fn default_options_keep_the_historical_max_tokens() {
+        let body = anthropic_chat_body(
+            "claude",
+            &[Message::user("Salut")],
+            &[],
+            &SamplingOptions::default(),
+        );
+        assert_eq!(body["max_tokens"], MAX_TOKENS);
+        assert!(body.get("temperature").is_none());
+        assert!(body.get("stop_sequences").is_none());
     }
 }

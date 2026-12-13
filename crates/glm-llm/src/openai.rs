@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 use crate::provider::{
     openai_content, trim_trailing_slash, ChatStream, ModelInfo, Protocol, Provider, ProviderHealth,
 };
+use crate::sampling::SamplingOptions;
 use crate::{ChatEvent, LlmError, Message, Role, ToolDefinition, Usage};
 
 #[derive(Clone)]
@@ -110,11 +111,12 @@ impl Provider for OpenAiProvider {
         Ok(models)
     }
 
-    async fn chat(
+    async fn chat_with_options(
         &self,
         model: &str,
         messages: Vec<Message>,
         tools: Vec<ToolDefinition>,
+        options: SamplingOptions,
         cancel: CancellationToken,
     ) -> Result<ChatStream, LlmError> {
         let (sender, receiver) = unbounded_channel();
@@ -122,7 +124,7 @@ impl Provider for OpenAiProvider {
         let model = model.to_string();
         tokio::spawn(async move {
             if let Err(error) = client
-                .stream_chat(&model, &messages, &tools, &cancel, &sender)
+                .stream_chat(&model, &messages, &tools, &options, &cancel, &sender)
                 .await
             {
                 let _ = sender.send(ChatEvent::Error {
@@ -150,29 +152,11 @@ impl OpenAiProvider {
         model: &str,
         messages: &[Message],
         tools: &[ToolDefinition],
+        options: &SamplingOptions,
         cancel: &CancellationToken,
         sender: &UnboundedSender<ChatEvent>,
     ) -> Result<(), LlmError> {
-        let mut body = json!({
-            "model": model,
-            "messages": messages.iter().map(openai_message).collect::<Vec<_>>(),
-            "stream": true,
-            "stream_options": { "include_usage": true },
-        });
-        if !tools.is_empty() {
-            body["tools"] = json!(tools
-                .iter()
-                .map(|tool| json!({
-                    "type": "function",
-                    "function": {
-                        "name": tool.name,
-                        "description": tool.description,
-                        "parameters": tool.parameters,
-                    }
-                }))
-                .collect::<Vec<_>>());
-            body["tool_choice"] = json!("auto");
-        }
+        let body = openai_chat_body(model, messages, tools, options);
 
         let response = self
             .request(reqwest::Method::POST, "/chat/completions")
@@ -300,6 +284,57 @@ impl OpenAiProvider {
     }
 }
 
+/// Corps `/chat/completions` réellement envoyé au provider.
+fn openai_chat_body(
+    model: &str,
+    messages: &[Message],
+    tools: &[ToolDefinition],
+    options: &SamplingOptions,
+) -> Value {
+    let mut body = json!({
+        "model": model,
+        "messages": messages.iter().map(openai_message).collect::<Vec<_>>(),
+        "stream": true,
+        "stream_options": { "include_usage": true },
+    });
+    if let Some(value) = options.temperature {
+        body["temperature"] = json!(value);
+    }
+    if let Some(value) = options.top_p {
+        body["top_p"] = json!(value);
+    }
+    if let Some(value) = options.max_tokens {
+        body["max_tokens"] = json!(value);
+    }
+    if !options.stop.is_empty() {
+        body["stop"] = json!(options.stop);
+    }
+    if let Some(value) = options.seed {
+        body["seed"] = json!(value);
+    }
+    if let Some(value) = options.presence_penalty {
+        body["presence_penalty"] = json!(value);
+    }
+    if let Some(value) = options.frequency_penalty {
+        body["frequency_penalty"] = json!(value);
+    }
+    if !tools.is_empty() {
+        body["tools"] = json!(tools
+            .iter()
+            .map(|tool| json!({
+                "type": "function",
+                "function": {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": tool.parameters,
+                }
+            }))
+            .collect::<Vec<_>>());
+        body["tool_choice"] = json!("auto");
+    }
+    body
+}
+
 fn role_name(message: &Message) -> &'static str {
     match message.role {
         Role::System => "system",
@@ -357,6 +392,48 @@ mod tests {
         assert_eq!(role_name(&Message::user("x")), "user");
         assert_eq!(role_name(&Message::assistant("x")), "assistant");
         assert_eq!(role_name(&Message::system("x")), "system");
+    }
+
+    #[test]
+    fn sampling_options_are_written_to_the_provider_request() {
+        let options = SamplingOptions {
+            temperature: Some(0.25),
+            top_p: Some(0.75),
+            max_tokens: Some(64),
+            stop: vec!["STOP".into(), "FIN".into()],
+            seed: Some(42),
+            presence_penalty: Some(0.5),
+            frequency_penalty: Some(-0.25),
+        };
+        let body = openai_chat_body("glm-4", &[Message::user("Salut")], &[], &options);
+        assert_eq!(body["temperature"], 0.25);
+        assert_eq!(body["top_p"], 0.75);
+        assert_eq!(body["max_tokens"], 64);
+        assert_eq!(body["stop"], json!(["STOP", "FIN"]));
+        assert_eq!(body["seed"], 42);
+        assert_eq!(body["presence_penalty"], 0.5);
+        assert_eq!(body["frequency_penalty"], -0.25);
+    }
+
+    #[test]
+    fn default_options_do_not_add_sampling_fields() {
+        let body = openai_chat_body(
+            "glm-4",
+            &[Message::user("Salut")],
+            &[],
+            &SamplingOptions::default(),
+        );
+        for key in [
+            "temperature",
+            "top_p",
+            "max_tokens",
+            "stop",
+            "seed",
+            "presence_penalty",
+            "frequency_penalty",
+        ] {
+            assert!(body.get(key).is_none(), "champ inattendu : {key}");
+        }
     }
 
     #[tokio::test]
