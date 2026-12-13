@@ -148,6 +148,20 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - Le démon et les notifications d'échec ne sont pas testés dans une instance
   Tauri réelle ; ils sont couverts par des tests unitaires de leurs
   composants.
+- **Application installée (1.23.0)** : paquet `pacman -U`, lancement du
+  binaire `/usr/bin/glm-desktop` sur la session Wayland réelle (448 ms),
+  `Ctrl+Shift+A` ouvre la vue **Automatisations**, la base réelle est migrée
+  en **v17** (`automations`, `automation_queue`, `automation_runs`, `prompts`,
+  `subagent_profiles`), l’état vide et les boutons « Profils de sous-agents »
+  et « Nouvelle automatisation » s’affichent. En plein écran (1280 px
+  logiques, 1920 physiques à l’échelle 1,5), l’en-tête, les onglets et les
+  boutons restent alignés.
+- **Non manipulé dans la fenêtre installée** : création/édition réelle via
+  les formulaires, dialogue d’approbation hors chat et exécution LLM
+  complète du démon (pas de provider sollicité pendant la vérification).
+  Ces parcours sont couverts par les tests UI et Rust ; le redimensionnement
+  manuel à 1024/1920 px n’a pas pu être piloté sous Hyprland 0.57
+  (dispatcheur Lua), seule la taille plein écran a été contrôlée.
 
 ## [1.22.0] — 2026-12-13
 
