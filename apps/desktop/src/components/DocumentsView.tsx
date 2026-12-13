@@ -1,0 +1,610 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { DragEvent, FormEvent } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { open } from "@tauri-apps/plugin-dialog";
+import {
+  AlertTriangle,
+  Database,
+  FileSearch,
+  FileText,
+  FolderOpen,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
+import type {
+  DocumentHit,
+  DocumentIngestReport,
+  DocumentProgress,
+  DocumentRecord,
+  DocumentStats,
+} from "@glm/shared";
+import { IPC_EVENTS } from "@glm/shared";
+import { useAppStore } from "../store/app";
+import { errorMessage, inTauri } from "../lib/tauri";
+import { translate, type MessageKey } from "../i18n";
+import { ConfirmDialog } from "./ConfirmDialog";
+
+const FILE_FILTERS = [
+  {
+    name: "Documents",
+    extensions: [
+      "pdf",
+      "docx",
+      "pptx",
+      "xlsx",
+      "xls",
+      "ods",
+      "epub",
+      "html",
+      "htm",
+      "txt",
+      "md",
+      "markdown",
+      "csv",
+      "tsv",
+      "json",
+      "yaml",
+      "yml",
+      "rs",
+      "ts",
+      "tsx",
+      "py",
+    ],
+  },
+];
+
+function formatBytes(value: number): string {
+  if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(1)} Go`;
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)} Mo`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(0)} Ko`;
+  return `${value} o`;
+}
+
+function locationLabel(
+  page: number | null,
+  section: string | null,
+): string | null {
+  const parts: string[] = [];
+  if (page != null) parts.push(`page ${page}`);
+  if (section && section.trim()) parts.push(section.trim());
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+export function DocumentsView() {
+  const locale = useAppStore((state) => state.locale);
+  const t = useCallback(
+    (key: MessageKey, vars?: Record<string, string | number>) =>
+      translate(locale, key, vars),
+    [locale],
+  );
+
+  const [documents, setDocuments] = useState<DocumentRecord[]>([]);
+  const [stats, setStats] = useState<DocumentStats | null>(null);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<DocumentHit[]>([]);
+  const [searched, setSearched] = useState(false);
+  const [topK, setTopK] = useState(8);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [dragActive, setDragActive] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<DocumentRecord | null>(null);
+  const [progress, setProgress] = useState<Record<string, DocumentProgress>>({});
+
+  const refresh = useCallback(async () => {
+    try {
+      const [list, corpus] = await Promise.all([
+        invoke<DocumentRecord[]>("documents_list"),
+        invoke<DocumentStats>("documents_stats"),
+      ]);
+      setDocuments(list);
+      setStats(corpus);
+      setError(null);
+    } catch (loadError) {
+      setError(errorMessage(loadError));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
+    if (!inTauri()) return;
+    const listener = listen<DocumentProgress>(
+      IPC_EVENTS.documentsProgress,
+      (event) => {
+        const payload = event.payload;
+        const key = payload.documentId || payload.name;
+        setProgress((current) => ({ ...current, [key]: payload }));
+        if (payload.status === "failed") {
+          setError(
+            `${payload.name} : ${payload.error ?? t("documents.status.failed")}`,
+          );
+        }
+        if (payload.warning) {
+          setNotice(t("documents.warning", { message: payload.warning }));
+        }
+        if (payload.status === "ready" || payload.status === "failed") {
+          void refresh();
+        }
+      },
+    );
+    return () => {
+      void listener.then((unlisten) => unlisten());
+    };
+  }, [refresh, t]);
+
+  const ingest = useCallback(
+    async (paths: string[]) => {
+      if (paths.length === 0) return;
+      setBusy(true);
+      setError(null);
+      setNotice(t("documents.busy"));
+      try {
+        const report = await invoke<DocumentIngestReport>("documents_ingest", {
+          paths,
+        });
+        if (report.failed.length > 0) {
+          setError(t("documents.failedList", { list: report.failed.join(" ; ") }));
+        }
+        if (report.documents.length > 0) {
+          setNotice(
+            t("documents.filesAdded", { count: report.documents.length }),
+          );
+        }
+        await refresh();
+      } catch (ingestError) {
+        setError(errorMessage(ingestError));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [refresh, t],
+  );
+
+  // Glisser-déposer natif Tauri (chemins absolus) + repli HTML5 navigateur.
+  useEffect(() => {
+    if (!inTauri()) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void getCurrentWebview()
+      .onDragDropEvent((event) => {
+        if (event.payload.type === "enter" || event.payload.type === "over") {
+          setDragActive(true);
+        } else if (event.payload.type === "leave") {
+          setDragActive(false);
+        } else if (event.payload.type === "drop") {
+          setDragActive(false);
+          if (event.payload.paths.length > 0) {
+            void ingest(event.payload.paths);
+          }
+        }
+      })
+      .then((cleanup) => {
+        if (disposed) cleanup();
+        else unlisten = cleanup;
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [ingest]);
+
+  function dropFiles(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setDragActive(false);
+    const paths = Array.from(event.dataTransfer.files)
+      .map((file) => (file as File & { path?: string }).path)
+      .filter((path): path is string => Boolean(path));
+    if (paths.length > 0) {
+      void ingest(paths);
+    }
+  }
+
+  async function addFiles() {
+    try {
+      const selected = await open({
+        multiple: true,
+        directory: false,
+        filters: FILE_FILTERS,
+      });
+      if (!selected) return;
+      const paths = Array.isArray(selected) ? selected : [selected];
+      await ingest(paths);
+    } catch (openError) {
+      setError(errorMessage(openError));
+    }
+  }
+
+  async function runSearch(event?: FormEvent) {
+    event?.preventDefault();
+    if (!query.trim() || searching) return;
+    setSearching(true);
+    setError(null);
+    setSearched(true);
+    try {
+      setResults(
+        await invoke<DocumentHit[]>("documents_search", {
+          query: query.trim(),
+          topK,
+        }),
+      );
+    } catch (searchError) {
+      setError(errorMessage(searchError));
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  async function reindex(documentId?: string) {
+    setBusy(true);
+    setError(null);
+    setNotice(t("documents.busy"));
+    try {
+      const report = await invoke<DocumentIngestReport>("documents_reindex", {
+        documentId: documentId ?? null,
+      });
+      if (report.failed.length > 0) {
+        setError(t("documents.failedList", { list: report.failed.join(" ; ") }));
+      } else {
+        setNotice(t("documents.reindexed"));
+      }
+      await refresh();
+    } catch (reindexError) {
+      setError(errorMessage(reindexError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(document: DocumentRecord) {
+    try {
+      await invoke("documents_delete", { documentId: document.id });
+      setNotice(t("documents.deleted"));
+      setResults((current) =>
+        current.filter((hit) => hit.documentId !== document.id),
+      );
+      await refresh();
+    } catch (deleteError) {
+      setError(errorMessage(deleteError));
+    }
+  }
+
+  async function openDocument(path: string) {
+    try {
+      await invoke("documents_open_path", { path });
+    } catch (openError) {
+      setError(errorMessage(openError));
+    }
+  }
+
+  const quotaRatio = useMemo(() => {
+    if (!stats || stats.quotaBytes <= 0) return 0;
+    return Math.min(100, Math.round((stats.corpusBytes / stats.quotaBytes) * 100));
+  }, [stats]);
+
+  const embeddedModel = useMemo(
+    () =>
+      documents.find((document) => document.embedModel)?.embedModel ?? null,
+    [documents],
+  );
+
+  return (
+    <div
+      className="documents-view"
+      onDragOver={(event) => {
+        event.preventDefault();
+        setDragActive(true);
+      }}
+      onDragLeave={() => setDragActive(false)}
+      onDrop={dropFiles}
+    >
+      <div className="documents-column">
+        <header className="documents-header">
+          <div>
+            <h2 className="documents-title">
+              <FileText size={20} strokeWidth={1.5} />
+              {t("documents.title")}
+              <span className="documents-count-badge">{documents.length}</span>
+            </h2>
+            <p className="documents-subtitle">{t("documents.subtitle")}</p>
+          </div>
+          <div className="documents-header-actions">
+            <button
+              type="button"
+              className="cta-button cta-ghost"
+              onClick={() => void reindex()}
+              disabled={busy || documents.length === 0}
+            >
+              <RefreshCw size={15} strokeWidth={1.5} />
+              {t("documents.reindexAll")}
+            </button>
+            <button
+              type="button"
+              className="cta-button"
+              onClick={() => void addFiles()}
+              disabled={busy}
+            >
+              <Plus size={15} strokeWidth={1.6} />
+              {t("documents.add")}
+            </button>
+          </div>
+        </header>
+
+        {error && (
+          <p className="documents-error" role="alert">
+            <AlertTriangle size={15} strokeWidth={1.7} />
+            {error}
+          </p>
+        )}
+        {notice && (
+          <p className="documents-notice" role="status">
+            {notice}
+          </p>
+        )}
+
+        <section className="documents-stats" aria-label={t("documents.title")}>
+          <div className="documents-stat">
+            <span>{t("documents.count", { count: documents.length })}</span>
+            <strong>{stats?.documents ?? documents.length}</strong>
+          </div>
+          <div className="documents-stat">
+            <span>{t("documents.embedded", { count: stats?.embeddedChunks ?? 0 })}</span>
+            <strong>{stats?.chunks ?? 0}</strong>
+          </div>
+          <div className="documents-stat documents-stat--wide">
+            <span>
+              {t("documents.corpus", {
+                used: formatBytes(stats?.corpusBytes ?? 0),
+                quota: formatBytes(stats?.quotaBytes ?? 0),
+              })}
+            </span>
+            <div className="documents-quota" aria-hidden="true">
+              <span style={{ width: `${quotaRatio}%` }} />
+            </div>
+          </div>
+          {embeddedModel && (
+            <div className="documents-stat">
+              <span>{t("documents.embeddingModel", { model: embeddedModel })}</span>
+              <Database size={14} strokeWidth={1.6} />
+            </div>
+          )}
+        </section>
+
+        <form className="documents-search" onSubmit={(event) => void runSearch(event)}>
+          <div className="documents-search-field">
+            <Search size={15} strokeWidth={1.6} aria-hidden="true" />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t("documents.search")}
+              aria-label={t("documents.search")}
+            />
+          </div>
+          <label className="documents-topk">
+            <span>{t("documents.topK")}</span>
+            <select
+              value={topK}
+              onChange={(event) => setTopK(Number(event.target.value))}
+            >
+              {[4, 8, 12, 20].map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="submit"
+            className="cta-button"
+            disabled={searching || !query.trim()}
+          >
+            <FileSearch size={15} strokeWidth={1.6} />
+            {t("documents.searchAction")}
+          </button>
+        </form>
+        <p className="documents-hint">{t("documents.searchHint")}</p>
+
+        {results.length > 0 && (
+          <section className="documents-results">
+            <header>
+              <h3>{t("documents.results")}</h3>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => {
+                  setResults([]);
+                  setSearched(false);
+                }}
+                title={t("common.close")}
+                aria-label={t("common.close")}
+              >
+                <X size={15} strokeWidth={1.6} />
+              </button>
+            </header>
+            <div className="documents-result-list">
+              {results.map((hit) => {
+                const location = locationLabel(hit.page, hit.section);
+                return (
+                  <article className="documents-result" key={hit.chunkId}>
+                    <header>
+                      <button
+                        type="button"
+                        className="documents-source"
+                        onClick={() => void openDocument(hit.path)}
+                        title={hit.path}
+                      >
+                        <FileText size={14} strokeWidth={1.6} />
+                        {hit.name}
+                      </button>
+                      {location && (
+                        <span className="documents-location">{location}</span>
+                      )}
+                      <span className={`documents-origin is-${hit.origin}`}>
+                        {t(`documents.origin.${hit.origin}` as MessageKey)}
+                      </span>
+                      <span className="documents-score">
+                        {t("documents.score", { score: hit.score.toFixed(3) })}
+                      </span>
+                    </header>
+                    <p>{hit.content}</p>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {results.length === 0 && searched && !searching && (
+          <p className="documents-empty">{t("documents.noResults")}</p>
+        )}
+
+        <section className="documents-list">
+          <header className="documents-list-head">
+            <h3>{t("documents.addHint")}</h3>
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => void refresh()}
+              title={t("common.retry")}
+              aria-label={t("common.retry")}
+            >
+              <RefreshCw size={15} strokeWidth={1.6} />
+            </button>
+          </header>
+
+          {loading ? (
+            <p className="documents-empty">{t("documents.loading")}</p>
+          ) : documents.length === 0 ? (
+            <div className="documents-empty-state">
+              <Upload size={26} strokeWidth={1.3} />
+              <p>{t("documents.empty")}</p>
+              <button type="button" className="cta-button" onClick={() => void addFiles()}>
+                <Plus size={15} strokeWidth={1.6} />
+                {t("documents.add")}
+              </button>
+            </div>
+          ) : (
+            <ul className="document-rows">
+              {documents.map((document) => {
+                const live = progress[document.id];
+                const status = live?.status ?? document.status;
+                return (
+                  <li className="document-row" key={document.id}>
+                    <span className="document-icon" aria-hidden="true">
+                      <FileText size={17} strokeWidth={1.5} />
+                    </span>
+                    <div className="document-main">
+                      <button
+                        type="button"
+                        className="document-name"
+                        onClick={() => void openDocument(document.path)}
+                        title={document.path}
+                      >
+                        {document.name}
+                      </button>
+                      <span className="document-meta">
+                        <span className={`document-status is-${status}`}>
+                          {t(`documents.status.${status}` as MessageKey)}
+                        </span>
+                        <span>
+                          {t("documents.chunks", {
+                            count: live?.chunks ?? document.chunkCount,
+                          })}
+                        </span>
+                        {document.pages != null && (
+                          <span>{t("documents.pages", { count: document.pages })}</span>
+                        )}
+                        <span>{formatBytes(document.size)}</span>
+                        {document.title && (
+                          <span className="document-title">{document.title}</span>
+                        )}
+                      </span>
+                      {document.error && (
+                        <span className="document-error">{document.error}</span>
+                      )}
+                      {live?.warning && (
+                        <span className="document-warning">{live.warning}</span>
+                      )}
+                    </div>
+                    <div className="document-actions">
+                      <button
+                        type="button"
+                        className="icon-button"
+                        onClick={() => void openDocument(document.path)}
+                        title={t("documents.open")}
+                        aria-label={t("documents.open")}
+                      >
+                        <FolderOpen size={15} strokeWidth={1.5} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        onClick={() => void reindex(document.id)}
+                        title={t("documents.reindex")}
+                        aria-label={t("documents.reindex")}
+                        disabled={busy}
+                      >
+                        <RefreshCw size={15} strokeWidth={1.5} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button documents-delete"
+                        onClick={() => setPendingDelete(document)}
+                        title={t("documents.delete")}
+                        aria-label={t("documents.delete")}
+                      >
+                        <Trash2 size={15} strokeWidth={1.5} />
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      {dragActive && (
+        <div className="documents-dropzone" aria-hidden="true">
+          <Upload size={34} strokeWidth={1.4} />
+          <span>{t("documents.drop")}</span>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={t("documents.deleteTitle")}
+        message={t("documents.deleteMessage", {
+          name: pendingDelete?.name ?? "",
+          chunks: pendingDelete?.chunkCount ?? 0,
+        })}
+        confirmLabel={t("documents.delete")}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          const target = pendingDelete;
+          setPendingDelete(null);
+          if (target) void remove(target);
+        }}
+      />
+    </div>
+  );
+}

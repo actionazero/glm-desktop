@@ -5,7 +5,15 @@ import type { AppInfo, Locale, ThemeName, UpdateInfo } from "@glm/shared";
 import type { Artifact } from "../lib/artifacts";
 
 export type PanelTab = "artifacts" | "fleet" | "tasks" | "preview";
-export type AppView = "chat" | "bots" | "mcp" | "skills" | "connections" | "fleet" | "settings";
+export type AppView =
+  | "chat"
+  | "bots"
+  | "mcp"
+  | "skills"
+  | "connections"
+  | "fleet"
+  | "documents"
+  | "settings";
 
 interface AppState {
   theme: ThemeName;

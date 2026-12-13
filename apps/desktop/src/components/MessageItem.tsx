@@ -5,6 +5,7 @@ import {
   Boxes,
   Check,
   Copy,
+  FileText,
   GitBranch,
   Link2,
   Pencil,
@@ -18,6 +19,7 @@ import { DotAvatar } from "./DotAvatar";
 import { Markdown } from "./Markdown";
 import { extractArtifacts } from "../lib/artifacts";
 import { connectionFromToolName } from "../lib/connections";
+import { documentSourcesFromToolCalls } from "../lib/documents";
 import { useChatStore } from "../store/chat";
 import { useAppStore } from "../store/app";
 import { translate, type MessageKey } from "../i18n";
@@ -71,6 +73,10 @@ export const MessageItem = memo(function MessageItem({
     }
     return [...sources];
   }, [toolCalls]);
+  const documentSources = useMemo(
+    () => documentSourcesFromToolCalls(toolCalls),
+    [toolCalls],
+  );
 
   if (hidden) return null;
   if (!message.content && message.role === "assistant") return null;
@@ -238,6 +244,23 @@ export const MessageItem = memo(function MessageItem({
                   name: t(`connections.${id}.label` as MessageKey),
                 })}
               </span>
+            ))}
+          </div>
+        )}
+
+        {documentSources.length > 0 && (
+          <div className="message-sources">
+            {documentSources.map((source) => (
+              <button
+                type="button"
+                className="message-source message-source--document"
+                key={source.path}
+                title={source.path}
+                onClick={() => void invoke("documents_open_path", { path: source.path })}
+              >
+                <FileText size={12} strokeWidth={1.8} />
+                {source.name}
+              </button>
             ))}
           </div>
         )}

@@ -2,6 +2,83 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.19.0] — 2026-12-13
+
+### Ajouté
+
+- **Bibliothèque de documents (M9)** : nouvelle vue **Documents** dans la
+  barre latérale (ajout par dialogue ou glisser-déposer, liste avec statut et
+  nombre d'extraits, réindexation, suppression, recherche hybride avec sources
+  cliquables, corpus et quota). Interface responsive 1024→1920 px, design
+  Graphite Aurora, chaînes fr/en.
+- **Migration SQLite v15 idempotente** : tables `documents`, `document_chunks`,
+  FTS5 `document_chunks_fts` avec triggers, table `embedding_cache` et index.
+  Toutes les créations utilisent `IF NOT EXISTS`.
+- **Ingestion** : PDF (nombre de pages réel), DOCX, PPTX (diapositives), XLSX /
+  XLS / ODS, EPUB (ordre du spine OPF), HTML nettoyé (scripts/styles retirés),
+  TXT, Markdown, CSV et code. Métadonnées : nom, type, taille, pages et titre
+  détecté. Taille maximale de 8 Mo par fichier, quota de corpus réglable
+  (512 Mo par défaut).
+- **Découpage RAG** dans `glm-memory` : titres et paragraphes, cible d'environ
+  3 200 caractères (~800 tokens), chevauchement de 15 %, métadonnées page et
+  section. Fonctions publiques et tests unitaires dédiés.
+- **Embeddings configurables** : Ollama local par défaut (`nomic-embed-text`,
+  `/api/embed` avec repli `/api/embeddings`), OpenAI-compatible
+  (`/v1/embeddings`, `text-embedding-3-small`, clé lue dans le Secret Service),
+  et repli local déterministe (`local-hash-256`, mots et trigrammes hachés,
+  normalisés L2). Lots de 32 et cache par couple hash d'extrait + modèle.
+- **Recherche hybride** : BM25 FTS5 + cosinus calculé en Rust, fusion
+  Reciprocal Rank Fusion (`k = 60`), top-k réglable (défaut 8). Nouvelle
+  commande `search_messages_hybrid` (rerank cosinus local des candidats BM25)
+  sans modifier `search_messages`.
+- **Outil agent `rag_search(query, top_k)`** classé **SAFE**, résultats avec
+  fichier, page/section, score et chemin. Les sources apparaissent dans le
+  journal d'outils et en puces cliquables sous le message assistant.
+- **Injection optionnelle** des meilleurs passages (BM25, 4 extraits) dans le
+  prompt système via `documents.inject`, désactivée par défaut.
+- **Commandes Tauri** : `documents_list`, `documents_ingest`,
+  `documents_reindex`, `documents_delete`, `documents_search`,
+  `documents_stats`, `documents_open_path`. File d'indexation sérialisée avec
+  un événement `documents://progress` par document (`indexing`, `ready`,
+  `failed`).
+- **Réglages Documents & RAG** : moteur d'embeddings, modèle, URL de base,
+  provider OpenAI-compatible, top-k, quota et injection.
+
+### Décidé
+
+- **Vecteurs en BLOB SQLite, sans sqlite-vec** : l'extension n'est pas
+  disponible dans l'environnement de build. Les vecteurs `f32` little-endian
+  sont stockés dans `document_chunks.embedding`, le cache dans
+  `embedding_cache`, et le cosinus est calculé en Rust. Cette décision ne
+  bloque pas la livraison et reste compatible avec une future extension.
+
+### Limites connues
+
+- Le repli local est lexical (hash de tokens/trigrammes), pas un vrai modèle
+  sémantique : il garantit un fonctionnement hors ligne, avec une qualité
+  inférieure à `nomic-embed-text`.
+- L'injection dans le prompt utilise BM25 uniquement (pas d'appel réseau
+  pendant l'envoi du message) ; `rag_search` et la vue Documents utilisent la
+  recherche hybride complète.
+- Les images ne sont pas ingérées dans la bibliothèque (l'OCR reste réservé
+  aux pièces jointes de conversation).
+- Si le provider d'embeddings échoue, les extraits sont réindexés avec le
+  modèle local ; les vecteurs d'un autre modèle ne sont pas comparés entre eux.
+
+### Vérifié
+
+- **PDF réel** : PDF d'une page généré avec Chrome headless, indexé dans une
+  base mémoire (1 extrait, 1 page, titre « Oiseaux de Nouvelle-Zélande »),
+  recherche « kiwi oiseau nocturne » → bon extrait en mode hybride avec page 1
+  et source `essai.pdf`.
+- **Migration réelle** : copie de la base applicative réelle en v14 migrée vers
+  v15 (14 → 15), réouverture idempotente, tables documents lisibles.
+- **Tests** : 194 tests Rust passants (9 ignorés : manuels/audio/Chrome),
+  97 tests UI passants. `cargo fmt --all -- --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, `pnpm typecheck`,
+  `pnpm --filter @glm/desktop test`, `cargo test --workspace` et `pnpm build`
+  verts.
+
 ## [1.18.2] — 2026-12-13
 
 ### Corrigé

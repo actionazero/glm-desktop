@@ -152,6 +152,13 @@ fn system_prompt(db: &glm_memory::Db, session_id: &str) -> Result<String, String
             }
         }
 
+        // Bibliothèque de documents : passages pertinents (option
+        // `documents.inject`), avec citation fichier/page/section.
+        if crate::documents::injection_enabled(db) {
+            let passages = crate::documents::prompt_passages(db, &last_user.content, 4);
+            prompt.push_str(&crate::documents::prompt_block(&passages));
+        }
+
         // Compétences : seuls les messages retenus (ou, pour les anciens
         // messages, une correspondance à la volée) injectent leur corps.
         let mut skill_bodies: Vec<(String, String)> = last_user
@@ -983,6 +990,19 @@ pub fn search_messages(
     state
         .db
         .search_messages(&query, limit.unwrap_or(20))
+        .map_err(failure)
+}
+
+/// Variante hybride (BM25 + rerank cosinus local) sans changer `search_messages`.
+#[tauri::command]
+pub fn search_messages_hybrid(
+    state: State<'_, AppState>,
+    query: String,
+    limit: Option<u32>,
+) -> Result<Vec<StoredMessage>, String> {
+    state
+        .db
+        .search_messages_hybrid(&query, limit.unwrap_or(20))
         .map_err(failure)
 }
 

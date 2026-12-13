@@ -4,6 +4,7 @@ import {
   Cable,
   Bot,
   Brain,
+  FileText,
   MessageSquarePlus,
   PanelLeftClose,
   PanelLeftOpen,
@@ -291,6 +292,18 @@ export function Sidebar() {
         >
           <Rocket size={18} strokeWidth={1.5} />
           {!collapsed && <span>{t("nav.fleet")}</span>}
+        </button>
+        <button
+          type="button"
+          className="sidebar-action"
+          title={t("nav.documents")}
+          onClick={() => {
+            setView("documents");
+            setSearchOpen(false);
+          }}
+        >
+          <FileText size={18} strokeWidth={1.5} />
+          {!collapsed && <span>{t("nav.documents")}</span>}
         </button>
         <button
           type="button"

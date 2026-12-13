@@ -1,0 +1,984 @@
+//! Bibliothèque de documents : ingestion, chunks, embeddings et recherche
+//! hybride (BM25 FTS5 + cosinus, fusion RRF).
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use glm_memory::{
+    cosine_similarity, local_embedding, reciprocal_rank_fusion, Db, Document, DocumentChunkDraft,
+    DocumentChunkRow, DocumentHit, DocumentStats, LOCAL_EMBEDDING_MODEL,
+};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use tauri::{AppHandle, Emitter};
+
+use crate::attachments;
+use crate::secrets;
+
+/// Événement IPC émis pour chaque document de la file d'indexation.
+pub const EVENT_DOCUMENT_PROGRESS: &str = "documents://progress";
+/// Nombre de résultats renvoyés par défaut par la recherche hybride.
+pub const DEFAULT_TOP_K: u32 = 8;
+/// Quota par défaut du corpus (Mo).
+pub const DEFAULT_QUOTA_MB: u64 = 512;
+/// Taille maximale d'un lot d'embeddings envoyé au provider.
+pub const EMBED_BATCH: usize = 32;
+
+pub const SETTING_PROVIDER: &str = "documents.embedProvider";
+pub const SETTING_MODEL: &str = "documents.embedModel";
+pub const SETTING_BASE_URL: &str = "documents.embedBaseUrl";
+pub const SETTING_PROVIDER_ID: &str = "documents.embedProviderId";
+pub const SETTING_QUOTA_MB: &str = "documents.quotaMb";
+pub const SETTING_TOP_K: &str = "documents.topK";
+pub const SETTING_INJECT: &str = "documents.inject";
+
+/// Configuration d'embedding résolue depuis les réglages et les providers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmbeddingConfig {
+    /// `ollama`, `openai` ou `local`.
+    pub provider: String,
+    pub model: String,
+    pub base_url: String,
+    pub api_key: Option<String>,
+}
+
+impl EmbeddingConfig {
+    pub fn local() -> Self {
+        Self {
+            provider: "local".into(),
+            model: LOCAL_EMBEDDING_MODEL.into(),
+            base_url: String::new(),
+            api_key: None,
+        }
+    }
+
+    /// Résout le provider/modèle : Ollama local par défaut, OpenAI-compatible
+    /// avec la clé du provider existant (Secret Service), ou repli local.
+    pub fn load(db: &Db) -> Self {
+        let provider = db
+            .get_setting(SETTING_PROVIDER)
+            .ok()
+            .flatten()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| "ollama".to_string());
+        match provider.as_str() {
+            "local" => Self::local(),
+            "openai" => {
+                let providers = db.list_providers().unwrap_or_default();
+                let requested = db
+                    .get_setting(SETTING_PROVIDER_ID)
+                    .ok()
+                    .flatten()
+                    .filter(|value| !value.trim().is_empty());
+                let selected = requested
+                    .as_deref()
+                    .and_then(|id| providers.iter().find(|provider| provider.id == id))
+                    .or_else(|| {
+                        providers
+                            .iter()
+                            .find(|provider| provider.enabled && provider.protocol != "ollama")
+                    });
+                let model = db
+                    .get_setting(SETTING_MODEL)
+                    .ok()
+                    .flatten()
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or_else(|| "text-embedding-3-small".to_string());
+                match selected {
+                    Some(provider) => Self {
+                        provider: "openai".into(),
+                        model,
+                        base_url: provider.base_url.clone(),
+                        api_key: secrets::load(&provider.id).ok().flatten(),
+                    },
+                    None => Self {
+                        provider: "openai".into(),
+                        model,
+                        base_url: db
+                            .get_setting(SETTING_BASE_URL)
+                            .ok()
+                            .flatten()
+                            .filter(|value| !value.trim().is_empty())
+                            .unwrap_or_else(|| "https://api.openai.com".to_string()),
+                        api_key: None,
+                    },
+                }
+            }
+            _ => {
+                let model = db
+                    .get_setting(SETTING_MODEL)
+                    .ok()
+                    .flatten()
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or_else(|| "nomic-embed-text".to_string());
+                let base_url = db
+                    .get_setting(SETTING_BASE_URL)
+                    .ok()
+                    .flatten()
+                    .filter(|value| !value.trim().is_empty())
+                    .or_else(|| {
+                        db.get_provider("ollama-local")
+                            .ok()
+                            .flatten()
+                            .map(|provider| provider.base_url)
+                    })
+                    .or_else(|| std::env::var("OLLAMA_HOST").ok())
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or_else(|| glm_llm::ollama::DEFAULT_BASE_URL.to_string());
+                Self {
+                    provider: "ollama".into(),
+                    model,
+                    base_url,
+                    api_key: None,
+                }
+            }
+        }
+    }
+}
+
+/// Résultat d'une passe d'embedding, avec le compte des cache hits.
+#[derive(Debug, Clone)]
+pub struct EmbedOutcome {
+    pub vectors: Vec<Vec<f32>>,
+    pub model: String,
+    pub cached: usize,
+    pub computed: usize,
+    pub warning: Option<String>,
+}
+
+/// Progression simple par document (un événement IPC par étape).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentProgress {
+    pub document_id: String,
+    pub name: String,
+    /// `indexing`, `ready` ou `failed`.
+    pub status: String,
+    pub chunks: u64,
+    pub done: usize,
+    pub total: usize,
+    pub error: Option<String>,
+    pub warning: Option<String>,
+}
+
+fn emit_progress(app: Option<&AppHandle>, payload: &DocumentProgress) {
+    if let Some(app) = app {
+        let _ = app.emit(EVENT_DOCUMENT_PROGRESS, payload.clone());
+    }
+}
+
+/// Hash SHA-256 hexadécimal du contenu d'un extrait (clé du cache).
+pub fn content_hash(text: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(text.as_bytes());
+    format!("{:x}", hasher.finalize())
+}
+
+fn cache_model(config: &EmbeddingConfig) -> &str {
+    if config.provider == "local" {
+        LOCAL_EMBEDDING_MODEL
+    } else {
+        config.model.as_str()
+    }
+}
+
+/// Calcule les embeddings avec cache et batching.
+///
+/// En cas d'échec du provider (Ollama/OpenAI), bascule intégralement sur le
+/// repli local déterministe et l'indique dans `warning` et `model`.
+pub async fn embed_hashed(
+    db: &Db,
+    config: &EmbeddingConfig,
+    items: &[(String, String)],
+) -> EmbedOutcome {
+    if items.is_empty() {
+        return EmbedOutcome {
+            vectors: Vec::new(),
+            model: cache_model(config).to_string(),
+            cached: 0,
+            computed: 0,
+            warning: None,
+        };
+    }
+
+    let requested_model = cache_model(config).to_string();
+    let mut vectors: Vec<Option<Vec<f32>>> = vec![None; items.len()];
+    let mut cached = 0usize;
+    let mut missing: Vec<usize> = Vec::new();
+    for (index, (hash, _)) in items.iter().enumerate() {
+        match db.embedding_cache_get(hash, &requested_model) {
+            Ok(Some(vector)) => {
+                vectors[index] = Some(vector);
+                cached += 1;
+            }
+            _ => missing.push(index),
+        }
+    }
+
+    if missing.is_empty() {
+        return EmbedOutcome {
+            vectors: vectors
+                .into_iter()
+                .map(|value| value.unwrap_or_default())
+                .collect(),
+            model: requested_model,
+            cached,
+            computed: 0,
+            warning: None,
+        };
+    }
+
+    if config.provider != "local" {
+        let mut provider_vectors: Vec<Option<Vec<f32>>> = vec![None; missing.len()];
+        let mut failure = None;
+        for (batch_number, batch) in missing.chunks(EMBED_BATCH).enumerate() {
+            let texts: Vec<String> = batch.iter().map(|index| items[*index].1.clone()).collect();
+            match provider_embed(config, &texts).await {
+                Ok(batch_vectors) if batch_vectors.len() == texts.len() => {
+                    for (position, vector) in batch_vectors.into_iter().enumerate() {
+                        provider_vectors[batch_number * EMBED_BATCH + position] = Some(vector);
+                    }
+                }
+                Ok(_) => {
+                    failure =
+                        Some("Le provider a renvoyé un nombre de vecteurs inattendu.".to_string());
+                    break;
+                }
+                Err(error) => {
+                    failure = Some(error);
+                    break;
+                }
+            }
+        }
+        if failure.is_none() {
+            for (position, index) in missing.iter().enumerate() {
+                let vector = provider_vectors[position].take().unwrap_or_default();
+                let _ = db.embedding_cache_put(&items[*index].0, &requested_model, &vector);
+                vectors[*index] = Some(vector);
+            }
+            return EmbedOutcome {
+                vectors: vectors
+                    .into_iter()
+                    .map(|value| value.unwrap_or_default())
+                    .collect(),
+                model: requested_model,
+                cached,
+                computed: missing.len(),
+                warning: None,
+            };
+        }
+
+        // Repli local complet : on recalcule le lot manquant avec le modèle
+        // déterministe, en réutilisant son propre cache si présent.
+        let warning = format!(
+            "Embeddings « {} » indisponibles ({}) : repli local « {LOCAL_EMBEDDING_MODEL} ».",
+            config.model,
+            failure.unwrap_or_else(|| "erreur inconnue".to_string())
+        );
+        let mut computed = 0usize;
+        for index in missing {
+            let (hash, text) = &items[index];
+            let vector = match db.embedding_cache_get(hash, LOCAL_EMBEDDING_MODEL) {
+                Ok(Some(vector)) => {
+                    cached += 1;
+                    vector
+                }
+                _ => {
+                    let vector = local_embedding(text);
+                    let _ = db.embedding_cache_put(hash, LOCAL_EMBEDDING_MODEL, &vector);
+                    computed += 1;
+                    vector
+                }
+            };
+            vectors[index] = Some(vector);
+        }
+        return EmbedOutcome {
+            vectors: vectors
+                .into_iter()
+                .map(|value| value.unwrap_or_default())
+                .collect(),
+            model: LOCAL_EMBEDDING_MODEL.to_string(),
+            cached,
+            computed,
+            warning: Some(warning),
+        };
+    }
+
+    let mut computed = 0usize;
+    for index in missing {
+        let (hash, text) = &items[index];
+        let vector = local_embedding(text);
+        let _ = db.embedding_cache_put(hash, LOCAL_EMBEDDING_MODEL, &vector);
+        computed += 1;
+        vectors[index] = Some(vector);
+    }
+    EmbedOutcome {
+        vectors: vectors
+            .into_iter()
+            .map(|value| value.unwrap_or_default())
+            .collect(),
+        model: LOCAL_EMBEDDING_MODEL.to_string(),
+        cached,
+        computed,
+        warning: None,
+    }
+}
+
+/// Appelle le provider d'embeddings (Ollama puis repli legacy, ou OpenAI).
+async fn provider_embed(
+    config: &EmbeddingConfig,
+    texts: &[String],
+) -> Result<Vec<Vec<f32>>, String> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|error| error.to_string())?;
+    match config.provider.as_str() {
+        "openai" => {
+            let url = embedding_url(&config.base_url, "openai");
+            let mut request = client.post(&url).json(&serde_json::json!({
+                "model": config.model,
+                "input": texts,
+            }));
+            if let Some(key) = config.api_key.as_deref() {
+                request = request.bearer_auth(key);
+            }
+            let response = request.send().await.map_err(|error| error.to_string())?;
+            let status = response.status();
+            let body: serde_json::Value =
+                response.json().await.map_err(|error| error.to_string())?;
+            if !status.is_success() {
+                return Err(format!(
+                    "HTTP {} : {}",
+                    status.as_u16(),
+                    body.get("error")
+                        .and_then(|error| error.get("message"))
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("requête refusée")
+                ));
+            }
+            parse_embeddings(&body, "embeddings")
+        }
+        _ => {
+            let url = embedding_url(&config.base_url, "ollama");
+            let response = client
+                .post(&url)
+                .json(&serde_json::json!({
+                    "model": config.model,
+                    "input": texts,
+                }))
+                .send()
+                .await;
+            if let Ok(response) = response {
+                if response.status().is_success() {
+                    if let Ok(body) = response.json::<serde_json::Value>().await {
+                        if let Ok(vectors) = parse_embeddings(&body, "embeddings") {
+                            if vectors.len() == texts.len() {
+                                return Ok(vectors);
+                            }
+                        }
+                    }
+                }
+            }
+            // Ancien endpoint Ollama, un texte à la fois.
+            let mut vectors = Vec::with_capacity(texts.len());
+            for text in texts {
+                let legacy_url = embedding_url(&config.base_url, "ollama-legacy");
+                let response = client
+                    .post(&legacy_url)
+                    .json(&serde_json::json!({ "model": config.model, "prompt": text }))
+                    .send()
+                    .await
+                    .map_err(|error| error.to_string())?;
+                let status = response.status();
+                let body: serde_json::Value =
+                    response.json().await.map_err(|error| error.to_string())?;
+                if !status.is_success() {
+                    return Err(format!("HTTP {}", status.as_u16()));
+                }
+                vectors.push(
+                    parse_embeddings(&body, "embedding")?
+                        .into_iter()
+                        .next()
+                        .ok_or("Réponse Ollama sans vecteur".to_string())?,
+                );
+            }
+            Ok(vectors)
+        }
+    }
+}
+
+fn parse_embeddings(body: &serde_json::Value, key: &str) -> Result<Vec<Vec<f32>>, String> {
+    let raw = body
+        .get(key)
+        .ok_or_else(|| format!("Champ « {key} » absent de la réponse"))?;
+    let as_vector = |value: &serde_json::Value| -> Option<Vec<f32>> {
+        value
+            .as_array()?
+            .iter()
+            .map(|item| item.as_f64().map(|number| number as f32))
+            .collect()
+    };
+    match raw {
+        serde_json::Value::Array(items) => {
+            if items.iter().all(|item| item.is_number()) {
+                as_vector(raw)
+                    .map(|vector| vec![vector])
+                    .ok_or_else(|| "Vecteur invalide".to_string())
+            } else {
+                items
+                    .iter()
+                    .map(|item| as_vector(item).ok_or_else(|| "Vecteur invalide".to_string()))
+                    .collect()
+            }
+        }
+        _ => Err("Format de réponse d'embedding inconnu".into()),
+    }
+}
+
+fn embedding_url(base_url: &str, kind: &str) -> String {
+    let base = base_url.trim().trim_end_matches('/');
+    match kind {
+        "ollama" => format!("{base}/api/embed"),
+        "ollama-legacy" => format!("{base}/api/embeddings"),
+        _ if base.ends_with("/v1") => format!("{base}/embeddings"),
+        _ => format!("{base}/v1/embeddings"),
+    }
+}
+
+/// Vérifie le quota du corpus avant d'ingérer un fichier.
+pub fn quota_bytes(db: &Db) -> u64 {
+    db.get_setting(SETTING_QUOTA_MB)
+        .ok()
+        .flatten()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(DEFAULT_QUOTA_MB)
+        .clamp(16, 8_192)
+        .saturating_mul(1_000_000)
+}
+
+pub fn top_k(db: &Db) -> u32 {
+    db.get_setting(SETTING_TOP_K)
+        .ok()
+        .flatten()
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(DEFAULT_TOP_K)
+        .clamp(1, 50)
+}
+
+/// Ingère un fichier : extraction, fiche document, chunks, embeddings, cache.
+pub async fn ingest_path(
+    db: &Db,
+    path: &Path,
+    config: &EmbeddingConfig,
+    app: Option<&AppHandle>,
+    done: usize,
+    total: usize,
+) -> Result<Document, String> {
+    let canonical = std::fs::canonicalize(path)
+        .map_err(|error| format!("Fichier introuvable : {} ({error})", path.display()))?;
+    if !canonical.is_file() {
+        return Err(format!("Ce n'est pas un fichier : {}", canonical.display()));
+    }
+    let metadata = std::fs::metadata(&canonical).map_err(|error| error.to_string())?;
+    let kind = canonical
+        .extension()
+        .map(|value| value.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    let detected = attachments::kind_for(&kind);
+    if detected == "unknown" || detected == "image" {
+        return Err(format!(
+            "Format « .{kind} » non pris en charge dans la bibliothèque."
+        ));
+    }
+
+    let stats = db
+        .document_stats(quota_bytes(db))
+        .map_err(|error| error.to_string())?;
+    let existing_size = db
+        .document_by_path(&canonical.to_string_lossy())
+        .map_err(|error| error.to_string())?
+        .map(|document| document.size)
+        .unwrap_or(0);
+    if stats.corpus_bytes.saturating_sub(existing_size) + metadata.len() > stats.quota_bytes {
+        return Err(format!(
+            "Quota du corpus dépassé ({} Mo utilisés sur {} Mo). Supprimez des documents ou augmentez le quota.",
+            stats.corpus_bytes / 1_000_000,
+            stats.quota_bytes / 1_000_000
+        ));
+    }
+
+    let name = canonical
+        .file_name()
+        .map(|value| value.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "document".to_string());
+    let extracted = attachments::extract_with_meta(&canonical)?;
+    if extracted.text.trim().is_empty() {
+        return Err(format!("Aucun texte exploitable dans « {name} »."));
+    }
+    let document = db
+        .upsert_document(
+            &canonical.to_string_lossy(),
+            &name,
+            &extracted.kind,
+            metadata.len(),
+            extracted.text.chars().count() as u64,
+            extracted.pages,
+            extracted.title.as_deref(),
+        )
+        .map_err(|error| error.to_string())?;
+
+    let indexing = DocumentProgress {
+        document_id: document.id.clone(),
+        name: name.clone(),
+        status: "indexing".into(),
+        chunks: 0,
+        done,
+        total,
+        error: None,
+        warning: None,
+    };
+    emit_progress(app, &indexing);
+
+    let chunks = glm_memory::chunk_document(&extracted.text);
+    if chunks.is_empty() {
+        db.fail_document(&document.id, "Aucun extrait produit.")
+            .map_err(|error| error.to_string())?;
+        return Err(format!("Aucun extrait produit pour « {name} »."));
+    }
+    let items: Vec<(String, String)> = chunks
+        .iter()
+        .map(|chunk| (content_hash(&chunk.content), chunk.content.clone()))
+        .collect();
+    let embeddings = embed_hashed(db, config, &items).await;
+    if embeddings.vectors.len() != chunks.len() {
+        db.fail_document(&document.id, "Embeddings incomplets.")
+            .map_err(|error| error.to_string())?;
+        return Err("Embeddings incomplets : réessayez.".into());
+    }
+
+    let drafts: Vec<DocumentChunkDraft> = chunks
+        .iter()
+        .zip(embeddings.vectors.iter())
+        .enumerate()
+        .map(|(index, (chunk, vector))| DocumentChunkDraft {
+            content: chunk.content.clone(),
+            section: chunk.section.clone(),
+            page: chunk.page,
+            chars: chunk.content.chars().count() as u64,
+            content_hash: items[index].0.clone(),
+            embedding: Some(vector.clone()),
+            embed_model: Some(embeddings.model.clone()),
+        })
+        .collect();
+    db.replace_document_chunks(&document.id, &drafts, Some(&embeddings.model))
+        .map_err(|error| error.to_string())?;
+
+    let ready = DocumentProgress {
+        document_id: document.id.clone(),
+        name: name.clone(),
+        status: "ready".into(),
+        chunks: drafts.len() as u64,
+        done,
+        total,
+        error: None,
+        warning: embeddings.warning.clone().or_else(|| {
+            (embeddings.cached > 0 && embeddings.computed == 0).then(|| {
+                format!(
+                    "{} extrait(s) réutilisé(s) depuis le cache d'embeddings.",
+                    embeddings.cached
+                )
+            })
+        }),
+    };
+    emit_progress(app, &ready);
+    db.get_document(&document.id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Document introuvable après indexation.".to_string())
+}
+
+/// Marque un échec d'ingestion et émet l'événement correspondant.
+pub fn mark_failed(app: Option<&AppHandle>, name: &str, error: &str, done: usize, total: usize) {
+    emit_progress(
+        app,
+        &DocumentProgress {
+            document_id: String::new(),
+            name: name.to_string(),
+            status: "failed".into(),
+            chunks: 0,
+            done,
+            total,
+            error: Some(error.to_string()),
+            warning: None,
+        },
+    );
+}
+
+/// Recherche hybride : BM25 FTS5 + cosinus des vecteurs stockés, fusion RRF.
+pub async fn search(
+    db: &Db,
+    query: &str,
+    top_k: u32,
+    config: &EmbeddingConfig,
+) -> Result<Vec<DocumentHit>, String> {
+    let query = query.trim();
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+    let hash = content_hash(query);
+    let embedding = embed_hashed(db, config, &[(hash.clone(), query.to_string())]).await;
+    let mut query_vector = embedding
+        .vectors
+        .first()
+        .cloned()
+        .unwrap_or_else(|| local_embedding(query));
+    let mut vector_model = embedding.model.clone();
+
+    let candidates = (top_k.saturating_mul(4)).max(24);
+    let fts = db
+        .search_document_chunks_fts(query, candidates)
+        .map_err(|error| error.to_string())?;
+    let mut vectors = db
+        .document_chunk_vectors(Some(&vector_model))
+        .map_err(|error| error.to_string())?;
+    // Le corpus peut avoir été indexé avec un autre modèle (repli local après
+    // une panne, ou provider nouvellement disponible). On retente avec le
+    // modèle local pour conserver une recherche vectorielle.
+    if vectors.is_empty() && vector_model != glm_memory::LOCAL_EMBEDDING_MODEL {
+        let local = embed_hashed(db, &EmbeddingConfig::local(), &[(hash, query.to_string())]).await;
+        if let Some(vector) = local.vectors.first() {
+            query_vector = vector.clone();
+            vector_model = local.model.clone();
+            vectors = db
+                .document_chunk_vectors(Some(&vector_model))
+                .map_err(|error| error.to_string())?;
+        }
+    }
+
+    let mut cosine_rows: Vec<(String, f32)> = vectors
+        .iter()
+        .map(|row| {
+            (
+                row.chunk_id.clone(),
+                cosine_similarity(&query_vector, &row.embedding),
+            )
+        })
+        .collect();
+    cosine_rows.sort_by(|left, right| {
+        right
+            .1
+            .partial_cmp(&left.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    cosine_rows.truncate(candidates as usize);
+
+    let fts_ids: Vec<String> = fts.iter().map(|row| row.chunk_id.clone()).collect();
+    let vector_ids: Vec<String> = cosine_rows.iter().map(|(id, _)| id.clone()).collect();
+    let fused = reciprocal_rank_fusion(&[fts_ids.clone(), vector_ids.clone()], top_k as usize);
+    if fused.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut metadata: HashMap<String, DocumentChunkRow> = HashMap::new();
+    for row in fts {
+        metadata.insert(row.chunk_id.clone(), row);
+    }
+    for row in vectors {
+        metadata
+            .entry(row.chunk_id.clone())
+            .or_insert(DocumentChunkRow {
+                chunk_id: row.chunk_id,
+                document_id: row.document_id,
+                name: row.name,
+                path: row.path,
+                seq: row.seq,
+                content: row.content,
+                section: row.section,
+                page: row.page,
+                bm25: 0.0,
+            });
+    }
+    let cosine_map: HashMap<&str, f32> = cosine_rows
+        .iter()
+        .map(|(id, score)| (id.as_str(), *score))
+        .collect();
+    let fts_set: std::collections::HashSet<&str> = fts_ids.iter().map(String::as_str).collect();
+    let vector_set: std::collections::HashSet<&str> =
+        vector_ids.iter().map(String::as_str).collect();
+
+    let mut hits = Vec::new();
+    for (chunk_id, score) in fused {
+        let Some(row) = metadata.remove(&chunk_id) else {
+            continue;
+        };
+        let origin = match (
+            fts_set.contains(chunk_id.as_str()),
+            vector_set.contains(chunk_id.as_str()),
+        ) {
+            (true, true) => "hybride",
+            (true, false) => "plein-texte",
+            _ => "vecteur",
+        };
+        hits.push(DocumentHit {
+            chunk_id,
+            document_id: row.document_id,
+            name: row.name,
+            path: row.path,
+            seq: row.seq,
+            content: row.content,
+            section: row.section,
+            page: row.page,
+            score,
+            cosine: cosine_map.get(row.chunk_id.as_str()).copied(),
+            origin: origin.to_string(),
+        });
+    }
+    Ok(hits)
+}
+
+/// Injecte les meilleurs passages dans le prompt système (option
+/// `documents.inject`). Utilise BM25 pour rester synchrone et sans appel réseau
+/// au moment de l'envoi du message.
+pub fn prompt_passages(db: &Db, query: &str, limit: u32) -> Vec<DocumentChunkRow> {
+    if !injection_enabled(db) {
+        return Vec::new();
+    }
+    db.search_document_chunks_fts(query, limit)
+        .unwrap_or_default()
+}
+
+pub fn injection_enabled(db: &Db) -> bool {
+    db.get_setting(SETTING_INJECT)
+        .ok()
+        .flatten()
+        .map(|value| value != "false")
+        .unwrap_or(false)
+}
+
+/// Bloc de prompt citant fichier, page et section.
+pub fn prompt_block(hits: &[DocumentChunkRow]) -> String {
+    if hits.is_empty() {
+        return String::new();
+    }
+    let mut block = String::from(
+        "\n\nPassages de la bibliothèque de documents (cite le fichier et la page ou la section entre crochets quand tu t'appuies dessus) :\n",
+    );
+    for hit in hits {
+        let location = location_label(hit.page, hit.section.as_deref());
+        let excerpt: String = hit.content.replace('\n', " ").chars().take(700).collect();
+        block.push_str(&format!("- [{} · {}] {}\n", hit.name, location, excerpt));
+    }
+    block
+}
+
+fn location_label(page: Option<u32>, section: Option<&str>) -> String {
+    let mut parts = Vec::new();
+    if let Some(page) = page {
+        parts.push(format!("page {page}"));
+    }
+    if let Some(section) = section.filter(|value| !value.trim().is_empty()) {
+        parts.push(section.trim().to_string());
+    }
+    if parts.is_empty() {
+        "document".to_string()
+    } else {
+        parts.join(" · ")
+    }
+}
+
+/// Formate les résultats de `rag_search` avec leurs sources cliquables.
+pub fn format_hits(query: &str, hits: &[DocumentHit]) -> String {
+    if hits.is_empty() {
+        return format!(
+            "Aucun passage trouvé dans la bibliothèque pour « {query} ». Vérifiez que les documents sont indexés dans la vue Documents."
+        );
+    }
+    let mut output = format!("Passages pertinents pour « {query} » :\n");
+    for (index, hit) in hits.iter().enumerate() {
+        let location = location_label(hit.page, hit.section.as_deref());
+        let excerpt: String = hit.content.replace('\n', " ").chars().take(700).collect();
+        output.push_str(&format!(
+            "\n{}. [{} · {}] — score {:.3} ({})\n   {}\n   Fichier : {}\n",
+            index + 1,
+            hit.name,
+            location,
+            hit.score,
+            hit.origin,
+            excerpt,
+            hit.path
+        ));
+    }
+    output
+}
+
+pub fn stats(db: &Db) -> Result<DocumentStats, String> {
+    let mut stats = db
+        .document_stats(quota_bytes(db))
+        .map_err(|error| error.to_string())?;
+    stats.database_bytes = std::fs::metadata(glm_core::data_dir().join(glm_memory::DATABASE_FILE))
+        .map(|metadata| metadata.len())
+        .unwrap_or(0);
+    Ok(stats)
+}
+
+/// Vérifie qu'un chemin appartient bien au corpus avant de l'ouvrir.
+pub fn open_document(db: &Db, path: &str) -> Result<PathBuf, String> {
+    let canonical = std::fs::canonicalize(path)
+        .map_err(|error| format!("Fichier introuvable : {path} ({error})"))?;
+    let canonical_text = canonical.to_string_lossy().into_owned();
+    if db
+        .document_by_path(&canonical_text)
+        .map_err(|error| error.to_string())?
+        .is_none()
+    {
+        return Err("Ce fichier n'appartient pas à la bibliothèque de documents.".into());
+    }
+    Ok(canonical)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read_file(path: &Path) -> String {
+        std::fs::read_to_string(path).expect("lecture")
+    }
+
+    #[test]
+    fn builds_provider_urls() {
+        assert_eq!(
+            embedding_url("http://127.0.0.1:11434", "ollama"),
+            "http://127.0.0.1:11434/api/embed"
+        );
+        assert_eq!(
+            embedding_url("http://127.0.0.1:11434/", "ollama-legacy"),
+            "http://127.0.0.1:11434/api/embeddings"
+        );
+        assert_eq!(
+            embedding_url("https://api.openai.com/v1", "openai"),
+            "https://api.openai.com/v1/embeddings"
+        );
+        assert_eq!(
+            embedding_url("https://example.test", "openai"),
+            "https://example.test/v1/embeddings"
+        );
+    }
+
+    #[test]
+    fn parses_openai_and_ollama_payloads() {
+        let body = serde_json::json!({ "embeddings": [[0.1, 0.2], [0.3, 0.4]] });
+        let vectors = parse_embeddings(&body, "embeddings").expect("vecteurs");
+        assert_eq!(vectors, vec![vec![0.1, 0.2], vec![0.3, 0.4]]);
+        let legacy = serde_json::json!({ "embedding": [0.5, 0.6] });
+        let vectors = parse_embeddings(&legacy, "embedding").expect("vecteur");
+        assert_eq!(vectors, vec![vec![0.5, 0.6]]);
+    }
+
+    #[tokio::test]
+    async fn caches_local_embeddings_and_reuses_them() {
+        let db = Db::open_in_memory().expect("db");
+        let config = EmbeddingConfig::local();
+        let items = vec![
+            (
+                content_hash("premier extrait"),
+                "premier extrait".to_string(),
+            ),
+            (content_hash("second extrait"), "second extrait".to_string()),
+        ];
+        let first = embed_hashed(&db, &config, &items).await;
+        assert_eq!(first.computed, 2);
+        assert_eq!(first.cached, 0);
+        let second = embed_hashed(&db, &config, &items).await;
+        assert_eq!(second.computed, 0);
+        assert_eq!(second.cached, 2);
+        assert_eq!(first.vectors, second.vectors);
+    }
+
+    #[tokio::test]
+    async fn indexes_text_and_finds_the_right_chunk() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let path = directory.path().join("marsupiaux.txt");
+        std::fs::write(
+            &path,
+            "# Marsupiaux\n\nLe kangourou est un marsupial d'Australie.\n\n\
+             # Oiseaux\n\nLe manchot empereur vit en Antarctique.",
+        )
+        .expect("écriture");
+        let db = Db::open_in_memory().expect("db");
+        let config = EmbeddingConfig::local();
+        let document = ingest_path(&db, &path, &config, None, 0, 1)
+            .await
+            .expect("ingestion");
+        assert_eq!(document.status, "ready");
+        assert!(document.chunk_count >= 1);
+        assert_eq!(document.title.as_deref(), Some("Marsupiaux"));
+
+        let hits = search(&db, "kangourou marsupial", 4, &config)
+            .await
+            .expect("recherche");
+        assert!(!hits.is_empty());
+        assert_eq!(hits[0].name, "marsupiaux.txt");
+        assert!(hits[0].content.contains("kangourou"));
+        assert_eq!(hits[0].section.as_deref(), Some("Marsupiaux"));
+        assert_eq!(hits[0].path, path.canonicalize().unwrap().to_string_lossy());
+
+        let stored = read_file(&path);
+        assert!(stored.contains("manchot"));
+    }
+
+    #[tokio::test]
+    async fn reindex_reuses_chunk_cache() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let path = directory.path().join("cache.md");
+        std::fs::write(&path, "# Cache\n\nUn texte stable pour le cache.").expect("écriture");
+        let db = Db::open_in_memory().expect("db");
+        let config = EmbeddingConfig::local();
+        ingest_path(&db, &path, &config, None, 0, 1)
+            .await
+            .expect("première ingestion");
+        let stats = db.document_stats(quota_bytes(&db)).expect("stats");
+        assert_eq!(stats.chunks, 1);
+        assert_eq!(stats.embedded_chunks, 1);
+        ingest_path(&db, &path, &config, None, 0, 1)
+            .await
+            .expect("réindexation");
+        let stats = db.document_stats(quota_bytes(&db)).expect("stats");
+        assert_eq!(stats.chunks, 1);
+    }
+
+    /// Test manuel d'un vrai PDF :
+    /// `GLM_TEST_PDF=/tmp/essai.pdf GLM_TEST_QUERY="kiwi oiseau" cargo test -p glm-desktop manual_pdf_roundtrip -- --ignored --nocapture`
+    #[tokio::test]
+    #[ignore = "test manuel : fournir GLM_TEST_PDF (et GLM_TEST_QUERY)"]
+    async fn manual_pdf_roundtrip() {
+        let Ok(path) = std::env::var("GLM_TEST_PDF") else {
+            eprintln!("GLM_TEST_PDF absent : test ignoré.");
+            return;
+        };
+        let query = std::env::var("GLM_TEST_QUERY").unwrap_or_else(|_| "kiwi oiseau".to_string());
+        let db = Db::open_in_memory().expect("db");
+        let config = EmbeddingConfig::local();
+        let document = ingest_path(&db, Path::new(&path), &config, None, 0, 1)
+            .await
+            .expect("ingestion PDF");
+        eprintln!(
+            "PDF indexé : {} · {} extraits · {} page(s) · titre {:?}",
+            document.name,
+            document.chunk_count,
+            document.pages.unwrap_or(0),
+            document.title
+        );
+        assert_eq!(document.kind, "pdf");
+        assert!(document.chunk_count >= 1);
+        let hits = search(&db, &query, 5, &config).await.expect("recherche");
+        for hit in &hits {
+            eprintln!(
+                "→ {} · page {:?} · {:?} · score {:.3} · {}",
+                hit.name, hit.page, hit.section, hit.score, hit.origin
+            );
+        }
+        assert!(!hits.is_empty(), "aucun passage pour « {query} »");
+        assert!(hits.iter().any(|hit| hit.path == path));
+    }
+}

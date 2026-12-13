@@ -9,6 +9,7 @@ import {
   Cpu,
   Database,
   Download,
+  FileText,
   Info,
   Keyboard,
   Mic,
@@ -24,6 +25,7 @@ import {
 } from "lucide-react";
 import type {
   ApprovalsView,
+  DocumentStats,
   OllamaModel,
   ProviderCatalogEntry,
   ProviderTestResult,
@@ -57,6 +59,7 @@ const SECTIONS: Array<{ id: string; key: MessageKey; icon: typeof Settings2 }> =
   { id: "providers", key: "settings.section.providers", icon: Cpu },
   { id: "voice", key: "settings.section.voice", icon: Mic },
   { id: "memory", key: "settings.section.memory", icon: Database },
+  { id: "documents", key: "settings.section.documents", icon: FileText },
   { id: "privacy", key: "settings.section.privacy", icon: Shield },
   { id: "integrations", key: "settings.section.integrations", icon: Plug },
   { id: "fleet", key: "settings.section.fleet", icon: Rocket },
@@ -347,6 +350,7 @@ export function SettingsView() {
 
   const [settings, setSettings] = useState<SettingsMap>({});
   const [stats, setStats] = useState<DbStats | null>(null);
+  const [documentStats, setDocumentStats] = useState<DocumentStats | null>(null);
   const [providers, setProviders] = useState<ProviderView[]>([]);
   const [catalog, setCatalog] = useState<ProviderCatalogEntry[]>([]);
   const [voice, setVoice] = useState<VoiceStatus | null>(null);
@@ -389,9 +393,12 @@ export function SettingsView() {
         invoke<Array<unknown>>("list_mcp_servers"),
         invoke<Array<unknown>>("list_skills"),
         invoke<ConnectionView[]>("connections_list"),
+        invoke<DocumentStats>("documents_stats"),
       ]);
     const [settingsResult, statsResult, providersResult, catalogResult, voiceResult, mcpResult, skillsResult] =
       results;
+    const connectionsResult = results[7];
+    const documentsResult = results[8];
 
     if (settingsResult.status === "fulfilled") setSettings(settingsResult.value);
     if (statsResult.status === "fulfilled") setStats(statsResult.value);
@@ -400,9 +407,11 @@ export function SettingsView() {
     if (voiceResult.status === "fulfilled") setVoice(voiceResult.value);
     if (mcpResult.status === "fulfilled") setMcpCount(mcpResult.value.length);
     if (skillsResult.status === "fulfilled") setSkillCount(skillsResult.value.length);
-    const connectionsResult = results[7];
     if (connectionsResult?.status === "fulfilled") {
       setConnections(connectionsResult.value);
+    }
+    if (documentsResult?.status === "fulfilled") {
+      setDocumentStats(documentsResult.value);
     }
   }, []);
 
@@ -1161,6 +1170,142 @@ export function SettingsView() {
               </button>
             </div>
             <p className="settings-mono">{stats?.dataDir}</p>
+          </>
+        )}
+
+        {section === "documents" && (
+          <>
+            <h3>{t("settings.section.documents")}</h3>
+            <p className="settings-footnote">{t("settings.documents.providerHint")}</p>
+            <div className="setting-row">
+              <div>
+                <strong>{t("settings.documents.provider")}</strong>
+                <p>{t("settings.documents.providerHint")}</p>
+              </div>
+              <select
+                value={get("documents.embedProvider", "ollama")}
+                onChange={(event) => update("documents.embedProvider", event.target.value)}
+              >
+                <option value="ollama">Ollama (local)</option>
+                <option value="openai">OpenAI-compatible</option>
+                <option value="local">{t("settings.documents.local")}</option>
+              </select>
+            </div>
+            {get("documents.embedProvider", "ollama") !== "local" && (
+              <div className="setting-row">
+                <div>
+                  <strong>{t("settings.documents.model")}</strong>
+                  <p>{t("settings.documents.modelHint")}</p>
+                </div>
+                <input
+                  type="text"
+                  value={get(
+                    "documents.embedModel",
+                    get("documents.embedProvider", "ollama") === "openai"
+                      ? "text-embedding-3-small"
+                      : "nomic-embed-text",
+                  )}
+                  placeholder="nomic-embed-text"
+                  onChange={(event) => update("documents.embedModel", event.target.value)}
+                />
+              </div>
+            )}
+            {get("documents.embedProvider", "ollama") === "openai" && (
+              <div className="setting-row">
+                <div>
+                  <strong>{t("settings.documents.providerId")}</strong>
+                  <p>{t("settings.documents.providerIdHint")}</p>
+                </div>
+                <select
+                  value={get("documents.embedProviderId", "")}
+                  onChange={(event) =>
+                    update("documents.embedProviderId", event.target.value)
+                  }
+                >
+                  <option value="">—</option>
+                  {providers
+                    .filter((entry) => entry.provider.protocol !== "ollama")
+                    .map((entry) => (
+                      <option key={entry.provider.id} value={entry.provider.id}>
+                        {entry.provider.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            )}
+            {get("documents.embedProvider", "ollama") !== "local" && (
+              <div className="setting-row">
+                <div>
+                  <strong>{t("settings.documents.baseUrl")}</strong>
+                  <p>{t("settings.documents.baseUrlHint")}</p>
+                </div>
+                <input
+                  type="text"
+                  value={get("documents.embedBaseUrl", "")}
+                  placeholder="http://127.0.0.1:11434"
+                  onChange={(event) =>
+                    update("documents.embedBaseUrl", event.target.value)
+                  }
+                />
+              </div>
+            )}
+            <div className="setting-row">
+              <div>
+                <strong>{t("settings.documents.topK")}</strong>
+                <p>{t("settings.documents.topKHint")}</p>
+              </div>
+              <input
+                type="number"
+                min={1}
+                max={50}
+                value={get("documents.topK", "8")}
+                onChange={(event) => update("documents.topK", event.target.value)}
+              />
+            </div>
+            <div className="setting-row">
+              <div>
+                <strong>{t("settings.documents.quota")}</strong>
+                <p>{t("settings.documents.quotaHint")}</p>
+              </div>
+              <input
+                type="number"
+                min={16}
+                max={8192}
+                value={get("documents.quotaMb", "512")}
+                onChange={(event) =>
+                  update("documents.quotaMb", event.target.value)
+                }
+              />
+            </div>
+            <Toggle
+              checked={get("documents.inject", "false") === "true"}
+              onChange={(value) =>
+                update("documents.inject", value ? "true" : "false")
+              }
+              label={t("documents.inject")}
+              hint={t("documents.injectHint")}
+            />
+            <div className="setting-row">
+              <div>
+                <strong>{t("documents.title")}</strong>
+                <p>
+                  {documentStats
+                    ? t("settings.documents.stats", {
+                        documents: documentStats.documents,
+                        chunks: documentStats.chunks,
+                        size: bytes(documentStats.corpusBytes),
+                      })
+                    : t("documents.empty")}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="cta-button"
+                onClick={() => setView("documents")}
+              >
+                {t("settings.documents.openView")}
+              </button>
+            </div>
           </>
         )}
 

@@ -51,7 +51,7 @@ fn now_ms() -> i64 {
 fn is_read_only(name: &str) -> bool {
     matches!(
         name,
-        "read_file" | "list_directory" | "web_search" | "screenshot"
+        "read_file" | "list_directory" | "web_search" | "screenshot" | "rag_search"
     ) || name.starts_with("skill__")
 }
 
@@ -325,6 +325,7 @@ mod tests {
     #[test]
     fn classifies_safe_and_sensitive_tools() {
         assert_eq!(default_blacklist_reason(&spec("web_search", true)), None);
+        assert_eq!(default_blacklist_reason(&spec("rag_search", false)), None);
         assert_eq!(
             default_blacklist_reason(&spec("run_shell", true)),
             Some("shell")

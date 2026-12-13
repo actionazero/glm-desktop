@@ -189,6 +189,67 @@ export interface Attachment {
   createdAt: number;
 }
 
+export type DocumentStatus = "pending" | "indexing" | "ready" | "failed";
+
+/** Document indexé dans la bibliothèque RAG. */
+export interface DocumentRecord {
+  id: string;
+  name: string;
+  path: string;
+  kind: string;
+  size: number;
+  chars: number;
+  pages: number | null;
+  title: string | null;
+  status: DocumentStatus;
+  error: string | null;
+  chunkCount: number;
+  embedModel: string | null;
+  createdAt: number;
+  updatedAt: number;
+  indexedAt: number | null;
+}
+
+/** Passage trouvé par la recherche hybride, avec sa source. */
+export interface DocumentHit {
+  chunkId: string;
+  documentId: string;
+  name: string;
+  path: string;
+  seq: number;
+  content: string;
+  section: string | null;
+  page: number | null;
+  score: number;
+  cosine: number | null;
+  origin: "hybride" | "plein-texte" | "vecteur";
+}
+
+export interface DocumentStats {
+  documents: number;
+  chunks: number;
+  embeddedChunks: number;
+  corpusBytes: number;
+  quotaBytes: number;
+  databaseBytes: number;
+}
+
+export interface DocumentProgress {
+  documentId: string;
+  name: string;
+  status: "indexing" | "ready" | "failed";
+  chunks: number;
+  done: number;
+  total: number;
+  error: string | null;
+  warning: string | null;
+}
+
+export interface DocumentIngestReport {
+  documents: DocumentRecord[];
+  failed: string[];
+}
+
 
 /** Adaptateur de CLI d'agent de code. */
 export interface AgentInfo {
@@ -597,6 +658,7 @@ export const IPC_EVENTS = {
   browserPreview: "browser://preview",
   closeRequested: "app://close-requested",
   agentStatus: "agent://status",
+  documentsProgress: "documents://progress",
 } as const;
 
 export type IpcEvent = (typeof IPC_EVENTS)[keyof typeof IPC_EVENTS];

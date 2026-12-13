@@ -1,0 +1,155 @@
+//! Commandes Tauri : bibliothèque de documents (ingestion, recherche, quota).
+
+use std::path::Path;
+
+use glm_memory::{Document, DocumentHit, DocumentStats};
+use serde::Serialize;
+use tauri::{AppHandle, State};
+
+use crate::documents::{self, EmbeddingConfig};
+use crate::state::AppState;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentIngestReport {
+    pub documents: Vec<Document>,
+    pub failed: Vec<String>,
+}
+
+fn failure(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+fn file_name(path: &str) -> String {
+    Path::new(path)
+        .file_name()
+        .map(|value| value.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.to_string())
+}
+
+#[tauri::command]
+pub fn documents_list(state: State<'_, AppState>) -> Result<Vec<Document>, String> {
+    state.db.list_documents().map_err(failure)
+}
+
+#[tauri::command]
+pub fn documents_stats(state: State<'_, AppState>) -> Result<DocumentStats, String> {
+    documents::stats(&state.db)
+}
+
+/// Ingère une liste de fichiers, séquentiellement, avec un événement de
+/// progression par document (`documents://progress`).
+#[tauri::command]
+pub async fn documents_ingest(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+) -> Result<DocumentIngestReport, String> {
+    let guard = state.documents_lock.lock().await;
+    let config = EmbeddingConfig::load(&state.db);
+    let total = paths.len();
+    let mut documents = Vec::new();
+    let mut failed = Vec::new();
+    for (index, path) in paths.iter().enumerate() {
+        match documents::ingest_path(
+            &state.db,
+            Path::new(path),
+            &config,
+            Some(&app),
+            index,
+            total,
+        )
+        .await
+        {
+            Ok(document) => documents.push(document),
+            Err(error) => {
+                documents::mark_failed(Some(&app), &file_name(path), &error, index, total);
+                failed.push(format!("{} : {error}", file_name(path)));
+            }
+        }
+    }
+    drop(guard);
+    Ok(DocumentIngestReport { documents, failed })
+}
+
+/// Réindexe un document ou tout le corpus.
+#[tauri::command]
+pub async fn documents_reindex(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    document_id: Option<String>,
+) -> Result<DocumentIngestReport, String> {
+    let guard = state.documents_lock.lock().await;
+    let config = EmbeddingConfig::load(&state.db);
+    let all = state.db.list_documents().map_err(failure)?;
+    let selected: Vec<Document> = all
+        .into_iter()
+        .filter(|document| document_id.as_deref().is_none_or(|id| id == document.id))
+        .collect();
+    let total = selected.len();
+    let mut documents = Vec::new();
+    let mut failed = Vec::new();
+    for (index, document) in selected.iter().enumerate() {
+        match documents::ingest_path(
+            &state.db,
+            Path::new(&document.path),
+            &config,
+            Some(&app),
+            index,
+            total,
+        )
+        .await
+        {
+            Ok(updated) => documents.push(updated),
+            Err(error) => {
+                let _ = state.db.fail_document(&document.id, &error);
+                documents::mark_failed(Some(&app), &document.name, &error, index, total);
+                failed.push(format!("{} : {error}", document.name));
+            }
+        }
+    }
+    drop(guard);
+    Ok(DocumentIngestReport { documents, failed })
+}
+
+#[tauri::command]
+pub fn documents_delete(state: State<'_, AppState>, document_id: String) -> Result<(), String> {
+    if state
+        .db
+        .get_document(&document_id)
+        .map_err(failure)?
+        .is_none()
+    {
+        return Err("Document introuvable.".into());
+    }
+    state.db.delete_document(&document_id).map_err(failure)
+}
+
+#[tauri::command]
+pub async fn documents_search(
+    state: State<'_, AppState>,
+    query: String,
+    top_k: Option<u32>,
+) -> Result<Vec<DocumentHit>, String> {
+    if query.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let config = EmbeddingConfig::load(&state.db);
+    let limit = top_k
+        .unwrap_or_else(|| documents::top_k(&state.db))
+        .clamp(1, 50);
+    documents::search(&state.db, &query, limit, &config).await
+}
+
+/// Ouvre un document du corpus avec l'application par défaut du bureau.
+#[tauri::command]
+pub fn documents_open_path(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    let canonical = documents::open_document(&state.db, &path)?;
+    std::process::Command::new("xdg-open")
+        .arg(&canonical)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|error| format!("Ouverture impossible : {error}"))?;
+    Ok(())
+}

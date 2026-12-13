@@ -47,6 +47,11 @@ const ConnectionsView = lazy(() =>
 const FleetView = lazy(() =>
   import("./components/FleetView").then((module) => ({ default: module.FleetView })),
 );
+const DocumentsView = lazy(() =>
+  import("./components/DocumentsView").then((module) => ({
+    default: module.DocumentsView,
+  })),
+);
 const SubagentPanel = lazy(() =>
   import("./components/SubagentPanel").then((module) => ({
     default: module.SubagentPanel,
@@ -318,6 +323,8 @@ export default function App() {
             <ConnectionsView />
           ) : view === "fleet" ? (
             <FleetView />
+          ) : view === "documents" ? (
+            <DocumentsView />
           ) : view === "settings" ? (
             <SettingsView />
           ) : (

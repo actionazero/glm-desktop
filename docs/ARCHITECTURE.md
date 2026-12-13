@@ -25,7 +25,7 @@ sessions, traces, coûts, tokens, diffs.
 | `glm-llm` | Providers (Ollama, OpenAI-compatible, Anthropic, Google), streaming, tool-calling normalisé | M1 |
 | `glm-agents` | Adaptateurs de CLIs, flotte, worktrees git isolés, merge supervisé | M4–M8 |
 | `glm-mcp` | Client MCP stdio + **HTTP streamable**, serveur MCP intégré (`--mcp`) | M3–M8 |
-| `glm-memory` | SQLite (WAL), FTS5, bots, mémoire, RAG | M1–M2 |
+| `glm-memory` | SQLite (WAL), FTS5, bots, mémoire, RAG, documents et vecteurs | M1–M9 |
 | `glm-voice` | STT (whisper-cli / commande) et TTS (Piper) — adaptateurs | M5 |
 | `glm-tools` | Outils sandboxés via `bwrap` (primitives) | M2 |
 | `glm-avatars` | Générateur procédural de Dots, export PNG/SVG | M2 (rendu UI) |
@@ -40,9 +40,8 @@ Tout vit dans `~/.local/share/glm-desktop/` (respect de `XDG_DATA_HOME`) :
 
 ```
 glm-desktop/
-├── glm.db              # SQLite (WAL, FTS5, bots, mémoire)
+├── glm.db              # SQLite (WAL, FTS5, bots, mémoire, documents, vecteurs)
 ├── skills/<nom>/SKILL.md
-├── glm.db              # + bots, mémoires, MCP, pièces jointes
 ├── bots/               # packs importés
 ├── artifacts/          # exports locaux
 └── logs/               # journal d'audit local
@@ -55,7 +54,11 @@ Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
 - Commandes : `invoke("app_info")` au démarrage (M0) ; chat, bots, flotte ensuite.
 - Événements (constantes dans `packages/shared/src/index.ts`) :
   `chat://token`, `chat://thinking`, `chat://done`, `chat://error`,
-  `chat://tool`, `chat://approval`, `fleet://update`, `agent://status`.
+  `chat://tool`, `chat://approval`, `fleet://update`, `agent://status`,
+  `documents://progress`.
+- Commandes M9 : `documents_list`, `documents_ingest`, `documents_reindex`,
+  `documents_delete`, `documents_search`, `documents_stats`,
+  `documents_open_path`, `search_messages_hybrid`.
 - Commandes M1 : `list_sessions`, `create_session`, `rename_session`,
   `delete_session`, `list_messages`, `branch_session`, `send_message`,
   `stop_generation`, `regenerate`, `edit_message`, `ollama_models`,
@@ -76,6 +79,40 @@ Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
   `cleanup_fleet_merge`, `export_artifact_png`, `export_conversation_pdf`,
   `resolve_mention_path`.
 - Streaming : channels Tauri, append-only côté UI (pas de re-render global).
+
+## Documents et RAG (M9)
+
+La migration SQLite v15 ajoute `documents`, `document_chunks`,
+`document_chunks_fts` (FTS5 avec triggers) et `embedding_cache` (clé
+`content_hash` + `model`). Toutes les créations sont idempotentes
+(`IF NOT EXISTS`). Aucun secret n'est stocké : les clés OpenAI restent dans le
+Secret Service.
+
+```
+fichier → attachments::extract_with_meta (PDF/DOCX/PPTX/XLSX/EPUB/HTML/TXT/MD/CSV)
+        → chunk_document (~3 200 car., chevauchement 15 %, page/section)
+        → embed_hashed (cache hash+modèle, lots de 32)
+        → document_chunks (texte + BLOB f32 little-endian)
+```
+
+- **Embeddings** : Ollama `/api/embed` (repli `/api/embeddings`), OpenAI
+  `/v1/embeddings`, ou repli local déterministe (`local-hash-256` : mots et
+  trigrammes hachés, normalisés L2) si le provider échoue. Le modèle réellement
+  utilisé est inscrit sur chaque extrait et sur le document.
+- **Vecteurs** : `sqlite-vec` n'est pas requis. Les BLOB `f32` sont relus en
+  Rust et comparés par cosinus.
+- **Recherche** : BM25 FTS5 et classement cosinus fusionnés par Reciprocal Rank
+  Fusion (`k = 60`), top-k par défaut 8. `search_messages_hybrid` applique le
+  même principe aux messages à partir des candidats BM25, sans modifier
+  `search_messages`.
+- **Ingestion** : une seule file sérialisée (`AppState::documents_lock`), un
+  événement `documents://progress` par document (`indexing`, `ready` ou
+  `failed`). Le quota (`documents.quotaMb`, 512 Mo par défaut) est vérifié
+  avant extraction.
+- **Agent** : `rag_search(query, top_k)` est classé SAFE, en lecture seule. Ses
+  résultats citent `nom · page/section`, un score et `Fichier : <chemin>`, ce
+  qui permet à l'UI d'afficher des puces de sources cliquables. L'injection
+  automatique dans le prompt (`documents.inject`) ajoute 4 passages BM25.
 
 ## Boucle d'outils (M8)
 

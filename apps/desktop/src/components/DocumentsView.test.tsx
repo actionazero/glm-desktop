@@ -1,0 +1,193 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type {
+  DocumentHit,
+  DocumentProgress,
+  DocumentRecord,
+  DocumentStats,
+} from "@glm/shared";
+import { DocumentsView } from "./DocumentsView";
+import { useAppStore } from "../store/app";
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(),
+  isTauri: () => true,
+}));
+
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(),
+}));
+
+vi.mock("@tauri-apps/api/webview", () => ({
+  getCurrentWebview: () => ({
+    onDragDropEvent: vi.fn(async () => () => undefined),
+  }),
+}));
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  open: vi.fn(async () => null),
+  save: vi.fn(async () => null),
+}));
+
+function documentRecord(overrides: Partial<DocumentRecord> = {}): DocumentRecord {
+  return {
+    id: "doc-1",
+    name: "guide.pdf",
+    path: "/home/azero/Documents/guide.pdf",
+    kind: "pdf",
+    size: 120_000,
+    chars: 42_000,
+    pages: 12,
+    title: "Guide RAG",
+    status: "ready",
+    error: null,
+    chunkCount: 7,
+    embedModel: "nomic-embed-text",
+    createdAt: 1_700_000_000_000,
+    updatedAt: 1_700_000_100_000,
+    indexedAt: 1_700_000_100_000,
+    ...overrides,
+  };
+}
+
+function stats(overrides: Partial<DocumentStats> = {}): DocumentStats {
+  return {
+    documents: 1,
+    chunks: 7,
+    embeddedChunks: 7,
+    corpusBytes: 120_000,
+    quotaBytes: 512_000_000,
+    databaseBytes: 900_000,
+    ...overrides,
+  };
+}
+
+function hit(overrides: Partial<DocumentHit> = {}): DocumentHit {
+  return {
+    chunkId: "chunk-1",
+    documentId: "doc-1",
+    name: "guide.pdf",
+    path: "/home/azero/Documents/guide.pdf",
+    seq: 2,
+    content: "Le marsupial bondit dans la forêt.",
+    section: "Faune",
+    page: 3,
+    score: 0.42,
+    cosine: 0.91,
+    origin: "hybride",
+    ...overrides,
+  };
+}
+
+let documents: DocumentRecord[];
+let progressHandler: ((event: { payload: DocumentProgress }) => void) | null;
+
+beforeEach(() => {
+  useAppStore.setState({ locale: "fr" });
+  documents = [documentRecord()];
+  progressHandler = null;
+  vi.mocked(invoke).mockReset();
+  vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+    switch (command) {
+      case "documents_list":
+        return documents;
+      case "documents_stats":
+        return stats({ documents: documents.length });
+      case "documents_search":
+        return [hit()];
+      case "documents_delete": {
+        const input = args as { documentId: string };
+        documents = documents.filter((entry) => entry.id !== input.documentId);
+        return undefined;
+      }
+      case "documents_ingest":
+      case "documents_reindex":
+        return { documents, failed: [] };
+      case "documents_open_path":
+        return undefined;
+      default:
+        return undefined;
+    }
+  });
+  vi.mocked(listen).mockReset();
+  vi.mocked(listen).mockImplementation(async (name, handler) => {
+    if (name === "documents://progress") {
+      progressHandler = handler as unknown as (event: {
+        payload: DocumentProgress;
+      }) => void;
+    }
+    return () => undefined;
+  });
+});
+
+afterEach(() => cleanup());
+
+describe("Documents — bibliothèque RAG", () => {
+  it("liste les documents avec statut, chunks et quota", async () => {
+    render(<DocumentsView />);
+    expect(await screen.findByText("guide.pdf")).toBeTruthy();
+    expect(screen.getByText("Indexé")).toBeTruthy();
+    expect(screen.getByText("7 extrait(s)")).toBeTruthy();
+    expect(screen.getByText("12 page(s)")).toBeTruthy();
+    expect(screen.getByText(/Corpus :/)).toBeTruthy();
+  });
+
+  it("recherche un passage et ouvre la source", async () => {
+    render(<DocumentsView />);
+    await screen.findByText("guide.pdf");
+    fireEvent.change(screen.getByPlaceholderText("Rechercher dans les documents…"), {
+      target: { value: "marsupial" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Rechercher/ }));
+    expect(await screen.findByText("Le marsupial bondit dans la forêt.")).toBeTruthy();
+    expect(screen.getByText("page 3 · Faune")).toBeTruthy();
+    expect(invoke).toHaveBeenCalledWith("documents_search", {
+      query: "marsupial",
+      topK: 8,
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: /guide\.pdf/ })[0]);
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("documents_open_path", {
+        path: "/home/azero/Documents/guide.pdf",
+      }),
+    );
+  });
+
+  it("supprime un document après confirmation", async () => {
+    render(<DocumentsView />);
+    await screen.findByText("guide.pdf");
+    fireEvent.click(screen.getByLabelText("Supprimer"));
+    const confirmButtons = screen.getAllByRole("button", { name: "Supprimer" });
+    fireEvent.click(confirmButtons[confirmButtons.length - 1]);
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("documents_delete", {
+        documentId: "doc-1",
+      }),
+    );
+  });
+
+  it("met à jour le statut sur l'événement de progression", async () => {
+    documents = [documentRecord({ status: "indexing", chunkCount: 0 })];
+    render(<DocumentsView />);
+    await waitFor(() => expect(screen.getByText("Indexation…")).toBeTruthy());
+    await act(async () => {
+      documents = [documentRecord({ status: "ready", chunkCount: 4 })];
+      progressHandler?.({
+        payload: {
+          documentId: "doc-1",
+          name: "guide.pdf",
+          status: "ready",
+          chunks: 4,
+          done: 1,
+          total: 1,
+          error: null,
+          warning: null,
+        },
+      });
+    });
+    await waitFor(() => expect(screen.getByText("Indexé")).toBeTruthy());
+    expect(screen.getByText("4 extrait(s)")).toBeTruthy();
+  });
+});

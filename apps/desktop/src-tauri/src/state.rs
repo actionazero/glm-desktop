@@ -62,6 +62,8 @@ pub struct AppState {
     pub approval_session: Arc<Mutex<HashMap<String, SessionApproval>>>,
     /// Propositions de merge en attente d'approbation.
     pub merges: Arc<Mutex<HashMap<String, glm_agents::MergeProposal>>>,
+    /// Sérialise la file d'indexation des documents (une ingestion à la fois).
+    pub documents_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl AppState {
@@ -89,6 +91,7 @@ impl AppState {
             approvals: Arc::new(Mutex::new(HashMap::new())),
             approval_session: Arc::new(Mutex::new(HashMap::new())),
             merges: Arc::new(Mutex::new(HashMap::new())),
+            documents_lock: Arc::new(tokio::sync::Mutex::new(())),
         }
     }
 }

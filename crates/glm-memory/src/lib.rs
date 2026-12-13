@@ -10,7 +10,14 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-pub const SCHEMA_VERSION: i64 = 14;
+mod rag;
+pub use rag::{
+    blob_to_vector, chunk_document, cosine_similarity, local_embedding, normalize_terms,
+    reciprocal_rank_fusion, vector_to_blob, TextChunk, CHUNK_OVERLAP_CHARS, CHUNK_TARGET_CHARS,
+    LOCAL_EMBEDDING_DIM, LOCAL_EMBEDDING_MODEL, RRF_K,
+};
+
+pub const SCHEMA_VERSION: i64 = 15;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -336,6 +343,84 @@ CREATE TABLE agent_checkpoints (
 CREATE INDEX idx_agent_checkpoints_session ON agent_checkpoints(session_id, created_at DESC);
 "#;
 
+/// v15 — bibliothèque de documents, extraits, vecteurs et cache d'embeddings.
+///
+/// Le stockage vectoriel reste en SQLite (BLOB `f32`) : sqlite-vec n'est pas
+/// requis. Tous les objets sont créés avec `IF NOT EXISTS` pour rester
+/// idempotents si la migration est rejouée après une interruption.
+const MIGRATION_V15: &str = r#"
+CREATE TABLE IF NOT EXISTS documents (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    path        TEXT NOT NULL UNIQUE,
+    kind        TEXT NOT NULL,
+    size        INTEGER NOT NULL,
+    chars       INTEGER NOT NULL DEFAULT 0,
+    pages       INTEGER,
+    title       TEXT,
+    status      TEXT NOT NULL DEFAULT 'pending',
+    error       TEXT,
+    chunk_count INTEGER NOT NULL DEFAULT 0,
+    embed_model TEXT,
+    created_at  INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL,
+    indexed_at  INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_documents_status ON documents(status);
+CREATE INDEX IF NOT EXISTS idx_documents_updated ON documents(updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS document_chunks (
+    id          TEXT PRIMARY KEY,
+    document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    seq         INTEGER NOT NULL,
+    content     TEXT NOT NULL,
+    section     TEXT,
+    page        INTEGER,
+    chars       INTEGER NOT NULL,
+    content_hash TEXT NOT NULL,
+    embedding   BLOB,
+    embed_model TEXT,
+    created_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_document_chunks_document
+    ON document_chunks(document_id, seq);
+CREATE INDEX IF NOT EXISTS idx_document_chunks_hash
+    ON document_chunks(content_hash);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS document_chunks_fts USING fts5(
+    content,
+    content='document_chunks',
+    content_rowid='rowid',
+    tokenize="unicode61 remove_diacritics 2"
+);
+
+CREATE TRIGGER IF NOT EXISTS document_chunks_fts_ai AFTER INSERT ON document_chunks BEGIN
+    INSERT INTO document_chunks_fts(rowid, content) VALUES (new.rowid, new.content);
+END;
+
+CREATE TRIGGER IF NOT EXISTS document_chunks_fts_ad AFTER DELETE ON document_chunks BEGIN
+    INSERT INTO document_chunks_fts(document_chunks_fts, rowid, content)
+    VALUES ('delete', old.rowid, old.content);
+END;
+
+CREATE TRIGGER IF NOT EXISTS document_chunks_fts_au AFTER UPDATE OF content ON document_chunks BEGIN
+    INSERT INTO document_chunks_fts(document_chunks_fts, rowid, content)
+    VALUES ('delete', old.rowid, old.content);
+    INSERT INTO document_chunks_fts(rowid, content) VALUES (new.rowid, new.content);
+END;
+
+-- Cache d'embeddings : la clé (hash du texte, modèle) évite de recalculer un
+-- extrait identique lors d'une réindexation. Aucun secret n'est stocké ici.
+CREATE TABLE IF NOT EXISTS embedding_cache (
+    content_hash TEXT NOT NULL,
+    model        TEXT NOT NULL,
+    dim          INTEGER NOT NULL,
+    vector       BLOB NOT NULL,
+    created_at   INTEGER NOT NULL,
+    PRIMARY KEY (content_hash, model)
+);
+"#;
+
 const MIGRATION_V12: &str = r#"
 CREATE TABLE custom_agents (
     id                TEXT PRIMARY KEY,
@@ -635,6 +720,98 @@ pub struct ToolApprovalRecord {
     pub last_used_at: Option<i64>,
 }
 
+/// Document de la bibliothèque RAG (fichier indexé).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Document {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub kind: String,
+    pub size: u64,
+    pub chars: u64,
+    pub pages: Option<u32>,
+    pub title: Option<String>,
+    pub status: String,
+    pub error: Option<String>,
+    pub chunk_count: u64,
+    pub embed_model: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub indexed_at: Option<i64>,
+}
+
+/// Extrait prêt à être inséré (vecteur déjà calculé ou absent).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DocumentChunkDraft {
+    pub content: String,
+    pub section: Option<String>,
+    pub page: Option<u32>,
+    pub chars: u64,
+    pub content_hash: String,
+    pub embedding: Option<Vec<f32>>,
+    pub embed_model: Option<String>,
+}
+
+/// Ligne brute de la recherche plein texte sur les extraits.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DocumentChunkRow {
+    pub chunk_id: String,
+    pub document_id: String,
+    pub name: String,
+    pub path: String,
+    pub seq: i64,
+    pub content: String,
+    pub section: Option<String>,
+    pub page: Option<u32>,
+    pub bm25: f32,
+}
+
+/// Extrait vectorisé chargé pour le calcul du cosinus en Rust.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DocumentVectorRow {
+    pub chunk_id: String,
+    pub document_id: String,
+    pub name: String,
+    pub path: String,
+    pub seq: i64,
+    pub content: String,
+    pub section: Option<String>,
+    pub page: Option<u32>,
+    pub embedding: Vec<f32>,
+    pub embed_model: String,
+}
+
+/// Résultat de recherche hybride avec sa source de citation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentHit {
+    pub chunk_id: String,
+    pub document_id: String,
+    pub name: String,
+    pub path: String,
+    pub seq: i64,
+    pub content: String,
+    pub section: Option<String>,
+    pub page: Option<u32>,
+    pub score: f32,
+    pub cosine: Option<f32>,
+    /// `hybride`, `plein-texte` ou `vecteur`.
+    pub origin: String,
+}
+
+/// Statistiques du corpus, comparées au quota configuré.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentStats {
+    pub documents: u64,
+    pub chunks: u64,
+    pub embedded_chunks: u64,
+    pub corpus_bytes: u64,
+    pub quota_bytes: u64,
+    pub database_bytes: u64,
+}
+
 /// Accès à la base SQLite locale.
 pub struct Db {
     connection: Mutex<Connection>,
@@ -718,6 +895,9 @@ impl Db {
         }
         if version < 14 {
             connection.execute_batch(MIGRATION_V14)?;
+        }
+        if version < 15 {
+            connection.execute_batch(MIGRATION_V15)?;
         }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
@@ -1541,6 +1721,51 @@ impl Db {
         }
         Ok(messages)
     }
+
+    /// Variante hybride de `search_messages` : les candidats BM25 sont
+    /// reréordonnés par cosinus d'un embedding local déterministe, puis fusion
+    /// RRF. Aucun embedding de message n'est persisté et l'API existante reste
+    /// inchangée.
+    pub fn search_messages_hybrid(
+        &self,
+        query: &str,
+        limit: u32,
+    ) -> Result<Vec<Message>, MemoryError> {
+        let candidates = self.search_messages(query, limit.saturating_mul(4).max(limit))?;
+        if candidates.is_empty() {
+            return Ok(Vec::new());
+        }
+        let query_vector = local_embedding(query);
+        let mut scored: Vec<(String, f32)> = candidates
+            .iter()
+            .map(|message| {
+                (
+                    message.id.clone(),
+                    cosine_similarity(&query_vector, &local_embedding(&message.content)),
+                )
+            })
+            .collect();
+        scored.sort_by(|left, right| {
+            right
+                .1
+                .partial_cmp(&left.1)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        let fts_order: Vec<String> = candidates
+            .iter()
+            .map(|message| message.id.clone())
+            .collect();
+        let vector_order: Vec<String> = scored.into_iter().map(|(id, _)| id).collect();
+        let fused = reciprocal_rank_fusion(&[fts_order, vector_order], limit as usize);
+        let by_id: std::collections::HashMap<String, Message> = candidates
+            .into_iter()
+            .map(|message| (message.id.clone(), message))
+            .collect();
+        Ok(fused
+            .into_iter()
+            .filter_map(|(id, _)| by_id.get(&id).cloned())
+            .collect())
+    }
     // ---- Serveurs MCP ---------------------------------------------------
 
     pub fn list_mcp_servers(&self) -> Result<Vec<McpServer>, MemoryError> {
@@ -1784,6 +2009,339 @@ impl Db {
             hits.push(row?);
         }
         Ok(hits)
+    }
+
+    // ---- Documents RAG ---------------------------------------------------
+
+    pub fn list_documents(&self) -> Result<Vec<Document>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, name, path, kind, size, chars, pages, title, status, error,
+                    chunk_count, embed_model, created_at, updated_at, indexed_at
+             FROM documents ORDER BY updated_at DESC, name ASC",
+        )?;
+        let rows = statement.query_map([], map_document)?;
+        let mut documents = Vec::new();
+        for row in rows {
+            documents.push(row?);
+        }
+        Ok(documents)
+    }
+
+    pub fn get_document(&self, id: &str) -> Result<Option<Document>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT id, name, path, kind, size, chars, pages, title, status, error,
+                        chunk_count, embed_model, created_at, updated_at, indexed_at
+                 FROM documents WHERE id = ?1",
+                [id],
+                map_document,
+            )
+            .optional()?)
+    }
+
+    pub fn document_by_path(&self, path: &str) -> Result<Option<Document>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT id, name, path, kind, size, chars, pages, title, status, error,
+                        chunk_count, embed_model, created_at, updated_at, indexed_at
+                 FROM documents WHERE path = ?1",
+                [path],
+                map_document,
+            )
+            .optional()?)
+    }
+
+    /// Crée ou met à jour la fiche d'un document et efface ses anciens
+    /// extraits (la réindexation repart d'un état propre).
+    #[allow(clippy::too_many_arguments)]
+    pub fn upsert_document(
+        &self,
+        path: &str,
+        name: &str,
+        kind: &str,
+        size: u64,
+        chars: u64,
+        pages: Option<u32>,
+        title: Option<&str>,
+    ) -> Result<Document, MemoryError> {
+        let now = now_ms();
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction()?;
+        let existing: Option<(String, i64)> = transaction
+            .query_row(
+                "SELECT id, created_at FROM documents WHERE path = ?1",
+                [path],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        let (id, created_at) = match existing {
+            Some((id, created_at)) => (id, created_at),
+            None => (uuid::Uuid::new_v4().to_string(), now),
+        };
+        transaction.execute(
+            "INSERT INTO documents
+                (id, name, path, kind, size, chars, pages, title, status, error,
+                 chunk_count, embed_model, created_at, updated_at, indexed_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'indexing', NULL, 0, NULL, ?9, ?10, NULL)
+             ON CONFLICT(path) DO UPDATE SET
+                name = excluded.name,
+                kind = excluded.kind,
+                size = excluded.size,
+                chars = excluded.chars,
+                pages = excluded.pages,
+                title = excluded.title,
+                status = 'indexing',
+                error = NULL,
+                chunk_count = 0,
+                embed_model = NULL,
+                updated_at = excluded.updated_at,
+                indexed_at = NULL",
+            params![
+                id,
+                name,
+                path,
+                kind,
+                size as i64,
+                chars as i64,
+                pages.map(|value| value as i64),
+                title,
+                created_at,
+                now
+            ],
+        )?;
+        transaction.execute("DELETE FROM document_chunks WHERE document_id = ?1", [&id])?;
+        transaction.commit()?;
+        Ok(Document {
+            id,
+            name: name.to_string(),
+            path: path.to_string(),
+            kind: kind.to_string(),
+            size,
+            chars,
+            pages,
+            title: title.map(str::to_string),
+            status: "indexing".to_string(),
+            error: None,
+            chunk_count: 0,
+            embed_model: None,
+            created_at,
+            updated_at: now,
+            indexed_at: None,
+        })
+    }
+
+    /// Remplace tous les extraits d'un document et le marque prêt.
+    pub fn replace_document_chunks(
+        &self,
+        document_id: &str,
+        drafts: &[DocumentChunkDraft],
+        embed_model: Option<&str>,
+    ) -> Result<(), MemoryError> {
+        let now = now_ms();
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction()?;
+        transaction.execute(
+            "DELETE FROM document_chunks WHERE document_id = ?1",
+            [document_id],
+        )?;
+        for (seq, draft) in drafts.iter().enumerate() {
+            let blob = draft.embedding.as_deref().map(vector_to_blob);
+            transaction.execute(
+                "INSERT INTO document_chunks
+                    (id, document_id, seq, content, section, page, chars,
+                     content_hash, embedding, embed_model, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                params![
+                    uuid::Uuid::new_v4().to_string(),
+                    document_id,
+                    seq as i64,
+                    draft.content,
+                    draft.section,
+                    draft.page.map(|value| value as i64),
+                    draft.chars as i64,
+                    draft.content_hash,
+                    blob,
+                    draft.embed_model,
+                    now
+                ],
+            )?;
+        }
+        transaction.execute(
+            "UPDATE documents SET status = 'ready', error = NULL, chunk_count = ?2,
+                    embed_model = ?3, indexed_at = ?4, updated_at = ?4
+             WHERE id = ?1",
+            params![document_id, drafts.len() as i64, embed_model, now],
+        )?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn fail_document(&self, document_id: &str, message: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        let now = now_ms();
+        connection.execute(
+            "UPDATE documents SET status = 'failed', error = ?2, updated_at = ?3,
+                    indexed_at = NULL WHERE id = ?1",
+            params![document_id, message, now],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_document(&self, document_id: &str) -> Result<(), MemoryError> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction()?;
+        transaction.execute(
+            "DELETE FROM document_chunks WHERE document_id = ?1",
+            [document_id],
+        )?;
+        transaction.execute("DELETE FROM documents WHERE id = ?1", [document_id])?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Recherche plein texte (BM25) dans les extraits, tous documents confondus.
+    pub fn search_document_chunks_fts(
+        &self,
+        query: &str,
+        limit: u32,
+    ) -> Result<Vec<DocumentChunkRow>, MemoryError> {
+        let Some(fts) = fts_query(query) else {
+            return Ok(Vec::new());
+        };
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT c.id, d.id, d.name, d.path, c.seq, c.content, c.section, c.page,
+                    bm25(document_chunks_fts)
+             FROM document_chunks_fts f
+             JOIN document_chunks c ON c.rowid = f.rowid
+             JOIN documents d ON d.id = c.document_id
+             WHERE document_chunks_fts MATCH ?1
+             ORDER BY bm25(document_chunks_fts) LIMIT ?2",
+        )?;
+        let rows = statement.query_map(params![fts, limit], |row| {
+            Ok(DocumentChunkRow {
+                chunk_id: row.get(0)?,
+                document_id: row.get(1)?,
+                name: row.get(2)?,
+                path: row.get(3)?,
+                seq: row.get(4)?,
+                content: row.get(5)?,
+                section: row.get(6)?,
+                page: row.get::<_, Option<i64>>(7)?.map(|value| value as u32),
+                bm25: row.get::<_, f64>(8)? as f32,
+            })
+        })?;
+        let mut hits = Vec::new();
+        for row in rows {
+            hits.push(row?);
+        }
+        Ok(hits)
+    }
+
+    /// Charge les extraits vectorisés (éventuellement filtrés par modèle).
+    pub fn document_chunk_vectors(
+        &self,
+        model: Option<&str>,
+    ) -> Result<Vec<DocumentVectorRow>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT c.id, d.id, d.name, d.path, c.seq, c.content, c.section, c.page,
+                    c.embedding, c.embed_model
+             FROM document_chunks c
+             JOIN documents d ON d.id = c.document_id
+             WHERE c.embedding IS NOT NULL
+               AND (?1 IS NULL OR c.embed_model = ?1)
+             ORDER BY c.document_id, c.seq",
+        )?;
+        let rows = statement.query_map([model], |row| {
+            let blob: Vec<u8> = row.get(8)?;
+            Ok(DocumentVectorRow {
+                chunk_id: row.get(0)?,
+                document_id: row.get(1)?,
+                name: row.get(2)?,
+                path: row.get(3)?,
+                seq: row.get(4)?,
+                content: row.get(5)?,
+                section: row.get(6)?,
+                page: row.get::<_, Option<i64>>(7)?.map(|value| value as u32),
+                embedding: blob_to_vector(&blob),
+                embed_model: row.get(9)?,
+            })
+        })?;
+        let mut vectors = Vec::new();
+        for row in rows {
+            vectors.push(row?);
+        }
+        Ok(vectors)
+    }
+
+    /// Lit un vecteur du cache d'embeddings.
+    pub fn embedding_cache_get(
+        &self,
+        content_hash: &str,
+        model: &str,
+    ) -> Result<Option<Vec<f32>>, MemoryError> {
+        let connection = self.lock()?;
+        let blob: Option<Vec<u8>> = connection
+            .query_row(
+                "SELECT vector FROM embedding_cache WHERE content_hash = ?1 AND model = ?2",
+                params![content_hash, model],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(blob.map(|bytes| blob_to_vector(&bytes)))
+    }
+
+    /// Écrit un vecteur dans le cache (idempotent).
+    pub fn embedding_cache_put(
+        &self,
+        content_hash: &str,
+        model: &str,
+        vector: &[f32],
+    ) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO embedding_cache (content_hash, model, dim, vector, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(content_hash, model) DO UPDATE SET
+                dim = excluded.dim, vector = excluded.vector, created_at = excluded.created_at",
+            params![
+                content_hash,
+                model,
+                vector.len() as i64,
+                vector_to_blob(vector),
+                now_ms()
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn document_stats(&self, quota_bytes: u64) -> Result<DocumentStats, MemoryError> {
+        let connection = self.lock()?;
+        let documents: i64 =
+            connection.query_row("SELECT COUNT(*) FROM documents", [], |row| row.get(0))?;
+        let chunks: i64 =
+            connection.query_row("SELECT COUNT(*) FROM document_chunks", [], |row| row.get(0))?;
+        let embedded: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM document_chunks WHERE embedding IS NOT NULL",
+            [],
+            |row| row.get(0),
+        )?;
+        let corpus_bytes: i64 =
+            connection.query_row("SELECT COALESCE(SUM(size), 0) FROM documents", [], |row| {
+                row.get(0)
+            })?;
+        Ok(DocumentStats {
+            documents: documents as u64,
+            chunks: chunks as u64,
+            embedded_chunks: embedded as u64,
+            corpus_bytes: corpus_bytes as u64,
+            quota_bytes,
+            database_bytes: 0,
+        })
     }
 
     // ---- Connexions applicatives ---------------------------------------
@@ -2917,6 +3475,26 @@ fn map_attachment(row: &rusqlite::Row<'_>) -> rusqlite::Result<Attachment> {
     })
 }
 
+fn map_document(row: &rusqlite::Row<'_>) -> rusqlite::Result<Document> {
+    Ok(Document {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        path: row.get(2)?,
+        kind: row.get(3)?,
+        size: row.get::<_, i64>(4)? as u64,
+        chars: row.get::<_, i64>(5)? as u64,
+        pages: row.get::<_, Option<i64>>(6)?.map(|value| value as u32),
+        title: row.get(7)?,
+        status: row.get(8)?,
+        error: row.get(9)?,
+        chunk_count: row.get::<_, i64>(10)? as u64,
+        embed_model: row.get(11)?,
+        created_at: row.get(12)?,
+        updated_at: row.get(13)?,
+        indexed_at: row.get(14)?,
+    })
+}
+
 /// Découpe un texte en extraits d'environ 1 200 caractères, aux frontières de
 /// lignes quand c'est possible.
 fn chunk_text(text: &str) -> Vec<String> {
@@ -3067,6 +3645,179 @@ mod tests {
     fn migrates_to_current_version() {
         let db = db();
         assert_eq!(db.schema_version().expect("version"), SCHEMA_VERSION);
+    }
+
+    /// Test manuel sur une copie de base réelle :
+    /// `cp ~/.local/share/glm-desktop/glm.db /tmp/glm-copie.db`
+    /// `GLM_TEST_DB=/tmp/glm-copie.db cargo test -p glm-memory manual_migrates_copy -- --ignored --nocapture`
+    #[test]
+    #[ignore = "test manuel : fournir GLM_TEST_DB (copie de la base réelle)"]
+    fn manual_migrates_copy() {
+        let Ok(path) = std::env::var("GLM_TEST_DB") else {
+            eprintln!("GLM_TEST_DB absent : test ignoré.");
+            return;
+        };
+        let db = Db::open(&path).expect("migration");
+        eprintln!(
+            "version après migration : {}",
+            db.schema_version().expect("version")
+        );
+        eprintln!(
+            "documents : {}, chunks : {}",
+            db.document_stats(0).expect("stats").documents,
+            db.document_stats(0).expect("stats").chunks
+        );
+        assert_eq!(db.schema_version().expect("version"), SCHEMA_VERSION);
+        let documents = db.list_documents().expect("documents");
+        eprintln!("{} document(s) lisible(s)", documents.len());
+        drop(db);
+        let reopened = Db::open(&path).expect("réouverture");
+        assert_eq!(reopened.schema_version().expect("version"), SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn migration_v15_is_idempotent_and_creates_document_tables() {
+        let directory = tempfile::tempdir().expect("répertoire");
+        let path = directory.path().join(DATABASE_FILE);
+        {
+            let db = Db::open(&path).expect("base");
+            assert_eq!(db.schema_version().expect("version"), SCHEMA_VERSION);
+            db.set_setting("documents.inject", "true").expect("réglage");
+        }
+        // Rejouer la migration sur la même base ne casse rien.
+        {
+            let db = Db::open(&path).expect("réouverture");
+            assert_eq!(db.schema_version().expect("version"), SCHEMA_VERSION);
+            assert_eq!(
+                db.get_setting("documents.inject")
+                    .expect("lecture")
+                    .as_deref(),
+                Some("true")
+            );
+            let connection = db.lock().expect("verrou");
+            connection
+                .execute_batch(MIGRATION_V15)
+                .expect("migration idempotente");
+            for table in ["documents", "document_chunks", "embedding_cache"] {
+                let count: i64 = connection
+                    .query_row(
+                        "SELECT COUNT(*) FROM sqlite_master WHERE name = ?1",
+                        [table],
+                        |row| row.get(0),
+                    )
+                    .expect("sqlite_master");
+                assert_eq!(count, 1, "table manquante : {table}");
+            }
+        }
+    }
+
+    #[test]
+    fn stores_documents_chunks_vectors_and_stats() {
+        let db = db();
+        let document = db
+            .upsert_document(
+                "/tmp/guide.md",
+                "guide.md",
+                "text",
+                120,
+                42,
+                None,
+                Some("Guide"),
+            )
+            .expect("document");
+        assert_eq!(document.status, "indexing");
+        let vector = vec![0.1f32, 0.2, 0.3];
+        let drafts = vec![DocumentChunkDraft {
+            content: "Le channel RAG de test.".into(),
+            section: Some("Introduction".into()),
+            page: Some(2),
+            chars: 23,
+            content_hash: "hash-1".into(),
+            embedding: Some(vector.clone()),
+            embed_model: Some("test-model".into()),
+        }];
+        db.replace_document_chunks(&document.id, &drafts, Some("test-model"))
+            .expect("chunks");
+        let stored = db
+            .get_document(&document.id)
+            .expect("lecture")
+            .expect("doc");
+        assert_eq!(stored.status, "ready");
+        assert_eq!(stored.chunk_count, 1);
+        assert_eq!(stored.title.as_deref(), Some("Guide"));
+
+        let vectors = db
+            .document_chunk_vectors(Some("test-model"))
+            .expect("vecteurs");
+        assert_eq!(vectors.len(), 1);
+        assert_eq!(vectors[0].embedding, vector);
+        assert_eq!(vectors[0].page, Some(2));
+
+        let hits = db
+            .search_document_chunks_fts("RAG", 5)
+            .expect("recherche FTS");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].name, "guide.md");
+
+        let stats = db.document_stats(1_000).expect("stats");
+        assert_eq!(stats.documents, 1);
+        assert_eq!(stats.chunks, 1);
+        assert_eq!(stats.embedded_chunks, 1);
+
+        db.delete_document(&document.id).expect("suppression");
+        assert!(db.list_documents().expect("liste").is_empty());
+        assert!(db
+            .search_document_chunks_fts("RAG", 5)
+            .expect("recherche")
+            .is_empty());
+    }
+
+    #[test]
+    fn embedding_cache_roundtrip_is_scoped_by_model() {
+        let db = db();
+        assert_eq!(
+            db.embedding_cache_get("hash", "model-a").expect("lecture"),
+            None
+        );
+        db.embedding_cache_put("hash", "model-a", &[1.0, 0.0])
+            .expect("écriture");
+        assert_eq!(
+            db.embedding_cache_get("hash", "model-a").expect("lecture"),
+            Some(vec![1.0, 0.0])
+        );
+        assert_eq!(
+            db.embedding_cache_get("hash", "model-b").expect("lecture"),
+            None
+        );
+    }
+
+    #[test]
+    fn hybrid_message_search_prefers_semantically_close_candidate() {
+        let db = db();
+        let session = db.create_session("chat", None, "glm").expect("session");
+        for content in [
+            "Le marsupial bondit dans la forêt.",
+            "Le kangourou est un marsupial d'Australie.",
+            "La politique budgétaire reste prudente.",
+        ] {
+            db.append_message(NewMessage {
+                session_id: &session.id,
+                role: "user",
+                content,
+                reasoning: None,
+                model: None,
+            })
+            .expect("message");
+        }
+        let found = db
+            .search_messages_hybrid("marsupial", 2)
+            .expect("recherche hybride");
+        assert!(!found.is_empty());
+        assert!(found[0].content.contains("marsupial"));
+        let plain = db.search_messages("marsupial", 5).expect("recherche");
+        assert!(plain
+            .iter()
+            .any(|message| message.content.contains("marsupial")));
     }
 
     #[test]

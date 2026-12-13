@@ -13,6 +13,7 @@ mod commands_approvals;
 mod commands_background;
 mod commands_checkpoints;
 mod commands_connections;
+mod commands_documents;
 mod commands_export;
 mod commands_files;
 mod commands_fleet;
@@ -26,6 +27,7 @@ mod commands_terminal;
 mod commands_voice;
 mod commands_web;
 mod connections;
+mod documents;
 mod fleet;
 mod mcp;
 mod memory;
@@ -50,8 +52,8 @@ use commands::{
     add_memory, branch_session, create_bot, create_session, delete_bot, delete_memory,
     delete_session, edit_message, export_session, hardware_info, list_bots, list_memories,
     list_messages, list_sessions, list_tool_calls, ollama_models, regenerate, rename_session,
-    resolve_tool_approval, resume_generation, search_memories, search_messages, send_message,
-    set_session_bot, stop_generation, update_bot,
+    resolve_tool_approval, resume_generation, search_memories, search_messages,
+    search_messages_hybrid, send_message, set_session_bot, stop_generation, update_bot,
 };
 use commands_approvals::{
     approvals_list, approvals_revoke, approvals_revoke_all, approvals_set_blacklist,
@@ -66,6 +68,10 @@ use commands_connections::{
     connection_purge, connection_save_config, connection_set_enabled, connection_set_password,
     connection_set_send_allowed, connection_set_token, connection_test, connection_whatsapp_start,
     connection_whatsapp_stop, connections_list, connections_reevaluate,
+};
+use commands_documents::{
+    documents_delete, documents_ingest, documents_list, documents_open_path, documents_reindex,
+    documents_search, documents_stats,
 };
 use commands_export::{export_artifact_png, export_conversation_pdf};
 use commands_files::{
@@ -218,6 +224,7 @@ pub fn run() {
             delete_memory,
             search_memories,
             search_messages,
+            search_messages_hybrid,
             hardware_info,
             list_skills,
             create_skill,
@@ -331,7 +338,14 @@ pub fn run() {
             polkit_agent_available,
             restart_app,
             export_artifact_png,
-            export_conversation_pdf
+            export_conversation_pdf,
+            documents_list,
+            documents_ingest,
+            documents_reindex,
+            documents_delete,
+            documents_search,
+            documents_stats,
+            documents_open_path
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer GLM Desktop");

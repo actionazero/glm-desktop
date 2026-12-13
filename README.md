@@ -32,12 +32,15 @@ React 19, sans télémétrie ni compte.
   **Piper** avec voix détectée automatiquement.
 - **Mémoire persistante** : projet, utilisateur et leçons apprises, injectées
   dans le prompt et consultables dans les réglages.
+- **Documents & RAG** : bibliothèque locale (PDF, DOCX, PPTX, XLSX, EPUB, HTML,
+  Markdown, CSV, texte), découpage par sections, embeddings Ollama/OpenAI ou
+  repli local, recherche hybride BM25 + cosinus et citations cliquables.
 - **Sécurité** : classification SAFE / WRITE / DESTRUCTIVE / PRIVILEGED, liste
   noire, « Toujours autoriser » révocable et blocage des secrets.
 - **UI responsive** : topbar groupée, panneau réductible, 1024→1920 px sans
   débordement ; français et anglais.
 
-## État actuel — v1.18.2
+## État actuel — v1.19.0
 
 | Domaine | État |
 |---|---|
@@ -47,6 +50,7 @@ React 19, sans télémétrie ni compte.
 | MCP stdio / HTTP / SSE et Computer Use | ✅ |
 | Tâches d'arrière-plan, Mission Control, aperçu | ✅ |
 | Dictée Superwhisper et synthèse Piper | ✅ |
+| Bibliothèque de documents et RAG hybride | ✅ |
 | Sécurité, approbations et secrets | ✅ |
 | Interface responsive fr/en | ✅ |
 
@@ -150,6 +154,27 @@ Pour le paquet Arch : `makepkg -si`.
 - **Checkpoints Git** avant modification et restauration en un clic.
 - **Artifacts** : HTML, SVG, Mermaid et graphiques dans un panneau latéral
   sandboxé, export HTML / Markdown / PNG.
+
+### Documents et RAG
+
+- **Bibliothèque locale** : ingestion PDF, DOCX, PPTX, XLSX/ODS, EPUB, HTML,
+  TXT, Markdown, CSV et code. Extraction du texte et des métadonnées (titre,
+  taille, pages/chapitres quand le format le permet), quota de corpus réglable.
+- **Découpage** par titres et paragraphes (~800 tokens, chevauchement 15 %),
+  avec métadonnées fichier, page et section.
+- **Embeddings configurables** : Ollama local (`nomic-embed-text`) par défaut,
+  OpenAI-compatible (`text-embedding-3-small`) avec clé lue dans le trousseau,
+  et repli local déterministe (tokens/trigrammes) si le provider est
+  indisponible. Cache par hash d'extrait et batching.
+- **Recherche hybride** BM25 FTS5 + cosinus, fusion RRF, top-k réglable
+  (défaut 8). Les vecteurs `f32` sont stockés en BLOB dans SQLite ; sqlite-vec
+  reste optionnel et n'est pas requis.
+- **Vue Documents** : ajout par dialogue ou glisser-déposer, statut et nombre
+  d'extraits, réindexation, suppression, recherche avec sources cliquables et
+  consommation du quota.
+- **Outil agent `rag_search`** (SAFE) et injection optionnelle des meilleurs
+  passages dans le prompt système ; les sources apparaissent dans le journal
+  d'outils et sous le message.
 
 ### Agents, flotte et MCP
 

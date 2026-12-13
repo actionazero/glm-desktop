@@ -376,6 +376,22 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         },
         ToolSpec {
             definition: ToolDefinition {
+                name: "rag_search".into(),
+                description: "Cherche dans la bibliothèque de documents indexés (PDF, DOCX, EPUB, HTML, texte) et renvoie les passages pertinents avec fichier, page/section et score. Lecture seule.".into(),
+                parameters: schema(
+                    json!({
+                        "query": { "type": "string" },
+                        "top_k": { "type": "number" }
+                    }),
+                    vec!["query"],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
                 name: "fetch_url".into(),
                 description: "Lit une page web et renvoie son texte (approbation requise).".into(),
                 parameters: schema(json!({ "url": { "type": "string" } }), vec!["url"]),
@@ -1004,6 +1020,21 @@ pub async fn execute(
                 .collect::<Vec<_>>()
                 .join("\n")
         }
+        "rag_search" => {
+            let query = arguments
+                .get("query")
+                .and_then(Value::as_str)
+                .ok_or("query manquante")?;
+            let limit = arguments
+                .get("top_k")
+                .and_then(Value::as_u64)
+                .map(|value| value as u32)
+                .unwrap_or_else(|| crate::documents::top_k(&state.db))
+                .clamp(1, 20);
+            let config = crate::documents::EmbeddingConfig::load(&state.db);
+            let hits = crate::documents::search(&state.db, query, limit, &config).await?;
+            crate::documents::format_hits(query, &hits)
+        }
         "fetch_url" => {
             let url = arguments
                 .get("url")
@@ -1176,8 +1207,14 @@ pub fn classify(
     arguments: &Value,
 ) -> Option<glm_tools::security::SecurityVerdict> {
     let name = spec.definition.name.as_str();
-    if !matches!(name, "run_command" | "run_shell") {
+    if !matches!(name, "run_command" | "run_shell" | "rag_search") {
         return None;
+    }
+    if name == "rag_search" {
+        return Some(glm_tools::security::SecurityVerdict {
+            class: glm_tools::security::SecurityClass::Safe,
+            reason: "lecture seule du corpus local".into(),
+        });
     }
     let command = arguments
         .get("command")
@@ -1433,6 +1470,16 @@ mod tests {
             .into_iter()
             .find(|spec| spec.definition.name == name)
             .expect("outil")
+    }
+
+    #[test]
+    fn rag_search_is_safe_and_requires_no_approval() {
+        let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
+        let spec = spec_named(&state, "rag_search");
+        let verdict = classify(&spec, &json!({ "query": "marsupial" })).expect("verdict");
+        assert_eq!(verdict.class, glm_tools::security::SecurityClass::Safe);
+        assert!(!requires_approval(&spec, &json!({ "query": "marsupial" })));
+        assert!(!crate::approvals::is_blacklisted(&state, &spec));
     }
 
     #[tokio::test]
