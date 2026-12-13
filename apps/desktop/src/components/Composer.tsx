@@ -357,6 +357,12 @@ export function Composer() {
 
   return (
     <div className="composer-wrap">
+      {dictating && (
+        <div className="composer-dictating" role="status">
+          <span className="composer-dictating-dot" />
+          {t("composer.dictatingHint")}
+        </div>
+      )}
       {attachments.length > 0 && (
         <div className="composer-attachments">
           {attachments.map((attachment) => (

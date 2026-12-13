@@ -1045,8 +1045,13 @@ export function SettingsView() {
               disabled={!voice?.sttReady}
               onClick={async () => {
                 try {
+                  setNotice(t("settings.voice.listening"));
                   const text = await invoke<string>("dictate", { seconds: 5 });
-                  setNotice(t("settings.voice.result", { text }));
+                  setNotice(
+                    text.trim()
+                      ? t("settings.voice.result", { text })
+                      : t("settings.voice.noSpeech"),
+                  );
                 } catch (error) {
                   setNotice(errorMessage(error));
                 }

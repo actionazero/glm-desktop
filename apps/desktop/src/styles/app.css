@@ -1498,3 +1498,22 @@
     padding: 7px 12px;
   }
 }
+
+.composer-dictating {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-control);
+  max-width: var(--chat-max);
+  margin: 0 auto var(--space-2);
+  color: var(--accent-2);
+  font-size: var(--text-sm);
+}
+
+.composer-dictating-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: pulse 1s var(--ease) infinite;
+}

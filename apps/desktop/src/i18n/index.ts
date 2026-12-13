@@ -340,6 +340,8 @@ const fr = {
   "settings.voice.piperVoice": "Voix Piper (.onnx)",
   "settings.voice.autoRead": "Lire automatiquement les réponses",
   "settings.voice.test": "Tester la dictée (5 s)",
+  "settings.voice.listening": "Enregistrement 5 s — parlez maintenant…",
+  "settings.voice.noSpeech": "Aucune parole détectée pendant le test.",
   "settings.voice.ttsTest": "Tester la synthèse",
   "settings.voice.ttsSample": "Bonjour, je suis GLM. La synthèse vocale est prête.",
   "settings.voice.ttsPlayed": "Synthèse vocale jouée.",
@@ -456,6 +458,7 @@ const fr = {
   "settings.title": "Réglages",
   "composer.dictate": "Dicter 8 secondes",
   "composer.dictating": "Dictée…",
+  "composer.dictatingHint": "Dictée en cours — parlez maintenant (8 s)…",
   "composer.voiceUnavailable":
     "Dictée indisponible : activez Superwhisper ou configurez whisper-cli dans Réglages → Voix.",
   "message.speak": "Lire à voix haute",
@@ -1210,6 +1213,8 @@ const en: Record<MessageKey, string> = {
   "settings.voice.piperVoice": "Piper voice (.onnx)",
   "settings.voice.autoRead": "Read answers aloud automatically",
   "settings.voice.test": "Test dictation (5 s)",
+  "settings.voice.listening": "Recording for 5 s — speak now…",
+  "settings.voice.noSpeech": "No speech detected during the test.",
   "settings.voice.ttsTest": "Test speech",
   "settings.voice.ttsSample": "Hello, I am GLM. Speech synthesis is ready.",
   "settings.voice.ttsPlayed": "Speech played.",
@@ -1326,6 +1331,7 @@ const en: Record<MessageKey, string> = {
   "settings.title": "Settings",
   "composer.dictate": "Dictate for 8 seconds",
   "composer.dictating": "Dictating…",
+  "composer.dictatingHint": "Listening — speak now (8 s)…",
   "composer.voiceUnavailable":
     "Dictation unavailable: enable Superwhisper or configure whisper-cli in Settings → Voice.",
   "message.speak": "Read aloud",

@@ -2,6 +2,25 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.18.1] — 2026-12-13
+
+### Corrigé
+
+- **Dictée Superwhisper** : l'enregistrement utilise désormais le **microphone
+  sélectionné dans Superwhisper** (`superwhisper audio show`), et non plus
+  seulement la source par défaut de PipeWire. Évite les « No speech detected »
+  quand le micro choisi diffère de la source système.
+- Message traduit et actionnable : « Aucune parole détectée. Parlez pendant
+  l'enregistrement… » au lieu de l'erreur brute anglaise.
+- Indicateur **« Dictée en cours — parlez maintenant (8 s)… »** sous le
+  composer, et notice « Enregistrement 5 s — parlez maintenant… » pour le test.
+
+### Vérifié
+
+- Enregistrement via le micro sélectionné + lecture d'une phrase réelle :
+  transcription correcte par Superwhisper.
+- 93 tests UI et 172 tests Rust ; fmt, clippy, tsc et build verts.
+
 ## [1.18.0] — 2026-12-13
 
 ### Ajouté

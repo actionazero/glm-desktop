@@ -211,16 +211,17 @@ pub fn dictate(config: &VoiceConfig, seconds: u32) -> Result<String, String> {
     let wav = directory.join(format!("dictee-{}.wav", glm_memory_now()));
     let seconds = seconds.clamp(1, 60);
 
-    let mut child = Command::new(recorder)
-        .args([
-            "--format",
-            "s16",
-            "--rate",
-            "16000",
-            "--channels",
-            "1",
-            wav.to_str().unwrap_or_default(),
-        ])
+    let input_device = match &engine {
+        Engine::Superwhisper(binary) => superwhisper_input_device(binary),
+        _ => None,
+    };
+    let mut recorder_command = Command::new(recorder);
+    recorder_command.args(["--format", "s16", "--rate", "16000", "--channels", "1"]);
+    if let Some(device) = input_device.as_deref() {
+        recorder_command.args(["--target", device]);
+    }
+    let mut child = recorder_command
+        .arg(wav.to_str().unwrap_or_default())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -241,6 +242,31 @@ pub fn dictate(config: &VoiceConfig, seconds: u32) -> Result<String, String> {
     };
     let _ = std::fs::remove_file(&wav);
     result
+}
+
+/// Microphone sélectionné dans Superwhisper, pour enregistrer exactement le
+/// même flux que la dictée système.
+fn superwhisper_input_device(binary: &str) -> Option<String> {
+    let output = Command::new(binary).args(["audio", "show"]).output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let value: Value = serde_json::from_slice(&output.stdout).ok()?;
+    value
+        .get("devices")
+        .and_then(Value::as_array)
+        .and_then(|devices| {
+            devices.iter().find_map(|device| {
+                if device.get("selected").and_then(Value::as_bool) == Some(true) {
+                    device
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                } else {
+                    None
+                }
+            })
+        })
 }
 
 fn superwhisper_transcribe(binary: &str, wav: &Path) -> Result<String, String> {
@@ -288,7 +314,7 @@ fn superwhisper_transcribe(binary: &str, wav: &Path) -> Result<String, String> {
                         return Ok(text);
                     }
                     if let Some(warning) = value.get("warning").and_then(Value::as_str) {
-                        return Err(format!("Superwhisper : {warning}"));
+                        return Err(superwhisper_warning(warning));
                     }
                 }
             }
@@ -390,6 +416,17 @@ pub fn speak(config: &VoiceConfig, text: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Traduit les avertissements Superwhisper en message actionnable.
+fn superwhisper_warning(warning: &str) -> String {
+    let lower = warning.to_lowercase();
+    if lower.contains("no speech") {
+        "Aucune parole détectée. Parlez pendant l'enregistrement (vérifiez le microphone dans Superwhisper), puis réessayez."
+            .to_string()
+    } else {
+        format!("Superwhisper : {warning}")
+    }
+}
+
 fn stdout_text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).trim().to_string()
 }
@@ -417,6 +454,17 @@ mod tests {
         assert_eq!(
             status.tts_ready,
             status.tts.is_some() && piper_voice(&config).is_some()
+        );
+    }
+
+    #[test]
+    fn translates_no_speech_warning() {
+        let message = superwhisper_warning("No speech detected");
+        assert!(message.contains("Aucune parole détectée"));
+        assert!(message.contains("microphone"));
+        assert_eq!(
+            superwhisper_warning("model unavailable"),
+            "Superwhisper : model unavailable"
         );
     }
 
