@@ -73,18 +73,18 @@ pnpm dev              # UI seule dans le navigateur (aperçu, sans backend)
 pnpm tauri dev        # application complète (Tauri + Wayland)
 ```
 
-## Téléchargement (v1.16.1)
+## Téléchargement (v1.16.2)
 
 Depuis la [release GitHub](https://github.com/actionazero/glm-desktop/releases/latest) :
 
-- `glm-desktop-1.16.1-1-x86_64.pkg.tar.zst` — paquet Arch/Omarchy ;
-- `GLM-Desktop_1.16.1_amd64.AppImage` — autres distributions ;
+- `glm-desktop-1.16.2-1-x86_64.pkg.tar.zst` — paquet Arch/Omarchy ;
+- `GLM-Desktop_1.16.2_amd64.AppImage` — autres distributions ;
 - `SHA256SUMS` — empreintes des fichiers.
 
 **Arch / Omarchy** (paquet natif, vérifié sur cette machine) :
 
 ```bash
-pkexec pacman -U glm-desktop-1.16.1-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-1.16.2-1-x86_64.pkg.tar.zst
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 glm doctor benchmark # latence, tok/s, RAM/VRAM réels
 ```
@@ -92,7 +92,7 @@ glm doctor benchmark # latence, tok/s, RAM/VRAM réels
 **AppImage** :
 
 ```bash
-chmod +x GLM-Desktop_1.16.1_amd64.AppImage
+chmod +x GLM-Desktop_1.16.2_amd64.AppImage
 ./GLM-Desktop_1.3.0_amd64.AppImage
 ```
 

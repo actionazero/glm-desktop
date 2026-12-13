@@ -2,6 +2,25 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.16.2] — 2026-12-13
+
+### Corrigé
+
+- **Mises à jour d'un dépôt privé** : l'updater peut s'authentifier auprès de
+  l'API GitHub et des URLs de téléchargement avec un **jeton fine-grained en
+  lecture seule**, stocké dans le trousseau système. Nouveau champ « Jeton
+  GitHub (dépôt privé) » dans Réglages → Mises à jour.
+- Le jeton peut aussi venir des variables `GH_TOKEN` / `GITHUB_TOKEN`.
+- Sans jeton, l'erreur brute « 404 Not Found » est remplacée par un message
+  actionnable indiquant d'ajouter un jeton ; un jeton refusé est signalé
+  explicitement.
+
+### Vérifié
+
+- `check_update` réel avec `GH_TOKEN` : release `v1.16.1`, paquet et
+  `SHA256SUMS` récupérés. 93 tests UI et 169 tests Rust ; fmt, clippy, tsc et
+  build verts.
+
 ## [1.16.1] — 2026-12-13
 
 ### Corrigé

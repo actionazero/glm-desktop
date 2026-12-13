@@ -12,6 +12,7 @@ use tauri::{AppHandle, Emitter, State};
 use crate::state::AppState;
 
 const RELEASES_URL: &str = "https://api.github.com/repos/actionazero/glm-desktop/releases/latest";
+const GITHUB_TOKEN_KEY: &str = "update-github-token";
 const CACHE_KEY: &str = "update.cache";
 const CACHE_TTL_MS: i64 = 3_600_000;
 const EVENT_PROGRESS: &str = "update://progress";
@@ -93,6 +94,70 @@ fn now_ms() -> i64 {
     glm_memory::now_ms()
 }
 
+/// Jeton GitHub : d'abord le Secret Service, puis l'environnement.
+/// Nécessaire pour un dépôt privé (l'API renvoie 404 sans authentification).
+fn github_token() -> Option<String> {
+    crate::secrets::load(GITHUB_TOKEN_KEY)
+        .ok()
+        .flatten()
+        .or_else(|| {
+            std::env::var("GH_TOKEN")
+                .ok()
+                .or_else(|| std::env::var("GITHUB_TOKEN").ok())
+        })
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
+fn authorized(request: reqwest::RequestBuilder, token: &Option<String>) -> reqwest::RequestBuilder {
+    match token {
+        Some(token) => request.bearer_auth(token),
+        None => request,
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateTokenStatus {
+    pub present: bool,
+    pub hint: Option<String>,
+}
+
+#[tauri::command]
+pub fn update_token_status() -> UpdateTokenStatus {
+    let token = github_token();
+    UpdateTokenStatus {
+        present: token.is_some(),
+        hint: token.as_deref().map(crate::secrets::hint),
+    }
+}
+
+#[tauri::command]
+pub fn set_update_token(token: String) -> Result<UpdateTokenStatus, String> {
+    let trimmed = token.trim();
+    if trimmed.is_empty() {
+        crate::secrets::delete(GITHUB_TOKEN_KEY)?;
+        return Ok(UpdateTokenStatus {
+            present: false,
+            hint: None,
+        });
+    }
+    crate::secrets::store(
+        GITHUB_TOKEN_KEY,
+        "GLM Desktop — jeton GitHub (mises à jour)",
+        trimmed,
+    )?;
+    Ok(UpdateTokenStatus {
+        present: true,
+        hint: Some(crate::secrets::hint(trimmed)),
+    })
+}
+
+#[tauri::command]
+pub fn clear_update_token() -> Result<(), String> {
+    crate::secrets::delete(GITHUB_TOKEN_KEY)
+}
+
 fn repo_file_name(name: &str) -> Option<&str> {
     let valid = name.ends_with(".pkg.tar.zst")
         && !name.contains('/')
@@ -119,17 +184,35 @@ async fn fetch_latest() -> Result<UpdateInfo, String> {
         .timeout(Duration::from_secs(20))
         .build()
         .map_err(failure)?;
-    let response = client
-        .get(RELEASES_URL)
-        .header("Accept", "application/vnd.github+json")
-        .send()
-        .await
-        .map_err(|error| format!("Réseau indisponible : {error}"))?;
+    let token = github_token();
+    let response = authorized(
+        client
+            .get(RELEASES_URL)
+            .header("Accept", "application/vnd.github+json"),
+        &token,
+    )
+    .send()
+    .await
+    .map_err(|error| format!("Réseau indisponible : {error}"))?;
     if !response.status().is_success() {
-        return Err(format!(
-            "GitHub a répondu {} — réessayez plus tard.",
-            response.status()
-        ));
+        let status = response.status();
+        if status == reqwest::StatusCode::NOT_FOUND && token.is_none() {
+            return Err(
+                "Dépôt GitHub privé ou introuvable (404). Ajoutez un jeton GitHub \
+                 en lecture seule dans Réglages → Mises à jour."
+                    .into(),
+            );
+        }
+        if status == reqwest::StatusCode::UNAUTHORIZED
+            || (status == reqwest::StatusCode::NOT_FOUND && token.is_some())
+        {
+            return Err(
+                "Jeton GitHub refusé ou expiré. Vérifiez ses droits (lecture des \
+                 releases) dans Réglages → Mises à jour."
+                    .into(),
+            );
+        }
+        return Err(format!("GitHub a répondu {status} — réessayez plus tard."));
     }
     let payload: serde_json::Value = response.json().await.map_err(failure)?;
     let tag_name = payload
@@ -251,15 +334,19 @@ pub async fn download_update(
         .timeout(Duration::from_secs(300))
         .build()
         .map_err(failure)?;
+    let token = github_token();
 
-    let sums_text = client
-        .get(&sums_url)
+    let sums_response = authorized(client.get(&sums_url), &token)
         .send()
         .await
-        .map_err(|error| format!("Téléchargement de SHA256SUMS impossible : {error}"))?
-        .text()
-        .await
-        .map_err(failure)?;
+        .map_err(|error| format!("Téléchargement de SHA256SUMS impossible : {error}"))?;
+    if !sums_response.status().is_success() {
+        return Err(format!(
+            "Téléchargement de SHA256SUMS impossible : GitHub a répondu {} (jeton GitHub requis pour un dépôt privé).",
+            sums_response.status()
+        ));
+    }
+    let sums_text = sums_response.text().await.map_err(failure)?;
     let expected = parse_checksum(&sums_text, file_name)
         .ok_or_else(|| format!("Empreinte SHA256 introuvable pour {file_name}."))?;
 
@@ -273,8 +360,7 @@ pub async fn download_update(
         let _ = std::fs::remove_file(&target);
     }
 
-    let mut response = client
-        .get(&url)
+    let mut response = authorized(client.get(&url), &token)
         .send()
         .await
         .map_err(|error| format!("Téléchargement impossible : {error}"))?;
@@ -455,5 +541,18 @@ mod tests {
         assert!(repo_file_name("glm-desktop-1.4.0-1-x86_64.pkg.tar.zst").is_some());
         assert!(repo_file_name("../evil.pkg.tar.zst").is_none());
         assert!(repo_file_name("glm-desktop.AppImage").is_none());
+    }
+
+    #[tokio::test]
+    #[ignore = "nécessite un réseau et GH_TOKEN pour un dépôt privé"]
+    async fn fetches_latest_with_github_token() {
+        assert!(
+            std::env::var("GH_TOKEN").is_ok() || std::env::var("GITHUB_TOKEN").is_ok(),
+            "GH_TOKEN requis"
+        );
+        let info = fetch_latest().await.expect("release GitHub");
+        assert!(Version::parse(&info.latest_version).is_some());
+        assert!(info.package.is_some(), "paquet .pkg.tar.zst attendu");
+        assert!(info.sums.is_some(), "SHA256SUMS attendu");
     }
 }
