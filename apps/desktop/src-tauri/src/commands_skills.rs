@@ -76,3 +76,15 @@ pub fn restore_builtin_skill(
 pub fn delete_skill(_state: State<'_, AppState>, skill_id: String) -> Result<(), String> {
     skills::delete_skill(&skill_id)
 }
+
+/// Télécharge et valide une compétence sans rien écrire (aperçu).
+#[tauri::command]
+pub async fn preview_skill_url(url: String) -> Result<skills::SkillDraft, String> {
+    skills::fetch_skill_url(&url).await
+}
+
+/// Écrit une compétence prévisualisée et confirmée par l'utilisateur.
+#[tauri::command]
+pub fn import_skill_draft(draft: skills::SkillDraft) -> Result<skills::Skill, String> {
+    skills::import_skill_draft(&draft)
+}

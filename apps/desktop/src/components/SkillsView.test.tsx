@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import type { Skill } from "@glm/shared";
+import type { Skill, SkillDraft } from "@glm/shared";
 import { SkillsView } from "./SkillsView";
 import { useAppStore } from "../store/app";
 
@@ -77,6 +77,26 @@ beforeEach(() => {
         return skill({ id: "copie", name: "Revue de code (copie)", builtin: false });
       case "delete_skill":
         return undefined;
+      case "preview_skill_url":
+        return {
+          sourceUrl: "https://exemple.test/SKILL.md",
+          id: "importee",
+          name: "Compétence importée",
+          description: "Téléchargée par URL",
+          content: "# Méthode\n\n1. Faire.",
+          keywords: ["import"],
+          category: "development",
+          version: "1.0",
+          requires: [],
+          manifest: false,
+        } satisfies SkillDraft;
+      case "import_skill_draft":
+        return skill({
+          id: "importee",
+          name: "Compétence importée",
+          description: "Téléchargée par URL",
+          builtin: false,
+        });
       default:
         throw new Error(`commande inattendue : ${command}`);
     }
@@ -177,6 +197,41 @@ describe("SkillsView", () => {
           category: "development",
         }),
       ),
+    );
+  });
+
+  it("importe une compétence par URL après aperçu et confirmation", async () => {
+    render(<SkillsView />);
+    await waitFor(() =>
+      expect(screen.getByText("Revue de code")).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Importer par URL/ }));
+    fireEvent.change(screen.getByLabelText("URL de la compétence"), {
+      target: { value: "https://exemple.test/SKILL.md" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Prévisualiser" }));
+    await waitFor(() =>
+      expect(screen.getByText("Compétence importée")).toBeTruthy(),
+    );
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("preview_skill_url", {
+      url: "https://exemple.test/SKILL.md",
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Importer la compétence" }),
+    );
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith(
+        "import_skill_draft",
+        expect.objectContaining({
+          draft: expect.objectContaining({ name: "Compétence importée" }),
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByText("Compétence importée : Compétence importée"),
+      ).toBeTruthy(),
     );
   });
 });

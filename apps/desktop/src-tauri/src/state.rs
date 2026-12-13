@@ -9,6 +9,7 @@ use tauri::AppHandle;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
+use crate::automations::AutomationManager;
 use crate::background::BackgroundManager;
 use crate::connections::ConnectionManager;
 use crate::conversation::VoiceEngine;
@@ -51,6 +52,8 @@ pub struct AppState {
     pub active_model: Arc<Mutex<Option<(String, String)>>>,
     /// Sous-agents en cours ou terminés.
     pub subagents: Arc<SubagentManager>,
+    /// Automatisations planifiées et démon de planification.
+    pub automation: Arc<AutomationManager>,
     /// Tâches shell en arrière-plan.
     pub background: Arc<BackgroundManager>,
     /// Dernière URL ouverte dans l'aperçu navigateur.
@@ -88,6 +91,7 @@ impl AppState {
             active_session: Arc::new(Mutex::new(None)),
             active_model: Arc::new(Mutex::new(None)),
             subagents: Arc::new(SubagentManager::default()),
+            automation: Arc::new(AutomationManager::default()),
             background: Arc::new(BackgroundManager::default()),
             browser_url: Arc::new(std::sync::Mutex::new(String::new())),
             app_handle: Arc::new(Mutex::new(None)),

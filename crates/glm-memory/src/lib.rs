@@ -17,7 +17,7 @@ pub use rag::{
     LOCAL_EMBEDDING_DIM, LOCAL_EMBEDDING_MODEL, RRF_K,
 };
 
-pub const SCHEMA_VERSION: i64 = 16;
+pub const SCHEMA_VERSION: i64 = 17;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -440,6 +440,94 @@ CREATE INDEX IF NOT EXISTS idx_images_created ON images(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_images_provider ON images(provider);
 "#;
 
+/// v17 — M13 : profils de sous-agents, bibliothèque de prompts, automatisations
+/// et file d'attente persistée.
+///
+/// Aucun secret n'est stocké ici : les clés des providers restent dans le
+/// trousseau système (`secrets.rs`). Les déclencheurs sont stockés en JSON
+/// (`trigger_config`), le curseur de veille en texte (`cursor`) et la file
+/// d'attente dans sa propre table pour survivre à un redémarrage.
+const MIGRATION_V17: &str = r#"
+CREATE TABLE IF NOT EXISTS subagent_profiles (
+    id             TEXT PRIMARY KEY,
+    name           TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    description    TEXT NOT NULL DEFAULT '',
+    avatar_seed    TEXT NOT NULL DEFAULT 'subagent',
+    provider_id    TEXT,
+    model          TEXT,
+    system_prompt  TEXT NOT NULL DEFAULT '',
+    tools          TEXT NOT NULL DEFAULT '[]',
+    max_iterations INTEGER NOT NULL DEFAULT 12,
+    temperature    REAL,
+    active         INTEGER NOT NULL DEFAULT 1,
+    sort_order     INTEGER NOT NULL DEFAULT 0,
+    created_at     INTEGER NOT NULL,
+    updated_at     INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_subagent_profiles_order
+    ON subagent_profiles(active DESC, sort_order, name);
+
+CREATE TABLE IF NOT EXISTS prompts (
+    id         TEXT PRIMARY KEY,
+    title      TEXT NOT NULL,
+    content    TEXT NOT NULL,
+    tags       TEXT NOT NULL DEFAULT '[]',
+    category   TEXT NOT NULL DEFAULT '',
+    favorite   INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_prompts_order
+    ON prompts(favorite DESC, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS automations (
+    id             TEXT PRIMARY KEY,
+    name           TEXT NOT NULL,
+    description    TEXT NOT NULL DEFAULT '',
+    prompt         TEXT NOT NULL,
+    profile_id     TEXT,
+    trigger_kind   TEXT NOT NULL,
+    trigger_config TEXT NOT NULL DEFAULT '{}',
+    enabled        INTEGER NOT NULL DEFAULT 1,
+    cursor         TEXT,
+    next_run_at    INTEGER,
+    last_run_at    INTEGER,
+    created_at     INTEGER NOT NULL,
+    updated_at     INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_automations_enabled
+    ON automations(enabled, next_run_at);
+
+CREATE TABLE IF NOT EXISTS automation_runs (
+    id            TEXT PRIMARY KEY,
+    automation_id TEXT NOT NULL,
+    trigger       TEXT NOT NULL DEFAULT 'manual',
+    status        TEXT NOT NULL DEFAULT 'queued',
+    summary       TEXT NOT NULL DEFAULT '',
+    error         TEXT,
+    started_at    INTEGER,
+    ended_at      INTEGER,
+    duration_ms   INTEGER,
+    created_at    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_automation_runs_automation
+    ON automation_runs(automation_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_automation_runs_created
+    ON automation_runs(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS automation_queue (
+    id            TEXT PRIMARY KEY,
+    automation_id TEXT NOT NULL,
+    trigger       TEXT NOT NULL DEFAULT 'schedule',
+    scheduled_for INTEGER NOT NULL,
+    created_at    INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_automation_queue_unique
+    ON automation_queue(automation_id, scheduled_for);
+CREATE INDEX IF NOT EXISTS idx_automation_queue_due
+    ON automation_queue(scheduled_for, created_at);
+"#;
+
 const MIGRATION_V12: &str = r#"
 CREATE TABLE custom_agents (
     id                TEXT PRIMARY KEY,
@@ -848,6 +936,151 @@ pub struct GalleryImage {
     pub created_at: i64,
 }
 
+/// Profil de sous-agent : modèle, prompt système et sous-ensemble d'outils.
+///
+/// Distinct des agents CLI de la flotte : un profil ne lance aucun binaire, il
+/// configure la boucle LLM interne (`subagents.rs`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubagentProfile {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub avatar_seed: String,
+    /// `None` = hériter du provider/modèle actif.
+    pub provider_id: Option<String>,
+    pub model: Option<String>,
+    pub system_prompt: String,
+    pub tools: Vec<String>,
+    pub max_iterations: u32,
+    pub temperature: Option<f64>,
+    pub active: bool,
+    pub sort_order: i64,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+/// Charge utile de création/mise à jour d'un profil de sous-agent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubagentProfileInput {
+    pub id: Option<String>,
+    pub name: String,
+    pub description: String,
+    pub avatar_seed: String,
+    pub provider_id: Option<String>,
+    pub model: Option<String>,
+    pub system_prompt: String,
+    pub tools: Vec<String>,
+    pub max_iterations: u32,
+    pub temperature: Option<f64>,
+    pub active: bool,
+    pub sort_order: i64,
+}
+
+/// Prompt réutilisable de la bibliothèque.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Prompt {
+    pub id: String,
+    pub title: String,
+    pub content: String,
+    pub tags: Vec<String>,
+    pub category: String,
+    pub favorite: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+/// Charge utile de création/mise à jour d'un prompt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptInput {
+    pub id: Option<String>,
+    pub title: String,
+    pub content: String,
+    pub tags: Vec<String>,
+    pub category: String,
+    pub favorite: bool,
+}
+
+/// Automatisation planifiée (cron, intervalle, connecteur ou fichier).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Automation {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub prompt: String,
+    pub profile_id: Option<String>,
+    /// `cron`, `interval`, `connector` ou `file`.
+    pub trigger_kind: String,
+    pub trigger_config: serde_json::Value,
+    pub enabled: bool,
+    pub cursor: Option<String>,
+    pub next_run_at: Option<i64>,
+    pub last_run_at: Option<i64>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+/// Charge utile de création/mise à jour d'une automatisation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationInput {
+    pub id: Option<String>,
+    pub name: String,
+    pub description: String,
+    pub prompt: String,
+    pub profile_id: Option<String>,
+    pub trigger_kind: String,
+    pub trigger_config: serde_json::Value,
+    pub enabled: bool,
+    /// Prochaine exécution calculée par l'appelant (cron/intervalle).
+    #[serde(default)]
+    pub next_run_at: Option<i64>,
+}
+
+/// Exécution d'une automatisation (historique).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationRun {
+    pub id: String,
+    pub automation_id: String,
+    pub automation_name: String,
+    /// Origine : `manual`, `schedule`, `connector` ou `file`.
+    pub trigger: String,
+    /// `queued`, `running`, `done`, `failed` ou `stopped`.
+    pub status: String,
+    pub summary: String,
+    pub error: Option<String>,
+    pub started_at: Option<i64>,
+    pub ended_at: Option<i64>,
+    pub duration_ms: Option<i64>,
+    pub created_at: i64,
+}
+
+/// Entrée de la file d'attente persistée.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationQueueItem {
+    pub id: String,
+    pub automation_id: String,
+    pub trigger: String,
+    pub scheduled_for: i64,
+    pub created_at: i64,
+}
+
+/// Limite de longueur du prompt système d'un profil (caractères).
+pub const SUBAGENT_PROMPT_MAX_CHARS: usize = 8_000;
+/// Bornes du budget d'itérations d'un profil.
+pub const SUBAGENT_ITERATIONS_MIN: u32 = 1;
+pub const SUBAGENT_ITERATIONS_MAX: u32 = 50;
+/// Longueur maximale du prompt d'une automatisation.
+pub const AUTOMATION_PROMPT_MAX_CHARS: usize = 8_000;
+/// Longueur maximale du contenu d'un prompt de bibliothèque.
+pub const PROMPT_CONTENT_MAX_CHARS: usize = 20_000;
+
 /// Accès à la base SQLite locale.
 pub struct Db {
     connection: Mutex<Connection>,
@@ -937,6 +1170,9 @@ impl Db {
         }
         if version < 16 {
             connection.execute_batch(MIGRATION_V16)?;
+        }
+        if version < 17 {
+            connection.execute_batch(MIGRATION_V17)?;
         }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
@@ -2484,6 +2720,687 @@ impl Db {
         Ok(())
     }
 
+    // ---- Profils de sous-agents (M13) ----------------------------------
+
+    pub fn list_subagent_profiles(&self) -> Result<Vec<SubagentProfile>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, name, description, avatar_seed, provider_id, model,
+                    system_prompt, tools, max_iterations, temperature, active,
+                    sort_order, created_at, updated_at
+             FROM subagent_profiles
+             ORDER BY active DESC, sort_order, name COLLATE NOCASE",
+        )?;
+        let rows = statement.query_map([], map_subagent_profile)?;
+        let mut profiles = Vec::new();
+        for row in rows {
+            profiles.push(row?);
+        }
+        Ok(profiles)
+    }
+
+    pub fn get_subagent_profile(&self, id: &str) -> Result<Option<SubagentProfile>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT id, name, description, avatar_seed, provider_id, model,
+                        system_prompt, tools, max_iterations, temperature, active,
+                        sort_order, created_at, updated_at
+                 FROM subagent_profiles WHERE id = ?1",
+                [id],
+                map_subagent_profile,
+            )
+            .optional()?)
+    }
+
+    pub fn save_subagent_profile(
+        &self,
+        input: &SubagentProfileInput,
+    ) -> Result<SubagentProfile, MemoryError> {
+        let name = input.name.trim();
+        if name.is_empty() {
+            return Err(MemoryError::Invalid("Nom de profil vide.".into()));
+        }
+        if input.system_prompt.chars().count() > SUBAGENT_PROMPT_MAX_CHARS {
+            return Err(MemoryError::Invalid(format!(
+                "Prompt système limité à {SUBAGENT_PROMPT_MAX_CHARS} caractères."
+            )));
+        }
+        if !(SUBAGENT_ITERATIONS_MIN..=SUBAGENT_ITERATIONS_MAX).contains(&input.max_iterations) {
+            return Err(MemoryError::Invalid(format!(
+                "Budget d'itérations borné entre {SUBAGENT_ITERATIONS_MIN} et {SUBAGENT_ITERATIONS_MAX}."
+            )));
+        }
+        if let Some(temperature) = input.temperature {
+            if !(0.0..=2.0).contains(&temperature) {
+                return Err(MemoryError::Invalid(
+                    "Température bornée entre 0 et 2.".into(),
+                ));
+            }
+        }
+        let mut tools: Vec<String> = input
+            .tools
+            .iter()
+            .map(|tool| tool.trim().to_string())
+            .filter(|tool| !tool.is_empty())
+            .collect();
+        tools.sort();
+        tools.dedup();
+        let tools_json = serde_json::to_string(&tools)
+            .map_err(|error| MemoryError::Invalid(error.to_string()))?;
+
+        let now = now_ms();
+        let connection = self.lock()?;
+        let conflict: Option<String> = connection
+            .query_row(
+                "SELECT id FROM subagent_profiles WHERE name = ?1 COLLATE NOCASE",
+                [name],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(existing) = conflict {
+            if input.id.as_deref() != Some(existing.as_str()) {
+                return Err(MemoryError::Invalid(format!(
+                    "Un profil nommé « {name} » existe déjà."
+                )));
+            }
+        }
+        let existing = match input.id.as_deref() {
+            Some(id) => connection
+                .query_row(
+                    "SELECT created_at FROM subagent_profiles WHERE id = ?1",
+                    [id],
+                    |row| row.get::<_, i64>(0),
+                )
+                .optional()?,
+            None => None,
+        };
+        let id = input
+            .id
+            .clone()
+            .unwrap_or_else(|| format!("profil-{}", uuid::Uuid::new_v4()));
+        let created_at = existing.unwrap_or(now);
+        connection.execute(
+            "INSERT INTO subagent_profiles
+                (id, name, description, avatar_seed, provider_id, model,
+                 system_prompt, tools, max_iterations, temperature, active,
+                 sort_order, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+             ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                description = excluded.description,
+                avatar_seed = excluded.avatar_seed,
+                provider_id = excluded.provider_id,
+                model = excluded.model,
+                system_prompt = excluded.system_prompt,
+                tools = excluded.tools,
+                max_iterations = excluded.max_iterations,
+                temperature = excluded.temperature,
+                active = excluded.active,
+                sort_order = excluded.sort_order,
+                updated_at = excluded.updated_at",
+            params![
+                id,
+                name,
+                input.description.trim(),
+                input.avatar_seed.trim(),
+                input.provider_id,
+                input.model,
+                input.system_prompt,
+                tools_json,
+                input.max_iterations as i64,
+                input.temperature,
+                input.active as i64,
+                input.sort_order,
+                created_at,
+                now
+            ],
+        )?;
+        drop(connection);
+        self.get_subagent_profile(&id)?
+            .ok_or_else(|| MemoryError::Invalid("profil de sous-agent introuvable".into()))
+    }
+
+    pub fn delete_subagent_profile(&self, id: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute("DELETE FROM subagent_profiles WHERE id = ?1", [id])?;
+        connection.execute(
+            "UPDATE automations SET profile_id = NULL WHERE profile_id = ?1",
+            [id],
+        )?;
+        Ok(())
+    }
+
+    // ---- Bibliothèque de prompts (M13) ---------------------------------
+
+    pub fn list_prompts(&self) -> Result<Vec<Prompt>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, title, content, tags, category, favorite, created_at, updated_at
+             FROM prompts ORDER BY favorite DESC, updated_at DESC, title COLLATE NOCASE",
+        )?;
+        let rows = statement.query_map([], map_prompt)?;
+        let mut prompts = Vec::new();
+        for row in rows {
+            prompts.push(row?);
+        }
+        Ok(prompts)
+    }
+
+    pub fn get_prompt(&self, id: &str) -> Result<Option<Prompt>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT id, title, content, tags, category, favorite, created_at, updated_at
+                 FROM prompts WHERE id = ?1",
+                [id],
+                map_prompt,
+            )
+            .optional()?)
+    }
+
+    pub fn save_prompt(&self, input: &PromptInput) -> Result<Prompt, MemoryError> {
+        let title = input.title.trim();
+        let content = input.content.trim();
+        if title.is_empty() || content.is_empty() {
+            return Err(MemoryError::Invalid(
+                "Le titre et le contenu du prompt sont obligatoires.".into(),
+            ));
+        }
+        if content.chars().count() > PROMPT_CONTENT_MAX_CHARS {
+            return Err(MemoryError::Invalid(format!(
+                "Prompt limité à {PROMPT_CONTENT_MAX_CHARS} caractères."
+            )));
+        }
+        let mut tags: Vec<String> = input
+            .tags
+            .iter()
+            .map(|tag| tag.trim().to_string())
+            .filter(|tag| !tag.is_empty())
+            .collect();
+        tags.sort();
+        tags.dedup();
+        let tags_json = serde_json::to_string(&tags)
+            .map_err(|error| MemoryError::Invalid(error.to_string()))?;
+        let now = now_ms();
+        let connection = self.lock()?;
+        let existing = match input.id.as_deref() {
+            Some(id) => connection
+                .query_row(
+                    "SELECT created_at FROM prompts WHERE id = ?1",
+                    [id],
+                    |row| row.get::<_, i64>(0),
+                )
+                .optional()?,
+            None => None,
+        };
+        let id = input
+            .id
+            .clone()
+            .unwrap_or_else(|| format!("prompt-{}", uuid::Uuid::new_v4()));
+        let created_at = existing.unwrap_or(now);
+        connection.execute(
+            "INSERT INTO prompts
+                (id, title, content, tags, category, favorite, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(id) DO UPDATE SET
+                title = excluded.title,
+                content = excluded.content,
+                tags = excluded.tags,
+                category = excluded.category,
+                favorite = excluded.favorite,
+                updated_at = excluded.updated_at",
+            params![
+                id,
+                title,
+                content,
+                tags_json,
+                input.category.trim(),
+                input.favorite as i64,
+                created_at,
+                now
+            ],
+        )?;
+        drop(connection);
+        self.get_prompt(&id)?
+            .ok_or_else(|| MemoryError::Invalid("prompt introuvable".into()))
+    }
+
+    pub fn delete_prompt(&self, id: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute("DELETE FROM prompts WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    pub fn duplicate_prompt(&self, id: &str) -> Result<Prompt, MemoryError> {
+        let source = self
+            .get_prompt(id)?
+            .ok_or_else(|| MemoryError::Invalid("Prompt introuvable.".into()))?;
+        let input = PromptInput {
+            id: None,
+            title: format!("{} (copie)", source.title),
+            content: source.content,
+            tags: source.tags,
+            category: source.category,
+            favorite: false,
+        };
+        self.save_prompt(&input)
+    }
+
+    /// Importe des prompts validés ; les identifiants fournis sont ignorés pour
+    /// éviter d'écraser un prompt existant.
+    pub fn import_prompts(&self, inputs: &[PromptInput]) -> Result<Vec<Prompt>, MemoryError> {
+        let mut imported = Vec::new();
+        for input in inputs.iter().take(500) {
+            let clean = PromptInput {
+                id: None,
+                title: input.title.clone(),
+                content: input.content.clone(),
+                tags: input.tags.clone(),
+                category: input.category.clone(),
+                favorite: input.favorite,
+            };
+            imported.push(self.save_prompt(&clean)?);
+        }
+        Ok(imported)
+    }
+
+    // ---- Automatisations (M13) -----------------------------------------
+
+    pub fn list_automations(&self) -> Result<Vec<Automation>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, name, description, prompt, profile_id, trigger_kind,
+                    trigger_config, enabled, cursor, next_run_at, last_run_at,
+                    created_at, updated_at
+             FROM automations ORDER BY enabled DESC, updated_at DESC",
+        )?;
+        let rows = statement.query_map([], map_automation)?;
+        let mut automations = Vec::new();
+        for row in rows {
+            automations.push(row?);
+        }
+        Ok(automations)
+    }
+
+    pub fn get_automation(&self, id: &str) -> Result<Option<Automation>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT id, name, description, prompt, profile_id, trigger_kind,
+                        trigger_config, enabled, cursor, next_run_at, last_run_at,
+                        created_at, updated_at
+                 FROM automations WHERE id = ?1",
+                [id],
+                map_automation,
+            )
+            .optional()?)
+    }
+
+    pub fn save_automation(&self, input: &AutomationInput) -> Result<Automation, MemoryError> {
+        let name = input.name.trim();
+        let prompt = input.prompt.trim();
+        if name.is_empty() || prompt.is_empty() {
+            return Err(MemoryError::Invalid(
+                "Le nom et le prompt de l'automatisation sont obligatoires.".into(),
+            ));
+        }
+        if prompt.chars().count() > AUTOMATION_PROMPT_MAX_CHARS {
+            return Err(MemoryError::Invalid(format!(
+                "Prompt d'automatisation limité à {AUTOMATION_PROMPT_MAX_CHARS} caractères."
+            )));
+        }
+        if !matches!(
+            input.trigger_kind.as_str(),
+            "cron" | "interval" | "connector" | "file"
+        ) {
+            return Err(MemoryError::Invalid(
+                "Déclencheur inconnu (cron, interval, connector ou file).".into(),
+            ));
+        }
+        if input.profile_id.is_some()
+            && self
+                .get_subagent_profile(input.profile_id.as_deref().unwrap_or_default())?
+                .is_none()
+        {
+            return Err(MemoryError::Invalid(
+                "Profil de sous-agent introuvable.".into(),
+            ));
+        }
+        let trigger_config = serde_json::to_string(&input.trigger_config)
+            .map_err(|error| MemoryError::Invalid(error.to_string()))?;
+        let now = now_ms();
+        let connection = self.lock()?;
+        let existing = match input.id.as_deref() {
+            Some(id) => connection
+                .query_row(
+                    "SELECT created_at FROM automations WHERE id = ?1",
+                    [id],
+                    |row| row.get::<_, i64>(0),
+                )
+                .optional()?,
+            None => None,
+        };
+        let id = input
+            .id
+            .clone()
+            .unwrap_or_else(|| format!("auto-{}", uuid::Uuid::new_v4()));
+        let created_at = existing.unwrap_or(now);
+        connection.execute(
+            "INSERT INTO automations
+                (id, name, description, prompt, profile_id, trigger_kind,
+                 trigger_config, enabled, cursor, next_run_at, last_run_at,
+                 created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, NULL, ?10, ?11)
+             ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                description = excluded.description,
+                prompt = excluded.prompt,
+                profile_id = excluded.profile_id,
+                trigger_kind = excluded.trigger_kind,
+                trigger_config = excluded.trigger_config,
+                enabled = excluded.enabled,
+                next_run_at = excluded.next_run_at,
+                updated_at = excluded.updated_at",
+            params![
+                id,
+                name,
+                input.description.trim(),
+                prompt,
+                input.profile_id,
+                input.trigger_kind,
+                trigger_config,
+                input.enabled as i64,
+                input.next_run_at,
+                created_at,
+                now
+            ],
+        )?;
+        drop(connection);
+        self.get_automation(&id)?
+            .ok_or_else(|| MemoryError::Invalid("automatisation introuvable".into()))
+    }
+
+    pub fn set_automation_enabled(&self, id: &str, enabled: bool) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE automations SET enabled = ?2, updated_at = ?3 WHERE id = ?1",
+            params![id, enabled as i64, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_automation(&self, id: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "DELETE FROM automation_queue WHERE automation_id = ?1",
+            [id],
+        )?;
+        connection.execute("DELETE FROM automation_runs WHERE automation_id = ?1", [id])?;
+        connection.execute("DELETE FROM automations WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    pub fn update_automation_schedule(
+        &self,
+        id: &str,
+        cursor: Option<&str>,
+        next_run_at: Option<i64>,
+        last_run_at: Option<i64>,
+    ) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE automations SET cursor = ?2, next_run_at = ?3, last_run_at = ?4
+             WHERE id = ?1",
+            params![id, cursor, next_run_at, last_run_at],
+        )?;
+        Ok(())
+    }
+
+    pub fn update_automation_cursor(
+        &self,
+        id: &str,
+        cursor: Option<&str>,
+    ) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE automations SET cursor = ?2 WHERE id = ?1",
+            params![id, cursor],
+        )?;
+        Ok(())
+    }
+
+    /// Met à jour uniquement la date de dernière exécution (sans toucher au
+    /// curseur ni à la prochaine échéance calculés par le démon).
+    pub fn set_automation_last_run(&self, id: &str, last_run_at: i64) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE automations SET last_run_at = ?2 WHERE id = ?1",
+            params![id, last_run_at],
+        )?;
+        Ok(())
+    }
+
+    pub fn enqueue_automation(
+        &self,
+        automation_id: &str,
+        trigger: &str,
+        scheduled_for: i64,
+    ) -> Result<AutomationQueueItem, MemoryError> {
+        let id = format!("queue-{}", uuid::Uuid::new_v4());
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT OR IGNORE INTO automation_queue
+                (id, automation_id, trigger, scheduled_for, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![id, automation_id, trigger, scheduled_for, now_ms()],
+        )?;
+        connection
+            .query_row(
+                "SELECT id, automation_id, trigger, scheduled_for, created_at
+                 FROM automation_queue
+                 WHERE automation_id = ?1 AND scheduled_for = ?2",
+                params![automation_id, scheduled_for],
+                map_automation_queue_item,
+            )
+            .map_err(Into::into)
+    }
+
+    pub fn due_automation_queue(
+        &self,
+        now: i64,
+        limit: usize,
+    ) -> Result<Vec<AutomationQueueItem>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT q.id, q.automation_id, q.trigger, q.scheduled_for, q.created_at
+             FROM automation_queue q
+             JOIN automations a ON a.id = q.automation_id
+             WHERE q.scheduled_for <= ?1 AND a.enabled = 1
+             ORDER BY q.scheduled_for, q.created_at LIMIT ?2",
+        )?;
+        let rows = statement.query_map(params![now, limit as i64], map_automation_queue_item)?;
+        let mut items = Vec::new();
+        for row in rows {
+            items.push(row?);
+        }
+        Ok(items)
+    }
+
+    pub fn remove_automation_queue_item(&self, id: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute("DELETE FROM automation_queue WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    pub fn clear_automation_queue(&self, automation_id: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "DELETE FROM automation_queue WHERE automation_id = ?1",
+            [automation_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn create_automation_run(
+        &self,
+        automation_id: &str,
+        trigger: &str,
+    ) -> Result<AutomationRun, MemoryError> {
+        let id = format!("run-{}", uuid::Uuid::new_v4());
+        let now = now_ms();
+        let connection = self.lock()?;
+        let name: String = connection
+            .query_row(
+                "SELECT name FROM automations WHERE id = ?1",
+                [automation_id],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| MemoryError::Invalid("Automatisation introuvable.".into()))?;
+        connection.execute(
+            "INSERT INTO automation_runs
+                (id, automation_id, trigger, status, summary, error,
+                 started_at, ended_at, duration_ms, created_at)
+             VALUES (?1, ?2, ?3, 'queued', '', NULL, NULL, NULL, NULL, ?4)",
+            params![id, automation_id, trigger, now],
+        )?;
+        Ok(AutomationRun {
+            id,
+            automation_id: automation_id.to_string(),
+            automation_name: name,
+            trigger: trigger.to_string(),
+            status: "queued".into(),
+            summary: String::new(),
+            error: None,
+            started_at: None,
+            ended_at: None,
+            duration_ms: None,
+            created_at: now,
+        })
+    }
+
+    pub fn start_automation_run(&self, id: &str, started_at: i64) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE automation_runs SET status = 'running', started_at = ?2 WHERE id = ?1",
+            params![id, started_at],
+        )?;
+        Ok(())
+    }
+
+    pub fn finish_automation_run(
+        &self,
+        id: &str,
+        status: &str,
+        summary: &str,
+        error: Option<&str>,
+        ended_at: i64,
+    ) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE automation_runs
+             SET status = ?2, summary = ?3, error = ?4, ended_at = ?5,
+                 duration_ms = CASE
+                     WHEN started_at IS NULL THEN NULL
+                     ELSE ?5 - started_at
+                 END
+             WHERE id = ?1",
+            params![id, status, summary, error, ended_at],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_automation_run(&self, id: &str) -> Result<Option<AutomationRun>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT r.id, r.automation_id, a.name, r.trigger, r.status,
+                        r.summary, r.error, r.started_at, r.ended_at,
+                        r.duration_ms, r.created_at
+                 FROM automation_runs r
+                 LEFT JOIN automations a ON a.id = r.automation_id
+                 WHERE r.id = ?1",
+                [id],
+                map_automation_run,
+            )
+            .optional()?)
+    }
+
+    pub fn list_automation_runs(
+        &self,
+        automation_id: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<AutomationRun>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT r.id, r.automation_id, a.name, r.trigger, r.status,
+                    r.summary, r.error, r.started_at, r.ended_at,
+                    r.duration_ms, r.created_at
+             FROM automation_runs r
+             LEFT JOIN automations a ON a.id = r.automation_id
+             WHERE (?1 IS NULL OR r.automation_id = ?1)
+             ORDER BY r.created_at DESC LIMIT ?2",
+        )?;
+        let rows = statement.query_map(
+            params![automation_id, limit.clamp(1, 500) as i64],
+            map_automation_run,
+        )?;
+        let mut runs = Vec::new();
+        for row in rows {
+            runs.push(row?);
+        }
+        Ok(runs)
+    }
+
+    pub fn count_running_automation_runs(&self) -> Result<usize, MemoryError> {
+        let connection = self.lock()?;
+        let count: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM automation_runs WHERE status IN ('queued', 'running')",
+            [],
+            |row| row.get(0),
+        )?;
+        Ok(count as usize)
+    }
+
+    /// Au démarrage : les exécutions laissées « running » ou « queued » sont
+    /// marquées comme interrompues et la file reste intacte pour être rejouée.
+    pub fn recover_automation_runs(&self) -> Result<usize, MemoryError> {
+        let connection = self.lock()?;
+        let changed = connection.execute(
+            "UPDATE automation_runs
+             SET status = 'failed', error = 'Interrompu au redémarrage.',
+                 ended_at = ?1
+             WHERE status IN ('running', 'queued')",
+            [now_ms()],
+        )?;
+        Ok(changed)
+    }
+
+    pub fn connection_events_since(
+        &self,
+        connection_id: &str,
+        since: i64,
+        limit: u32,
+    ) -> Result<Vec<ConnectionEvent>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, connection_id, kind, title, body, created_at
+             FROM connection_events
+             WHERE connection_id = ?1 AND created_at > ?2
+             ORDER BY created_at ASC LIMIT ?3",
+        )?;
+        let rows = statement.query_map(
+            params![connection_id, since, limit.clamp(1, 200) as i64],
+            map_connection_event,
+        )?;
+        let mut events = Vec::new();
+        for row in rows {
+            events.push(row?);
+        }
+        Ok(events)
+    }
+
     // ---- Connexions applicatives ---------------------------------------
 
     pub fn ensure_connection(&self, id: &str) -> Result<ConnectionRecord, MemoryError> {
@@ -3771,6 +4688,87 @@ fn map_connection_event(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConnectionE
     })
 }
 
+fn json_string_list(raw: &str) -> Vec<String> {
+    serde_json::from_str::<Vec<String>>(raw).unwrap_or_default()
+}
+
+fn map_subagent_profile(row: &rusqlite::Row<'_>) -> rusqlite::Result<SubagentProfile> {
+    Ok(SubagentProfile {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        description: row.get(2)?,
+        avatar_seed: row.get(3)?,
+        provider_id: row.get(4)?,
+        model: row.get(5)?,
+        system_prompt: row.get(6)?,
+        tools: json_string_list(&row.get::<_, String>(7)?),
+        max_iterations: row.get::<_, i64>(8)?.clamp(1, 50) as u32,
+        temperature: row.get(9)?,
+        active: row.get::<_, i64>(10)? != 0,
+        sort_order: row.get(11)?,
+        created_at: row.get(12)?,
+        updated_at: row.get(13)?,
+    })
+}
+
+fn map_prompt(row: &rusqlite::Row<'_>) -> rusqlite::Result<Prompt> {
+    Ok(Prompt {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        content: row.get(2)?,
+        tags: json_string_list(&row.get::<_, String>(3)?),
+        category: row.get(4)?,
+        favorite: row.get::<_, i64>(5)? != 0,
+        created_at: row.get(6)?,
+        updated_at: row.get(7)?,
+    })
+}
+
+fn map_automation(row: &rusqlite::Row<'_>) -> rusqlite::Result<Automation> {
+    let raw: String = row.get(6)?;
+    Ok(Automation {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        description: row.get(2)?,
+        prompt: row.get(3)?,
+        profile_id: row.get(4)?,
+        trigger_kind: row.get(5)?,
+        trigger_config: serde_json::from_str(&raw).unwrap_or(serde_json::json!({})),
+        enabled: row.get::<_, i64>(7)? != 0,
+        cursor: row.get(8)?,
+        next_run_at: row.get(9)?,
+        last_run_at: row.get(10)?,
+        created_at: row.get(11)?,
+        updated_at: row.get(12)?,
+    })
+}
+
+fn map_automation_run(row: &rusqlite::Row<'_>) -> rusqlite::Result<AutomationRun> {
+    Ok(AutomationRun {
+        id: row.get(0)?,
+        automation_id: row.get(1)?,
+        automation_name: row.get::<_, Option<String>>(2)?.unwrap_or_default(),
+        trigger: row.get(3)?,
+        status: row.get(4)?,
+        summary: row.get(5)?,
+        error: row.get(6)?,
+        started_at: row.get(7)?,
+        ended_at: row.get(8)?,
+        duration_ms: row.get(9)?,
+        created_at: row.get(10)?,
+    })
+}
+
+fn map_automation_queue_item(row: &rusqlite::Row<'_>) -> rusqlite::Result<AutomationQueueItem> {
+    Ok(AutomationQueueItem {
+        id: row.get(0)?,
+        automation_id: row.get(1)?,
+        trigger: row.get(2)?,
+        scheduled_for: row.get(3)?,
+        created_at: row.get(4)?,
+    })
+}
+
 fn map_provider(row: &rusqlite::Row<'_>) -> rusqlite::Result<Provider> {
     Ok(Provider {
         id: row.get(0)?,
@@ -3808,7 +4806,7 @@ mod tests {
     #[test]
     fn galerie_images_versionnee_et_filtrable() {
         let db = db();
-        assert_eq!(db.schema_version().expect("version"), 16);
+        assert_eq!(db.schema_version().expect("version"), SCHEMA_VERSION);
         let image = db
             .insert_image(
                 "/tmp/galerie-image.png",
@@ -4619,5 +5617,274 @@ mod user_memory_tests {
         assert_eq!(found.command_template, r#"monagent go "{{mission}}""#);
         db.delete_custom_agent(&created.id).expect("suppression");
         assert!(db.list_custom_agents().expect("liste").is_empty());
+    }
+
+    fn profile_input(name: &str) -> SubagentProfileInput {
+        SubagentProfileInput {
+            id: None,
+            name: name.into(),
+            description: "Relit un diff".into(),
+            avatar_seed: "reviewer".into(),
+            provider_id: None,
+            model: None,
+            system_prompt: "Tu es un relecteur strict.".into(),
+            tools: vec!["read_file".into(), "grep_search".into()],
+            max_iterations: 8,
+            temperature: Some(0.2),
+            active: true,
+            sort_order: 1,
+        }
+    }
+
+    #[test]
+    fn migration_v17_is_idempotent_and_creates_m13_tables() {
+        let directory = tempfile::tempdir().expect("répertoire");
+        let path = directory.path().join(DATABASE_FILE);
+        {
+            let db = Db::open(&path).expect("base");
+            assert_eq!(db.schema_version().expect("version"), 17);
+            let connection = db.lock().expect("verrou");
+            // Rejouer la migration sur la même base ne casse rien.
+            connection
+                .execute_batch(MIGRATION_V17)
+                .expect("migration idempotente");
+            for table in [
+                "subagent_profiles",
+                "prompts",
+                "automations",
+                "automation_runs",
+                "automation_queue",
+            ] {
+                let count: i64 = connection
+                    .query_row(
+                        "SELECT COUNT(*) FROM sqlite_master WHERE name = ?1",
+                        [table],
+                        |row| row.get(0),
+                    )
+                    .expect("sqlite_master");
+                assert_eq!(count, 1, "table manquante : {table}");
+            }
+        }
+        let reopened = Db::open(&path).expect("réouverture");
+        assert_eq!(reopened.schema_version().expect("version"), 17);
+    }
+
+    #[test]
+    fn profils_sous_agents_crud_et_nom_unique() {
+        let db = db();
+        let created = db
+            .save_subagent_profile(&profile_input("Relecteur"))
+            .expect("création");
+        assert_eq!(created.name, "Relecteur");
+        assert_eq!(created.tools, vec!["grep_search", "read_file"]);
+        assert_eq!(created.max_iterations, 8);
+        assert!(!created.id.is_empty());
+
+        let duplicate = db.save_subagent_profile(&profile_input("relecteur"));
+        assert!(duplicate.is_err(), "le nom doit être unique sans casse");
+
+        let mut edit = profile_input("Relecteur");
+        edit.id = Some(created.id.clone());
+        edit.active = false;
+        edit.max_iterations = 24;
+        let updated = db.save_subagent_profile(&edit).expect("mise à jour");
+        assert_eq!(updated.created_at, created.created_at);
+        assert_eq!(updated.max_iterations, 24);
+        assert!(!updated.active);
+        assert_eq!(db.list_subagent_profiles().expect("liste").len(), 1);
+
+        let mut invalid = profile_input("Hors bornes");
+        invalid.id = None;
+        invalid.max_iterations = 99;
+        assert!(db.save_subagent_profile(&invalid).is_err());
+
+        let mut long_prompt = profile_input("Prompt long");
+        long_prompt.id = None;
+        long_prompt.system_prompt = "x".repeat(SUBAGENT_PROMPT_MAX_CHARS + 1);
+        assert!(db.save_subagent_profile(&long_prompt).is_err());
+
+        db.delete_subagent_profile(&created.id)
+            .expect("suppression");
+        assert!(db.list_subagent_profiles().expect("liste").is_empty());
+    }
+
+    #[test]
+    fn prompts_crud_duplication_import_export() {
+        let db = db();
+        let input = PromptInput {
+            id: None,
+            title: "Revue de PR".into(),
+            content: "Relis cette PR et liste les risques.".into(),
+            tags: vec!["revue".into(), "git".into(), "revue".into()],
+            category: "development".into(),
+            favorite: true,
+        };
+        let created = db.save_prompt(&input).expect("création");
+        assert_eq!(created.tags, vec!["git", "revue"]);
+        assert!(created.favorite);
+
+        let copy = db.duplicate_prompt(&created.id).expect("duplication");
+        assert_eq!(copy.title, "Revue de PR (copie)");
+        assert!(!copy.favorite);
+
+        let imported = db
+            .import_prompts(&[PromptInput {
+                id: Some("ignore".into()),
+                title: "Import".into(),
+                content: "Contenu importé.".into(),
+                tags: vec![],
+                category: "other".into(),
+                favorite: false,
+            }])
+            .expect("import");
+        assert_eq!(imported.len(), 1);
+        assert_ne!(imported[0].id, "ignore");
+        assert_eq!(db.list_prompts().expect("liste").len(), 3);
+
+        let exported = serde_json::to_string(&db.list_prompts().expect("liste")).expect("export");
+        let parsed: Vec<Prompt> = serde_json::from_str(&exported).expect("réimport");
+        assert_eq!(parsed.len(), 3);
+
+        assert!(db
+            .save_prompt(&PromptInput {
+                id: None,
+                title: "  ".into(),
+                content: "x".into(),
+                tags: vec![],
+                category: String::new(),
+                favorite: false,
+            })
+            .is_err());
+
+        db.delete_prompt(&created.id).expect("suppression");
+        assert_eq!(db.list_prompts().expect("liste").len(), 2);
+    }
+
+    #[test]
+    fn automatisations_crud_file_et_historique_persistes() {
+        let directory = tempfile::tempdir().expect("répertoire");
+        let path = directory.path().join(DATABASE_FILE);
+        let automation_id;
+        {
+            let db = Db::open(&path).expect("base");
+            let saved = db
+                .save_automation(&AutomationInput {
+                    id: None,
+                    name: "Veille quotidienne".into(),
+                    description: String::new(),
+                    prompt: "Résume les changements.".into(),
+                    profile_id: None,
+                    trigger_kind: "cron".into(),
+                    trigger_config: serde_json::json!({ "expression": "0 9 * * *" }),
+                    enabled: true,
+                    next_run_at: Some(1_000),
+                })
+                .expect("création");
+            automation_id = saved.id.clone();
+            assert_eq!(saved.next_run_at, Some(1_000));
+            assert_eq!(saved.trigger_config["expression"], "0 9 * * *");
+
+            let queued = db
+                .enqueue_automation(&saved.id, "schedule", 1_000)
+                .expect("file");
+            assert_eq!(queued.automation_id, saved.id);
+            // Même échéance : pas de doublon.
+            let same = db
+                .enqueue_automation(&saved.id, "schedule", 1_000)
+                .expect("file");
+            assert_eq!(same.id, queued.id);
+
+            let run = db
+                .create_automation_run(&saved.id, "schedule")
+                .expect("exécution");
+            assert_eq!(run.status, "queued");
+            assert_eq!(run.automation_name, "Veille quotidienne");
+            db.start_automation_run(&run.id, 2_000).expect("démarrage");
+            db.finish_automation_run(&run.id, "done", "Résumé produit", None, 3_500)
+                .expect("fin");
+            let stored = db
+                .get_automation_run(&run.id)
+                .expect("lecture")
+                .expect("présent");
+            assert_eq!(stored.status, "done");
+            assert_eq!(stored.duration_ms, Some(1_500));
+
+            db.update_automation_schedule(&saved.id, Some("curseur"), Some(4_000), Some(3_500))
+                .expect("planification");
+            db.set_automation_enabled(&saved.id, false).expect("pause");
+        }
+        {
+            // Réouverture : la file et l'historique sont rechargés.
+            let db = Db::open(&path).expect("réouverture");
+            let automation = db
+                .get_automation(&automation_id)
+                .expect("lecture")
+                .expect("présent");
+            assert!(!automation.enabled);
+            assert_eq!(automation.cursor.as_deref(), Some("curseur"));
+            assert_eq!(automation.next_run_at, Some(4_000));
+            // Désactivée : la file ne livre rien.
+            assert!(db.due_automation_queue(9_999, 10).expect("file").is_empty());
+            db.set_automation_enabled(&automation_id, true)
+                .expect("reprise");
+            let due = db.due_automation_queue(9_999, 10).expect("file");
+            assert_eq!(due.len(), 1);
+            assert_eq!(due[0].scheduled_for, 1_000);
+            assert_eq!(db.list_automation_runs(None, 10).expect("runs").len(), 1);
+        }
+    }
+
+    #[test]
+    fn automatisations_valident_le_profil_et_le_declencheur() {
+        let db = db();
+        let mut input = AutomationInput {
+            id: None,
+            name: "Test".into(),
+            description: String::new(),
+            prompt: "Fais quelque chose.".into(),
+            profile_id: None,
+            trigger_kind: "inconnu".into(),
+            trigger_config: serde_json::json!({}),
+            enabled: true,
+            next_run_at: None,
+        };
+        assert!(db.save_automation(&input).is_err());
+        input.trigger_kind = "interval".into();
+        input.trigger_config = serde_json::json!({ "minutes": 15 });
+        input.profile_id = Some("profil-absent".into());
+        assert!(db.save_automation(&input).is_err());
+        input.profile_id = None;
+        assert!(db.save_automation(&input).is_ok());
+    }
+
+    #[test]
+    fn recuperation_marque_les_executions_interrompues() {
+        let db = db();
+        let automation = db
+            .save_automation(&AutomationInput {
+                id: None,
+                name: "Interrompue".into(),
+                description: String::new(),
+                prompt: "Tâche.".into(),
+                profile_id: None,
+                trigger_kind: "interval".into(),
+                trigger_config: serde_json::json!({ "minutes": 5 }),
+                enabled: true,
+                next_run_at: Some(0),
+            })
+            .expect("création");
+        let run = db
+            .create_automation_run(&automation.id, "manual")
+            .expect("run");
+        db.start_automation_run(&run.id, 10).expect("démarrage");
+        assert_eq!(db.count_running_automation_runs().expect("compte"), 1);
+        assert_eq!(db.recover_automation_runs().expect("reprise"), 1);
+        let stored = db
+            .get_automation_run(&run.id)
+            .expect("lecture")
+            .expect("présent");
+        assert_eq!(stored.status, "failed");
+        assert_eq!(stored.error.as_deref(), Some("Interrompu au redémarrage."));
+        assert_eq!(db.count_running_automation_runs().expect("compte"), 0);
     }
 }

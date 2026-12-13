@@ -36,6 +36,8 @@ pub struct SubagentView {
     pub task: String,
     pub worktree: String,
     pub branch: String,
+    pub profile_id: Option<String>,
+    pub profile_name: Option<String>,
     pub status: String,
     pub reasoning: String,
     pub output: String,
@@ -110,6 +112,10 @@ impl SubagentManager {
     }
 
     /// Lance un sous-agent en arrière-plan (maximum 3 en parallèle).
+    ///
+    /// `profile_id` sélectionne un profil configurable : son prompt système,
+    /// son modèle/provider et sa liste d'outils sont appliqués réellement. Un
+    /// profil inactif ou introuvable est refusé.
     pub fn spawn(
         self: &Arc<Self>,
         app: AppHandle,
@@ -117,6 +123,7 @@ impl SubagentManager {
         parent_session: String,
         task: String,
         worktree: String,
+        profile_id: Option<String>,
     ) -> Result<SubagentView, String> {
         let task = task.trim();
         if task.is_empty() {
@@ -125,6 +132,20 @@ impl SubagentManager {
         if !Path::new(&worktree).is_dir() {
             return Err(format!("Worktree introuvable : {worktree}"));
         }
+        let profile = match profile_id {
+            Some(id) => {
+                let profile = state
+                    .db
+                    .get_subagent_profile(&id)
+                    .map_err(|error| error.to_string())?
+                    .ok_or_else(|| format!("Profil de sous-agent introuvable : {id}"))?;
+                if !profile.active {
+                    return Err(format!("Le profil « {} » est désactivé.", profile.name));
+                }
+                Some(profile)
+            }
+            None => None,
+        };
         let running = self
             .entries
             .try_lock()
@@ -141,13 +162,56 @@ impl SubagentManager {
             ));
         }
 
-        let (provider_id, model) = state
+        let inherited = state
             .active_model
             .lock()
             .ok()
-            .and_then(|value| value.clone())
-            .ok_or("Modèle actif introuvable pour le sous-agent.")?;
+            .and_then(|value| value.clone());
+        let inherited_model = inherited.as_ref().map(|(_, model)| model.clone());
+        let inherited_provider = inherited.as_ref().map(|(provider, _)| provider.clone());
+        let (provider_id, model) = match profile.as_ref() {
+            Some(profile) => match (profile.provider_id.clone(), profile.model.clone()) {
+                (Some(provider_id), Some(model)) => (provider_id, model),
+                (Some(provider_id), None) => (
+                    provider_id,
+                    inherited_model
+                        .clone()
+                        .ok_or("Modèle actif introuvable pour le sous-agent.")?,
+                ),
+                (None, Some(model)) => (
+                    inherited_provider
+                        .clone()
+                        .ok_or("Provider actif introuvable pour le sous-agent.")?,
+                    model,
+                ),
+                (None, None) => inherited
+                    .clone()
+                    .ok_or("Modèle actif introuvable pour le sous-agent.")?,
+            },
+            None => inherited
+                .clone()
+                .ok_or("Modèle actif introuvable pour le sous-agent.")?,
+        };
         let provider = crate::commands::resolve_provider(&state.db, &provider_id)?;
+        let budget = profile
+            .as_ref()
+            .map(|profile| profile.max_iterations as usize)
+            .unwrap_or(SUBAGENT_BUDGET)
+            .clamp(1, glm_memory::SUBAGENT_ITERATIONS_MAX as usize);
+        let definitions: Vec<crate::tools::ToolSpec> = crate::tools::definitions(&state)
+            .into_iter()
+            .filter(|spec| match profile.as_ref() {
+                Some(profile) => profile
+                    .tools
+                    .iter()
+                    .any(|tool| tool == &spec.definition.name),
+                None => true,
+            })
+            .collect();
+        let system_prompt = profile
+            .as_ref()
+            .map(|profile| profile.system_prompt.trim().to_string())
+            .filter(|prompt| !prompt.is_empty());
         let branch = std::process::Command::new("git")
             .arg("-C")
             .arg(&worktree)
@@ -165,6 +229,8 @@ impl SubagentManager {
             task: task.to_string(),
             worktree,
             branch,
+            profile_id: profile.as_ref().map(|profile| profile.id.clone()),
+            profile_name: profile.as_ref().map(|profile| profile.name.clone()),
             status: "queued".into(),
             reasoning: String::new(),
             output: String::new(),
@@ -206,6 +272,9 @@ impl SubagentManager {
                 worktree_path,
                 provider,
                 model,
+                budget,
+                system_prompt,
+                definitions,
                 token,
             )
             .await;
@@ -238,28 +307,29 @@ async fn run(
     worktree: String,
     provider: Arc<dyn Provider>,
     model: String,
+    budget: usize,
+    profile_prompt: Option<String>,
+    definitions: Vec<crate::tools::ToolSpec>,
     cancel: CancellationToken,
 ) {
     update(&manager, &app, &id, |view| view.status = "running".into()).await;
-    let definitions: Vec<_> = crate::tools::definitions(&state)
-        .iter()
-        .map(|spec| spec.definition.clone())
-        .collect();
-    let mut conversation = vec![
-        Message::system(format!(
-            "Tu es un sous-agent de code isolé. Tu travailles uniquement dans le worktree {worktree}. \
-             Accomplis la mission demandée, utilise les outils disponibles, et termine par un rapport \
-             concis : ce que tu as fait, les résultats, les fichiers modifiés. Ne touche pas au dépôt principal."
-        )),
-        Message::user(task.clone()),
-    ];
+    let base_prompt = format!(
+        "Tu es un sous-agent de code isolé. Tu travailles uniquement dans le worktree {worktree}. \
+         Accomplis la mission demandée, utilise les outils disponibles, et termine par un rapport \
+         concis : ce que tu as fait, les résultats, les fichiers modifiés. Ne touche pas au dépôt principal."
+    );
+    let system_prompt = match profile_prompt.as_deref() {
+        Some(profile) => format!("{profile}\n\n{base_prompt}"),
+        None => base_prompt,
+    };
+    let mut conversation = vec![Message::system(system_prompt), Message::user(task.clone())];
     let mut output = String::new();
     let mut reasoning = String::new();
     let mut logs: Vec<SubagentLog> = Vec::new();
     let mut stopped = false;
     let mut failed = false;
 
-    for _ in 0..SUBAGENT_BUDGET {
+    for _ in 0..budget {
         if cancel.is_cancelled() {
             stopped = true;
             break;
@@ -268,7 +338,10 @@ async fn run(
             .chat(
                 &model,
                 conversation.clone(),
-                definitions.clone(),
+                definitions
+                    .iter()
+                    .map(|spec| spec.definition.clone())
+                    .collect(),
                 cancel.clone(),
             )
             .await
@@ -351,8 +424,8 @@ async fn run(
         }
         conversation.push(Message::assistant_tool_calls(iteration_text, calls.clone()));
         for call in calls {
-            let spec = crate::tools::definitions(&state)
-                .into_iter()
+            let spec = definitions
+                .iter()
                 .find(|spec| spec.definition.name == call.name);
             let verdict = spec
                 .as_ref()

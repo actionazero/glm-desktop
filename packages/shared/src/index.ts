@@ -637,6 +637,8 @@ export interface SubagentView {
   task: string;
   worktree: string;
   branch: string;
+  profileId: string | null;
+  profileName: string | null;
   status: string;
   reasoning: string;
   output: string;
@@ -863,6 +865,143 @@ export interface HunkApplyResult {
   linesAfter: number;
 }
 
+/** Profil de sous-agent : modèle, prompt système et outils autorisés (M13). */
+export interface SubagentProfile {
+  id: string;
+  name: string;
+  description: string;
+  avatarSeed: string;
+  providerId: string | null;
+  model: string | null;
+  systemPrompt: string;
+  tools: string[];
+  maxIterations: number;
+  temperature: number | null;
+  active: boolean;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SubagentProfileInput {
+  id: string | null;
+  name: string;
+  description: string;
+  avatarSeed: string;
+  providerId: string | null;
+  model: string | null;
+  systemPrompt: string;
+  tools: string[];
+  maxIterations: number;
+  temperature: number | null;
+  active: boolean;
+  sortOrder: number;
+}
+
+/** Outil du registre exposé au formulaire de profil. */
+export interface ToolCatalogEntry {
+  name: string;
+  description: string;
+  requiresApproval: boolean;
+}
+
+/** Prompt réutilisable de la bibliothèque (M13). */
+export interface PromptItem {
+  id: string;
+  title: string;
+  content: string;
+  tags: string[];
+  category: string;
+  favorite: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface PromptInput {
+  id: string | null;
+  title: string;
+  content: string;
+  tags: string[];
+  category: string;
+  favorite: boolean;
+}
+
+/** Configuration d'un déclencheur d'automatisation (M13). */
+export interface AutomationTriggerConfig {
+  expression?: string;
+  minutes?: number;
+  connectionId?: string;
+  eventKind?: string;
+  path?: string;
+  events?: string[];
+}
+
+export type AutomationTriggerKind = "cron" | "interval" | "connector" | "file";
+
+/** Automatisation planifiée. */
+export interface AutomationRecord {
+  id: string;
+  name: string;
+  description: string;
+  prompt: string;
+  profileId: string | null;
+  triggerKind: AutomationTriggerKind;
+  triggerConfig: AutomationTriggerConfig;
+  enabled: boolean;
+  cursor: string | null;
+  nextRunAt: number | null;
+  lastRunAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface AutomationInput {
+  id: string | null;
+  name: string;
+  description: string;
+  prompt: string;
+  profileId: string | null;
+  triggerKind: AutomationTriggerKind;
+  triggerConfig: AutomationTriggerConfig;
+  enabled: boolean;
+}
+
+export type AutomationRunStatus =
+  | "queued"
+  | "running"
+  | "done"
+  | "failed"
+  | "stopped";
+
+/** Exécution d'une automatisation. */
+export interface AutomationRun {
+  id: string;
+  automationId: string;
+  automationName: string;
+  trigger: string;
+  status: AutomationRunStatus;
+  summary: string;
+  error: string | null;
+  startedAt: number | null;
+  endedAt: number | null;
+  durationMs: number | null;
+  createdAt: number;
+}
+
+/** Compétence téléchargée et validée, avant confirmation (M13). */
+export interface SkillDraft {
+  sourceUrl: string;
+  id: string;
+  name: string;
+  description: string;
+  content: string;
+  keywords: string[];
+  category: SkillCategory;
+  version: string;
+  requires: SkillRequirement[];
+  manifest: boolean;
+}
+
 /** Événements streamés du backend vers l'UI. */
 export const IPC_EVENTS = {
   chatToken: "chat://token",
@@ -874,6 +1013,8 @@ export const IPC_EVENTS = {
   chatBudget: "chat://budget",
   checkpointCreated: "checkpoint://created",
   subagentUpdate: "subagent://update",
+  automationRun: "automation://run",
+  automationUpdate: "automation://update",
   backgroundUpdate: "background://update",
   browserPreview: "browser://preview",
   closeRequested: "app://close-requested",

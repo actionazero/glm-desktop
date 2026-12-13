@@ -1,0 +1,285 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
+import type {
+  AutomationRecord,
+  AutomationRun,
+  PromptItem,
+} from "@glm/shared";
+import { AutomationsView } from "./AutomationsView";
+import { useAppStore } from "../store/app";
+import { useAutomationsStore } from "../store/automations";
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(),
+  isTauri: () => true,
+}));
+
+function automation(overrides: Partial<AutomationRecord> = {}): AutomationRecord {
+  return {
+    id: "auto-1",
+    name: "Veille quotidienne",
+    description: "Résume les changements",
+    prompt: "Résume les changements du dépôt.",
+    profileId: null,
+    triggerKind: "cron",
+    triggerConfig: { expression: "0 9 * * *" },
+    enabled: true,
+    cursor: null,
+    nextRunAt: 1_800_000_000_000,
+    lastRunAt: null,
+    createdAt: 1,
+    updatedAt: 2,
+    ...overrides,
+  };
+}
+
+function run(overrides: Partial<AutomationRun> = {}): AutomationRun {
+  return {
+    id: "run-1",
+    automationId: "auto-1",
+    automationName: "Veille quotidienne",
+    trigger: "manual",
+    status: "done",
+    summary: "Tout est calme.",
+    error: null,
+    startedAt: 1_000,
+    endedAt: 2_000,
+    durationMs: 1_000,
+    createdAt: 1_500,
+    ...overrides,
+  };
+}
+
+function prompt(overrides: Partial<PromptItem> = {}): PromptItem {
+  return {
+    id: "prompt-1",
+    title: "Revue de PR",
+    content: "Relis cette PR et liste les risques.",
+    tags: ["revue"],
+    category: "development",
+    favorite: true,
+    createdAt: 1,
+    updatedAt: 2,
+    ...overrides,
+  };
+}
+
+let automations: AutomationRecord[] = [];
+let prompts: PromptItem[] = [];
+let runs: AutomationRun[] = [];
+
+beforeEach(() => {
+  useAppStore.setState({ locale: "fr", view: "automations" });
+  useAutomationsStore.setState({
+    automations: [],
+    prompts: [],
+    profiles: [
+      {
+        id: "profil-1",
+        name: "Relecteur",
+        description: "",
+        avatarSeed: "reviewer",
+        providerId: null,
+        model: null,
+        systemPrompt: "Relis.",
+        tools: ["read_file"],
+        maxIterations: 6,
+        temperature: null,
+        active: true,
+        sortOrder: 0,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ],
+    tools: [
+      {
+        name: "read_file",
+        description: "Lit un fichier",
+        requiresApproval: false,
+      },
+    ],
+    runs: [],
+    loading: false,
+    error: null,
+    notice: null,
+  });
+  automations = [automation()];
+  prompts = [prompt()];
+  runs = [run()];
+  vi.mocked(invoke).mockReset();
+  vi.mocked(invoke).mockImplementation(
+    async (command: string, args?: unknown) => {
+      switch (command) {
+        case "automations_list":
+          return automations;
+        case "prompts_list":
+          return prompts;
+        case "subagent_profiles_list":
+          return useAutomationsStore.getState().profiles;
+        case "tools_catalog":
+          return useAutomationsStore.getState().tools;
+        case "automation_runs_list":
+          return runs;
+        case "automation_preview_cron":
+          return 1_800_000_000_000;
+        case "automation_run_now":
+          return run({ id: "run-now", status: "running" });
+        case "automation_set_enabled":
+          return undefined;
+        case "automation_delete":
+          return undefined;
+        case "automation_save": {
+          const input = (args as { automation: Record<string, unknown> })
+            .automation;
+          return automation({
+            id: "auto-new",
+            name: String(input.name),
+            prompt: String(input.prompt),
+            triggerKind: input.triggerKind as AutomationRecord["triggerKind"],
+            triggerConfig: input.triggerConfig as AutomationRecord["triggerConfig"],
+          });
+        }
+        case "prompt_save": {
+          const input = (args as { prompt: Record<string, unknown> }).prompt;
+          return prompt({
+            id: "prompt-new",
+            title: String(input.title),
+            content: String(input.content),
+          });
+        }
+        case "prompt_delete":
+        case "prompt_duplicate":
+          return prompt({ id: "prompt-copy", title: "Revue de PR (copie)" });
+        case "connections_list":
+          return [];
+        case "list_providers":
+          return [];
+        default:
+          throw new Error(`commande inattendue : ${command}`);
+      }
+    },
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  document.body.innerHTML = "";
+});
+
+describe("AutomationsView", () => {
+  it("liste les automatisations et lance une exécution manuelle", async () => {
+    render(<AutomationsView />);
+    await waitFor(() =>
+      expect(screen.getByText("Veille quotidienne")).toBeTruthy(),
+    );
+    expect(screen.getByText(/cron · 0 9 \* \* \*/)).toBeTruthy();
+    expect(screen.getByText("Active")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Exécuter" }));
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("automation_run_now", {
+        id: "auto-1",
+      }),
+    );
+  });
+
+  it("crée une automatisation cron avec aperçu de la prochaine exécution", async () => {
+    render(<AutomationsView />);
+    await waitFor(() =>
+      expect(screen.getByText("Veille quotidienne")).toBeTruthy(),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /Nouvelle automatisation/ }),
+    );
+    fireEvent.change(screen.getByLabelText("Nom"), {
+      target: { value: "Audit nocturne" },
+    });
+    fireEvent.change(screen.getByLabelText("Prompt"), {
+      target: { value: "Audite le dépôt." },
+    });
+    await waitFor(() =>
+      expect(screen.getByText(/Prochaine exécution/)).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith(
+        "automation_save",
+        expect.objectContaining({
+          automation: expect.objectContaining({
+            name: "Audit nocturne",
+            triggerKind: "cron",
+            triggerConfig: { expression: "*/15 * * * *" },
+          }),
+        }),
+      ),
+    );
+  });
+
+  it("affiche l'historique et annule une exécution en cours", async () => {
+    runs = [run({ status: "running", id: "run-live" })];
+    render(<AutomationsView />);
+    await waitFor(() =>
+      expect(screen.getByText("Veille quotidienne")).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Historique/ }));
+    await waitFor(() => expect(screen.getByText("En cours")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /Annuler/ }));
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("automation_cancel_run", {
+        runId: "run-live",
+      }),
+    );
+  });
+
+  it("insère un prompt de la bibliothèque dans le composer", async () => {
+    const drafts: string[] = [];
+    const onDraft = (event: Event) =>
+      drafts.push((event as CustomEvent<string>).detail);
+    window.addEventListener("glm:composer-draft", onDraft);
+    render(<AutomationsView />);
+    await waitFor(() =>
+      expect(screen.getByText("Veille quotidienne")).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByRole("tab", { name: /Prompts/ }));
+    await waitFor(() =>
+      expect(screen.getByText("Revue de PR")).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Insérer" }));
+    await waitFor(() => expect(drafts.length).toBe(1));
+    expect(drafts[0]).toContain("Relis cette PR");
+    expect(useAppStore.getState().view).toBe("chat");
+    window.removeEventListener("glm:composer-draft", onDraft);
+  });
+
+  it("crée un prompt depuis la bibliothèque", async () => {
+    render(<AutomationsView />);
+    await waitFor(() =>
+      expect(screen.getByText("Veille quotidienne")).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByRole("tab", { name: /Prompts/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Nouveau prompt/ }));
+    fireEvent.change(screen.getByLabelText("Titre"), {
+      target: { value: "Résumé de réunion" },
+    });
+    fireEvent.change(screen.getByLabelText("Contenu"), {
+      target: { value: "Résume la réunion en 5 points." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Créer le prompt" }));
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith(
+        "prompt_save",
+        expect.objectContaining({
+          prompt: expect.objectContaining({ title: "Résumé de réunion" }),
+        }),
+      ),
+    );
+  });
+});

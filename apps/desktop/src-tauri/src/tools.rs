@@ -183,11 +183,12 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "spawn_subagent".into(),
-                description: "Lance un sous-agent isolé (max 3 en parallèle) sur un worktree avec sa propre mission et son budget de 20 itérations.".into(),
+                description: "Lance un sous-agent isolé (max 3 en parallèle) sur un worktree avec sa propre mission, un profil optionnel (prompt, modèle, outils) et un budget propre.".into(),
                 parameters: schema(
                     json!({
                         "task_description": { "type": "string" },
-                        "worktree_path": { "type": "string" }
+                        "worktree_path": { "type": "string" },
+                        "profile": { "type": "string" }
                     }),
                     vec!["task_description", "worktree_path"],
                 ),
@@ -744,6 +745,10 @@ pub async fn execute(
                 parent,
                 task.to_string(),
                 worktree.to_string(),
+                arguments
+                    .get("profile")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
             )?;
             format!(
                 "Sous-agent {} lancé (statut {}, branche {}). Utilise wait_subagent avec cet id pour récupérer son rapport.",

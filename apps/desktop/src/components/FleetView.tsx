@@ -30,6 +30,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { MergeDialog } from "./MergeDialog";
 import { AgentGallery } from "./AgentGallery";
 import { CustomAgentDialog } from "./CustomAgentDialog";
+import { SubagentLaunchDialog } from "./SubagentLaunchDialog";
 
 const EVENT_UPDATE = "fleet://update";
 
@@ -543,6 +544,7 @@ export function FleetView() {
   const [pendingDelete, setPendingDelete] = useState<AgentRun | null>(null);
   const [managerOpen, setManagerOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [subagentOpen, setSubagentOpen] = useState(false);
 
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
@@ -624,6 +626,15 @@ export function FleetView() {
             >
               <Settings2 size={15} strokeWidth={1.5} />
               {t("fleet.manageAgents")}
+            </button>
+            <button
+              type="button"
+              className="cta-button"
+              onClick={() => setSubagentOpen(true)}
+              title={t("subagent.launch")}
+            >
+              <Users size={15} strokeWidth={1.5} />
+              {t("subagent.launch")}
             </button>
             <button
               type="button"
@@ -740,6 +751,11 @@ export function FleetView() {
       {managerOpen && (
         <AgentManagerDialog onClose={() => setManagerOpen(false)} />
       )}
+
+      <SubagentLaunchDialog
+        open={subagentOpen}
+        onClose={() => setSubagentOpen(false)}
+      />
 
       {addOpen && (
         <CustomAgentDialog

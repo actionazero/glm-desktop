@@ -4,6 +4,8 @@ import { listen } from "@tauri-apps/api/event";
 import type {
   AgentBudget,
   AgentCheckpoint,
+  AutomationRecord,
+  AutomationRun,
   BackgroundTaskView,
   BrowserPreviewPayload,
   SubagentView,
@@ -65,6 +67,11 @@ const StudioView = lazy(() =>
     default: module.StudioView,
   })),
 );
+const AutomationsView = lazy(() =>
+  import("./components/AutomationsView").then((module) => ({
+    default: module.AutomationsView,
+  })),
+);
 const ConversationView = lazy(() =>
   import("./components/ConversationView").then((module) => ({
     default: module.ConversationView,
@@ -81,6 +88,7 @@ const TerminalPanel = lazy(() =>
   })),
 );
 import { useAppStore } from "./store/app";
+import { useAutomationsStore } from "./store/automations";
 import { useChatStore } from "./store/chat";
 import { useFleetStore } from "./store/fleet";
 import { useSubagentsStore } from "./store/subagents";
@@ -168,6 +176,12 @@ export default function App() {
       ),
       listen<SubagentView>(IPC_EVENTS.subagentUpdate, (event) =>
         useSubagentsStore.getState().apply(event.payload),
+      ),
+      listen<AutomationRun>(IPC_EVENTS.automationRun, (event) =>
+        useAutomationsStore.getState().applyRun(event.payload),
+      ),
+      listen<AutomationRecord>(IPC_EVENTS.automationUpdate, (event) =>
+        useAutomationsStore.getState().applyAutomation(event.payload),
       ),
       listen<BackgroundTaskView>(IPC_EVENTS.backgroundUpdate, (event) =>
         useTasksStore.getState().apply(event.payload),
@@ -323,6 +337,9 @@ export default function App() {
         event.preventDefault();
         const store = useAppStore.getState();
         store.setView(store.view === "studio" ? "chat" : "studio");
+      } else if (key === "a" && event.shiftKey) {
+        event.preventDefault();
+        useAppStore.getState().setView("automations");
       } else if (key === "u" && event.shiftKey) {
         event.preventDefault();
         useAppStore.getState().togglePanel("preview");
@@ -377,6 +394,8 @@ export default function App() {
             <GalleryView />
           ) : view === "studio" ? (
             <StudioView />
+          ) : view === "automations" ? (
+            <AutomationsView />
           ) : view === "conversation" ? (
             <ConversationView />
           ) : view === "settings" ? (

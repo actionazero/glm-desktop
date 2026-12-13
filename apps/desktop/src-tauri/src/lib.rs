@@ -5,11 +5,13 @@
 
 mod approvals;
 mod attachments;
+mod automations;
 mod background;
 mod chat;
 mod checkpoints;
 mod commands;
 mod commands_approvals;
+mod commands_automations;
 mod commands_background;
 mod commands_checkpoints;
 mod commands_connections;
@@ -20,6 +22,8 @@ mod commands_fleet;
 mod commands_images;
 mod commands_mcp;
 mod commands_memory;
+mod commands_profiles;
+mod commands_prompts;
 mod commands_providers;
 mod commands_settings;
 mod commands_skills;
@@ -30,6 +34,7 @@ mod commands_voice;
 mod commands_web;
 mod connections;
 mod conversation;
+mod cron;
 mod documents;
 mod fleet;
 mod images;
@@ -62,6 +67,11 @@ use commands::{
 };
 use commands_approvals::{
     approvals_list, approvals_revoke, approvals_revoke_all, approvals_set_blacklist,
+};
+use commands_automations::{
+    automation_cancel_run, automation_delete, automation_get, automation_preview_cron,
+    automation_run_now, automation_runs_list, automation_save, automation_set_enabled,
+    automations_list,
 };
 use commands_background::{
     background_cancel, background_cancel_all, background_list, background_running,
@@ -100,6 +110,12 @@ use commands_memory::{
     user_memory_clear, user_memory_delete, user_memory_list, user_memory_set_enabled,
     user_memory_toggle_pin, user_memory_upsert,
 };
+use commands_profiles::{
+    subagent_profile_delete, subagent_profile_save, subagent_profiles_list, tools_catalog,
+};
+use commands_prompts::{
+    prompt_delete, prompt_duplicate, prompt_save, prompts_export, prompts_import, prompts_list,
+};
 use commands_providers::{
     delete_provider, list_all_models, list_model_pins, list_provider_catalog, list_provider_models,
     list_providers, save_provider, test_provider, toggle_model_pin,
@@ -110,8 +126,8 @@ use commands_settings::{
     set_integration_key, set_setting, set_working_dir,
 };
 use commands_skills::{
-    create_skill, delete_skill, duplicate_skill, list_skills, restore_builtin_skill,
-    restore_builtin_skills, update_skill,
+    create_skill, delete_skill, duplicate_skill, import_skill_draft, list_skills,
+    preview_skill_url, restore_builtin_skill, restore_builtin_skills, update_skill,
 };
 use commands_studio::{
     studio_apply_hunk, studio_git_available, studio_git_blame, studio_git_branches,
@@ -119,7 +135,7 @@ use commands_studio::{
     studio_git_stash_push, studio_git_status, studio_list_dir, studio_read_file, studio_save_file,
     studio_search_files,
 };
-use commands_subagents::{subagent_cancel, subagents_list};
+use commands_subagents::{subagent_cancel, subagent_start, subagents_list};
 use commands_terminal::{
     terminal_close, terminal_create, terminal_cwd, terminal_resize, terminal_write,
 };
@@ -195,6 +211,7 @@ pub fn run() {
             if let Ok(mut slot) = state.app_handle.lock() {
                 *slot = Some(handle.clone());
             }
+            state.automation.spawn_daemon(state.clone(), handle.clone());
             let mcp_state = state.clone();
             tauri::async_runtime::spawn(async move {
                 if let Ok(servers) = mcp_state.db.list_mcp_servers() {
@@ -252,6 +269,8 @@ pub fn run() {
             delete_skill,
             restore_builtin_skills,
             restore_builtin_skill,
+            preview_skill_url,
+            import_skill_draft,
             web_search,
             web_fetch,
             list_mcp_servers,
@@ -341,6 +360,26 @@ pub fn run() {
             quit_app,
             subagents_list,
             subagent_cancel,
+            subagent_start,
+            subagent_profiles_list,
+            subagent_profile_save,
+            subagent_profile_delete,
+            tools_catalog,
+            prompts_list,
+            prompt_save,
+            prompt_delete,
+            prompt_duplicate,
+            prompts_export,
+            prompts_import,
+            automations_list,
+            automation_get,
+            automation_save,
+            automation_delete,
+            automation_set_enabled,
+            automation_runs_list,
+            automation_run_now,
+            automation_cancel_run,
+            automation_preview_cron,
             terminal_create,
             terminal_write,
             terminal_resize,

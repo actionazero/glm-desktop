@@ -25,7 +25,7 @@ sessions, traces, coûts, tokens, diffs.
 | `glm-llm` | Providers (Ollama, OpenAI-compatible, Anthropic, Google), streaming, tool-calling normalisé | M1 |
 | `glm-agents` | Adaptateurs de CLIs, flotte, worktrees git isolés, merge supervisé | M4–M8 |
 | `glm-mcp` | Client MCP stdio + **HTTP streamable**, serveur MCP intégré (`--mcp`) | M3–M8 |
-| `glm-memory` | SQLite (WAL), FTS5, bots, mémoire, RAG, documents, galerie d'images | M1–M10 |
+| `glm-memory` | SQLite (WAL), FTS5, bots, mémoire, RAG, documents, galerie, profils, prompts, automatisations | M1–M13 |
 | `glm-voice` | VAD énergétique, phrases, WAV et réglages voix — logique pure | M5 / M11 |
 | `glm-tools` | Outils sandboxés via `bwrap` (primitives) | M2 |
 | `glm-avatars` | Générateur procédural de Dots, export PNG/SVG | M2 (rendu UI) |
@@ -57,7 +57,15 @@ Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
 - Événements (constantes dans `packages/shared/src/index.ts`) :
   `chat://token`, `chat://thinking`, `chat://done`, `chat://error`,
   `chat://tool`, `chat://approval`, `fleet://update`, `agent://status`,
-  `documents://progress`, `images://generated`.
+  `documents://progress`, `images://generated`, `subagent://update`,
+  `automation://run`, `automation://update`.
+- Commandes M13 : `subagent_profiles_list`, `subagent_profile_save`,
+  `subagent_profile_delete`, `tools_catalog`, `subagent_start`,
+  `prompts_list`, `prompt_save`, `prompt_delete`, `prompt_duplicate`,
+  `prompts_export`, `prompts_import`, `automations_list`, `automation_get`,
+  `automation_save`, `automation_delete`, `automation_set_enabled`,
+  `automation_runs_list`, `automation_run_now`, `automation_cancel_run`,
+  `automation_preview_cron`, `preview_skill_url`, `import_skill_draft`.
 - Commandes M12 : `studio_list_dir`, `studio_search_files`,
   `studio_read_file`, `studio_save_file`, `studio_apply_hunk`,
   `studio_git_available`, `studio_git_status`, `studio_git_log`,
@@ -334,3 +342,57 @@ usage. Aucun service distant n'intervient.
   approbation demandée pour chaque appel d'outil cloud.
 - Agents CLI confinés au dépôt choisi ; confirmation avant le premier appel d'un
   serveur MCP.
+
+## Automatisations, profils et prompts (M13)
+
+La migration SQLite v17 ajoute cinq tables idempotentes :
+`subagent_profiles` (nom unique `COLLATE NOCASE`, provider/modèle optionnels,
+prompt système, outils JSON, budget, température, actif, ordre), `prompts`
+(titre, contenu, tags JSON, catégorie, favori), `automations` (prompt, profil,
+déclencheur typé en JSON, curseur, prochaine exécution), `automation_runs`
+(historique : statut, durée, résumé, erreur) et `automation_queue` (file
+persistée, unicité `(automation_id, scheduled_for)`). Aucun secret n'y est
+stocké.
+
+### Profils de sous-agents
+
+```
+profil (prompt, provider/modèle, outils, budget)
+  → subagents::spawn(profile_id)
+  → definitions() filtrées par la liste d'outils du profil
+  → provider.chat(model, prompt système du profil + consigne worktree, …)
+  → mêmes approbations / diff filtré / worktree isolé que M7
+```
+
+Les profils sont distincts des agents CLI de la Flotte : ils ne lancent aucun
+binaire. La température est persistée et validée, mais le trait `Provider`
+n'expose pas encore de paramètre d'échantillonnage.
+
+### Démon de planification
+
+`AutomationManager::spawn_daemon` démarre une tâche tokio au `setup()` Tauri :
+
+```
+toutes les 15 s
+  plan_triggers
+    cron/intervalle → si next_run_at ≤ maintenant : enqueue + next depuis maintenant
+    connecteur      → événements > curseur {at}, matching connexion + type
+    fichier         → photo chemin→mtime:taille, diff, debounce 2 s, exclusions
+  drain_queue (max 2 exécutions simultanées)
+    → automation_runs (running) → boucle LLM + outils, approbations du chat
+    → résumé tronqué (8 000 car.), statut done/failed/stopped, événements Tauri
+```
+
+Au démarrage, les exécutions `running`/`queued` sont marquées interrompues et
+la file existante est rejouée. Une erreur de planification est journalisée
+(`AUTOMATIONS_PLAN_ERROR`) sans arrêter la boucle. La veille fichier est une
+scrutation (pas d'inotify), plafonnée à 4 000 entrées par photo.
+
+### Import de compétences
+
+`preview_skill_url` télécharge en streaming (timeout 10 s, 512 Kio,
+redirections limitées à 3), refuse les schémas non http(s), les identifiants
+dans l'URL, le binaire et le non-UTF-8, puis valide un `SKILL.md` ou un
+manifeste JSON mono-fichier. `import_skill_draft` réécrit un `SKILL.md` dans
+`skills/<id>/` avec identifiant unique ; rien n'est écrit avant la
+confirmation explicite de l'utilisateur.

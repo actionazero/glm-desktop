@@ -44,12 +44,19 @@ React 19, sans télémétrie ni compte.
 - **Images & OCR** : génération locale ComfyUI/A1111 ou cloud opt-in
   (OpenAI/Imagen), galerie locale avec envoi au chat et export PNG, outil
   `generate_image`, OCR tesseract (`ocr`, PDF scannés page par page).
+- **Automatisations** : déclencheurs **cron**, intervalle, connecteur et
+  fichier, file d'attente persistée, historique et exécution avec approbations.
+- **Sous-agents configurables** : profils dédiés (modèle, prompt système,
+  outils autorisés, budget) et bibliothèque de prompts réutilisables
+  importable/exportable en JSON.
+- **Import de compétences par URL** : téléchargement contrôlé (`http(s)`,
+  512 Kio max, redirections limitées), aperçu puis confirmation.
 - **Sécurité** : classification SAFE / WRITE / DESTRUCTIVE / PRIVILEGED, liste
   noire, « Toujours autoriser » révocable et blocage des secrets.
 - **UI responsive** : topbar groupée, panneau réductible, 1024→1920 px sans
   débordement ; français et anglais.
 
-## État actuel — v1.22.0
+## État actuel — v1.23.0
 
 | Domaine | État |
 |---|---|
@@ -63,6 +70,9 @@ React 19, sans télémétrie ni compte.
 | Bibliothèque de documents et RAG hybride | ✅ |
 | Images (ComfyUI/A1111/OpenAI/Imagen), galerie et OCR | ✅ |
 | Studio : explorateur, éditeur CodeMirror, diff et Git | ✅ |
+| Automatisations cron/intervalle/connecteur/fichier | ✅ |
+| Profils de sous-agents et bibliothèque de prompts | ✅ |
+| Import de compétences par URL | ✅ |
 | Sécurité, approbations et secrets | ✅ |
 | Interface responsive fr/en | ✅ |
 

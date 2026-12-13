@@ -4,6 +4,7 @@ import {
   ChevronRight,
   FolderTree,
   GitBranch,
+  Plus,
   Square,
   Users,
 } from "lucide-react";
@@ -12,6 +13,7 @@ import { useStudioStore } from "../store/studio";
 import { useSubagentsStore } from "../store/subagents";
 import { filterSensitiveDiff } from "../lib/diff";
 import { translate, type MessageKey } from "../i18n";
+import { SubagentLaunchDialog } from "./SubagentLaunchDialog";
 
 function statusKey(status: string): MessageKey {
   switch (status) {
@@ -38,10 +40,9 @@ export function SubagentPanel() {
   const views = useSubagentsStore((state) => state.views);
   const cancel = useSubagentsStore((state) => state.cancel);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [launchOpen, setLaunchOpen] = useState(false);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
-
-  if (views.length === 0) return null;
 
   return (
     <section className="subagent-panel" aria-label={t("subagent.title")}>
@@ -49,9 +50,17 @@ export function SubagentPanel() {
         <Users size={14} strokeWidth={1.6} />
         <span>{t("subagent.title")}</span>
         <span className="subagent-count">{views.length}</span>
+        <span className="run-actions-spacer" />
+        <button
+          type="button"
+          className="text-button"
+          onClick={() => setLaunchOpen(true)}
+          title={t("subagent.launch")}
+        >
+          <Plus size={12} /> {t("subagent.launch")}
+        </button>
       </header>
-      <div className="subagent-cards">
-        {views.map((view) => {
+      <div className="subagent-cards">        {views.map((view) => {
           const open = expanded[view.id];
           const running = view.status === "running" || view.status === "queued";
           return (
@@ -161,6 +170,10 @@ export function SubagentPanel() {
           );
         })}
       </div>
+      <SubagentLaunchDialog
+        open={launchOpen}
+        onClose={() => setLaunchOpen(false)}
+      />
     </section>
   );
 }

@@ -43,6 +43,8 @@ const SUBAGENT: SubagentView = {
   task: "Refactorise le diff",
   worktree: "/tmp/projet-wt",
   branch: "glm/sub",
+  profileId: null,
+  profileName: null,
   status: "done",
   reasoning: "",
   output: "ok",

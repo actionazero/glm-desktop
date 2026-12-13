@@ -6,6 +6,11 @@ import { errorMessage, inTauri } from "../lib/tauri";
 interface SubagentsState {
   views: SubagentView[];
   load: () => Promise<void>;
+  start: (
+    repo: string,
+    task: string,
+    profileId: string | null,
+  ) => Promise<SubagentView>;
   apply: (view: SubagentView) => void;
   cancel: (id: string) => Promise<void>;
   setError: (message: string | null) => void;
@@ -23,6 +28,19 @@ export const useSubagentsStore = create<SubagentsState>()((set) => ({
     } catch (error) {
       set({ error: errorMessage(error) });
     }
+  },
+
+  start: async (repo, task, profileId) => {
+    const view = await invoke<SubagentView>("subagent_start", {
+      repo,
+      task,
+      profileId,
+    });
+    set((state) => ({
+      views: [...state.views.filter((item) => item.id !== view.id), view],
+      error: null,
+    }));
+    return view;
   },
 
   apply: (view) =>

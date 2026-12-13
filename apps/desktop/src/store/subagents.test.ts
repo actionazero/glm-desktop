@@ -15,6 +15,8 @@ function view(overrides: Partial<SubagentView> = {}): SubagentView {
     task: "Approche A",
     worktree: "/tmp/wt/a",
     branch: "glm/a",
+    profileId: null,
+    profileName: null,
     status: "running",
     reasoning: "",
     output: "",

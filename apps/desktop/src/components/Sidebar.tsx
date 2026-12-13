@@ -18,6 +18,7 @@ import {
   Stethoscope,
   Trash2,
   X,
+  Zap,
 } from "lucide-react";
 import type { Session } from "@glm/shared";
 import { useAppStore } from "../store/app";
@@ -307,6 +308,18 @@ export function Sidebar() {
         >
           <FolderTree size={18} strokeWidth={1.5} />
           {!collapsed && <span>{t("nav.studio")}</span>}
+        </button>
+        <button
+          type="button"
+          className="sidebar-action"
+          title={t("nav.automations")}
+          onClick={() => {
+            setView("automations");
+            setSearchOpen(false);
+          }}
+        >
+          <Zap size={18} strokeWidth={1.5} />
+          {!collapsed && <span>{t("nav.automations")}</span>}
         </button>
         <button
           type="button"

@@ -15,6 +15,7 @@ export type AppView =
   | "documents"
   | "images"
   | "studio"
+  | "automations"
   | "conversation"
   | "settings";
 

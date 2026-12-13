@@ -10,8 +10,16 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+
+/// Taille maximale d'une compétence téléchargée (512 Kio).
+pub const SKILL_URL_MAX_BYTES: usize = 512 * 1024;
+/// Taille maximale du contenu d'une compétence importée.
+pub const SKILL_CONTENT_MAX_CHARS: usize = 40_000;
+/// Nombre maximal de redirections suivies.
+pub const SKILL_URL_MAX_REDIRECTS: usize = 3;
 
 /// Bibliothèque intégrée : identifiant stable + document SKILL.md complet.
 pub const BUILTIN_SKILLS: &[(&str, &str)] = &[
@@ -458,6 +466,313 @@ pub fn delete_skill(id: &str) -> Result<(), String> {
     std::fs::remove_dir_all(directory).map_err(|error| error.to_string())
 }
 
+// ---- Import par URL (M13) ----------------------------------------------
+
+/// Compétence téléchargée, validée et prête à être confirmée.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillDraft {
+    pub source_url: String,
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub content: String,
+    pub keywords: Vec<String>,
+    pub category: String,
+    pub version: String,
+    pub requires: Vec<String>,
+    /// `true` si la source était un manifeste JSON, `false` pour un SKILL.md.
+    pub manifest: bool,
+}
+
+fn sanitize_frontmatter(value: &str) -> String {
+    value
+        .replace(['\r', '\n'], " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn normalize_category(raw: &str) -> String {
+    let category = raw.trim().to_lowercase();
+    match category.as_str() {
+        "development" | "writing" | "analysis" | "productivity" | "learning" | "system"
+        | "other" => category,
+        _ => "other".into(),
+    }
+}
+
+fn normalize_keywords(raw: &[String]) -> Vec<String> {
+    let mut keywords: Vec<String> = raw
+        .iter()
+        .map(|keyword| sanitize_frontmatter(keyword).to_lowercase())
+        .filter(|keyword| !keyword.is_empty())
+        .collect();
+    keywords.sort();
+    keywords.dedup();
+    keywords.truncate(20);
+    keywords
+}
+
+fn looks_binary(bytes: &[u8]) -> bool {
+    if bytes.contains(&0) {
+        return true;
+    }
+    let control = bytes
+        .iter()
+        .filter(|byte| **byte < 0x09 || (**byte > 0x0d && **byte < 0x20))
+        .count();
+    control > 0 && control * 100 > bytes.len()
+}
+
+fn skill_id_from_url(source_url: &str, fallback: &str) -> String {
+    let parsed = reqwest::Url::parse(source_url).ok();
+    let candidate = parsed
+        .as_ref()
+        .and_then(|url| url.path_segments())
+        .and_then(|mut segments| segments.rfind(|segment| !segment.is_empty()))
+        .map(|segment| segment.trim_end_matches(".md").to_string())
+        .filter(|segment| !segment.is_empty())
+        .unwrap_or_else(|| slugify(fallback));
+    let id = slugify(&candidate);
+    if id.is_empty() {
+        slugify(fallback)
+    } else {
+        id
+    }
+}
+
+/// Valide un document de compétence : SKILL.md (frontmatter ou titre) ou
+/// manifeste JSON `{name, content, description?, keywords?, category?}`.
+pub fn parse_skill_draft(source_url: &str, raw: &str) -> Result<SkillDraft, String> {
+    let text = raw.trim_start_matches('\u{feff}').trim();
+    if text.is_empty() {
+        return Err("Le document téléchargé est vide.".into());
+    }
+    if text.len() > SKILL_URL_MAX_BYTES {
+        return Err(format!(
+            "Compétence trop volumineuse ({} octets, maximum {}).",
+            text.len(),
+            SKILL_URL_MAX_BYTES
+        ));
+    }
+    if text.starts_with('{') {
+        let value: serde_json::Value = serde_json::from_str(text)
+            .map_err(|error| format!("Manifeste JSON invalide : {error}"))?;
+        if value.get("files").is_some() {
+            return Err(
+                "Les manifestes multi-fichiers ne sont pas pris en charge : fournissez un \
+                 SKILL.md ou un manifeste avec un contenu inline."
+                    .into(),
+            );
+        }
+        let name = value
+            .get("name")
+            .and_then(|value| value.as_str())
+            .map(sanitize_frontmatter)
+            .filter(|name| !name.is_empty())
+            .ok_or("Le manifeste doit contenir un champ « name ».")?;
+        let content = value
+            .get("content")
+            .or_else(|| value.get("skill"))
+            .or_else(|| value.get("body"))
+            .and_then(|value| value.as_str())
+            .map(str::trim)
+            .filter(|content| !content.is_empty())
+            .ok_or("Le manifeste doit contenir un champ « content » non vide.")?
+            .to_string();
+        if content.chars().count() > SKILL_CONTENT_MAX_CHARS {
+            return Err(format!(
+                "Contenu limité à {SKILL_CONTENT_MAX_CHARS} caractères."
+            ));
+        }
+        let description = value
+            .get("description")
+            .and_then(|value| value.as_str())
+            .map(sanitize_frontmatter)
+            .unwrap_or_default();
+        let keywords = match value.get("keywords") {
+            Some(serde_json::Value::Array(items)) => items
+                .iter()
+                .filter_map(|item| item.as_str().map(str::to_string))
+                .collect::<Vec<_>>(),
+            Some(serde_json::Value::String(items)) => items
+                .split(',')
+                .map(|item| item.trim().to_string())
+                .collect::<Vec<_>>(),
+            _ => Vec::new(),
+        };
+        let requires = match value.get("requires") {
+            Some(serde_json::Value::Array(items)) => items
+                .iter()
+                .filter_map(|item| item.as_str().map(str::to_string))
+                .filter(|item| matches!(item.as_str(), "web" | "vision" | "tools" | "artifacts"))
+                .collect::<Vec<_>>(),
+            Some(serde_json::Value::String(items)) => items
+                .split(',')
+                .map(|item| item.trim().to_lowercase())
+                .filter(|item| matches!(item.as_str(), "web" | "vision" | "tools" | "artifacts"))
+                .collect::<Vec<_>>(),
+            _ => Vec::new(),
+        };
+        return Ok(SkillDraft {
+            source_url: source_url.to_string(),
+            id: skill_id_from_url(source_url, &name),
+            name,
+            description,
+            content,
+            keywords: normalize_keywords(&keywords),
+            category: normalize_category(
+                value
+                    .get("category")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("other"),
+            ),
+            version: value
+                .get("version")
+                .and_then(|value| value.as_str())
+                .map(sanitize_frontmatter)
+                .filter(|version| !version.is_empty())
+                .unwrap_or_else(|| "1.0".into()),
+            requires,
+            manifest: true,
+        });
+    }
+
+    let has_frontmatter = text.starts_with("---");
+    let has_heading = text.lines().any(|line| line.trim_start().starts_with("# "));
+    if !has_frontmatter && !has_heading {
+        return Err(
+            "Format de compétence invalide : SKILL.md doit commencer par un frontmatter ou un \
+             titre Markdown (# Titre), ou fournissez un manifeste JSON."
+                .into(),
+        );
+    }
+    let fallback = text
+        .lines()
+        .find_map(|line| line.strip_prefix("# ").map(str::trim))
+        .filter(|heading| !heading.is_empty())
+        .unwrap_or("competence-importee");
+    let id = skill_id_from_url(source_url, fallback);
+    let skill = parse_skill(&id, text, Path::new(source_url));
+    if skill.content.chars().count() > SKILL_CONTENT_MAX_CHARS {
+        return Err(format!(
+            "Contenu limité à {SKILL_CONTENT_MAX_CHARS} caractères."
+        ));
+    }
+    Ok(SkillDraft {
+        source_url: source_url.to_string(),
+        id,
+        name: skill.name,
+        description: skill.description,
+        content: skill.content,
+        keywords: normalize_keywords(&skill.keywords),
+        category: normalize_category(&skill.category),
+        version: skill.version,
+        requires: skill.requires,
+        manifest: false,
+    })
+}
+
+/// Télécharge une compétence depuis une URL http(s), avec timeout, taille
+/// maximale et redirections limitées. Aucun secret n'est journalisé.
+pub async fn fetch_skill_url(url: &str) -> Result<SkillDraft, String> {
+    let parsed = reqwest::Url::parse(url.trim())
+        .map_err(|_| "URL invalide : fournissez une adresse http(s) complète.".to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("Schéma refusé : seules les URL http(s) sont autorisées pour l'import.".into());
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("URL refusée : identifiants intégrés à l'adresse.".into());
+    }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::limited(SKILL_URL_MAX_REDIRECTS))
+        .user_agent("glm-desktop-skill-import/1.23")
+        .build()
+        .map_err(|error| format!("Client HTTP indisponible : {error}"))?;
+    let mut response = client
+        .get(parsed)
+        .send()
+        .await
+        .map_err(|error| format!("Téléchargement impossible : {error}"))?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(format!(
+            "Le serveur a répondu {} : import impossible.",
+            status.as_u16()
+        ));
+    }
+    if let Some(length) = response.content_length() {
+        if length > SKILL_URL_MAX_BYTES as u64 {
+            return Err(format!(
+                "Compétence trop volumineuse ({length} octets, maximum {SKILL_URL_MAX_BYTES})."
+            ));
+        }
+    }
+    let mut body: Vec<u8> = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| format!("Lecture interrompue : {error}"))?
+    {
+        if body.len() + chunk.len() > SKILL_URL_MAX_BYTES {
+            return Err(format!(
+                "Compétence trop volumineuse (maximum {SKILL_URL_MAX_BYTES} octets)."
+            ));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    if looks_binary(&body) {
+        return Err("Contenu binaire refusé : une compétence doit être du texte UTF-8.".into());
+    }
+    let text = String::from_utf8(body)
+        .map_err(|_| "Contenu non UTF-8 refusé : une compétence doit être du texte.".to_string())?;
+    parse_skill_draft(url, &text)
+}
+
+fn unique_skill_id(base: &str) -> String {
+    let mut candidate = slugify(base);
+    let mut index = 2;
+    while skills_root().join(&candidate).exists() {
+        candidate = format!("{}-{index}", slugify(base));
+        index += 1;
+    }
+    candidate
+}
+
+/// Écrit une compétence validée dans `~/.local/share/glm-desktop/skills/<id>/`.
+pub fn import_skill_draft(draft: &SkillDraft) -> Result<Skill, String> {
+    let name = sanitize_frontmatter(&draft.name);
+    let content = draft.content.trim();
+    if name.is_empty() || content.is_empty() {
+        return Err("Le nom et le contenu de la compétence sont obligatoires.".into());
+    }
+    if content.chars().count() > SKILL_CONTENT_MAX_CHARS {
+        return Err(format!(
+            "Contenu limité à {SKILL_CONTENT_MAX_CHARS} caractères."
+        ));
+    }
+    let id = unique_skill_id(if draft.id.trim().is_empty() {
+        &name
+    } else {
+        &draft.id
+    });
+    if !valid_id(&id) {
+        return Err("Identifiant de compétence invalide.".into());
+    }
+    write_skill(
+        &id,
+        &name,
+        &sanitize_frontmatter(&draft.description),
+        content,
+        &normalize_keywords(&draft.keywords).join(", "),
+        &normalize_category(&draft.category),
+        &draft.requires.join(", "),
+        &sanitize_frontmatter(&draft.version),
+    )
+}
+
 // ---- Moteur de correspondance ------------------------------------------
 
 /// Normalise pour la comparaison : minuscules, sans accents, ponctuation
@@ -803,5 +1118,187 @@ zebre xylophone",
     fn rejects_traversal_ids() {
         assert!(delete_skill("../etc").is_err());
         assert!(delete_skill("a/b").is_err());
+    }
+
+    // ---- Import par URL ------------------------------------------------
+
+    fn draft_markdown() -> &'static str {
+        "---\nname: Revue ciblée\ndescription: Relit un diff court\nkeywords: revue, diff\ncategory: development\nversion: 1.2\nrequires: tools\n---\n\n# Méthode\n\n1. Lire le diff.\n"
+    }
+
+    #[test]
+    fn parses_markdown_and_manifest_drafts() {
+        let draft = parse_skill_draft(
+            "https://exemple.test/skills/revue/SKILL.md",
+            draft_markdown(),
+        )
+        .expect("SKILL.md");
+        assert_eq!(draft.id, "skill");
+        assert_eq!(draft.name, "Revue ciblée");
+        assert_eq!(draft.keywords, vec!["diff", "revue"]);
+        assert_eq!(draft.category, "development");
+        assert!(!draft.manifest);
+        assert!(draft.content.starts_with("# Méthode"));
+
+        let manifest = r##"{
+            "name": "Rédaction claire",
+            "content": "# Méthode\n\n1. Écrire court.",
+            "description": "Rédige des messages",
+            "keywords": "email, clair",
+            "category": "writing",
+            "requires": ["tools", "inconnu"],
+            "version": "2.0"
+        }"##;
+        let draft =
+            parse_skill_draft("https://exemple.test/manifest.json", manifest).expect("manifeste");
+        assert!(draft.manifest);
+        assert_eq!(draft.id, "manifest-json");
+        assert_eq!(draft.keywords, vec!["clair", "email"]);
+        assert_eq!(draft.requires, vec!["tools"]);
+    }
+
+    #[test]
+    fn rejects_invalid_skill_documents() {
+        assert!(parse_skill_draft("https://x.test/a", "").is_err());
+        assert!(parse_skill_draft("https://x.test/a", "du texte sans titre").is_err());
+        assert!(parse_skill_draft("https://x.test/a", "{").is_err());
+        assert!(parse_skill_draft("https://x.test/a", r#"{"name":"Sans contenu"}"#).is_err());
+        assert!(
+            parse_skill_draft("https://x.test/a", r#"{"name":"Multi","files":["a.md"]}"#).is_err()
+        );
+        assert!(parse_skill_draft(
+            "https://x.test/a",
+            &format!(
+                "{{\"name\":\"Long\",\"content\":\"{}\"}}",
+                "x".repeat(SKILL_CONTENT_MAX_CHARS + 1)
+            )
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn imports_a_valid_draft_into_the_skills_folder() {
+        let _guard = env_lock();
+        let directory = tempfile::tempdir().expect("tempdir");
+        std::env::set_var("XDG_DATA_HOME", directory.path());
+        let draft = parse_skill_draft("https://exemple.test/revue.md", draft_markdown())
+            .expect("brouillon");
+        let skill = import_skill_draft(&draft).expect("import");
+        assert!(skill.id.starts_with("revue"));
+        assert!(!skill.builtin);
+        assert_eq!(skill.name, "Revue ciblée");
+        assert!(skills_root().join(&skill.id).join("SKILL.md").is_file());
+        // Une seconde importation ne remplace pas la première.
+        let second = import_skill_draft(&draft).expect("import 2");
+        assert_ne!(second.id, skill.id);
+        std::env::remove_var("XDG_DATA_HOME");
+    }
+
+    struct LocalServer {
+        url: String,
+        handle: Option<std::thread::JoinHandle<()>>,
+    }
+
+    impl LocalServer {
+        fn respond(status: &str, body: &str) -> Self {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+            let address = listener.local_addr().expect("adresse");
+            let status = status.to_string();
+            let body = body.to_string();
+            let handle = std::thread::spawn(move || {
+                if let Ok((mut stream, _)) = listener.accept() {
+                    use std::io::{Read, Write};
+                    let mut buffer = [0u8; 2048];
+                    let _ = stream.read(&mut buffer);
+                    let response = format!(
+                        "HTTP/1.1 {status}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = stream.write_all(response.as_bytes());
+                }
+            });
+            Self {
+                url: format!("http://{address}/SKILL.md"),
+                handle: Some(handle),
+            }
+        }
+
+        fn redirect_loop() -> Self {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+            let address = listener.local_addr().expect("adresse");
+            let handle = std::thread::spawn(move || {
+                use std::io::{Read, Write};
+                for _ in 0..10 {
+                    let Ok((mut stream, _)) = listener.accept() else {
+                        break;
+                    };
+                    let mut buffer = [0u8; 2048];
+                    let _ = stream.read(&mut buffer);
+                    let response = format!(
+                        "HTTP/1.1 302 Found\r\nLocation: http://{address}/boucle\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    );
+                    let _ = stream.write_all(response.as_bytes());
+                }
+            });
+            Self {
+                url: format!("http://{address}/boucle"),
+                handle: Some(handle),
+            }
+        }
+
+        fn finish(mut self) {
+            // Le thread s'arrête seul après sa réponse (ou reste en attente
+            // pour un serveur de redirection) : on ne bloque jamais le test.
+            let _ = self.handle.take();
+        }
+    }
+
+    #[tokio::test]
+    async fn fetches_markdown_over_http_and_writes_it() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let server = LocalServer::respond("200 OK", draft_markdown());
+        let url = server.url.clone();
+        let draft = fetch_skill_url(&url).await.expect("téléchargement");
+        assert_eq!(draft.name, "Revue ciblée");
+        assert_eq!(draft.source_url, url);
+        server.finish();
+        let _guard = env_lock();
+        std::env::set_var("XDG_DATA_HOME", directory.path());
+        let skill = import_skill_draft(&draft).expect("écriture");
+        assert!(skill.path.ends_with("SKILL.md"));
+        std::env::remove_var("XDG_DATA_HOME");
+    }
+
+    #[tokio::test]
+    async fn surfaces_http_errors_and_refusals() {
+        let server = LocalServer::respond("404 Not Found", "absent");
+        let url = server.url.clone();
+        let error = fetch_skill_url(&url).await.expect_err("404");
+        assert!(error.contains("404"), "{error}");
+        server.finish();
+
+        let server = LocalServer::respond("200 OK", "pas un format de compétence");
+        let url = server.url.clone();
+        let error = fetch_skill_url(&url).await.expect_err("format");
+        assert!(error.contains("Format"), "{error}");
+        server.finish();
+
+        let big = "x".repeat(SKILL_URL_MAX_BYTES + 1024);
+        let server = LocalServer::respond("200 OK", &big);
+        let url = server.url.clone();
+        let error = fetch_skill_url(&url).await.expect_err("taille");
+        assert!(error.contains("volumineuse"), "{error}");
+        server.finish();
+
+        let error = fetch_skill_url("file:///etc/passwd")
+            .await
+            .expect_err("schéma");
+        assert!(error.contains("http"), "{error}");
+
+        let server = LocalServer::redirect_loop();
+        let url = server.url.clone();
+        let error = fetch_skill_url(&url).await.expect_err("redirections");
+        assert!(error.contains("Téléchargement impossible"), "{error}");
+        server.finish();
     }
 }

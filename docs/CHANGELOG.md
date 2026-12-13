@@ -2,6 +2,153 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.23.0] — 2026-12-13
+
+### Ajouté
+
+- **Sous-agents configurables (M13)** : profils persistés en SQLite (v17) avec
+  nom unique, description, avatar, provider/modèle (ou héritage du modèle
+  actif), prompt système, sous-ensemble du registre d'outils, budget
+  d'itérations borné (1–50), température optionnelle (0–2), activation et
+  ordre. CRUD complet (`subagent_profiles_list`, `subagent_profile_save`,
+  `subagent_profile_delete`, `tools_catalog`) et éditeur dans la vue
+  **Automatisations**, avec un sélecteur de profil au lancement depuis
+  **Flotte** et le panneau **Sous-agents** (`subagent_start`). Le prompt
+  système, le modèle/provider et la liste d'outils du profil sont réellement
+  appliqués à la boucle du sous-agent ; le worktree isolé, les approbations et
+  le diff filtré restent inchangés.
+- **Automatisations** : nouveau modèle persisté (nom, description, prompt,
+  profil optionnel, déclencheur typé, activation, curseur, prochaine
+  exécution) et vue dédiée dans la barre latérale (`Ctrl+Shift+A`).
+  Déclencheurs :
+  - **cron** 5 ou 6 champs (secondes optionnelles), heure locale, validation
+    stricte et calcul de la prochaine occurrence ;
+  - **intervalle** en minutes (1–10 080) ;
+  - **connecteur** : événements du connecteur choisi (type d'événement
+    optionnel), lus depuis `connection_events` ;
+  - **fichier** : veille d'un chemin relatif au dossier de travail
+    (création/modification/suppression), debounce de 2 s et exclusions
+    `.git`, `node_modules`, `target`, `dist`, `.venv`, `__pycache__`, `.next`,
+    `.turbo`, `secrets`, ainsi que les fichiers de secrets.
+- **File d'attente et démon** : file persistée (`automation_queue`),
+  rechargée au démarrage, limite de **2 exécutions simultanées**, annulation
+  par jeton, historique (`automation_runs` : statut, durée, résumé tronqué,
+  erreur) et récupération au démarrage (les exécutions `running`/`queued`
+  sont marquées interrompues). Démon tokio démarré avec l'application, un tour
+  toutes les 15 s, tolérant aux erreurs (une automatisation en échec
+  n'arrête pas la boucle). Événements `automation://run` et
+  `automation://update`.
+- **Exécution réelle** : l'automatisation passe par le pipeline LLM + outils
+  existant, avec le profil éventuel. Les outils `Blocked`/`Privileged` sont
+  refusés, les écritures (`Write` ou `requires_approval`) et les actions
+  destructives demandent une approbation via le même dialogue que le chat ;
+  aucun shell arbitraire non approuvé n'est exécuté.
+- **Bibliothèque de prompts** : CRUD (titre, contenu, tags, catégorie,
+  favori), recherche, duplication, insertion dans le composer
+  (`glm:composer-draft`) et import/export JSON
+  (`prompts_list`, `prompt_save`, `prompt_delete`, `prompt_duplicate`,
+  `prompts_export`, `prompts_import`). Les identifiants sont régénérés à
+  l'import pour ne rien écraser ; la taille est bornée (2 Mio par fichier,
+  20 000 caractères par prompt).
+- **Import de compétences par URL** : depuis `SkillsView`, champ URL, aperçu
+  avant import et confirmation. Téléchargement contrôlé : schémas `http(s)`
+  uniquement, délai 10 s, 512 Kio maximum, 3 redirections maximum, refus du
+  binaire/non-UTF-8 et des URL avec identifiants intégrés. Formats acceptés :
+  `SKILL.md` (frontmatter ou titre Markdown) et manifeste JSON mono-fichier
+  (`name` + `content` inline). Écriture dans `skills/<id>/SKILL.md` avec
+  identifiant unique (`-2`, `-3`… en cas de collision).
+- **Types IPC** ajoutés dans `packages/shared` : `SubagentProfile`,
+  `PromptItem`, `AutomationRecord`, `AutomationRun`, `SkillDraft`,
+  `ToolCatalogEntry`, `automation://run`, `automation://update` ;
+  `SubagentView` expose `profileId`/`profileName`.
+
+### Décidé
+
+- **Profils ≠ agents CLI** : un profil ne lance aucun binaire ; il configure
+  uniquement la boucle LLM interne. Les agents CLI de la Flotte restent
+  inchangés.
+- **Veille fichier par scrutation plutôt qu'inotify** : la dépendance
+  `notify` n'a pas été ajoutée. Le démon compare une photo
+  `chemin → mtime:taille` toutes les 15 s, avec debounce de 2 s et curseur
+  JSON `{at, files}` persisté. C'est simple, testable et suffisant pour des
+  automatisations, au prix d'une latence de l'ordre du tour de boucle.
+- **Pas de rattrapage en rafale** : quand une échéance cron est dépassée, une
+  seule exécution est mise en file puis la prochaine occurrence est calculée
+  depuis l'heure courante.
+- **Connecteurs par interrogation** : le déclencheur connecteur lit les
+  événements persistés depuis un curseur `{at}`, pas via un abonnement push.
+- **Aucun secret en base** : profils, prompts, automatisations et historique
+  ne stockent ni clé ni token ; les providers restent dans le trousseau.
+- **Approbations des automatisations** : seules les approbations
+  **persistantes** (« Toujours autoriser ») ou le mode confiance
+  auto-approuvent un outil ; une approbation « Cette session » obtenue dans le
+  chat ne s'applique jamais à une automatisation. Les écritures et actions
+  destructives restent donc confirmées explicitement.
+
+### Vérifié
+
+- `export PATH="$HOME/.cargo/bin:$PATH" && pnpm check` : **typecheck** OK,
+  **164 tests UI** (41 fichiers) OK, `cargo fmt --all -- --check` OK,
+  `cargo clippy --workspace --all-targets -- -D warnings` OK,
+  `cargo test --workspace` : **288 tests Rust OK**, 12 ignorés (tests
+  matériels voix et migration manuelle). Détail : glm-desktop 151,
+  glm-memory 47, glm-llm 18, glm-voice 17, glm-tools 15, glm-agents 13,
+  glm-core 12, glm-mcp 7, glm-connect 6, glm 2.
+- `pnpm build` OK (tsc + Vite).
+- **Cron** : 7 tests (`*/15`, secondes, plages/listes, OR jour-du-mois /
+  jour-de-semaine, 29 février, refus des expressions invalides), sur des
+  dates locales fixes.
+- **Déclencheurs** : parsing cron/intervalle/connecteur/fichier, matching
+  connecteur (connexion + type), refus des chemins absolus, `..` et `.env`,
+  photo de dossier réelle avec exclusions, diff création/modification/
+  suppression, curseurs JSON.
+- **File persistée** : base SQLite temporaire rouverte entre deux instances :
+  file, prochaine exécution, curseur et historique conservés ; une
+  automatisation désactivée ne livre rien ; reprise des exécutions
+  interrompues testée.
+- **Profils/prompts** : CRUD, nom unique insensible à la casse, bornes
+  d'itérations et de prompt, outils dédupliqués, duplication, import/export
+  JSON, validation du profil référencé par une automatisation.
+- **Import URL** : petit serveur HTTP **local** (pas d'appel externe) pour le
+  succès, 404, contenu trop volumineux, format invalide, refus `file://` et
+  boucle de redirections ; écriture réelle dans un `XDG_DATA_HOME`
+  temporaire et refus d'écraser une compétence existante.
+- **UI** : listes/états, exécution manuelle, historique et annulation,
+  création cron avec aperçu, insertion d'un prompt, création de prompt,
+  création de profil avec outils, préremplissage et lancement d'un
+  sous-agent, aperçu + confirmation d'import de compétence ; parité i18n
+  fr/en.
+
+### Limites connues
+
+- **Exécution LLM non validée en conditions réelles dans la suite de tests** :
+  les tests couvrent la planification, la persistance et les déclencheurs,
+  mais pas un appel Ollama/cloud complet depuis le démon (aucun provider
+  n'est disponible dans l'environnement de test). Le chemin d'exécution
+  réutilise la boucle et les approbations du chat, déjà testées séparément.
+- **Température** : la valeur est persistée et validée (0–2) mais **n'est pas
+  transmise** aux providers, car le trait `Provider` n'expose aucun paramètre
+  d'échantillonnage. Aucune promesse trompeuse : le champ est informatif
+  pour l'instant.
+- **Veille fichier** : par scrutation (15 s), pas par événements inotify ;
+  les changements survenus et annulés entre deux photos peuvent être
+  manqués, et la photo est plafonnée à 4 000 entrées.
+- **Cron** : recherche minute par minute limitée à cinq ans ; les transitions
+  DST ne sont pas modélisées finement (heure locale inexistante sautée,
+  heure ambiguë résolue sur la première occurrence). Aucun nom de mois/jour.
+- **Connecteurs** : pas d'abonnement push ; latence d'un tour de boucle et
+  historique `connection_events` limité aux 200 derniers événements.
+- **Manifeste de compétence** : seuls les manifestes mono-fichier avec
+  `content` inline sont acceptés. Les manifestes multi-fichiers (`files`) sont
+  refusés explicitement.
+- **Annulation** : elle est coopérative (jeton vérifié entre les itérations et
+  pendant le stream). Une approbation d'outil déjà affichée n'est pas annulée
+  par le jeton ; elle se résout par la réponse de l'utilisateur ou expire au
+  bout de 300 s, puis l'exécution s'arrête au prochain point de contrôle.
+- Le démon et les notifications d'échec ne sont pas testés dans une instance
+  Tauri réelle ; ils sont couverts par des tests unitaires de leurs
+  composants.
+
 ## [1.22.0] — 2026-12-13
 
 ### Ajouté

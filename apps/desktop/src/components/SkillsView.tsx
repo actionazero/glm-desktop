@@ -5,6 +5,7 @@ import {
   Boxes,
   Check,
   Copy,
+  Download,
   Eye,
   Globe,
   Pencil,
@@ -18,6 +19,7 @@ import {
 import type {
   Skill,
   SkillCategory,
+  SkillDraft,
   SkillRequirement,
 } from "@glm/shared";
 import { useAppStore } from "../store/app";
@@ -61,6 +63,11 @@ export function SkillsView() {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [restoring, setRestoring] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importUrl, setImportUrl] = useState("");
+  const [importDraft, setImportDraft] = useState<SkillDraft | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -225,6 +232,54 @@ export function SkillsView() {
     }, 80);
   }
 
+  function openImport() {
+    setImportUrl("");
+    setImportDraft(null);
+    setImportError(null);
+    setImportOpen(true);
+  }
+
+  async function previewImport() {
+    if (!importUrl.trim() || importing) return;
+    setImporting(true);
+    setImportError(null);
+    setImportDraft(null);
+    try {
+      setImportDraft(
+        await invoke<SkillDraft>("preview_skill_url", {
+          url: importUrl.trim(),
+        }),
+      );
+    } catch (previewError) {
+      setImportError(
+        t("skills.importError", { message: errorMessage(previewError) }),
+      );
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function confirmImport() {
+    if (!importDraft || importing) return;
+    setImporting(true);
+    setImportError(null);
+    try {
+      const imported = await invoke<Skill>("import_skill_draft", {
+        draft: importDraft,
+      });
+      setNotice(t("skills.imported", { name: imported.name }));
+      setImportOpen(false);
+      setImportDraft(null);
+      await refresh();
+    } catch (importFailure) {
+      setImportError(
+        t("skills.importError", { message: errorMessage(importFailure) }),
+      );
+    } finally {
+      setImporting(false);
+    }
+  }
+
   function categoryLabel(entry: SkillCategory) {
     return t(`skills.category.${entry}` as MessageKey);
   }
@@ -318,6 +373,14 @@ export function SkillsView() {
             <p className="skills-subtitle">{t("skills.subtitle")}</p>
           </div>
           <div className="skills-header-actions">
+            <button
+              type="button"
+              className="cta-button"
+              onClick={openImport}
+            >
+              <Download size={15} strokeWidth={1.5} />
+              {t("skills.import")}
+            </button>
             <button
               type="button"
               className="cta-button"
@@ -650,6 +713,116 @@ export function SkillsView() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {importOpen && (
+        <div className="modal-backdrop" onClick={() => setImportOpen(false)}>
+          <div
+            className="modal modal--skill-import"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="skill-import-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="modal-header">
+              <div className="modal-title">
+                <span className="modal-icon">
+                  <Download size={18} strokeWidth={1.5} />
+                </span>
+                <div>
+                  <h2 id="skill-import-title">{t("skills.importTitle")}</h2>
+                  <p className="field-hint">{t("skills.importSubtitle")}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setImportOpen(false)}
+                aria-label={t("common.close")}
+              >
+                <X size={17} strokeWidth={1.5} />
+              </button>
+            </header>
+            <div className="modal-body skill-import-body">
+              <label className="field">
+                <span>{t("skills.importUrl")}</span>
+                <div className="skill-import-url">
+                  <input
+                    autoFocus
+                    value={importUrl}
+                    placeholder="https://exemple.test/SKILL.md"
+                    onChange={(event) => setImportUrl(event.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="cta-button"
+                    onClick={() => void previewImport()}
+                    disabled={!importUrl.trim() || importing}
+                  >
+                    {importing && !importDraft
+                      ? t("skills.importDownloading")
+                      : t("skills.importPreview")}
+                  </button>
+                </div>
+              </label>
+
+              {importError && (
+                <p className="mission-error" role="alert">
+                  {importError}
+                </p>
+              )}
+
+              {importDraft && (
+                <div className="skill-import-preview">
+                  <header className="skill-import-head">
+                    <div>
+                      <strong>{importDraft.name}</strong>
+                      <p className="field-hint">{importDraft.description}</p>
+                    </div>
+                    <span className={`skill-category is-${importDraft.category}`}>
+                      {categoryLabel(importDraft.category)}
+                    </span>
+                    <span className="skill-origin">
+                      {importDraft.manifest
+                        ? t("skills.importManifest")
+                        : t("skills.importMarkdown")}
+                    </span>
+                  </header>
+                  {importDraft.keywords.length > 0 && (
+                    <div className="skill-keywords">
+                      {importDraft.keywords.map((keyword) => (
+                        <span key={keyword}>{keyword}</span>
+                      ))}
+                    </div>
+                  )}
+                  <pre className="skill-detail-content">{importDraft.content}</pre>
+                  <p className="field-hint">
+                    {t("skills.version", { version: importDraft.version })}
+                  </p>
+                </div>
+              )}
+            </div>
+            <footer className="modal-actions">
+              <button
+                type="button"
+                className="cta-button"
+                onClick={() => setImportOpen(false)}
+              >
+                {t("common.cancel")}
+              </button>
+              <button
+                type="button"
+                className="cta-button cta-primary"
+                onClick={() => void confirmImport()}
+                disabled={!importDraft || importing}
+              >
+                {importing
+                  ? t("skills.importing")
+                  : t("skills.importConfirm")}
+              </button>
+            </footer>
           </div>
         </div>
       )}
