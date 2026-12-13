@@ -16,8 +16,11 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ![Accueil de GLM Desktop](docs/screenshots/hero.png)
 
-## Nouveautés de la 2.0.0
+## Nouveautés de la 2.0
 
+- **Correctif 2.0.1** — sessions de chat visibles à toute hauteur, sidebar en
+  cinq sections avec zones défilantes séparées, onglets du panneau restaurés,
+  pill modèle lisible et bannière d'erreur explicite si la base échoue.
 - **Serveur local compatible OpenAI** — démarrage depuis **Réglages → Serveur
   local** ou `glm serve`. Écoute `127.0.0.1` uniquement, port configurable
   (8765 par défaut), jeton Bearer optionnel stocké dans le trousseau,
@@ -35,7 +38,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.0.0
+## État actuel — v2.0.1
 
 | Domaine | État |
 |---|---|
@@ -78,7 +81,7 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.0.0
+glm --version        # 2.0.1
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
@@ -92,14 +95,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.0.0_amd64.AppImage
-./GLM-Desktop_2.0.0_amd64.AppImage
+chmod +x GLM-Desktop_2.0.1_amd64.AppImage
+./GLM-Desktop_2.0.1_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.0.0
+nix run github:actionazero/glm-desktop/v2.0.1
 ```
 
 La dérivation se trouve dans `packaging/nix/` ; les hachages sont à renseigner
@@ -240,7 +243,7 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.0.0 calculée |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.0.1 à calculer après publication |
 | Nix | `packaging/nix/` | flake + dérivation, hachages à renseigner, non construit |
 | Flathub | `packaging/flathub/` | manifeste, AppStream, desktop, icônes, sources hors ligne à générer |
 | Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout |

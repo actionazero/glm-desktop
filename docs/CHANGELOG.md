@@ -2,6 +2,100 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.0.1] — 2026-12-13
+
+### Corrigé
+
+- **Sessions de chat invisibles** : la liste et ses groupes (Aujourd'hui, Hier,
+  **7 derniers jours**, Plus ancien) reviennent dans la sidebar, filtrables par
+  « Rechercher », avec session active surlignée, heure et suppression au
+  survol. La zone `.sidebar-sessions` est désormais `flex: 1` avec
+  `min-height: 96px` : elle ne peut plus être écrasée à zéro par la
+  navigation. **Cause racine** : les 13 entrées de nav étaient empilées dans
+  `.sidebar-footer` sans scroll ; à moins de ~950 px de haut, leur hauteur
+  minimale dépassait la fenêtre, `flex: 1` réduisait `.sidebar-sessions` à 0 et
+  `overflow: hidden` coupait le footer. Les données n'ont jamais été perdues :
+  la base réelle contenait bien ses sessions (vérifié avant correction).
+  Commits ayant accumulé les entrées fautives : `a295851` (Documents),
+  `54dab72` (Galerie), `9b5c343` (Conversation), `5918b65` (Studio),
+  `5643eb6` (Automatisations) ; le CSS de `b37e968` fixait déjà
+  `min-height: 0` et une pill à 240 px. M14 (`057e0ae`) n'a pas touché la
+  sidebar.
+- **Navigation inaccessible** : la nav est désormais organisée en **5 sections**
+  (Assistant, Outils, Travail, Données, Système), dans une zone défilante
+  propre plafonnée à ~40 % de la sidebar (scrollbar fine, fondu en bas si
+  débordement). Doctor et Réglages restent atteignables à 680 px de haut
+  (deux PageDown/molette) ; à partir de 900 px tout tient sans scroll.
+  Densité compacte de 32 px par entrée.
+- **Onglets du panneau** : les onglets Artifacts / Flotte / Tâches / Aperçu
+  restent dans l'en-tête du panneau, comme au jalon UI précédent ; leurs
+  libellés ne sont plus masqués quand le panneau est étroit (`≤ 360 px`) :
+  les icônes sont masquées à leur place. Le panneau s'ouvre/ferme depuis la
+  topbar et le menu ⋯ ; aucune vue n'est orpheline.
+- **Pill modèle tronquée** : largeur maximale portée à 360 px (300 px en mode
+  compact), nom complet dans l'infobulle, seuil du mode compact abaissé à
+  560 px pour afficher `deepseek-ai/deepseek-v4.1-flash-1017` sans ellipse
+  aux largeurs usuelles. En mode étroit, l'icône garde l'infobulle complète.
+- **Échec silencieux** : si `list_sessions` échoue, la sidebar affiche une
+  **ErrorBanner** « Impossible de charger les conversations : <cause> » avec
+  un bouton **Ouvrir Doctor** ; la cause est aussi remontée par le bandeau
+  global. Plus de disparition muette.
+
+### Décidé
+
+- **Sessions prioritaires** : la liste des conversations est le contenu
+  principal de la sidebar. Elle garde toujours au moins 96 px, même quand la
+  nav déborde ; la nav défile dans son propre conteneur, sans entraîner les
+  sessions.
+- **Pas de nouvel onglet topbar** : les onglets du panneau restent dans son
+  en-tête (jamais à cheval sur la couture), conformément au jalon UI. La
+  correction porte sur leur lisibilité et sur l'accès à toutes les vues depuis
+  la sidebar.
+- **Aucun nouveau réglage** : sections et compteurs restent statiques ; les
+  compteurs optionnels n'ont pas été ajoutés faute d'information existante
+  fiable sur Flotte/Connexions.
+
+### Vérifié
+
+- **Preuve du bug** : le test `ShellIntegrity.test.tsx` a été écrit avant la
+  correction et échouait sur le code 2.0.0 (3/3 tests : aucune zone
+  `.sidebar-nav`, sessions écrasées, bannière absente) ; il passe après.
+- **Test shell** : rendu de `Sidebar` + `Topbar` + `SidePanel` avec une
+  session, assertions sur la zone sessions, les 5 sections, les 13 vues dans
+  `.sidebar-nav` (aucune dans le footer), les 4 onglets du panneau, le titre
+  complet de la pill, la bannière d'erreur et le contrat CSS (sessions
+  `flex: 1`/`min-height`, nav `overflow-y: auto`/`max-height: 40%`, exception
+  `min-height: 900px`, pill ≥ 320 px, libellés d'onglets non masqués).
+- **Non-régression base** : nouveau test Rust
+  `migration_v18_preserves_existing_sessions_and_messages` — base v17 avec
+  1 session et 1 message, réouverture (migration v18) → `(18, 1, 1)`, session
+  et message relus.
+- **Réel sous Hyprland** (écran headless 1920×1080, fenêtre 1024×680/768/900
+  et plein écran 1920×1080) : sessions visibles et défilantes aux 4 hauteurs ;
+  nav scrollée jusqu'à Doctor/Réglages à 680 px (2 PageDown) ; **1920×1080**
+  affiche les 13 vues et la pill complète ; onglets du panneau lisibles avec
+  leurs libellés ; bannière réelle avec une base temporaire dont la table
+  `sessions` a été supprimée, puis ouverture de Doctor depuis le bouton.
+- **Parcours réel** : ouverture des sessions existantes, nouvelle session,
+  envoi réel à Ollama (`qwen2.5:1.5b`), réponse « OK » affichée, redémarrage
+  complet de l'application → session et messages toujours présents et
+  lisibles. Les 13 vues ont été ouvertes une à une (captures en contact
+  sheet) : Botothèque, Conversation, MCP, Compétences, Connexions, Studio,
+  Flotte, Automatisations, Documents, Galerie, Réglages, Mémoire, Doctor.
+- `pnpm check` : typecheck, **173 tests UI / 44 fichiers**, fmt, clippy
+  `-D warnings`, **341 tests Rust**, build — verts.
+
+### Limites
+
+- jsdom ne calcule pas la mise en page flex : le test shell vérifie la
+  structure DOM et le contrat CSS, tandis que les débordements réels sont
+  contrôlés par les captures aux 4 hauteurs et le test manuel de scroll.
+- La pill reste iconique sous ~560 px de topbar (fenêtre très étroite ou
+  panneau ouvert) ; l'infobulle donne toujours le nom complet. Ce choix évite
+  d'écraser le titre et les actions.
+- Les captures 1024×1080 et 1920×1080 utilisent une sortie Hyprland headless
+  à l'échelle 1 ; l'écran physique est 1920×1080 à l'échelle 1,5.
+
 ## [2.0.0] — 2026-12-13
 
 ### Ajouté

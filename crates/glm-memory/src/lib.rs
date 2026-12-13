@@ -5897,6 +5897,59 @@ mod user_memory_tests {
         assert_eq!(reopened.schema_version().expect("version"), 18);
     }
 
+    #[test]
+    fn migration_v18_preserves_existing_sessions_and_messages() {
+        let directory = tempfile::tempdir().expect("répertoire");
+        let path = directory.path().join(DATABASE_FILE);
+        {
+            let db = Db::open(&path).expect("base v18");
+            let connection = db.lock().expect("verrou");
+            connection
+                .execute(
+                    "INSERT INTO sessions (id, title, model, bot_id, created_at, updated_at)
+                     VALUES ('s-v17', 'Conversation v17', 'modele', 'glm', 1700000000000, 1700000000000)",
+                    [],
+                )
+                .expect("session");
+            connection
+                .execute(
+                    "INSERT INTO messages (id, session_id, role, content, created_at, seq)
+                     VALUES ('m-v17', 's-v17', 'user', 'message conservé', 1700000000000, 1)",
+                    [],
+                )
+                .expect("message");
+            // Simule une base v17 réelle : la table d'import n'existe pas
+            // encore et le numéro de schéma est antérieur.
+            connection
+                .execute_batch("DROP TABLE imported_conversations;")
+                .expect("table v18 retirée");
+            connection
+                .pragma_update(None, "user_version", 17)
+                .expect("version v17");
+        }
+
+        let before = {
+            let db = Db::open(&path).expect("migration v17 -> v18");
+            let (sessions, messages) = {
+                let connection = db.lock().expect("verrou");
+                let sessions: i64 = connection
+                    .query_row("SELECT COUNT(*) FROM sessions", [], |row| row.get(0))
+                    .expect("sessions");
+                let messages: i64 = connection
+                    .query_row("SELECT COUNT(*) FROM messages", [], |row| row.get(0))
+                    .expect("messages");
+                (sessions, messages)
+            };
+            (db.schema_version().expect("version"), sessions, messages)
+        };
+        assert_eq!(before, (18, 1, 1));
+
+        let reopened = Db::open(&path).expect("réouverture");
+        assert_eq!(reopened.list_sessions().expect("sessions").len(), 1);
+        assert_eq!(reopened.list_messages("s-v17").expect("messages").len(), 1);
+        assert_eq!(reopened.schema_version().expect("version"), 18);
+    }
+
     fn imported_conversation(source_id: &str, content: &str) -> ImportedConversation {
         let messages = vec![
             ImportedMessage {

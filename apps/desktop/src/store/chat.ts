@@ -51,6 +51,8 @@ interface ChatState {
   stream: StreamState | null;
   status: ChatStatus;
   error: string | null;
+  /** Échec du chargement des conversations, affiché dans la sidebar. */
+  sessionsError: string | null;
   models: OllamaModel[];
   modelsLoading: boolean;
   modelsError: string | null;
@@ -99,6 +101,7 @@ interface ChatState {
     priceOut?: number | null,
   ) => void;
   setError: (message: string | null) => void;
+  setSessionsError: (message: string | null) => void;
   refreshHardware: () => Promise<void>;
   createBot: (input: BotInput) => Promise<Bot | null>;
   updateBot: (botId: string, input: BotInput) => Promise<Bot | null>;
@@ -255,6 +258,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   stream: null,
   status: "idle",
   error: null,
+  sessionsError: null,
   models: [],
   modelsLoading: false,
   modelsError: null,
@@ -324,6 +328,10 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         sessionsResult.status === "rejected"
           ? errorMessage(sessionsResult.reason)
           : null,
+      sessionsError:
+        sessionsResult.status === "rejected"
+          ? errorMessage(sessionsResult.reason)
+          : null,
     });
 
     const first = sessions[0];
@@ -335,9 +343,10 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     if (!inTauri()) return;
     try {
       const sessions = await invoke<Session[]>("list_sessions");
-      set({ sessions });
+      set({ sessions, sessionsError: null });
     } catch (error) {
-      set({ error: errorMessage(error) });
+      const message = errorMessage(error);
+      set({ error: message, sessionsError: message });
     }
   },
 
@@ -467,6 +476,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         stream: null,
         status: "idle",
         error: null,
+        sessionsError: null,
         activeBot: bot ?? null,
         attachments: [],
         toolCalls: [],
@@ -900,6 +910,8 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   },
 
   setError: (message) => set({ error: message }),
+
+  setSessionsError: (message) => set({ sessionsError: message }),
 
   resume: async () => {
     const budget = get().budget;

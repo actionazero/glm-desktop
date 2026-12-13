@@ -38,7 +38,7 @@ const THEME_KEY: Record<ThemeName, MessageKey> = {
 type TopbarMode = "full" | "compact" | "narrow";
 
 const FULL_MIN = 680;
-const COMPACT_MIN = 620;
+const COMPACT_MIN = 560;
 
 function useDismiss(
   open: boolean,
@@ -260,7 +260,11 @@ export function Topbar() {
           <button
             type="button"
             className="model-pill"
-            title={t("topbar.model")}
+            title={
+              selectedModel
+                ? `${t("topbar.model")} · ${selectedModel}`
+                : t("topbar.model")
+            }
             onClick={() => setPickerOpen(!pickerOpen)}
             aria-haspopup="dialog"
             aria-expanded={pickerOpen}

@@ -1,0 +1,178 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+// @ts-expect-error les types Node ne sont pas inclus dans le tsconfig de l'UI
+import { readFileSync } from "node:fs";
+// @ts-expect-error idem
+import { fileURLToPath } from "node:url";
+import { Sidebar } from "./Sidebar";
+import { SidePanel } from "./SidePanel";
+import { Topbar } from "./Topbar";
+import { useAppStore } from "../store/app";
+import { useChatStore } from "../store/chat";
+import { useWorkspaceStore } from "../store/workspace";
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(async () => []),
+  isTauri: () => true,
+}));
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  save: vi.fn(async () => null),
+  open: vi.fn(async () => null),
+}));
+
+vi.mock("./ArtifactPanel", () => ({ ArtifactPanel: () => null }));
+vi.mock("./MissionControl", () => ({ MissionControl: () => null }));
+vi.mock("./BrowserPreview", () => ({ BrowserPreview: () => null }));
+
+function read(path: string): string {
+  return readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
+}
+
+function setWidth(width: number) {
+  Object.defineProperty(window, "innerWidth", {
+    value: width,
+    configurable: true,
+    writable: true,
+  });
+  window.dispatchEvent(new Event("resize"));
+}
+
+const NAV_LABELS = [
+  "Botothèque",
+  "Mémoire",
+  "Conversation",
+  "MCP",
+  "Compétences",
+  "Connexions",
+  "Studio",
+  "Flotte",
+  "Automatisations",
+  "Documents",
+  "Galerie",
+  "Doctor",
+  "Réglages",
+];
+
+const SECTIONS = ["Assistant", "Outils", "Travail", "Données", "Système"];
+
+beforeEach(() => {
+  useAppStore.setState({
+    locale: "fr",
+    view: "chat",
+    panelOpen: true,
+    panelTab: "artifacts",
+    modelPickerOpen: false,
+    doctorOpen: false,
+    memoryOpen: false,
+    sidebarCollapsed: false,
+  });
+  useChatStore.setState({
+    sessions: [
+      {
+        id: "s1",
+        title: "Conversation test",
+        model: "deepseek-ai/deepseek-v4.1-flash-1017",
+        botId: "glm",
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      },
+    ],
+    activeSessionId: "s1",
+    sessionsError: null,
+    selectedModel: "deepseek-ai/deepseek-v4.1-flash-1017",
+    selectedProviderId: "ollama-local",
+    providers: [
+      {
+        provider: {
+          id: "ollama-local",
+          name: "Ollama local",
+          protocol: "ollama",
+          baseUrl: "http://127.0.0.1:11434",
+          enabled: true,
+          isBuiltin: true,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        hasKey: false,
+        keyHint: null,
+        local: true,
+      },
+    ],
+    exportSession: vi.fn(async () => null),
+  });
+  useWorkspaceStore.setState({ workingDir: "/home/azero/Work", recentDirs: [] });
+  setWidth(1024);
+});
+
+afterEach(() => cleanup());
+
+describe("Intégrité du shell — 1024×680 et 1920×1080", () => {
+  it("garde les sessions et les 13 vues dans des zones distinctes", () => {
+    const { container } = render(
+      <>
+        <Sidebar />
+        <Topbar />
+        <SidePanel />
+      </>,
+    );
+
+    // Sessions : toujours présentes, groupées, jamais écrasées par la nav.
+    const sessionsZone = container.querySelector(".sidebar-sessions") as HTMLElement;
+    expect(sessionsZone).toBeTruthy();
+    expect(within(sessionsZone).getByText("Conversation test")).toBeTruthy();
+    expect(within(sessionsZone).getByText("Aujourd'hui")).toBeTruthy();
+
+    // Nav : 5 sections et 13 vues, dans un conteneur défilant dédié.
+    const nav = container.querySelector(".sidebar-nav");
+    expect(nav).toBeTruthy();
+    const navElement = nav as HTMLElement;
+    const navButtons = navElement.querySelectorAll(".sidebar-nav-item");
+    expect(navButtons).toHaveLength(13);
+    for (const label of NAV_LABELS) {
+      expect(within(navElement).getByRole("button", { name: label })).toBeTruthy();
+    }
+    for (const section of SECTIONS) {
+      expect(screen.getByText(section)).toBeTruthy();
+    }
+    const footer = container.querySelector(".sidebar-footer");
+    expect(footer?.querySelectorAll(".sidebar-nav-item").length ?? 0).toBe(0);
+
+    // Panneau : onglets présents et atteignables dans son en-tête.
+    expect(screen.getByRole("tab", { name: "Artifacts" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Flotte" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Tâches" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Aperçu" })).toBeTruthy();
+
+    // Pill modèle : nom complet disponible (texte ou infobulle).
+    const pill = container.querySelector(".model-pill") as HTMLElement;
+    expect(pill.getAttribute("title")).toContain("deepseek-ai/deepseek-v4.1-flash-1017");
+  });
+
+  it("affiche une erreur explicite si les conversations ne chargent pas", () => {
+    useChatStore.setState({ sessions: [], sessionsError: "base verrouillée" });
+    render(<Sidebar />);
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.getByText(/base verrouillée/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Ouvrir Doctor" })).toBeTruthy();
+  });
+
+  it("garantit par contrat CSS une zone sessions et une nav défilante", () => {
+    const css = read("../styles/app.css");
+    const sessionsRule = css.match(/\.sidebar-sessions\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(sessionsRule).toContain("flex: 1");
+    expect(sessionsRule).toMatch(/min-height:\s*(9[6-9]|[1-9]\d{2,})px/);
+
+    const navRule = css.match(/\.sidebar-nav\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(navRule).toContain("overflow-y: auto");
+    expect(navRule).toMatch(/max-height:\s*40%/);
+
+    expect(css).toMatch(/@media \(min-height: 900px\)[\s\S]*?\.sidebar-nav\s*\{[\s\S]*?max-height:\s*none/);
+
+    const pillRule = css.match(/\.model-pill\s*\{[^}]*\}/)?.[0] ?? "";
+    const maxWidth = Number(pillRule.match(/max-width:\s*(\d+)px/)?.[1] ?? 0);
+    expect(maxWidth).toBeGreaterThanOrEqual(320);
+
+    expect(css).not.toMatch(/@container \(max-width: 360px\)\s*\{[\s\S]*?\.panel-tab-label\s*\{\s*display:\s*none/);
+  });
+});

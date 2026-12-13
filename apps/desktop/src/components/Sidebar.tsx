@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   AudioLines,
   BookOpen,
   Cable,
@@ -21,13 +22,13 @@ import {
   Zap,
 } from "lucide-react";
 import type { Session } from "@glm/shared";
-import { useAppStore } from "../store/app";
+import { useAppStore, type AppView } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { translate, type MessageKey } from "../i18n";
 import { DotAvatar } from "./DotAvatar";
 import { ConfirmDialog } from "./ConfirmDialog";
 
-type GroupKey = "today" | "yesterday" | "previous";
+type GroupKey = "today" | "yesterday" | "week" | "previous";
 
 function startOfToday(): number {
   const date = new Date();
@@ -38,19 +39,22 @@ function startOfToday(): number {
 function groupSessions(sessions: Session[]): Array<{ key: GroupKey; items: Session[] }> {
   const today = startOfToday();
   const yesterday = today - 24 * 60 * 60 * 1000;
+  const week = today - 6 * 24 * 60 * 60 * 1000;
   const groups: Record<GroupKey, Session[]> = {
     today: [],
     yesterday: [],
+    week: [],
     previous: [],
   };
 
   for (const session of sessions) {
     if (session.updatedAt >= today) groups.today.push(session);
     else if (session.updatedAt >= yesterday) groups.yesterday.push(session);
+    else if (session.updatedAt >= week) groups.week.push(session);
     else groups.previous.push(session);
   }
 
-  return (["today", "yesterday", "previous"] as const)
+  return (["today", "yesterday", "week", "previous"] as const)
     .map((key) => ({ key, items: groups[key] }))
     .filter((group) => group.items.length > 0);
 }
@@ -66,16 +70,105 @@ function formatSessionTime(session: Session): string {
   return date.toLocaleDateString(undefined, { day: "2-digit", month: "short" });
 }
 
+type NavItem = {
+  key: string;
+  labelKey: MessageKey;
+  icon: typeof Bot;
+  view?: AppView;
+  modal?: "memory" | "doctor";
+};
+
+type NavSection = {
+  key: string;
+  labelKey: MessageKey;
+  items: NavItem[];
+};
+
+const NAV_SECTIONS: NavSection[] = [
+  {
+    key: "assistant",
+    labelKey: "nav.section.assistant",
+    items: [
+      { key: "bots", labelKey: "nav.bots", icon: Bot, view: "bots" },
+      { key: "memory", labelKey: "nav.memory", icon: Brain, modal: "memory" },
+      {
+        key: "conversation",
+        labelKey: "nav.conversation",
+        icon: AudioLines,
+        view: "conversation",
+      },
+    ],
+  },
+  {
+    key: "tools",
+    labelKey: "nav.section.tools",
+    items: [
+      { key: "mcp", labelKey: "nav.mcp", icon: Plug, view: "mcp" },
+      { key: "skills", labelKey: "nav.skills", icon: BookOpen, view: "skills" },
+      {
+        key: "connections",
+        labelKey: "nav.connections",
+        icon: Cable,
+        view: "connections",
+      },
+      { key: "studio", labelKey: "nav.studio", icon: FolderTree, view: "studio" },
+    ],
+  },
+  {
+    key: "work",
+    labelKey: "nav.section.work",
+    items: [
+      { key: "fleet", labelKey: "nav.fleet", icon: Rocket, view: "fleet" },
+      {
+        key: "automations",
+        labelKey: "nav.automations",
+        icon: Zap,
+        view: "automations",
+      },
+    ],
+  },
+  {
+    key: "data",
+    labelKey: "nav.section.data",
+    items: [
+      {
+        key: "documents",
+        labelKey: "nav.documents",
+        icon: FileText,
+        view: "documents",
+      },
+      {
+        key: "images",
+        labelKey: "nav.images",
+        icon: ImageIcon,
+        view: "images",
+      },
+    ],
+  },
+  {
+    key: "system",
+    labelKey: "nav.section.system",
+    items: [
+      { key: "doctor", labelKey: "nav.doctor", icon: Stethoscope, modal: "doctor" },
+      { key: "settings", labelKey: "nav.settings", icon: Settings, view: "settings" },
+    ],
+  },
+];
+
 export function Sidebar() {
   const collapsed = useAppStore((state) => state.sidebarCollapsed);
   const toggleSidebar = useAppStore((state) => state.toggleSidebar);
   const locale = useAppStore((state) => state.locale);
   const runtime = useAppStore((state) => state.runtime);
+  const view = useAppStore((state) => state.view);
+  const doctorOpen = useAppStore((state) => state.doctorOpen);
+  const memoryOpen = useAppStore((state) => state.memoryOpen);
   const setDoctorOpen = useAppStore((state) => state.setDoctorOpen);
   const setView = useAppStore((state) => state.setView);
   const setMemoryOpen = useAppStore((state) => state.setMemoryOpen);
 
   const sessions = useChatStore((state) => state.sessions);
+  const sessionsError = useChatStore((state) => state.sessionsError);
   const activeSessionId = useChatStore((state) => state.activeSessionId);
   const openSession = useChatStore((state) => state.openSession);
   const newChat = useChatStore((state) => state.newChat);
@@ -85,8 +178,23 @@ export function Sidebar() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [pendingDelete, setPendingDelete] = useState<Session | null>(null);
+  const [navOverflow, setNavOverflow] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
 
   const t = (key: MessageKey) => translate(locale, key);
+
+  useEffect(() => {
+    const element = navRef.current;
+    if (!element) return;
+    function update() {
+      setNavOverflow(element!.scrollHeight > element!.clientHeight + 1);
+    }
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [collapsed]);
 
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -178,6 +286,23 @@ export function Sidebar() {
       )}
 
       <div className="sidebar-sessions">
+        {!collapsed && sessionsError && (
+          <div className="sidebar-sessions-error" role="alert">
+            <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />
+            <div className="sidebar-sessions-error-body">
+              <p>
+                {translate(locale, "sidebar.loadError", { cause: sessionsError })}
+              </p>
+              <button
+                type="button"
+                className="sidebar-sessions-error-action"
+                onClick={() => setDoctorOpen(true)}
+              >
+                {t("sidebar.openDoctor")}
+              </button>
+            </div>
+          </div>
+        )}
         {!collapsed &&
           groups.map((group) => (
             <section key={group.key} aria-labelledby={`group-${group.key}`}>
@@ -236,158 +361,59 @@ export function Sidebar() {
         )}
       </div>
 
-      <footer className="sidebar-footer">
-        <button
-          type="button"
-          className="sidebar-action"
-          title={t("nav.bots")}
-          onClick={() => {
-            setView("bots");
-            setSearchOpen(false);
-          }}
-        >
-          <Bot size={18} strokeWidth={1.5} />
-          {!collapsed && <span>{t("nav.bots")}</span>}
-        </button>
-        <button
-          type="button"
-          className="sidebar-action"
-          title={t("nav.mcp")}
-          onClick={() => {
-            setView("mcp");
-            setSearchOpen(false);
-          }}
-        >
-          <Plug size={18} strokeWidth={1.5} />
-          {!collapsed && <span>{t("nav.mcp")}</span>}
-        </button>
-        <button
-          type="button"
-          className="sidebar-action"
-          title={t("nav.skills")}
-          onClick={() => {
-            setView("skills");
-            setSearchOpen(false);
-          }}
-        >
-          <BookOpen size={18} strokeWidth={1.5} />
-          {!collapsed && <span>{t("nav.skills")}</span>}
-        </button>
-        <button
-          type="button"
-          className="sidebar-action"
-          title={t("nav.connections")}
-          onClick={() => {
-            setView("connections");
-            setSearchOpen(false);
-          }}
-        >
-          <Cable size={18} strokeWidth={1.5} />
-          {!collapsed && <span>{t("nav.connections")}</span>}
-        </button>
-        <button
-          type="button"
-          className="sidebar-action"
-          title={t("nav.fleet")}
-          onClick={() => {
-            setView("fleet");
-            setSearchOpen(false);
-          }}
-        >
-          <Rocket size={18} strokeWidth={1.5} />
-          {!collapsed && <span>{t("nav.fleet")}</span>}
-        </button>
-        <button
-          type="button"
-          className="sidebar-action"
-          title={t("nav.studio")}
-          onClick={() => {
-            setView("studio");
-            setSearchOpen(false);
-          }}
-        >
-          <FolderTree size={18} strokeWidth={1.5} />
-          {!collapsed && <span>{t("nav.studio")}</span>}
-        </button>
-        <button
-          type="button"
-          className="sidebar-action"
-          title={t("nav.automations")}
-          onClick={() => {
-            setView("automations");
-            setSearchOpen(false);
-          }}
-        >
-          <Zap size={18} strokeWidth={1.5} />
-          {!collapsed && <span>{t("nav.automations")}</span>}
-        </button>
-        <button
-          type="button"
-          className="sidebar-action"
-          title={t("nav.documents")}
-          onClick={() => {
-            setView("documents");
-            setSearchOpen(false);
-          }}
-        >
-          <FileText size={18} strokeWidth={1.5} />
-          {!collapsed && <span>{t("nav.documents")}</span>}
-        </button>
-        <button
-          type="button"
-          className="sidebar-action"
-          title={t("nav.images")}
-          onClick={() => {
-            setView("images");
-            setSearchOpen(false);
-          }}
-        >
-          <ImageIcon size={18} strokeWidth={1.5} />
-          {!collapsed && <span>{t("nav.images")}</span>}
-        </button>
-        <button
-          type="button"
-          className="sidebar-action"
-          title={t("nav.conversation")}
-          onClick={() => {
-            setView("conversation");
-            setSearchOpen(false);
-          }}
-        >
-          <AudioLines size={18} strokeWidth={1.5} />
-          {!collapsed && <span>{t("nav.conversation")}</span>}
-        </button>
-        <button
-          type="button"
-          className="sidebar-action"
-          title={t("nav.memory")}
-          onClick={() => setMemoryOpen(true)}
-        >
-          <Brain size={18} strokeWidth={1.5} />
-          {!collapsed && <span>{t("nav.memory")}</span>}
-        </button>
-        <button
-          type="button"
-          className="sidebar-action"
-          title={t("nav.doctor")}
-          onClick={() => setDoctorOpen(true)}
-        >
-          <Stethoscope size={18} strokeWidth={1.5} />
-          {!collapsed && <span>{t("nav.doctor")}</span>}
-        </button>
-        <button
-          type="button"
-          className="sidebar-action"
-          title={t("nav.settings")}
-          onClick={() => {
-            setView("settings");
-            setSearchOpen(false);
-          }}
-        >
-          <Settings size={18} strokeWidth={1.5} />
-          {!collapsed && <span>{t("nav.settings")}</span>}
-        </button>
+      <nav
+        ref={navRef}
+        className="sidebar-nav"
+        data-overflow={navOverflow || undefined}
+        aria-label={t("nav.sections")}
+      >
+        {NAV_SECTIONS.map((section) => (
+          <section
+            key={section.key}
+            className="sidebar-nav-section"
+            aria-labelledby={`nav-section-${section.key}`}
+          >
+            {!collapsed && (
+              <h2
+                className="sidebar-nav-heading"
+                id={`nav-section-${section.key}`}
+              >
+                {t(section.labelKey)}
+              </h2>
+            )}
+            {section.items.map((item) => {
+              const Icon = item.icon;
+              const active = item.view
+                ? view === item.view
+                : item.modal === "doctor"
+                  ? doctorOpen
+                  : memoryOpen;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={`sidebar-action sidebar-nav-item ${
+                    active ? "is-active" : ""
+                  }`}
+                  title={t(item.labelKey)}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => {
+                    if (item.view) setView(item.view);
+                    else if (item.modal === "memory") setMemoryOpen(true);
+                    else setDoctorOpen(true);
+                    setSearchOpen(false);
+                  }}
+                >
+                  <Icon size={collapsed ? 18 : 16} strokeWidth={1.5} />
+                  {!collapsed && <span>{t(item.labelKey)}</span>}
+                </button>
+              );
+            })}
+          </section>
+        ))}
+      </nav>
 
+      <footer className="sidebar-footer">
         {!collapsed && (
           <div className="sidebar-presence">
             <DotAvatar seed="glm" size={28} name="GLM" />
@@ -404,7 +430,6 @@ export function Sidebar() {
           </div>
         )}
       </footer>
-
       <ConfirmDialog
         open={pendingDelete !== null}
         title={t("session.delete.title")}
