@@ -140,9 +140,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   `cargo clippy --workspace --all-targets -- -D warnings`,
   `pnpm typecheck`, `pnpm --filter @glm/desktop test`, `cargo test
   --workspace` et `pnpm build` verts.
-- **Fenêtre Tauri** : non lancée dans une session graphique réelle ; la vue
-  Studio est vérifiée en jsdom (arbre, recherche, clavier, éditeur, diff) et
-  la compilation Tauri est verte.
+- **Application installée (1.22.0)** : paquet `pacman -U` puis lancement du
+  binaire `/usr/bin/glm-desktop` sur la session Wayland réelle — fenêtre
+  « GLM Desktop » ouverte en 526 ms, `Ctrl+Shift+G` affiche le Studio, l’onglet
+  **Fichiers** liste le dossier de travail réel (`glm-desktop`, `tries`).
+  Les interactions internes (recherche, clavier, éditeur, diff) restent
+  vérifiées en jsdom et par les tests Rust sur dépôt Git réel, pas par clic
+  manuel dans la fenêtre installée.
 
 ## [1.21.0] — 2026-12-13
 
