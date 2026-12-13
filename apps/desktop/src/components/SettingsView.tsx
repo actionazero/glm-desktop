@@ -371,11 +371,6 @@ export function SettingsView() {
     total: number;
   } | null>(null);
   const [updateInstalled, setUpdateInstalled] = useState(false);
-  const [updateToken, setUpdateToken] = useState("");
-  const [updateTokenStatus, setUpdateTokenStatus] = useState<{
-    present: boolean;
-    hint: string | null;
-  } | null>(null);
   const [fallbackCommand, setFallbackCommand] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [integrationKeys, setIntegrationKeys] = useState<Record<string, string>>({});
@@ -429,13 +424,6 @@ export function SettingsView() {
   }, [refreshApprovals]);
 
   useEffect(() => {
-    if (!inTauri()) return;
-    void invoke<{ present: boolean; hint: string | null }>("update_token_status")
-      .then(setUpdateTokenStatus)
-      .catch(() => undefined);
-  }, []);
-
-  useEffect(() => {
     if (pendingUpdate) setUpdateInfo(pendingUpdate);
   }, [pendingUpdate]);
 
@@ -485,32 +473,6 @@ export function SettingsView() {
 
   async function refresh() {
     await Promise.all([load(), refreshProviders()]);
-  }
-
-  async function saveUpdateToken() {
-    if (!updateToken.trim()) return;
-    try {
-      const status = await invoke<{ present: boolean; hint: string | null }>(
-        "set_update_token",
-        { token: updateToken },
-      );
-      setUpdateTokenStatus(status);
-      setUpdateToken("");
-      setUpdateError(null);
-      setNotice(t("settings.updates.tokenSaved"));
-    } catch (error) {
-      setNotice(errorMessage(error));
-    }
-  }
-
-  async function clearUpdateToken() {
-    try {
-      await invoke("clear_update_token");
-      setUpdateTokenStatus({ present: false, hint: null });
-      setNotice(t("settings.updates.tokenCleared"));
-    } catch (error) {
-      setNotice(errorMessage(error));
-    }
   }
 
   async function checkUpdates(force: boolean) {
@@ -1632,46 +1594,6 @@ export function SettingsView() {
                 label={t("settings.updates.auto")}
                 hint={t("settings.updates.autoHint")}
               />
-              <div className="update-token">
-                <label className="field">
-                  <span>{t("settings.updates.token")}</span>
-                  <input
-                    type="password"
-                    value={updateToken}
-                    placeholder="github_pat_…"
-                    autoComplete="off"
-                    onChange={(event) => setUpdateToken(event.target.value)}
-                  />
-                  <span className="field-hint">{t("settings.updates.tokenHint")}</span>
-                </label>
-                <div className="update-actions">
-                  <button
-                    type="button"
-                    className="cta-button"
-                    onClick={() => void saveUpdateToken()}
-                    disabled={!updateToken.trim()}
-                  >
-                    {t("settings.updates.tokenSave")}
-                  </button>
-                  {updateTokenStatus?.present && (
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={() => void clearUpdateToken()}
-                    >
-                      {t("settings.updates.tokenRemove")}
-                    </button>
-                  )}
-                </div>
-                {updateTokenStatus?.present && (
-                  <p className="update-ok">
-                    {t("settings.updates.tokenPresent", {
-                      hint: updateTokenStatus.hint ?? "••••",
-                    })}
-                  </p>
-                )}
-              </div>
-
               <div className="update-actions">
                 <button
                   type="button"

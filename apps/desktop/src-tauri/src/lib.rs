@@ -105,10 +105,7 @@ use commands_terminal::{
 use commands_voice::{dictate, speak, voice_status};
 use commands_web::{web_fetch, web_search};
 use state::AppState;
-use updater::{
-    check_update, clear_update_token, download_update, install_update, polkit_agent_available,
-    restart_app, set_update_token, update_token_status,
-};
+use updater::{check_update, download_update, install_update, polkit_agent_available, restart_app};
 
 static STARTED: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 static STARTUP_LOGGED: AtomicBool = AtomicBool::new(false);
@@ -329,9 +326,6 @@ pub fn run() {
             user_memory_clear,
             user_memory_set_enabled,
             check_update,
-            update_token_status,
-            set_update_token,
-            clear_update_token,
             download_update,
             install_update,
             polkit_agent_available,

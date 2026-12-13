@@ -248,14 +248,6 @@ const fr = {
   "settings.updates.auto": "Vérification automatique",
   "settings.updates.autoHint":
     "Une fois par jour au démarrage (réseau sortant uniquement vers GitHub).",
-  "settings.updates.token": "Jeton GitHub (dépôt privé)",
-  "settings.updates.tokenHint":
-    "Jeton fine-grained en lecture seule (accès Releases) pour vérifier et télécharger les mises à jour d'un dépôt privé. Stocké dans le trousseau système.",
-  "settings.updates.tokenSave": "Enregistrer le jeton",
-  "settings.updates.tokenRemove": "Supprimer le jeton",
-  "settings.updates.tokenSaved": "Jeton GitHub enregistré.",
-  "settings.updates.tokenCleared": "Jeton GitHub supprimé.",
-  "settings.updates.tokenPresent": "Jeton enregistré ({hint}).",
   "settings.updates.check": "Vérifier les mises à jour",
   "settings.updates.checking": "Vérification…",
   "settings.updates.upToDate": "GLM Desktop est à jour (v{version}).",
@@ -1123,14 +1115,6 @@ const en: Record<MessageKey, string> = {
   "settings.updates.auto": "Automatic checks",
   "settings.updates.autoHint":
     "Once a day at startup (outbound network to GitHub only).",
-  "settings.updates.token": "GitHub token (private repository)",
-  "settings.updates.tokenHint":
-    "Fine-grained read-only token (Releases access) used to check and download updates from a private repository. Stored in the system keyring.",
-  "settings.updates.tokenSave": "Save token",
-  "settings.updates.tokenRemove": "Remove token",
-  "settings.updates.tokenSaved": "GitHub token saved.",
-  "settings.updates.tokenCleared": "GitHub token removed.",
-  "settings.updates.tokenPresent": "Token saved ({hint}).",
   "settings.updates.check": "Check for updates",
   "settings.updates.checking": "Checking…",
   "settings.updates.upToDate": "GLM Desktop is up to date (v{version}).",

@@ -2,6 +2,15 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.17.1] — 2026-12-13
+
+### Modifié
+
+- **Mises à jour** : retour à la vérification publique simple des releases
+  GitHub, le dépôt étant redevenu public. Le champ « Jeton GitHub », les
+  commandes associées et l'authentification des téléchargements ont été retirés.
+- Le jeton précédemment enregistré dans le trousseau a été supprimé.
+
 ## [1.17.0] — 2026-12-13
 
 ### Ajouté
