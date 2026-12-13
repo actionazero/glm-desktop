@@ -17,6 +17,7 @@ mod commands_documents;
 mod commands_export;
 mod commands_files;
 mod commands_fleet;
+mod commands_images;
 mod commands_mcp;
 mod commands_memory;
 mod commands_providers;
@@ -29,6 +30,7 @@ mod commands_web;
 mod connections;
 mod documents;
 mod fleet;
+mod images;
 mod mcp;
 mod memory;
 mod notifications;
@@ -82,6 +84,10 @@ use commands_fleet::{
     apply_fleet_merge, cleanup_fleet_merge, custom_agent_delete, custom_agent_save,
     custom_agents_list, delete_agent_run, detect_agents, get_agent_run, is_git_repo,
     list_agent_runs, propose_fleet_merge, start_fleet, stop_agent_run, test_custom_agent,
+};
+use commands_images::{
+    images_delete, images_export, images_favorite, images_generate, images_list, images_open,
+    images_providers,
 };
 use commands_mcp::{
     call_mcp_tool, connect_mcp_server, delete_mcp_server, disconnect_mcp_server, list_mcp_servers,
@@ -345,7 +351,14 @@ pub fn run() {
             documents_delete,
             documents_search,
             documents_stats,
-            documents_open_path
+            documents_open_path,
+            images_generate,
+            images_list,
+            images_providers,
+            images_delete,
+            images_favorite,
+            images_export,
+            images_open
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer GLM Desktop");

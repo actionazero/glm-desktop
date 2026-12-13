@@ -356,7 +356,7 @@ async fn run(
                 .find(|spec| spec.definition.name == call.name);
             let verdict = spec
                 .as_ref()
-                .and_then(|spec| crate::tools::classify(spec, &call.arguments));
+                .and_then(|spec| crate::tools::classify(&state, spec, &call.arguments));
             let security = verdict
                 .as_ref()
                 .map(|value| value.class.as_str().to_string());
@@ -381,7 +381,7 @@ async fn run(
                         Some(glm_tools::security::SecurityClass::Destructive) => true,
                         Some(glm_tools::security::SecurityClass::Safe)
                         | Some(glm_tools::security::SecurityClass::Write) => false,
-                        _ => spec.requires_approval,
+                        _ => crate::tools::requires_approval(&state, spec, &call.arguments),
                     };
                     let approved = if needs_approval {
                         let scope = if destructive {

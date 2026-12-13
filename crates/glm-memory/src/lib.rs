@@ -17,7 +17,7 @@ pub use rag::{
     LOCAL_EMBEDDING_DIM, LOCAL_EMBEDDING_MODEL, RRF_K,
 };
 
-pub const SCHEMA_VERSION: i64 = 15;
+pub const SCHEMA_VERSION: i64 = 16;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -421,6 +421,25 @@ CREATE TABLE IF NOT EXISTS embedding_cache (
 );
 "#;
 
+/// v16 — galerie d'images générées : métadonnées seulement, le PNG reste sur
+/// disque dans `~/.local/share/glm-desktop/images/`. Aucun secret en base.
+const MIGRATION_V16: &str = r#"
+CREATE TABLE IF NOT EXISTS images (
+    id         TEXT PRIMARY KEY,
+    path       TEXT NOT NULL UNIQUE,
+    prompt     TEXT NOT NULL DEFAULT '',
+    provider   TEXT NOT NULL DEFAULT '',
+    model      TEXT NOT NULL DEFAULT '',
+    width      INTEGER NOT NULL DEFAULT 0,
+    height     INTEGER NOT NULL DEFAULT 0,
+    bytes      INTEGER NOT NULL DEFAULT 0,
+    favorite   INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_images_created ON images(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_images_provider ON images(provider);
+"#;
+
 const MIGRATION_V12: &str = r#"
 CREATE TABLE custom_agents (
     id                TEXT PRIMARY KEY,
@@ -812,6 +831,23 @@ pub struct DocumentStats {
     pub database_bytes: u64,
 }
 
+/// Image de la galerie locale (le PNG reste sur disque, la base ne garde que
+/// les métadonnées utiles au filtrage et à l'affichage).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GalleryImage {
+    pub id: String,
+    pub path: String,
+    pub prompt: String,
+    pub provider: String,
+    pub model: String,
+    pub width: u32,
+    pub height: u32,
+    pub bytes: u64,
+    pub favorite: bool,
+    pub created_at: i64,
+}
+
 /// Accès à la base SQLite locale.
 pub struct Db {
     connection: Mutex<Connection>,
@@ -898,6 +934,9 @@ impl Db {
         }
         if version < 15 {
             connection.execute_batch(MIGRATION_V15)?;
+        }
+        if version < 16 {
+            connection.execute_batch(MIGRATION_V16)?;
         }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
@@ -2344,6 +2383,107 @@ impl Db {
         })
     }
 
+    // ---- Galerie d'images ----------------------------------------------
+
+    /// Enregistre une image générée (métadonnées seulement, pas de secret).
+    #[allow(clippy::too_many_arguments)]
+    pub fn insert_image(
+        &self,
+        path: &str,
+        prompt: &str,
+        provider: &str,
+        model: &str,
+        width: u32,
+        height: u32,
+        bytes: u64,
+    ) -> Result<GalleryImage, MemoryError> {
+        let id = uuid::Uuid::new_v4().to_string();
+        let now = now_ms();
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO images
+                (id, path, prompt, provider, model, width, height, bytes, favorite, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9)
+             ON CONFLICT(path) DO UPDATE SET
+                prompt = excluded.prompt,
+                provider = excluded.provider,
+                model = excluded.model,
+                width = excluded.width,
+                height = excluded.height,
+                bytes = excluded.bytes",
+            params![
+                id,
+                path,
+                prompt,
+                provider,
+                model,
+                width as i64,
+                height as i64,
+                bytes as i64,
+                now
+            ],
+        )?;
+        connection
+            .query_row(
+                &format!("SELECT {IMAGE_COLUMNS} FROM images WHERE path = ?1"),
+                [path],
+                map_image,
+            )
+            .map_err(Into::into)
+    }
+
+    pub fn list_images(&self, provider: Option<&str>) -> Result<Vec<GalleryImage>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(&format!(
+            "SELECT {IMAGE_COLUMNS} FROM images
+             WHERE (?1 IS NULL OR provider = ?1)
+             ORDER BY favorite DESC, created_at DESC, rowid DESC"
+        ))?;
+        let rows = statement.query_map([provider], map_image)?;
+        let mut images = Vec::new();
+        for row in rows {
+            images.push(row?);
+        }
+        Ok(images)
+    }
+
+    pub fn get_image(&self, id: &str) -> Result<Option<GalleryImage>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                &format!("SELECT {IMAGE_COLUMNS} FROM images WHERE id = ?1"),
+                [id],
+                map_image,
+            )
+            .optional()?)
+    }
+
+    pub fn image_by_path(&self, path: &str) -> Result<Option<GalleryImage>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                &format!("SELECT {IMAGE_COLUMNS} FROM images WHERE path = ?1"),
+                [path],
+                map_image,
+            )
+            .optional()?)
+    }
+
+    pub fn delete_image(&self, id: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute("DELETE FROM images WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    pub fn set_image_favorite(&self, id: &str, favorite: bool) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE images SET favorite = ?2 WHERE id = ?1",
+            params![id, favorite as i64],
+        )?;
+        Ok(())
+    }
+
     // ---- Connexions applicatives ---------------------------------------
 
     pub fn ensure_connection(&self, id: &str) -> Result<ConnectionRecord, MemoryError> {
@@ -3495,6 +3635,24 @@ fn map_document(row: &rusqlite::Row<'_>) -> rusqlite::Result<Document> {
     })
 }
 
+const IMAGE_COLUMNS: &str =
+    "id, path, prompt, provider, model, width, height, bytes, favorite, created_at";
+
+fn map_image(row: &rusqlite::Row<'_>) -> rusqlite::Result<GalleryImage> {
+    Ok(GalleryImage {
+        id: row.get(0)?,
+        path: row.get(1)?,
+        prompt: row.get(2)?,
+        provider: row.get(3)?,
+        model: row.get(4)?,
+        width: row.get::<_, i64>(5)? as u32,
+        height: row.get::<_, i64>(6)? as u32,
+        bytes: row.get::<_, i64>(7)? as u64,
+        favorite: row.get::<_, i64>(8)? != 0,
+        created_at: row.get(9)?,
+    })
+}
+
 /// Découpe un texte en extraits d'environ 1 200 caractères, aux frontières de
 /// lignes quand c'est possible.
 fn chunk_text(text: &str) -> Vec<String> {
@@ -3645,6 +3803,46 @@ mod tests {
     fn migrates_to_current_version() {
         let db = db();
         assert_eq!(db.schema_version().expect("version"), SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn galerie_images_versionnee_et_filtrable() {
+        let db = db();
+        assert_eq!(db.schema_version().expect("version"), 16);
+        let image = db
+            .insert_image(
+                "/tmp/galerie-image.png",
+                "un renard",
+                "comfyui",
+                "sd.safetensors",
+                512,
+                768,
+                1234,
+            )
+            .expect("insertion");
+        assert_eq!(image.width, 512);
+        assert_eq!(image.height, 768);
+        assert_eq!(db.list_images(None).expect("liste").len(), 1);
+        assert!(db.list_images(Some("a1111")).expect("filtre").is_empty());
+        assert_eq!(db.list_images(Some("comfyui")).expect("filtre").len(), 1);
+        db.set_image_favorite(&image.id, true).expect("favori");
+        assert!(db.get_image(&image.id).expect("fiche").unwrap().favorite);
+        // Idempotent : réenregistrer le même chemin met à jour la fiche.
+        let same = db
+            .insert_image(
+                "/tmp/galerie-image.png",
+                "un renard roux",
+                "comfyui",
+                "sd.safetensors",
+                512,
+                768,
+                1234,
+            )
+            .expect("mise à jour");
+        assert_eq!(same.id, image.id);
+        assert_eq!(db.list_images(None).expect("liste").len(), 1);
+        db.delete_image(&image.id).expect("suppression");
+        assert!(db.list_images(None).expect("liste").is_empty());
     }
 
     /// Test manuel sur une copie de base réelle :

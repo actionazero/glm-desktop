@@ -336,3 +336,39 @@ Les exports passent par Chrome/Chromium headless déjà installé, sur un HTML
 généré côté Rust et supprimé après usage. Pas de dépendance JavaScript
 supplémentaire ni de service distant. Si Chrome est absent, la commande renvoie
 une erreur explicite.
+
+## D046 — Gemini images via Imagen `:predict`
+
+L'API Generative Language expose la génération d'images par les modèles Imagen
+(`POST /v1beta/models/<modèle>:predict`, `predictions[].bytesBase64Encoded`).
+Le provider « gemini » utilise ce chemin avec `imagen-3.0-generate-002` par
+défaut. Aucun emplacement factice n'est affiché : sans clé Google ou sans accès
+Imagen, la commande échoue avec le message renvoyé par l'API.
+
+## D047 — Génération cloud strictement opt-in
+
+`images.cloudEnabled` est désactivé par défaut et le cloud global
+(`providers.cloudEnabled`) reste respecté. La clé vient du provider existant
+(Secret Service), jamais de SQLite. Chaque appel d'outil cloud demande une
+approbation ; l'outil `generate_image` est volontairement dans la liste noire
+par défaut des auto-approbations (« Toujours autoriser » indisponible), pour
+conserver un consentement par génération payante.
+
+## D048 — Galerie en métadonnées SQLite, PNG sur disque
+
+La migration v16 ne stocke que les métadonnées de la galerie ; les PNG restent
+dans `~/.local/share/glm-desktop/images/` avec un nom horodaté et une empreinte
+SHA-256. Les miniatures passent par le protocole `asset:` (feature
+`protocol-asset`) limité à ce dossier, plutôt que par des data URLs qui
+chargeraient tous les fichiers en mémoire. Le résultat de `generate_image`
+n'est pas rattaché automatiquement au composer pour éviter de ré-envoyer un PNG
+généré à chaque message ; l'envoi se fait depuis la Galerie.
+
+## D049 — OCR avec repli de langues
+
+Tesseract est invoqué avec les langues demandées (`fra+eng` par défaut), mais
+seules celles installées sont conservées (`tesseract --list-langs`). Sans
+`tesseract-data-fra`, l'OCR continue en `eng` au lieu d'échouer. Un PDF sans
+couche texte est rendu page par page (`pdftoppm`/`pdftocairo`, 200 dpi) puis
+OCRisé ; si poppler est absent, l'ingestion renvoie une erreur explicite au lieu
+d'indexer un document vide.

@@ -1,6 +1,6 @@
 # Maintainer: GLM Desktop contributors
 pkgname=glm-desktop
-pkgver=1.19.0
+pkgver=1.20.0
 pkgrel=1
 pkgdesc="Assistant IA local : chat, bots compagnons (Dots), flotte d'agents et artefacts"
 arch=('x86_64' 'aarch64')
@@ -13,6 +13,7 @@ optdepends=(
   'grim: captures d''écran'
   'slurp: sélection de zone'
   'tesseract: OCR de secours des images'
+  'poppler: OCR des PDF scannés (pdftoppm)'
   'ollama: modèles locaux'
   'xdg-desktop-portal-hyprland: portail de capture'
   'whisper-cpp: dictée locale'

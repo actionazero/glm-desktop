@@ -1,0 +1,145 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
+import type { ProviderView } from "@glm/shared";
+import { SettingsView } from "./SettingsView";
+import { useAppStore } from "../store/app";
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(),
+  isTauri: () => true,
+  convertFileSrc: (path: string) => path,
+}));
+
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(async () => () => undefined),
+}));
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  save: vi.fn(async () => null),
+  open: vi.fn(async () => null),
+}));
+
+function provider(id: string, name: string, protocol: string): ProviderView {
+  return {
+    provider: {
+      id,
+      name,
+      protocol,
+      baseUrl: "https://api.example.test",
+      enabled: true,
+      isBuiltin: false,
+      createdAt: 0,
+      updatedAt: 0,
+    },
+    hasKey: true,
+    keyHint: "sk-…1234",
+    local: false,
+  };
+}
+
+let settings: Record<string, string>;
+
+beforeEach(() => {
+  settings = {};
+  useAppStore.setState({ locale: "fr", settingsSection: "images" });
+  vi.mocked(invoke).mockReset();
+  vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+    switch (command) {
+      case "get_settings":
+        return settings;
+      case "set_setting": {
+        const input = args as { key: string; value: string };
+        settings = { ...settings, [input.key]: input.value };
+        return undefined;
+      }
+      case "list_providers":
+        return [
+          provider("openai-perso", "OpenAI perso", "openai"),
+          provider("google-perso", "Gemini perso", "google"),
+        ];
+      case "list_provider_catalog":
+        return [];
+      case "voice_status":
+        return { stt: null, tts: null, recorder: null, sttReady: false, ttsReady: false };
+      case "db_stats":
+        return { databaseBytes: 0, sessions: 0, messages: 0, attachments: 0, memories: 0, dataDir: "" };
+      case "documents_stats":
+        return {
+          documents: 0,
+          chunks: 0,
+          embeddedChunks: 0,
+          corpusBytes: 0,
+          quotaBytes: 512_000_000,
+          databaseBytes: 0,
+        };
+      default:
+        return [];
+    }
+  });
+});
+
+afterEach(() => cleanup());
+
+describe("Réglages — Images", () => {
+  it("enregistre le provider local et ses valeurs par défaut", async () => {
+    render(<SettingsView />);
+    const select = await screen.findByDisplayValue("ComfyUI (local)");
+    fireEvent.change(select, { target: { value: "a1111" } });
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("set_setting", {
+        key: "images.provider",
+        value: "a1111",
+      }),
+    );
+    expect(invoke).toHaveBeenCalledWith("set_setting", {
+      key: "images.baseUrl",
+      value: "",
+    });
+  });
+
+  it("n'affiche l'opt-in cloud que pour OpenAI et Gemini", async () => {
+    settings = { "images.provider": "comfyui" };
+    render(<SettingsView />);
+    const select = await screen.findByDisplayValue("ComfyUI (local)");
+    expect(screen.queryByText("Autoriser la génération cloud")).toBeNull();
+
+    fireEvent.change(select, { target: { value: "openai" } });
+    expect(
+      await screen.findByText("Autoriser la génération cloud"),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("switch"));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("set_setting", {
+        key: "images.cloudEnabled",
+        value: "true",
+      }),
+    );
+  });
+
+  it("configure le provider et le modèle de vision de secours", async () => {
+    settings = { "images.provider": "comfyui" };
+    render(<SettingsView />);
+    await screen.findByDisplayValue("ComfyUI (local)");
+
+    const visionProvider = screen.getByDisplayValue("—");
+    fireEvent.change(visionProvider, { target: { value: "openai-perso" } });
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("set_setting", {
+        key: "vision.provider",
+        value: "openai-perso",
+      }),
+    );
+
+    fireEvent.change(screen.getByPlaceholderText("qwen2.5-vl:7b"), {
+      target: { value: "gpt-4o" },
+    });
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("set_setting", {
+        key: "vision.model",
+        value: "gpt-4o",
+      }),
+    );
+  });
+});

@@ -513,7 +513,20 @@ pub async fn ingest_path(
         .file_name()
         .map(|value| value.to_string_lossy().into_owned())
         .unwrap_or_else(|| "document".to_string());
-    let extracted = attachments::extract_with_meta(&canonical)?;
+    let mut extracted = attachments::extract_with_meta(&canonical)?;
+    if extracted.kind == "pdf" && extracted.text.trim().is_empty() {
+        // PDF scanné : aucun texte natif. On tente l'OCR page par page via
+        // poppler + tesseract avant d'abandonner.
+        let (text, pages) =
+            attachments::ocr_pdf_pages(&canonical, "fra+eng", 60).map_err(|error| {
+                format!(
+                    "Aucun texte natif dans « {name} » (PDF scanné ?) et OCR page par page \
+                     impossible : {error}"
+                )
+            })?;
+        extracted.text = text.chars().take(400_000).collect();
+        extracted.pages = Some(pages);
+    }
     if extracted.text.trim().is_empty() {
         return Err(format!("Aucun texte exploitable dans « {name} »."));
     }

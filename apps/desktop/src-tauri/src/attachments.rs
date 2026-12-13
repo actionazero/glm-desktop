@@ -173,22 +173,193 @@ fn heading_title(line: &str) -> Option<String> {
 }
 
 /// OCR de secours pour les images (tesseract), utilisé si aucun modèle vision.
+/// Les langues sont repliées sur celles réellement installées : un système
+/// sans `fra` continue de fonctionner en `eng` au lieu d'échouer.
 fn ocr_image(path: &Path) -> Option<String> {
+    ocr_image_file(path, "fra+eng").ok()
+}
+
+/// Langues Tesseract installées (`tesseract --list-langs`).
+pub fn available_languages() -> Vec<String> {
+    let Ok(output) = std::process::Command::new("tesseract")
+        .arg("--list-langs")
+        .output()
+    else {
+        return Vec::new();
+    };
+    if !output.status.success() {
+        return Vec::new();
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::trim)
+        .filter(|line| {
+            !line.is_empty()
+                && !line.starts_with("List of available")
+                && !line.starts_with("Liste des langues")
+        })
+        .map(str::to_string)
+        .collect()
+}
+
+/// Valide la liste de langues demandée et retire celles qui ne sont pas
+/// installées. `fra+eng` par défaut, repli sur les langues disponibles.
+pub fn resolve_languages(requested: &str) -> Result<String, String> {
+    let requested = requested.trim();
+    let requested = if requested.is_empty() {
+        "fra+eng"
+    } else {
+        requested
+    };
+    let parts: Vec<&str> = requested
+        .split('+')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .collect();
+    if parts.is_empty() {
+        return Err("Langue OCR vide.".into());
+    }
+    if let Some(invalid) = parts.iter().find(|part| {
+        !part.chars().all(|character| {
+            character.is_ascii_alphanumeric() || character == '_' || character == '-'
+        })
+    }) {
+        return Err(format!("Langue OCR invalide : « {invalid} »."));
+    }
+    let available = available_languages();
+    if available.is_empty() {
+        // Sans liste fiable (installation exotique), on laisse Tesseract juger.
+        return Ok(parts.join("+"));
+    }
+    let kept: Vec<&str> = parts
+        .iter()
+        .copied()
+        .filter(|part| available.iter().any(|language| language == part))
+        .collect();
+    if kept.is_empty() {
+        return Err(format!(
+            "Langue(s) Tesseract indisponible(s) : {}. Langues installées : {}. Installez tesseract-data-fra ou utilisez « eng ».",
+            parts.join("+"),
+            available.join(", ")
+        ));
+    }
+    Ok(kept.join("+"))
+}
+
+/// OCR d'une image avec langues explicites (`fra+eng` par défaut).
+pub fn ocr_image_file(path: &Path, lang: &str) -> Result<String, String> {
+    if !path.is_file() {
+        return Err(format!("Image introuvable : {}", path.display()));
+    }
+    let languages = resolve_languages(lang)?;
     let output = std::process::Command::new("tesseract")
         .arg(path)
         .arg("stdout")
-        .args(["-l", "fra+eng"])
+        .args(["-l", &languages])
         .output()
-        .ok()?;
+        .map_err(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                "Tesseract introuvable : installez le paquet tesseract.".to_string()
+            } else {
+                format!("Exécution de tesseract impossible : {error}")
+            }
+        })?;
     if !output.status.success() {
-        return None;
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!(
+            "Tesseract a échoué : {}",
+            stderr
+                .trim()
+                .split('\n')
+                .next()
+                .unwrap_or("erreur inconnue")
+        ));
     }
     let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
     if text.is_empty() {
-        None
-    } else {
-        Some(text)
+        return Err("OCR : aucun texte détecté dans l'image.".into());
     }
+    Ok(text)
+}
+
+/// Outil de rendu PDF→PNG disponible (poppler).
+fn pdf_raster_tool() -> Option<&'static str> {
+    ["pdftoppm", "pdftocairo"].into_iter().find(|tool| {
+        std::env::var_os("PATH")
+            .map(|path| std::env::split_paths(&path).any(|dir| dir.join(tool).is_file()))
+            .unwrap_or(false)
+    })
+}
+
+/// OCR page par page d'un PDF scanné : rendu 200 dpi via poppler, puis
+/// Tesseract sur chaque page. Les fichiers temporaires sont supprimés.
+pub fn ocr_pdf_pages(path: &Path, lang: &str, max_pages: u32) -> Result<(String, u32), String> {
+    if !path.is_file() {
+        return Err(format!("PDF introuvable : {}", path.display()));
+    }
+    let tool = pdf_raster_tool().ok_or_else(|| {
+        "pdftoppm/pdftocairo (poppler) introuvable : impossible d'OCRiser le PDF scanné."
+            .to_string()
+    })?;
+    let languages = resolve_languages(lang)?;
+    let pages = max_pages.clamp(1, 200);
+    let directory = std::env::temp_dir().join(format!("glm-ocr-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    let prefix = directory.join("page");
+    let result = (|| -> Result<(String, u32), String> {
+        let output = std::process::Command::new(tool)
+            .args(["-r", "200", "-png", "-f", "1", "-l", &pages.to_string()])
+            .arg(path)
+            .arg(&prefix)
+            .output()
+            .map_err(|error| format!("{tool} a échoué : {error}"))?;
+        if !output.status.success() {
+            return Err(format!(
+                "{tool} a échoué : {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
+        }
+        let mut images: Vec<std::path::PathBuf> = std::fs::read_dir(&directory)
+            .map_err(|error| error.to_string())?
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|entry| {
+                entry
+                    .extension()
+                    .map(|value| value == "png")
+                    .unwrap_or(false)
+            })
+            .collect();
+        images.sort_by_key(|entry| {
+            entry
+                .file_stem()
+                .map(|value| value.to_string_lossy().into_owned())
+                .unwrap_or_default()
+                .chars()
+                .filter(char::is_ascii_digit)
+                .collect::<String>()
+                .parse::<u32>()
+                .unwrap_or(0)
+        });
+
+        let mut text = String::new();
+        let total_pages = images.len() as u32;
+        for (index, image) in images.iter().enumerate() {
+            let Ok(page_text) = ocr_image_file(image, &languages) else {
+                continue;
+            };
+            if !text.is_empty() {
+                text.push_str("\n\n");
+            }
+            text.push_str(&format!("## Page {}\n\n{}", index + 1, page_text.trim()));
+        }
+        if text.trim().is_empty() {
+            return Err("OCR du PDF : aucun texte détecté.".to_string());
+        }
+        Ok((text, total_pages))
+    })();
+    let _ = std::fs::remove_dir_all(&directory);
+    result
 }
 
 fn extract_docx(path: &Path) -> Result<String, String> {
@@ -611,5 +782,94 @@ mod tests {
         assert!(first < second, "ordre du spine non respecté");
         assert!(extracted.text.contains("## Premier chapitre"));
         assert!(extracted.text.contains("## Second chapitre"));
+    }
+
+    #[test]
+    fn refuse_une_langue_ocr_invalide() {
+        assert!(resolve_languages("fra;rm -rf /").is_err());
+        assert!(resolve_languages("fra+eng").is_ok());
+    }
+
+    /// Dessine un texte dans un PNG (pango-view ou ImageMagick).
+    fn render_text_png(path: &Path, text: &str) -> bool {
+        let pango = std::process::Command::new("pango-view")
+            .args([
+                "--no-display",
+                "-q",
+                "--font",
+                "DejaVu Sans 48",
+                "--text",
+                text,
+                "-o",
+            ])
+            .arg(path)
+            .status()
+            .map(|status| status.success())
+            .unwrap_or(false);
+        if pango {
+            return true;
+        }
+        std::process::Command::new("convert")
+            .args([
+                "-size",
+                "900x240",
+                "xc:white",
+                "-font",
+                "DejaVu-Sans",
+                "-pointsize",
+                "56",
+                "-fill",
+                "black",
+                "-annotate",
+                "+40+130",
+                text,
+            ])
+            .arg(path)
+            .status()
+            .map(|status| status.success())
+            .unwrap_or(false)
+    }
+
+    /// OCR réel : le texte est dessiné dans un PNG, puis relu par tesseract.
+    /// Ignoré si aucun outil de rendu n'est présent.
+    #[test]
+    fn ocr_reel_lit_une_image_generee() {
+        let directory = tempfile::tempdir().expect("dossier");
+        let path = directory.path().join("capture.png");
+        if !render_text_png(&path, "OCR GLM 2026") {
+            eprintln!("pango-view et ImageMagick absents : test OCR réel ignoré.");
+            return;
+        }
+        let text = ocr_image_file(&path, "eng").expect("OCR de la capture");
+        let normalized = text.to_uppercase();
+        assert!(normalized.contains("OCR"), "texte OCR inattendu : {text}");
+        assert!(normalized.contains("GLM"), "texte OCR inattendu : {text}");
+    }
+
+    /// PDF scanné (image sans couche texte) : rendu poppler puis OCR page
+    /// par page. Ignoré si ImageMagick ou poppler ne sont pas installés.
+    #[test]
+    fn ocr_pdf_scanne_page_par_page() {
+        let directory = tempfile::tempdir().expect("dossier");
+        let image = directory.path().join("page.png");
+        let pdf = directory.path().join("scan.pdf");
+        let rendered = render_text_png(&image, "DOCUMENT SCANNE");
+        let converted = rendered
+            && std::process::Command::new("convert")
+                .arg(&image)
+                .arg(&pdf)
+                .status()
+                .map(|status| status.success())
+                .unwrap_or(false);
+        if !converted || pdf_raster_tool().is_none() {
+            eprintln!("Outils de rendu ou poppler absents : test PDF scanné ignoré.");
+            return;
+        }
+        // Aucune couche texte : l'extraction native est vide.
+        let extracted = extract_with_meta(&pdf).expect("extraction PDF");
+        assert!(extracted.text.trim().is_empty());
+        let (text, pages) = ocr_pdf_pages(&pdf, "eng", 3).expect("OCR du PDF");
+        assert_eq!(pages, 1);
+        assert!(text.to_uppercase().contains("DOCUMENT"), "OCR PDF : {text}");
     }
 }

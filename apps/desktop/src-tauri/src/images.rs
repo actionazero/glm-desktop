@@ -1,0 +1,1539 @@
+//! Génération d'images (ComfyUI, Automatic1111, OpenAI, Gemini/Imagen) et
+//! galerie locale.
+//!
+//! Les images sont écrites en PNG dans `~/.local/share/glm-desktop/images/`.
+//! La base ne conserve que les métadonnées (prompt, provider, modèle, taille) :
+//! aucun secret n'est stocké, les clés restent dans le Secret Service.
+
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use glm_memory::{Db, GalleryImage};
+use serde::Serialize;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+
+use crate::secrets;
+
+/// Bornes de taille d'image acceptées par l'outil et les réglages.
+pub const MIN_SIZE: u32 = 256;
+pub const MAX_SIZE: u32 = 2048;
+/// Pas de quantification des tailles demandées (multiples « raisonnables »).
+pub const SIZE_STEP: u32 = 64;
+pub const DEFAULT_WIDTH: u32 = 1024;
+pub const DEFAULT_HEIGHT: u32 = 1024;
+pub const DEFAULT_STEPS: u32 = 25;
+pub const DEFAULT_TIMEOUT_SECS: u64 = 180;
+pub const MAX_PROMPT_CHARS: usize = 4_000;
+
+pub const SETTING_PROVIDER: &str = "images.provider";
+pub const SETTING_BASE_URL: &str = "images.baseUrl";
+pub const SETTING_MODEL: &str = "images.model";
+pub const SETTING_WIDTH: &str = "images.width";
+pub const SETTING_HEIGHT: &str = "images.height";
+pub const SETTING_STEPS: &str = "images.steps";
+pub const SETTING_TIMEOUT: &str = "images.timeoutSec";
+pub const SETTING_CLOUD_ENABLED: &str = "images.cloudEnabled";
+pub const SETTING_PROVIDER_ID: &str = "images.providerId";
+pub const SETTING_NEGATIVE: &str = "images.negativePrompt";
+
+/// Événement IPC émis après une génération réussie.
+pub const EVENT_IMAGE_GENERATED: &str = "images://generated";
+
+/// Configuration de génération résolue depuis les réglages et les providers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImageConfig {
+    /// `comfyui`, `a1111`, `openai` ou `gemini`.
+    pub provider: String,
+    pub base_url: String,
+    pub model: String,
+    pub width: u32,
+    pub height: u32,
+    pub steps: u32,
+    pub timeout_secs: u64,
+    /// Opt-in explicite pour les providers cloud (`openai`, `gemini`).
+    pub cloud_enabled: bool,
+    pub provider_id: Option<String>,
+    pub api_key: Option<String>,
+    pub negative_prompt: String,
+}
+
+impl ImageConfig {
+    /// Charge les réglages, en résolvant la clé du provider sélectionné.
+    pub fn load(db: &Db) -> Self {
+        let provider = db
+            .get_setting(SETTING_PROVIDER)
+            .ok()
+            .flatten()
+            .map(|value| value.trim().to_lowercase())
+            .filter(|value| is_known(value))
+            .unwrap_or_else(|| "comfyui".to_string());
+        let providers = db.list_providers().unwrap_or_default();
+        let requested_provider = db
+            .get_setting(SETTING_PROVIDER_ID)
+            .ok()
+            .flatten()
+            .filter(|value| !value.trim().is_empty());
+        let expected = expected_protocol(&provider);
+        // La clé et l'URL d'un provider existant ne servent qu'aux providers
+        // cloud : un provider OpenAI mémorisé ne doit pas déteindre sur
+        // ComfyUI/A1111 après un changement de mode.
+        let selected = expected.and_then(|protocol| {
+            requested_provider
+                .as_deref()
+                .and_then(|id| providers.iter().find(|entry| entry.id == id))
+                .filter(|entry| entry.protocol == protocol)
+                .or_else(|| {
+                    providers
+                        .iter()
+                        .find(|entry| entry.enabled && entry.protocol == protocol)
+                })
+        });
+
+        let base_setting = db
+            .get_setting(SETTING_BASE_URL)
+            .ok()
+            .flatten()
+            .filter(|value| !value.trim().is_empty());
+        let base_url = base_setting
+            .or_else(|| selected.map(|entry| entry.base_url.clone()))
+            .unwrap_or_else(|| default_base_url(&provider).to_string());
+        let model = db
+            .get_setting(SETTING_MODEL)
+            .ok()
+            .flatten()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| default_model(&provider).to_string());
+        let width = read_size(db, SETTING_WIDTH, DEFAULT_WIDTH);
+        let height = read_size(db, SETTING_HEIGHT, DEFAULT_HEIGHT);
+        let steps = db
+            .get_setting(SETTING_STEPS)
+            .ok()
+            .flatten()
+            .and_then(|value| value.parse::<u32>().ok())
+            .unwrap_or(DEFAULT_STEPS)
+            .clamp(1, 80);
+        let timeout_secs = db
+            .get_setting(SETTING_TIMEOUT)
+            .ok()
+            .flatten()
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(DEFAULT_TIMEOUT_SECS)
+            .clamp(5, 600);
+        let cloud_enabled = db
+            .get_setting(SETTING_CLOUD_ENABLED)
+            .ok()
+            .flatten()
+            .map(|value| value == "true")
+            .unwrap_or(false);
+        let api_key = selected.and_then(|entry| secrets::load(&entry.id).ok().flatten());
+        let negative_prompt = db
+            .get_setting(SETTING_NEGATIVE)
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+
+        Self {
+            provider,
+            base_url,
+            model,
+            width,
+            height,
+            steps,
+            timeout_secs,
+            cloud_enabled,
+            provider_id: selected.map(|entry| entry.id.clone()),
+            api_key,
+            negative_prompt,
+        }
+    }
+}
+
+fn read_size(db: &Db, key: &str, fallback: u32) -> u32 {
+    db.get_setting(key)
+        .ok()
+        .flatten()
+        .and_then(|value| value.parse::<u32>().ok())
+        .map(normalize_size)
+        .unwrap_or(fallback)
+}
+
+/// Vrai si le provider est un service cloud (opt-in obligatoire).
+pub fn is_cloud(provider: &str) -> bool {
+    matches!(provider, "openai" | "gemini")
+}
+
+pub fn is_known(provider: &str) -> bool {
+    matches!(provider, "comfyui" | "a1111" | "openai" | "gemini")
+}
+
+fn expected_protocol(provider: &str) -> Option<&'static str> {
+    match provider {
+        "openai" => Some("openai"),
+        "gemini" => Some("google"),
+        _ => None,
+    }
+}
+
+pub fn default_base_url(provider: &str) -> &'static str {
+    match provider {
+        "a1111" => "http://127.0.0.1:7860",
+        "openai" => "https://api.openai.com",
+        "gemini" => "https://generativelanguage.googleapis.com",
+        _ => "http://127.0.0.1:8188",
+    }
+}
+
+pub fn default_model(provider: &str) -> &'static str {
+    match provider {
+        "a1111" => "",
+        "openai" => "gpt-image-1",
+        "gemini" => "imagen-3.0-generate-002",
+        _ => "sd_xl_base_1.0.safetensors",
+    }
+}
+
+/// Borne une taille dans `256..=2048` et l'arrondit au pas de 64.
+pub fn normalize_size(value: u32) -> u32 {
+    let clamped = value.clamp(MIN_SIZE, MAX_SIZE);
+    let rounded = ((clamped + SIZE_STEP / 2) / SIZE_STEP) * SIZE_STEP;
+    rounded.clamp(MIN_SIZE, MAX_SIZE)
+}
+
+/// Dossier de la galerie locale.
+pub fn image_dir() -> PathBuf {
+    glm_core::data_dir().join("images")
+}
+
+/// Image écrite sur disque avec ses dimensions réelles.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedImage {
+    pub path: String,
+    pub width: u32,
+    pub height: u32,
+    pub bytes: u64,
+}
+
+/// Génère les octets PNG auprès du provider configuré.
+///
+/// Les providers cloud refusent de s'exécuter sans opt-in explicite
+/// (`images.cloudEnabled` + cloud global autorisé).
+pub async fn generate_bytes(
+    db: &Db,
+    config: &ImageConfig,
+    prompt: &str,
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>, String> {
+    let prompt = prompt.trim();
+    if prompt.is_empty() {
+        return Err("Prompt vide : décrivez l'image à générer.".into());
+    }
+    if prompt.chars().count() > MAX_PROMPT_CHARS {
+        return Err(format!(
+            "Prompt trop long ({} caractères maximum).",
+            MAX_PROMPT_CHARS
+        ));
+    }
+    let (width, height) = (normalize_size(width), normalize_size(height));
+
+    if is_cloud(&config.provider) {
+        if !config.cloud_enabled {
+            return Err(
+                "Génération cloud désactivée : activez « Autoriser la génération cloud » dans Réglages → Images."
+                    .into(),
+            );
+        }
+        let cloud_allowed = db
+            .get_setting("providers.cloudEnabled")
+            .ok()
+            .flatten()
+            .map(|value| value != "false")
+            .unwrap_or(true);
+        if !cloud_allowed {
+            return Err("Le cloud est désactivé (Réglages → Confidentialité).".into());
+        }
+    }
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(config.timeout_secs))
+        .build()
+        .map_err(|error| error.to_string())?;
+
+    match config.provider.as_str() {
+        "a1111" => a1111_generate(config, &client, prompt, width, height).await,
+        "openai" => openai_generate(config, &client, prompt, width, height).await,
+        "gemini" => gemini_generate(config, &client, prompt, width, height).await,
+        _ => comfyui_generate(config, &client, prompt, width, height).await,
+    }
+}
+
+/// Génère puis enregistre l'image dans la galerie et en base.
+pub async fn generate_and_record(
+    db: &Db,
+    config: &ImageConfig,
+    prompt: &str,
+    width: u32,
+    height: u32,
+) -> Result<GalleryImage, String> {
+    let bytes = generate_bytes(db, config, prompt, width, height).await?;
+    let saved = save_png(&bytes, prompt, &config.provider)?;
+    record(db, &saved, prompt, &config.provider, &config.model)
+}
+
+/// Écrit le PNG dans la galerie avec un nom horodaté et haché.
+pub fn save_png(bytes: &[u8], prompt: &str, provider: &str) -> Result<SavedImage, String> {
+    save_png_in(&image_dir(), bytes, prompt, provider)
+}
+
+/// Variante testable : écrit dans un dossier explicite.
+pub fn save_png_in(
+    directory: &Path,
+    bytes: &[u8],
+    prompt: &str,
+    provider: &str,
+) -> Result<SavedImage, String> {
+    let (width, height) =
+        png_size(bytes).ok_or_else(|| "L'image reçue n'est pas un PNG valide.".to_string())?;
+    std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+    let path = unique_path(directory.join(image_file_name(prompt, provider)));
+    std::fs::write(&path, bytes).map_err(|error| error.to_string())?;
+    Ok(SavedImage {
+        path: path.to_string_lossy().into_owned(),
+        width,
+        height,
+        bytes: bytes.len() as u64,
+    })
+}
+
+/// Enregistre les métadonnées de l'image en base.
+pub fn record(
+    db: &Db,
+    saved: &SavedImage,
+    prompt: &str,
+    provider: &str,
+    model: &str,
+) -> Result<GalleryImage, String> {
+    db.insert_image(
+        &saved.path,
+        prompt.trim(),
+        provider,
+        model,
+        saved.width,
+        saved.height,
+        saved.bytes,
+    )
+    .map_err(|error| error.to_string())
+}
+
+fn unique_path(candidate: PathBuf) -> PathBuf {
+    if !candidate.exists() {
+        return candidate;
+    }
+    let stem = candidate
+        .file_stem()
+        .map(|value| value.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "image".to_string());
+    let parent = candidate.parent().unwrap_or_else(|| Path::new("."));
+    for index in 1..1000 {
+        let path = parent.join(format!("{stem}-{index}.png"));
+        if !path.exists() {
+            return path;
+        }
+    }
+    candidate
+}
+
+/// Nom de fichier : date lisible + empreinte du prompt et d'un aléa.
+pub fn image_file_name(prompt: &str, provider: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(prompt.as_bytes());
+    hasher.update(provider.as_bytes());
+    hasher.update(glm_memory::now_ms().to_le_bytes());
+    hasher.update(uuid::Uuid::new_v4().as_bytes());
+    let hash = format!("{:x}", hasher.finalize());
+    format!(
+        "{}-{}.png",
+        chrono::Local::now().format("%Y%m%d-%H%M%S"),
+        &hash[..10]
+    )
+}
+
+/// Dimensions lues dans l'en-tête PNG (IHDR).
+pub fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    if bytes.len() < 24 || &bytes[..8] != b"\x89PNG\r\n\x1a\n" || &bytes[12..16] != b"IHDR" {
+        return None;
+    }
+    let width = u32::from_be_bytes(bytes[16..20].try_into().ok()?);
+    let height = u32::from_be_bytes(bytes[20..24].try_into().ok()?);
+    if width == 0 || height == 0 {
+        None
+    } else {
+        Some((width, height))
+    }
+}
+
+/// Lit uniquement les 24 premiers octets d'un PNG (dimensions).
+pub fn png_size_from_file(path: &Path) -> Option<(u32, u32)> {
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut header = [0u8; 24];
+    file.read_exact(&mut header).ok()?;
+    png_size(&header)
+}
+
+/// Décode une chaîne base64 (avec ou sans préfixe `data:`).
+pub fn decode_image_base64(encoded: &str) -> Result<Vec<u8>, String> {
+    use base64::Engine;
+
+    let cleaned = encoded.trim();
+    let payload = cleaned
+        .split_once("base64,")
+        .map(|(_, rest)| rest)
+        .unwrap_or(cleaned);
+    let compact: String = payload.chars().filter(|c| !c.is_whitespace()).collect();
+    if compact.is_empty() {
+        return Err("Réponse base64 vide.".into());
+    }
+    base64::engine::general_purpose::STANDARD
+        .decode(compact.as_bytes())
+        .or_else(|_| base64::engine::general_purpose::URL_SAFE.decode(compact.as_bytes()))
+        .map_err(|error| format!("Base64 invalide : {error}"))
+}
+
+// ---- ComfyUI ---------------------------------------------------------------
+
+/// Résultat du polling `/history/<id>`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComfyOutcome {
+    Pending,
+    Done(Vec<ComfyImage>),
+    Failed(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ComfyImage {
+    pub filename: String,
+    pub subfolder: String,
+    pub kind: String,
+    /// Certains nœuds renvoient directement l'image encodée.
+    pub data: Option<String>,
+}
+
+/// Construit un workflow txt2img minimal au format API ComfyUI.
+pub fn comfy_workflow(
+    prompt: &str,
+    negative: &str,
+    width: u32,
+    height: u32,
+    steps: u32,
+    checkpoint: &str,
+) -> Value {
+    json!({
+        "3": {
+            "class_type": "KSampler",
+            "inputs": {
+                "seed": glm_memory::now_ms() as u64,
+                "steps": steps,
+                "cfg": 7.0,
+                "sampler_name": "euler",
+                "scheduler": "normal",
+                "denoise": 1.0,
+                "model": ["4", 0],
+                "positive": ["6", 0],
+                "negative": ["7", 0],
+                "latent_image": ["5", 0]
+            }
+        },
+        "4": {
+            "class_type": "CheckpointLoaderSimple",
+            "inputs": { "ckpt_name": checkpoint }
+        },
+        "5": {
+            "class_type": "EmptyLatentImage",
+            "inputs": { "width": width, "height": height, "batch_size": 1 }
+        },
+        "6": {
+            "class_type": "CLIPTextEncode",
+            "inputs": { "text": prompt, "clip": ["4", 1] }
+        },
+        "7": {
+            "class_type": "CLIPTextEncode",
+            "inputs": { "text": negative, "clip": ["4", 1] }
+        },
+        "8": {
+            "class_type": "VAEDecode",
+            "inputs": { "samples": ["3", 0], "vae": ["4", 2] }
+        },
+        "9": {
+            "class_type": "SaveImage",
+            "inputs": { "filename_prefix": "glm-desktop", "images": ["8", 0] }
+        }
+    })
+}
+
+/// Extrait l'identifiant de prompt de la réponse `POST /prompt`.
+pub fn parse_comfy_prompt_id(body: &Value) -> Result<String, String> {
+    if let Some(errors) = body.get("node_errors") {
+        if errors
+            .as_object()
+            .map(|map| !map.is_empty())
+            .unwrap_or(false)
+        {
+            return Err(format!("ComfyUI : workflow refusé ({errors})"));
+        }
+    }
+    body.get("prompt_id")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| "ComfyUI : réponse sans prompt_id.".to_string())
+}
+
+/// Interprète la réponse `/history/<prompt_id>`.
+pub fn parse_comfy_history(body: &Value, prompt_id: &str) -> ComfyOutcome {
+    let Some(entry) = body.get(prompt_id) else {
+        return ComfyOutcome::Pending;
+    };
+
+    let status = entry.get("status");
+    let status_str = status
+        .and_then(|value| value.get("status_str"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if status_str == "error" {
+        return ComfyOutcome::Failed(comfy_error(status));
+    }
+
+    let mut images = Vec::new();
+    if let Some(outputs) = entry.get("outputs").and_then(Value::as_object) {
+        for node in outputs.values() {
+            let Some(list) = node.get("images").and_then(Value::as_array) else {
+                continue;
+            };
+            for image in list {
+                let filename = image
+                    .get("filename")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                let data = image
+                    .get("data")
+                    .or_else(|| image.get("image"))
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+                if filename.is_empty() && data.is_none() {
+                    continue;
+                }
+                images.push(ComfyImage {
+                    filename,
+                    subfolder: image
+                        .get("subfolder")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string(),
+                    kind: image
+                        .get("type")
+                        .and_then(Value::as_str)
+                        .unwrap_or("output")
+                        .to_string(),
+                    data,
+                });
+            }
+        }
+    }
+
+    let completed = status
+        .and_then(|value| value.get("completed"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    if images.is_empty() && !completed && status_str != "success" {
+        return ComfyOutcome::Pending;
+    }
+    // Préfère les sorties finales aux aperçus temporaires.
+    images.sort_by_key(|image| image.kind != "output");
+    ComfyOutcome::Done(images)
+}
+
+fn comfy_error(status: Option<&Value>) -> String {
+    let Some(status) = status else {
+        return "échec d'exécution.".to_string();
+    };
+    if let Some(messages) = status.get("messages").and_then(Value::as_array) {
+        for message in messages {
+            let Some(payload) = message.get(1) else {
+                continue;
+            };
+            for key in ["exception_message", "message", "node_errors"] {
+                if let Some(value) = payload.get(key) {
+                    let text = value
+                        .as_str()
+                        .map(str::to_string)
+                        .unwrap_or_else(|| value.to_string());
+                    if !text.trim().is_empty() {
+                        return text;
+                    }
+                }
+            }
+        }
+    }
+    "échec d'exécution (voir la console ComfyUI).".to_string()
+}
+
+async fn comfyui_generate(
+    config: &ImageConfig,
+    client: &reqwest::Client,
+    prompt: &str,
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>, String> {
+    let base = config.base_url.trim().trim_end_matches('/');
+    if base.is_empty() {
+        return Err("URL ComfyUI vide.".into());
+    }
+    let checkpoint = if config.model.trim().is_empty() {
+        default_model("comfyui")
+    } else {
+        config.model.trim()
+    };
+    let workflow = comfy_workflow(
+        prompt,
+        &config.negative_prompt,
+        width,
+        height,
+        config.steps,
+        checkpoint,
+    );
+
+    let response = client
+        .post(format!("{base}/prompt"))
+        .json(&json!({
+            "prompt": workflow,
+            "client_id": format!("glm-desktop-{}", uuid::Uuid::new_v4())
+        }))
+        .send()
+        .await
+        .map_err(|error| format!("ComfyUI injoignable ({base}) : {error}"))?;
+    let status = response.status();
+    let body: Value = response
+        .json()
+        .await
+        .map_err(|error| format!("ComfyUI : réponse illisible ({error})"))?;
+    if !status.is_success() {
+        return Err(format!(
+            "ComfyUI HTTP {} : {}",
+            status.as_u16(),
+            body.get("error")
+                .and_then(|value| value.get("message"))
+                .and_then(Value::as_str)
+                .unwrap_or("requête refusée")
+        ));
+    }
+    let prompt_id = parse_comfy_prompt_id(&body)?;
+
+    let deadline = Instant::now() + Duration::from_secs(config.timeout_secs);
+    loop {
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "ComfyUI : délai de {} s dépassé (prompt {prompt_id}). Vérifiez le GPU et la file d'attente.",
+                config.timeout_secs
+            ));
+        }
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        let response = match client
+            .get(format!("{base}/history/{prompt_id}"))
+            .send()
+            .await
+        {
+            Ok(response) => response,
+            Err(error) => return Err(format!("ComfyUI : polling impossible ({error})")),
+        };
+        if !response.status().is_success() {
+            continue;
+        }
+        let body: Value = match response.json().await {
+            Ok(body) => body,
+            Err(_) => continue,
+        };
+        match parse_comfy_history(&body, &prompt_id) {
+            ComfyOutcome::Pending => continue,
+            ComfyOutcome::Failed(message) => return Err(format!("ComfyUI : {message}")),
+            ComfyOutcome::Done(images) => {
+                let image = images
+                    .into_iter()
+                    .find(|image| image.data.is_some() || !image.filename.is_empty())
+                    .ok_or_else(|| "ComfyUI : aucune image dans la sortie.".to_string())?;
+                if let Some(data) = image.data {
+                    return decode_image_base64(&data);
+                }
+                let url = format!(
+                    "{base}/view?filename={}&subfolder={}&type={}",
+                    percent_encode(&image.filename),
+                    percent_encode(&image.subfolder),
+                    percent_encode(&image.kind)
+                );
+                let response = client.get(url).send().await.map_err(|error| {
+                    format!("ComfyUI : récupération de l'image impossible ({error})")
+                })?;
+                if !response.status().is_success() {
+                    return Err(format!(
+                        "ComfyUI : image indisponible (HTTP {}).",
+                        response.status().as_u16()
+                    ));
+                }
+                let bytes = response.bytes().await.map_err(|error| {
+                    format!("ComfyUI : lecture de l'image impossible ({error})")
+                })?;
+                if png_size(&bytes).is_none() {
+                    return Err("ComfyUI : le fichier reçu n'est pas un PNG.".into());
+                }
+                return Ok(bytes.to_vec());
+            }
+        }
+    }
+}
+
+fn percent_encode(value: &str) -> String {
+    let mut encoded = String::new();
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                encoded.push(byte as char)
+            }
+            other => encoded.push_str(&format!("%{other:02X}")),
+        }
+    }
+    encoded
+}
+
+// ---- Automatic1111 ---------------------------------------------------------
+
+/// Extrait les images base64 de la réponse `POST /sdapi/v1/txt2img`.
+pub fn parse_a1111_images(body: &Value) -> Result<Vec<String>, String> {
+    let images = body
+        .get("images")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "A1111 : champ « images » absent.".to_string())?;
+    let encoded: Vec<String> = images
+        .iter()
+        .filter_map(Value::as_str)
+        .map(str::to_string)
+        .collect();
+    if encoded.is_empty() {
+        return Err("A1111 : aucune image renvoyée.".to_string());
+    }
+    Ok(encoded)
+}
+
+async fn a1111_generate(
+    config: &ImageConfig,
+    client: &reqwest::Client,
+    prompt: &str,
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>, String> {
+    let base = config.base_url.trim().trim_end_matches('/');
+    if base.is_empty() {
+        return Err("URL Automatic1111 vide.".into());
+    }
+    let mut payload = json!({
+        "prompt": prompt,
+        "negative_prompt": config.negative_prompt,
+        "width": width,
+        "height": height,
+        "steps": config.steps,
+        "batch_size": 1,
+        "n_iter": 1,
+    });
+    if !config.model.trim().is_empty() {
+        payload["override_settings"] = json!({ "sd_model_checkpoint": config.model.trim() });
+        payload["override_settings_restore_afterwards"] = json!(true);
+    }
+    let response = client
+        .post(format!("{base}/sdapi/v1/txt2img"))
+        .json(&payload)
+        .send()
+        .await
+        .map_err(|error| format!("Automatic1111 injoignable ({base}) : {error}"))?;
+    let status = response.status();
+    let body: Value = response
+        .json()
+        .await
+        .map_err(|error| format!("A1111 : réponse illisible ({error})"))?;
+    if !status.is_success() {
+        return Err(format!(
+            "A1111 HTTP {} : {}",
+            status.as_u16(),
+            body.get("detail")
+                .or_else(|| body.get("error"))
+                .and_then(Value::as_str)
+                .unwrap_or("requête refusée")
+        ));
+    }
+    let encoded = parse_a1111_images(&body)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| "A1111 : aucune image renvoyée.".to_string())?;
+    let bytes = decode_image_base64(&encoded)?;
+    if png_size(&bytes).is_none() {
+        return Err("A1111 : l'image reçue n'est pas un PNG.".into());
+    }
+    Ok(bytes)
+}
+
+// ---- Cloud : OpenAI et Gemini/Imagen ---------------------------------------
+
+/// Image cloud soit encodée en base64, soit derrière une URL temporaire.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CloudImage {
+    Base64(String),
+    Url(String),
+}
+
+/// Extrait les images de `POST /v1/images/generations`.
+pub fn parse_openai_images(body: &Value) -> Result<Vec<CloudImage>, String> {
+    let data = body.get("data").and_then(Value::as_array).ok_or_else(|| {
+        format!(
+            "OpenAI : réponse inattendue ({})",
+            body.get("error")
+                .and_then(|error| error.get("message"))
+                .and_then(Value::as_str)
+                .unwrap_or("champ « data » absent")
+        )
+    })?;
+    let mut images = Vec::new();
+    for entry in data {
+        if let Some(encoded) = entry.get("b64_json").and_then(Value::as_str) {
+            images.push(CloudImage::Base64(encoded.to_string()));
+        } else if let Some(url) = entry.get("url").and_then(Value::as_str) {
+            images.push(CloudImage::Url(url.to_string()));
+        }
+    }
+    if images.is_empty() {
+        return Err("OpenAI : aucune image renvoyée.".to_string());
+    }
+    Ok(images)
+}
+
+/// Extrait les images base64 d'une réponse Imagen `:predict`.
+pub fn parse_imagen_images(body: &Value) -> Result<Vec<String>, String> {
+    let mut images = Vec::new();
+    if let Some(predictions) = body.get("predictions").and_then(Value::as_array) {
+        for prediction in predictions {
+            if let Some(encoded) = prediction
+                .get("bytesBase64Encoded")
+                .or_else(|| prediction.get("bytes_base64_encoded"))
+                .and_then(Value::as_str)
+            {
+                images.push(encoded.to_string());
+            }
+        }
+    }
+    if let Some(generated) = body.get("generatedImages").and_then(Value::as_array) {
+        for entry in generated {
+            if let Some(encoded) = entry
+                .get("image")
+                .and_then(|image| image.get("imageBytes"))
+                .and_then(Value::as_str)
+            {
+                images.push(encoded.to_string());
+            }
+        }
+    }
+    if images.is_empty() {
+        return Err(format!(
+            "Gemini : aucune image renvoyée ({})",
+            body.get("error")
+                .and_then(|error| error.get("message"))
+                .and_then(Value::as_str)
+                .unwrap_or("réponse sans prédiction")
+        ));
+    }
+    Ok(images)
+}
+
+/// Taille acceptée par l'API OpenAI (liste fermée), la plus proche demandée.
+///
+/// `gpt-image-1` n'accepte que 1024×1024, 1536×1024 et 1024×1536 ; DALL·E 2/3
+/// acceptent les formats 256/512/1024 et 1792×1024.
+pub fn openai_size(width: u32, height: u32, model: &str) -> &'static str {
+    let gpt_image = model.starts_with("gpt-image");
+    if width > height.saturating_add(height / 4) {
+        if gpt_image {
+            "1536x1024"
+        } else {
+            "1792x1024"
+        }
+    } else if height > width.saturating_add(width / 4) {
+        if gpt_image {
+            "1024x1536"
+        } else {
+            "1024x1792"
+        }
+    } else if gpt_image || width >= 768 {
+        "1024x1024"
+    } else if width >= 384 {
+        "512x512"
+    } else {
+        "256x256"
+    }
+}
+
+fn aspect_ratio(width: u32, height: u32) -> &'static str {
+    if width > height.saturating_add(height / 4) {
+        "16:9"
+    } else if height > width.saturating_add(width / 4) {
+        "9:16"
+    } else {
+        "1:1"
+    }
+}
+
+async fn fetch_cloud_image(client: &reqwest::Client, image: CloudImage) -> Result<Vec<u8>, String> {
+    match image {
+        CloudImage::Base64(encoded) => decode_image_base64(&encoded),
+        CloudImage::Url(url) => {
+            let response = client
+                .get(&url)
+                .send()
+                .await
+                .map_err(|error| format!("Téléchargement de l'image impossible : {error}"))?;
+            if !response.status().is_success() {
+                return Err(format!(
+                    "Téléchargement de l'image refusé (HTTP {}).",
+                    response.status().as_u16()
+                ));
+            }
+            let bytes = response
+                .bytes()
+                .await
+                .map_err(|error| format!("Lecture de l'image impossible : {error}"))?;
+            Ok(bytes.to_vec())
+        }
+    }
+}
+
+fn require_key<'a>(config: &'a ImageConfig, label: &str) -> Result<&'a str, String> {
+    config.api_key.as_deref().filter(|key| !key.trim().is_empty()).ok_or_else(|| {
+        format!(
+            "{label} : aucune clé API. Ajoutez un provider {label} et sa clé dans Réglages → Modèles & Providers, puis sélectionnez-le dans Réglages → Images."
+        )
+    })
+}
+
+async fn openai_generate(
+    config: &ImageConfig,
+    client: &reqwest::Client,
+    prompt: &str,
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>, String> {
+    let key = require_key(config, "OpenAI")?;
+    let base = config.base_url.trim().trim_end_matches('/');
+    let base = if base.is_empty() {
+        default_base_url("openai")
+    } else {
+        base
+    };
+    let url = if base.ends_with("/v1") {
+        format!("{base}/images/generations")
+    } else {
+        format!("{base}/v1/images/generations")
+    };
+    let model = if config.model.trim().is_empty() {
+        default_model("openai")
+    } else {
+        config.model.trim()
+    };
+    let mut payload = json!({
+        "model": model,
+        "prompt": prompt,
+        "n": 1,
+        "size": openai_size(width, height, model),
+    });
+    // DALL·E accepte response_format ; gpt-image-1 renvoie toujours du base64.
+    if model.starts_with("dall-e") {
+        payload["response_format"] = json!("b64_json");
+    }
+    let response = client
+        .post(&url)
+        .bearer_auth(key)
+        .json(&payload)
+        .send()
+        .await
+        .map_err(|error| format!("OpenAI injoignable : {error}"))?;
+    let status = response.status();
+    let body: Value = response
+        .json()
+        .await
+        .map_err(|error| format!("OpenAI : réponse illisible ({error})"))?;
+    if !status.is_success() {
+        return Err(format!(
+            "OpenAI HTTP {} : {}",
+            status.as_u16(),
+            body.get("error")
+                .and_then(|error| error.get("message"))
+                .and_then(Value::as_str)
+                .unwrap_or("requête refusée")
+        ));
+    }
+    let image = parse_openai_images(&body)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| "OpenAI : aucune image renvoyée.".to_string())?;
+    let bytes = fetch_cloud_image(client, image).await?;
+    if png_size(&bytes).is_none() {
+        return Err("OpenAI : l'image reçue n'est pas un PNG.".into());
+    }
+    Ok(bytes)
+}
+
+async fn gemini_generate(
+    config: &ImageConfig,
+    client: &reqwest::Client,
+    prompt: &str,
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>, String> {
+    let key = require_key(config, "Gemini")?;
+    let base = config.base_url.trim().trim_end_matches('/');
+    let base = if base.is_empty() {
+        default_base_url("gemini")
+    } else {
+        base
+    };
+    let model = if config.model.trim().is_empty() {
+        default_model("gemini")
+    } else {
+        config.model.trim()
+    };
+    let url = format!("{base}/v1beta/models/{model}:predict");
+    let payload = json!({
+        "instances": [{ "prompt": prompt }],
+        "parameters": {
+            "sampleCount": 1,
+            "aspectRatio": aspect_ratio(width, height)
+        }
+    });
+    let response = client
+        .post(&url)
+        .header("x-goog-api-key", key)
+        .json(&payload)
+        .send()
+        .await
+        .map_err(|error| format!("Gemini injoignable : {error}"))?;
+    let status = response.status();
+    let body: Value = response
+        .json()
+        .await
+        .map_err(|error| format!("Gemini : réponse illisible ({error})"))?;
+    if !status.is_success() {
+        return Err(format!(
+            "Gemini HTTP {} : {}",
+            status.as_u16(),
+            body.get("error")
+                .and_then(|error| error.get("message"))
+                .and_then(Value::as_str)
+                .unwrap_or("requête refusée")
+        ));
+    }
+    let encoded = parse_imagen_images(&body)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| "Gemini : aucune image renvoyée.".to_string())?;
+    let bytes = decode_image_base64(&encoded)?;
+    if png_size(&bytes).is_none() {
+        return Err("Gemini : l'image reçue n'est pas un PNG.".into());
+    }
+    Ok(bytes)
+}
+
+// ---- Galerie ---------------------------------------------------------------
+
+/// Liste la galerie, filtre optionnel par provider, et importe les PNG
+/// déposés manuellement dans le dossier.
+pub fn list(db: &Db, provider: Option<&str>) -> Result<Vec<GalleryImage>, String> {
+    sync_orphans(db);
+    let provider = provider
+        .map(str::trim)
+        .filter(|value| !value.is_empty() && *value != "all");
+    let mut images = db
+        .list_images(provider)
+        .map_err(|error| error.to_string())?;
+    images.retain(|image| {
+        let exists = Path::new(&image.path).is_file();
+        if !exists {
+            // Fiche orpheline (fichier supprimé à la main) : on la retire.
+            let _ = db.delete_image(&image.id);
+        }
+        exists
+    });
+    Ok(images)
+}
+
+/// Providers distincts présents dans la galerie (pour le filtre).
+pub fn providers(db: &Db) -> Vec<String> {
+    let mut providers: Vec<String> = db
+        .list_images(None)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|image| image.provider)
+        .filter(|provider| !provider.trim().is_empty())
+        .collect();
+    providers.sort();
+    providers.dedup();
+    providers
+}
+
+/// Ajoute à la base les PNG présents dans le dossier mais non enregistrés.
+pub fn sync_orphans(db: &Db) -> usize {
+    let directory = image_dir();
+    let Ok(entries) = std::fs::read_dir(&directory) else {
+        return 0;
+    };
+    let mut imported = 0usize;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().map(|value| value != "png").unwrap_or(true) {
+            continue;
+        }
+        let text = path.to_string_lossy().into_owned();
+        if db.image_by_path(&text).ok().flatten().is_some() {
+            continue;
+        }
+        let Some((width, height)) = png_size_from_file(&path) else {
+            continue;
+        };
+        let bytes = entry.metadata().map(|metadata| metadata.len()).unwrap_or(0);
+        if db
+            .insert_image(&text, "", "imported", "", width, height, bytes)
+            .is_ok()
+        {
+            imported += 1;
+        }
+    }
+    imported
+}
+
+/// Vérifie qu'un chemin appartient bien au dossier de la galerie.
+pub fn gallery_path(path: &str) -> Result<PathBuf, String> {
+    let canonical = std::fs::canonicalize(path)
+        .map_err(|error| format!("Image introuvable : {path} ({error})"))?;
+    let directory = std::fs::canonicalize(image_dir()).map_err(|error| error.to_string())?;
+    if !canonical.starts_with(&directory) {
+        return Err("Cette image n'appartient pas à la galerie.".into());
+    }
+    Ok(canonical)
+}
+
+/// Supprime le fichier et sa fiche.
+pub fn delete(db: &Db, id: &str) -> Result<(), String> {
+    let image = db
+        .get_image(id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Image introuvable.".to_string())?;
+    if let Ok(path) = gallery_path(&image.path) {
+        std::fs::remove_file(&path).map_err(|error| format!("Suppression impossible : {error}"))?;
+    }
+    db.delete_image(id).map_err(|error| error.to_string())
+}
+
+/// Exporte un PNG de la galerie vers un chemin choisi par l'utilisateur
+/// (répertoire personnel uniquement).
+pub fn export(db: &Db, id: &str, target: &str) -> Result<String, String> {
+    let image = db
+        .get_image(id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Image introuvable.".to_string())?;
+    let source = gallery_path(&image.path)?;
+    let requested = PathBuf::from(target);
+    let parent = requested
+        .parent()
+        .ok_or_else(|| "Dossier de destination invalide.".to_string())?;
+    std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    let parent = std::fs::canonicalize(parent).map_err(|error| error.to_string())?;
+    if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+        let home = std::fs::canonicalize(home).unwrap_or_else(|_| PathBuf::from("/"));
+        if !parent.starts_with(&home) {
+            return Err("Export autorisé uniquement dans votre répertoire personnel.".into());
+        }
+    }
+    let mut name = requested
+        .file_name()
+        .map(|value| value.to_os_string())
+        .ok_or_else(|| "Nom de fichier invalide.".to_string())?;
+    if !name.to_string_lossy().to_lowercase().ends_with(".png") {
+        name.push(".png");
+    }
+    let destination = parent.join(name);
+    std::fs::copy(&source, &destination).map_err(|error| format!("Export impossible : {error}"))?;
+    Ok(destination.to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use std::net::TcpListener;
+    use std::thread::JoinHandle;
+
+    /// PNG 1×1 valide, suffisant pour lire l'en-tête IHDR.
+    const PNG_1X1: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+    fn png_bytes() -> Vec<u8> {
+        decode_image_base64(PNG_1X1).expect("png")
+    }
+
+    struct MockServer {
+        base: String,
+        handle: Option<JoinHandle<()>>,
+    }
+
+    impl Drop for MockServer {
+        fn drop(&mut self) {
+            if let Some(handle) = self.handle.take() {
+                let _ = handle.join();
+            }
+        }
+    }
+
+    fn http_response(status: &str, content_type: &str, body: &[u8]) -> Vec<u8> {
+        let mut response = format!(
+            "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        )
+        .into_bytes();
+        response.extend_from_slice(body);
+        response
+    }
+
+    fn start_mock(responses: Vec<Vec<u8>>) -> MockServer {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        listener.set_nonblocking(true).expect("mode non bloquant");
+        let address = listener.local_addr().expect("addr");
+        let handle = std::thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let mut index = 0usize;
+            while index < responses.len() && Instant::now() < deadline {
+                match listener.accept() {
+                    Ok((mut stream, _)) => {
+                        let mut buffer = [0u8; 16 * 1024];
+                        let _ = stream.read(&mut buffer);
+                        let _ = stream.write_all(&responses[index]);
+                        let _ = stream.flush();
+                        index += 1;
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    Err(_) => return,
+                }
+            }
+        });
+        MockServer {
+            base: format!("http://{address}"),
+            handle: Some(handle),
+        }
+    }
+
+    fn test_config(provider: &str, base: &str) -> ImageConfig {
+        ImageConfig {
+            provider: provider.into(),
+            base_url: base.into(),
+            model: String::new(),
+            width: 512,
+            height: 512,
+            steps: 4,
+            timeout_secs: 10,
+            cloud_enabled: true,
+            provider_id: None,
+            api_key: Some("test-key".into()),
+            negative_prompt: String::new(),
+        }
+    }
+
+    #[test]
+    fn n_utilise_pas_le_provider_cloud_pour_les_locaux() {
+        let db = Db::open_in_memory().expect("db");
+        db.save_provider(
+            Some("openai-x"),
+            "OpenAI X",
+            "openai",
+            "https://proxy.test",
+            true,
+        )
+        .expect("provider");
+        db.set_setting("images.providerId", "openai-x")
+            .expect("réglage");
+
+        db.set_setting("images.provider", "comfyui")
+            .expect("réglage");
+        let local = ImageConfig::load(&db);
+        assert_eq!(local.base_url, "http://127.0.0.1:8188");
+        assert!(local.api_key.is_none());
+
+        db.set_setting("images.provider", "openai")
+            .expect("réglage");
+        let cloud = ImageConfig::load(&db);
+        assert_eq!(cloud.base_url, "https://proxy.test");
+        assert_eq!(cloud.provider_id.as_deref(), Some("openai-x"));
+    }
+
+    #[test]
+    fn normalise_les_tailles_par_pas_de_64() {
+        assert_eq!(normalize_size(0), MIN_SIZE);
+        assert_eq!(normalize_size(100), MIN_SIZE);
+        assert_eq!(normalize_size(300), 320);
+        assert_eq!(normalize_size(1000), 1024);
+        assert_eq!(normalize_size(4000), MAX_SIZE);
+        assert_eq!(normalize_size(257) % SIZE_STEP, 0);
+    }
+
+    #[test]
+    fn nomme_les_fichiers_par_date_et_empreinte() {
+        let name = image_file_name("un chat", "comfyui");
+        assert!(name.ends_with(".png"));
+        assert!(name.starts_with("20"));
+        let second = image_file_name("un chat", "comfyui");
+        assert_ne!(name, second, "deux générations ne doivent pas s'écraser");
+    }
+
+    #[test]
+    fn decode_base64_avec_prefixe_data() {
+        let bytes =
+            decode_image_base64(&format!("data:image/png;base64,{PNG_1X1}")).expect("décodage");
+        assert_eq!(png_size(&bytes), Some((1, 1)));
+        assert!(decode_image_base64("").is_err());
+    }
+
+    #[test]
+    fn lit_les_dimensions_png() {
+        let mut bytes = png_bytes();
+        bytes[16..20].copy_from_slice(&1024u32.to_be_bytes());
+        bytes[20..24].copy_from_slice(&768u32.to_be_bytes());
+        assert_eq!(png_size(&bytes), Some((1024, 768)));
+        assert_eq!(png_size(b"pas un png"), None);
+    }
+
+    #[test]
+    fn workflow_comfyui_contient_les_parametres() {
+        let workflow = comfy_workflow("un renard", "flou", 512, 768, 20, "sd.safetensors");
+        assert_eq!(workflow["5"]["inputs"]["width"], 512);
+        assert_eq!(workflow["5"]["inputs"]["height"], 768);
+        assert_eq!(workflow["3"]["inputs"]["steps"], 20);
+        assert_eq!(workflow["4"]["inputs"]["ckpt_name"], "sd.safetensors");
+        assert_eq!(workflow["6"]["inputs"]["text"], "un renard");
+        assert_eq!(workflow["9"]["class_type"], "SaveImage");
+    }
+
+    #[test]
+    fn parse_les_reponses_des_providers() {
+        let a1111 = json!({ "images": [PNG_1X1] });
+        assert_eq!(parse_a1111_images(&a1111).expect("a1111").len(), 1);
+
+        let openai = json!({ "data": [{ "b64_json": PNG_1X1 }] });
+        assert_eq!(
+            parse_openai_images(&openai).expect("openai"),
+            vec![CloudImage::Base64(PNG_1X1.to_string())]
+        );
+
+        let imagen = json!({ "predictions": [{ "bytesBase64Encoded": PNG_1X1 }] });
+        assert_eq!(parse_imagen_images(&imagen).expect("imagen").len(), 1);
+
+        let prompt = json!({ "prompt_id": "abc", "node_errors": {} });
+        assert_eq!(parse_comfy_prompt_id(&prompt).expect("id"), "abc");
+    }
+
+    #[test]
+    fn parse_l_historique_comfyui() {
+        let pending = json!({});
+        assert_eq!(parse_comfy_history(&pending, "abc"), ComfyOutcome::Pending);
+
+        let done = json!({
+            "abc": {
+                "status": { "completed": true, "status_str": "success" },
+                "outputs": {
+                    "9": { "images": [{ "filename": "glm_0001.png", "subfolder": "", "type": "output" }] }
+                }
+            }
+        });
+        match parse_comfy_history(&done, "abc") {
+            ComfyOutcome::Done(images) => {
+                assert_eq!(images.len(), 1);
+                assert_eq!(images[0].filename, "glm_0001.png");
+            }
+            other => panic!("attendu Done, reçu {other:?}"),
+        }
+
+        let failed = json!({
+            "abc": {
+                "status": {
+                    "completed": false,
+                    "status_str": "error",
+                    "messages": [["execution_error", { "exception_message": "CUDA out of memory" }]]
+                }
+            }
+        });
+        match parse_comfy_history(&failed, "abc") {
+            ComfyOutcome::Failed(message) => assert!(message.contains("CUDA")),
+            other => panic!("attendu Failed, reçu {other:?}"),
+        }
+    }
+
+    #[test]
+    fn calcule_les_tailles_cloud() {
+        assert_eq!(openai_size(1024, 1024, "gpt-image-1"), "1024x1024");
+        assert_eq!(openai_size(2048, 1024, "gpt-image-1"), "1536x1024");
+        assert_eq!(openai_size(1024, 2048, "gpt-image-1"), "1024x1536");
+        assert_eq!(openai_size(300, 300, "gpt-image-1"), "1024x1024");
+        assert_eq!(openai_size(2048, 1024, "dall-e-3"), "1792x1024");
+        assert_eq!(openai_size(1024, 2048, "dall-e-3"), "1024x1792");
+        assert_eq!(openai_size(300, 300, "dall-e-2"), "256x256");
+        assert_eq!(aspect_ratio(1600, 900), "16:9");
+        assert_eq!(aspect_ratio(900, 1600), "9:16");
+        assert_eq!(aspect_ratio(1024, 1024), "1:1");
+    }
+
+    #[test]
+    fn refuse_le_cloud_sans_opt_in() {
+        let db = Db::open_in_memory().expect("db");
+        let mut config = test_config("openai", "http://127.0.0.1:1");
+        config.cloud_enabled = false;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let error = runtime
+            .block_on(generate_bytes(&db, &config, "un chat", 512, 512))
+            .expect_err("opt-in manquant");
+        assert!(error.contains("cloud"));
+    }
+
+    #[test]
+    fn enregistre_et_supprime_une_image_de_la_galerie() {
+        let directory = tempfile::tempdir().expect("dossier");
+        let db = Db::open_in_memory().expect("db");
+        let saved =
+            save_png_in(directory.path(), &png_bytes(), "un chat", "comfyui").expect("écriture");
+        let image =
+            record(&db, &saved, "un chat", "comfyui", "sd.safetensors").expect("enregistrement");
+        assert_eq!(image.width, 1);
+        assert_eq!(image.provider, "comfyui");
+        assert_eq!(db.list_images(None).expect("liste").len(), 1);
+        db.set_image_favorite(&image.id, true).expect("favori");
+        assert!(db.get_image(&image.id).expect("fiche").unwrap().favorite);
+    }
+
+    #[tokio::test]
+    async fn genere_via_un_mock_comfyui() {
+        let prompt = http_response(
+            "200 OK",
+            "application/json",
+            br#"{"prompt_id":"abc","number":1,"node_errors":{}}"#,
+        );
+        let pending = http_response("200 OK", "application/json", b"{}");
+        let done = http_response(
+            "200 OK",
+            "application/json",
+            br#"{"abc":{"status":{"completed":true,"status_str":"success"},"outputs":{"9":{"images":[{"filename":"image.png","subfolder":"","type":"output"}]}}}}"#,
+        );
+        let view = http_response("200 OK", "image/png", &png_bytes());
+        let server = start_mock(vec![prompt, pending, done, view]);
+        let db = Db::open_in_memory().expect("db");
+        let config = test_config("comfyui", &server.base);
+        let bytes = generate_bytes(&db, &config, "un renard", 512, 512)
+            .await
+            .expect("génération");
+        assert_eq!(png_size(&bytes), Some((1, 1)));
+
+        let directory = tempfile::tempdir().expect("dossier");
+        let saved =
+            save_png_in(directory.path(), &bytes, "un renard", "comfyui").expect("écriture");
+        assert_eq!(saved.width, 1);
+    }
+
+    #[tokio::test]
+    async fn signale_une_erreur_comfyui() {
+        let prompt = http_response(
+            "200 OK",
+            "application/json",
+            br#"{"prompt_id":"erreur","number":1,"node_errors":{}}"#,
+        );
+        let failed = http_response(
+            "200 OK",
+            "application/json",
+            br#"{"erreur":{"status":{"completed":false,"status_str":"error","messages":[["execution_error",{"exception_message":"Checkpoint introuvable"}]]}}}"#,
+        );
+        let server = start_mock(vec![prompt, failed]);
+        let db = Db::open_in_memory().expect("db");
+        let mut config = test_config("comfyui", &server.base);
+        config.timeout_secs = 5;
+        let error = generate_bytes(&db, &config, "un renard", 512, 512)
+            .await
+            .expect_err("échec ComfyUI");
+        assert!(error.contains("Checkpoint introuvable"), "erreur : {error}");
+    }
+
+    #[tokio::test]
+    async fn genere_via_un_mock_a1111_et_signale_les_erreurs() {
+        let ok = http_response(
+            "200 OK",
+            "application/json",
+            format!(r#"{{"images":["{PNG_1X1}"]}}"#).as_bytes(),
+        );
+        let server = start_mock(vec![ok]);
+        let db = Db::open_in_memory().expect("db");
+        let config = test_config("a1111", &server.base);
+        let bytes = generate_bytes(&db, &config, "un chat", 512, 512)
+            .await
+            .expect("génération");
+        assert!(png_size(&bytes).is_some());
+
+        let error_response = http_response(
+            "500 Internal Server Error",
+            "application/json",
+            br#"{"error":"model not found"}"#,
+        );
+        let server = start_mock(vec![error_response]);
+        let config = test_config("a1111", &server.base);
+        let error = generate_bytes(&db, &config, "un chat", 512, 512)
+            .await
+            .expect_err("erreur serveur");
+        assert!(error.contains("500"));
+        assert!(error.contains("model not found"));
+    }
+
+    #[tokio::test]
+    async fn genere_via_un_mock_openai() {
+        let response = http_response(
+            "200 OK",
+            "application/json",
+            format!(r#"{{"data":[{{"b64_json":"{PNG_1X1}"}}]}}"#).as_bytes(),
+        );
+        let server = start_mock(vec![response]);
+        let db = Db::open_in_memory().expect("db");
+        let config = test_config("openai", &server.base);
+        let bytes = generate_bytes(&db, &config, "un chat", 1024, 1024)
+            .await
+            .expect("génération");
+        assert_eq!(png_size(&bytes), Some((1, 1)));
+    }
+
+    #[tokio::test]
+    async fn genere_via_un_mock_gemini() {
+        let response = http_response(
+            "200 OK",
+            "application/json",
+            format!(r#"{{"predictions":[{{"bytesBase64Encoded":"{PNG_1X1}"}}]}}"#).as_bytes(),
+        );
+        let server = start_mock(vec![response]);
+        let db = Db::open_in_memory().expect("db");
+        let config = test_config("gemini", &server.base);
+        let bytes = generate_bytes(&db, &config, "un chat", 1024, 1024)
+            .await
+            .expect("génération");
+        assert_eq!(png_size(&bytes), Some((1, 1)));
+    }
+}

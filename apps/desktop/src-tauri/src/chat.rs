@@ -395,7 +395,7 @@ pub fn start_generation(
                 let mut status = "failed";
                 let mut duration = None;
                 let mut auto_approved = false;
-                let verdict = spec.and_then(|spec| tools::classify(spec, &call.arguments));
+                let verdict = spec.and_then(|spec| tools::classify(&state, spec, &call.arguments));
                 let security = verdict
                     .as_ref()
                     .map(|value| value.class.as_str().to_string());
@@ -421,7 +421,7 @@ pub fn start_generation(
                             let needs_approval = match class {
                                 Some(SecurityClass::Destructive) => true,
                                 Some(SecurityClass::Safe) | Some(SecurityClass::Write) => false,
-                                _ => tools::requires_approval(spec, &call.arguments),
+                                _ => tools::requires_approval(&state, spec, &call.arguments),
                             };
                             let approved = if needs_approval {
                                 let scope = if destructive {

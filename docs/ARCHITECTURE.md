@@ -25,7 +25,7 @@ sessions, traces, coûts, tokens, diffs.
 | `glm-llm` | Providers (Ollama, OpenAI-compatible, Anthropic, Google), streaming, tool-calling normalisé | M1 |
 | `glm-agents` | Adaptateurs de CLIs, flotte, worktrees git isolés, merge supervisé | M4–M8 |
 | `glm-mcp` | Client MCP stdio + **HTTP streamable**, serveur MCP intégré (`--mcp`) | M3–M8 |
-| `glm-memory` | SQLite (WAL), FTS5, bots, mémoire, RAG, documents et vecteurs | M1–M9 |
+| `glm-memory` | SQLite (WAL), FTS5, bots, mémoire, RAG, documents, galerie d'images | M1–M10 |
 | `glm-voice` | STT (whisper-cli / commande) et TTS (Piper) — adaptateurs | M5 |
 | `glm-tools` | Outils sandboxés via `bwrap` (primitives) | M2 |
 | `glm-avatars` | Générateur procédural de Dots, export PNG/SVG | M2 (rendu UI) |
@@ -44,6 +44,7 @@ glm-desktop/
 ├── skills/<nom>/SKILL.md
 ├── bots/               # packs importés
 ├── artifacts/          # exports locaux
+├── images/             # PNG générés (galerie, noms horodatés + empreinte)
 └── logs/               # journal d'audit local
 ```
 
@@ -55,7 +56,9 @@ Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
 - Événements (constantes dans `packages/shared/src/index.ts`) :
   `chat://token`, `chat://thinking`, `chat://done`, `chat://error`,
   `chat://tool`, `chat://approval`, `fleet://update`, `agent://status`,
-  `documents://progress`.
+  `documents://progress`, `images://generated`.
+- Commandes M10 : `images_generate`, `images_list`, `images_providers`,
+  `images_delete`, `images_favorite`, `images_export`, `images_open`.
 - Commandes M9 : `documents_list`, `documents_ingest`, `documents_reindex`,
   `documents_delete`, `documents_search`, `documents_stats`,
   `documents_open_path`, `search_messages_hybrid`.
@@ -114,8 +117,48 @@ fichier → attachments::extract_with_meta (PDF/DOCX/PPTX/XLSX/EPUB/HTML/TXT/MD/
   qui permet à l'UI d'afficher des puces de sources cliquables. L'injection
   automatique dans le prompt (`documents.inject`) ajoute 4 passages BM25.
 
-## Boucle d'outils (M8)
+## Images, galerie et OCR (M10)
 
+La migration SQLite v16 ajoute la table `images` (métadonnées uniquement :
+`id`, `path`, `prompt`, `provider`, `model`, `width`, `height`, `bytes`,
+`favorite`, `created_at`) avec index sur la date et le provider. Le PNG reste
+sur disque, dans `~/.local/share/glm-desktop/images/`, nommé
+`AAAAMMJJ-HHMMSS-<empreinte>.png`.
+
+```
+prompt → images::ImageConfig::load (réglages + provider/clé Secret Service)
+       → ComfyUI (/prompt + /history + /view) | A1111 (/sdapi/v1/txt2img)
+       | OpenAI (/v1/images/generations) | Gemini-Imagen (:predict)
+       → vérification PNG + dimensions (IHDR)
+       → images/ + ligne SQLite
+```
+
+- **Providers locaux** : ComfyUI construit un workflow txt2img minimal et
+  attend la fin via `/history/<prompt_id>` (400 ms, délai réglable) ; A1111
+  appelle `txt2img` et décode les images base64. Aucun secret n'est requis.
+- **Providers cloud** : OpenAI et Gemini/Imagen exigent `images.cloudEnabled`
+  (désactivé par défaut), le cloud global autorisé et une clé lue dans le
+  Secret Service. Chaque appel d'outil cloud passe par l'approbation ; un
+  provider local est exécuté directement (verdict SAFE).
+- **Outil `generate_image(prompt, size)`** : taille bornée 256–2048 et
+  arrondie au pas de 64, retourne chemin + provider + modèle et émet
+  `images://generated`. L'image n'est pas rattachée automatiquement à la
+  conversation pour éviter les renvois ; l'UI l'envoie depuis la Galerie.
+- **Galerie** : liste filtrable par provider, import des PNG déposés
+  manuellement, favoris, export, suppression et envoi au composer
+  (`attachFile`). Les miniatures passent par le protocole `asset:` limité à
+  `$APPDATA/glm-desktop/images/**` et `$HOME/.local/share/glm-desktop/images/**`
+  (feature `protocol-asset`).
+- **OCR** : `attachments::ocr_image_file` (tesseract) valide les langues contre
+  `tesseract --list-langs` et se replie sur celles installées. L'outil
+  `ocr(image_path, lang)` est SAFE. Pour un PDF sans couche texte,
+  `attachments::ocr_pdf_pages` rend chaque page à 200 dpi avec
+  `pdftoppm`/`pdftocairo`, l'OCRise, puis M9 ingère le texte obtenu.
+- **Vision** : `commands::vision_route` conserve le modèle actif s'il est
+  multimodal, sinon utilise `vision.provider`/`vision.model` ; la route est
+  appliquée à l'envoi, la régénération, l'édition et la reprise.
+
+## Boucle d'outils (M8)
 À chaque tour, le backend construit `Vec<ToolDefinition>` depuis un registre
 commun : outils intégrés (lecture/écriture/listage, shell sandboxé, web, capture),
 outils des serveurs MCP connectés (`mcp__<serveur>__<outil>`) et compétences
@@ -178,5 +221,10 @@ usage. Aucun service distant n'intervient.
 - Sandbox `bwrap` pour tout outil exécutant du code ; réseau coupé sauf outil web.
 - Chemins hors du répertoire personnel interdits par défaut.
 - Permissions par bot (allowlist d'outils) ; shell/web/fichiers derrière approbation.
+- Protocole `asset:` activé uniquement pour le dossier de la galerie
+  (`$APPDATA` ou `$HOME/.local/share/glm-desktop/images/**`) : la webview ne
+  peut pas lire d'autres fichiers locaux par ce canal.
+- Génération d'images cloud désactivée par défaut (`images.cloudEnabled`), et
+  approbation demandée pour chaque appel d'outil cloud.
 - Agents CLI confinés au dépôt choisi ; confirmation avant le premier appel d'un
   serveur MCP.

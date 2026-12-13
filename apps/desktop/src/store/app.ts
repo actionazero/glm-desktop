@@ -13,6 +13,7 @@ export type AppView =
   | "connections"
   | "fleet"
   | "documents"
+  | "images"
   | "settings";
 
 interface AppState {

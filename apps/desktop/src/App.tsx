@@ -52,6 +52,11 @@ const DocumentsView = lazy(() =>
     default: module.DocumentsView,
   })),
 );
+const GalleryView = lazy(() =>
+  import("./components/GalleryView").then((module) => ({
+    default: module.GalleryView,
+  })),
+);
 const SubagentPanel = lazy(() =>
   import("./components/SubagentPanel").then((module) => ({
     default: module.SubagentPanel,
@@ -325,6 +330,8 @@ export default function App() {
             <FleetView />
           ) : view === "documents" ? (
             <DocumentsView />
+          ) : view === "images" ? (
+            <GalleryView />
           ) : view === "settings" ? (
             <SettingsView />
           ) : (

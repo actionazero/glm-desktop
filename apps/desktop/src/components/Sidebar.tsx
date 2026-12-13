@@ -5,6 +5,7 @@ import {
   Bot,
   Brain,
   FileText,
+  Image as ImageIcon,
   MessageSquarePlus,
   PanelLeftClose,
   PanelLeftOpen,
@@ -304,6 +305,18 @@ export function Sidebar() {
         >
           <FileText size={18} strokeWidth={1.5} />
           {!collapsed && <span>{t("nav.documents")}</span>}
+        </button>
+        <button
+          type="button"
+          className="sidebar-action"
+          title={t("nav.images")}
+          onClick={() => {
+            setView("images");
+            setSearchOpen(false);
+          }}
+        >
+          <ImageIcon size={18} strokeWidth={1.5} />
+          {!collapsed && <span>{t("nav.images")}</span>}
         </button>
         <button
           type="button"

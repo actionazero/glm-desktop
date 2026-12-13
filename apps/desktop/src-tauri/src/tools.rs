@@ -392,6 +392,38 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         },
         ToolSpec {
             definition: ToolDefinition {
+                name: "ocr".into(),
+                description: "Extrait le texte d'une image avec tesseract (langues par défaut fra+eng, paramétrables). Lecture seule.".into(),
+                parameters: schema(
+                    json!({
+                        "image_path": { "type": "string" },
+                        "lang": { "type": "string" }
+                    }),
+                    vec!["image_path"],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "generate_image".into(),
+                description: "Génère une image avec le provider configuré (ComfyUI/A1111 en local, OpenAI/Gemini en cloud opt-in), l'enregistre dans la galerie et renvoie le chemin du PNG.".into(),
+                parameters: schema(
+                    json!({
+                        "prompt": { "type": "string" },
+                        "size": { "type": "number" }
+                    }),
+                    vec!["prompt"],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
                 name: "fetch_url".into(),
                 description: "Lit une page web et renvoie son texte (approbation requise).".into(),
                 parameters: schema(json!({ "url": { "type": "string" } }), vec!["url"]),
@@ -1035,6 +1067,54 @@ pub async fn execute(
             let hits = crate::documents::search(&state.db, query, limit, &config).await?;
             crate::documents::format_hits(query, &hits)
         }
+        "ocr" => {
+            let path = arguments
+                .get("image_path")
+                .and_then(Value::as_str)
+                .ok_or("image_path manquant")?;
+            if glm_tools::security::is_sensitive_path(path) {
+                return Err("Fichier sensible protégé : OCR interdit.".into());
+            }
+            let lang = arguments
+                .get("lang")
+                .and_then(Value::as_str)
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or("fra+eng");
+            let text = crate::attachments::ocr_image_file(std::path::Path::new(path), lang)?;
+            format!(
+                "Texte extrait de {path} (tesseract, langues {lang}) :\n\n{}",
+                text.chars().take(MAX_RESULT_CHARS).collect::<String>()
+            )
+        }
+        "generate_image" => {
+            let prompt = arguments
+                .get("prompt")
+                .and_then(Value::as_str)
+                .ok_or("prompt manquant")?
+                .trim();
+            if prompt.is_empty() {
+                return Err("Prompt vide : décrivez l'image à générer.".into());
+            }
+            let size = arguments
+                .get("size")
+                .and_then(Value::as_u64)
+                .map(|value| value as u32);
+            let config = crate::images::ImageConfig::load(&state.db);
+            let (width, height) = match size {
+                Some(size) => (size, size),
+                None => (config.width, config.height),
+            };
+            let image =
+                crate::images::generate_and_record(&state.db, &config, prompt, width, height)
+                    .await?;
+            if let Some(app) = state.app_handle.lock().ok().and_then(|value| value.clone()) {
+                let _ = app.emit(crate::images::EVENT_IMAGE_GENERATED, image.clone());
+            }
+            format!(
+                "Image générée avec {} ({}) en {}×{}.\nFichier : {}\nGalerie : enregistrée sous l'id {}. Utilise la vue Galerie pour l'envoyer dans le chat.",
+                image.provider, image.model, image.width, image.height, image.path, image.id
+            )
+        }
         "fetch_url" => {
             let url = arguments
                 .get("url")
@@ -1095,7 +1175,11 @@ pub async fn execute(
     Ok(text.chars().take(MAX_RESULT_CHARS).collect())
 }
 
-pub fn requires_approval(spec: &ToolSpec, _arguments: &Value) -> bool {
+pub fn requires_approval(state: &AppState, spec: &ToolSpec, _arguments: &Value) -> bool {
+    if spec.definition.name == "generate_image" {
+        let config = crate::images::ImageConfig::load(&state.db);
+        return crate::images::is_cloud(&config.provider);
+    }
     spec.requires_approval
 }
 
@@ -1203,10 +1287,44 @@ fn grep_files(
 
 /// Classification de sécurité d'un appel d'outil terminal.
 pub fn classify(
+    state: &AppState,
     spec: &ToolSpec,
     arguments: &Value,
 ) -> Option<glm_tools::security::SecurityVerdict> {
     let name = spec.definition.name.as_str();
+    if name == "ocr" {
+        return Some(glm_tools::security::SecurityVerdict {
+            class: glm_tools::security::SecurityClass::Safe,
+            reason: "lecture seule d'une image locale (OCR)".into(),
+        });
+    }
+    if name == "generate_image" {
+        // Local (ComfyUI/A1111) : direct. Cloud : approbation explicite via
+        // `requires_approval` (aucun verdict => la décision est demandée).
+        let config = crate::images::ImageConfig::load(&state.db);
+        if !crate::images::is_cloud(&config.provider) {
+            return Some(glm_tools::security::SecurityVerdict {
+                class: glm_tools::security::SecurityClass::Safe,
+                reason: format!("génération locale via {}", config.provider),
+            });
+        }
+        let cloud_allowed = state
+            .db
+            .get_setting("providers.cloudEnabled")
+            .ok()
+            .flatten()
+            .map(|value| value != "false")
+            .unwrap_or(true);
+        if !config.cloud_enabled || !cloud_allowed {
+            // Rien ne quitte la machine : l'outil échouera avec un message
+            // explicite, sans demander une approbation inutile.
+            return Some(glm_tools::security::SecurityVerdict {
+                class: glm_tools::security::SecurityClass::Safe,
+                reason: "génération cloud désactivée".into(),
+            });
+        }
+        return None;
+    }
     if !matches!(name, "run_command" | "run_shell" | "rag_search") {
         return None;
     }
@@ -1255,7 +1373,7 @@ async fn call_playwright(
     }
 }
 
-fn looks_like_vision(model: &str) -> bool {
+pub(crate) fn looks_like_vision(model: &str) -> bool {
     let name = model.to_lowercase();
     [
         "vl",
@@ -1476,9 +1594,62 @@ mod tests {
     fn rag_search_is_safe_and_requires_no_approval() {
         let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
         let spec = spec_named(&state, "rag_search");
-        let verdict = classify(&spec, &json!({ "query": "marsupial" })).expect("verdict");
+        let verdict = classify(&state, &spec, &json!({ "query": "marsupial" })).expect("verdict");
         assert_eq!(verdict.class, glm_tools::security::SecurityClass::Safe);
-        assert!(!requires_approval(&spec, &json!({ "query": "marsupial" })));
+        assert!(!requires_approval(
+            &state,
+            &spec,
+            &json!({ "query": "marsupial" })
+        ));
+        assert!(!crate::approvals::is_blacklisted(&state, &spec));
+    }
+
+    #[test]
+    fn generate_image_local_est_direct_et_cloud_demande_approbation() {
+        let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
+        let spec = spec_named(&state, "generate_image");
+        // Par défaut : ComfyUI local, aucune approbation.
+        let verdict = classify(&state, &spec, &json!({ "prompt": "un chat" })).expect("verdict");
+        assert_eq!(verdict.class, glm_tools::security::SecurityClass::Safe);
+        assert!(!requires_approval(
+            &state,
+            &spec,
+            &json!({ "prompt": "un chat" })
+        ));
+
+        // Cloud sans opt-in : rien ne sort, l'outil échouera proprement.
+        state
+            .db
+            .set_setting("images.provider", "openai")
+            .expect("réglage");
+        let verdict = classify(&state, &spec, &json!({ "prompt": "un chat" })).expect("verdict");
+        assert_eq!(verdict.class, glm_tools::security::SecurityClass::Safe);
+
+        // Cloud activé : approbation demandée pour chaque appel.
+        state
+            .db
+            .set_setting("images.cloudEnabled", "true")
+            .expect("réglage");
+        assert!(classify(&state, &spec, &json!({ "prompt": "un chat" })).is_none());
+        assert!(requires_approval(
+            &state,
+            &spec,
+            &json!({ "prompt": "un chat" })
+        ));
+    }
+
+    #[test]
+    fn ocr_est_safe_et_lecture_seule() {
+        let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
+        let spec = spec_named(&state, "ocr");
+        let verdict =
+            classify(&state, &spec, &json!({ "image_path": "/tmp/a.png" })).expect("verdict");
+        assert_eq!(verdict.class, glm_tools::security::SecurityClass::Safe);
+        assert!(!requires_approval(
+            &state,
+            &spec,
+            &json!({ "image_path": "/tmp/a.png" })
+        ));
         assert!(!crate::approvals::is_blacklisted(&state, &spec));
     }
 

@@ -2,6 +2,123 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [1.20.0] — 2026-12-13
+
+### Ajouté
+
+- **Génération d'images (M10)** : nouveau module `images.rs` et commandes
+  `commands_images.rs`. Quatre providers :
+  - **ComfyUI** local : workflow txt2img minimal au format API
+    (`CheckpointLoaderSimple`, `CLIPTextEncode`, `EmptyLatentImage`,
+    `KSampler`, `VAEDecode`, `SaveImage`), `POST /prompt`, polling
+    `/history/<prompt_id>` puis récupération du PNG via `/view`, délai
+    configurable et erreurs détaillées (`status_str`, `exception_message`).
+  - **Automatic1111** local : `POST /sdapi/v1/txt2img` (prompt, dimensions,
+    étapes, prompt négatif), décodage base64.
+  - **OpenAI** (cloud, opt-in) : `POST /v1/images/generations`, clé lue dans le
+    Secret Service du provider sélectionné, réponses `b64_json` ou URL
+    temporaire, tailles ramenées au format accepté par l'API.
+  - **Gemini / Imagen** (cloud, opt-in) : `POST /v1beta/models/<modèle>:predict`
+    (Imagen), `predictions[].bytesBase64Encoded`. Aucun faux succès : une
+    réponse sans image produit une erreur explicite.
+- **Réglages Images** : provider, URL de base, modèle/checkpoint, taille par
+  défaut (256–2048, pas de 64), étapes, prompt négatif, délai maximal, provider
+  cloud et clé associée, **activation cloud explicite** (désactivée par
+  défaut). Bloc « Vision des pièces jointes » pour `vision.provider` /
+  `vision.model`.
+- **Outil agent `generate_image(prompt, size)`** : local (ComfyUI/A1111)
+  direct, cloud soumis à **approbation explicite par appel** ; taille bornée et
+  arrondie. L'image est enregistrée dans la galerie, l'outil renvoie le chemin,
+  le provider et le modèle.
+- **Outil agent `ocr(image_path, lang)`** classé **SAFE** : OCR tesseract avec
+  langues paramétrables (`fra+eng` par défaut), repli automatique sur les
+  langues réellement installées, erreurs claires si l'image ou tesseract manque.
+- **OCR des PDF scannés** : quand un PDF n'a aucune couche texte,
+  `documents::ingest_path` rend les pages avec `pdftoppm`/`pdftocairo` (200 dpi)
+  puis les OCRise une par une avant l'ingestion M9. Message explicite si
+  poppler est absent.
+- **Galerie locale** : nouvelle vue **Galerie** dans la barre latérale,
+  responsive 1024→1920 px, grille de cartes, affichage du prompt, provider,
+  dimensions, taille et date, filtre par provider, favoris, export PNG,
+  suppression confirmée, ouverture dans la visionneuse et **envoi dans le
+  chat** (pièce jointe du composer). Les PNG vivent dans
+  `~/.local/share/glm-desktop/images/` (nom horodaté + empreinte SHA-256) ;
+  les fichiers déposés manuellement dans ce dossier sont importés
+  automatiquement. Miniatures servies par le protocole `asset:` (Tauri) avec
+  portée limitée au dossier de la galerie.
+- **Migration SQLite v16 idempotente** : table `images` (id, path, prompt,
+  provider, model, width, height, bytes, favorite, created_at) et index
+  (`created_at`, `provider`). Aucun secret en base.
+- **Vision des pièces jointes** : une conversation contenant des images jointes
+  est routée vers le modèle multimodal actif, ou vers le couple
+  `vision.provider`/`vision.model` configuré si le modèle sélectionné ne lit
+  pas les images. Le provider/modèle réellement utilisés sont inscrits sur le
+  message assistant ; un secours indisponible est ignoré sans casser l'envoi.
+- **Commandes Tauri** : `images_generate`, `images_list`, `images_providers`,
+  `images_delete`, `images_favorite`, `images_export`, `images_open` et
+  événement `images://generated`.
+- Chaînes fr/en pour la galerie, les réglages Images et les erreurs OCR.
+
+### Décidé
+
+- **Gemini images = Imagen `:predict`** : l'API Generative Language actuelle
+  expose la génération d'images via les modèles Imagen. Le modèle par défaut est
+  `imagen-3.0-generate-002` ; il reste modifiable. Aucun emplacement factice
+  n'est exposé : sans clé Google valide, l'outil échoue avec un message clair.
+- **Format PNG uniquement** : tous les providers retenus renvoient du PNG.
+  Une réponse JPEG/WebP est refusée plutôt que renommée en `.png`.
+- **Pas d'auto-attachement du résultat `generate_image` au composer** : l'image
+  est enregistrée dans la galerie et le chemin est renvoyé, pour éviter de
+  ré-envoyer un PNG généré à chaque message suivant (le composer joignant déjà
+  les images de la session). L'envoi explicite se fait depuis la Galerie.
+- **Protocole `asset:`** (feature `protocol-asset`) plutôt que des data URLs :
+  les miniatures sont chargées à la demande par la webview, sans saturer la
+  mémoire JavaScript. La portée est limitée à
+  `$APPDATA/glm-desktop/images/**`.
+
+### Limites connues
+
+- **ComfyUI, Automatic1111, OpenAI et Gemini n'étaient pas disponibles sur la
+  machine de test** (ports 8188/7860 fermés, aucune clé). Les quatre providers
+  sont vérifiés par des **serveurs TCP locaux simulés** (succès et erreur) et
+  par les parseurs unitaires, pas par un appel réel. Un test manuel réel reste
+  nécessaire avec un ComfyUI/A1111 lancé ou une clé cloud.
+- Les tests OCR réels utilisent `pango-view` + tesseract 5.5.5. Seule la langue
+  `eng` est installée ici : `fra+eng` se replie silencieusement sur `eng`
+  (comportement voulu et testé). Pour l'OCR français, installer
+  `tesseract-data-fra`.
+- `generate_image` produit une **image carrée** (`size` unique) ; la vue
+  Galerie permet aussi de générer en carré. Les réglages largeur/hauteur
+  servent à l'outil quand `size` est absent. OpenAI/Imagen imposent des formats
+  voisins (1024×1024, 1792×1024, 1024×1792, ratios 16:9/9:16).
+- Les miniatures passent par le protocole `asset:` ; si le dossier de données
+  est déplacé hors de `$APPDATA` (XDG personnalisé non standard), elles peuvent
+  ne pas s'afficher (l'export et l'envoi au chat continuent de fonctionner).
+- Aucun redimensionnement d'image n'est fait côté Rust : la galerie affiche le
+  PNG complet avec `object-fit: cover`.
+- La fenêtre Tauri n'a pas été lancée dans une session graphique réelle pendant
+  ce jalon : la compilation, la configuration `protocol-asset` et les tests UI
+  (jsdom) sont verts, mais l'affichage effectif des miniatures `asset:` en
+  webview reste à confirmer visuellement.
+
+### Vérifié
+
+- **Mocks HTTP réels** : mini-serveur TCP local pour ComfyUI (prompt →
+  historique vide → historique terminé → `/view`), erreur ComfyUI
+  (`execution_error`), A1111 (succès base64 et HTTP 500), OpenAI (`b64_json`)
+  et Gemini (`predictions[].bytesBase64Encoded`).
+- **OCR réel** : PNG 900×240 généré avec `pango-view` contenant
+  « OCR GLM 2026 », relu par tesseract (`eng`) → texte retrouvé. PDF scanné
+  généré avec ImageMagick (aucune couche texte), rendu `pdftoppm` puis OCR
+  page par page → « DOCUMENT SCANNE » retrouvé.
+- **Migration réelle** : copie de la base applicative en v15 migrée vers v16
+  (15 → 16), table `images` créée, réouverture idempotente.
+- **Tests** : 218 tests Rust passants (9 ignorés : manuels/audio/Chrome),
+  105 tests UI passants. `cargo fmt --all -- --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, `pnpm typecheck`,
+  `pnpm --filter @glm/desktop test`, `cargo test --workspace` et `pnpm build`
+  verts.
+
 ## [1.19.0] — 2026-12-13
 
 ### Ajouté

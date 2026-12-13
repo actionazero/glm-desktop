@@ -35,12 +35,15 @@ React 19, sans télémétrie ni compte.
 - **Documents & RAG** : bibliothèque locale (PDF, DOCX, PPTX, XLSX, EPUB, HTML,
   Markdown, CSV, texte), découpage par sections, embeddings Ollama/OpenAI ou
   repli local, recherche hybride BM25 + cosinus et citations cliquables.
+- **Images & OCR** : génération locale ComfyUI/A1111 ou cloud opt-in
+  (OpenAI/Imagen), galerie locale avec envoi au chat et export PNG, outil
+  `generate_image`, OCR tesseract (`ocr`, PDF scannés page par page).
 - **Sécurité** : classification SAFE / WRITE / DESTRUCTIVE / PRIVILEGED, liste
   noire, « Toujours autoriser » révocable et blocage des secrets.
 - **UI responsive** : topbar groupée, panneau réductible, 1024→1920 px sans
   débordement ; français et anglais.
 
-## État actuel — v1.19.0
+## État actuel — v1.20.0
 
 | Domaine | État |
 |---|---|
@@ -51,6 +54,7 @@ React 19, sans télémétrie ni compte.
 | Tâches d'arrière-plan, Mission Control, aperçu | ✅ |
 | Dictée Superwhisper et synthèse Piper | ✅ |
 | Bibliothèque de documents et RAG hybride | ✅ |
+| Images (ComfyUI/A1111/OpenAI/Imagen), galerie et OCR | ✅ |
 | Sécurité, approbations et secrets | ✅ |
 | Interface responsive fr/en | ✅ |
 
@@ -105,7 +109,10 @@ chmod +x GLM-Desktop_1.18.2_amd64.AppImage
 ```bash
 # Build
 sudo pacman -S --needed base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1 \
-  libsoup3 bubblewrap wl-clipboard grim slurp tesseract ollama
+  libsoup3 bubblewrap wl-clipboard grim slurp tesseract poppler ollama
+
+# OCR français (optionnel, eng est suffisant par défaut)
+sudo pacman -S --needed tesseract-data-fra
 
 # Rust si absent
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
@@ -129,6 +136,11 @@ cargo fmt --all -- --check
 Tout-en-un : `pnpm check` (nécessite `cargo` dans le `PATH`).
 Pour construire l'AppImage : `pnpm tauri build --bundles appimage`.
 Pour le paquet Arch : `makepkg -si`.
+
+**Génération locale (optionnelle)** : lancez ComfyUI sur
+`http://127.0.0.1:8188` (checkpoint dans Réglages → Images) ou Automatic1111
+avec `--api` sur `http://127.0.0.1:7860`. Sans ces services, la galerie, l'OCR
+et les providers cloud restent utilisables.
 
 ## Fonctionnalités
 
@@ -175,6 +187,31 @@ Pour le paquet Arch : `makepkg -si`.
 - **Outil agent `rag_search`** (SAFE) et injection optionnelle des meilleurs
   passages dans le prompt système ; les sources apparaissent dans le journal
   d'outils et sous le message.
+
+### Images, galerie et OCR
+
+- **Génération locale** : **ComfyUI** (workflow txt2img minimal, polling
+  `/history`, récupération `/view`) et **Automatic1111**
+  (`/sdapi/v1/txt2img`), sans aucun envoi réseau externe.
+- **Génération cloud opt-in** : **OpenAI** (`/v1/images/generations`,
+  `gpt-image-1` par défaut) et **Gemini/Imagen** (`:predict`,
+  `imagen-3.0-generate-002`). Désactivée par défaut, clé lue dans le trousseau,
+  approbation demandée à chaque appel d'outil.
+- **Outil agent `generate_image(prompt, size)`** : local direct, cloud avec
+  approbation. Taille bornée 256–2048 (pas de 64), chemin et provider renvoyés,
+  image enregistrée dans la galerie.
+- **Galerie** (barre latérale) : grille responsive, prompt, provider,
+  dimensions, date, favoris, filtre par provider, export PNG, suppression,
+  ouverture et **envoi direct dans le chat**. Les PNG sont nommés par date et
+  empreinte dans `~/.local/share/glm-desktop/images/` ; les fichiers déposés
+  dans ce dossier sont importés.
+- **OCR généralisé** : outil agent `ocr(image_path, lang)` (SAFE, tesseract
+  `fra+eng` par défaut, langues repliées sur celles installées). Les PDF scannés
+  sans texte sont OCRisés page par page (`pdftoppm`/`pdftocairo`, 200 dpi) puis
+  ingérés dans la bibliothèque RAG.
+- **Vision des pièces jointes** : les images du composer partent vers le modèle
+  multimodal actif, sinon vers `vision.provider`/`vision.model` configuré dans
+  Réglages → Images.
 
 ### Agents, flotte et MCP
 

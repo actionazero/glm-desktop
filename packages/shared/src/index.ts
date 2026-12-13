@@ -250,6 +250,20 @@ export interface DocumentIngestReport {
   failed: string[];
 }
 
+/** Image générée et enregistrée dans la galerie locale. */
+export interface GalleryImage {
+  id: string;
+  path: string;
+  prompt: string;
+  provider: string;
+  model: string;
+  width: number;
+  height: number;
+  bytes: number;
+  favorite: boolean;
+  createdAt: number;
+}
+
 
 /** Adaptateur de CLI d'agent de code. */
 export interface AgentInfo {
@@ -659,6 +673,7 @@ export const IPC_EVENTS = {
   closeRequested: "app://close-requested",
   agentStatus: "agent://status",
   documentsProgress: "documents://progress",
+  imagesGenerated: "images://generated",
 } as const;
 
 export type IpcEvent = (typeof IPC_EVENTS)[keyof typeof IPC_EVENTS];

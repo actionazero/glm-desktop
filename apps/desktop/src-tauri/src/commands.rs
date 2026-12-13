@@ -223,6 +223,61 @@ fn attach_images(
     Ok(())
 }
 
+/// Vrai si la session contient au moins une image jointe.
+fn session_has_images(db: &glm_memory::Db, session_id: &str) -> bool {
+    db.list_attachments(session_id)
+        .map(|attachments| {
+            attachments
+                .iter()
+                .any(|attachment| attachment.kind == "image")
+        })
+        .unwrap_or(false)
+}
+
+/// Achemine une requête contenant des images vers un modèle multimodal.
+///
+/// Le modèle sélectionné est conservé s'il lit les images (nom reconnu comme
+/// vision). Sinon, le couple `vision.provider` / `vision.model` configuré prend
+/// le relais — sans jamais modifier la sélection par défaut de l'utilisateur.
+fn vision_route(db: &glm_memory::Db, provider_id: &str, model: &str) -> (String, String) {
+    if crate::tools::looks_like_vision(model) {
+        return (provider_id.to_string(), model.to_string());
+    }
+    let vision_model = db
+        .get_setting("vision.model")
+        .ok()
+        .flatten()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    let Some(vision_model) = vision_model else {
+        return (provider_id.to_string(), model.to_string());
+    };
+    let vision_provider = db
+        .get_setting("vision.provider")
+        .ok()
+        .flatten()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| provider_id.to_string());
+    if resolve_provider(db, &vision_provider).is_err() {
+        return (provider_id.to_string(), model.to_string());
+    }
+    (vision_provider, vision_model)
+}
+
+fn target_for_session(
+    db: &glm_memory::Db,
+    session_id: &str,
+    provider_id: &str,
+    model: &str,
+) -> (String, String) {
+    if session_has_images(db, session_id) {
+        vision_route(db, provider_id, model)
+    } else {
+        (provider_id.to_string(), model.to_string())
+    }
+}
+
 /// Construit le provider demandé (clé lue dans Secret Service).
 pub(crate) fn resolve_provider(
     db: &glm_memory::Db,
@@ -446,7 +501,9 @@ pub fn send_message(
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| "ollama-local".to_string());
     ensure_budget(&state.db, force.unwrap_or(false))?;
-    let provider = resolve_provider(&state.db, &provider_id)?;
+    let (target_provider_id, target_model) =
+        target_for_session(&state.db, &session_id, &provider_id, &model);
+    let provider = resolve_provider(&state.db, &target_provider_id)?;
     let mut session = state.db.require_session(&session_id).map_err(failure)?;
 
     if session.title == DEFAULT_SESSION_TITLE {
@@ -485,15 +542,15 @@ pub fn send_message(
     );
     attach_images(&state.db, &session_id, &mut conversation)?;
 
-    let assistant_message = append_assistant(&state.db, &session_id, &model)?;
+    let assistant_message = append_assistant(&state.db, &session_id, &target_model)?;
     start_generation(
         app,
         state.inner().clone(),
         session_id.clone(),
         assistant_message.id.clone(),
         provider,
-        provider_id,
-        model,
+        target_provider_id,
+        target_model,
         price_in,
         price_out,
         conversation,
@@ -528,7 +585,9 @@ pub fn regenerate(
     let provider_id = provider_id
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| "ollama-local".to_string());
-    let provider = resolve_provider(&state.db, &provider_id)?;
+    let (target_provider_id, target_model) =
+        target_for_session(&state.db, &session_id, &provider_id, &model);
+    let provider = resolve_provider(&state.db, &target_provider_id)?;
     let session = state.db.require_session(&session_id).map_err(failure)?;
     let target = state
         .db
@@ -551,15 +610,15 @@ pub fn regenerate(
         PromptBudget::default(),
     );
     attach_images(&state.db, &session_id, &mut conversation)?;
-    let assistant = append_assistant(&state.db, &session_id, &model)?;
+    let assistant = append_assistant(&state.db, &session_id, &target_model)?;
     start_generation(
         app,
         state.inner().clone(),
         session_id.clone(),
         assistant.id.clone(),
         provider,
-        provider_id,
-        model,
+        target_provider_id,
+        target_model,
         price_in,
         price_out,
         conversation,
@@ -587,7 +646,9 @@ pub fn resume_generation(
     let provider_id = provider_id
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| "ollama-local".to_string());
-    let provider = resolve_provider(&state.db, &provider_id)?;
+    let (target_provider_id, target_model) =
+        target_for_session(&state.db, &session_id, &provider_id, &model);
+    let provider = resolve_provider(&state.db, &target_provider_id)?;
     let session = state.db.require_session(&session_id).map_err(failure)?;
     let target = state
         .db
@@ -611,15 +672,15 @@ pub fn resume_generation(
         target.content
     )));
     attach_images(&state.db, &session_id, &mut conversation)?;
-    let assistant = append_assistant(&state.db, &session_id, &model)?;
+    let assistant = append_assistant(&state.db, &session_id, &target_model)?;
     start_generation(
         app,
         state.inner().clone(),
         session_id.clone(),
         assistant.id.clone(),
         provider,
-        provider_id,
-        model,
+        target_provider_id,
+        target_model,
         price_in,
         price_out,
         conversation,
@@ -655,7 +716,9 @@ pub fn edit_message(
     let provider_id = provider_id
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| "ollama-local".to_string());
-    let provider = resolve_provider(&state.db, &provider_id)?;
+    let (target_provider_id, target_model) =
+        target_for_session(&state.db, &session_id, &provider_id, &model);
+    let provider = resolve_provider(&state.db, &target_provider_id)?;
     let session = state.db.require_session(&session_id).map_err(failure)?;
     let target = state
         .db
@@ -687,15 +750,15 @@ pub fn edit_message(
         PromptBudget::default(),
     );
     attach_images(&state.db, &session_id, &mut conversation)?;
-    let assistant = append_assistant(&state.db, &session_id, &model)?;
+    let assistant = append_assistant(&state.db, &session_id, &target_model)?;
     start_generation(
         app,
         state.inner().clone(),
         session_id.clone(),
         assistant.id.clone(),
         provider,
-        provider_id,
-        model,
+        target_provider_id,
+        target_model,
         price_in,
         price_out,
         conversation,
@@ -1113,6 +1176,78 @@ mod tests {
         })
         .expect("message");
         (db, session)
+    }
+
+    #[test]
+    fn achemine_les_images_vers_le_modele_de_vision() {
+        let db = Db::open_in_memory().expect("db");
+        // Sans secours configuré : la sélection de l'utilisateur est conservée.
+        assert_eq!(
+            vision_route(&db, "ollama-local", "qwen3:8b"),
+            ("ollama-local".to_string(), "qwen3:8b".to_string())
+        );
+        // Un modèle multimodal actif est conservé tel quel.
+        assert_eq!(
+            vision_route(&db, "ollama-local", "qwen2.5-vl:7b"),
+            ("ollama-local".to_string(), "qwen2.5-vl:7b".to_string())
+        );
+
+        // Secours explicite vers un provider existant.
+        db.save_provider(
+            Some("vision-cloud"),
+            "Vision cloud",
+            "openai",
+            "https://api.example.test",
+            true,
+        )
+        .expect("provider");
+        db.set_setting("vision.provider", "vision-cloud")
+            .expect("réglage");
+        db.set_setting("vision.model", "gpt-4o").expect("réglage");
+        assert_eq!(
+            vision_route(&db, "ollama-local", "qwen3:8b"),
+            ("vision-cloud".to_string(), "gpt-4o".to_string())
+        );
+        // Le modèle vision actif reste prioritaire sur le secours.
+        assert_eq!(
+            vision_route(&db, "ollama-local", "qwen2.5-vl:7b"),
+            ("ollama-local".to_string(), "qwen2.5-vl:7b".to_string())
+        );
+
+        // Provider de secours inconnu : repli sans casser l'envoi.
+        db.set_setting("vision.provider", "inexistant")
+            .expect("réglage");
+        assert_eq!(
+            vision_route(&db, "ollama-local", "qwen3:8b"),
+            ("ollama-local".to_string(), "qwen3:8b".to_string())
+        );
+    }
+
+    #[test]
+    fn detecte_une_image_jointe_dans_la_session() {
+        let db = Db::open_in_memory().expect("db");
+        let session = db.create_session("Images", None, "glm").expect("session");
+        assert!(!session_has_images(&db, &session.id));
+        db.add_attachment(
+            &session.id,
+            "note.txt",
+            "/tmp/note.txt",
+            "text",
+            10,
+            "bonjour",
+        )
+        .expect("pièce jointe");
+        assert!(!session_has_images(&db, &session.id));
+        db.add_attachment(
+            &session.id,
+            "capture.png",
+            "/tmp/capture.png",
+            "image",
+            2_048,
+            "",
+        )
+        .expect("image");
+        assert!(session_has_images(&db, &session.id));
     }
 
     #[test]

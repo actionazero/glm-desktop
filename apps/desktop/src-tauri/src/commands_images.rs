@@ -1,0 +1,107 @@
+//! Commandes Tauri : génération d'images et galerie locale.
+
+use glm_memory::{Db, GalleryImage};
+use tauri::{AppHandle, Emitter, State};
+
+use crate::images::{self, ImageConfig, EVENT_IMAGE_GENERATED};
+use crate::state::AppState;
+
+fn failure(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+fn emit_generated(app: Option<&AppHandle>, image: &GalleryImage) {
+    if let Some(app) = app {
+        let _ = app.emit(EVENT_IMAGE_GENERATED, image.clone());
+    }
+}
+
+/// Génère une image avec le provider configuré et l'enregistre dans la galerie.
+#[tauri::command]
+pub async fn images_generate(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    prompt: String,
+    size: Option<u32>,
+) -> Result<GalleryImage, String> {
+    let prompt = prompt.trim().to_string();
+    if prompt.is_empty() {
+        return Err("Prompt vide : décrivez l'image à générer.".into());
+    }
+    let config = ImageConfig::load(&state.db);
+    let (width, height) = match size {
+        Some(size) => (size, size),
+        None => (config.width, config.height),
+    };
+    let image = images::generate_and_record(&state.db, &config, &prompt, width, height).await?;
+    emit_generated(Some(&app), &image);
+    Ok(image)
+}
+
+/// Liste la galerie, avec filtre optionnel par provider.
+#[tauri::command]
+pub fn images_list(
+    state: State<'_, AppState>,
+    provider: Option<String>,
+) -> Result<Vec<GalleryImage>, String> {
+    images::list(&state.db, provider.as_deref())
+}
+
+/// Providers présents dans la galerie (pour construire le filtre).
+#[tauri::command]
+pub fn images_providers(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    Ok(images::providers(&state.db))
+}
+
+/// Supprime une image de la galerie et son fichier.
+#[tauri::command]
+pub fn images_delete(state: State<'_, AppState>, image_id: String) -> Result<(), String> {
+    images::delete(&state.db, &image_id)
+}
+
+/// Marque ou démarque une image comme favorite.
+#[tauri::command]
+pub fn images_favorite(
+    state: State<'_, AppState>,
+    image_id: String,
+    favorite: bool,
+) -> Result<(), String> {
+    if state.db.get_image(&image_id).map_err(failure)?.is_none() {
+        return Err("Image introuvable.".into());
+    }
+    state
+        .db
+        .set_image_favorite(&image_id, favorite)
+        .map_err(failure)
+}
+
+/// Exporte un PNG de la galerie vers un chemin choisi (répertoire personnel).
+#[tauri::command]
+pub fn images_export(
+    state: State<'_, AppState>,
+    image_id: String,
+    path: String,
+) -> Result<String, String> {
+    images::export(&state.db, &image_id, &path)
+}
+
+/// Ouvre une image de la galerie avec la visionneuse du bureau.
+#[tauri::command]
+pub fn images_open(state: State<'_, AppState>, image_id: String) -> Result<(), String> {
+    let path = gallery_path_for(&state.db, &image_id)?;
+    std::process::Command::new("xdg-open")
+        .arg(&path)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|error| format!("Ouverture impossible : {error}"))?;
+    Ok(())
+}
+
+fn gallery_path_for(db: &Db, image_id: &str) -> Result<std::path::PathBuf, String> {
+    let image = db
+        .get_image(image_id)
+        .map_err(failure)?
+        .ok_or_else(|| "Image introuvable.".to_string())?;
+    images::gallery_path(&image.path)
+}

@@ -51,7 +51,7 @@ fn now_ms() -> i64 {
 fn is_read_only(name: &str) -> bool {
     matches!(
         name,
-        "read_file" | "list_directory" | "web_search" | "screenshot" | "rag_search"
+        "read_file" | "list_directory" | "web_search" | "screenshot" | "rag_search" | "ocr"
     ) || name.starts_with("skill__")
 }
 
@@ -75,6 +75,7 @@ pub fn default_blacklist_reason(spec: &ToolSpec) -> Option<&'static str> {
         "run_shell" | "run_command" => Some("shell"),
         "write_file" | "delete_file" | "remove_file" | "edit_file" => Some("write"),
         "fetch_url" => Some("outbound"),
+        "generate_image" => Some("image-generation"),
         _ if is_read_only(name) => None,
         _ => Some("unknown"),
     }
