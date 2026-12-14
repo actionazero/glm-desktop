@@ -61,6 +61,11 @@
     <content_attribute id="social-chat">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="2.3.6" date="2026-12-14">
+      <description>
+        <p>Retrait de l'adaptateur auggie : la flotte compte 23 adaptateurs d'agents. L'Augment Code CLI s'authentifie uniquement par compte et n'expose pas de variable d'environnement d'URL de base.</p>
+      </description>
+    </release>
     <release version="2.3.5" date="2026-12-14">
       <description>
         <p>Flotte étendue à 24 adaptateurs d'agents (hermes, pi, openclaw, antigravity, kimi, cursor, kiro, vibe, auggie, cline) et détection automatique des modèles dans la galerie : le choix d'un fournisseur interroge les modèles disponibles et propose un sélecteur, avec repli sur la saisie libre.</p>
