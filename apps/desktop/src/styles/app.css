@@ -1469,8 +1469,16 @@
 
 /* ---------------- Budget d'exécution ---------------- */
 
+/* Budget d'exécution : témoin compact de la ligne méta du composer. Quand le
+   budget est épuisé et qu'un bilan existe, ce témoin devient l'action de
+   reprise (même gabarit que le badge de checkpoint, zéro hauteur ajoutée). */
 .composer-budget {
-  padding: 1px 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  height: 20px;
+  padding: 0 7px;
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   background: var(--bg-2);
@@ -1478,6 +1486,8 @@
   font-family: var(--font-mono);
   font-size: 9px;
   letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .composer-budget.is-research {
@@ -1495,9 +1505,36 @@
   color: var(--warning);
 }
 
-.budget-resume {
-  align-self: center;
-  margin: 0 auto 8px;
+.composer-budget.is-action {
+  border-color: rgba(245, 196, 81, 0.45);
+  background: rgba(245, 196, 81, 0.08);
+  color: var(--warning);
+  cursor: pointer;
+  transition:
+    background var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease);
+}
+
+.composer-budget.is-action > svg {
+  flex: 0 0 auto;
+  color: currentColor;
+}
+
+.composer-budget.is-action:hover {
+  border-color: rgba(245, 196, 81, 0.75);
+  background: rgba(245, 196, 81, 0.18);
+  color: var(--text-1);
+}
+
+.composer-budget.is-action:active {
+  transform: translateY(1px);
+}
+
+.composer-budget-resume-label {
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .budget-fields {
@@ -1572,6 +1609,20 @@
 /* En conteneur étroit, le libellé disparaît : l'icône suffit (title + aria). */
 @container (max-width: 460px) {
   .composer-checkpoint-restore-label {
+    display: none;
+  }
+}
+
+/* Témoin budget : en conteneur étroit le compteur s'efface, l'action reste ;
+   sous 400 px il ne reste que l'icône (libellé complet en title + aria). */
+@container (max-width: 520px) {
+  .composer-budget-count {
+    display: none;
+  }
+}
+
+@container (max-width: 400px) {
+  .composer-budget-resume-label {
     display: none;
   }
 }

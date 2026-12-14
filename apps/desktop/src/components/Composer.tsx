@@ -67,6 +67,9 @@ export function Composer() {
   const [value, setValue] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const streaming = status === "streaming";
+  // Budget épuisé avec bilan disponible : le témoin de budget devient
+  // l'action de reprise (aucune barre ajoutée sous le composer).
+  const resumable = Boolean(budget?.exhausted && budget.checkpoint && !streaming);
   const [dictating, setDictating] = useState(false);
   const [suggestIndex, setSuggestIndex] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -541,17 +544,6 @@ export function Composer() {
         )}
       </form>
 
-      {budget?.exhausted && budget.checkpoint && !streaming && (
-        <button
-          type="button"
-          className="cta-button cta-primary budget-resume"
-          onClick={() => void resume()}
-        >
-          <RotateCcw size={14} strokeWidth={1.8} />
-          {t("agent.resume")}
-        </button>
-      )}
-
       <div className="composer-meta">
         {checkpoint && !checkpoint.rolledBack && (
           <span
@@ -577,16 +569,33 @@ export function Composer() {
             </button>
           </span>
         )}
-        {budget && (
-          <span
-            className={`composer-budget is-${budget.mode} ${
-              budget.exhausted ? "is-exhausted" : ""
-            }`}
-            title={t(`agent.mode.${budget.mode}` as Parameters<typeof t>[0])}
-          >
-            {t("agent.iterations", { used: budget.used, total: budget.total })}
-          </span>
-        )}
+        {budget &&
+          (resumable ? (
+            <button
+              type="button"
+              className={`composer-budget is-action is-${budget.mode} is-exhausted`}
+              onClick={() => void resume()}
+              title={`${t("agent.resume")} — ${t(
+                `agent.mode.${budget.mode}` as Parameters<typeof t>[0],
+              )}`}
+              aria-label={t("agent.resume")}
+            >
+              <RotateCcw size={10} strokeWidth={2} aria-hidden="true" />
+              <span className="composer-budget-resume-label">{t("agent.resumeShort")}</span>
+              <span className="composer-budget-count">
+                {t("agent.iterations", { used: budget.used, total: budget.total })}
+              </span>
+            </button>
+          ) : (
+            <span
+              className={`composer-budget is-${budget.mode} ${
+                budget.exhausted ? "is-exhausted" : ""
+              }`}
+              title={t(`agent.mode.${budget.mode}` as Parameters<typeof t>[0])}
+            >
+              {t("agent.iterations", { used: budget.used, total: budget.total })}
+            </span>
+          ))}
         <span className="composer-hint">{t("composer.hint")}</span>
         <span className="composer-model">
           {selectedModel ?? "—"}
