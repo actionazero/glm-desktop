@@ -317,6 +317,32 @@ conflits subsistent ou que les tests échouent, puis commite sur la branche
 d'intégration. La branche courante de l'utilisateur n'est jamais modifiée ;
 l'approbation passe par une confirmation explicite dans l'UI.
 
+## Outils web natifs (2.2+)
+
+```
+DeepSeek Search / Fetch (clé Secret Service `deepseek`)
+        │  prioritaire
+        ▼
+glm-tools::web ── repli ──▶ SearXNG → Tavily → Brave (recherche)
+        │                    extraction HTML → Markdown directe (lecture)
+        ├─▶ apps/desktop tools.rs (`web_search` SAFE, `web_fetch` outbound + alias `fetch_url`)
+        ├─▶ commands_web.rs (WebDialog)
+        └─▶ glm-mcp serve_stdio (`glm-desktop --mcp`) ← OPENCODE_CONFIG_CONTENT (glm-agents)
+```
+
+- `web_search` : titre, URL, date, extrait, résumé, score, site, autorité ;
+  requête tronquée à 128 caractères pour l'API DeepSeek.
+- `web_fetch` : validation anti-SSRF avant toute requête (schémas http(s),
+  identifiants refusés, localhost/`.local`/`.internal`, IP privées/loopback/
+  link-local/réservées, DNS résolu et épinglé, redirections bornées et
+  revalidées, HTTPS→HTTP refusé), contenu limité à 3 Mio puis tronqué à
+  `integrations.webFetchMaxChars` (défaut 20 000, bornes 500–200 000).
+- `glm-server` n'exécute toujours aucun outil : `web_search` et `web_fetch`
+  sont uniquement éligibles à `server.toolAllowlist`.
+- Le pont OpenCode injecte `OPENCODE_CONFIG_CONTENT` avec le serveur MCP local
+  `glm-desktop` (`glm-desktop --mcp`) ; `integrations.opencodeWebBridge=false`
+  le désactive.
+
 ## MCP HTTP (M8)
 
 Le client `McpHttpClient` parle JSON-RPC 2.0 en POST, gère l'en-tête

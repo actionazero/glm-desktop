@@ -1,14 +1,25 @@
 //! Serveur MCP minimal exposant les outils de GLM Desktop (stdio).
+//!
+//! Expose les outils locaux historiques (`current_time`, `list_sessions`,
+//! `list_bots`, `search_memory`) ainsi que les outils web natifs
+//! (`web_search`, `web_fetch`) qui partagent exactement la même logique que
+//! l'application (`glm_tools::web`). OpenCode peut connecter ce serveur via
+//! `OPENCODE_CONFIG_CONTENT` généré par `glm-agents`.
 
 use std::io::{BufRead, Write};
 
 use glm_memory::Db;
+use glm_tools::web::{self, SearchOptions, WebConfig};
 use serde_json::{json, Value};
 
 use crate::McpError;
 
 /// Sert le protocole MCP sur stdin/stdout jusqu'à la fermeture du flux.
 pub fn serve_stdio(db: Db) -> Result<(), McpError> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| McpError::Provider(format!("runtime MCP : {error}")))?;
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout();
     for line in stdin.lock().lines() {
@@ -19,7 +30,7 @@ pub fn serve_stdio(db: Db) -> Result<(), McpError> {
         let Ok(request) = serde_json::from_str::<Value>(&line) else {
             continue;
         };
-        if let Some(response) = handle_request(&db, &request) {
+        if let Some(response) = runtime.block_on(handle_request(&db, &request)) {
             writeln!(stdout, "{}", serde_json::to_string(&response)?)?;
             stdout.flush()?;
         }
@@ -54,12 +65,73 @@ fn tool_definitions() -> Value {
                 },
                 "required": ["query"]
             }
+        },
+        {
+            "name": "web_search",
+            "description": "Cherche sur le web via l'API DeepSeek Search (/v1/tools/search) avec repli SearXNG, Tavily ou Brave. Renvoie titre, URL, date, extrait, résumé et score. Lecture seule.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "query": { "type": "string", "description": "Requête de recherche" },
+                    "count": { "type": "integer", "minimum": 1, "maximum": 50 },
+                    "need_content": { "type": "boolean" },
+                    "ori_question": { "type": "string" }
+                },
+                "required": ["query"]
+            }
+        },
+        {
+            "name": "web_fetch",
+            "description": "Lit une page web publique http(s) et renvoie titre, URL et contenu Markdown/texte tronqué (API DeepSeek Fetch, sinon extraction locale). Les adresses locales/privées sont bloquées (anti-SSRF).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "url": { "type": "string" },
+                    "max_chars": { "type": "integer" }
+                },
+                "required": ["url"]
+            }
         }
     ])
 }
 
+fn web_config(db: &Db) -> WebConfig {
+    let setting = |key: &str| {
+        db.get_setting(key)
+            .ok()
+            .flatten()
+            .filter(|value| !value.trim().is_empty())
+    };
+    let deepseek_base = db
+        .list_providers()
+        .ok()
+        .and_then(|providers| {
+            providers
+                .into_iter()
+                .find(|provider| {
+                    provider.id.eq_ignore_ascii_case("deepseek")
+                        || (provider.protocol != "ollama"
+                            && provider.name.to_lowercase().contains("deepseek"))
+                })
+                .map(|provider| provider.base_url)
+        })
+        .filter(|base_url| !base_url.trim().is_empty())
+        .unwrap_or_else(|| web::DEFAULT_DEEPSEEK_BASE_URL.to_string());
+    WebConfig {
+        deepseek_api_key: glm_core::secrets::load("deepseek").unwrap_or(None),
+        deepseek_base_url: deepseek_base,
+        searxng_url: setting("integrations.searxngUrl"),
+        tavily_api_key: glm_core::secrets::load("integration-tavily").unwrap_or(None),
+        brave_api_key: glm_core::secrets::load("integration-brave").unwrap_or(None),
+        max_fetch_chars: setting("integrations.webFetchMaxChars")
+            .and_then(|value| value.trim().parse::<usize>().ok())
+            .unwrap_or(web::DEFAULT_MAX_FETCH_CHARS),
+        timeout_secs: 20,
+    }
+}
+
 /// Traite un message JSON-RPC ; renvoie `None` pour une notification.
-pub fn handle_request(db: &Db, request: &Value) -> Option<Value> {
+pub async fn handle_request(db: &Db, request: &Value) -> Option<Value> {
     let id = request.get("id")?.clone();
     let method = request.get("method").and_then(Value::as_str).unwrap_or("");
     let params = request.get("params").cloned().unwrap_or_else(|| json!({}));
@@ -68,11 +140,12 @@ pub fn handle_request(db: &Db, request: &Value) -> Option<Value> {
         "initialize" => Ok(json!({
             "protocolVersion": crate::PROTOCOL_VERSION,
             "capabilities": { "tools": { "listChanged": false } },
-            "serverInfo": { "name": "glm-desktop", "version": glm_core::APP_VERSION }
+            "serverInfo": { "name": "glm-desktop", "version": glm_core::APP_VERSION },
+            "instructions": "Outils GLM Desktop : web_search (lecture seule) et web_fetch (URL publiques uniquement, anti-SSRF)."
         })),
         "ping" => Ok(json!({})),
         "tools/list" => Ok(json!({ "tools": tool_definitions() })),
-        "tools/call" => call_tool(db, &params),
+        "tools/call" => call_tool(db, &params).await,
         other => Err((-32601, format!("méthode inconnue : {other}"))),
     };
 
@@ -86,7 +159,7 @@ pub fn handle_request(db: &Db, request: &Value) -> Option<Value> {
     })
 }
 
-fn call_tool(db: &Db, params: &Value) -> Result<Value, (i64, String)> {
+async fn call_tool(db: &Db, params: &Value) -> Result<Value, (i64, String)> {
     let name = params
         .get("name")
         .and_then(Value::as_str)
@@ -150,6 +223,47 @@ fn call_tool(db: &Db, params: &Value) -> Result<Value, (i64, String)> {
                     .join("\n")
             }
         }
+        "web_search" => {
+            let query = arguments
+                .get("query")
+                .and_then(Value::as_str)
+                .ok_or((-32602, "paramètre « query » manquant".to_string()))?;
+            let options = SearchOptions {
+                query: query.to_string(),
+                count: arguments
+                    .get("count")
+                    .and_then(Value::as_u64)
+                    .map(|value| value as usize)
+                    .unwrap_or(8)
+                    .clamp(1, 50),
+                need_content: arguments
+                    .get("need_content")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                ori_question: arguments
+                    .get("ori_question")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+            };
+            let results = web::search(&web_config(db), &options)
+                .await
+                .map_err(|error| (-32000, error))?;
+            web::format_search_results(&results)
+        }
+        "web_fetch" => {
+            let url = arguments
+                .get("url")
+                .and_then(Value::as_str)
+                .ok_or((-32602, "paramètre « url » manquant".to_string()))?;
+            let max_chars = arguments
+                .get("max_chars")
+                .and_then(Value::as_u64)
+                .map(|value| value as usize);
+            let page = web::fetch(&web_config(db), url, max_chars)
+                .await
+                .map_err(|error| (-32000, error))?;
+            web::format_fetched_page(&page)
+        }
         other => return Err((-32602, format!("outil inconnu : {other}"))),
     };
 
@@ -168,26 +282,32 @@ mod tests {
         Db::open_in_memory().expect("db")
     }
 
-    #[test]
-    fn answers_initialize_with_server_info() {
+    #[tokio::test]
+    async fn answers_initialize_with_server_info() {
         let db = db();
         let response = handle_request(
             &db,
             &json!({"jsonrpc": "2.0", "id": 1, "method": "initialize"}),
         )
+        .await
         .expect("réponse");
         assert_eq!(response["id"], 1);
         assert_eq!(response["result"]["serverInfo"]["name"], "glm-desktop");
         assert!(response["result"]["capabilities"]["tools"].is_object());
+        assert!(response["result"]["instructions"]
+            .as_str()
+            .expect("instructions")
+            .contains("web_search"));
     }
 
-    #[test]
-    fn lists_the_builtin_tools() {
+    #[tokio::test]
+    async fn lists_the_builtin_tools() {
         let db = db();
         let response = handle_request(
             &db,
             &json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
         )
+        .await
         .expect("réponse");
         let tools = response["result"]["tools"].as_array().expect("outils");
         let names: Vec<&str> = tools
@@ -197,10 +317,12 @@ mod tests {
         assert!(names.contains(&"current_time"));
         assert!(names.contains(&"search_memory"));
         assert!(names.contains(&"list_sessions"));
+        assert!(names.contains(&"web_search"));
+        assert!(names.contains(&"web_fetch"));
     }
 
-    #[test]
-    fn calls_current_time() {
+    #[tokio::test]
+    async fn calls_current_time() {
         let db = db();
         let response = handle_request(
             &db,
@@ -209,6 +331,7 @@ mod tests {
                 "params": {"name": "current_time", "arguments": {}}
             }),
         )
+        .await
         .expect("réponse");
         let text = response["result"]["content"][0]["text"]
             .as_str()
@@ -216,8 +339,8 @@ mod tests {
         assert!(text.contains('-') && text.contains(':'));
     }
 
-    #[test]
-    fn search_memory_returns_user_facts() {
+    #[tokio::test]
+    async fn search_memory_returns_user_facts() {
         let db = db();
         db.add_memory(
             "L'utilisateur aime les réponses courtes.",
@@ -233,6 +356,7 @@ mod tests {
                 "params": {"name": "search_memory", "arguments": {"query": "réponses"}}
             }),
         )
+        .await
         .expect("réponse");
         let text = response["result"]["content"][0]["text"]
             .as_str()
@@ -240,8 +364,8 @@ mod tests {
         assert!(text.contains("réponses courtes"));
     }
 
-    #[test]
-    fn lists_sessions_and_bots() {
+    #[tokio::test]
+    async fn lists_sessions_and_bots() {
         let db = db();
         let session = db
             .create_session("Ma conversation", None, "coder")
@@ -262,6 +386,7 @@ mod tests {
                 "params": {"name": "list_sessions", "arguments": {}}
             }),
         )
+        .await
         .expect("réponse");
         assert!(sessions["result"]["content"][0]["text"]
             .as_str()
@@ -275,6 +400,7 @@ mod tests {
                 "params": {"name": "list_bots", "arguments": {}}
             }),
         )
+        .await
         .expect("réponse");
         assert!(bots["result"]["content"][0]["text"]
             .as_str()
@@ -282,14 +408,53 @@ mod tests {
             .contains("Coder"));
     }
 
-    #[test]
-    fn reports_unknown_methods() {
+    #[tokio::test]
+    async fn reports_unknown_methods() {
         let db = db();
         let response = handle_request(
             &db,
             &json!({"jsonrpc": "2.0", "id": 7, "method": "inconnu"}),
         )
+        .await
         .expect("réponse");
         assert_eq!(response["error"]["code"], -32601);
+    }
+
+    #[tokio::test]
+    async fn web_fetch_blocks_private_targets() {
+        let db = db();
+        let response = handle_request(
+            &db,
+            &json!({
+                "jsonrpc": "2.0", "id": 8, "method": "tools/call",
+                "params": {"name": "web_fetch", "arguments": {"url": "http://192.168.1.10/"}}
+            }),
+        )
+        .await
+        .expect("réponse");
+        assert_eq!(response["error"]["code"], -32000);
+        assert!(response["error"]["message"]
+            .as_str()
+            .expect("message")
+            .contains("SSRF"));
+    }
+
+    #[tokio::test]
+    async fn web_search_rejects_empty_query() {
+        let db = db();
+        let response = handle_request(
+            &db,
+            &json!({
+                "jsonrpc": "2.0", "id": 9, "method": "tools/call",
+                "params": {"name": "web_search", "arguments": {"query": "   "}}
+            }),
+        )
+        .await
+        .expect("réponse");
+        assert_eq!(response["error"]["code"], -32000);
+        assert!(response["error"]["message"]
+            .as_str()
+            .expect("message")
+            .contains("vide"));
     }
 }

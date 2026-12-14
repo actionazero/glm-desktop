@@ -224,6 +224,9 @@ finale. L'exécution et les approbations restent côté client.
   tout outil `connection_*` (envoi /
   connecteurs) et `mcp__*`. Ces outils ne sont **jamais** exposés, même si la
   base ou un client les demande : 400 `tool_blocked`.
+- **Outils web** : `web_search` et `web_fetch` ne sont pas bloqués et peuvent
+  être cochés dans l'allowlist ; le serveur les relaie sans jamais les
+  exécuter (l'exécution reste côté client).
 - **Validation** : `type: "function"`, noms uniques et conformes
   (`[a-zA-Z0-9_-]{1,64}`), `parameters` JSON Schema **objet**, 32 outils et
   64 Kio maximum. Un champ inconnu dans un outil est refusé, jamais ignoré.
@@ -467,8 +470,25 @@ Aucune publication (AUR, Flathub) n'a été effectuée. Voir
 - Sous-agents configurables (profil, modèle, prompt, outils, budget) et vue
   d'orchestration temps réel.
 - Serveur MCP intégré (`glm-desktop --mcp`) et clients stdio / HTTP / SSE.
+  Il expose aussi `web_search` et `web_fetch` (même logique que le chat) ;
+  l'adaptateur OpenCode les reçoit automatiquement via `OPENCODE_CONFIG_CONTENT`
+  (pont MCP `glm-desktop --mcp`, désactivable dans Réglages → Intégrations).
 - Outils MCP soumis à approbation, liste noire et blocage des arguments
   référençant un secret.
+
+### Recherche web DeepSeek
+
+- `web_search` (SAFE, lecture seule) interroge l'API DeepSeek Search
+  (`POST /v1/tools/search`) avec la clé `deepseek` du Secret Service et renvoie
+  titre, URL, date, extrait, résumé et score ; repli automatique sur SearXNG,
+  Tavily ou Brave si configurés ou si la clé est absente.
+- `web_fetch` lit une page publique (API DeepSeek Fetch, sinon extraction
+  locale HTML → Markdown) avec troncature stricte (`integrations.webFetchMaxChars`,
+  20 000 caractères par défaut). Il demande une approbation réseau et bloque
+  les adresses locales/privées (anti-SSRF, y compris via DNS et redirections).
+  `fetch_url` reste un alias déprécié.
+- Le serveur local n'exécute jamais ces outils : il peut seulement les exposer
+  via `server.toolAllowlist` (exécution côté client).
 
 ### Computer Use et arrière-plan
 

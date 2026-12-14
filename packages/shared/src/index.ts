@@ -168,6 +168,11 @@ export interface SearchResult {
   url: string;
   snippet: string;
   source: string;
+  date?: string;
+  score?: number;
+  summary?: string;
+  siteName?: string;
+  authority?: number;
 }
 
 export interface FetchedPage {
@@ -175,6 +180,7 @@ export interface FetchedPage {
   title: string;
   text: string;
   truncated: boolean;
+  source?: string;
 }
 
 /** Pièce jointe ingérée dans une conversation. */

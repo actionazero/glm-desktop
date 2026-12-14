@@ -364,6 +364,22 @@ chargeraient tous les fichiers en mémoire. Le résultat de `generate_image`
 n'est pas rattaché automatiquement au composer pour éviter de ré-envoyer un PNG
 généré à chaque message ; l'envoi se fait depuis la Galerie.
 
+## D050 — Outils web natifs DeepSeek Search/Fetch et pont OpenCode
+
+La logique web vit dans `glm-tools::web` et est partagée par l'application
+(registre d'outils + commandes Tauri `web_search`/`web_fetch`) et le serveur
+MCP intégré (`glm-desktop --mcp`). DeepSeek Search/Fetch est prioritaire quand
+la clé `deepseek` est dans le Secret Service ; SearXNG/Tavily/Brave et
+l'extraction locale restent des replis. `web_search` est SAFE et sans
+approbation ; `web_fetch` (et l'alias déprécié `fetch_url`) reste `outbound`
+dans la liste noire par défaut et exige une approbation réseau. La lecture
+directe applique un anti-SSRF strict (IP locales/privées, résolution DNS,
+redirections revalidées, HTTPS → HTTP refusé) et une troncature en caractères
+(`integrations.webFetchMaxChars`). `glm-server` reste strictement pass-through
+(allowlist d'exposition, jamais d'exécution). OpenCode reçoit les outils via
+`OPENCODE_CONFIG_CONTENT` généré par `glm-agents` et pointant vers
+`glm-desktop --mcp` ; aucun fichier n'est ajouté au dépôt de l'utilisateur.
+
 ## D049 — OCR avec repli de langues
 
 Tesseract est invoqué avec les langues demandées (`fra+eng` par défaut), mais

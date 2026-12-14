@@ -2010,11 +2010,34 @@
   text-overflow: ellipsis;
 }
 
+.web-result-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 3px;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.web-result-meta span + span::before {
+  margin-right: 8px;
+  content: "·";
+}
+
 .web-result p {
   margin-top: 4px;
   color: var(--text-2);
   font-size: 12px;
   line-height: 1.5;
+}
+
+.web-page-source {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
 }
 
 .web-result .cta-button {

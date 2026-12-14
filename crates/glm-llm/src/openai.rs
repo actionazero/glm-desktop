@@ -436,6 +436,44 @@ mod tests {
         }
     }
 
+    #[test]
+    fn forwards_web_search_and_web_fetch_tools_to_openai_compatible_providers() {
+        let tools = vec![
+            ToolDefinition {
+                name: "web_search".into(),
+                description: "Cherche sur le web".into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": { "query": { "type": "string" } },
+                    "required": ["query"]
+                }),
+            },
+            ToolDefinition {
+                name: "web_fetch".into(),
+                description: "Lit une page web".into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": { "url": { "type": "string" } },
+                    "required": ["url"]
+                }),
+            },
+        ];
+        let body = openai_chat_body(
+            "deepseek-chat",
+            &[Message::user("Lis la page")],
+            &tools,
+            &SamplingOptions::default(),
+        );
+        assert_eq!(body["tool_choice"], "auto");
+        let names: Vec<&str> = body["tools"]
+            .as_array()
+            .expect("tools")
+            .iter()
+            .filter_map(|tool| tool.pointer("/function/name").and_then(Value::as_str))
+            .collect();
+        assert_eq!(names, vec!["web_search", "web_fetch"]);
+    }
+
     #[tokio::test]
     #[ignore = "nécessite GLM_TEST_KEY / GLM_TEST_BASE / GLM_TEST_MODEL"]
     async fn streams_from_a_real_endpoint() {

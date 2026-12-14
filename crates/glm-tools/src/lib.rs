@@ -6,6 +6,7 @@
 //! du jalon M3 (MCP).
 
 pub mod security;
+pub mod web;
 
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output};

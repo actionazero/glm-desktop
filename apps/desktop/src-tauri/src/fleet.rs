@@ -209,10 +209,23 @@ fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, spec: AgentSpec, mo
                     return;
                 }
             };
+        let mut env = spec.env.clone();
+        if spec.id == "opencode" && opencode_bridge_enabled(&state) {
+            if let Ok(executable) = std::env::current_exe() {
+                let existing = env
+                    .iter()
+                    .find(|(key, _)| key == glm_agents::OPENCODE_CONFIG_ENV)
+                    .map(|(_, value)| value.clone());
+                let (key, value) =
+                    glm_agents::opencode_bridge_env(&executable, existing.as_deref());
+                env.retain(|(candidate, _)| candidate != &key);
+                env.push((key, value));
+            }
+        }
         let mut command = Command::new(&binary);
         command
             .args(&args)
-            .envs(spec.env.iter().map(|(key, value)| (key, value)))
+            .envs(env.iter().map(|(key, value)| (key, value)))
             .current_dir(&working_directory)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -302,6 +315,18 @@ fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, spec: AgentSpec, mo
         );
         emit_run(&app, &state, &run.id);
     });
+}
+
+/// Pont MCP web OpenCode activé par défaut ; `integrations.opencodeWebBridge=false`
+/// le désactive sans toucher à la configuration globale d'OpenCode.
+fn opencode_bridge_enabled(state: &AppState) -> bool {
+    state
+        .db
+        .get_setting("integrations.opencodeWebBridge")
+        .ok()
+        .flatten()
+        .map(|value| value.trim() != "false")
+        .unwrap_or(true)
 }
 
 fn agent_label(status: &str) -> &str {

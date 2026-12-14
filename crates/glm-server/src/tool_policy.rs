@@ -138,10 +138,26 @@ mod tests {
             "list_files",
             "grep_search",
             "rag_search",
+            "web_search",
+            "web_fetch",
             "skill__audit",
         ] {
             assert!(!is_tool_blocked(name), "{name} doit rester éligible");
         }
+    }
+
+    #[test]
+    fn web_tools_can_be_exposed_via_the_allowlist() {
+        let json = serialize_tool_allowlist(&[
+            "web_search".into(),
+            "web_fetch".into(),
+            "run_shell".into(),
+        ]);
+        assert_eq!(json, r#"["web_search","web_fetch"]"#);
+        assert_eq!(
+            parse_tool_allowlist(Some(&json)),
+            vec!["web_search".to_string(), "web_fetch".to_string()]
+        );
     }
 
     #[test]

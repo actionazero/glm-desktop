@@ -58,6 +58,17 @@ est donc réutilisée automatiquement.
 Anthropic et Google sont implémentés selon leur documentation actuelle mais
 n'ont pas pu être testés avec de vraies clés sur cette machine.
 
+## Recherche et lecture web (DeepSeek Search/Fetch)
+
+Le provider DeepSeek reste OpenAI-compatible pour le chat (`/v1/chat/completions`),
+mais les outils natifs `web_search` et `web_fetch` utilisent les API dédiées
+`POST https://api.deepseek.com/v1/tools/search` et `/v1/tools/fetch` avec la
+même clé `deepseek` du Secret Service (Bearer). Ils fonctionnent avec n'importe
+quel modèle de chat tant que la clé DeepSeek est enregistrée. En cas d'absence
+de clé ou d'échec, la recherche se replie sur SearXNG, Tavily puis Brave ; la
+lecture se replie sur une récupération HTTP(S) directe avec extraction HTML →
+Markdown. Aucune clé n'est journalisée ni renvoyée dans les erreurs.
+
 ## Tool-calling (M8)
 
 Les quatre protocoles reçoivent le schéma des outils et renvoient des appels

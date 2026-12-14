@@ -74,7 +74,7 @@ pub fn default_blacklist_reason(spec: &ToolSpec) -> Option<&'static str> {
     match name {
         "run_shell" | "run_command" => Some("shell"),
         "write_file" | "delete_file" | "remove_file" | "edit_file" => Some("write"),
-        "fetch_url" => Some("outbound"),
+        "fetch_url" | "web_fetch" => Some("outbound"),
         "generate_image" => Some("image-generation"),
         _ if is_read_only(name) => None,
         _ => Some("unknown"),
@@ -341,6 +341,10 @@ mod tests {
         );
         assert_eq!(
             default_blacklist_reason(&spec("fetch_url", true)),
+            Some("outbound")
+        );
+        assert_eq!(
+            default_blacklist_reason(&spec("web_fetch", true)),
             Some("outbound")
         );
         assert_eq!(

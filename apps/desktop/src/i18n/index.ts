@@ -718,6 +718,17 @@ const fr = {
   "settings.tools.reason.unknown": "effet non vérifié",
   "settings.tools.reason.explicit": "choix explicite",
   "settings.tools.reason.allowed": "autorisé explicitement",
+  "settings.integrations.web": "Recherche web (DeepSeek)",
+  "settings.integrations.webHint":
+    "Clé DeepSeek absente : repli sur SearXNG, Tavily ou Brave si configurés.",
+  "settings.integrations.webDeepseekReady":
+    "web_search et web_fetch utilisent l'API DeepSeek (/v1/tools), avec repli SearXNG / Tavily / Brave.",
+  "settings.integrations.webFetchMaxChars": "Limite de lecture d'une page",
+  "settings.integrations.webFetchMaxCharsHint":
+    "Caractères maximum renvoyés par web_fetch (500 à 200 000).",
+  "settings.integrations.opencodeWebBridge": "Pont web OpenCode (MCP)",
+  "settings.integrations.opencodeWebBridgeHint":
+    "Expose web_search et web_fetch à l'adaptateur OpenCode via glm-desktop --mcp, sans modifier le dépôt.",
   "settings.integrations.searxng": "URL SearXNG",
   "settings.integrations.notifications": "Notifications système",
   "settings.integrations.notificationsHint": "notify-send à la fin d'une réponse et d'une mission d'agent.",
@@ -1067,12 +1078,15 @@ const fr = {
   "web.placeholder": "Rechercher sur le web…",
   "web.search": "Chercher",
   "web.hint":
-    "SearXNG local si disponible, sinon Tavily/Brave configurés. Les sources sont citées.",
+    "API DeepSeek Search si configurée, sinon SearXNG local, Tavily ou Brave. Les sources sont citées.",
   "web.read": "Lire",
   "web.back": "Retour aux résultats",
   "web.insertPage": "Insérer la page",
   "web.insertResults": "Insérer les résultats",
   "web.truncated": "Page tronquée pour rester dans le contexte.",
+  "web.date": "Publié",
+  "web.score": "Score",
+  "web.source": "Source",
   "composer.imageSoon": "image (vision M5)",
   "composer.removeAttachment": "Retirer la pièce jointe",
   "nav.memory": "Mémoire",
@@ -2142,6 +2156,17 @@ const en: Record<MessageKey, string> = {
   "settings.tools.reason.unknown": "unverified effect",
   "settings.tools.reason.explicit": "explicit choice",
   "settings.tools.reason.allowed": "explicitly allowed",
+  "settings.integrations.web": "Web search (DeepSeek)",
+  "settings.integrations.webHint":
+    "No DeepSeek key: falls back to SearXNG, Tavily or Brave when configured.",
+  "settings.integrations.webDeepseekReady":
+    "web_search and web_fetch use the DeepSeek API (/v1/tools), falling back to SearXNG / Tavily / Brave.",
+  "settings.integrations.webFetchMaxChars": "Page reading limit",
+  "settings.integrations.webFetchMaxCharsHint":
+    "Maximum characters returned by web_fetch (500 to 200,000).",
+  "settings.integrations.opencodeWebBridge": "OpenCode web bridge (MCP)",
+  "settings.integrations.opencodeWebBridgeHint":
+    "Exposes web_search and web_fetch to the OpenCode adapter through glm-desktop --mcp, without modifying the repository.",
   "settings.integrations.searxng": "SearXNG URL",
   "settings.integrations.notifications": "System notifications",
   "settings.integrations.notificationsHint": "notify-send when a reply or an agent mission ends.",
@@ -2490,12 +2515,15 @@ const en: Record<MessageKey, string> = {
   "web.placeholder": "Search the web…",
   "web.search": "Search",
   "web.hint":
-    "Local SearXNG when available, otherwise configured Tavily/Brave. Sources are cited.",
+    "DeepSeek Search API when configured, otherwise local SearXNG, Tavily or Brave. Sources are cited.",
   "web.read": "Read",
   "web.back": "Back to results",
   "web.insertPage": "Insert page",
   "web.insertResults": "Insert results",
   "web.truncated": "Page truncated to fit the context.",
+  "web.date": "Published",
+  "web.score": "Score",
+  "web.source": "Source",
   "composer.imageSoon": "image (vision M5)",
   "composer.removeAttachment": "Remove attachment",
   "nav.memory": "Memory",

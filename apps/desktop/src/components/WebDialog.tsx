@@ -59,10 +59,17 @@ export function WebDialog({
   function insertResults() {
     const text = [
       `Recherche web « ${query} » :`,
-      ...results.map(
-        (result, index) =>
-          `${index + 1}. ${result.title} — ${result.url}\n   ${result.snippet}`,
-      ),
+      ...results.map((result, index) => {
+        const meta = [
+          result.date ? result.date.slice(0, 10) : null,
+          typeof result.score === "number" ? `score ${result.score.toFixed(2)}` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return `${index + 1}. ${result.title} — ${result.url}${
+          meta ? ` (${meta})` : ""
+        }\n   ${result.snippet}`;
+      }),
       "",
       "Utilise ces sources si elles sont pertinentes et cite les liens.",
     ].join("\n");
@@ -130,10 +137,15 @@ export function WebDialog({
           {page ? (
             <div className="web-page">
               <header>
-                <h3>{page.title}</h3>
+                <h3>{page.title || page.url}</h3>
                 <a href={page.url} target="_blank" rel="noreferrer noopener">
                   {page.url} <ExternalLink size={12} />
                 </a>
+                {page.source && (
+                  <span className="web-page-source">
+                    {t("web.source")} : {page.source}
+                  </span>
+                )}
               </header>
               <pre>{page.text}</pre>
               {page.truncated && <p className="web-truncated">{t("web.truncated")}</p>}
@@ -170,6 +182,25 @@ export function WebDialog({
                       >
                         {result.url}
                       </a>
+                      {(result.siteName ||
+                        result.date ||
+                        typeof result.score === "number" ||
+                        result.source) && (
+                        <div className="web-result-meta">
+                          {result.siteName && <span>{result.siteName}</span>}
+                          {result.date && (
+                            <span>
+                              {t("web.date")} {result.date.slice(0, 10)}
+                            </span>
+                          )}
+                          {typeof result.score === "number" && (
+                            <span>
+                              {t("web.score")} {result.score.toFixed(2)}
+                            </span>
+                          )}
+                          <span>{result.source}</span>
+                        </div>
+                      )}
                       <p>{result.snippet}</p>
                     </div>
                     <button

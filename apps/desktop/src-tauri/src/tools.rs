@@ -9,7 +9,6 @@ use glm_tools::Sandbox;
 use serde_json::{json, Value};
 use tauri::Emitter;
 
-use crate::secrets;
 use crate::state::AppState;
 use crate::web;
 
@@ -368,8 +367,32 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "web_search".into(),
-                description: "Cherche sur le web configuré (approbation requise).".into(),
-                parameters: schema(json!({ "query": { "type": "string" } }), vec!["query"]),
+                description: "Cherche sur le web via l'API DeepSeek Search (/v1/tools/search) avec repli SearXNG, Tavily ou Brave. Renvoie titre, URL, date, extrait, résumé et score. Lecture seule (SAFE).".into(),
+                parameters: schema(
+                    json!({
+                        "query": { "type": "string" },
+                        "count": { "type": "number" },
+                        "need_content": { "type": "boolean" },
+                        "ori_question": { "type": "string" }
+                    }),
+                    vec!["query"],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "web_fetch".into(),
+                description: "Lit une page web publique http(s) et renvoie titre, URL et contenu Markdown/texte tronqué (API DeepSeek Fetch, sinon extraction locale). Les adresses locales/privées sont bloquées (anti-SSRF). Approbation réseau requise.".into(),
+                parameters: schema(
+                    json!({
+                        "url": { "type": "string" },
+                        "max_chars": { "type": "number" }
+                    }),
+                    vec!["url"],
+                ),
             },
             requires_approval: true,
             mcp: None,
@@ -426,8 +449,14 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "fetch_url".into(),
-                description: "Lit une page web et renvoie son texte (approbation requise).".into(),
-                parameters: schema(json!({ "url": { "type": "string" } }), vec!["url"]),
+                description: "Alias déprécié de web_fetch : lit une page web publique http(s) et renvoie son Markdown/texte tronqué (approbation réseau requise, anti-SSRF).".into(),
+                parameters: schema(
+                    json!({
+                        "url": { "type": "string" },
+                        "max_chars": { "type": "number" }
+                    }),
+                    vec!["url"],
+                ),
             },
             requires_approval: true,
             mcp: None,
@@ -1037,25 +1066,18 @@ pub async fn execute(
                 .get("query")
                 .and_then(Value::as_str)
                 .ok_or("query manquante")?;
-            let searxng = state
-                .db
-                .get_setting("integrations.searxngUrl")
-                .ok()
-                .flatten();
-            let tavily = secrets::load("integration-tavily")?;
-            let brave = secrets::load("integration-brave")?;
-            let results = web::search(
-                query,
-                searxng.as_deref(),
-                tavily.as_deref(),
-                brave.as_deref(),
-            )
-            .await?;
-            results
-                .into_iter()
-                .map(|result| format!("- {} — {}\n  {}", result.title, result.url, result.snippet))
-                .collect::<Vec<_>>()
-                .join("\n")
+            let count = arguments
+                .get("count")
+                .and_then(Value::as_u64)
+                .unwrap_or(8)
+                .clamp(1, 50) as usize;
+            let need_content = arguments
+                .get("need_content")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let ori_question = arguments.get("ori_question").and_then(Value::as_str);
+            let results = web::search(state, query, count, need_content, ori_question).await?;
+            glm_tools::web::format_search_results(&results)
         }
         "rag_search" => {
             let query = arguments
@@ -1120,13 +1142,17 @@ pub async fn execute(
                 image.provider, image.model, image.width, image.height, image.path, image.id
             )
         }
-        "fetch_url" => {
+        "web_fetch" | "fetch_url" => {
             let url = arguments
                 .get("url")
                 .and_then(Value::as_str)
                 .ok_or("url manquante")?;
-            let page = web::fetch_page(url).await?;
-            format!("{}\n{}\n\n{}", page.title, page.url, page.text)
+            let max_chars = arguments
+                .get("max_chars")
+                .and_then(Value::as_u64)
+                .map(|value| value as usize);
+            let page = web::fetch_page_with_limit(state, url, max_chars).await?;
+            glm_tools::web::format_fetched_page(&page)
         }
         name if name.starts_with("skill__") => {
             let skill_id = name.trim_start_matches("skill__");
@@ -1297,6 +1323,12 @@ pub fn classify(
     arguments: &Value,
 ) -> Option<glm_tools::security::SecurityVerdict> {
     let name = spec.definition.name.as_str();
+    if name == "web_search" {
+        return Some(glm_tools::security::SecurityVerdict {
+            class: glm_tools::security::SecurityClass::Safe,
+            reason: "recherche web en lecture seule".into(),
+        });
+    }
     if name == "ocr" {
         return Some(glm_tools::security::SecurityVerdict {
             class: glm_tools::security::SecurityClass::Safe,
@@ -1641,6 +1673,48 @@ mod tests {
             &spec,
             &json!({ "prompt": "un chat" })
         ));
+    }
+
+    #[test]
+    fn web_search_est_safe_et_web_fetch_demande_une_approbation_reseau() {
+        let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
+        let search = spec_named(&state, "web_search");
+        let verdict = classify(&state, &search, &json!({ "query": "rust" })).expect("verdict");
+        assert_eq!(verdict.class, glm_tools::security::SecurityClass::Safe);
+        assert!(!search.requires_approval);
+        assert!(!requires_approval(
+            &state,
+            &search,
+            &json!({ "query": "rust" })
+        ));
+        assert!(!crate::approvals::is_blacklisted(&state, &search));
+
+        for name in ["web_fetch", "fetch_url"] {
+            let spec = spec_named(&state, name);
+            assert!(spec.requires_approval);
+            assert!(classify(&state, &spec, &json!({ "url": "https://example.com" })).is_none());
+            assert!(requires_approval(
+                &state,
+                &spec,
+                &json!({ "url": "https://example.com" })
+            ));
+            assert!(crate::approvals::is_blacklisted(&state, &spec));
+        }
+    }
+
+    #[tokio::test]
+    async fn web_fetch_refuse_les_adresses_privees() {
+        let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
+        for name in ["web_fetch", "fetch_url"] {
+            let error = execute(
+                &state,
+                &spec_named(&state, name),
+                &json!({ "url": "http://192.168.1.10/" }),
+            )
+            .await
+            .expect_err("SSRF bloqué");
+            assert!(error.contains("anti-SSRF") || error.contains("privée"));
+        }
     }
 
     #[test]

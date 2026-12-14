@@ -31,6 +31,33 @@ dans l'application. Chaque carte affiche **Installé** (version détectée),
 | iFlow CLI | `iflow` | `iflow -p "{{mission}}" --yolo` | [iFlow CLI](https://github.com/iflow-ai/iflow-cli) — mode headless non documenté, arrêt annoncé en avril 2026 | Non |
 | Plandex | `plandex` | `plandex tell "{{mission}}" --auto` | [Plandex](https://docs.plandex.ai/) — commande `tell`/`--auto` non confirmée dans la doc publique | Non |
 
+## Pont web MCP OpenCode
+
+Lorsqu'une mission Flotte utilise l'adaptateur `opencode`, GLM Desktop injecte
+la variable `OPENCODE_CONFIG_CONTENT` (sans écrire dans le dépôt) avec un
+serveur MCP local :
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "glm-desktop": {
+        "type": "local",
+        "command": ["<chemin glm-desktop>", "--mcp"],
+        "protocol": "legacy",
+        "codemode": false
+      }
+    }
+  }
+}
+```
+
+Le serveur `glm-desktop --mcp` expose `web_search` et `web_fetch` en
+réutilisant `glm-tools::web` (DeepSeek Search/Fetch, repli SearXNG/Tavily/Brave,
+anti-SSRF). La configuration existante (le cas échéant) est fusionnée. Le pont
+est activé par défaut et se désactive avec `integrations.opencodeWebBridge=false`
+(Réglages → Intégrations). Les permissions d'appel restent celles d'OpenCode.
+
 ## Agents personnalisés
 
 Un agent personnalisé est un template de commande avec :

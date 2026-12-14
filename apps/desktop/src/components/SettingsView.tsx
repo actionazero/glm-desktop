@@ -1812,6 +1812,43 @@ export function SettingsView() {
         {section === "integrations" && (
           <>
             <h3>{t("settings.section.integrations")}</h3>
+            <div className="setting-row">
+              <div>
+                <strong>{t("settings.integrations.web")}</strong>
+                <p>
+                  {providers.some(
+                    (entry) => entry.provider.id === "deepseek" && entry.hasKey,
+                  )
+                    ? t("settings.integrations.webDeepseekReady")
+                    : t("settings.integrations.webHint")}
+                </p>
+              </div>
+            </div>
+            <div className="setting-row">
+              <div>
+                <strong>{t("settings.integrations.webFetchMaxChars")}</strong>
+                <p>{t("settings.integrations.webFetchMaxCharsHint")}</p>
+              </div>
+              <input
+                className="setting-number"
+                type="number"
+                min={500}
+                max={200000}
+                step={500}
+                value={get("integrations.webFetchMaxChars", "20000")}
+                onChange={(event) =>
+                  update("integrations.webFetchMaxChars", event.target.value)
+                }
+              />
+            </div>
+            <Toggle
+              checked={get("integrations.opencodeWebBridge", "true") !== "false"}
+              onChange={(value) =>
+                update("integrations.opencodeWebBridge", value ? "true" : "false")
+              }
+              label={t("settings.integrations.opencodeWebBridge")}
+              hint={t("settings.integrations.opencodeWebBridgeHint")}
+            />
             <label className="field">
               <span>{t("settings.integrations.searxng")}</span>
               <input

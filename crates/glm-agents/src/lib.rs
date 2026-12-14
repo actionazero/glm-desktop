@@ -3,6 +3,7 @@
 pub mod adapter;
 pub mod merge;
 pub mod mode;
+pub mod opencode;
 pub mod worktree;
 
 pub use adapter::{
@@ -14,6 +15,9 @@ pub use merge::{
     MergeProposal, MergeResult, TestReport,
 };
 pub use mode::{resolve_fleet_target, FleetMode};
+pub use opencode::{
+    opencode_bridge_env, opencode_config_content, OPENCODE_CONFIG_ENV, OPENCODE_MCP_SERVER,
+};
 pub use worktree::{compute_diff, prepare_worktree, remove_worktree, Diff, Worktree};
 
 #[derive(Debug, thiserror::Error)]

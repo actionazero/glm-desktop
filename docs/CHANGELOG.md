@@ -2,6 +2,36 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [Unreleased]
+
+### Ajouté
+
+- **Recherche web DeepSeek Harness (`web_search` / `web_fetch`)** :
+  - `crates/glm-tools/src/web.rs` centralise la logique : API DeepSeek
+    `POST /v1/tools/search` (titre, URL, date, extrait, résumé, score de
+    rerank, autorité) et `POST /v1/tools/fetch` (Markdown), avec repli
+    SearXNG, Tavily puis Brave et extraction HTML → Markdown locale.
+  - Clé DeepSeek lue dans le Secret Service (`deepseek`), jamais en SQLite ni
+    dans les logs ; les erreurs amont sont tronquées et expurgées.
+  - `web_search` est classé **SAFE** (lecture seule, sans approbation).
+    `web_fetch` exige une **approbation réseau** (`outbound` dans la liste
+    noire par défaut) et applique une protection **anti-SSRF** : schémas
+    http(s) uniquement, refus des identifiants intégrés, de localhost/`.local`/
+    `.internal`, des IP privées/loopback/link-local/réservées et des noms qui
+    résolvent vers ces plages (chaque redirection est revalidée, HTTPS → HTTP
+    refusé). Limite de caractères réglable (`integrations.webFetchMaxChars`,
+    20 000 par défaut, 500–200 000).
+  - `fetch_url` est conservé comme **alias déprécié** de `web_fetch`.
+  - `glm-server` reste pass-through : `web_search` et `web_fetch` sont
+    éligibles à `server.toolAllowlist` mais le serveur HTTP ne les exécute
+    jamais.
+  - Pont OpenCode : `crates/glm-agents` génère `OPENCODE_CONFIG_CONTENT` pour
+    déclarer le serveur MCP local `glm-desktop --mcp`, qui expose désormais
+    `web_search` et `web_fetch` sans dupliquer la logique. Désactivable via
+    `integrations.opencodeWebBridge`.
+  - Dialogue de recherche : date, score, site et source affichés ; résumé
+    inclus dans les résultats insérés.
+
 ## [2.2.2] — 2026-12-14
 
 ### Corrigé

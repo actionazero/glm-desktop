@@ -104,7 +104,7 @@ impl Effort {
 fn mode_for_tool(name: &str) -> BudgetMode {
     match name {
         "run_command" | "run_shell" | "write_file" | "screenshot" => BudgetMode::Code,
-        "web_search" | "fetch_url" => BudgetMode::Research,
+        "web_search" | "web_fetch" | "fetch_url" => BudgetMode::Research,
         _ if name.starts_with("connection_") => BudgetMode::Research,
         _ => BudgetMode::Chat,
     }
@@ -862,6 +862,8 @@ mod tests {
     fn mode_upgrades_with_tool_types() {
         assert_eq!(mode_for_tool("read_file"), BudgetMode::Chat);
         assert_eq!(mode_for_tool("web_search"), BudgetMode::Research);
+        assert_eq!(mode_for_tool("web_fetch"), BudgetMode::Research);
+        assert_eq!(mode_for_tool("fetch_url"), BudgetMode::Research);
         assert_eq!(mode_for_tool("run_command"), BudgetMode::Code);
         assert!(BudgetMode::Code > BudgetMode::Research);
     }
