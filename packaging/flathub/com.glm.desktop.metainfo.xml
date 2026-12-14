@@ -61,6 +61,11 @@
     <content_attribute id="social-chat">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="2.2.1" date="2026-12-14">
+      <description>
+        <p>Curseur Effort (Faible, Moyen, Max) avec budget, mémoire et checkpoints adaptés.</p>
+      </description>
+    </release>
     <release version="2.2.0" date="2026-12-13">
       <description>
         <p>Function calling OpenAI côté client : outils relayés sans exécution serveur, allowlist et liste noire de sécurité, tool_calls JSON et SSE, tests de conformance.</p>
