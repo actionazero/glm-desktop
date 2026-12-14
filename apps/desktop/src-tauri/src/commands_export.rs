@@ -51,7 +51,7 @@ fn run_chrome(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn export_artifact_png(html: String, path: String) -> Result<String, String> {
     let temp = temp_html(&html)?;
     let url = format!("file://{}", temp.to_string_lossy());
@@ -72,7 +72,7 @@ pub fn export_artifact_png(html: String, path: String) -> Result<String, String>
     Ok(path)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn export_conversation_pdf(
     state: State<'_, AppState>,
     session_id: String,

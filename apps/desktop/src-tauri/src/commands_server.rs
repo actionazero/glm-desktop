@@ -71,7 +71,7 @@ fn effective_allowlist(state: &AppState) -> Vec<String> {
         .collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn server_tools_catalog(state: State<'_, AppState>) -> Vec<ServerToolEntry> {
     let allowed = stored_allowlist(&state);
     crate::tools::definitions(&state)
@@ -86,14 +86,14 @@ pub fn server_tools_catalog(state: State<'_, AppState>) -> Vec<ServerToolEntry> 
         .collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn server_tool_allowlist_get(state: State<'_, AppState>) -> Vec<String> {
     stored_allowlist(&state)
 }
 
 /// Enregistre l'allowlist (`settings.server.toolAllowlist`, JSON). Les outils
 /// bloqués sont refusés même si l'UI ou un client les propose.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn server_tool_allowlist_set(
     state: State<'_, AppState>,
     tools: Vec<String>,
@@ -116,7 +116,7 @@ fn ensure_stopped(state: &AppState) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn server_status(state: State<'_, AppState>) -> ServerStatus {
     state.server.status(&state.db)
 }
@@ -135,7 +135,7 @@ pub async fn server_stop(state: State<'_, AppState>) -> Result<(), String> {
 
 /// Génère un jeton, l'enregistre dans le trousseau et active l'authentification.
 /// Le jeton est renvoyé une seule fois à l'UI, jamais journalisé ni stocké en base.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn server_generate_token(state: State<'_, AppState>) -> Result<String, String> {
     ensure_stopped(&state)?;
     let token = glm_server::generate_token();
@@ -147,7 +147,7 @@ pub fn server_generate_token(state: State<'_, AppState>) -> Result<String, Strin
     Ok(token)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn server_clear_token(state: State<'_, AppState>) -> Result<(), String> {
     ensure_stopped(&state)?;
     secrets::delete(TOKEN_ACCOUNT)?;
@@ -157,7 +157,7 @@ pub fn server_clear_token(state: State<'_, AppState>) -> Result<(), String> {
         .map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn server_set_port(state: State<'_, AppState>, port: u16) -> Result<(), String> {
     ensure_stopped(&state)?;
     if port < 1024 {

@@ -134,7 +134,7 @@ fn view(provider: Provider) -> ProviderView {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_provider_catalog() -> Vec<ProviderCatalogEntry> {
     let entries = [
         (
@@ -231,13 +231,13 @@ pub fn list_provider_catalog() -> Vec<ProviderCatalogEntry> {
         .collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_providers(state: State<'_, AppState>) -> Result<Vec<ProviderView>, String> {
     let providers = state.db.list_providers().map_err(failure)?;
     Ok(providers.into_iter().map(view).collect())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_provider(
     state: State<'_, AppState>,
     input: ProviderInput,
@@ -392,7 +392,7 @@ pub async fn list_all_models(state: State<'_, AppState>) -> Result<Vec<ProviderM
     Ok(results)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn toggle_model_pin(
     state: State<'_, AppState>,
     provider_id: String,
@@ -404,7 +404,7 @@ pub fn toggle_model_pin(
         .map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_model_pins(state: State<'_, AppState>) -> Result<Vec<(String, String)>, String> {
     state.db.list_model_pins().map_err(failure)
 }

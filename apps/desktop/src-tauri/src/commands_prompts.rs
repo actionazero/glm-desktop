@@ -4,12 +4,12 @@ use tauri::State;
 
 use crate::state::AppState;
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn prompts_list(state: State<'_, AppState>) -> Result<Vec<glm_memory::Prompt>, String> {
     state.db.list_prompts().map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn prompt_save(
     state: State<'_, AppState>,
     prompt: glm_memory::PromptInput,
@@ -20,7 +20,7 @@ pub fn prompt_save(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn prompt_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
     state
         .db
@@ -28,7 +28,7 @@ pub fn prompt_delete(state: State<'_, AppState>, id: String) -> Result<(), Strin
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn prompt_duplicate(
     state: State<'_, AppState>,
     id: String,
@@ -40,14 +40,14 @@ pub fn prompt_duplicate(
 }
 
 /// Exporte toute la bibliothèque en JSON (sans secret : il n'y en a pas).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn prompts_export(state: State<'_, AppState>) -> Result<String, String> {
     let prompts = state.db.list_prompts().map_err(|error| error.to_string())?;
     serde_json::to_string_pretty(&prompts).map_err(|error| error.to_string())
 }
 
 /// Importe un tableau JSON de prompts ; les identifiants sont régénérés.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn prompts_import(
     state: State<'_, AppState>,
     json: String,

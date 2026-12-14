@@ -13,7 +13,7 @@ pub struct ToolCatalogEntry {
     pub requires_approval: bool,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn subagent_profiles_list(
     state: State<'_, AppState>,
 ) -> Result<Vec<glm_memory::SubagentProfile>, String> {
@@ -23,7 +23,7 @@ pub fn subagent_profiles_list(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn subagent_profile_save(
     state: State<'_, AppState>,
     mut profile: glm_memory::SubagentProfileInput,
@@ -68,7 +68,7 @@ pub fn subagent_profile_save(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn subagent_profile_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
     state
         .db
@@ -76,7 +76,7 @@ pub fn subagent_profile_delete(state: State<'_, AppState>, id: String) -> Result
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn tools_catalog(state: State<'_, AppState>) -> Vec<ToolCatalogEntry> {
     crate::tools::definitions(&state)
         .into_iter()

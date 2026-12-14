@@ -346,13 +346,7 @@ fn emit_automation(app: &AppHandle, automation: &glm_memory::Automation) {
 }
 
 fn truncate_output(text: &str) -> String {
-    let count = text.chars().count();
-    if count <= MAX_SUMMARY_CHARS {
-        return text.to_string();
-    }
-    text.chars()
-        .skip(count - MAX_SUMMARY_CHARS)
-        .collect::<String>()
+    crate::output::keep_last(text, MAX_SUMMARY_CHARS)
 }
 
 impl AutomationManager {
@@ -764,13 +758,7 @@ impl AutomationManager {
                     ChatEvent::Token { delta } => {
                         output.push_str(&delta);
                         iteration_text.push_str(&delta);
-                        if output.chars().count() > MAX_OUTPUT_CHARS {
-                            let keep: String = output
-                                .chars()
-                                .skip(output.chars().count() - MAX_OUTPUT_CHARS / 2)
-                                .collect();
-                            output = keep;
-                        }
+                        crate::output::trim_tail(&mut output, MAX_OUTPUT_CHARS);
                     }
                     ChatEvent::Thinking { delta } => {
                         let _ = delta;

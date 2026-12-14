@@ -16,12 +16,12 @@ pub async fn background_list(
     Ok(state.background.list().await)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn background_cancel(state: State<'_, AppState>, id: String) -> Result<bool, String> {
     Ok(state.background.cancel(&id))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn background_cancel_all(state: State<'_, AppState>) -> Result<(), String> {
     state.background.cancel_all();
     Ok(())
@@ -50,7 +50,7 @@ pub async fn quit_app(
 }
 
 /// Compte les tâches encore actives (utilisé par l'UI avant fermeture).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn background_running(state: State<'_, AppState>) -> usize {
     state.background.running_count()
 }

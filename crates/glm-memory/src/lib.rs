@@ -1132,6 +1132,11 @@ impl Db {
     }
 
     fn prepare(connection: Connection) -> Result<Self, MemoryError> {
+        // Le verrou global `Mutex<Connection>` peut être tenu plusieurs
+        // centaines de millisecondes quand un agent écrit sa sortie pendant que
+        // le processeur est saturé : on laisse SQLite réessayer au lieu de
+        // renvoyer immédiatement `SQLITE_BUSY`.
+        connection.busy_timeout(std::time::Duration::from_secs(5))?;
         connection.pragma_update(None, "journal_mode", "WAL")?;
         connection.pragma_update(None, "synchronous", "NORMAL")?;
         connection.pragma_update(None, "foreign_keys", "ON")?;
@@ -5005,6 +5010,19 @@ mod tests {
     fn migrates_to_current_version() {
         let db = db();
         assert_eq!(db.schema_version().expect("version"), SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn attend_au_lieu_d_echouer_sur_base_verrouillee() {
+        // Sans busy_timeout, toute écriture concurrente renvoie SQLITE_BUSY :
+        // c'est ce qui faisait échouer les commandes pendant qu'un agent
+        // écrivait sa sortie. La connexion doit attendre au moins 1 seconde.
+        let db = db();
+        let connection = db.lock().expect("verrou");
+        let timeout: i64 = connection
+            .query_row("PRAGMA busy_timeout", [], |row| row.get(0))
+            .expect("busy_timeout");
+        assert!(timeout >= 1_000, "busy_timeout trop court : {timeout} ms");
     }
 
     #[test]

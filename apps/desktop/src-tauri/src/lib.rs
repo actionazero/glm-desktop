@@ -43,6 +43,7 @@ mod images;
 mod mcp;
 mod memory;
 mod notifications;
+mod output;
 mod secrets;
 mod server;
 mod skills;

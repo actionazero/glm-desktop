@@ -22,7 +22,7 @@ pub async fn subagents_list(state: State<'_, AppState>) -> Result<Vec<SubagentVi
     Ok(state.subagents.list().await)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn subagent_cancel(state: State<'_, AppState>, id: String) -> Result<bool, String> {
     Ok(state.subagents.cancel(&id))
 }
@@ -32,7 +32,7 @@ pub fn subagent_cancel(state: State<'_, AppState>, id: String) -> Result<bool, S
 /// Le worktree est créé depuis le dépôt demandé (aucune écriture dans le
 /// dépôt principal), puis le pipeline de sous-agent applique le prompt, le
 /// modèle et les outils du profil.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn subagent_start(
     state: State<'_, AppState>,
     app: AppHandle,

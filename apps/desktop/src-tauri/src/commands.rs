@@ -412,12 +412,12 @@ fn cancel_generation(state: &AppState, session_id: &str) {
 
 // ---- Sessions -----------------------------------------------------------
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_sessions(state: State<'_, AppState>) -> Result<Vec<Session>, String> {
     state.db.list_sessions().map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn create_session(
     state: State<'_, AppState>,
     model: Option<String>,
@@ -436,7 +436,7 @@ pub fn create_session(
         .map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rename_session(
     state: State<'_, AppState>,
     session_id: String,
@@ -449,13 +449,13 @@ pub fn rename_session(
     state.db.require_session(&session_id).map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_session(state: State<'_, AppState>, session_id: String) -> Result<(), String> {
     cancel_generation(&state, &session_id);
     state.db.delete_session(&session_id).map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_messages(
     state: State<'_, AppState>,
     session_id: String,
@@ -463,7 +463,7 @@ pub fn list_messages(
     state.db.list_messages(&session_id).map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn branch_session(
     state: State<'_, AppState>,
     session_id: String,
@@ -477,7 +477,7 @@ pub fn branch_session(
 
 // ---- Génération ---------------------------------------------------------
 
-#[tauri::command]
+#[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
 pub fn send_message(
     app: AppHandle,
@@ -565,13 +565,13 @@ pub fn send_message(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stop_generation(state: State<'_, AppState>, session_id: String) -> Result<(), String> {
     cancel_generation(&state, &session_id);
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
 pub fn regenerate(
     app: AppHandle,
@@ -632,7 +632,7 @@ pub fn regenerate(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
 pub fn resume_generation(
     app: AppHandle,
@@ -694,7 +694,7 @@ pub fn resume_generation(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
 pub fn edit_message(
     app: AppHandle,
@@ -794,7 +794,7 @@ pub async fn ollama_models(state: State<'_, AppState>) -> Result<OllamaStatus, S
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn export_session(
     state: State<'_, AppState>,
     session_id: String,
@@ -931,12 +931,12 @@ fn escape_html(value: &str) -> String {
 
 // ---- Bots ---------------------------------------------------------------
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_bots(state: State<'_, AppState>) -> Result<Vec<Bot>, String> {
     state.db.list_bots().map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn create_bot(
     state: State<'_, AppState>,
     name: String,
@@ -950,7 +950,7 @@ pub fn create_bot(
         .map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn update_bot(
     state: State<'_, AppState>,
     bot_id: String,
@@ -965,7 +965,7 @@ pub fn update_bot(
         .map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_bot(state: State<'_, AppState>, bot_id: String) -> Result<(), String> {
     if let Ok(mut map) = state.generations.lock() {
         let sessions: Vec<String> = state
@@ -985,7 +985,7 @@ pub fn delete_bot(state: State<'_, AppState>, bot_id: String) -> Result<(), Stri
     state.db.delete_bot(&bot_id).map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_session_bot(
     state: State<'_, AppState>,
     session_id: String,
@@ -999,7 +999,7 @@ pub fn set_session_bot(
 
 // ---- Mémoire ------------------------------------------------------------
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_memories(
     state: State<'_, AppState>,
     limit: Option<u32>,
@@ -1010,7 +1010,7 @@ pub fn list_memories(
         .map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn add_memory(
     state: State<'_, AppState>,
     content: String,
@@ -1028,12 +1028,12 @@ pub fn add_memory(
         .map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_memory(state: State<'_, AppState>, memory_id: String) -> Result<(), String> {
     state.db.delete_memory(&memory_id).map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn search_memories(
     state: State<'_, AppState>,
     query: String,
@@ -1046,7 +1046,7 @@ pub fn search_memories(
         .map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn search_messages(
     state: State<'_, AppState>,
     query: String,
@@ -1059,7 +1059,7 @@ pub fn search_messages(
 }
 
 /// Variante hybride (BM25 + rerank cosinus local) sans changer `search_messages`.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn search_messages_hybrid(
     state: State<'_, AppState>,
     query: String,
@@ -1089,8 +1089,20 @@ pub struct HardwareInfo {
     pub ram_available_mib: u64,
 }
 
+// `nvidia-smi` est un sous-processus bloquant (lent quand le GPU travaille) :
+// on l'exécute sur le pool bloquant, jamais sur le thread de l'interface.
 #[tauri::command]
-pub fn hardware_info() -> HardwareInfo {
+pub async fn hardware_info() -> HardwareInfo {
+    tauri::async_runtime::spawn_blocking(hardware_info_blocking)
+        .await
+        .unwrap_or(HardwareInfo {
+            gpu: None,
+            ram_total_mib: 0,
+            ram_available_mib: 0,
+        })
+}
+
+fn hardware_info_blocking() -> HardwareInfo {
     let gpu = std::process::Command::new("nvidia-smi")
         .args([
             "--query-gpu=name,memory.total,memory.free",
@@ -1422,7 +1434,7 @@ mod tests {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn resolve_tool_approval(
     state: State<'_, AppState>,
     call_id: String,
@@ -1457,7 +1469,7 @@ pub fn resolve_tool_approval(
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_tool_calls(
     state: State<'_, AppState>,
     session_id: String,

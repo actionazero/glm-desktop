@@ -312,7 +312,7 @@ pub async fn download_update(
 }
 
 /// Vrai si un agent d'authentification polkit tourne sur la session.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn polkit_agent_available() -> bool {
     // Omarchy embarque son agent polkit dans Quickshell (plugin omarchy.polkit).
     const AGENTS: [&str; 9] = [

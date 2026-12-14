@@ -5,7 +5,7 @@ use tauri::{AppHandle, State};
 use crate::automations::{self, next_scheduled_run, parse_trigger, TriggerSpec};
 use crate::state::AppState;
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn automations_list(state: State<'_, AppState>) -> Result<Vec<glm_memory::Automation>, String> {
     state
         .db
@@ -13,7 +13,7 @@ pub fn automations_list(state: State<'_, AppState>) -> Result<Vec<glm_memory::Au
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn automation_get(
     state: State<'_, AppState>,
     id: String,
@@ -24,7 +24,7 @@ pub fn automation_get(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn automation_save(
     state: State<'_, AppState>,
     mut automation: glm_memory::AutomationInput,
@@ -90,7 +90,7 @@ pub fn automation_save(
         .ok_or_else(|| "Automatisation introuvable après enregistrement.".to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn automation_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
     state
         .db
@@ -98,7 +98,7 @@ pub fn automation_delete(state: State<'_, AppState>, id: String) -> Result<(), S
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn automation_set_enabled(
     state: State<'_, AppState>,
     id: String,
@@ -141,7 +141,7 @@ pub fn automation_set_enabled(
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn automation_runs_list(
     state: State<'_, AppState>,
     automation_id: Option<String>,
@@ -153,7 +153,7 @@ pub fn automation_runs_list(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn automation_run_now(
     state: State<'_, AppState>,
     app: AppHandle,
@@ -165,13 +165,13 @@ pub fn automation_run_now(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn automation_cancel_run(state: State<'_, AppState>, run_id: String) -> Result<bool, String> {
     Ok(state.automation.cancel(&run_id))
 }
 
 /// Vérifie une expression cron et renvoie sa prochaine exécution.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn automation_preview_cron(
     expression: String,
     after: Option<i64>,

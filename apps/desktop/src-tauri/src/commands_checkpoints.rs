@@ -5,12 +5,12 @@ use tauri::State;
 use crate::checkpoints::{self, CheckpointView};
 use crate::state::AppState;
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn checkpoint_latest(state: State<'_, AppState>, session_id: String) -> Option<CheckpointView> {
     checkpoints::latest(&session_id, &state).map(CheckpointView::from)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn checkpoint_rollback(
     state: State<'_, AppState>,
     session_id: String,

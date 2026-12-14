@@ -5,7 +5,7 @@ use tauri::{AppHandle, State};
 use crate::state::AppState;
 use crate::terminal::TerminalView;
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn terminal_create(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -16,12 +16,12 @@ pub fn terminal_create(
     state.terminal.create(app, cwd, cols, rows)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn terminal_write(state: State<'_, AppState>, id: String, data: String) -> Result<(), String> {
     state.terminal.write(&id, &data)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn terminal_resize(
     state: State<'_, AppState>,
     id: String,
@@ -31,13 +31,13 @@ pub fn terminal_resize(
     state.terminal.resize(&id, cols, rows)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn terminal_close(state: State<'_, AppState>, id: String) -> Result<(), String> {
     state.terminal.close(&id);
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn terminal_cwd(state: State<'_, AppState>, id: String) -> Option<String> {
     state.terminal.cwd(&id)
 }

@@ -18,7 +18,7 @@ fn app_handle(state: &State<'_, AppState>) -> Option<AppHandle> {
         .and_then(|handle| handle.clone())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn voice_status(state: State<'_, AppState>) -> VoiceStatus {
     voice::status(&voice::VoiceConfig::load(&state.db))
 }
@@ -40,41 +40,41 @@ pub async fn speak(text: String, state: State<'_, AppState>) -> Result<(), Strin
 }
 
 /// Démarre l'écoute continue (mode conversation).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn voice_conversation_start(state: State<'_, AppState>) -> Result<VoiceSessionStatus, String> {
     let app = app_handle(&state);
     state.voice.start(app)
 }
 
 /// Arrête l'écoute et la lecture en cours.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn voice_conversation_stop(state: State<'_, AppState>) -> VoiceSessionStatus {
     let app = app_handle(&state);
     state.voice.stop(app)
 }
 
 /// Statut courant (état visible, niveau, file de lecture, dernière transcription).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn voice_conversation_status(state: State<'_, AppState>) -> VoiceSessionStatus {
     state.voice.status()
 }
 
 /// Interrompt la lecture en cours (bouton UI ou barge-in manuel).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn voice_interrupt(state: State<'_, AppState>) -> VoiceSessionStatus {
     let app = app_handle(&state);
     state.voice.interrupt(app)
 }
 
 /// Pousse une transcription (moteur externe ou test du pipeline).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn voice_push_transcript(text: String, state: State<'_, AppState>) -> VoiceSessionStatus {
     let app = app_handle(&state);
     state.voice.push_transcript(&text, app)
 }
 
 /// Lit un texte complet, découpé en phrases, de façon annulable.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn voice_speak_text(text: String, state: State<'_, AppState>) -> Result<(), String> {
     let app = app_handle(&state);
     state.voice.speak_text(&text, app)
@@ -82,14 +82,14 @@ pub fn voice_speak_text(text: String, state: State<'_, AppState>) -> Result<(), 
 
 /// Lecture au fil de l'eau : reçoit un delta de génération et joue les
 /// phrases complètes dès qu'elles sont disponibles.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn voice_speak_push(delta: String, state: State<'_, AppState>) -> Result<usize, String> {
     let app = app_handle(&state);
     state.voice.speak_push(&delta, app)
 }
 
 /// Fin de génération : lit le reliquat et rend l'écoute.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn voice_speak_flush(state: State<'_, AppState>) -> VoiceSessionStatus {
     let app = app_handle(&state);
     state.voice.speak_flush(app)

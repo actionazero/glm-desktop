@@ -27,12 +27,12 @@ fn file_name(path: &str) -> String {
         .unwrap_or_else(|| path.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn documents_list(state: State<'_, AppState>) -> Result<Vec<Document>, String> {
     state.db.list_documents().map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn documents_stats(state: State<'_, AppState>) -> Result<DocumentStats, String> {
     documents::stats(&state.db)
 }
@@ -112,7 +112,7 @@ pub async fn documents_reindex(
     Ok(DocumentIngestReport { documents, failed })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn documents_delete(state: State<'_, AppState>, document_id: String) -> Result<(), String> {
     if state
         .db
@@ -142,7 +142,7 @@ pub async fn documents_search(
 }
 
 /// Ouvre un document du corpus avec l'application par défaut du bureau.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn documents_open_path(state: State<'_, AppState>, path: String) -> Result<(), String> {
     let canonical = documents::open_document(&state.db, &path)?;
     std::process::Command::new("xdg-open")

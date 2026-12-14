@@ -15,7 +15,7 @@ fn failure(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn user_memory_list(
     state: State<'_, AppState>,
     search: Option<String>,
@@ -27,7 +27,7 @@ pub fn user_memory_list(
         .map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn user_memory_upsert(
     state: State<'_, AppState>,
     content: String,
@@ -46,12 +46,12 @@ pub fn user_memory_upsert(
         .map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn user_memory_delete(state: State<'_, AppState>, memory_id: String) -> Result<(), String> {
     state.db.user_memory_delete(&memory_id).map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn user_memory_toggle_pin(
     state: State<'_, AppState>,
     memory_id: String,
@@ -59,14 +59,14 @@ pub fn user_memory_toggle_pin(
     state.db.user_memory_toggle_pin(&memory_id).map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn user_memory_clear(state: State<'_, AppState>) -> Result<usize, String> {
     state.db.user_memory_clear().map_err(failure)
 }
 
 /// Active/désactive l'auto-mémorisation (`kind = "auto"`) ou l'injection
 /// (`kind = "inject"`). Le choix est persisté dans les réglages.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn user_memory_set_enabled(
     state: State<'_, AppState>,
     kind: String,

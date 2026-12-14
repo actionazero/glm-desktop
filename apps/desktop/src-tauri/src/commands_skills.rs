@@ -5,12 +5,12 @@ use tauri::State;
 use crate::skills::{self, Skill};
 use crate::state::AppState;
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_skills(_state: State<'_, AppState>) -> Result<Vec<Skill>, String> {
     skills::list_skills()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
 pub fn create_skill(
     _state: State<'_, AppState>,
@@ -31,7 +31,7 @@ pub fn create_skill(
     )
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
 pub fn update_skill(
     _state: State<'_, AppState>,
@@ -54,17 +54,17 @@ pub fn update_skill(
     )
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn duplicate_skill(_state: State<'_, AppState>, skill_id: String) -> Result<Skill, String> {
     skills::duplicate_skill(&skill_id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn restore_builtin_skills(_state: State<'_, AppState>) -> Result<usize, String> {
     skills::restore_builtin_skills()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn restore_builtin_skill(
     _state: State<'_, AppState>,
     skill_id: String,
@@ -72,7 +72,7 @@ pub fn restore_builtin_skill(
     skills::restore_builtin_skill(&skill_id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_skill(_state: State<'_, AppState>, skill_id: String) -> Result<(), String> {
     skills::delete_skill(&skill_id)
 }
@@ -84,7 +84,7 @@ pub async fn preview_skill_url(url: String) -> Result<skills::SkillDraft, String
 }
 
 /// Écrit une compétence prévisualisée et confirmée par l'utilisateur.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn import_skill_draft(draft: skills::SkillDraft) -> Result<skills::Skill, String> {
     skills::import_skill_draft(&draft)
 }

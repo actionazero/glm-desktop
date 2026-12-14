@@ -39,7 +39,7 @@ pub async fn images_generate(
 }
 
 /// Liste la galerie, avec filtre optionnel par provider.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn images_list(
     state: State<'_, AppState>,
     provider: Option<String>,
@@ -48,19 +48,19 @@ pub fn images_list(
 }
 
 /// Providers présents dans la galerie (pour construire le filtre).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn images_providers(state: State<'_, AppState>) -> Result<Vec<String>, String> {
     Ok(images::providers(&state.db))
 }
 
 /// Supprime une image de la galerie et son fichier.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn images_delete(state: State<'_, AppState>, image_id: String) -> Result<(), String> {
     images::delete(&state.db, &image_id)
 }
 
 /// Marque ou démarque une image comme favorite.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn images_favorite(
     state: State<'_, AppState>,
     image_id: String,
@@ -76,7 +76,7 @@ pub fn images_favorite(
 }
 
 /// Exporte un PNG de la galerie vers un chemin choisi (répertoire personnel).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn images_export(
     state: State<'_, AppState>,
     image_id: String,
@@ -86,7 +86,7 @@ pub fn images_export(
 }
 
 /// Ouvre une image de la galerie avec la visionneuse du bureau.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn images_open(state: State<'_, AppState>, image_id: String) -> Result<(), String> {
     let path = gallery_path_for(&state.db, &image_id)?;
     std::process::Command::new("xdg-open")

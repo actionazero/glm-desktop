@@ -103,7 +103,7 @@ pub(crate) async fn ensure_connected(
     connect_server(state, &server).await
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_mcp_servers(state: State<'_, AppState>) -> Result<Vec<McpServerView>, String> {
     let servers = state.db.list_mcp_servers().map_err(failure)?;
     Ok(servers
@@ -164,7 +164,7 @@ pub async fn call_mcp_tool(
         .map_err(|error| format!("Appel MCP échoué : {error}"))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
 pub fn save_mcp_server(
     state: State<'_, AppState>,

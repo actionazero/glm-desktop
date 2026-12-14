@@ -10,17 +10,17 @@ fn parse(id: &str) -> Result<ConnectorId, String> {
     ConnectorId::from_str(id).ok_or_else(|| format!("Connecteur inconnu : {id}"))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn connections_list(state: State<'_, AppState>) -> Result<Vec<ConnectionView>, String> {
     state.connections.list()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn connection_get(state: State<'_, AppState>, id: String) -> Result<ConnectionView, String> {
     state.connections.get(parse(&id)?)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn connection_save_config(
     state: State<'_, AppState>,
     id: String,
@@ -29,7 +29,7 @@ pub fn connection_save_config(
     state.connections.save_config(parse(&id)?, config)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn connection_set_enabled(
     state: State<'_, AppState>,
     id: String,
@@ -40,7 +40,7 @@ pub fn connection_set_enabled(
     state.connections.get(connector)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn connection_set_send_allowed(
     state: State<'_, AppState>,
     id: String,
@@ -51,7 +51,7 @@ pub fn connection_set_send_allowed(
     state.connections.get(connector)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn connection_set_token(
     state: State<'_, AppState>,
     id: String,
@@ -68,7 +68,7 @@ pub fn connection_set_token(
     state.connections.get(connector)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn connection_set_password(
     state: State<'_, AppState>,
     id: String,
@@ -108,7 +108,7 @@ pub async fn connection_test(
     Ok(view)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn connection_disconnect(
     state: State<'_, AppState>,
     id: String,
@@ -118,7 +118,7 @@ pub fn connection_disconnect(
     state.connections.get(connector)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn connection_purge(state: State<'_, AppState>, id: String) -> Result<ConnectionView, String> {
     let connector = parse(&id)?;
     state.connections.purge(connector)?;
@@ -148,7 +148,7 @@ pub async fn connections_reevaluate(
     Ok(connected)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn connection_oauth_start(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -257,7 +257,7 @@ pub async fn connection_whatsapp_stop(state: State<'_, AppState>) -> Result<(), 
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn connection_events(
     state: State<'_, AppState>,
     limit: Option<u32>,

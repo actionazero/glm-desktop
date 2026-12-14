@@ -401,7 +401,16 @@ fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, spec: AgentSpec, mo
                                 truncate_output(&mut output);
                             }
                             if last_flush.elapsed() >= FLUSH_INTERVAL {
-                                let _ = state.db.update_agent_run_output(&run.id, &output);
+                                // Écriture SQLite sur le pool bloquant : le verrou
+                                // global de la base peut être tenu longtemps quand
+                                // l'agent sature le processeur.
+                                let db = state.db.clone();
+                                let run_id = run.id.clone();
+                                let snapshot = output.clone();
+                                let _ = tokio::task::spawn_blocking(move || {
+                                    db.update_agent_run_output(&run_id, &snapshot)
+                                })
+                                .await;
                                 last_flush = Instant::now();
                             }
                         }
@@ -412,11 +421,6 @@ fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, spec: AgentSpec, mo
         }
 
         let exit_code = child.wait().await.ok().and_then(|status| status.code());
-        let diff = if mode == FleetMode::Direct {
-            glm_agents::Diff::default()
-        } else {
-            compute_diff(Path::new(&run.worktree)).unwrap_or_default()
-        };
         let status = if stopped {
             "stopped"
         } else if exit_code == Some(0) {
@@ -425,22 +429,38 @@ fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, spec: AgentSpec, mo
             "failed"
         };
 
-        let _ = state.db.finish_agent_run(
-            &run.id,
-            status,
-            exit_code,
-            &output,
-            &diff.text,
-            diff.files_changed,
-            diff.insertions,
-            diff.deletions,
-        );
+        // Clôture bloquante (diff git, écriture SQLite de la sortie complète,
+        // notification) : hors du worker tokio, comme le flush de sortie.
+        let db = state.db.clone();
+        let run_id = run.id.clone();
+        let worktree = run.worktree.clone();
+        let agent_id = run.agent.clone();
+        tokio::task::spawn_blocking(move || {
+            let diff = if mode == FleetMode::Direct {
+                glm_agents::Diff::default()
+            } else {
+                compute_diff(Path::new(&worktree)).unwrap_or_default()
+            };
+            let _ = db.finish_agent_run(
+                &run_id,
+                status,
+                exit_code,
+                &output,
+                &diff.text,
+                diff.files_changed,
+                diff.insertions,
+                diff.deletions,
+            );
+            crate::notifications::notify_if_enabled(
+                &db,
+                "Agent terminé",
+                &format!("{} · {}", agent_label(status), agent_id),
+            );
+        })
+        .await
+        .ok();
+
         state.fleet.remove(&run.id);
-        crate::notifications::notify_if_enabled(
-            &state.db,
-            "Agent terminé",
-            &format!("{} · {}", agent_label(status), run.agent),
-        );
         emit_run(&app, &state, &run.id);
     });
 }
@@ -503,14 +523,7 @@ fn emit_run(app: &AppHandle, state: &AppState, run_id: &str) {
 }
 
 fn truncate_output(output: &mut String) {
-    if output.chars().count() <= MAX_OUTPUT_CHARS {
-        return;
-    }
-    let keep: String = output
-        .chars()
-        .skip(output.chars().count() - MAX_OUTPUT_CHARS / 2)
-        .collect();
-    *output = keep;
+    crate::output::trim_tail(output, MAX_OUTPUT_CHARS);
 }
 
 #[cfg(test)]

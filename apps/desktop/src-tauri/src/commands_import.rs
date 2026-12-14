@@ -58,7 +58,7 @@ fn parse_file(
     Ok((conversations, detected))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn conversations_preview(
     state: State<'_, AppState>,
     path: String,
@@ -80,7 +80,7 @@ pub fn conversations_preview(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn conversations_import(
     state: State<'_, AppState>,
     path: String,

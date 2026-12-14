@@ -11,8 +11,19 @@ use tauri::{AppHandle, State};
 use crate::fleet;
 use crate::state::AppState;
 
+// La détection lance un sous-processus `--version` par agent : on l'exécute
+// sur le pool bloquant pour ne jamais geler l'interface ni un worker tokio.
 #[tauri::command]
-pub fn detect_agents(state: State<'_, AppState>) -> Vec<AgentInfo> {
+pub async fn detect_agents(app: AppHandle) -> Vec<AgentInfo> {
+    tauri::async_runtime::spawn_blocking(move || detect_agents_blocking(&app))
+        .await
+        .unwrap_or_default()
+}
+
+fn detect_agents_blocking(app: &AppHandle) -> Vec<AgentInfo> {
+    use tauri::Manager;
+
+    let state = app.state::<AppState>();
     let mut agents = builtins().iter().map(AgentSpec::detect).collect::<Vec<_>>();
     if let Ok(customs) = state.db.list_custom_agents() {
         for custom in customs {
@@ -31,7 +42,7 @@ pub fn detect_agents(state: State<'_, AppState>) -> Vec<AgentInfo> {
 }
 
 /// Active ou désactive un agent dans la flotte (état persisté en réglage).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_agent_enabled(
     state: State<'_, AppState>,
     id: String,
@@ -47,7 +58,7 @@ pub fn set_agent_enabled(
 
 /// Associe un fournisseur (et un modèle optionnel) à un agent compatible
 /// avec les endpoints arbitraires. `provider_id = None` efface la liaison.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_agent_endpoint(
     state: State<'_, AppState>,
     id: String,
@@ -68,7 +79,7 @@ pub fn set_agent_endpoint(
 }
 
 /// Vrai si `path` est (ou est à l'intérieur d')un dépôt git.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn is_git_repo(path: String) -> bool {
     let candidate = Path::new(&path);
     if !candidate.is_dir() {
@@ -83,18 +94,27 @@ pub fn is_git_repo(path: String) -> bool {
         .unwrap_or(false)
 }
 
+// La création des worktrees git est bloquante (sous-processus) : on l'exécute
+// sur le pool bloquant, jamais sur le thread principal de l'interface.
 #[tauri::command]
-pub fn start_fleet(
+pub async fn start_fleet(
     app: AppHandle,
-    state: State<'_, AppState>,
     repo: String,
     task: String,
     agents: Vec<String>,
 ) -> Result<Vec<AgentRun>, String> {
-    fleet::start_fleet(app, &state, &repo, &task, &agents)
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+
+        let state = handle.state::<AppState>();
+        fleet::start_fleet(handle.clone(), &state, &repo, &task, &agents)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_agent_runs(state: State<'_, AppState>) -> Result<Vec<AgentRun>, String> {
     state
         .db
@@ -102,7 +122,7 @@ pub fn list_agent_runs(state: State<'_, AppState>) -> Result<Vec<AgentRun>, Stri
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_agent_run(
     state: State<'_, AppState>,
     run_id: String,
@@ -113,7 +133,7 @@ pub fn get_agent_run(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stop_agent_run(state: State<'_, AppState>, run_id: String) -> Result<(), String> {
     if !state.fleet.cancel(&run_id) {
         return Err("Cette exécution n'est pas en cours.".into());
@@ -121,7 +141,7 @@ pub fn stop_agent_run(state: State<'_, AppState>, run_id: String) -> Result<(), 
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_agent_run(state: State<'_, AppState>, run_id: String) -> Result<(), String> {
     if state.fleet.cancel(&run_id) {
         return Err("Arrêtez l'agent avant de supprimer son exécution.".into());
@@ -245,7 +265,7 @@ pub async fn apply_fleet_merge(
     Ok(result)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cleanup_fleet_merge(repo: String, worktree: String) -> Result<(), String> {
     glm_agents::cleanup_merge_worktree(Path::new(&repo), Path::new(&worktree));
     Ok(())
@@ -292,7 +312,7 @@ fn validated_format(raw: &str) -> String {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn custom_agents_list(state: State<'_, AppState>) -> Result<Vec<CustomAgent>, String> {
     state
         .db
@@ -300,7 +320,7 @@ pub fn custom_agents_list(state: State<'_, AppState>) -> Result<Vec<CustomAgent>
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn custom_agent_save(
     state: State<'_, AppState>,
     input: CustomAgentInput,
@@ -325,7 +345,7 @@ pub fn custom_agent_save(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn custom_agent_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
     state
         .db

@@ -9,7 +9,7 @@ use tauri::State;
 use crate::attachments;
 use crate::state::AppState;
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ingest_attachment(
     state: State<'_, AppState>,
     session_id: String,
@@ -29,7 +29,7 @@ pub fn ingest_attachment(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_attachments(
     state: State<'_, AppState>,
     session_id: String,
@@ -40,7 +40,7 @@ pub fn list_attachments(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_attachment(state: State<'_, AppState>, attachment_id: String) -> Result<(), String> {
     state
         .db
@@ -48,7 +48,7 @@ pub fn delete_attachment(state: State<'_, AppState>, attachment_id: String) -> R
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn attachment_text(
     state: State<'_, AppState>,
     attachment_id: String,
@@ -59,7 +59,7 @@ pub fn attachment_text(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn paste_clipboard_image(
     state: State<'_, AppState>,
     session_id: String,
@@ -109,7 +109,7 @@ pub fn paste_clipboard_image(
 }
 
 /// Écrit un fichier texte (export d'artifact) sous le répertoire personnel.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_text_file(path: String, content: String) -> Result<String, String> {
     let requested = PathBuf::from(path);
     let Some(file_name) = requested.file_name() else {
@@ -136,7 +136,7 @@ pub fn save_text_file(path: String, content: String) -> Result<String, String> {
 
 /// Résout une mention `@chemin` du composer : fichier relatif au domicile,
 /// absolu ou avec `~`, en restant dans le répertoire personnel.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn resolve_mention_path(token: String) -> Option<String> {
     let home = std::env::var_os("HOME").map(PathBuf::from)?;
     let cleaned = token.trim().trim_start_matches('@');

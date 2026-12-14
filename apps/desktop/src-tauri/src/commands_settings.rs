@@ -72,34 +72,34 @@ fn load_working_dir(db: &glm_memory::Db) -> Result<Option<String>, String> {
         .filter(|value| !value.trim().is_empty()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_working_dir(state: State<'_, AppState>) -> Result<Option<String>, String> {
     load_working_dir(&state.db)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_working_dir(state: State<'_, AppState>, path: String) -> Result<String, String> {
     let directory = normalize_directory(&path)?;
     store_working_dir(&state.db, &directory)?;
     Ok(directory)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_recent_dirs(state: State<'_, AppState>) -> Result<Vec<String>, String> {
     read_recent_dirs(&state.db)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn clear_working_dir(state: State<'_, AppState>) -> Result<(), String> {
     state.db.set_setting(WORKING_DIR_KEY, "").map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_settings(state: State<'_, AppState>) -> Result<BTreeMap<String, String>, String> {
     state.db.all_settings().map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_setting(state: State<'_, AppState>, key: String, value: String) -> Result<(), String> {
     const PREFIXES: [&str; 18] = [
         "general.",
@@ -127,7 +127,7 @@ pub fn set_setting(state: State<'_, AppState>, key: String, value: String) -> Re
     state.db.set_setting(&key, &value).map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn db_stats(state: State<'_, AppState>) -> Result<DbStats, String> {
     let (sessions, messages, attachments, memories) = state.db.counts().map_err(failure)?;
     let data_dir = glm_core::data_dir();
@@ -160,17 +160,22 @@ fn run_cli(args: &[&str]) -> Result<String, String> {
     Err(format!("CLI glm introuvable : {last_error}"))
 }
 
+// Le doctor lance le CLI `glm doctor` (plusieurs secondes) : pool bloquant.
 #[tauri::command]
-pub fn run_doctor() -> Result<String, String> {
-    run_cli(&["doctor"])
+pub async fn run_doctor() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(|| run_cli(&["doctor"]))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
-pub fn run_benchmark() -> Result<String, String> {
-    run_cli(&["doctor", "benchmark"])
+pub async fn run_benchmark() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(|| run_cli(&["doctor", "benchmark"]))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn export_data(state: State<'_, AppState>) -> Result<String, String> {
     let settings = state.db.all_settings().map_err(failure)?;
     let providers = state.db.list_providers().map_err(failure)?;
@@ -198,7 +203,7 @@ pub fn export_data(state: State<'_, AppState>) -> Result<String, String> {
     serde_json::to_string_pretty(&export).map_err(failure)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn purge_attachments(state: State<'_, AppState>) -> Result<usize, String> {
     let paths = state.db.delete_all_attachments().map_err(failure)?;
     let mut removed = 0;
@@ -210,7 +215,7 @@ pub fn purge_attachments(state: State<'_, AppState>) -> Result<usize, String> {
     Ok(removed)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cleanup_fleet_worktrees(state: State<'_, AppState>) -> Result<usize, String> {
     let runs = state.db.list_agent_runs().map_err(failure)?;
     let mut cleaned = 0;
@@ -229,7 +234,7 @@ pub fn cleanup_fleet_worktrees(state: State<'_, AppState>) -> Result<usize, Stri
     Ok(cleaned)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_integration_key(name: String, key: String) -> Result<(), String> {
     if key.trim().is_empty() {
         return crate::secrets::delete(&format!("integration-{name}"));
@@ -241,7 +246,7 @@ pub fn set_integration_key(name: String, key: String) -> Result<(), String> {
     )
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn clear_integration_key(name: String) -> Result<(), String> {
     crate::secrets::delete(&format!("integration-{name}"))
 }

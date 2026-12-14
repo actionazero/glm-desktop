@@ -14,12 +14,12 @@ use crate::studio::{
     StudioSearch, Workspace,
 };
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn studio_list_dir(state: State<'_, AppState>, path: String) -> Result<StudioList, String> {
     Workspace::open(&state)?.list_dir(&path)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn studio_search_files(
     state: State<'_, AppState>,
     query: String,
@@ -27,12 +27,12 @@ pub fn studio_search_files(
     Workspace::open(&state)?.search_files(&query)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn studio_read_file(state: State<'_, AppState>, path: String) -> Result<StudioFile, String> {
     Workspace::open(&state)?.read_file(&path)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn studio_save_file(
     state: State<'_, AppState>,
     path: String,
@@ -57,7 +57,7 @@ pub struct HunkPayload {
     pub approved: bool,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn studio_apply_hunk(
     state: State<'_, AppState>,
     request: HunkPayload,

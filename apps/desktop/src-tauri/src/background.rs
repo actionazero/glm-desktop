@@ -255,10 +255,7 @@ async fn run(
                     Some(line) => {
                         output.push_str(&line);
                         output.push('\n');
-                        if output.chars().count() > MAX_OUTPUT {
-                            let keep: String = output.chars().skip(output.chars().count() - MAX_OUTPUT / 2).collect();
-                            output = keep;
-                        }
+                        crate::output::trim_tail(&mut output, MAX_OUTPUT);
                         if last_emit.elapsed() >= Duration::from_millis(600) {
                             let snapshot = output.clone();
                             update(&manager, &app, &id, |view| view.output = snapshot).await;
