@@ -572,6 +572,17 @@
 
 /* ---------------- Chat ---------------- */
 
+/* Hôte de la conversation et de ses superpositions (capsule des
+   sous-agents) : ancrage des overlays sans consommer de hauteur. */
+.chat-stage {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
 .chat-scroll {
   flex: 1;
   min-height: 0;
@@ -1501,26 +1512,68 @@
   }
 }
 
-.checkpoint-bar {
-  display: flex;
+/* Checkpoint : badge compact sur la ligne méta du composer. Zéro hauteur
+   ajoutée (la ligne méta existe déjà), là où l'ancienne barre pleine
+   largeur poussait le composer de ~30 px. */
+.composer-checkpoint {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  margin: 0 auto 6px;
-  padding: 4px 10px;
-  border: 1px solid rgba(124, 107, 255, 0.35);
+  gap: 5px;
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 230px;
+  height: 20px;
+  padding: 0 4px 0 6px;
+  border: 1px solid var(--border);
   border-radius: var(--radius-pill);
-  background: rgba(124, 107, 255, 0.1);
-  color: var(--text-2);
+  background: var(--accent-softer);
+  color: var(--text-3);
   font-size: 10px;
+  line-height: 1;
+  white-space: nowrap;
 }
 
-.checkpoint-bar code {
+.composer-checkpoint > svg {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
+.composer-checkpoint code {
+  overflow: hidden;
   color: var(--accent);
   font-family: var(--font-mono);
+  font-size: 10px;
+  text-overflow: ellipsis;
 }
 
-.checkpoint-restore {
-  color: var(--accent);
+.composer-checkpoint-restore {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+  padding: 0 3px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease);
+}
+
+.composer-checkpoint-restore:hover {
+  background: var(--accent-soft);
+  color: var(--text-1);
+}
+
+/* En conteneur étroit, le libellé disparaît : l'icône suffit (title + aria). */
+@container (max-width: 460px) {
+  .composer-checkpoint-restore-label {
+    display: none;
+  }
 }
 
 

@@ -5816,13 +5816,19 @@ body.grain-on::before {
 
 /* ---------------- Sous-agents ---------------- */
 
-/* Bandeau d'une seule ligne, collé au composer : les pastilles résument
-   chaque mission, le détail s'ouvre dans un popover flottant au-dessus.
-   Aucun sous-agent => le composant ne rend rien (0 px). */
+/* Capsule flottante ancrée en haut à droite de la conversation : les
+   pastilles résument chaque mission, le détail s'ouvre dans un popover
+   flottant. Hors flux (position absolue) : aucune hauteur consommée,
+   et le composant ne rend rien (0 px) sans sous-agent. */
 .subagent-rail {
-  flex: 0 0 auto;
-  padding: 0 var(--space-3) var(--space-2);
-  background: linear-gradient(to top, var(--bg-0) 62%, transparent);
+  position: absolute;
+  top: var(--space-3);
+  right: var(--window-gutter);
+  z-index: 6;
+  display: flex;
+  justify-content: flex-end;
+  max-width: min(420px, calc(100% - var(--window-gutter) * 2));
+  pointer-events: none;
 }
 
 .subagent-rail-bar {
@@ -5831,8 +5837,22 @@ body.grain-on::before {
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
-  max-width: var(--chat-max);
-  margin: 0 auto;
+  max-width: 100%;
+  padding: 3px 3px 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--glass-bg);
+  box-shadow: var(--shadow-1);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  pointer-events: auto;
+  opacity: 0.86;
+  transition: opacity var(--dur-2) var(--ease);
+}
+
+.subagent-rail:hover .subagent-rail-bar,
+.subagent-rail:focus-within .subagent-rail-bar {
+  opacity: 1;
 }
 
 .subagent-rail-summary {
@@ -5982,9 +6002,9 @@ body.grain-on::before {
 .subagent-popover {
   position: absolute;
   right: 0;
-  bottom: calc(100% + var(--space-2));
+  top: calc(100% + var(--space-2));
   z-index: 40;
-  width: min(560px, 100%);
+  width: min(420px, 78vw);
   max-height: min(58vh, 440px);
   padding: var(--space-3);
   overflow-y: auto;
@@ -5998,7 +6018,7 @@ body.grain-on::before {
 @keyframes subagent-pop-in {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(-4px);
   }
   to {
     opacity: 1;

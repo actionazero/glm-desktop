@@ -541,22 +541,6 @@ export function Composer() {
         )}
       </form>
 
-      {checkpoint && !checkpoint.rolledBack && (
-        <div className="checkpoint-bar" role="status">
-          <GitCommit size={13} strokeWidth={1.7} />
-          <span>
-            {t("composer.checkpointCreated", { hash: checkpoint.short })}
-          </span>
-          <button
-            type="button"
-            className="text-button checkpoint-restore"
-            onClick={() => void rollbackCheckpoint()}
-          >
-            {t("composer.restoreCheckpoint")}
-          </button>
-        </div>
-      )}
-
       {budget?.exhausted && budget.checkpoint && !streaming && (
         <button
           type="button"
@@ -569,6 +553,30 @@ export function Composer() {
       )}
 
       <div className="composer-meta">
+        {checkpoint && !checkpoint.rolledBack && (
+          <span
+            className="composer-checkpoint"
+            role="status"
+            title={`${t("composer.checkpointCreated", {
+              hash: checkpoint.short,
+            })} — ${t("composer.restoreCheckpoint")}`}
+          >
+            <GitCommit size={11} strokeWidth={1.7} aria-hidden="true" />
+            <code>{checkpoint.short}</code>
+            <button
+              type="button"
+              className="composer-checkpoint-restore"
+              onClick={() => void rollbackCheckpoint()}
+              title={t("composer.restoreCheckpoint")}
+              aria-label={t("composer.restoreCheckpoint")}
+            >
+              <RotateCcw size={10} strokeWidth={2} aria-hidden="true" />
+              <span className="composer-checkpoint-restore-label">
+                {t("composer.restoreCheckpointShort")}
+              </span>
+            </button>
+          </span>
+        )}
         {budget && (
           <span
             className={`composer-budget is-${budget.mode} ${

@@ -405,10 +405,12 @@ export default function App() {
             <SettingsView />
           ) : (
             <>
-              <ChatView />
-              <Suspense fallback={null}>
-                <SubagentPanel />
-              </Suspense>
+              <div className="chat-stage">
+                <ChatView />
+                <Suspense fallback={null}>
+                  <SubagentPanel />
+                </Suspense>
+              </div>
               <Composer />
             </>
           )}
