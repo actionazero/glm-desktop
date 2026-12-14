@@ -467,6 +467,8 @@ export interface OllamaModel {
   tools?: boolean;
   priceIn?: number | null;
   priceOut?: number | null;
+  /** Unsloth Studio : modèle actuellement chargé en mémoire. */
+  loaded?: boolean | null;
 }
 
 export interface Provider {
@@ -509,6 +511,54 @@ export interface ProviderModels {
   local: boolean;
   models: OllamaModel[];
   error: string | null;
+}
+
+export interface UnslothModelState {
+  id: string;
+  loaded: boolean;
+  contextLength?: number | null;
+  vision: boolean;
+  tools: boolean;
+}
+
+export interface EmbeddingStatusView {
+  provider: string;
+  model: string;
+  baseUrl: string;
+  providerId?: string | null;
+  dimensions?: number | null;
+  hasKey: boolean;
+  ready: boolean;
+  error?: string | null;
+}
+
+export type UnslothCheckState = "ok" | "warn" | "error";
+
+export interface UnslothCheck {
+  id: "binary" | "studio" | "auth" | "model" | "embeddings";
+  state: UnslothCheckState;
+  detail?: string | null;
+}
+
+/** Réponse de `unsloth_status` (aucune clé, seulement un aperçu masqué). */
+export interface UnslothStatus {
+  configured: boolean;
+  providerId: string;
+  providerName: string;
+  baseUrl: string;
+  hasKey: boolean;
+  keyHint?: string | null;
+  binaryPath?: string | null;
+  version?: string | null;
+  reachable: boolean;
+  authenticated: boolean;
+  models: UnslothModelState[];
+  loadedModels: string[];
+  error?: string | null;
+  embedding: EmbeddingStatusView;
+  embeddingDimension?: number | null;
+  embeddingError?: string | null;
+  checks: UnslothCheck[];
 }
 
 export interface OllamaStatus {

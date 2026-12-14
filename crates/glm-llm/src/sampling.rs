@@ -126,6 +126,8 @@ impl SamplingCapabilities {
                 frequency_penalty: false,
             },
             Protocol::Google => Self::all(),
+            // Unsloth Studio accepte les paramètres OpenAI standard.
+            Protocol::Unsloth => Self::all(),
         }
     }
 }

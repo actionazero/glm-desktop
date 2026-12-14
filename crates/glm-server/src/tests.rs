@@ -30,6 +30,7 @@ impl Backend for MockBackend {
         echo.context_length = Some(32_768);
         echo.tools = true;
         echo.vision = true;
+        echo.loaded = Some(true);
         let mut tools = ModelEntry::new("mock", "Mock", "tools", true);
         tools.tools = true;
         vec![
@@ -260,6 +261,7 @@ async fn models_requires_the_configured_bearer_token() {
     assert_eq!(body["data"][0]["vision"], true);
     assert_eq!(body["data"][0]["tools"], true);
     assert_eq!(body["data"][0]["embeddings"], false);
+    assert_eq!(body["data"][0]["loaded"], true);
     assert_eq!(body["data"][0]["capabilities"]["vision"], true);
     assert_eq!(body["data"][0]["capabilities"]["tools"], true);
     assert_eq!(body["data"][0]["capabilities"]["embeddings"], false);
@@ -759,7 +761,7 @@ async fn embeddings_reject_invalid_requests_like_openai() {
     assert_eq!(body["error"]["param"], "model");
     assert_eq!(body["error"]["code"], "invalid_parameter_value");
 
-    for dimensions in [json!(-1), json!(1.5), json!(0), json!(257)] {
+    for dimensions in [json!(-1), json!(1.5), json!(0), json!(4097)] {
         let response = client
             .post(server.url("/v1/embeddings"))
             .json(&json!({

@@ -11,7 +11,9 @@ use glm_server::{Backend, ChatError, ModelEntry, ServerConfig, ServerError};
 use tokio_util::sync::CancellationToken;
 
 use crate::args::{take_value, unknown, Global};
-use crate::provider::{list_all_models, open_db, resolve_target};
+use crate::provider::{
+    build_provider, list_all_models, open_db, resolve_target, unsloth_embedding,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServeArgs {
@@ -76,8 +78,15 @@ impl Backend for CliBackend {
                 entry.context_length = model.context_length;
                 entry.tools = model.tools;
                 entry.vision = model.vision;
+                entry.loaded = model.loaded;
                 entries.push(entry);
             }
+        }
+        if let Some((stored, model)) = unsloth_embedding(&self.db) {
+            let mut entry = ModelEntry::new(stored.id, stored.name, model, true);
+            entry.embeddings = true;
+            entry.embedding_dimensions = Some(glm_llm::unsloth::DEFAULT_EMBEDDING_DIM);
+            entries.push(entry);
         }
         glm_server::dedupe_models(entries)
     }
@@ -116,6 +125,21 @@ impl Backend for CliBackend {
         model: &str,
         inputs: Vec<String>,
     ) -> Result<Vec<Vec<f32>>, ChatError> {
+        if let Some((stored, embed_model)) = unsloth_embedding(&self.db) {
+            let prefixed = format!("{}/{}", stored.id, embed_model);
+            let known = model == glm_server::EMBEDDING_MODEL_ID
+                || model == glm_server::EMBEDDING_MODEL_ALIAS
+                || model == embed_model
+                || model == prefixed;
+            if !known {
+                return Err(ChatError::UnknownModel(model.to_string()));
+            }
+            let client = build_provider(&self.db, &stored).map_err(ChatError::Provider)?;
+            return client
+                .embed(&embed_model, inputs)
+                .await
+                .map_err(|error| ChatError::Provider(error.to_string()));
+        }
         if model != glm_server::EMBEDDING_MODEL_ID && model != glm_server::EMBEDDING_MODEL_ALIAS {
             return Err(ChatError::UnknownModel(model.to_string()));
         }

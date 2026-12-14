@@ -1,7 +1,10 @@
-//! Providers LLM (Ollama local, cloud opt-in), streaming et tool-calling.
+//! Providers LLM (Ollama local, Unsloth Studio local, cloud opt-in),
+//! streaming et tool-calling.
 //!
 //! M1 implémente le client Ollama : `/api/chat` en NDJSON streamé, `/api/tags`
 //! pour la liste des modèles. Les providers cloud arrivent au jalon M3.
+//! v2.3.0 ajoute Unsloth Studio : API OpenAI-compatible locale
+//! (`/v1/models`, `/v1/chat/completions`, `/v1/embeddings`).
 
 pub mod anthropic;
 pub mod google;
@@ -9,6 +12,7 @@ pub mod ollama;
 pub mod openai;
 pub mod provider;
 pub mod sampling;
+pub mod unsloth;
 
 pub use sampling::{SamplingCapabilities, SamplingOptions};
 
@@ -146,6 +150,15 @@ pub enum LlmError {
     Json(#[from] serde_json::Error),
     #[error("{0}")]
     Provider(String),
+    /// 401/403 : clé absente ou refusée, à reconfigurer.
+    #[error("{0}")]
+    Unauthorized(String),
+    /// Le serveur local ne répond pas (connexion refusée, DNS, timeout).
+    #[error("{0}")]
+    Unreachable(String),
+    /// Modèle absent ou non chargé côté serveur.
+    #[error("{0}")]
+    ModelNotLoaded(String),
 }
 
 #[cfg(test)]

@@ -77,6 +77,7 @@ export function Topbar() {
   const selectedModel = useChatStore((state) => state.selectedModel);
   const selectedProviderId = useChatStore((state) => state.selectedProviderId);
   const providers = useChatStore((state) => state.providers);
+  const modelGroups = useChatStore((state) => state.modelGroups);
   const pickerOpen = useAppStore((state) => state.modelPickerOpen);
   const setPickerOpen = useAppStore((state) => state.setModelPickerOpen);
   const exportSession = useChatStore((state) => state.exportSession);
@@ -120,6 +121,29 @@ export function Topbar() {
   const ThemeIcon = THEME_ICON[theme];
   const activeSession = sessions.find((session) => session.id === activeSessionId);
   const exportAvailable = view === "chat" && Boolean(activeSession);
+  const selectedGroup = modelGroups?.find(
+    (group) => group.providerId === selectedProviderId,
+  );
+  const selectedEntry = selectedGroup?.models.find(
+    (model) => model.name === selectedModel,
+  );
+  // État Unsloth : studio injoignable, modèle chargé ou simplement disponible.
+  const unslothState =
+    selectedGroup?.protocol === "unsloth"
+      ? selectedGroup.error
+        ? "error"
+        : selectedEntry?.loaded
+          ? "loaded"
+          : "available"
+      : null;
+  const unslothLabel =
+    unslothState === "error"
+      ? t("topbar.state.error")
+      : unslothState === "loaded"
+        ? t("topbar.state.loaded")
+        : unslothState === "available"
+          ? t("topbar.state.available")
+          : null;
 
   async function handlePdf() {
     if (!activeSessionId) return;
@@ -272,6 +296,14 @@ export function Topbar() {
             <Sparkles size={15} strokeWidth={1.5} />
             {mode !== "narrow" && (
               <span className="pill-name">{selectedModel ?? "—"}</span>
+            )}
+            {unslothState && (
+              <span
+                className={`pill-state is-${unslothState}`}
+                title={unslothLabel ?? undefined}
+                aria-label={unslothLabel ?? undefined}
+                role="status"
+              />
             )}
             {mode === "full" && (
               <span className="pill-tag">

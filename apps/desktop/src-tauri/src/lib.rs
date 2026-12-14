@@ -32,6 +32,7 @@ mod commands_skills;
 mod commands_studio;
 mod commands_subagents;
 mod commands_terminal;
+mod commands_unsloth;
 mod commands_voice;
 mod commands_web;
 mod connections;
@@ -88,8 +89,9 @@ use commands_connections::{
     connection_whatsapp_stop, connections_list, connections_reevaluate,
 };
 use commands_documents::{
-    documents_delete, documents_ingest, documents_list, documents_open_path, documents_reindex,
-    documents_search, documents_stats,
+    documents_delete, documents_embedding_status, documents_ingest, documents_list,
+    documents_open_path, documents_probe_embedding, documents_reindex, documents_search,
+    documents_stats,
 };
 use commands_export::{export_artifact_png, export_conversation_pdf};
 use commands_files::{
@@ -122,7 +124,7 @@ use commands_prompts::{
 };
 use commands_providers::{
     delete_provider, list_all_models, list_model_pins, list_provider_catalog, list_provider_models,
-    list_providers, save_provider, test_provider, toggle_model_pin,
+    list_providers, save_provider, test_provider, test_provider_draft, toggle_model_pin,
 };
 use commands_server::{
     server_clear_token, server_generate_token, server_set_port, server_start, server_status,
@@ -147,6 +149,7 @@ use commands_subagents::{subagent_cancel, subagent_start, subagents_list};
 use commands_terminal::{
     terminal_close, terminal_create, terminal_cwd, terminal_resize, terminal_write,
 };
+use commands_unsloth::{unsloth_open_studio, unsloth_status};
 use commands_voice::{
     dictate, speak, voice_conversation_start, voice_conversation_status, voice_conversation_stop,
     voice_interrupt, voice_push_transcript, voice_speak_flush, voice_speak_push, voice_speak_text,
@@ -326,6 +329,7 @@ pub fn run() {
             save_provider,
             delete_provider,
             test_provider,
+            test_provider_draft,
             list_provider_models,
             list_all_models,
             toggle_model_pin,
@@ -422,6 +426,10 @@ pub fn run() {
             documents_search,
             documents_stats,
             documents_open_path,
+            documents_embedding_status,
+            documents_probe_embedding,
+            unsloth_status,
+            unsloth_open_studio,
             conversations_preview,
             conversations_import,
             server_status,

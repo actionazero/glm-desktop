@@ -2,6 +2,161 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.3.0] — 2026-12-14
+
+Jalon 1 : ajout du fournisseur local **Unsloth Studio** sans retirer Ollama.
+La suppression totale d'Ollama et la migration associée restent le jalon 2.
+
+### Ajouté
+
+- **Protocole `unsloth` et provider dédié** (`glm_llm::unsloth`) :
+  - URL par défaut `http://127.0.0.1:8888/v1`, Bearer, URL normalisée
+    (`http://127.0.0.1:8888` → `/v1`).
+  - `GET /v1/models` : `loaded`, `context_length`, `vision`, `tools` ; les
+    modèles chargés et disponibles sont distingués.
+  - `POST /v1/chat/completions` SSE (repli JSON si le serveur ignore
+    `stream: true`) et `chat_once` JSON non streamé.
+  - **`enable_tools: false` ajouté à chaque corps de chat**, y compris sans
+    outil. Les définitions `tools`/`tool_choice` restent transmises : le
+    function-calling standard est géré côté client (le studio n'exécute rien).
+  - `POST /v1/embeddings` (384 dimensions par défaut) exposé via
+    `Provider::embed`.
+  - Erreurs typées : **401/403** = clé absente/refusée avec renvoi vers
+    Réglages → Connexions ; **connexion refusée/timeout** = studio injoignable
+    avec commande de démarrage ; **404/« not loaded »** = modèle à charger via
+    `/v1/load` ou `unsloth studio run --model …`.
+- **Réglages → Connexions → Unsloth Studio** : URL par défaut, clé masquée
+  (trousseau, compte `unsloth-local`), bouton **Tester /v1/models** réel
+  (commande `test_provider_draft`, sans enregistrement), messages 401/refus,
+  liste des modèles avec badges chargé/disponible, état des embeddings 384D,
+  bouton **Ouvrir Unsloth Studio** (URL locale, ou lancement détaché
+  `unsloth studio` s'il ne répond pas).
+- **Formulaire provider** : type « Unsloth Studio (local) », URL par défaut,
+  bouton **Tester la connexion** sans sauvegarde, identifiant stable
+  `unsloth-local` depuis le catalogue.
+- **Sélecteur de modèles** : badge `chargé`/`disponible` avec infobulle,
+  badge de groupe `Unsloth`, erreur de provider générique (plus préfixée
+  « Ollama »).
+- **Pill topbar** : point vert (chargé), orange (disponible), rouge (studio
+  injoignable/clé refusée) avec infobulle localisée.
+- **RAG M9** :
+  - embeddings réels `POST /v1/embeddings` à l'ingestion et à la recherche ;
+  - configuration dans `settings` (`documents.embedProvider`,
+    `documents.embedProviderId`, `documents.embedModel`, `documents.embedDim`),
+    **aucune migration** : schéma SQLite toujours **v18** ; `embed_model` reste
+    inscrit sur les documents et extraits, la dimension est mémorisée ;
+  - sélection automatique d'Unsloth quand un provider Unsloth activé existe et
+    qu'aucun moteur n'est forcé ; sinon Ollama reste le défaut ;
+  - **aucun repli silencieux pour Unsloth** : l'ingestion échoue avec un
+    message explicite, la recherche renvoie une erreur actionnable, le doctor
+    rejoue un vrai appel. Ollama/OpenAI conservent le repli local, toujours
+    signalé (`warning`, modèle `local-hash-256`).
+- **API locale M14** : `/v1/models` expose `loaded` et l'entrée d'embeddings
+  réelle avec sa dimension (384) ; plus d'entrée virtuelle 256 quand un moteur
+  réel existe. `POST /v1/embeddings` route vers Unsloth/OpenAI configurés,
+  `dimensions` va jusqu'à 4096 et ne dépasse pas la dimension native ; les
+  alias `glm-local/embedding` et `provider/model` restent acceptés. Le chat et
+  les modèles utilisent le provider actif, y compris les noms contenant `/`.
+- **CLI `glm`** :
+  - `models` affiche `chargé`/`disponible` ;
+  - `chat --provider unsloth-local` fonctionne même sans ligne SQLite (URL par
+    défaut + clé du trousseau `unsloth-local`) ;
+  - `serve` publie les modèles Unsloth et sert de vrais embeddings ;
+  - `doctor` vérifie binaire (`unsloth --version`), studio joignable, clé
+    valide, modèle chargé et embeddings réels, avec actions correctives ;
+  - aide mise à jour (protocole, clé, alias).
+- **Doctor UI** : mêmes contrôles (binaire, studio, clé, modèle chargé,
+  embeddings), bouton de revérification et **Ouvrir Unsloth Studio**, i18n
+  fr/en.
+- **Version 2.3.0** : `package.json` racine et desktop, `Cargo.toml`,
+  `tauri.conf.json`, `PKGBUILD`, `.SRCINFO`, README. La recette AUR
+  (`packaging/aur`) reste volontairement en 2.2.0 pour ce jalon.
+
+### Décisions
+
+- **`enable_tools: false` systématique** : le serveur Unsloth ne doit jamais
+  exécuter un outil. GLM Desktop garde la boucle d'outils, les approbations et
+  les listes noires existantes ; c'est vérifié par un test unitaire sur le
+  corps et par un appel réel qui renvoie bien `read_file`.
+- **Pas de migration** pour le provider ni pour les embeddings : la table
+  `settings` et l'identifiant stable `unsloth-local` suffisent. Le jalon 2
+  pourra retirer Ollama sans conflit de schéma.
+- **Provider virtuel CLI** : `unsloth-local` est résolu sans ligne SQLite pour
+  que le diagnostic et les tests restent utilisables avant configuration UI ;
+  aucun secret n'est inventé, la clé vient du trousseau.
+- **Embeddings stricts pour Unsloth** : préférer une erreur explicite à un
+  vecteur local différent qui rendrait le corpus silencieusement incohérent.
+  La dimension native est conservée et annoncée.
+- **Recette AUR figée en 2.2.0** : la publication du tag et de la somme reste
+  du ressort du parent ; aucun push ni installation dans ce jalon.
+
+### Vérifié
+
+- **Tests Rust** : `cargo test --workspace` — **404 tests, 0 échec**
+  (14 ignorés, dont 2 tests manuels réels ajoutés : RAG Unsloth et état du
+  doctor). Nouveaux tests : corps `enable_tools:false`, listing `loaded`,
+  401 typé, connexion refusée, SSE + usage, chat JSON, repli JSON sur endpoint
+  stream, embeddings, résolution RAG, entrée `/v1/models`, routage réel
+  `DesktopBackend::embeddings` vers un stub HTTP et alias CLI.
+- **Tests UI** : `pnpm --filter @glm/desktop test` — **190 tests / 47 fichiers
+  verts**, dont 14 nouveaux (panneau Unsloth, test de formulaire et erreur 401,
+  badges chargé/disponible, pill topbar, doctor).
+- **`pnpm check` entièrement vert** : typecheck, vitest (190),
+  `cargo fmt --all -- --check`, clippy `--workspace --all-targets -D warnings`,
+  `cargo test --workspace` (404), `pnpm e2e` (4/4) ; **`pnpm build` vert**.
+- **Vérifications réelles** avec `unsloth 2026.12.8`, studio sur
+  `127.0.0.1:8888` et `unsloth/LFM2.5-VL-3B-GGUF` chargé, sur une **copie**
+  de base (`sqlite3 ".backup /tmp/opencode/glm23/glm.db"`), clé lue depuis le
+  journal du studio puis stockée dans le trousseau (compte `unsloth-local`,
+  jamais affichée ; seul l'aperçu `sk-…` sort) :
+
+  ```text
+  glm models
+    Unsloth Studio (local) (unsloth-local) — unsloth · local
+      unsloth/LFM2.5-VL-3B-GGUF · 128000 tokens de contexte · chargé
+
+  glm chat "Réponds uniquement par le mot: bonjour" --provider unsloth-local --json
+    {"content":"bonjour","model":"unsloth/LFM2.5-VL-3B-GGUF",
+     "provider":"unsloth-local","error":null}
+
+  glm doctor (copie XDG_DATA_HOME)
+    Unsloth     ✓ binaire · unsloth 2026.12.8 · clé enregistrée
+                ✓ studio joignable · modèle chargé unsloth/LFM2.5-VL-3B-GGUF
+    Embeddings  ✓ sentence-transformers:unsloth/bge-small-en-v1.5 · 384 dimensions
+
+  glm serve --port 9139 (copie)
+    GET /v1/models → loaded=true pour LFM2.5-VL-3B-GGUF,
+      unsloth-local/…/bge-small-en-v1.5 · embeddings · 384 dimensions
+    POST /v1/chat/completions (JSON) → "bonjour", usage 19/3
+    POST /v1/chat/completions (SSE) → "1 2 3 4 5", 12 événements, [DONE],
+      usage 24/10
+    POST /v1/embeddings → 2 vecteurs, 384 dimensions, norme 1.0
+    POST /v1/chat/completions + tools → finish_reason "tool_calls",
+      read_file {"path":"notes.txt"} (allowlist read_file)
+  ```
+
+- **RAG réel** : test manuel `manual_unsloth_rag_roundtrip` — document
+  « quokka.txt » indexé (2 extraits, modèle bge-small), recherche sémantique
+  « Which Australian marsupial is famous for smiling? » → `quokka.txt`,
+  origine `hybride`. Document et vecteurs supprimés ensuite.
+- **Doctor UI réel** : test manuel `manual_unsloth_status_against_the_real_studio`
+  — binaire, studio, clé, modèle chargé et embeddings `384` tous `ok`, clé
+  affichée uniquement masquée (`sk-…`).
+- Aucun secret dans les fichiers, commandes ou logs de test ; aucune
+  modification de la base réelle (copie `.backup` uniquement).
+
+### Limites
+
+- Le modèle d'embeddings est configuré **côté studio** ; GLM Desktop ne le
+  télécharge pas et ne vérifie pas sa disponibilité avant l'ingestion (le
+  message d'erreur et le doctor le signalent).
+- Aucun chargement automatique de modèle de chat : `/v1/load` ou
+  `unsloth studio run --model …` restent manuels.
+- GLM Desktop ne supervise pas le studio : s'il s'arrête, les erreurs sont
+  explicites et le bouton d'ouverture peut le relancer.
+- Ollama reste installé et actif ; sa suppression/migration est le jalon 2.
+- La recette AUR et les builds Nix/Flatpak restent en 2.2.0/non exécutés.
+
 ## [2.2.0] — 2026-12-13
 
 ### Ajouté

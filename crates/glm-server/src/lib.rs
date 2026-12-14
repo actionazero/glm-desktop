@@ -60,6 +60,8 @@ pub const EMBEDDING_MODEL_ID: &str = "glm-local/embedding";
 pub const EMBEDDING_MODEL_ALIAS: &str = "local-hash-256";
 /// Dimension du vecteur local, alignée sur `LOCAL_EMBEDDING_DIM` du RAG M9.
 pub const EMBEDDING_DIMENSIONS: usize = 256;
+/// Plafond de `dimensions` accepté pour les providers réels (Unsloth : 384).
+pub const MAX_EMBEDDING_DIMENSIONS: usize = 4096;
 /// Nombre maximal d'entrées dans une requête d'embeddings.
 const MAX_EMBEDDING_INPUTS: usize = 64;
 /// Longueur maximale d'une entrée d'embeddings (caractères).
@@ -109,6 +111,12 @@ pub struct ModelEntry {
     pub tools: bool,
     pub vision: bool,
     pub embeddings: bool,
+    /// Dimension native annoncée pour un modèle d'embeddings.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub embedding_dimensions: Option<usize>,
+    /// Chargé côté provider (Unsloth) ; absent pour les autres providers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub loaded: Option<bool>,
 }
 
 impl ModelEntry {
@@ -130,6 +138,8 @@ impl ModelEntry {
             tools: false,
             vision: false,
             embeddings: false,
+            embedding_dimensions: None,
+            loaded: None,
         }
     }
 
@@ -145,6 +155,8 @@ impl ModelEntry {
             tools: false,
             vision: false,
             embeddings: true,
+            embedding_dimensions: Some(EMBEDDING_DIMENSIONS),
+            loaded: None,
         }
     }
 }
@@ -516,7 +528,9 @@ async fn models(
         return error.into_response();
     }
     let mut entries = state.backend.models().await;
-    if !entries.iter().any(|entry| entry.id == EMBEDDING_MODEL_ID) {
+    // L'entrée virtuelle locale n'apparaît que si le backend n'expose aucun
+    // moteur d'embeddings (sinon Unsloth/OpenAI annonce le sien et sa dimension).
+    if !entries.iter().any(|entry| entry.embeddings) {
         entries.push(ModelEntry::embedding());
     }
     let data: Vec<Value> = entries
@@ -541,7 +555,11 @@ async fn models(
                 },
             });
             if entry.embeddings {
-                payload["embedding_dimensions"] = json!(EMBEDDING_DIMENSIONS);
+                payload["embedding_dimensions"] =
+                    json!(entry.embedding_dimensions.unwrap_or(EMBEDDING_DIMENSIONS));
+            }
+            if let Some(loaded) = entry.loaded {
+                payload["loaded"] = json!(loaded);
             }
             payload
         })
@@ -1575,24 +1593,25 @@ fn embedding_model(body: &Value) -> Result<String, ApiError> {
     Ok(model.to_string())
 }
 
-/// Extrait `dimensions` (1–256), avec un message conforme sur le paramètre.
-fn embedding_dimensions(body: &Value) -> Result<usize, ApiError> {
+/// Extrait `dimensions` (1–4096). Sans valeur, la dimension native du
+/// provider est conservée (256 pour le repli local, 384 pour Unsloth).
+fn embedding_dimensions(body: &Value) -> Result<Option<usize>, ApiError> {
     let Some(value) = body.get("dimensions").filter(|value| !value.is_null()) else {
-        return Ok(EMBEDDING_DIMENSIONS);
+        return Ok(None);
     };
     let Some(number) = value.as_u64() else {
         return Err(ApiError::invalid_parameter(
             "dimensions",
-            format!("`dimensions` doit être un entier entre 1 et {EMBEDDING_DIMENSIONS}."),
+            format!("`dimensions` doit être un entier entre 1 et {MAX_EMBEDDING_DIMENSIONS}."),
         ));
     };
-    if !(1..=EMBEDDING_DIMENSIONS as u64).contains(&number) {
+    if !(1..=MAX_EMBEDDING_DIMENSIONS as u64).contains(&number) {
         return Err(ApiError::invalid_parameter(
             "dimensions",
-            format!("`dimensions` doit être compris entre 1 et {EMBEDDING_DIMENSIONS}."),
+            format!("`dimensions` doit être compris entre 1 et {MAX_EMBEDDING_DIMENSIONS}."),
         ));
     }
-    Ok(number as usize)
+    Ok(Some(number as usize))
 }
 
 /// Extrait `encoding_format` (seul `float` est produit).
@@ -1719,16 +1738,10 @@ async fn embeddings(
         Ok(model) => model,
         Err(error) => return error.into_response(),
     };
-    if model != EMBEDDING_MODEL_ID && model != EMBEDDING_MODEL_ALIAS {
-        return ApiError::not_found(format!(
-            "Modèle d'embeddings inconnu : {model} (utilisez {EMBEDDING_MODEL_ID})."
-        ))
-        .into_response();
-    }
     if let Err(error) = embedding_encoding_format(&value) {
         return error.into_response();
     }
-    let dimensions = match embedding_dimensions(&value) {
+    let requested_dimensions = match embedding_dimensions(&value) {
         Ok(dimensions) => dimensions,
         Err(error) => return error.into_response(),
     };
@@ -1746,6 +1759,20 @@ async fn embeddings(
         return ApiError::upstream(ChatError::Provider(
             "Le backend n'a pas renvoyé un vecteur par entrée.".into(),
         ))
+        .into_response();
+    }
+    let native = vectors
+        .first()
+        .map(Vec::len)
+        .unwrap_or(EMBEDDING_DIMENSIONS);
+    let dimensions = requested_dimensions.unwrap_or(native);
+    if dimensions > native {
+        return ApiError::invalid_parameter(
+            "dimensions",
+            format!(
+                "`dimensions` ({dimensions}) dépasse la dimension native du modèle ({native})."
+            ),
+        )
         .into_response();
     }
     let data: Vec<Value> = vectors

@@ -6,7 +6,7 @@ use glm_memory::{Document, DocumentHit, DocumentStats};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
-use crate::documents::{self, EmbeddingConfig};
+use crate::documents::{self, EmbeddingConfig, EmbeddingStatus};
 use crate::state::AppState;
 
 #[derive(Debug, Clone, Serialize)]
@@ -35,6 +35,23 @@ pub fn documents_list(state: State<'_, AppState>) -> Result<Vec<Document>, Strin
 #[tauri::command]
 pub fn documents_stats(state: State<'_, AppState>) -> Result<DocumentStats, String> {
     documents::stats(&state.db)
+}
+
+/// Configuration d'embeddings résolue (provider, modèle, dimension, clé).
+#[tauri::command]
+pub fn documents_embedding_status(state: State<'_, AppState>) -> EmbeddingStatus {
+    EmbeddingStatus::load(&state.db)
+}
+
+/// Appel réel au moteur d'embeddings configuré, avec sa dimension native.
+#[tauri::command]
+pub async fn documents_probe_embedding(state: State<'_, AppState>) -> Result<usize, String> {
+    tokio::time::timeout(
+        std::time::Duration::from_secs(30),
+        documents::probe_embedding(&state.db),
+    )
+    .await
+    .map_err(|_| "Délai dépassé lors du test des embeddings.".to_string())?
 }
 
 /// Ingère une liste de fichiers, séquentiellement, avec un événement de

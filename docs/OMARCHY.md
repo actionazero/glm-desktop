@@ -64,6 +64,35 @@ systemctl --user daemon-reload
 systemctl --user restart ollama.service
 ```
 
+## Unsloth Studio (local)
+
+Unsloth Studio est un serveur OpenAI-compatible lancé par l'utilisateur, sans
+service système. GLM Desktop ne l'installe ni ne le supervise :
+
+```bash
+# une seule fois (outil uv)
+uv tool install unsloth
+
+# démarrage réel, avec le modèle et le variant GGUF
+unsloth studio run --model unsloth/LFM2.5-VL-3B-GGUF \
+  --gguf-variant UD-Q4_K_XL --disable-tools
+```
+
+- API sur `http://127.0.0.1:8888/v1`, interface web sur
+  `http://127.0.0.1:8888`.
+- La clé `API Key: sk-unsloth-…` affichée au démarrage se colle dans
+  **Réglages → Connexions → Unsloth Studio** ; elle est stockée dans le
+  trousseau (compte `unsloth-local`), jamais en SQLite.
+- Le bouton **Ouvrir Unsloth Studio** du doctor ouvre l'interface ; si le
+  studio ne répond pas, GLM Desktop lance `unsloth studio` détaché puis ouvre
+  l'URL.
+- `glm doctor` vérifie le binaire, le studio, la clé, le modèle chargé et un
+  vrai appel d'embeddings. Un studio arrêté n'est pas fatal au diagnostic
+  tant qu'Ollama reste le provider principal (jalon 2.3) ; les actions
+  correctives sont affichées.
+- Embeddings RAG : `sentence-transformers:unsloth/bge-small-en-v1.5`
+  (384 dimensions), configuré dans **Réglages → Documents & RAG**.
+
 ## Installation du paquet
 
 ```bash
@@ -77,7 +106,7 @@ Dépendances runtime : `webkit2gtk-4.1`, `gtk3`, `libsoup3`, `bubblewrap`,
 ## Diagnostic
 
 ```bash
-glm doctor                          # GPU/CUDA, RAM, zram, Ollama, modèles, agents, outils
+glm doctor                          # GPU/CUDA, RAM, zram, Ollama, Unsloth, modèles, agents, outils
 glm doctor benchmark                # premier token, tok/s, chargement, RAM/VRAM
 glm doctor benchmark --model nom    # modèle précis
 glm doctor benchmark --json         # sortie machine

@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serde_json::{json, Value};
 
+use crate::provider::{unsloth_embedding, unsloth_provider, virtual_unsloth};
+
 const OLLAMA_URL: &str = "http://127.0.0.1:11434";
 
 struct Style {
@@ -214,6 +216,8 @@ pub fn run_doctor() -> ExitCode {
         }
     );
 
+    warnings.extend(unsloth_diagnostics(&style));
+
     println!(
         "\n{}",
         style.dim(
@@ -235,6 +239,313 @@ pub fn run_doctor() -> ExitCode {
         println!("{}", style.ok("Diagnostic OK."));
         ExitCode::SUCCESS
     }
+}
+
+struct StudioProbe {
+    status: Option<u16>,
+    payload: Option<Value>,
+    error: Option<String>,
+}
+
+fn studio_request(
+    client: &reqwest::blocking::Client,
+    base_url: &str,
+    key: Option<&str>,
+    path: &str,
+    body: Option<Value>,
+) -> StudioProbe {
+    let base = glm_llm::unsloth::UnslothProvider::new(base_url, None)
+        .base_url()
+        .to_string();
+    let url = format!("{}{path}", base.trim_end_matches('/'));
+    let mut request = match body {
+        Some(body) => client.post(url).json(&body),
+        None => client.get(url),
+    };
+    if let Some(key) = key.filter(|value| !value.trim().is_empty()) {
+        request = request.bearer_auth(key);
+    }
+    match request.send() {
+        Ok(response) => {
+            let status = response.status().as_u16();
+            match response.json::<Value>() {
+                Ok(payload) => StudioProbe {
+                    status: Some(status),
+                    payload: Some(payload),
+                    error: None,
+                },
+                Err(error) => StudioProbe {
+                    status: Some(status),
+                    payload: None,
+                    error: Some(format!("réponse illisible : {error}")),
+                },
+            }
+        }
+        Err(error) => StudioProbe {
+            status: None,
+            payload: None,
+            error: Some(error.to_string()),
+        },
+    }
+}
+
+fn studio_detail(payload: &Value) -> String {
+    payload
+        .get("error")
+        .and_then(|error| error.get("message"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string()
+}
+
+fn unsloth_version() -> Option<String> {
+    let output = Command::new("unsloth").arg("--version").output().ok()?;
+    let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
+    text.push_str(&String::from_utf8_lossy(&output.stderr));
+    text.lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .map(str::to_string)
+}
+
+/// Contrôles Unsloth Studio : binaire, studio joignable, clé valide, modèle
+/// chargé et embeddings configurés. Ne journalise jamais la clé.
+fn unsloth_diagnostics(style: &Style) -> Vec<String> {
+    let mut warnings = Vec::new();
+    let db_path = glm_core::data_dir().join(glm_memory::DATABASE_FILE);
+    let db = glm_memory::Db::open(&db_path).ok();
+    let configured = db
+        .as_ref()
+        .map(|db| {
+            db.list_providers()
+                .unwrap_or_default()
+                .iter()
+                .any(|provider| provider.protocol == "unsloth")
+        })
+        .unwrap_or(false);
+    let provider = db
+        .as_ref()
+        .map(unsloth_provider)
+        .unwrap_or_else(virtual_unsloth);
+    let key = glm_core::secrets::load(&provider.id).ok().flatten();
+    let installed = have("unsloth");
+    let version = installed.then(unsloth_version).flatten();
+
+    if installed {
+        println!(
+            "Unsloth     {} binaire{}{}",
+            style.ok("✓"),
+            version
+                .as_deref()
+                .map(|value| format!(" · {value}"))
+                .unwrap_or_default(),
+            if key.is_some() {
+                " · clé enregistrée"
+            } else {
+                ""
+            }
+        );
+    } else {
+        println!("Unsloth     {} binaire absent", style.warn("!"));
+        warnings.push(
+            "Unsloth Studio n'est pas installé : `uv tool install unsloth` puis \
+             `unsloth studio run --model <modèle>`."
+                .into(),
+        );
+    }
+
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(6))
+        .build()
+        .ok();
+    let mut studio_ok = false;
+    let mut models_loaded = 0usize;
+    if let Some(client) = &client {
+        let probe = studio_request(client, &provider.base_url, key.as_deref(), "/models", None);
+        let probe_error = probe.error.clone();
+        match (probe.status, probe.payload) {
+            (Some(401) | Some(403), _) => {
+                println!(
+                    "            {} clé absente ou refusée (HTTP {})",
+                    style.bad("✗"),
+                    probe.status.unwrap_or(401)
+                );
+                warnings.push(
+                    "Clé API Unsloth refusée : Réglages → Connexions, ou \
+                     `secret-tool store --label \"GLM Desktop — Unsloth\" service glm-desktop \
+                     account unsloth-local`."
+                        .into(),
+                );
+            }
+            (Some(status), Some(payload)) if (200..300).contains(&status) => {
+                studio_ok = true;
+                let models = payload
+                    .get("data")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
+                for model in &models {
+                    let loaded = model
+                        .get("loaded")
+                        .and_then(Value::as_bool)
+                        .or_else(|| {
+                            model
+                                .pointer("/status/value")
+                                .and_then(Value::as_str)
+                                .map(|value| value == "loaded")
+                        })
+                        .unwrap_or(false);
+                    if loaded {
+                        models_loaded += 1;
+                        if let Some(name) = model.get("id").and_then(Value::as_str) {
+                            println!(
+                                "            {} studio joignable · modèle chargé {}",
+                                style.ok("✓"),
+                                style.dim(name)
+                            );
+                        }
+                    }
+                }
+                if models.is_empty() {
+                    warnings.push(
+                        "Aucun modèle listé par Unsloth Studio : démarrez-le avec \
+                         `unsloth studio run --model <modèle>`."
+                            .into(),
+                    );
+                } else if models_loaded == 0 {
+                    println!(
+                        "            {} studio joignable · aucun modèle chargé",
+                        style.warn("!")
+                    );
+                    warnings.push(format!(
+                        "Aucun modèle chargé côté studio. {}",
+                        glm_llm::unsloth::LOAD_GUIDANCE
+                    ));
+                }
+            }
+            (Some(status), payload) => {
+                let detail = payload.as_ref().map(studio_detail).unwrap_or_default();
+                println!(
+                    "            {} studio HTTP {status}{}",
+                    style.warn("!"),
+                    if detail.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" — {detail}")
+                    }
+                );
+                warnings.push(format!(
+                    "Unsloth Studio répond HTTP {status}. Vérifiez l'URL ({}).",
+                    provider.base_url
+                ));
+            }
+            (None, _) => {
+                println!(
+                    "            {} studio injoignable ({}){}",
+                    style.bad("✗"),
+                    provider.base_url,
+                    probe_error
+                        .as_deref()
+                        .map(|error| format!(" — {error}"))
+                        .unwrap_or_default()
+                );
+                warnings.push(format!(
+                    "Unsloth Studio injoignable : lancez `unsloth studio run --model <modèle>` \
+                     puis vérifiez l'URL ({}).",
+                    provider.base_url
+                ));
+            }
+        }
+    }
+    if studio_ok {
+        if let Some(client) = &client {
+            if let Some(db) = db.as_ref() {
+                if let Some((stored, model)) = unsloth_embedding(db) {
+                    let embed_key = glm_core::secrets::load(&stored.id).ok().flatten();
+                    if embed_key.is_none() {
+                        println!(
+                            "Embeddings  {} clé absente (compte {})",
+                            style.bad("✗"),
+                            stored.id
+                        );
+                        warnings.push(
+                            "Embeddings Unsloth configurés sans clé : enregistrez la clé API \
+                         dans Réglages → Connexions."
+                                .into(),
+                        );
+                    } else {
+                        let probe = studio_request(
+                            client,
+                            &stored.base_url,
+                            embed_key.as_deref(),
+                            "/embeddings",
+                            Some(json!({ "model": model, "input": ["ping"] })),
+                        );
+                        match (probe.status, probe.payload) {
+                            (Some(status), Some(payload)) if (200..300).contains(&status) => {
+                                let dimension = payload
+                                    .pointer("/data/0/embedding")
+                                    .and_then(Value::as_array)
+                                    .map(Vec::len)
+                                    .unwrap_or(0);
+                                if dimension == 0 {
+                                    println!(
+                                        "Embeddings  {} réponse sans vecteur",
+                                        style.warn("!")
+                                    );
+                                    warnings.push(
+                                        "Le serveur d'embeddings Unsloth n'a renvoyé aucun \
+                                     vecteur : vérifiez `documents.embedModel`."
+                                            .into(),
+                                    );
+                                } else {
+                                    println!(
+                                        "Embeddings  {} {} · {dimension} dimensions",
+                                        style.ok("✓"),
+                                        style.dim(&model)
+                                    );
+                                }
+                            }
+                            (Some(status), payload) => {
+                                let detail =
+                                    payload.as_ref().map(studio_detail).unwrap_or_default();
+                                println!(
+                                    "Embeddings  {} HTTP {status}{}",
+                                    style.bad("✗"),
+                                    if detail.is_empty() {
+                                        String::new()
+                                    } else {
+                                        format!(" — {detail}")
+                                    }
+                                );
+                                warnings.push(format!(
+                                "Embeddings Unsloth indisponibles (HTTP {status}). Vérifiez le \
+                                 modèle configuré côté studio (`documents.embedModel`)."
+                            ));
+                            }
+                            (None, _) => {
+                                println!("Embeddings  {} studio injoignable", style.bad("✗"));
+                                warnings.push(
+                                    "Embeddings Unsloth injoignables : démarrez le studio puis \
+                                 réessayez."
+                                        .into(),
+                                );
+                            }
+                        }
+                    }
+                } else if configured {
+                    println!("Embeddings  {} non routés vers Unsloth", style.warn("!"));
+                    warnings.push(
+                        "Unsloth est configuré mais les embeddings ne l'utilisent pas : \
+                     Réglages → Documents & RAG → moteur « Unsloth Studio »."
+                            .into(),
+                    );
+                }
+            }
+        }
+    }
+
+    warnings
 }
 
 #[derive(Debug)]

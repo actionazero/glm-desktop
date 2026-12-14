@@ -294,6 +294,7 @@ pub(crate) fn resolve_provider(
         .map(|value| value != "false")
         .unwrap_or(true);
     let is_local = stored.protocol == "ollama"
+        || stored.protocol == "unsloth"
         || stored.base_url.contains("localhost")
         || stored.base_url.contains("127.0.0.1");
     if !cloud_enabled && !is_local {

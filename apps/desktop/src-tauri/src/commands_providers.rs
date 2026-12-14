@@ -34,6 +34,18 @@ pub struct ProviderInput {
     pub clear_key: Option<bool>,
 }
 
+/// Brouillon de connexion testé sans l'enregistrer (formulaire).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderDraftInput {
+    pub protocol: String,
+    pub base_url: String,
+    #[serde(default)]
+    pub api_key: Option<String>,
+    #[serde(default)]
+    pub provider_id: Option<String>,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderCatalogEntry {
@@ -74,12 +86,14 @@ fn parse_protocol(value: &str) -> Result<Protocol, String> {
         "openai" => Ok(Protocol::OpenAiCompat),
         "anthropic" => Ok(Protocol::Anthropic),
         "google" => Ok(Protocol::Google),
+        "unsloth" => Ok(Protocol::Unsloth),
         other => Err(format!("Protocole inconnu : {other}")),
     }
 }
 
 pub(crate) fn is_local(provider: &Provider) -> bool {
     provider.protocol == "ollama"
+        || provider.protocol == "unsloth"
         || provider.base_url.contains("localhost")
         || provider.base_url.contains("127.0.0.1")
 }
@@ -215,6 +229,13 @@ pub fn list_provider_catalog() -> Vec<ProviderCatalogEntry> {
             "",
             true,
         ),
+        (
+            "Unsloth Studio (local)",
+            "unsloth",
+            glm_llm::unsloth::DEFAULT_BASE_URL,
+            "sk-unsloth-…",
+            true,
+        ),
         ("Personnalisé", "openai", "", "", true),
     ];
     entries
@@ -289,6 +310,63 @@ pub async fn test_provider(
 ) -> Result<TestResult, String> {
     let provider = state.db.require_provider(&provider_id).map_err(failure)?;
     let config = provider_config(&provider, ollama_num_ctx(&state.db, &provider.id))?;
+    let client = provider::build(&config);
+    match tokio::time::timeout(Duration::from_secs(15), client.test_connection()).await {
+        Ok(Ok(health)) => Ok(TestResult {
+            ok: true,
+            latency_ms: health.latency_ms,
+            models: health.models,
+            error: None,
+        }),
+        Ok(Err(error)) => Ok(TestResult {
+            ok: false,
+            latency_ms: 0,
+            models: 0,
+            error: Some(error.to_string()),
+        }),
+        Err(_) => Ok(TestResult {
+            ok: false,
+            latency_ms: 15_000,
+            models: 0,
+            error: Some("délai dépassé".into()),
+        }),
+    }
+}
+
+/// Teste le formulaire courant sans enregistrer le provider.
+///
+/// La clé saisie n'est jamais conservée : elle est utilisée pour l'appel puis
+/// oubliée. Sans clé saisie, celle du trousseau (`providerId` ou
+/// `unsloth-local`) est utilisée.
+#[tauri::command]
+pub async fn test_provider_draft(input: ProviderDraftInput) -> Result<TestResult, String> {
+    let protocol = parse_protocol(&input.protocol)?;
+    let typed_key = input
+        .api_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    let api_key = if protocol == Protocol::Ollama {
+        None
+    } else if typed_key.is_some() {
+        typed_key
+    } else {
+        let account = input
+            .provider_id
+            .as_deref()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or("unsloth-local");
+        secrets::load(account)?
+    };
+    let config = ProviderConfig {
+        id: input.provider_id.unwrap_or_else(|| "draft".to_string()),
+        name: "Test".to_string(),
+        protocol,
+        base_url: input.base_url,
+        api_key,
+        num_ctx: None,
+    };
     let client = provider::build(&config);
     match tokio::time::timeout(Duration::from_secs(15), client.test_connection()).await {
         Ok(Ok(health)) => Ok(TestResult {

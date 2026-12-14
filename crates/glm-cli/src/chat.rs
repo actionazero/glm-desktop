@@ -134,6 +134,11 @@ pub fn models(global: &Global, args: &[String]) -> ExitCode {
                     .context_length
                     .map(|context| format!(" · {context} tokens de contexte"))
                     .unwrap_or_default()
+                    + match model.loaded {
+                        Some(true) => " · chargé",
+                        Some(false) => " · disponible",
+                        None => "",
+                    }
             );
         }
     }
