@@ -18,6 +18,15 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
+- **24 adaptateurs d'agents et modèles détectés automatiquement 2.3.5** — le
+  registre passe de 14 à 24 : `hermes`, `pi`, `openclaw`, `antigravity`,
+  `kimi`, `cursor`, `kiro`, `vibe`, `auggie` et `cline` rejoignent la flotte,
+  avec leur commande headless issue de la documentation officielle. Dans
+  « Gérer les agents », le choix d'un fournisseur lance aussitôt la détection
+  des modèles disponibles (`list_provider_models`) et propose un sélecteur ;
+  si la détection échoue, la saisie libre reste disponible. Hermes accepte en
+  plus un fournisseur arbitraire (`OPENAI_BASE_URL`, `OPENAI_API_KEY`,
+  `HERMES_MODEL`).
 - **Témoin de budget dans le composer 2.3.4** — la pilule « Continuer
   l'exécution (Réinitialiser le budget) » qui s'affichait en pleine largeur
   sous le champ de saisie disparaît. Le compteur `Itérations : n/N` de la ligne
@@ -100,7 +109,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.3.4
+## État actuel — v2.3.5
 
 | Domaine | État |
 |---|---|
@@ -146,7 +155,7 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.3.4
+glm --version        # 2.3.5
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
@@ -160,14 +169,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.3.4_amd64.AppImage
-./GLM-Desktop_2.3.4_amd64.AppImage
+chmod +x GLM-Desktop_2.3.5_amd64.AppImage
+./GLM-Desktop_2.3.5_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.3.4
+nix run github:actionazero/glm-desktop/v2.3.5
 ```
 
 La dérivation se trouve dans `packaging/nix/` ; les hachages sont à renseigner
@@ -447,7 +456,7 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.3.4 vérifiée |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.3.5 vérifiée |
 | Nix | `packaging/nix/` | flake + dérivation, hachages à renseigner, non construit |
 | Flathub | `packaging/flathub/` | manifeste, AppStream, desktop, icônes, sources hors ligne à générer |
 | Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout |

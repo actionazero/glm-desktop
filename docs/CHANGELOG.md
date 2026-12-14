@@ -2,6 +2,37 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.3.5] — 2026-12-14
+
+### Ajouté
+
+- **Flotte de 24 adaptateurs** : dix CLI rejoignent le registre —
+  `hermes` (Hermes Agent), `pi` (Pi Coding Agent), `openclaw`,
+  `antigravity` (binaire `agy`), `kimi`, `cursor` (binaire `cursor-agent`),
+  `kiro` (binaire `kiro-cli`), `vibe`, `auggie` et `cline`. Chaque commande
+  headless, chaque commande d'installation et chaque URL de documentation
+  provient de la documentation officielle de l'outil ; les dix sont marqués
+  « Validé en conditions réelles : Non » dans `docs/ADAPTERS.md`.
+- **Hermes relié à un fournisseur arbitraire** : `OPENAI_BASE_URL`,
+  `OPENAI_API_KEY` et `HERMES_MODEL` (référence CLI officielle). Les neuf
+  autres restent liés à leur propre compte, faute de variable d'environnement
+  d'URL de base documentée (Pi n'accepte un fournisseur personnalisé que via
+  `models.json`).
+- **Détection automatique des modèles dans la galerie d'agents** : dès qu'un
+  fournisseur est choisi pour un agent, la commande Tauri
+  `list_provider_models` est appelée et un sélecteur liste les modèles
+  détectés (défaut du fournisseur inclus). Une valeur enregistrée hors liste
+  reste sélectionnable ; en cas d'échec ou de liste vide, le champ repasse en
+  saisie libre avec mention explicite.
+
+### Tests
+
+- `glm-agents` : 24 builtins uniques, 24 entrées de détection, injection
+  d'endpoint Hermes, et les 15 agents liés à leur compte (dont les 9 nouveaux)
+  sans liaison d'endpoint.
+- `FleetAgents.test.tsx` : détection + choix dans la liste, valeur hors liste
+  conservée, échec de détection → saisie libre.
+
 ## [2.3.4] — 2026-12-14
 
 ### Corrigé

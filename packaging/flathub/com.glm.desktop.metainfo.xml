@@ -61,6 +61,11 @@
     <content_attribute id="social-chat">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="2.3.5" date="2026-12-14">
+      <description>
+        <p>Flotte étendue à 24 adaptateurs d'agents (hermes, pi, openclaw, antigravity, kimi, cursor, kiro, vibe, auggie, cline) et détection automatique des modèles dans la galerie : le choix d'un fournisseur interroge les modèles disponibles et propose un sélecteur, avec repli sur la saisie libre.</p>
+      </description>
+    </release>
     <release version="2.3.4" date="2026-12-14">
       <description>
         <p>Correctif d'interface : le témoin de budget remplace la pilule « Continuer l'exécution » rendue sous le formulaire ; le compteur d'itérations de la ligne méta devient l'action, sans hauteur ajoutée.</p>
