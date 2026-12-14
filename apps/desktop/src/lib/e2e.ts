@@ -7,7 +7,7 @@ import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
 
 export const E2E_MODEL = "deepseek-ai/deepseek-v4.1-flash-1017";
-export const E2E_PROVIDER = "ollama-local";
+export const E2E_PROVIDER = "unsloth-local";
 
 const SESSION_COUNT = 18;
 
@@ -31,9 +31,9 @@ function seed() {
       {
         provider: {
           id: E2E_PROVIDER,
-          name: "Ollama local",
-          protocol: "ollama",
-          baseUrl: "http://127.0.0.1:11434",
+          name: "Unsloth Studio",
+          protocol: "unsloth",
+          baseUrl: "http://127.0.0.1:8888/v1",
           enabled: true,
           isBuiltin: true,
           createdAt: 1,

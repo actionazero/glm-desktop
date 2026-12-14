@@ -45,8 +45,8 @@ ont été relus statiquement.
   pas être prouvée, adopter `io.github.actionazero.GlmDesktop` (autorisé pour
   les projets GitHub) et changer en même temps l'identifiant Tauri, au prix
   d'un nouveau répertoire de données WebKit.
-- `--share=network` est nécessaire pour joindre Ollama sur
-  `127.0.0.1:11434` et les providers cloud opt-in.
+- `--share=network` est nécessaire pour joindre Unsloth Studio sur
+  `127.0.0.1:8888` et les providers cloud opt-in.
 - `--talk-name=org.freedesktop.secrets` donne accès au trousseau (clés API,
   jeton du serveur local) ; sans lui, la saisie des clés échoue explicitement.
 - Les dossiers `xdg-documents`, `xdg-download` et

@@ -19,7 +19,6 @@ pkgbase = glm-desktop
 	optdepends = slurp: sélection de zone
 	optdepends = tesseract: OCR de secours des images
 	optdepends = poppler: OCR des PDF scannés (pdftoppm)
-	optdepends = ollama: modèles locaux
 	optdepends = xdg-desktop-portal-hyprland: portail de capture
 	optdepends = whisper-cpp: dictée locale
 	optdepends = piper: synthèse vocale

@@ -61,8 +61,8 @@ fn help() {
         "GLM Desktop {version}
 
 Usage :
-  glm doctor                        Diagnostic matériel, Ollama, Unsloth, agents et outils
-  glm doctor benchmark [--model m]  Benchmark réel (latence, tok/s, VRAM/RAM)
+  glm doctor                        Diagnostic matériel, Unsloth Studio, agents et outils
+  glm doctor benchmark [--model m]  Benchmark réel (latence, tok/s, VRAM/RAM) via le studio
   glm serve [--port 8765] [--token <jeton>]
                                     Serveur local compatible OpenAI (127.0.0.1)
   glm models [--json]               Modèles des providers actifs

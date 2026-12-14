@@ -2,6 +2,105 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.4.0] — 2026-12-14
+
+Jalon 2 : migration SQLite **v18 → v19** et suppression totale du moteur local
+historique. **Unsloth Studio** est désormais le seul backend local, vérifié en
+réel (chat streaming, RAG, API locale, CLI, doctor).
+
+### Migration SQLite v19
+
+- `SCHEMA_VERSION = 19`, migration `MIGRATION_V19` idempotente. Elle convertit
+  les lignes `providers` de l'ancien protocole local vers `unsloth`, nom
+  « Unsloth Studio », URL `http://127.0.0.1:8888/v1`, et renomme l'identifiant
+  local en `unsloth-local`.
+- **Collision** : si `unsloth-local` existe déjà (cas de la base réelle),
+  les deux lignes sont fusionnées sans perte — `enabled` en OU, `created_at`
+  le plus ancien, ligne intégrée non supprimable ; aucun doublon.
+- Références réécrites vers `unsloth-local` : `messages.provider_id`,
+  `subagent_profiles.provider_id`, `model_pins`, `documents.embedProviderId`,
+  `vision.provider`. `documents.embedProvider` passe à `unsloth` ; le modèle
+  d'embeddings de l'ancien moteur et les réglages de fenêtre native sont
+  effacés. Sessions, messages, réglages, documents/RAG, automatisations,
+  imports et historiques restent intacts.
+- Réglage `setup.unsloth.reconfigure = 1` posé même quand la clé existe ; il
+  est supprimé après un test réussi ou l'enregistrement d'une clé. Aucun secret
+  n'est lu, copié ou stocké en base : la clé reste dans le trousseau
+  (`service=glm-desktop`, `account=unsloth-local`).
+- Le schéma initial (`MIGRATION_V5`) crée directement le backend local
+  `unsloth-local` pour une installation neuve.
+- Tests dédiés : conversion, conservation des compteurs sessions/messages/
+  documents/automatisations/imports, fusion de collision, rejeu sans doublon,
+  `PRAGMA user_version = 19` après réouverture. Vérification réelle sur copie
+  de la base v18 avec 1 session, 2 messages, 1 automatisation, 1 épingle :
+  compteurs identiques avant/après, provider converti, réglages conservés,
+  rejeu propre.
+
+### Ajouté
+
+- **Bannière locale** « Connexion locale à reconfigurer (Unsloth Studio) »
+  (FR/EN, Graphite Aurora), visible tant que le drapeau est posé. Boutons
+  **Ouvrir les réglages** (Réglages → Modèles & Providers) et **Tester la
+  connexion** ; un test réussi ou l'enregistrement d'une clé efface le drapeau.
+  Messages explicites si le provider manque ou si la clé est absente — jamais
+  de panne muette. Commande backend `unsloth_setup_status`.
+- `Db::remove_setting` (idempotent) pour effacer le drapeau.
+- Benchmark CLI réel réécrit sur l'API Unsloth (`/v1/chat/completions` SSE,
+  `stream_options.include_usage`) ; `glm doctor` échoue (code 1) si le studio
+  est injoignable, la clé refusée ou aucun modèle chargé, avec actions
+  correctives. Délai des sondes porté à 20 s pour le premier appel d'embeddings
+  à froid.
+
+### Supprimé
+
+- `crates/glm-llm/src/ollama.rs` et `Protocol::Ollama` : plus de branche
+  `build`, plus de capacités d'échantillonnage ni de `num_ctx` dans
+  `ProviderConfig`.
+- Backend Tauri : `state.ollama`, commande `ollama_models`, type
+  `OllamaStatus`, `ollama_num_ctx`, détection et catalogue de l'ancien
+  protocole, fallback d'embeddings Ollama (`/api/embed`, `/api/embeddings`).
+- CLI : alias/protocole par défaut, `ollama_num_ctx`, binaire/`ps`/`list` dans
+  `doctor`, messages et fixtures.
+- UI : `OllamaModel` → `ModelInfo`, `OllamaStatus` supprimé, `settings.providers.numCtx`
+  et `SettingsProviderNumCtx.test.tsx` retirés, `ollama_models` remplacé par
+  `list_all_models` au démarrage, i18n et seeds E2E nettoyés.
+- Docs et packaging : README, ARCHITECTURE, PROVIDERS, OMARCHY, PERFORMANCE,
+  DECISIONS, optdep, mots-clés desktop, metainfo Flathub et README Flathub.
+
+### Vérifications
+
+- `PATH="$HOME/.cargo/bin:$PATH" pnpm check` **vert** : 47 fichiers UI /
+  **193 tests**, **392 tests Rust** (13 ignorés manuels), `cargo fmt`,
+  `clippy -D warnings`, **4 E2E** (1024×680, 1024×768, 1366×768, 1920×1080).
+  `pnpm build` vert.
+- Migration réelle sur copie de la base v18 (jamais la base de l'utilisateur) :
+  `PRAGMA user_version` 18 → 19, provider `unsloth-local` / `unsloth` /
+  `http://127.0.0.1:8888/v1`, bannière posée, réglages et historiques
+  conservés.
+- Chat streaming réel sur la copie migrée via CLI
+  (`providerName: Unsloth Studio`, `unsloth/LFM2.5-VL-3B-GGUF`) et via l'API
+  locale (`/v1/models` → `loaded: true`, SSE, embeddings 64D).
+- Application en dev avec `XDG_DATA_HOME` sur la copie migrée : bannière
+  affichée, pill Unsloth verte, conversation réelle « Bonjour ! ».
+- `glm doctor` : binaire, studio, clé, modèle chargé et embeddings 384D OK ;
+  avec une URL invalide, code 1 et actions correctives.
+- **Contrôle `rg -i ollama`** : **0 occurrence hors CHANGELOG historique et SQL
+  de migration v19**. Fichiers/lignes restants, exactement : `docs/CHANGELOG.md`
+  (historique) et `crates/glm-memory/src/lib.rs` lignes **577, 583, 587, 594,
+  600, 612, 613, 616, 617, 620, 627, 630, 633** (SQL de `MIGRATION_V19`
+  uniquement). Aucune autre occurrence dans le code, l'UI, la CLI, les tests,
+  les docs ou le packaging.
+
+### Limites
+
+- Le studio Unsloth doit tourner (`unsloth studio run --model <modèle>`) pour
+  le chat local ; sans lui, seuls les providers cloud opt-in restent disponibles.
+- Le chargement du modèle est géré par le studio : `doctor benchmark` ne mesure
+  pas `modelLoadMs` (0 dans la sortie).
+- La bannière exige une action utilisateur (test ou clé) ; elle n'est pas
+  masquable manuellement sans valider, par choix de non-panne-muette.
+- Recette AUR/Flathub et installation finale non effectuées dans ce jalon.
+
 ## [2.3.0] — 2026-12-14
 
 Jalon 1 : ajout du fournisseur local **Unsloth Studio** sans retirer Ollama.

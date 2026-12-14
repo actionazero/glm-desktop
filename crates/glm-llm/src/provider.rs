@@ -14,8 +14,6 @@ pub type ChatStream = mpsc::UnboundedReceiver<ChatEvent>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Protocol {
-    #[serde(rename = "ollama")]
-    Ollama,
     #[serde(rename = "openai")]
     OpenAiCompat,
     #[serde(rename = "anthropic")]
@@ -76,9 +74,6 @@ pub struct ProviderConfig {
     pub base_url: String,
     #[serde(skip_serializing, default)]
     pub api_key: Option<String>,
-    /// Fenêtre de contexte demandée (tokens), utilisée par Ollama (`num_ctx`).
-    #[serde(default)]
-    pub num_ctx: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -144,11 +139,6 @@ pub trait Provider: Send + Sync {
 /// Construit le client correspondant au protocole configuré.
 pub fn build(config: &ProviderConfig) -> Arc<dyn Provider> {
     match config.protocol {
-        Protocol::Ollama => Arc::new(crate::ollama::OllamaProvider::new(
-            &config.base_url,
-            config.api_key.clone(),
-            config.num_ctx,
-        )),
         Protocol::OpenAiCompat => Arc::new(crate::openai::OpenAiProvider::new(
             &config.base_url,
             config.api_key.clone(),

@@ -88,9 +88,23 @@ const fr = {
   "empty.cta.chat": "Commencer une conversation",
   "empty.cta.bots": "Découvrir les Dots",
   "empty.cta.fleet": "Lancer la flotte d'agents",
-  "empty.hint": "Chat local · Ollama · privé par défaut",
-  "empty.ollamaDown":
-    "Ollama ne répond pas. Démarrez-le avec « ollama serve », puis réessayez.",
+  "empty.hint": "Chat local · Unsloth Studio · privé par défaut",
+  "setup.title": "Connexion locale à reconfigurer (Unsloth Studio)",
+  "setup.message":
+    "Le moteur local a changé : Unsloth Studio remplace l'ancien backend. Vérifiez l'URL et la clé API puis testez la connexion. Vos conversations et documents sont conservés.",
+  "setup.keyMissing":
+    "Aucune clé API enregistrée pour Unsloth Studio : saisissez-la dans Réglages → Modèles & Providers.",
+  "setup.providerMissing":
+    "La connexion locale Unsloth Studio est absente : ouvrez les réglages pour la rétablir.",
+  "setup.open": "Ouvrir les réglages",
+  "setup.test": "Tester la connexion",
+  "setup.testing": "Test en cours…",
+  "setup.done": "Connexion locale validée",
+  "setup.ok": "Unsloth Studio répond · {models} modèle(s) disponible(s).",
+  "setup.error": "Échec : {error}",
+  "setup.error.unknown": "erreur inconnue",
+  "empty.localDown":
+    "Unsloth Studio ne répond pas. Lancez « unsloth studio run --model <modèle> », puis réessayez.",
   "messageNav.label": "Navigation entre les messages",
   "messageNav.previous": "Message précédent",
   "messageNav.next": "Message suivant",
@@ -170,9 +184,9 @@ const fr = {
   "composer.restoreCheckpoint": "Restaurer l'état avant l'exécution",
   "composer.hint": "Entrée pour envoyer · Maj+Entrée pour une nouvelle ligne",
   "composer.browser": "Aperçu navigateur — backend non connecté",
-  "composer.noModel": "Aucun modèle installé — téléchargez-en un avec ollama pull",
-  "composer.ollamaDown":
-    "Ollama injoignable — démarrez « ollama serve » puis rafraîchissez les modèles.",
+  "composer.noModel": "Aucun modèle chargé — démarrez Unsloth Studio avec un modèle.",
+  "composer.localDown":
+    "Unsloth Studio injoignable — démarrez le studio puis rafraîchissez les modèles.",
   "panel.title": "Panneau",
   "panel.artifacts": "Artifacts",
   "panel.tasks": "Tâches",
@@ -230,7 +244,7 @@ const fr = {
   "doctor.unsloth.hint":
     "Actions : `unsloth studio run --model <modèle>`, clé API dans Réglages → Connexions, modèle via /v1/load, embeddings dans Réglages → Documents & RAG.",
   "doctor.note":
-    "Le diagnostic complet (GPU, VRAM, Ollama, agents, benchmark) arrive au jalon M6.",
+    "Le diagnostic complet (GPU, VRAM, moteur local, agents, benchmark) est disponible via `glm doctor`.",
   "status.placeholder": "Interface prête — backend connecté",
   "status.browser": "Aperçu navigateur",
   "dot.state.idle": "au repos",
@@ -429,11 +443,7 @@ const fr = {
   "settings.providers.default.code": "Code",
   "settings.providers.default.vision": "Vision",
   "settings.providers.protocol": "Type de fournisseur",
-  "settings.providers.protocolOllama": "Ollama (natif)",
-  "settings.providers.protocolUnsloth": "Unsloth Studio (local)",
-  "settings.providers.numCtx": "Taille du contexte (tokens)",
-  "settings.providers.numCtxHint":
-    "Fenêtre envoyée à Ollama via options.num_ctx. Défaut : 32768. Valeurs usuelles : 32768, 65536, 131072.",
+    "settings.providers.protocolUnsloth": "Unsloth Studio (local)",
   "settings.providers.baseUrl": "URL de base",
   "settings.providers.apiKey": "Clé API",
   "settings.providers.apiKeyHint": "Stockée dans le Secret Service, jamais en clair sur disque.",
@@ -579,7 +589,7 @@ const fr = {
     "Utilisé quand le modèle actif ne lit pas les images. Vide = modèle actif conservé.",
   "settings.images.visionModel": "Modèle de vision",
   "settings.images.visionModelHint":
-    "Ex. qwen2.5-vl:7b (Ollama) ou gpt-4o. Laissez vide pour désactiver le secours.",
+    "Ex. unsloth/LFM2.5-VL-3B-GGUF ou gpt-4o. Laissez vide pour désactiver le secours.",
   "nav.images": "Galerie",
   "nav.studio": "Studio",
   "nav.conversation": "Conversation",
@@ -631,13 +641,13 @@ const fr = {
   "settings.documents.testEmbeddingOk": "Embeddings OK · {dim} dimensions",
   "settings.documents.testEmbeddingError": "Échec : {error}",
   "settings.documents.providerHint":
-    "Ollama local par défaut (nomic-embed-text), OpenAI-compatible avec la clé d'un provider existant, ou repli local déterministe.",
+    "Unsloth Studio par défaut (bge-small-en-v1.5, 384D), un provider OpenAI-compatible avec sa clé, ou repli local déterministe.",
   "settings.documents.model": "Modèle d'embeddings",
   "settings.documents.modelHint":
-    "Par exemple nomic-embed-text (Ollama) ou text-embedding-3-small (OpenAI).",
+    "Par exemple sentence-transformers:unsloth/bge-small-en-v1.5 (Unsloth) ou text-embedding-3-small (OpenAI).",
   "settings.documents.baseUrl": "URL de base",
   "settings.documents.baseUrlHint":
-    "Vide = provider Ollama configuré ou http://127.0.0.1:11434.",
+    "Vide = URL du provider Unsloth Studio configuré ou http://127.0.0.1:8888/v1.",
   "settings.documents.providerId": "Provider OpenAI-compatible",
   "settings.documents.providerIdHint":
     "La clé API est lue dans le trousseau ; elle n'est jamais écrite dans la base.",
@@ -1221,8 +1231,8 @@ const fr = {
   "message.reasoning": "Raisonnement",
   "model.title": "Modèles locaux",
   "model.refresh": "Rafraîchir la liste",
-  "model.empty": "Aucun modèle installé. Utilisez « ollama pull <modèle> ».",
-  "model.unreachable": "Serveur Ollama injoignable ({url}).",
+  "model.empty": "Aucun modèle disponible. Démarrez Unsloth Studio et chargez un modèle.",
+  "model.unreachable": "Unsloth Studio injoignable ({url}).",
   "model.local": "Local",
   "model.unsloth": "Unsloth",
   "model.loaded": "chargé",
@@ -1577,9 +1587,23 @@ const en: Record<MessageKey, string> = {
   "empty.cta.chat": "Start a conversation",
   "empty.cta.bots": "Discover the Dots",
   "empty.cta.fleet": "Start the agent fleet",
-  "empty.hint": "Local chat · Ollama · private by default",
-  "empty.ollamaDown":
-    "Ollama is not responding. Start it with “ollama serve”, then try again.",
+  "empty.hint": "Local chat · Unsloth Studio · private by default",
+  "setup.title": "Local connection needs reconfiguring (Unsloth Studio)",
+  "setup.message":
+    "The local engine changed: Unsloth Studio replaces the previous backend. Check the URL and API key, then test the connection. Your conversations and documents are preserved.",
+  "setup.keyMissing":
+    "No API key stored for Unsloth Studio: enter it in Settings → Models & Providers.",
+  "setup.providerMissing":
+    "The local Unsloth Studio connection is missing: open settings to restore it.",
+  "setup.open": "Open settings",
+  "setup.test": "Test connection",
+  "setup.testing": "Testing…",
+  "setup.done": "Local connection validated",
+  "setup.ok": "Unsloth Studio is responding · {models} model(s) available.",
+  "setup.error": "Failed: {error}",
+  "setup.error.unknown": "unknown error",
+  "empty.localDown":
+    "Unsloth Studio is not responding. Start it with “unsloth studio run --model <model>”, then try again.",
   "messageNav.label": "Message navigation",
   "messageNav.previous": "Previous message",
   "messageNav.next": "Next message",
@@ -1659,9 +1683,9 @@ const en: Record<MessageKey, string> = {
   "composer.restoreCheckpoint": "Restore state before execution",
   "composer.hint": "Enter to send · Shift+Enter for a new line",
   "composer.browser": "Browser preview — backend not connected",
-  "composer.noModel": "No model installed — download one with ollama pull",
-  "composer.ollamaDown":
-    "Ollama unreachable — start “ollama serve”, then refresh the models.",
+  "composer.noModel": "No model loaded — start Unsloth Studio with a model.",
+  "composer.localDown":
+    "Unsloth Studio unreachable — start the studio, then refresh the models.",
   "panel.title": "Panel",
   "panel.artifacts": "Artifacts",
   "panel.tasks": "Tasks",
@@ -1719,7 +1743,7 @@ const en: Record<MessageKey, string> = {
   "doctor.unsloth.hint":
     "Actions: `unsloth studio run --model <model>`, API key in Settings → Connections, model via /v1/load, embeddings in Settings → Documents & RAG.",
   "doctor.note":
-    "The full diagnostic (GPU, VRAM, Ollama, agents, benchmark) arrives in milestone M6.",
+    "The full diagnostic (GPU, VRAM, local engine, agents, benchmark) is available through `glm doctor`.",
   "status.placeholder": "Interface ready — backend connected",
   "status.browser": "Browser preview",
   "dot.state.idle": "idle",
@@ -1918,11 +1942,7 @@ const en: Record<MessageKey, string> = {
   "settings.providers.default.code": "Code",
   "settings.providers.default.vision": "Vision",
   "settings.providers.protocol": "Provider type",
-  "settings.providers.protocolOllama": "Ollama (native)",
-  "settings.providers.protocolUnsloth": "Unsloth Studio (local)",
-  "settings.providers.numCtx": "Context size (tokens)",
-  "settings.providers.numCtxHint":
-    "Window sent to Ollama through options.num_ctx. Default: 32768. Common values: 32768, 65536, 131072.",
+    "settings.providers.protocolUnsloth": "Unsloth Studio (local)",
   "settings.providers.baseUrl": "Base URL",
   "settings.providers.apiKey": "API key",
   "settings.providers.apiKeyHint": "Stored in Secret Service, never in plaintext on disk.",
@@ -2067,7 +2087,7 @@ const en: Record<MessageKey, string> = {
     "Used when the active model cannot read images. Empty = keep the active model.",
   "settings.images.visionModel": "Vision model",
   "settings.images.visionModelHint":
-    "E.g. qwen2.5-vl:7b (Ollama) or gpt-4o. Leave empty to disable the fallback.",
+    "E.g. unsloth/LFM2.5-VL-3B-GGUF or gpt-4o. Leave empty to disable the fallback.",
   "nav.images": "Gallery",
   "nav.studio": "Studio",
   "nav.conversation": "Conversation",
@@ -2119,13 +2139,13 @@ const en: Record<MessageKey, string> = {
   "settings.documents.testEmbeddingOk": "Embeddings OK · {dim} dimensions",
   "settings.documents.testEmbeddingError": "Failed: {error}",
   "settings.documents.providerHint":
-    "Local Ollama by default (nomic-embed-text), OpenAI-compatible with an existing provider key, or a deterministic local fallback.",
+    "Unsloth Studio by default (bge-small-en-v1.5, 384D), an OpenAI-compatible provider with its key, or a deterministic local fallback.",
   "settings.documents.model": "Embedding model",
   "settings.documents.modelHint":
-    "For example nomic-embed-text (Ollama) or text-embedding-3-small (OpenAI).",
+    "For example sentence-transformers:unsloth/bge-small-en-v1.5 (Unsloth) or text-embedding-3-small (OpenAI).",
   "settings.documents.baseUrl": "Base URL",
   "settings.documents.baseUrlHint":
-    "Empty = configured Ollama provider or http://127.0.0.1:11434.",
+    "Empty = configured Unsloth Studio provider URL or http://127.0.0.1:8888/v1.",
   "settings.documents.providerId": "OpenAI-compatible provider",
   "settings.documents.providerIdHint":
     "The API key is read from the keyring; it is never written to the database.",
@@ -2706,8 +2726,8 @@ const en: Record<MessageKey, string> = {
   "message.reasoning": "Reasoning",
   "model.title": "Local models",
   "model.refresh": "Refresh list",
-  "model.empty": "No model installed. Use “ollama pull <model>”.",
-  "model.unreachable": "Ollama server unreachable ({url}).",
+  "model.empty": "No model available. Start Unsloth Studio and load a model.",
+  "model.unreachable": "Unsloth Studio unreachable ({url}).",
   "model.local": "Local",
   "model.unsloth": "Unsloth",
   "model.loaded": "loaded",

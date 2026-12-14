@@ -1,11 +1,10 @@
 # Providers & endpoints
 
-GLM Desktop parle cinq protocoles derrière une interface unique
+GLM Desktop parle quatre protocoles derrière une interface unique
 (`glm_llm::provider::Provider`) :
 
 | Protocole | Endpoint | Streaming | Listing | Embeddings |
 |---|---|---|---|---|
-| `ollama` | `/api/chat` (NDJSON) | ✅ | `/api/tags` | `/api/embed` (RAG) |
 | `unsloth` | `/v1/chat/completions` | ✅ SSE/JSON | `/v1/models` (`loaded`) | `/v1/embeddings` |
 | `openai` | `/chat/completions` | ✅ SSE | `/models` | `/embeddings` |
 | `anthropic` | `/v1/messages` | ✅ SSE | `/v1/models` | — |
@@ -18,7 +17,7 @@ Les événements sont normalisés (`Token`, `Thinking`, `ToolCall`, `Done`,
 
 Préconfigurés dans Réglages → Modèles & Providers : OpenAI, Anthropic, Google
 Gemini, Mistral, xAI, Groq, DeepSeek, OpenRouter, Together, LM Studio, vLLM /
-llama.cpp, Ollama (compat OpenAI), **Unsloth Studio (local)** et
+llama.cpp, **Unsloth Studio (local)** et
 **Personnalisé** (n'importe quelle URL, proxy LiteLLM, gateway maison). La
 base URL et le protocole sont toujours éditables. Unsloth se configure aussi
 directement dans **Réglages → Connexions** (identifiant stable
@@ -45,6 +44,15 @@ est donc réutilisée automatiquement.
 - Doctor CLI/UI : binaire `unsloth`, studio joignable, clé valide, modèle
   chargé, embeddings réellement testés, bouton **Ouvrir Unsloth Studio**
   (lancement détaché `unsloth studio` puis ouverture de l'URL locale).
+  Depuis la 2.4.0, c'est le **seul backend local contrôlé** : un studio
+  injoignable ou sans modèle chargé fait échouer `glm doctor`.
+
+## Migration v19
+
+Le backend local historique a été retiré en 2.4.0. La migration SQLite v19
+convertit toute connexion locale existante vers `unsloth` / `unsloth-local`,
+conserve les données et affiche une bannière de reconfiguration. Aucune clé
+n'est déplacée : elle reste dans le trousseau sous `unsloth-local`.
 
 ## Clés
 
@@ -63,7 +71,7 @@ est donc réutilisée automatiquement.
 - Chaque message assistant persiste `provider_id`, tokens et `cost_usd`.
 - Budget quotidien en USD (défaut 5, 0 = désactivé) : au-delà du plafond,
   l'envoi est bloqué avec un message explicite.
-- Les modèles Ollama locaux ont un coût nul.
+- Les modèles locaux (Unsloth Studio) ont un coût nul.
 
 ## Vérifications réelles
 
@@ -72,9 +80,7 @@ est donc réutilisée automatiquement.
 | DeepSeek | `deepseek-flash` | ✅ streaming réel, 340 → 3 tokens, coût calculé |
 | OpenRouter | `qwen/qwen4-35b-a3b` | ✅ streaming réel, 330 → 19 tokens, coût calculé |
 | Endpoint personnalisé | mock OpenAI local (`mock-chat`) | ✅ streaming SSE, 8 → 6 tokens |
-| Ollama local (régression) | `qwen2.5:1.5b` | ✅ streaming, provider `ollama-local` |
 | DeepSeek (outils) | `deepseek-flash` | ✅ tool-call `write_file` → `read_file`, approbations, coût cumulé |
-| Ollama (outils) | `qwen2.5:1.5b` | ✅ tool-call `list_directory` en pleine génération |
 | Unsloth Studio | `unsloth/LFM2.5-VL-3B-GGUF` | ✅ `/v1/models` (loaded), chat JSON/SSE, `enable_tools:false`, tool-call `read_file`, embeddings 384 dims, RAG import + recherche |
 | Unsloth (embeddings) | `sentence-transformers:unsloth/bge-small-en-v1.5` | ✅ 384 dimensions, ingéré un document, recherche sémantique retrouvée |
 

@@ -14,7 +14,7 @@ const message: ChatMessage = {
   model: "qwen3:8b",
   tokensIn: null,
   tokensOut: null,
-  providerId: "ollama-local",
+  providerId: "unsloth-local",
   costUsd: null,
   createdAt: 1_700_000_000_000,
   seq: 1,

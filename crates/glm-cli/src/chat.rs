@@ -298,13 +298,13 @@ mod tests {
             "--model",
             "qwen3:8b",
             "--provider",
-            "ollama-local",
+            "unsloth-local",
             "--json",
         ]))
         .expect("analyse");
         assert_eq!(parsed.prompt, "Explique ceci");
         assert_eq!(parsed.model.as_deref(), Some("qwen3:8b"));
-        assert_eq!(parsed.provider.as_deref(), Some("ollama-local"));
+        assert_eq!(parsed.provider.as_deref(), Some("unsloth-local"));
         assert!(parsed.json);
     }
 

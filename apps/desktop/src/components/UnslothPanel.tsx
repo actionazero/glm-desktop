@@ -72,6 +72,7 @@ export function UnslothPanel({ onSaved }: { onSaved?: () => void }) {
       setApiKey("");
       setClearKey(false);
       setFeedback({ state: "ok", text: t("settings.unsloth.saved") });
+      window.dispatchEvent(new Event("glm:providers-changed"));
       onSaved?.();
       await refreshProviders();
       await refresh();
@@ -114,6 +115,7 @@ export function UnslothPanel({ onSaved }: { onSaved?: () => void }) {
       setFeedback({ state: "error", text: errorMessage(error) });
     } finally {
       setBusy(null);
+      window.dispatchEvent(new Event("glm:providers-changed"));
     }
   }
 

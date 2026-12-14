@@ -134,7 +134,7 @@ impl Backend for CliBackend {
             if !known {
                 return Err(ChatError::UnknownModel(model.to_string()));
             }
-            let client = build_provider(&self.db, &stored).map_err(ChatError::Provider)?;
+            let client = build_provider(&stored).map_err(ChatError::Provider)?;
             return client
                 .embed(&embed_model, inputs)
                 .await

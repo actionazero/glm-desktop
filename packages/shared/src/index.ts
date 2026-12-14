@@ -456,7 +456,7 @@ export interface VoiceSettings {
   autoRead: boolean;
 }
 
-export interface OllamaModel {
+export interface ModelInfo {
   name: string;
   size: number;
   parameterSize: string;
@@ -504,12 +504,21 @@ export interface ProviderTestResult {
   error: string | null;
 }
 
+/** Bannière de reconfiguration du backend local (migration v19). */
+export interface SetupStatus {
+  reconfigure: boolean;
+  providerId: string;
+  hasKey: boolean;
+  providerReady: boolean;
+  baseUrl?: string | null;
+}
+
 export interface ProviderModels {
   providerId: string;
   providerName: string;
   protocol: string;
   local: boolean;
-  models: OllamaModel[];
+  models: ModelInfo[];
   error: string | null;
 }
 
@@ -559,13 +568,6 @@ export interface UnslothStatus {
   embeddingDimension?: number | null;
   embeddingError?: string | null;
   checks: UnslothCheck[];
-}
-
-export interface OllamaStatus {
-  reachable: boolean;
-  baseUrl: string;
-  models: OllamaModel[];
-  error: string | null;
 }
 
 export interface SendResult {

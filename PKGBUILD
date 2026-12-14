@@ -1,6 +1,6 @@
 # Maintainer: GLM Desktop contributors
 pkgname=glm-desktop
-pkgver=2.3.0
+pkgver=2.4.0
 pkgrel=1
 pkgdesc="Assistant IA local : chat, serveur compatible OpenAI, flotte d'agents et artefacts"
 arch=('x86_64' 'aarch64')
@@ -14,7 +14,6 @@ optdepends=(
   'slurp: sélection de zone'
   'tesseract: OCR de secours des images'
   'poppler: OCR des PDF scannés (pdftoppm)'
-  'ollama: modèles locaux'
   'unsloth: Unsloth Studio local (chat et embeddings)'
   'xdg-desktop-portal-hyprland: portail de capture'
   'whisper-cpp: dictée locale'

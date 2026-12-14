@@ -18,6 +18,16 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
+- **2.4.0 — migration SQLite v19 et suppression du moteur local historique** — le backend local
+  est désormais **Unsloth Studio uniquement**. La migration convertit les
+  connexions existantes (ancien protocole local → `unsloth`, URL
+  `http://127.0.0.1:8888/v1`, identifiant `unsloth-local`) en conservant
+  sessions, messages, réglages, documents/RAG, automatisations et historiques.
+  Une bannière « Connexion locale à reconfigurer (Unsloth Studio) » s'affiche
+  au premier lancement ; un test réussi ou l'enregistrement de la clé la retire.
+  `glm doctor` ne contrôle plus qu'Unsloth (binaire, studio, clé, modèle chargé,
+  embeddings) et propose les actions correctives. Aucun secret n'est stocké en
+  base : la clé reste dans le trousseau système.
 - **Unsloth Studio local 2.3.0** — nouveau protocole `unsloth` et provider
   dédié (`http://127.0.0.1:8888/v1` par défaut). Chat JSON/SSE, liste
   `/v1/models` avec `loaded`/`context_length`, function calling standard et
@@ -28,8 +38,8 @@ Tauri 2 + React 19, sans télémétrie ni compte.
   topbar, doctor CLI/UI et `glm chat --provider unsloth-local`.
 - **Embeddings RAG réels via Unsloth** — `/v1/embeddings` avec
   `sentence-transformers:unsloth/bge-small-en-v1.5` (384 dimensions) pour
-  l'ingestion et la recherche ; configuration dans `settings`, aucun
-  changement de schéma SQLite (toujours v18). Aucun repli silencieux : une
+  l'ingestion et la recherche ; configuration dans `settings`, schéma SQLite
+  v19. Aucun repli silencieux : une
   panne d'embeddings bloque l'ingestion/la recherche avec un message explicite.
 - **Function calling côté client 2.2.0** — `/v1/chat/completions` accepte le
   tableau OpenAI `tools`, relaie les définitions au provider et renvoie
@@ -69,14 +79,15 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Packaging** — `packaging/aur` (PKGBUILD source + `.SRCINFO`),
   `packaging/nix` (flake + dérivation) et `packaging/flathub` (manifeste,
   AppStream, desktop, icônes). Voir les limites honnêtes plus bas.
-- **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
-  secret en base.
+- **Migration SQLite v19** — conversion des connexions locales vers Unsloth
+  Studio, bannière de reconfiguration et données existantes préservées.
+  Migration v18 (`imported_conversations`) conservée, aucun secret en base.
 
-## État actuel — v2.3.0
+## État actuel — v2.4.0
 
 | Domaine | État |
 |---|---|
-| Chat, providers, contexte Ollama (`num_ctx`) et Unsloth Studio | ✅ |
+| Chat, providers et **Unsloth Studio** comme backend local unique | ✅ |
 | Bots Dots, mémoire et checkpoints Git | ✅ |
 | Flotte, sous-agents et worktrees | ✅ |
 | MCP stdio / HTTP / SSE et Computer Use | ✅ |
@@ -117,8 +128,8 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.3.0
-glm doctor           # diagnostic matériel, Ollama, agents et outils
+glm --version        # 2.4.0
+glm doctor           # diagnostic matériel, Unsloth Studio, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
 yay -S glm-desktop
@@ -131,14 +142,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.3.0_amd64.AppImage
-./GLM-Desktop_2.3.0_amd64.AppImage
+chmod +x GLM-Desktop_2.4.0_amd64.AppImage
+./GLM-Desktop_2.4.0_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.3.0
+nix run github:actionazero/glm-desktop/v2.4.0
 ```
 
 La dérivation se trouve dans `packaging/nix/` ; les hachages sont à renseigner
@@ -154,11 +165,12 @@ Les sources hors ligne Cargo/pnpm doivent être générées avant le build (voir
 
 1. Installez le paquet, l'AppImage ou lancez le binaire.
 2. Choisissez un modèle dans la pastille en haut de la fenêtre.
-3. Pour un modèle local : `ollama pull qwen3:8b`, puis sélectionnez-le.
-4. **Réglages → Modèles & Providers** : ajoutez un provider cloud (clé stockée
-   dans le trousseau) ou ajustez le contexte Ollama. Pour un modèle local
-   Unsloth, ouvrez **Réglages → Connexions → Unsloth Studio**, collez la clé
-   affichée par `unsloth studio` et testez `/v1/models`.
+3. Pour un modèle local : lancez `unsloth studio run --model <modèle>`, puis
+   sélectionnez-le dans la pastille.
+4. **Réglages → Modèles & Providers** : la connexion **Unsloth Studio**
+   (`http://127.0.0.1:8888/v1`) est le backend local unique. Collez la clé
+   affichée par `unsloth studio` et testez `/v1/models`. Ajoutez un provider
+   cloud si nécessaire (clé stockée dans le trousseau).
 5. **Réglages → Serveur local** : démarrez l'API compatible OpenAI si vous
    voulez brancher un outil externe ; générez un jeton si l'accès doit être
    authentifié. Pour le function calling, cochez explicitement les outils
@@ -198,11 +210,11 @@ Les valeurs sont validées puis **transmises au corps HTTP du provider**. Un
 paramètre non supporté par le protocole actif est refusé en **400**, jamais
 ignoré.
 
-| Paramètre | Bornes | OpenAI-compatible | Ollama | Anthropic | Gemini |
+| Paramètre | Bornes | OpenAI-compatible | Unsloth Studio | Anthropic | Gemini |
 |---|---|---|---|---|---|
 | `temperature` | 0–2 | ✅ | ✅ | ✅ | ✅ |
 | `top_p` | 0–1 | ✅ | ✅ | ✅ | ✅ |
-| `max_tokens` | entier > 0 | ✅ | ✅ (`num_predict`) | ✅ | ✅ (`maxOutputTokens`) |
+| `max_tokens` | entier > 0 | ✅ | ✅ | ✅ | ✅ (`maxOutputTokens`) |
 | `stop` | chaîne ou ≤ 4 chaînes de ≤ 256 car. | ✅ | ✅ | ✅ (`stop_sequences`) | ✅ (`stopSequences`) |
 | `seed` | entier 64 bits | ✅ | ✅ | ❌ 400 | ✅ |
 | `presence_penalty` | −2–2 | ✅ | ✅ | ❌ 400 | ✅ |
@@ -227,7 +239,7 @@ paramètre ; un paramètre supporté par le protocole mais absent du modèle don
   normalisées L2. L'identifiant `glm-local/embedding` reste accepté comme
   alias du moteur actif, ainsi que `provider/model`.
 - **OpenAI-compatible** : réel via `/v1/embeddings` dans l'application.
-- **Sans moteur réel** (repli local, Ollama, ou `glm serve` non-Unsloth) :
+- **Sans moteur réel** (repli local ou `glm serve` non-Unsloth) :
   vecteur déterministe local, 256 dimensions, sans réseau — comportement 2.2
   conservé.
 
@@ -271,7 +283,7 @@ curl http://127.0.0.1:8765/v1/chat/completions \
   -H "Authorization: Bearer $GLM_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "ollama-local/qwen3:8b",
+    "model": "unsloth-local/unsloth/LFM2.5-VL-3B-GGUF",
     "messages": [{"role":"user","content":"Lis notes.txt et résume-le."}],
     "tools": [{
       "type": "function",
@@ -294,7 +306,7 @@ curl http://127.0.0.1:8765/v1/chat/completions \
   -H "Authorization: Bearer $GLM_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "ollama-local/qwen3:8b",
+    "model": "unsloth-local/unsloth/LFM2.5-VL-3B-GGUF",
     "messages": [
       {"role":"user","content":"Lis notes.txt et résume-le."},
       {"role":"assistant","content":null,"tool_calls":[{
@@ -360,7 +372,7 @@ Compatible avec tout client qui accepte un `base_url` OpenAI, par exemple :
 ```bash
 OPENAI_BASE_URL=http://127.0.0.1:8765/v1 \
 OPENAI_API_KEY="$GLM_TOKEN" \
-  votre-client --model ollama-local/qwen3:8b
+  votre-client --model unsloth-local/unsloth/LFM2.5-VL-3B-GGUF
 ```
 
 **Limites de l'API** :
@@ -453,7 +465,7 @@ Aucune publication (AUR, Flathub) n'a été effectuée. Voir
 
 ### Chat et providers
 
-- Ollama natif (`/api/chat`), **Unsloth Studio local**, OpenAI-compatible,
+- **Unsloth Studio local** (backend local unique), OpenAI-compatible,
   Anthropic et Google Gemini.
 - Streaming token par token, raisonnement repliable, markdown GFM, tableaux,
   KaTeX, blocs de code Shiki, copie et retour à la ligne.
@@ -463,8 +475,8 @@ Aucune publication (AUR, Flathub) n'a été effectuée. Voir
   épingles, contexte, prix et budget quotidien. Pour Unsloth, chaque modèle
   affiche **chargé** ou **disponible** et la pill topbar indique l'état du
   studio (point vert/orange/rouge + infobulle).
-- **Contexte Ollama** : `options.num_ctx` configurable par fournisseur
-  (32 768 par défaut) ; agrandissement automatique en cas de contexte dépassé.
+- **Contexte** : `context_length` et état `loaded` exposés par Unsloth Studio ;
+  aucun réglage natif de fenêtre côté client.
 
 ### Bots, mémoire et artifacts
 
@@ -484,9 +496,9 @@ Aucune publication (AUR, Flathub) n'a été effectuée. Voir
 - **Découpage** par titres et paragraphes (~800 tokens, chevauchement 15 %),
   avec métadonnées fichier, page et section.
 - **Embeddings** : Unsloth Studio (`/v1/embeddings`, 384 dimensions),
-  Ollama (`nomic-embed-text`), OpenAI-compatible, ou repli local déterministe
-  **uniquement** pour Ollama/OpenAI, toujours signalé. Unsloth n'a aucun repli
-  silencieux : une panne échoue explicitement avec un message et le doctor.
+  OpenAI-compatible, ou repli local déterministe **uniquement** pour
+  OpenAI-compatible, toujours signalé. Unsloth n'a aucun repli silencieux :
+  une panne échoue explicitement avec un message et le doctor.
 - **Recherche hybride** BM25 FTS5 + cosinus, fusion RRF, top-k réglable.
 - **Outil agent `rag_search`** (SAFE) et injection optionnelle des meilleurs
   passages dans le prompt système, avec sources cliquables.
@@ -560,8 +572,10 @@ Aucune publication (AUR, Flathub) n'a été effectuée. Voir
 ```bash
 # Build et exécution (Arch / Omarchy)
 sudo pacman -S --needed base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1 \
-  libsoup3 bubblewrap wl-clipboard grim slurp tesseract poppler ollama \
+  libsoup3 bubblewrap wl-clipboard grim slurp tesseract poppler \
   piper pipewire-tools gnome-keyring
+# Backend local (optionnel mais recommandé)
+# uv tool install unsloth
 
 # OCR français (optionnel)
 sudo pacman -S --needed tesseract-data-fra

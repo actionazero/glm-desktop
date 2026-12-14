@@ -81,14 +81,14 @@ beforeEach(() => {
     activeSessionId: "s1",
     sessionsError: null,
     selectedModel: "deepseek-ai/deepseek-v4.1-flash-1017",
-    selectedProviderId: "ollama-local",
+    selectedProviderId: "unsloth-local",
     providers: [
       {
         provider: {
-          id: "ollama-local",
-          name: "Ollama local",
-          protocol: "ollama",
-          baseUrl: "http://127.0.0.1:11434",
+          id: "unsloth-local",
+          name: "Unsloth Studio",
+          protocol: "unsloth",
+          baseUrl: "http://127.0.0.1:8888/v1",
           enabled: true,
           isBuiltin: true,
           createdAt: 1,

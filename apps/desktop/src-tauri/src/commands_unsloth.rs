@@ -319,7 +319,8 @@ mod tests {
     fn fallback_provider_uses_the_stable_identifier_and_default_url() {
         let db = glm_memory::Db::open_in_memory().expect("base");
         let (provider, configured) = provider_or_default(&db).expect("provider");
-        assert!(!configured);
+        // Le provider local Unsloth est intégré au schéma depuis la v19.
+        assert!(configured);
         assert_eq!(provider.id, UNSLOTH_PROVIDER_ID);
         assert_eq!(provider.protocol, "unsloth");
         assert_eq!(provider.base_url, DEFAULT_BASE_URL);

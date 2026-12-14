@@ -1,9 +1,9 @@
 //! Serveur local compatible OpenAI exposé par l'application desktop (M14).
 //!
 //! Le backend réutilise le pipeline providers existant (clés du trousseau,
-//! `num_ctx` Ollama, opt-in cloud) mais ne fournit **aucun outil** : l'API ne
-//! peut donc rien exécuter sur la machine. Les options d'échantillonnage sont
-//! validées contre les capacités du provider puis transmises.
+//! opt-in cloud) mais ne fournit **aucun outil** : l'API ne peut donc rien
+//! exécuter sur la machine. Les options d'échantillonnage sont validées contre
+//! les capacités du provider puis transmises.
 //!
 //! Les embeddings utilisent le repli local déterministe du RAG M9
 //! (`glm_memory::local_embedding`, 256 dimensions), sans réseau.
@@ -20,7 +20,7 @@ use serde::Serialize;
 use tokio_util::sync::CancellationToken;
 
 use crate::commands::resolve_provider;
-use crate::commands_providers::{is_local, ollama_num_ctx};
+use crate::commands_providers::is_local;
 use crate::documents::{self, EmbeddingConfig};
 use crate::secrets;
 
@@ -42,7 +42,6 @@ fn cloud_enabled(db: &Db) -> bool {
 
 fn parse_protocol(value: &str) -> Result<glm_llm::provider::Protocol, String> {
     match value {
-        "ollama" => Ok(glm_llm::provider::Protocol::Ollama),
         "openai" => Ok(glm_llm::provider::Protocol::OpenAiCompat),
         "anthropic" => Ok(glm_llm::provider::Protocol::Anthropic),
         "google" => Ok(glm_llm::provider::Protocol::Google),
@@ -52,20 +51,14 @@ fn parse_protocol(value: &str) -> Result<glm_llm::provider::Protocol, String> {
 }
 
 /// Construit un client pour le listing (l'erreur de clé est explicite).
-fn client_for(db: &Db, stored: &glm_memory::Provider) -> Result<Arc<dyn Provider>, String> {
+fn client_for(stored: &glm_memory::Provider) -> Result<Arc<dyn Provider>, String> {
     let protocol = parse_protocol(&stored.protocol)?;
-    let api_key = if protocol == glm_llm::provider::Protocol::Ollama {
-        None
-    } else {
-        secrets::load(&stored.id)?
-    };
     let config = ProviderConfig {
         id: stored.id.clone(),
         name: stored.name.clone(),
         protocol,
         base_url: stored.base_url.clone(),
-        api_key,
-        num_ctx: ollama_num_ctx(db, &stored.id),
+        api_key: secrets::load(&stored.id)?,
     };
     Ok(provider::build(&config))
 }
@@ -81,7 +74,7 @@ impl DesktopBackend {
     }
 
     async fn list_provider_models(&self, stored: &glm_memory::Provider) -> Vec<ModelInfo> {
-        let client = match client_for(&self.db, stored) {
+        let client = match client_for(stored) {
             Ok(client) => client,
             Err(_) => return Vec::new(),
         };
@@ -248,7 +241,7 @@ impl Backend for DesktopBackend {
             return Err(ChatError::UnknownModel(model.to_string()));
         }
         // Unsloth (et OpenAI-compatible) : embeddings réels du provider actif.
-        // Ollama/local conservent le repli local déterministe documenté.
+        // Le repli local déterministe reste documenté et explicite.
         if config.provider == "unsloth" || config.provider == "openai" {
             return documents::provider_embed(&config, &inputs)
                 .await
@@ -448,6 +441,11 @@ mod tests {
     fn embedding_model_entry_uses_the_active_unsloth_engine() {
         let db = Arc::new(Db::open_in_memory().expect("base"));
         let backend = DesktopBackend::new(db.clone());
+        // Le backend local intégré (v19) est détecté par défaut.
+        assert!(backend.embedding_model_entry().is_some());
+
+        db.set_setting("documents.embedProvider", "local")
+            .expect("repli local");
         assert!(backend.embedding_model_entry().is_none());
 
         db.set_setting("documents.embedProvider", "unsloth")

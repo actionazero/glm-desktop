@@ -7,7 +7,7 @@ elle passe par des **commandes Tauri** et reçoit des **événements** streamés
 
 ```
 UI React → commande Tauri → glm-core
-  → routeur (local Ollama / cloud opt-in / agent externe)
+  → routeur (Unsloth Studio local / cloud opt-in / agent externe)
   → assemblage prompt (persona + mémoire RAG + outils + skills)
   → glm-llm  ou  glm-agents (adaptateur CLI)
   → événements streamés (token, tool_use, file_change, cost, status)
@@ -22,7 +22,7 @@ sessions, traces, coûts, tokens, diffs.
 | Crate | Rôle | Jalon |
 |---|---|---|
 | `glm-core` | Domaine : bots, sessions, messages, routage, chemins de données | M0 |
-| `glm-llm` | Providers (Ollama, Unsloth Studio, OpenAI-compatible, Anthropic, Google), streaming, tool-calling normalisé, embeddings | M1–2.3 |
+| `glm-llm` | Providers (Unsloth Studio, OpenAI-compatible, Anthropic, Google), streaming, tool-calling normalisé, embeddings | M1–2.4 |
 | `glm-agents` | Adaptateurs de CLIs, flotte, worktrees git isolés, merge supervisé | M4–M8 |
 | `glm-mcp` | Client MCP stdio + **HTTP streamable**, serveur MCP intégré (`--mcp`) | M3–M8 |
 | `glm-memory` | SQLite (WAL), FTS5, bots, mémoire, RAG, documents, galerie, profils, prompts, automatisations, import | M1–M14 |
@@ -93,7 +93,7 @@ Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
   `unsloth studio`).
 - Commandes M1 : `list_sessions`, `create_session`, `rename_session`,
   `delete_session`, `list_messages`, `branch_session`, `send_message`,
-  `stop_generation`, `regenerate`, `edit_message`, `ollama_models`,
+  `stop_generation`, `regenerate`, `edit_message`,
   `export_session`, `list_bots`, `create_bot`, `update_bot`, `delete_bot`,
   `set_session_bot`, `list_memories`, `add_memory`, `delete_memory`,
   `search_memories`, `search_messages`, `hardware_info`, `list_skills`,
@@ -128,19 +128,19 @@ fichier → attachments::extract_with_meta (PDF/DOCX/PPTX/XLSX/EPUB/HTML/TXT/MD/
 ```
 
 - **Embeddings** : Unsloth `/v1/embeddings` (modèle par défaut
-  `sentence-transformers:unsloth/bge-small-en-v1.5`, 384D), Ollama
-  `/api/embed` (repli `/api/embeddings`), OpenAI `/v1/embeddings`, ou repli
-  local déterministe (`local-hash-256` : mots et trigrammes hachés, normalisés
-  L2). Le moteur est résolu depuis `settings` (`documents.embedProvider`,
-  `documents.embedProviderId`, `documents.embedModel`, `documents.embedDim`) —
-  **aucune migration** : le schéma reste v18. Quand un provider Unsloth activé
-  existe et qu'aucun moteur n'est choisi, Unsloth est retenu. Le modèle
-  réellement utilisé est inscrit sur chaque extrait et sur le document.
+  `sentence-transformers:unsloth/bge-small-en-v1.5`, 384D), OpenAI
+  `/v1/embeddings`, ou repli local déterministe (`local-hash-256` : mots et
+  trigrammes hachés, normalisés L2). Le moteur est résolu depuis `settings`
+  (`documents.embedProvider`, `documents.embedProviderId`,
+  `documents.embedModel`, `documents.embedDim`) — schéma v19. Quand un
+  provider Unsloth activé existe et qu'aucun moteur n'est choisi, Unsloth est
+  retenu. Le modèle réellement utilisé est inscrit sur chaque extrait et sur
+  le document.
 - **Pannes** : pour Unsloth, aucun repli silencieux. `embed_hashed` renvoie
   une erreur typée ; l'ingestion marque le document `failed`, la recherche
   renvoie un message explicite, et le doctor (CLI/UI) rejoue un vrai appel
-  `/v1/embeddings`. Ollama/OpenAI conservent le repli local, toujours signalé
-  par un warning et le nom `local-hash-256`.
+  `/v1/embeddings`. OpenAI-compatible conserve le repli local, toujours
+  signalé par un warning et le nom `local-hash-256`.
 - **Vecteurs** : `sqlite-vec` n'est pas requis. Les BLOB `f32` sont relus en
   Rust et comparés par cosinus.
 - **Recherche** : BM25 FTS5 et classement cosinus fusionnés par Reciprocal Rank
@@ -471,9 +471,8 @@ Backend (trait)                     glm-server
 - **Modèles** : `/v1/models` interroge les providers activés (délai 8 s),
   expose `provider/model`, `owned_by`, `context_length`, `local`,
   `capabilities {vision, tools, embeddings}` et, pour Unsloth, `loaded`. Les
-  `ModelInfo` viennent des capacités réelles (Ollama
-  `capabilities`/`details`, OpenRouter `architecture`/`supported_parameters`,
-  Unsloth `/v1/models`). Le moteur d'embeddings configuré est annoncé avec sa
+  `ModelInfo` viennent des capacités réelles (OpenRouter
+  `architecture`/`supported_parameters`, Unsloth `/v1/models` avec `loaded`). Le moteur d'embeddings configuré est annoncé avec sa
   dimension native (384 pour Unsloth) ; l'entrée virtuelle
   `glm-local/embedding` (256D) n'est ajoutée que si le backend n'expose aucun
   moteur réel. Un client peut envoyer l'identifiant complet ou le nom nu ; le
@@ -487,7 +486,7 @@ Backend (trait)                     glm-server
   aucun outil** : voir la section Function calling ci-dessous.
 - **Embeddings** : `POST /v1/embeddings` valide `input` et `dimensions` (1 à
   4096), puis appelle `Backend::embeddings`. Unsloth/OpenAI délèguent au
-  provider réel (`/v1/embeddings`) ; Ollama/local gardent
+  provider réel (`/v1/embeddings`) ; le mode local garde
   `glm_memory::local_embedding` (`local-hash-256`, 256D, L2). Le serveur
   conserve la dimension native par défaut, refuse `dimensions` au-delà,
   tronque puis renormalise, estime `prompt_tokens` (4 car./token) et renvoie
@@ -563,6 +562,26 @@ Provider ── ChatEvent::ToolCall(id, name, arguments) ──▶ glm-server
   (JSON et SSE golden, round-trip `role=tool`, 400 allowlist/blacklist/malformés,
   `tool_choice`) et tests de la politique dans `tool_policy.rs`.
 
+## Migration v19 — backend local Unsloth Studio
+
+`glm_memory::SCHEMA_VERSION = 19`. La migration est idempotente et ne touche
+que les connexions locales et leurs références :
+
+- les lignes `providers` dont le protocole est l'ancien moteur local passent à
+  `unsloth`, nom « Unsloth Studio », URL `http://127.0.0.1:8888/v1` ;
+- l'identifiant local historique devient `unsloth-local` ; s'il existe déjà,
+  les deux lignes sont fusionnées (`enabled` en OU, `created_at` le plus
+  ancien, ligne intégrée non supprimable) ;
+- `messages.provider_id`, `subagent_profiles.provider_id` et `model_pins` sont
+  réécrits vers `unsloth-local` ;
+- `documents.embedProvider`/`ProviderId` sont convertis ; un modèle du moteur
+  retiré est effacé pour laisser le défaut Unsloth ; les réglages de fenêtre
+  native de l'ancien moteur sont supprimés ;
+- le réglage `setup.unsloth.reconfigure = 1` déclenche la bannière UI, effacée
+  par un test réussi ou l'enregistrement de la clé ;
+- sessions, messages, réglages, documents/RAG, automatisations, imports et
+  historiques restent intacts. Aucun secret n'est lu ni copié.
+
 ## Options d'échantillonnage (2.1)
 
 ```
@@ -574,8 +593,6 @@ glm-server (validation des bornes)
       └─ Provider::chat_with_options(model, messages, tools, options, cancel)
            ├─ OpenAI-compatible : temperature, top_p, max_tokens, stop, seed,
            │                      presence_penalty, frequency_penalty
-           ├─ Ollama            : options.temperature/top_p/num_predict/stop/
-           │                      seed/presence_penalty/frequency_penalty
            ├─ Anthropic         : max_tokens, temperature, top_p,
            │                      stop_sequences
            └─ Gemini            : generationConfig (temperature, topP,

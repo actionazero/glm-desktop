@@ -9,8 +9,6 @@ use serde_json::{json, Value};
 
 use crate::provider::{unsloth_embedding, unsloth_provider, virtual_unsloth};
 
-const OLLAMA_URL: &str = "http://127.0.0.1:11434";
-
 struct Style {
     colors: bool,
 }
@@ -97,53 +95,6 @@ pub fn run_doctor() -> ExitCode {
         }
     }
 
-    let models = ollama_models();
-    match &models {
-        Some(models) if !models.is_empty() => {
-            let processor = ollama_processor();
-            println!(
-                "Ollama      {} {} · {} modèle(s){}",
-                style.ok("✓"),
-                OLLAMA_URL,
-                models.len(),
-                processor
-                    .as_ref()
-                    .map(|value| format!(" · backend {value}"))
-                    .unwrap_or_default()
-            );
-            for model in models {
-                println!("            {}", style.dim(model));
-            }
-            if !models.iter().any(|model| model.starts_with("qwen3")) {
-                warnings.push("Modèle de chat conseillé absent : `ollama pull qwen3:8b`.".into());
-            }
-            if let (Some(_), Some(processor)) = (&gpu, &processor) {
-                if processor.contains("CPU") {
-                    warnings.push(
-                        "Ollama tourne sur CPU alors qu'un GPU est présent : installez \
-                         `ollama-cuda` (+ paquet `cuda`) puis redémarrez Ollama."
-                            .into(),
-                    );
-                }
-            }
-        }
-        Some(_) => {
-            println!(
-                "Ollama      {} serveur joignable, aucun modèle",
-                style.warn("!")
-            );
-            warnings.push("Aucun modèle installé : `ollama pull qwen3:8b`.".into());
-            fatal = true;
-        }
-        None => {
-            println!("Ollama      {} injoignable ({OLLAMA_URL})", style.bad("✗"));
-            warnings.push(
-                "Démarrez Ollama : `systemctl --user start ollama` ou `ollama serve`.".into(),
-            );
-            fatal = true;
-        }
-    }
-
     let agents = glm_agents::detect_all();
     let installed: Vec<&glm_agents::AgentInfo> =
         agents.iter().filter(|agent| agent.installed).collect();
@@ -216,7 +167,11 @@ pub fn run_doctor() -> ExitCode {
         }
     );
 
-    warnings.extend(unsloth_diagnostics(&style));
+    let (unsloth_warnings, unsloth_ready) = unsloth_diagnostics(&style);
+    warnings.extend(unsloth_warnings);
+    if !unsloth_ready {
+        fatal = true;
+    }
 
     println!(
         "\n{}",
@@ -310,7 +265,10 @@ fn unsloth_version() -> Option<String> {
 
 /// Contrôles Unsloth Studio : binaire, studio joignable, clé valide, modèle
 /// chargé et embeddings configurés. Ne journalise jamais la clé.
-fn unsloth_diagnostics(style: &Style) -> Vec<String> {
+///
+/// Retourne les avertissements et `true` quand le backend local est réellement
+/// prêt (studio joignable, clé acceptée, au moins un modèle chargé).
+fn unsloth_diagnostics(style: &Style) -> (Vec<String>, bool) {
     let mut warnings = Vec::new();
     let db_path = glm_core::data_dir().join(glm_memory::DATABASE_FILE);
     let db = glm_memory::Db::open(&db_path).ok();
@@ -355,7 +313,7 @@ fn unsloth_diagnostics(style: &Style) -> Vec<String> {
     }
 
     let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(6))
+        .timeout(Duration::from_secs(20))
         .build()
         .ok();
     let mut studio_ok = false;
@@ -545,7 +503,8 @@ fn unsloth_diagnostics(style: &Style) -> Vec<String> {
         }
     }
 
-    warnings
+    let ready = studio_ok && models_loaded > 0;
+    (warnings, ready)
 }
 
 #[derive(Debug)]
@@ -620,36 +579,84 @@ fn have(binary: &str) -> bool {
     std::env::split_paths(&path).any(|directory| directory.join(binary).is_file())
 }
 
-fn ollama_processor() -> Option<String> {
-    let output = Command::new("ollama").arg("ps").output().ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let text = String::from_utf8_lossy(&output.stdout);
-    let line = text.lines().skip(1).find(|line| !line.trim().is_empty())?;
-    if line.contains("100% GPU") {
-        Some("GPU".into())
-    } else if line.contains("100% CPU") {
-        Some("CPU".into())
+fn api_url(base_url: &str, path: &str) -> String {
+    let base = base_url.trim().trim_end_matches('/');
+    if base.ends_with("/v1") {
+        format!("{base}{path}")
     } else {
-        Some("partagé".into())
+        format!("{base}/v1{path}")
     }
 }
 
-fn ollama_models() -> Option<Vec<String>> {
-    let output = Command::new("ollama").arg("list").output().ok()?;
-    if !output.status.success() {
-        return None;
+/// Cible du benchmark : provider local, clé du trousseau et modèle chargé.
+struct BenchmarkTarget {
+    model: String,
+    base_url: String,
+    api_key: Option<String>,
+}
+
+fn benchmark_target(requested: Option<String>) -> Result<BenchmarkTarget, String> {
+    let db_path = glm_core::data_dir().join(glm_memory::DATABASE_FILE);
+    let db = glm_memory::Db::open(&db_path).map_err(|error| format!("Base : {error}"))?;
+    let provider = unsloth_provider(&db);
+    let api_key = glm_core::secrets::load(&provider.id).ok().flatten();
+    if api_key.is_none() {
+        return Err(format!(
+            "Clé API absente pour Unsloth Studio (compte « {} ») : Réglages → Connexions.",
+            provider.id
+        ));
     }
-    let text = String::from_utf8_lossy(&output.stdout);
-    let mut models = Vec::new();
-    for line in text.lines().skip(1) {
-        let name = line.split_whitespace().next().unwrap_or("").trim();
-        if !name.is_empty() {
-            models.push(name.to_string());
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(30))
+        .build()
+        .map_err(|error| format!("Client HTTP : {error}"))?;
+    let model = match requested.filter(|value| !value.trim().is_empty()) {
+        Some(model) => model,
+        None => {
+            let mut request = client.get(api_url(&provider.base_url, "/models"));
+            if let Some(key) = api_key.as_deref() {
+                request = request.bearer_auth(key);
+            }
+            let payload: Value = request
+                .send()
+                .map_err(|error| {
+                    format!(
+                        "Unsloth Studio injoignable ({}). Lancez \
+                         `unsloth studio run --model <modèle>` : {error}",
+                        provider.base_url
+                    )
+                })?
+                .json()
+                .map_err(|error| format!("Réponse /v1/models illisible : {error}"))?;
+            let models = payload
+                .get("data")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            models
+                .iter()
+                .find(|model| {
+                    model
+                        .get("loaded")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false)
+                })
+                .or_else(|| models.first())
+                .and_then(|model| model.get("id").and_then(Value::as_str))
+                .map(str::to_string)
+                .ok_or_else(|| {
+                    format!(
+                        "Aucun modèle listé par Unsloth Studio. {}",
+                        glm_llm::unsloth::LOAD_GUIDANCE
+                    )
+                })?
         }
-    }
-    Some(models)
+    };
+    Ok(BenchmarkTarget {
+        model,
+        base_url: provider.base_url,
+        api_key,
+    })
 }
 
 // ---- Benchmark -----------------------------------------------------------
@@ -692,13 +699,14 @@ pub fn run_benchmark(args: &[String]) -> ExitCode {
         }
     }
 
-    let model = match model.or_else(default_model) {
-        Some(model) => model,
-        None => {
-            eprintln!("Aucun modèle disponible. Installez-en un : `ollama pull qwen3:8b`.");
+    let target = match benchmark_target(model) {
+        Ok(target) => target,
+        Err(error) => {
+            eprintln!("{error}");
             return ExitCode::FAILURE;
         }
     };
+    let model = target.model;
 
     let (_, ram_before) = meminfo();
     let vram_before = nvidia().map(|gpu| gpu.free_mib);
@@ -715,8 +723,8 @@ pub fn run_benchmark(args: &[String]) -> ExitCode {
 
     eprintln!("Benchmark de {model}…");
     let started = Instant::now();
-    let response = client
-        .post(format!("{OLLAMA_URL}/api/chat"))
+    let mut request = client
+        .post(api_url(&target.base_url, "/chat/completions"))
         .json(&json!({
             "model": model,
             "messages": [{
@@ -724,70 +732,79 @@ pub fn run_benchmark(args: &[String]) -> ExitCode {
                 "content": "Explique en trois phrases pourquoi la mesure des performances d'un modèle local est utile."
             }],
             "stream": true,
-            "options": { "temperature": 0, "num_predict": 160 }
-        }))
-        .send();
+            "stream_options": { "include_usage": true },
+            "temperature": 0,
+            "max_tokens": 160
+        }));
+    if let Some(key) = target.api_key.as_deref() {
+        request = request.bearer_auth(key);
+    }
+    let response = request.send();
 
     let response = match response {
         Ok(response) if response.status().is_success() => response,
         Ok(response) => {
-            eprintln!("Ollama a répondu {}", response.status());
+            let status = response.status();
+            let detail = response.text().unwrap_or_default();
+            eprintln!(
+                "Unsloth Studio a répondu {status}{}",
+                if detail.trim().is_empty() {
+                    String::new()
+                } else {
+                    format!(" — {}", detail.trim())
+                }
+            );
             return ExitCode::FAILURE;
         }
         Err(error) => {
-            eprintln!("Ollama injoignable : {error}");
+            eprintln!("Unsloth Studio injoignable ({}): {error}", target.base_url);
             return ExitCode::FAILURE;
         }
     };
 
     let mut first_token_ms = 0;
     let mut text = String::new();
-    let mut final_chunk = Value::Null;
+    let mut usage = Value::Null;
 
     for line in BufReader::new(response).lines() {
         let Ok(line) = line else { break };
-        if line.trim().is_empty() {
-            continue;
-        }
-        let Ok(value) = serde_json::from_str::<Value>(&line) else {
+        let Some(data) = line.trim().strip_prefix("data:") else {
             continue;
         };
-        if let Some(content) = value.pointer("/message/content").and_then(Value::as_str) {
+        let data = data.trim();
+        if data == "[DONE]" {
+            break;
+        }
+        let Ok(value) = serde_json::from_str::<Value>(data) else {
+            continue;
+        };
+        if let Some(content) = value
+            .pointer("/choices/0/delta/content")
+            .and_then(Value::as_str)
+        {
             if !content.is_empty() && first_token_ms == 0 {
                 first_token_ms = started.elapsed().as_millis();
             }
             text.push_str(content);
         }
-        if value.get("done").and_then(Value::as_bool) == Some(true) {
-            final_chunk = value;
+        if let Some(entry) = value.get("usage").filter(|usage| !usage.is_null()) {
+            usage = entry.clone();
         }
     }
 
     let total_ms = started.elapsed().as_millis();
     let (_, ram_after) = meminfo();
     let vram_after = nvidia().map(|gpu| gpu.free_mib);
-    let eval_count = final_chunk
-        .get("eval_count")
+    let eval_count = usage
+        .get("completion_tokens")
         .and_then(Value::as_u64)
         .unwrap_or(0);
-    let eval_duration = final_chunk
-        .get("eval_duration")
+    let prompt_tokens = usage
+        .get("prompt_tokens")
         .and_then(Value::as_u64)
         .unwrap_or(0);
-    let prompt_tokens = final_chunk
-        .get("prompt_eval_count")
-        .and_then(Value::as_u64)
-        .unwrap_or(0);
-    let load_ms = final_chunk
-        .get("load_duration")
-        .and_then(Value::as_u64)
-        .unwrap_or(0)
-        / 1_000_000;
-    let tokens_per_second = if eval_duration > 0 {
-        eval_count as f64 / (eval_duration as f64 / 1_000_000_000.0)
-    } else {
-        0.0
-    };
+    let decode_ms = total_ms.saturating_sub(first_token_ms).max(1);
+    let tokens_per_second = eval_count as f64 / (decode_ms as f64 / 1000.0);
 
     let benchmark = Benchmark {
         model,
@@ -796,7 +813,8 @@ pub fn run_benchmark(args: &[String]) -> ExitCode {
         prompt_tokens,
         eval_tokens: eval_count,
         tokens_per_second,
-        model_load_ms: load_ms,
+        // Le chargement est géré par le studio avant l'appel : non mesuré ici.
+        model_load_ms: 0,
         ram_before_mib: ram_before,
         ram_after_mib: ram_after,
         vram_free_before_mib: vram_before,
@@ -818,7 +836,6 @@ pub fn run_benchmark(args: &[String]) -> ExitCode {
             "  Débit               {:.1} tok/s ({} tokens)",
             benchmark.tokens_per_second, benchmark.eval_tokens
         );
-        println!("  Chargement modèle   {} ms", benchmark.model_load_ms);
         println!(
             "  RAM                 {} → {} Mio",
             benchmark.ram_before_mib, benchmark.ram_after_mib
@@ -830,28 +847,13 @@ pub fn run_benchmark(args: &[String]) -> ExitCode {
     }
 
     if benchmark.eval_tokens == 0 {
-        eprintln!("Aucun token généré : benchmark invalide.");
+        eprintln!(
+            "Aucun token mesuré : le studio n'a pas renvoyé d'usage. \
+             Vérifiez `unsloth studio run --model <modèle>`."
+        );
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
-}
-
-fn default_model() -> Option<String> {
-    let models = ollama_models()?;
-    let preferred = [
-        "qwen3:8b",
-        "qwen2.5-coder:7b",
-        "qwen2.5:7b",
-        "gemma3:4b",
-        "qwen2.5vl:3b",
-        "qwen2.5:1.5b",
-    ];
-    for name in preferred {
-        if models.iter().any(|model| model == name) {
-            return Some(name.to_string());
-        }
-    }
-    models.into_iter().next()
 }
 
 #[cfg(test)]

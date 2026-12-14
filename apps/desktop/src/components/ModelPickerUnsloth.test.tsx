@@ -87,7 +87,7 @@ describe("ModelPicker — Unsloth", () => {
     );
   });
 
-  it("affiche l'erreur du provider sans la préfixer par Ollama", () => {
+  it("affiche l'erreur du provider sans la préfixer par le backend local", () => {
     useChatStore.setState({ modelsError: "Unsloth Studio injoignable" });
     render(<ModelPicker onClose={() => undefined} />);
     expect(

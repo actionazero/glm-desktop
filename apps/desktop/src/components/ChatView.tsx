@@ -56,7 +56,7 @@ export function ChatView() {
 
             {modelsError && (
               <div className="empty-warning" role="alert">
-                <p>{t("empty.ollamaDown")}</p>
+                <p>{t("empty.localDown")}</p>
                 <button
                   type="button"
                   className="cta-button"

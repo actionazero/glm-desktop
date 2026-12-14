@@ -82,7 +82,6 @@ fn failure(error: impl std::fmt::Display) -> String {
 
 fn parse_protocol(value: &str) -> Result<Protocol, String> {
     match value {
-        "ollama" => Ok(Protocol::Ollama),
         "openai" => Ok(Protocol::OpenAiCompat),
         "anthropic" => Ok(Protocol::Anthropic),
         "google" => Ok(Protocol::Google),
@@ -92,60 +91,78 @@ fn parse_protocol(value: &str) -> Result<Protocol, String> {
 }
 
 pub(crate) fn is_local(provider: &Provider) -> bool {
-    provider.protocol == "ollama"
-        || provider.protocol == "unsloth"
+    provider.protocol == "unsloth"
         || provider.base_url.contains("localhost")
         || provider.base_url.contains("127.0.0.1")
 }
 
-/// Fenêtre de contexte configurée pour un fournisseur Ollama.
-///
-/// La clé spécifique au fournisseur est prioritaire, puis le réglage global,
-/// puis la valeur par défaut (32 768 tokens).
-pub(crate) fn ollama_num_ctx(db: &glm_memory::Db, provider_id: &str) -> Option<u32> {
-    let read = |key: &str| {
-        db.get_setting(key)
-            .ok()
-            .flatten()
-            .and_then(|value| value.trim().parse::<u32>().ok())
-            .filter(|value| *value >= 512)
-            .map(|value| value.min(glm_llm::ollama::MAX_NUM_CTX))
-    };
-    read(&format!("ollama.numCtx.{provider_id}")).or_else(|| read("ollama.numCtx"))
-}
-
-pub(crate) fn provider_config(
-    provider: &Provider,
-    num_ctx: Option<u32>,
-) -> Result<ProviderConfig, String> {
+pub(crate) fn provider_config(provider: &Provider) -> Result<ProviderConfig, String> {
     let protocol = parse_protocol(&provider.protocol)?;
-    let api_key = if protocol == Protocol::Ollama {
-        None
-    } else {
-        secrets::load(&provider.id)?
-    };
     Ok(ProviderConfig {
         id: provider.id.clone(),
         name: provider.name.clone(),
         protocol,
         base_url: provider.base_url.clone(),
-        api_key,
-        num_ctx,
+        api_key: secrets::load(&provider.id)?,
     })
 }
 
 fn view(provider: Provider) -> ProviderView {
-    let key = if provider.protocol == "ollama" {
-        None
-    } else {
-        secrets::load(&provider.id).unwrap_or(None)
-    };
+    let key = secrets::load(&provider.id).unwrap_or(None);
     ProviderView {
         has_key: key.is_some(),
         key_hint: key.as_deref().map(secrets::hint),
         local: is_local(&provider),
         provider,
     }
+}
+
+/// Réglage posé par la migration v19 pour afficher la bannière de
+/// reconfiguration. Effacé après un test réussi ou l'enregistrement d'une clé.
+pub const RECONFIGURE_KEY: &str = "setup.unsloth.reconfigure";
+/// Identifiant stable du backend local Unsloth Studio.
+pub const LOCAL_PROVIDER_ID: &str = "unsloth-local";
+
+fn is_unsloth_provider(provider: &Provider) -> bool {
+    provider.protocol == "unsloth"
+}
+
+/// Efface la bannière de reconfiguration (idempotent).
+pub(crate) fn clear_reconfigure_flag(db: &glm_memory::Db) -> Result<(), String> {
+    db.remove_setting(RECONFIGURE_KEY).map_err(failure)?;
+    Ok(())
+}
+
+/// État de la bannière « Connexion locale à reconfigurer ».
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetupStatus {
+    pub reconfigure: bool,
+    pub provider_id: String,
+    pub has_key: bool,
+    pub provider_ready: bool,
+    pub base_url: Option<String>,
+}
+
+#[tauri::command]
+pub fn unsloth_setup_status(state: State<'_, AppState>) -> Result<SetupStatus, String> {
+    let reconfigure = state
+        .db
+        .get_setting(RECONFIGURE_KEY)
+        .map_err(failure)?
+        .is_some_and(|value| value.trim() == "1");
+    let provider = state.db.get_provider(LOCAL_PROVIDER_ID).map_err(failure)?;
+    let has_key = secrets::load(LOCAL_PROVIDER_ID)?.is_some();
+    let provider_ready = provider
+        .as_ref()
+        .is_some_and(|stored| stored.enabled && is_unsloth_provider(stored));
+    Ok(SetupStatus {
+        reconfigure,
+        provider_id: LOCAL_PROVIDER_ID.to_string(),
+        has_key,
+        provider_ready,
+        base_url: provider.map(|stored| stored.base_url),
+    })
 }
 
 #[tauri::command]
@@ -223,13 +240,6 @@ pub fn list_provider_catalog() -> Vec<ProviderCatalogEntry> {
             true,
         ),
         (
-            "Ollama (compat OpenAI)",
-            "openai",
-            "http://localhost:11434/v1",
-            "",
-            true,
-        ),
-        (
             "Unsloth Studio (local)",
             "unsloth",
             glm_llm::unsloth::DEFAULT_BASE_URL,
@@ -276,19 +286,25 @@ pub fn save_provider(
         )
         .map_err(failure)?;
 
-    if let Some(key) = input
+    let stored_key = input
         .api_key
         .as_deref()
-        .filter(|key| !key.trim().is_empty())
-    {
+        .map(str::trim)
+        .filter(|key| !key.is_empty());
+    if let Some(key) = stored_key {
         secrets::store(
             &provider.id,
             &format!("GLM Desktop — {}", provider.name),
-            key.trim(),
+            key,
         )?;
     }
     if input.clear_key.unwrap_or(false) {
         secrets::delete(&provider.id)?;
+    }
+    let has_key = stored_key.is_some()
+        || (!input.clear_key.unwrap_or(false) && secrets::load(&provider.id)?.is_some());
+    if has_key && is_unsloth_provider(&provider) {
+        clear_reconfigure_flag(&state.db)?;
     }
     Ok(view(provider))
 }
@@ -309,15 +325,20 @@ pub async fn test_provider(
     provider_id: String,
 ) -> Result<TestResult, String> {
     let provider = state.db.require_provider(&provider_id).map_err(failure)?;
-    let config = provider_config(&provider, ollama_num_ctx(&state.db, &provider.id))?;
+    let config = provider_config(&provider)?;
     let client = provider::build(&config);
     match tokio::time::timeout(Duration::from_secs(15), client.test_connection()).await {
-        Ok(Ok(health)) => Ok(TestResult {
-            ok: true,
-            latency_ms: health.latency_ms,
-            models: health.models,
-            error: None,
-        }),
+        Ok(Ok(health)) => {
+            if is_unsloth_provider(&provider) {
+                clear_reconfigure_flag(&state.db)?;
+            }
+            Ok(TestResult {
+                ok: true,
+                latency_ms: health.latency_ms,
+                models: health.models,
+                error: None,
+            })
+        }
         Ok(Err(error)) => Ok(TestResult {
             ok: false,
             latency_ms: 0,
@@ -339,7 +360,10 @@ pub async fn test_provider(
 /// oubliée. Sans clé saisie, celle du trousseau (`providerId` ou
 /// `unsloth-local`) est utilisée.
 #[tauri::command]
-pub async fn test_provider_draft(input: ProviderDraftInput) -> Result<TestResult, String> {
+pub async fn test_provider_draft(
+    state: State<'_, AppState>,
+    input: ProviderDraftInput,
+) -> Result<TestResult, String> {
     let protocol = parse_protocol(&input.protocol)?;
     let typed_key = input
         .api_key
@@ -347,34 +371,39 @@ pub async fn test_provider_draft(input: ProviderDraftInput) -> Result<TestResult
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_string);
-    let api_key = if protocol == Protocol::Ollama {
-        None
-    } else if typed_key.is_some() {
+    let api_key = if typed_key.is_some() {
         typed_key
     } else {
         let account = input
             .provider_id
             .as_deref()
             .filter(|value| !value.trim().is_empty())
-            .unwrap_or("unsloth-local");
+            .unwrap_or(LOCAL_PROVIDER_ID);
         secrets::load(account)?
     };
+    let provider_id = input.provider_id.unwrap_or_else(|| "draft".to_string());
     let config = ProviderConfig {
-        id: input.provider_id.unwrap_or_else(|| "draft".to_string()),
+        id: provider_id.clone(),
         name: "Test".to_string(),
         protocol,
         base_url: input.base_url,
         api_key,
-        num_ctx: None,
     };
     let client = provider::build(&config);
     match tokio::time::timeout(Duration::from_secs(15), client.test_connection()).await {
-        Ok(Ok(health)) => Ok(TestResult {
-            ok: true,
-            latency_ms: health.latency_ms,
-            models: health.models,
-            error: None,
-        }),
+        Ok(Ok(health)) => {
+            if protocol == Protocol::Unsloth
+                && (provider_id == LOCAL_PROVIDER_ID || provider_id == "unsloth")
+            {
+                clear_reconfigure_flag(&state.db)?;
+            }
+            Ok(TestResult {
+                ok: true,
+                latency_ms: health.latency_ms,
+                models: health.models,
+                error: None,
+            })
+        }
         Ok(Err(error)) => Ok(TestResult {
             ok: false,
             latency_ms: 0,
@@ -396,7 +425,7 @@ pub async fn list_provider_models(
     provider_id: String,
 ) -> Result<Vec<ModelInfo>, String> {
     let provider = state.db.require_provider(&provider_id).map_err(failure)?;
-    let config = provider_config(&provider, ollama_num_ctx(&state.db, &provider.id))?;
+    let config = provider_config(&provider)?;
     let client = provider::build(&config);
     let mut models = tokio::time::timeout(Duration::from_secs(15), client.list_models())
         .await
@@ -417,7 +446,7 @@ pub async fn list_all_models(state: State<'_, AppState>) -> Result<Vec<ProviderM
 
     for provider in providers.into_iter().filter(|provider| provider.enabled) {
         let local = is_local(&provider);
-        let config = match provider_config(&provider, ollama_num_ctx(&state.db, &provider.id)) {
+        let config = match provider_config(&provider) {
             Ok(config) => config,
             Err(error) => {
                 results.push(ProviderModels {
@@ -522,8 +551,8 @@ fn enrich(provider_name: &str, model: &mut ModelInfo) {
         }
     }
     if model.context_length.is_none() {
-        model.context_length = if name.contains("ollama") {
-            Some(8192)
+        model.context_length = if name.contains("unsloth") {
+            Some(128_000)
         } else if id.contains("gemini") {
             Some(1_000_000)
         } else if id.contains("claude") {
@@ -547,27 +576,48 @@ fn enrich(provider_name: &str, model: &mut ModelInfo) {
 mod tests {
     use super::*;
 
+    fn stored(id: &str, protocol: &str, base_url: &str) -> Provider {
+        Provider {
+            id: id.into(),
+            name: id.into(),
+            protocol: protocol.into(),
+            base_url: base_url.into(),
+            enabled: true,
+            is_builtin: false,
+            created_at: 0,
+            updated_at: 0,
+        }
+    }
+
     #[test]
-    fn ollama_num_ctx_prefers_provider_then_global() {
+    fn local_providers_are_unsloth_or_loopback() {
+        assert!(is_local(&stored(
+            "unsloth-local",
+            "unsloth",
+            "http://127.0.0.1:8888/v1"
+        )));
+        assert!(is_local(&stored(
+            "lmstudio",
+            "openai",
+            "http://localhost:1234/v1"
+        )));
+        assert!(!is_local(&stored(
+            "cloud",
+            "openai",
+            "https://api.example.com/v1"
+        )));
+    }
+
+    #[test]
+    fn setup_flag_is_cleared_once_and_idempotently() {
         let db = glm_memory::Db::open_in_memory().expect("base");
-        assert_eq!(ollama_num_ctx(&db, "ollama-local"), None);
-
-        db.set_setting("ollama.numCtx", "65536").expect("global");
-        assert_eq!(ollama_num_ctx(&db, "ollama-local"), Some(65_536));
-
-        db.set_setting("ollama.numCtx.ollama-local", "131072")
-            .expect("spécifique");
-        assert_eq!(ollama_num_ctx(&db, "ollama-local"), Some(131_072));
-
-        db.set_setting("ollama.numCtx.ollama-local", "10")
-            .expect("invalide");
-        assert_eq!(ollama_num_ctx(&db, "ollama-local"), Some(65_536));
-
-        db.set_setting("ollama.numCtx.ollama-local", "999999999")
-            .expect("trop grand");
+        db.set_setting(RECONFIGURE_KEY, "1").expect("drapeau");
         assert_eq!(
-            ollama_num_ctx(&db, "ollama-local"),
-            Some(glm_llm::ollama::MAX_NUM_CTX)
+            db.get_setting(RECONFIGURE_KEY).expect("lecture"),
+            Some("1".into())
         );
+        clear_reconfigure_flag(&db).expect("effacement");
+        assert_eq!(db.get_setting(RECONFIGURE_KEY).expect("lecture"), None);
+        clear_reconfigure_flag(&db).expect("effacement idempotent");
     }
 }

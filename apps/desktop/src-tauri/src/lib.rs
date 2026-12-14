@@ -1,6 +1,6 @@
 //! Point d'entrée Tauri de GLM Desktop.
 //!
-//! M1 : chat local streamé (Ollama), sessions SQLite, export, arrêt et
+//! M1 : chat local streamé (Unsloth Studio), sessions SQLite, export, arrêt et
 //! régénération. Les bots et la flotte arrivent aux jalons suivants.
 
 mod approvals;
@@ -65,7 +65,7 @@ use tauri::{Manager, State};
 use commands::{
     add_memory, branch_session, create_bot, create_session, delete_bot, delete_memory,
     delete_session, edit_message, export_session, hardware_info, list_bots, list_memories,
-    list_messages, list_sessions, list_tool_calls, ollama_models, regenerate, rename_session,
+    list_messages, list_sessions, list_tool_calls, regenerate, rename_session,
     resolve_tool_approval, resume_generation, search_memories, search_messages,
     search_messages_hybrid, send_message, set_session_bot, stop_generation, update_bot,
 };
@@ -125,6 +125,7 @@ use commands_prompts::{
 use commands_providers::{
     delete_provider, list_all_models, list_model_pins, list_provider_catalog, list_provider_models,
     list_providers, save_provider, test_provider, test_provider_draft, toggle_model_pin,
+    unsloth_setup_status,
 };
 use commands_server::{
     server_clear_token, server_generate_token, server_set_port, server_start, server_status,
@@ -261,7 +262,6 @@ pub fn run() {
             stop_generation,
             regenerate,
             edit_message,
-            ollama_models,
             export_session,
             list_bots,
             create_bot,
@@ -330,6 +330,7 @@ pub fn run() {
             delete_provider,
             test_provider,
             test_provider_draft,
+            unsloth_setup_status,
             list_provider_models,
             list_all_models,
             toggle_model_pin,

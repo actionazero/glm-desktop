@@ -9,7 +9,7 @@
     <p>
       GLM Desktop réunit un assistant IA local, des bots compagnons animés
       (Dots), une flotte d'agents de code supervisée et un serveur local
-      compatible OpenAI. Les modèles peuvent tourner en local avec Ollama ;
+      compatible OpenAI. Les modèles tournent en local avec Unsloth Studio ;
       les providers cloud sont strictement opt-in.
     </p>
     <p>
@@ -54,7 +54,7 @@
     <keyword>assistant</keyword>
     <keyword>chat</keyword>
     <keyword>LLM</keyword>
-    <keyword>Ollama</keyword>
+    <keyword>Unsloth</keyword>
     <keyword>agent</keyword>
   </keywords>
   <content_rating type="oars-1.1">

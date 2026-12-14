@@ -18,15 +18,13 @@ pub fn open_db(global: &Global) -> Result<Db, String> {
 }
 
 pub fn is_local(provider: &StoredProvider) -> bool {
-    provider.protocol == "ollama"
-        || provider.protocol == "unsloth"
+    provider.protocol == "unsloth"
         || provider.base_url.contains("localhost")
         || provider.base_url.contains("127.0.0.1")
 }
 
 fn parse_protocol(value: &str) -> Result<Protocol, String> {
     match value {
-        "ollama" => Ok(Protocol::Ollama),
         "openai" => Ok(Protocol::OpenAiCompat),
         "anthropic" => Ok(Protocol::Anthropic),
         "google" => Ok(Protocol::Google),
@@ -102,34 +100,15 @@ pub fn unsloth_embedding(db: &Db) -> Option<(StoredProvider, String)> {
     Some((unsloth_provider(db), model))
 }
 
-/// Fenêtre de contexte Ollama : clé du provider, puis réglage global.
-pub fn ollama_num_ctx(db: &Db, provider_id: &str) -> Option<u32> {
-    let read = |key: &str| {
-        db.get_setting(key)
-            .ok()
-            .flatten()
-            .and_then(|value| value.trim().parse::<u32>().ok())
-            .filter(|value| *value >= 512)
-            .map(|value| value.min(glm_llm::ollama::MAX_NUM_CTX))
-    };
-    read(&format!("ollama.numCtx.{provider_id}")).or_else(|| read("ollama.numCtx"))
-}
-
 /// Construit le client d'un provider (clé lue dans le trousseau).
-pub fn build_provider(db: &Db, stored: &StoredProvider) -> Result<Arc<dyn Provider>, String> {
+pub fn build_provider(stored: &StoredProvider) -> Result<Arc<dyn Provider>, String> {
     let protocol = parse_protocol(&stored.protocol)?;
-    let api_key = if protocol == Protocol::Ollama {
-        None
-    } else {
-        glm_core::secrets::load(&stored.id)?
-    };
     let config = ProviderConfig {
         id: stored.id.clone(),
         name: stored.name.clone(),
         protocol,
         base_url: stored.base_url.clone(),
-        api_key,
-        num_ctx: ollama_num_ctx(db, &stored.id),
+        api_key: glm_core::secrets::load(&stored.id)?,
     };
     Ok(provider::build(&config))
 }
@@ -185,7 +164,7 @@ pub async fn list_all_models(db: &Db) -> Vec<ProviderModels> {
     let mut results = Vec::new();
     for stored in providers {
         let local = is_local(&stored);
-        let client = match build_provider(db, &stored) {
+        let client = match build_provider(&stored) {
             Ok(client) => client,
             Err(error) => {
                 results.push(ProviderModels {
@@ -260,7 +239,7 @@ pub async fn resolve_target(
             }
         };
         let model = if requested.is_empty() {
-            let client = build_provider(db, &stored)?;
+            let client = build_provider(&stored)?;
             let models = tokio::time::timeout(LIST_TIMEOUT, client.list_models())
                 .await
                 .map_err(|_| "Délai dépassé lors du listing des modèles.".to_string())?
@@ -284,7 +263,7 @@ pub async fn resolve_target(
             requested.to_string()
         };
         return Ok(Target {
-            client: build_provider(db, &stored)?,
+            client: build_provider(&stored)?,
             provider_id: stored.id.clone(),
             provider_name: stored.name.clone(),
             model,
@@ -302,7 +281,7 @@ pub async fn resolve_target(
         if let Some(stored) = stored {
             if !rest.trim().is_empty() {
                 return Ok(Target {
-                    client: build_provider(db, &stored)?,
+                    client: build_provider(&stored)?,
                     provider_id: stored.id.clone(),
                     provider_name: stored.name.clone(),
                     model: rest.trim().to_string(),
@@ -314,7 +293,7 @@ pub async fn resolve_target(
 
     let mut candidates = Vec::new();
     for stored in &providers {
-        let client = match build_provider(db, stored) {
+        let client = match build_provider(stored) {
             Ok(client) => client,
             Err(error) => {
                 eprintln!("Provider {} ignoré : {error}", stored.name);
@@ -339,7 +318,7 @@ pub async fn resolve_target(
         .next()
         .ok_or_else(|| {
             if requested.is_empty() {
-                "Aucun modèle disponible. Installez un modèle (ollama pull …) ou configurez un provider."
+                "Aucun modèle disponible. Démarrez Unsloth Studio (`unsloth studio run --model <modèle>`) ou configurez un provider."
                     .to_string()
             } else {
                 format!(
@@ -348,7 +327,7 @@ pub async fn resolve_target(
             }
         })?;
     Ok(Target {
-        client: build_provider(db, &stored)?,
+        client: build_provider(&stored)?,
         provider_id: stored.id.clone(),
         provider_name: stored.name.clone(),
         model,
@@ -359,17 +338,6 @@ pub async fn resolve_target(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn reads_ollama_context_settings() {
-        let db = Db::open_in_memory().expect("base");
-        assert_eq!(ollama_num_ctx(&db, "ollama-local"), None);
-        db.set_setting("ollama.numCtx", "65536").expect("réglage");
-        assert_eq!(ollama_num_ctx(&db, "ollama-local"), Some(65_536));
-        db.set_setting("ollama.numCtx.ollama-local", "131072")
-            .expect("réglage");
-        assert_eq!(ollama_num_ctx(&db, "ollama-local"), Some(131_072));
-    }
 
     #[test]
     fn disabling_the_cloud_filters_remote_providers() {
@@ -393,13 +361,16 @@ mod tests {
         assert_eq!(provider.base_url, glm_llm::unsloth::DEFAULT_BASE_URL);
         assert!(is_unsloth_alias("unsloth-local"));
         assert!(is_unsloth_alias("unsloth"));
-        assert!(!is_unsloth_alias("ollama-local"));
+        assert!(!is_unsloth_alias("deepseek"));
     }
 
     #[test]
     fn unsloth_embedding_is_detected_then_overridable() {
         let db = Db::open_in_memory().expect("base");
-        assert!(unsloth_embedding(&db).is_none());
+        // Le backend local intégré est créé par le schéma (v19).
+        let (stored, model) = unsloth_embedding(&db).expect("détecté");
+        assert_eq!(stored.id, "unsloth-local");
+        assert_eq!(model, glm_llm::unsloth::DEFAULT_EMBEDDING_MODEL);
         db.save_provider(
             Some("unsloth-local"),
             "Unsloth Studio (local)",
@@ -438,8 +409,8 @@ mod tests {
         let mut stored = StoredProvider {
             id: "p".into(),
             name: "P".into(),
-            protocol: "ollama".into(),
-            base_url: "http://127.0.0.1:11434".into(),
+            protocol: "unsloth".into(),
+            base_url: "http://127.0.0.1:8888/v1".into(),
             enabled: true,
             is_builtin: false,
             created_at: 0,

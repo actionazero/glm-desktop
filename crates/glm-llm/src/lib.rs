@@ -1,14 +1,12 @@
-//! Providers LLM (Ollama local, Unsloth Studio local, cloud opt-in),
-//! streaming et tool-calling.
+//! Providers LLM (Unsloth Studio local, cloud opt-in), streaming et
+//! tool-calling normalisé.
 //!
-//! M1 implémente le client Ollama : `/api/chat` en NDJSON streamé, `/api/tags`
-//! pour la liste des modèles. Les providers cloud arrivent au jalon M3.
-//! v2.3.0 ajoute Unsloth Studio : API OpenAI-compatible locale
-//! (`/v1/models`, `/v1/chat/completions`, `/v1/embeddings`).
+//! Le backend local est Unsloth Studio, une API OpenAI-compatible
+//! (`/v1/models`, `/v1/chat/completions`, `/v1/embeddings`). Les providers
+//! cloud restent strictement opt-in.
 
 pub mod anthropic;
 pub mod google;
-pub mod ollama;
 pub mod openai;
 pub mod provider;
 pub mod sampling;

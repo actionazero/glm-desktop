@@ -205,6 +205,88 @@
   height: 24px;
 }
 
+/* ---------------- Bannière de reconfiguration locale ---------------- */
+
+.setup-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  width: calc(100% - 48px);
+  max-width: var(--chat-max);
+  flex: 0 0 auto;
+  margin: 0 auto var(--space-1);
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--warning) 32%, transparent);
+  border-radius: var(--radius-m);
+  background: color-mix(in srgb, var(--warning) 10%, var(--bg-1));
+  color: var(--text-1);
+  font-size: var(--text-sm);
+}
+
+.setup-banner.is-ok {
+  border-color: color-mix(in srgb, var(--success) 34%, transparent);
+  background: var(--success-soft);
+}
+
+.setup-banner > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--warning);
+}
+
+.setup-banner.is-ok > svg {
+  color: var(--success);
+}
+
+.setup-banner-body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.setup-banner-body strong {
+  font-weight: 600;
+}
+
+.setup-banner-body span {
+  color: var(--text-2);
+}
+
+.setup-banner-error {
+  color: var(--danger) !important;
+}
+
+.setup-banner-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.setup-banner-actions .cta-button {
+  white-space: nowrap;
+}
+
+.setup-banner .icon-button {
+  width: 24px;
+  height: 24px;
+}
+
+@container main (max-width: 860px) {
+  .setup-banner {
+    flex-wrap: wrap;
+    width: calc(100% - 24px);
+  }
+
+  .setup-banner-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
 .empty-warning {
   display: flex;
   flex-direction: column;

@@ -194,9 +194,7 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
                   {group.protocol === "unsloth"
                     ? t("model.unsloth")
                     : group.local
-                      ? group.protocol === "ollama"
-                        ? t("model.local")
-                        : t("model.custom")
+                      ? t("model.custom")
                       : t("model.cloud")}
                 </span>
               </span>

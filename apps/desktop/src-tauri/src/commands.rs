@@ -6,7 +6,6 @@ use std::sync::Arc;
 use glm_core::{
     build_conversation, derive_title, PromptBudget, DEFAULT_BOT_ID, DEFAULT_SYSTEM_PROMPT,
 };
-use glm_llm::provider::ModelInfo;
 use glm_llm::provider::{self, Provider};
 use glm_llm::{Message as LlmMessage, Role};
 use glm_memory::{
@@ -17,7 +16,7 @@ use serde::Serialize;
 use tauri::{AppHandle, State};
 
 use crate::chat::start_generation;
-use crate::commands_providers::provider_config;
+use crate::commands_providers::{is_local, provider_config, LOCAL_PROVIDER_ID};
 use crate::state::AppState;
 
 #[derive(Debug, Serialize)]
@@ -33,15 +32,6 @@ pub struct SendResult {
 pub struct GenerationOutcome {
     pub session: Session,
     pub messages: Vec<StoredMessage>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OllamaStatus {
-    pub reachable: bool,
-    pub base_url: String,
-    pub models: Vec<ModelInfo>,
-    pub error: Option<String>,
 }
 
 fn failure(error: impl std::fmt::Display) -> String {
@@ -293,17 +283,11 @@ pub(crate) fn resolve_provider(
         .flatten()
         .map(|value| value != "false")
         .unwrap_or(true);
-    let is_local = stored.protocol == "ollama"
-        || stored.protocol == "unsloth"
-        || stored.base_url.contains("localhost")
-        || stored.base_url.contains("127.0.0.1");
+    let is_local = is_local(&stored);
     if !cloud_enabled && !is_local {
         return Err("Le cloud est désactivé (Réglages → Confidentialité).".into());
     }
-    let config = provider_config(
-        &stored,
-        crate::commands_providers::ollama_num_ctx(db, &stored.id),
-    )?;
+    let config = provider_config(&stored)?;
     Ok(provider::build(&config))
 }
 
@@ -500,7 +484,7 @@ pub fn send_message(
     let model = clean_model(&model)?;
     let provider_id = provider_id
         .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| "ollama-local".to_string());
+        .unwrap_or_else(|| LOCAL_PROVIDER_ID.to_string());
     ensure_budget(&state.db, force.unwrap_or(false))?;
     let (target_provider_id, target_model) =
         target_for_session(&state.db, &session_id, &provider_id, &model);
@@ -585,7 +569,7 @@ pub fn regenerate(
     let model = clean_model(&model)?;
     let provider_id = provider_id
         .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| "ollama-local".to_string());
+        .unwrap_or_else(|| LOCAL_PROVIDER_ID.to_string());
     let (target_provider_id, target_model) =
         target_for_session(&state.db, &session_id, &provider_id, &model);
     let provider = resolve_provider(&state.db, &target_provider_id)?;
@@ -646,7 +630,7 @@ pub fn resume_generation(
     let model = clean_model(&model)?;
     let provider_id = provider_id
         .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| "ollama-local".to_string());
+        .unwrap_or_else(|| LOCAL_PROVIDER_ID.to_string());
     let (target_provider_id, target_model) =
         target_for_session(&state.db, &session_id, &provider_id, &model);
     let provider = resolve_provider(&state.db, &target_provider_id)?;
@@ -716,7 +700,7 @@ pub fn edit_message(
     let model = clean_model(&model)?;
     let provider_id = provider_id
         .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| "ollama-local".to_string());
+        .unwrap_or_else(|| LOCAL_PROVIDER_ID.to_string());
     let (target_provider_id, target_model) =
         target_for_session(&state.db, &session_id, &provider_id, &model);
     let provider = resolve_provider(&state.db, &target_provider_id)?;
@@ -772,26 +756,6 @@ pub fn edit_message(
 }
 
 // ---- Modèles et export --------------------------------------------------
-
-#[tauri::command]
-pub async fn ollama_models(state: State<'_, AppState>) -> Result<OllamaStatus, String> {
-    let client = state.ollama.clone();
-    let base_url = client.base_url().to_string();
-    match client.list_models().await {
-        Ok(models) => Ok(OllamaStatus {
-            reachable: true,
-            base_url,
-            models,
-            error: None,
-        }),
-        Err(error) => Ok(OllamaStatus {
-            reachable: false,
-            base_url,
-            models: Vec::new(),
-            error: Some(error.to_string()),
-        }),
-    }
-}
 
 #[tauri::command]
 pub fn export_session(
@@ -1184,13 +1148,19 @@ mod tests {
         let db = Db::open_in_memory().expect("db");
         // Sans secours configuré : la sélection de l'utilisateur est conservée.
         assert_eq!(
-            vision_route(&db, "ollama-local", "qwen3:8b"),
-            ("ollama-local".to_string(), "qwen3:8b".to_string())
+            vision_route(&db, "unsloth-local", "unsloth/LFM2.5-3B-GGUF"),
+            (
+                "unsloth-local".to_string(),
+                "unsloth/LFM2.5-3B-GGUF".to_string()
+            )
         );
         // Un modèle multimodal actif est conservé tel quel.
         assert_eq!(
-            vision_route(&db, "ollama-local", "qwen2.5-vl:7b"),
-            ("ollama-local".to_string(), "qwen2.5-vl:7b".to_string())
+            vision_route(&db, "unsloth-local", "unsloth/LFM2.5-VL-3B-GGUF"),
+            (
+                "unsloth-local".to_string(),
+                "unsloth/LFM2.5-VL-3B-GGUF".to_string()
+            )
         );
 
         // Secours explicite vers un provider existant.
@@ -1206,21 +1176,27 @@ mod tests {
             .expect("réglage");
         db.set_setting("vision.model", "gpt-4o").expect("réglage");
         assert_eq!(
-            vision_route(&db, "ollama-local", "qwen3:8b"),
+            vision_route(&db, "unsloth-local", "unsloth/LFM2.5-3B-GGUF"),
             ("vision-cloud".to_string(), "gpt-4o".to_string())
         );
         // Le modèle vision actif reste prioritaire sur le secours.
         assert_eq!(
-            vision_route(&db, "ollama-local", "qwen2.5-vl:7b"),
-            ("ollama-local".to_string(), "qwen2.5-vl:7b".to_string())
+            vision_route(&db, "unsloth-local", "unsloth/LFM2.5-VL-3B-GGUF"),
+            (
+                "unsloth-local".to_string(),
+                "unsloth/LFM2.5-VL-3B-GGUF".to_string()
+            )
         );
 
         // Provider de secours inconnu : repli sans casser l'envoi.
         db.set_setting("vision.provider", "inexistant")
             .expect("réglage");
         assert_eq!(
-            vision_route(&db, "ollama-local", "qwen3:8b"),
-            ("ollama-local".to_string(), "qwen3:8b".to_string())
+            vision_route(&db, "unsloth-local", "unsloth/LFM2.5-3B-GGUF"),
+            (
+                "unsloth-local".to_string(),
+                "unsloth/LFM2.5-3B-GGUF".to_string()
+            )
         );
     }
 
