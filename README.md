@@ -18,6 +18,14 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
+- **Recherche web DeepSeek Harness 2.3.0** — outils natifs `web_search` (SAFE,
+  lecture seule) et `web_fetch` (approbation réseau, anti-SSRF strict) :
+  API DeepSeek Search/Fetch prioritaire, repli SearXNG/Tavily/Brave et
+  extraction HTML → Markdown locale, troncature réglable, `fetch_url` conservé
+  comme alias déprécié. Les outils sont exposés au serveur MCP
+  `glm-desktop --mcp` et transmis automatiquement à l'adaptateur OpenCode via
+  `OPENCODE_CONFIG_CONTENT`. Dans le sélecteur de modèles, l'icône Effort et
+  la mention discrète du pied du composer restent inchangées.
 - **Function calling côté client 2.2.2** — `/v1/chat/completions` accepte le
   tableau OpenAI `tools`, relaie les définitions au provider et renvoie
   `tool_calls` (JSON et SSE) sans **jamais exécuter** l'outil. Le tour suivant
@@ -59,7 +67,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.2.2
+## État actuel — v2.3.0
 
 | Domaine | État |
 |---|---|
@@ -77,6 +85,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 | Profils de sous-agents et bibliothèque de prompts | ✅ |
 | Serveur local compatible OpenAI (paramètres, SSE, embeddings) | ✅ |
 | Function calling OpenAI relayé, allowlist et liste noire | ✅ |
+| Recherche web DeepSeek (`web_search`/`web_fetch`) et pont MCP OpenCode | ✅ |
 | E2E layout Playwright (Chrome réel, 4 résolutions) | ✅ |
 | Import ChatGPT / Claude / GLM | ✅ |
 | CLI étendue et aide `glm help` | ✅ |
@@ -104,7 +113,7 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.2.2
+glm --version        # 2.3.0
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
@@ -118,14 +127,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.2.2_amd64.AppImage
-./GLM-Desktop_2.2.2_amd64.AppImage
+chmod +x GLM-Desktop_2.3.0_amd64.AppImage
+./GLM-Desktop_2.3.0_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.2.2
+nix run github:actionazero/glm-desktop/v2.3.0
 ```
 
 La dérivation se trouve dans `packaging/nix/` ; les hachages sont à renseigner
@@ -405,7 +414,7 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.2.2 vérifiée |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.3.0 vérifiée |
 | Nix | `packaging/nix/` | flake + dérivation, hachages à renseigner, non construit |
 | Flathub | `packaging/flathub/` | manifeste, AppStream, desktop, icônes, sources hors ligne à générer |
 | Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout |

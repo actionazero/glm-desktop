@@ -61,6 +61,11 @@
     <content_attribute id="social-chat">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="2.3.0" date="2026-12-14">
+      <description>
+        <p>Recherche web DeepSeek Harness : web_search SAFE, web_fetch avec approbation réseau et anti-SSRF, repli SearXNG/Tavily/Brave, pont MCP OpenCode.</p>
+      </description>
+    </release>
     <release version="2.2.2" date="2026-12-14">
       <description>
         <p>Réglage Effort compact dans le sélecteur de modèles ; barre Effort retirée du composer.</p>
