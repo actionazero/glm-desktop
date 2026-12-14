@@ -85,6 +85,7 @@ beforeEach(() => {
   vi.mocked(invoke).mockReset();
   vi.mocked(invoke).mockImplementation(async (command: string) => {
     if (command === "get_settings") return {};
+    if (command === "list_provider_models") return [];
     if (command === "test_custom_agent") {
       return {
         success: true,
@@ -430,7 +431,7 @@ describe("flotte : endpoints par agent", () => {
     expect(onEndpointChange).toHaveBeenCalledWith("opencode", null, "gpt-4o-mini");
   });
 
-  it("engage le modèle au blur et l'efface s'il est vidé", () => {
+  it("engage le modèle au blur et l'efface s'il est vidé", async () => {
     const onEndpointChange = vi.fn();
     const agents = fleetCatalogue();
     agents[0] = {
@@ -446,10 +447,16 @@ describe("flotte : endpoints par agent", () => {
       />,
     );
 
-    const input = within(cardOf("OpenCode")).getByPlaceholderText(
+    // Aucun modèle détecté : le champ reste en saisie libre.
+    const input = (await within(cardOf("OpenCode")).findByPlaceholderText(
       "Modèle",
-    ) as HTMLInputElement;
+    )) as HTMLInputElement;
     expect(input.value).toBe("gpt-4o-mini");
+    expect(
+      within(cardOf("OpenCode")).getByText(
+        "Aucun modèle détecté — saisie libre du nom",
+      ),
+    ).toBeTruthy();
 
     // La frappe seule n'appelle pas le backend.
     fireEvent.change(input, { target: { value: "qwen3-coder" } });
@@ -478,9 +485,9 @@ describe("flotte : endpoints par agent", () => {
         providers={PROVIDERS}
       />,
     );
-    const synced = within(cardOf("OpenCode")).getByPlaceholderText(
+    const synced = (await within(cardOf("OpenCode")).findByPlaceholderText(
       "Modèle",
-    ) as HTMLInputElement;
+    )) as HTMLInputElement;
     expect(synced.value).toBe("qwen3-coder");
     fireEvent.blur(synced);
     expect(onEndpointChange).toHaveBeenCalledTimes(1);
@@ -493,6 +500,115 @@ describe("flotte : endpoints par agent", () => {
       "prov-gw",
       null,
     );
+  });
+  it("détecte les modèles du fournisseur choisi et propose la liste", async () => {
+    const onEndpointChange = vi.fn();
+    const agents = fleetCatalogue();
+    agents[0] = {
+      ...agents[0],
+      endpointProvider: "prov-gw",
+      endpointModel: null,
+    };
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === "list_provider_models") {
+        return [{ name: "glm-4.6" }, { name: "gpt-4o-mini" }];
+      }
+      return {};
+    });
+
+    render(
+      <AgentGallery
+        agents={agents}
+        onEndpointChange={onEndpointChange}
+        providers={PROVIDERS}
+      />,
+    );
+
+    const select = (await within(cardOf("OpenCode")).findByRole("combobox", {
+      name: "Modèle",
+    })) as HTMLSelectElement;
+    // La détection part toute seule dès qu'un fournisseur est associé.
+    expect(invoke).toHaveBeenCalledWith("list_provider_models", {
+      providerId: "prov-gw",
+    });
+    const options = Array.from(select.options).map((option) => option.value);
+    expect(options).toEqual(["", "glm-4.6", "gpt-4o-mini"]);
+    const labels = Array.from(select.options).map((o) => o.textContent);
+    expect(labels[0]).toBe("Modèle par défaut du fournisseur");
+
+    // Choisir dans la liste enregistre le modèle immédiatement.
+    fireEvent.change(select, { target: { value: "glm-4.6" } });
+    expect(onEndpointChange).toHaveBeenCalledWith(
+      "opencode",
+      "prov-gw",
+      "glm-4.6",
+    );
+  });
+
+  it("garde la valeur enregistrée hors liste et revient au défaut", async () => {
+    const onEndpointChange = vi.fn();
+    const agents = fleetCatalogue();
+    agents[0] = {
+      ...agents[0],
+      endpointProvider: "prov-gw",
+      endpointModel: "modele-maison",
+    };
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === "list_provider_models") {
+        return [{ name: "glm-4.6" }];
+      }
+      return {};
+    });
+
+    render(
+      <AgentGallery
+        agents={agents}
+        onEndpointChange={onEndpointChange}
+        providers={PROVIDERS}
+      />,
+    );
+
+    const select = (await within(cardOf("OpenCode")).findByRole("combobox", {
+      name: "Modèle",
+    })) as HTMLSelectElement;
+    expect(select.value).toBe("modele-maison");
+    const options = Array.from(select.options).map((option) => option.value);
+    // Le modèle enregistré reste sélectionnable même s'il n'est plus détecté.
+    expect(options).toEqual(["", "modele-maison", "glm-4.6"]);
+
+    fireEvent.change(select, { target: { value: "" } });
+    expect(onEndpointChange).toHaveBeenCalledWith("opencode", "prov-gw", null);
+  });
+
+  it("retombe sur la saisie libre si la détection échoue", async () => {
+    const agents = fleetCatalogue();
+    agents[0] = {
+      ...agents[0],
+      endpointProvider: "prov-gw",
+      endpointModel: "gpt-4o-mini",
+    };
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === "list_provider_models") throw new Error("401");
+      return {};
+    });
+
+    render(
+      <AgentGallery
+        agents={agents}
+        onEndpointChange={() => undefined}
+        providers={PROVIDERS}
+      />,
+    );
+
+    const input = (await within(cardOf("OpenCode")).findByPlaceholderText(
+      "Modèle",
+    )) as HTMLInputElement;
+    expect(input.value).toBe("gpt-4o-mini");
+    expect(
+      within(cardOf("OpenCode")).getByText(
+        "Aucun modèle détecté — saisie libre du nom",
+      ),
+    ).toBeTruthy();
   });
 });
 

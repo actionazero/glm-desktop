@@ -307,6 +307,20 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             model_prefix: "",
             host_path: None,
         },
+        // Hermes Agent (Nous Research) : références OpenAI documentées
+        // (OPENAI_BASE_URL, OPENAI_API_KEY) et HERMES_MODEL pour le modèle.
+        "hermes" => EndpointBinding {
+            protocol: EndpointProtocol::Openai,
+            mode: EndpointMode::Env,
+            base_url_env: "OPENAI_BASE_URL",
+            api_key_env: "OPENAI_API_KEY",
+            model_env: Some("HERMES_MODEL"),
+            extra: &[],
+            blank: &[],
+            model_flag: None,
+            model_prefix: "",
+            host_path: None,
+        },
         _ => return None,
     };
     Some(binding)
@@ -419,8 +433,43 @@ mod tests {
     }
 
     #[test]
+    fn injects_hermes_endpoint() {
+        let binding = builtin_binding("hermes").expect("liaison hermes");
+        let plan = binding.apply(&target("https://api.exemple.fr/v1/", Some("glm-4.6")), None);
+        assert!(plan.args.is_empty());
+        assert!(plan
+            .env
+            .contains(&("OPENAI_BASE_URL".into(), "https://api.exemple.fr/v1".into())));
+        assert!(plan
+            .env
+            .contains(&("OPENAI_API_KEY".into(), "sk-test".into())));
+        assert!(plan
+            .env
+            .contains(&("HERMES_MODEL".into(), "glm-4.6".into())));
+        assert!(plan.args.is_empty());
+    }
+
+    #[test]
     fn les_agents_lies_au_compte_nont_pas_de_liaison() {
-        for id in ["amp", "copilot", "droid", "iflow", "crush", "plandex"] {
+        for id in [
+            "amp",
+            "copilot",
+            "droid",
+            "iflow",
+            "crush",
+            "plandex",
+            // Nouveaux adaptateurs liés à leur propre compte (pas de variable
+            // d'environnement d'URL de base documentée pour l'instant).
+            "pi",
+            "openclaw",
+            "antigravity",
+            "kimi",
+            "cursor",
+            "kiro",
+            "vibe",
+            "auggie",
+            "cline",
+        ] {
             assert!(
                 builtin_binding(id).is_none(),
                 "{id} ne doit pas exposer d'endpoint"

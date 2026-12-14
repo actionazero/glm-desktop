@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Copy, ExternalLink, Pencil, Search, Trash2 } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
 import type {
   AgentEndpointProtocol,
   AgentInfo,
+  OllamaModel,
   ProviderView,
 } from "@glm/shared";
 import { useAppStore } from "../store/app";
@@ -56,6 +58,104 @@ function ModelInput({
         }
       }}
     />
+  );
+}
+
+type ModelDetection =
+  | { state: "loading" }
+  | { state: "ready"; models: string[] }
+  | { state: "fallback" };
+
+/**
+ * Modèle de l'agent : dès qu'un fournisseur est choisi, ses modèles sont
+ * détectés automatiquement et proposés dans une liste ; si le fournisseur
+ * n'en expose aucun, on retombe sur la saisie libre.
+ */
+function ModelField({
+  providerId,
+  value,
+  label,
+  detectLabel,
+  autoLabel,
+  detectedTitle,
+  fallbackHint,
+  onCommit,
+}: {
+  providerId: string;
+  value: string;
+  label: string;
+  detectLabel: string;
+  autoLabel: string;
+  detectedTitle: string;
+  fallbackHint: string;
+  onCommit: (model: string | null) => void;
+}) {
+  const [detection, setDetection] = useState<ModelDetection>({ state: "loading" });
+
+  useEffect(() => {
+    let alive = true;
+    setDetection({ state: "loading" });
+    invoke<OllamaModel[]>("list_provider_models", { providerId })
+      .then((list) => {
+        if (!alive) return;
+        const models = Array.isArray(list)
+          ? list
+              .map((model) => model?.name)
+              .filter(
+                (name): name is string =>
+                  typeof name === "string" && name.trim() !== "",
+              )
+          : [];
+        setDetection(
+          models.length > 0
+            ? { state: "ready", models }
+            : { state: "fallback" },
+        );
+      })
+      .catch(() => {
+        if (alive) setDetection({ state: "fallback" });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [providerId]);
+
+  if (detection.state === "loading") {
+    return (
+      <select className="agent-endpoint-select" aria-label={label} disabled>
+        <option>{detectLabel}</option>
+      </select>
+    );
+  }
+
+  if (detection.state === "ready") {
+    const models = detection.models;
+    const known = models.includes(value);
+    return (
+      <select
+        className="agent-endpoint-select agent-endpoint-model"
+        aria-label={label}
+        title={detectedTitle}
+        value={value}
+        onClick={(event) => event.stopPropagation()}
+        onChange={(event) => onCommit(event.target.value || null)}
+      >
+        <option value="">{autoLabel}</option>
+        {value && !known && <option value={value}>{value}</option>}
+        {models.map((model) => (
+          <option key={model} value={model}>
+            {model}
+          </option>
+        ))}
+      </select>
+    );
+  }
+
+  return (
+    <>
+      <ModelInput value={value} placeholder={label} onCommit={onCommit} />
+      <p className="agent-endpoint-hint">{fallbackHint}</p>
+    </>
   );
 }
 
@@ -315,9 +415,16 @@ export function AgentGallery({
                               </select>
                             </div>
                             {providerId && (
-                              <ModelInput
+                              <ModelField
+                                providerId={providerId}
                                 value={agent.endpointModel ?? ""}
-                                placeholder={t("fleet.endpoint.model")}
+                                label={t("fleet.endpoint.model")}
+                                detectLabel={t("fleet.endpoint.modelDetect")}
+                                autoLabel={t("fleet.endpoint.modelAuto")}
+                                detectedTitle={t(
+                                  "fleet.endpoint.modelDetected",
+                                )}
+                                fallbackHint={t("fleet.endpoint.modelNone")}
                                 onCommit={(model) =>
                                   onEndpointChange(agent.id, providerId, model)
                                 }

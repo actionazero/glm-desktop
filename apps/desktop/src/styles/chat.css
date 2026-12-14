@@ -2817,6 +2817,19 @@
   font-size: var(--text-xs);
 }
 
+.agent-endpoint-hint {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+}
+
+.agent-endpoint-select:disabled {
+  cursor: progress;
+  color: var(--text-2);
+  opacity: 0.75;
+}
+
 .agent-version {
   overflow: hidden;
   color: var(--text-3);

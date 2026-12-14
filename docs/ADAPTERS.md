@@ -1,6 +1,6 @@
 # Adaptateurs d'agents de la Flotte
 
-Registre extensible : 14 adaptateurs intégrés + agents personnalisés créés
+Registre extensible : 24 adaptateurs intégrés + agents personnalisés créés
 dans l'application. Chaque carte affiche **Installé** (version détectée),
 **Disponible** (commande d'installation copiable) ou **Personnalisé**.
 
@@ -30,6 +30,39 @@ dans l'application. Chaque carte affiche **Installé** (version détectée),
 | Droid | `droid` | `droid exec --auto medium -o stream-json "{{mission}}"` | [Droid Exec](https://docs.factory.ai/docs/droid-exec/overview) | Non |
 | iFlow CLI | `iflow` | `iflow -p "{{mission}}" --yolo` | [iFlow CLI](https://github.com/iflow-ai/iflow-cli) — mode headless non documenté, arrêt annoncé en avril 2026 | Non |
 | Plandex | `plandex` | `plandex tell "{{mission}}" --auto` | [Plandex](https://docs.plandex.ai/) — commande `tell`/`--auto` non confirmée dans la doc publique | Non |
+| Hermes Agent | `hermes` | `hermes -z "{{mission}}" --yolo` | [Hermes CLI commands](https://hermes-agent.nousresearch.com/docs/reference/cli-commands) — `-z` (one-shot scripté) et `--yolo` (« Bypass dangerous-command approval prompts ») confirmés | Non |
+| Pi Coding Agent | `pi` | `pi -p "{{mission}}"` | [Pi docs](https://pi.dev/docs) — mode headless `-p` | Non |
+| OpenClaw | `openclaw` | `openclaw agent --agent main --message "{{mission}}"` | [OpenClaw CLI](https://clawdocs.org/reference/cli) — sous-commande `agent` + `--message` | Non |
+| Antigravity CLI | `agy` | `agy -p "{{mission}}"` | [Antigravity CLI](https://antigravity.google/docs/cli/) — mode headless `-p` | Non |
+| Kimi Code | `kimi` | `kimi -p "{{mission}}" --yolo` | [Kimi Code cheat sheet](https://www.kimi.ai/academy/kimi-code-cheat-sheet) — `-p` headless, `--yolo` recopiés de la cheat sheet officielle | Non |
+| Cursor CLI | `cursor-agent` | `cursor-agent -p "{{mission}}" --force` | [Cursor CLI headless](https://cursor.com/docs/cli/headless) — `-p` et `--force` documentés | Non |
+| Kiro CLI | `kiro-cli` | `kiro-cli chat --no-interactive "{{mission}}"` | [Kiro CLI](https://kiro.dev/docs/cli/) — `chat --no-interactive` | Non |
+| Mistral Vibe | `vibe` | `vibe -p "{{mission}}"` | [mistral-vibe](https://github.com/mistralai/mistral-vibe) — mode programme `-p` | Non |
+| Augment Code CLI | `auggie` | `auggie --print "{{mission}}"` | [Auggie CLI](https://docs.augmentcode.com/cli/overview) — mode print (`--print`, pas `-p`) | Non |
+| Cline CLI | `cline` | `cline "{{mission}}"` | [Cline CLI](https://docs.cline.bot/usage/cli-overview) — exécution headless sans session interactive | Non |
+
+## Liaison fournisseur et détection des modèles
+
+Chaque agent peut être associé à un fournisseur arbitraire. La liaison est
+décrite par `crates/glm-agents/src/endpoint.rs` (`builtin_binding`) :
+
+| Agent | Protocole | Variables injectées | Flag modèle |
+| --- | --- | --- | --- |
+| Les 7 CLI déjà liés (2.3.3) | OpenAI ou Anthropic selon l'agent | URL de base + clé API + modèle | selon l'agent |
+| `opencode` | OpenAI | `OPENCODE_CONFIG_CONTENT` fusionné | — |
+| `hermes` | OpenAI | `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `HERMES_MODEL` | aucun (tout par variables) |
+| `pi`, `openclaw`, `antigravity`, `kimi`, `cursor`, `kiro`, `vibe`, `auggie`, `cline`, `amp`, `copilot`, `droid`, `iflow`, `crush`, `plandex` | — | aucune | — |
+
+- **Hermes** est le seul nouvel adaptateur lié à un fournisseur arbitraire :
+  sa [référence officielle](https://hermes-agent.nousresearch.com/docs/reference/cli-commands)
+  documente `OPENAI_BASE_URL`, `OPENAI_API_KEY` et `HERMES_MODEL`.
+- **Pi** accepte des fournisseurs personnalisés uniquement via `models.json`,
+  sans variable d'environnement d'URL de base : il reste lié à son propre compte.
+- **Détection des modèles** : dès qu'un fournisseur est choisi dans la galerie
+  d'agents, l'application appelle la commande Tauri `list_provider_models` et
+  remplit un sélecteur avec les modèles détectés (défaut du fournisseur inclus).
+  Si la détection échoue ou renvoie une liste vide, le champ repasse en saisie
+  libre. Une valeur enregistrée hors liste reste sélectionnable.
 
 ## Pont web MCP OpenCode
 

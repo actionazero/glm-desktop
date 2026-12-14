@@ -507,7 +507,7 @@ Aucune publication (AUR, Flathub) n'a été effectuée. Voir
 
 ### Agents, flotte et MCP
 
-- Flotte de 14 adaptateurs headless avec worktrees Git isolés, kanban, diff,
+- Flotte de 24 adaptateurs headless avec worktrees Git isolés, kanban, diff,
   merge supervisé et tests avant intégration.
 - Sous-agents configurables (profil, modèle, prompt, outils, budget) et vue
   d'orchestration temps réel.

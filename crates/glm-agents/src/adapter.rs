@@ -209,7 +209,7 @@ fn builtin(
     }
 }
 
-/// Les 14 adaptateurs intégrés.
+/// Les 24 adaptateurs intégrés.
 pub fn builtins() -> Vec<AgentSpec> {
     vec![
         builtin(
@@ -350,6 +350,106 @@ pub fn builtins() -> Vec<AgentSpec> {
             OutputFormat::Plain,
             "curl -sL https://plandex.ai/install.sh | bash",
             "https://docs.plandex.ai/",
+            false,
+        ),
+        builtin(
+            "hermes",
+            "Hermes Agent",
+            "hermes",
+            r#"hermes -z "{{mission}}" --yolo"#,
+            OutputFormat::Plain,
+            "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash",
+            "https://hermes-agent.nousresearch.com/docs/reference/cli-commands",
+            false,
+        ),
+        builtin(
+            "pi",
+            "Pi Coding Agent",
+            "pi",
+            r#"pi -p "{{mission}}""#,
+            OutputFormat::Plain,
+            "npm install -g @earendil-works/pi-coding-agent",
+            "https://pi.dev/docs",
+            false,
+        ),
+        builtin(
+            "openclaw",
+            "OpenClaw",
+            "openclaw",
+            r#"openclaw agent --agent main --message "{{mission}}""#,
+            OutputFormat::Plain,
+            "curl -fsSL https://openclaw.ai/install.sh | bash",
+            "https://clawdocs.org/reference/cli",
+            false,
+        ),
+        builtin(
+            "antigravity",
+            "Antigravity CLI",
+            "agy",
+            r#"agy -p "{{mission}}""#,
+            OutputFormat::Plain,
+            "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+            "https://antigravity.google/docs/cli/",
+            false,
+        ),
+        builtin(
+            "kimi",
+            "Kimi Code",
+            "kimi",
+            r#"kimi -p "{{mission}}" --yolo"#,
+            OutputFormat::Plain,
+            "curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash",
+            "https://www.kimi.ai/academy/kimi-code-cheat-sheet",
+            false,
+        ),
+        builtin(
+            "cursor",
+            "Cursor CLI",
+            "cursor-agent",
+            r#"cursor-agent -p "{{mission}}" --force"#,
+            OutputFormat::Plain,
+            "curl https://cursor.com/install -fsS | bash",
+            "https://cursor.com/docs/cli/headless",
+            false,
+        ),
+        builtin(
+            "kiro",
+            "Kiro CLI",
+            "kiro-cli",
+            r#"kiro-cli chat --no-interactive "{{mission}}""#,
+            OutputFormat::Plain,
+            "curl -fsSL https://cli.kiro.dev/install | bash",
+            "https://kiro.dev/docs/cli/",
+            false,
+        ),
+        builtin(
+            "vibe",
+            "Mistral Vibe",
+            "vibe",
+            r#"vibe -p "{{mission}}""#,
+            OutputFormat::Plain,
+            "curl -LsSf https://mistral.ai/vibe/install.sh | bash",
+            "https://github.com/mistralai/mistral-vibe",
+            false,
+        ),
+        builtin(
+            "auggie",
+            "Augment Code CLI",
+            "auggie",
+            r#"auggie --print "{{mission}}""#,
+            OutputFormat::Plain,
+            "npm install -g @augmentcode/auggie",
+            "https://docs.augmentcode.com/cli/overview",
+            false,
+        ),
+        builtin(
+            "cline",
+            "Cline CLI",
+            "cline",
+            r#"cline "{{mission}}""#,
+            OutputFormat::Plain,
+            "npm install -g cline",
+            "https://docs.cline.bot/usage/cli-overview",
             false,
         ),
     ]
@@ -616,13 +716,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn registry_has_fourteen_unique_builtins() {
+    fn registry_has_twenty_four_unique_builtins() {
         let agents = builtins();
-        assert_eq!(agents.len(), 14);
+        assert_eq!(agents.len(), 24);
         let mut ids: Vec<&str> = agents.iter().map(|agent| agent.id.as_str()).collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 14);
+        assert_eq!(ids.len(), 24);
         assert!(agents.iter().all(|agent| !agent.doc_url.is_empty()));
         assert!(agents
             .iter()
@@ -722,9 +822,9 @@ mod tests {
     }
 
     #[test]
-    fn detection_returns_fourteen_entries() {
+    fn detection_returns_twenty_four_entries() {
         let agents = detect_all();
-        assert_eq!(agents.len(), 14);
+        assert_eq!(agents.len(), 24);
         assert!(agents.iter().all(|agent| !agent.id.is_empty()));
         assert!(agents.iter().all(|agent| agent.kind == AgentKind::Builtin));
     }
