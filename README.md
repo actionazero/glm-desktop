@@ -41,7 +41,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
   l'ingestion et la recherche ; configuration dans `settings`, schéma SQLite
   v19. Aucun repli silencieux : une
   panne d'embeddings bloque l'ingestion/la recherche avec un message explicite.
-- **Function calling côté client 2.2.0** — `/v1/chat/completions` accepte le
+- **Function calling côté client 2.4.0** — `/v1/chat/completions` accepte le
   tableau OpenAI `tools`, relaie les définitions au provider et renvoie
   `tool_calls` (JSON et SSE) sans **jamais exécuter** l'outil. Le tour suivant
   (`role: "tool"`, `tool_call_id`, `name`) est converti en `Message::tool_result`
@@ -453,7 +453,7 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, recette encore en 2.2.0 (mise à jour au jalon suivant) |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.4.0 vérifiée, non publié |
 | Nix | `packaging/nix/` | flake + dérivation, hachages à renseigner, non construit |
 | Flathub | `packaging/flathub/` | manifeste, AppStream, desktop, icônes, sources hors ligne à générer |
 | Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout |

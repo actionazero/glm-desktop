@@ -84,6 +84,14 @@ réel (chat streaming, RAG, API locale, CLI, doctor).
   affichée, pill Unsloth verte, conversation réelle « Bonjour ! ».
 - `glm doctor` : binaire, studio, clé, modèle chargé et embeddings 384D OK ;
   avec une URL invalide, code 1 et actions correctives.
+- **Application installée 2.4.0** : migration réelle de la base v18 → v19
+  (`unsloth-local` / `unsloth` / `http://127.0.0.1:8888/v1`), bannière
+  « Connexion locale à reconfigurer » affichée puis effacée après « Tester la
+  connexion » (toast « Connexion locale validée »), chat streaming réel
+  Unsloth (`bonjour`) avec session persistée après redémarrage complet,
+  `glm doctor` OK, les 13 vues ouvertes dans l'app, API locale réelle
+  (`/v1/models` avec `loaded: true`, chat `OK`, embeddings Unsloth 384D et
+  virtuel 64D).
 - **Contrôle `rg -i ollama`** : **0 occurrence hors CHANGELOG historique et SQL
   de migration v19**. Fichiers/lignes restants, exactement : `docs/CHANGELOG.md`
   (historique) et `crates/glm-memory/src/lib.rs` lignes **577, 583, 587, 594,

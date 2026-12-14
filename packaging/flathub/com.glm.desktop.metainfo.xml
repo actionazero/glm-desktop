@@ -61,6 +61,16 @@
     <content_attribute id="social-chat">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="2.4.0" date="2026-12-14">
+      <description>
+        <p>Unsloth Studio devient l'unique backend local ; migration v19 et suppression de l'ancien moteur local.</p>
+      </description>
+    </release>
+    <release version="2.3.0" date="2026-12-14">
+      <description>
+        <p>Fournisseur Unsloth Studio, embeddings RAG réels et diagnostic local.</p>
+      </description>
+    </release>
     <release version="2.2.0" date="2026-12-13">
       <description>
         <p>Function calling OpenAI côté client : outils relayés sans exécution serveur, allowlist et liste noire de sécurité, tool_calls JSON et SSE, tests de conformance.</p>
