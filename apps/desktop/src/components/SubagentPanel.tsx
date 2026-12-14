@@ -1,12 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  ChevronDown,
-  ChevronRight,
   FolderTree,
   GitBranch,
   Plus,
   Square,
   Users,
+  X,
 } from "lucide-react";
 import { useAppStore } from "../store/app";
 import { useStudioStore } from "../store/studio";
@@ -35,145 +34,224 @@ function shortWorktree(path: string): string {
   return parts[parts.length - 1] ?? path;
 }
 
+function isActive(status: string): boolean {
+  return status === "running" || status === "queued";
+}
+
+/**
+ * Bandeau des sous-agents : une seule ligne, collée au composer.
+ * Les pastilles résument chaque mission ; le détail s'ouvre dans un
+ * popover flottant au-dessus du bandeau, sans jamais pousser le chat.
+ */
 export function SubagentPanel() {
   const locale = useAppStore((state) => state.locale);
   const views = useSubagentsStore((state) => state.views);
   const cancel = useSubagentsStore((state) => state.cancel);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [openId, setOpenId] = useState<string | null>(null);
   const [launchOpen, setLaunchOpen] = useState(false);
+  const railRef = useRef<HTMLDivElement | null>(null);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
 
+  const selected = views.find((view) => view.id === openId) ?? null;
+
+  // Ferme le popover si le sous-agent n'existe plus.
+  useEffect(() => {
+    if (openId && !views.some((view) => view.id === openId)) setOpenId(null);
+  }, [openId, views]);
+
+  // Ferme le popover au clic extérieur et sur Échap.
+  useEffect(() => {
+    if (!openId) return;
+    function onPointerDown(event: MouseEvent) {
+      const target = event.target as Node | null;
+      if (railRef.current && target && !railRef.current.contains(target)) {
+        setOpenId(null);
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpenId(null);
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openId]);
+
+  // Aucun sous-agent : le bandeau ne prend aucune place.
+  if (views.length === 0) return null;
+
+  const activeCount = views.filter((view) => isActive(view.status)).length;
+
   return (
-    <section className="subagent-panel" aria-label={t("subagent.title")}>
-      <header className="subagent-panel-head">
-        <Users size={14} strokeWidth={1.6} />
-        <span>{t("subagent.title")}</span>
-        <span className="subagent-count">{views.length}</span>
-        <span className="run-actions-spacer" />
+    <div className="subagent-rail" ref={railRef}>
+      <div className="subagent-rail-bar">
+        <span className="subagent-rail-summary">
+          <Users size={13} strokeWidth={1.7} />
+          <span className="subagent-count">{views.length}</span>
+          {activeCount > 0 && (
+            <span
+              className="subagent-rail-running"
+              title={t("subagent.running", { count: activeCount })}
+            >
+              <span className="subagent-dot is-running" />
+              {t("subagent.running", { count: activeCount })}
+            </span>
+          )}
+        </span>
+
+        <div className="subagent-rail-chips">
+          {views.map((view) => {
+            const open = openId === view.id;
+            const status = t(statusKey(view.status));
+            return (
+              <button
+                key={view.id}
+                type="button"
+                className={`subagent-chip is-${view.status}${open ? " is-open" : ""}`}
+                onClick={() => setOpenId(open ? null : view.id)}
+                aria-expanded={open}
+                aria-label={`${view.task} — ${status}`}
+                title={`${view.task}\n${status} · ${shortWorktree(view.worktree)}`}
+              >
+                <span className={`subagent-dot is-${view.status}`} />
+                <span className="subagent-chip-task">{view.task}</span>
+              </button>
+            );
+          })}
+        </div>
+
         <button
           type="button"
-          className="text-button"
+          className="subagent-rail-launch"
           onClick={() => setLaunchOpen(true)}
           title={t("subagent.launch")}
+          aria-label={t("subagent.launch")}
         >
-          <Plus size={12} /> {t("subagent.launch")}
+          <Plus size={13} strokeWidth={1.9} />
+          <span className="subagent-rail-launch-label">
+            {t("subagent.launchShort")}
+          </span>
         </button>
-      </header>
-      <div className="subagent-cards">        {views.map((view) => {
-          const open = expanded[view.id];
-          const running = view.status === "running" || view.status === "queued";
-          return (
-            <article className={`subagent-card is-${view.status}`} key={view.id}>
-              <header className="subagent-card-head">
+
+        {selected && (
+          <div
+            className="subagent-popover"
+            role="dialog"
+            aria-label={selected.task}
+          >
+            <header className="subagent-popover-head">
+              <span className={`subagent-dot is-${selected.status}`} />
+              <span className={`subagent-status is-${selected.status}`}>
+                {t(statusKey(selected.status))}
+              </span>
+              <span className="subagent-popover-branch" title={selected.worktree}>
+                <GitBranch size={11} /> {selected.branch}
+              </span>
+              <span className="run-actions-spacer" />
+              {isActive(selected.status) && (
                 <button
                   type="button"
-                  className="subagent-toggle"
-                  onClick={() =>
-                    setExpanded((current) => ({
-                      ...current,
-                      [view.id]: !current[view.id],
-                    }))
-                  }
-                  aria-expanded={Boolean(open)}
+                  className="text-button subagent-stop"
+                  onClick={() => void cancel(selected.id)}
+                  title={t("subagent.stop")}
                 >
-                  {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                  <span className={`subagent-dot is-${view.status}`} />
-                  <span className="subagent-task">{view.task}</span>
+                  <Square size={11} /> {t("subagent.stop")}
                 </button>
-                <span className={`subagent-status is-${view.status}`}>
-                  {t(statusKey(view.status))}
-                </span>
-                <span className="subagent-worktree" title={view.worktree}>
-                  <GitBranch size={11} /> {shortWorktree(view.worktree)}
-                </span>
-                {running && (
+              )}
+              <button
+                type="button"
+                className="subagent-popover-close"
+                onClick={() => setOpenId(null)}
+                title={t("subagent.close")}
+                aria-label={t("subagent.close")}
+              >
+                <X size={12} strokeWidth={1.8} />
+              </button>
+            </header>
+
+            <p className="subagent-popover-task">{selected.task}</p>
+
+            <p className="subagent-branch">
+              {selected.filesChanged} fichier(s) (+{selected.insertions} −
+              {selected.deletions}) · {shortWorktree(selected.worktree)}
+            </p>
+            {selected.error && (
+              <p className="subagent-error">{selected.error}</p>
+            )}
+
+            {selected.reasoning && (
+              <details open>
+                <summary>{t("subagent.reasoning")}</summary>
+                <pre>{selected.reasoning}</pre>
+              </details>
+            )}
+
+            <details open>
+              <summary>{t("subagent.logs")}</summary>
+              <div className="subagent-logs">
+                {selected.logs.map((log, index) => (
+                  <div className="subagent-log" key={`${log.name}-${index}`}>
+                    <span className="subagent-log-name">{log.name}</span>
+                    <span
+                      className={`tool-entry-security is-${log.security ?? "safe"}`}
+                    >
+                      {(log.security ?? "safe").toUpperCase()}
+                    </span>
+                    <span className={`subagent-log-status is-${log.status}`}>
+                      {log.status}
+                    </span>
+                    <pre>{log.result}</pre>
+                  </div>
+                ))}
+                {selected.logs.length === 0 && (
+                  <p className="subagent-empty">{t("subagent.noLogs")}</p>
+                )}
+              </div>
+            </details>
+
+            {(selected.report || selected.output) && (
+              <details open>
+                <summary>{t("subagent.report")}</summary>
+                <pre>{selected.report || selected.output}</pre>
+              </details>
+            )}
+
+            {selected.diff && (
+              <details>
+                <summary>{t("subagent.diff")}</summary>
+                <p className="subagent-diff-bar">
                   <button
                     type="button"
-                    className="text-button subagent-stop"
-                    onClick={() => void cancel(view.id)}
-                    title={t("subagent.stop")}
-                    aria-label={t("subagent.stop")}
+                    className="text-button"
+                    onClick={() => {
+                      useStudioStore.getState().openDiff({
+                        title: `${t("subagent.diff")} · ${selected.branch}`,
+                        text: filterSensitiveDiff(selected.diff ?? ""),
+                        readOnly: true,
+                        filePath: null,
+                        source: "subagent",
+                        staged: false,
+                      });
+                      useAppStore.getState().setView("studio");
+                    }}
                   >
-                    <Square size={11} /> {t("subagent.stop")}
+                    <FolderTree size={12} /> {t("studio.openDiff")}
                   </button>
-                )}
-              </header>
-
-              {open && (
-                <div className="subagent-details">
-                  <p className="subagent-branch">
-                    {view.branch} · {view.filesChanged} fichier(s) (+
-                    {view.insertions} −{view.deletions})
-                  </p>
-                  {view.error && <p className="subagent-error">{view.error}</p>}
-                  {view.reasoning && (
-                    <details open>
-                      <summary>{t("subagent.reasoning")}</summary>
-                      <pre>{view.reasoning}</pre>
-                    </details>
-                  )}
-                  <details open>
-                    <summary>{t("subagent.logs")}</summary>
-                    <div className="subagent-logs">
-                      {view.logs.map((log, index) => (
-                        <div className="subagent-log" key={`${log.name}-${index}`}>
-                          <span className="subagent-log-name">{log.name}</span>
-                          <span className={`tool-entry-security is-${log.security ?? "safe"}`}>
-                            {(log.security ?? "safe").toUpperCase()}
-                          </span>
-                          <span className={`subagent-log-status is-${log.status}`}>
-                            {log.status}
-                          </span>
-                          <pre>{log.result}</pre>
-                        </div>
-                      ))}
-                      {view.logs.length === 0 && (
-                        <p className="subagent-empty">{t("subagent.noLogs")}</p>
-                      )}
-                    </div>
-                  </details>
-                  {(view.report || view.output) && (
-                    <details open>
-                      <summary>{t("subagent.report")}</summary>
-                      <pre>{view.report || view.output}</pre>
-                    </details>
-                  )}
-                  {view.diff && (
-                    <details>
-                      <summary>{t("subagent.diff")}</summary>
-                      <p className="subagent-diff-bar">
-                        <button
-                          type="button"
-                          className="text-button"
-                          onClick={() => {
-                            useStudioStore.getState().openDiff({
-                              title: `${t("subagent.diff")} · ${view.branch}`,
-                              text: filterSensitiveDiff(view.diff),
-                              readOnly: true,
-                              filePath: null,
-                              source: "subagent",
-                              staged: false,
-                            });
-                            useAppStore.getState().setView("studio");
-                          }}
-                        >
-                          <FolderTree size={12} /> {t("studio.openDiff")}
-                        </button>
-                      </p>
-                      <pre>{filterSensitiveDiff(view.diff)}</pre>
-                    </details>
-                  )}
-                </div>
-              )}
-            </article>
-          );
-        })}
+                </p>
+                <pre>{filterSensitiveDiff(selected.diff)}</pre>
+              </details>
+            )}
+          </div>
+        )}
       </div>
+
       <SubagentLaunchDialog
         open={launchOpen}
         onClose={() => setLaunchOpen(false)}
       />
-    </section>
+    </div>
   );
 }

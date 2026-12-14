@@ -52,20 +52,61 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("SubagentPanel", () => {
-  it("affiche les cartes et déplie raisonnement + logs", () => {
+  it("ne rend rien quand aucun sous-agent n'existe", () => {
+    useSubagentsStore.setState({ views: [], error: null });
+    const { container } = render(<SubagentPanel />);
+    expect(container.firstChild).toBeNull();
+  });
+
+  it("résume chaque mission dans une pastille et ouvre le détail au clic", () => {
     render(<SubagentPanel />);
-    expect(screen.getByText("Approche A")).toBeTruthy();
+    const chip = screen.getByRole("button", { name: /Approche A/ });
+    expect(chip.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.click(chip);
+    expect(chip.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("dialog", { name: "Approche A" })).toBeTruthy();
     expect(screen.getByText("En cours")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Approche A/ }));
     expect(screen.getByText("Raisonnement")).toBeTruthy();
     expect(screen.getByText("Logs d'outils")).toBeTruthy();
     expect(screen.getByText("read_file")).toBeTruthy();
     expect(screen.getByText("Je réfléchis à A.")).toBeTruthy();
+
+    // Un second clic sur la pastille referme le détail.
+    fireEvent.click(chip);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("arrête un sous-agent sans toucher au reste", () => {
+  it("ferme le détail avec Échap", () => {
     render(<SubagentPanel />);
+    fireEvent.click(screen.getByRole("button", { name: /Approche A/ }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("affiche une pastille par sous-agent et un compteur global", () => {
+    useSubagentsStore.setState({
+      views: [
+        view(),
+        view({ id: "a2", task: "Approche B", status: "done" }),
+        view({ id: "a3", task: "Approche C", status: "failed" }),
+      ],
+      error: null,
+    });
+    render(<SubagentPanel />);
+    expect(screen.getByText("3")).toBeTruthy();
+    expect(screen.getByText("1 en cours")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Approche B/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Approche C/ })).toBeTruthy();
+  });
+
+  it("arrête un sous-agent depuis le détail sans toucher au reste", async () => {
+    render(<SubagentPanel />);
+    fireEvent.click(screen.getByRole("button", { name: /Approche A/ }));
     fireEvent.click(screen.getByRole("button", { name: "Arrêter" }));
+    expect(invoke).toHaveBeenCalledWith("subagent_cancel", { id: "a1" });
     expect(useSubagentsStore.getState().views).toHaveLength(1);
   });
 });
