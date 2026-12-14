@@ -766,29 +766,17 @@ export function SettingsView() {
               <div className="budget-fields">
                 {(
                   [
-                    ["chat", "settings.general.budgetChat", "10"],
-                    ["research", "settings.general.budgetResearch", "30"],
-                    ["code", "settings.general.budgetCode", "50"],
+                    ["low", "agent.effort.low", 5],
+                    ["medium", "agent.effort.medium", 15],
+                    ["max", "agent.effort.max", 50],
                   ] as const
-                ).map(([mode, key, fallback]) => (
-                  <label className="field" key={mode}>
+                ).map(([level, key, count]) => (
+                  <div className="field" key={level}>
                     <span>{t(key)}</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={200}
-                      value={get(`agent.budget.${mode}`, fallback)}
-                      onChange={(event) => {
-                        const parsed = Number.parseInt(event.target.value, 10);
-                        if (Number.isFinite(parsed)) {
-                          update(
-                            `agent.budget.${mode}`,
-                            String(Math.min(200, Math.max(1, parsed))),
-                          );
-                        }
-                      }}
-                    />
-                  </label>
+                    <strong>
+                      {t("settings.general.budgetIterations", { count })}
+                    </strong>
+                  </div>
                 ))}
               </div>
             </div>

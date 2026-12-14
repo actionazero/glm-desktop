@@ -92,7 +92,9 @@ fn system_prompt(db: &glm_memory::Db, session_id: &str) -> Result<String, String
 
     // Mémoire persistante de l'utilisateur (tous providers) : pinned d'abord,
     // puis importance × récence, budget ~1000 tokens (≈ 4 000 caractères).
-    if crate::commands_memory::injection_enabled(db) {
+    // Effort Max force l'injection même si le réglage global est désactivé.
+    let effort = crate::chat::Effort::load(db);
+    if effort.forces_memory() || crate::commands_memory::injection_enabled(db) {
         let memories = db.user_memories_for_prompt(4_000).unwrap_or_default();
         if !memories.is_empty() {
             prompt.push_str(

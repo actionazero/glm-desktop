@@ -423,6 +423,9 @@ Aucune publication (AUR, Flathub) n'a été effectuée. Voir
   épingles, contexte, prix et budget quotidien.
 - **Contexte Ollama** : `options.num_ctx` configurable par fournisseur
   (32 768 par défaut) ; agrandissement automatique en cas de contexte dépassé.
+- **Curseur Effort** : Faible (5 itérations, sans sous-agents), Moyen
+  (15, défaut), Max (50, mémoire et checkpoint Git forcés, sous-agents
+  autorisés), persisté dans `agent.effort`.
 
 ### Bots, mémoire et artifacts
 

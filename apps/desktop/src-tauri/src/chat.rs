@@ -26,9 +26,6 @@ pub const EVENT_BUDGET: &str = "chat://budget";
 
 const FLUSH_INTERVAL: Duration = Duration::from_millis(900);
 const APPROVAL_TIMEOUT: Duration = Duration::from_secs(300);
-const DEFAULT_BUDGET_CHAT: usize = 10;
-const DEFAULT_BUDGET_RESEARCH: usize = 30;
-const DEFAULT_BUDGET_CODE: usize = 50;
 const COMPACTION_THRESHOLD: usize = 15;
 const COMPACTION_EVERY: usize = 10;
 const COMPACTION_KEEP_TOOL_RESULTS: usize = 6;
@@ -51,36 +48,56 @@ impl BudgetMode {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-struct BudgetConfig {
-    chat: usize,
-    research: usize,
-    code: usize,
+/// Niveau d'effort choisi par l'utilisateur (curseur du composer).
+///
+/// Le budget, les outils autorisés, la mémoire et les checkpoints en dérivent.
+/// La valeur est persistée dans `agent.effort` ; le défaut est « moyen ».
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Effort {
+    Low,
+    Medium,
+    Max,
 }
 
-impl BudgetConfig {
-    fn load(db: &Db) -> Self {
-        let read = |key: &str, fallback: usize| {
-            db.get_setting(key)
-                .ok()
-                .flatten()
-                .and_then(|value| value.parse::<usize>().ok())
-                .map(|value| value.clamp(1, 200))
-                .unwrap_or(fallback)
-        };
-        Self {
-            chat: read("agent.budget.chat", DEFAULT_BUDGET_CHAT),
-            research: read("agent.budget.research", DEFAULT_BUDGET_RESEARCH),
-            code: read("agent.budget.code", DEFAULT_BUDGET_CODE),
+impl Effort {
+    pub(crate) fn load(db: &Db) -> Self {
+        match db
+            .get_setting("agent.effort")
+            .ok()
+            .flatten()
+            .as_deref()
+            .map(str::trim)
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+        {
+            Some("low" | "faible") => Self::Low,
+            Some("max") => Self::Max,
+            _ => Self::Medium,
         }
     }
 
-    fn for_mode(self, mode: BudgetMode) -> usize {
-        match mode {
-            BudgetMode::Chat => self.chat,
-            BudgetMode::Research => self.research,
-            BudgetMode::Code => self.code,
+    pub(crate) fn budget(self) -> usize {
+        match self {
+            Self::Low => 5,
+            Self::Medium => 15,
+            Self::Max => 50,
         }
+    }
+
+    /// En effort faible, les sous-agents sont désactivés (outil non exposé).
+    pub(crate) fn allows_tool(self, name: &str) -> bool {
+        !(self == Self::Low && name == "spawn_subagent")
+    }
+
+    /// En effort max, la mémoire persistante est injectée même si le réglage
+    /// global est désactivé.
+    pub(crate) fn forces_memory(self) -> bool {
+        self == Self::Max
+    }
+
+    /// En effort max, un checkpoint Git est tenté au début de la génération.
+    pub(crate) fn forces_checkpoint(self) -> bool {
+        self == Self::Max
     }
 }
 
@@ -203,7 +220,11 @@ pub fn start_generation(
     let db = state.db.clone();
     let generations = state.generations.clone();
     let cancel_task = cancel.clone();
-    let registry = tools::definitions(&state);
+    let effort = Effort::load(&db);
+    let registry: Vec<_> = tools::definitions(&state)
+        .into_iter()
+        .filter(|spec| effort.allows_tool(&spec.definition.name))
+        .collect();
     // Texte utilisateur le plus récent, pour l'extraction de mémoire à la fin.
     let memory_user = conversation
         .iter()
@@ -228,12 +249,22 @@ pub fn start_generation(
         let mut total_usage = Usage::default();
         let mut stopped = false;
         let mut last_flush = Instant::now();
-        let budgets = BudgetConfig::load(&db);
         let mut mode = BudgetMode::Chat;
-        let mut budget_total = budgets.for_mode(mode);
+        let budget_total = effort.budget();
         let mut budget_used = 0usize;
         let mut attempts = 0usize;
-        let hard_limit = budgets.code.saturating_mul(4).saturating_add(20).max(60);
+        let hard_limit = budget_total.saturating_mul(4).saturating_add(20);
+        if effort.forces_checkpoint() {
+            if let Some(cwd) = crate::checkpoints::tool_cwd(&state, "effort_max", &Value::Null) {
+                let _ = crate::checkpoints::ensure_checkpoint(
+                    &app,
+                    &state,
+                    &session_id,
+                    &assistant_id,
+                    &cwd,
+                );
+            }
+        }
         let mut last_compaction = 0usize;
         let mut exhausted = false;
         emit_budget(
@@ -366,7 +397,6 @@ pub fn start_generation(
                 let needed = mode_for_tool(&call.name);
                 if needed > mode {
                     mode = needed;
-                    budget_total = budgets.for_mode(mode);
                 }
             }
 
@@ -837,17 +867,28 @@ mod tests {
     }
 
     #[test]
-    fn budget_defaults_and_settings_are_read() {
+    fn effort_defaults_to_medium_and_reads_persisted_value() {
         let db = Db::open_in_memory().expect("base");
-        let defaults = BudgetConfig::load(&db);
-        assert_eq!(defaults.chat, 10);
-        assert_eq!(defaults.research, 30);
-        assert_eq!(defaults.code, 50);
-        db.set_setting("agent.budget.chat", "4").expect("réglage");
-        db.set_setting("agent.budget.code", "999").expect("réglage");
-        let custom = BudgetConfig::load(&db);
-        assert_eq!(custom.chat, 4);
-        assert_eq!(custom.code, 200);
+        assert_eq!(Effort::load(&db), Effort::Medium);
+        db.set_setting("agent.effort", "low").expect("réglage");
+        assert_eq!(Effort::load(&db), Effort::Low);
+        db.set_setting("agent.effort", "max").expect("réglage");
+        assert_eq!(Effort::load(&db), Effort::Max);
+        db.set_setting("agent.effort", "inconnu").expect("réglage");
+        assert_eq!(Effort::load(&db), Effort::Medium);
+    }
+
+    #[test]
+    fn effort_drives_budget_and_subagent_access() {
+        assert_eq!(Effort::Low.budget(), 5);
+        assert_eq!(Effort::Medium.budget(), 15);
+        assert_eq!(Effort::Max.budget(), 50);
+        assert!(!Effort::Low.allows_tool("spawn_subagent"));
+        assert!(Effort::Low.allows_tool("read_file"));
+        assert!(Effort::Medium.allows_tool("spawn_subagent"));
+        assert!(Effort::Max.forces_memory());
+        assert!(Effort::Max.forces_checkpoint());
+        assert!(!Effort::Medium.forces_checkpoint());
     }
 
     #[test]

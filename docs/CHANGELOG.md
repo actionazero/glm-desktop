@@ -2,6 +2,43 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [Unreleased]
+
+### Ajouté
+
+- **Curseur Effort** dans le composer, avec trois crans persistés
+  (`agent.effort`, défaut `medium`) :
+  - **Faible** : budget de 5 itérations, `spawn_subagent` retiré des outils
+    exposés au modèle ;
+  - **Moyen** : budget de 15 itérations, comportement standard ;
+  - **Max** : budget de 50 itérations, mémoire persistante injectée même si
+    le réglage global est désactivé, checkpoint Git forcé au début de la
+    génération, sous-agents autorisés.
+- Le libellé et la piste du curseur suivent le thème Graphite Aurora ; le
+  budget courant est affiché dans la ligne `Itérations : used/total`.
+- Réglages → Général : le budget n'est plus saisi par mode, la section décrit
+  les trois niveaux d'effort.
+
+### Vérifié
+
+- Tests Rust : lecture/persistance de `agent.effort`, budgets 5/15/50,
+  désactivation de `spawn_subagent` en Faible, mémoire/checkpoint forcés en
+  Max.
+- Tests UI : niveau persistant affiché, changement enregistré via
+  `set_setting`, défaut Moyen.
+- Vérification réelle : `EFFORT_DEBUG Low total=5` et
+  `Max total=50` dans les logs backend ; capture UI « Effort Faible » /
+  « Effort Max » et budget `Itérations : 0/5`.
+- `pnpm check` : typecheck, vitest, fmt, clippy, tests Rust et 4 E2E verts.
+
+### Limites
+
+- Le « thinking budget » n'est pas exposé par l'interface `Provider` ; Effort
+  Max agit sur le budget, la mémoire, les checkpoints et les sous-agents, pas
+  sur un paramètre de raisonnement natif.
+- Le budget s'applique à la boucle de chat principale ; les automatisations et
+  les sous-agents conservent leurs budgets de profil.
+
 ## [2.2.0] — 2026-12-13
 
 ### Ajouté
