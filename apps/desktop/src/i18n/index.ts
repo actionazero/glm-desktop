@@ -22,6 +22,7 @@ const fr = {
   "agent.effort.maxShort": "Max",
   "agent.effort.hint":
     "Ajuste le budget d'itérations, l'accès aux sous-agents, la mémoire et les checkpoints.",
+  "agent.effort.cycleHint": "cliquer pour changer (Faible → Moyen → Max)",
   "agent.resume": "Continuer l'exécution (Réinitialiser le budget)",
   "agent.mode.chat": "Chat rapide",
   "agent.mode.research": "Recherche / analyse",
@@ -1446,6 +1447,7 @@ const en: Record<MessageKey, string> = {
   "agent.effort.maxShort": "Max",
   "agent.effort.hint":
     "Adjusts the iteration budget, subagent access, memory and checkpoints.",
+  "agent.effort.cycleHint": "click to cycle (Low → Medium → Max)",
   "agent.resume": "Continue execution (reset budget)",
   "agent.mode.chat": "Quick chat",
   "agent.mode.research": "Research / analysis",

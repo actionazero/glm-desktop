@@ -2,6 +2,28 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.2.2] — 2026-12-14
+
+### Corrigé
+
+- **Barre Effort retirée** du dessus du composer : la zone de saisie retrouve
+  sa hauteur et ses espacements d’origine. Le niveau courant reste visible
+  discrètement dans le pied du composer (`modèle · Moyen`).
+- **Réglage Effort déplacé dans le sélecteur de modèles** : chaque ligne
+  (locale et cloud) affiche une petite icône jauge à côté de l’épingle, avec
+  une couleur subtile selon le niveau (gris/bleu/violet) et une infobulle.
+  Un clic cycle Faible → Moyen → Max sans sélectionner le modèle ; le niveau
+  est persisté dans `agent.effort` (SQLite) et appliqué au budget d’itération.
+- Le niveau Effort est chargé au démarrage dans l’état global de l’application
+  (partagé entre le sélecteur et le pied du composer).
+
+### Vérifié
+
+- Tests UI : absence de la barre et du slider dans le composer, mention
+  discrète, icône Effort sur chaque ligne locale/cloud, cycle des 3 niveaux,
+  persistance `set_setting`, clic sur l’icône sans sélection du modèle.
+- `pnpm check` vert (typecheck, vitest, fmt, clippy, cargo test, 4 E2E).
+
 ## [2.2.1] — 2026-12-14
 
 ### Ajouté

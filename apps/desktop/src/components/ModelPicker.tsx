@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, Pin, RefreshCw, Search, Settings2, Sparkles } from "lucide-react";
-import { useAppStore } from "../store/app";
+import { invoke } from "@tauri-apps/api/core";
+import { Check, Gauge, Pin, RefreshCw, Search, Settings2, Sparkles } from "lucide-react";
+import { useAppStore, type EffortLevel } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { translate, type MessageKey } from "../i18n";
 
@@ -18,6 +19,9 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
   const locale = useAppStore((state) => state.locale);
   const setView = useAppStore((state) => state.setView);
   const setSettingsSection = useAppStore((state) => state.setSettingsSection);
+  const effort = useAppStore((state) => state.effort);
+  const setEffort = useAppStore((state) => state.setEffort);
+  const runtime = useAppStore((state) => state.runtime);
 
   const groups = useChatStore((state) => state.modelGroups);
   const providers = useChatStore((state) => state.providers);
@@ -36,6 +40,22 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
   const [active, setActive] = useState(0);
 
   const t = (key: MessageKey) => translate(locale, key);
+
+  const EFFORT_NEXT: Record<EffortLevel, EffortLevel> = {
+    low: "medium",
+    medium: "max",
+    max: "low",
+  };
+
+  function cycleEffort() {
+    const next = EFFORT_NEXT[effort];
+    setEffort(next);
+    if (runtime === "tauri") {
+      void invoke("set_setting", { key: "agent.effort", value: next }).catch(
+        () => undefined,
+      );
+    }
+  }
 
   useEffect(() => {
     void loadAllModels();
@@ -252,6 +272,24 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
                       </span>
                     </span>
                     {selected && <Check size={15} strokeWidth={2} />}
+                  </button>
+                  <button
+                    type="button"
+                    className={`model-effort-button is-${effort}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      cycleEffort();
+                    }}
+                    title={`${t("agent.effort")} : ${t(
+                      `agent.effort.${effort}Short` as MessageKey,
+                    )} — ${t("agent.effort.cycleHint")}`}
+                    aria-label={`${t("agent.effort")} : ${t(
+                      `agent.effort.${effort}Short` as MessageKey,
+                    )}`}
+                    data-effort={effort}
+                  >
+                    <Gauge size={13} strokeWidth={1.8} />
+                    <span className="model-effort-dot" aria-hidden="true" />
                   </button>
                   <button
                     type="button"

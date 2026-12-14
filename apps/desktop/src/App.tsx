@@ -87,7 +87,7 @@ const TerminalPanel = lazy(() =>
     default: module.TerminalPanel,
   })),
 );
-import { useAppStore } from "./store/app";
+import { normalizeEffort, useAppStore } from "./store/app";
 import { useAutomationsStore } from "./store/automations";
 import { useChatStore } from "./store/chat";
 import { useFleetStore } from "./store/fleet";
@@ -221,6 +221,9 @@ export default function App() {
           enterToSend: settings["general.enterToSend"] !== "false",
           autoRead: settings["voice.autoRead"] === "true",
         });
+        useAppStore
+          .getState()
+          .setEffort(normalizeEffort(settings["agent.effort"]));
         // Démarrage explicite seulement : jamais de micro ouvert par défaut.
         if (settings["voice.conversationAutostart"] === "true") {
           void useVoiceStore.getState().start();

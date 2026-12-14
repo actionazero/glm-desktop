@@ -61,6 +61,11 @@
     <content_attribute id="social-chat">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="2.2.2" date="2026-12-14">
+      <description>
+        <p>Réglage Effort compact dans le sélecteur de modèles ; barre Effort retirée du composer.</p>
+      </description>
+    </release>
     <release version="2.2.1" date="2026-12-14">
       <description>
         <p>Curseur Effort (Faible, Moyen, Max) avec budget, mémoire et checkpoints adaptés.</p>

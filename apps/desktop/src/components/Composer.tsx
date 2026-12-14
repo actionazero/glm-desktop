@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -19,14 +19,6 @@ import { useWorkspaceStore } from "../store/workspace";
 import { translate } from "../i18n";
 import { resolveSkillCommand } from "../lib/skills";
 import type { Skill } from "@glm/shared";
-
-type Effort = "low" | "medium" | "max";
-
-const EFFORT_ORDER: Effort[] = ["low", "medium", "max"];
-
-function parseEffort(value: string | undefined): Effort {
-  return value === "low" || value === "max" ? value : "medium";
-}
 
 function formatSize(bytes: number): string {
   if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} Mo`;
@@ -68,7 +60,7 @@ export function Composer() {
   const setMissionDraft = useFleetStore((state) => state.setMissionDraft);
   const workingDir = useWorkspaceStore((state) => state.workingDir);
   const [skills, setSkills] = useState<Skill[]>([]);
-  const [effort, setEffort] = useState<Effort>("medium");
+  const effort = useAppStore((state) => state.effort);
 
   const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
@@ -86,20 +78,6 @@ export function Composer() {
       .catch(() => undefined);
   }, [runtime]);
 
-  useEffect(() => {
-    if (runtime !== "tauri") return;
-    void invoke<Record<string, string>>("get_settings")
-      .then((settings) => setEffort(parseEffort(settings["agent.effort"])))
-      .catch(() => undefined);
-  }, [runtime]);
-
-  function changeEffort(next: Effort) {
-    setEffort(next);
-    if (runtime !== "tauri") return;
-    void invoke("set_setting", { key: "agent.effort", value: next }).catch(
-      () => undefined,
-    );
-  }
 
   useEffect(() => {
     const element = textareaRef.current;
@@ -447,41 +425,6 @@ export function Composer() {
         </div>
       )}
 
-      <div
-        className="composer-effort"
-        role="group"
-        aria-label={t("agent.effort")}
-        title={t("agent.effort.hint")}
-      >
-        <div className="composer-effort-head">
-          <span>{t("agent.effort")}</span>
-          <strong>{t(`agent.effort.${effort}` as Parameters<typeof t>[0])}</strong>
-        </div>
-        <input
-          className="effort-slider"
-          type="range"
-          min={0}
-          max={2}
-          step={1}
-          value={EFFORT_ORDER.indexOf(effort)}
-          style={
-            {
-              "--effort-fill": `${(EFFORT_ORDER.indexOf(effort) / 2) * 100}%`,
-            } as CSSProperties
-          }
-          onChange={(event) =>
-            changeEffort(EFFORT_ORDER[Number(event.target.value)] ?? "medium")
-          }
-          aria-label={t("agent.effort")}
-          aria-valuetext={t(`agent.effort.${effort}` as Parameters<typeof t>[0])}
-        />
-        <div className="composer-effort-ticks" aria-hidden="true">
-          <span>{t("agent.effort.lowShort")}</span>
-          <span>{t("agent.effort.mediumShort")}</span>
-          <span>{t("agent.effort.maxShort")}</span>
-        </div>
-      </div>
-
       <form
         className="composer"
         onSubmit={(event) => {
@@ -639,6 +582,9 @@ export function Composer() {
         <span className="composer-hint">{t("composer.hint")}</span>
         <span className="composer-model">
           {selectedModel ?? "—"}
+          <span className="composer-effort-mention">
+            {" "}· {t(`agent.effort.${effort}Short` as Parameters<typeof t>[0])}
+          </span>
           {modelsError && (
             <button
               type="button"

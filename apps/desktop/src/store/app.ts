@@ -5,6 +5,11 @@ import type { AppInfo, Locale, ThemeName, UpdateInfo } from "@glm/shared";
 import type { Artifact } from "../lib/artifacts";
 
 export type PanelTab = "artifacts" | "fleet" | "tasks" | "preview";
+export type EffortLevel = "low" | "medium" | "max";
+
+export function normalizeEffort(value: string | undefined): EffortLevel {
+  return value === "low" || value === "max" ? value : "medium";
+}
 export type AppView =
   | "chat"
   | "bots"
@@ -37,6 +42,7 @@ interface AppState {
   artifact: Artifact | null;
   enterToSend: boolean;
   autoRead: boolean;
+  effort: EffortLevel;
   modelPickerOpen: boolean;
   pendingUpdate: UpdateInfo | null;
 
@@ -61,6 +67,7 @@ interface AppState {
   setPreferences: (preferences: { enterToSend?: boolean; autoRead?: boolean }) => void;
   setModelPickerOpen: (open: boolean) => void;
   setPendingUpdate: (info: UpdateInfo | null) => void;
+  setEffort: (effort: EffortLevel) => void;
 }
 
 const THEME_ORDER: ThemeName[] = ["dark", "light", "oled"];
@@ -85,6 +92,7 @@ export const useAppStore = create<AppState>()(
       artifact: null,
       enterToSend: true,
       autoRead: false,
+      effort: "medium",
       modelPickerOpen: false,
       pendingUpdate: null,
 
@@ -175,6 +183,10 @@ export const useAppStore = create<AppState>()(
           if (preferences.autoRead !== undefined) {
             state.autoRead = preferences.autoRead;
           }
+        }),
+      setEffort: (effort) =>
+        set((state) => {
+          state.effort = effort;
         }),
       setModelPickerOpen: (open) =>
         set((state) => {

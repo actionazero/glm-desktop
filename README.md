@@ -18,7 +18,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
-- **Function calling côté client 2.2.1** — `/v1/chat/completions` accepte le
+- **Function calling côté client 2.2.2** — `/v1/chat/completions` accepte le
   tableau OpenAI `tools`, relaie les définitions au provider et renvoie
   `tool_calls` (JSON et SSE) sans **jamais exécuter** l'outil. Le tour suivant
   (`role: "tool"`, `tool_call_id`, `name`) est converti en `Message::tool_result`
@@ -59,7 +59,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.2.1
+## État actuel — v2.2.2
 
 | Domaine | État |
 |---|---|
@@ -104,7 +104,7 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.2.1
+glm --version        # 2.2.2
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
@@ -118,14 +118,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.2.1_amd64.AppImage
-./GLM-Desktop_2.2.1_amd64.AppImage
+chmod +x GLM-Desktop_2.2.2_amd64.AppImage
+./GLM-Desktop_2.2.2_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.2.1
+nix run github:actionazero/glm-desktop/v2.2.2
 ```
 
 La dérivation se trouve dans `packaging/nix/` ; les hachages sont à renseigner
@@ -402,7 +402,7 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.2.1 vérifiée |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.2.2 vérifiée |
 | Nix | `packaging/nix/` | flake + dérivation, hachages à renseigner, non construit |
 | Flathub | `packaging/flathub/` | manifeste, AppStream, desktop, icônes, sources hors ligne à générer |
 | Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout |
@@ -423,7 +423,8 @@ Aucune publication (AUR, Flathub) n'a été effectuée. Voir
   épingles, contexte, prix et budget quotidien.
 - **Contexte Ollama** : `options.num_ctx` configurable par fournisseur
   (32 768 par défaut) ; agrandissement automatique en cas de contexte dépassé.
-- **Curseur Effort** : Faible (5 itérations, sans sous-agents), Moyen
+- **Réglage Effort** dans le sélecteur de modèles (icône jauge sur chaque
+  ligne, clic pour cycler) : Faible (5 itérations, sans sous-agents), Moyen
   (15, défaut), Max (50, mémoire et checkpoint Git forcés, sous-agents
   autorisés), persisté dans `agent.effort`.
 
