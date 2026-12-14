@@ -18,6 +18,13 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
+- **Témoin de budget dans le composer 2.3.4** — la pilule « Continuer
+  l'exécution (Réinitialiser le budget) » qui s'affichait en pleine largeur
+  sous le champ de saisie disparaît. Le compteur `Itérations : n/N` de la ligne
+  méta devient lui-même l'action quand le budget est épuisé avec un bilan
+  disponible : chip de 20 px aligné avec le badge de checkpoint et la pill
+  modèle, **zéro pixel de hauteur ajoutée**. Le libellé complet reste accessible
+  en infobulle et `aria-label`.
 - **Endpoints API par agent et flotte activable 2.3.3** — chaque CLI de la
   flotte qui accepte un fournisseur arbitraire (`claude-code`, `opencode`,
   `codex`, `gemini`, `aider`, `goose`, `qwen`) peut désormais pointer vers
@@ -93,7 +100,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.3.3
+## État actuel — v2.3.4
 
 | Domaine | État |
 |---|---|
@@ -139,7 +146,7 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.3.3
+glm --version        # 2.3.4
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
@@ -153,14 +160,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.3.3_amd64.AppImage
-./GLM-Desktop_2.3.3_amd64.AppImage
+chmod +x GLM-Desktop_2.3.4_amd64.AppImage
+./GLM-Desktop_2.3.4_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.3.3
+nix run github:actionazero/glm-desktop/v2.3.4
 ```
 
 La dérivation se trouve dans `packaging/nix/` ; les hachages sont à renseigner
@@ -440,7 +447,7 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.3.3 vérifiée |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.3.4 vérifiée |
 | Nix | `packaging/nix/` | flake + dérivation, hachages à renseigner, non construit |
 | Flathub | `packaging/flathub/` | manifeste, AppStream, desktop, icônes, sources hors ligne à générer |
 | Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout |

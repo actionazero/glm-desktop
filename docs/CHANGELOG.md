@@ -2,6 +2,27 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.3.4] — 2026-12-14
+
+### Corrigé
+
+- **Témoin de budget intégré au composer** : la pilule « Continuer l'exécution
+  (Réinitialiser le budget) » rendue en bouton pleine largeur sous le
+  formulaire disparaît. Le compteur d'itérations de la ligne méta devient
+  l'action quand le budget est épuisé avec un bilan disponible : même gabarit
+  que le badge de checkpoint (20 px, pill), aucune hauteur ajoutée. Le libellé
+  complet reste en `title` et `aria-label`, le compteur est masqué en conteneur
+  étroit (< 520 px) et l'icône seule est conservée sous 400 px.
+
+### Tests
+
+- `ComposerBudget.test.tsx` (5 tests) : absence de `.budget-resume` et
+  `.cta-button`, bouton dans `.composer-meta`, clic → `resume_generation`, chip
+  simple si budget non épuisé ou sans bilan, aucune action pendant le streaming.
+- `e2e/budget.spec.ts` (2 tests, Chrome réel) : hauteur du composer inchangée,
+  bouton ≤ 20,5 px contenu dans la ligne méta, aucun débordement en 1024 et
+  720 px.
+
 ## [2.3.3] — 2026-12-14
 
 ### Ajouté

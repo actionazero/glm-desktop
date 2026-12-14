@@ -1,4 +1,4 @@
-# Manifeste Flathub — GLM Desktop 2.3.3
+# Manifeste Flathub — GLM Desktop 2.3.4
 #
 # État : squelette validé statiquement (YAML). Le build Flathub n'a PAS été
 # exécuté (flatpak/flatpak-builder absents de l'environnement). Avant toute
@@ -72,7 +72,7 @@ modules:
     sources:
       - type: git
         url: https://github.com/actionazero/glm-desktop.git
-        tag: v2.3.3
+        tag: v2.3.4
       # À ajouter après génération (voir README) :
       # - type: file
       #   path: cargo-sources.json

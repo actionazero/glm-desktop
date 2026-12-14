@@ -61,6 +61,11 @@
     <content_attribute id="social-chat">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="2.3.4" date="2026-12-14">
+      <description>
+        <p>Correctif d'interface : le témoin de budget remplace la pilule « Continuer l'exécution » rendue sous le formulaire ; le compteur d'itérations de la ligne méta devient l'action, sans hauteur ajoutée.</p>
+      </description>
+    </release>
     <release version="2.3.3" date="2026-12-14">
       <description>
         <p>Endpoints API par agent : les CLI de la flotte peuvent pointer vers n'importe quel fournisseur configuré (URL, protocole, clé au trousseau, modèle optionnel) ; activation individuelle de chaque agent dans la flotte ; les agents liés à leur compte sont conservés.</p>
