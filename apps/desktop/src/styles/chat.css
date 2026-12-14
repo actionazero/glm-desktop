@@ -526,10 +526,20 @@
   border-radius: var(--radius-m);
 }
 
+/* Le tableau ne prend plus la largeur de force : ses colonnes gardent la
+   largeur de leur contenu (mot le plus long) et le conteneur défile
+   horizontalement au-delà. Sans cela, « width: 100% » écrasait la première
+   colonne jusqu'à couper les mots en syllabes (« Éta/pe », « Pa/qu/et »). */
 .markdown table {
-  width: 100%;
+  width: auto;
+  min-width: 100%;
   border-collapse: collapse;
   font-size: 13.5px;
+  /* `overflow-wrap: anywhere` (hérité de .markdown) divise le min-content de
+     chaque mot jusqu'à un caractère : dans un tableau, on le neutralise pour
+     que les mots restent entiers et qu'on ne coupe que les jetons trop longs
+     (identifiants, empreintes sha256). */
+  overflow-wrap: break-word;
 }
 
 .markdown th,
@@ -537,6 +547,17 @@
   padding: 6px 10px;
   border-bottom: 1px solid var(--border);
   text-align: left;
+  vertical-align: top;
+}
+
+/* La première colonne porte les libellés courts (« Étape », « Paquet »,
+   « SHA256SUMS ») : elle garde la largeur de son mot le plus long et ne se
+   laisse jamais comprimer. Les colonnes de détail, elles, peuvent se resserrer
+   jusqu'à couper leurs jetons les plus longs, ce qui laisse le tableau tenir
+   dans la largeur du panneau au lieu de déborder. */
+.markdown th:not(:first-child),
+.markdown td:not(:first-child) {
+  overflow-wrap: anywhere;
 }
 
 .markdown th {
