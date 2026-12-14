@@ -1,6 +1,7 @@
 //! Adaptateurs de CLIs d'agents de code et worktrees git isolés.
 
 pub mod adapter;
+pub mod endpoint;
 pub mod merge;
 pub mod mode;
 pub mod opencode;
@@ -9,6 +10,10 @@ pub mod worktree;
 pub use adapter::{
     builtins, detect_all, display_line, render_template, tokenize, AgentInfo, AgentKind, AgentSpec,
     OutputFormat, DEFAULT_TIMEOUT_SECS,
+};
+pub use endpoint::{
+    builtin_binding, EndpointBinding, EndpointCapability, EndpointMode, EndpointPlan,
+    EndpointProtocol, EndpointTarget,
 };
 pub use merge::{
     apply_merge, cleanup_merge_worktree, propose_merge, run_tests, MergeConflict, MergeInput,

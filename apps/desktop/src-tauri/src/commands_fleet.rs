@@ -19,7 +19,52 @@ pub fn detect_agents(state: State<'_, AppState>) -> Vec<AgentInfo> {
             agents.push(fleet::custom_spec(&custom).detect());
         }
     }
+    let disabled = fleet::disabled_agents(&state);
+    for agent in &mut agents {
+        agent.enabled = !disabled.contains(&agent.id);
+        if let Some(config) = fleet::agent_endpoint(&state, &agent.id) {
+            agent.endpoint_provider = Some(config.provider_id);
+            agent.endpoint_model = config.model;
+        }
+    }
     agents
+}
+
+/// Active ou désactive un agent dans la flotte (état persisté en réglage).
+#[tauri::command]
+pub fn set_agent_enabled(
+    state: State<'_, AppState>,
+    id: String,
+    enabled: bool,
+) -> Result<(), String> {
+    let mut disabled = fleet::disabled_agents(&state);
+    disabled.retain(|candidate| candidate != &id);
+    if !enabled {
+        disabled.push(id);
+    }
+    fleet::set_disabled_agents(&state, &disabled)
+}
+
+/// Associe un fournisseur (et un modèle optionnel) à un agent compatible
+/// avec les endpoints arbitraires. `provider_id = None` efface la liaison.
+#[tauri::command]
+pub fn set_agent_endpoint(
+    state: State<'_, AppState>,
+    id: String,
+    provider_id: Option<String>,
+    model: Option<String>,
+) -> Result<(), String> {
+    if provider_id.is_some() {
+        let known = builtins()
+            .iter()
+            .any(|spec| spec.id == id && spec.endpoint.is_some());
+        if !known {
+            return Err(format!(
+                "L'agent {id} n'accepte pas de fournisseur personnalisé."
+            ));
+        }
+    }
+    fleet::set_agent_endpoint(&state, &id, provider_id.as_deref(), model.as_deref())
 }
 
 /// Vrai si `path` est (ou est à l'intérieur d')un dépôt git.

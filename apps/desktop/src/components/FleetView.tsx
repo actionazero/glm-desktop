@@ -17,7 +17,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import type { AgentInfo, AgentRun, CustomAgent } from "@glm/shared";
+import type { AgentInfo, AgentRun, CustomAgent, ProviderView } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useFleetStore } from "../store/fleet";
 import { useStudioStore } from "../store/studio";
@@ -34,6 +34,17 @@ import { SubagentLaunchDialog } from "./SubagentLaunchDialog";
 
 const EVENT_UPDATE = "fleet://update";
 
+/** Fournisseurs utilisateur, pour le sélecteur d'endpoint des agents. */
+function useProviders(): ProviderView[] {
+  const [providers, setProviders] = useState<ProviderView[]>([]);
+  useEffect(() => {
+    void invoke<ProviderView[]>("list_providers")
+      .then(setProviders)
+      .catch(() => setProviders([]));
+  }, []);
+  return providers;
+}
+
 function statusKey(status: string): MessageKey {
   switch (status) {
     case "running":
@@ -49,7 +60,7 @@ function statusKey(status: string): MessageKey {
   }
 }
 
-function MissionDialog({ onClose }: { onClose: () => void }) {
+export function MissionDialog({ onClose }: { onClose: () => void }) {
   const locale = useAppStore((state) => state.locale);
   const agents = useFleetStore((state) => state.agents);
   const start = useFleetStore((state) => state.start);
@@ -65,6 +76,13 @@ function MissionDialog({ onClose }: { onClose: () => void }) {
   const [prefilled, setPrefilled] = useState(false);
   const [repoIsGit, setRepoIsGit] = useState<boolean | null>(null);
 
+  // Seuls les agents activés dans la flotte sont proposés à la mission.
+  const fleetAgents = useMemo(
+    () => agents.filter((agent) => agent.enabled !== false),
+    [agents],
+  );
+  const disabledCount = agents.length - fleetAgents.length;
+
   useEffect(() => {
     if (draft) setDraft("");
   }, [draft, setDraft]);
@@ -78,13 +96,19 @@ function MissionDialog({ onClose }: { onClose: () => void }) {
         if (!raw) return;
         try {
           const ids = JSON.parse(raw) as string[];
-          setSelected(ids.filter((id) => agents.some((agent) => agent.id === id && agent.installed)));
+          setSelected(
+            ids.filter((id) =>
+              fleetAgents.some(
+                (agent) => agent.id === id && agent.installed,
+              ),
+            ),
+          );
         } catch {
           // réglage invalide : aucune présélection
         }
       })
       .catch(() => undefined);
-  }, [agents, prefilled]);
+  }, [agents, fleetAgents, prefilled]);
 
   // Badge « non-git » : information seule, le choix manuel reste possible.
   useEffect(() => {
@@ -212,11 +236,16 @@ function MissionDialog({ onClose }: { onClose: () => void }) {
           <div className="field">
             <span>{t("fleet.agents")}</span>
             <AgentGallery
-              agents={agents}
+              agents={fleetAgents}
               selected={selected}
               onToggle={toggle}
               searchable
             />
+            {disabledCount > 0 && (
+              <span className="field-hint">
+                {t("fleet.someDisabled", { count: disabledCount })}
+              </span>
+            )}
             <span className="field-hint">
               {repoIsGit === false
                 ? t("fleet.directInstances")
@@ -418,6 +447,9 @@ function AgentManagerDialog({
   const locale = useAppStore((state) => state.locale);
   const agents = useFleetStore((state) => state.agents);
   const load = useFleetStore((state) => state.load);
+  const setEnabled = useFleetStore((state) => state.setEnabled);
+  const setEndpoint = useFleetStore((state) => state.setEndpoint);
+  const providers = useProviders();
   const [editing, setEditing] = useState<CustomAgent | null | undefined>(
     undefined,
   );
@@ -489,6 +521,11 @@ function AgentManagerDialog({
               agents={agents}
               onEdit={(agent) => void edit(agent)}
               onDelete={(agent) => void confirmDelete(agent)}
+              onEnabledChange={(id, enabled) => void setEnabled(id, enabled)}
+              onEndpointChange={(id, providerId, model) =>
+                void setEndpoint(id, providerId, model)
+              }
+              providers={providers}
               searchable
             />
           </div>

@@ -271,6 +271,14 @@ export interface GalleryImage {
 }
 
 
+/** Protocole d'API accepté par un agent. */
+export type AgentEndpointProtocol = "openai" | "anthropic" | "gemini";
+
+/** Capacité d'endpoint : absente (`null`) si l'agent n'accepte que son compte. */
+export interface AgentEndpointCapability {
+  protocol: AgentEndpointProtocol;
+}
+
 /** Adaptateur de CLI d'agent de code. */
 export interface AgentInfo {
   id: string;
@@ -285,6 +293,13 @@ export interface AgentInfo {
   avatar: string;
   error: string | null;
   validated: boolean;
+  /** Agent activé dans la flotte (interrupteur par agent). */
+  enabled: boolean;
+  /** `null` si l'agent n'accepte pas de fournisseur arbitraire. */
+  endpoint: AgentEndpointCapability | null;
+  /** Fournisseur associé à l'agent, s'il y en a un. */
+  endpointProvider: string | null;
+  endpointModel: string | null;
 }
 
 export interface CustomAgent {

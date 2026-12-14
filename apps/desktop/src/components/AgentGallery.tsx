@@ -1,9 +1,63 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, Copy, ExternalLink, Pencil, Search, Trash2 } from "lucide-react";
-import type { AgentInfo } from "@glm/shared";
+import type {
+  AgentEndpointProtocol,
+  AgentInfo,
+  ProviderView,
+} from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { translate, type MessageKey } from "../i18n";
 import { DotAvatar } from "./DotAvatar";
+
+function protocolKey(protocol: AgentEndpointProtocol): MessageKey {
+  switch (protocol) {
+    case "anthropic":
+      return "fleet.endpoint.protocol.anthropic";
+    case "gemini":
+      return "fleet.endpoint.protocol.gemini";
+    default:
+      return "fleet.endpoint.protocol.openai";
+  }
+}
+
+/** Champ modèle : engagé au blur ou sur Entrée (pas à chaque frappe). */
+function ModelInput({
+  value,
+  placeholder,
+  onCommit,
+}: {
+  value: string;
+  placeholder: string;
+  onCommit: (model: string | null) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+
+  function commit() {
+    const next = draft.trim();
+    if (next === value.trim()) return;
+    onCommit(next ? next : null);
+  }
+
+  return (
+    <input
+      className="agent-endpoint-model"
+      value={draft}
+      placeholder={placeholder}
+      spellCheck={false}
+      autoComplete="off"
+      onClick={(event) => event.stopPropagation()}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          commit();
+        }
+      }}
+    />
+  );
+}
 
 export function AgentGallery({
   agents,
@@ -11,6 +65,9 @@ export function AgentGallery({
   onToggle,
   onEdit,
   onDelete,
+  onEnabledChange,
+  onEndpointChange,
+  providers = [],
   searchable = false,
 }: {
   agents: AgentInfo[];
@@ -18,6 +75,15 @@ export function AgentGallery({
   onToggle?: (id: string) => void;
   onEdit?: (agent: AgentInfo) => void;
   onDelete?: (agent: AgentInfo) => void;
+  /** Présent = la flotte est gérable ici (interrupteur par agent). */
+  onEnabledChange?: (id: string, enabled: boolean) => void;
+  /** Présent = un fournisseur d'endpoint peut être associé à l'agent. */
+  onEndpointChange?: (
+    id: string,
+    providerId: string | null,
+    model: string | null,
+  ) => void;
+  providers?: ProviderView[];
   searchable?: boolean;
 }) {
   const locale = useAppStore((state) => state.locale);
@@ -36,6 +102,16 @@ export function AgentGallery({
         agent.binary.toLowerCase().includes(needle),
     );
   }, [agents, query]);
+
+  const enabledCount = useMemo(
+    () => agents.filter((agent) => agent.enabled !== false).length,
+    [agents],
+  );
+
+  const usableProviders = useMemo(
+    () => providers.filter((view) => view.provider.enabled),
+    [providers],
+  );
 
   const groups = useMemo(
     () => [
@@ -85,6 +161,12 @@ export function AgentGallery({
         </label>
       )}
 
+      {onEnabledChange && (
+        <p className="agent-gallery-fleetcount">
+          {t("fleet.enabledCount", { count: enabledCount })}
+        </p>
+      )}
+
       {groups.map((group) =>
         group.items.length === 0 ? null : (
           <section className="agent-group" key={group.key}>
@@ -95,13 +177,17 @@ export function AgentGallery({
             <div className="agent-cards">
               {group.items.map((agent) => {
                 const checked = selected.includes(agent.id);
+                const enabled = agent.enabled !== false;
                 const selectable = Boolean(onToggle) && agent.installed;
+                const providerId = agent.endpointProvider ?? "";
                 return (
                   <div
                     key={agent.id}
                     className={`agent-card agent-card--${group.key} ${
                       checked ? "is-selected" : ""
-                    } ${selectable ? "is-selectable" : ""}`}
+                    } ${selectable ? "is-selectable" : ""} ${
+                      enabled ? "" : "is-disabled"
+                    }`}
                     onClick={() => {
                       if (selectable) onToggle?.(agent.id);
                     }}
@@ -125,6 +211,30 @@ export function AgentGallery({
                         <strong>{agent.name}</strong>
                         <span className="agent-card-binary">{agent.binary}</span>
                       </div>
+                      {onEnabledChange && (
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={enabled}
+                          aria-label={
+                            enabled
+                              ? t("fleet.disableAgent")
+                              : t("fleet.enableAgent")
+                          }
+                          title={
+                            enabled
+                              ? t("fleet.disableAgent")
+                              : t("fleet.enableAgent")
+                          }
+                          className={`agent-switch ${enabled ? "is-on" : ""}`}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onEnabledChange(agent.id, !enabled);
+                          }}
+                        >
+                          <span className="agent-switch-knob" />
+                        </button>
+                      )}
                       {checked && (
                         <span className="agent-card-check">
                           <Check size={14} strokeWidth={2} />
@@ -146,12 +256,84 @@ export function AgentGallery({
                           {t("fleet.available")}
                         </span>
                       )}
+                      {onEnabledChange && (
+                        <span
+                          className={`agent-badge agent-badge--fleet ${
+                            enabled ? "is-on" : "is-off"
+                          }`}
+                        >
+                          {enabled
+                            ? t("fleet.inFleet")
+                            : t("fleet.outOfFleet")}
+                        </span>
+                      )}
                       {agent.installed && (
                         <span className="agent-version">
                           {agent.version ?? t("fleet.versionUnknown")}
                         </span>
                       )}
                     </div>
+
+                    {onEndpointChange && (
+                      <div
+                        className="agent-endpoint"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        {agent.endpoint ? (
+                          <>
+                            <div className="agent-endpoint-row">
+                              <span className="agent-badge agent-badge--protocol">
+                                {t(protocolKey(agent.endpoint.protocol))}
+                              </span>
+                              <select
+                                className="agent-endpoint-select"
+                                value={providerId}
+                                aria-label={`${agent.name} — ${t(
+                                  "fleet.endpoint.provider",
+                                )}`}
+                                title={t("fleet.endpoint.hint")}
+                                onChange={(event) =>
+                                  onEndpointChange(
+                                    agent.id,
+                                    event.target.value || null,
+                                    agent.endpointModel ?? null,
+                                  )
+                                }
+                              >
+                                <option value="">
+                                  {t("fleet.endpoint.auto")}
+                                </option>
+                                {usableProviders.map((view) => (
+                                  <option
+                                    key={view.provider.id}
+                                    value={view.provider.id}
+                                  >
+                                    {view.provider.name}
+                                    {view.hasKey ? "" : " (sans clé)"}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            {providerId && (
+                              <ModelInput
+                                value={agent.endpointModel ?? ""}
+                                placeholder={t("fleet.endpoint.model")}
+                                onCommit={(model) =>
+                                  onEndpointChange(agent.id, providerId, model)
+                                }
+                              />
+                            )}
+                          </>
+                        ) : (
+                          <p
+                            className="agent-endpoint-account"
+                            title={t("fleet.endpoint.accountOnlyHint")}
+                          >
+                            {t("fleet.endpoint.accountOnly")}
+                          </p>
+                        )}
+                      </div>
+                    )}
 
                     {agent.kind === "custom" && agent.error && (
                       <p className="agent-card-error">{agent.error}</p>

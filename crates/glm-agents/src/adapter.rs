@@ -5,6 +5,7 @@ use std::process::Command;
 
 use serde::Serialize;
 
+use crate::endpoint::{builtin_binding, EndpointBinding, EndpointCapability};
 use crate::AgentError;
 
 pub const DEFAULT_TIMEOUT_SECS: u64 = 1800;
@@ -57,6 +58,8 @@ pub struct AgentSpec {
     pub doc_url: String,
     pub avatar: String,
     pub env: Vec<(String, String)>,
+    /// Liaison d'endpoint : `None` si l'agent n'accepte que son propre compte.
+    pub endpoint: Option<EndpointBinding>,
     /// Vrai si une mission réelle a été exécutée avec cet adaptateur.
     pub validated: bool,
 }
@@ -85,6 +88,7 @@ impl AgentSpec {
             doc_url,
             avatar,
             env,
+            endpoint: None,
             validated: false,
         }
     }
@@ -143,6 +147,10 @@ impl AgentSpec {
             avatar: self.avatar.clone(),
             error,
             validated: self.validated,
+            enabled: true,
+            endpoint: self.endpoint.as_ref().map(EndpointBinding::capability),
+            endpoint_provider: None,
+            endpoint_model: None,
         }
     }
 }
@@ -163,6 +171,14 @@ pub struct AgentInfo {
     pub avatar: String,
     pub error: Option<String>,
     pub validated: bool,
+    /// L'agent participe-t-il à la flotte ?
+    pub enabled: bool,
+    /// Capacité d'endpoint (`None` = compte ou configuration locale uniquement).
+    pub endpoint: Option<EndpointCapability>,
+    /// Fournisseur configuré pour cet agent, s'il y en a un.
+    pub endpoint_provider: Option<String>,
+    /// Modèle imposé à l'agent, s'il y en a un.
+    pub endpoint_model: Option<String>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -188,6 +204,7 @@ fn builtin(
         doc_url: doc_url.into(),
         avatar: id.into(),
         env: Vec::new(),
+        endpoint: builtin_binding(id),
         validated,
     }
 }

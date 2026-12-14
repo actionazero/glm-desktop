@@ -1,14 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import type { AgentInfo } from "@glm/shared";
+import type { AgentInfo, ProviderView } from "@glm/shared";
 import { AgentGallery } from "./AgentGallery";
 import { CustomAgentDialog } from "./CustomAgentDialog";
+import { MissionDialog } from "./FleetView";
 import { useAppStore } from "../store/app";
+import { useFleetStore } from "../store/fleet";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
   isTauri: () => true,
+}));
+
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(async () => () => undefined),
 }));
 
 function agent(overrides: Partial<AgentInfo> = {}): AgentInfo {
@@ -25,6 +38,10 @@ function agent(overrides: Partial<AgentInfo> = {}): AgentInfo {
     avatar: "opencode",
     error: null,
     validated: true,
+    enabled: true,
+    endpoint: null,
+    endpointProvider: null,
+    endpointModel: null,
     ...overrides,
   };
 }
@@ -67,6 +84,7 @@ beforeEach(() => {
   ];
   vi.mocked(invoke).mockReset();
   vi.mocked(invoke).mockImplementation(async (command: string) => {
+    if (command === "get_settings") return {};
     if (command === "test_custom_agent") {
       return {
         success: true,
@@ -206,6 +224,315 @@ describe("CustomAgentDialog", () => {
       expect(invoke).toHaveBeenCalledWith("custom_agent_save", {
         input: expect.objectContaining({ name: "Mon agent" }),
       }),
+    );
+  });
+});
+
+/* ---------- Flotte : activation et endpoints ---------- */
+
+function providerView(
+  id: string,
+  name: string,
+  overrides: Partial<ProviderView> = {},
+): ProviderView {
+  return {
+    provider: {
+      id,
+      name,
+      protocol: "openai",
+      baseUrl: `https://${id}.local/v1`,
+      enabled: true,
+      isBuiltin: false,
+      createdAt: 1,
+      updatedAt: 1,
+    },
+    hasKey: true,
+    keyHint: null,
+    local: false,
+    ...overrides,
+  };
+}
+
+const PROVIDERS: ProviderView[] = [
+  providerView("prov-gw", "Ma passerelle", { local: true }),
+  providerView("prov-local", "Local", { hasKey: false, local: true }),
+  providerView("prov-off", "Fournisseur coupé", {
+    provider: {
+      id: "prov-off",
+      name: "Fournisseur coupé",
+      protocol: "openai",
+      baseUrl: "https://off.local/v1",
+      enabled: false,
+      isBuiltin: false,
+      createdAt: 1,
+      updatedAt: 1,
+    },
+  }),
+];
+
+function fleetCatalogue(): AgentInfo[] {
+  return [
+    agent({ endpoint: { protocol: "openai" } }),
+    agent({
+      id: "claude-code",
+      name: "Claude Code",
+      binary: "/home/me/.local/bin/claude",
+      avatar: "claude-code",
+      endpoint: { protocol: "anthropic" },
+      enabled: false,
+    }),
+    agent({
+      id: "gemini",
+      name: "Gemini CLI",
+      binary: "/home/me/.local/bin/gemini",
+      avatar: "gemini",
+      endpoint: { protocol: "gemini" },
+    }),
+    agent({
+      id: "copilot",
+      name: "GitHub Copilot",
+      binary: "/usr/bin/copilot",
+      avatar: "copilot",
+      endpoint: null,
+    }),
+  ];
+}
+
+/** Carte d'un agent (le nom est unique par carte dans ces fixtures). */
+function cardOf(name: string): HTMLElement {
+  const card = screen.getByText(name).closest(".agent-card");
+  if (!card) throw new Error(`Carte introuvable pour ${name}`);
+  return card as HTMLElement;
+}
+
+describe("flotte : activation des agents", () => {
+  it("compte les agents actifs et bascule l'activation", () => {
+    const onEnabledChange = vi.fn();
+    render(
+      <AgentGallery
+        agents={fleetCatalogue()}
+        onEnabledChange={onEnabledChange}
+      />,
+    );
+
+    expect(screen.getByText("3 activé(s) dans la flotte")).toBeTruthy();
+    expect(screen.getAllByText("Hors flotte")).toHaveLength(1);
+    expect(screen.getAllByText("Dans la flotte")).toHaveLength(3);
+
+    // Agent désactivé : le libellé invite à l'activer.
+    const claudeSwitch = within(cardOf("Claude Code")).getByRole("switch");
+    expect(claudeSwitch.getAttribute("aria-checked")).toBe("false");
+    expect(claudeSwitch.getAttribute("aria-label")).toBe(
+      "Activer dans la flotte",
+    );
+    expect(cardOf("Claude Code").classList.contains("is-disabled")).toBe(true);
+
+    fireEvent.click(claudeSwitch);
+    expect(onEnabledChange).toHaveBeenCalledTimes(1);
+    expect(onEnabledChange).toHaveBeenLastCalledWith("claude-code", true);
+
+    // Agent activé : un clic le retire de la flotte.
+    const openSwitch = within(cardOf("OpenCode")).getByRole("switch");
+    expect(openSwitch.getAttribute("aria-checked")).toBe("true");
+    expect(openSwitch.getAttribute("aria-label")).toBe(
+      "Désactiver dans la flotte",
+    );
+    fireEvent.click(openSwitch);
+    expect(onEnabledChange).toHaveBeenLastCalledWith("opencode", false);
+  });
+
+  it("ne montre ni interrupteur ni compteur sans gestion de flotte", () => {
+    render(<AgentGallery agents={fleetCatalogue()} />);
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByText(/activé\(s\) dans la flotte/)).toBeNull();
+  });
+});
+
+describe("flotte : endpoints par agent", () => {
+  it("distingue les agents à endpoint de ceux liés au compte", () => {
+    render(
+      <AgentGallery
+        agents={fleetCatalogue()}
+        onEndpointChange={() => undefined}
+        providers={PROVIDERS}
+      />,
+    );
+
+    const openCard = cardOf("OpenCode");
+    expect(
+      within(openCard).getByRole("combobox", {
+        name: "OpenCode — Fournisseur",
+      }),
+    ).toBeTruthy();
+    expect(within(openCard).getByText("Compatible OpenAI")).toBeTruthy();
+    expect(within(cardOf("Claude Code")).getByText("Anthropic")).toBeTruthy();
+    expect(within(cardOf("Gemini CLI")).getByText("Gemini")).toBeTruthy();
+    // Aucun fournisseur choisi : le champ modèle reste masqué.
+    expect(within(openCard).queryByPlaceholderText("Modèle")).toBeNull();
+
+    // Agent lié à son compte : aucune liaison d'endpoint possible.
+    const copilotCard = cardOf("GitHub Copilot");
+    expect(
+      within(copilotCard).getByText("Compte / configuration locale"),
+    ).toBeTruthy();
+    expect(within(copilotCard).queryByRole("combobox")).toBeNull();
+    expect(within(copilotCard).queryByPlaceholderText("Modèle")).toBeNull();
+  });
+
+  it("liste les fournisseurs actifs et transmet le choix", () => {
+    const onEndpointChange = vi.fn();
+    render(
+      <AgentGallery
+        agents={fleetCatalogue()}
+        onEndpointChange={onEndpointChange}
+        providers={PROVIDERS}
+      />,
+    );
+
+    const select = within(cardOf("OpenCode")).getByRole("combobox", {
+      name: "OpenCode — Fournisseur",
+    }) as HTMLSelectElement;
+    const options = Array.from(select.options).map((option) => option.value);
+    // Le fournisseur désactivé est exclu ; l'option vide = config par défaut.
+    expect(options).toEqual(["", "prov-gw", "prov-local"]);
+    const labels = Array.from(select.options).map((o) => o.textContent);
+    expect(labels).toEqual([
+      "Configuration par défaut de l'agent",
+      "Ma passerelle",
+      "Local (sans clé)",
+    ]);
+
+    fireEvent.change(select, { target: { value: "prov-gw" } });
+    expect(onEndpointChange).toHaveBeenCalledWith("opencode", "prov-gw", null);
+  });
+
+  it("retire la liaison quand on revient à la configuration par défaut", () => {
+    const onEndpointChange = vi.fn();
+    const agents = fleetCatalogue();
+    agents[0] = {
+      ...agents[0],
+      endpointProvider: "prov-gw",
+      endpointModel: "gpt-4o-mini",
+    };
+    render(
+      <AgentGallery
+        agents={agents}
+        onEndpointChange={onEndpointChange}
+        providers={PROVIDERS}
+      />,
+    );
+
+    const select = within(cardOf("OpenCode")).getByRole("combobox", {
+      name: "OpenCode — Fournisseur",
+    }) as HTMLSelectElement;
+    expect(select.value).toBe("prov-gw");
+    fireEvent.change(select, { target: { value: "" } });
+    expect(onEndpointChange).toHaveBeenCalledWith("opencode", null, "gpt-4o-mini");
+  });
+
+  it("engage le modèle au blur et l'efface s'il est vidé", () => {
+    const onEndpointChange = vi.fn();
+    const agents = fleetCatalogue();
+    agents[0] = {
+      ...agents[0],
+      endpointProvider: "prov-gw",
+      endpointModel: "gpt-4o-mini",
+    };
+    const { rerender } = render(
+      <AgentGallery
+        agents={agents}
+        onEndpointChange={onEndpointChange}
+        providers={PROVIDERS}
+      />,
+    );
+
+    const input = within(cardOf("OpenCode")).getByPlaceholderText(
+      "Modèle",
+    ) as HTMLInputElement;
+    expect(input.value).toBe("gpt-4o-mini");
+
+    // La frappe seule n'appelle pas le backend.
+    fireEvent.change(input, { target: { value: "qwen3-coder" } });
+    expect(onEndpointChange).not.toHaveBeenCalled();
+
+    fireEvent.blur(input);
+    expect(onEndpointChange).toHaveBeenCalledTimes(1);
+    expect(onEndpointChange).toHaveBeenLastCalledWith(
+      "opencode",
+      "prov-gw",
+      "qwen3-coder",
+    );
+
+    // Retour du parent : la prop reflète le modèle enregistré, un blur
+    // supplémentaire ne redéclenche rien.
+    const saved = fleetCatalogue();
+    saved[0] = {
+      ...saved[0],
+      endpointProvider: "prov-gw",
+      endpointModel: "qwen3-coder",
+    };
+    rerender(
+      <AgentGallery
+        agents={saved}
+        onEndpointChange={onEndpointChange}
+        providers={PROVIDERS}
+      />,
+    );
+    const synced = within(cardOf("OpenCode")).getByPlaceholderText(
+      "Modèle",
+    ) as HTMLInputElement;
+    expect(synced.value).toBe("qwen3-coder");
+    fireEvent.blur(synced);
+    expect(onEndpointChange).toHaveBeenCalledTimes(1);
+
+    // Champ vidé : le modèle est retiré (null).
+    fireEvent.change(synced, { target: { value: "   " } });
+    fireEvent.blur(synced);
+    expect(onEndpointChange).toHaveBeenLastCalledWith(
+      "opencode",
+      "prov-gw",
+      null,
+    );
+  });
+});
+
+describe("mission : seuls les agents de la flotte sont proposés", () => {
+  beforeEach(() => {
+    useFleetStore.setState({
+      agents: fleetCatalogue(),
+      runs: [],
+      error: null,
+      loading: false,
+      missionDraft: "",
+    });
+  });
+
+  it("masque les agents désactivés et le signale", async () => {
+    render(<MissionDialog onClose={() => undefined} />);
+
+    // Trois agents actifs et installés : OpenCode, Gemini CLI, GitHub Copilot.
+    expect(await screen.findByText("OpenCode")).toBeTruthy();
+    expect(screen.getByText("Gemini CLI")).toBeTruthy();
+    expect(screen.getByText("GitHub Copilot")).toBeTruthy();
+    // Claude Code est désactivé : absent de la mission.
+    expect(screen.queryByText("Claude Code")).toBeNull();
+
+    expect(
+      screen.getByText(
+        "1 agent(s) désactivé(s) — activez-les dans « Gérer les agents ».",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("laisse choisir un agent actif pour la mission", async () => {
+    render(<MissionDialog onClose={() => undefined} />);
+    const card = await waitFor(() => cardOf("GitHub Copilot"));
+    expect(card.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(card);
+    await waitFor(() =>
+      expect(cardOf("GitHub Copilot").getAttribute("aria-pressed")).toBe(
+        "true",
+      ),
     );
   });
 });

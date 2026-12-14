@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use glm_agents::{
     builtins, compute_diff, display_line, prepare_worktree, resolve_fleet_target, AgentSpec,
-    FleetMode, OutputFormat, DEFAULT_TIMEOUT_SECS,
+    EndpointPlan, EndpointTarget, FleetMode, OutputFormat, DEFAULT_TIMEOUT_SECS,
 };
 use glm_memory::AgentRun;
 use tauri::{AppHandle, Emitter};
@@ -77,6 +77,121 @@ impl FleetManager {
     }
 }
 
+/// Clé de réglage : identifiants des agents désactivés dans la flotte.
+pub const DISABLED_AGENTS_KEY: &str = "fleet.disabledAgents";
+
+/// Endpoint choisi pour un agent (fournisseur + modèle optionnel).
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentEndpointConfig {
+    pub provider_id: String,
+    #[serde(default)]
+    pub model: Option<String>,
+}
+
+/// Clé de réglage de l'endpoint d'un agent.
+pub fn endpoint_config_key(agent_id: &str) -> String {
+    format!("fleet.agentEndpoint.{agent_id}")
+}
+
+/// Agents désactivés dans la flotte (persistés en réglage).
+pub fn disabled_agents(state: &AppState) -> Vec<String> {
+    state
+        .db
+        .get_setting(DISABLED_AGENTS_KEY)
+        .ok()
+        .flatten()
+        .and_then(|raw| serde_json::from_str::<Vec<String>>(&raw).ok())
+        .unwrap_or_default()
+}
+
+/// Enregistre la liste des agents désactivés.
+pub fn set_disabled_agents(state: &AppState, ids: &[String]) -> Result<(), String> {
+    let mut unique: Vec<String> = Vec::new();
+    for id in ids {
+        if !unique.contains(id) {
+            unique.push(id.clone());
+        }
+    }
+    let payload = serde_json::to_string(&unique).map_err(|error| error.to_string())?;
+    state
+        .db
+        .set_setting(DISABLED_AGENTS_KEY, &payload)
+        .map_err(|error| error.to_string())
+}
+
+/// Endpoint configuré pour un agent, s'il existe.
+pub fn agent_endpoint(state: &AppState, agent_id: &str) -> Option<AgentEndpointConfig> {
+    let raw = state
+        .db
+        .get_setting(&endpoint_config_key(agent_id))
+        .ok()
+        .flatten()?;
+    serde_json::from_str::<AgentEndpointConfig>(&raw)
+        .ok()
+        .filter(|config| !config.provider_id.trim().is_empty())
+}
+
+/// Enregistre (ou efface) l'endpoint d'un agent.
+pub fn set_agent_endpoint(
+    state: &AppState,
+    agent_id: &str,
+    provider_id: Option<&str>,
+    model: Option<&str>,
+) -> Result<(), String> {
+    let key = endpoint_config_key(agent_id);
+    let provider = provider_id.map(str::trim).filter(|value| !value.is_empty());
+    let Some(provider) = provider else {
+        // Effacement : valeur vide, ignorée par `agent_endpoint`.
+        return state
+            .db
+            .set_setting(&key, "")
+            .map_err(|error| error.to_string());
+    };
+    let model = model
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    let payload = serde_json::to_string(&AgentEndpointConfig {
+        provider_id: provider.to_string(),
+        model,
+    })
+    .map_err(|error| error.to_string())?;
+    state
+        .db
+        .set_setting(&key, &payload)
+        .map_err(|error| error.to_string())
+}
+
+/// Construit le plan d'injection d'endpoint d'un agent à partir du fournisseur
+/// configuré. La clé API est lue dans le Secret Service, jamais persistée ici.
+pub fn endpoint_plan(
+    state: &AppState,
+    spec: &AgentSpec,
+    existing: Option<&str>,
+) -> Option<EndpointPlan> {
+    let binding = spec.endpoint.as_ref()?;
+    let config = agent_endpoint(state, &spec.id)?;
+    let provider = state
+        .db
+        .get_provider(&config.provider_id)
+        .ok()
+        .flatten()
+        .filter(|provider| !provider.base_url.trim().is_empty())?;
+    let api_key = crate::secrets::load(&provider.id).ok().flatten();
+    let target = EndpointTarget {
+        base_url: provider.base_url,
+        api_key,
+        model: config.model,
+    };
+    let plan = binding.apply(&target, existing);
+    if plan.env.is_empty() && plan.args.is_empty() {
+        None
+    } else {
+        Some(plan)
+    }
+}
+
 /// Prépare un worktree par agent puis lance les processus en parallèle.
 pub fn start_fleet(
     app: AppHandle,
@@ -92,7 +207,14 @@ pub fn start_fleet(
 
     let mut specs = Vec::new();
     for agent in agents {
-        specs.push(resolve_agent(state, agent)?);
+        let spec = resolve_agent(state, agent)?;
+        if disabled_agents(state).contains(&spec.id) {
+            return Err(format!(
+                "L'agent {} est désactivé dans la flotte : réactivez-le dans « Gérer les agents ».",
+                spec.name
+            ));
+        }
+        specs.push(spec);
     }
     if specs.is_empty() {
         return Err("Sélectionnez au moins un agent.".into());
@@ -201,7 +323,7 @@ fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, spec: AgentSpec, mo
         } else {
             run.worktree.clone()
         };
-        let (binary, args) =
+        let (binary, mut args) =
             match spec.build_command(&run.task, &working_directory, DEFAULT_TIMEOUT_SECS) {
                 Ok(command) => command,
                 Err(error) => {
@@ -210,12 +332,18 @@ fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, spec: AgentSpec, mo
                 }
             };
         let mut env = spec.env.clone();
+        // Endpoint API choisi par l'utilisateur : URL, clé (Secret Service) et
+        // modèle injectés dans l'environnement ou la configuration du CLI.
+        if let Some(plan) = endpoint_plan(&state, &spec, opencode_config(&env).as_deref()) {
+            for (key, value) in plan.env {
+                env.retain(|(candidate, _)| candidate != &key);
+                env.push((key, value));
+            }
+            args.extend(plan.args);
+        }
         if spec.id == "opencode" && opencode_bridge_enabled(&state) {
             if let Ok(executable) = std::env::current_exe() {
-                let existing = env
-                    .iter()
-                    .find(|(key, _)| key == glm_agents::OPENCODE_CONFIG_ENV)
-                    .map(|(_, value)| value.clone());
+                let existing = opencode_config(&env);
                 let (key, value) =
                     glm_agents::opencode_bridge_env(&executable, existing.as_deref());
                 env.retain(|(candidate, _)| candidate != &key);
@@ -315,6 +443,13 @@ fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, spec: AgentSpec, mo
         );
         emit_run(&app, &state, &run.id);
     });
+}
+
+/// Configuration OpenCode inline déjà présente dans l'environnement, s'il y en a.
+fn opencode_config(env: &[(String, String)]) -> Option<String> {
+    env.iter()
+        .find(|(key, _)| key == glm_agents::OPENCODE_CONFIG_ENV)
+        .map(|(_, value)| value.clone())
 }
 
 /// Pont MCP web OpenCode activé par défaut ; `integrations.opencodeWebBridge=false`

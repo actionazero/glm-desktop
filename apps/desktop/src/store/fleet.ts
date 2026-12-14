@@ -14,6 +14,12 @@ interface FleetState {
   start: (repo: string, task: string, agents: string[]) => Promise<AgentRun[]>;
   stop: (runId: string) => Promise<void>;
   remove: (runId: string) => Promise<void>;
+  setEnabled: (id: string, enabled: boolean) => Promise<void>;
+  setEndpoint: (
+    id: string,
+    providerId: string | null,
+    model: string | null,
+  ) => Promise<void>;
   apply: (run: AgentRun) => void;
   setError: (message: string | null) => void;
   setMissionOpen: (open: boolean) => void;
@@ -76,6 +82,40 @@ export const useFleetStore = create<FleetState>()((set, get) => ({
       }));
     } catch (error) {
       set({ error: errorMessage(error) });
+    }
+  },
+
+  setEnabled: async (id, enabled) => {
+    const previous = get().agents;
+    set((state) => ({
+      agents: state.agents.map((agent) =>
+        agent.id === id ? { ...agent, enabled } : agent,
+      ),
+    }));
+    try {
+      await invoke("set_agent_enabled", { id, enabled });
+    } catch (error) {
+      set({ agents: previous, error: errorMessage(error) });
+    }
+  },
+
+  setEndpoint: async (id, providerId, model) => {
+    const previous = get().agents;
+    set((state) => ({
+      agents: state.agents.map((agent) =>
+        agent.id === id
+          ? {
+              ...agent,
+              endpointProvider: providerId,
+              endpointModel: providerId ? model : null,
+            }
+          : agent,
+      ),
+    }));
+    try {
+      await invoke("set_agent_endpoint", { id, providerId, model });
+    } catch (error) {
+      set({ agents: previous, error: errorMessage(error) });
     }
   },
 
