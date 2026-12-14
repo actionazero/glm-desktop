@@ -13,14 +13,14 @@ nix build .#glm-desktop
 En flake distant (après publication du tag) :
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.3.6
+nix run github:actionazero/glm-desktop/v2.3.7
 ```
 
 Comme overlay dans un `flake.nix` personnel :
 
 ```nix
 {
-  inputs.glm-desktop.url = "github:actionazero/glm-desktop/v2.3.6";
+  inputs.glm-desktop.url = "github:actionazero/glm-desktop/v2.3.7";
   # ...
   nixpkgs.overlays = [ inputs.glm-desktop.overlays.default ];
   environment.systemPackages = [ pkgs.glm-desktop ];

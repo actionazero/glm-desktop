@@ -2,6 +2,46 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.3.7] — 2026-12-14
+
+### Corrigé
+
+- **Gel « L'application ne répond plus » pendant le travail d'un agent.** En
+  Tauri 2, une commande déclarée synchrone s'exécute sur le thread principal,
+  c'est-à-dire sur la boucle GTK qui redessine la fenêtre : celles qui font de
+  l'E/S bloquante (base SQLite, disque, sous-processus) figeaient l'interface
+  pendant toute l'opération, d'autant plus longtemps que la machine était
+  chargée par l'agent. Ces commandes passent en `#[tauri::command(async)]`
+  (pool tokio). Seules quatre commandes restent sur le thread principal, comme
+  l'exige leur implémentation : `open_browser_preview`, `browser_current_url`,
+  `app_info` et `restart_app`.
+- **Sous-processus sur le pool bloquant dédié** : `hardware_info`
+  (`nvidia-smi`), `run_doctor` et `run_benchmark` (CLI `glm doctor`),
+  `detect_agents` (détection des CLI, un processus par outil) et `start_fleet`
+  (`git worktree add`) passent par `spawn_blocking` et ne consomment plus un
+  worker du pool asynchrone.
+- **Clôture de run hors du worker tokio** : le diff Git et l'écriture en base
+  de la sortie complète (`finish_agent_run`) sont déplacés sur le pool bloquant.
+- **Troncature des sorties de run en temps linéaire** — nouveau module
+  `output.rs`. Les quatre boucles de lecture (`fleet`, `subagents`,
+  `background`, `automations`) tronquaient le tampon en comptant les caractères
+  avec `chars().count()` à chaque ligne ou jeton reçu : sur un tampon pouvant
+  atteindre 150 000 caractères, le coût devenait quadratique et saturait le
+  worker de lecture. `trim_tail` raisonne en octets sans parcours du tampon
+  (coût amorti constant par octet écrit, coupe sur frontière de caractère) ;
+  `keep_last` conserve un comptage exact en caractères pour les résumés courts.
+- **SQLite : attente de 5 s au lieu d'un échec immédiat.** `busy_timeout` est
+  fixé à 5 s à l'ouverture de la base (`glm_memory::Db::prepare`), ce qui
+  absorbe la contention entre l'écriture périodique de la sortie d'un run et
+  les lectures concurrentes, là où l'application renvoyait `SQLITE_BUSY`.
+
+### Tests
+
+- `output.rs` : 6 tests unitaires (troncature, frontières UTF-8, sorties plus
+  courtes que la borne, absence de parcours dans le cas courant).
+- `glm-memory` : test de non-régression
+  `attend_au_lieu_d_echouer_sur_base_verrouillee`.
+
 ## [2.3.6] — 2026-12-14
 
 ### Modifié

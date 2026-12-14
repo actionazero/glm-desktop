@@ -18,6 +18,13 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
+- **Interface qui ne gèle plus pendant un run d'agent 2.3.7** — les commandes
+  Tauri à E/S bloquante (base SQLite, disque, sous-processus) ne s'exécutent
+  plus sur le thread principal : c'était la cause du « L'application ne répond
+  plus » quand un agent chargeait le processeur. La troncature des sorties de
+  run, jusqu'ici quadratique, devient linéaire, et SQLite attend jusqu'à 5 s
+  sur base verrouillée au lieu d'échouer aussitôt. Détail dans
+  `docs/CHANGELOG.md`.
 - **23 adaptateurs d'agents et modèles détectés automatiquement 2.3.6** — le
   registre passe de 14 à 23 : `hermes`, `pi`, `openclaw`, `antigravity`,
   `kimi`, `cursor`, `kiro`, `vibe` et `cline` rejoignent la flotte, avec leur
@@ -110,7 +117,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.3.6
+## État actuel — v2.3.7
 
 | Domaine | État |
 |---|---|
@@ -156,7 +163,7 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.3.6
+glm --version        # 2.3.7
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
@@ -170,14 +177,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.3.6_amd64.AppImage
-./GLM-Desktop_2.3.6_amd64.AppImage
+chmod +x GLM-Desktop_2.3.7_amd64.AppImage
+./GLM-Desktop_2.3.7_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.3.6
+nix run github:actionazero/glm-desktop/v2.3.7
 ```
 
 La dérivation se trouve dans `packaging/nix/` ; les hachages sont à renseigner
@@ -457,7 +464,7 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.3.6 vérifiée |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.3.7 vérifiée |
 | Nix | `packaging/nix/` | flake + dérivation, hachages à renseigner, non construit |
 | Flathub | `packaging/flathub/` | manifeste, AppStream, desktop, icônes, sources hors ligne à générer |
 | Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout |
