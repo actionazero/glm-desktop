@@ -2,6 +2,29 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.3.2] — 2026-12-14
+
+### Modifié
+
+- **Barre de checkpoint compactée** : la bande pleine largeur affichée
+  au-dessus du composer (~30 px en permanence, capture à l'appui) devient un
+  **badge discret** intégré à la ligne méta déjà présente du composer : icône,
+  hash court en monospace et bouton « Restaurer » (icône seule sous 460 px de
+  conteneur). Le texte long « Restaurer l'état avant l'exécution » reste en
+  infobulle et `aria-label`. **Aucune hauteur ajoutée**, comportement
+  d'annulation (`checkpoint_rollback`) inchangé.
+- **Rail des sous-agents flottant** : le rail quitte le flux et devient une
+  **capsule en verre** ancrée en haut à droite de la zone de chat
+  (`.chat-stage`), opaque à 86 % et pleinement visible au survol/focus. Le
+  popover de détail s'ouvre désormais **vers le bas** (420 px max, 78 vw).
+  Aucune hauteur consommée ; rien n'est rendu sans sous-agent.
+
+### Ajouté
+
+- Clé i18n `composer.restoreCheckpointShort` (FR « Restaurer » / EN « Restore »).
+- Test `ComposerCheckpoint.test.tsx` (badge dans la ligne méta, absence de
+  l'ancienne barre, annulation, masquage après restauration).
+
 ## [2.3.1] — 2026-12-14
 
 ### Modifié
