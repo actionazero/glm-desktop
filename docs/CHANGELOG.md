@@ -2,6 +2,23 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.3.1] — 2026-12-14
+
+### Modifié
+
+- **Bandeau des sous-agents repensé** : l'empilement de cartes au-dessus du
+  composer (jusqu'à ~170 px permanents) devient un **rail d'une seule ligne**
+  collé au composer et aligné sur `--chat-max` : une pastille par mission
+  (point de statut + titre tronqué, 200 px max), compteur global et indicateur
+  `n en cours` clignotant, bouton **Lancer** compact (icône seule sous 720 px
+  de conteneur). Le détail complet (statut, branche, bouton Arrêter, tâche,
+  fichiers/insertions/suppressions, raisonnement, logs d'outils, rapport,
+  diff Git et ouverture dans le Studio) s'ouvre dans un **popover flottant**
+  ancré au-dessus du rail, sans jamais pousser le chat. Fermeture par clic
+  extérieur, `Échap`, bouton `×` ou second clic sur la pastille ; fermeture
+  automatique si le sous-agent disparaît du store. Le panneau rend désormais
+  `null` quand aucun sous-agent n'est lancé (0 px occupé).
+
 ## [2.3.0] — 2026-12-14
 
 ### Ajouté

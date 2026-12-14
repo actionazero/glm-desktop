@@ -61,6 +61,11 @@
     <content_attribute id="social-chat">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="2.3.1" date="2026-12-14">
+      <description>
+        <p>Bandeau des sous-agents compact : rail d'une seule ligne avec une pastille par mission, détail dans un popover flottant au-dessus du composer.</p>
+      </description>
+    </release>
     <release version="2.3.0" date="2026-12-14">
       <description>
         <p>Recherche web DeepSeek Harness : web_search SAFE, web_fetch avec approbation réseau et anti-SSRF, repli SearXNG/Tavily/Brave, pont MCP OpenCode.</p>

@@ -18,6 +18,14 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
+- **Bandeau des sous-agents compact 2.3.1** — le panneau qui empilait jusqu'à
+  trois cartes au-dessus du composer est remplacé par un **rail d'une seule
+  ligne** : une pastille par mission (statut + titre tronqué), compteur global
+  et bouton Lancer compacts. Le détail (statut, branche, Arrêter, tâche,
+  fichiers, raisonnement, logs d'outils, rapport, diff Git) s'ouvre dans un
+  **popover flottant** ancré au-dessus du rail, sans pousser le chat. Fermeture
+  par clic extérieur, Échap, × ou second clic ; rien ne s'affiche quand aucun
+  sous-agent n'est lancé.
 - **Recherche web DeepSeek Harness 2.3.0** — outils natifs `web_search` (SAFE,
   lecture seule) et `web_fetch` (approbation réseau, anti-SSRF strict) :
   API DeepSeek Search/Fetch prioritaire, repli SearXNG/Tavily/Brave et
@@ -67,7 +75,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.3.0
+## État actuel — v2.3.1
 
 | Domaine | État |
 |---|---|
@@ -113,7 +121,7 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.3.0
+glm --version        # 2.3.1
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
@@ -127,14 +135,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.3.0_amd64.AppImage
-./GLM-Desktop_2.3.0_amd64.AppImage
+chmod +x GLM-Desktop_2.3.1_amd64.AppImage
+./GLM-Desktop_2.3.1_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.3.0
+nix run github:actionazero/glm-desktop/v2.3.1
 ```
 
 La dérivation se trouve dans `packaging/nix/` ; les hachages sont à renseigner
@@ -414,7 +422,7 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.3.0 vérifiée |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.3.1 vérifiée |
 | Nix | `packaging/nix/` | flake + dérivation, hachages à renseigner, non construit |
 | Flathub | `packaging/flathub/` | manifeste, AppStream, desktop, icônes, sources hors ligne à générer |
 | Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout |
