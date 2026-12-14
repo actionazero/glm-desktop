@@ -18,6 +18,11 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
+- **Tableaux Markdown lisibles dans les colonnes étroites 2.3.8** — la première
+  colonne ne se réduit plus à un caractère par ligne (« Éta/pe », « Pa/qu/et ») :
+  le tableau s'ajuste à son contenu, les mots restent entiers et seuls les
+  jetons longs (empreintes SHA256, identifiants) sont coupés dans leur cellule.
+  Couvert par deux tests E2E dans Chrome réel. Détail dans `docs/CHANGELOG.md`.
 - **Interface qui ne gèle plus pendant un run d'agent 2.3.7** — les commandes
   Tauri à E/S bloquante (base SQLite, disque, sous-processus) ne s'exécutent
   plus sur le thread principal : c'était la cause du « L'application ne répond
@@ -117,7 +122,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.3.7
+## État actuel — v2.3.8
 
 | Domaine | État |
 |---|---|
@@ -163,7 +168,7 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.3.7
+glm --version        # 2.3.8
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
@@ -177,14 +182,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.3.7_amd64.AppImage
-./GLM-Desktop_2.3.7_amd64.AppImage
+chmod +x GLM-Desktop_2.3.8_amd64.AppImage
+./GLM-Desktop_2.3.8_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.3.7
+nix run github:actionazero/glm-desktop/v2.3.8
 ```
 
 La dérivation se trouve dans `packaging/nix/` ; les hachages sont à renseigner
@@ -464,7 +469,7 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.3.7 vérifiée |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.3.8 vérifiée |
 | Nix | `packaging/nix/` | flake + dérivation, hachages à renseigner, non construit |
 | Flathub | `packaging/flathub/` | manifeste, AppStream, desktop, icônes, sources hors ligne à générer |
 | Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout |

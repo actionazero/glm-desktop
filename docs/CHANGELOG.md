@@ -2,6 +2,28 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.3.8] — 2026-12-15
+
+### Corrigé
+
+- **Colonnes des tableaux Markdown écrasées dans une conversation étroite.**
+  Deux règles de `chat.css` se combinaient : `.markdown { overflow-wrap:
+  anywhere }`, hérité par les cellules, ramenait le min-content de chaque mot à
+  un caractère, et `.markdown table { width: 100% }` forçait le tableau dans la
+  largeur du panneau en distribuant tout l'espace aux colonnes de détail. Le
+  résultat était une première colonne réduite à un caractère par ligne
+  (« Éta/pe », « Pa/qu/et », « SH/A2/56/SU/MS »).
+  Le tableau s'ajuste désormais à son contenu (`width: auto; min-width: 100%`),
+  les cellules coupent sur les seules bornes de mots (`overflow-wrap:
+  break-word`, les jetons trop longs comme les empreintes SHA256 restant
+  coupés et confinés dans leur cellule), en-têtes et cellules sont alignés en
+  haut, et la contrainte de largeur ne retombe plus que sur les colonnes
+  au-delà de la première.
+- **Test de non-régression** (`apps/desktop/e2e/tables.spec.ts`) : deux tests
+  dans Chrome réel mesurent le nombre de lignes occupées par cellule et
+  l'absence de débordement. Ils échouent sur l'ancien CSS (« Étape » sur deux
+  lignes) et passent avec le correctif.
+
 ## [2.3.7] — 2026-12-14
 
 ### Corrigé

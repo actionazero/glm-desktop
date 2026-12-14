@@ -61,6 +61,11 @@
     <content_attribute id="social-chat">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="2.3.8" date="2026-12-15">
+      <description>
+        <p>Correction de l'affichage des tableaux Markdown dans une conversation étroite : la première colonne n'est plus écrasée à un caractère par ligne, le tableau s'ajuste à son contenu et seuls les jetons très longs sont coupés dans leur cellule.</p>
+      </description>
+    </release>
     <release version="2.3.7" date="2026-12-14">
       <description>
         <p>Correction du gel « L'application ne répond plus » pendant le travail d'un agent : les commandes Tauri à E/S bloquante (base, fichiers, sous-processus) ne s'exécutent plus sur le thread principal, la troncature de sortie des runs est linéaire et SQLite attend jusqu'à 5 s au lieu d'échouer sur base verrouillée.</p>

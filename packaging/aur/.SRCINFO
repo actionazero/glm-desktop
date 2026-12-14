@@ -1,6 +1,6 @@
 pkgbase = glm-desktop
 	pkgdesc = Assistant IA local : chat, serveur compatible OpenAI, flotte d'agents et artefacts
-	pkgver = 2.3.7
+	pkgver = 2.3.8
 	pkgrel = 1
 	url = https://github.com/actionazero/glm-desktop
 	arch = x86_64
@@ -26,7 +26,7 @@ pkgbase = glm-desktop
 	optdepends = pipewire-tools: enregistrement du microphone (pw-record)
 	optdepends = gnome-keyring: secret-tool pour les clés et jetons
 	conflicts = glm-desktop-git
-	source = glm-desktop-2.3.7.tar.gz::https://github.com/actionazero/glm-desktop/archive/refs/tags/v2.3.7.tar.gz
+	source = glm-desktop-2.3.8.tar.gz::https://github.com/actionazero/glm-desktop/archive/refs/tags/v2.3.8.tar.gz
 	sha256sums = 3b1c9efdfde7955cd2c2613f0733ae2ed89cee993f312ed64a23f70d244914ad
 
 pkgname = glm-desktop
