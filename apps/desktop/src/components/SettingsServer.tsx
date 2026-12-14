@@ -306,13 +306,13 @@ export function SettingsServer({ onNotice }: { onNotice: (text: string) => void 
             {`curl ${status?.url ?? "http://127.0.0.1:8765"}/v1/chat/completions \\
   -H "Authorization: Bearer $GLM_TOKEN" \\
   -H "Content-Type: application/json" \\
-  -d '{"model":"unsloth-local/unsloth/LFM2.5-VL-3B-GGUF","messages":[{"role":"user","content":"Bonjour"}]}'`}
+  -d '{"model":"ollama-local/qwen3:8b","messages":[{"role":"user","content":"Bonjour"}]}'`}
           </pre>
           <pre className="settings-mono">
             {`curl ${status?.url ?? "http://127.0.0.1:8765"}/v1/chat/completions \\
   -H "Authorization: Bearer $GLM_TOKEN" \\
   -H "Content-Type: application/json" \\
-  -d '{"model":"unsloth-local/unsloth/LFM2.5-VL-3B-GGUF","messages":[{"role":"user","content":"Lis notes.txt"}],"tools":[{"type":"function","function":{"name":"read_file","description":"Lit un fichier","parameters":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}}]}'`}
+  -d '{"model":"ollama-local/qwen3:8b","messages":[{"role":"user","content":"Lis notes.txt"}],"tools":[{"type":"function","function":{"name":"read_file","description":"Lit un fichier","parameters":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}}]}'`}
           </pre>
         </details>
         <p className="settings-footnote">{t("settings.server.privacy")}</p>

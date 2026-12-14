@@ -10,8 +10,7 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use tokio_util::sync::CancellationToken;
 
 use crate::provider::{
-    openai_content, parse_embedding_vectors, trim_trailing_slash, ChatStream, ModelInfo, Protocol,
-    Provider, ProviderHealth,
+    openai_content, trim_trailing_slash, ChatStream, ModelInfo, Protocol, Provider, ProviderHealth,
 };
 use crate::sampling::SamplingOptions;
 use crate::{ChatEvent, LlmError, Message, Role, ToolDefinition, Usage};
@@ -144,34 +143,6 @@ impl Provider for OpenAiProvider {
             version: None,
             models: models.len(),
         })
-    }
-
-    fn supports_embeddings(&self) -> bool {
-        true
-    }
-
-    async fn embed(&self, model: &str, inputs: Vec<String>) -> Result<Vec<Vec<f32>>, LlmError> {
-        if inputs.is_empty() {
-            return Ok(Vec::new());
-        }
-        let response = self
-            .request(reqwest::Method::POST, "/embeddings")
-            .json(&json!({ "model": model, "input": inputs }))
-            .send()
-            .await?;
-        let status = response.status();
-        let payload: Value = response.json().await?;
-        if !status.is_success() {
-            let detail = payload
-                .get("error")
-                .and_then(|error| error.get("message"))
-                .and_then(Value::as_str)
-                .unwrap_or("requête refusée");
-            return Err(LlmError::Provider(format!(
-                "Embeddings : HTTP {status} — {detail}"
-            )));
-        }
-        parse_embedding_vectors(&payload)
     }
 }
 
@@ -373,7 +344,7 @@ fn role_name(message: &Message) -> &'static str {
     }
 }
 
-pub(crate) fn openai_message(message: &Message) -> Value {
+fn openai_message(message: &Message) -> Value {
     if message.role == Role::Tool {
         return json!({
             "role": "tool",

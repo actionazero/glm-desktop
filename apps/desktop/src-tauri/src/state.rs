@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use glm_llm::ollama::{OllamaClient, DEFAULT_BASE_URL};
 use glm_memory::Db;
 use tauri::AppHandle;
 use tokio::sync::oneshot;
@@ -35,6 +36,7 @@ pub struct SessionApproval {
 #[derive(Clone)]
 pub struct AppState {
     pub db: Arc<Db>,
+    pub ollama: Arc<OllamaClient>,
     /// Générations en cours, indexées par identifiant de session.
     pub generations: Arc<Mutex<HashMap<String, CancellationToken>>>,
     /// Connexions MCP actives.
@@ -75,9 +77,15 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(db: Db) -> Self {
+        let base_url = std::env::var("OLLAMA_HOST")
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| DEFAULT_BASE_URL.to_string());
+
         let db = Arc::new(db);
         Self {
             db: db.clone(),
+            ollama: Arc::new(OllamaClient::new(Some(base_url))),
             generations: Arc::new(Mutex::new(HashMap::new())),
             mcp: Arc::new(McpManager::default()),
             fleet: Arc::new(FleetManager::default()),

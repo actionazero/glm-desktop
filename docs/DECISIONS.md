@@ -81,12 +81,11 @@ Le cahier des charges mentionne `cargo tauri dev/build`. Nous utilisons le paque
 
 ## D012 — Streaming lancé depuis un contexte runtime Tauri
 
-Le `spawn_chat` du client local utilisait `tokio::spawn`. Appelé depuis une commande
-Tauri synchrone (thread principal, hors runtime), il paniquait et faisait
-tomber le processus. La tâche de génération est donc créée par
-`tauri::async_runtime::spawn`, et le client est instancié **à l'intérieur** de
-cette tâche. Le même contrat s'applique au provider Unsloth Studio ; test live
-avec `glm chat` et un studio chargé.
+`OllamaClient::spawn_chat` utilise `tokio::spawn`. Appelé depuis une commande
+Tauri synchrone (thread principal, hors runtime), il panique et fait tomber le
+processus. La tâche de génération est donc créée par `tauri::async_runtime::spawn`,
+et le client est instancié **à l'intérieur** de cette tâche. Test live :
+`cargo test -p glm-llm -- --ignored` (nécessite Ollama).
 
 ## D013 — SQLite : rusqlite `bundled`, une connexion derrière un Mutex
 
@@ -153,8 +152,8 @@ outils/MCP arrive au M3. Éviter deux implémentations concurrentes.
 `hardware_info` interroge `nvidia-smi` (VRAM totale/libre) et `/proc/meminfo`.
 L'estimation d'un modèle = taille du fichier + 800 Mio de marge. Un dépassement
 affiche un avertissement mais ne bloque pas la sélection : l'utilisateur reste
-maître, et le studio peut charger sur CPU. Un seul modèle chargé à la fois est
-recommandé côté Unsloth Studio.
+maître, et Ollama peut charger sur CPU. Un seul modèle à la fois est recommandé
+par `OLLAMA_MAX_LOADED_MODELS=1`.
 
 ## D022 — Outils confinés par résolution lexicale + canonicalisation
 
@@ -270,21 +269,10 @@ chronomètre externe. Les vues secondaires sont chargées à la demande et
 ## D036 — Un trait Provider, quatre protocoles
 
 `glm_llm::provider::Provider` expose `list_models`, `chat` (stream) et
-`test_connection`. Unsloth Studio est encapsulé sans régression ; OpenAI-compatible
+`test_connection`. Ollama est encapsulé sans régression ; OpenAI-compatible
 couvre OpenAI, Mistral, xAI, Groq, DeepSeek, OpenRouter, Together, LM Studio,
 vLLM et les gateways maison. Anthropic et Google ont leur propre code SSE.
 Les flags/URLs restent éditables et sont à revérifier à chaque évolution d'API.
-
-## D044 — Un seul backend local : Unsloth Studio (v19)
-
-Le moteur local historique est retiré en 2.4.0. Unsloth Studio devient le seul
-protocole local (`unsloth`, `http://127.0.0.1:8888/v1`). La migration SQLite
-v19 convertit les connexions et préserve toutes les données ; une bannière
-demande une reconfiguration explicite et disparaît après un test réussi ou
-l'enregistrement de la clé. La clé reste dans le trousseau sous
-`unsloth-local`. Conséquence assumée : sans studio joignable, seuls les
-providers cloud opt-in restent utilisables, et `glm doctor` échoue avec les
-actions correctives.
 
 ## D037 — Clés dans le Secret Service, jamais en SQLite
 

@@ -35,8 +35,7 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
 
-  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
-    translate(locale, key, vars);
+  const t = (key: MessageKey) => translate(locale, key);
 
   useEffect(() => {
     void loadAllModels();
@@ -160,7 +159,7 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
 
       {modelsError && (
         <p className="model-error" role="alert">
-          {t("model.providerError", { error: modelsError })}
+          Ollama : {modelsError}
         </p>
       )}
 
@@ -191,11 +190,11 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
               <span className="model-group-title">
                 {group.providerName}
                 <span className={`model-badge ${group.local ? "is-local" : "is-cloud"}`}>
-                  {group.protocol === "unsloth"
-                    ? t("model.unsloth")
-                    : group.local
-                      ? t("model.custom")
-                      : t("model.cloud")}
+                  {group.local
+                    ? group.protocol === "ollama"
+                      ? t("model.local")
+                      : t("model.custom")
+                    : t("model.cloud")}
                 </span>
               </span>
             </header>
@@ -233,22 +232,6 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
                         {model.tools && (
                           <span className="model-cap" title="Outils">
                             tools
-                          </span>
-                        )}
-                        {group.protocol === "unsloth" && (
-                          <span
-                            className={`model-loaded ${
-                              model.loaded ? "is-loaded" : "is-available"
-                            }`}
-                            title={
-                              model.loaded
-                                ? t("model.statusLoaded")
-                                : t("model.statusAvailable")
-                            }
-                          >
-                            {model.loaded
-                              ? t("model.loaded")
-                              : t("model.available")}
                           </span>
                         )}
                       </span>

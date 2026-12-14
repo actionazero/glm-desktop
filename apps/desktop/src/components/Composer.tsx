@@ -101,7 +101,7 @@ export function Composer() {
     runtime !== "tauri"
       ? t("composer.browser")
       : modelsError
-        ? t("composer.localDown")
+        ? t("composer.ollamaDown")
         : models.length === 0
           ? t("composer.noModel")
           : t("composer.placeholder");

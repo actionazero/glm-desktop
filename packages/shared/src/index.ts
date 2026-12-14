@@ -456,7 +456,7 @@ export interface VoiceSettings {
   autoRead: boolean;
 }
 
-export interface ModelInfo {
+export interface OllamaModel {
   name: string;
   size: number;
   parameterSize: string;
@@ -467,8 +467,6 @@ export interface ModelInfo {
   tools?: boolean;
   priceIn?: number | null;
   priceOut?: number | null;
-  /** Unsloth Studio : modèle actuellement chargé en mémoire. */
-  loaded?: boolean | null;
 }
 
 export interface Provider {
@@ -504,70 +502,20 @@ export interface ProviderTestResult {
   error: string | null;
 }
 
-/** Bannière de reconfiguration du backend local (migration v19). */
-export interface SetupStatus {
-  reconfigure: boolean;
-  providerId: string;
-  hasKey: boolean;
-  providerReady: boolean;
-  baseUrl?: string | null;
-}
-
 export interface ProviderModels {
   providerId: string;
   providerName: string;
   protocol: string;
   local: boolean;
-  models: ModelInfo[];
+  models: OllamaModel[];
   error: string | null;
 }
 
-export interface UnslothModelState {
-  id: string;
-  loaded: boolean;
-  contextLength?: number | null;
-  vision: boolean;
-  tools: boolean;
-}
-
-export interface EmbeddingStatusView {
-  provider: string;
-  model: string;
-  baseUrl: string;
-  providerId?: string | null;
-  dimensions?: number | null;
-  hasKey: boolean;
-  ready: boolean;
-  error?: string | null;
-}
-
-export type UnslothCheckState = "ok" | "warn" | "error";
-
-export interface UnslothCheck {
-  id: "binary" | "studio" | "auth" | "model" | "embeddings";
-  state: UnslothCheckState;
-  detail?: string | null;
-}
-
-/** Réponse de `unsloth_status` (aucune clé, seulement un aperçu masqué). */
-export interface UnslothStatus {
-  configured: boolean;
-  providerId: string;
-  providerName: string;
-  baseUrl: string;
-  hasKey: boolean;
-  keyHint?: string | null;
-  binaryPath?: string | null;
-  version?: string | null;
+export interface OllamaStatus {
   reachable: boolean;
-  authenticated: boolean;
-  models: UnslothModelState[];
-  loadedModels: string[];
-  error?: string | null;
-  embedding: EmbeddingStatusView;
-  embeddingDimension?: number | null;
-  embeddingError?: string | null;
-  checks: UnslothCheck[];
+  baseUrl: string;
+  models: OllamaModel[];
+  error: string | null;
 }
 
 export interface SendResult {

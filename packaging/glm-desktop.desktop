@@ -7,6 +7,6 @@ Exec=glm-desktop
 Icon=glm-desktop
 Terminal=false
 Categories=Utility;Development;Office;
-Keywords=IA;AI;assistant;chat;llm;unsloth;agent;
+Keywords=IA;AI;assistant;chat;llm;ollama;agent;
 StartupNotify=true
 StartupWMClass=glm-desktop

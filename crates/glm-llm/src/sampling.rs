@@ -97,6 +97,9 @@ impl SamplingCapabilities {
     /// Capacités réelles du protocole.
     ///
     /// - OpenAI-compatible : tout est transmis tel quel.
+    /// - Ollama : `temperature`, `top_p`, `num_predict` (`max_tokens`), `stop`,
+    ///   `seed`, `presence_penalty`, `frequency_penalty` (toutes des options
+    ///   natives d'Ollama).
     /// - Anthropic : `temperature`, `top_p`, `max_tokens`, `stop_sequences` ;
     ///   pas de `seed` ni de pénalités dans l'API Messages.
     /// - Google Gemini : `temperature`, `topP`, `maxOutputTokens`,
@@ -104,6 +107,15 @@ impl SamplingCapabilities {
     pub const fn for_protocol(protocol: Protocol) -> Self {
         match protocol {
             Protocol::OpenAiCompat => Self::all(),
+            Protocol::Ollama => Self {
+                temperature: true,
+                top_p: true,
+                max_tokens: true,
+                stop: true,
+                seed: true,
+                presence_penalty: true,
+                frequency_penalty: true,
+            },
             Protocol::Anthropic => Self {
                 temperature: true,
                 top_p: true,
@@ -114,8 +126,6 @@ impl SamplingCapabilities {
                 frequency_penalty: false,
             },
             Protocol::Google => Self::all(),
-            // Unsloth Studio accepte les paramètres OpenAI standard.
-            Protocol::Unsloth => Self::all(),
         }
     }
 }
@@ -145,6 +155,9 @@ mod tests {
             options.first_unsupported(&SamplingCapabilities::for_protocol(Protocol::Anthropic)),
             Some("seed")
         );
+        assert!(options
+            .first_unsupported(&SamplingCapabilities::for_protocol(Protocol::Ollama))
+            .is_none());
         assert!(options
             .first_unsupported(&SamplingCapabilities::for_protocol(Protocol::OpenAiCompat))
             .is_none());

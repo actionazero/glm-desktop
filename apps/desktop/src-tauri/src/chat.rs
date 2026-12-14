@@ -802,7 +802,7 @@ pub(crate) async fn request_approval(
 
 fn model_label(provider_id: &str) -> &str {
     match provider_id {
-        "unsloth-local" => "Unsloth Studio",
+        "ollama-local" => "Ollama local",
         "openrouter" => "OpenRouter",
         "deepseek" => "DeepSeek",
         other => other,

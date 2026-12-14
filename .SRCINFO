@@ -1,6 +1,6 @@
 pkgbase = glm-desktop
 	pkgdesc = Assistant IA local : chat, serveur compatible OpenAI, flotte d'agents et artefacts
-	pkgver = 2.4.0
+	pkgver = 2.2.0
 	pkgrel = 1
 	url = https://github.com/actionazero/glm-desktop
 	arch = x86_64
@@ -19,7 +19,7 @@ pkgbase = glm-desktop
 	optdepends = slurp: sélection de zone
 	optdepends = tesseract: OCR de secours des images
 	optdepends = poppler: OCR des PDF scannés (pdftoppm)
-	optdepends = unsloth: Unsloth Studio local (chat et embeddings)
+	optdepends = ollama: modèles locaux
 	optdepends = xdg-desktop-portal-hyprland: portail de capture
 	optdepends = whisper-cpp: dictée locale
 	optdepends = piper: synthèse vocale

@@ -17,7 +17,7 @@ function messages(count: number): ChatMessage[] {
     model: "qwen2.5:1.5b",
     tokensIn: null,
     tokensOut: null,
-    providerId: "unsloth-local",
+    providerId: "ollama-local",
     costUsd: null,
     createdAt: 1_700_000_000_000 + index,
     seq: index,

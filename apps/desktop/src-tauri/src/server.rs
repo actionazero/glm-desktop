@@ -1,9 +1,9 @@
 //! Serveur local compatible OpenAI exposé par l'application desktop (M14).
 //!
 //! Le backend réutilise le pipeline providers existant (clés du trousseau,
-//! opt-in cloud) mais ne fournit **aucun outil** : l'API ne peut donc rien
-//! exécuter sur la machine. Les options d'échantillonnage sont validées contre
-//! les capacités du provider puis transmises.
+//! `num_ctx` Ollama, opt-in cloud) mais ne fournit **aucun outil** : l'API ne
+//! peut donc rien exécuter sur la machine. Les options d'échantillonnage sont
+//! validées contre les capacités du provider puis transmises.
 //!
 //! Les embeddings utilisent le repli local déterministe du RAG M9
 //! (`glm_memory::local_embedding`, 256 dimensions), sans réseau.
@@ -20,8 +20,7 @@ use serde::Serialize;
 use tokio_util::sync::CancellationToken;
 
 use crate::commands::resolve_provider;
-use crate::commands_providers::is_local;
-use crate::documents::{self, EmbeddingConfig};
+use crate::commands_providers::{is_local, ollama_num_ctx};
 use crate::secrets;
 
 /// Clé du trousseau pour le jeton Bearer du serveur.
@@ -42,23 +41,29 @@ fn cloud_enabled(db: &Db) -> bool {
 
 fn parse_protocol(value: &str) -> Result<glm_llm::provider::Protocol, String> {
     match value {
+        "ollama" => Ok(glm_llm::provider::Protocol::Ollama),
         "openai" => Ok(glm_llm::provider::Protocol::OpenAiCompat),
         "anthropic" => Ok(glm_llm::provider::Protocol::Anthropic),
         "google" => Ok(glm_llm::provider::Protocol::Google),
-        "unsloth" => Ok(glm_llm::provider::Protocol::Unsloth),
         other => Err(format!("Protocole inconnu : {other}")),
     }
 }
 
 /// Construit un client pour le listing (l'erreur de clé est explicite).
-fn client_for(stored: &glm_memory::Provider) -> Result<Arc<dyn Provider>, String> {
+fn client_for(db: &Db, stored: &glm_memory::Provider) -> Result<Arc<dyn Provider>, String> {
     let protocol = parse_protocol(&stored.protocol)?;
+    let api_key = if protocol == glm_llm::provider::Protocol::Ollama {
+        None
+    } else {
+        secrets::load(&stored.id)?
+    };
     let config = ProviderConfig {
         id: stored.id.clone(),
         name: stored.name.clone(),
         protocol,
         base_url: stored.base_url.clone(),
-        api_key: secrets::load(&stored.id)?,
+        api_key,
+        num_ctx: ollama_num_ctx(db, &stored.id),
     };
     Ok(provider::build(&config))
 }
@@ -74,7 +79,7 @@ impl DesktopBackend {
     }
 
     async fn list_provider_models(&self, stored: &glm_memory::Provider) -> Vec<ModelInfo> {
-        let client = match client_for(stored) {
+        let client = match client_for(&self.db, stored) {
             Ok(client) => client,
             Err(_) => return Vec::new(),
         };
@@ -82,40 +87,6 @@ impl DesktopBackend {
             Ok(Ok(models)) => models,
             _ => Vec::new(),
         }
-    }
-
-    /// Entrée `/v1/models` du moteur d'embeddings configuré (Unsloth/OpenAI).
-    fn embedding_model_entry(&self) -> Option<ModelEntry> {
-        let config = EmbeddingConfig::load(&self.db);
-        if !matches!(config.provider.as_str(), "unsloth" | "openai") {
-            return None;
-        }
-        let stored = config
-            .provider_id
-            .as_deref()
-            .and_then(|id| self.db.get_provider(id).ok().flatten());
-        let provider_id = config
-            .provider_id
-            .clone()
-            .unwrap_or_else(|| config.provider.clone());
-        let provider_name = stored
-            .as_ref()
-            .map(|provider| provider.name.clone())
-            .unwrap_or_else(|| {
-                if config.provider == "unsloth" {
-                    "Unsloth Studio".to_string()
-                } else {
-                    "OpenAI-compatible".to_string()
-                }
-            });
-        let local = stored
-            .as_ref()
-            .map(is_local)
-            .unwrap_or(config.provider == "unsloth");
-        let mut entry = ModelEntry::new(provider_id, provider_name, config.model, local);
-        entry.embeddings = true;
-        entry.embedding_dimensions = config.dimensions;
-        Some(entry)
     }
 
     async fn resolve(
@@ -188,12 +159,8 @@ impl Backend for DesktopBackend {
                 entry.context_length = model.context_length;
                 entry.tools = model.tools;
                 entry.vision = model.vision;
-                entry.loaded = model.loaded;
                 entries.push(entry);
             }
-        }
-        if let Some(entry) = self.embedding_model_entry() {
-            entries.push(entry);
         }
         glm_server::dedupe_models(entries)
     }
@@ -228,24 +195,8 @@ impl Backend for DesktopBackend {
         model: &str,
         inputs: Vec<String>,
     ) -> Result<Vec<Vec<f32>>, ChatError> {
-        let config = EmbeddingConfig::load(&self.db);
-        let provider_id = config
-            .provider_id
-            .clone()
-            .unwrap_or_else(|| config.provider.clone());
-        let known = model == glm_server::EMBEDDING_MODEL_ID
-            || model == glm_server::EMBEDDING_MODEL_ALIAS
-            || model == config.model
-            || model == format!("{provider_id}/{}", config.model);
-        if !known {
+        if model != glm_server::EMBEDDING_MODEL_ID && model != glm_server::EMBEDDING_MODEL_ALIAS {
             return Err(ChatError::UnknownModel(model.to_string()));
-        }
-        // Unsloth (et OpenAI-compatible) : embeddings réels du provider actif.
-        // Le repli local déterministe reste documenté et explicite.
-        if config.provider == "unsloth" || config.provider == "openai" {
-            return documents::provider_embed(&config, &inputs)
-                .await
-                .map_err(ChatError::Provider);
         }
         Ok(inputs
             .iter()
@@ -427,93 +378,6 @@ mod tests {
         let vector = glm_memory::local_embedding("Le marsupial bondit.");
         assert_eq!(vector.len(), glm_server::EMBEDDING_DIMENSIONS);
         assert_eq!(vector.len(), glm_memory::LOCAL_EMBEDDING_DIM);
-    }
-
-    #[test]
-    fn unsloth_protocol_and_local_flag_are_recognized() {
-        assert_eq!(
-            parse_protocol("unsloth").expect("protocole"),
-            glm_llm::provider::Protocol::Unsloth
-        );
-    }
-
-    #[test]
-    fn embedding_model_entry_uses_the_active_unsloth_engine() {
-        let db = Arc::new(Db::open_in_memory().expect("base"));
-        let backend = DesktopBackend::new(db.clone());
-        // Le backend local intégré (v19) est détecté par défaut.
-        assert!(backend.embedding_model_entry().is_some());
-
-        db.set_setting("documents.embedProvider", "local")
-            .expect("repli local");
-        assert!(backend.embedding_model_entry().is_none());
-
-        db.set_setting("documents.embedProvider", "unsloth")
-            .expect("provider");
-        let entry = backend.embedding_model_entry().expect("entrée embeddings");
-        assert_eq!(
-            entry.id,
-            "unsloth-local/sentence-transformers:unsloth/bge-small-en-v1.5"
-        );
-        assert!(entry.embeddings);
-        assert!(entry.local);
-        assert_eq!(entry.embedding_dimensions, Some(384));
-    }
-
-    /// Stub HTTP minimal : répond une fois à `/v1/embeddings`.
-    fn spawn_embeddings_stub() -> u16 {
-        use std::io::{Read, Write};
-        use std::net::TcpListener;
-        let listener = TcpListener::bind("127.0.0.1:0").expect("stub");
-        let port = listener.local_addr().expect("adresse").port();
-        std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().expect("connexion");
-            let mut buffer = [0u8; 8192];
-            let _ = stream.read(&mut buffer);
-            let body = serde_json::json!({
-                "object": "list",
-                "data": [{ "index": 0, "embedding": [0.1, 0.2, 0.3, 0.4] }],
-                "model": "sentence-transformers:unsloth/bge-small-en-v1.5"
-            })
-            .to_string();
-            let response = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                body.len(),
-                body
-            );
-            let _ = stream.write_all(response.as_bytes());
-        });
-        port
-    }
-
-    #[tokio::test]
-    async fn unsloth_embeddings_are_routed_to_the_real_provider() {
-        let port = spawn_embeddings_stub();
-        let db = Arc::new(Db::open_in_memory().expect("base"));
-        db.save_provider(
-            Some("unsloth-local"),
-            "Unsloth Studio (local)",
-            "unsloth",
-            &format!("http://127.0.0.1:{port}/v1"),
-            true,
-        )
-        .expect("provider");
-        db.set_setting("documents.embedProvider", "unsloth")
-            .expect("provider embeddings");
-        db.set_setting(
-            "documents.embedModel",
-            "sentence-transformers:unsloth/bge-small-en-v1.5",
-        )
-        .expect("modèle");
-        let backend = DesktopBackend::new(db);
-        let vectors = Backend::embeddings(
-            &backend,
-            glm_server::EMBEDDING_MODEL_ID,
-            vec!["ping".into()],
-        )
-        .await
-        .expect("embeddings Unsloth");
-        assert_eq!(vectors, vec![vec![0.1, 0.2, 0.3, 0.4]]);
     }
 
     #[test]

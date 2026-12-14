@@ -43,7 +43,7 @@ beforeEach(() => {
   useAppStore.setState({ locale: "fr", autoRead: false });
   useChatStore.setState({
     selectedModel: "qwen3:8b",
-    selectedProviderId: "unsloth-local",
+    selectedProviderId: "ollama-local",
     activeSessionId: "s1",
     messages: [],
     stream: null,

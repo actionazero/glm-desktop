@@ -25,7 +25,6 @@ import { Topbar } from "./components/Topbar";
 import { ChatView } from "./components/ChatView";
 import { Composer } from "./components/Composer";
 import { ErrorBanner } from "./components/ErrorBanner";
-import { SetupBanner } from "./components/SetupBanner";
 import { SidePanel } from "./components/SidePanel";
 import { DoctorDialog } from "./components/DoctorDialog";
 import { MemoryDialog } from "./components/MemoryDialog";
@@ -371,7 +370,6 @@ export default function App() {
       <Sidebar />
       <main className="app-main">
         <Topbar />
-        <SetupBanner />
         <ErrorBanner />
         <Suspense
           fallback={

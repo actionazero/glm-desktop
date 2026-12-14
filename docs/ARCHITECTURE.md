@@ -7,7 +7,7 @@ elle passe par des **commandes Tauri** et reçoit des **événements** streamés
 
 ```
 UI React → commande Tauri → glm-core
-  → routeur (Unsloth Studio local / cloud opt-in / agent externe)
+  → routeur (local Ollama / cloud opt-in / agent externe)
   → assemblage prompt (persona + mémoire RAG + outils + skills)
   → glm-llm  ou  glm-agents (adaptateur CLI)
   → événements streamés (token, tool_use, file_change, cost, status)
@@ -22,14 +22,14 @@ sessions, traces, coûts, tokens, diffs.
 | Crate | Rôle | Jalon |
 |---|---|---|
 | `glm-core` | Domaine : bots, sessions, messages, routage, chemins de données | M0 |
-| `glm-llm` | Providers (Unsloth Studio, OpenAI-compatible, Anthropic, Google), streaming, tool-calling normalisé, embeddings | M1–2.4 |
+| `glm-llm` | Providers (Ollama, OpenAI-compatible, Anthropic, Google), streaming, tool-calling normalisé | M1 |
 | `glm-agents` | Adaptateurs de CLIs, flotte, worktrees git isolés, merge supervisé | M4–M8 |
 | `glm-mcp` | Client MCP stdio + **HTTP streamable**, serveur MCP intégré (`--mcp`) | M3–M8 |
 | `glm-memory` | SQLite (WAL), FTS5, bots, mémoire, RAG, documents, galerie, profils, prompts, automatisations, import | M1–M14 |
 | `glm-voice` | VAD énergétique, phrases, WAV et réglages voix — logique pure | M5 / M11 |
 | `glm-tools` | Outils sandboxés via `bwrap` (primitives) | M2 |
 | `glm-avatars` | Générateur procédural de Dots, export PNG/SVG | M2 (rendu UI) |
-| `glm-server` | Serveur HTTP local compatible OpenAI (auth, SSE, échantillonnage, embeddings, function calling relayé), partagé app/CLI | M14–2.3 |
+| `glm-server` | Serveur HTTP local compatible OpenAI (auth, SSE, échantillonnage, embeddings, function calling relayé), partagé app/CLI | M14–2.2 |
 | `glm-cli` | Binaire `glm` : diagnostic, benchmark, serveur, chat, import, prompts | M6 / M14 |
 
 `apps/desktop/src-tauri` est le seul binaire graphique. Il expose les commandes
@@ -86,14 +86,10 @@ Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
   `images_delete`, `images_favorite`, `images_export`, `images_open`.
 - Commandes M9 : `documents_list`, `documents_ingest`, `documents_reindex`,
   `documents_delete`, `documents_search`, `documents_stats`,
-  `documents_open_path`, `documents_embedding_status`,
-  `documents_probe_embedding`, `search_messages_hybrid`.
-- Commandes 2.3 : `unsloth_status` (binaire, studio, clé, modèle chargé,
-  embeddings réels) et `unsloth_open_studio` (URL locale ou lancement détaché
-  `unsloth studio`).
+  `documents_open_path`, `search_messages_hybrid`.
 - Commandes M1 : `list_sessions`, `create_session`, `rename_session`,
   `delete_session`, `list_messages`, `branch_session`, `send_message`,
-  `stop_generation`, `regenerate`, `edit_message`,
+  `stop_generation`, `regenerate`, `edit_message`, `ollama_models`,
   `export_session`, `list_bots`, `create_bot`, `update_bot`, `delete_bot`,
   `set_session_bot`, `list_memories`, `add_memory`, `delete_memory`,
   `search_memories`, `search_messages`, `hardware_info`, `list_skills`,
@@ -127,20 +123,10 @@ fichier → attachments::extract_with_meta (PDF/DOCX/PPTX/XLSX/EPUB/HTML/TXT/MD/
         → document_chunks (texte + BLOB f32 little-endian)
 ```
 
-- **Embeddings** : Unsloth `/v1/embeddings` (modèle par défaut
-  `sentence-transformers:unsloth/bge-small-en-v1.5`, 384D), OpenAI
+- **Embeddings** : Ollama `/api/embed` (repli `/api/embeddings`), OpenAI
   `/v1/embeddings`, ou repli local déterministe (`local-hash-256` : mots et
-  trigrammes hachés, normalisés L2). Le moteur est résolu depuis `settings`
-  (`documents.embedProvider`, `documents.embedProviderId`,
-  `documents.embedModel`, `documents.embedDim`) — schéma v19. Quand un
-  provider Unsloth activé existe et qu'aucun moteur n'est choisi, Unsloth est
-  retenu. Le modèle réellement utilisé est inscrit sur chaque extrait et sur
-  le document.
-- **Pannes** : pour Unsloth, aucun repli silencieux. `embed_hashed` renvoie
-  une erreur typée ; l'ingestion marque le document `failed`, la recherche
-  renvoie un message explicite, et le doctor (CLI/UI) rejoue un vrai appel
-  `/v1/embeddings`. OpenAI-compatible conserve le repli local, toujours
-  signalé par un warning et le nom `local-hash-256`.
+  trigrammes hachés, normalisés L2) si le provider échoue. Le modèle réellement
+  utilisé est inscrit sur chaque extrait et sur le document.
 - **Vecteurs** : `sqlite-vec` n'est pas requis. Les BLOB `f32` sont relus en
   Rust et comparés par cosinus.
 - **Recherche** : BM25 FTS5 et classement cosinus fusionnés par Reciprocal Rank
@@ -155,28 +141,6 @@ fichier → attachments::extract_with_meta (PDF/DOCX/PPTX/XLSX/EPUB/HTML/TXT/MD/
   résultats citent `nom · page/section`, un score et `Fichier : <chemin>`, ce
   qui permet à l'UI d'afficher des puces de sources cliquables. L'injection
   automatique dans le prompt (`documents.inject`) ajoute 4 passages BM25.
-
-## Unsloth Studio local (2.3)
-
-`glm-llm::unsloth::UnslothProvider` implémente `Protocol::Unsloth` :
-
-- `/v1/models` (Bearer) → `ModelInfo { loaded, context_length, vision, tools }` ;
-- `/v1/chat/completions` SSE, avec repli JSON si le serveur ignore
-  `stream: true` ; `stream_options.include_usage` fournit l'usage ;
-- **`enable_tools: false` dans chaque corps de chat** (le studio n'exécute pas
-  les outils) ; `tools`/`tool_choice` restent transmis pour le function-calling
-  côté client ;
-- `/v1/embeddings` et `chat_once` (JSON non streamé) ;
-- erreurs typées `Unauthorized` / `Unreachable` / `ModelNotLoaded` avec
-  guidance (`/v1/load`, `unsloth studio run --model …`).
-
-L'identifiant de provider stable créé par l'UI est `unsloth-local` ; le secret
-est dans le trousseau (`service=glm-desktop`, `account=unsloth-local`). La CLI
-accepte le même alias sans ligne SQLite. Le doctor partage la résolution
-(provider SQLite sinon virtuel) et teste réellement `/v1/models` puis
-`/v1/embeddings`. `unsloth_open_studio` ouvre l'URL locale et ne lance
-`unsloth studio` (détaché, sans capture de sortie) que si le studio ne répond
-pas.
 
 ## Images, galerie et OCR (M10)
 
@@ -319,7 +283,7 @@ Studio
 À chaque tour, le backend construit `Vec<ToolDefinition>` depuis un registre
 commun : outils intégrés (lecture/écriture/listage, shell sandboxé, web, capture),
 outils des serveurs MCP connectés (`mcp__<serveur>__<outil>`) et compétences
-locales (`skill__<id>`). Les protocoles traduisent ce schéma dans leur
+locales (`skill__<id>`). Les quatre protocoles traduisent ce schéma dans leur
 format natif et normalisent les appels en `ChatEvent::ToolCall`.
 
 `chat::start_generation` boucle au maximum 8 fois :
@@ -457,7 +421,7 @@ Backend (trait)                     glm-server
   └─ CliBackend (glm serve)            ├─ POST /v1/chat/completions
        DB + secret-tool                │     JSON | SSE data: + [DONE]
                                        ├─ POST /v1/completions (pont)
-                                       └─ POST /v1/embeddings  (RAG réel)
+                                       └─ POST /v1/embeddings  (RAG M9 local)
 ```
 
 - **Écoute** : `TcpListener::bind("127.0.0.1", port)`, port par défaut 8765
@@ -469,14 +433,13 @@ Backend (trait)                     glm-server
   les octets. Sans jeton, `authorize` refuse toute adresse non locale (défense
   en plus de l'écoute sur la boucle locale).
 - **Modèles** : `/v1/models` interroge les providers activés (délai 8 s),
-  expose `provider/model`, `owned_by`, `context_length`, `local`,
-  `capabilities {vision, tools, embeddings}` et, pour Unsloth, `loaded`. Les
-  `ModelInfo` viennent des capacités réelles (OpenRouter
-  `architecture`/`supported_parameters`, Unsloth `/v1/models` avec `loaded`). Le moteur d'embeddings configuré est annoncé avec sa
-  dimension native (384 pour Unsloth) ; l'entrée virtuelle
-  `glm-local/embedding` (256D) n'est ajoutée que si le backend n'expose aucun
-  moteur réel. Un client peut envoyer l'identifiant complet ou le nom nu ; le
-  backend nu cherche le modèle chez les providers, local d'abord.
+  expose `provider/model`, `owned_by`, `context_length`, `local` et
+  `capabilities {vision, tools, embeddings}` reflétant les `ModelInfo` réels
+  (Ollama `capabilities`/`details`, OpenRouter `architecture`/
+  `supported_parameters`). L'entrée `glm-local/embedding` est toujours ajoutée
+  (`embedding_dimensions: 256`). Un client peut envoyer l'identifiant complet
+  ou le nom nu ; le backend nu cherche le modèle chez les providers, local
+  d'abord.
 - **Chat** : messages `system`/`user`/`assistant`, `tool` (avec
   `tool_call_id`) et assistant `tool_calls`. Le rôle historique `function`
   reste converti en contexte utilisateur. Les images data-URL sont transmises
@@ -484,13 +447,11 @@ Backend (trait)                     glm-server
   puis côté backend (capacités du protocole) et transmises au corps HTTP du
   provider ; un paramètre non supporté renvoie 400. Le serveur **n'exécute
   aucun outil** : voir la section Function calling ci-dessous.
-- **Embeddings** : `POST /v1/embeddings` valide `input` et `dimensions` (1 à
-  4096), puis appelle `Backend::embeddings`. Unsloth/OpenAI délèguent au
-  provider réel (`/v1/embeddings`) ; le mode local garde
+- **Embeddings** : `POST /v1/embeddings` valide `input` et `dimensions`, puis
+  appelle `Backend::embeddings` ; les backends app/CLI délèguent à
   `glm_memory::local_embedding` (`local-hash-256`, 256D, L2). Le serveur
-  conserve la dimension native par défaut, refuse `dimensions` au-delà,
-  tronque puis renormalise, estime `prompt_tokens` (4 car./token) et renvoie
-  `object: "list"`, `data[].index`, `usage`.
+  tronque à `dimensions` et renormalise, estime `prompt_tokens` (4 car./token)
+  et renvoie `object: "list"`, `data[].index`, `usage`.
 - **Erreurs** : `{"error":{"message","type","param","code"}}` avec 400
   (`invalid_parameter_value`, `unsupported_parameter`, JSON invalide), 401
   (jeton), 403 (non local sans jeton), 404 (`model_not_found`), 429
@@ -562,26 +523,6 @@ Provider ── ChatEvent::ToolCall(id, name, arguments) ──▶ glm-server
   (JSON et SSE golden, round-trip `role=tool`, 400 allowlist/blacklist/malformés,
   `tool_choice`) et tests de la politique dans `tool_policy.rs`.
 
-## Migration v19 — backend local Unsloth Studio
-
-`glm_memory::SCHEMA_VERSION = 19`. La migration est idempotente et ne touche
-que les connexions locales et leurs références :
-
-- les lignes `providers` dont le protocole est l'ancien moteur local passent à
-  `unsloth`, nom « Unsloth Studio », URL `http://127.0.0.1:8888/v1` ;
-- l'identifiant local historique devient `unsloth-local` ; s'il existe déjà,
-  les deux lignes sont fusionnées (`enabled` en OU, `created_at` le plus
-  ancien, ligne intégrée non supprimable) ;
-- `messages.provider_id`, `subagent_profiles.provider_id` et `model_pins` sont
-  réécrits vers `unsloth-local` ;
-- `documents.embedProvider`/`ProviderId` sont convertis ; un modèle du moteur
-  retiré est effacé pour laisser le défaut Unsloth ; les réglages de fenêtre
-  native de l'ancien moteur sont supprimés ;
-- le réglage `setup.unsloth.reconfigure = 1` déclenche la bannière UI, effacée
-  par un test réussi ou l'enregistrement de la clé ;
-- sessions, messages, réglages, documents/RAG, automatisations, imports et
-  historiques restent intacts. Aucun secret n'est lu ni copié.
-
 ## Options d'échantillonnage (2.1)
 
 ```
@@ -593,6 +534,8 @@ glm-server (validation des bornes)
       └─ Provider::chat_with_options(model, messages, tools, options, cancel)
            ├─ OpenAI-compatible : temperature, top_p, max_tokens, stop, seed,
            │                      presence_penalty, frequency_penalty
+           ├─ Ollama            : options.temperature/top_p/num_predict/stop/
+           │                      seed/presence_penalty/frequency_penalty
            ├─ Anthropic         : max_tokens, temperature, top_p,
            │                      stop_sequences
            └─ Gemini            : generationConfig (temperature, topP,

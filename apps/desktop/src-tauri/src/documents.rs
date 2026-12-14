@@ -29,29 +29,18 @@ pub const SETTING_PROVIDER: &str = "documents.embedProvider";
 pub const SETTING_MODEL: &str = "documents.embedModel";
 pub const SETTING_BASE_URL: &str = "documents.embedBaseUrl";
 pub const SETTING_PROVIDER_ID: &str = "documents.embedProviderId";
-pub const SETTING_DIM: &str = "documents.embedDim";
 pub const SETTING_QUOTA_MB: &str = "documents.quotaMb";
 pub const SETTING_TOP_K: &str = "documents.topK";
 pub const SETTING_INJECT: &str = "documents.inject";
-/// Modèle d'embeddings Unsloth par défaut (384 dimensions).
-pub const DEFAULT_UNSLOTH_EMBED_MODEL: &str = glm_llm::unsloth::DEFAULT_EMBEDDING_MODEL;
-/// Dimension native du modèle Unsloth par défaut.
-pub const DEFAULT_UNSLOTH_EMBED_DIM: usize = glm_llm::unsloth::DEFAULT_EMBEDDING_DIM;
-/// Identifiant stable du provider Unsloth créé par l'UI.
-pub const UNSLOTH_PROVIDER_ID: &str = "unsloth-local";
 
 /// Configuration d'embedding résolue depuis les réglages et les providers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EmbeddingConfig {
-    /// `unsloth`, `openai` ou `local`.
+    /// `ollama`, `openai` ou `local`.
     pub provider: String,
     pub model: String,
     pub base_url: String,
     pub api_key: Option<String>,
-    /// Provider SQLite associé (clé du trousseau, URL, nom).
-    pub provider_id: Option<String>,
-    /// Dimension annoncée par le modèle (384 pour Unsloth par défaut).
-    pub dimensions: Option<usize>,
 }
 
 impl EmbeddingConfig {
@@ -61,52 +50,20 @@ impl EmbeddingConfig {
             model: LOCAL_EMBEDDING_MODEL.into(),
             base_url: String::new(),
             api_key: None,
-            provider_id: None,
-            dimensions: Some(glm_memory::LOCAL_EMBEDDING_DIM),
         }
     }
 
-    /// Résout le provider/modèle : Unsloth Studio si un provider local
-    /// Unsloth existe, OpenAI-compatible avec la clé du provider (Secret
-    /// Service), ou repli local explicite. Aucun réseau silencieux : sans
-    /// moteur configuré, le repli déterministe est annoncé.
+    /// Résout le provider/modèle : Ollama local par défaut, OpenAI-compatible
+    /// avec la clé du provider existant (Secret Service), ou repli local.
     pub fn load(db: &Db) -> Self {
-        let configured = db
+        let provider = db
             .get_setting(SETTING_PROVIDER)
             .ok()
             .flatten()
-            .filter(|value| !value.trim().is_empty());
-        let has_unsloth = db
-            .list_providers()
-            .unwrap_or_default()
-            .iter()
-            .any(|provider| provider.protocol == "unsloth" && provider.enabled);
-        let explicit = configured.unwrap_or_else(|| {
-            if has_unsloth {
-                "unsloth".to_string()
-            } else {
-                "local".to_string()
-            }
-        });
-        let model = db
-            .get_setting(SETTING_MODEL)
-            .ok()
-            .flatten()
-            .filter(|value| !value.trim().is_empty());
-        let dimensions = db
-            .get_setting(SETTING_DIM)
-            .ok()
-            .flatten()
-            .and_then(|value| value.trim().parse::<usize>().ok())
-            .filter(|value| *value > 0);
-        let base_override = db
-            .get_setting(SETTING_BASE_URL)
-            .ok()
-            .flatten()
-            .filter(|value| !value.trim().is_empty());
-        match explicit.as_str() {
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| "ollama".to_string());
+        match provider.as_str() {
             "local" => Self::local(),
-            "unsloth" => Self::unsloth(db, model, dimensions, base_override),
             "openai" => {
                 let providers = db.list_providers().unwrap_or_default();
                 let requested = db
@@ -120,125 +77,62 @@ impl EmbeddingConfig {
                     .or_else(|| {
                         providers
                             .iter()
-                            .find(|provider| provider.enabled && provider.protocol != "unsloth")
+                            .find(|provider| provider.enabled && provider.protocol != "ollama")
                     });
-                let model = model.unwrap_or_else(|| "text-embedding-3-small".to_string());
+                let model = db
+                    .get_setting(SETTING_MODEL)
+                    .ok()
+                    .flatten()
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or_else(|| "text-embedding-3-small".to_string());
                 match selected {
                     Some(provider) => Self {
                         provider: "openai".into(),
                         model,
                         base_url: provider.base_url.clone(),
                         api_key: secrets::load(&provider.id).ok().flatten(),
-                        provider_id: Some(provider.id.clone()),
-                        dimensions,
                     },
                     None => Self {
                         provider: "openai".into(),
                         model,
-                        base_url: base_override
+                        base_url: db
+                            .get_setting(SETTING_BASE_URL)
+                            .ok()
+                            .flatten()
+                            .filter(|value| !value.trim().is_empty())
                             .unwrap_or_else(|| "https://api.openai.com".to_string()),
                         api_key: None,
-                        provider_id: None,
-                        dimensions,
                     },
                 }
             }
             _ => {
-                // Valeur historique ou inconnue : Unsloth si disponible,
-                // sinon repli local déterministe — jamais de réseau muet.
-                if has_unsloth {
-                    Self::unsloth(db, model, dimensions, base_override)
-                } else {
-                    Self::local()
+                let model = db
+                    .get_setting(SETTING_MODEL)
+                    .ok()
+                    .flatten()
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or_else(|| "nomic-embed-text".to_string());
+                let base_url = db
+                    .get_setting(SETTING_BASE_URL)
+                    .ok()
+                    .flatten()
+                    .filter(|value| !value.trim().is_empty())
+                    .or_else(|| {
+                        db.get_provider("ollama-local")
+                            .ok()
+                            .flatten()
+                            .map(|provider| provider.base_url)
+                    })
+                    .or_else(|| std::env::var("OLLAMA_HOST").ok())
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or_else(|| glm_llm::ollama::DEFAULT_BASE_URL.to_string());
+                Self {
+                    provider: "ollama".into(),
+                    model,
+                    base_url,
+                    api_key: None,
                 }
             }
-        }
-    }
-
-    /// Résolution Unsloth : provider SQLite (`unsloth-local` ou le premier
-    /// provider au protocole `unsloth`), sinon configuration virtuelle avec la
-    /// clé du trousseau `unsloth-local`.
-    fn unsloth(
-        db: &Db,
-        model: Option<String>,
-        dimensions: Option<usize>,
-        base_override: Option<String>,
-    ) -> Self {
-        let providers = db.list_providers().unwrap_or_default();
-        let requested = db
-            .get_setting(SETTING_PROVIDER_ID)
-            .ok()
-            .flatten()
-            .filter(|value| !value.trim().is_empty());
-        let selected = requested
-            .as_deref()
-            .and_then(|id| providers.iter().find(|provider| provider.id == id))
-            .or_else(|| {
-                providers
-                    .iter()
-                    .find(|provider| provider.id == UNSLOTH_PROVIDER_ID)
-            })
-            .or_else(|| {
-                providers
-                    .iter()
-                    .find(|provider| provider.protocol == "unsloth")
-            });
-        let provider_id = selected
-            .map(|provider| provider.id.clone())
-            .unwrap_or_else(|| UNSLOTH_PROVIDER_ID.to_string());
-        let base_url = base_override
-            .or_else(|| selected.map(|provider| provider.base_url.clone()))
-            .unwrap_or_else(|| glm_llm::unsloth::DEFAULT_BASE_URL.to_string());
-        Self {
-            provider: "unsloth".into(),
-            model: model.unwrap_or_else(|| DEFAULT_UNSLOTH_EMBED_MODEL.to_string()),
-            base_url,
-            api_key: secrets::load(&provider_id).ok().flatten(),
-            provider_id: Some(provider_id),
-            dimensions: Some(dimensions.unwrap_or(DEFAULT_UNSLOTH_EMBED_DIM)),
-        }
-    }
-}
-
-/// État de la configuration d'embeddings, exposé au doctor et aux réglages.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EmbeddingStatus {
-    pub provider: String,
-    pub model: String,
-    pub base_url: String,
-    pub provider_id: Option<String>,
-    pub dimensions: Option<usize>,
-    pub has_key: bool,
-    /// Prêt pour un appel réel (configuration complète).
-    pub ready: bool,
-    pub error: Option<String>,
-}
-
-impl EmbeddingStatus {
-    pub fn load(db: &Db) -> Self {
-        let config = EmbeddingConfig::load(db);
-        let mut error = None;
-        if config.provider == "unsloth" {
-            if config.api_key.is_none() {
-                error = Some(format!(
-                    "Clé API Unsloth absente : enregistrez-la dans Réglages → Connexions \
-                     (compte « {} »).",
-                    config.provider_id.as_deref().unwrap_or(UNSLOTH_PROVIDER_ID)
-                ));
-            } else if config.model.trim().is_empty() {
-                error = Some("Modèle d'embeddings Unsloth non configuré.".into());
-            }
-        }
-        Self {
-            provider: config.provider.clone(),
-            model: config.model.clone(),
-            base_url: config.base_url.clone(),
-            provider_id: config.provider_id.clone(),
-            dimensions: config.dimensions,
-            has_key: config.api_key.is_some(),
-            ready: error.is_none(),
-            error,
         }
     }
 }
@@ -251,8 +145,6 @@ pub struct EmbedOutcome {
     pub cached: usize,
     pub computed: usize,
     pub warning: Option<String>,
-    /// Erreur bloquante (Unsloth : aucun repli silencieux).
-    pub error: Option<String>,
 }
 
 /// Progression simple par document (un événement IPC par étape).
@@ -293,10 +185,8 @@ fn cache_model(config: &EmbeddingConfig) -> &str {
 
 /// Calcule les embeddings avec cache et batching.
 ///
-/// - Unsloth : aucune bascule silencieuse. Un échec renvoie `error` et
-///   l'ingestion/la recherche échouent avec un message actionnable.
-/// - OpenAI-compatible : l'ancien repli local déterministe reste disponible,
-///   mais il est toujours signalé dans `warning` et `model`.
+/// En cas d'échec du provider (Ollama/OpenAI), bascule intégralement sur le
+/// repli local déterministe et l'indique dans `warning` et `model`.
 pub async fn embed_hashed(
     db: &Db,
     config: &EmbeddingConfig,
@@ -309,7 +199,6 @@ pub async fn embed_hashed(
             cached: 0,
             computed: 0,
             warning: None,
-            error: None,
         };
     }
 
@@ -337,7 +226,6 @@ pub async fn embed_hashed(
             cached,
             computed: 0,
             warning: None,
-            error: None,
         };
     }
 
@@ -378,30 +266,15 @@ pub async fn embed_hashed(
                 cached,
                 computed: missing.len(),
                 warning: None,
-                error: None,
             };
         }
 
-        let failure = failure.unwrap_or_else(|| "erreur inconnue".to_string());
-        if config.provider == "unsloth" {
-            return EmbedOutcome {
-                vectors: Vec::new(),
-                model: requested_model,
-                cached,
-                computed: 0,
-                warning: None,
-                error: Some(format!(
-                    "Embeddings Unsloth indisponibles (modèle « {} ») : {failure}",
-                    config.model
-                )),
-            };
-        }
-
-        // Repli local complet (OpenAI-compatible) : on recalcule le lot manquant
-        // avec le modèle déterministe, en réutilisant son propre cache.
+        // Repli local complet : on recalcule le lot manquant avec le modèle
+        // déterministe, en réutilisant son propre cache si présent.
         let warning = format!(
-            "Embeddings « {} » indisponibles ({failure}) : repli local « {LOCAL_EMBEDDING_MODEL} ».",
-            config.model
+            "Embeddings « {} » indisponibles ({}) : repli local « {LOCAL_EMBEDDING_MODEL} ».",
+            config.model,
+            failure.unwrap_or_else(|| "erreur inconnue".to_string())
         );
         let mut computed = 0usize;
         for index in missing {
@@ -429,7 +302,6 @@ pub async fn embed_hashed(
             cached,
             computed,
             warning: Some(warning),
-            error: None,
         };
     }
 
@@ -450,33 +322,21 @@ pub async fn embed_hashed(
         cached,
         computed,
         warning: None,
-        error: None,
     }
 }
 
-/// Appelle le provider d'embeddings (Unsloth ou OpenAI-compatible).
-pub(crate) async fn provider_embed(
+/// Appelle le provider d'embeddings (Ollama puis repli legacy, ou OpenAI).
+async fn provider_embed(
     config: &EmbeddingConfig,
     texts: &[String],
 ) -> Result<Vec<Vec<f32>>, String> {
-    if config.provider == "local" {
-        return Ok(texts.iter().map(|text| local_embedding(text)).collect());
-    }
-    if config.provider == "unsloth" {
-        let provider =
-            glm_llm::unsloth::UnslothProvider::new(&config.base_url, config.api_key.clone());
-        return provider
-            .embed_texts(&config.model, texts.to_vec())
-            .await
-            .map_err(|error| error.to_string());
-    }
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(60))
         .build()
         .map_err(|error| error.to_string())?;
     match config.provider.as_str() {
         "openai" => {
-            let url = embedding_url(&config.base_url);
+            let url = embedding_url(&config.base_url, "openai");
             let mut request = client.post(&url).json(&serde_json::json!({
                 "model": config.model,
                 "input": texts,
@@ -500,32 +360,53 @@ pub(crate) async fn provider_embed(
             }
             parse_embeddings(&body, "embeddings")
         }
-        other => Err(format!(
-            "Moteur d'embeddings inconnu : {other}. Choisissez Unsloth Studio, \
-             OpenAI-compatible ou le repli local."
-        )),
+        _ => {
+            let url = embedding_url(&config.base_url, "ollama");
+            let response = client
+                .post(&url)
+                .json(&serde_json::json!({
+                    "model": config.model,
+                    "input": texts,
+                }))
+                .send()
+                .await;
+            if let Ok(response) = response {
+                if response.status().is_success() {
+                    if let Ok(body) = response.json::<serde_json::Value>().await {
+                        if let Ok(vectors) = parse_embeddings(&body, "embeddings") {
+                            if vectors.len() == texts.len() {
+                                return Ok(vectors);
+                            }
+                        }
+                    }
+                }
+            }
+            // Ancien endpoint Ollama, un texte à la fois.
+            let mut vectors = Vec::with_capacity(texts.len());
+            for text in texts {
+                let legacy_url = embedding_url(&config.base_url, "ollama-legacy");
+                let response = client
+                    .post(&legacy_url)
+                    .json(&serde_json::json!({ "model": config.model, "prompt": text }))
+                    .send()
+                    .await
+                    .map_err(|error| error.to_string())?;
+                let status = response.status();
+                let body: serde_json::Value =
+                    response.json().await.map_err(|error| error.to_string())?;
+                if !status.is_success() {
+                    return Err(format!("HTTP {}", status.as_u16()));
+                }
+                vectors.push(
+                    parse_embeddings(&body, "embedding")?
+                        .into_iter()
+                        .next()
+                        .ok_or("Réponse Ollama sans vecteur".to_string())?,
+                );
+            }
+            Ok(vectors)
+        }
     }
-}
-
-/// Vérifie réellement le moteur d'embeddings configuré et renvoie sa
-/// dimension native. Utilisé par le doctor (CLI et UI).
-pub async fn probe_embedding(db: &Db) -> Result<usize, String> {
-    let config = EmbeddingConfig::load(db);
-    if config.provider == "unsloth" && config.api_key.is_none() {
-        return Err(format!(
-            "Clé API Unsloth absente : enregistrez-la dans Réglages → Connexions              (compte « {} »).",
-            config
-                .provider_id
-                .as_deref()
-                .unwrap_or(UNSLOTH_PROVIDER_ID)
-        ));
-    }
-    let vectors = provider_embed(&config, &["Vérification des embeddings.".to_string()]).await?;
-    vectors
-        .first()
-        .map(Vec::len)
-        .filter(|dimension| *dimension > 0)
-        .ok_or_else(|| "Le provider n'a renvoyé aucun vecteur.".to_string())
 }
 
 fn parse_embeddings(body: &serde_json::Value, key: &str) -> Result<Vec<Vec<f32>>, String> {
@@ -556,12 +437,13 @@ fn parse_embeddings(body: &serde_json::Value, key: &str) -> Result<Vec<Vec<f32>>
     }
 }
 
-fn embedding_url(base_url: &str) -> String {
+fn embedding_url(base_url: &str, kind: &str) -> String {
     let base = base_url.trim().trim_end_matches('/');
-    if base.ends_with("/v1") {
-        format!("{base}/embeddings")
-    } else {
-        format!("{base}/v1/embeddings")
+    match kind {
+        "ollama" => format!("{base}/api/embed"),
+        "ollama-legacy" => format!("{base}/api/embeddings"),
+        _ if base.ends_with("/v1") => format!("{base}/embeddings"),
+        _ => format!("{base}/v1/embeddings"),
     }
 }
 
@@ -683,20 +565,10 @@ pub async fn ingest_path(
         .map(|chunk| (content_hash(&chunk.content), chunk.content.clone()))
         .collect();
     let embeddings = embed_hashed(db, config, &items).await;
-    if let Some(error) = embeddings.error.as_deref() {
-        db.fail_document(&document.id, error)
-            .map_err(|failure| failure.to_string())?;
-        return Err(error.to_string());
-    }
     if embeddings.vectors.len() != chunks.len() {
         db.fail_document(&document.id, "Embeddings incomplets.")
             .map_err(|error| error.to_string())?;
         return Err("Embeddings incomplets : réessayez.".into());
-    }
-    if let Some(dimension) = embeddings.vectors.first().map(Vec::len) {
-        if dimension > 0 {
-            let _ = db.set_setting(SETTING_DIM, &dimension.to_string());
-        }
     }
 
     let drafts: Vec<DocumentChunkDraft> = chunks
@@ -769,13 +641,6 @@ pub async fn search(
     }
     let hash = content_hash(query);
     let embedding = embed_hashed(db, config, &[(hash.clone(), query.to_string())]).await;
-    if let Some(error) = embedding.error.as_deref() {
-        return Err(format!(
-            "Recherche sémantique indisponible : {error} La recherche lexicale seule \
-             n'est pas utilisée pour ne pas masquer la panne ; corrigez le moteur \
-             d'embeddings puis réessayez."
-        ));
-    }
     let mut query_vector = embedding
         .vectors
         .first()
@@ -996,98 +861,31 @@ mod tests {
     #[test]
     fn builds_provider_urls() {
         assert_eq!(
-            embedding_url("https://api.openai.com/v1"),
+            embedding_url("http://127.0.0.1:11434", "ollama"),
+            "http://127.0.0.1:11434/api/embed"
+        );
+        assert_eq!(
+            embedding_url("http://127.0.0.1:11434/", "ollama-legacy"),
+            "http://127.0.0.1:11434/api/embeddings"
+        );
+        assert_eq!(
+            embedding_url("https://api.openai.com/v1", "openai"),
             "https://api.openai.com/v1/embeddings"
         );
         assert_eq!(
-            embedding_url("https://api.openai.com/"),
-            "https://api.openai.com/v1/embeddings"
-        );
-        assert_eq!(
-            embedding_url("https://example.test"),
+            embedding_url("https://example.test", "openai"),
             "https://example.test/v1/embeddings"
         );
     }
 
     #[test]
-    fn parses_single_and_batch_payloads() {
+    fn parses_openai_and_ollama_payloads() {
         let body = serde_json::json!({ "embeddings": [[0.1, 0.2], [0.3, 0.4]] });
         let vectors = parse_embeddings(&body, "embeddings").expect("vecteurs");
         assert_eq!(vectors, vec![vec![0.1, 0.2], vec![0.3, 0.4]]);
         let legacy = serde_json::json!({ "embedding": [0.5, 0.6] });
         let vectors = parse_embeddings(&legacy, "embedding").expect("vecteur");
         assert_eq!(vectors, vec![vec![0.5, 0.6]]);
-    }
-
-    #[test]
-    fn unsloth_becomes_the_default_embedding_engine_when_configured() {
-        let db = Db::open_in_memory().expect("db");
-        db.save_provider(
-            Some("unsloth-local"),
-            "Unsloth Studio (local)",
-            "unsloth",
-            glm_llm::unsloth::DEFAULT_BASE_URL,
-            true,
-        )
-        .expect("provider");
-        let config = EmbeddingConfig::load(&db);
-        assert_eq!(config.provider, "unsloth");
-        assert_eq!(config.model, DEFAULT_UNSLOTH_EMBED_MODEL);
-        assert_eq!(config.dimensions, Some(384));
-        assert_eq!(config.provider_id.as_deref(), Some("unsloth-local"));
-        assert_eq!(config.base_url, glm_llm::unsloth::DEFAULT_BASE_URL);
-        assert_eq!(cache_model(&config), DEFAULT_UNSLOTH_EMBED_MODEL);
-    }
-
-    #[test]
-    fn explicit_settings_override_the_detection() {
-        let db = Db::open_in_memory().expect("db");
-        db.save_provider(
-            Some("unsloth-local"),
-            "Unsloth Studio (local)",
-            "unsloth",
-            glm_llm::unsloth::DEFAULT_BASE_URL,
-            true,
-        )
-        .expect("provider");
-        db.set_setting(SETTING_PROVIDER, "local").expect("setting");
-        assert_eq!(EmbeddingConfig::load(&db).provider, "local");
-
-        db.set_setting(SETTING_PROVIDER, "unsloth")
-            .expect("setting");
-        db.set_setting(SETTING_MODEL, "sentence-transformers:unsloth/bge-m3")
-            .expect("modèle");
-        db.set_setting(SETTING_DIM, "1024").expect("dimension");
-        let config = EmbeddingConfig::load(&db);
-        assert_eq!(config.provider, "unsloth");
-        assert_eq!(config.model, "sentence-transformers:unsloth/bge-m3");
-        assert_eq!(config.dimensions, Some(1024));
-    }
-
-    #[test]
-    fn unsloth_status_never_contains_a_secret() {
-        let db = Db::open_in_memory().expect("db");
-        let account = format!("unsloth-test-{}", uuid::Uuid::new_v4());
-        db.save_provider(
-            Some(&account),
-            "Unsloth test",
-            "unsloth",
-            glm_llm::unsloth::DEFAULT_BASE_URL,
-            true,
-        )
-        .expect("provider");
-        db.set_setting(SETTING_PROVIDER, "unsloth")
-            .expect("setting");
-        let status = EmbeddingStatus::load(&db);
-        assert_eq!(status.provider, "unsloth");
-        assert_eq!(status.model, DEFAULT_UNSLOTH_EMBED_MODEL);
-        assert_eq!(status.dimensions, Some(384));
-        if !status.has_key {
-            assert!(!status.ready);
-            let text = serde_json::to_string(&status).expect("json");
-            assert!(text.contains("Clé API Unsloth absente"));
-            assert!(!text.contains("sk-"));
-        }
     }
 
     #[tokio::test]
@@ -1195,74 +993,5 @@ mod tests {
         }
         assert!(!hits.is_empty(), "aucun passage pour « {query} »");
         assert!(hits.iter().any(|hit| hit.path == path));
-    }
-
-    /// Test manuel réel des embeddings Unsloth sur une **copie** de base :
-    ///
-    /// ```text
-    /// GLM_TEST_UNSLOTH=1 GLM_TEST_DB=/tmp/opencode/glm23/glm.db \
-    ///   cargo test -p glm-desktop manual_unsloth_rag_roundtrip -- --ignored --nocapture
-    /// ```
-    ///
-    /// La clé est lue dans le trousseau via `EmbeddingConfig::load` ; elle
-    /// n'est jamais passée en argument ni affichée. Le document temporaire et
-    /// ses vecteurs sont supprimés à la fin.
-    #[tokio::test]
-    #[ignore = "test manuel : GLM_TEST_UNSLOTH=1 et GLM_TEST_DB=<copie de base>"]
-    async fn manual_unsloth_rag_roundtrip() {
-        if std::env::var("GLM_TEST_UNSLOTH").as_deref() != Ok("1") {
-            eprintln!("GLM_TEST_UNSLOTH absent : test ignoré.");
-            return;
-        }
-        let db_path = std::env::var("GLM_TEST_DB").expect("GLM_TEST_DB");
-        let db = Db::open(Path::new(&db_path)).expect("base de test");
-        let config = EmbeddingConfig::load(&db);
-        assert_eq!(config.provider, "unsloth", "moteur d'embeddings");
-        assert!(
-            config.api_key.is_some(),
-            "clé API Unsloth absente du trousseau"
-        );
-        assert_eq!(
-            config.model,
-            "sentence-transformers:unsloth/bge-small-en-v1.5"
-        );
-        let directory = tempfile::tempdir().expect("tempdir");
-        let path = directory.path().join("quokka.txt");
-        std::fs::write(
-            &path,
-            "# Quokka\n\nThe quokka is a small macropod from Rottnest Island, \
-             Australia. It is often called the happiest animal in the world \
-             because of its smiling face.\n\n# Ocelot\n\nThe ocelot is a wild \
-             cat found in South America.",
-        )
-        .expect("écriture");
-        let document = ingest_path(&db, &path, &config, None, 0, 1)
-            .await
-            .expect("ingestion Unsloth");
-        eprintln!(
-            "Document indexé : {} · {} extraits · modèle {:?}",
-            document.name, document.chunk_count, document.embed_model
-        );
-        assert!(document.chunk_count >= 1);
-        let hits = search(
-            &db,
-            "Which Australian marsupial is famous for smiling?",
-            3,
-            &config,
-        )
-        .await
-        .expect("recherche sémantique");
-        for hit in &hits {
-            eprintln!(
-                "→ {} · {:?} · score {:.3} · {}",
-                hit.name, hit.section, hit.score, hit.origin
-            );
-        }
-        assert!(
-            hits.iter().any(|hit| hit.name == "quokka.txt"),
-            "le document n'est pas retrouvé par la recherche sémantique"
-        );
-        db.delete_document(&document.id)
-            .expect("nettoyage document");
     }
 }

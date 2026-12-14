@@ -47,35 +47,22 @@ notify-send -a "GLM Desktop" "Agent terminé" "Le diff est prêt à être revu."
   le portail.
 - Audio : PipeWire.
 
-## Unsloth Studio (local)
+## Service Ollama (utilisateur)
 
-Unsloth Studio est le **seul backend local** depuis la 2.4.0. C'est un serveur
-OpenAI-compatible lancé par l'utilisateur, sans service système. GLM Desktop ne
-l'installe ni ne le supervise :
+Configuration fournie au jalon M6, **activation seulement après accord** :
 
-```bash
-# une seule fois (outil uv)
-uv tool install unsloth
-
-# démarrage réel, avec le modèle et le variant GGUF
-unsloth studio run --model unsloth/LFM2.5-VL-3B-GGUF \
-  --gguf-variant UD-Q4_K_XL --disable-tools
+```ini
+# ~/.config/systemd/user/glm-ollama.service.d/override.conf
+[Service]
+Environment="OLLAMA_MAX_LOADED_MODELS=1"
+Environment="OLLAMA_KEEP_ALIVE=10m"
+Environment="OLLAMA_NUM_CTX=8192"
 ```
 
-- API sur `http://127.0.0.1:8888/v1`, interface web sur
-  `http://127.0.0.1:8888`.
-- La clé `API Key: sk-unsloth-…` affichée au démarrage se colle dans
-  **Réglages → Connexions → Unsloth Studio** ; elle est stockée dans le
-  trousseau (compte `unsloth-local`), jamais en SQLite.
-- Le bouton **Ouvrir Unsloth Studio** du doctor ouvre l'interface ; si le
-  studio ne répond pas, GLM Desktop lance `unsloth studio` détaché puis ouvre
-  l'URL.
-- `glm doctor` vérifie le binaire, le studio, la clé, le modèle chargé et un
-  vrai appel d'embeddings. Depuis la 2.4.0, un studio arrêté, une clé refusée
-  ou l'absence de modèle chargé fait échouer le diagnostic (code 1) ; les
-  actions correctives sont affichées.
-- Embeddings RAG : `sentence-transformers:unsloth/bge-small-en-v1.5`
-  (384 dimensions), configuré dans **Réglages → Documents & RAG**.
+```bash
+systemctl --user daemon-reload
+systemctl --user restart ollama.service
+```
 
 ## Installation du paquet
 
@@ -90,14 +77,14 @@ Dépendances runtime : `webkit2gtk-4.1`, `gtk3`, `libsoup3`, `bubblewrap`,
 ## Diagnostic
 
 ```bash
-glm doctor                          # GPU/CUDA, RAM, zram, Unsloth Studio, modèle, agents, outils
+glm doctor                          # GPU/CUDA, RAM, zram, Ollama, modèles, agents, outils
 glm doctor benchmark                # premier token, tok/s, chargement, RAM/VRAM
 glm doctor benchmark --model nom    # modèle précis
 glm doctor benchmark --json         # sortie machine
 ```
 
-Le diagnostic sort en code 0 si Unsloth Studio répond, accepte la clé et a au
-moins un modèle chargé ; sinon 1, avec les commandes de correction.
+Le diagnostic sort en code 0 si Ollama répond et qu'au moins un modèle est
+installé ; sinon 1, avec les commandes de correction.
 
 ## MCP et recherche web (M3)
 
@@ -114,8 +101,7 @@ moins un modèle chargé ; sinon 1, avec les commandes de correction.
 
 ## Voix et vision (M5)
 
-- **Vision locale** : chargez un modèle multimodal dans Unsloth Studio
-  (`unsloth studio run --model unsloth/LFM2.5-VL-3B-GGUF`). Collez une capture
+- **Vision locale** : `ollama pull qwen2.5vl:3b` (3,2 Go). Collez une capture
   (Ctrl+V) ou utilisez le bouton image ; OCR `tesseract` en secours.
 - **Dictée** : `pacman -S pipewire-tools whisper-cpp` puis
   `export GLM_WHISPER_MODEL=/chemin/ggml-base.bin`. Variante :

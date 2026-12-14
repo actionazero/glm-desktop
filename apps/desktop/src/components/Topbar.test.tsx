@@ -44,14 +44,14 @@ beforeEach(() => {
     ],
     activeSessionId: "s1",
     selectedModel: "modele-test",
-    selectedProviderId: "unsloth-local",
+    selectedProviderId: "ollama-local",
     providers: [
       {
         provider: {
-          id: "unsloth-local",
-          name: "Unsloth Studio",
-          protocol: "unsloth",
-          baseUrl: "http://127.0.0.1:8888/v1",
+          id: "ollama-local",
+          name: "Ollama local",
+          protocol: "ollama",
+          baseUrl: "http://127.0.0.1:11434",
           enabled: true,
           isBuiltin: true,
           createdAt: 1,
@@ -105,86 +105,5 @@ describe("Topbar — groupes responsive", () => {
     fireEvent.click(screen.getByLabelText("Plus d'actions"));
     expect(screen.getByText("Exporter en HTML")).toBeTruthy();
     expect(screen.getByText("Panneau latéral")).toBeTruthy();
-  });
-});
-
-describe("Topbar — état Unsloth", () => {
-  const unslothModel = {
-    name: "unsloth/LFM2.5-VL-3B-GGUF",
-    size: 0,
-    parameterSize: "",
-    quantization: "UD-Q4_K_XL",
-    family: "",
-    contextLength: 128000,
-    vision: true,
-    tools: true,
-    loaded: true,
-  };
-
-  it("affiche un point vert et le tooltip quand le modèle est chargé", async () => {
-    useChatStore.setState({
-      selectedProviderId: "unsloth-local",
-      selectedModel: unslothModel.name,
-      providers: [
-        {
-          provider: {
-            id: "unsloth-local",
-            name: "Unsloth Studio (local)",
-            protocol: "unsloth",
-            baseUrl: "http://127.0.0.1:8888/v1",
-            enabled: true,
-            isBuiltin: false,
-            createdAt: 1,
-            updatedAt: 1,
-          },
-          hasKey: true,
-          keyHint: "sk-…1234",
-          local: true,
-        },
-      ],
-      modelGroups: [
-        {
-          providerId: "unsloth-local",
-          providerName: "Unsloth Studio (local)",
-          protocol: "unsloth",
-          local: true,
-          error: null,
-          models: [unslothModel],
-        },
-      ],
-    });
-    const { container } = render(<Topbar />);
-    const dot = await waitFor(() => {
-      const found = container.querySelector(".pill-state.is-loaded");
-      expect(found).not.toBeNull();
-      return found as HTMLElement;
-    });
-    expect(dot.getAttribute("title")).toBe("Unsloth · modèle chargé en mémoire");
-  });
-
-  it("signale un studio injoignable sur la pill", async () => {
-    useChatStore.setState({
-      selectedProviderId: "unsloth-local",
-      selectedModel: unslothModel.name,
-      modelGroups: [
-        {
-          providerId: "unsloth-local",
-          providerName: "Unsloth Studio (local)",
-          protocol: "unsloth",
-          local: true,
-          error: "Unsloth Studio injoignable",
-          models: [],
-        },
-      ],
-    });
-    const { container } = render(<Topbar />);
-    const dot = await waitFor(() => {
-      const found = container.querySelector(".pill-state.is-error");
-      expect(found).not.toBeNull();
-      return found as HTMLElement;
-    });
-    expect(dot.getAttribute("title")).toBe(
-      "Unsloth Studio injoignable ou clé refusée",
-    );
   });
 });

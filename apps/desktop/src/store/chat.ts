@@ -11,7 +11,8 @@ import type {
   DonePayload,
   GenerationOutcome,
   HardwareInfo,
-  ModelInfo,
+  OllamaModel,
+  OllamaStatus,
   ProviderModels,
   ProviderView,
   SendResult,
@@ -52,7 +53,7 @@ interface ChatState {
   error: string | null;
   /** Échec du chargement des conversations, affiché dans la sidebar. */
   sessionsError: string | null;
-  models: ModelInfo[];
+  models: OllamaModel[];
   modelsLoading: boolean;
   modelsError: string | null;
   selectedModel: string | null;
@@ -129,9 +130,6 @@ interface ChatState {
 const MODEL_STORAGE_KEY = "glm-desktop/selected-model";
 const SELECTION_KEY = "glm-desktop/selection";
 
-/// Identifiant stable du backend local (Unsloth Studio).
-export const LOCAL_PROVIDER_ID = "unsloth-local";
-
 const PREFERRED_MODELS = [
   "qwen3:8b",
   "qwen2.5-coder:7b",
@@ -140,7 +138,7 @@ const PREFERRED_MODELS = [
   "qwen2.5:1.5b",
 ];
 
-function pickModel(models: ModelInfo[], stored: string | null): string | null {
+function pickModel(models: OllamaModel[], stored: string | null): string | null {
   if (stored && models.some((model) => model.name === stored)) return stored;
   for (const preferred of PREFERRED_MODELS) {
     const match = models.find(
@@ -151,30 +149,10 @@ function pickModel(models: ModelInfo[], stored: string | null): string | null {
   return models[0]?.name ?? stored;
 }
 
-function visionModel(models: ModelInfo[]): string | null {
+function visionModel(models: OllamaModel[]): string | null {
   return (
     models.find((model) => /(vl|vision)/i.test(model.name))?.name ??
     null
-  );
-}
-
-/// Erreur du premier backend local (Unsloth Studio), sans panne muette.
-function localModelsError(groups: ProviderModels[]): string | null {
-  return groups.find((group) => group.local)?.error ?? null;
-}
-
-/// Provider connu de la liste, sinon le backend local puis le premier.
-function resolveProviderId(
-  requested: string | null,
-  providers: ProviderView[],
-): string {
-  if (requested && providers.some((entry) => entry.provider.id === requested)) {
-    return requested;
-  }
-  return (
-    providers.find((entry) => entry.local)?.provider.id ??
-    providers[0]?.provider.id ??
-    LOCAL_PROVIDER_ID
   );
 }
 
@@ -285,7 +263,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   modelsLoading: false,
   modelsError: null,
   selectedModel: readSelection()?.model ?? readStoredModel(),
-  selectedProviderId: readSelection()?.provider ?? LOCAL_PROVIDER_ID,
+  selectedProviderId: readSelection()?.provider ?? "ollama-local",
   selectedPriceIn: readSelection()?.priceIn ?? null,
   selectedPriceOut: readSelection()?.priceOut ?? null,
   providers: [],
@@ -307,49 +285,38 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       return;
     }
 
-    const [
-      sessionsResult,
-      groupsResult,
-      pinsResult,
-      botsResult,
-      voiceResult,
-      providersResult,
-    ] = await Promise.allSettled([
-      invoke<Session[]>("list_sessions"),
-      invoke<ProviderModels[]>("list_all_models"),
-      invoke<Array<[string, string]>>("list_model_pins"),
-      invoke<Bot[]>("list_bots"),
-      invoke<VoiceStatus>("voice_status"),
-      invoke<ProviderView[]>("list_providers"),
-    ]);
+    const [sessionsResult, modelsResult, botsResult, voiceResult, providersResult] =
+      await Promise.allSettled([
+        invoke<Session[]>("list_sessions"),
+        invoke<OllamaStatus>("ollama_models"),
+        invoke<Bot[]>("list_bots"),
+        invoke<VoiceStatus>("voice_status"),
+        invoke<ProviderView[]>("list_providers"),
+      ]);
 
     const sessions =
       sessionsResult.status === "fulfilled" ? sessionsResult.value : [];
     const bots = botsResult.status === "fulfilled" ? botsResult.value : [];
-    const groups = groupsResult.status === "fulfilled" ? groupsResult.value : [];
-    const models = groups.flatMap((group) => group.models);
-    const pins = pinsResult.status === "fulfilled" ? pinsResult.value : [];
-    const modelsError =
-      groupsResult.status === "fulfilled"
-        ? localModelsError(groups)
-        : errorMessage(groupsResult.reason);
+    let models: OllamaModel[] = [];
+    let modelsError: string | null = null;
+    if (modelsResult.status === "fulfilled") {
+      models = modelsResult.value.models;
+      modelsError = modelsResult.value.error;
+    } else {
+      modelsError = errorMessage(modelsResult.reason);
+    }
 
     const providers =
       providersResult.status === "fulfilled" ? providersResult.value : [];
-    const storedProvider = resolveProviderId(
-      get().selectedProviderId,
-      providers,
-    );
+    const storedProvider = get().selectedProviderId ?? "ollama-local";
     const selected =
-      storedProvider === LOCAL_PROVIDER_ID
+      storedProvider === "ollama-local"
         ? pickModel(models, get().selectedModel)
         : get().selectedModel ?? models[0]?.name ?? null;
     set({
       sessions,
       models,
       modelsError,
-      modelGroups: groups,
-      pins,
       selectedModel: selected,
       selectedProviderId: storedProvider,
       providers,
@@ -369,6 +336,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
 
     const first = sessions[0];
     if (first) await get().openSession(first.id);
+    void get().loadAllModels();
   },
 
   refreshSessions: async () => {
@@ -396,20 +364,9 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         invoke<Array<[string, string]>>("list_model_pins"),
       ]);
       const flat = groups.flatMap((group) => group.models);
+      const ollama = groups.find((group) => group.providerId === "ollama-local");
       let selectedModel = get().selectedModel;
       let selectedProvider = get().selectedProviderId;
-      // Un identifiant stocké qui n'existe plus retombe sur un provider réel.
-      if (
-        !selectedProvider ||
-        !groups.some((group) => group.providerId === selectedProvider)
-      ) {
-        const firstGroup = groups.find((group) => group.models.length > 0);
-        selectedProvider =
-          firstGroup?.providerId ??
-          groups.find((group) => group.local)?.providerId ??
-          LOCAL_PROVIDER_ID;
-        selectedModel = firstGroup?.models[0]?.name ?? selectedModel;
-      }
       if (!selectedModel && flat.length > 0) {
         const firstGroup = groups.find((group) => group.models.length > 0);
         selectedModel = firstGroup?.models[0]?.name ?? flat[0].name;
@@ -427,7 +384,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         models: flat,
         pins,
         modelsLoading: false,
-        modelsError: localModelsError(groups),
+        modelsError: ollama?.error ?? null,
         selectedModel,
         selectedProviderId: selectedProvider,
       });
@@ -451,10 +408,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       const providers = await invoke<ProviderView[]>("list_providers");
       set({ providers });
       if (!providers.some((entry) => entry.provider.id === get().selectedProviderId)) {
-        const fallback =
-          providers.find((entry) => entry.local)?.provider.id ??
-          providers[0]?.provider.id ??
-          LOCAL_PROVIDER_ID;
+        const fallback = providers[0]?.provider.id ?? "ollama-local";
         set({ selectedProviderId: fallback });
       }
     } catch (error) {
@@ -585,10 +539,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     if (!text || get().status === "streaming") return;
     const model = get().selectedModel;
     if (!model) {
-      set({
-        error:
-          "Aucun modèle disponible. Démarrez Unsloth Studio puis rafraîchissez les modèles.",
-      });
+      set({ error: "Aucun modèle disponible. Démarrez Ollama puis rafraîchissez." });
       return;
     }
 
@@ -605,7 +556,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         sessionId,
         content: text,
         model,
-        providerId: get().selectedProviderId ?? LOCAL_PROVIDER_ID,
+        providerId: get().selectedProviderId ?? "ollama-local",
         priceIn: get().selectedPriceIn,
         priceOut: get().selectedPriceOut,
         force: false,
@@ -651,7 +602,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         sessionId: message.sessionId,
         messageId,
         model,
-        providerId: get().selectedProviderId ?? LOCAL_PROVIDER_ID,
+        providerId: get().selectedProviderId ?? "ollama-local",
         priceIn: get().selectedPriceIn,
         priceOut: get().selectedPriceOut,
       });
@@ -680,7 +631,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         messageId,
         content: text,
         model,
-        providerId: get().selectedProviderId ?? LOCAL_PROVIDER_ID,
+        providerId: get().selectedProviderId ?? "ollama-local",
         priceIn: get().selectedPriceIn,
         priceOut: get().selectedPriceOut,
       });
@@ -943,7 +894,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   },
 
   setModel: (name, providerId, priceIn, priceOut) => {
-    const provider = providerId ?? get().selectedProviderId ?? LOCAL_PROVIDER_ID;
+    const provider = providerId ?? get().selectedProviderId ?? "ollama-local";
     set({
       selectedModel: name,
       selectedProviderId: provider,
@@ -973,7 +924,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         sessionId: budget.sessionId,
         messageId: budget.messageId,
         model,
-        providerId: get().selectedProviderId ?? LOCAL_PROVIDER_ID,
+        providerId: get().selectedProviderId ?? "ollama-local",
         priceIn: get().selectedPriceIn,
         priceOut: get().selectedPriceOut,
       });

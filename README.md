@@ -18,30 +18,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
-- **2.4.0 — migration SQLite v19 et suppression du moteur local historique** — le backend local
-  est désormais **Unsloth Studio uniquement**. La migration convertit les
-  connexions existantes (ancien protocole local → `unsloth`, URL
-  `http://127.0.0.1:8888/v1`, identifiant `unsloth-local`) en conservant
-  sessions, messages, réglages, documents/RAG, automatisations et historiques.
-  Une bannière « Connexion locale à reconfigurer (Unsloth Studio) » s'affiche
-  au premier lancement ; un test réussi ou l'enregistrement de la clé la retire.
-  `glm doctor` ne contrôle plus qu'Unsloth (binaire, studio, clé, modèle chargé,
-  embeddings) et propose les actions correctives. Aucun secret n'est stocké en
-  base : la clé reste dans le trousseau système.
-- **Unsloth Studio local 2.3.0** — nouveau protocole `unsloth` et provider
-  dédié (`http://127.0.0.1:8888/v1` par défaut). Chat JSON/SSE, liste
-  `/v1/models` avec `loaded`/`context_length`, function calling standard et
-  **`enable_tools: false` envoyé dans chaque corps de chat** (le studio
-  n'exécute jamais les outils). Les erreurs sont typées (401 = clé à
-  reconfigurer, connexion refusée = studio injoignable, modèle non chargé =
-  guidance `/v1/load`). Réglages → Connexions, sélecteur de modèles, pill
-  topbar, doctor CLI/UI et `glm chat --provider unsloth-local`.
-- **Embeddings RAG réels via Unsloth** — `/v1/embeddings` avec
-  `sentence-transformers:unsloth/bge-small-en-v1.5` (384 dimensions) pour
-  l'ingestion et la recherche ; configuration dans `settings`, schéma SQLite
-  v19. Aucun repli silencieux : une
-  panne d'embeddings bloque l'ingestion/la recherche avec un message explicite.
-- **Function calling côté client 2.4.0** — `/v1/chat/completions` accepte le
+- **Function calling côté client 2.2.0** — `/v1/chat/completions` accepte le
   tableau OpenAI `tools`, relaie les définitions au provider et renvoie
   `tool_calls` (JSON et SSE) sans **jamais exécuter** l'outil. Le tour suivant
   (`role: "tool"`, `tool_call_id`, `name`) est converti en `Message::tool_result`
@@ -79,22 +56,21 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Packaging** — `packaging/aur` (PKGBUILD source + `.SRCINFO`),
   `packaging/nix` (flake + dérivation) et `packaging/flathub` (manifeste,
   AppStream, desktop, icônes). Voir les limites honnêtes plus bas.
-- **Migration SQLite v19** — conversion des connexions locales vers Unsloth
-  Studio, bannière de reconfiguration et données existantes préservées.
-  Migration v18 (`imported_conversations`) conservée, aucun secret en base.
+- **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
+  secret en base.
 
-## État actuel — v2.4.0
+## État actuel — v2.2.0
 
 | Domaine | État |
 |---|---|
-| Chat, providers et **Unsloth Studio** comme backend local unique | ✅ |
+| Chat, providers et contexte Ollama (`num_ctx`) | ✅ |
 | Bots Dots, mémoire et checkpoints Git | ✅ |
 | Flotte, sous-agents et worktrees | ✅ |
 | MCP stdio / HTTP / SSE et Computer Use | ✅ |
 | Tâches d'arrière-plan, Mission Control, aperçu | ✅ |
 | Dictée Superwhisper et synthèse Piper | ✅ |
 | Conversation continue, VAD, barge-in et TTS streaming | ✅ |
-| Bibliothèque de documents et RAG hybride (embeddings Unsloth réels) | ✅ |
+| Bibliothèque de documents et RAG hybride | ✅ |
 | Images (ComfyUI/A1111/OpenAI/Imagen), galerie et OCR | ✅ |
 | Studio : explorateur, éditeur CodeMirror, diff et Git | ✅ |
 | Automatisations cron/intervalle/connecteur/fichier | ✅ |
@@ -128,8 +104,8 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.4.0
-glm doctor           # diagnostic matériel, Unsloth Studio, agents et outils
+glm --version        # 2.2.0
+glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
 yay -S glm-desktop
@@ -142,14 +118,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.4.0_amd64.AppImage
-./GLM-Desktop_2.4.0_amd64.AppImage
+chmod +x GLM-Desktop_2.2.0_amd64.AppImage
+./GLM-Desktop_2.2.0_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.4.0
+nix run github:actionazero/glm-desktop/v2.2.0
 ```
 
 La dérivation se trouve dans `packaging/nix/` ; les hachages sont à renseigner
@@ -165,12 +141,9 @@ Les sources hors ligne Cargo/pnpm doivent être générées avant le build (voir
 
 1. Installez le paquet, l'AppImage ou lancez le binaire.
 2. Choisissez un modèle dans la pastille en haut de la fenêtre.
-3. Pour un modèle local : lancez `unsloth studio run --model <modèle>`, puis
-   sélectionnez-le dans la pastille.
-4. **Réglages → Modèles & Providers** : la connexion **Unsloth Studio**
-   (`http://127.0.0.1:8888/v1`) est le backend local unique. Collez la clé
-   affichée par `unsloth studio` et testez `/v1/models`. Ajoutez un provider
-   cloud si nécessaire (clé stockée dans le trousseau).
+3. Pour un modèle local : `ollama pull qwen3:8b`, puis sélectionnez-le.
+4. **Réglages → Modèles & Providers** : ajoutez un provider cloud (clé stockée
+   dans le trousseau) ou ajustez le contexte Ollama.
 5. **Réglages → Serveur local** : démarrez l'API compatible OpenAI si vous
    voulez brancher un outil externe ; générez un jeton si l'accès doit être
    authentifié. Pour le function calling, cochez explicitement les outils
@@ -195,14 +168,10 @@ GLM_SERVER_TOKEN=… glm serve       # jeton via l'environnement
   Le jeton n'est jamais journalisé ni affiché après sa création.
 - **Modèles** : `/v1/models` liste les providers actifs. Chaque entrée donne
   `id`, `context_length`, `local`, les booléens `vision`/`tools`/`embeddings`
-  (doublés dans `capabilities`) et, pour Unsloth, `loaded`. Le moteur
-  d'embeddings configuré est annoncé avec sa dimension native
-  (`unsloth-local/sentence-transformers:unsloth/bge-small-en-v1.5`,
-  `embedding_dimensions: 384`). L'entrée virtuelle `glm-local/embedding`
-  (256 dimensions) n'apparaît que si aucun moteur réel n'est configuré.
-  Utilisez `provider/model` (par exemple
-  `unsloth-local/unsloth/LFM2.5-VL-3B-GGUF`) ou le nom nu si le modèle est
-  unique.
+  (doublés dans l'objet `capabilities`). L'entrée virtuelle
+  `glm-local/embedding` est toujours présente
+  (`embedding_dimensions: 256`). Utilisez `provider/model` (par exemple
+  `ollama-local/qwen3:8b`) ou le nom nu si le modèle est unique.
 
 ### Paramètres d'échantillonnage
 
@@ -210,11 +179,11 @@ Les valeurs sont validées puis **transmises au corps HTTP du provider**. Un
 paramètre non supporté par le protocole actif est refusé en **400**, jamais
 ignoré.
 
-| Paramètre | Bornes | OpenAI-compatible | Unsloth Studio | Anthropic | Gemini |
+| Paramètre | Bornes | OpenAI-compatible | Ollama | Anthropic | Gemini |
 |---|---|---|---|---|---|
 | `temperature` | 0–2 | ✅ | ✅ | ✅ | ✅ |
 | `top_p` | 0–1 | ✅ | ✅ | ✅ | ✅ |
-| `max_tokens` | entier > 0 | ✅ | ✅ | ✅ | ✅ (`maxOutputTokens`) |
+| `max_tokens` | entier > 0 | ✅ | ✅ (`num_predict`) | ✅ | ✅ (`maxOutputTokens`) |
 | `stop` | chaîne ou ≤ 4 chaînes de ≤ 256 car. | ✅ | ✅ | ✅ (`stop_sequences`) | ✅ (`stopSequences`) |
 | `seed` | entier 64 bits | ✅ | ✅ | ❌ 400 | ✅ |
 | `presence_penalty` | −2–2 | ✅ | ✅ | ❌ 400 | ✅ |
@@ -230,23 +199,11 @@ paramètre ; un paramètre supporté par le protocole mais absent du modèle don
 
 ### Embeddings
 
-`POST /v1/embeddings` route vers le moteur configuré dans
-**Réglages → Documents & RAG** :
-
-- **Unsloth Studio** (`documents.embedProvider = unsloth`, application et
-  `glm serve`) : appel réel à `POST /v1/embeddings`, modèle par défaut
-  `sentence-transformers:unsloth/bge-small-en-v1.5`, **384 dimensions**
-  normalisées L2. L'identifiant `glm-local/embedding` reste accepté comme
-  alias du moteur actif, ainsi que `provider/model`.
-- **OpenAI-compatible** : réel via `/v1/embeddings` dans l'application.
-- **Sans moteur réel** (repli local ou `glm serve` non-Unsloth) :
-  vecteur déterministe local, 256 dimensions, sans réseau — comportement 2.2
-  conservé.
-
-`dimensions` (1–4096) tronque le vecteur puis le renormalise, et ne peut pas
-dépasser la dimension native du modèle. `input` accepte une chaîne ou jusqu'à
-64 chaînes (8 192 caractères chacune, 65 536 au total). `encoding_format`
-n'accepte que `float`.
+`POST /v1/embeddings` s'appuie sur le repli local du RAG M9 : déterministe,
+sans réseau, 256 dimensions normalisées L2. `dimensions` (1–256) tronque le
+vecteur puis le renormalise ; `input` accepte une chaîne ou jusqu'à 64 chaînes
+(8 192 caractères chacune, 65 536 au total). `encoding_format` n'accepte que
+`float`.
 
 ### Outils et function calling
 
@@ -283,7 +240,7 @@ curl http://127.0.0.1:8765/v1/chat/completions \
   -H "Authorization: Bearer $GLM_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "unsloth-local/unsloth/LFM2.5-VL-3B-GGUF",
+    "model": "ollama-local/qwen3:8b",
     "messages": [{"role":"user","content":"Lis notes.txt et résume-le."}],
     "tools": [{
       "type": "function",
@@ -306,7 +263,7 @@ curl http://127.0.0.1:8765/v1/chat/completions \
   -H "Authorization: Bearer $GLM_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "unsloth-local/unsloth/LFM2.5-VL-3B-GGUF",
+    "model": "ollama-local/qwen3:8b",
     "messages": [
       {"role":"user","content":"Lis notes.txt et résume-le."},
       {"role":"assistant","content":null,"tool_calls":[{
@@ -335,7 +292,7 @@ curl http://127.0.0.1:8765/v1/chat/completions \
   -H "Authorization: Bearer $GLM_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "unsloth-local/unsloth/LFM2.5-VL-3B-GGUF",
+    "model": "ollama-local/qwen3:8b",
     "messages": [{"role":"user","content":"Explique le RAG en trois phrases."}],
     "temperature": 0.2,
     "top_p": 0.8,
@@ -349,18 +306,17 @@ curl -N http://127.0.0.1:8765/v1/chat/completions \
   -H "Authorization: Bearer $GLM_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "unsloth-local/unsloth/LFM2.5-VL-3B-GGUF",
+    "model": "ollama-local/qwen3:8b",
     "stream": true,
     "messages": [{"role":"user","content":"Bonjour"}]
   }'
 
-# Embeddings Unsloth (384 dimensions)
+# Embeddings (256 dimensions, puis 64)
 curl http://127.0.0.1:8765/v1/embeddings \
   -H "Authorization: Bearer $GLM_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"model":"unsloth-local/sentence-transformers:unsloth/bge-small-en-v1.5","input":["Le marsupial bondit."]}'
+  -d '{"model":"glm-local/embedding","input":["Le marsupial bondit."]}'
 
-# Alias du moteur actif, troncature à 64 dimensions puis renormalisation
 curl http://127.0.0.1:8765/v1/embeddings \
   -H "Authorization: Bearer $GLM_TOKEN" \
   -H "Content-Type: application/json" \
@@ -372,7 +328,7 @@ Compatible avec tout client qui accepte un `base_url` OpenAI, par exemple :
 ```bash
 OPENAI_BASE_URL=http://127.0.0.1:8765/v1 \
 OPENAI_API_KEY="$GLM_TOKEN" \
-  votre-client --model unsloth-local/unsloth/LFM2.5-VL-3B-GGUF
+  votre-client --model ollama-local/qwen3:8b
 ```
 
 **Limites de l'API** :
@@ -404,8 +360,6 @@ glm doctor benchmark               # latence, tok/s, RAM/VRAM
 glm models [--json]                # modèles des providers actifs
 glm chat "Résume ce fichier" --model qwen3:8b
 glm chat "Bonjour" --provider deepseek --json
-glm chat "Bonjour" --provider unsloth-local \
-  --model unsloth/LFM2.5-VL-3B-GGUF --json
 glm serve [--port 8765] [--token <jeton>]
 glm conversations import export.json --dry-run
 glm conversations import export.json --format chatgpt
@@ -422,11 +376,6 @@ glm prompts export --output prompts.json
   à `~/.local/share/glm-desktop/glm.db`.
 - `glm chat` et `glm models` lisent la configuration SQLite et les clés du
   trousseau exactement comme l'application.
-- **Unsloth** : `glm models` affiche `chargé`/`disponible`. L'alias
-  `--provider unsloth-local` fonctionne même sans ligne SQLite (URL par défaut,
-  clé du trousseau `unsloth-local`). `glm doctor` vérifie le binaire, le studio,
-  la clé, le modèle chargé et les embeddings réels, avec les actions
-  correctives (`unsloth studio run …`, `/v1/load`).
 - `glm automations run` exécute le prompt avec le modèle du profil (ou le
   modèle actif) **sans outils**, journalise l'exécution dans `automation_runs`
   et n'enfile rien pour le démon de l'application.
@@ -453,7 +402,7 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.4.0 vérifiée, non publié |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.2.0 vérifiée |
 | Nix | `packaging/nix/` | flake + dérivation, hachages à renseigner, non construit |
 | Flathub | `packaging/flathub/` | manifeste, AppStream, desktop, icônes, sources hors ligne à générer |
 | Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout |
@@ -465,18 +414,15 @@ Aucune publication (AUR, Flathub) n'a été effectuée. Voir
 
 ### Chat et providers
 
-- **Unsloth Studio local** (backend local unique), OpenAI-compatible,
-  Anthropic et Google Gemini.
+- Ollama natif (`/api/chat`), OpenAI-compatible, Anthropic et Google Gemini.
 - Streaming token par token, raisonnement repliable, markdown GFM, tableaux,
   KaTeX, blocs de code Shiki, copie et retour à la ligne.
 - Sessions SQLite, édition, régénération, branche de conversation, recherche,
   export Markdown / HTML / PDF.
 - Sélecteur groupé par provider (local / cloud / personnalisé), recherche,
-  épingles, contexte, prix et budget quotidien. Pour Unsloth, chaque modèle
-  affiche **chargé** ou **disponible** et la pill topbar indique l'état du
-  studio (point vert/orange/rouge + infobulle).
-- **Contexte** : `context_length` et état `loaded` exposés par Unsloth Studio ;
-  aucun réglage natif de fenêtre côté client.
+  épingles, contexte, prix et budget quotidien.
+- **Contexte Ollama** : `options.num_ctx` configurable par fournisseur
+  (32 768 par défaut) ; agrandissement automatique en cas de contexte dépassé.
 
 ### Bots, mémoire et artifacts
 
@@ -495,10 +441,8 @@ Aucune publication (AUR, Flathub) n'a été effectuée. Voir
   Markdown, CSV et code. Extraction du texte et des métadonnées, quota réglable.
 - **Découpage** par titres et paragraphes (~800 tokens, chevauchement 15 %),
   avec métadonnées fichier, page et section.
-- **Embeddings** : Unsloth Studio (`/v1/embeddings`, 384 dimensions),
-  OpenAI-compatible, ou repli local déterministe **uniquement** pour
-  OpenAI-compatible, toujours signalé. Unsloth n'a aucun repli silencieux :
-  une panne échoue explicitement avec un message et le doctor.
+- **Embeddings** : Ollama (`nomic-embed-text`), OpenAI-compatible ou repli
+  local déterministe si le provider est indisponible.
 - **Recherche hybride** BM25 FTS5 + cosinus, fusion RRF, top-k réglable.
 - **Outil agent `rag_search`** (SAFE) et injection optionnelle des meilleurs
   passages dans le prompt système, avec sources cliquables.
@@ -572,10 +516,8 @@ Aucune publication (AUR, Flathub) n'a été effectuée. Voir
 ```bash
 # Build et exécution (Arch / Omarchy)
 sudo pacman -S --needed base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1 \
-  libsoup3 bubblewrap wl-clipboard grim slurp tesseract poppler \
+  libsoup3 bubblewrap wl-clipboard grim slurp tesseract poppler ollama \
   piper pipewire-tools gnome-keyring
-# Backend local (optionnel mais recommandé)
-# uv tool install unsloth
 
 # OCR français (optionnel)
 sudo pacman -S --needed tesseract-data-fra
@@ -656,13 +598,8 @@ docs/                  ARCHITECTURE, DESIGN, ADAPTERS, OMARCHY,
   `seed` ne sont pas supportés par tous les protocoles ; ils sont refusés en
   400 plutôt qu'ignorés (tableau ci-dessus). Anthropic refuse la combinaison
   `temperature` + `top_p`, relayée depuis l'amont.
-- **Aucun outil exécuté par l'API** : `tools`/`tool_choice` sont relayés au
-  provider (JSON et SSE), mais le serveur ne peut ni exécuter une commande, ni
-  lire un fichier, ni appeler MCP ; l'exécution reste côté client.
-- **Unsloth Studio** : le modèle d'embeddings est configuré côté studio ;
-  GLM Desktop ne le télécharge pas et ne charge pas automatiquement un modèle
-  de chat (`/v1/load` ou `unsloth studio run --model …` restent manuels).
-  Le studio doit être en cours d'exécution ; GLM Desktop ne le supervise pas.
+- **Aucun outil via l'API** : `tools`/`tool_choice` sont ignorés ; l'API ne
+  peut pas exécuter de commande, lire un fichier ou appeler MCP.
 - **E2E** : la suite couvre le layout (sessions, navigation, panneau, pill,
   débordement) dans Chrome système, pas les interactions Tauri natives ni les
   providers réels. Elle exige un environnement graphique headless fonctionnel.

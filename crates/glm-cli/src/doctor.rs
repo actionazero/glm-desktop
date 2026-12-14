@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use crate::provider::{unsloth_embedding, unsloth_provider, virtual_unsloth};
+const OLLAMA_URL: &str = "http://127.0.0.1:11434";
 
 struct Style {
     colors: bool,
@@ -95,6 +95,53 @@ pub fn run_doctor() -> ExitCode {
         }
     }
 
+    let models = ollama_models();
+    match &models {
+        Some(models) if !models.is_empty() => {
+            let processor = ollama_processor();
+            println!(
+                "Ollama      {} {} · {} modèle(s){}",
+                style.ok("✓"),
+                OLLAMA_URL,
+                models.len(),
+                processor
+                    .as_ref()
+                    .map(|value| format!(" · backend {value}"))
+                    .unwrap_or_default()
+            );
+            for model in models {
+                println!("            {}", style.dim(model));
+            }
+            if !models.iter().any(|model| model.starts_with("qwen3")) {
+                warnings.push("Modèle de chat conseillé absent : `ollama pull qwen3:8b`.".into());
+            }
+            if let (Some(_), Some(processor)) = (&gpu, &processor) {
+                if processor.contains("CPU") {
+                    warnings.push(
+                        "Ollama tourne sur CPU alors qu'un GPU est présent : installez \
+                         `ollama-cuda` (+ paquet `cuda`) puis redémarrez Ollama."
+                            .into(),
+                    );
+                }
+            }
+        }
+        Some(_) => {
+            println!(
+                "Ollama      {} serveur joignable, aucun modèle",
+                style.warn("!")
+            );
+            warnings.push("Aucun modèle installé : `ollama pull qwen3:8b`.".into());
+            fatal = true;
+        }
+        None => {
+            println!("Ollama      {} injoignable ({OLLAMA_URL})", style.bad("✗"));
+            warnings.push(
+                "Démarrez Ollama : `systemctl --user start ollama` ou `ollama serve`.".into(),
+            );
+            fatal = true;
+        }
+    }
+
     let agents = glm_agents::detect_all();
     let installed: Vec<&glm_agents::AgentInfo> =
         agents.iter().filter(|agent| agent.installed).collect();
@@ -167,12 +214,6 @@ pub fn run_doctor() -> ExitCode {
         }
     );
 
-    let (unsloth_warnings, unsloth_ready) = unsloth_diagnostics(&style);
-    warnings.extend(unsloth_warnings);
-    if !unsloth_ready {
-        fatal = true;
-    }
-
     println!(
         "\n{}",
         style.dim(
@@ -194,317 +235,6 @@ pub fn run_doctor() -> ExitCode {
         println!("{}", style.ok("Diagnostic OK."));
         ExitCode::SUCCESS
     }
-}
-
-struct StudioProbe {
-    status: Option<u16>,
-    payload: Option<Value>,
-    error: Option<String>,
-}
-
-fn studio_request(
-    client: &reqwest::blocking::Client,
-    base_url: &str,
-    key: Option<&str>,
-    path: &str,
-    body: Option<Value>,
-) -> StudioProbe {
-    let base = glm_llm::unsloth::UnslothProvider::new(base_url, None)
-        .base_url()
-        .to_string();
-    let url = format!("{}{path}", base.trim_end_matches('/'));
-    let mut request = match body {
-        Some(body) => client.post(url).json(&body),
-        None => client.get(url),
-    };
-    if let Some(key) = key.filter(|value| !value.trim().is_empty()) {
-        request = request.bearer_auth(key);
-    }
-    match request.send() {
-        Ok(response) => {
-            let status = response.status().as_u16();
-            match response.json::<Value>() {
-                Ok(payload) => StudioProbe {
-                    status: Some(status),
-                    payload: Some(payload),
-                    error: None,
-                },
-                Err(error) => StudioProbe {
-                    status: Some(status),
-                    payload: None,
-                    error: Some(format!("réponse illisible : {error}")),
-                },
-            }
-        }
-        Err(error) => StudioProbe {
-            status: None,
-            payload: None,
-            error: Some(error.to_string()),
-        },
-    }
-}
-
-fn studio_detail(payload: &Value) -> String {
-    payload
-        .get("error")
-        .and_then(|error| error.get("message"))
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string()
-}
-
-fn unsloth_version() -> Option<String> {
-    let output = Command::new("unsloth").arg("--version").output().ok()?;
-    let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
-    text.push_str(&String::from_utf8_lossy(&output.stderr));
-    text.lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
-        .map(str::to_string)
-}
-
-/// Contrôles Unsloth Studio : binaire, studio joignable, clé valide, modèle
-/// chargé et embeddings configurés. Ne journalise jamais la clé.
-///
-/// Retourne les avertissements et `true` quand le backend local est réellement
-/// prêt (studio joignable, clé acceptée, au moins un modèle chargé).
-fn unsloth_diagnostics(style: &Style) -> (Vec<String>, bool) {
-    let mut warnings = Vec::new();
-    let db_path = glm_core::data_dir().join(glm_memory::DATABASE_FILE);
-    let db = glm_memory::Db::open(&db_path).ok();
-    let configured = db
-        .as_ref()
-        .map(|db| {
-            db.list_providers()
-                .unwrap_or_default()
-                .iter()
-                .any(|provider| provider.protocol == "unsloth")
-        })
-        .unwrap_or(false);
-    let provider = db
-        .as_ref()
-        .map(unsloth_provider)
-        .unwrap_or_else(virtual_unsloth);
-    let key = glm_core::secrets::load(&provider.id).ok().flatten();
-    let installed = have("unsloth");
-    let version = installed.then(unsloth_version).flatten();
-
-    if installed {
-        println!(
-            "Unsloth     {} binaire{}{}",
-            style.ok("✓"),
-            version
-                .as_deref()
-                .map(|value| format!(" · {value}"))
-                .unwrap_or_default(),
-            if key.is_some() {
-                " · clé enregistrée"
-            } else {
-                ""
-            }
-        );
-    } else {
-        println!("Unsloth     {} binaire absent", style.warn("!"));
-        warnings.push(
-            "Unsloth Studio n'est pas installé : `uv tool install unsloth` puis \
-             `unsloth studio run --model <modèle>`."
-                .into(),
-        );
-    }
-
-    let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(20))
-        .build()
-        .ok();
-    let mut studio_ok = false;
-    let mut models_loaded = 0usize;
-    if let Some(client) = &client {
-        let probe = studio_request(client, &provider.base_url, key.as_deref(), "/models", None);
-        let probe_error = probe.error.clone();
-        match (probe.status, probe.payload) {
-            (Some(401) | Some(403), _) => {
-                println!(
-                    "            {} clé absente ou refusée (HTTP {})",
-                    style.bad("✗"),
-                    probe.status.unwrap_or(401)
-                );
-                warnings.push(
-                    "Clé API Unsloth refusée : Réglages → Connexions, ou \
-                     `secret-tool store --label \"GLM Desktop — Unsloth\" service glm-desktop \
-                     account unsloth-local`."
-                        .into(),
-                );
-            }
-            (Some(status), Some(payload)) if (200..300).contains(&status) => {
-                studio_ok = true;
-                let models = payload
-                    .get("data")
-                    .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default();
-                for model in &models {
-                    let loaded = model
-                        .get("loaded")
-                        .and_then(Value::as_bool)
-                        .or_else(|| {
-                            model
-                                .pointer("/status/value")
-                                .and_then(Value::as_str)
-                                .map(|value| value == "loaded")
-                        })
-                        .unwrap_or(false);
-                    if loaded {
-                        models_loaded += 1;
-                        if let Some(name) = model.get("id").and_then(Value::as_str) {
-                            println!(
-                                "            {} studio joignable · modèle chargé {}",
-                                style.ok("✓"),
-                                style.dim(name)
-                            );
-                        }
-                    }
-                }
-                if models.is_empty() {
-                    warnings.push(
-                        "Aucun modèle listé par Unsloth Studio : démarrez-le avec \
-                         `unsloth studio run --model <modèle>`."
-                            .into(),
-                    );
-                } else if models_loaded == 0 {
-                    println!(
-                        "            {} studio joignable · aucun modèle chargé",
-                        style.warn("!")
-                    );
-                    warnings.push(format!(
-                        "Aucun modèle chargé côté studio. {}",
-                        glm_llm::unsloth::LOAD_GUIDANCE
-                    ));
-                }
-            }
-            (Some(status), payload) => {
-                let detail = payload.as_ref().map(studio_detail).unwrap_or_default();
-                println!(
-                    "            {} studio HTTP {status}{}",
-                    style.warn("!"),
-                    if detail.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" — {detail}")
-                    }
-                );
-                warnings.push(format!(
-                    "Unsloth Studio répond HTTP {status}. Vérifiez l'URL ({}).",
-                    provider.base_url
-                ));
-            }
-            (None, _) => {
-                println!(
-                    "            {} studio injoignable ({}){}",
-                    style.bad("✗"),
-                    provider.base_url,
-                    probe_error
-                        .as_deref()
-                        .map(|error| format!(" — {error}"))
-                        .unwrap_or_default()
-                );
-                warnings.push(format!(
-                    "Unsloth Studio injoignable : lancez `unsloth studio run --model <modèle>` \
-                     puis vérifiez l'URL ({}).",
-                    provider.base_url
-                ));
-            }
-        }
-    }
-    if studio_ok {
-        if let Some(client) = &client {
-            if let Some(db) = db.as_ref() {
-                if let Some((stored, model)) = unsloth_embedding(db) {
-                    let embed_key = glm_core::secrets::load(&stored.id).ok().flatten();
-                    if embed_key.is_none() {
-                        println!(
-                            "Embeddings  {} clé absente (compte {})",
-                            style.bad("✗"),
-                            stored.id
-                        );
-                        warnings.push(
-                            "Embeddings Unsloth configurés sans clé : enregistrez la clé API \
-                         dans Réglages → Connexions."
-                                .into(),
-                        );
-                    } else {
-                        let probe = studio_request(
-                            client,
-                            &stored.base_url,
-                            embed_key.as_deref(),
-                            "/embeddings",
-                            Some(json!({ "model": model, "input": ["ping"] })),
-                        );
-                        match (probe.status, probe.payload) {
-                            (Some(status), Some(payload)) if (200..300).contains(&status) => {
-                                let dimension = payload
-                                    .pointer("/data/0/embedding")
-                                    .and_then(Value::as_array)
-                                    .map(Vec::len)
-                                    .unwrap_or(0);
-                                if dimension == 0 {
-                                    println!(
-                                        "Embeddings  {} réponse sans vecteur",
-                                        style.warn("!")
-                                    );
-                                    warnings.push(
-                                        "Le serveur d'embeddings Unsloth n'a renvoyé aucun \
-                                     vecteur : vérifiez `documents.embedModel`."
-                                            .into(),
-                                    );
-                                } else {
-                                    println!(
-                                        "Embeddings  {} {} · {dimension} dimensions",
-                                        style.ok("✓"),
-                                        style.dim(&model)
-                                    );
-                                }
-                            }
-                            (Some(status), payload) => {
-                                let detail =
-                                    payload.as_ref().map(studio_detail).unwrap_or_default();
-                                println!(
-                                    "Embeddings  {} HTTP {status}{}",
-                                    style.bad("✗"),
-                                    if detail.is_empty() {
-                                        String::new()
-                                    } else {
-                                        format!(" — {detail}")
-                                    }
-                                );
-                                warnings.push(format!(
-                                "Embeddings Unsloth indisponibles (HTTP {status}). Vérifiez le \
-                                 modèle configuré côté studio (`documents.embedModel`)."
-                            ));
-                            }
-                            (None, _) => {
-                                println!("Embeddings  {} studio injoignable", style.bad("✗"));
-                                warnings.push(
-                                    "Embeddings Unsloth injoignables : démarrez le studio puis \
-                                 réessayez."
-                                        .into(),
-                                );
-                            }
-                        }
-                    }
-                } else if configured {
-                    println!("Embeddings  {} non routés vers Unsloth", style.warn("!"));
-                    warnings.push(
-                        "Unsloth est configuré mais les embeddings ne l'utilisent pas : \
-                     Réglages → Documents & RAG → moteur « Unsloth Studio »."
-                            .into(),
-                    );
-                }
-            }
-        }
-    }
-
-    let ready = studio_ok && models_loaded > 0;
-    (warnings, ready)
 }
 
 #[derive(Debug)]
@@ -579,84 +309,36 @@ fn have(binary: &str) -> bool {
     std::env::split_paths(&path).any(|directory| directory.join(binary).is_file())
 }
 
-fn api_url(base_url: &str, path: &str) -> String {
-    let base = base_url.trim().trim_end_matches('/');
-    if base.ends_with("/v1") {
-        format!("{base}{path}")
+fn ollama_processor() -> Option<String> {
+    let output = Command::new("ollama").arg("ps").output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let line = text.lines().skip(1).find(|line| !line.trim().is_empty())?;
+    if line.contains("100% GPU") {
+        Some("GPU".into())
+    } else if line.contains("100% CPU") {
+        Some("CPU".into())
     } else {
-        format!("{base}/v1{path}")
+        Some("partagé".into())
     }
 }
 
-/// Cible du benchmark : provider local, clé du trousseau et modèle chargé.
-struct BenchmarkTarget {
-    model: String,
-    base_url: String,
-    api_key: Option<String>,
-}
-
-fn benchmark_target(requested: Option<String>) -> Result<BenchmarkTarget, String> {
-    let db_path = glm_core::data_dir().join(glm_memory::DATABASE_FILE);
-    let db = glm_memory::Db::open(&db_path).map_err(|error| format!("Base : {error}"))?;
-    let provider = unsloth_provider(&db);
-    let api_key = glm_core::secrets::load(&provider.id).ok().flatten();
-    if api_key.is_none() {
-        return Err(format!(
-            "Clé API absente pour Unsloth Studio (compte « {} ») : Réglages → Connexions.",
-            provider.id
-        ));
+fn ollama_models() -> Option<Vec<String>> {
+    let output = Command::new("ollama").arg("list").output().ok()?;
+    if !output.status.success() {
+        return None;
     }
-    let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(30))
-        .build()
-        .map_err(|error| format!("Client HTTP : {error}"))?;
-    let model = match requested.filter(|value| !value.trim().is_empty()) {
-        Some(model) => model,
-        None => {
-            let mut request = client.get(api_url(&provider.base_url, "/models"));
-            if let Some(key) = api_key.as_deref() {
-                request = request.bearer_auth(key);
-            }
-            let payload: Value = request
-                .send()
-                .map_err(|error| {
-                    format!(
-                        "Unsloth Studio injoignable ({}). Lancez \
-                         `unsloth studio run --model <modèle>` : {error}",
-                        provider.base_url
-                    )
-                })?
-                .json()
-                .map_err(|error| format!("Réponse /v1/models illisible : {error}"))?;
-            let models = payload
-                .get("data")
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default();
-            models
-                .iter()
-                .find(|model| {
-                    model
-                        .get("loaded")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false)
-                })
-                .or_else(|| models.first())
-                .and_then(|model| model.get("id").and_then(Value::as_str))
-                .map(str::to_string)
-                .ok_or_else(|| {
-                    format!(
-                        "Aucun modèle listé par Unsloth Studio. {}",
-                        glm_llm::unsloth::LOAD_GUIDANCE
-                    )
-                })?
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut models = Vec::new();
+    for line in text.lines().skip(1) {
+        let name = line.split_whitespace().next().unwrap_or("").trim();
+        if !name.is_empty() {
+            models.push(name.to_string());
         }
-    };
-    Ok(BenchmarkTarget {
-        model,
-        base_url: provider.base_url,
-        api_key,
-    })
+    }
+    Some(models)
 }
 
 // ---- Benchmark -----------------------------------------------------------
@@ -699,14 +381,13 @@ pub fn run_benchmark(args: &[String]) -> ExitCode {
         }
     }
 
-    let target = match benchmark_target(model) {
-        Ok(target) => target,
-        Err(error) => {
-            eprintln!("{error}");
+    let model = match model.or_else(default_model) {
+        Some(model) => model,
+        None => {
+            eprintln!("Aucun modèle disponible. Installez-en un : `ollama pull qwen3:8b`.");
             return ExitCode::FAILURE;
         }
     };
-    let model = target.model;
 
     let (_, ram_before) = meminfo();
     let vram_before = nvidia().map(|gpu| gpu.free_mib);
@@ -723,8 +404,8 @@ pub fn run_benchmark(args: &[String]) -> ExitCode {
 
     eprintln!("Benchmark de {model}…");
     let started = Instant::now();
-    let mut request = client
-        .post(api_url(&target.base_url, "/chat/completions"))
+    let response = client
+        .post(format!("{OLLAMA_URL}/api/chat"))
         .json(&json!({
             "model": model,
             "messages": [{
@@ -732,79 +413,70 @@ pub fn run_benchmark(args: &[String]) -> ExitCode {
                 "content": "Explique en trois phrases pourquoi la mesure des performances d'un modèle local est utile."
             }],
             "stream": true,
-            "stream_options": { "include_usage": true },
-            "temperature": 0,
-            "max_tokens": 160
-        }));
-    if let Some(key) = target.api_key.as_deref() {
-        request = request.bearer_auth(key);
-    }
-    let response = request.send();
+            "options": { "temperature": 0, "num_predict": 160 }
+        }))
+        .send();
 
     let response = match response {
         Ok(response) if response.status().is_success() => response,
         Ok(response) => {
-            let status = response.status();
-            let detail = response.text().unwrap_or_default();
-            eprintln!(
-                "Unsloth Studio a répondu {status}{}",
-                if detail.trim().is_empty() {
-                    String::new()
-                } else {
-                    format!(" — {}", detail.trim())
-                }
-            );
+            eprintln!("Ollama a répondu {}", response.status());
             return ExitCode::FAILURE;
         }
         Err(error) => {
-            eprintln!("Unsloth Studio injoignable ({}): {error}", target.base_url);
+            eprintln!("Ollama injoignable : {error}");
             return ExitCode::FAILURE;
         }
     };
 
     let mut first_token_ms = 0;
     let mut text = String::new();
-    let mut usage = Value::Null;
+    let mut final_chunk = Value::Null;
 
     for line in BufReader::new(response).lines() {
         let Ok(line) = line else { break };
-        let Some(data) = line.trim().strip_prefix("data:") else {
+        if line.trim().is_empty() {
             continue;
-        };
-        let data = data.trim();
-        if data == "[DONE]" {
-            break;
         }
-        let Ok(value) = serde_json::from_str::<Value>(data) else {
+        let Ok(value) = serde_json::from_str::<Value>(&line) else {
             continue;
         };
-        if let Some(content) = value
-            .pointer("/choices/0/delta/content")
-            .and_then(Value::as_str)
-        {
+        if let Some(content) = value.pointer("/message/content").and_then(Value::as_str) {
             if !content.is_empty() && first_token_ms == 0 {
                 first_token_ms = started.elapsed().as_millis();
             }
             text.push_str(content);
         }
-        if let Some(entry) = value.get("usage").filter(|usage| !usage.is_null()) {
-            usage = entry.clone();
+        if value.get("done").and_then(Value::as_bool) == Some(true) {
+            final_chunk = value;
         }
     }
 
     let total_ms = started.elapsed().as_millis();
     let (_, ram_after) = meminfo();
     let vram_after = nvidia().map(|gpu| gpu.free_mib);
-    let eval_count = usage
-        .get("completion_tokens")
+    let eval_count = final_chunk
+        .get("eval_count")
         .and_then(Value::as_u64)
         .unwrap_or(0);
-    let prompt_tokens = usage
-        .get("prompt_tokens")
+    let eval_duration = final_chunk
+        .get("eval_duration")
         .and_then(Value::as_u64)
         .unwrap_or(0);
-    let decode_ms = total_ms.saturating_sub(first_token_ms).max(1);
-    let tokens_per_second = eval_count as f64 / (decode_ms as f64 / 1000.0);
+    let prompt_tokens = final_chunk
+        .get("prompt_eval_count")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let load_ms = final_chunk
+        .get("load_duration")
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
+        / 1_000_000;
+    let tokens_per_second = if eval_duration > 0 {
+        eval_count as f64 / (eval_duration as f64 / 1_000_000_000.0)
+    } else {
+        0.0
+    };
 
     let benchmark = Benchmark {
         model,
@@ -813,8 +485,7 @@ pub fn run_benchmark(args: &[String]) -> ExitCode {
         prompt_tokens,
         eval_tokens: eval_count,
         tokens_per_second,
-        // Le chargement est géré par le studio avant l'appel : non mesuré ici.
-        model_load_ms: 0,
+        model_load_ms: load_ms,
         ram_before_mib: ram_before,
         ram_after_mib: ram_after,
         vram_free_before_mib: vram_before,
@@ -836,6 +507,7 @@ pub fn run_benchmark(args: &[String]) -> ExitCode {
             "  Débit               {:.1} tok/s ({} tokens)",
             benchmark.tokens_per_second, benchmark.eval_tokens
         );
+        println!("  Chargement modèle   {} ms", benchmark.model_load_ms);
         println!(
             "  RAM                 {} → {} Mio",
             benchmark.ram_before_mib, benchmark.ram_after_mib
@@ -847,13 +519,28 @@ pub fn run_benchmark(args: &[String]) -> ExitCode {
     }
 
     if benchmark.eval_tokens == 0 {
-        eprintln!(
-            "Aucun token mesuré : le studio n'a pas renvoyé d'usage. \
-             Vérifiez `unsloth studio run --model <modèle>`."
-        );
+        eprintln!("Aucun token généré : benchmark invalide.");
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
+}
+
+fn default_model() -> Option<String> {
+    let models = ollama_models()?;
+    let preferred = [
+        "qwen3:8b",
+        "qwen2.5-coder:7b",
+        "qwen2.5:7b",
+        "gemma3:4b",
+        "qwen2.5vl:3b",
+        "qwen2.5:1.5b",
+    ];
+    for name in preferred {
+        if models.iter().any(|model| model == name) {
+            return Some(name.to_string());
+        }
+    }
+    models.into_iter().next()
 }
 
 #[cfg(test)]

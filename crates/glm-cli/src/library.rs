@@ -477,7 +477,7 @@ mod tests {
     #[async_trait]
     impl Provider for MockProvider {
         fn protocol(&self) -> Protocol {
-            Protocol::Unsloth
+            Protocol::Ollama
         }
         fn base_url(&self) -> String {
             "mock://".into()

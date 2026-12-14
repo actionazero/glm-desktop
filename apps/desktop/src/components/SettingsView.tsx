@@ -29,8 +29,7 @@ import {
 import type {
   ApprovalsView,
   DocumentStats,
-  EmbeddingStatusView,
-  ModelInfo,
+  OllamaModel,
   ProviderCatalogEntry,
   ProviderTestResult,
   ConnectionView,
@@ -54,7 +53,6 @@ import { translate, type MessageKey } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { SettingsImport } from "./SettingsImport";
 import { SettingsServer } from "./SettingsServer";
-import { UnslothPanel } from "./UnslothPanel";
 
 type SettingsMap = Record<string, string>;
 
@@ -134,64 +132,40 @@ function ProviderEditor({
   onSaved: () => Promise<void>;
 }) {
   const locale = useAppStore((state) => state.locale);
-  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
-    translate(locale, key, vars);
+  const t = (key: MessageKey) => translate(locale, key);
   const [name, setName] = useState(provider?.provider.name ?? "");
   const [protocol, setProtocol] = useState(provider?.provider.protocol ?? "openai");
   const [baseUrl, setBaseUrl] = useState(provider?.provider.baseUrl ?? "");
   const [apiKey, setApiKey] = useState("");
+  const [numCtx, setNumCtx] = useState("32768");
   const [enabled, setEnabled] = useState(provider?.provider.enabled ?? true);
   const [clearKey, setClearKey] = useState(false);
   const [catalogId, setCatalogId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [testFeedback, setTestFeedback] = useState<{
-    state: "ok" | "error";
-    text: string;
-  } | null>(null);
-  const [testing, setTesting] = useState(false);
 
-  async function testDraft() {
-    if (!baseUrl.trim() || testing) return;
-    setTesting(true);
-    setTestFeedback(null);
-    try {
-      const result = await invoke<ProviderTestResult>("test_provider_draft", {
-        input: {
-          protocol,
-          baseUrl: baseUrl.trim(),
-          apiKey: apiKey.trim() ? apiKey.trim() : null,
-          providerId: provider?.provider.id ?? catalogId,
-        },
-      });
-      setTestFeedback(
-        result.ok
-          ? {
-              state: "ok",
-              text: t("settings.providers.testOk", {
-                latency: result.latencyMs,
-                models: result.models,
-              }),
-            }
-          : {
-              state: "error",
-              text: result.error ?? t("settings.providers.testError"),
-            },
-      );
-    } catch (testError) {
-      setTestFeedback({ state: "error", text: errorMessage(testError) });
-    } finally {
-      setTesting(false);
-      window.dispatchEvent(new Event("glm:providers-changed"));
-    }
-  }
+  useEffect(() => {
+    if (protocol !== "ollama") return;
+    let cancelled = false;
+    void invoke<Record<string, string>>("get_settings")
+      .then((settings) => {
+        if (cancelled) return;
+        const id = provider?.provider.id;
+        const specific = id ? settings[`ollama.numCtx.${id}`] : undefined;
+        setNumCtx(specific ?? settings["ollama.numCtx"] ?? "32768");
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [protocol, provider?.provider.id]);
 
   async function submit() {
     if (!name.trim() || !baseUrl.trim() || busy) return;
     setBusy(true);
     setError(null);
     try {
-      await invoke<ProviderView>("save_provider", {
+      const saved = await invoke<ProviderView>("save_provider", {
         input: {
           id: provider?.provider.id ?? catalogId,
           name: name.trim(),
@@ -202,7 +176,17 @@ function ProviderEditor({
           clearKey,
         },
       });
-      window.dispatchEvent(new Event("glm:providers-changed"));
+      if (protocol === "ollama") {
+        const parsed = Math.round(Number(numCtx));
+        const value =
+          Number.isFinite(parsed) && parsed >= 512
+            ? Math.min(parsed, 262144)
+            : 32768;
+        await invoke("set_setting", {
+          key: `ollama.numCtx.${saved.provider.id}`,
+          value: String(value),
+        }).catch(() => undefined);
+      }
       await onSaved();
       onClose();
     } catch (saveError) {
@@ -248,14 +232,12 @@ function ProviderEditor({
                   setProtocol(entry.protocol);
                   setBaseUrl(entry.baseUrl);
                   setCatalogId(
-                    entry.protocol === "unsloth"
-                      ? "unsloth-local"
-                      : entry.name
-                          .toLowerCase()
-                          .normalize("NFD")
-                          .replace(/[\u0300-\u036f]/g, "")
-                          .replace(/[^a-z0-9]+/g, "-")
-                          .replace(/^-+|-+$/g, ""),
+                    entry.name
+                      .toLowerCase()
+                      .normalize("NFD")
+                      .replace(/[\u0300-\u036f]/g, "")
+                      .replace(/[^a-z0-9]+/g, "-")
+                      .replace(/^-+|-+$/g, ""),
                   );
                 }}
               >
@@ -278,10 +260,10 @@ function ProviderEditor({
             <span>{t("settings.providers.protocol")}</span>
             <select value={protocol} onChange={(event) => setProtocol(event.target.value)}>
               <option value="openai">OpenAI-compatible</option>
-              <option value="unsloth">{t("settings.providers.protocolUnsloth")}</option>
               <option value="anthropic">Anthropic</option>
               <option value="google">Google Gemini</option>
-                    </select>
+              <option value="ollama">{t("settings.providers.protocolOllama")}</option>
+            </select>
           </label>
 
           <label className="field">
@@ -293,39 +275,34 @@ function ProviderEditor({
             />
           </label>
 
-          <label className="field">
-            <span>{t("settings.providers.apiKey")}</span>
-            <input
-              type="password"
-              value={apiKey}
-              placeholder={provider?.keyHint ?? t("settings.providers.apiKeyHint")}
-              onChange={(event) => setApiKey(event.target.value)}
-              autoComplete="off"
-            />
-            <span className="field-hint">{t("settings.providers.apiKeyHint")}</span>
-          </label>
+          {protocol === "ollama" && (
+            <label className="field">
+              <span>{t("settings.providers.numCtx")}</span>
+              <input
+                type="number"
+                min={512}
+                max={262144}
+                step={1024}
+                value={numCtx}
+                onChange={(event) => setNumCtx(event.target.value)}
+              />
+              <span className="field-hint">{t("settings.providers.numCtxHint")}</span>
+            </label>
+          )}
 
-          <div className="provider-test-row">
-            <button
-              type="button"
-              className="cta-button"
-              onClick={() => void testDraft()}
-              disabled={testing || !baseUrl.trim()}
-            >
-              {testing && <RefreshCw size={14} className="spin" />}
-              {testing
-                ? t("settings.providers.testing")
-                : t("settings.providers.testConnection")}
-            </button>
-            {testFeedback && (
-              <p
-                className={`provider-test-result is-${testFeedback.state}`}
-                role={testFeedback.state === "error" ? "alert" : "status"}
-              >
-                {testFeedback.text}
-              </p>
-            )}
-          </div>
+          {protocol !== "ollama" && (
+            <label className="field">
+              <span>{t("settings.providers.apiKey")}</span>
+              <input
+                type="password"
+                value={apiKey}
+                placeholder={provider?.keyHint ?? t("settings.providers.apiKeyHint")}
+                onChange={(event) => setApiKey(event.target.value)}
+                autoComplete="off"
+              />
+              <span className="field-hint">{t("settings.providers.apiKeyHint")}</span>
+            </label>
+          )}
 
           <Toggle
             checked={enabled}
@@ -389,13 +366,6 @@ export function SettingsView() {
   const [settings, setSettings] = useState<SettingsMap>({});
   const [stats, setStats] = useState<DbStats | null>(null);
   const [documentStats, setDocumentStats] = useState<DocumentStats | null>(null);
-  const [embeddingStatus, setEmbeddingStatus] =
-    useState<EmbeddingStatusView | null>(null);
-  const [embeddingTesting, setEmbeddingTesting] = useState(false);
-  const [embeddingMessage, setEmbeddingMessage] = useState<{
-    state: "ok" | "error";
-    text: string;
-  } | null>(null);
   const [providers, setProviders] = useState<ProviderView[]>([]);
   const [catalog, setCatalog] = useState<ProviderCatalogEntry[]>([]);
   const [voice, setVoice] = useState<VoiceStatus | null>(null);
@@ -407,7 +377,7 @@ export function SettingsView() {
   const [editor, setEditor] = useState<ProviderView | "new" | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ProviderView | null>(null);
   const [testing, setTesting] = useState<Record<string, string>>({});
-  const [models, setModels] = useState<Record<string, ModelInfo[]>>({});
+  const [models, setModels] = useState<Record<string, OllamaModel[]>>({});
   const [doctorOutput, setDoctorOutput] = useState<string | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
   const [purgeOpen, setPurgeOpen] = useState(false);
@@ -525,54 +495,6 @@ export function SettingsView() {
 
   const get = (key: string, fallback = "") => settings[key] ?? fallback;
   const imageProviderId = imageProvider(get("images.provider", "comfyui")).id;
-  const embedProvider = get("documents.embedProvider", "unsloth");
-  const embedModelDefault =
-    embedProvider === "unsloth"
-      ? "sentence-transformers:unsloth/bge-small-en-v1.5"
-      : embedProvider === "openai"
-        ? "text-embedding-3-small"
-        : "local-hash-256";
-  const embedBaseDefault =
-    embedProvider === "unsloth"
-      ? "http://127.0.0.1:8888/v1"
-      : embedProvider === "openai"
-        ? "https://api.openai.com/v1"
-        : "";
-
-  useEffect(() => {
-    if (section !== "documents" || !inTauri()) return;
-    void invoke<EmbeddingStatusView>("documents_embedding_status")
-      .then(setEmbeddingStatus)
-      .catch(() => setEmbeddingStatus(null));
-  }, [
-    section,
-    settings["documents.embedProvider"],
-    settings["documents.embedModel"],
-    settings["documents.embedProviderId"],
-    settings["documents.embedBaseUrl"],
-  ]);
-
-  async function testEmbeddings() {
-    if (embeddingTesting) return;
-    setEmbeddingTesting(true);
-    setEmbeddingMessage(null);
-    try {
-      const dimension = await invoke<number>("documents_probe_embedding");
-      setEmbeddingMessage({
-        state: "ok",
-        text: t("settings.documents.testEmbeddingOk", { dim: dimension }),
-      });
-    } catch (error) {
-      setEmbeddingMessage({
-        state: "error",
-        text: t("settings.documents.testEmbeddingError", {
-          error: errorMessage(error),
-        }),
-      });
-    } finally {
-      setEmbeddingTesting(false);
-    }
-  }
 
   async function refresh() {
     await Promise.all([load(), refreshProviders()]);
@@ -663,7 +585,7 @@ export function SettingsView() {
 
   async function loadModels(provider: ProviderView) {
     try {
-      const list = await invoke<ModelInfo[]>("list_provider_models", {
+      const list = await invoke<OllamaModel[]>("list_provider_models", {
         providerId: provider.provider.id,
       });
       setModels((current) => ({ ...current, [provider.provider.id]: list }));
@@ -1000,9 +922,11 @@ export function SettingsView() {
                       {entry.provider.enabled ? t("settings.providers.enabled") : t("settings.providers.disabled")}
                     </span>
                     <span>
-                      {entry.hasKey
-                        ? t("settings.providers.keyStored", { hint: entry.keyHint ?? "" })
-                        : t("settings.providers.noKey")}
+                      {entry.provider.protocol === "ollama"
+                        ? t("settings.providers.noKey")
+                        : entry.hasKey
+                          ? t("settings.providers.keyStored", { hint: entry.keyHint ?? "" })
+                          : t("settings.providers.noKey")}
                     </span>
                   </div>
                   {testing[entry.provider.id] && (
@@ -1381,17 +1305,15 @@ export function SettingsView() {
                 <p>{t("settings.documents.providerHint")}</p>
               </div>
               <select
-                value={embedProvider}
+                value={get("documents.embedProvider", "ollama")}
                 onChange={(event) => update("documents.embedProvider", event.target.value)}
               >
-                <option value="unsloth">
-                  {t("settings.documents.providerUnsloth")}
-                </option>
+                <option value="ollama">Ollama (local)</option>
                 <option value="openai">OpenAI-compatible</option>
                 <option value="local">{t("settings.documents.local")}</option>
               </select>
             </div>
-            {embedProvider !== "local" && (
+            {get("documents.embedProvider", "ollama") !== "local" && (
               <div className="setting-row">
                 <div>
                   <strong>{t("settings.documents.model")}</strong>
@@ -1399,13 +1321,18 @@ export function SettingsView() {
                 </div>
                 <input
                   type="text"
-                  value={get("documents.embedModel", embedModelDefault)}
-                  placeholder={embedModelDefault}
+                  value={get(
+                    "documents.embedModel",
+                    get("documents.embedProvider", "ollama") === "openai"
+                      ? "text-embedding-3-small"
+                      : "nomic-embed-text",
+                  )}
+                  placeholder="nomic-embed-text"
                   onChange={(event) => update("documents.embedModel", event.target.value)}
                 />
               </div>
             )}
-            {(embedProvider === "openai" || embedProvider === "unsloth") && (
+            {get("documents.embedProvider", "ollama") === "openai" && (
               <div className="setting-row">
                 <div>
                   <strong>{t("settings.documents.providerId")}</strong>
@@ -1419,11 +1346,7 @@ export function SettingsView() {
                 >
                   <option value="">—</option>
                   {providers
-                    .filter((entry) =>
-                      embedProvider === "unsloth"
-                        ? entry.provider.protocol === "unsloth"
-                        : entry.provider.protocol !== "unsloth",
-                    )
+                    .filter((entry) => entry.provider.protocol !== "ollama")
                     .map((entry) => (
                       <option key={entry.provider.id} value={entry.provider.id}>
                         {entry.provider.name}
@@ -1432,7 +1355,7 @@ export function SettingsView() {
                 </select>
               </div>
             )}
-            {embedProvider !== "local" && (
+            {get("documents.embedProvider", "ollama") !== "local" && (
               <div className="setting-row">
                 <div>
                   <strong>{t("settings.documents.baseUrl")}</strong>
@@ -1441,50 +1364,13 @@ export function SettingsView() {
                 <input
                   type="text"
                   value={get("documents.embedBaseUrl", "")}
-                  placeholder={embedBaseDefault}
+                  placeholder="http://127.0.0.1:11434"
                   onChange={(event) =>
                     update("documents.embedBaseUrl", event.target.value)
                   }
                 />
               </div>
             )}
-            <div className="setting-row">
-              <div>
-                <strong>{t("settings.documents.embeddingStatus")}</strong>
-                <p>
-                  {embeddingStatus
-                    ? embeddingStatus.ready
-                      ? t("settings.documents.embeddingReady", {
-                          model: embeddingStatus.model,
-                          dim: embeddingStatus.dimensions ?? "—",
-                        })
-                      : t("settings.documents.embeddingMissing", {
-                          error:
-                            embeddingStatus.error ??
-                            t("settings.documents.embeddingUnknown"),
-                        })
-                    : t("documents.loading")}
-                </p>
-                {embeddingMessage && (
-                  <p
-                    className={`provider-test-result is-${embeddingMessage.state}`}
-                    role={embeddingMessage.state === "error" ? "alert" : "status"}
-                  >
-                    {embeddingMessage.text}
-                  </p>
-                )}
-              </div>
-              <button
-                type="button"
-                className="cta-button"
-                onClick={() => void testEmbeddings()}
-                disabled={embeddingTesting || embedProvider === "local"}
-              >
-                {embeddingTesting
-                  ? t("settings.documents.testingEmbedding")
-                  : t("settings.documents.testEmbedding")}
-              </button>
-            </div>
             <div className="setting-row">
               <div>
                 <strong>{t("settings.documents.topK")}</strong>
@@ -2115,7 +2001,6 @@ export function SettingsView() {
             <p className="settings-footnote">
               {t("settings.connections.intro")}
             </p>
-            <UnslothPanel onSaved={() => void load()} />
             <div className="setting-row">
               <div>
                 <strong>{t("settings.connections.open")}</strong>

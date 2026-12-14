@@ -22,7 +22,7 @@ pub use rag::{
     LOCAL_EMBEDDING_DIM, LOCAL_EMBEDDING_MODEL, RRF_K,
 };
 
-pub const SCHEMA_VERSION: i64 = 19;
+pub const SCHEMA_VERSION: i64 = 18;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -219,7 +219,7 @@ CREATE TABLE providers (
 
 INSERT OR IGNORE INTO providers
     (id, name, protocol, base_url, enabled, is_builtin, created_at, updated_at)
-VALUES ('unsloth-local', 'Unsloth Studio', 'unsloth', 'http://127.0.0.1:8888/v1', 1, 1, 0, 0);
+VALUES ('ollama-local', 'Ollama (local)', 'ollama', 'http://127.0.0.1:11434', 1, 1, 0, 0);
 
 CREATE TABLE settings (
     key        TEXT PRIMARY KEY,
@@ -555,89 +555,6 @@ CREATE INDEX IF NOT EXISTS idx_imported_fingerprint
     ON imported_conversations(fingerprint);
 CREATE INDEX IF NOT EXISTS idx_imported_session
     ON imported_conversations(session_id);
-"#;
-
-/// v19 — retrait du moteur local historique : Unsloth Studio devient le seul
-/// backend local.
-///
-/// Les connexions `providers` au protocole historique sont converties vers
-/// `unsloth` (nom « Unsloth Studio », `http://127.0.0.1:8888/v1`). L'identifiant
-/// local historique devient `unsloth-local` ; en cas de collision, les deux
-/// lignes désignent le même studio et sont fusionnées sans perte (`enabled`
-/// conservé, `created_at` le plus ancien). Les sessions, messages, réglages,
-/// documents/RAG, automatisations et historiques ne sont pas touchés. Aucune
-/// clé n'est lue ni copiée : le secret reste dans le trousseau système, déjà
-/// indexé sur `unsloth-local`.
-const MIGRATION_V19: &str = r#"
-UPDATE providers
-SET name = 'Unsloth Studio',
-    protocol = 'unsloth',
-    base_url = 'http://127.0.0.1:8888/v1',
-    updated_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000
-WHERE protocol = 'ollama';
-
--- Fusion sans perte quand l'identifiant canonique existe déjà.
-UPDATE providers
-SET enabled = MAX(
-        enabled,
-        COALESCE((SELECT enabled FROM providers WHERE id = 'ollama-local'), 0)
-    ),
-    created_at = MIN(
-        created_at,
-        COALESCE((SELECT created_at FROM providers WHERE id = 'ollama-local'), created_at)
-    ),
-    is_builtin = 1,
-    updated_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000
-WHERE id = 'unsloth-local';
-
-DELETE FROM providers
-WHERE id = 'ollama-local'
-  AND EXISTS (SELECT 1 FROM providers WHERE id = 'unsloth-local');
-
-UPDATE providers
-SET id = 'unsloth-local',
-    is_builtin = 1
-WHERE id = 'ollama-local'
-  AND NOT EXISTS (SELECT 1 FROM providers WHERE id = 'unsloth-local');
-
-INSERT INTO providers
-    (id, name, protocol, base_url, enabled, is_builtin, created_at, updated_at)
-SELECT 'unsloth-local', 'Unsloth Studio', 'unsloth', 'http://127.0.0.1:8888/v1',
-       1, 1,
-       CAST(strftime('%s', 'now') AS INTEGER) * 1000,
-       CAST(strftime('%s', 'now') AS INTEGER) * 1000
-WHERE NOT EXISTS (SELECT 1 FROM providers WHERE id = 'unsloth-local');
-
--- Références historiques vers l'ancien identifiant local.
-UPDATE messages SET provider_id = 'unsloth-local' WHERE provider_id = 'ollama-local';
-UPDATE subagent_profiles SET provider_id = 'unsloth-local' WHERE provider_id = 'ollama-local';
-INSERT OR IGNORE INTO model_pins (provider_id, model, created_at)
-SELECT 'unsloth-local', model, created_at
-FROM model_pins WHERE provider_id = 'ollama-local';
-DELETE FROM model_pins WHERE provider_id = 'ollama-local';
-UPDATE settings SET value = 'unsloth-local'
-WHERE key IN ('documents.embedProviderId', 'vision.provider')
-  AND value = 'ollama-local';
-
--- Moteur d'embeddings historique -> Unsloth (modèle et dimension par défaut).
-DELETE FROM settings
-WHERE key IN ('documents.embedModel', 'documents.embedDim')
-  AND EXISTS (
-      SELECT 1 FROM settings
-      WHERE key = 'documents.embedProvider' AND lower(trim(value)) = 'ollama'
-  );
-UPDATE settings SET value = 'unsloth'
-WHERE key = 'documents.embedProvider' AND lower(trim(value)) = 'ollama';
-
--- Réglages obsolètes du moteur retiré (fenêtre de contexte native).
-DELETE FROM settings WHERE key LIKE 'ollama.%';
-
--- Bannière de reconfiguration : posée même si la clé du trousseau existe.
--- Elle est effacée par l'application après un test réussi ou la sauvegarde
--- d'une clé, pas par la migration.
-INSERT INTO settings (key, value, updated_at)
-VALUES ('setup.unsloth.reconfigure', '1', CAST(strftime('%s', 'now') AS INTEGER) * 1000)
-ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = excluded.updated_at;
 "#;
 
 const MIGRATION_V12: &str = r#"
@@ -1288,9 +1205,6 @@ impl Db {
         }
         if version < 18 {
             connection.execute_batch(MIGRATION_V18)?;
-        }
-        if version < 19 {
-            connection.execute_batch(MIGRATION_V19)?;
         }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
@@ -4337,13 +4251,6 @@ impl Db {
         Ok(())
     }
 
-    /// Supprime un réglage (idempotent) et indique s'il existait.
-    pub fn remove_setting(&self, key: &str) -> Result<bool, MemoryError> {
-        let connection = self.lock()?;
-        let removed = connection.execute("DELETE FROM settings WHERE key = ?1", [key])?;
-        Ok(removed > 0)
-    }
-
     pub fn all_settings(&self) -> Result<std::collections::BTreeMap<String, String>, MemoryError> {
         let connection = self.lock()?;
         let mut statement = connection.prepare("SELECT key, value FROM settings")?;
@@ -5972,7 +5879,7 @@ mod user_memory_tests {
         let path = directory.path().join(DATABASE_FILE);
         {
             let db = Db::open(&path).expect("base");
-            assert_eq!(db.schema_version().expect("version"), SCHEMA_VERSION);
+            assert_eq!(db.schema_version().expect("version"), 18);
             let connection = db.lock().expect("verrou");
             connection
                 .execute_batch(MIGRATION_V18)
@@ -5987,7 +5894,7 @@ mod user_memory_tests {
             assert_eq!(count, 1);
         }
         let reopened = Db::open(&path).expect("réouverture");
-        assert_eq!(reopened.schema_version().expect("version"), SCHEMA_VERSION);
+        assert_eq!(reopened.schema_version().expect("version"), 18);
     }
 
     #[test]
@@ -6035,302 +5942,12 @@ mod user_memory_tests {
             };
             (db.schema_version().expect("version"), sessions, messages)
         };
-        assert_eq!(before, (SCHEMA_VERSION, 1, 1));
+        assert_eq!(before, (18, 1, 1));
 
         let reopened = Db::open(&path).expect("réouverture");
         assert_eq!(reopened.list_sessions().expect("sessions").len(), 1);
         assert_eq!(reopened.list_messages("s-v17").expect("messages").len(), 1);
-        assert_eq!(reopened.schema_version().expect("version"), SCHEMA_VERSION);
-    }
-
-    /// Nom du protocole local retiré en v19. Construit par morceaux pour que
-    /// la recherche du nom historique ne trouve que le SQL de migration.
-    fn legacy_local_names() -> (String, String) {
-        (
-            concat!("oll", "ama").to_string(),
-            concat!("oll", "ama-local").to_string(),
-        )
-    }
-
-    fn table_counts(db: &Db) -> [i64; 5] {
-        let connection = db.lock().expect("verrou");
-        let mut counts = [0i64; 5];
-        for (index, table) in [
-            "sessions",
-            "messages",
-            "documents",
-            "automations",
-            "imported_conversations",
-        ]
-        .iter()
-        .enumerate()
-        {
-            counts[index] = connection
-                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
-                    row.get(0)
-                })
-                .expect("comptage");
-        }
-        counts
-    }
-
-    fn seed_legacy_local_v18(db: &Db) {
-        let (protocol, provider_id) = legacy_local_names();
-        let now = now_ms();
-        let connection = db.lock().expect("verrou");
-        connection
-            .execute_batch(&format!(
-                "DELETE FROM providers WHERE id = 'unsloth-local';
-                 INSERT INTO providers
-                     (id, name, protocol, base_url, enabled, is_builtin, created_at, updated_at)
-                 VALUES ('{provider_id}', 'Ancien moteur local', '{protocol}',
-                         'http://127.0.0.1:9999', 1, 1, 0, 0);"
-            ))
-            .expect("provider historique");
-        connection
-            .execute(
-                "INSERT INTO sessions (id, title, model, bot_id, created_at, updated_at)
-                 VALUES ('s-v18', 'Conversation v18', 'modele', 'glm', 1700000000000, 1700000000000)",
-                [],
-            )
-            .expect("session");
-        connection
-            .execute(
-                "INSERT INTO messages
-                     (id, session_id, role, content, provider_id, created_at, seq)
-                 VALUES ('m-v18', 's-v18', 'user', 'message conservé', ?1,
-                         1700000000000, 1)",
-                [provider_id.as_str()],
-            )
-            .expect("message");
-        connection
-            .execute(
-                "INSERT INTO documents
-                     (id, name, path, kind, size, chars, created_at, updated_at)
-                 VALUES ('d-v18', 'notes.md', '/tmp/notes.md', 'markdown', 42, 42, 1, 1)",
-                [],
-            )
-            .expect("document");
-        connection
-            .execute(
-                "INSERT INTO automations
-                     (id, name, prompt, trigger_kind, created_at, updated_at)
-                 VALUES ('a-v18', 'Veille', 'résume', 'manual', 1, 1)",
-                [],
-            )
-            .expect("automatisation");
-        connection
-            .execute(
-                "INSERT INTO subagent_profiles
-                     (id, name, provider_id, created_at, updated_at)
-                 VALUES ('p-v18', 'Profil', ?1, 1, 1)",
-                [provider_id.as_str()],
-            )
-            .expect("profil");
-        connection
-            .execute(
-                "INSERT INTO model_pins (provider_id, model, created_at)
-                 VALUES (?1, 'modele-local', 1)",
-                [provider_id.as_str()],
-            )
-            .expect("épingle");
-        for (key, value) in [
-            (
-                "workspace.workingDir".to_string(),
-                "/home/azero/Work".to_string(),
-            ),
-            ("documents.embedProvider".to_string(), protocol.clone()),
-            ("documents.embedProviderId".to_string(), provider_id.clone()),
-            (
-                "documents.embedModel".to_string(),
-                "legacy-embed".to_string(),
-            ),
-            ("documents.embedDim".to_string(), "768".to_string()),
-            ("vision.provider".to_string(), provider_id.clone()),
-            ("vision.model".to_string(), "modele-local".to_string()),
-            (
-                format!("{protocol}.numCtx.{provider_id}"),
-                "65536".to_string(),
-            ),
-        ] {
-            connection
-                .execute(
-                    "INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, ?3)",
-                    params![key, value, now],
-                )
-                .expect("réglage");
-        }
-        connection
-            .pragma_update(None, "user_version", 18)
-            .expect("version 18");
-    }
-
-    #[test]
-    fn migration_v19_converts_the_local_provider_and_preserves_data() {
-        let directory = tempfile::tempdir().expect("répertoire");
-        let path = directory.path().join(DATABASE_FILE);
-        let (protocol, provider_id) = legacy_local_names();
-        let before = {
-            let db = Db::open(&path).expect("base");
-            seed_legacy_local_v18(&db);
-            table_counts(&db)
-        };
-        assert_eq!(before, [1, 1, 1, 1, 0]);
-
-        let db = Db::open(&path).expect("migration v18 -> v19");
-        assert_eq!(db.schema_version().expect("version"), 19);
-        assert_eq!(table_counts(&db), before, "aucune donnée perdue");
-
-        let providers = db.list_providers().expect("providers");
-        assert_eq!(providers.len(), 1, "provider local unique");
-        let local = &providers[0];
-        assert_eq!(local.id, "unsloth-local");
-        assert_eq!(local.name, "Unsloth Studio");
-        assert_eq!(local.protocol, "unsloth");
-        assert_eq!(local.base_url, "http://127.0.0.1:8888/v1");
-        assert!(local.enabled);
-        assert!(local.is_builtin);
-        assert_eq!(local.created_at, 0, "created_at de la connexion conservé");
-        assert!(!providers.iter().any(|provider| provider.id == provider_id));
-
-        let connection = db.lock().expect("verrou");
-        let message_provider: Option<String> = connection
-            .query_row(
-                "SELECT provider_id FROM messages WHERE id = 'm-v18'",
-                [],
-                |row| row.get(0),
-            )
-            .expect("message");
-        assert_eq!(message_provider.as_deref(), Some("unsloth-local"));
-        let profile_provider: Option<String> = connection
-            .query_row(
-                "SELECT provider_id FROM subagent_profiles WHERE id = 'p-v18'",
-                [],
-                |row| row.get(0),
-            )
-            .expect("profil");
-        assert_eq!(profile_provider.as_deref(), Some("unsloth-local"));
-        let pins: i64 = connection
-            .query_row(
-                "SELECT COUNT(*) FROM model_pins WHERE provider_id = 'unsloth-local'",
-                [],
-                |row| row.get(0),
-            )
-            .expect("épingles");
-        assert_eq!(pins, 1);
-        drop(connection);
-
-        assert_eq!(
-            db.get_setting("workspace.workingDir").expect("réglage"),
-            Some("/home/azero/Work".to_string())
-        );
-        assert_eq!(
-            db.get_setting("documents.embedProvider").expect("réglage"),
-            Some("unsloth".to_string())
-        );
-        assert_eq!(
-            db.get_setting("documents.embedProviderId")
-                .expect("réglage"),
-            Some("unsloth-local".to_string())
-        );
-        assert_eq!(
-            db.get_setting("documents.embedModel").expect("réglage"),
-            None,
-            "modèle du moteur retiré effacé"
-        );
-        assert_eq!(
-            db.get_setting("vision.provider").expect("réglage"),
-            Some("unsloth-local".to_string())
-        );
-        assert_eq!(
-            db.get_setting(&format!("{protocol}.numCtx.{provider_id}"))
-                .expect("réglage"),
-            None,
-            "réglage obsolète retiré"
-        );
-        assert_eq!(
-            db.get_setting("setup.unsloth.reconfigure")
-                .expect("bannière"),
-            Some("1".to_string())
-        );
-
-        // Rejeu de la migration : aucun doublon, aucune perte.
-        {
-            let connection = db.lock().expect("verrou");
-            connection
-                .execute_batch(MIGRATION_V19)
-                .expect("migration idempotente");
-        }
-        assert_eq!(db.list_providers().expect("providers").len(), 1);
-        assert_eq!(table_counts(&db), before);
-        assert_eq!(
-            db.get_setting("setup.unsloth.reconfigure")
-                .expect("bannière"),
-            Some("1".to_string())
-        );
-        drop(db);
-        let reopened = Db::open(&path).expect("réouverture");
-        assert_eq!(reopened.schema_version().expect("version"), 19);
-        let version: i64 = reopened
-            .lock()
-            .expect("verrou")
-            .query_row("PRAGMA user_version", [], |row| row.get(0))
-            .expect("pragma");
-        assert_eq!(version, 19);
-        assert_eq!(reopened.list_providers().expect("providers").len(), 1);
-    }
-
-    #[test]
-    fn migration_v19_merges_a_duplicate_local_provider_without_loss() {
-        let directory = tempfile::tempdir().expect("répertoire");
-        let path = directory.path().join(DATABASE_FILE);
-        let (protocol, provider_id) = legacy_local_names();
-        {
-            let db = Db::open(&path).expect("base");
-            let now = now_ms();
-            let connection = db.lock().expect("verrou");
-            connection
-                .execute(
-                    "INSERT INTO providers
-                         (id, name, protocol, base_url, enabled, is_builtin, created_at, updated_at)
-                     VALUES (?1, 'Ancien local', ?2, 'http://127.0.0.1:9999',
-                             1, 1, 0, 0)",
-                    params![provider_id, protocol],
-                )
-                .expect("provider historique");
-            connection
-                .execute(
-                    "UPDATE providers
-                     SET created_at = 1000, enabled = 0
-                     WHERE id = 'unsloth-local'",
-                    [],
-                )
-                .expect("provider canonique");
-            connection
-                .execute(
-                    "INSERT INTO settings (key, value, updated_at)
-                     VALUES ('setup.unsloth.reconfigure', '0', ?1)
-                     ON CONFLICT(key) DO UPDATE SET value = '0'",
-                    [now],
-                )
-                .expect("réglage");
-            connection
-                .pragma_update(None, "user_version", 18)
-                .expect("version 18");
-        }
-
-        let db = Db::open(&path).expect("migration v18 -> v19");
-        let providers = db.list_providers().expect("providers");
-        assert_eq!(providers.len(), 1);
-        assert_eq!(providers[0].id, "unsloth-local");
-        assert!(providers[0].enabled, "enabled fusionné (OU)");
-        assert_eq!(providers[0].created_at, 0, "création la plus ancienne");
-        assert!(providers[0].is_builtin);
-        assert_eq!(
-            db.get_setting("setup.unsloth.reconfigure")
-                .expect("bannière"),
-            Some("1".to_string())
-        );
+        assert_eq!(reopened.schema_version().expect("version"), 18);
     }
 
     fn imported_conversation(source_id: &str, content: &str) -> ImportedConversation {

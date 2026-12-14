@@ -14,16 +14,14 @@ pub type ChatStream = mpsc::UnboundedReceiver<ChatEvent>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Protocol {
+    #[serde(rename = "ollama")]
+    Ollama,
     #[serde(rename = "openai")]
     OpenAiCompat,
     #[serde(rename = "anthropic")]
     Anthropic,
     #[serde(rename = "google")]
     Google,
-    /// Studio local Unsloth (API OpenAI-compatible, outils désactivés côté
-    /// serveur avec `enable_tools: false`).
-    #[serde(rename = "unsloth")]
-    Unsloth,
 }
 
 /// Modèle exposé par un provider (enrichi par le catalogue local).
@@ -50,9 +48,6 @@ pub struct ModelInfo {
     pub price_in: Option<f64>,
     #[serde(default)]
     pub price_out: Option<f64>,
-    /// Chargé en mémoire côté studio (Unsloth : `loaded` dans `/v1/models`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub loaded: Option<bool>,
 }
 
 impl ModelInfo {
@@ -74,6 +69,9 @@ pub struct ProviderConfig {
     pub base_url: String,
     #[serde(skip_serializing, default)]
     pub api_key: Option<String>,
+    /// Fenêtre de contexte demandée (tokens), utilisée par Ollama (`num_ctx`).
+    #[serde(default)]
+    pub num_ctx: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -119,26 +117,16 @@ pub trait Provider: Send + Sync {
     ) -> Result<ChatStream, LlmError>;
 
     async fn test_connection(&self) -> Result<ProviderHealth, LlmError>;
-
-    /// Vrai si le provider expose des embeddings (`/v1/embeddings`).
-    fn supports_embeddings(&self) -> bool {
-        false
-    }
-
-    /// Calcule des embeddings pour chaque entrée, dans l'ordre.
-    ///
-    /// Refus explicite par défaut : un provider sans endpoint d'embeddings ne
-    /// fabrique jamais de vecteurs silencieusement.
-    async fn embed(&self, model: &str, _inputs: Vec<String>) -> Result<Vec<Vec<f32>>, LlmError> {
-        Err(LlmError::Provider(format!(
-            "Embeddings non pris en charge par ce provider ({model})."
-        )))
-    }
 }
 
 /// Construit le client correspondant au protocole configuré.
 pub fn build(config: &ProviderConfig) -> Arc<dyn Provider> {
     match config.protocol {
+        Protocol::Ollama => Arc::new(crate::ollama::OllamaProvider::new(
+            &config.base_url,
+            config.api_key.clone(),
+            config.num_ctx,
+        )),
         Protocol::OpenAiCompat => Arc::new(crate::openai::OpenAiProvider::new(
             &config.base_url,
             config.api_key.clone(),
@@ -148,10 +136,6 @@ pub fn build(config: &ProviderConfig) -> Arc<dyn Provider> {
             config.api_key.clone(),
         )),
         Protocol::Google => Arc::new(crate::google::GoogleProvider::new(
-            &config.base_url,
-            config.api_key.clone(),
-        )),
-        Protocol::Unsloth => Arc::new(crate::unsloth::UnslothProvider::new(
             &config.base_url,
             config.api_key.clone(),
         )),
@@ -178,38 +162,4 @@ pub(crate) fn openai_content(message: &Message) -> serde_json::Value {
 
 pub(crate) fn trim_trailing_slash(url: &str) -> String {
     url.trim_end_matches('/').to_string()
-}
-
-/// Extrait les vecteurs d'une réponse `/v1/embeddings` (`data[].embedding`),
-/// en respectant `index` lorsqu'il est fourni.
-pub(crate) fn parse_embedding_vectors(
-    payload: &serde_json::Value,
-) -> Result<Vec<Vec<f32>>, LlmError> {
-    let entries = payload
-        .get("data")
-        .and_then(serde_json::Value::as_array)
-        .ok_or_else(|| LlmError::Provider("Réponse d'embeddings sans tableau `data`.".into()))?;
-    let mut indexed: Vec<(usize, Vec<f32>)> = Vec::with_capacity(entries.len());
-    for (position, entry) in entries.iter().enumerate() {
-        let vector = entry
-            .get("embedding")
-            .and_then(serde_json::Value::as_array)
-            .and_then(|values| {
-                values
-                    .iter()
-                    .map(|value| value.as_f64().map(|number| number as f32))
-                    .collect::<Option<Vec<f32>>>()
-            })
-            .ok_or_else(|| {
-                LlmError::Provider("Vecteur d'embedding invalide dans la réponse.".into())
-            })?;
-        let index = entry
-            .get("index")
-            .and_then(serde_json::Value::as_u64)
-            .map(|value| value as usize)
-            .unwrap_or(position);
-        indexed.push((index, vector));
-    }
-    indexed.sort_by_key(|(index, _)| *index);
-    Ok(indexed.into_iter().map(|(_, vector)| vector).collect())
 }

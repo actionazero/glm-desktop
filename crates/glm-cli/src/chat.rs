@@ -134,11 +134,6 @@ pub fn models(global: &Global, args: &[String]) -> ExitCode {
                     .context_length
                     .map(|context| format!(" · {context} tokens de contexte"))
                     .unwrap_or_default()
-                    + match model.loaded {
-                        Some(true) => " · chargé",
-                        Some(false) => " · disponible",
-                        None => "",
-                    }
             );
         }
     }
@@ -298,13 +293,13 @@ mod tests {
             "--model",
             "qwen3:8b",
             "--provider",
-            "unsloth-local",
+            "ollama-local",
             "--json",
         ]))
         .expect("analyse");
         assert_eq!(parsed.prompt, "Explique ceci");
         assert_eq!(parsed.model.as_deref(), Some("qwen3:8b"));
-        assert_eq!(parsed.provider.as_deref(), Some("unsloth-local"));
+        assert_eq!(parsed.provider.as_deref(), Some("ollama-local"));
         assert!(parsed.json);
     }
 

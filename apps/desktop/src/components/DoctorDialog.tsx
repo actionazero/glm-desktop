@@ -1,40 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { ExternalLink, RefreshCw, Stethoscope, X } from "lucide-react";
-import type { UnslothCheck, UnslothStatus } from "@glm/shared";
+import { useEffect, useRef } from "react";
+import { Stethoscope, X } from "lucide-react";
 import { useAppStore } from "../store/app";
-import { translate, type MessageKey } from "../i18n";
-import { errorMessage, inTauri } from "../lib/tauri";
+import { translate } from "../i18n";
 import { DotAvatar } from "./DotAvatar";
-
-const CHECK_LABEL: Record<UnslothCheck["id"], MessageKey> = {
-  binary: "doctor.unsloth.binary",
-  studio: "doctor.unsloth.studio",
-  auth: "doctor.unsloth.auth",
-  model: "doctor.unsloth.model",
-  embeddings: "doctor.unsloth.embeddings",
-};
-
-const STATE_LABEL: Record<UnslothCheck["state"], MessageKey> = {
-  ok: "doctor.state.ok",
-  warn: "doctor.state.warn",
-  error: "doctor.state.error",
-};
 
 export function DoctorDialog() {
   const open = useAppStore((state) => state.doctorOpen);
   const setOpen = useAppStore((state) => state.setDoctorOpen);
   const appInfo = useAppStore((state) => state.appInfo);
   const locale = useAppStore((state) => state.locale);
-  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
-    translate(locale, key, vars);
+  const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
   const closeRef = useRef<HTMLButtonElement>(null);
-
-  const [status, setStatus] = useState<UnslothStatus | null>(null);
-  const [statusError, setStatusError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [opening, setOpening] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -45,44 +21,6 @@ export function DoctorDialog() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, setOpen]);
-
-  const refresh = useCallback(async () => {
-    if (!inTauri()) {
-      setStatusError(translate(locale, "doctor.unsloth.offline"));
-      return;
-    }
-    setLoading(true);
-    setStatusError(null);
-    try {
-      setStatus(await invoke<UnslothStatus>("unsloth_status"));
-    } catch (error) {
-      setStatusError(errorMessage(error));
-    } finally {
-    setLoading(false);
-    }
-  }, [locale]);
-
-  useEffect(() => {
-    if (open) void refresh();
-  }, [open, refresh]);
-
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(null), 4000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
-  async function openStudio() {
-    if (opening) return;
-    setOpening(true);
-    try {
-      setNotice(await invoke<string>("unsloth_open_studio"));
-    } catch (error) {
-      setStatusError(errorMessage(error));
-    } finally {
-      setOpening(false);
-    }
-  }
 
   if (!open) return null;
 
@@ -121,7 +59,7 @@ export function DoctorDialog() {
             title={t("doctor.close")}
             aria-label={t("doctor.close")}
           >
-            <X size={17} />
+            <X size={17} strokeWidth={1.5} />
           </button>
         </header>
 
@@ -143,99 +81,6 @@ export function DoctorDialog() {
           ) : (
             <p className="doctor-loading">{t("doctor.loading")}</p>
           )}
-
-          <section className="doctor-unsloth" aria-labelledby="doctor-unsloth-title">
-            <header className="doctor-unsloth-head">
-              <div>
-                <h3 id="doctor-unsloth-title">{t("doctor.unsloth.title")}</h3>
-                {status && (
-                  <p className="doctor-unsloth-url">{status.baseUrl}</p>
-                )}
-              </div>
-              <div className="doctor-unsloth-actions">
-                <button
-                  type="button"
-                  className="icon-button"
-                  onClick={() => void refresh()}
-                  title={t("doctor.unsloth.refresh")}
-                  aria-label={t("doctor.unsloth.refresh")}
-                  disabled={loading}
-                >
-                  <RefreshCw size={15} className={loading ? "spin" : undefined} />
-                </button>
-                <button
-                  type="button"
-                  className="cta-button"
-                  onClick={() => void openStudio()}
-                  disabled={opening}
-                >
-                  <ExternalLink size={14} />
-                  {t("doctor.unsloth.open")}
-                </button>
-              </div>
-            </header>
-
-            {loading && !status && (
-              <p className="doctor-loading">{t("doctor.unsloth.checking")}</p>
-            )}
-            {statusError && (
-              <p className="doctor-error" role="alert">
-                {t("doctor.unsloth.error", { error: statusError })}
-              </p>
-            )}
-
-            {status && (
-              <ul className="doctor-checks">
-                {status.checks.map((check) => (
-                  <li
-                    key={check.id}
-                    className={`doctor-check is-${check.state}`}
-                  >
-                    <span
-                      className={`doctor-check-dot is-${check.state}`}
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <strong>{t(CHECK_LABEL[check.id])}</strong>
-                      {check.detail && <span>{check.detail}</span>}
-                    </div>
-                    <span className="doctor-check-state">
-                      {t(STATE_LABEL[check.state])}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            {status && status.models.length > 0 && (
-              <div className="doctor-models">
-                <span className="doctor-models-title">
-                  {t("doctor.unsloth.models")}
-                </span>
-                <ul>
-                  {status.models.map((model) => (
-                    <li key={model.id}>
-                      <span className="doctor-model-name" title={model.id}>
-                        {model.id}
-                      </span>
-                      {model.loaded && (
-                        <span className="model-loaded is-loaded">
-                          {t("model.loaded")}
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            <p className="doctor-unsloth-hint">{t("doctor.unsloth.hint")}</p>
-            {notice && (
-              <p className="doctor-notice" role="status">
-                {notice}
-              </p>
-            )}
-          </section>
         </div>
       </div>
     </div>

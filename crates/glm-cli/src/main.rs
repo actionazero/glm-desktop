@@ -61,8 +61,8 @@ fn help() {
         "GLM Desktop {version}
 
 Usage :
-  glm doctor                        Diagnostic matériel, Unsloth Studio, agents et outils
-  glm doctor benchmark [--model m]  Benchmark réel (latence, tok/s, VRAM/RAM) via le studio
+  glm doctor                        Diagnostic matériel, Ollama, agents et outils
+  glm doctor benchmark [--model m]  Benchmark réel (latence, tok/s, VRAM/RAM)
   glm serve [--port 8765] [--token <jeton>]
                                     Serveur local compatible OpenAI (127.0.0.1)
   glm models [--json]               Modèles des providers actifs
@@ -80,15 +80,6 @@ Usage :
 
 Options globales :
   --db <chemin>                     Base SQLite alternative (tests, dépannage)
-
-Unsloth Studio :
-  - Provider local OpenAI-compatible sur http://127.0.0.1:8888/v1.
-  - Clé API lue dans le trousseau (service glm-desktop, compte du provider ou
-    « unsloth-local »), jamais affichée ni journalisée.
-  - `glm chat --provider unsloth-local` fonctionne même sans ligne SQLite :
-    URL par défaut et clé du trousseau « unsloth-local ».
-  - Embeddings réels (/v1/embeddings) utilisés par l'API locale quand
-    `documents.embedProvider = unsloth`.
 
 Serveur local :
   - Écoute uniquement 127.0.0.1, port par défaut {port}.
