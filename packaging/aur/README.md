@@ -1,12 +1,12 @@
 # AUR — notes de publication
 
 Ce dossier contient le `PKGBUILD` **source** destiné à l'AUR (archive du tag
-GitHub `v2.2.1`), distinct du `PKGBUILD` racine qui construit depuis un
+GitHub `v2.2.2`), distinct du `PKGBUILD` racine qui construit depuis un
 checkout local.
 
 ## Avant de soumettre
 
-1. La somme SHA256 de l'archive du tag `v2.2.1` est **vérifiée** et le build
+1. La somme SHA256 de l'archive du tag `v2.2.2` est **vérifiée** et le build
    `makepkg` a réussi. Pour une nouvelle version, publier le tag puis :
    ```bash
    cd packaging/aur
@@ -23,7 +23,7 @@ checkout local.
    ```bash
    git clone ssh://aur@aur.archlinux.org/glm-desktop.git
    cp PKGBUILD .SRCINFO glm-desktop/
-   cd glm-desktop && git add PKGBUILD .SRCINFO && git commit -m "2.2.1-1" && git push
+   cd glm-desktop && git add PKGBUILD .SRCINFO && git commit -m "2.2.2-1" && git push
    ```
 
 **État réel :** aucune soumission AUR n'a été effectuée (pas de compte AUR dans
