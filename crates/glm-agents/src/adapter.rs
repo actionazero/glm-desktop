@@ -209,7 +209,7 @@ fn builtin(
     }
 }
 
-/// Les 24 adaptateurs intégrés.
+/// Les 23 adaptateurs intégrés.
 pub fn builtins() -> Vec<AgentSpec> {
     vec![
         builtin(
@@ -430,16 +430,6 @@ pub fn builtins() -> Vec<AgentSpec> {
             OutputFormat::Plain,
             "curl -LsSf https://mistral.ai/vibe/install.sh | bash",
             "https://github.com/mistralai/mistral-vibe",
-            false,
-        ),
-        builtin(
-            "auggie",
-            "Augment Code CLI",
-            "auggie",
-            r#"auggie --print "{{mission}}""#,
-            OutputFormat::Plain,
-            "npm install -g @augmentcode/auggie",
-            "https://docs.augmentcode.com/cli/overview",
             false,
         ),
         builtin(
@@ -716,13 +706,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn registry_has_twenty_four_unique_builtins() {
+    fn registry_has_twenty_three_unique_builtins() {
         let agents = builtins();
-        assert_eq!(agents.len(), 24);
+        assert_eq!(agents.len(), 23);
         let mut ids: Vec<&str> = agents.iter().map(|agent| agent.id.as_str()).collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 24);
+        assert_eq!(ids.len(), 23);
         assert!(agents.iter().all(|agent| !agent.doc_url.is_empty()));
         assert!(agents
             .iter()
@@ -822,9 +812,9 @@ mod tests {
     }
 
     #[test]
-    fn detection_returns_twenty_four_entries() {
+    fn detection_returns_twenty_three_entries() {
         let agents = detect_all();
-        assert_eq!(agents.len(), 24);
+        assert_eq!(agents.len(), 23);
         assert!(agents.iter().all(|agent| !agent.id.is_empty()));
         assert!(agents.iter().all(|agent| agent.kind == AgentKind::Builtin));
     }

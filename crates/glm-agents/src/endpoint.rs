@@ -467,7 +467,6 @@ mod tests {
             "cursor",
             "kiro",
             "vibe",
-            "auggie",
             "cline",
         ] {
             assert!(

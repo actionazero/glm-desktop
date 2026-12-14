@@ -2,6 +2,22 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.3.6] — 2026-12-14
+
+### Modifié
+
+- **Retrait de l'adaptateur `auggie`** : l'Augment Code CLI ne fait plus partie
+  du registre, qui compte désormais **23 adaptateurs** intégrés. L'outil
+  s'authentifie uniquement par compte (`~/.augment/auth.json` +
+  `~/.augment/models.json`) et n'expose aucune variable d'environnement d'URL
+  de base : il ne pouvait pas être lié à un fournisseur arbitraire. Le reste
+  du registre est inchangé.
+
+### Corrigé
+
+- Documentation (`docs/ADAPTERS.md`, README) alignée sur 23 adaptateurs et sur
+  la liste des agents liés à leur propre compte.
+
 ## [2.3.5] — 2026-12-14
 
 ### Ajouté

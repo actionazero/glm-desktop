@@ -18,10 +18,11 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
-- **24 adaptateurs d'agents et modèles détectés automatiquement 2.3.5** — le
-  registre passe de 14 à 24 : `hermes`, `pi`, `openclaw`, `antigravity`,
-  `kimi`, `cursor`, `kiro`, `vibe`, `auggie` et `cline` rejoignent la flotte,
-  avec leur commande headless issue de la documentation officielle. Dans
+- **23 adaptateurs d'agents et modèles détectés automatiquement 2.3.6** — le
+  registre passe de 14 à 23 : `hermes`, `pi`, `openclaw`, `antigravity`,
+  `kimi`, `cursor`, `kiro`, `vibe` et `cline` rejoignent la flotte, avec leur
+  commande headless issue de la documentation officielle (`auggie`, ajouté en
+  2.3.5, a été retiré en 2.3.6). Dans
   « Gérer les agents », le choix d'un fournisseur lance aussitôt la détection
   des modèles disponibles (`list_provider_models`) et propose un sélecteur ;
   si la détection échoue, la saisie libre reste disponible. Hermes accepte en
@@ -516,7 +517,7 @@ Aucune publication (AUR, Flathub) n'a été effectuée. Voir
 
 ### Agents, flotte et MCP
 
-- Flotte de 24 adaptateurs headless avec worktrees Git isolés, kanban, diff,
+- Flotte de 23 adaptateurs headless avec worktrees Git isolés, kanban, diff,
   merge supervisé et tests avant intégration.
 - Sous-agents configurables (profil, modèle, prompt, outils, budget) et vue
   d'orchestration temps réel.
