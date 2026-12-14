@@ -18,6 +18,17 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
+- **Endpoints API par agent et flotte activable 2.3.3** — chaque CLI de la
+  flotte qui accepte un fournisseur arbitraire (`claude-code`, `opencode`,
+  `codex`, `gemini`, `aider`, `goose`, `qwen`) peut désormais pointer vers
+  **n'importe quel fournisseur configuré dans l'application** : URL et
+  protocole du fournisseur, clé lue dans le trousseau système (jamais en base),
+  modèle optionnel — injectés par variables d'environnement ou par la config
+  en ligne d'OpenCode. Les agents liés à leur compte (`amp`, `copilot`,
+  `droid`, `iflow`, `crush`, `plandex`) sont conservés et signalés « Compte /
+  configuration locale ». Un **interrupteur par agent** décide qui appartient à
+  la flotte : compteur « N activé(s) », cartes grisées, et la mission ne
+  propose que les agents activés.
 - **Barre de checkpoint et rail des sous-agents 2.3.2** — la bande
   `Checkpoint créé : … Restaurer l'état avant l'exécution` qui barrait toute la
   largeur au-dessus du composer disparaît : elle devient un **badge discret**
@@ -82,7 +93,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.3.2
+## État actuel — v2.3.3
 
 | Domaine | État |
 |---|---|
@@ -128,7 +139,7 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.3.2
+glm --version        # 2.3.3
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
@@ -142,14 +153,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.3.2_amd64.AppImage
-./GLM-Desktop_2.3.2_amd64.AppImage
+chmod +x GLM-Desktop_2.3.3_amd64.AppImage
+./GLM-Desktop_2.3.3_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.3.2
+nix run github:actionazero/glm-desktop/v2.3.3
 ```
 
 La dérivation se trouve dans `packaging/nix/` ; les hachages sont à renseigner
@@ -429,7 +440,7 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.3.2 vérifiée |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.3.3 vérifiée |
 | Nix | `packaging/nix/` | flake + dérivation, hachages à renseigner, non construit |
 | Flathub | `packaging/flathub/` | manifeste, AppStream, desktop, icônes, sources hors ligne à générer |
 | Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout |

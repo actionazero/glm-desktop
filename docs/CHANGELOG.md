@@ -2,6 +2,41 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.3.3] — 2026-12-14
+
+### Ajouté
+
+- **Endpoints API par agent** : les CLI qui acceptent un fournisseur arbitraire
+  (`claude-code`, `opencode`, `codex`, `gemini`, `aider`, `goose`, `qwen`)
+  reçoivent l'URL, le protocole et la clé du **fournisseur choisi dans
+  l'application**, plus un modèle optionnel. La clé reste dans le trousseau
+  système (`secrets::load`), jamais en base ; l'injection se fait par variables
+  d'environnement (ou `OPENCODE_CONFIG_CONTENT` fusionné avec le pont MCP).
+- **Activation individuelle dans la flotte** : interrupteur par agent,
+  compteur « N activé(s) dans la flotte », badge « Dans la flotte » /
+  « Hors flotte », carte grisée quand l'agent est désactivé, et la mission ne
+  propose plus que les agents activés.
+- Sélecteur de fournisseur par agent et champ modèle (engagé au blur ou à
+  Entrée) dans « Gérer les agents » ; mention « Compte / configuration
+  locale » et badge de protocole.
+- Nouvelles commandes Tauri `set_agent_enabled` et `set_agent_endpoint`,
+  réglages persistés `fleet.disabledAgents` et `fleet.agentEndpoint.<id>`.
+
+### Conservé
+
+- Les agents liés à leur compte (`amp`, `copilot`, `droid`, `iflow`, `crush`,
+  `plandex`) ne sont pas supprimés : ils n'acceptent simplement aucune liaison
+  d'endpoint.
+
+### Tests
+
+- `cargo test -p glm-agents` : module `endpoint` (6 tests : Qwen, passerelle
+  Claude, hôte/chemin Goose, préfixe modèle Aider, fusion OpenCode, agents à
+  compte) — 23 tests au total.
+- `useFleetStore` : 6 tests (optimisme, restauration sur erreur, endpoint).
+- UI : interrupteur, compteur, sélecteur de fournisseur, champ modèle et
+  filtrage des agents désactivés en mission.
+
 ## [2.3.2] — 2026-12-14
 
 ### Modifié

@@ -61,9 +61,9 @@
     <content_attribute id="social-chat">mild</content_attribute>
   </content_rating>
   <releases>
-    <release version="2.3.2" date="2026-12-14">
+    <release version="2.3.3" date="2026-12-14">
       <description>
-        <p>Bandeau des sous-agents compact : rail d'une seule ligne avec une pastille par mission, détail dans un popover flottant au-dessus du composer.</p>
+        <p>Endpoints API par agent : les CLI de la flotte peuvent pointer vers n'importe quel fournisseur configuré (URL, protocole, clé au trousseau, modèle optionnel) ; activation individuelle de chaque agent dans la flotte ; les agents liés à leur compte sont conservés.</p>
       </description>
     </release>
     <release version="2.3.0" date="2026-12-14">
