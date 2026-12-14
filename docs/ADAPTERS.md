@@ -38,7 +38,7 @@ dans l'application. Chaque carte affiche **Installé** (version détectée),
 | Cursor CLI | `cursor-agent` | `cursor-agent -p "{{mission}}" --force` | [Cursor CLI headless](https://cursor.com/docs/cli/headless) — `-p` et `--force` documentés | Non |
 | Kiro CLI | `kiro-cli` | `kiro-cli chat --no-interactive "{{mission}}"` | [Kiro CLI](https://kiro.dev/docs/cli/) — `chat --no-interactive` | Non |
 | Mistral Vibe | `vibe` | `vibe -p "{{mission}}"` | [mistral-vibe](https://github.com/mistralai/mistral-vibe) — mode programme `-p` | Non |
-| Augment Code CLI | `auggie` | `auggie --print "{{mission}}"` | [Auggie CLI](https://docs.augmentcode.com/cli/overview) — mode print (`--print`, pas `-p`) | Non |
+| Augment Code CLI | `auggie` | `auggie --print "{{mission}}"` | [Auggie CLI](https://docs.augmentcode.com/cli/overview) — aide du binaire installé v1.2.3 : `--print`/`-p` (non interactif, sortie texte par défaut), `--mode json` disponible ; détection `auggie --version` → `1.2.3` | Non (binaire installé et commande vérifiée, mais `auggie auth status` → Not logged in, mission réelle impossible) |
 | Cline CLI | `cline` | `cline "{{mission}}"` | [Cline CLI](https://docs.cline.bot/usage/cli-overview) — exécution headless sans session interactive | Non |
 
 ## Liaison fournisseur et détection des modèles
@@ -58,6 +58,12 @@ décrite par `crates/glm-agents/src/endpoint.rs` (`builtin_binding`) :
   documente `OPENAI_BASE_URL`, `OPENAI_API_KEY` et `HERMES_MODEL`.
 - **Pi** accepte des fournisseurs personnalisés uniquement via `models.json`,
   sans variable d'environnement d'URL de base : il reste lié à son propre compte.
+- **Auggie** (paquet npm `@augmentcode/auggie`, pointant sur `auggie-v2.mjs`,
+  `--version` → `1.2.3`) ne reconnaît aucune variable d'URL de base de provider : `AUGMENT_API_URL` et
+  `AUGMENT_API_TOKEN` désignent le tenant d'authentification Augment, et les
+  modèles passent par `~/.augment/auth.json` et `~/.augment/models.json`
+  (`auggie model list` → « No models available » sans authentification). Il
+  reste donc lié à son compte, comme Pi.
 - **Détection des modèles** : dès qu'un fournisseur est choisi dans la galerie
   d'agents, l'application appelle la commande Tauri `list_provider_models` et
   remplit un sélecteur avec les modèles détectés (défaut du fournisseur inclus).
