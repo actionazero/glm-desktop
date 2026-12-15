@@ -705,10 +705,34 @@ pub struct HttpConnection {
     pub limiter: RateLimiter,
 }
 
-fn http_client() -> Result<reqwest::Client, ConnectError> {
-    reqwest::Client::builder()
+/// Le plugin Obsidian Local REST API utilise un certificat auto-signé sur
+/// `127.0.0.1:27124` (ou `localhost` / `::1`). On accepte ce certificat
+/// uniquement pour Obsidian en HTTPS loopback ; tous les autres connecteurs
+/// (et Obsidian vers une URL distante) gardent la vérification TLS complète.
+pub fn allow_self_signed_obsidian(id: ConnectorId, base_url: &str) -> bool {
+    if id != ConnectorId::Obsidian {
+        return false;
+    }
+    let Ok(url) = reqwest::Url::parse(base_url) else {
+        return false;
+    };
+    if url.scheme() != "https" {
+        return false;
+    }
+    matches!(
+        url.host_str(),
+        Some("127.0.0.1" | "localhost" | "::1" | "[::1]")
+    )
+}
+
+fn http_client(id: ConnectorId, base_url: &str) -> Result<reqwest::Client, ConnectError> {
+    let mut builder = reqwest::Client::builder()
         .timeout(Duration::from_secs(25))
-        .user_agent("GLM-Desktop/1.7 (connections)")
+        .user_agent("GLM-Desktop/1.7 (connections)");
+    if allow_self_signed_obsidian(id, base_url) {
+        builder = builder.danger_accept_invalid_certs(true);
+    }
+    builder
         .build()
         .map_err(|error| ConnectError::Network(error.to_string()))
 }
@@ -773,7 +797,7 @@ impl HttpConnection {
         body: Option<Value>,
     ) -> Result<Value, ConnectError> {
         self.limiter.wait().await;
-        let client = http_client()?;
+        let client = http_client(self.id, &self.base_url)?;
         let mut request = client.request(method, url);
         match self.id {
             ConnectorId::Notion => {
@@ -1060,11 +1084,13 @@ impl HttpConnection {
                 .await?
             }
             (ConnectorId::Obsidian, Capability::SearchNotes) => {
-                self.get(&format!(
-                    "/search/simple/?query={}",
+                // Le plugin Local REST API expose la recherche en POST (corps vide).
+                let url = format!(
+                    "{}/search/simple/?query={}",
+                    self.base_url,
                     urlencoding::encode(&text(args, "query"))
-                ))
-                .await?
+                );
+                self.request(reqwest::Method::POST, &url, None).await?
             }
             (ConnectorId::Obsidian, Capability::ReadNote) => {
                 self.get(&format!("/vault/{}", text(args, "path"))).await?
@@ -1152,6 +1178,34 @@ mod tests {
         assert!(Capability::SendMessage.requires_approval());
         assert!(Capability::AppendNote.requires_approval());
         assert!(!Capability::ReadMessages.requires_approval());
+    }
+
+    #[test]
+    fn self_signed_obsidian_only_for_loopback_https() {
+        assert!(allow_self_signed_obsidian(
+            ConnectorId::Obsidian,
+            "https://127.0.0.1:27124"
+        ));
+        assert!(allow_self_signed_obsidian(
+            ConnectorId::Obsidian,
+            "https://localhost:27124/"
+        ));
+        assert!(allow_self_signed_obsidian(
+            ConnectorId::Obsidian,
+            "https://[::1]:27124"
+        ));
+        assert!(!allow_self_signed_obsidian(
+            ConnectorId::Obsidian,
+            "http://127.0.0.1:27123"
+        ));
+        assert!(!allow_self_signed_obsidian(
+            ConnectorId::Obsidian,
+            "https://obsidian.example.com:27124"
+        ));
+        assert!(!allow_self_signed_obsidian(
+            ConnectorId::Github,
+            "https://127.0.0.1:27124"
+        ));
     }
 
     #[test]

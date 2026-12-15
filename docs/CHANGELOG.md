@@ -2,6 +2,54 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.7.1] — 2026-12-15
+
+### Corrigé — Obsidian impossible à connecter
+
+- **Diagnostic (preuve)** : capture du `22:35:14` sur Obsidian avec
+  `erreur · réseau : error sending request for url (https://127.0.0.1:27124/)`.
+  Le plugin `obsidian-local-rest-api` de la voûte `GLM VAULT` est bien
+  installé et activé (`community-plugins.json`), configuré sur
+  `port=27124`, `insecurePort=27123`, `enableInsecureServer=false`, avec un
+  certificat auto-signé généré par le plugin (`crypto.cert`/`caCert`) ; la clé
+  API du plugin (64 caractères) correspond exactement au secret
+  `connection/obsidian` du trousseau. Au moment de l'audit, Obsidian n'était
+  pas lancé (`127.0.0.1:27124` en refus de connexion) ; une fois Obsidian
+  relancé, le port écoute en HTTPS avec le certificat auto-signé et
+  `GET /` répond `200 {"status":"OK",...}` avec le jeton, alors que `reqwest`
+  rejetait ce certificat non reconnu par les autorités système. Deux autres
+  défauts réels ont été confirmés sur le plugin : `GET /search/simple/` répond
+  `404` (le plugin attend `POST /search/simple/?query=…`), et le message
+  d'erreur générique ne disait pas d'ouvrir Obsidian.
+- **Corrections** :
+  - `glm-connect` accepte le certificat auto-signé **uniquement** pour
+    Obsidian en HTTPS sur la boucle locale (`127.0.0.1`, `localhost`, `::1`) ;
+    tous les autres connecteurs (et Obsidian vers une URL distante) gardent la
+    vérification TLS complète (`allow_self_signed_obsidian`, testé) ;
+  - recherche Obsidian passée en `POST /search/simple/?query=…` avec corps
+    vide, conforme au plugin ; le sync générique n'ajoute plus de faux
+    événement quand le résultat est vide (`count_sync_items` = 0) ;
+  - cause i18n actionnable : « Obsidian Local REST API injoignable sur
+    127.0.0.1:27124 — ouvrez Obsidian, activez le plugin Local REST API (HTTPS
+    port 27124) puis cliquez sur Réessayer » ; action corrective dédiée dans
+    `glm doctor` ;
+  - documentation : Obsidian doit rester ouvert avec le plugin Local REST API
+    activé pour que le connecteur fonctionne.
+- **Preuve réelle** (Obsidian lancé, plugin actif, jeton réel du trousseau) —
+  `manual_obsidian_real_proof` :
+  `PREUVE Obsidian réel: status=connected dernier_ping=Some(...)
+  recherche=[] sync=Some("Sync search_notes : 0 élément(s)")` — ping HTTPS
+  auto-signé réussi, recherche POST réelle, cycle de sync réussi et journal
+  `success` avec 0 élément.
+- **Tests** : `allow_self_signed_obsidian` (loopback HTTPS accepté, HTTP,
+  hôte distant et autres connecteurs refusés) ; `manual_obsidian_real_proof`
+  (ignoré par défaut) ; test UI `ConnectionsStatus.test.tsx` vérifiant la
+  cause i18n Obsidian ; `pnpm check` vert (245 tests Vitest, Rust workspace,
+  clippy `-D warnings`, 10 E2E).
+- **Limite** : si Obsidian est fermé (ou plugin désactivé), la connexion reste
+  en Erreur réseau avec reprise automatique et le message actionnable ;
+  GLM Desktop ne lance pas Obsidian à votre place.
+
 ## [2.7.0] — 2026-12-15
 
 ### Diagnostic préalable — divergence Telegram (preuve)

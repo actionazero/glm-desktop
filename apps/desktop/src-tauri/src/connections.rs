@@ -933,8 +933,8 @@ impl ConnectionManager {
             .into_iter()
             .find(|event| event.connection_id == id.as_str());
         let changed = last.as_ref().map(|event| event.body.as_str()) != Some(summary.as_str());
-        let items = if changed {
-            let count = count_sync_items(&summary).max(1);
+        let count = count_sync_items(&summary);
+        let items = if changed && count > 0 {
             let _ = self.db.add_connection_event(
                 id.as_str(),
                 capability.as_str(),
@@ -2642,6 +2642,60 @@ mod tests {
         eprintln!(
             "PREUVE envoi telegram: chat_id={} ok=true message_id={} texte={:?}",
             chat_id, message_id, text
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "preuve réelle : Obsidian ouvert avec le plugin Local REST API HTTPS 27124"]
+    async fn manual_obsidian_real_proof() {
+        let db = Arc::new(Db::open_in_memory().expect("db"));
+        let manager = ConnectionManager::with_rate_interval(db.clone(), Duration::from_millis(120));
+        let token = ConnectionManager::keychain_token(ConnectorId::Obsidian)
+            .expect("clé API Obsidian absente du trousseau");
+        manager.set_test_token(ConnectorId::Obsidian, token);
+        manager
+            .save_config(
+                ConnectorId::Obsidian,
+                ConnectorConfig {
+                    base_url: "https://127.0.0.1:27124/".into(),
+                    username: "GLM".into(),
+                    ..ConnectorConfig::default()
+                },
+            )
+            .expect("config");
+        let verified = manager
+            .test(ConnectorId::Obsidian)
+            .await
+            .expect("ping HTTPS auto-signé Obsidian");
+        assert_eq!(verified.status, "connected");
+        assert!(verified.last_test.is_some());
+        let search = manager
+            .execute(
+                ConnectorId::Obsidian,
+                Capability::SearchNotes,
+                &serde_json::json!({"query": "test"}),
+            )
+            .await
+            .expect("recherche POST Obsidian");
+        assert!(
+            search.contains('['),
+            "réponse recherche inattendue : {search}"
+        );
+        let app = tauri::test::mock_app();
+        manager.sync_all(&app.handle().clone()).await;
+        let synced = manager.get(ConnectorId::Obsidian).expect("vue sync");
+        assert_eq!(synced.status, "connected");
+        assert!(synced.last_sync.is_some());
+        assert!(synced
+            .sync_logs
+            .iter()
+            .any(|log| log.level == "success" && log.message.starts_with("Sync search_notes")));
+        eprintln!(
+            "PREUVE Obsidian réel: status={} dernier_ping={:?} recherche={} sync={:?}",
+            synced.status,
+            synced.last_test,
+            search.chars().take(80).collect::<String>(),
+            synced.sync_logs.first().map(|log| log.message.clone())
         );
     }
 

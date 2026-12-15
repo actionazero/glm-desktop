@@ -319,6 +319,28 @@ describe("Connexions — états vérifiés et actions", () => {
     expect(screen.getAllByText("Erreur").length).toBeGreaterThan(0);
   });
 
+  it("donne une cause i18n actionnable quand Obsidian est injoignable", async () => {
+    catalogue = [
+      connection({
+        id: "obsidian",
+        label: "Obsidian",
+        category: "productivity",
+        auth: "token",
+        capabilities: ["search_notes", "read_note", "append_note"],
+        status: "error",
+        errorCode: "network",
+        message: "réseau : error sending request for url (https://127.0.0.1:27124/)",
+        identity: null,
+        hasSecret: true,
+      }),
+    ];
+    render(<ConnectionsView />);
+    await screen.findByText("Obsidian");
+    expect(
+      screen.getAllByText(/Obsidian Local REST API injoignable sur 127\.0\.0\.1:27124/).length,
+    ).toBeGreaterThan(0);
+  });
+
   it("expose le flux OAuth et le jeton pour GitHub", async () => {
     catalogue = [
       connection({

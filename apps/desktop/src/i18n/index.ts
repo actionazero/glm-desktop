@@ -945,6 +945,8 @@ const fr = {
     "Jeton expiré ou révoqué — régénérez-le dans {name} puis reconnectez.",
   "connections.error.network":
     "Service injoignable (réseau). Une nouvelle tentative automatique est planifiée.",
+  "connections.error.obsidianUnreachable":
+    "Obsidian Local REST API injoignable sur 127.0.0.1:27124 — ouvrez Obsidian, activez le plugin Local REST API (HTTPS port 27124) puis cliquez sur Réessayer.",
   "connections.error.rateLimit":
     "Limite de requêtes atteinte. Une nouvelle tentative automatique est planifiée.",
   "connections.error.dependency": "Dépendance manquante : {detail}",
@@ -2579,6 +2581,8 @@ const en: Record<MessageKey, string> = {
     "Token expired or revoked — regenerate it in {name}, then reconnect.",
   "connections.error.network":
     "Service unreachable (network). An automatic retry is scheduled.",
+  "connections.error.obsidianUnreachable":
+    "Obsidian Local REST API unreachable on 127.0.0.1:27124 — open Obsidian, enable the Local REST API plugin (HTTPS port 27124), then click Retry.",
   "connections.error.rateLimit":
     "Rate limit reached. An automatic retry is scheduled.",
   "connections.error.dependency": "Missing dependency: {detail}",

@@ -1,10 +1,10 @@
-# Packaging de GLM Desktop 2.7.0
+# Packaging de GLM Desktop 2.7.1
 
 Trois canaux distincts, chacun avec ses notes détaillées :
 
 | Dossier | Cible | État |
 |---|---|---|
-| `aur/` | Arch Linux / Omarchy (AUR, build système) | `PKGBUILD` + `.SRCINFO` prêts, non soumis, somme du tag v2.7.0 à générer après publication (`SKIP` dans l’attente), non publié |
+| `aur/` | Arch Linux / Omarchy (AUR, build système) | `PKGBUILD` + `.SRCINFO` prêts, non soumis, somme du tag v2.7.1 à générer après publication (`SKIP` dans l’attente), non publié |
 | `nix/` | NixOS et flake `nix run` | dérivation écrite, **non construite** (`nix` absent) |
 | `flathub/` | Flathub (Flatpak GNOME) | manifeste + metainfo + desktop + icônes, **non construits** (`flatpak` absent) |
 
