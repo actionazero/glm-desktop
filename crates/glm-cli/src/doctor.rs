@@ -458,13 +458,7 @@ fn print_connections_section(
                     "auth" => format!(
                         "régénérer le jeton dans {label} puis Réglages → Connexions → Tester"
                     ),
-                    "network" => {
-                        if label == "Obsidian" {
-                            "ouvrir Obsidian et activer le plugin Local REST API (HTTPS 27124) puis Réessayer".into()
-                        } else {
-                            "vérifier le réseau ; reconnexion automatique planifiée".into()
-                        }
-                    }
+                    "network" => "vérifier le réseau ; reconnexion automatique planifiée".into(),
                     "rate_limit" => "limiter les appels ; reprise automatique planifiée".into(),
                     "dependency" => install_action
                         .clone()

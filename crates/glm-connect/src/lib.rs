@@ -56,14 +56,13 @@ pub enum ConnectorId {
     GoogleCalendar,
     Imap,
     Outlook,
-    Obsidian,
     Notion,
     Github,
     Slack,
 }
 
 impl ConnectorId {
-    pub const ALL: [ConnectorId; 12] = [
+    pub const ALL: [ConnectorId; 11] = [
         ConnectorId::Telegram,
         ConnectorId::Whatsapp,
         ConnectorId::Discord,
@@ -72,7 +71,6 @@ impl ConnectorId {
         ConnectorId::GoogleCalendar,
         ConnectorId::Imap,
         ConnectorId::Outlook,
-        ConnectorId::Obsidian,
         ConnectorId::Notion,
         ConnectorId::Github,
         ConnectorId::Slack,
@@ -88,7 +86,6 @@ impl ConnectorId {
             ConnectorId::GoogleCalendar => "google-calendar",
             ConnectorId::Imap => "imap",
             ConnectorId::Outlook => "outlook",
-            ConnectorId::Obsidian => "obsidian",
             ConnectorId::Notion => "notion",
             ConnectorId::Github => "github",
             ConnectorId::Slack => "slack",
@@ -110,7 +107,6 @@ impl ConnectorId {
             ConnectorId::GoogleCalendar => "Google Calendar",
             ConnectorId::Imap => "IMAP / SMTP",
             ConnectorId::Outlook => "Outlook / M365",
-            ConnectorId::Obsidian => "Obsidian",
             ConnectorId::Notion => "Notion",
             ConnectorId::Github => "GitHub",
             ConnectorId::Slack => "Slack",
@@ -127,7 +123,6 @@ impl ConnectorId {
             ConnectorId::GoogleCalendar => "calendar",
             ConnectorId::Imap => "inbox",
             ConnectorId::Outlook => "mail-check",
-            ConnectorId::Obsidian => "gem",
             ConnectorId::Notion => "file-text",
             ConnectorId::Github => "github",
             ConnectorId::Slack => "hash",
@@ -144,10 +139,9 @@ impl ConnectorId {
             | ConnectorId::GoogleCalendar
             | ConnectorId::Imap
             | ConnectorId::Outlook => Category::EmailCalendar,
-            ConnectorId::Obsidian
-            | ConnectorId::Notion
-            | ConnectorId::Github
-            | ConnectorId::Slack => Category::Productivity,
+            ConnectorId::Notion | ConnectorId::Github | ConnectorId::Slack => {
+                Category::Productivity
+            }
         }
     }
 
@@ -175,7 +169,6 @@ impl ConnectorId {
             ConnectorId::GoogleCalendar => &[ReadEvents, CreateEvent],
             ConnectorId::Imap => &[ReadMessages, SendMessage, ListChannels],
             ConnectorId::Outlook => &[ReadMessages, SendMessage, ReadEvents],
-            ConnectorId::Obsidian => &[SearchNotes, ReadNote, AppendNote],
             ConnectorId::Notion => &[SearchNotes, ReadNote, CreatePage],
             ConnectorId::Github => &[ListRepos, ReadIssues, CreateIssue],
         }
@@ -191,7 +184,6 @@ impl ConnectorId {
             ConnectorId::Outlook => Some("https://graph.microsoft.com/v1.0"),
             ConnectorId::Notion => Some("https://api.notion.com/v1"),
             ConnectorId::Github => Some("https://api.github.com"),
-            ConnectorId::Obsidian => Some("http://127.0.0.1:27123"),
             ConnectorId::Matrix => Some("https://matrix.org"),
             ConnectorId::Imap => None,
             ConnectorId::Whatsapp => None,
@@ -705,34 +697,10 @@ pub struct HttpConnection {
     pub limiter: RateLimiter,
 }
 
-/// Le plugin Obsidian Local REST API utilise un certificat auto-signé sur
-/// `127.0.0.1:27124` (ou `localhost` / `::1`). On accepte ce certificat
-/// uniquement pour Obsidian en HTTPS loopback ; tous les autres connecteurs
-/// (et Obsidian vers une URL distante) gardent la vérification TLS complète.
-pub fn allow_self_signed_obsidian(id: ConnectorId, base_url: &str) -> bool {
-    if id != ConnectorId::Obsidian {
-        return false;
-    }
-    let Ok(url) = reqwest::Url::parse(base_url) else {
-        return false;
-    };
-    if url.scheme() != "https" {
-        return false;
-    }
-    matches!(
-        url.host_str(),
-        Some("127.0.0.1" | "localhost" | "::1" | "[::1]")
-    )
-}
-
-fn http_client(id: ConnectorId, base_url: &str) -> Result<reqwest::Client, ConnectError> {
-    let mut builder = reqwest::Client::builder()
+fn http_client() -> Result<reqwest::Client, ConnectError> {
+    reqwest::Client::builder()
         .timeout(Duration::from_secs(25))
-        .user_agent("GLM-Desktop/1.7 (connections)");
-    if allow_self_signed_obsidian(id, base_url) {
-        builder = builder.danger_accept_invalid_certs(true);
-    }
-    builder
+        .user_agent("GLM-Desktop/1.7 (connections)")
         .build()
         .map_err(|error| ConnectError::Network(error.to_string()))
 }
@@ -797,18 +765,13 @@ impl HttpConnection {
         body: Option<Value>,
     ) -> Result<Value, ConnectError> {
         self.limiter.wait().await;
-        let client = http_client(self.id, &self.base_url)?;
+        let client = http_client()?;
         let mut request = client.request(method, url);
         match self.id {
             ConnectorId::Notion => {
                 request = request
                     .header("Authorization", format!("Bearer {}", self.bearer()?))
                     .header("Notion-Version", "2022-06-28");
-            }
-            ConnectorId::Obsidian => {
-                request = request
-                    .header("Authorization", format!("Bearer {}", self.bearer()?))
-                    .header("Content-Type", "text/markdown");
             }
             _ => {
                 if !self.token.secret().is_empty() {
@@ -894,7 +857,6 @@ impl HttpConnection {
             ConnectorId::GoogleCalendar => self.get("/calendar/v3/users/me/calendarList").await?,
             ConnectorId::Outlook => self.get("/me").await?,
             ConnectorId::Notion => self.get("/users/me").await?,
-            ConnectorId::Obsidian => self.get("/").await?,
             ConnectorId::Imap => return Err(ConnectError::Denied("IMAP géré séparément".into())),
             ConnectorId::Whatsapp => {
                 return Err(ConnectError::Denied(
@@ -1083,25 +1045,6 @@ impl HttpConnection {
                 )
                 .await?
             }
-            (ConnectorId::Obsidian, Capability::SearchNotes) => {
-                // Le plugin Local REST API expose la recherche en POST (corps vide).
-                let url = format!(
-                    "{}/search/simple/?query={}",
-                    self.base_url,
-                    urlencoding::encode(&text(args, "query"))
-                );
-                self.request(reqwest::Method::POST, &url, None).await?
-            }
-            (ConnectorId::Obsidian, Capability::ReadNote) => {
-                self.get(&format!("/vault/{}", text(args, "path"))).await?
-            }
-            (ConnectorId::Obsidian, Capability::AppendNote) => {
-                self.post(
-                    &format!("/vault/{}", text(args, "path")),
-                    Value::String(text(args, "text")),
-                )
-                .await?
-            }
             (ConnectorId::Notion, Capability::SearchNotes) => {
                 self.post("/search", json!({ "query": text(args, "query") }))
                     .await?
@@ -1162,10 +1105,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn registry_contains_twelve_connectors() {
-        assert_eq!(ConnectorId::ALL.len(), 12);
+    fn registry_contains_eleven_connectors() {
+        assert_eq!(ConnectorId::ALL.len(), 11);
         let infos = connector_infos();
-        assert_eq!(infos.len(), 12);
+        assert_eq!(infos.len(), 11);
         assert!(infos.iter().all(|info| !info.capabilities.is_empty()));
         assert_eq!(
             ConnectorId::from_str("google-calendar"),
@@ -1178,34 +1121,6 @@ mod tests {
         assert!(Capability::SendMessage.requires_approval());
         assert!(Capability::AppendNote.requires_approval());
         assert!(!Capability::ReadMessages.requires_approval());
-    }
-
-    #[test]
-    fn self_signed_obsidian_only_for_loopback_https() {
-        assert!(allow_self_signed_obsidian(
-            ConnectorId::Obsidian,
-            "https://127.0.0.1:27124"
-        ));
-        assert!(allow_self_signed_obsidian(
-            ConnectorId::Obsidian,
-            "https://localhost:27124/"
-        ));
-        assert!(allow_self_signed_obsidian(
-            ConnectorId::Obsidian,
-            "https://[::1]:27124"
-        ));
-        assert!(!allow_self_signed_obsidian(
-            ConnectorId::Obsidian,
-            "http://127.0.0.1:27123"
-        ));
-        assert!(!allow_self_signed_obsidian(
-            ConnectorId::Obsidian,
-            "https://obsidian.example.com:27124"
-        ));
-        assert!(!allow_self_signed_obsidian(
-            ConnectorId::Github,
-            "https://127.0.0.1:27124"
-        ));
     }
 
     #[test]

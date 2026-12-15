@@ -22,7 +22,7 @@ pub use rag::{
     LOCAL_EMBEDDING_DIM, LOCAL_EMBEDDING_MODEL, RRF_K,
 };
 
-pub const SCHEMA_VERSION: i64 = 21;
+pub const SCHEMA_VERSION: i64 = 22;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -1391,6 +1391,9 @@ impl Db {
         if version < 21 {
             Self::migrate_v21(&connection)?;
         }
+        if version < 22 {
+            Self::migrate_v22(&connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1463,6 +1466,19 @@ impl Db {
             add_column("connection_logs", column, definition)?;
         }
         connection.execute_batch(MIGRATION_V21)?;
+        Ok(())
+    }
+
+    /// Migration v22 : retrait du connecteur Obsidian (données et config non
+    /// secrètes supprimées ; le secret du trousseau est purgé par l'app).
+    fn migrate_v22(connection: &Connection) -> Result<(), MemoryError> {
+        connection.execute_batch(
+            "DELETE FROM connection_conversations WHERE connection_id = 'obsidian';
+             DELETE FROM connection_events WHERE connection_id = 'obsidian';
+             DELETE FROM connection_logs WHERE connection_id = 'obsidian';
+             DELETE FROM connections WHERE id = 'obsidian';
+             DELETE FROM settings WHERE key LIKE 'connection.obsidian.%';",
+        )?;
         Ok(())
     }
 
@@ -6754,6 +6770,43 @@ mod m2_tests {
             .connection_conversations("telegram", 5)
             .expect("conversations")
             .is_empty());
+    }
+
+    #[test]
+    fn migration_v22_retire_obsidian_de_la_base() {
+        let db = db();
+        db.ensure_connection("obsidian").expect("obsidian");
+        db.ensure_connection("telegram").expect("telegram");
+        db.set_setting("connection.obsidian.identity", "GLM")
+            .expect("setting");
+        db.add_connection_event("obsidian", "search_notes", "Obsidian", "[]")
+            .expect("event");
+        db.add_connection_log("obsidian", "info", "test")
+            .expect("log");
+        db.upsert_connection_conversation("obsidian", "x", "x", None, "x", 1)
+            .expect("conv");
+        {
+            let connection = db.lock().expect("verrou");
+            Db::migrate_v22(&connection).expect("v22");
+            Db::migrate_v22(&connection).expect("v22 rejouée");
+        }
+        assert!(db.get_connection("obsidian").expect("read").is_none());
+        assert!(db.get_connection("telegram").expect("read").is_some());
+        assert!(db
+            .connection_events(20)
+            .expect("events")
+            .iter()
+            .all(|event| event.connection_id != "obsidian"));
+        assert!(db.connection_logs("obsidian", 5).expect("logs").is_empty());
+        assert!(db
+            .connection_conversations("obsidian", 5)
+            .expect("convs")
+            .is_empty());
+        assert_eq!(
+            db.get_setting("connection.obsidian.identity")
+                .expect("setting"),
+            None
+        );
     }
 
     #[test]

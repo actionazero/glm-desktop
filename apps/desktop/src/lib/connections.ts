@@ -7,7 +7,6 @@ const CONNECTOR_IDS = [
   "gmail",
   "imap",
   "outlook",
-  "obsidian",
   "notion",
   "github",
   "slack",

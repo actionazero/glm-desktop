@@ -116,7 +116,7 @@ afterEach(() => {
 });
 
 describe("ConnectionsView", () => {
-  it("affiche 12 positions et les statuts en temps réel", async () => {
+  it("affiche les positions et les statuts en temps réel", async () => {
     render(<ConnectionsView />);
     await waitFor(() => expect(screen.getByText("Telegram")).toBeTruthy());
     expect(screen.getByText("2 / 3")).toBeTruthy();

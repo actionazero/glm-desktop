@@ -18,12 +18,12 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
-- **Correctif Obsidian 2.7.1** — le connecteur Obsidian accepte désormais le
-  certificat HTTPS auto-signé du plugin Local REST API sur `127.0.0.1:27124`
-  (uniquement en boucle locale), utilise la recherche `POST /search/simple/`
-  du plugin et affiche une cause i18n actionnable si Obsidian n'est pas ouvert.
-  Validé par un ping et une sync réels sur Obsidian lancé.
-- **Connexions complètes et validées en réel sur Telegram 2.7.0** — les 12
+- **Retrait du connecteur Obsidian 2.7.2** — le connecteur Obsidian est
+  supprimé des Connexions (11 connecteurs restants : Telegram, WhatsApp,
+  Discord, Matrix, Gmail, Google Calendar, IMAP/SMTP, Outlook/M365, Notion,
+  GitHub, Slack). Plus besoin de garder Obsidian ouvert. La migration SQLite
+  v22 nettoie ses données/config et l'app purge son secret du trousseau.
+- **Connexions complètes et validées en réel sur Telegram 2.7.0** — les 11
   connecteurs disposent d'états vérifiés en direct (ping/getMe avant
   « Connecté »), de causes d'erreur i18n guidées, des boutons Tester /
   Réessayer / Déconnecter par carte, d'un journal des 5 dernières syncs avec
@@ -190,7 +190,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.7.1
+## État actuel — v2.7.2
 
 | Domaine | État |
 |---|---|
@@ -238,7 +238,7 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.7.1
+glm --version        # 2.7.2
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
@@ -252,14 +252,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.7.1_amd64.AppImage
-./GLM-Desktop_2.7.1_amd64.AppImage
+chmod +x GLM-Desktop_2.7.2_amd64.AppImage
+./GLM-Desktop_2.7.2_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.7.1
+nix run github:actionazero/glm-desktop/v2.7.2
 ```
 
 La dérivation se trouve dans `packaging/nix/` ; les hachages sont à renseigner
@@ -539,7 +539,7 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.7.1 à générer (`SKIP` dans l’attente) |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.7.2 à générer (`SKIP` dans l’attente) |
 | Nix | `packaging/nix/` | flake + dérivation, hachages à renseigner, non construit |
 | Flathub | `packaging/flathub/` | manifeste, AppStream, desktop, icônes, sources hors ligne à générer |
 | Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout |

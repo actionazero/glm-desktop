@@ -945,8 +945,6 @@ const fr = {
     "Jeton expiré ou révoqué — régénérez-le dans {name} puis reconnectez.",
   "connections.error.network":
     "Service injoignable (réseau). Une nouvelle tentative automatique est planifiée.",
-  "connections.error.obsidianUnreachable":
-    "Obsidian Local REST API injoignable sur 127.0.0.1:27124 — ouvrez Obsidian, activez le plugin Local REST API (HTTPS port 27124) puis cliquez sur Réessayer.",
   "connections.error.rateLimit":
     "Limite de requêtes atteinte. Une nouvelle tentative automatique est planifiée.",
   "connections.error.dependency": "Dépendance manquante : {detail}",
@@ -1057,11 +1055,6 @@ const fr = {
     "Lire les emails et les événements Outlook/Microsoft 365, et envoyer si activé.",
   "connections.outlook.steps":
     "Créez une application Microsoft Entra, collez client ID et secret, puis autorisez Mail.Read et Calendars.Read.",
-  "connections.obsidian.label": "Obsidian",
-  "connections.obsidian.description":
-    "Rechercher, lire et ajouter des notes via le plugin Local REST API d'Obsidian.",
-  "connections.obsidian.steps":
-    "Installez le plugin Local REST API dans Obsidian, notez le port et collez la clé API.",
   "connections.notion.label": "Notion",
   "connections.notion.description":
     "Rechercher des pages, lire des blocs et créer des pages si l'envoi est activé.",
@@ -2581,8 +2574,6 @@ const en: Record<MessageKey, string> = {
     "Token expired or revoked — regenerate it in {name}, then reconnect.",
   "connections.error.network":
     "Service unreachable (network). An automatic retry is scheduled.",
-  "connections.error.obsidianUnreachable":
-    "Obsidian Local REST API unreachable on 127.0.0.1:27124 — open Obsidian, enable the Local REST API plugin (HTTPS port 27124), then click Retry.",
   "connections.error.rateLimit":
     "Rate limit reached. An automatic retry is scheduled.",
   "connections.error.dependency": "Missing dependency: {detail}",
@@ -2693,11 +2684,6 @@ const en: Record<MessageKey, string> = {
     "Read Outlook/Microsoft 365 emails and events, and send when enabled.",
   "connections.outlook.steps":
     "Create a Microsoft Entra app, paste client ID and secret, then authorize Mail.Read and Calendars.Read.",
-  "connections.obsidian.label": "Obsidian",
-  "connections.obsidian.description":
-    "Search, read and append notes through Obsidian's Local REST API plugin.",
-  "connections.obsidian.steps":
-    "Install the Local REST API plugin in Obsidian, note the port and paste the API key.",
   "connections.notion.label": "Notion",
   "connections.notion.description":
     "Search pages, read blocks and create pages when sending is enabled.",

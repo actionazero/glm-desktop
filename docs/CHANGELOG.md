@@ -2,6 +2,32 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.7.2] — 2026-12-15
+
+### Supprimé — connecteur Obsidian retiré
+
+- À la demande de l'utilisateur, le connecteur **Obsidian** est retiré
+  complètement de la bibliothèque de Connexions (il reste **11 connecteurs** :
+  Telegram, WhatsApp, Discord, Matrix, Gmail, Google Calendar, IMAP/SMTP,
+  Outlook/M365, Notion, GitHub, Slack). Plus aucune dépendance à Obsidian
+  ouvert ni au plugin Local REST API.
+- Retrait de `ConnectorId::Obsidian` et de toutes ses capacités
+  (`search_notes`, `read_note`, `append_note`), de son icône, de sa carte, de
+  ses traductions fr/en, de ses outils `connection_obsidian_*`, du flux, du
+  journal, de la sync et du doctor. Le correctif TLS 2.7.1 est retiré avec le
+  connecteur.
+- **Migration SQLite v22** : suppression des lignes `connections`,
+  `connection_logs`, `connection_events`, `connection_conversations` et des
+  réglages `connection.obsidian.*` ; idempotente (`DELETE`). Au premier
+  démarrage, l'application purge aussi le secret `connection/obsidian` du
+  trousseau (marqueur unique `connections.obsidianRemoved`).
+- Vérifié sur copie de la base utilisateur : v22, obsidian absent, Telegram
+  et les autres données conservées ; le secret `connection/obsidian` n'est
+  plus dans le trousseau ; nettoyage effectué et Obsidian fermé.
+- Tests : registre `glm-connect` 11 connecteurs, `glm-desktop` 11 vues,
+  migration v22 idempotente ; `pnpm check` vert (244 tests Vitest, Rust
+  workspace, clippy `-D warnings`, 10 E2E).
+
 ## [2.7.1] — 2026-12-15
 
 ### Corrigé — Obsidian impossible à connecter

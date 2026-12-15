@@ -3,7 +3,6 @@ import {
   CalendarDays,
   FileText,
   Gamepad2,
-  Gem,
   GitBranch,
   Grid3x3,
   Hash,
@@ -39,8 +38,6 @@ export function ConnectorIcon({
       return <Inbox size={size} strokeWidth={1.7} />;
     case "outlook":
       return <MailCheck size={size} strokeWidth={1.7} />;
-    case "obsidian":
-      return <Gem size={size} strokeWidth={1.7} />;
     case "notion":
       return <FileText size={size} strokeWidth={1.7} />;
     case "github":

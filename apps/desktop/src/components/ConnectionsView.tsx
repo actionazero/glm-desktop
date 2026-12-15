@@ -49,9 +49,7 @@ function errorText(t: Translate, connection: ConnectionView): string {
       return t("connections.error.auth", { name });
     case "network":
     case "io":
-      return connection.id === "obsidian"
-        ? t("connections.error.obsidianUnreachable")
-        : t("connections.error.network");
+      return t("connections.error.network");
     case "rate_limit":
       return t("connections.error.rateLimit");
     case "dependency":
