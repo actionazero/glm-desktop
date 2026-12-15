@@ -4,6 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Copy,
+  Cpu,
   FolderGit2,
   GitBranch,
   GitMerge,
@@ -301,6 +302,7 @@ function RunCard({
   const agentName =
     agents.find((agent) => agent.id === run.agent)?.name ?? run.agent;
   const running = run.status === "running" || run.status === "queued";
+  const providerName = run.providerName ?? run.providerId;
 
   return (
     <article className={`run-card run-card--${run.status}`}>
@@ -317,6 +319,17 @@ function RunCard({
       <p className="run-task">{run.task}</p>
 
       <div className="run-meta">
+        <span
+          className={`run-provider ${
+            providerName ? "" : "run-provider--default"
+          }`}
+          title={t("fleet.run.providerTitle")}
+        >
+          <Cpu size={12} />
+          {providerName
+            ? `${providerName} · ${run.model ?? t("fleet.run.defaultModel")}`
+            : t("fleet.run.defaultProvider")}
+        </span>
         <span className="run-branch" title={run.branch}>
           <GitBranch size={12} />
           {run.branch}
@@ -453,6 +466,10 @@ function AgentManagerDialog({
   const [editing, setEditing] = useState<CustomAgent | null | undefined>(
     undefined,
   );
+  const [editingEndpoint, setEditingEndpoint] = useState<{
+    providerId: string | null;
+    model: string | null;
+  }>({ providerId: null, model: null });
   const [pendingDelete, setPendingDelete] = useState<CustomAgent | null>(null);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
@@ -462,6 +479,10 @@ function AgentManagerDialog({
       () => [],
     );
     setEditing(customs.find((item) => item.id === agent.id) ?? null);
+    setEditingEndpoint({
+      providerId: agent.endpointProvider,
+      model: agent.endpointModel,
+    });
   }
 
   async function confirmDelete(agent: AgentInfo) {
@@ -501,7 +522,10 @@ function AgentManagerDialog({
               <button
                 type="button"
                 className="cta-button"
-                onClick={() => setEditing(null)}
+                onClick={() => {
+                  setEditing(null);
+                  setEditingEndpoint({ providerId: null, model: null });
+                }}
               >
                 <Plus size={14} />
                 {t("fleet.addAgent")}
@@ -535,6 +559,9 @@ function AgentManagerDialog({
       {editing !== undefined && (
         <CustomAgentDialog
           initial={editing}
+          providers={providers}
+          initialProviderId={editingEndpoint.providerId}
+          initialModel={editingEndpoint.model}
           onClose={() => setEditing(undefined)}
           onSaved={async () => {
             await load();
@@ -582,6 +609,7 @@ export function FleetView() {
   const [managerOpen, setManagerOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [subagentOpen, setSubagentOpen] = useState(false);
+  const providers = useProviders();
 
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
@@ -797,6 +825,7 @@ export function FleetView() {
       {addOpen && (
         <CustomAgentDialog
           initial={null}
+          providers={providers}
           onClose={() => setAddOpen(false)}
           onSaved={async () => {
             await load();

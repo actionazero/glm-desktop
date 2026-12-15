@@ -1,8 +1,8 @@
-# Dérivation Nix de GLM Desktop (2.3.10).
+# Dérivation Nix de GLM Desktop (2.4.0).
 #
 # Build reproductible « au mieux » : les dépendances Cargo et pnpm sont
 # verrouillées, mais les hachages ci-dessous doivent être renseignés après la
-# publication du tag v2.3.10 (`nix build` affiche les hachages attendus).
+# publication du tag v2.4.0 (`nix build` affiche les hachages attendus).
 #
 # Ce fichier n'a pas été exécuté : `nix` n'est pas installé dans
 # l'environnement de développement de cette version. Voir README.md.
@@ -32,7 +32,7 @@
 
 rustPlatform.buildRustPackage rec {
   pname = "glm-desktop";
-  version = "2.3.10";
+  version = "2.4.0";
 
   src = fetchFromGitHub {
     owner = "actionazero";

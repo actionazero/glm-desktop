@@ -277,6 +277,7 @@ export type AgentEndpointProtocol = "openai" | "anthropic" | "gemini";
 /** Capacité d'endpoint : absente (`null`) si l'agent n'accepte que son compte. */
 export interface AgentEndpointCapability {
   protocol: AgentEndpointProtocol;
+  protocols?: AgentEndpointProtocol[];
 }
 
 /** Adaptateur de CLI d'agent de code. */
@@ -324,6 +325,8 @@ export interface CustomAgentInput {
   outputFormat: "plain" | "ndjson" | "json";
   env: string;
   docUrl: string;
+  endpointProvider?: string | null;
+  endpointModel?: string | null;
 }
 
 export interface AgentTestResult {
@@ -351,6 +354,9 @@ export interface AgentRun {
   filesChanged: number;
   insertions: number;
   deletions: number;
+  providerId: string | null;
+  providerName: string | null;
+  model: string | null;
   createdAt: number;
   updatedAt: number;
 }

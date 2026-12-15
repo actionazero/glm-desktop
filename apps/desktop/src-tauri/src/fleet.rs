@@ -1,17 +1,21 @@
 //! Exécution de la flotte : worktrees isolés, processus d'agents, diffs.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::fs::OpenOptions;
+use std::io::Write;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use glm_agents::{
-    builtins, compute_diff, display_line, prepare_worktree, resolve_fleet_target, AgentSpec,
-    EndpointPlan, EndpointTarget, FleetMode, OutputFormat, DEFAULT_TIMEOUT_SECS,
+    builtins, compute_diff, display_line, normalize_provider_base, prepare_worktree,
+    resolve_fleet_target, AgentSpec, EndpointPlan, EndpointProtocol, EndpointTarget, FleetMode,
+    OutputFormat, DEFAULT_TIMEOUT_SECS,
 };
 use glm_memory::AgentRun;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Runtime};
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::process::Command;
 use tokio::sync::mpsc;
@@ -163,6 +167,28 @@ pub fn set_agent_endpoint(
         .map_err(|error| error.to_string())
 }
 
+/// Construit la cible d'endpoint (URL normalisée, clé Secret Service, modèle
+/// et protocole du provider) pour un agent routable.
+fn endpoint_target(state: &AppState, config: &AgentEndpointConfig) -> Option<EndpointTarget> {
+    let provider = state
+        .db
+        .get_provider(&config.provider_id)
+        .ok()
+        .flatten()
+        .filter(|provider| !provider.base_url.trim().is_empty())?;
+    let protocol =
+        EndpointProtocol::from_str(&provider.protocol).unwrap_or(EndpointProtocol::Openai);
+    let base_url = normalize_provider_base(&provider.protocol, &provider.base_url);
+    let api_key = crate::secrets::load(&provider.id).ok().flatten();
+    Some(EndpointTarget {
+        base_url,
+        api_key,
+        model: config.model.clone(),
+        protocol,
+        provider_id: Some(provider.id),
+    })
+}
+
 /// Construit le plan d'injection d'endpoint d'un agent à partir du fournisseur
 /// configuré. La clé API est lue dans le Secret Service, jamais persistée ici.
 pub fn endpoint_plan(
@@ -172,29 +198,128 @@ pub fn endpoint_plan(
 ) -> Option<EndpointPlan> {
     let binding = spec.endpoint.as_ref()?;
     let config = agent_endpoint(state, &spec.id)?;
-    let provider = state
-        .db
-        .get_provider(&config.provider_id)
-        .ok()
-        .flatten()
-        .filter(|provider| !provider.base_url.trim().is_empty())?;
-    let api_key = crate::secrets::load(&provider.id).ok().flatten();
-    let target = EndpointTarget {
-        base_url: provider.base_url,
-        api_key,
-        model: config.model,
-    };
+    let target = endpoint_target(state, &config)?;
     let plan = binding.apply(&target, existing);
-    if plan.env.is_empty() && plan.args.is_empty() {
+    if plan.is_empty() {
         None
     } else {
         Some(plan)
     }
 }
 
+/// Résumé du fournisseur/modèle effectivement routés pour un agent (badge de
+/// run). `None` si l'agent n'est pas routable ou n'a pas de fournisseur valide.
+pub fn effective_endpoint(
+    state: &AppState,
+    spec: &AgentSpec,
+) -> Option<(String, String, Option<String>)> {
+    spec.endpoint.as_ref()?;
+    let config = agent_endpoint(state, &spec.id)?;
+    let provider = state
+        .db
+        .get_provider(&config.provider_id)
+        .ok()
+        .flatten()
+        .filter(|provider| !provider.base_url.trim().is_empty())?;
+    Some((provider.id, provider.name, config.model))
+}
+
+/// Crée le dossier temporaire du run et matérialise les fichiers de
+/// configuration générés (mode 0600), en remplaçant `{GLM_FLEET_DIR}`.
+fn materialize_endpoint_plan(
+    plan: &mut EndpointPlan,
+    run_id: &str,
+) -> Result<Option<PathBuf>, String> {
+    if plan.files.is_empty() {
+        return Ok(None);
+    }
+    let directory = if plan.persistent {
+        persistent_hermes_home()
+    } else {
+        std::env::temp_dir().join(format!("glm-fleet-{run_id}"))
+    };
+    let cleanup = |directory: &Path| {
+        if !plan.persistent {
+            let _ = std::fs::remove_dir_all(directory);
+        }
+    };
+    if let Err(error) = std::fs::create_dir_all(&directory) {
+        return Err(format!("dossier de configuration : {error}"));
+    }
+    let _ = std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700));
+    let text_dir = directory.to_string_lossy().into_owned();
+    for file in &plan.files {
+        if file.name.is_empty()
+            || file.name.contains('/')
+            || file.name.contains('\\')
+            || file.name == "."
+            || file.name == ".."
+        {
+            cleanup(&directory);
+            return Err(format!("nom de fichier invalide : {}", file.name));
+        }
+        let path = directory.join(&file.name);
+        let content = file.content.replace(glm_agents::FLEET_DIR_TOKEN, &text_dir);
+        let mut handle = match OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(file.mode)
+            .open(&path)
+        {
+            Ok(handle) => handle,
+            Err(error) => {
+                cleanup(&directory);
+                return Err(format!("écriture de {} : {error}", file.name));
+            }
+        };
+        if let Err(error) = handle.write_all(content.as_bytes()) {
+            cleanup(&directory);
+            return Err(format!("écriture de {} : {error}", file.name));
+        }
+        drop(handle);
+        if let Err(error) =
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(file.mode))
+        {
+            cleanup(&directory);
+            return Err(format!("permissions de {} : {error}", file.name));
+        }
+    }
+    for (_, value) in &mut plan.env {
+        *value = value.replace(glm_agents::FLEET_DIR_TOKEN, &text_dir);
+    }
+    for value in &mut plan.pre_args {
+        *value = value.replace(glm_agents::FLEET_DIR_TOKEN, &text_dir);
+    }
+    for value in &mut plan.args {
+        *value = value.replace(glm_agents::FLEET_DIR_TOKEN, &text_dir);
+    }
+    if plan.persistent {
+        Ok(None)
+    } else {
+        Ok(Some(directory))
+    }
+}
+
+/// Dossier persistant (cache applicatif) du profil Hermes isolé.
+fn persistent_hermes_home() -> PathBuf {
+    if let Some(custom) = std::env::var_os("GLM_FLEET_HOME") {
+        let path = PathBuf::from(custom);
+        if path.is_absolute() {
+            return path;
+        }
+    }
+    let base = std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
+        .unwrap_or_else(std::env::temp_dir);
+    base.join("glm-desktop").join("fleet").join("hermes")
+}
+
 /// Prépare un worktree par agent puis lance les processus en parallèle.
-pub fn start_fleet(
-    app: AppHandle,
+pub fn start_fleet<R: Runtime>(
+    app: AppHandle<R>,
     state: &AppState,
     repo: &str,
     task: &str,
@@ -246,6 +371,17 @@ pub fn start_fleet(
                 .set_agent_run_worktree(&run.id, &worktree.path.to_string_lossy(), &worktree.branch)
                 .map_err(|error| error.to_string())?;
         }
+        if let Some((provider_id, provider_name, model)) = effective_endpoint(state, &spec) {
+            state
+                .db
+                .set_agent_run_endpoint(
+                    &run.id,
+                    Some(&provider_id),
+                    Some(&provider_name),
+                    model.as_deref(),
+                )
+                .map_err(|error| error.to_string())?;
+        }
 
         let run = state
             .db
@@ -291,7 +427,13 @@ pub fn resolve_agent(state: &AppState, id: &str) -> Result<AgentSpec, String> {
         .ok_or_else(|| format!("Agent inconnu : {id}"))
 }
 
-fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, spec: AgentSpec, mode: FleetMode) {
+fn spawn_run<R: Runtime>(
+    app: AppHandle<R>,
+    state: AppState,
+    run: AgentRun,
+    spec: AgentSpec,
+    mode: FleetMode,
+) {
     let cancel = CancellationToken::new();
     state.fleet.insert(run.id.clone(), cancel.clone());
 
@@ -323,7 +465,7 @@ fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, spec: AgentSpec, mo
         } else {
             run.worktree.clone()
         };
-        let (binary, mut args) =
+        let (binary, template_args) =
             match spec.build_command(&run.task, &working_directory, DEFAULT_TIMEOUT_SECS) {
                 Ok(command) => command,
                 Err(error) => {
@@ -332,14 +474,33 @@ fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, spec: AgentSpec, mo
                 }
             };
         let mut env = spec.env.clone();
+        let mut pre_args: Vec<String> = Vec::new();
+        let mut post_args: Vec<String> = Vec::new();
+        let mut temp_dir: Option<PathBuf> = None;
         // Endpoint API choisi par l'utilisateur : URL, clé (Secret Service) et
-        // modèle injectés dans l'environnement ou la configuration du CLI.
-        if let Some(plan) = endpoint_plan(&state, &spec, opencode_config(&env).as_deref()) {
+        // modèle injectés dans l'environnement, les arguments ou des fichiers
+        // générés en mode 0600 (sans secret en clair).
+        if let Some(mut plan) = endpoint_plan(&state, &spec, opencode_config(&env).as_deref()) {
+            match materialize_endpoint_plan(&mut plan, &run.id) {
+                Ok(directory) => temp_dir = directory,
+                Err(error) => {
+                    finish(
+                        &state,
+                        &app,
+                        &run,
+                        "failed",
+                        None,
+                        &format!("Configuration endpoint impossible : {error}"),
+                    );
+                    return;
+                }
+            }
             for (key, value) in plan.env {
                 env.retain(|(candidate, _)| candidate != &key);
                 env.push((key, value));
             }
-            args.extend(plan.args);
+            pre_args = plan.pre_args;
+            post_args = plan.args;
         }
         if spec.id == "opencode" && opencode_bridge_enabled(&state) {
             if let Ok(executable) = std::env::current_exe() {
@@ -350,6 +511,9 @@ fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, spec: AgentSpec, mo
                 env.push((key, value));
             }
         }
+        let mut args = pre_args;
+        args.extend(template_args);
+        args.extend(post_args);
         let mut command = Command::new(&binary);
         command
             .args(&args)
@@ -363,6 +527,9 @@ fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, spec: AgentSpec, mo
         let mut child = match command.spawn() {
             Ok(child) => child,
             Err(error) => {
+                if let Some(directory) = &temp_dir {
+                    let _ = std::fs::remove_dir_all(directory);
+                }
                 let message = format!("Lancement impossible ({binary}) : {error}");
                 finish(&state, &app, &run, "failed", None, &message);
                 return;
@@ -421,6 +588,9 @@ fn spawn_run(app: AppHandle, state: AppState, run: AgentRun, spec: AgentSpec, mo
         }
 
         let exit_code = child.wait().await.ok().and_then(|status| status.code());
+        if let Some(directory) = &temp_dir {
+            let _ = std::fs::remove_dir_all(directory);
+        }
         let status = if stopped {
             "stopped"
         } else if exit_code == Some(0) {
@@ -492,9 +662,9 @@ fn agent_label(status: &str) -> &str {
     }
 }
 
-fn finish(
+fn finish<R: Runtime>(
     state: &AppState,
-    app: &AppHandle,
+    app: &AppHandle<R>,
     run: &AgentRun,
     status: &str,
     exit_code: Option<i32>,
@@ -516,7 +686,7 @@ async fn read_lines<R: AsyncRead + Unpin>(reader: R, sender: mpsc::UnboundedSend
     }
 }
 
-fn emit_run(app: &AppHandle, state: &AppState, run_id: &str) {
+fn emit_run<R: Runtime>(app: &AppHandle<R>, state: &AppState, run_id: &str) {
     if let Ok(Some(run)) = state.db.get_agent_run(run_id) {
         let _ = app.emit(EVENT_UPDATE, run);
     }
@@ -597,5 +767,774 @@ mod tests {
             Some("hello".into())
         );
         assert_eq!(display_line("   ", OutputFormat::Plain), None);
+    }
+
+    #[test]
+    fn materializes_endpoint_files_private_and_without_secret() {
+        use glm_agents::EndpointFile;
+        let mut plan = EndpointPlan {
+            env: vec![("HERMES_HOME".into(), glm_agents::FLEET_DIR_TOKEN.into())],
+            pre_args: vec![glm_agents::FLEET_DIR_TOKEN.into()],
+            args: Vec::new(),
+            files: vec![EndpointFile {
+                name: "config.yaml".into(),
+                content: "model:\n  key_env: GLM_FLEET_API_KEY\n".into(),
+                mode: 0o600,
+            }],
+            persistent: false,
+        };
+        let directory = materialize_endpoint_plan(&mut plan, "test-permissions")
+            .expect("matérialisation")
+            .expect("dossier");
+        let path = directory.join("config.yaml");
+        let content = std::fs::read_to_string(&path).expect("contenu");
+        assert!(!content.contains("sk-"));
+        let mode = std::fs::metadata(&path)
+            .expect("metadata")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
+        let dir_mode = std::fs::metadata(&directory)
+            .expect("metadata dossier")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(dir_mode, 0o700);
+        assert_eq!(plan.env[0].1, directory.to_string_lossy().into_owned());
+        assert_eq!(plan.pre_args[0], directory.to_string_lossy().into_owned());
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn no_endpoint_configuration_is_a_noop_control() {
+        let db = glm_memory::Db::open_in_memory().expect("base");
+        let state = AppState::new(db);
+        let codex = builtins()
+            .into_iter()
+            .find(|spec| spec.id == "codex")
+            .expect("codex");
+        assert!(endpoint_plan(&state, &codex, None).is_none());
+        assert!(effective_endpoint(&state, &codex).is_none());
+        // Un agent non routable reste sans plan même si un ancien réglage traîne.
+        let copilot = builtins()
+            .into_iter()
+            .find(|spec| spec.id == "droid")
+            .expect("droid");
+        let provider = state
+            .db
+            .create_provider(
+                None,
+                "Passerelle contrôle",
+                "openai",
+                "http://127.0.0.1:8799/v1",
+                true,
+            )
+            .expect("provider");
+        set_agent_endpoint(&state, "droid", Some(&provider.id), Some("modele")).expect("réglage");
+        assert!(endpoint_plan(&state, &copilot, None).is_none());
+        assert!(effective_endpoint(&state, &copilot).is_none());
+        // Un agent personnalisé expose bien une liaison routable.
+        let custom = state
+            .db
+            .save_custom_agent(
+                None,
+                "Custom",
+                "custom",
+                "custom --version",
+                "custom \"{{mission}}\"",
+                "plain",
+                "{}",
+                "",
+            )
+            .expect("custom");
+        let spec = custom_spec(&custom);
+        assert!(spec.endpoint.is_some());
+        set_agent_endpoint(&state, &custom.id, Some(&provider.id), Some("modele"))
+            .expect("endpoint custom");
+        assert!(endpoint_plan(&state, &spec, None).is_some());
+        assert!(effective_endpoint(&state, &spec).is_some());
+    }
+
+    #[test]
+    fn agent_endpoint_persists_across_restart_and_records_effective_name() {
+        use glm_agents::builtins;
+        let directory = tempfile::tempdir().expect("dossier");
+        let path = directory.path().join("glm-test.db");
+        let (provider_id, model) = {
+            let db = glm_memory::Db::open(&path).expect("base");
+            let provider = db
+                .create_provider(
+                    None,
+                    "Passerelle test",
+                    "openai",
+                    "http://127.0.0.1:8799/v1",
+                    true,
+                )
+                .expect("provider");
+            let state = AppState::new(db);
+            set_agent_endpoint(&state, "codex", Some(&provider.id), Some("mock-model"))
+                .expect("endpoint");
+            let spec = builtins()
+                .into_iter()
+                .find(|spec| spec.id == "codex")
+                .expect("codex");
+            let effective = effective_endpoint(&state, &spec).expect("effectif");
+            assert_eq!(effective.0, provider.id);
+            assert_eq!(effective.1, "Passerelle test");
+            assert_eq!(effective.2.as_deref(), Some("mock-model"));
+            (provider.id, "mock-model".to_string())
+        };
+        let db = glm_memory::Db::open(&path).expect("réouverture");
+        let state = AppState::new(db);
+        let config = agent_endpoint(&state, "codex").expect("persisté");
+        assert_eq!(config.provider_id, provider_id);
+        assert_eq!(config.model.as_deref(), Some(model.as_str()));
+        let spec = builtins()
+            .into_iter()
+            .find(|spec| spec.id == "codex")
+            .expect("codex");
+        assert!(effective_endpoint(&state, &spec).is_some());
+        set_agent_endpoint(&state, "codex", None, None).expect("effacement");
+        let db = glm_memory::Db::open(&path).expect("réouverture 2");
+        let state = AppState::new(db);
+        assert!(agent_endpoint(&state, "codex").is_none());
+    }
+    #[test]
+    #[ignore]
+    fn manual_fleet_routing_e2e() {
+        use glm_memory::Db;
+        use sha2::{Digest, Sha256};
+        use std::collections::HashSet;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        use std::time::{Duration, Instant};
+
+        let mock_log = std::path::Path::new("/tmp/opencode/routing/mock.log");
+        let root_pid = std::process::id();
+        let stop = Arc::new(AtomicBool::new(false));
+        let observations: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        let file_proofs: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        let seen_temp_dirs: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+
+        fn collect_env(pid: &str) -> Vec<(String, String)> {
+            let Ok(raw) = std::fs::read(format!("/proc/{pid}/environ")) else {
+                return Vec::new();
+            };
+            let mut result = Vec::new();
+            for entry in raw.split(|byte| *byte == 0) {
+                let text = String::from_utf8_lossy(entry).into_owned();
+                let Some((key, value)) = text.split_once('=') else {
+                    continue;
+                };
+                if key.contains("API_KEY")
+                    || key.contains("AUTH_TOKEN")
+                    || key.ends_with("_BASE_URL")
+                    || key == "OPENAI_API_BASE"
+                    || key == "HERMES_HOME"
+                    || key == "DSH_HOME"
+                    || key == "OPENCODE_CONFIG_CONTENT"
+                    || key == "GLM_FLEET_API_KEY"
+                {
+                    let shown = if key == "HERMES_HOME"
+                        || key == "DSH_HOME"
+                        || key == "OPENCODE_CONFIG_CONTENT"
+                    {
+                        value.chars().take(180).collect::<String>()
+                    } else if value.len() > 10 {
+                        let head: String = value.chars().take(6).collect();
+                        let tail: String = value
+                            .chars()
+                            .rev()
+                            .take(2)
+                            .collect::<Vec<_>>()
+                            .into_iter()
+                            .rev()
+                            .collect();
+                        format!("{head}…{tail}#len{}", value.len())
+                    } else {
+                        format!("len{}", value.len())
+                    };
+                    result.push((key.to_string(), shown));
+                }
+            }
+            result
+        }
+
+        let collector = {
+            let stop = stop.clone();
+            let observations = observations.clone();
+            let file_proofs = file_proofs.clone();
+            let seen_temp_dirs = seen_temp_dirs.clone();
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    let mut procs: Vec<(u32, u32, String)> = Vec::new();
+                    let Ok(entries) = std::fs::read_dir("/proc") else {
+                        continue;
+                    };
+                    for entry in entries.flatten() {
+                        let name = entry.file_name().to_string_lossy().into_owned();
+                        let Ok(pid) = name.parse::<u32>() else {
+                            continue;
+                        };
+                        let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
+                            continue;
+                        };
+                        let Some(close) = stat.rfind(')') else {
+                            continue;
+                        };
+                        let rest: Vec<&str> = stat[close + 1..].split_whitespace().collect();
+                        let Some(ppid) = rest.get(1).and_then(|v| v.parse::<u32>().ok()) else {
+                            continue;
+                        };
+                        let Ok(cmd_raw) = std::fs::read(format!("/proc/{pid}/cmdline")) else {
+                            continue;
+                        };
+                        if cmd_raw.is_empty() {
+                            continue;
+                        }
+                        let cmdline = String::from_utf8_lossy(&cmd_raw)
+                            .replace('\0', " ")
+                            .trim()
+                            .chars()
+                            .take(220)
+                            .collect::<String>();
+                        procs.push((pid, ppid, cmdline));
+                    }
+                    let mut descendants = HashSet::new();
+                    let mut changed = true;
+                    while changed {
+                        changed = false;
+                        for (pid, ppid, _) in &procs {
+                            if (*ppid == root_pid || descendants.contains(ppid))
+                                && *pid != root_pid
+                                && descendants.insert(*pid)
+                            {
+                                changed = true;
+                            }
+                        }
+                    }
+                    for (pid, _, cmdline) in procs {
+                        if !descendants.contains(&pid) {
+                            continue;
+                        }
+                        let env = collect_env(&pid.to_string());
+                        if env.is_empty() {
+                            continue;
+                        }
+                        for (key, value) in &env {
+                            if key == "HERMES_HOME" || key == "DSH_HOME" {
+                                let path = std::path::PathBuf::from(value);
+                                seen_temp_dirs.lock().unwrap().push(value.clone());
+                                if let Ok(meta) = std::fs::metadata(&path) {
+                                    use std::os::unix::fs::PermissionsExt;
+                                    let dir_mode = meta.permissions().mode() & 0o777;
+                                    let child = path.join(if key == "HERMES_HOME" {
+                                        "config.yaml"
+                                    } else {
+                                        "patch.yml"
+                                    });
+                                    if let Ok(file_meta) = std::fs::metadata(&child) {
+                                        let mode = file_meta.permissions().mode() & 0o777;
+                                        let content =
+                                            std::fs::read_to_string(&child).unwrap_or_default();
+                                        let line = format!("{key}={value} dir_mode={dir_mode:o} file={} mode={mode:o} has_secret={}", child.file_name().unwrap().to_string_lossy(), content.contains("sk-"));
+                                        let mut guard = file_proofs.lock().unwrap();
+                                        if !guard.contains(&line) {
+                                            guard.push(line);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        for (key, value) in env {
+                            let line = format!("pid={pid} cmd={cmdline} {key}={value}");
+                            let mut guard = observations.lock().unwrap();
+                            if !guard.contains(&line) {
+                                guard.push(line);
+                            }
+                        }
+                    }
+                    std::thread::sleep(Duration::from_millis(4));
+                }
+            })
+        };
+
+        let mask = |token: &str| -> String {
+            let digest = format!("{:x}", Sha256::digest(token.as_bytes()));
+            let head: String = token.chars().take(6).collect();
+            let tail: String = if token.chars().count() > 10 {
+                token
+                    .chars()
+                    .rev()
+                    .take(2)
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .collect()
+            } else {
+                String::new()
+            };
+            format!("{head}…{tail}#{}", &digest[..10])
+        };
+
+        let directory = tempfile::tempdir().expect("dossier e2e");
+        let hermes_cache = directory.path().join("hermes-cache");
+        std::env::set_var("GLM_FLEET_HOME", &hermes_cache);
+        let db_path = directory.path().join("glm-e2e.db");
+        let db = Db::open(&db_path).expect("base e2e");
+        let state = AppState::new(db);
+        let prov_a = state
+            .db
+            .create_provider(
+                None,
+                "Passerelle A",
+                "openai",
+                "http://127.0.0.1:8799/v1",
+                true,
+            )
+            .expect("prov a");
+        let prov_b = state
+            .db
+            .create_provider(
+                None,
+                "Passerelle B",
+                "anthropic",
+                "http://127.0.0.1:8799",
+                true,
+            )
+            .expect("prov b");
+        let prov_c = state
+            .db
+            .create_provider(
+                None,
+                "Passerelle C",
+                "google",
+                "http://127.0.0.1:8799",
+                true,
+            )
+            .expect("prov c");
+        let prov_d = state
+            .db
+            .create_provider(
+                None,
+                "Passerelle D",
+                "openai",
+                "http://127.0.0.1:8799/v1",
+                true,
+            )
+            .expect("prov d");
+        let key_a = "sk-alpha-1111111111";
+        let key_b = "sk-bravo-2222222222";
+        let key_c = "sk-charlie-333333";
+        let key_d = "sk-delta-4444444444";
+        crate::secrets::store(&prov_a.id, "e2e A", key_a).expect("key a");
+        crate::secrets::store(&prov_b.id, "e2e B", key_b).expect("key b");
+        crate::secrets::store(&prov_c.id, "e2e C", key_c).expect("key c");
+        crate::secrets::store(&prov_d.id, "e2e D", key_d).expect("key d");
+
+        set_agent_endpoint(&state, "codex", Some(&prov_a.id), Some("mock-codex")).unwrap();
+        set_agent_endpoint(&state, "claude-code", Some(&prov_b.id), Some("mock-claude")).unwrap();
+        set_agent_endpoint(&state, "gemini", Some(&prov_c.id), Some("mock-gemini")).unwrap();
+        set_agent_endpoint(&state, "aider", Some(&prov_a.id), Some("mock-aider")).unwrap();
+        set_agent_endpoint(&state, "hermes", Some(&prov_d.id), Some("mock-hermes")).unwrap();
+        set_agent_endpoint(&state, "dsh", Some(&prov_d.id), Some("mock-dsh")).unwrap();
+        set_agent_endpoint(&state, "opencode", Some(&prov_a.id), Some("mock-opencode")).unwrap();
+
+        let app = tauri::test::mock_app();
+        let handle = app.handle().clone();
+
+        let wait_run = |state: &AppState, run_id: &str| -> AgentRun {
+            let deadline = Instant::now() + Duration::from_secs(120);
+            loop {
+                let run = state.db.get_agent_run(run_id).unwrap().expect("run");
+                if run.status != "queued" && run.status != "running" {
+                    return run;
+                }
+                assert!(Instant::now() < deadline, "timeout run {run_id}");
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        };
+
+        let read_mock = || -> Vec<serde_json::Value> {
+            std::fs::read_to_string(mock_log)
+                .unwrap_or_default()
+                .lines()
+                .filter_map(|line| serde_json::from_str(line).ok())
+                .collect()
+        };
+
+        let assert_mock = |records: &[serde_json::Value], model: &str, key: &str| -> bool {
+            let expected_bearer = format!("Bearer {}", mask(key));
+            let expected_plain = mask(key);
+            records.iter().any(|record| {
+                let body_model = record.get("body_model").and_then(|v| v.as_str());
+                let path = record.get("path").and_then(|v| v.as_str()).unwrap_or("");
+                if body_model != Some(model) && !path.contains(model) {
+                    return false;
+                }
+                record
+                    .get("headers")
+                    .and_then(|v| v.as_object())
+                    .map(|headers| {
+                        headers.values().any(|value| {
+                            let value = value.as_str().unwrap_or("");
+                            value == expected_bearer || value == expected_plain
+                        })
+                    })
+                    .unwrap_or(false)
+            })
+        };
+
+        let working = directory.path().join("direct");
+        std::fs::create_dir_all(&working).unwrap();
+
+        let agents = [
+            (
+                "codex",
+                "mock-codex",
+                prov_a.id.as_str(),
+                key_a,
+                "GLM_FLEET_API_KEY",
+            ),
+            (
+                "claude-code",
+                "mock-claude",
+                prov_b.id.as_str(),
+                key_b,
+                "ANTHROPIC_AUTH_TOKEN",
+            ),
+            (
+                "gemini",
+                "mock-gemini",
+                prov_c.id.as_str(),
+                key_c,
+                "GEMINI_API_KEY",
+            ),
+            (
+                "aider",
+                "mock-aider",
+                prov_a.id.as_str(),
+                key_a,
+                "OPENAI_API_KEY",
+            ),
+            (
+                "hermes",
+                "mock-hermes",
+                prov_d.id.as_str(),
+                key_d,
+                "GLM_FLEET_API_KEY",
+            ),
+            (
+                "dsh",
+                "mock-dsh",
+                prov_d.id.as_str(),
+                key_d,
+                "GLM_FLEET_API_KEY",
+            ),
+            (
+                "opencode",
+                "mock-opencode",
+                prov_a.id.as_str(),
+                key_a,
+                "GLM_FLEET_API_KEY",
+            ),
+        ];
+
+        for (agent_id, model, _provider, key, env_key) in agents {
+            let _ = std::fs::remove_file(mock_log);
+            let agent_work = working.join(agent_id);
+            std::fs::create_dir_all(&agent_work).unwrap();
+            let agent_work_text = agent_work.to_string_lossy().into_owned();
+            let runs = start_fleet(
+                handle.clone(),
+                &state,
+                &agent_work_text,
+                "Reponds uniquement OK",
+                &[agent_id.to_string()],
+            )
+            .expect("start direct");
+            let run = wait_run(&state, &runs[0].id);
+            println!(
+                "E2E {agent_id}: status={} exit={:?} output={:?}",
+                run.status,
+                run.exit_code,
+                run.output.chars().take(120).collect::<String>()
+            );
+            assert_eq!(run.status, "done", "{agent_id} doit réussir");
+            assert_eq!(
+                run.provider_name.as_deref(),
+                Some(
+                    if agent_id == "codex" || agent_id == "aider" || agent_id == "opencode" {
+                        "Passerelle A"
+                    } else if agent_id == "claude-code" {
+                        "Passerelle B"
+                    } else if agent_id == "gemini" {
+                        "Passerelle C"
+                    } else {
+                        "Passerelle D"
+                    }
+                )
+            );
+            assert_eq!(run.model.as_deref(), Some(model));
+            let records = read_mock();
+            assert!(
+                assert_mock(&records, model, key),
+                "{agent_id}: requête mock avec modèle {model} et clé sélectionnée attendue; log={:?}",
+                records.last()
+            );
+            let lines = observations.lock().unwrap().clone();
+            let expected_mask = format!("#len{}", key.len());
+            let proc_line = lines.iter().find(|line| {
+                line.contains(env_key)
+                    && line.contains(&format!("{env_key}="))
+                    && line.contains(&mask(key).chars().take(6).collect::<String>())
+                    && line.contains(&expected_mask)
+                    && line.contains(agent_id)
+            });
+            if let Some(line) = proc_line {
+                println!(
+                    "PROC {agent_id}: {}",
+                    line.chars().take(220).collect::<String>()
+                );
+            } else {
+                // Fallback match sans nom d'agent dans la même ligne (process intermédiaire).
+                let any = lines.iter().any(|line| {
+                    line.contains(&format!("{env_key}="))
+                        && line.contains(&mask(key).chars().take(6).collect::<String>())
+                        && line.contains(&expected_mask)
+                });
+                assert!(
+                    any,
+                    "{agent_id}: environnement /proc avec {env_key} introuvable; obs={:?}",
+                    lines
+                        .iter()
+                        .filter(|line| line.contains(env_key))
+                        .collect::<Vec<_>>()
+                );
+            }
+            let all_cmdlines = lines.join("\n");
+            for secret in [key_a, key_b, key_c, key_d] {
+                assert!(
+                    !all_cmdlines.contains(secret),
+                    "secret en clair dans cmdline/environ observe"
+                );
+            }
+        }
+
+        // Agent personnalisé + mission 3 agents en worktree git + non-régression.
+        let script = directory.path().join("custom-agent.py");
+        std::fs::write(
+            &script,
+            r#"#!/usr/bin/env python3
+import json, os, sys, urllib.request
+base = os.environ["OPENAI_BASE_URL"].rstrip("/")
+key = os.environ["OPENAI_API_KEY"]
+model = os.environ["OPENAI_MODEL"]
+req = urllib.request.Request(
+    base + "/chat/completions",
+    data=json.dumps({"model": model, "messages": [{"role": "user", "content": sys.argv[1] if len(sys.argv) > 1 else "OK"}]}).encode(),
+    headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
+)
+with urllib.request.urlopen(req, timeout=15) as response:
+    payload = json.loads(response.read().decode())
+print(payload["choices"][0]["message"]["content"])
+open("resultat.txt", "w").write("ok\n")
+"#,
+        )
+        .unwrap();
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let custom = state
+            .db
+            .save_custom_agent(
+                None,
+                "Agent custom E2E",
+                "custom-e2e",
+                "python3 --version",
+                &format!("{} \"{{{{mission}}}}\"", script.display()),
+                "plain",
+                "{}",
+                "",
+            )
+            .expect("custom");
+        set_agent_endpoint(&state, &custom.id, Some(&prov_d.id), Some("mock-custom")).unwrap();
+        let _ = std::fs::remove_file(mock_log);
+        let custom_work = working.join("custom");
+        std::fs::create_dir_all(&custom_work).unwrap();
+        let custom_work_text = custom_work.to_string_lossy().into_owned();
+        let runs = start_fleet(
+            handle.clone(),
+            &state,
+            &custom_work_text,
+            "Reponds uniquement OK",
+            std::slice::from_ref(&custom.id),
+        )
+        .expect("start custom");
+        let run = wait_run(&state, &runs[0].id);
+        println!("E2E custom: status={} output={:?}", run.status, run.output);
+        assert_eq!(run.status, "done");
+        assert_eq!(run.provider_name.as_deref(), Some("Passerelle D"));
+        assert_eq!(run.model.as_deref(), Some("mock-custom"));
+        assert!(custom_work.join("resultat.txt").exists());
+        let records = read_mock();
+        assert!(
+            assert_mock(&records, "mock-custom", key_d),
+            "custom mock log"
+        );
+        // L'agent personnalisé n'a pas d'endpoint par défaut dans AgentSpec::custom ? il expose bien la liaison.
+        let lines = observations.lock().unwrap().clone();
+        assert!(lines.iter().any(|line| line.contains("OPENAI_API_KEY=")
+            && line.contains(&mask(key_d).chars().take(6).collect::<String>())));
+
+        // Mission 3 agents en worktree git.
+        let repo = directory.path().join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let git = |args: &[&str]| {
+            let status = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&repo)
+                .args(args)
+                .status()
+                .unwrap();
+            assert!(status.success());
+        };
+        git(&["init", "-q"]);
+        git(&["config", "user.email", "e2e@example.test"]);
+        git(&["config", "user.name", "E2E"]);
+        std::fs::write(repo.join("README.md"), "initial\n").unwrap();
+        git(&["add", "README.md"]);
+        git(&["commit", "-q", "-m", "init"]);
+        let repo_text = repo.to_string_lossy().into_owned();
+        let _ = std::fs::remove_file(mock_log);
+        let journey = start_fleet(
+            handle.clone(),
+            &state,
+            &repo_text,
+            "Mission 3 agents",
+            &[
+                "codex".to_string(),
+                "opencode".to_string(),
+                custom.id.clone(),
+            ],
+        )
+        .expect("start journey");
+        let mut done = Vec::new();
+        for started in &journey {
+            let run = wait_run(&state, &started.id);
+            assert_eq!(run.status, "done", "run worktree {}", run.agent);
+            assert_eq!(run.mode, "worktree");
+            assert!(!run.worktree.is_empty());
+            done.push(run);
+        }
+        let custom_done = done
+            .iter()
+            .find(|run| run.agent == custom.id)
+            .expect("custom done");
+        assert!(
+            custom_done.diff.contains("resultat.txt"),
+            "diff worktree custom: {}",
+            custom_done.diff
+        );
+        println!(
+            "E2E journey: {:?}",
+            done.iter()
+                .map(|r| (
+                    &r.agent,
+                    r.status.as_str(),
+                    r.files_changed,
+                    r.provider_name.as_deref(),
+                    r.model.as_deref()
+                ))
+                .collect::<Vec<_>>()
+        );
+
+        // Redémarrage : nouvelle instance de base sur le même fichier, endpoint persisté.
+        drop(state);
+        let db_reopened = Db::open(&db_path).expect("db reopen");
+        let state_reopened = AppState::new(db_reopened);
+        assert_eq!(
+            agent_endpoint(&state_reopened, "codex")
+                .unwrap()
+                .provider_id,
+            prov_a.id
+        );
+        let _ = std::fs::remove_file(mock_log);
+        let restart_work = working.join("restart");
+        std::fs::create_dir_all(&restart_work).unwrap();
+        let restart_work_text = restart_work.to_string_lossy().into_owned();
+        let runs_restart = start_fleet(
+            handle.clone(),
+            &state_reopened,
+            &restart_work_text,
+            "Reponds uniquement OK",
+            &["codex".to_string()],
+        )
+        .expect("start restart");
+        let run_restart = wait_run(&state_reopened, &runs_restart[0].id);
+        assert_eq!(run_restart.status, "done");
+        assert!(assert_mock(&read_mock(), "mock-codex", key_a));
+        println!(
+            "E2E restart ok: provider={:?} model={:?}",
+            run_restart.provider_name, run_restart.model
+        );
+
+        stop.store(true, Ordering::Relaxed);
+        let _ = collector.join();
+        for proof in file_proofs.lock().unwrap().iter() {
+            println!("FILE {proof}");
+            assert!(
+                proof.contains("mode=600"),
+                "fichier généré non 600: {proof}"
+            );
+            assert!(
+                proof.contains("has_secret=false"),
+                "secret dans fichier généré: {proof}"
+            );
+        }
+        assert!(
+            !file_proofs.lock().unwrap().is_empty(),
+            "preuve de fichiers 600 attendue"
+        );
+        // Nettoyage des secrets de test.
+        for id in [&prov_a.id, &prov_b.id, &prov_c.id, &prov_d.id] {
+            let _ = crate::secrets::delete(id);
+        }
+        // Les dossiers temporaires de run doivent être nettoyés après exécution.
+        // Arrêt des processus Hermes du cache de test puis nettoyage du dossier persistant.
+        for pid in std::fs::read_dir("/proc")
+            .unwrap()
+            .flatten()
+            .filter_map(|entry| entry.file_name().to_string_lossy().parse::<u32>().ok())
+        {
+            let Ok(raw_env) = std::fs::read(format!("/proc/{pid}/environ")) else {
+                continue;
+            };
+            let text = String::from_utf8_lossy(&raw_env);
+            if text
+                .split('\0')
+                .any(|entry| entry == format!("HERMES_HOME={}", hermes_cache.display()))
+            {
+                let _ = std::process::Command::new("kill")
+                    .args(["-TERM", &pid.to_string()])
+                    .status();
+            }
+        }
+        std::thread::sleep(Duration::from_millis(500));
+        let dirs: Vec<String> = seen_temp_dirs.lock().unwrap().clone();
+        for dir in &dirs {
+            if dir.contains("hermes-cache") {
+                continue;
+            }
+            assert!(
+                !std::path::Path::new(dir).exists(),
+                "dossier temp non nettoyé: {dir}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&hermes_cache);
+        std::env::remove_var("GLM_FLEET_HOME");
+        println!("E2E OK: 7 builtins + custom + 3-agent journey + restart");
     }
 }

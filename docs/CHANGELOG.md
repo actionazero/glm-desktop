@@ -2,6 +2,140 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.4.0] — 2026-12-15
+
+### Ajouté
+
+- **Flotte : routage fournisseur/modèle vérifié et étendu à tous les agents
+  routables.** Chaque agent routable expose désormais un sélecteur
+  **fournisseur** *et* un sélecteur **modèle** (détection
+  `list_provider_models`, saisie libre en repli), persistés par identifiant
+  d'agent (`fleet.agentEndpoint.<id>`) au redémarrage.
+  - **12 builtins routables** sur les 24 du registre : 7 installés et prouvés
+    en conditions réelles (`claude-code`, `opencode`, `codex`, `gemini`,
+    `aider`, `hermes`, `dsh`) + 5 documentés par les sources officielles mais
+    binaires absents localement (`goose`, `qwen`, `copilot`, `iflow`, `kimi`).
+  - **Agents personnalisés** : endpoint API optionnel (fournisseur + modèle)
+    dans le dialogue d'ajout/édition et dans « Gérer les agents », injecté en
+    variables standard OpenAI/Anthropic/Gemini.
+  - **12 builtins non routables** classés et documentés (`amp`, `amazon-q`,
+    `crush`, `droid`, `plandex`, `pi`, `openclaw`, `antigravity`, `cursor`,
+    `kiro`, `vibe`, `cline`) : badge explicite **« Routage non supporté par cet
+    agent »** avec infobulle (compte, authentification persistante ou fichier
+    de configuration propriétaire requis). Aucun verdict inconnu : chaque
+    builtin est prouvé routable, documenté routable ou documenté non routable
+    dans `docs/ADAPTERS.md` (sources officielles par agent).
+
+### Corrigé — preuves avant correction
+
+Chaque correction a été reproduite contre le serveur mock observable
+`127.0.0.1:8799` (journal des requêtes : méthode, chemin, modèle, en-têtes
+d'authentification masqués `sk-xxx…yy#hash`, aperçu du dernier message) avant
+d'être validée par une mission réelle via le code de la flotte.
+
+| Agent | État avant correction (prouvé) | Correction | Preuve après correction (mission via l'app) |
+| --- | --- | --- | --- |
+| `claude-code` 2.1.341 | Les variables d'environnement ne battaient pas `~/.claude/settings.json` (`ANTHROPIC_BASE_URL`/`ANTHROPIC_MODEL` utilisateur) : le run partait vers la passerelle locale de l'utilisateur, modèle `deepseek/deepseek-v4-pro`, sans toucher le serveur mock | `CLAUDE_CONFIG_DIR` isolé généré (0700) avec `settings.json` **0600** (URL + modèle, **aucune clé**) ; `ANTHROPIC_AUTH_TOKEN` par env ; `ANTHROPIC_API_KEY` et `CLAUDE_CODE_OAUTH_TOKEN` vidés | `POST /v1/messages`, modèle `mock-claude`, clé fournisseur B `sk-bra…22#4346287256`, env `/proc` masqué capturé |
+| `opencode` v2.5.1 | Ancien schéma singulier `provider`/`npm`/`options` ignoré ; le serveur d'arrière-plan partagé ignorait aussi `OPENCODE_CONFIG_CONTENT` ; aucune requête mock | Configuration V2 `providers` pluriel + `package` (`@opencode/ai/providers/openai-compatible`, `anthropic`, `google`) + `settings.baseURL`/`apiKey: "{env:GLM_FLEET_API_KEY}"` + `models` ; `--standalone` injecté avant `run` | `POST /v1/chat/completions`, modèle `mock-opencode`, clé A `sk-alp…11#227876c1f4`, `--standalone` dans la cmdline, aucun secret dans le JSON |
+| `codex` 0.177.3 | `codex exec --json --full-auto` échoue immédiatement (`unexpected argument '--full-auto'`), et `~/.codex/config.toml` imposait `model_provider="gateway"` vers `127.0.0.1:4000` | Template valide `codex exec --json --ignore-user-config --skip-git-repo-check --sandbox workspace-write` ; provider dédié par `-c model_provider="glm-fleet"`, `base_url`, `env_key="GLM_FLEET_API_KEY"`, `wire_api="responses"`, `approval_policy="never"` ; clé uniquement en env | `POST /v1/responses`, modèle `mock-codex`, clé A `sk-alp…11#227876c1f4`, cmdline sans secret ; worktree git et diff vérifiés |
+| `gemini` 0.73.0 | Sans `--skip-trust`, sortie 55 (`Gemini CLI is not running in a trusted directory`) hors dossier de confiance | `--skip-trust` ajouté au template ; `GOOGLE_GEMINI_BASE_URL`, `GEMINI_API_KEY`, `GOOGLE_API_KEY` vidé, modèle par `-m` | `POST /v1beta/models/mock-gemini:streamGenerateContent?alt=sse`, clé C `x-goog-api-key: sk-cha…33#30a536ff56`, réponse `OK` |
+| `aider` 0.86.2 | Fonctionnait déjà (contrôle positif) ; `OPENAI_API_BASE`/`OPENAI_API_KEY` + `--model openai/…` | Conservé ; sélecteur modèle visible | `POST /v1/chat/completions`, modèle `mock-aider`, clé A `sk-alp…11#227876c1f4`, fichier/diff vérifiés |
+| `hermes` 1.0.4 | `OPENAI_BASE_URL`/`OPENAI_API_KEY`/`HERMES_MODEL` seuls échouaient (`ProviderNotConfiguredError: No LLM provider configured`) ; avec `--provider custom`, la configuration utilisateur `model.provider: openrouter` gagnait et le gateway partagé n'avait pas la clé (en-tête envoyé : `Bearer no-key…ed`, clé ignorée) | Template `hermes chat --yolo -q` ; home Hermes isolé persistant (cache app, 0700) avec `config.yaml` **0600** déclarant `providers.glm-fleet` (`base_url`, `key_cmd: secret-tool lookup service glm-desktop account '<id>'`, `models`) et `model.default` ; clé aussi en env pour la preuve ; `gateway.unmanaged_idle_exit_seconds: 2` | `POST /v1/chat/completions`, modèle `mock-hermes`, clé D `sk-del…44#203330d91a`, fichier `mode=600 has_secret=false` ; mise à jour du choix fournisseur/modèle relue au run suivant (config réécrite) |
+| `dsh` 0.3.0-rc.2 | Aucun routage fournisseur (auth/credentials propres uniquement) | `DSH_HOME` temporaire isolé + `--patch` vers `patch.yml` **0600** : `providers.glm-fleet` avec `apiKeyEnv: GLM_FLEET_API_KEY`, `api` selon le protocole (`openai-completions`, `anthropic-messages`, `google-generative-ai`), `baseURL`, `models`, `agent-default-model` ; dossier supprimé après le run | `POST /v1/chat/completions`, modèle `mock-dsh`, clé D `sk-del…44#203330d91a`, fichier `mode=600 has_secret=false`, dossier temporaire nettoyé |
+| Agent personnalisé | Aucun sélecteur fournisseur/modèle, aucun endpoint injecté | Sélecteurs optionnels (galerie + dialogue), liaison routable `EndpointBinding::custom()`, variables standard OpenAI/Anthropic/Gemini, test du bouton **Tester** avec endpoint | Script custom exécuté via l'app : `POST /v1/chat/completions`, modèle `mock-custom`, clé D `sk-del…44#203330d91a`, `resultat.txt` créé, diff worktree 1 fichier |
+
+### Sécurité et isolation des jetons
+
+- **Une seule clé par run** : la campagne E2E utilise 4 fournisseurs distincts
+  A/B/C/D avec 4 clés différentes ; chaque requête mock porte exactement le
+  hachage de la clé du fournisseur sélectionné pour cet agent (jamais la clé
+  d'un autre fournisseur). Les clés des fournisseurs de test sont supprimées
+  du trousseau à la fin.
+- **Aucun secret en clair dans les fichiers générés** : `settings.json`
+  (Claude), `config.yaml` (Hermes) et `patch.yml` (DSH) sont créés en **0600**
+  dans des dossiers **0700** ; ils référencent la clé via
+  `{env:GLM_FLEET_API_KEY}`, `key_cmd: secret-tool …` ou `apiKeyEnv`. Aucun
+  argument de commande ne contient la clé (vérifié sur les cmdlines
+  observées).
+- **Preuve `/proc/<pid>/environ`** : pour chacun des 7 builtins installés, les
+  préfixes masqués des variables injectées ont été relevés dans
+  l'environnement des processus enfants réels (ex. `GLM_FLEET_API_KEY=sk-alp…11`,
+  `GEMINI_API_KEY=sk-cha…33`, `OPENAI_API_KEY=sk-alp…11`) sans jamais journaliser
+  le secret complet.
+- **Contrôle positif/négatif** : sans fournisseur sélectionné, `endpoint_plan`
+  et le résumé effectif sont vides (aucune injection) ; un réglage résiduel sur
+  un agent non routable est ignoré (test Rust dédié).
+
+### Ajouté — badge de run et persistance
+
+- **Migration SQLite v19** : colonnes `provider_id`, `provider_name`, `model`
+  ajoutées à `agent_runs` (nullables, runs et données existants préservés ;
+  migration testée depuis une base v18 réelle).
+- **Badge kanban** : chaque carte `AgentRun` affiche le fournisseur et le
+  modèle effectifs (`Ma passerelle · glm-4.6`) ou « Configuration par défaut de
+  l'agent », avec infobulle. Le run enregistre le nom du fournisseur au moment
+  du lancement.
+- **Redémarrage** : configuration relue par identifiant d'agent ; test E2E avec
+  fermeture/réouverture de la base et nouvelle instance `AppState`, puis
+  mission Codex toujours routée vers le fournisseur A.
+
+### Couverture réelle et limites
+
+- **7 builtins installés prouvés en réel** : `claude-code`, `opencode`,
+  `codex`, `gemini`, `aider`, `hermes`, `dsh` (missions micro réelles via
+  `fleet::start_fleet`, sortie `OK`, statut `done`, badge fournisseur/modèle).
+- **5 builtins routables documentés** (`goose`, `qwen`, `copilot`, `iflow`,
+  `kimi`) : variables officielles injectées et testées par tests Rust
+  unitaires ; binaires absents de cette machine, donc **pas de mission réelle
+  locale** (limite explicite, pas un verdict inconnu).
+- **12 builtins non routables documentés** : badge explicite + sources
+  officielles dans `docs/ADAPTERS.md`.
+- **Validation réelle** : mission 3 agents (`codex`, `opencode`, agent
+  personnalisé) sur dépôt git temporaire en worktrees isolés (diff
+  `resultat.txt` pour le custom), non-régression mode direct sur dossier non
+  git, puis redémarrage.
+- **Base réelle préservée** : sauvegarde antérieure vérifiée identique
+  (5 providers, 6 réglages flotte dont 5 endpoints, 0 run) ; migration v19
+  testée sur copie (providers et endpoints conservés, colonnes v19 présentes,
+  version 19) ; restauration effectuée et vérifiée — la base réelle restaurée
+  est identique octet pour octet à la sauvegarde (`sha256 c20cb0e7…`, version
+  18, 5 providers, 0 run) ; la restauration sur copie est également identique.
+- **Hermes** : le premier run initialise son runtime isolé dans le cache
+  applicatif (`~/.cache/glm-desktop/fleet/hermes`, ~20 s) ; les suivants
+  réutilisent ce cache et mettent à jour `config.yaml` (0600). Le gateway
+  auto-démarré sort après 2 s d'inactivité.
+- **Packaging AUR** : somme SHA256 de l'archive du tag v2.4.0 non encore
+  publiable avant le tag ; `packaging/aur/PKGBUILD` utilise `SKIP` en attendant
+  `updpkgsums` après publication (le paquet local et l'AppImage sont construits
+  depuis le checkout, sans tarball).
+
+### Tests
+
+- **Rust (`glm-agents`)** : tests par adaptateur (`endpoint::tests`) —
+  OpenCode V2 + `--standalone` + paquet selon protocole, Codex `-c` sans secret
+  dans argv, Claude `CLAUDE_CONFIG_DIR`/`settings.json` 0600, Gemini
+  `--skip-trust`/env, Aider préfixe `openai/`, Goose hôte/chemin, Qwen,
+  Hermes `config.yaml` 600 `key_cmd`, DSH `patch.yml` 600 `apiKeyEnv` +
+  protocoles, agent personnalisé OpenAI/Anthropic/Gemini, normalisation Ollama
+  `/v1`, liste des 12 non routables, 12 routables avec capacités.
+- **Rust (`glm-memory`)** : migration v19 depuis une base v18 avec run
+  existant conservé + colonnes effectives persistées.
+- **Rust (`glm-desktop`)** : matérialisation de fichiers 0600/dossier 0700 sans
+  secret, contrôle négatif sans endpoint, persistance fournisseur/modèle par
+  agent après réouverture de base.
+- **Vitest (`FleetProviderRouting.test.tsx`)** : sélecteurs fournisseur +
+  modèle présents sur les 12 builtins routables et l'agent personnalisé,
+  badge « Routage non supporté par cet agent » + infobulle sur les 12 non
+  routables, dialogue personnalisé (sauvegarde `set_agent_endpoint`), badge de
+  run fournisseur · modèle et badge par défaut. Tests existants mis à jour.
+- **Validation manuelle E2E** : test Rust ignoré
+  `manual_fleet_routing_e2e` (serveur mock local + trousseau de test) couvrant
+  les 7 builtins installés, le custom, la mission 3 agents en worktree, le
+  redémarrage, les fichiers 600, le nettoyage des dossiers temporaires et la
+  collecte d'environnements `/proc` masqués.
+- `pnpm check` vert complet (typecheck, tests UI, fmt, clippy `-D warnings`,
+  tests Rust workspace, E2E Playwright).
+
 ## [2.3.10] — 2026-12-15
 
 ### Ajouté

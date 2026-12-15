@@ -1,22 +1,34 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { FlaskConical, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
-import type { AgentTestResult, CustomAgent, CustomAgentInput } from "@glm/shared";
+import type {
+  AgentTestResult,
+  CustomAgent,
+  CustomAgentInput,
+  ProviderView,
+} from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { errorMessage } from "../lib/tauri";
 import { translate, type MessageKey } from "../i18n";
 import { DotAvatar } from "./DotAvatar";
+import { ModelField } from "./AgentGallery";
 
 export function CustomAgentDialog({
   initial,
   onClose,
   onSaved,
   onDelete,
+  providers = [],
+  initialProviderId = null,
+  initialModel = null,
 }: {
   initial: CustomAgent | null;
   onClose: () => void;
   onSaved: (agent: CustomAgent) => Promise<void> | void;
   onDelete?: (agent: CustomAgent) => void;
+  providers?: ProviderView[];
+  initialProviderId?: string | null;
+  initialModel?: string | null;
 }) {
   const locale = useAppStore((state) => state.locale);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
@@ -37,6 +49,8 @@ export function CustomAgentDialog({
   );
   const [env, setEnv] = useState(initial?.env ?? "");
   const [docUrl, setDocUrl] = useState(initial?.docUrl ?? "");
+  const [providerId, setProviderId] = useState(initialProviderId ?? "");
+  const [model, setModel] = useState(initialModel ?? "");
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,6 +66,8 @@ export function CustomAgentDialog({
       outputFormat: format,
       env: env.trim() || "{}",
       docUrl: docUrl.trim(),
+      endpointProvider: providerId || null,
+      endpointModel: providerId ? model.trim() || null : null,
     };
   }
 
@@ -76,6 +92,11 @@ export function CustomAgentDialog({
     try {
       const saved = await invoke<CustomAgent>("custom_agent_save", {
         input: input(),
+      });
+      await invoke("set_agent_endpoint", {
+        id: saved.id,
+        providerId: providerId || null,
+        model: providerId ? model.trim() || null : null,
       });
       await onSaved(saved);
       onClose();
@@ -201,6 +222,54 @@ export function CustomAgentDialog({
             />
             <span className="field-hint">{t("fleet.envHint")}</span>
           </label>
+
+          <div className="field custom-agent-endpoint">
+            <span>{t("fleet.endpoint.customOptional")}</span>
+            <div className="agent-endpoint-row">
+              <select
+                className="agent-endpoint-select"
+                value={providerId}
+                aria-label={`${name.trim() || "Agent personnalisé"} — ${t(
+                  "fleet.endpoint.provider",
+                )}`}
+                onChange={(event) => setProviderId(event.target.value)}
+              >
+                <option value="">{t("fleet.endpoint.customNone")}</option>
+                {providers
+                  .filter((view) => view.provider.enabled)
+                  .map((view) => (
+                    <option
+                      key={view.provider.id}
+                      value={view.provider.id}
+                    >
+                      {view.provider.name}
+                      {view.hasKey ? "" : " (sans clé)"}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            {providerId ? (
+              <ModelField
+                providerId={providerId}
+                value={model}
+                label={t("fleet.endpoint.model")}
+                detectLabel={t("fleet.endpoint.modelDetect")}
+                autoLabel={t("fleet.endpoint.modelAuto")}
+                detectedTitle={t("fleet.endpoint.modelDetected")}
+                fallbackHint={t("fleet.endpoint.modelNone")}
+                onCommit={(next) => setModel(next ?? "")}
+              />
+            ) : (
+              <select
+                className="agent-endpoint-select"
+                aria-label={t("fleet.endpoint.model")}
+                disabled
+              >
+                <option>{t("fleet.endpoint.modelChooseProvider")}</option>
+              </select>
+            )}
+            <span className="field-hint">{t("fleet.endpoint.customHint")}</span>
+          </div>
 
           {test && (
             <div

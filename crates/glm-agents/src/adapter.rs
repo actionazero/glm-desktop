@@ -88,7 +88,7 @@ impl AgentSpec {
             doc_url,
             avatar,
             env,
-            endpoint: None,
+            endpoint: Some(EndpointBinding::custom()),
             validated: false,
         }
     }
@@ -245,7 +245,7 @@ pub fn builtins() -> Vec<AgentSpec> {
             OutputFormat::Ndjson,
             "npm install -g @anthropic-ai/claude-code",
             "https://docs.anthropic.com/en/docs/claude-code",
-            false,
+            true,
         ),
         builtin(
             "opencode",
@@ -261,21 +261,21 @@ pub fn builtins() -> Vec<AgentSpec> {
             "codex",
             "Codex CLI",
             "codex",
-            r#"codex exec --json --full-auto "{{mission}}""#,
+            r#"codex exec --json --ignore-user-config --skip-git-repo-check --sandbox workspace-write "{{mission}}""#,
             OutputFormat::Ndjson,
             "npm install -g @openai/codex",
             "https://developers.openai.com/codex/cli/",
-            false,
+            true,
         ),
         builtin(
             "gemini",
             "Gemini CLI",
             "gemini",
-            r#"gemini -p "{{mission}}" --output-format json --yolo"#,
+            r#"gemini --skip-trust -p "{{mission}}" --output-format json --yolo"#,
             OutputFormat::Json,
             "npm install -g @google/gemini-cli",
             "https://github.com/google-gemini/gemini-cli",
-            false,
+            true,
         ),
         builtin(
             "aider",
@@ -381,11 +381,11 @@ pub fn builtins() -> Vec<AgentSpec> {
             "hermes",
             "Hermes Agent",
             "hermes",
-            r#"hermes -z "{{mission}}" --yolo"#,
+            r#"hermes chat --yolo -q "{{mission}}""#,
             OutputFormat::Plain,
             "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash",
             "https://hermes-agent.nousresearch.com/docs/reference/cli-commands",
-            false,
+            true,
         ),
         builtin(
             "pi",
@@ -815,7 +815,7 @@ mod tests {
         );
         assert_eq!(spec.avatar, "deepseek-harness");
         assert!(spec.validated);
-        assert!(spec.endpoint.is_none(), "dsh garde sa propre auth");
+        assert!(spec.endpoint.is_some(), "dsh expose un endpoint routable");
     }
 
     #[test]

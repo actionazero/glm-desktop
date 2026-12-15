@@ -33,6 +33,9 @@ const RUN: AgentRun = {
   filesChanged: 1,
   insertions: 1,
   deletions: 1,
+  providerId: null,
+  providerName: null,
+  model: null,
   createdAt: 1,
   updatedAt: 2,
 };

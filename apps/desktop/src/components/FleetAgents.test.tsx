@@ -453,13 +453,21 @@ describe("flotte : endpoints par agent", () => {
     expect(within(openCard).getByText("Compatible OpenAI")).toBeTruthy();
     expect(within(cardOf("Claude Code")).getByText("Anthropic")).toBeTruthy();
     expect(within(cardOf("Gemini CLI")).getByText("Gemini")).toBeTruthy();
-    // Aucun fournisseur choisi : le champ modèle reste masqué.
-    expect(within(openCard).queryByPlaceholderText("Modèle")).toBeNull();
+    // Aucun fournisseur choisi : le sélecteur modèle est présent mais désactivé.
+    const modelSelect = within(openCard).getByRole("combobox", {
+      name: "Modèle",
+    }) as HTMLSelectElement;
+    expect(modelSelect.disabled).toBe(true);
 
-    // Agent lié à son compte : aucune liaison d'endpoint possible.
+    // Agent lié à son compte : badge explicite et tooltip, aucune liaison.
     const copilotCard = cardOf("GitHub Copilot");
     expect(
-      within(copilotCard).getByText("Compte / configuration locale"),
+      within(copilotCard).getByText("Routage non supporté par cet agent"),
+    ).toBeTruthy();
+    expect(
+      within(copilotCard).getByTitle(
+        "Cet agent ne permet pas de choisir un fournisseur arbitraire : il utilise son propre compte ou sa configuration locale.",
+      ),
     ).toBeTruthy();
     expect(within(copilotCard).queryByRole("combobox")).toBeNull();
     expect(within(copilotCard).queryByPlaceholderText("Modèle")).toBeNull();

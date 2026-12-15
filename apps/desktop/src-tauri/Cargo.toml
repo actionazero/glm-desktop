@@ -45,4 +45,5 @@ libc = "0.2"
 uuid.workspace = true
 
 [dev-dependencies]
+tauri = { version = "2", features = ["test"] }
 tempfile = "3"

@@ -18,6 +18,14 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
+- **Routage fournisseur/modèle vérifié dans la Flotte 2.4.0** — chaque agent
+  routable dispose de sélecteurs fournisseur et modèle persistés, d'une
+  injection corrigée et prouvée contre serveur mock (Claude Code, OpenCode,
+  Codex, Gemini, Aider, Hermes, DSH), de sélecteurs optionnels pour les agents
+  personnalisés et d'un badge fournisseur · modèle sur chaque run du kanban
+  (migration SQLite v19). Les 12 agents non routables affichent un badge
+  explicite « Routage non supporté par cet agent » avec sources officielles
+  dans `docs/ADAPTERS.md`. Détail des preuves dans `docs/CHANGELOG.md`.
 - **DSH (DeepSeek Harness) dans la Flotte 2.3.10** — nouvel adaptateur intégré
   `dsh` (24ᵉ) : détection `dsh --version`, commande headless
   `dsh --profile headless --json "{{mission}}"`, parsing NDJSON des événements
@@ -137,13 +145,13 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.3.10
+## État actuel — v2.4.0
 
 | Domaine | État |
 |---|---|
 | Chat, providers et contexte Ollama (`num_ctx`) | ✅ |
 | Bots Dots, mémoire et checkpoints Git | ✅ |
-| Flotte, sous-agents et worktrees | ✅ |
+| Flotte, routage fournisseur/modèle vérifié, sous-agents et worktrees | ✅ |
 | MCP stdio / HTTP / SSE et Computer Use | ✅ |
 | Tâches d'arrière-plan, Mission Control, aperçu | ✅ |
 | Dictée Superwhisper et synthèse Piper | ✅ |
@@ -183,7 +191,7 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.3.10
+glm --version        # 2.4.0
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
@@ -197,14 +205,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.3.10_amd64.AppImage
-./GLM-Desktop_2.3.10_amd64.AppImage
+chmod +x GLM-Desktop_2.4.0_amd64.AppImage
+./GLM-Desktop_2.4.0_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.3.10
+nix run github:actionazero/glm-desktop/v2.4.0
 ```
 
 La dérivation se trouve dans `packaging/nix/` ; les hachages sont à renseigner
@@ -484,7 +492,7 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.3.10 vérifiée |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.4.0 vérifiée |
 | Nix | `packaging/nix/` | flake + dérivation, hachages à renseigner, non construit |
 | Flathub | `packaging/flathub/` | manifeste, AppStream, desktop, icônes, sources hors ligne à générer |
 | Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout |
@@ -544,7 +552,7 @@ Aucune publication (AUR, Flathub) n'a été effectuée. Voir
 
 ### Agents, flotte et MCP
 
-- Flotte de 24 adaptateurs headless avec worktrees Git isolés, kanban, diff,
+- Flotte de 24 adaptateurs headless avec routage fournisseur/modèle vérifié, worktrees Git isolés, kanban, diff,
   merge supervisé et tests avant intégration.
 - Sous-agents configurables (profil, modèle, prompt, outils, budget) et vue
   d'orchestration temps réel.

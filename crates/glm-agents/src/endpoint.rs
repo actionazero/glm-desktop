@@ -1,9 +1,12 @@
 //! Endpoints API des agents : injection de la configuration du fournisseur
 //! choisi par l'utilisateur (URL de base, clé, modèle) dans les variables
-//! d'environnement ou la configuration inline attendues par chaque CLI.
+//! d'environnement, les arguments ou les fichiers de configuration inline
+//! attendus par chaque CLI.
 //!
 //! La clé API n'est jamais écrite dans un fichier ni dans la base : elle est
 //! lue dans le Secret Service et transmise à l'enfant par l'environnement.
+//! Les fichiers générés (Hermes, DSH) référencent une variable
+//! d'environnement et sont créés en mode 0600.
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -11,6 +14,13 @@ use serde_json::{json, Value};
 /// Nom du fournisseur déclaré dans la configuration OpenCode.
 pub const OPENCODE_FLEET_PROVIDER: &str = "glm-fleet";
 const OPENCODE_CONFIG_ENV: &str = "OPENCODE_CONFIG_CONTENT";
+/// Variable d'environnement portant la clé du fournisseur sélectionné.
+pub const FLEET_API_KEY_ENV: &str = "GLM_FLEET_API_KEY";
+/// Jeton remplacé par le dossier temporaire généré pour un run.
+pub const FLEET_DIR_TOKEN: &str = "{GLM_FLEET_DIR}";
+/// Mode des fichiers de configuration générés (lisibles par le seul
+/// propriétaire, jamais de secret en clair).
+pub const CONFIG_FILE_MODE: u32 = 0o600;
 
 /// Protocole parlé par un endpoint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -32,12 +42,23 @@ impl EndpointProtocol {
 
     #[allow(clippy::should_implement_trait)]
     pub fn from_str(value: &str) -> Option<Self> {
-        match value {
-            "openai" => Some(Self::Openai),
+        match value.trim().to_ascii_lowercase().as_str() {
+            "openai" | "ollama" => Some(Self::Openai),
             "anthropic" => Some(Self::Anthropic),
-            "gemini" => Some(Self::Gemini),
+            "gemini" | "google" => Some(Self::Gemini),
             _ => None,
         }
+    }
+}
+
+/// Normalise l'URL de base d'un provider pour les clients OpenAI-compatibles.
+/// Ollama expose son API compatible OpenAI sous `/v1`.
+pub fn normalize_provider_base(protocol: &str, base_url: &str) -> String {
+    let base = base_url.trim().trim_end_matches('/');
+    if protocol.trim().eq_ignore_ascii_case("ollama") && !base.ends_with("/v1") {
+        format!("{base}/v1")
+    } else {
+        base.to_string()
     }
 }
 
@@ -45,6 +66,7 @@ impl EndpointProtocol {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct EndpointCapability {
     pub protocol: EndpointProtocol,
+    pub protocols: Vec<EndpointProtocol>,
 }
 
 /// Fournisseur ciblé par un agent.
@@ -53,13 +75,39 @@ pub struct EndpointTarget {
     pub base_url: String,
     pub api_key: Option<String>,
     pub model: Option<String>,
+    pub protocol: EndpointProtocol,
+    pub provider_id: Option<String>,
 }
 
-/// Variables d'environnement et arguments produits par l'injection.
+/// Fichier de configuration généré pour un run (sans aucun secret en clair).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EndpointFile {
+    pub name: String,
+    pub content: String,
+    pub mode: u32,
+}
+
+/// Variables d'environnement, arguments et fichiers produits par l'injection.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EndpointPlan {
     pub env: Vec<(String, String)>,
+    /// Arguments insérés juste après le binaire, avant le template.
+    pub pre_args: Vec<String>,
+    /// Arguments ajoutés après le template.
     pub args: Vec<String>,
+    /// Fichiers générés dans le dossier `{GLM_FLEET_DIR}` (mode 0600).
+    pub files: Vec<EndpointFile>,
+    /// Fichiers persistants (cache applicatif) au lieu du dossier temporaire du run.
+    pub persistent: bool,
+}
+
+impl EndpointPlan {
+    pub fn is_empty(&self) -> bool {
+        self.env.is_empty()
+            && self.pre_args.is_empty()
+            && self.args.is_empty()
+            && self.files.is_empty()
+    }
 }
 
 /// Mode d'injection de la configuration.
@@ -67,14 +115,25 @@ pub struct EndpointPlan {
 pub enum EndpointMode {
     /// Variables d'environnement seules.
     Env,
-    /// Configuration JSON OpenCode (`OPENCODE_CONFIG_CONTENT`).
+    /// Configuration JSON OpenCode (`OPENCODE_CONFIG_CONTENT`) + `--standalone`.
     Opencode,
+    /// Surcharges Codex par `-c` et clé par variable d'environnement.
+    Codex,
+    /// Configuration Claude Code isolée (`CLAUDE_CONFIG_DIR`, settings.json 0600).
+    Claude,
+    /// Home Hermes isolé avec `config.yaml` 0600 et `key_env`.
+    Hermes,
+    /// Patch DSH `cordis` 0600 avec `apiKeyEnv` et modèle par défaut.
+    Dsh,
+    /// Agent personnalisé : variables OpenAI/Anthropic standard.
+    Custom,
 }
 
 /// Liaison d'un agent intégré vers une famille d'endpoints.
 #[derive(Debug, Clone)]
 pub struct EndpointBinding {
-    pub protocol: EndpointProtocol,
+    /// Protocoles supportés, le premier servant de libellé principal.
+    pub protocols: &'static [EndpointProtocol],
     pub mode: EndpointMode,
     /// Variable d'environnement recevant l'URL de base.
     pub base_url_env: &'static str,
@@ -97,10 +156,30 @@ pub struct EndpointBinding {
 
 impl EndpointBinding {
     /// Liaison par configuration JSON OpenCode.
-    pub fn opencode(protocol: EndpointProtocol) -> Self {
+    pub fn opencode(protocols: &'static [EndpointProtocol]) -> Self {
         Self {
-            protocol,
+            protocols,
             mode: EndpointMode::Opencode,
+            base_url_env: "",
+            api_key_env: "",
+            model_env: None,
+            extra: &[],
+            blank: &[],
+            model_flag: None,
+            model_prefix: "",
+            host_path: None,
+        }
+    }
+
+    /// Liaison d'un agent personnalisé (OpenAI/Anthropic/Gemini standard).
+    pub fn custom() -> Self {
+        Self {
+            protocols: &[
+                EndpointProtocol::Openai,
+                EndpointProtocol::Anthropic,
+                EndpointProtocol::Gemini,
+            ],
+            mode: EndpointMode::Custom,
             base_url_env: "",
             api_key_env: "",
             model_env: None,
@@ -114,11 +193,17 @@ impl EndpointBinding {
 
     pub fn capability(&self) -> EndpointCapability {
         EndpointCapability {
-            protocol: self.protocol,
+            protocol: self
+                .protocols
+                .first()
+                .copied()
+                .unwrap_or(EndpointProtocol::Openai),
+            protocols: self.protocols.to_vec(),
         }
     }
 
-    /// Construit les variables et arguments à appliquer au processus enfant.
+    /// Construit les variables, arguments et fichiers à appliquer au processus
+    /// enfant.
     ///
     /// `existing` est la configuration OpenCode déjà présente
     /// (`OPENCODE_CONFIG_CONTENT`), fusionnée plutôt qu'écrasée.
@@ -170,7 +255,18 @@ impl EndpointBinding {
                 }
                 plan
             }
-            EndpointMode::Opencode => opencode_plan(self.protocol, &base, key, model, existing),
+            EndpointMode::Opencode => opencode_plan(target.protocol, &base, key, model, existing),
+            EndpointMode::Codex => codex_plan(&base, key, model),
+            EndpointMode::Claude => claude_plan(&base, key, model),
+            EndpointMode::Hermes => hermes_plan(
+                &base,
+                key,
+                model,
+                target.protocol,
+                target.provider_id.as_deref(),
+            ),
+            EndpointMode::Dsh => dsh_plan(&base, key, model, target.protocol),
+            EndpointMode::Custom => custom_plan(target.protocol, &base, key, model),
         }
     }
 }
@@ -186,6 +282,10 @@ fn split_host_path(base: &str) -> (String, String) {
     (host, "v1/chat/completions".to_string())
 }
 
+fn json_string(value: &str) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "\"\"".into())
+}
+
 fn opencode_plan(
     protocol: EndpointProtocol,
     base: &str,
@@ -198,81 +298,337 @@ fn opencode_plan(
         .filter(Value::is_object)
         .unwrap_or_else(|| json!({}));
 
-    let npm = match protocol {
-        EndpointProtocol::Anthropic => "@ai-sdk/anthropic",
-        _ => "@ai-sdk/openai-compatible",
+    let package = match protocol {
+        EndpointProtocol::Anthropic => "@opencode/ai/providers/anthropic",
+        EndpointProtocol::Gemini => "@opencode/ai/providers/google",
+        EndpointProtocol::Openai => "@opencode/ai/providers/openai-compatible",
     };
-    let mut options = json!({ "baseURL": base });
-    if let Some(key) = key {
-        options["apiKey"] = json!(key);
+    let mut settings = json!({ "baseURL": base });
+    if key.is_some() {
+        // Référence à la variable d'environnement : aucun secret dans le JSON.
+        settings["apiKey"] = json!(format!("{{env:{FLEET_API_KEY_ENV}}}"));
     }
     let mut provider = json!({
-        "npm": npm,
+        "package": package,
         "name": "GLM Desktop",
-        "options": options,
+        "settings": settings,
     });
     if let Some(model) = model {
         let mut models = serde_json::Map::new();
         models.insert(model.to_string(), json!({ "name": model }));
         provider["models"] = Value::Object(models);
     }
-    root["provider"][OPENCODE_FLEET_PROVIDER] = provider;
+    if !root.get("providers").map(Value::is_object).unwrap_or(false) {
+        root["providers"] = json!({});
+    }
+    root["providers"][OPENCODE_FLEET_PROVIDER] = provider;
     if let Some(model) = model {
         root["model"] = json!(format!("{OPENCODE_FLEET_PROVIDER}/{model}"));
     }
 
+    let mut env = vec![(OPENCODE_CONFIG_ENV.to_string(), root.to_string())];
+    if let Some(key) = key {
+        env.push((FLEET_API_KEY_ENV.to_string(), key.to_string()));
+    }
     EndpointPlan {
-        env: vec![(OPENCODE_CONFIG_ENV.to_string(), root.to_string())],
+        env,
+        // Le serveur d'arrière-plan OpenCode ignore la configuration injectée :
+        // `--standalone` démarre un serveur privé qui la lit.
+        pre_args: vec!["--standalone".to_string()],
         args: Vec::new(),
+        files: Vec::new(),
+        persistent: false,
     }
 }
+
+fn claude_plan(base: &str, key: Option<&str>, model: Option<&str>) -> EndpointPlan {
+    let mut env = vec![
+        (
+            String::from("CLAUDE_CONFIG_DIR"),
+            FLEET_DIR_TOKEN.to_string(),
+        ),
+        (String::from("ANTHROPIC_API_KEY"), String::new()),
+        (String::from("CLAUDE_CODE_OAUTH_TOKEN"), String::new()),
+    ];
+    if let Some(key) = key {
+        env.push((String::from("ANTHROPIC_AUTH_TOKEN"), key.to_string()));
+    }
+    let mut settings_env = serde_json::Map::new();
+    settings_env.insert("ANTHROPIC_BASE_URL".into(), json!(base));
+    if let Some(model) = model {
+        settings_env.insert("ANTHROPIC_MODEL".into(), json!(model));
+        for key in [
+            "ANTHROPIC_SMALL_FAST_MODEL",
+            "ANTHROPIC_DEFAULT_OPUS_MODEL",
+            "ANTHROPIC_DEFAULT_SONNET_MODEL",
+            "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        ] {
+            settings_env.insert(key.into(), json!(model));
+        }
+    }
+    let content = serde_json::to_string_pretty(&json!({ "env": settings_env }))
+        .unwrap_or_else(|_| "{}".into());
+    EndpointPlan {
+        env,
+        pre_args: Vec::new(),
+        args: Vec::new(),
+        files: vec![EndpointFile {
+            name: "settings.json".to_string(),
+            content: format!("{content}\n"),
+            mode: CONFIG_FILE_MODE,
+        }],
+        persistent: false,
+    }
+}
+
+fn codex_plan(base: &str, key: Option<&str>, model: Option<&str>) -> EndpointPlan {
+    let mut env = Vec::new();
+    if let Some(key) = key {
+        env.push((FLEET_API_KEY_ENV.to_string(), key.to_string()));
+    }
+    let mut args = vec![
+        "-c".to_string(),
+        "model_provider=\"glm-fleet\"".to_string(),
+        "-c".to_string(),
+        "model_providers.glm-fleet.name=\"GLM Desktop\"".to_string(),
+        "-c".to_string(),
+        format!("model_providers.glm-fleet.base_url={}", json_string(base)),
+        "-c".to_string(),
+        "model_providers.glm-fleet.wire_api=\"responses\"".to_string(),
+        "-c".to_string(),
+        "approval_policy=\"never\"".to_string(),
+    ];
+    if key.is_some() {
+        args.push("-c".to_string());
+        args.push(format!(
+            "model_providers.glm-fleet.env_key=\"{FLEET_API_KEY_ENV}\""
+        ));
+    } else {
+        args.push("-c".to_string());
+        args.push("model_providers.glm-fleet.requires_openai_auth=false".to_string());
+    }
+    if let Some(model) = model {
+        args.push("-m".to_string());
+        args.push(model.to_string());
+    }
+    EndpointPlan {
+        env,
+        pre_args: Vec::new(),
+        args,
+        files: Vec::new(),
+        persistent: false,
+    }
+}
+
+fn hermes_plan(
+    base: &str,
+    key: Option<&str>,
+    model: Option<&str>,
+    protocol: EndpointProtocol,
+    provider_id: Option<&str>,
+) -> EndpointPlan {
+    let model_id = model.unwrap_or("default");
+    let mut env = vec![(String::from("HERMES_HOME"), FLEET_DIR_TOKEN.to_string())];
+    if let Some(key) = key {
+        env.push((FLEET_API_KEY_ENV.to_string(), key.to_string()));
+    }
+    let mut lines = vec![
+        "providers:".to_string(),
+        "  glm-fleet:".to_string(),
+        format!("    base_url: {}", json_string(base)),
+    ];
+    if let (Some(_), Some(provider_id)) = (key, provider_id) {
+        let escaped = provider_id.replace('\'', "'\\''");
+        lines.push(format!(
+            "    key_cmd: \"secret-tool lookup service glm-desktop account '{escaped}'\""
+        ));
+    } else if key.is_some() {
+        lines.push(format!("    key_env: {FLEET_API_KEY_ENV}"));
+    }
+    match protocol {
+        EndpointProtocol::Anthropic => lines.push("    api_mode: anthropic_messages".to_string()),
+        EndpointProtocol::Gemini => lines.push("    api_mode: chat_completions".to_string()),
+        EndpointProtocol::Openai => lines.push("    api_mode: chat_completions".to_string()),
+    }
+    lines.push("    models:".to_string());
+    lines.push(format!("      {}: {{}}", json_string(model_id)));
+    lines.push("model:".to_string());
+    lines.push("  provider: glm-fleet".to_string());
+    lines.push(format!("  default: {}", json_string(model_id)));
+    lines.push("gateway:".to_string());
+    lines.push("  unmanaged_idle_exit_seconds: 2".to_string());
+    let content = format!("{}\n", lines.join("\n"));
+    let mut args = Vec::new();
+    if let Some(model) = model {
+        args.push("-m".to_string());
+        args.push(model.to_string());
+    }
+    EndpointPlan {
+        env,
+        pre_args: Vec::new(),
+        args,
+        files: vec![EndpointFile {
+            name: "config.yaml".to_string(),
+            content,
+            mode: CONFIG_FILE_MODE,
+        }],
+        persistent: true,
+    }
+}
+
+fn dsh_plan(
+    base: &str,
+    key: Option<&str>,
+    model: Option<&str>,
+    protocol: EndpointProtocol,
+) -> EndpointPlan {
+    let model_id = model.unwrap_or("default");
+    let api = match protocol {
+        EndpointProtocol::Anthropic => "anthropic-messages",
+        EndpointProtocol::Gemini => "google-generative-ai",
+        EndpointProtocol::Openai => "openai-completions",
+    };
+    let mut env = vec![(String::from("DSH_HOME"), FLEET_DIR_TOKEN.to_string())];
+    if let Some(key) = key {
+        env.push((FLEET_API_KEY_ENV.to_string(), key.to_string()));
+    }
+    let mut lines = vec![
+        "- id: llm-pi-ai".to_string(),
+        "  config:".to_string(),
+        "    providers:".to_string(),
+        "      glm-fleet:".to_string(),
+    ];
+    if key.is_some() {
+        lines.push(format!("        apiKeyEnv: {FLEET_API_KEY_ENV}"));
+    }
+    lines.push(format!("        api: {api}"));
+    lines.push(format!("        baseURL: {}", json_string(base)));
+    lines.push("        models:".to_string());
+    lines.push(format!("          - id: {}", json_string(model_id)));
+    lines.push("- id: agent-default-model".to_string());
+    lines.push("  config:".to_string());
+    lines.push("    provider: glm-fleet".to_string());
+    lines.push(format!("    model: {}", json_string(model_id)));
+    let content = format!("{}\n", lines.join("\n"));
+    EndpointPlan {
+        env,
+        pre_args: vec![
+            "--patch".to_string(),
+            format!("{FLEET_DIR_TOKEN}/patch.yml"),
+        ],
+        args: Vec::new(),
+        files: vec![EndpointFile {
+            name: "patch.yml".to_string(),
+            content,
+            mode: CONFIG_FILE_MODE,
+        }],
+        persistent: false,
+    }
+}
+
+fn custom_plan(
+    protocol: EndpointProtocol,
+    base: &str,
+    key: Option<&str>,
+    model: Option<&str>,
+) -> EndpointPlan {
+    let mut env = Vec::new();
+    match protocol {
+        EndpointProtocol::Anthropic => {
+            env.push((String::from("ANTHROPIC_BASE_URL"), base.to_string()));
+            if let Some(key) = key {
+                env.push((String::from("ANTHROPIC_API_KEY"), key.to_string()));
+            }
+            if let Some(model) = model {
+                env.push((String::from("ANTHROPIC_MODEL"), model.to_string()));
+            }
+        }
+        EndpointProtocol::Gemini => {
+            env.push((String::from("GOOGLE_GEMINI_BASE_URL"), base.to_string()));
+            if let Some(key) = key {
+                env.push((String::from("GEMINI_API_KEY"), key.to_string()));
+            }
+            if let Some(model) = model {
+                env.push((String::from("GEMINI_MODEL"), model.to_string()));
+            }
+        }
+        EndpointProtocol::Openai => {
+            env.push((String::from("OPENAI_BASE_URL"), base.to_string()));
+            if let Some(key) = key {
+                env.push((String::from("OPENAI_API_KEY"), key.to_string()));
+            }
+            if let Some(model) = model {
+                env.push((String::from("OPENAI_MODEL"), model.to_string()));
+            }
+        }
+    }
+    EndpointPlan {
+        env,
+        pre_args: Vec::new(),
+        args: Vec::new(),
+        files: Vec::new(),
+        persistent: false,
+    }
+}
+
+const OPENAI_ONLY: &[EndpointProtocol] = &[EndpointProtocol::Openai];
+const ANTHROPIC_ONLY: &[EndpointProtocol] = &[EndpointProtocol::Anthropic];
+const GEMINI_ONLY: &[EndpointProtocol] = &[EndpointProtocol::Gemini];
+const HERMES_PROTOCOLS: &[EndpointProtocol] =
+    &[EndpointProtocol::Openai, EndpointProtocol::Anthropic];
+const ALL_PROTOCOLS: &[EndpointProtocol] = &[
+    EndpointProtocol::Openai,
+    EndpointProtocol::Anthropic,
+    EndpointProtocol::Gemini,
+];
 
 /// Liaison d'endpoint des agents intégrés. `None` pour les agents qui ne
 /// fonctionnent qu'avec leur propre compte ou leur propre configuration.
 pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
     let binding = match id {
-        // Passerelle Anthropic : ANTHROPIC_BASE_URL + jeton de passerelle.
+        // Claude Code : config isolée CLAUDE_CONFIG_DIR (settings 0600 sans
+        // secret) pour que ~/.claude/settings.json ne détourne pas le run.
         "claude-code" => EndpointBinding {
-            protocol: EndpointProtocol::Anthropic,
-            mode: EndpointMode::Env,
-            base_url_env: "ANTHROPIC_BASE_URL",
-            api_key_env: "ANTHROPIC_AUTH_TOKEN",
-            model_env: Some("ANTHROPIC_MODEL"),
+            protocols: ANTHROPIC_ONLY,
+            mode: EndpointMode::Claude,
+            base_url_env: "",
+            api_key_env: "",
+            model_env: None,
             extra: &[],
-            blank: &["ANTHROPIC_API_KEY"],
+            blank: &[],
             model_flag: None,
             model_prefix: "",
             host_path: None,
         },
-        // Endpoint OpenAI-compatible : la configuration fournisseur est
-        // fusionnée dans OPENCODE_CONFIG_CONTENT (voir opencode_plan).
-        "opencode" => EndpointBinding::opencode(EndpointProtocol::Openai),
+        // Configuration OpenCode V2 fusionnée dans OPENCODE_CONFIG_CONTENT.
+        "opencode" => EndpointBinding::opencode(ALL_PROTOCOLS),
+        // Codex : provider dédié par `-c`, clé transmise par variable d'env.
         "codex" => EndpointBinding {
-            protocol: EndpointProtocol::Openai,
-            mode: EndpointMode::Env,
-            base_url_env: "OPENAI_BASE_URL",
-            api_key_env: "OPENAI_API_KEY",
+            protocols: OPENAI_ONLY,
+            mode: EndpointMode::Codex,
+            base_url_env: "",
+            api_key_env: "",
             model_env: None,
             extra: &[],
             blank: &[],
-            model_flag: Some("-m"),
+            model_flag: None,
             model_prefix: "",
             host_path: None,
         },
         "gemini" => EndpointBinding {
-            protocol: EndpointProtocol::Gemini,
+            protocols: GEMINI_ONLY,
             mode: EndpointMode::Env,
             base_url_env: "GOOGLE_GEMINI_BASE_URL",
             api_key_env: "GEMINI_API_KEY",
             model_env: None,
             extra: &[],
-            blank: &[],
+            blank: &["GOOGLE_API_KEY"],
             model_flag: Some("-m"),
             model_prefix: "",
             host_path: None,
         },
         "aider" => EndpointBinding {
-            protocol: EndpointProtocol::Openai,
+            protocols: OPENAI_ONLY,
             mode: EndpointMode::Env,
             base_url_env: "OPENAI_API_BASE",
             api_key_env: "OPENAI_API_KEY",
@@ -284,7 +640,7 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             host_path: None,
         },
         "goose" => EndpointBinding {
-            protocol: EndpointProtocol::Openai,
+            protocols: OPENAI_ONLY,
             mode: EndpointMode::Env,
             base_url_env: "OPENAI_HOST",
             api_key_env: "OPENAI_API_KEY",
@@ -296,7 +652,7 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             host_path: Some(("OPENAI_HOST", "OPENAI_BASE_PATH")),
         },
         "qwen" => EndpointBinding {
-            protocol: EndpointProtocol::Openai,
+            protocols: OPENAI_ONLY,
             mode: EndpointMode::Env,
             base_url_env: "OPENAI_BASE_URL",
             api_key_env: "OPENAI_API_KEY",
@@ -307,15 +663,68 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             model_prefix: "",
             host_path: None,
         },
-        // Hermes Agent (Nous Research) : références OpenAI documentées
-        // (OPENAI_BASE_URL, OPENAI_API_KEY) et HERMES_MODEL pour le modèle.
+        // Hermes Agent : home isolé généré (config 0600, key_env) pour que
+        // la configuration utilisateur (provider/fournisseur) ne détourne pas
+        // la mission et que la clé reste dans l'environnement.
         "hermes" => EndpointBinding {
-            protocol: EndpointProtocol::Openai,
-            mode: EndpointMode::Env,
-            base_url_env: "OPENAI_BASE_URL",
-            api_key_env: "OPENAI_API_KEY",
-            model_env: Some("HERMES_MODEL"),
+            protocols: HERMES_PROTOCOLS,
+            mode: EndpointMode::Hermes,
+            base_url_env: "",
+            api_key_env: "",
+            model_env: None,
             extra: &[],
+            blank: &[],
+            model_flag: None,
+            model_prefix: "",
+            host_path: None,
+        },
+        // DSH : patch cordis 0600 dans un DSH_HOME isolé, apiKeyEnv.
+        "dsh" => EndpointBinding {
+            protocols: ALL_PROTOCOLS,
+            mode: EndpointMode::Dsh,
+            base_url_env: "",
+            api_key_env: "",
+            model_env: None,
+            extra: &[],
+            blank: &[],
+            model_flag: None,
+            model_prefix: "",
+            host_path: None,
+        },
+        // GitHub Copilot CLI : fournisseur personnalisé documenté par variables.
+        "copilot" => EndpointBinding {
+            protocols: OPENAI_ONLY,
+            mode: EndpointMode::Env,
+            base_url_env: "COPILOT_PROVIDER_BASE_URL",
+            api_key_env: "COPILOT_PROVIDER_API_KEY",
+            model_env: Some("COPILOT_MODEL"),
+            extra: &[("COPILOT_PROVIDER_TYPE", "openai")],
+            blank: &[],
+            model_flag: None,
+            model_prefix: "",
+            host_path: None,
+        },
+        // iFlow CLI : variables officielles de configuration.
+        "iflow" => EndpointBinding {
+            protocols: OPENAI_ONLY,
+            mode: EndpointMode::Env,
+            base_url_env: "IFLOW_BASE_URL",
+            api_key_env: "IFLOW_API_KEY",
+            model_env: Some("IFLOW_MODEL_NAME"),
+            extra: &[],
+            blank: &[],
+            model_flag: None,
+            model_prefix: "",
+            host_path: None,
+        },
+        // Kimi Code : variables KIMI_MODEL_* documentées.
+        "kimi" => EndpointBinding {
+            protocols: OPENAI_ONLY,
+            mode: EndpointMode::Env,
+            base_url_env: "KIMI_MODEL_BASE_URL",
+            api_key_env: "KIMI_MODEL_API_KEY",
+            model_env: Some("KIMI_MODEL_NAME"),
+            extra: &[("KIMI_MODEL_PROVIDER_TYPE", "openai")],
             blank: &[],
             model_flag: None,
             model_prefix: "",
@@ -333,8 +742,17 @@ mod tests {
     fn target(base: &str, model: Option<&str>) -> EndpointTarget {
         EndpointTarget {
             base_url: base.into(),
-            api_key: Some("sk-test".into()),
+            api_key: Some("sk-test-secret".into()),
             model: model.map(str::to_string),
+            protocol: EndpointProtocol::Openai,
+            provider_id: Some("prov-test".into()),
+        }
+    }
+
+    fn target_with(base: &str, model: Option<&str>, protocol: EndpointProtocol) -> EndpointTarget {
+        EndpointTarget {
+            protocol,
+            ..target(base, model)
         }
     }
 
@@ -347,7 +765,7 @@ mod tests {
             .contains(&("OPENAI_BASE_URL".into(), "https://api.exemple.fr/v1".into())));
         assert!(plan
             .env
-            .contains(&("OPENAI_API_KEY".into(), "sk-test".into())));
+            .contains(&("OPENAI_API_KEY".into(), "sk-test-secret".into())));
         assert!(plan
             .env
             .contains(&("OPENAI_MODEL".into(), "glm-4.6".into())));
@@ -358,21 +776,56 @@ mod tests {
     fn injects_claude_gateway_and_blanks_api_key() {
         let binding = builtin_binding("claude-code").expect("liaison claude");
         let plan = binding.apply(
-            &target("https://gw.exemple.fr", Some("claude-sonnet-4")),
+            &target_with(
+                "https://gw.exemple.fr",
+                Some("claude-sonnet-4"),
+                EndpointProtocol::Anthropic,
+            ),
             None,
         );
         assert!(plan
             .env
-            .contains(&("ANTHROPIC_BASE_URL".into(), "https://gw.exemple.fr".into())));
+            .contains(&("CLAUDE_CONFIG_DIR".into(), FLEET_DIR_TOKEN.into())));
         assert!(plan
             .env
-            .contains(&("ANTHROPIC_AUTH_TOKEN".into(), "sk-test".into())));
+            .contains(&("ANTHROPIC_AUTH_TOKEN".into(), "sk-test-secret".into())));
         assert!(plan
             .env
             .contains(&("ANTHROPIC_API_KEY".into(), String::new())));
+        let file = plan.files.first().expect("settings claude");
+        assert_eq!(file.mode, CONFIG_FILE_MODE);
+        assert!(!file.content.contains("sk-test-secret"));
+        let settings: Value = serde_json::from_str(&file.content).expect("json");
+        assert_eq!(
+            settings["env"]["ANTHROPIC_BASE_URL"],
+            "https://gw.exemple.fr"
+        );
+        assert_eq!(settings["env"]["ANTHROPIC_MODEL"], "claude-sonnet-4");
+    }
+
+    #[test]
+    fn injects_gemini_skip_trust_and_model_flag() {
+        let binding = builtin_binding("gemini").expect("liaison gemini");
+        let plan = binding.apply(
+            &target_with(
+                "https://gemini.exemple.fr",
+                Some("gemini-2.5-pro"),
+                EndpointProtocol::Gemini,
+            ),
+            None,
+        );
+        assert!(plan.env.contains(&(
+            "GOOGLE_GEMINI_BASE_URL".into(),
+            "https://gemini.exemple.fr".into()
+        )));
         assert!(plan
             .env
-            .contains(&("ANTHROPIC_MODEL".into(), "claude-sonnet-4".into())));
+            .contains(&("GEMINI_API_KEY".into(), "sk-test-secret".into())));
+        assert!(plan.env.contains(&("GOOGLE_API_KEY".into(), String::new())));
+        assert_eq!(
+            plan.args,
+            vec!["-m".to_string(), "gemini-2.5-pro".to_string()]
+        );
     }
 
     #[test]
@@ -405,77 +858,332 @@ mod tests {
     }
 
     #[test]
-    fn fusionne_la_configuration_opencode() {
+    fn opencode_v2_config_uses_env_ref_and_standalone() {
         let binding = builtin_binding("opencode").expect("liaison opencode");
-        let existing = r#"{"mcp":{"glm-desktop":{"type":"local"}}}"#;
+        let existing = r#"{"mcp":{"servers":{"other":{"type":"local"}}}}"#;
         let plan = binding.apply(
             &target("https://api.exemple.fr/v1", Some("glm-4.6")),
             Some(existing),
         );
-        let (key, value) = plan.env.first().expect("configuration opencode");
-        assert_eq!(key, "OPENCODE_CONFIG_CONTENT");
-        let root: Value = serde_json::from_str(value).expect("json valide");
+        assert_eq!(plan.pre_args, vec!["--standalone".to_string()]);
+        let config = plan
+            .env
+            .iter()
+            .find(|(key, _)| key == "OPENCODE_CONFIG_CONTENT")
+            .map(|(_, value)| value)
+            .expect("configuration opencode");
+        assert!(!config.contains("sk-test-secret"), "clé en clair interdite");
+        assert!(config.contains(&format!("{{env:{FLEET_API_KEY_ENV}}}")));
+        let root: Value = serde_json::from_str(config).expect("json valide");
+        let provider = &root["providers"]["glm-fleet"];
+        assert_eq!(
+            provider["package"],
+            "@opencode/ai/providers/openai-compatible"
+        );
+        assert_eq!(provider["settings"]["baseURL"], "https://api.exemple.fr/v1");
+        assert_eq!(
+            provider["settings"]["apiKey"],
+            format!("{{env:{FLEET_API_KEY_ENV}}}")
+        );
+        assert_eq!(provider["models"]["glm-4.6"]["name"], "glm-4.6");
         assert_eq!(root["model"], "glm-fleet/glm-4.6");
-        assert_eq!(
-            root["provider"]["glm-fleet"]["options"]["baseURL"],
-            "https://api.exemple.fr/v1"
-        );
-        assert_eq!(
-            root["provider"]["glm-fleet"]["options"]["apiKey"],
-            "sk-test"
-        );
-        assert_eq!(
-            root["provider"]["glm-fleet"]["models"]["glm-4.6"]["name"],
-            "glm-4.6"
-        );
-        // La configuration existante (pont MCP) est conservée.
-        assert!(root["mcp"]["glm-desktop"].is_object());
+        assert!(root["mcp"]["servers"]["other"].is_object());
+        assert!(plan
+            .env
+            .contains(&(FLEET_API_KEY_ENV.into(), "sk-test-secret".into())));
     }
 
     #[test]
-    fn injects_hermes_endpoint() {
-        let binding = builtin_binding("hermes").expect("liaison hermes");
-        let plan = binding.apply(&target("https://api.exemple.fr/v1/", Some("glm-4.6")), None);
-        assert!(plan.args.is_empty());
+    fn opencode_protocol_selects_package() {
+        let binding = builtin_binding("opencode").expect("liaison opencode");
+        let anthropic = binding.apply(
+            &target_with(
+                "https://anthropic.exemple.fr",
+                Some("claude"),
+                EndpointProtocol::Anthropic,
+            ),
+            None,
+        );
+        let config: Value = serde_json::from_str(
+            &anthropic
+                .env
+                .iter()
+                .find(|(key, _)| key == "OPENCODE_CONFIG_CONTENT")
+                .expect("config")
+                .1,
+        )
+        .expect("json");
+        assert_eq!(
+            config["providers"]["glm-fleet"]["package"],
+            "@opencode/ai/providers/anthropic"
+        );
+        let gemini = binding.apply(
+            &target_with(
+                "https://gemini.exemple.fr",
+                Some("gem"),
+                EndpointProtocol::Gemini,
+            ),
+            None,
+        );
+        let config: Value = serde_json::from_str(
+            &gemini
+                .env
+                .iter()
+                .find(|(key, _)| key == "OPENCODE_CONFIG_CONTENT")
+                .expect("config")
+                .1,
+        )
+        .expect("json");
+        assert_eq!(
+            config["providers"]["glm-fleet"]["package"],
+            "@opencode/ai/providers/google"
+        );
+    }
+
+    #[test]
+    fn codex_overrides_provider_without_secret_in_args() {
+        let binding = builtin_binding("codex").expect("liaison codex");
+        let plan = binding.apply(
+            &target("http://127.0.0.1:8799/v1", Some("mock-model")),
+            None,
+        );
         assert!(plan
+            .env
+            .contains(&(FLEET_API_KEY_ENV.into(), "sk-test-secret".into())));
+        assert!(plan.files.is_empty());
+        assert!(plan
+            .args
+            .windows(2)
+            .any(|pair| pair[0] == "-c" && pair[1] == "model_provider=\"glm-fleet\""));
+        assert!(plan.args.windows(2).any(|pair| {
+            pair[0] == "-c"
+                && pair[1] == format!("model_providers.glm-fleet.env_key=\"{FLEET_API_KEY_ENV}\"")
+        }));
+        assert!(plan.args.windows(2).any(|pair| {
+            pair[0] == "-c"
+                && pair[1] == "model_providers.glm-fleet.base_url=\"http://127.0.0.1:8799/v1\""
+        }));
+        assert!(plan
+            .args
+            .iter()
+            .any(|arg| arg == "model_providers.glm-fleet.wire_api=\"responses\""));
+        assert!(plan
+            .args
+            .windows(2)
+            .any(|pair| pair[0] == "-m" && pair[1] == "mock-model"));
+        assert!(
+            !plan.args.iter().any(|arg| arg.contains("sk-test-secret")),
+            "la clé ne doit jamais figurer dans les arguments"
+        );
+    }
+
+    #[test]
+    fn hermes_generates_private_config_with_env_key() {
+        let binding = builtin_binding("hermes").expect("liaison hermes");
+        let plan = binding.apply(
+            &target("http://127.0.0.1:8799/v1", Some("mock-model")),
+            None,
+        );
+        assert!(plan
+            .env
+            .contains(&("HERMES_HOME".into(), FLEET_DIR_TOKEN.into())));
+        assert!(plan
+            .env
+            .contains(&(FLEET_API_KEY_ENV.into(), "sk-test-secret".into())));
+        assert_eq!(plan.args, vec!["-m".to_string(), "mock-model".to_string()]);
+        assert!(plan.persistent);
+        let file = plan.files.first().expect("config hermes");
+        assert_eq!(file.name, "config.yaml");
+        assert_eq!(file.mode, CONFIG_FILE_MODE);
+        assert!(!file.content.contains("sk-test-secret"));
+        assert!(file.content.contains("providers:"));
+        assert!(file
+            .content
+            .contains("key_cmd: \"secret-tool lookup service glm-desktop account 'prov-test'\""));
+        assert!(file.content.contains("provider: glm-fleet"));
+        assert!(file.content.contains("default: \"mock-model\""));
+        assert!(file.content.contains("unmanaged_idle_exit_seconds: 2"));
+    }
+
+    #[test]
+    fn dsh_generates_private_patch_with_protocol_and_env_key() {
+        let binding = builtin_binding("dsh").expect("liaison dsh");
+        let plan = binding.apply(
+            &target_with(
+                "http://127.0.0.1:8799/v1",
+                Some("mock-model"),
+                EndpointProtocol::Anthropic,
+            ),
+            None,
+        );
+        assert!(plan
+            .env
+            .contains(&("DSH_HOME".into(), FLEET_DIR_TOKEN.into())));
+        assert!(plan
+            .env
+            .contains(&(FLEET_API_KEY_ENV.into(), "sk-test-secret".into())));
+        assert_eq!(
+            plan.pre_args,
+            vec![
+                "--patch".to_string(),
+                format!("{FLEET_DIR_TOKEN}/patch.yml")
+            ]
+        );
+        let file = plan.files.first().expect("patch dsh");
+        assert_eq!(file.name, "patch.yml");
+        assert_eq!(file.mode, CONFIG_FILE_MODE);
+        assert!(!file.content.contains("sk-test-secret"));
+        assert!(file
+            .content
+            .contains(&format!("apiKeyEnv: {FLEET_API_KEY_ENV}")));
+        assert!(file.content.contains("api: anthropic-messages"));
+        assert!(file.content.contains("provider: glm-fleet"));
+        assert!(file.content.contains("model: \"mock-model\""));
+    }
+
+    #[test]
+    fn custom_agent_injects_standard_openai_and_anthropic_env() {
+        let binding = EndpointBinding::custom();
+        let openai = binding.apply(&target("https://api.exemple.fr/v1", Some("gpt-x")), None);
+        assert!(openai
             .env
             .contains(&("OPENAI_BASE_URL".into(), "https://api.exemple.fr/v1".into())));
+        assert!(openai
+            .env
+            .contains(&("OPENAI_API_KEY".into(), "sk-test-secret".into())));
+        assert!(openai
+            .env
+            .contains(&("OPENAI_MODEL".into(), "gpt-x".into())));
+        let anthropic = binding.apply(
+            &target_with(
+                "https://anthropic.exemple.fr",
+                Some("claude-x"),
+                EndpointProtocol::Anthropic,
+            ),
+            None,
+        );
+        assert!(anthropic.env.contains(&(
+            "ANTHROPIC_BASE_URL".into(),
+            "https://anthropic.exemple.fr".into()
+        )));
+        assert!(anthropic
+            .env
+            .contains(&("ANTHROPIC_API_KEY".into(), "sk-test-secret".into())));
+        assert!(anthropic
+            .env
+            .contains(&("ANTHROPIC_MODEL".into(), "claude-x".into())));
+    }
+
+    #[test]
+    fn documented_env_bindings_inject_official_variables() {
+        let copilot = builtin_binding("copilot").expect("copilot");
+        let plan = copilot.apply(&target("https://api.exemple.fr/v1", Some("gpt-x")), None);
+        assert!(plan.env.contains(&(
+            "COPILOT_PROVIDER_BASE_URL".into(),
+            "https://api.exemple.fr/v1".into()
+        )));
         assert!(plan
             .env
-            .contains(&("OPENAI_API_KEY".into(), "sk-test".into())));
+            .contains(&("COPILOT_PROVIDER_API_KEY".into(), "sk-test-secret".into())));
         assert!(plan
             .env
-            .contains(&("HERMES_MODEL".into(), "glm-4.6".into())));
-        assert!(plan.args.is_empty());
+            .contains(&("COPILOT_PROVIDER_TYPE".into(), "openai".into())));
+        assert!(plan.env.contains(&("COPILOT_MODEL".into(), "gpt-x".into())));
+        let iflow = builtin_binding("iflow").expect("iflow");
+        let plan = iflow.apply(&target("https://api.exemple.fr/v1", Some("m")), None);
+        assert!(plan
+            .env
+            .iter()
+            .any(|(k, v)| k == "IFLOW_BASE_URL" && v == "https://api.exemple.fr/v1"));
+        assert!(plan
+            .env
+            .iter()
+            .any(|(k, v)| k == "IFLOW_API_KEY" && v == "sk-test-secret"));
+        assert!(plan
+            .env
+            .iter()
+            .any(|(k, v)| k == "IFLOW_MODEL_NAME" && v == "m"));
+        let kimi = builtin_binding("kimi").expect("kimi");
+        let plan = kimi.apply(&target("https://api.exemple.fr/v1", Some("k2")), None);
+        assert!(plan
+            .env
+            .iter()
+            .any(|(k, v)| k == "KIMI_MODEL_BASE_URL" && v == "https://api.exemple.fr/v1"));
+        assert!(plan
+            .env
+            .iter()
+            .any(|(k, v)| k == "KIMI_MODEL_API_KEY" && v == "sk-test-secret"));
+        assert!(plan
+            .env
+            .iter()
+            .any(|(k, v)| k == "KIMI_MODEL_NAME" && v == "k2"));
+    }
+
+    #[test]
+    fn ollama_base_url_gets_v1_suffix() {
+        assert_eq!(
+            normalize_provider_base("ollama", "http://127.0.0.1:11434/"),
+            "http://127.0.0.1:11434/v1"
+        );
+        assert_eq!(
+            normalize_provider_base("ollama", "http://127.0.0.1:11434/v1"),
+            "http://127.0.0.1:11434/v1"
+        );
+        assert_eq!(
+            normalize_provider_base("openai", "https://api.deepseek.com/v1/"),
+            "https://api.deepseek.com/v1"
+        );
+        assert_eq!(
+            EndpointProtocol::from_str("google"),
+            Some(EndpointProtocol::Gemini)
+        );
+        assert_eq!(
+            EndpointProtocol::from_str("ollama"),
+            Some(EndpointProtocol::Openai)
+        );
     }
 
     #[test]
     fn les_agents_lies_au_compte_nont_pas_de_liaison() {
         for id in [
             "amp",
-            "copilot",
+            "amazon-q",
             "droid",
-            "iflow",
             "crush",
             "plandex",
-            // Nouveaux adaptateurs liés à leur propre compte (pas de variable
-            // d'environnement d'URL de base documentée pour l'instant).
             "pi",
             "openclaw",
             "antigravity",
-            "kimi",
             "cursor",
             "kiro",
             "vibe",
             "cline",
-            // DSH garde son authentification propre (`DEEPSEEK_API_KEY` dans
-            // l'environnement ou le service de credentials de dsh).
-            "dsh",
         ] {
             assert!(
                 builtin_binding(id).is_none(),
                 "{id} ne doit pas exposer d'endpoint"
             );
+        }
+    }
+
+    #[test]
+    fn all_builtin_routable_ids_have_capability_protocols() {
+        for id in [
+            "claude-code",
+            "opencode",
+            "codex",
+            "gemini",
+            "aider",
+            "goose",
+            "qwen",
+            "hermes",
+            "dsh",
+            "copilot",
+            "iflow",
+            "kimi",
+        ] {
+            let binding = builtin_binding(id).unwrap_or_else(|| panic!("liaison {id}"));
+            assert!(!binding.capability().protocols.is_empty());
         }
     }
 }

@@ -22,7 +22,7 @@ pub use rag::{
     LOCAL_EMBEDDING_DIM, LOCAL_EMBEDDING_MODEL, RRF_K,
 };
 
-pub const SCHEMA_VERSION: i64 = 18;
+pub const SCHEMA_VERSION: i64 = 19;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -557,6 +557,12 @@ CREATE INDEX IF NOT EXISTS idx_imported_session
     ON imported_conversations(session_id);
 "#;
 
+const MIGRATION_V19: &str = r#"
+ALTER TABLE agent_runs ADD COLUMN provider_id TEXT;
+ALTER TABLE agent_runs ADD COLUMN provider_name TEXT;
+ALTER TABLE agent_runs ADD COLUMN model TEXT;
+"#;
+
 const MIGRATION_V12: &str = r#"
 CREATE TABLE custom_agents (
     id                TEXT PRIMARY KEY,
@@ -811,6 +817,12 @@ pub struct AgentRun {
     pub files_changed: u32,
     pub insertions: u32,
     pub deletions: u32,
+    /// Fournisseur effectif du run (identifiant interne, optionnel).
+    pub provider_id: Option<String>,
+    /// Nom lisible du fournisseur effectif du run.
+    pub provider_name: Option<String>,
+    /// Modèle effectif du run, s'il a été imposé.
+    pub model: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -1210,6 +1222,9 @@ impl Db {
         }
         if version < 18 {
             connection.execute_batch(MIGRATION_V18)?;
+        }
+        if version < 19 {
+            connection.execute_batch(MIGRATION_V19)?;
         }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
@@ -3853,6 +3868,9 @@ impl Db {
             files_changed: 0,
             insertions: 0,
             deletions: 0,
+            provider_id: None,
+            provider_name: None,
+            model: None,
             created_at: now,
             updated_at: now,
         };
@@ -3880,7 +3898,8 @@ impl Db {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
             "SELECT id, repo, agent, task, worktree, branch, mode, status, exit_code, output, diff,
-                    files_changed, insertions, deletions, created_at, updated_at
+                    files_changed, insertions, deletions, created_at, updated_at,
+                    provider_id, provider_name, model
              FROM agent_runs ORDER BY created_at DESC",
         )?;
         let rows = statement.query_map([], map_agent_run)?;
@@ -3896,7 +3915,8 @@ impl Db {
         Ok(connection
             .query_row(
                 "SELECT id, repo, agent, task, worktree, branch, mode, status, exit_code, output, diff,
-                        files_changed, insertions, deletions, created_at, updated_at
+                        files_changed, insertions, deletions, created_at, updated_at,
+                        provider_id, provider_name, model
                  FROM agent_runs WHERE id = ?1",
                 [id],
                 map_agent_run,
@@ -3914,6 +3934,24 @@ impl Db {
         connection.execute(
             "UPDATE agent_runs SET worktree = ?2, branch = ?3, updated_at = ?4 WHERE id = ?1",
             params![id, worktree, branch, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    /// Enregistre le fournisseur et le modèle effectifs d'un run (badge kanban).
+    pub fn set_agent_run_endpoint(
+        &self,
+        id: &str,
+        provider_id: Option<&str>,
+        provider_name: Option<&str>,
+        model: Option<&str>,
+    ) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE agent_runs
+             SET provider_id = ?2, provider_name = ?3, model = ?4, updated_at = ?5
+             WHERE id = ?1",
+            params![id, provider_id, provider_name, model, now_ms()],
         )?;
         Ok(())
     }
@@ -4893,6 +4931,9 @@ fn map_agent_run(row: &rusqlite::Row<'_>) -> rusqlite::Result<AgentRun> {
         deletions: row.get::<_, i64>(13)? as u32,
         created_at: row.get(14)?,
         updated_at: row.get(15)?,
+        provider_id: row.get(16)?,
+        provider_name: row.get(17)?,
+        model: row.get(18)?,
     })
 }
 
@@ -6113,12 +6154,82 @@ mod user_memory_tests {
     }
 
     #[test]
+    fn migration_v19_adds_effective_endpoint_columns_and_preserves_runs() {
+        let directory = tempfile::tempdir().expect("répertoire");
+        let path = directory.path().join(DATABASE_FILE);
+        {
+            let connection = rusqlite::Connection::open(&path).expect("base v18 brute");
+            for migration in [
+                MIGRATION_V1,
+                MIGRATION_V2,
+                MIGRATION_V3,
+                MIGRATION_V4,
+                MIGRATION_V5,
+                MIGRATION_V6,
+                MIGRATION_V7,
+                MIGRATION_V8,
+                MIGRATION_V9,
+                MIGRATION_V10,
+                MIGRATION_V11,
+                MIGRATION_V12,
+                MIGRATION_V13,
+                MIGRATION_V14,
+                MIGRATION_V15,
+                MIGRATION_V16,
+                MIGRATION_V17,
+                MIGRATION_V18,
+            ] {
+                connection
+                    .execute_batch(migration)
+                    .expect("migration antérieure");
+            }
+            connection
+                .pragma_update(None, "user_version", 18)
+                .expect("version v18");
+            connection
+                .execute(
+                    "INSERT INTO agent_runs
+                        (id, repo, agent, task, worktree, branch, mode, status, exit_code, output, diff,
+                         files_changed, insertions, deletions, created_at, updated_at)
+                     VALUES ('run-v18', '/tmp/repo', 'opencode', 'mission v18', '', '', 'direct',
+                             'done', 0, 'ok', '', 0, 0, 0, 1700000000000, 1700000000000)",
+                    [],
+                )
+                .expect("run v18");
+        }
+        let db = Db::open(&path).expect("migration v18 -> v19");
+        assert_eq!(db.schema_version().expect("version"), SCHEMA_VERSION);
+        let run = db
+            .get_agent_run("run-v18")
+            .expect("lecture")
+            .expect("run conservé");
+        assert_eq!(run.task, "mission v18");
+        assert_eq!(run.provider_id, None);
+        assert_eq!(run.provider_name, None);
+        assert_eq!(run.model, None);
+        db.set_agent_run_endpoint(
+            "run-v18",
+            Some("prov-gw"),
+            Some("Ma passerelle"),
+            Some("glm-4.6"),
+        )
+        .expect("endpoint du run");
+        let stored = db.get_agent_run("run-v18").expect("lecture").expect("run");
+        assert_eq!(stored.provider_id.as_deref(), Some("prov-gw"));
+        assert_eq!(stored.provider_name.as_deref(), Some("Ma passerelle"));
+        assert_eq!(stored.model.as_deref(), Some("glm-4.6"));
+        let listed = db.list_agent_runs().expect("liste");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].provider_name.as_deref(), Some("Ma passerelle"));
+    }
+
+    #[test]
     fn migration_v18_is_idempotent_and_creates_import_table() {
         let directory = tempfile::tempdir().expect("répertoire");
         let path = directory.path().join(DATABASE_FILE);
         {
             let db = Db::open(&path).expect("base");
-            assert_eq!(db.schema_version().expect("version"), 18);
+            assert_eq!(db.schema_version().expect("version"), SCHEMA_VERSION);
             let connection = db.lock().expect("verrou");
             connection
                 .execute_batch(MIGRATION_V18)
@@ -6133,7 +6244,7 @@ mod user_memory_tests {
             assert_eq!(count, 1);
         }
         let reopened = Db::open(&path).expect("réouverture");
-        assert_eq!(reopened.schema_version().expect("version"), 18);
+        assert_eq!(reopened.schema_version().expect("version"), SCHEMA_VERSION);
     }
 
     #[test]
@@ -6162,6 +6273,14 @@ mod user_memory_tests {
             connection
                 .execute_batch("DROP TABLE imported_conversations;")
                 .expect("table v18 retirée");
+            // Retire aussi les colonnes v19 pour simuler une vraie base v17.
+            connection
+                .execute_batch(
+                    "ALTER TABLE agent_runs DROP COLUMN provider_id;
+                     ALTER TABLE agent_runs DROP COLUMN provider_name;
+                     ALTER TABLE agent_runs DROP COLUMN model;",
+                )
+                .expect("colonnes v19 retirées");
             connection
                 .pragma_update(None, "user_version", 17)
                 .expect("version v17");
@@ -6181,12 +6300,12 @@ mod user_memory_tests {
             };
             (db.schema_version().expect("version"), sessions, messages)
         };
-        assert_eq!(before, (18, 1, 1));
+        assert_eq!(before, (SCHEMA_VERSION, 1, 1));
 
         let reopened = Db::open(&path).expect("réouverture");
         assert_eq!(reopened.list_sessions().expect("sessions").len(), 1);
         assert_eq!(reopened.list_messages("s-v17").expect("messages").len(), 1);
-        assert_eq!(reopened.schema_version().expect("version"), 18);
+        assert_eq!(reopened.schema_version().expect("version"), SCHEMA_VERSION);
     }
 
     fn imported_conversation(source_id: &str, content: &str) -> ImportedConversation {

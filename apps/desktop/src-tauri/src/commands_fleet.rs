@@ -66,10 +66,11 @@ pub fn set_agent_endpoint(
     model: Option<String>,
 ) -> Result<(), String> {
     if provider_id.is_some() {
-        let known = builtins()
+        let builtin_routable = builtins()
             .iter()
             .any(|spec| spec.id == id && spec.endpoint.is_some());
-        if !known {
+        let custom = state.db.get_custom_agent(&id).ok().flatten().is_some();
+        if !builtin_routable && !custom {
             return Err(format!(
                 "L'agent {id} n'accepte pas de fournisseur personnalisé."
             ));
@@ -282,6 +283,10 @@ pub struct CustomAgentInput {
     pub output_format: String,
     pub env: String,
     pub doc_url: String,
+    #[serde(default)]
+    pub endpoint_provider: Option<String>,
+    #[serde(default)]
+    pub endpoint_model: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -347,6 +352,7 @@ pub fn custom_agent_save(
 
 #[tauri::command(async)]
 pub fn custom_agent_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let _ = fleet::set_agent_endpoint(&state, &id, None, None);
     state
         .db
         .delete_custom_agent(&id)
@@ -354,7 +360,10 @@ pub fn custom_agent_delete(state: State<'_, AppState>, id: String) -> Result<(),
 }
 
 #[tauri::command]
-pub async fn test_custom_agent(input: CustomAgentInput) -> Result<AgentTestResult, String> {
+pub async fn test_custom_agent(
+    state: State<'_, AppState>,
+    input: CustomAgentInput,
+) -> Result<AgentTestResult, String> {
     let env = validated_env(&input.env)?;
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -364,8 +373,42 @@ pub async fn test_custom_agent(input: CustomAgentInput) -> Result<AgentTestResul
     std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
     let directory_text = directory.to_string_lossy().into_owned();
 
-    let env_map: std::collections::BTreeMap<String, String> =
+    let mut env_map: std::collections::BTreeMap<String, String> =
         serde_json::from_str(&env).unwrap_or_default();
+    if let Some(provider_id) = input
+        .endpoint_provider
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        if let Some(provider) = state
+            .db
+            .get_provider(provider_id)
+            .ok()
+            .flatten()
+            .filter(|provider| !provider.base_url.trim().is_empty())
+        {
+            let protocol = glm_agents::EndpointProtocol::from_str(&provider.protocol)
+                .unwrap_or(glm_agents::EndpointProtocol::Openai);
+            let target = glm_agents::EndpointTarget {
+                base_url: glm_agents::normalize_provider_base(
+                    &provider.protocol,
+                    &provider.base_url,
+                ),
+                api_key: crate::secrets::load(&provider.id).ok().flatten(),
+                model: input
+                    .endpoint_model
+                    .clone()
+                    .filter(|value| !value.trim().is_empty()),
+                protocol,
+                provider_id: Some(provider.id.clone()),
+            };
+            let binding = glm_agents::EndpointBinding::custom();
+            for (key, value) in binding.apply(&target, None).env {
+                env_map.insert(key, value);
+            }
+        }
+    }
     let spec = AgentSpec::custom(
         "test-agent".into(),
         input.name.clone(),

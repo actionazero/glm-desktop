@@ -61,6 +61,11 @@
     <content_attribute id="social-chat">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="2.4.0" date="2026-12-15">
+      <description>
+        <p>Flotte : routage fournisseur/modèle vérifié pour tous les agents routables (sélecteurs fournisseur + modèle, preuves E2E, clés isolées et fichiers 0600), badge fournisseur/modèle sur chaque run (SQLite v19), agents personnalisés routables et badge explicite pour les agents non supportés.</p>
+      </description>
+    </release>
     <release version="2.3.10" date="2026-12-15">
       <description>
         <p>Flotte : nouvel adaptateur intégré DSH (DeepSeek Harness) — détection dsh, headless NDJSON vérifié, galerie avec hint npm et documentation.</p>

@@ -2452,6 +2452,27 @@
   font-size: 10px;
 }
 
+.run-provider {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-softer);
+  color: var(--accent-2);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-provider--default {
+  background: var(--bg-3);
+  color: var(--text-3);
+  font-weight: 500;
+}
+
 .run-branch {
   display: inline-flex;
   align-items: center;
@@ -2830,6 +2851,11 @@
 .agent-endpoint-model:focus {
   border-color: rgba(124, 107, 255, 0.5);
   box-shadow: 0 0 0 3px var(--accent-softer);
+}
+
+.agent-badge--unsupported {
+  background: var(--warning-soft, var(--bg-3));
+  color: var(--warning, var(--text-2));
 }
 
 .agent-endpoint-account {

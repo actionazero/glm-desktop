@@ -12,8 +12,9 @@ pub use adapter::{
     OutputFormat, DEFAULT_TIMEOUT_SECS,
 };
 pub use endpoint::{
-    builtin_binding, EndpointBinding, EndpointCapability, EndpointMode, EndpointPlan,
-    EndpointProtocol, EndpointTarget,
+    builtin_binding, normalize_provider_base, EndpointBinding, EndpointCapability, EndpointFile,
+    EndpointMode, EndpointPlan, EndpointProtocol, EndpointTarget, CONFIG_FILE_MODE,
+    FLEET_API_KEY_ENV, FLEET_DIR_TOKEN,
 };
 pub use merge::{
     apply_merge, cleanup_merge_worktree, propose_merge, run_tests, MergeConflict, MergeInput,

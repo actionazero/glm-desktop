@@ -71,7 +71,7 @@ type ModelDetection =
  * détectés automatiquement et proposés dans une liste ; si le fournisseur
  * n'en expose aucun, on retombe sur la saisie libre.
  */
-function ModelField({
+export function ModelField({
   providerId,
   value,
   label,
@@ -383,7 +383,12 @@ export function AgentGallery({
                           <>
                             <div className="agent-endpoint-row">
                               <span className="agent-badge agent-badge--protocol">
-                                {t(protocolKey(agent.endpoint.protocol))}
+                                {(agent.endpoint.protocols?.length
+                                  ? agent.endpoint.protocols
+                                  : [agent.endpoint.protocol]
+                                )
+                                  .map((protocol) => t(protocolKey(protocol)))
+                                  .join(" / ")}
                               </span>
                               <select
                                 className="agent-endpoint-select"
@@ -414,7 +419,7 @@ export function AgentGallery({
                                 ))}
                               </select>
                             </div>
-                            {providerId && (
+                            {providerId ? (
                               <ModelField
                                 providerId={providerId}
                                 value={agent.endpointModel ?? ""}
@@ -429,14 +434,27 @@ export function AgentGallery({
                                   onEndpointChange(agent.id, providerId, model)
                                 }
                               />
+                            ) : (
+                              <select
+                                className="agent-endpoint-select"
+                                aria-label={t("fleet.endpoint.model")}
+                                title={t("fleet.endpoint.modelHint")}
+                                disabled
+                              >
+                                <option>
+                                  {t("fleet.endpoint.modelChooseProvider")}
+                                </option>
+                              </select>
                             )}
                           </>
                         ) : (
-                          <p
-                            className="agent-endpoint-account"
-                            title={t("fleet.endpoint.accountOnlyHint")}
-                          >
-                            {t("fleet.endpoint.accountOnly")}
+                          <p className="agent-endpoint-account">
+                            <span
+                              className="agent-badge agent-badge--unsupported"
+                              title={t("fleet.endpoint.accountOnlyHint")}
+                            >
+                              {t("fleet.endpoint.accountOnly")}
+                            </span>
                           </p>
                         )}
                       </div>
