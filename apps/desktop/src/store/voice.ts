@@ -215,7 +215,9 @@ export function attachVoiceStreaming() {
     if (!stream) {
       if (lastMessageId && flushedFor !== lastMessageId) {
         flushedFor = lastMessageId;
-        void invoke("voice_speak_flush").catch(() => undefined);
+        void invoke("voice_speak_flush", {
+          voiceId: state.activeBot?.voiceId ?? null,
+        }).catch(() => undefined);
       }
       lastMessageId = null;
       lastLength = 0;
@@ -236,7 +238,10 @@ export function attachVoiceStreaming() {
     if (stream.content.length > lastLength) {
       const delta = stream.content.slice(lastLength);
       lastLength = stream.content.length;
-      void invoke<number>("voice_speak_push", { delta }).catch(() => undefined);
+      void invoke<number>("voice_speak_push", {
+        delta,
+        voiceId: state.activeBot?.voiceId ?? null,
+      }).catch(() => undefined);
     }
   });
 }

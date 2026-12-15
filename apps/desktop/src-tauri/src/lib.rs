@@ -63,11 +63,14 @@ use glm_core::AppInfo;
 use tauri::{Manager, State};
 
 use commands::{
-    add_memory, branch_session, create_bot, create_session, delete_bot, delete_memory,
-    delete_session, edit_message, export_session, hardware_info, list_bots, list_memories,
-    list_messages, list_sessions, list_tool_calls, ollama_models, regenerate, rename_session,
-    resolve_tool_approval, resume_generation, search_memories, search_messages,
-    search_messages_hybrid, send_message, set_session_bot, stop_generation, update_bot,
+    add_memory, bot_duplicate, bot_export, bot_import, bot_import_preview, bot_memories_list,
+    bot_memory_clear, bot_memory_toggle_pin, bot_memory_update, bot_stats, bot_stats_list,
+    branch_session, create_bot, create_session, delete_bot, delete_memory, delete_session,
+    edit_message, export_session, hardware_info, list_bots, list_memories, list_messages,
+    list_sessions, list_tool_calls, ollama_models, regenerate, rename_session,
+    resolve_tool_approval, restore_builtin_bots, resume_generation, search_memories,
+    search_messages, search_messages_hybrid, send_message, set_session_bot, stop_generation,
+    update_bot,
 };
 use commands_approvals::{
     approvals_list, approvals_revoke, approvals_revoke_all, approvals_set_blacklist,
@@ -150,9 +153,9 @@ use commands_terminal::{
     terminal_close, terminal_create, terminal_cwd, terminal_resize, terminal_write,
 };
 use commands_voice::{
-    dictate, speak, voice_conversation_start, voice_conversation_status, voice_conversation_stop,
-    voice_interrupt, voice_push_transcript, voice_speak_flush, voice_speak_push, voice_speak_text,
-    voice_status,
+    dictate, list_piper_voices, speak, voice_conversation_start, voice_conversation_status,
+    voice_conversation_stop, voice_interrupt, voice_push_transcript, voice_speak_flush,
+    voice_speak_push, voice_speak_text, voice_status,
 };
 use commands_web::{web_fetch, web_search};
 use state::AppState;
@@ -266,11 +269,22 @@ pub fn run() {
             create_bot,
             update_bot,
             delete_bot,
+            restore_builtin_bots,
+            bot_duplicate,
+            bot_export,
+            bot_import_preview,
+            bot_import,
+            bot_stats,
+            bot_stats_list,
             set_session_bot,
             list_memories,
             add_memory,
             delete_memory,
             search_memories,
+            bot_memories_list,
+            bot_memory_update,
+            bot_memory_toggle_pin,
+            bot_memory_clear,
             search_messages,
             search_messages_hybrid,
             hardware_info,
@@ -315,6 +329,7 @@ pub fn run() {
             apply_fleet_merge,
             cleanup_fleet_merge,
             voice_status,
+            list_piper_voices,
             dictate,
             speak,
             voice_conversation_start,

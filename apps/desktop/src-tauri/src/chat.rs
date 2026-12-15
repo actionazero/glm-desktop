@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use glm_llm::provider::Provider;
-use glm_llm::{ChatEvent, Message, Role, ToolCall, Usage};
+use glm_llm::{ChatEvent, Message, Role, SamplingOptions, ToolCall, Usage};
 use glm_memory::Db;
 use glm_tools::security::SecurityClass;
 use serde::Serialize;
@@ -191,6 +191,17 @@ struct ApprovalPayload {
     security_reason: Option<String>,
 }
 
+/// Paramètres d'échantillonnage effectifs d'un bot (défauts neutres).
+pub(crate) fn sampling_for_bot(bot: Option<&glm_memory::Bot>) -> SamplingOptions {
+    bot.map(|bot| SamplingOptions {
+        temperature: bot.temperature,
+        max_tokens: bot.max_tokens,
+        top_p: bot.top_p,
+        ..SamplingOptions::default()
+    })
+    .unwrap_or_default()
+}
+
 /// Lance une génération en arrière-plan et retourne son jeton d'annulation.
 #[allow(clippy::too_many_arguments)]
 pub fn start_generation(
@@ -221,10 +232,22 @@ pub fn start_generation(
     let generations = state.generations.clone();
     let cancel_task = cancel.clone();
     let effort = Effort::load(&db);
+    let session_bot = db
+        .require_session(&session_id)
+        .ok()
+        .and_then(|session| db.get_bot(&session.bot_id).ok().flatten());
     let registry: Vec<_> = tools::definitions(&state)
         .into_iter()
-        .filter(|spec| effort.allows_tool(&spec.definition.name))
+        .filter(|spec| {
+            effort.allows_tool(&spec.definition.name)
+                && session_bot
+                    .as_ref()
+                    .map(|bot| tools::tool_allowed_for_bot(bot, &spec.definition.name))
+                    .unwrap_or(true)
+        })
         .collect();
+    // Paramètres de génération propres au bot (défauts neutres si absents).
+    let sampling = sampling_for_bot(session_bot.as_ref());
     // Texte utilisateur le plus récent, pour l'extraction de mémoire à la fin.
     let memory_user = conversation
         .iter()
@@ -289,10 +312,11 @@ pub fn start_generation(
                 .map(|spec| spec.definition.clone())
                 .collect();
             let mut receiver = match provider
-                .chat(
+                .chat_with_options(
                     &model,
                     conversation.clone(),
                     definitions,
+                    sampling.clone(),
                     cancel_task.clone(),
                 )
                 .await
@@ -581,6 +605,7 @@ pub fn start_generation(
                 &provider,
                 &model,
                 &conversation,
+                &sampling,
                 mode,
                 budget_used,
                 budget_total,
@@ -729,6 +754,7 @@ async fn build_checkpoint(
     provider: &Arc<dyn Provider>,
     model: &str,
     conversation: &[Message],
+    sampling: &SamplingOptions,
     mode: BudgetMode,
     used: usize,
     total: usize,
@@ -746,7 +772,13 @@ async fn build_checkpoint(
     checkpoint_conversation.push(Message::user(prompt));
     let mut summary = String::new();
     if let Ok(mut receiver) = provider
-        .chat(model, checkpoint_conversation, Vec::new(), cancel)
+        .chat_with_options(
+            model,
+            checkpoint_conversation,
+            Vec::new(),
+            sampling.clone(),
+            cancel,
+        )
         .await
     {
         while let Some(event) = receiver.recv().await {
@@ -891,6 +923,37 @@ mod tests {
         assert!(Effort::Max.forces_memory());
         assert!(Effort::Max.forces_checkpoint());
         assert!(!Effort::Medium.forces_checkpoint());
+    }
+
+    #[test]
+    fn sampling_for_bot_passes_generation_params_without_defaults() {
+        let db = Db::open_in_memory().expect("base");
+        let bot = db
+            .save_bot(&glm_memory::BotInput {
+                id: None,
+                name: "Params".into(),
+                persona: "Test".into(),
+                avatar_seed: Some("params".into()),
+                model: None,
+                provider_id: None,
+                tools: vec![],
+                skills: vec![],
+                memory_enabled: true,
+                temperature: Some(0.25),
+                max_tokens: Some(256),
+                top_p: Some(0.75),
+                voice_id: None,
+            })
+            .expect("bot");
+        let options = sampling_for_bot(Some(&bot));
+        assert_eq!(options.temperature, Some(0.25));
+        assert_eq!(options.max_tokens, Some(256));
+        assert_eq!(options.top_p, Some(0.75));
+        assert!(!options.is_empty());
+        let defaults = sampling_for_bot(None);
+        assert!(defaults.is_empty());
+        let preset = db.require_bot("coder").expect("coder");
+        assert!(sampling_for_bot(Some(&preset)).is_empty());
     }
 
     #[test]

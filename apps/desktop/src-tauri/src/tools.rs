@@ -26,6 +26,33 @@ fn schema(properties: Value, required: Vec<&str>) -> Value {
     json!({ "type": "object", "properties": properties, "required": required })
 }
 
+/// Vérifie qu'un outil est autorisé par l'allowlist du bot. Les outils
+/// `skill__<id>` respectent en plus l'allowlist de compétences du bot.
+pub fn tool_allowed_for_bot(bot: &glm_memory::Bot, name: &str) -> bool {
+    let no_tools = bot.tools.len() == 1 && bot.tools[0].trim() == glm_core::NONE_ALLOWLIST;
+    if no_tools {
+        return false;
+    }
+    if let Some(skill_id) = name.strip_prefix("skill__") {
+        // Les compétences ont leur propre allowlist, distincte des outils.
+        return glm_core::allowlist_allows(&bot.skills, skill_id);
+    }
+    glm_core::allowlist_allows(&bot.tools, name)
+}
+
+/// Vérifie l'allowlist des outils d'un profil de sous-agent (liste vide =
+/// aucun outil pour les profils, sentinelle `__none__` également).
+#[allow(dead_code)]
+pub fn tool_allowed_for_profile(tools: &[String], name: &str) -> bool {
+    if tools.is_empty() {
+        return false;
+    }
+    if tools.len() == 1 && tools[0].trim() == glm_core::NONE_ALLOWLIST {
+        return false;
+    }
+    tools.iter().any(|tool| tool == name)
+}
+
 pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
     let mut tools = vec![
         ToolSpec {
@@ -1873,6 +1900,68 @@ mod tests {
         assert!(looks_like_vision("gpt-4o"));
         assert!(!looks_like_vision("glm-4.6"));
         assert!(!looks_like_vision("qwen2.5-coder"));
+    }
+
+    #[test]
+    fn bot_tool_allowlist_blocks_unlisted_tools_and_skill_tools() {
+        let db = glm_memory::Db::open_in_memory().expect("base");
+        let bot = db
+            .save_bot(&glm_memory::BotInput {
+                id: None,
+                name: "Web only".into(),
+                persona: "Test".into(),
+                avatar_seed: None,
+                model: None,
+                provider_id: None,
+                tools: vec!["web_search".into()],
+                skills: vec!["revue-code".into()],
+                memory_enabled: true,
+                temperature: None,
+                max_tokens: None,
+                top_p: None,
+                voice_id: None,
+            })
+            .expect("bot");
+        assert!(tool_allowed_for_bot(&bot, "web_search"));
+        assert!(!tool_allowed_for_bot(&bot, "write_file"));
+        assert!(!tool_allowed_for_bot(&bot, "run_command"));
+        assert!(tool_allowed_for_bot(&bot, "skill__revue-code"));
+        assert!(!tool_allowed_for_bot(&bot, "skill__autre"));
+
+        let no_tools = db
+            .save_bot(&glm_memory::BotInput {
+                id: None,
+                name: "Sans outils".into(),
+                persona: "Test".into(),
+                avatar_seed: None,
+                model: None,
+                provider_id: None,
+                tools: vec!["__none__".into()],
+                skills: vec![],
+                memory_enabled: true,
+                temperature: None,
+                max_tokens: None,
+                top_p: None,
+                voice_id: None,
+            })
+            .expect("bot");
+        assert!(!tool_allowed_for_bot(&no_tools, "read_file"));
+        assert!(!tool_allowed_for_bot(&no_tools, "skill__revue-code"));
+
+        let all = db.require_bot("glm").expect("glm");
+        assert!(tool_allowed_for_bot(&all, "web_search"));
+        assert!(tool_allowed_for_bot(&all, "skill__revue-code"));
+    }
+
+    #[test]
+    fn profile_tool_allowlist_is_strict() {
+        assert!(!tool_allowed_for_profile(&[], "read_file"));
+        assert!(!tool_allowed_for_profile(&["__none__".into()], "read_file"));
+        assert!(tool_allowed_for_profile(&["read_file".into()], "read_file"));
+        assert!(!tool_allowed_for_profile(
+            &["read_file".into()],
+            "web_search"
+        ));
     }
 
     #[tokio::test]

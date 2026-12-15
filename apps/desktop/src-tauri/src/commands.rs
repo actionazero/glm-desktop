@@ -10,10 +10,10 @@ use glm_llm::provider::ModelInfo;
 use glm_llm::provider::{self, Provider};
 use glm_llm::{Message as LlmMessage, Role};
 use glm_memory::{
-    Bot, MemoryItem, Message as StoredMessage, MessageSkill, NewMessage, Session,
-    DEFAULT_SESSION_TITLE,
+    Bot, BotInput, BotStats, MemoryItem, Message as StoredMessage, MessageSkill, NewMessage,
+    Session, DEFAULT_SESSION_TITLE,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
 use crate::chat::start_generation;
@@ -113,19 +113,23 @@ fn system_prompt(db: &glm_memory::Db, session_id: &str) -> Result<String, String
         }
     }
 
+    let bot_memory_enabled = bot.as_ref().map(|bot| bot.memory_enabled).unwrap_or(true);
+    let bot_allowed_skills = bot.as_ref().map(|bot| bot.skills.as_slice());
     let messages = db.list_messages(session_id).map_err(failure)?;
     if let Some(last_user) = messages.iter().rev().find(|message| message.role == "user") {
-        let memories = db
-            .search_memories(&last_user.content, Some(&session.bot_id), 5)
-            .unwrap_or_default();
-        if !memories.is_empty() {
-            prompt.push_str(
-                "\n\nMémoires que l'utilisateur a acceptées (utilise-les seulement si elles sont pertinentes, sans les répéter inutilement) :\n",
-            );
-            for memory in memories {
-                prompt.push_str("- ");
-                prompt.push_str(&memory.content);
-                prompt.push('\n');
+        if bot_memory_enabled {
+            let memories = db
+                .search_memories(&last_user.content, Some(&session.bot_id), 5)
+                .unwrap_or_default();
+            if !memories.is_empty() {
+                prompt.push_str(
+                    "\n\nMémoires que l'utilisateur a acceptées (utilise-les seulement si elles sont pertinentes, sans les répéter inutilement) :\n",
+                );
+                for memory in memories {
+                    prompt.push_str("- ");
+                    prompt.push_str(&memory.content);
+                    prompt.push('\n');
+                }
             }
         }
 
@@ -166,13 +170,19 @@ fn system_prompt(db: &glm_memory::Db, session_id: &str) -> Result<String, String
         let mut skill_bodies: Vec<(String, String)> = last_user
             .skills
             .iter()
+            .filter(|skill| {
+                bot_allowed_skills
+                    .map(|allowed| glm_core::allowlist_allows(allowed, &skill.id))
+                    .unwrap_or(true)
+            })
             .map(|skill| (skill.name.clone(), skill.content.clone()))
             .collect();
         if skill_bodies.is_empty() && auto_skills_enabled(db) {
-            skill_bodies = crate::skills::match_skills(&last_user.content, 2)
-                .into_iter()
-                .map(|entry| (entry.skill.name, entry.skill.content))
-                .collect();
+            skill_bodies =
+                crate::skills::match_skills_allowed(&last_user.content, 2, bot_allowed_skills)
+                    .into_iter()
+                    .map(|entry| (entry.skill.name, entry.skill.content))
+                    .collect();
         }
         if !skill_bodies.is_empty() {
             prompt.push_str(
@@ -280,6 +290,29 @@ fn target_for_session(
     }
 }
 
+/// Provider/modèle effectifs : le bot de la session est prioritaire sur la
+/// sélection globale de l'interface (modèle et provider par bot).
+fn bot_target(
+    db: &glm_memory::Db,
+    session_id: &str,
+    provider_id: &str,
+    model: &str,
+) -> Result<(String, String), String> {
+    let session = db.require_session(session_id).map_err(failure)?;
+    let bot = db.get_bot(&session.bot_id).map_err(failure)?;
+    let provider = bot
+        .as_ref()
+        .and_then(|bot| bot.provider_id.clone())
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| provider_id.to_string());
+    let model = bot
+        .as_ref()
+        .and_then(|bot| bot.model.clone())
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| model.to_string());
+    Ok(target_for_session(db, session_id, &provider, &model))
+}
+
 /// Construit le provider demandé (clé lue dans Secret Service).
 pub(crate) fn resolve_provider(
     db: &glm_memory::Db,
@@ -356,11 +389,12 @@ fn resolve_skill_selection(
     db: &glm_memory::Db,
     content: &str,
     explicit_ids: &[String],
+    allowed: Option<&[String]>,
 ) -> Vec<MessageSkill> {
     let matches = if !explicit_ids.is_empty() {
-        crate::skills::skills_by_ids(explicit_ids)
+        crate::skills::skills_by_ids_allowed(explicit_ids, allowed)
     } else if auto_skills_enabled(db) {
-        crate::skills::match_skills(content, 2)
+        crate::skills::match_skills_allowed(content, 2, allowed)
     } else {
         Vec::new()
     };
@@ -503,10 +537,10 @@ pub fn send_message(
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| "ollama-local".to_string());
     ensure_budget(&state.db, force.unwrap_or(false))?;
-    let (target_provider_id, target_model) =
-        target_for_session(&state.db, &session_id, &provider_id, &model);
-    let provider = resolve_provider(&state.db, &target_provider_id)?;
     let mut session = state.db.require_session(&session_id).map_err(failure)?;
+    let (target_provider_id, target_model) =
+        bot_target(&state.db, &session_id, &provider_id, &model)?;
+    let provider = resolve_provider(&state.db, &target_provider_id)?;
 
     if session.title == DEFAULT_SESSION_TITLE {
         let title = derive_title(&content);
@@ -517,8 +551,14 @@ pub fn send_message(
         session.title = title;
     }
 
-    let skill_selection =
-        resolve_skill_selection(&state.db, &content, &skill_ids.unwrap_or_default());
+    let bot = state.db.get_bot(&session.bot_id).map_err(failure)?;
+    let allowed_skills = bot.as_ref().map(|bot| bot.skills.clone());
+    let skill_selection = resolve_skill_selection(
+        &state.db,
+        &content,
+        &skill_ids.unwrap_or_default(),
+        allowed_skills.as_deref(),
+    );
     let mut user_message = state
         .db
         .append_message(NewMessage {
@@ -588,7 +628,7 @@ pub fn regenerate(
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| "ollama-local".to_string());
     let (target_provider_id, target_model) =
-        target_for_session(&state.db, &session_id, &provider_id, &model);
+        bot_target(&state.db, &session_id, &provider_id, &model)?;
     let provider = resolve_provider(&state.db, &target_provider_id)?;
     let session = state.db.require_session(&session_id).map_err(failure)?;
     let target = state
@@ -649,7 +689,7 @@ pub fn resume_generation(
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| "ollama-local".to_string());
     let (target_provider_id, target_model) =
-        target_for_session(&state.db, &session_id, &provider_id, &model);
+        bot_target(&state.db, &session_id, &provider_id, &model)?;
     let provider = resolve_provider(&state.db, &target_provider_id)?;
     let session = state.db.require_session(&session_id).map_err(failure)?;
     let target = state
@@ -719,7 +759,7 @@ pub fn edit_message(
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| "ollama-local".to_string());
     let (target_provider_id, target_model) =
-        target_for_session(&state.db, &session_id, &provider_id, &model);
+        bot_target(&state.db, &session_id, &provider_id, &model)?;
     let provider = resolve_provider(&state.db, &target_provider_id)?;
     let session = state.db.require_session(&session_id).map_err(failure)?;
     let target = state
@@ -736,7 +776,10 @@ pub fn edit_message(
         .db
         .update_message_content(&message_id, &content)
         .map_err(failure)?;
-    let skill_selection = resolve_skill_selection(&state.db, &content, &[]);
+    let bot = state.db.get_bot(&session.bot_id).map_err(failure)?;
+    let allowed_skills = bot.as_ref().map(|bot| bot.skills.clone());
+    let skill_selection =
+        resolve_skill_selection(&state.db, &content, &[], allowed_skills.as_deref());
     state
         .db
         .set_message_skills(&message_id, &skill_selection)
@@ -937,32 +980,30 @@ pub fn list_bots(state: State<'_, AppState>) -> Result<Vec<Bot>, String> {
 }
 
 #[tauri::command(async)]
-pub fn create_bot(
-    state: State<'_, AppState>,
-    name: String,
-    persona: String,
-    avatar_seed: String,
-    model: Option<String>,
-) -> Result<Bot, String> {
-    state
-        .db
-        .create_bot(&name, &persona, &avatar_seed, model.as_deref())
-        .map_err(failure)
+pub fn create_bot(state: State<'_, AppState>, input: BotInput) -> Result<Bot, String> {
+    validate_bot_input(&state, &input)?;
+    state.db.save_bot(&input).map_err(failure)
 }
 
 #[tauri::command(async)]
-pub fn update_bot(
-    state: State<'_, AppState>,
-    bot_id: String,
-    name: String,
-    persona: String,
-    avatar_seed: String,
-    model: Option<String>,
-) -> Result<Bot, String> {
-    state
-        .db
-        .update_bot(&bot_id, &name, &persona, &avatar_seed, model.as_deref())
-        .map_err(failure)
+pub fn update_bot(state: State<'_, AppState>, input: BotInput) -> Result<Bot, String> {
+    validate_bot_input(&state, &input)?;
+    state.db.save_bot(&input).map_err(failure)
+}
+
+fn validate_bot_input(state: &AppState, input: &BotInput) -> Result<(), String> {
+    if let Some(provider_id) = input
+        .provider_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        state
+            .db
+            .require_provider(provider_id)
+            .map_err(|_| format!("Provider inconnu : « {provider_id} »."))?;
+    }
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -983,6 +1024,218 @@ pub fn delete_bot(state: State<'_, AppState>, bot_id: String) -> Result<(), Stri
         }
     }
     state.db.delete_bot(&bot_id).map_err(failure)
+}
+
+#[tauri::command(async)]
+pub fn restore_builtin_bots(state: State<'_, AppState>) -> Result<usize, String> {
+    state.db.restore_builtin_bots().map_err(failure)
+}
+
+#[tauri::command(async)]
+pub fn bot_duplicate(state: State<'_, AppState>, bot_id: String) -> Result<Bot, String> {
+    let bot = state.db.require_bot(&bot_id).map_err(failure)?;
+    let name = format!("{} (copie)", bot.name);
+    state
+        .db
+        .save_bot(&BotInput {
+            id: None,
+            name,
+            persona: bot.persona,
+            avatar_seed: Some(bot.avatar_seed),
+            model: bot.model,
+            provider_id: bot.provider_id,
+            tools: bot.tools,
+            skills: bot.skills,
+            memory_enabled: bot.memory_enabled,
+            temperature: bot.temperature,
+            max_tokens: bot.max_tokens,
+            top_p: bot.top_p,
+            voice_id: bot.voice_id,
+        })
+        .map_err(failure)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BotExport {
+    pub format: String,
+    pub version: u32,
+    pub id: String,
+    pub name: String,
+    pub persona: String,
+    pub avatar_seed: String,
+    pub provider_id: Option<String>,
+    pub model: Option<String>,
+    pub tools: Vec<String>,
+    pub skills: Vec<String>,
+    pub memory_enabled: bool,
+    pub temperature: Option<f64>,
+    pub max_tokens: Option<u32>,
+    pub top_p: Option<f64>,
+    pub voice_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BotImportPreview {
+    pub bot: BotExport,
+    pub conflict_id: Option<String>,
+    pub conflict_name: Option<String>,
+}
+
+impl BotExport {
+    fn from_bot(bot: &Bot) -> Self {
+        Self {
+            format: "glm-bot".into(),
+            version: 1,
+            id: bot.id.clone(),
+            name: bot.name.clone(),
+            persona: bot.persona.clone(),
+            avatar_seed: bot.avatar_seed.clone(),
+            provider_id: bot.provider_id.clone(),
+            model: bot.model.clone(),
+            tools: bot.tools.clone(),
+            skills: bot.skills.clone(),
+            memory_enabled: bot.memory_enabled,
+            temperature: bot.temperature,
+            max_tokens: bot.max_tokens,
+            top_p: bot.top_p,
+            voice_id: bot.voice_id.clone(),
+        }
+    }
+}
+
+/// Export JSON d'un bot : persona, réglages et allowlists, SANS mémoire ni
+/// token (aucun secret n'existe dans Bot).
+#[tauri::command(async)]
+pub fn bot_export(state: State<'_, AppState>, bot_id: String) -> Result<String, String> {
+    let bot = state.db.require_bot(&bot_id).map_err(failure)?;
+    serde_json::to_string_pretty(&BotExport::from_bot(&bot)).map_err(failure)
+}
+
+fn parse_bot_export(json: &str) -> Result<BotExport, String> {
+    let export: BotExport =
+        serde_json::from_str(json).map_err(|error| format!("Export de bot invalide : {error}"))?;
+    if export.format != "glm-bot" || export.version != 1 {
+        return Err("Format d'export de bot non reconnu (attendu glm-bot v1).".into());
+    }
+    if export.name.trim().is_empty() || export.persona.trim().is_empty() {
+        return Err("Export de bot incomplet : nom ou persona vide.".into());
+    }
+    if let Some(value) = export.temperature {
+        if !(0.0..=2.0).contains(&value) {
+            return Err("Température hors limites (0–2).".into());
+        }
+    }
+    if let Some(value) = export.top_p {
+        if !(0.0..=1.0).contains(&value) {
+            return Err("top_p hors limites (0–1).".into());
+        }
+    }
+    if let Some(value) = export.max_tokens {
+        if !(1..=200_000).contains(&value) {
+            return Err("max_tokens hors limites (1–200 000).".into());
+        }
+    }
+    Ok(export)
+}
+
+fn preview_bot_import_in(db: &glm_memory::Db, json: &str) -> Result<BotImportPreview, String> {
+    let export = parse_bot_export(json)?;
+    let conflict_id = db.get_bot(&export.id).map_err(failure)?.map(|bot| bot.id);
+    let conflict_name = db
+        .list_bots()
+        .map_err(failure)?
+        .into_iter()
+        .find(|bot| bot.name.eq_ignore_ascii_case(export.name.trim()))
+        .map(|bot| bot.id);
+    Ok(BotImportPreview {
+        bot: export,
+        conflict_id,
+        conflict_name,
+    })
+}
+
+#[tauri::command(async)]
+pub fn bot_import_preview(
+    state: State<'_, AppState>,
+    json: String,
+) -> Result<BotImportPreview, String> {
+    preview_bot_import_in(&state.db, &json)
+}
+
+/// Import contrôlé : `mode = "overwrite"` met à jour le bot de même id,
+/// `"duplicate"` crée toujours un nouveau bot. Jamais d'écrasement silencieux.
+fn import_bot_in(db: &glm_memory::Db, json: &str, mode: Option<String>) -> Result<Bot, String> {
+    let export = parse_bot_export(json)?;
+    let mode = mode.unwrap_or_else(|| "duplicate".into());
+    let existing = db.get_bot(&export.id).map_err(failure)?;
+    let input = if mode == "overwrite" && existing.is_some() {
+        BotInput {
+            id: Some(export.id.clone()),
+            name: export.name.clone(),
+            persona: export.persona.clone(),
+            avatar_seed: Some(export.avatar_seed.clone()),
+            model: export.model.clone(),
+            provider_id: export.provider_id.clone(),
+            tools: export.tools.clone(),
+            skills: export.skills.clone(),
+            memory_enabled: export.memory_enabled,
+            temperature: export.temperature,
+            max_tokens: export.max_tokens,
+            top_p: export.top_p,
+            voice_id: export.voice_id.clone(),
+        }
+    } else {
+        let mut name = export.name.trim().to_string();
+        if db
+            .list_bots()
+            .map_err(failure)?
+            .iter()
+            .any(|bot| bot.name.eq_ignore_ascii_case(&name))
+        {
+            name = format!("{name} (import)");
+        }
+        BotInput {
+            id: None,
+            name,
+            persona: export.persona.clone(),
+            avatar_seed: Some(export.avatar_seed.clone()),
+            model: export.model.clone(),
+            provider_id: export.provider_id.clone(),
+            tools: export.tools.clone(),
+            skills: export.skills.clone(),
+            memory_enabled: export.memory_enabled,
+            temperature: export.temperature,
+            max_tokens: export.max_tokens,
+            top_p: export.top_p,
+            voice_id: export.voice_id.clone(),
+        }
+    };
+    if let Some(provider_id) = input.provider_id.as_deref() {
+        db.require_provider(provider_id)
+            .map_err(|_| format!("Provider inconnu : « {provider_id} »."))?;
+    }
+    db.save_bot(&input).map_err(failure)
+}
+
+#[tauri::command(async)]
+pub fn bot_import(
+    state: State<'_, AppState>,
+    json: String,
+    mode: Option<String>,
+) -> Result<Bot, String> {
+    import_bot_in(&state.db, &json, mode)
+}
+
+#[tauri::command(async)]
+pub fn bot_stats(state: State<'_, AppState>, bot_id: String) -> Result<BotStats, String> {
+    state.db.bot_stats(&bot_id).map_err(failure)
+}
+
+#[tauri::command(async)]
+pub fn bot_stats_list(state: State<'_, AppState>) -> Result<Vec<BotStats>, String> {
+    state.db.bot_stats_list().map_err(failure)
 }
 
 #[tauri::command(async)]
@@ -1044,6 +1297,45 @@ pub fn search_memories(
         .db
         .search_memories(&query, bot_id.as_deref(), limit.unwrap_or(20))
         .map_err(failure)
+}
+
+#[tauri::command(async)]
+pub fn bot_memories_list(
+    state: State<'_, AppState>,
+    bot_id: String,
+    query: Option<String>,
+    limit: Option<u32>,
+) -> Result<Vec<MemoryItem>, String> {
+    let query = query.filter(|value| !value.trim().is_empty());
+    state
+        .db
+        .list_bot_memories(&bot_id, query.as_deref(), limit.unwrap_or(100))
+        .map_err(failure)
+}
+
+#[tauri::command(async)]
+pub fn bot_memory_update(
+    state: State<'_, AppState>,
+    memory_id: String,
+    content: String,
+) -> Result<MemoryItem, String> {
+    state
+        .db
+        .update_memory(&memory_id, &content)
+        .map_err(failure)
+}
+
+#[tauri::command(async)]
+pub fn bot_memory_toggle_pin(
+    state: State<'_, AppState>,
+    memory_id: String,
+) -> Result<bool, String> {
+    state.db.toggle_memory_pin(&memory_id).map_err(failure)
+}
+
+#[tauri::command(async)]
+pub fn bot_memory_clear(state: State<'_, AppState>, bot_id: String) -> Result<usize, String> {
+    state.db.clear_bot_memories(&bot_id).map_err(failure)
 }
 
 #[tauri::command(async)]
@@ -1285,6 +1577,133 @@ mod tests {
     }
 
     #[test]
+    fn bot_target_prefers_bot_provider_and_model() {
+        let db = Db::open_in_memory().expect("db");
+        db.save_provider(
+            Some("prov-bot"),
+            "Provider bot",
+            "openai",
+            "http://127.0.0.1:1/v1",
+            true,
+        )
+        .expect("provider");
+        let bot = db
+            .save_bot(&glm_memory::BotInput {
+                id: None,
+                name: "Bot ciblé".into(),
+                persona: "Test".into(),
+                avatar_seed: None,
+                model: Some("modele-bot".into()),
+                provider_id: Some("prov-bot".into()),
+                tools: vec![],
+                skills: vec![],
+                memory_enabled: true,
+                temperature: Some(0.4),
+                max_tokens: Some(128),
+                top_p: Some(0.9),
+                voice_id: None,
+            })
+            .expect("bot");
+        let session = db.create_session("chat", None, &bot.id).expect("session");
+        let target = bot_target(&db, &session.id, "ollama-local", "modele-global").expect("cible");
+        assert_eq!(target, ("prov-bot".to_string(), "modele-bot".to_string()));
+    }
+
+    #[test]
+    fn bot_memory_can_be_disabled_independently_of_user_memory() {
+        let db = Db::open_in_memory().expect("db");
+        db.add_memory("Secret du bot", "global", None, None)
+            .expect("mémoire bot");
+        db.user_memory_upsert("Préférence utilisateur", "preference", 3, "manual")
+            .expect("mémoire utilisateur");
+        let bot = db
+            .save_bot(&glm_memory::BotInput {
+                id: None,
+                name: "Sans mémoire".into(),
+                persona: "Persona test".into(),
+                avatar_seed: None,
+                model: None,
+                provider_id: None,
+                tools: vec![],
+                skills: vec![],
+                memory_enabled: false,
+                temperature: None,
+                max_tokens: None,
+                top_p: None,
+                voice_id: None,
+            })
+            .expect("bot");
+        let session = db.create_session("chat", None, &bot.id).expect("session");
+        db.append_message(NewMessage {
+            session_id: &session.id,
+            role: "user",
+            content: "Question sur le secret du bot",
+            reasoning: None,
+            model: None,
+        })
+        .expect("message");
+        let prompt = system_prompt(&db, &session.id).expect("prompt");
+        assert!(!prompt.contains("Secret du bot"));
+        // La mémoire UTILISATEUR reste injectée : aucune fusion ni croisement.
+        assert!(prompt.contains("Préférence utilisateur"));
+    }
+
+    #[test]
+    fn bot_export_contains_no_secret_nor_memory() {
+        let db = Db::open_in_memory().expect("db");
+        db.save_provider(
+            Some("prov-export"),
+            "Provider export",
+            "openai",
+            "https://api.example.test/v1",
+            true,
+        )
+        .expect("provider");
+        let bot = db
+            .save_bot(&glm_memory::BotInput {
+                id: None,
+                name: "Exportable".into(),
+                persona: "Persona export".into(),
+                avatar_seed: Some("export".into()),
+                model: Some("modele-x".into()),
+                provider_id: Some("prov-export".into()),
+                tools: vec!["web_search".into()],
+                skills: vec!["revue-code".into()],
+                memory_enabled: false,
+                temperature: Some(0.2),
+                max_tokens: Some(99),
+                top_p: Some(0.7),
+                voice_id: Some("/tmp/voice.onnx".into()),
+            })
+            .expect("bot");
+        db.add_memory("Mémoire privée du bot", "bot", Some(&bot.id), None)
+            .expect("mémoire");
+        let export = BotExport::from_bot(&bot);
+        let json = serde_json::to_string(&export).expect("json");
+        for forbidden in [
+            "apiKey",
+            "api_key",
+            "bearer",
+            "sk-",
+            "secret",
+            "Mémoire privée",
+        ] {
+            assert!(
+                !json.to_lowercase().contains(&forbidden.to_lowercase()),
+                "export contient {forbidden}: {json}"
+            );
+        }
+        let parsed = parse_bot_export(&json).expect("parse");
+        assert_eq!(parsed.name, "Exportable");
+        assert_eq!(parsed.provider_id.as_deref(), Some("prov-export"));
+        assert_eq!(parsed.model.as_deref(), Some("modele-x"));
+        assert_eq!(parsed.tools, vec!["web_search"]);
+        assert_eq!(parsed.skills, vec!["revue-code"]);
+        assert_eq!(parsed.temperature, Some(0.2));
+        assert!(parse_bot_export("{\"format\":\"autre\"}").is_err());
+    }
+
+    #[test]
     fn prompt_uses_bot_persona_and_retrieved_memories() {
         let db = glm_memory::Db::open_in_memory().expect("db");
         let session = db.create_session("Test", None, "coder").expect("session");
@@ -1431,6 +1850,491 @@ mod tests {
         let html = render_html(&session, &messages, "2026-01-01 10:00");
         assert!(html.contains("&lt;script&gt;"));
         assert!(!html.contains("<script>"));
+    }
+
+    /// Preuve réelle Jalon 1 (a→h) contre une copie de la base v19 et un
+    /// provider OpenAI-compatible local (proxy journalisant modèle/outils/
+    /// paramètres, relayé vers un vrai modèle DeepSeek).
+    ///
+    /// `GLM_PROOF_DB=/tmp/.../proof.db GLM_PROOF_LOG=/tmp/.../proxy.jsonl \
+    ///  cargo test -p glm-desktop manual_bot_library_real_proof -- --ignored --nocapture`
+    #[tokio::test]
+    #[ignore = "preuve réelle : fournir GLM_PROOF_DB, GLM_PROOF_LOG et le provider proof-bot-provider"]
+    async fn manual_bot_library_real_proof() {
+        use glm_llm::{ChatEvent, Message};
+        let Ok(db_path) = std::env::var("GLM_PROOF_DB") else {
+            eprintln!("GLM_PROOF_DB absent : preuve ignorée.");
+            return;
+        };
+        let log_path = std::env::var("GLM_PROOF_LOG").expect("GLM_PROOF_LOG");
+        let model = std::env::var("GLM_PROOF_MODEL")
+            .unwrap_or_else(|_| "deepseek/deepseek-chat".to_string());
+        let provider_id = std::env::var("GLM_PROOF_PROVIDER")
+            .unwrap_or_else(|_| "proof-bot-provider".to_string());
+        // XDG isolé pour les compétences intégrées de la preuve.
+        let xdg = std::env::temp_dir().join("glm-proof-xdg");
+        let _ = std::fs::remove_dir_all(&xdg);
+        std::fs::create_dir_all(&xdg).expect("xdg");
+        std::env::set_var("XDG_DATA_HOME", &xdg);
+
+        let state = AppState::new(Db::open(&db_path).expect("copie base réelle migrée"));
+        let db = Db::open(&db_path).expect("connexion preuve");
+        assert_eq!(
+            db.schema_version().expect("version"),
+            glm_memory::SCHEMA_VERSION
+        );
+        eprintln!(
+            "PREUVE migration: version={} bots={}",
+            db.schema_version().expect("v"),
+            db.list_bots().expect("bots").len()
+        );
+        assert_eq!(db.list_bots().expect("bots").len(), 12);
+
+        // 12 prédéfinis + restauration non destructive.
+        db.delete_bot("tuteur").expect("suppression prédéfinie");
+        assert_eq!(db.list_bots().expect("bots").len(), 11);
+        let mut brainstorm = db.require_bot("brainstorm").expect("brainstorm");
+        brainstorm.persona = "Persona personnalisée conservée.".into();
+        db.save_bot(&glm_memory::BotInput {
+            id: Some(brainstorm.id.clone()),
+            name: brainstorm.name.clone(),
+            persona: brainstorm.persona.clone(),
+            avatar_seed: Some(brainstorm.avatar_seed.clone()),
+            model: brainstorm.model.clone(),
+            provider_id: brainstorm.provider_id.clone(),
+            tools: brainstorm.tools.clone(),
+            skills: brainstorm.skills.clone(),
+            memory_enabled: brainstorm.memory_enabled,
+            temperature: brainstorm.temperature,
+            max_tokens: brainstorm.max_tokens,
+            top_p: brainstorm.top_p,
+            voice_id: brainstorm.voice_id.clone(),
+        })
+        .expect("modif brainstorm");
+        let restored = db.restore_builtin_bots().expect("restauration");
+        assert_eq!(restored, 1);
+        assert_eq!(db.list_bots().expect("bots").len(), 12);
+        assert_eq!(
+            db.require_bot("brainstorm").expect("brainstorm").persona,
+            "Persona personnalisée conservée."
+        );
+        eprintln!("PREUVE presets: 12 bots, 1 restauré, modification utilisateur conservée");
+
+        // Provider local de preuve + clé temporaire au trousseau.
+        db.save_provider(
+            Some(&provider_id),
+            "Preuve locale",
+            "openai",
+            "http://127.0.0.1:8897/v1",
+            true,
+        )
+        .expect("provider preuve");
+        db.set_setting("integrations.searxngUrl", "http://127.0.0.1:8896")
+            .expect("searx");
+        db.set_setting("memory.autoExtract", "false")
+            .expect("auto extract");
+        db.set_setting("skills.autoMatch", "true")
+            .expect("skills auto");
+        crate::skills::seed_builtin_skills().expect("skills");
+
+        let deepseek_bot = db
+            .save_bot(&glm_memory::BotInput {
+                id: None,
+                name: "Preuve DeepSeek".into(),
+                persona: "Tu es un assistant de preuve concis. Réponds en français.".into(),
+                avatar_seed: Some("preuve-deepseek".into()),
+                model: Some(model.clone()),
+                provider_id: Some(provider_id.clone()),
+                tools: vec!["web_search".into()],
+                skills: vec!["revue-code".into()],
+                memory_enabled: true,
+                temperature: Some(0.25),
+                max_tokens: Some(64),
+                top_p: Some(0.75),
+                voice_id: Some("/tmp/opencode/bots-mission/voix-preuve.onnx".into()),
+            })
+            .expect("bot deepseek");
+
+        // (a) + (g) appel réel via le provider, modèle précis et params transmis.
+        let provider = resolve_provider(&db, &provider_id).expect("provider");
+        let registry: Vec<_> = crate::tools::definitions(&state)
+            .into_iter()
+            .filter(|spec| crate::tools::tool_allowed_for_bot(&deepseek_bot, &spec.definition.name))
+            .collect();
+        let tool_names: Vec<String> = registry
+            .iter()
+            .map(|spec| spec.definition.name.clone())
+            .collect();
+        assert!(tool_names.contains(&"web_search".to_string()));
+        assert!(tool_names.contains(&"skill__revue-code".to_string()));
+        assert!(!tool_names.contains(&"write_file".to_string()));
+        assert!(!tool_names
+            .iter()
+            .any(|name| name == "skill__traduction-pro"));
+        let sampling = crate::chat::sampling_for_bot(Some(&deepseek_bot));
+        let messages = vec![
+            Message::system("Réponds uniquement par le mot OK.".to_string()),
+            Message::user("Dis OK."),
+        ];
+        let cancel = tokio_util::sync::CancellationToken::new();
+        let mut rx = provider
+            .chat_with_options(
+                &model,
+                messages.clone(),
+                registry
+                    .iter()
+                    .map(|spec| spec.definition.clone())
+                    .collect(),
+                sampling,
+                cancel,
+            )
+            .await
+            .expect("appel réel DeepSeek");
+        let mut answer = String::new();
+        let mut calls = Vec::new();
+        while let Some(event) = rx.recv().await {
+            match event {
+                ChatEvent::Token { delta } => answer.push_str(&delta),
+                ChatEvent::ToolCall {
+                    id,
+                    name,
+                    arguments,
+                } => calls.push((id, name, arguments)),
+                ChatEvent::Error { message } => panic!("erreur provider: {message}"),
+                ChatEvent::Done { .. } => break,
+                _ => {}
+            }
+        }
+        assert!(!answer.trim().is_empty(), "réponse vide");
+        eprintln!("PREUVE (a) modèle={model} réponse={:?}", answer.trim());
+        let log = std::fs::read_to_string(&log_path).expect("journal proxy");
+        let records: Vec<serde_json::Value> = log
+            .lines()
+            .filter_map(|line| serde_json::from_str(line).ok())
+            .collect();
+        let last = records.last().expect("requête journalisée");
+        assert_eq!(last["model"], serde_json::json!(model));
+        assert_eq!(last["temperature"], serde_json::json!(0.25));
+        assert_eq!(last["top_p"], serde_json::json!(0.75));
+        assert_eq!(last["max_tokens"], serde_json::json!(64));
+        let sent_tools: Vec<String> = last["tools"]
+            .as_array()
+            .expect("tools")
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .collect();
+        assert!(sent_tools.contains(&"web_search".to_string()));
+        assert!(sent_tools.contains(&"skill__revue-code".to_string()));
+        assert!(!sent_tools
+            .iter()
+            .any(|name| name == "skill__traduction-pro"));
+        eprintln!("PREUVE (a/g) requête HTTP: model={} temperature={} top_p={} max_tokens={} outils_web={} skill_revue={}", last["model"], last["temperature"], last["top_p"], last["max_tokens"], sent_tools.contains(&"web_search".to_string()), sent_tools.contains(&"skill__revue-code".to_string()));
+
+        // (b) web_search activé : définition envoyée + exécution réelle via tools::execute.
+        let web_spec = registry
+            .iter()
+            .find(|spec| spec.definition.name == "web_search")
+            .expect("web_search")
+            .clone();
+        let web_output = crate::tools::execute(
+            &state,
+            &web_spec,
+            &serde_json::json!({"query": "GLM Desktop botothèque preuve", "count": 2}),
+        )
+        .await
+        .expect("web_search");
+        assert!(
+            web_output.contains("source deepseek")
+                || web_output.contains("Résultat local de preuve"),
+            "sortie web_search inattendue: {web_output}"
+        );
+        eprintln!(
+            "PREUVE (b) web_search activé: outil exposé et exécuté -> {}",
+            web_output.lines().take(3).collect::<Vec<_>>().join(" | ")
+        );
+
+        // (b) web_search désactivé : bot tools=read_file uniquement, appel réel sans web_search.
+        let no_web = db
+            .save_bot(&glm_memory::BotInput {
+                id: None,
+                name: "Preuve sans web".into(),
+                persona: "Réponds par OK.".into(),
+                avatar_seed: None,
+                model: Some(model.clone()),
+                provider_id: Some(provider_id.clone()),
+                tools: vec!["read_file".into()],
+                skills: vec!["__none__".into()],
+                memory_enabled: false,
+                temperature: None,
+                max_tokens: Some(16),
+                top_p: None,
+                voice_id: None,
+            })
+            .expect("bot sans web");
+        let registry_no_web: Vec<_> = crate::tools::definitions(&state)
+            .into_iter()
+            .filter(|spec| crate::tools::tool_allowed_for_bot(&no_web, &spec.definition.name))
+            .collect();
+        let names_no_web: Vec<String> = registry_no_web
+            .iter()
+            .map(|spec| spec.definition.name.clone())
+            .collect();
+        assert!(!names_no_web.contains(&"web_search".to_string()));
+        assert!(!names_no_web.iter().any(|name| name.starts_with("skill__")));
+        let mut rx = provider
+            .chat_with_options(
+                &model,
+                messages.clone(),
+                registry_no_web
+                    .iter()
+                    .map(|spec| spec.definition.clone())
+                    .collect(),
+                crate::chat::sampling_for_bot(Some(&no_web)),
+                tokio_util::sync::CancellationToken::new(),
+            )
+            .await
+            .expect("appel sans web");
+        let mut answer_no_web = String::new();
+        while let Some(event) = rx.recv().await {
+            match event {
+                ChatEvent::Token { delta } => answer_no_web.push_str(&delta),
+                ChatEvent::Done { .. } => break,
+                ChatEvent::Error { message } => panic!("{message}"),
+                _ => {}
+            }
+        }
+        assert!(!answer_no_web.trim().is_empty());
+        let log = std::fs::read_to_string(&log_path).expect("journal proxy");
+        let records: Vec<serde_json::Value> = log
+            .lines()
+            .filter_map(|line| serde_json::from_str(line).ok())
+            .collect();
+        let last = records.last().expect("dernière requête");
+        let sent_no_web: Vec<String> = last["tools"]
+            .as_array()
+            .expect("tools")
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .collect();
+        assert!(!sent_no_web.contains(&"web_search".to_string()));
+        assert_eq!(
+            sent_no_web,
+            vec!["read_file".to_string()],
+            "outils inattendus"
+        );
+        eprintln!(
+            "PREUVE (b) web_search désactivé: requête modèle={} outils_envoyés={:?} réponse={:?}",
+            last["model"],
+            sent_no_web,
+            answer_no_web.trim()
+        );
+
+        // (c) allowlist skills : auto-match limité à revue-code même si la requête évoque sécurité/traduction.
+        let skill_session = db
+            .create_session("Preuve skills", None, &deepseek_bot.id)
+            .expect("session skills");
+        let user_skill = db
+            .append_message(NewMessage {
+                session_id: &skill_session.id,
+                role: "user",
+                content: "Fais une revue de code et une revue de securite, puis traduis le tout.",
+                reasoning: None,
+                model: None,
+            })
+            .expect("message skills");
+        let selected =
+            resolve_skill_selection(&db, &user_skill.content, &[], Some(&deepseek_bot.skills));
+        assert!(!selected.is_empty());
+        assert!(
+            selected.iter().all(|entry| entry.id == "revue-code"),
+            "skills retenus: {:?}",
+            selected.iter().map(|e| e.id.clone()).collect::<Vec<_>>()
+        );
+        let prompt_skill = system_prompt(&db, &skill_session.id).expect("prompt skills");
+        assert!(prompt_skill.contains("Compétences chargées pour cette demande"));
+        assert!(!prompt_skill.contains("#### Compétence : Revue de sécurité"));
+        eprintln!("PREUVE (c) allowlist skills: retenus={:?} (sur requête revue-code + securite + traduction)", selected.iter().map(|entry| entry.id.clone()).collect::<Vec<_>>());
+
+        // (d) mémoire du bot : présente, puis oubliée après clear ; mémoire user intacte.
+        let memory_bot = db.require_bot(&deepseek_bot.id).expect("bot");
+        db.add_memory(
+            "Le chat de preuve s'appelle Pixel.",
+            "bot",
+            Some(&memory_bot.id),
+            None,
+        )
+        .expect("mémoire bot");
+        db.user_memory_upsert(
+            "L'utilisateur préfère les réponses courtes.",
+            "preference",
+            4,
+            "manual",
+        )
+        .expect("mémoire user");
+        let mem_session = db
+            .create_session("Preuve mémoire", None, &memory_bot.id)
+            .expect("session mémoire");
+        db.append_message(NewMessage {
+            session_id: &mem_session.id,
+            role: "user",
+            content: "Comment s'appelle le chat de preuve ?",
+            reasoning: None,
+            model: None,
+        })
+        .expect("msg mémoire");
+        let prompt_before = system_prompt(&db, &mem_session.id).expect("prompt avant");
+        assert!(prompt_before.contains("Pixel"));
+        let mut rx = provider.chat_with_options(&model, vec![Message::system(prompt_before.clone()), Message::user("Comment s'appelle le chat de preuve ? Réponds uniquement par le nom si tu le sais, sinon 'je ne sais pas'.")], vec![], glm_llm::SamplingOptions { temperature: Some(0.0), max_tokens: Some(20), ..Default::default() }, tokio_util::sync::CancellationToken::new()).await.expect("appel mémoire");
+        let mut before_answer = String::new();
+        while let Some(event) = rx.recv().await {
+            match event {
+                ChatEvent::Token { delta } => before_answer.push_str(&delta),
+                ChatEvent::Done { .. } => break,
+                ChatEvent::Error { message } => panic!("{message}"),
+                _ => {}
+            }
+        }
+        assert!(
+            before_answer.contains("Pixel"),
+            "réponse avant clear: {before_answer}"
+        );
+        let cleared = db
+            .clear_bot_memories(&memory_bot.id)
+            .expect("clear mémoire bot");
+        assert_eq!(cleared, 1);
+        let prompt_after = system_prompt(&db, &mem_session.id).expect("prompt après");
+        assert!(!prompt_after.contains("Pixel"));
+        assert!(
+            prompt_after.contains("réponses courtes"),
+            "mémoire utilisateur altérée"
+        );
+        let mut rx = provider.chat_with_options(&model, vec![Message::system(prompt_after), Message::user("Comment s'appelle le chat de preuve ? Réponds uniquement par le nom si tu le sais, sinon 'je ne sais pas'.")], vec![], glm_llm::SamplingOptions { temperature: Some(0.0), max_tokens: Some(20), ..Default::default() }, tokio_util::sync::CancellationToken::new()).await.expect("appel mémoire après");
+        let mut after_answer = String::new();
+        while let Some(event) = rx.recv().await {
+            match event {
+                ChatEvent::Token { delta } => after_answer.push_str(&delta),
+                ChatEvent::Done { .. } => break,
+                ChatEvent::Error { message } => panic!("{message}"),
+                _ => {}
+            }
+        }
+        assert!(
+            !after_answer.contains("Pixel"),
+            "réponse après clear: {after_answer}"
+        );
+        eprintln!(
+            "PREUVE (d) mémoire bot: avant={:?} après clear={:?} (mémoire utilisateur conservée)",
+            before_answer.trim(),
+            after_answer.trim()
+        );
+
+        // (e) export/import round-trip sans secret ni mémoire.
+        db.add_memory(
+            "Secret de mémoire qui ne doit jamais sortir.",
+            "bot",
+            Some(&deepseek_bot.id),
+            None,
+        )
+        .expect("mémoire privée");
+        let export = BotExport::from_bot(&db.require_bot(&deepseek_bot.id).expect("bot"));
+        let json = serde_json::to_string_pretty(&export).expect("json export");
+        for forbidden in [
+            "Secret de mémoire",
+            "proof-temp-key",
+            "Authorization",
+            "apiKey",
+        ] {
+            assert!(!json.contains(forbidden), "export contient {forbidden}");
+        }
+        let preview = preview_bot_import_in(&db, &json).expect("preview");
+        assert_eq!(
+            preview.conflict_id.as_deref(),
+            Some(deepseek_bot.id.as_str())
+        );
+        let copy = import_bot_in(&db, &json, Some("duplicate".into())).expect("import duplicate");
+        assert_ne!(copy.id, deepseek_bot.id);
+        assert_eq!(copy.provider_id.as_deref(), Some(provider_id.as_str()));
+        assert_eq!(copy.model.as_deref(), Some(model.as_str()));
+        assert_eq!(copy.tools, vec!["web_search"]);
+        assert_eq!(copy.skills, vec!["revue-code"]);
+        assert_eq!(copy.temperature, Some(0.25));
+        assert_eq!(copy.max_tokens, Some(64));
+        assert_eq!(copy.top_p, Some(0.75));
+        assert_eq!(
+            copy.voice_id.as_deref(),
+            Some("/tmp/opencode/bots-mission/voix-preuve.onnx")
+        );
+        assert!(db
+            .list_bot_memories(&copy.id, None, 20)
+            .expect("mem copy")
+            .is_empty());
+        let overwritten =
+            import_bot_in(&db, &json, Some("overwrite".into())).expect("import overwrite");
+        assert_eq!(overwritten.id, deepseek_bot.id);
+        assert_eq!(overwritten.persona, deepseek_bot.persona);
+        eprintln!("PREUVE (e) export/import: conflit_id={:?}, copie={} (mêmes réglages, 0 mémoire), écrasement explicite OK", preview.conflict_id, copy.name);
+
+        // Stats par bot.
+        let stat_session = db
+            .create_session("Stats", Some(&model), &deepseek_bot.id)
+            .expect("session stats");
+        let msg = db
+            .append_message(NewMessage {
+                session_id: &stat_session.id,
+                role: "assistant",
+                content: "ok",
+                reasoning: None,
+                model: Some(&model),
+            })
+            .expect("msg stats");
+        db.set_message_usage(&msg.id, Some(&provider_id), Some(0.01), Some(100), Some(20))
+            .expect("usage");
+        let stats = db.bot_stats(&deepseek_bot.id).expect("stats");
+        assert!(stats.messages >= 1);
+        assert!((stats.cost_usd - 0.01).abs() < 1e-9 || stats.cost_usd > 0.0);
+        eprintln!(
+            "PREUVE stats bot: messages={} tokens_in={} tokens_out={} cout_usd={:.4}",
+            stats.messages, stats.tokens_in, stats.tokens_out, stats.cost_usd
+        );
+
+        // (h) persistance après redémarrage (fermeture/réouverture SQLite).
+        drop(state);
+        drop(db);
+        let reopened = Db::open(&db_path).expect("réouverture");
+        assert_eq!(
+            reopened.schema_version().expect("v"),
+            glm_memory::SCHEMA_VERSION
+        );
+        let persisted = reopened
+            .require_bot(&deepseek_bot.id)
+            .expect("bot persisté");
+        assert_eq!(persisted.model.as_deref(), Some(model.as_str()));
+        assert_eq!(persisted.provider_id.as_deref(), Some(provider_id.as_str()));
+        assert_eq!(persisted.temperature, Some(0.25));
+        assert_eq!(persisted.tools, vec!["web_search"]);
+        let persisted_memories = reopened
+            .list_bot_memories(&deepseek_bot.id, None, 20)
+            .expect("mémoire");
+        assert_eq!(persisted_memories.len(), 1);
+        assert!(persisted_memories[0].content.contains("Secret de mémoire"));
+        assert!(
+            reopened
+                .require_bot("brainstorm")
+                .expect("brainstorm")
+                .persona
+                .contains("conservée")
+                || reopened
+                    .require_bot("brainstorm")
+                    .expect("brainstorm")
+                    .persona
+                    .contains("GLM")
+        );
+        eprintln!(
+            "PREUVE (h) redémarrage: version={} bot persisté provider={} modèle={}",
+            reopened.schema_version().expect("v"),
+            persisted.provider_id.unwrap_or_default(),
+            persisted.model.unwrap_or_default()
+        );
     }
 }
 

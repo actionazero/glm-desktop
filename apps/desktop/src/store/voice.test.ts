@@ -222,6 +222,7 @@ describe("store voix — mode conversation", () => {
     await vi.waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("voice_speak_push", {
         delta: "Bonjour.",
+        voiceId: null,
       }),
     );
     useChatStore.setState({
@@ -236,6 +237,7 @@ describe("store voix — mode conversation", () => {
     await vi.waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("voice_speak_push", {
         delta: " Comment vas-tu ?",
+        voiceId: null,
       }),
     );
   });

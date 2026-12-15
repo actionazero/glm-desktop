@@ -99,6 +99,27 @@ fn whisper_binary() -> Option<String> {
     find(&["whisper-cli", "whisper-cpp", "whisper"])
 }
 
+/// Liste les voix Piper .onnx installées (chemins complets triés).
+pub fn installed_piper_voices() -> Vec<String> {
+    let mut voices: Vec<String> = Vec::new();
+    let directory = glm_core::data_dir().join("tts").join("voices");
+    if let Ok(entries) = std::fs::read_dir(directory) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path
+                .extension()
+                .and_then(|value| value.to_str())
+                .map(|value| value.eq_ignore_ascii_case("onnx"))
+                .unwrap_or(false)
+            {
+                voices.push(path.to_string_lossy().into_owned());
+            }
+        }
+    }
+    voices.sort();
+    voices
+}
+
 pub(crate) fn piper_binary() -> Option<String> {
     find(&["piper"]).or_else(|| {
         let home = std::env::var_os("HOME")?;

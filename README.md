@@ -18,6 +18,14 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
+- **Botothèque complète 2.5.0** — 12 bots prédéfinis aux personas denses
+  (restaurables sans écraser vos modifications), provider/modèle, allowlists
+  d'outils et de compétences, mémoire dédiée par bot distincte de la mémoire
+  utilisateur, paramètres de génération transmis au backend, voix Piper par
+  bot, statistiques, duplication et export/import `glm-bot` v1 sans secret ni
+  mémoire. Migration SQLite unique v19→v20 (table `subagent_templates`
+  préparée pour les sous-agents spécialisés). Preuves réelles et limites dans
+  `docs/CHANGELOG.md` et `docs/MIGRATION_V20.md`.
 - **Affichage du témoin des sous-agents corrigé 2.4.1** — le rail flottant du
   chat n’a plus de fond translucide qui laissait voir le texte dessous, ses
   pastilles restent entières (plus de pastille coupée à mi-forme) et les
@@ -150,11 +158,12 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.4.1
+## État actuel — v2.5.0
 
 | Domaine | État |
 |---|---|
 | Chat, providers et contexte Ollama (`num_ctx`) | ✅ |
+| Botothèque complète (12 bots, mémoire dédiée, voix, stats, import/export) | ✅ |
 | Bots Dots, mémoire et checkpoints Git | ✅ |
 | Flotte, routage fournisseur/modèle vérifié, sous-agents et worktrees | ✅ |
 | MCP stdio / HTTP / SSE et Computer Use | ✅ |
@@ -196,7 +205,7 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.4.1
+glm --version        # 2.5.0
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
@@ -210,14 +219,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.4.1_amd64.AppImage
-./GLM-Desktop_2.4.1_amd64.AppImage
+chmod +x GLM-Desktop_2.5.0_amd64.AppImage
+./GLM-Desktop_2.5.0_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.4.1
+nix run github:actionazero/glm-desktop/v2.5.0
 ```
 
 La dérivation se trouve dans `packaging/nix/` ; les hachages sont à renseigner
@@ -497,7 +506,7 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.4.1 vérifiée |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.5.0 à générer (`SKIP` dans l’attente) |
 | Nix | `packaging/nix/` | flake + dérivation, hachages à renseigner, non construit |
 | Flathub | `packaging/flathub/` | manifeste, AppStream, desktop, icônes, sources hors ligne à générer |
 | Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout |

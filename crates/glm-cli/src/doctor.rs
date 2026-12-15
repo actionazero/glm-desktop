@@ -192,6 +192,31 @@ pub fn run_doctor() -> ExitCode {
     if !have("bwrap") {
         warnings.push("bubblewrap absent : les outils sandboxés ne fonctionneront pas.".into());
     }
+    let voices_dir = glm_core::data_dir().join("tts").join("voices");
+    let has_voice = std::fs::read_dir(&voices_dir)
+        .ok()
+        .map(|entries| {
+            entries.flatten().any(|entry| {
+                entry
+                    .path()
+                    .extension()
+                    .and_then(|value| value.to_str())
+                    .map(|value| value.eq_ignore_ascii_case("onnx"))
+                    .unwrap_or(false)
+            })
+        })
+        .unwrap_or(false);
+    if !have("piper") || !has_voice {
+        println!(
+            "Voix Piper  {} non configuré (piper + voix .onnx requises pour la lecture des bots)",
+            style.warn("!")
+        );
+        warnings.push(
+            "Piper/TTS non configuré : la voix par bot et la lecture en mode Conversation sont indisponibles.".into(),
+        );
+    } else {
+        println!("Voix Piper  {} prête", style.ok("✓"));
+    }
 
     let data = glm_core::data_dir();
     let db = data.join(glm_memory::DATABASE_FILE);

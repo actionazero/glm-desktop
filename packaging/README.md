@@ -1,10 +1,10 @@
-# Packaging de GLM Desktop 2.4.1
+# Packaging de GLM Desktop 2.5.0
 
 Trois canaux distincts, chacun avec ses notes détaillées :
 
 | Dossier | Cible | État |
 |---|---|---|
-| `aur/` | Arch Linux / Omarchy (AUR, build système) | `PKGBUILD` + `.SRCINFO` prêts, non soumis, somme du tag v2.4.1 vérifiée, non publié |
+| `aur/` | Arch Linux / Omarchy (AUR, build système) | `PKGBUILD` + `.SRCINFO` prêts, non soumis, somme du tag v2.5.0 à générer après publication (`SKIP` dans l’attente), non publié |
 | `nix/` | NixOS et flake `nix run` | dérivation écrite, **non construite** (`nix` absent) |
 | `flathub/` | Flathub (Flatpak GNOME) | manifeste + metainfo + desktop + icônes, **non construits** (`flatpak` absent) |
 
@@ -23,7 +23,8 @@ produit par `makepkg`, pas par Tauri.
 
 ## Vérifications réellement effectuées
 
-- `makepkg --printsrcinfo` a généré `packaging/aur/.SRCINFO`.
+- `makepkg --printsrcinfo` a généré `packaging/aur/.SRCINFO` ; la somme de
+  l’archive du tag reste `SKIP` tant que le tag n’est pas publié.
 - Le manifeste Flathub a été analysé (YAML) et le metainfo XML parsé
   (`xml.etree`) ; `appstreamcli`, `flatpak-builder` et `nix` n'étaient pas
   disponibles.

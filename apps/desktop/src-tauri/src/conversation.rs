@@ -144,6 +144,8 @@ pub struct VoiceEngine {
     level: AtomicU32,
     session: Mutex<Option<CaptureSession>>,
     playback: Mutex<PlaybackInner>,
+    /// Voix Piper du bot actif (prioritaire sur le réglage global).
+    voice_override: Mutex<Option<String>>,
 }
 
 impl VoiceEngine {
@@ -166,11 +168,24 @@ impl VoiceEngine {
                 current_pid: None,
                 speaking: false,
             }),
+            voice_override: Mutex::new(None),
         }
     }
 
+    /// Assigne la voix Piper du bot actif pour les lectures suivantes.
+    pub fn set_voice_override(&self, voice: Option<String>) {
+        let voice = voice
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+        *lock(&self.voice_override) = voice;
+    }
+
     fn config(&self) -> VoiceConfig {
-        VoiceConfig::load(&self.db)
+        let mut config = VoiceConfig::load(&self.db);
+        if let Some(voice) = lock(&self.voice_override).clone() {
+            config.piper_voice = Some(voice);
+        }
+        config
     }
 
     pub fn status(&self) -> VoiceSessionStatus {
@@ -942,6 +957,28 @@ mod tests {
             .expect("true");
         let status = wait_or_kill(&mut child, || false).expect("attente");
         assert_eq!(status.map(|value| value.success()), Some(true));
+    }
+
+    #[test]
+    fn voix_du_bot_prioritaire_sur_le_reglage_global() {
+        let db = std::sync::Arc::new(glm_memory::Db::open_in_memory().expect("base"));
+        db.set_setting("voice.piperVoice", "/voix/globale.onnx")
+            .expect("réglage");
+        let engine = VoiceEngine::new(db);
+        assert_eq!(
+            engine.config().piper_voice.as_deref(),
+            Some("/voix/globale.onnx")
+        );
+        engine.set_voice_override(Some("/voix/bot.onnx".into()));
+        assert_eq!(
+            engine.config().piper_voice.as_deref(),
+            Some("/voix/bot.onnx")
+        );
+        engine.set_voice_override(None);
+        assert_eq!(
+            engine.config().piper_voice.as_deref(),
+            Some("/voix/globale.onnx")
+        );
     }
 
     #[test]

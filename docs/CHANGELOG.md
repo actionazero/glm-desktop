@@ -2,6 +2,110 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.5.0] — 2026-12-15
+
+### Ajouté — Botothèque complète (Jalon 1)
+
+- **12 bots prédéfinis denses et restauration non destructive.** GLM, Coder,
+  Researcher, Rédacteur, Traducteur, Analyste de données, Sécurité, Tuteur,
+  Coach CV / entretien, Brainstorm, DevOps et Chef de produit ont des personas
+  complètes (règles, format, exemples). La suppression d'un prédéfini est
+  autorisée (sessions réattribuées) et « Restaurer les prédéfinis » réinsère
+  les manquants sans jamais écraser une personnalisation.
+- **Provider, modèle, outils, compétences, mémoire et paramètres par bot.**
+  `bot_target` fait primer le provider et le modèle du bot sur la sélection
+  globale ; les allowlists d'outils et de compétences sont appliquées en Rust
+  dans le registre d'outils, le prompt système et le matching automatique
+  (convention : `[]` = tout, `["__none__"]` = rien, sinon liste explicite).
+  La température, `max_tokens` et `top_p` sont transmis via
+  `provider.chat_with_options(SamplingOptions)` pour tous les protocoles.
+- **Mémoire par bot séparée.** Table `memories` filtrée par `bot_id`, avec
+  activation/désactivation (`memory_enabled`), recherche, ajout, édition,
+  épinglage et effacement ; `user_memories` reste totalement distincte et
+  n'est jamais fusionnée ni supprimée avec la mémoire d'un bot.
+- **Statistiques par bot** (messages, tokens entrée/sortie, coût, providers,
+  dernière utilisation) calculées depuis SQLite et affichées sur les cartes et
+  dans l'éditeur.
+- **Cycle de vie sans secret** : duplication, export JSON `glm-bot` v1 sans
+  token ni mémoire, import avec prévisualisation, détection de conflit par id
+  ou nom et choix explicite **Écraser** (même id) ou **Dupliquer** (nouveau
+  bot renommé).
+- **Voix Piper par bot** : `voice_id` optionnel dans l'éditeur (voix installées
+  listées par `list_piper_voices`), priorité sur la voix globale pour la
+  lecture au fil de l'eau, le mode conversation et le bouton « Lire » d'un
+  message. `glm doctor` signale explicitement Piper ou voix `.onnx` manquants.
+- **UI Botothèque enrichie** : cartes avec provider · modèle effectif, badges
+  prédéfini/mémoire, statistiques, actions voir/effacer la mémoire, duplication,
+  export, restauration, import ; éditeur en sections (provider/modèle, outils,
+  compétences avec recherche, mémoire, paramètres, voix, stats) et dialogue
+  mémoire complet (édition, épinglage). i18n fr/en et CSS Graphite Aurora,
+  grille adaptative 1024→1920 px.
+- **Migration SQLite unique de la mission : v19 → v20.** Colonnes `bots`
+  (`provider_id`, `memory_enabled`, `temperature`, `max_tokens`, `top_p`,
+  `voice_id`, `status`), colonnes `memories` (`pinned`, `updated_at`), table
+  `subagent_templates` + index (réutilisée par le Jalon 2, sans seconde
+  migration). `ALTER` conditionnels par `PRAGMA table_info` et rejeu
+  idempotent. Plan initial : `docs/MIGRATION_V20.md`.
+
+### Preuves réelles et vérifications
+
+- **Migration sur copie de la base réelle v19** (`/tmp/opencode/bots-mission/glm-before.db` → copie) :
+  `GLM_TEST_DB=… cargo test -p glm-memory manual_migrates_copy -- --ignored --nocapture`
+  affiche `version après migration : 20`, `0 document(s) lisible(s)` ; avant
+  `providers=5 sessions=0 messages=0 bots=3 settings=23`, après
+  `providers=5 sessions=0 messages=0 bots=12 settings=23`,
+  `subagent_templates` présente, 12 bots prédéfinis. La base réelle
+  `/home/azero/.local/share/glm-desktop/glm.db` n'a pas été modifiée
+  (SHA256 identique avant/après : `3a0881cb…f8cd9af`).
+- **Preuve réelle Jalon 1 (a→h)** contre une copie de la base v19 et un
+  provider OpenAI-compatible local relayé vers un vrai modèle DeepSeek
+  (proxy journalisant modèle/outils/paramètres, clé temporaire au trousseau) :
+  `GLM_PROOF_DB=… GLM_PROOF_LOG=… cargo test -p glm-desktop manual_bot_library_real_proof -- --ignored --nocapture`
+  - (a/g) `model="deepseek/deepseek-chat"`, réponse `"OK"`, requête HTTP
+    enregistrée `temperature=0.25 top_p=0.75 max_tokens=64` ;
+  - (b) `web_search` activé : outil exposé et exécuté réellement (résultats
+    `source deepseek`) ; désactivé : requête modèle avec
+    `outils_envoyés=["read_file"]` (aucun `web_search`) ;
+  - (c) allowlist compétences : sur une requête « revue de code + revue de
+    sécurité + traduction », seuls `["revue-code"]` sont retenus ;
+  - (d) mémoire du bot : avant effacement la réponse réelle est `"Pixel"`,
+    après `clear_bot_memories` elle est `"je ne sais pas"`, tandis que la
+    mémoire utilisateur reste conservée dans le prompt ;
+  - (e) export/import : conflit d'id détecté, copie importée avec les mêmes
+    réglages et 0 mémoire, écrasement explicite validé, aucune chaîne secrète
+    ni mémoire dans le JSON ;
+  - (f) presets : 12 bots, suppression de `tuteur`, restauration `1`, persona
+    personnalisée de `brainstorm` conservée ;
+  - (g) golden tests Rust `cargo test -p glm-llm sampling` : 8/8 verts
+    (OpenAI, Anthropic, Google, Ollama, détection des options non supportées) ;
+  - (h) redémarrage : fermeture/réouverture SQLite, version 20, bot
+    `provider=proof-bot-provider modèle=deepseek/deepseek-chat` persisté,
+    mémoire du bot persistée.
+- **Tests automatisés** : `pnpm check` vert — 222 tests Vitest (dont
+  `BotLibrary.test.tsx` : cartes/stats/mémoire, duplication/export, import en
+  conflit, restauration, éditeur complet, CRUD mémoire par bot), clippy
+  `-D warnings`, tests Rust du workspace (dont `glm-memory` 66, `glm-desktop`
+  181 + 10 ignorés, allowlists outils/skills, `bot_target`, mémoire bot,
+  export sans secret, `sampling_for_bot`, voix prioritaire par bot, migration
+  v20 idempotente) et 10 tests Playwright E2E (4 résolutions 1024→1920).
+
+### Limites explicites
+
+- La voix par bot nécessite `piper` et une voix `.onnx` installée ; sans
+  configuration TTS, le sélecteur reste visible mais la lecture est
+  indisponible et `glm doctor` l'indique (pas de voix générée ni téléchargée
+  automatiquement).
+- L'export/import ne transporte volontairement ni mémoire, ni statistiques,
+  ni secret ; un import référençant un provider inconnu est refusé avec un
+  message explicite.
+- La preuve réelle utilise un proxy local de journalisation devant le modèle
+  DeepSeek configuré (le modèle, les paramètres et les outils effectivement
+  envoyés sont observés) et SearXNG/DeepSeek pour `web_search` ; les tests
+  réseau dépendent de la disponibilité des providers et restent ignorés par
+  défaut dans `pnpm check`.
+- Packaging : paquet local construit et installé pour vérification ; AUR non
+  soumis (pas de compte), Nix et Flathub non construits (outils absents).
+
 ## [2.4.1] — 2026-12-15
 
 ### Corrigé

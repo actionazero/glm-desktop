@@ -338,7 +338,12 @@ export const MessageItem = memo(function MessageItem({
             <button
               type="button"
               className="message-action"
-              onClick={() => void invoke("speak", { text: message.content })}
+              onClick={() =>
+                void invoke("speak", {
+                  text: message.content,
+                  voiceId: bot?.voiceId ?? null,
+                })
+              }
               title={t("message.speak")}
               aria-label={t("message.speak")}
             >

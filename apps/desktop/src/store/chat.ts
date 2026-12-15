@@ -6,6 +6,9 @@ import type {
   AgentCheckpoint,
   Attachment,
   Bot,
+  BotImportPreview,
+  BotInput,
+  BotStats,
   ChatErrorPayload,
   ChatMessage,
   DonePayload,
@@ -36,12 +39,7 @@ export interface StreamState {
 
 export type ChatStatus = "idle" | "loading" | "streaming";
 
-export interface BotInput {
-  name: string;
-  persona: string;
-  avatarSeed: string;
-  model: string | null;
-}
+export type { BotInput };
 
 interface ChatState {
   ready: boolean;
@@ -65,6 +63,7 @@ interface ChatState {
   pins: Array<[string, string]>;
   bots: Bot[];
   activeBot: Bot | null;
+  botStats: Record<string, BotStats>;
   hardware: HardwareInfo | null;
   attachments: Attachment[];
   voice: VoiceStatus | null;
@@ -104,8 +103,14 @@ interface ChatState {
   setSessionsError: (message: string | null) => void;
   refreshHardware: () => Promise<void>;
   createBot: (input: BotInput) => Promise<Bot | null>;
-  updateBot: (botId: string, input: BotInput) => Promise<Bot | null>;
+  updateBot: (input: BotInput) => Promise<Bot | null>;
   deleteBot: (botId: string) => Promise<void>;
+  duplicateBot: (botId: string) => Promise<Bot | null>;
+  restoreBuiltinBots: () => Promise<number>;
+  exportBot: (botId: string) => Promise<string | null>;
+  previewBotImport: (json: string) => Promise<BotImportPreview | null>;
+  importBot: (json: string, mode: "overwrite" | "duplicate") => Promise<Bot | null>;
+  refreshBotStats: () => Promise<void>;
   setSessionBot: (botId: string) => Promise<void>;
   loadAttachments: () => Promise<void>;
   attachFile: (path: string) => Promise<Attachment | null>;
@@ -158,6 +163,35 @@ function visionModel(models: OllamaModel[]): string | null {
 
 function defaultBot(bots: Bot[]): Bot | null {
   return bots.find((bot) => bot.id === "glm") ?? bots[0] ?? null;
+}
+
+/** Aligne la sélection UI (provider/modèle/prix) sur le bot ciblé. */
+function applyBotSelection(
+  state: Pick<
+    ChatState,
+    "selectedModel" | "selectedProviderId" | "modelGroups" | "setModel"
+  >,
+  bot: Bot | null,
+): void {
+  if (!bot) return;
+  if (bot.providerId) {
+    if (!bot.model) {
+      state.setModel("", bot.providerId, null, null);
+      return;
+    }
+    const group = state.modelGroups?.find(
+      (entry) => entry.providerId === bot.providerId,
+    );
+    const model = group?.models.find((entry) => entry.name === bot.model);
+    state.setModel(
+      bot.model,
+      bot.providerId,
+      model?.priceIn ?? null,
+      model?.priceOut ?? null,
+    );
+  } else if (bot.model) {
+    state.setModel(bot.model);
+  }
 }
 
 function readStoredModel(): string | null {
@@ -271,6 +305,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   pins: [],
   bots: [],
   activeBot: null,
+  botStats: {},
   hardware: null,
   attachments: [],
   voice: null,
@@ -285,13 +320,14 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       return;
     }
 
-    const [sessionsResult, modelsResult, botsResult, voiceResult, providersResult] =
+    const [sessionsResult, modelsResult, botsResult, voiceResult, providersResult, statsResult] =
       await Promise.allSettled([
         invoke<Session[]>("list_sessions"),
         invoke<OllamaStatus>("ollama_models"),
         invoke<Bot[]>("list_bots"),
         invoke<VoiceStatus>("voice_status"),
         invoke<ProviderView[]>("list_providers"),
+        invoke<BotStats[]>("bot_stats_list"),
       ]);
 
     const sessions =
@@ -308,6 +344,11 @@ export const useChatStore = create<ChatState>()((set, get) => ({
 
     const providers =
       providersResult.status === "fulfilled" ? providersResult.value : [];
+    const statsList = statsResult.status === "fulfilled" ? statsResult.value : [];
+    const botStats: Record<string, BotStats> = {};
+    for (const stats of Array.isArray(statsList) ? statsList : []) {
+      botStats[stats.botId] = stats;
+    }
     const storedProvider = get().selectedProviderId ?? "ollama-local";
     const selected =
       storedProvider === "ollama-local"
@@ -321,6 +362,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       selectedProviderId: storedProvider,
       providers,
       bots,
+      botStats,
       voice: voiceResult.status === "fulfilled" ? voiceResult.value : null,
       activeBot: defaultBot(bots),
       ready: true,
@@ -445,6 +487,8 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         );
       if (lastAssistant?.providerId && lastAssistant.model) {
         get().setModel(lastAssistant.model, lastAssistant.providerId);
+      } else if (bot?.providerId || bot?.model) {
+        applyBotSelection(get(), bot ?? null);
       } else if (session?.model) {
         get().setModel(session.model);
       }
@@ -464,7 +508,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         get().activeBot ??
         defaultBot(get().bots);
       const model = bot?.model ?? get().selectedModel;
-      if (bot?.model) get().setModel(bot.model);
+      applyBotSelection(get(), bot ?? null);
       const session = await invoke<Session>("create_session", {
         model,
         botId: bot?.id,
@@ -706,12 +750,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   createBot: async (input) => {
     if (!inTauri()) return null;
     try {
-      const bot = await invoke<Bot>("create_bot", {
-        name: input.name,
-        persona: input.persona,
-        avatarSeed: input.avatarSeed,
-        model: input.model,
-      });
+      const bot = await invoke<Bot>("create_bot", { input });
       set((state) => ({ bots: [...state.bots, bot] }));
       return bot;
     } catch (error) {
@@ -720,19 +759,13 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     }
   },
 
-  updateBot: async (botId, input) => {
-    if (!inTauri()) return null;
+  updateBot: async (input) => {
+    if (!inTauri() || !input.id) return null;
     try {
-      const bot = await invoke<Bot>("update_bot", {
-        botId,
-        name: input.name,
-        persona: input.persona,
-        avatarSeed: input.avatarSeed,
-        model: input.model,
-      });
+      const bot = await invoke<Bot>("update_bot", { input });
       set((state) => ({
-        bots: state.bots.map((item) => (item.id === botId ? bot : item)),
-        activeBot: state.activeBot?.id === botId ? bot : state.activeBot,
+        bots: state.bots.map((item) => (item.id === bot.id ? bot : item)),
+        activeBot: state.activeBot?.id === bot.id ? bot : state.activeBot,
       }));
       return bot;
     } catch (error) {
@@ -752,8 +785,95 @@ export const useChatStore = create<ChatState>()((set, get) => ({
           get().activeBot?.id === botId ? defaultBot(bots) : get().activeBot,
       });
       await get().refreshSessions();
+      void get().refreshBotStats();
     } catch (error) {
       set({ error: errorMessage(error) });
+    }
+  },
+
+  duplicateBot: async (botId) => {
+    if (!inTauri()) return null;
+    try {
+      const bot = await invoke<Bot>("bot_duplicate", { botId });
+      set((state) => ({ bots: [...state.bots, bot] }));
+      return bot;
+    } catch (error) {
+      set({ error: errorMessage(error) });
+      return null;
+    }
+  },
+
+  restoreBuiltinBots: async () => {
+    if (!inTauri()) return 0;
+    try {
+      const restored = await invoke<number>("restore_builtin_bots");
+      const [bots, stats] = await Promise.all([
+        invoke<Bot[]>("list_bots"),
+        invoke<BotStats[]>("bot_stats_list").catch(() => []),
+      ]);
+      const botStats: Record<string, BotStats> = {};
+      for (const entry of Array.isArray(stats) ? stats : []) {
+        botStats[entry.botId] = entry;
+      }
+      set((state) => ({
+        bots,
+        botStats,
+        activeBot: state.activeBot ?? defaultBot(bots),
+      }));
+      return restored;
+    } catch (error) {
+      set({ error: errorMessage(error) });
+      return 0;
+    }
+  },
+
+  exportBot: async (botId) => {
+    if (!inTauri()) return null;
+    try {
+      return await invoke<string>("bot_export", { botId });
+    } catch (error) {
+      set({ error: errorMessage(error) });
+      return null;
+    }
+  },
+
+  previewBotImport: async (json) => {
+    if (!inTauri()) return null;
+    try {
+      return await invoke<BotImportPreview>("bot_import_preview", { json });
+    } catch (error) {
+      set({ error: errorMessage(error) });
+      return null;
+    }
+  },
+
+  importBot: async (json, mode) => {
+    if (!inTauri()) return null;
+    try {
+      const bot = await invoke<Bot>("bot_import", { json, mode });
+      set((state) => ({
+        bots: state.bots.some((item) => item.id === bot.id)
+          ? state.bots.map((item) => (item.id === bot.id ? bot : item))
+          : [...state.bots, bot],
+      }));
+      return bot;
+    } catch (error) {
+      set({ error: errorMessage(error) });
+      return null;
+    }
+  },
+
+  refreshBotStats: async () => {
+    if (!inTauri()) return;
+    try {
+      const list = await invoke<BotStats[]>("bot_stats_list");
+      const botStats: Record<string, BotStats> = {};
+      for (const entry of Array.isArray(list) ? list : []) {
+        botStats[entry.botId] = entry;
+      }
+      set({ botStats });
+    } catch {
+      // statistiques optionnelles : ne pas polluer l'erreur du chat
     }
   },
 
@@ -776,7 +896,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         ),
         activeBot: bot,
       }));
-      if (bot.model) get().setModel(bot.model);
+      applyBotSelection(get(), bot);
     } catch (error) {
       set({ error: errorMessage(error) });
     }

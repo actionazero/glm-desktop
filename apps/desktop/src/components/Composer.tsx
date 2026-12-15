@@ -54,6 +54,7 @@ export function Composer() {
   const enterToSend = useAppStore((state) => state.enterToSend);
   const setChatError = useChatStore((state) => state.setError);
   const bots = useChatStore((state) => state.bots);
+  const activeBot = useChatStore((state) => state.activeBot);
   const startChatWithBot = useChatStore((state) => state.startChatWithBot);
   const setView = useAppStore((state) => state.setView);
   const setMissionOpen = useFleetStore((state) => state.setMissionOpen);
@@ -134,12 +135,18 @@ export function Composer() {
     const skillMatch = /^\/skill\s+([^\s]*)$/.exec(trimmedStart);
     if (skillMatch) {
       const query = skillMatch[1].toLowerCase();
+      const allowed = activeBot?.skills ?? [];
+      const noneAllowed =
+        allowed.length === 1 && allowed[0] === "__none__";
       return skills
-        .filter(
-          (skill) =>
+        .filter((skill) => {
+          if (noneAllowed) return false;
+          if (allowed.length > 0 && !allowed.includes(skill.id)) return false;
+          return (
             skill.name.toLowerCase().includes(query) ||
-            skill.id.toLowerCase().includes(query),
-        )
+            skill.id.toLowerCase().includes(query)
+          );
+        })
         .slice(0, 8)
         .map((skill) => ({
           kind: "skill" as const,
@@ -165,7 +172,7 @@ export function Composer() {
         hint: t("composer.mention.bot"),
       }));
     return [...botMatches, { kind: "file" as const }];
-  }, [value, commands, bots, locale, dismissed, skills]);
+  }, [value, commands, bots, activeBot, locale, dismissed, skills]);
 
   const menuOpen = suggestions.length > 0;
   const activeSuggestion = suggestions[Math.min(suggestIndex, suggestions.length - 1)];

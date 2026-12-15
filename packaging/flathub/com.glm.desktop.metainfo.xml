@@ -61,6 +61,11 @@
     <content_attribute id="social-chat">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="2.5.0" date="2026-12-15">
+      <description>
+        <p>Botothèque complète : 12 bots prédéfinis restaurâbles, provider/modèle/outils/compétences/mémoire/paramètres/voix Piper par bot, mémoire dédiée distincte de celle de l’utilisateur, statistiques, export/import/duplication sans secret et migration SQLite v20.</p>
+      </description>
+    </release>
     <release version="2.4.1" date="2026-12-15">
       <description>
         <p>Correction de l’affichage du témoin des sous-agents : capsule opaque sans transparence sur le texte, pastilles entières sans troncature cachée et points de statut colorés (terminé, en attente, échec).</p>

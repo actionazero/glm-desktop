@@ -8434,3 +8434,271 @@ body.grain-on::before {
     flex-wrap: wrap;
   }
 }
+
+/* ---------------- Botothèque complète (v2.5.0) ---------------- */
+
+.bots-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.bots-count {
+  margin: -8px 0 var(--space-3);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.bots-notice {
+  margin-bottom: var(--space-2);
+  color: var(--accent-2);
+}
+
+.bot-card-title {
+  flex: 1;
+}
+
+.bot-card-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-2);
+  color: var(--text-2);
+}
+
+.bot-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.bot-card-memory-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text-3);
+  font-size: 10px;
+}
+
+.bot-card-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--border);
+  color: var(--text-3);
+  font-size: 10px;
+}
+
+.bot-card-stats strong {
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.bot-card-memory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.bot-danger:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.bot-editor-modal {
+  width: min(760px, 100%);
+}
+
+.bot-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.bot-editor-grid--params {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.bot-editor-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.bot-editor-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.bot-check-all,
+.bot-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.bot-check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 4px 12px;
+  max-height: 150px;
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-2);
+}
+
+.bot-check-grid--skills {
+  max-height: 170px;
+}
+
+.bot-check span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bot-skill-search {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-size: var(--text-xs);
+}
+
+.bot-memory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.bot-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.bot-stats-grid strong {
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.bot-import-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.bot-import-body textarea {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  resize: vertical;
+}
+
+.bot-import-file {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.bot-import-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.bot-import-preview > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.bot-import-preview strong {
+  color: var(--text-1);
+  font-size: var(--text-sm);
+}
+
+.bot-import-persona {
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-2);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.memory-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.memory-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.memory-edit textarea {
+  width: 100%;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-size: var(--text-xs);
+  resize: vertical;
+}
+
+.memory-edit-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+@media (max-width: 720px) {
+  .bot-editor-top {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .bot-editor-grid,
+  .bot-editor-grid--params {
+    grid-template-columns: 1fr;
+  }
+}

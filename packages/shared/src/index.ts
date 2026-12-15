@@ -61,12 +61,69 @@ export interface Bot {
   avatarSeed: string;
   avatarPalette: string | null;
   model: string | null;
+  providerId: string | null;
   tools: string[];
   skills: string[];
   memoryScope: string;
+  memoryEnabled: boolean;
+  temperature: number | null;
+  maxTokens: number | null;
+  topP: number | null;
+  voiceId: string | null;
+  status: string;
   isPreset: boolean;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface BotInput {
+  id?: string | null;
+  name: string;
+  persona: string;
+  avatarSeed?: string | null;
+  model?: string | null;
+  providerId?: string | null;
+  tools?: string[];
+  skills?: string[];
+  memoryEnabled?: boolean;
+  temperature?: number | null;
+  maxTokens?: number | null;
+  topP?: number | null;
+  voiceId?: string | null;
+}
+
+export interface BotStats {
+  botId: string;
+  messages: number;
+  tokensIn: number;
+  tokensOut: number;
+  costUsd: number;
+  lastUsedAt: number | null;
+  providers: string[];
+}
+
+export interface BotExport {
+  format: string;
+  version: number;
+  id: string;
+  name: string;
+  persona: string;
+  avatarSeed: string;
+  providerId: string | null;
+  model: string | null;
+  tools: string[];
+  skills: string[];
+  memoryEnabled: boolean;
+  temperature: number | null;
+  maxTokens: number | null;
+  topP: number | null;
+  voiceId: string | null;
+}
+
+export interface BotImportPreview {
+  bot: BotExport;
+  conflictId: string | null;
+  conflictName: string | null;
 }
 
 /** Fait mémorisé avec consentement explicite. */
@@ -76,7 +133,9 @@ export interface MemoryItem {
   scope: string;
   botId: string | null;
   sessionId: string | null;
+  pinned: boolean;
   createdAt: number;
+  updatedAt: number;
 }
 
 /** Mémoire persistante de l'utilisateur (conversations), distincte des Dots. */

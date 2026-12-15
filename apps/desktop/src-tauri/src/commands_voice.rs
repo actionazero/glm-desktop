@@ -32,8 +32,18 @@ pub async fn dictate(state: State<'_, AppState>, seconds: Option<u32>) -> Result
 }
 
 #[tauri::command]
-pub async fn speak(text: String, state: State<'_, AppState>) -> Result<(), String> {
-    let config = voice::VoiceConfig::load(&state.db);
+pub async fn speak(
+    text: String,
+    voice_id: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let mut config = voice::VoiceConfig::load(&state.db);
+    if let Some(voice_id) = voice_id
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+    {
+        config.piper_voice = Some(voice_id);
+    }
     tauri::async_runtime::spawn_blocking(move || voice::speak(&config, &text))
         .await
         .map_err(|error| error.to_string())?
@@ -75,22 +85,42 @@ pub fn voice_push_transcript(text: String, state: State<'_, AppState>) -> VoiceS
 
 /// Lit un texte complet, découpé en phrases, de façon annulable.
 #[tauri::command(async)]
-pub fn voice_speak_text(text: String, state: State<'_, AppState>) -> Result<(), String> {
+pub fn voice_speak_text(
+    text: String,
+    voice_id: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
     let app = app_handle(&state);
+    state.voice.set_voice_override(voice_id);
     state.voice.speak_text(&text, app)
 }
 
 /// Lecture au fil de l'eau : reçoit un delta de génération et joue les
 /// phrases complètes dès qu'elles sont disponibles.
 #[tauri::command(async)]
-pub fn voice_speak_push(delta: String, state: State<'_, AppState>) -> Result<usize, String> {
+pub fn voice_speak_push(
+    delta: String,
+    voice_id: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<usize, String> {
     let app = app_handle(&state);
+    state.voice.set_voice_override(voice_id);
     state.voice.speak_push(&delta, app)
 }
 
 /// Fin de génération : lit le reliquat et rend l'écoute.
 #[tauri::command(async)]
-pub fn voice_speak_flush(state: State<'_, AppState>) -> VoiceSessionStatus {
+pub fn voice_speak_flush(
+    voice_id: Option<String>,
+    state: State<'_, AppState>,
+) -> VoiceSessionStatus {
     let app = app_handle(&state);
+    state.voice.set_voice_override(voice_id);
     state.voice.speak_flush(app)
+}
+
+/// Voix Piper installées dans le dossier de données de l'application.
+#[tauri::command(async)]
+pub fn list_piper_voices() -> Vec<String> {
+    voice::installed_piper_voices()
 }

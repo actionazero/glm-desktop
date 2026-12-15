@@ -862,10 +862,28 @@ pub fn score_skill(skill: &Skill, query: &str) -> f64 {
 
 /// Retourne la meilleure compétence, ou deux si elles sont quasi ex æquo.
 /// Le seuil évite les déclenchements sur un mot isolé sans rapport.
+#[allow(dead_code)]
 pub fn match_skills(query: &str, limit: usize) -> Vec<SkillMatch> {
+    match_skills_allowed(query, limit, None)
+}
+
+/// Matching limité à l'allowlist d'un bot (vide = toutes, `__none__` = aucune).
+pub fn match_skills_allowed(
+    query: &str,
+    limit: usize,
+    allowed: Option<&[String]>,
+) -> Vec<SkillMatch> {
     let Ok(skills) = list_skills() else {
         return Vec::new();
     };
+    let skills: Vec<Skill> = skills
+        .into_iter()
+        .filter(|skill| {
+            allowed
+                .map(|list| glm_core::allowlist_allows(list, &skill.id))
+                .unwrap_or(true)
+        })
+        .collect();
     let mut scored: Vec<(f64, Skill)> = skills
         .into_iter()
         .map(|skill| {
@@ -899,12 +917,24 @@ pub fn match_skills(query: &str, limit: usize) -> Vec<SkillMatch> {
 }
 
 /// Résolution explicite (`/skill id`) : pas de seuil, ordre fourni.
+#[allow(dead_code)]
 pub fn skills_by_ids(ids: &[String]) -> Vec<SkillMatch> {
+    skills_by_ids_allowed(ids, None)
+}
+
+/// Résolution explicite `/skill id` limitée à l'allowlist du bot.
+pub fn skills_by_ids_allowed(ids: &[String], allowed: Option<&[String]>) -> Vec<SkillMatch> {
     let Ok(skills) = list_skills() else {
         return Vec::new();
     };
     let mut selected = Vec::new();
     for id in ids.iter().take(2) {
+        if !allowed
+            .map(|list| glm_core::allowlist_allows(list, id))
+            .unwrap_or(true)
+        {
+            continue;
+        }
         if let Some(skill) = skills.iter().find(|skill| &skill.id == id) {
             selected.push(SkillMatch {
                 skill: skill.clone(),
@@ -982,6 +1012,45 @@ mod tests {
         assert!(score_skill(&skill, "audite les secrets") >= 4.0);
         assert_eq!(score_skill(&skill, "quantum"), 0.0);
         assert_eq!(score_skill(&skill, "étape secrète quantum"), 0.0);
+    }
+
+    #[test]
+    fn matching_respects_bot_allowlist() {
+        let _guard = env_lock();
+        let directory = tempfile::tempdir().expect("tempdir");
+        let previous = std::env::var_os("XDG_DATA_HOME");
+        std::env::set_var("XDG_DATA_HOME", directory.path());
+        seed_builtin_skills().expect("seed");
+        let query = "fais une revue de code avec audit de securite";
+        let all = match_skills_allowed(query, 2, None);
+        assert!(!all.is_empty());
+        let restricted = match_skills_allowed(query, 2, Some(&["traduction-pro".to_string()]));
+        assert!(
+            restricted.is_empty(),
+            "matching hors allowlist: {restricted:?}"
+        );
+        let revue = match_skills_allowed(
+            query,
+            2,
+            Some(&["revue-code".to_string(), "revue-securite".to_string()]),
+        );
+        assert!(!revue.is_empty());
+        assert!(revue
+            .iter()
+            .all(|entry| ["revue-code", "revue-securite"].contains(&entry.skill.id.as_str())));
+        assert!(
+            skills_by_ids_allowed(&["revue-code".into()], Some(&["traduction-pro".into()]))
+                .is_empty()
+        );
+        assert_eq!(
+            skills_by_ids_allowed(&["revue-code".into()], Some(&["revue-code".into()])).len(),
+            1
+        );
+        assert!(match_skills_allowed(query, 2, Some(&["__none__".into()])).is_empty());
+        match previous {
+            Some(value) => std::env::set_var("XDG_DATA_HOME", value),
+            None => std::env::remove_var("XDG_DATA_HOME"),
+        }
     }
 
     #[test]
