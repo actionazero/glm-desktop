@@ -61,6 +61,11 @@
     <content_attribute id="social-chat">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="2.6.1" date="2026-12-15">
+      <description>
+        <p>Correctif : la sélection modèle/provider est désormais validée et réparée automatiquement (ouverture de session, chargement des modèles, envoi/régénération/édition), évitant l’erreur HTTP 400 Invalid Model Name lorsqu’un modèle était associé au mauvais provider. Le message d’erreur inclut aussi le modèle refusé.</p>
+      </description>
+    </release>
     <release version="2.6.0" date="2026-12-15">
       <description>
         <p>Sous-agents spécialisés : bibliothèque de 10 rôles prédéfinis denses, templates personnalisés (CRUD, restauration), lancement par sélecteur avec recherche, badge rôle + budget strict n/N + outils live + coût estimé, parallélisme réglable de 1 à 8, allowlist et approbations prioritaires appliquées en Rust.</p>

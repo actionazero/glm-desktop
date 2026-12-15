@@ -167,7 +167,7 @@ impl OpenAiProvider {
         if !status.is_success() {
             let detail = response.text().await.unwrap_or_default();
             return Err(LlmError::Provider(format!(
-                "Chat : HTTP {status} — {}",
+                "Chat : HTTP {status} — {} (modèle {model})",
                 detail.chars().take(500).collect::<String>()
             )));
         }

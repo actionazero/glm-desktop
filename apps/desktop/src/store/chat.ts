@@ -76,6 +76,7 @@ interface ChatState {
   refreshSessions: () => Promise<void>;
   refreshModels: () => Promise<void>;
   loadAllModels: () => Promise<void>;
+  ensureSelectionValid: () => Promise<string | null>;
   refreshProviders: () => Promise<void>;
   togglePin: (providerId: string, model: string) => Promise<void>;
   openSession: (id: string) => Promise<void>;
@@ -284,6 +285,8 @@ export function flushStreamBuffer() {
 
 // ---- Store ---------------------------------------------------------------
 
+let modelsInFlight: Promise<void> | null = null;
+
 export const useChatStore = create<ChatState>()((set, get) => ({
   ready: false,
   sessions: [],
@@ -399,49 +402,163 @@ export const useChatStore = create<ChatState>()((set, get) => ({
 
   loadAllModels: async () => {
     if (!inTauri()) return;
+    if (modelsInFlight) return modelsInFlight;
     set({ modelsLoading: true });
-    try {
-      const [groups, pins] = await Promise.all([
-        invoke<ProviderModels[]>("list_all_models"),
-        invoke<Array<[string, string]>>("list_model_pins"),
-      ]);
-      const flat = groups.flatMap((group) => group.models);
-      const ollama = groups.find((group) => group.providerId === "ollama-local");
-      let selectedModel = get().selectedModel;
-      let selectedProvider = get().selectedProviderId;
-      if (!selectedModel && flat.length > 0) {
-        const firstGroup = groups.find((group) => group.models.length > 0);
-        selectedModel = firstGroup?.models[0]?.name ?? flat[0].name;
-        selectedProvider = firstGroup?.providerId ?? selectedProvider;
-      } else if (selectedModel && selectedProvider) {
-        // Le modèle restauré doit appartenir au provider courant.
-        const group = groups.find((entry) => entry.providerId === selectedProvider);
-        const valid = group?.models.some((model) => model.name === selectedModel);
-        if (group && group.models.length > 0 && !valid) {
-          selectedModel = group.models[0].name;
+    const run = (async () => {
+      try {
+        const [groups, pins] = await Promise.all([
+          invoke<ProviderModels[]>("list_all_models"),
+          invoke<Array<[string, string]>>("list_model_pins"),
+        ]);
+        const flat = groups.flatMap((group) => group.models);
+        const ollama = groups.find(
+          (group) => group.providerId === "ollama-local",
+        );
+        let selectedModel = get().selectedModel;
+        let selectedProvider = get().selectedProviderId;
+        if (!selectedModel && flat.length > 0) {
+          const firstGroup = groups.find((group) => group.models.length > 0);
+          selectedModel = firstGroup?.models[0]?.name ?? flat[0].name;
+          selectedProvider = firstGroup?.providerId ?? selectedProvider;
+        } else if (selectedModel && selectedProvider) {
+          // Le modèle restauré doit appartenir au provider courant. S'il
+          // appartient à un autre provider, on répare le couple
+          // modèle/provider au lieu d'envoyer un modèle inconnu.
+          const group = groups.find(
+            (entry) => entry.providerId === selectedProvider,
+          );
+          const valid = group?.models.some(
+            (model) => model.name === selectedModel,
+          );
+          if (group && group.models.length > 0 && !valid) {
+            const owner = groups.find(
+              (entry) =>
+                entry.providerId !== selectedProvider &&
+                entry.models.some((model) => model.name === selectedModel),
+            );
+            if (owner) {
+              selectedProvider = owner.providerId;
+            } else {
+              selectedModel = group.models[0].name;
+            }
+          }
         }
-      }
-      set({
-        modelGroups: groups,
-        models: flat,
-        pins,
-        modelsLoading: false,
-        modelsError: ollama?.error ?? null,
-        selectedModel,
-        selectedProviderId: selectedProvider,
-      });
-      if (selectedModel && selectedProvider) {
-        const model = flat.find((entry) => entry.name === selectedModel);
-        writeSelection({
-          provider: selectedProvider,
-          model: selectedModel,
-          priceIn: model?.priceIn ?? null,
-          priceOut: model?.priceOut ?? null,
+        set({
+          modelGroups: groups,
+          models: flat,
+          pins,
+          modelsLoading: false,
+          modelsError: ollama?.error ?? null,
+          selectedModel,
+          selectedProviderId: selectedProvider,
         });
+        if (selectedModel && selectedProvider) {
+          const model = flat.find((entry) => entry.name === selectedModel);
+          writeSelection({
+            provider: selectedProvider,
+            model: selectedModel,
+            priceIn: model?.priceIn ?? null,
+            priceOut: model?.priceOut ?? null,
+          });
+        }
+      } catch (error) {
+        set({ modelsLoading: false, modelsError: errorMessage(error) });
+      } finally {
+        modelsInFlight = null;
       }
-    } catch (error) {
-      set({ modelsLoading: false, modelsError: errorMessage(error) });
+    })();
+    modelsInFlight = run;
+    return run;
+  },
+
+  ensureSelectionValid: async () => {
+    if (!inTauri()) return null;
+    let state = get();
+    let model = state.selectedModel;
+    if (!model) {
+      return "Aucun modèle disponible. Démarrez Ollama puis rafraîchissez.";
     }
+    let providerId = state.selectedProviderId ?? "ollama-local";
+    let groups = state.modelGroups;
+    if (!groups) {
+      await get().loadAllModels();
+      state = get();
+      groups = state.modelGroups;
+    }
+    let group = groups?.find((entry) => entry.providerId === providerId);
+    // Si la liste du provider courant n'est pas encore chargée, la demander
+    // directement (plus rapide que d'attendre tous les providers).
+    if (!group || group.models.length === 0) {
+      try {
+        const list = await invoke<OllamaModel[]>("list_provider_models", {
+          providerId,
+        });
+        if (Array.isArray(list) && list.length > 0) {
+          const provider = state.providers.find(
+            (entry) => entry.provider.id === providerId,
+          );
+          const fresh: ProviderModels = {
+            providerId,
+            providerName: provider?.provider.name ?? providerId,
+            protocol: provider?.provider.protocol ?? "openai",
+            local: provider?.local ?? false,
+            models: list,
+            error: null,
+          };
+          groups = [
+            ...(groups ?? []).filter((entry) => entry.providerId !== providerId),
+            fresh,
+          ];
+          set({ modelGroups: groups });
+          group = fresh;
+          state = get();
+        }
+      } catch {
+        // Provider en erreur : laisser le backend renvoyer l'erreur réelle.
+        return null;
+      }
+    }
+    if (!group || group.models.length === 0) return null;
+    if (!group.models.some((entry) => entry.name === model)) {
+      const owner = groups?.find(
+        (entry) =>
+          entry.providerId !== providerId &&
+          entry.models.some((candidate) => candidate.name === model),
+      );
+      if (owner) {
+        const target = owner.models.find(
+          (candidate) => candidate.name === model,
+        );
+        get().setModel(
+          model,
+          owner.providerId,
+          target?.priceIn ?? null,
+          target?.priceOut ?? null,
+        );
+        providerId = owner.providerId;
+      } else {
+        const replacement = group.models[0];
+        get().setModel(
+          replacement.name,
+          providerId,
+          replacement.priceIn ?? null,
+          replacement.priceOut ?? null,
+        );
+        model = replacement.name;
+      }
+    }
+    const final = get();
+    const finalGroup = final.modelGroups?.find(
+      (entry) => entry.providerId === final.selectedProviderId,
+    );
+    if (
+      finalGroup &&
+      finalGroup.models.length > 0 &&
+      !finalGroup.models.some((entry) => entry.name === final.selectedModel)
+    ) {
+      return `Modèle « ${final.selectedModel ?? model} » indisponible sur ${finalGroup.providerName}. Choisissez un modèle dans son menu.`;
+    }
+    return null;
   },
 
   refreshProviders: async () => {
@@ -489,7 +606,10 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         get().setModel(lastAssistant.model, lastAssistant.providerId);
       } else if (bot?.providerId || bot?.model) {
         applyBotSelection(get(), bot ?? null);
-      } else if (session?.model) {
+      } else if (session?.model && !get().selectedModel) {
+        // Ne pas écraser une sélection valide avec un ancien session.model :
+        // le provider n'est pas stocké sur la session et pourrait devenir
+        // incompatible (HTTP 400 Invalid Model Name).
         get().setModel(session.model);
       }
       void get().loadAttachments();
@@ -581,6 +701,11 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   send: async (content, skillIds) => {
     const text = content.trim();
     if (!text || get().status === "streaming") return;
+    const validationError = await get().ensureSelectionValid();
+    if (validationError) {
+      set({ error: validationError });
+      return;
+    }
     const model = get().selectedModel;
     if (!model) {
       set({ error: "Aucun modèle disponible. Démarrez Ollama puis rafraîchissez." });
@@ -638,8 +763,14 @@ export const useChatStore = create<ChatState>()((set, get) => ({
 
   regenerate: async (messageId) => {
     const message = get().messages.find((item) => item.id === messageId);
+    if (!message) return;
+    const validationError = await get().ensureSelectionValid();
+    if (validationError) {
+      set({ error: validationError });
+      return;
+    }
     const model = get().selectedModel;
-    if (!message || !model) return;
+    if (!model) return;
     set({ status: "streaming", error: null });
     try {
       const outcome = await invoke<GenerationOutcome>("regenerate", {
@@ -665,9 +796,15 @@ export const useChatStore = create<ChatState>()((set, get) => ({
 
   edit: async (messageId, content) => {
     const message = get().messages.find((item) => item.id === messageId);
-    const model = get().selectedModel;
     const text = content.trim();
-    if (!message || !model || !text) return;
+    if (!message || !text) return;
+    const validationError = await get().ensureSelectionValid();
+    if (validationError) {
+      set({ error: validationError });
+      return;
+    }
+    const model = get().selectedModel;
+    if (!model) return;
     set({ status: "streaming", error: null });
     try {
       const outcome = await invoke<GenerationOutcome>("edit_message", {
@@ -1014,18 +1151,45 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   },
 
   setModel: (name, providerId, priceIn, priceOut) => {
-    const provider = providerId ?? get().selectedProviderId ?? "ollama-local";
+    let provider = providerId ?? get().selectedProviderId ?? "ollama-local";
+    let resolvedPriceIn = priceIn ?? null;
+    let resolvedPriceOut = priceOut ?? null;
+    // Sans provider explicite (modèle de bot/session), retrouver le provider
+    // qui expose réellement ce modèle pour ne jamais former un couple invalide.
+    if (!providerId && name) {
+      const groups = get().modelGroups;
+      if (groups && groups.length > 0) {
+        const current = groups.find((entry) => entry.providerId === provider);
+        const currentModel = current?.models.find(
+          (entry) => entry.name === name,
+        );
+        if (currentModel) {
+          resolvedPriceIn = priceIn ?? currentModel.priceIn ?? null;
+          resolvedPriceOut = priceOut ?? currentModel.priceOut ?? null;
+        } else {
+          const owner = groups.find((entry) =>
+            entry.models.some((model) => model.name === name),
+          );
+          const ownerModel = owner?.models.find((entry) => entry.name === name);
+          if (owner && ownerModel) {
+            provider = owner.providerId;
+            resolvedPriceIn = priceIn ?? ownerModel.priceIn ?? null;
+            resolvedPriceOut = priceOut ?? ownerModel.priceOut ?? null;
+          }
+        }
+      }
+    }
     set({
       selectedModel: name,
       selectedProviderId: provider,
-      selectedPriceIn: priceIn ?? null,
-      selectedPriceOut: priceOut ?? null,
+      selectedPriceIn: resolvedPriceIn,
+      selectedPriceOut: resolvedPriceOut,
     });
     writeSelection({
       provider,
       model: name,
-      priceIn: priceIn ?? null,
-      priceOut: priceOut ?? null,
+      priceIn: resolvedPriceIn,
+      priceOut: resolvedPriceOut,
     });
   },
 

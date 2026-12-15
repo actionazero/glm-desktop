@@ -2,6 +2,59 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.6.1] — 2026-12-15
+
+### Corrigé
+
+- **HTTP 400 `Invalid Model Name` — couple modèle/provider incohérent.**
+  Reproduction réelle : le provider `Deploy Portal` (`/models` =
+  `deepseek-ai/deepseek-v4.1-flash-1017`, `...-1214`, `zai-org/glm-5.3-flash`)
+  refusait `deepseek-flash` avec
+  `{"status_code":400,"message":"Invalid Model Name"}` alors que ce modèle
+  appartient au provider `DeepSeek` (dont `/models` le liste et dont l'appel
+  réel répond). Cause : `openSession` réappliquait `session.model` (colonne non
+  associée au provider) avec le provider courant via `setModel(model)` ;
+  `loadAllModels` et `send` ne validaient pas systématiquement le couple avant
+  l'appel HTTP, et une liste de modèles encore en cours de chargement laissait
+  passer l'ancien modèle.
+  - `openSession` ne remplace plus une sélection existante par un
+    `session.model` périmé (utilisé seulement si aucun modèle n'est mémorisé) ;
+  - `setModel` sans provider explicite retrouve le provider qui expose
+    réellement le modèle (et ses prix) ;
+  - `loadAllModels` répare un couple invalide : bascule vers le provider qui
+    expose le modèle, sinon choisit le premier modèle valide du provider
+    courant, et mutualise les appels concurrents ;
+  - `ensureSelectionValid` vérifie le couple avant `send`, `regenerate` et
+    `edit` (liste du provider chargée directement au besoin) et bloque avec un
+    message clair si aucun modèle valide n'existe ;
+  - le message d'erreur du provider OpenAI-compatible inclut désormais le
+    modèle refusé : `Chat : HTTP 400 — … (modèle deepseek-flash)`.
+
+### Tests et vérifications
+
+- Nouveau fichier Vitest `apps/desktop/src/store/chatSelection.test.ts`
+  (6 tests) : bascule provider propriétaire via `setModel`, réparation d'un
+  couple invalide par `loadAllModels` (provider propriétaire ou premier modèle
+  valide), chargement direct du provider par `ensureSelectionValid`, garde
+  `openSession`, et `send` qui envoie `deepseek-flash` à `DeepSeek` après
+  réparation.
+- `pnpm check` vert : 235 tests Vitest (229 + 6), fmt, clippy `-D warnings`,
+  tests Rust du workspace et 10 tests E2E Playwright.
+- Vérification réelle du provider : `curl /models` Deploy Portal → 3 modèles
+  sans `deepseek-flash` ; chat Deploy avec `deepseek-flash` → HTTP 400
+  `Invalid Model Name` ; DeepSeek `/models` → `deepseek-flash` et
+  `deepseek-v4-pro` ; chat streaming `deepseek-flash` sur DeepSeek → OK.
+
+### Limites explicites
+
+- Le correctif répare la sélection locale au démarrage/au chargement des
+  modèles ; un provider externe peut toujours renvoyer sa propre erreur (par
+  exemple le HTTP 500 observé sur `Deploy Portal` avec ses modèles valides au
+  moment du diagnostic). Le message affiche désormais le modèle concerné.
+- Comme pour les versions précédentes, la preuve repose sur les tests réels
+  des providers disponibles sur cette machine ; les tests réseau restent
+  ignorés par défaut.
+
 ## [2.6.0] — 2026-12-15
 
 ### Ajouté — Bibliothèque de sous-agents spécialisés (Jalon 2)
