@@ -30,7 +30,7 @@ conflicts=('glm-desktop-git')
 source=("$pkgname-$pkgver.tar.gz::https://github.com/actionazero/glm-desktop/archive/refs/tags/v$pkgver.tar.gz")
 # Somme vérifiée de l’archive du tag v2.3.9 :
 #   updpkgsums && makepkg --printsrcinfo > .SRCINFO
-sha256sums=('c788e710b11b138df11ebe315f6cf254ca76f745a5c8d1528bd02eb0f97e6ff9')
+sha256sums=('63a03552efdfcc597f17c7d383969c75bd7fd0bb433113f8d302bc2523446466')
 
 build() {
   cd "$pkgname-$pkgver"
