@@ -801,6 +801,7 @@ pub async fn execute(
                 parent,
                 task.to_string(),
                 worktree.to_string(),
+                None,
                 arguments
                     .get("profile")
                     .and_then(Value::as_str)

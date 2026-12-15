@@ -682,10 +682,9 @@ impl AutomationManager {
         let definitions: Vec<_> = crate::tools::definitions(&state)
             .into_iter()
             .filter(|spec| match profile.as_ref() {
-                Some(profile) => profile
-                    .tools
-                    .iter()
-                    .any(|tool| tool == &spec.definition.name),
+                Some(profile) => {
+                    crate::tools::tool_allowed_for_profile(&profile.tools, &spec.definition.name)
+                }
                 None => true,
             })
             .collect();

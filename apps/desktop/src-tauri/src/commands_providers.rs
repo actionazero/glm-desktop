@@ -461,36 +461,51 @@ pub fn list_model_pins(state: State<'_, AppState>) -> Result<Vec<(String, String
     state.db.list_model_pins().map_err(failure)
 }
 
+/// Prix indicatifs du catalogue local (dollars par million de tokens).
+pub(crate) fn estimate_prices(model: &str) -> Option<(f64, f64)> {
+    let id = model.to_lowercase();
+    if id.contains("deepseek") {
+        Some((0.27, 1.10))
+    } else if id.contains("claude") {
+        Some((3.0, 15.0))
+    } else if id.contains("gemini") && id.contains("flash") {
+        Some((0.10, 0.40))
+    } else if id.contains("gemini") {
+        Some((1.25, 5.0))
+    } else if id.contains("gpt-4o-mini") {
+        Some((0.15, 0.60))
+    } else if id.contains("gpt-4o") {
+        Some((2.50, 10.0))
+    } else if id.contains("o3") || id.contains("o4") {
+        Some((1.10, 4.40))
+    } else if id.contains("mistral-large") {
+        Some((2.0, 6.0))
+    } else if id.contains("grok") {
+        Some((3.0, 15.0))
+    } else if id.contains("llama-3.3-70b") {
+        Some((0.59, 0.79))
+    } else {
+        None
+    }
+}
+
+/// Estime le coût d'un usage avec les prix indicatifs du modèle.
+pub(crate) fn estimate_cost(model: &str, prompt_tokens: u32, eval_tokens: u32) -> f64 {
+    match estimate_prices(model) {
+        Some((input, output)) => {
+            (prompt_tokens as f64 * input + eval_tokens as f64 * output) / 1_000_000.0
+        }
+        None => 0.0,
+    }
+}
+
 /// Enrichit les modèles avec des capacités/prix indicatifs du catalogue local.
 fn enrich(provider_name: &str, model: &mut ModelInfo) {
     let id = model.name.to_lowercase();
     let name = provider_name.to_lowercase();
 
     if model.price_in.is_none() {
-        let prices: Option<(f64, f64)> = if id.contains("deepseek") {
-            Some((0.27, 1.10))
-        } else if id.contains("claude") {
-            Some((3.0, 15.0))
-        } else if id.contains("gemini") && id.contains("flash") {
-            Some((0.10, 0.40))
-        } else if id.contains("gemini") {
-            Some((1.25, 5.0))
-        } else if id.contains("gpt-4o-mini") {
-            Some((0.15, 0.60))
-        } else if id.contains("gpt-4o") {
-            Some((2.50, 10.0))
-        } else if id.contains("o3") || id.contains("o4") {
-            Some((1.10, 4.40))
-        } else if id.contains("mistral-large") {
-            Some((2.0, 6.0))
-        } else if id.contains("grok") {
-            Some((3.0, 15.0))
-        } else if id.contains("llama-3.3-70b") {
-            Some((0.59, 0.79))
-        } else {
-            None
-        };
-        if let Some((input, output)) = prices {
+        if let Some((input, output)) = estimate_prices(&model.name) {
             model.price_in = Some(input);
             model.price_out = Some(output);
         }

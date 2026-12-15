@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy, ExternalLink, Pencil, Search, Trash2 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import type {
@@ -33,7 +33,15 @@ function ModelInput({
   onCommit: (model: string | null) => void;
 }) {
   const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  // Ne resynchroniser que lorsque la valeur du parent change réellement : un
+  // setDraft au montage pouvait écraser une frappe très précoce.
+  const previousValue = useRef(value);
+  useEffect(() => {
+    if (previousValue.current !== value) {
+      previousValue.current = value;
+      setDraft(value);
+    }
+  }, [value]);
 
   function commit() {
     const next = draft.trim();

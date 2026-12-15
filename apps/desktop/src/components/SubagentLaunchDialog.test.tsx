@@ -10,7 +10,6 @@ import { invoke } from "@tauri-apps/api/core";
 import type { SubagentView } from "@glm/shared";
 import { SubagentLaunchDialog } from "./SubagentLaunchDialog";
 import { useAppStore } from "../store/app";
-import { useAutomationsStore } from "../store/automations";
 import { useSubagentsStore } from "../store/subagents";
 import { useWorkspaceStore } from "../store/workspace";
 
@@ -25,8 +24,18 @@ const VIEW: SubagentView = {
   task: "Audite le dépôt",
   worktree: "/tmp/wt/sub",
   branch: "glm/sub",
-  profileId: "profil-1",
-  profileName: "Relecteur",
+  profileId: null,
+  profileName: null,
+  templateId: "relecteur-code",
+  templateName: "Relecteur de code",
+  templateIcon: "eye",
+  budgetUsed: 0,
+  budgetTotal: 12,
+  budgetExhausted: false,
+  tokensIn: 0,
+  tokensOut: 0,
+  costUsd: 0,
+  activeTool: null,
   status: "queued",
   reasoning: "",
   output: "",
@@ -44,53 +53,52 @@ const VIEW: SubagentView = {
 beforeEach(() => {
   useAppStore.setState({ locale: "fr" });
   useWorkspaceStore.setState({ workingDir: "/tmp/projet" });
-  useSubagentsStore.setState({ views: [], error: null });
-  useAutomationsStore.setState({
-    profiles: [
+  useSubagentsStore.setState({
+    views: [],
+    templates: [
       {
-        id: "profil-1",
-        name: "Relecteur",
+        id: "relecteur-code",
+        name: "Relecteur de code",
         description: "Relit le code",
-        avatarSeed: "reviewer",
-        providerId: null,
-        model: null,
         systemPrompt: "Relis.",
-        tools: ["read_file"],
-        maxIterations: 6,
-        temperature: null,
-        active: true,
-        sortOrder: 0,
+        tools: ["read_file", "grep_search"],
+        maxIterations: 12,
+        defaultModel: null,
+        icon: "eye",
+        isPreset: true,
+        sortOrder: 20,
         createdAt: 1,
         updatedAt: 1,
       },
       {
-        id: "profil-off",
-        name: "Inactif",
-        description: "",
-        avatarSeed: "off",
-        providerId: null,
-        model: null,
-        systemPrompt: "",
-        tools: [],
-        maxIterations: 3,
-        temperature: null,
-        active: false,
-        sortOrder: 1,
+        id: "qa-tests",
+        name: "Ingénieur QA",
+        description: "Écrit des tests",
+        systemPrompt: "Teste.",
+        tools: ["read_file", "write_file"],
+        maxIterations: 18,
+        defaultModel: "deepseek-chat",
+        icon: "flask",
+        isPreset: true,
+        sortOrder: 30,
         createdAt: 1,
         updatedAt: 1,
       },
     ],
-    tools: [],
-    automations: [],
-    prompts: [],
-    runs: [],
+    maxParallel: 4,
     error: null,
-    notice: null,
-    loading: false,
   });
   vi.mocked(invoke).mockReset();
-  vi.mocked(invoke).mockImplementation(async (command: string) => {
+  vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
     if (command === "subagent_start") return VIEW;
+    if (command === "subagent_templates_list") {
+      return useSubagentsStore.getState().templates;
+    }
+    if (command === "subagent_max_parallel_set") {
+      return (args as { value: number }).value;
+    }
+    if (command === "tools_catalog") return [];
+    if (command === "subagent_templates_list") return [];
     throw new Error(`commande inattendue : ${command}`);
   });
 });
@@ -101,20 +109,23 @@ afterEach(() => {
 });
 
 describe("SubagentLaunchDialog", () => {
-  it("pré-remplit le dossier et ne propose que les profils actifs", async () => {
+  it("pré-remplit le dossier, liste les rôles et filtre par recherche", async () => {
     render(<SubagentLaunchDialog open onClose={() => undefined} />);
     expect(
       (screen.getByLabelText("Dépôt Git") as HTMLInputElement).value,
     ).toBe("/tmp/projet");
-    expect(screen.getByText("Relecteur")).toBeTruthy();
-    expect(screen.queryByText("Inactif")).toBeNull();
+    expect(await screen.findByText("Relecteur de code")).toBeTruthy();
+    expect(screen.getByText("Ingénieur QA")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Rechercher un rôle/), {
+      target: { value: "QA" },
+    });
+    expect(screen.queryByText("Relecteur de code")).toBeNull();
+    expect(screen.getByText("Ingénieur QA")).toBeTruthy();
   });
 
-  it("lance un sous-agent avec le profil choisi", async () => {
+  it("lance un sous-agent avec le rôle choisi", async () => {
     render(<SubagentLaunchDialog open onClose={() => undefined} />);
-    fireEvent.change(screen.getByLabelText("Profil"), {
-      target: { value: "profil-1" },
-    });
+    fireEvent.click(await screen.findByRole("radio", { name: /Relecteur de code/ }));
     fireEvent.change(screen.getByLabelText("Mission"), {
       target: { value: "Audite le dépôt" },
     });
@@ -125,8 +136,23 @@ describe("SubagentLaunchDialog", () => {
       expect(vi.mocked(invoke)).toHaveBeenCalledWith("subagent_start", {
         repo: "/tmp/projet",
         task: "Audite le dépôt",
-        profileId: "profil-1",
+        templateId: "relecteur-code",
+        profileId: null,
       }),
     );
+  });
+
+  it("règle le parallélisme de 1 à 8", async () => {
+    render(<SubagentLaunchDialog open onClose={() => undefined} />);
+    fireEvent.change(screen.getByLabelText("Parallélisme maximal (1–8)"), {
+      target: { value: "8" },
+    });
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith(
+        "subagent_max_parallel_set",
+        { value: 8 },
+      ),
+    );
+    expect(useSubagentsStore.getState().maxParallel).toBe(8);
   });
 });

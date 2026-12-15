@@ -4,6 +4,8 @@ use std::path::Path;
 
 use tauri::{AppHandle, State};
 
+use glm_memory::{SubagentTemplate, SubagentTemplateInput};
+
 use crate::state::AppState;
 use crate::subagents::SubagentView;
 
@@ -38,6 +40,7 @@ pub fn subagent_start(
     app: AppHandle,
     repo: String,
     task: String,
+    template_id: Option<String>,
     profile_id: Option<String>,
 ) -> Result<SubagentView, String> {
     let repo = repo.trim();
@@ -77,6 +80,93 @@ pub fn subagent_start(
         parent,
         task.to_string(),
         worktree.path.to_string_lossy().into_owned(),
+        template_id,
         profile_id,
     )
+}
+
+#[tauri::command(async)]
+pub fn subagent_templates_list(
+    state: State<'_, AppState>,
+) -> Result<Vec<SubagentTemplate>, String> {
+    state
+        .db
+        .list_subagent_templates()
+        .map_err(|error| error.to_string())
+}
+
+fn validate_template_tools(state: &AppState, requested: &[String]) -> Result<(), String> {
+    let known: Vec<String> = crate::tools::definitions(state)
+        .into_iter()
+        .map(|spec| spec.definition.name)
+        .collect();
+    for tool in requested {
+        let tool = tool.trim();
+        if tool.is_empty() || tool == glm_core::NONE_ALLOWLIST {
+            continue;
+        }
+        if !known.iter().any(|name| name == tool) {
+            return Err(format!("Outil inconnu : « {tool} »."));
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn subagent_template_save(
+    state: State<'_, AppState>,
+    template: SubagentTemplateInput,
+) -> Result<SubagentTemplate, String> {
+    validate_template_tools(&state, &template.tools)?;
+    let mut template = template;
+    template.default_model = template
+        .default_model
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    state
+        .db
+        .save_subagent_template(&template)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+pub fn subagent_template_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    state
+        .db
+        .delete_subagent_template(&id)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+pub fn subagent_templates_restore(state: State<'_, AppState>) -> Result<usize, String> {
+    state
+        .db
+        .restore_builtin_subagent_templates()
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+pub fn subagent_max_parallel_get(state: State<'_, AppState>) -> Result<u32, String> {
+    Ok(crate::subagents::max_parallel(&state.db) as u32)
+}
+
+#[tauri::command(async)]
+pub fn subagent_max_parallel_set(state: State<'_, AppState>, value: u32) -> Result<u32, String> {
+    crate::subagents::set_max_parallel(&state.db, value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glm_memory::Db;
+
+    #[test]
+    fn template_rejects_unknown_tools_and_accepts_registry_tools() {
+        let state = AppState::new(Db::open_in_memory().expect("base"));
+        assert!(validate_template_tools(&state, &["read_file".into()]).is_ok());
+        assert!(validate_template_tools(&state, &["__none__".into()]).is_ok());
+        assert!(validate_template_tools(&state, &["rm_rf".into()]).is_err());
+    }
 }

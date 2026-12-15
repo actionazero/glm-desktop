@@ -30,6 +30,7 @@ import { translate, type MessageKey } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PromptLibrary } from "./PromptLibrary";
 import { SubagentProfilesDialog } from "./SubagentProfilesDialog";
+import { SubagentTemplatesDialog } from "./SubagentTemplatesDialog";
 
 function formatDate(value: number | null, never: string): string {
   if (!value) return never;
@@ -702,6 +703,7 @@ export function AutomationsView() {
     null,
   );
   const [profilesOpen, setProfilesOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
 
   const t = useCallback(
     (key: MessageKey, vars?: Record<string, string | number>) =>
@@ -746,6 +748,14 @@ export function AutomationsView() {
             <p className="automations-subtitle">{t("automations.subtitle")}</p>
           </div>
           <div className="skills-header-actions">
+            <button
+              type="button"
+              className="cta-button"
+              onClick={() => setTemplatesOpen(true)}
+            >
+              <Users size={15} strokeWidth={1.5} />
+              {t("templates.manage")}
+            </button>
             <button
               type="button"
               className="cta-button"
@@ -867,6 +877,10 @@ export function AutomationsView() {
 
       {profilesOpen && (
         <SubagentProfilesDialog onClose={() => setProfilesOpen(false)} />
+      )}
+
+      {templatesOpen && (
+        <SubagentTemplatesDialog onClose={() => setTemplatesOpen(false)} />
       )}
 
       <ConfirmDialog

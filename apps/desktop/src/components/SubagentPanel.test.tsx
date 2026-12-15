@@ -20,6 +20,16 @@ function view(overrides: Partial<SubagentView> = {}): SubagentView {
     branch: "feature-a",
     profileId: null,
     profileName: null,
+    templateId: "relecteur-code",
+    templateName: "Relecteur de code",
+    templateIcon: "eye",
+    budgetUsed: 3,
+    budgetTotal: 12,
+    budgetExhausted: false,
+    tokensIn: 120,
+    tokensOut: 30,
+    costUsd: 0.0123,
+    activeTool: null,
     status: "running",
     reasoning: "Je réfléchis à A.",
     output: "Travail en cours",
@@ -72,10 +82,33 @@ describe("SubagentPanel", () => {
     expect(screen.getByText("Logs d'outils")).toBeTruthy();
     expect(screen.getByText("read_file")).toBeTruthy();
     expect(screen.getByText("Je réfléchis à A.")).toBeTruthy();
+    expect(screen.getByText("Relecteur de code")).toBeTruthy();
+    expect(screen.getByText("Budget")).toBeTruthy();
+    expect(screen.getByText("3/12")).toBeTruthy();
+    expect(screen.getByText("$0.0123")).toBeTruthy();
+    expect(screen.getByText("1 outil(s)")).toBeTruthy();
 
     // Un second clic sur la pastille referme le détail.
     fireEvent.click(chip);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("affiche l'outil en cours et le budget atteint en direct", () => {
+    useSubagentsStore.setState({
+      views: [
+        view({
+          activeTool: "write_file",
+          budgetUsed: 12,
+          budgetTotal: 12,
+          budgetExhausted: true,
+        }),
+      ],
+      error: null,
+    });
+    render(<SubagentPanel />);
+    fireEvent.click(screen.getByRole("button", { name: /Approche A/ }));
+    expect(screen.getByText(/Outil en cours/)).toBeTruthy();
+    expect(screen.getByText("Budget atteint")).toBeTruthy();
   });
 
   it("ferme le détail avec Échap", () => {

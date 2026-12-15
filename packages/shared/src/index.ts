@@ -726,6 +726,9 @@ export interface SubagentView {
   branch: string;
   profileId: string | null;
   profileName: string | null;
+  templateId: string | null;
+  templateName: string | null;
+  templateIcon: string | null;
   status: string;
   reasoning: string;
   output: string;
@@ -735,6 +738,13 @@ export interface SubagentView {
   filesChanged: number;
   insertions: number;
   deletions: number;
+  budgetUsed: number;
+  budgetTotal: number;
+  budgetExhausted: boolean;
+  tokensIn: number;
+  tokensOut: number;
+  costUsd: number;
+  activeTool: string | null;
   error: string | null;
   createdAt: number;
   updatedAt: number;
@@ -982,6 +992,34 @@ export interface SubagentProfileInput {
   maxIterations: number;
   temperature: number | null;
   active: boolean;
+  sortOrder: number;
+}
+
+/** Rôle / template de sous-agent spécialisé (v2.6.0). */
+export interface SubagentTemplate {
+  id: string;
+  name: string;
+  description: string;
+  systemPrompt: string;
+  tools: string[];
+  maxIterations: number;
+  defaultModel: string | null;
+  icon: string;
+  isPreset: boolean;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SubagentTemplateInput {
+  id: string | null;
+  name: string;
+  description: string;
+  systemPrompt: string;
+  tools: string[];
+  maxIterations: number;
+  defaultModel: string | null;
+  icon: string;
   sortOrder: number;
 }
 

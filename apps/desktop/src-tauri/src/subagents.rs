@@ -6,18 +6,44 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use glm_llm::provider::Provider;
-use glm_llm::{ChatEvent, Message, ToolCall};
+use glm_llm::{ChatEvent, Message, SamplingOptions, ToolCall, Usage};
+use glm_memory::{Db, SubagentProfile, SubagentTemplate};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Runtime};
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
 use crate::state::AppState;
 
 pub const EVENT_SUBAGENT: &str = "subagent://update";
-const MAX_SUBAGENTS: usize = 3;
+/// Parallélisme maximal absolu (réglable de 1 à 8, défaut 4).
+pub const MAX_SUBAGENTS: usize = glm_memory::SUBAGENT_PARALLEL_MAX as usize;
 const SUBAGENT_BUDGET: usize = 20;
 const MAX_OUTPUT: usize = 60_000;
+
+/// Parallélisme effectif des sous-agents, borné 1–8.
+pub fn max_parallel(db: &Db) -> usize {
+    db.get_setting(glm_memory::SUBAGENT_PARALLEL_KEY)
+        .ok()
+        .flatten()
+        .and_then(|value| value.trim().parse::<u32>().ok())
+        .unwrap_or(glm_memory::SUBAGENT_PARALLEL_DEFAULT)
+        .clamp(glm_memory::SUBAGENT_PARALLEL_MIN, MAX_SUBAGENTS as u32) as usize
+}
+
+/// Enregistre le parallélisme maximal (1–8) et retourne la valeur validée.
+pub fn set_max_parallel(db: &Db, value: u32) -> Result<u32, String> {
+    if !(glm_memory::SUBAGENT_PARALLEL_MIN..=glm_memory::SUBAGENT_PARALLEL_MAX).contains(&value) {
+        return Err(format!(
+            "Parallélisme borné entre {} et {} sous-agents.",
+            glm_memory::SUBAGENT_PARALLEL_MIN,
+            glm_memory::SUBAGENT_PARALLEL_MAX
+        ));
+    }
+    db.set_setting(glm_memory::SUBAGENT_PARALLEL_KEY, &value.to_string())
+        .map_err(|error| error.to_string())?;
+    Ok(value)
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,6 +64,9 @@ pub struct SubagentView {
     pub branch: String,
     pub profile_id: Option<String>,
     pub profile_name: Option<String>,
+    pub template_id: Option<String>,
+    pub template_name: Option<String>,
+    pub template_icon: Option<String>,
     pub status: String,
     pub reasoning: String,
     pub output: String,
@@ -47,9 +76,60 @@ pub struct SubagentView {
     pub files_changed: u32,
     pub insertions: u32,
     pub deletions: u32,
+    pub budget_used: u32,
+    pub budget_total: u32,
+    pub budget_exhausted: bool,
+    pub tokens_in: u32,
+    pub tokens_out: u32,
+    pub cost_usd: f64,
+    pub active_tool: Option<String>,
     pub error: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
+}
+
+#[derive(Clone, Default)]
+struct RoleConfig {
+    template_id: Option<String>,
+    template_name: Option<String>,
+    template_icon: Option<String>,
+    profile_id: Option<String>,
+    profile_name: Option<String>,
+    prompt: Option<String>,
+    tools: Option<Vec<String>>,
+    provider_id: Option<String>,
+    model: Option<String>,
+    max_iterations: Option<u32>,
+    temperature: Option<f64>,
+}
+
+impl RoleConfig {
+    fn from_template(template: SubagentTemplate) -> Self {
+        Self {
+            template_id: Some(template.id),
+            template_name: Some(template.name),
+            template_icon: Some(template.icon),
+            prompt: Some(template.system_prompt),
+            tools: Some(template.tools),
+            model: template.default_model,
+            max_iterations: Some(template.max_iterations),
+            ..Self::default()
+        }
+    }
+
+    fn from_profile(profile: SubagentProfile) -> Self {
+        Self {
+            profile_id: Some(profile.id),
+            profile_name: Some(profile.name),
+            prompt: Some(profile.system_prompt),
+            tools: Some(profile.tools),
+            provider_id: profile.provider_id,
+            model: profile.model,
+            max_iterations: Some(profile.max_iterations),
+            temperature: profile.temperature,
+            ..Self::default()
+        }
+    }
 }
 
 #[derive(Default)]
@@ -65,13 +145,13 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-fn emit(app: &AppHandle, view: &SubagentView) {
+fn emit<R: Runtime>(app: &AppHandle<R>, view: &SubagentView) {
     let _ = app.emit(EVENT_SUBAGENT, view.clone());
 }
 
-async fn update<F: FnOnce(&mut SubagentView)>(
+async fn update<R: Runtime, F: FnOnce(&mut SubagentView)>(
     manager: &SubagentManager,
-    app: &AppHandle,
+    app: &AppHandle<R>,
     id: &str,
     apply: F,
 ) {
@@ -85,6 +165,45 @@ async fn update<F: FnOnce(&mut SubagentView)>(
         view.clone()
     };
     emit(app, &view);
+}
+
+/// Définitions réellement exposées au modèle selon l'allowlist du rôle.
+/// `None` = aucun rôle (tous les outils) ; `Some([])` ou `__none__` = aucun.
+pub(crate) fn allowed_definitions(
+    state: &AppState,
+    tools: Option<&[String]>,
+) -> Vec<crate::tools::ToolSpec> {
+    crate::tools::definitions(state)
+        .into_iter()
+        .filter(|spec| match tools {
+            Some(list) => crate::tools::tool_allowed_for_profile(list, &spec.definition.name),
+            None => true,
+        })
+        .collect()
+}
+
+fn resolve_target(state: &AppState, role: &RoleConfig) -> Result<(String, String), String> {
+    let inherited = state
+        .active_model
+        .lock()
+        .ok()
+        .and_then(|value| value.clone());
+    let inherited_model = inherited.as_ref().map(|(_, model)| model.clone());
+    let inherited_provider = inherited.as_ref().map(|(provider, _)| provider.clone());
+    match (role.provider_id.clone(), role.model.clone()) {
+        (Some(provider_id), Some(model)) => Ok((provider_id, model)),
+        (Some(provider_id), None) => Ok((
+            provider_id,
+            inherited_model.ok_or("Modèle actif introuvable pour le sous-agent.")?,
+        )),
+        (None, Some(model)) => Ok((
+            inherited_provider.ok_or("Provider actif introuvable pour le sous-agent.")?,
+            model,
+        )),
+        (None, None) => {
+            inherited.ok_or_else(|| "Modèle actif introuvable pour le sous-agent.".into())
+        }
+    }
 }
 
 impl SubagentManager {
@@ -111,18 +230,21 @@ impl SubagentManager {
             .unwrap_or(false)
     }
 
-    /// Lance un sous-agent en arrière-plan (maximum 3 en parallèle).
+    /// Lance un sous-agent en arrière-plan (parallélisme réglable 1 à 8).
     ///
-    /// `profile_id` sélectionne un profil configurable : son prompt système,
-    /// son modèle/provider et sa liste d'outils sont appliqués réellement. Un
-    /// profil inactif ou introuvable est refusé.
-    pub fn spawn(
+    /// `template_id` sélectionne un rôle spécialisé (`subagent_templates`) :
+    /// son prompt, son allowlist d'outils, son budget et son modèle par défaut
+    /// sont appliqués strictement. `profile_id` reste accepté pour les profils
+    /// historiques et les automatisations.
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn<R: Runtime>(
         self: &Arc<Self>,
-        app: AppHandle,
+        app: AppHandle<R>,
         state: AppState,
         parent_session: String,
         task: String,
         worktree: String,
+        template_id: Option<String>,
         profile_id: Option<String>,
     ) -> Result<SubagentView, String> {
         let task = task.trim();
@@ -132,20 +254,41 @@ impl SubagentManager {
         if !Path::new(&worktree).is_dir() {
             return Err(format!("Worktree introuvable : {worktree}"));
         }
-        let profile = match profile_id {
+        let template = match template_id.filter(|value| !value.trim().is_empty()) {
             Some(id) => {
-                let profile = state
+                let template = state
                     .db
-                    .get_subagent_profile(&id)
+                    .get_subagent_template(&id)
                     .map_err(|error| error.to_string())?
-                    .ok_or_else(|| format!("Profil de sous-agent introuvable : {id}"))?;
-                if !profile.active {
-                    return Err(format!("Le profil « {} » est désactivé.", profile.name));
-                }
-                Some(profile)
+                    .ok_or_else(|| format!("Rôle de sous-agent introuvable : {id}"))?;
+                Some(template)
             }
             None => None,
         };
+        let profile = if template.is_none() {
+            match profile_id.filter(|value| !value.trim().is_empty()) {
+                Some(id) => {
+                    let profile = state
+                        .db
+                        .get_subagent_profile(&id)
+                        .map_err(|error| error.to_string())?
+                        .ok_or_else(|| format!("Profil de sous-agent introuvable : {id}"))?;
+                    if !profile.active {
+                        return Err(format!("Le profil « {} » est désactivé.", profile.name));
+                    }
+                    Some(profile)
+                }
+                None => None,
+            }
+        } else {
+            None
+        };
+        let role = match (template, profile) {
+            (Some(template), _) => RoleConfig::from_template(template),
+            (_, Some(profile)) => RoleConfig::from_profile(profile),
+            _ => RoleConfig::default(),
+        };
+        let limit = max_parallel(&state.db);
         let running = self
             .entries
             .try_lock()
@@ -156,62 +299,33 @@ impl SubagentManager {
                     .count()
             })
             .unwrap_or(0);
-        if running >= MAX_SUBAGENTS {
+        if running >= limit {
             return Err(format!(
-                "Limite de {MAX_SUBAGENTS} sous-agents simultanés atteinte."
+                "Limite de {limit} sous-agents simultanés atteinte (réglage 1–8)."
             ));
         }
 
-        let inherited = state
-            .active_model
-            .lock()
-            .ok()
-            .and_then(|value| value.clone());
-        let inherited_model = inherited.as_ref().map(|(_, model)| model.clone());
-        let inherited_provider = inherited.as_ref().map(|(provider, _)| provider.clone());
-        let (provider_id, model) = match profile.as_ref() {
-            Some(profile) => match (profile.provider_id.clone(), profile.model.clone()) {
-                (Some(provider_id), Some(model)) => (provider_id, model),
-                (Some(provider_id), None) => (
-                    provider_id,
-                    inherited_model
-                        .clone()
-                        .ok_or("Modèle actif introuvable pour le sous-agent.")?,
-                ),
-                (None, Some(model)) => (
-                    inherited_provider
-                        .clone()
-                        .ok_or("Provider actif introuvable pour le sous-agent.")?,
-                    model,
-                ),
-                (None, None) => inherited
-                    .clone()
-                    .ok_or("Modèle actif introuvable pour le sous-agent.")?,
-            },
-            None => inherited
-                .clone()
-                .ok_or("Modèle actif introuvable pour le sous-agent.")?,
-        };
+        let (provider_id, model) = resolve_target(&state, &role)?;
         let provider = crate::commands::resolve_provider(&state.db, &provider_id)?;
-        let budget = profile
-            .as_ref()
-            .map(|profile| profile.max_iterations as usize)
+        let budget = role
+            .max_iterations
+            .map(|value| value as usize)
             .unwrap_or(SUBAGENT_BUDGET)
-            .clamp(1, glm_memory::SUBAGENT_ITERATIONS_MAX as usize);
-        let definitions: Vec<crate::tools::ToolSpec> = crate::tools::definitions(&state)
-            .into_iter()
-            .filter(|spec| match profile.as_ref() {
-                Some(profile) => profile
-                    .tools
-                    .iter()
-                    .any(|tool| tool == &spec.definition.name),
-                None => true,
-            })
-            .collect();
-        let system_prompt = profile
-            .as_ref()
-            .map(|profile| profile.system_prompt.trim().to_string())
-            .filter(|prompt| !prompt.is_empty());
+            .clamp(
+                glm_memory::SUBAGENT_ITERATIONS_MIN as usize,
+                glm_memory::SUBAGENT_ITERATIONS_MAX as usize,
+            );
+        let definitions = allowed_definitions(&state, role.tools.as_deref());
+        let system_prompt = role
+            .prompt
+            .as_deref()
+            .map(str::trim)
+            .filter(|prompt| !prompt.is_empty())
+            .map(str::to_string);
+        let sampling = SamplingOptions {
+            temperature: role.temperature,
+            ..SamplingOptions::default()
+        };
         let branch = std::process::Command::new("git")
             .arg("-C")
             .arg(&worktree)
@@ -229,8 +343,11 @@ impl SubagentManager {
             task: task.to_string(),
             worktree,
             branch,
-            profile_id: profile.as_ref().map(|profile| profile.id.clone()),
-            profile_name: profile.as_ref().map(|profile| profile.name.clone()),
+            profile_id: role.profile_id.clone(),
+            profile_name: role.profile_name.clone(),
+            template_id: role.template_id.clone(),
+            template_name: role.template_name.clone(),
+            template_icon: role.template_icon.clone(),
             status: "queued".into(),
             reasoning: String::new(),
             output: String::new(),
@@ -240,6 +357,13 @@ impl SubagentManager {
             files_changed: 0,
             insertions: 0,
             deletions: 0,
+            budget_used: 0,
+            budget_total: budget as u32,
+            budget_exhausted: false,
+            tokens_in: 0,
+            tokens_out: 0,
+            cost_usd: 0.0,
+            active_tool: None,
             error: None,
             created_at: now_ms(),
             updated_at: now_ms(),
@@ -262,6 +386,7 @@ impl SubagentManager {
         let id_task = id.clone();
         let task_text = task.to_string();
         let worktree_path = view.worktree.clone();
+        let allowed_tools = role.tools.clone();
         tauri::async_runtime::spawn(async move {
             run(
                 manager_task,
@@ -274,6 +399,8 @@ impl SubagentManager {
                 model,
                 budget,
                 system_prompt,
+                sampling,
+                allowed_tools,
                 definitions,
                 token,
             )
@@ -298,9 +425,9 @@ impl SubagentManager {
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn run(
+async fn run<R: Runtime>(
     manager: Arc<SubagentManager>,
-    app: AppHandle,
+    app: AppHandle<R>,
     state: AppState,
     id: String,
     task: String,
@@ -308,7 +435,9 @@ async fn run(
     provider: Arc<dyn Provider>,
     model: String,
     budget: usize,
-    profile_prompt: Option<String>,
+    role_prompt: Option<String>,
+    sampling: SamplingOptions,
+    allowed_tools: Option<Vec<String>>,
     definitions: Vec<crate::tools::ToolSpec>,
     cancel: CancellationToken,
 ) {
@@ -318,7 +447,7 @@ async fn run(
          Accomplis la mission demandée, utilise les outils disponibles, et termine par un rapport \
          concis : ce que tu as fait, les résultats, les fichiers modifiés. Ne touche pas au dépôt principal."
     );
-    let system_prompt = match profile_prompt.as_deref() {
+    let system_prompt = match role_prompt.as_deref() {
         Some(profile) => format!("{profile}\n\n{base_prompt}"),
         None => base_prompt,
     };
@@ -328,20 +457,33 @@ async fn run(
     let mut logs: Vec<SubagentLog> = Vec::new();
     let mut stopped = false;
     let mut failed = false;
+    let mut budget_used = 0u32;
+    let mut budget_exhausted = false;
+    let mut usage = Usage::default();
+    let mut cost_usd = 0f64;
+    let budget_total = budget as u32;
 
-    for _ in 0..budget {
+    for iteration in 0..budget {
         if cancel.is_cancelled() {
             stopped = true;
             break;
         }
+        budget_used = (iteration + 1) as u32;
+        update(&manager, &app, &id, |view| {
+            view.budget_used = budget_used;
+            view.budget_total = budget_total;
+            view.active_tool = None;
+        })
+        .await;
         let mut receiver = match provider
-            .chat(
+            .chat_with_options(
                 &model,
                 conversation.clone(),
                 definitions
                     .iter()
                     .map(|spec| spec.definition.clone())
                     .collect(),
+                sampling.clone(),
                 cancel.clone(),
             )
             .await
@@ -386,7 +528,18 @@ async fn run(
                     name,
                     arguments,
                 }),
-                ChatEvent::Done { stopped: was, .. } => {
+                ChatEvent::Done {
+                    usage: step_usage,
+                    stopped: was,
+                } => {
+                    usage.prompt_tokens =
+                        usage.prompt_tokens.saturating_add(step_usage.prompt_tokens);
+                    usage.eval_tokens = usage.eval_tokens.saturating_add(step_usage.eval_tokens);
+                    cost_usd = crate::commands_providers::estimate_cost(
+                        &model,
+                        usage.prompt_tokens,
+                        usage.eval_tokens,
+                    );
                     if was {
                         stopped = true;
                     }
@@ -405,11 +558,21 @@ async fn run(
             update(&manager, &app, &id, |view| {
                 view.output = output_snapshot;
                 view.reasoning = reasoning_snapshot;
+                view.budget_used = budget_used;
+                view.budget_total = budget_total;
+                view.tokens_in = usage.prompt_tokens;
+                view.tokens_out = usage.eval_tokens;
+                view.cost_usd = cost_usd;
+                view.active_tool = None;
             })
             .await;
         }
         if calls.is_empty() || stopped || failed || cancel.is_cancelled() {
             break;
+        }
+        if iteration + 1 == budget {
+            budget_exhausted = true;
+            update(&manager, &app, &id, |view| view.budget_exhausted = true).await;
         }
         for call in &mut calls {
             if call.id.is_empty() {
@@ -418,9 +581,21 @@ async fn run(
         }
         conversation.push(Message::assistant_tool_calls(iteration_text, calls.clone()));
         for call in calls {
-            let spec = definitions
-                .iter()
-                .find(|spec| spec.definition.name == call.name);
+            let allowed = allowed_tools
+                .as_deref()
+                .map(|list| crate::tools::tool_allowed_for_profile(list, &call.name))
+                .unwrap_or(true);
+            let spec = if allowed {
+                definitions
+                    .iter()
+                    .find(|spec| spec.definition.name == call.name)
+            } else {
+                None
+            };
+            update(&manager, &app, &id, |view| {
+                view.active_tool = Some(call.name.clone())
+            })
+            .await;
             let verdict = spec
                 .as_ref()
                 .and_then(|spec| crate::tools::classify(&state, spec, &call.arguments));
@@ -429,7 +604,10 @@ async fn run(
                 .map(|value| value.class.as_str().to_string());
             let mut status = "failed";
             let result;
-            if let Some(spec) = &spec {
+            if !allowed {
+                status = "blocked";
+                result = format!("Outil non autorisé par le rôle : {}.", call.name);
+            } else if let Some(spec) = &spec {
                 let class = verdict.as_ref().map(|value| value.class);
                 if matches!(
                     class,
@@ -457,7 +635,10 @@ async fn run(
                             crate::approvals::auto_scope(&state, spec)
                         };
                         match scope {
-                            Some(_) => true,
+                            Some(_) => {
+                                crate::approvals::mark_used(&state, &call.name);
+                                true
+                            }
                             None => {
                                 crate::chat::request_approval(
                                     &app,
@@ -516,7 +697,11 @@ async fn run(
                 security.as_deref(),
             );
             let logs_snapshot = logs.clone();
-            update(&manager, &app, &id, |view| view.logs = logs_snapshot).await;
+            update(&manager, &app, &id, |view| {
+                view.logs = logs_snapshot;
+                view.active_tool = None;
+            })
+            .await;
             conversation.push(Message::tool_result(&call, result));
         }
     }
@@ -539,6 +724,13 @@ async fn run(
         view.deletions = diff.deletions;
         view.output = view.report.clone();
         view.logs = logs.clone();
+        view.budget_used = budget_used;
+        view.budget_total = budget_total;
+        view.budget_exhausted = budget_exhausted;
+        view.tokens_in = usage.prompt_tokens;
+        view.tokens_out = usage.eval_tokens;
+        view.cost_usd = cost_usd;
+        view.active_tool = None;
     })
     .await;
     if let Ok(mut cancels) = manager.cancels.lock() {
@@ -552,4 +744,545 @@ async fn view_parent(manager: &SubagentManager, id: &str) -> String {
         .await
         .map(|view| view.parent_session)
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state() -> AppState {
+        AppState::new(Db::open_in_memory().expect("base"))
+    }
+
+    #[test]
+    fn parallelisme_borne_1_a_8_et_reglable() {
+        let state = state();
+        assert_eq!(max_parallel(&state.db), 4);
+        assert_eq!(set_max_parallel(&state.db, 8).expect("8"), 8);
+        assert_eq!(max_parallel(&state.db), 8);
+        assert_eq!(set_max_parallel(&state.db, 1).expect("1"), 1);
+        assert_eq!(max_parallel(&state.db), 1);
+        assert!(set_max_parallel(&state.db, 0).is_err());
+        assert!(set_max_parallel(&state.db, 9).is_err());
+        state
+            .db
+            .set_setting(glm_memory::SUBAGENT_PARALLEL_KEY, "99")
+            .expect("setting");
+        assert_eq!(max_parallel(&state.db), 8, "borne haute appliquée");
+        state
+            .db
+            .set_setting(glm_memory::SUBAGENT_PARALLEL_KEY, "0")
+            .expect("setting");
+        assert_eq!(max_parallel(&state.db), 1, "borne basse appliquée");
+    }
+
+    #[test]
+    fn allowlist_modele_et_roles_presents_en_base() {
+        let state = state();
+        let templates = state.db.list_subagent_templates().expect("templates");
+        assert_eq!(templates.len(), 10);
+        let dev = state
+            .db
+            .get_subagent_template("dev-senior")
+            .expect("lecture")
+            .expect("dev-senior");
+        let definitions = allowed_definitions(&state, Some(&dev.tools));
+        let names: Vec<&str> = definitions
+            .iter()
+            .map(|spec| spec.definition.name.as_str())
+            .collect();
+        assert!(names.contains(&"read_file"));
+        assert!(names.contains(&"edit_file"));
+        assert!(!names.contains(&"web_search"));
+        let reader = state
+            .db
+            .get_subagent_template("relecteur-code")
+            .expect("lecture")
+            .expect("relecteur");
+        let names: Vec<String> = allowed_definitions(&state, Some(&reader.tools))
+            .into_iter()
+            .map(|spec| spec.definition.name)
+            .collect();
+        assert!(!names.iter().any(|name| name == "write_file"));
+        assert!(!names.iter().any(|name| name == "run_command"));
+        assert!(allowed_definitions(&state, Some(&[])).is_empty());
+        assert!(
+            allowed_definitions(&state, Some(&[glm_core::NONE_ALLOWLIST.to_string()])).is_empty()
+        );
+        assert!(!allowed_definitions(&state, None).is_empty());
+    }
+
+    struct LoopProvider {
+        calls: Arc<std::sync::atomic::AtomicUsize>,
+        tool: String,
+        arguments: serde_json::Value,
+    }
+
+    #[async_trait::async_trait]
+    impl Provider for LoopProvider {
+        fn protocol(&self) -> glm_llm::provider::Protocol {
+            glm_llm::provider::Protocol::OpenAiCompat
+        }
+
+        fn base_url(&self) -> String {
+            "http://127.0.0.1:1/v1".into()
+        }
+
+        async fn list_models(
+            &self,
+        ) -> Result<Vec<glm_llm::provider::ModelInfo>, glm_llm::LlmError> {
+            Ok(Vec::new())
+        }
+
+        async fn chat_with_options(
+            &self,
+            _model: &str,
+            _messages: Vec<Message>,
+            _tools: Vec<glm_llm::ToolDefinition>,
+            _options: SamplingOptions,
+            _cancel: CancellationToken,
+        ) -> Result<glm_llm::provider::ChatStream, glm_llm::LlmError> {
+            let iteration = self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+            let _ = sender.send(ChatEvent::ToolCall {
+                id: format!("call-{iteration}"),
+                name: self.tool.clone(),
+                arguments: self.arguments.clone(),
+            });
+            let _ = sender.send(ChatEvent::Done {
+                usage: Usage {
+                    prompt_tokens: 10,
+                    eval_tokens: 5,
+                },
+                stopped: false,
+            });
+            Ok(receiver)
+        }
+
+        async fn test_connection(
+            &self,
+        ) -> Result<glm_llm::provider::ProviderHealth, glm_llm::LlmError> {
+            Ok(glm_llm::provider::ProviderHealth {
+                latency_ms: 0,
+                version: None,
+                models: 0,
+            })
+        }
+    }
+
+    fn pending_view(id: &str, worktree: &str, budget: u32) -> SubagentView {
+        SubagentView {
+            id: id.into(),
+            parent_session: "parent".into(),
+            task: "mission".into(),
+            worktree: worktree.into(),
+            branch: "test".into(),
+            profile_id: None,
+            profile_name: None,
+            template_id: Some("dev-senior".into()),
+            template_name: Some("Développeur senior".into()),
+            template_icon: Some("code".into()),
+            status: "queued".into(),
+            reasoning: String::new(),
+            output: String::new(),
+            logs: Vec::new(),
+            report: String::new(),
+            diff: String::new(),
+            files_changed: 0,
+            insertions: 0,
+            deletions: 0,
+            budget_used: 0,
+            budget_total: budget,
+            budget_exhausted: false,
+            tokens_in: 0,
+            tokens_out: 0,
+            cost_usd: 0.0,
+            active_tool: None,
+            error: None,
+            created_at: 1,
+            updated_at: 1,
+        }
+    }
+
+    #[tokio::test]
+    async fn budget_strict_et_cout_comptabilise() {
+        let app = tauri::test::mock_app();
+        let handle = app.handle().clone();
+        let state = state();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("README.md");
+        std::fs::write(&file, "contenu").expect("fichier");
+        state
+            .db
+            .set_setting(
+                crate::commands_settings::WORKING_DIR_KEY,
+                dir.path().to_string_lossy().as_ref(),
+            )
+            .expect("working dir");
+        let manager = Arc::new(SubagentManager::default());
+        let id = "sub-budget";
+        manager.entries.lock().await.insert(
+            id.into(),
+            pending_view(id, dir.path().to_string_lossy().as_ref(), 3),
+        );
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let provider = Arc::new(LoopProvider {
+            calls: calls.clone(),
+            tool: "read_file".into(),
+            arguments: serde_json::json!({ "path": file.to_string_lossy() }),
+        });
+        let allowed = vec!["read_file".to_string()];
+        let definitions = allowed_definitions(&state, Some(&allowed));
+        run(
+            manager.clone(),
+            handle,
+            state,
+            id.into(),
+            "lis le fichier".into(),
+            dir.path().to_string_lossy().into_owned(),
+            provider,
+            "deepseek-chat".into(),
+            3,
+            Some("Rôle de test".into()),
+            SamplingOptions::default(),
+            Some(allowed),
+            definitions,
+            CancellationToken::new(),
+        )
+        .await;
+        let view = manager.get(id).await.expect("vue");
+        assert_eq!(
+            calls.load(std::sync::atomic::Ordering::SeqCst),
+            3,
+            "budget strict : 3 appels pile"
+        );
+        assert_eq!(view.budget_used, 3);
+        assert_eq!(view.budget_total, 3);
+        assert!(view.budget_exhausted);
+        assert_eq!(view.logs.len(), 3);
+        assert_eq!(view.tokens_in, 30);
+        assert_eq!(view.tokens_out, 15);
+        assert!(view.cost_usd > 0.0, "coût estimé non nul");
+        assert_eq!(view.status, "done");
+        assert!(view.active_tool.is_none());
+    }
+
+    #[tokio::test]
+    async fn allowlist_bloque_appel_hors_role_avant_execution() {
+        let app = tauri::test::mock_app();
+        let handle = app.handle().clone();
+        let state = state();
+        let dir = tempfile::tempdir().expect("tempdir");
+        state
+            .db
+            .set_setting(
+                crate::commands_settings::WORKING_DIR_KEY,
+                dir.path().to_string_lossy().as_ref(),
+            )
+            .expect("working dir");
+        let target = dir.path().join("interdit.txt");
+        let manager = Arc::new(SubagentManager::default());
+        let id = "sub-allow";
+        manager.entries.lock().await.insert(
+            id.into(),
+            pending_view(id, dir.path().to_string_lossy().as_ref(), 1),
+        );
+        let provider = Arc::new(LoopProvider {
+            calls: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            tool: "write_file".into(),
+            arguments: serde_json::json!({ "path": target.to_string_lossy(), "content": "x" }),
+        });
+        let allowed = vec!["read_file".to_string()];
+        let definitions = allowed_definitions(&state, Some(&allowed));
+        run(
+            manager.clone(),
+            handle,
+            state,
+            id.into(),
+            "écris".into(),
+            dir.path().to_string_lossy().into_owned(),
+            provider,
+            "deepseek-chat".into(),
+            1,
+            None,
+            SamplingOptions::default(),
+            Some(allowed),
+            definitions,
+            CancellationToken::new(),
+        )
+        .await;
+        let view = manager.get(id).await.expect("vue");
+        assert_eq!(view.logs.len(), 1);
+        assert_eq!(view.logs[0].status, "blocked");
+        assert!(view.logs[0].result.contains("non autorisé"));
+        assert!(
+            !target.exists(),
+            "l'outil hors allowlist ne doit jamais s'exécuter"
+        );
+    }
+
+    #[tokio::test]
+    async fn approbation_et_liste_noire_bloquent_write_file_sans_accord() {
+        let app = tauri::test::mock_app();
+        let handle = app.handle().clone();
+        let state = state();
+        let dir = tempfile::tempdir().expect("tempdir");
+        state
+            .db
+            .set_setting(
+                crate::commands_settings::WORKING_DIR_KEY,
+                dir.path().to_string_lossy().as_ref(),
+            )
+            .expect("working dir");
+        // Même une approbation persistante ne contourne pas la liste noire par défaut.
+        state
+            .db
+            .upsert_tool_approval("write_file", "persistent")
+            .expect("approbation");
+        let target = dir.path().join("jamais-ecrit.txt");
+        let manager = Arc::new(SubagentManager::default());
+        let id = "sub-approval";
+        manager.entries.lock().await.insert(
+            id.into(),
+            pending_view(id, dir.path().to_string_lossy().as_ref(), 1),
+        );
+        let provider = Arc::new(LoopProvider {
+            calls: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            tool: "write_file".into(),
+            arguments: serde_json::json!({ "path": target.to_string_lossy(), "content": "x" }),
+        });
+        let allowed = vec!["write_file".to_string()];
+        let definitions = allowed_definitions(&state, Some(&allowed));
+        let manager_run = manager.clone();
+        let state_run = state.clone();
+        let handle_run = handle.clone();
+        let dir_path = dir.path().to_string_lossy().into_owned();
+        let task = tokio::spawn(async move {
+            run(
+                manager_run,
+                handle_run,
+                state_run,
+                id.into(),
+                "écris".into(),
+                dir_path,
+                provider,
+                "deepseek-chat".into(),
+                1,
+                None,
+                SamplingOptions::default(),
+                Some(allowed),
+                definitions,
+                CancellationToken::new(),
+            )
+            .await;
+        });
+        // La demande d'approbation doit être en attente malgré l'approbation persistante.
+        let mut found = false;
+        for _ in 0..300 {
+            if let Ok(mut approvals) = state.approvals.lock() {
+                if let Some(pending) = approvals.remove("call-1") {
+                    assert_eq!(pending.tool_name, "write_file");
+                    let _ = pending.sender.send(false);
+                    found = true;
+                    break;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(
+            found,
+            "approbation demandée pour write_file malgré la liste noire"
+        );
+        task.await.expect("tâche");
+        let view = manager.get(id).await.expect("vue");
+        assert_eq!(view.logs[0].status, "denied");
+        assert!(view.logs[0].result.contains("refusé"));
+        assert!(
+            !target.exists(),
+            "un refus d'approbation ne doit rien exécuter"
+        );
+    }
+
+    #[tokio::test]
+    async fn limite_parallele_refuse_au_dela_du_reglage() {
+        let app = tauri::test::mock_app();
+        let handle = app.handle().clone();
+        let state = state();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let manager = Arc::new(SubagentManager::default());
+        {
+            let mut entries = manager.entries.lock().await;
+            for index in 0..8 {
+                let id = format!("slot-{index}");
+                entries.insert(
+                    id.clone(),
+                    pending_view(&id, dir.path().to_string_lossy().as_ref(), 5),
+                );
+            }
+        }
+        set_max_parallel(&state.db, 8).expect("max 8");
+        for (count, expected) in [(8, "Limite de 8"), (1, "Limite de 1")] {
+            let mut entries = manager.entries.lock().await;
+            let keys: Vec<String> = entries
+                .keys()
+                .filter(|key| key.starts_with("slot-"))
+                .cloned()
+                .collect();
+            for key in keys.into_iter().skip(count) {
+                entries.remove(&key);
+            }
+            drop(entries);
+            set_max_parallel(
+                &state.db,
+                expected.trim_start_matches("Limite de ").parse().unwrap(),
+            )
+            .expect("réglage");
+            let error = manager
+                .spawn(
+                    handle.clone(),
+                    state.clone(),
+                    "parent".into(),
+                    "mission".into(),
+                    dir.path().to_string_lossy().into_owned(),
+                    Some("dev-senior".into()),
+                    None,
+                )
+                .expect_err("limite atteinte");
+            assert!(error.contains(expected), "message inattendu : {error}");
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "preuve réelle : fournir GLM_PROOF_DB, proxy local et clé proof-bot-provider au trousseau"]
+    async fn manual_specialized_subagent_real_proof() {
+        let Ok(db_path) = std::env::var("GLM_PROOF_DB") else {
+            eprintln!("GLM_PROOF_DB absent : preuve ignorée.");
+            return;
+        };
+        let model = std::env::var("GLM_PROOF_MODEL")
+            .unwrap_or_else(|_| "deepseek/deepseek-chat".to_string());
+        let provider_id = std::env::var("GLM_PROOF_PROVIDER")
+            .unwrap_or_else(|_| "proof-bot-provider".to_string());
+        let app = tauri::test::mock_app();
+        let handle = app.handle().clone();
+        let state = AppState::new(Db::open(&db_path).expect("copie base"));
+        let templates = state.db.list_subagent_templates().expect("templates");
+        assert_eq!(templates.len(), 10, "10 rôles prédéfinis attendus");
+        state
+            .db
+            .save_provider(
+                Some(&provider_id),
+                "Preuve locale",
+                "openai",
+                "http://127.0.0.1:8897/v1",
+                true,
+            )
+            .expect("provider preuve");
+        *state.active_model.lock().expect("verrou") = Some((provider_id.clone(), model.clone()));
+        let dir = tempfile::tempdir().expect("dépôt");
+        let repo = dir.path();
+        for args in [
+            vec!["init", "-q"],
+            vec!["config", "user.email", "preuve@example.test"],
+            vec!["config", "user.name", "Preuve"],
+        ] {
+            assert!(std::process::Command::new("git")
+                .arg("-C")
+                .arg(repo)
+                .args(&args)
+                .status()
+                .expect("git")
+                .success());
+        }
+        let note = repo.join("README.txt");
+        let secret = "PREUVE-SOUS-AGENT-V260";
+        std::fs::write(&note, format!("{secret}\n")).expect("fichier");
+        assert!(std::process::Command::new("git")
+            .arg("-C")
+            .arg(repo)
+            .args(["add", "README.txt"])
+            .status()
+            .expect("git add")
+            .success());
+        assert!(std::process::Command::new("git")
+            .arg("-C")
+            .arg(repo)
+            .args(["commit", "-q", "-m", "initial"])
+            .status()
+            .expect("git commit")
+            .success());
+        state
+            .db
+            .set_setting(
+                crate::commands_settings::WORKING_DIR_KEY,
+                repo.to_string_lossy().as_ref(),
+            )
+            .expect("working dir");
+        set_max_parallel(&state.db, 8).expect("parallélisme 8");
+        let manager = Arc::new(SubagentManager::default());
+        let view = manager
+            .spawn(
+                handle,
+                state.clone(),
+                "session-preuve".into(),
+                format!(
+                    "Utilise l'outil read_file sur le chemin absolu {} puis réponds uniquement par le contenu exact du fichier.",
+                    note.to_string_lossy()
+                ),
+                repo.to_string_lossy().into_owned(),
+                Some("relecteur-code".into()),
+                None,
+            )
+            .expect("lancement sous-agent");
+        assert_eq!(view.template_name.as_deref(), Some("Relecteur de code"));
+        assert_eq!(view.template_icon.as_deref(), Some("eye"));
+        assert_eq!(view.budget_total, 12);
+        let done = manager.wait(&view.id, 120).await.expect("attente");
+        eprintln!(
+            "PREUVE sous-agent: role={:?} icon={:?} statut={} budget={}/{} cout_usd={:.6} tokens={}/{} outils={:?} budget_atteint={}",
+            done.template_name,
+            done.template_icon,
+            done.status,
+            done.budget_used,
+            done.budget_total,
+            done.cost_usd,
+            done.tokens_in,
+            done.tokens_out,
+            done.logs.iter().map(|log| format!("{}:{}", log.name, log.status)).collect::<Vec<_>>(),
+            done.budget_exhausted
+        );
+        assert_eq!(done.status, "done", "erreur: {:?}", done.error);
+        assert!(done.budget_used >= 1 && done.budget_used <= done.budget_total);
+        assert!(done.cost_usd > 0.0, "coût réel non comptabilisé");
+        assert!(done
+            .logs
+            .iter()
+            .any(|log| log.name == "read_file" && log.status == "done"));
+        assert!(done.output.contains(secret), "sortie: {}", done.output);
+        // Parallélisme réellement réglable à 8.
+        let limit = max_parallel(&state.db);
+        assert_eq!(limit, 8);
+        eprintln!("PREUVE parallélisme: limite={limit} (bornes 1–8)");
+    }
+
+    #[test]
+    fn role_depuis_template_et_budget_borne() {
+        let state = state();
+        let template = state
+            .db
+            .get_subagent_template("qa-tests")
+            .expect("lecture")
+            .expect("qa");
+        let role = RoleConfig::from_template(template);
+        assert_eq!(role.template_id.as_deref(), Some("qa-tests"));
+        assert_eq!(role.template_icon.as_deref(), Some("flask"));
+        assert_eq!(role.max_iterations, Some(18));
+        assert!(role.provider_id.is_none());
+        assert_eq!(role.model, None);
+        assert!(role
+            .tools
+            .as_ref()
+            .expect("outils")
+            .contains(&"run_command".to_string()));
+    }
 }

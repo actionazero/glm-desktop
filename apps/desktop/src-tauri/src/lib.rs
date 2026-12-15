@@ -148,7 +148,11 @@ use commands_studio::{
     studio_git_stash_push, studio_git_status, studio_list_dir, studio_read_file, studio_save_file,
     studio_search_files,
 };
-use commands_subagents::{subagent_cancel, subagent_start, subagents_list};
+use commands_subagents::{
+    subagent_cancel, subagent_max_parallel_get, subagent_max_parallel_set, subagent_start,
+    subagent_template_delete, subagent_template_save, subagent_templates_list,
+    subagent_templates_restore, subagents_list,
+};
 use commands_terminal::{
     terminal_close, terminal_create, terminal_cwd, terminal_resize, terminal_write,
 };
@@ -391,6 +395,12 @@ pub fn run() {
             subagents_list,
             subagent_cancel,
             subagent_start,
+            subagent_templates_list,
+            subagent_template_save,
+            subagent_template_delete,
+            subagent_templates_restore,
+            subagent_max_parallel_get,
+            subagent_max_parallel_set,
             subagent_profiles_list,
             subagent_profile_save,
             subagent_profile_delete,

@@ -13,6 +13,7 @@ import { useSubagentsStore } from "../store/subagents";
 import { filterSensitiveDiff } from "../lib/diff";
 import { translate, type MessageKey } from "../i18n";
 import { SubagentLaunchDialog } from "./SubagentLaunchDialog";
+import { SubagentRoleIcon } from "../lib/subagentIcons";
 
 function statusKey(status: string): MessageKey {
   switch (status) {
@@ -106,6 +107,12 @@ export function SubagentPanel() {
           {views.map((view) => {
             const open = openId === view.id;
             const status = t(statusKey(view.status));
+            const roleName = view.templateName ?? view.profileName;
+            const budget = `${view.budgetUsed ?? 0}/${view.budgetTotal ?? 0}`;
+            const toolLabel = view.activeTool
+              ? t("subagent.toolActive", { name: view.activeTool })
+              : t("subagent.toolsCount", { count: (view.logs ?? []).length });
+            const cost = `$${(view.costUsd ?? 0).toFixed(4)}`;
             return (
               <button
                 key={view.id}
@@ -114,9 +121,14 @@ export function SubagentPanel() {
                 onClick={() => setOpenId(open ? null : view.id)}
                 aria-expanded={open}
                 aria-label={`${view.task} — ${status}`}
-                title={`${view.task}\n${status} · ${shortWorktree(view.worktree)}`}
+                title={`${view.task}\n${roleName ?? t("subagent.noRole")} · ${status} · ${t("subagent.budget")} ${budget} · ${toolLabel} · ${cost}\n${shortWorktree(view.worktree)}`}
               >
                 <span className={`subagent-dot is-${view.status}`} />
+                {roleName && (
+                  <span className="subagent-chip-role" aria-hidden="true">
+                    <SubagentRoleIcon icon={view.templateIcon} size={11} />
+                  </span>
+                )}
                 <span className="subagent-chip-task">{view.task}</span>
               </button>
             );
@@ -144,6 +156,15 @@ export function SubagentPanel() {
           >
             <header className="subagent-popover-head">
               <span className={`subagent-dot is-${selected.status}`} />
+              {(selected.templateName ?? selected.profileName) && (
+                <span
+                  className="subagent-role-badge"
+                  title={t("subagent.role")}
+                >
+                  <SubagentRoleIcon icon={selected.templateIcon} size={11} />
+                  {selected.templateName ?? selected.profileName}
+                </span>
+              )}
               <span className={`subagent-status is-${selected.status}`}>
                 {t(statusKey(selected.status))}
               </span>
@@ -173,6 +194,41 @@ export function SubagentPanel() {
             </header>
 
             <p className="subagent-popover-task">{selected.task}</p>
+
+            <div className="subagent-metrics">
+              <span
+                className={`subagent-metric subagent-budget-${
+                  selected.budgetExhausted ? "exhausted" : "used"
+                }`}
+                title={t("subagent.budgetTitle")}
+              >
+                {t("subagent.budget")}{" "}
+                <strong>
+                  {selected.budgetUsed ?? 0}/{selected.budgetTotal ?? 0}
+                </strong>
+              </span>
+              <span className="subagent-metric subagent-cost">
+                {t("subagent.cost")}{" "}
+                <strong>${(selected.costUsd ?? 0).toFixed(4)}</strong>
+              </span>
+              <span className="subagent-metric subagent-tools-live">
+                {selected.activeTool ? (
+                  <>
+                    <span className="subagent-dot is-running" />
+                    {t("subagent.toolActive", { name: selected.activeTool })}
+                  </>
+                ) : (
+                  t("subagent.toolsCount", {
+                    count: (selected.logs ?? []).length,
+                  })
+                )}
+              </span>
+              {selected.budgetExhausted && (
+                <span className="subagent-metric is-warning">
+                  {t("subagent.budgetExhausted")}
+                </span>
+              )}
+            </div>
 
             <p className="subagent-branch">
               {selected.filesChanged} fichier(s) (+{selected.insertions} −

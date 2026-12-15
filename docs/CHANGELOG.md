@@ -2,6 +2,115 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.6.0] — 2026-12-15
+
+### Ajouté — Bibliothèque de sous-agents spécialisés (Jalon 2)
+
+- **10 rôles prédéfinis denses** (`glm_core::SUBAGENT_ROLE_PRESETS`) avec
+  prompts systémaux complets, icône, budget d'itérations et allowlist
+  d'outils stricte : Développeur senior, Relecteur de code, Ingénieur QA,
+  Auditeur sécurité, Refactorisation, DevOps / CI, Documentaliste technique,
+  Analyste de données, Chercheur web, Architecte / planificateur.
+- **Templates personnalisés** dans `subagent_templates` (table créée par la
+  migration unique v20 du Jalon 1, aucune nouvelle migration) : CRUD complet
+  (`subagent_templates_list`, `subagent_template_save`,
+  `subagent_template_delete`, `subagent_templates_restore`), nom unique sans
+  casse, validation du prompt/budget/outils contre le registre Rust, édition
+  des prédéfinis conservée et restauration non destructive des manquants.
+- **Interface de gestion des rôles** (`SubagentTemplatesDialog`) accessible
+  depuis l'onglet Automatisations et depuis le lancement : liste avec badge
+  prédéfini, icône, description, budget, outils et modèle ; éditeur complet
+  (nom, icône, description, modèle par défaut, prompt, outils, budget, ordre).
+  i18n fr/en, Graphite Aurora.
+- **Lancement par sélecteur avec recherche** : le dialogue de lancement
+  filtre les rôles par nom, description, outil ou modèle, affiche pour chacun
+  budget/outils/modèle, propose « Sans rôle » (modèle actif, tous outils) et
+  transmet `template_id` au backend (`profile_id` historique conservé).
+- **Badge rôle + budget n/N + outils live + coût** : `SubagentView` expose
+  `template_id/name/icon`, `budget_used/budget_total`, `budget_exhausted`,
+  `tokens_in/out`, `cost_usd` et `active_tool`. La pastille du rail montre
+  l'icône du rôle, le popover affiche le badge rôle, le budget consommé
+  (`n/N`), le coût estimé et l'outil en cours ou le nombre d'outils utilisés ;
+  les logs d'outils continuent d'être poussés en direct.
+- **Budget strict** : la boucle s'arrête après exactement `max_iterations`
+  appels modèle ; les appels d'outils de la dernière itération sont traités
+  sans appel LLM supplémentaire, le budget atteint est marqué
+  (`budget_exhausted`) et affiché « Budget atteint ».
+- **Parallélisme réglable de 1 à 8** : réglage persistant
+  `subagents.maxParallel` (défaut 4, borné 1–8), sélecteur dans le dialogue
+  de lancement, commandes `subagent_max_parallel_get/set`, refus explicite
+  au-delà de la limite avec le compte réel.
+- **Garde-fous Rust prioritaires** : allowlist des outils d'un template
+  appliquée à la construction des définitions **et** revérifiée avant chaque
+  exécution (`tool_allowed_for_profile`, liste vide ou `__none__` = aucun
+  outil) ; un appel hors allowlist est journalisé `blocked` sans exécution.
+  Les approbations et la liste noire restent prioritaires (une approbation
+  persistante ne contourne pas `write_file` en liste noire : la demande
+  d'approbation est affichée et un refus n'exécute rien) ; l'outil en cours
+  est exposé en direct. Les automatisations utilisent la même allowlist.
+
+### Preuves réelles et vérifications
+
+- **Preuve réelle Jalon 2** contre une copie de la base v19 migrée en v20 et
+  un modèle DeepSeek réel relayé par le provider local de preuve :
+  `GLM_PROOF_DB=… GLM_PROOF_PROVIDER=proof-bot-provider GLM_PROOF_MODEL=deepseek/deepseek-chat cargo test -p glm-desktop manual_specialized_subagent_real_proof -- --ignored --nocapture`
+  - `version=20`, `templates=10` (10 prédéfinis), liste `dev-senior` →
+    `architecte` ;
+  - lancement réel du rôle `relecteur-code` via `SubagentManager::spawn` sur
+    un dépôt Git temporaire en worktree : sortie
+    `role=Some("Relecteur de code") icon=Some("eye") statut=done budget=2/12 cout_usd=0.000547 tokens=1789/58 outils=["read_file:done"] budget_atteint=false`,
+    la réponse contient le contenu exact du fichier lu par l'outil
+    `read_file` (outil réellement exécuté), coût et budget persistés dans la
+    vue ;
+  - parallélisme relu à `8` après enregistrement du réglage.
+- **Tests Rust ciblés** (`cargo test -p glm-desktop --lib subagents::tests`) :
+  8/8 verts (1 preuve réelle ignorée par défaut) — budget strict 3 appels
+  pile avec `budget_exhausted`, coût et tokens comptabilisés ; appel
+  `write_file` hors allowlist `read_file` bloqué sans création de fichier ;
+  `write_file` en liste noire déclenche une approbation malgré une
+  approbation persistante et un refus laisse le fichier absent ; rôles
+  présents, résolution template, bornes 1–8 et refus au-delà du réglage.
+- **Base de données** (`glm-memory`) : 68 tests verts dont presets denses
+  (10 rôles, ≥7 lignes de prompt, restauration non destructive), CRUD custom,
+  nom unique, validation prompt/budget, persistance des templates.
+- **Frontend** : tests Vitest ajoutés pour le dialogue de rôles (création,
+  validation, suppression/restauration), le lancement (recherche, sélection,
+  parallélisme), le panneau (badge rôle, budget n/N, coût, outil en cours,
+  budget atteint) et le store (chargement tolérant, CRUD, borne 1–8).
+- **E2E Playwright** `e2e/subagents.spec.ts` étendu (1024 px et 720 px) :
+  badge rôle, budget `3/20`, coût `$0.0100`, outils live et état « Budget
+  atteint » `12/12` visibles sans débordement horizontal.
+- **`pnpm check` vert** : typecheck, 229 tests Vitest, `cargo fmt --check`,
+  clippy `-D warnings`, tests Rust du workspace (dont `glm-memory` 68,
+  `glm-desktop` 189 + 11 ignorés) et 10 tests E2E Playwright.
+
+### Corrigé
+
+- **Saisie du modèle d'endpoint (Flotte)** : le champ `ModelInput` ne
+  resynchronise plus sa valeur locale au montage, ce qui pouvait écraser une
+  frappe très précoce sous charge et rendre le test `FleetAgents` instable.
+  Seules les vrais changements de la valeur parente mettent à jour le
+  brouillon.
+
+### Limites explicites
+
+- Le coût affiché est une **estimation** calculée à partir des prix
+  indicatifs du catalogue local (DeepSeek, Claude, Gemini, GPT-4o, etc.) ;
+  il vaut `0.0000` pour un modèle local ou inconnu, faute de tarification
+  fournie par le provider.
+- Un template hérite du **provider** de la session active et ne surcharge que
+  le `default_model` ; le sélecteur de provider par rôle n'est pas exposé
+  (les profils historiques conservent leur provider propre pour les
+  automatisations).
+- Les rôles prédéfinis supprimés sont réinsérés au démarrage suivant
+  (`INSERT OR IGNORE`) ; la restauration manuelle permet de les récupérer
+  immédiatement sans écraser les personnalisations.
+- La preuve réelle dépend de la disponibilité du provider DeepSeek et de la
+  clé temporaire au trousseau ; elle reste ignorée par défaut dans
+  `pnpm check`, comme la preuve Jalon 1.
+- Packaging : paquet local reconstruit et installé pour vérification ; AUR
+  non soumis (pas de compte), Nix et Flathub non construits (outils absents).
+
 ## [2.5.0] — 2026-12-15
 
 ### Ajouté — Botothèque complète (Jalon 1)

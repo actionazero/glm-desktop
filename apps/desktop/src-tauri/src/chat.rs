@@ -9,7 +9,7 @@ use glm_memory::Db;
 use glm_tools::security::SecurityClass;
 use serde::Serialize;
 use serde_json::Value;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Runtime};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
@@ -814,8 +814,8 @@ async fn build_checkpoint(
     }
 }
 
-pub(crate) async fn request_approval(
-    app: &AppHandle,
+pub(crate) async fn request_approval<R: Runtime>(
+    app: &AppHandle<R>,
     state: &AppState,
     session_id: &str,
     message_id: &str,

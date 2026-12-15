@@ -65,3 +65,11 @@ CREATE INDEX IF NOT EXISTS idx_subagent_templates_order
 - Aucun secret dans le schéma ni dans les exports (clés au trousseau).
 - Test sur copie de la base réelle : version 20, données providers/sessions/
   messages/réglages conservées, migration rejouable sans erreur.
+
+## Utilisation au Jalon 2 (v2.6.0)
+
+La même migration v20 est réutilisée sans aucune migration supplémentaire :
+`subagent_templates` stocke les 10 rôles prédéfinis (insérés par
+`INSERT OR IGNORE`, donc sans écraser une personnalisation) et les templates
+personnalisés créés dans l'interface. Le schéma reste en version 20 ; les tests
+de migration idempotente et de persistance couvrent la présence des 10 rôles.

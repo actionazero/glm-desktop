@@ -13,6 +13,16 @@ const VIEWS = [
     branch: "glm/temoins",
     profileId: null,
     profileName: null,
+    templateId: "dev-senior",
+    templateName: "Développeur senior",
+    templateIcon: "code",
+    budgetUsed: 3,
+    budgetTotal: 20,
+    budgetExhausted: false,
+    tokensIn: 120,
+    tokensOut: 30,
+    costUsd: 0.01,
+    activeTool: null,
     status: "failed",
     reasoning: "",
     output: "",
@@ -34,6 +44,16 @@ const VIEWS = [
     branch: "glm/verif",
     profileId: null,
     profileName: null,
+    templateId: "relecteur-code",
+    templateName: "Relecteur de code",
+    templateIcon: "eye",
+    budgetUsed: 12,
+    budgetTotal: 12,
+    budgetExhausted: true,
+    tokensIn: 300,
+    tokensOut: 90,
+    costUsd: 0.02,
+    activeTool: null,
     status: "done",
     reasoning: "",
     output: "",
@@ -137,5 +157,29 @@ for (const width of [1024, 720]) {
     const done = rgb(report.dotColors[1]);
     expect(failed[0]).toBeGreaterThan(failed[1]);
     expect(done[1]).toBeGreaterThan(done[0]);
+
+    // Badge rôle, budget n/N, outils live et coût dans le détail, sans débordement.
+    await page.locator(".subagent-chip").first().click();
+    await expect(page.locator(".subagent-popover")).toBeVisible();
+    await expect(page.locator(".subagent-role-badge")).toContainText(
+      "Développeur senior",
+    );
+    await expect(page.locator(".subagent-metrics")).toContainText("3/20");
+    await expect(page.locator(".subagent-metrics")).toContainText("$0.0100");
+    await expect(page.locator(".subagent-tools-live")).toContainText(
+      "0 outil(s)",
+    );
+    const popoverOverflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(popoverOverflow).toBeLessThanOrEqual(0);
+
+    await page.locator(".subagent-chip").nth(1).click();
+    await expect(page.locator(".subagent-popover")).toContainText(
+      "Budget atteint",
+    );
+    await expect(page.locator(".subagent-popover")).toContainText("12/12");
   });
 }

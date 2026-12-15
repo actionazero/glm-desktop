@@ -1099,6 +1099,46 @@ pub struct SubagentProfileInput {
     pub sort_order: i64,
 }
 
+/// Rôle / template de sous-agent spécialisé (v2.6.0).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubagentTemplate {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub system_prompt: String,
+    pub tools: Vec<String>,
+    pub max_iterations: u32,
+    pub default_model: Option<String>,
+    pub icon: String,
+    pub is_preset: bool,
+    pub sort_order: i64,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+/// Charge utile de création/mise à jour d'un template de sous-agent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubagentTemplateInput {
+    pub id: Option<String>,
+    pub name: String,
+    pub description: String,
+    pub system_prompt: String,
+    pub tools: Vec<String>,
+    pub max_iterations: u32,
+    pub default_model: Option<String>,
+    pub icon: String,
+    pub sort_order: i64,
+}
+
+/// Bornes du parallélisme des sous-agents (1 à 8 simultanés).
+pub const SUBAGENT_PARALLEL_MIN: u32 = 1;
+pub const SUBAGENT_PARALLEL_MAX: u32 = 8;
+pub const SUBAGENT_PARALLEL_DEFAULT: u32 = 4;
+/// Réglage SQLite du parallélisme maximal des sous-agents.
+pub const SUBAGENT_PARALLEL_KEY: &str = "subagents.maxParallel";
+
 /// Prompt réutilisable de la bibliothèque.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1237,6 +1277,7 @@ impl Db {
         };
         db.migrate()?;
         let _ = db.seed_presets()?;
+        let _ = db.seed_subagent_templates()?;
         Ok(db)
     }
 
@@ -3500,6 +3541,199 @@ impl Db {
         Ok(())
     }
 
+    // ---- Templates de sous-agents spécialisés (v2.6.0) -----------------
+
+    /// Installe les 10 rôles prédéfinis manquants sans écraser l'existant.
+    fn seed_subagent_templates(&self) -> Result<usize, MemoryError> {
+        let connection = self.lock()?;
+        let now = now_ms();
+        let mut restored = 0usize;
+        for preset in glm_core::SUBAGENT_ROLE_PRESETS {
+            let tools_json = serde_json::to_string(&preset.tools)
+                .map_err(|error| MemoryError::Invalid(error.to_string()))?;
+            restored += connection.execute(
+                "INSERT OR IGNORE INTO subagent_templates
+                    (id, name, description, system_prompt, tools, max_iterations,
+                     default_model, icon, is_preset, sort_order, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, ?9, ?10, ?10)",
+                params![
+                    preset.id,
+                    preset.name,
+                    preset.description,
+                    preset.system_prompt,
+                    tools_json,
+                    preset.max_iterations as i64,
+                    preset.default_model,
+                    preset.icon,
+                    preset.sort_order,
+                    now
+                ],
+            )?;
+        }
+        Ok(restored)
+    }
+
+    /// Restaure les rôles prédéfinis supprimés (sans écrasement).
+    pub fn restore_builtin_subagent_templates(&self) -> Result<usize, MemoryError> {
+        self.seed_subagent_templates()
+    }
+
+    pub fn list_subagent_templates(&self) -> Result<Vec<SubagentTemplate>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, name, description, system_prompt, tools, max_iterations,
+                    default_model, icon, is_preset, sort_order, created_at, updated_at
+             FROM subagent_templates
+             ORDER BY is_preset DESC, sort_order, name COLLATE NOCASE",
+        )?;
+        let rows = statement.query_map([], map_subagent_template)?;
+        let mut templates = Vec::new();
+        for row in rows {
+            templates.push(row?);
+        }
+        Ok(templates)
+    }
+
+    pub fn get_subagent_template(&self, id: &str) -> Result<Option<SubagentTemplate>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT id, name, description, system_prompt, tools, max_iterations,
+                        default_model, icon, is_preset, sort_order, created_at, updated_at
+                 FROM subagent_templates WHERE id = ?1",
+                [id],
+                map_subagent_template,
+            )
+            .optional()?)
+    }
+
+    pub fn save_subagent_template(
+        &self,
+        input: &SubagentTemplateInput,
+    ) -> Result<SubagentTemplate, MemoryError> {
+        let name = input.name.trim();
+        if name.is_empty() {
+            return Err(MemoryError::Invalid("Nom de rôle vide.".into()));
+        }
+        if name.chars().count() > 80 {
+            return Err(MemoryError::Invalid(
+                "Nom de rôle limité à 80 caractères.".into(),
+            ));
+        }
+        if input.description.chars().count() > 400 {
+            return Err(MemoryError::Invalid(
+                "Description limitée à 400 caractères.".into(),
+            ));
+        }
+        if input.system_prompt.trim().is_empty() {
+            return Err(MemoryError::Invalid("Prompt système vide.".into()));
+        }
+        if input.system_prompt.chars().count() > SUBAGENT_PROMPT_MAX_CHARS {
+            return Err(MemoryError::Invalid(format!(
+                "Prompt système limité à {SUBAGENT_PROMPT_MAX_CHARS} caractères."
+            )));
+        }
+        if !(SUBAGENT_ITERATIONS_MIN..=SUBAGENT_ITERATIONS_MAX).contains(&input.max_iterations) {
+            return Err(MemoryError::Invalid(format!(
+                "Budget d'itérations borné entre {SUBAGENT_ITERATIONS_MIN} et {SUBAGENT_ITERATIONS_MAX}."
+            )));
+        }
+        let mut tools: Vec<String> = input
+            .tools
+            .iter()
+            .map(|tool| tool.trim().to_string())
+            .filter(|tool| !tool.is_empty() && tool != glm_core::NONE_ALLOWLIST)
+            .collect();
+        tools.sort();
+        tools.dedup();
+        let tools_json = serde_json::to_string(&tools)
+            .map_err(|error| MemoryError::Invalid(error.to_string()))?;
+        let default_model = input
+            .default_model
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string);
+        let icon = input.icon.trim();
+        let icon = if icon.is_empty() { "bot" } else { icon };
+        if icon.chars().count() > 32 {
+            return Err(MemoryError::Invalid(
+                "Icône limitée à 32 caractères.".into(),
+            ));
+        }
+
+        let now = now_ms();
+        let connection = self.lock()?;
+        let conflict: Option<String> = connection
+            .query_row(
+                "SELECT id FROM subagent_templates WHERE name = ?1 COLLATE NOCASE",
+                [name],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(existing) = conflict {
+            if input.id.as_deref() != Some(existing.as_str()) {
+                return Err(MemoryError::Invalid(format!(
+                    "Un rôle nommé « {name} » existe déjà."
+                )));
+            }
+        }
+        let existing = match input.id.as_deref() {
+            Some(id) => connection
+                .query_row(
+                    "SELECT created_at, is_preset FROM subagent_templates WHERE id = ?1",
+                    [id],
+                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)? != 0)),
+                )
+                .optional()?,
+            None => None,
+        };
+        let (created_at, is_preset) = existing.unwrap_or((now, false));
+        let id = input
+            .id
+            .clone()
+            .unwrap_or_else(|| format!("role-{}", uuid::Uuid::new_v4()));
+        connection.execute(
+            "INSERT INTO subagent_templates
+                (id, name, description, system_prompt, tools, max_iterations,
+                 default_model, icon, is_preset, sort_order, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+             ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                description = excluded.description,
+                system_prompt = excluded.system_prompt,
+                tools = excluded.tools,
+                max_iterations = excluded.max_iterations,
+                default_model = excluded.default_model,
+                icon = excluded.icon,
+                sort_order = excluded.sort_order,
+                updated_at = excluded.updated_at",
+            params![
+                id,
+                name,
+                input.description.trim(),
+                input.system_prompt.trim(),
+                tools_json,
+                input.max_iterations as i64,
+                default_model,
+                icon,
+                is_preset as i64,
+                input.sort_order,
+                created_at,
+                now
+            ],
+        )?;
+        drop(connection);
+        self.get_subagent_template(&id)?
+            .ok_or_else(|| MemoryError::Invalid("template de sous-agent introuvable".into()))
+    }
+
+    pub fn delete_subagent_template(&self, id: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute("DELETE FROM subagent_templates WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
     // ---- Bibliothèque de prompts (M13) ---------------------------------
 
     pub fn list_prompts(&self) -> Result<Vec<Prompt>, MemoryError> {
@@ -5437,6 +5671,23 @@ fn map_subagent_profile(row: &rusqlite::Row<'_>) -> rusqlite::Result<SubagentPro
     })
 }
 
+fn map_subagent_template(row: &rusqlite::Row<'_>) -> rusqlite::Result<SubagentTemplate> {
+    Ok(SubagentTemplate {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        description: row.get(2)?,
+        system_prompt: row.get(3)?,
+        tools: json_string_list(&row.get::<_, String>(4)?),
+        max_iterations: row.get::<_, i64>(5)?.clamp(1, 50) as u32,
+        default_model: row.get(6)?,
+        icon: row.get(7)?,
+        is_preset: row.get::<_, i64>(8)? != 0,
+        sort_order: row.get(9)?,
+        created_at: row.get(10)?,
+        updated_at: row.get(11)?,
+    })
+}
+
 fn map_prompt(row: &rusqlite::Row<'_>) -> rusqlite::Result<Prompt> {
     Ok(Prompt {
         id: row.get(0)?,
@@ -7038,6 +7289,146 @@ mod user_memory_tests {
         db.delete_subagent_profile(&created.id)
             .expect("suppression");
         assert!(db.list_subagent_profiles().expect("liste").is_empty());
+    }
+
+    #[test]
+    fn templates_sous_agents_presets_denses_et_restauration() {
+        let db = db();
+        let templates = db.list_subagent_templates().expect("templates");
+        assert_eq!(templates.len(), 10);
+        assert!(templates.iter().all(|template| template.is_preset));
+        assert!(templates
+            .iter()
+            .all(|template| !template.system_prompt.is_empty()));
+        assert!(templates
+            .iter()
+            .all(|template| template.system_prompt.lines().count() >= 7));
+        assert!(templates.iter().all(|template| !template.icon.is_empty()));
+        assert!(templates
+            .iter()
+            .all(|template| template.max_iterations >= 1));
+        let ids: Vec<&str> = templates.iter().map(|t| t.id.as_str()).collect();
+        for expected in [
+            "dev-senior",
+            "relecteur-code",
+            "qa-tests",
+            "securite-app",
+            "refactorisation",
+            "devops",
+            "doc-tech",
+            "data-analyst",
+            "veille-web",
+            "architecte",
+        ] {
+            assert!(ids.contains(&expected), "rôle manquant: {expected}");
+        }
+        // Modification d'un prédéfini conservée, suppression puis restauration.
+        let mut edited = templates
+            .iter()
+            .find(|template| template.id == "dev-senior")
+            .expect("dev-senior")
+            .clone();
+        edited.description = "Description personnalisée.".into();
+        edited.tools = vec!["read_file".into()];
+        let saved = db
+            .save_subagent_template(&SubagentTemplateInput {
+                id: Some(edited.id.clone()),
+                name: edited.name.clone(),
+                description: edited.description.clone(),
+                system_prompt: edited.system_prompt.clone(),
+                tools: edited.tools.clone(),
+                max_iterations: edited.max_iterations,
+                default_model: edited.default_model.clone(),
+                icon: edited.icon.clone(),
+                sort_order: edited.sort_order,
+            })
+            .expect("modification template");
+        assert_eq!(saved.description, "Description personnalisée.");
+        assert!(saved.is_preset, "le drapeau prédéfini est préservé");
+        db.delete_subagent_template("architecte")
+            .expect("suppression rôle");
+        assert_eq!(db.list_subagent_templates().expect("liste").len(), 9);
+        let restored = db
+            .restore_builtin_subagent_templates()
+            .expect("restauration");
+        assert_eq!(restored, 1);
+        let templates = db.list_subagent_templates().expect("liste restaurée");
+        assert_eq!(templates.len(), 10);
+        assert_eq!(
+            db.get_subagent_template("dev-senior")
+                .expect("lecture")
+                .expect("dev-senior")
+                .description,
+            "Description personnalisée."
+        );
+    }
+
+    #[test]
+    fn templates_sous_agents_crud_custom_et_validation() {
+        let db = db();
+        let created = db
+            .save_subagent_template(&SubagentTemplateInput {
+                id: None,
+                name: "Mon rôle".into(),
+                description: "Rôle personnalisé".into(),
+                system_prompt: "Tu fais une tâche précise.".into(),
+                tools: vec!["write_file".into(), "read_file".into(), "read_file".into()],
+                max_iterations: 7,
+                default_model: Some("deepseek-chat".into()),
+                icon: "bot".into(),
+                sort_order: 5,
+            })
+            .expect("création");
+        assert!(!created.is_preset);
+        assert_eq!(created.tools, vec!["read_file", "write_file"]);
+        assert_eq!(created.max_iterations, 7);
+        assert_eq!(created.default_model.as_deref(), Some("deepseek-chat"));
+
+        // Nom unique sans tenir compte de la casse.
+        let duplicate = db.save_subagent_template(&SubagentTemplateInput {
+            id: None,
+            name: "mon rôle".into(),
+            description: String::new(),
+            system_prompt: "x".into(),
+            tools: vec![],
+            max_iterations: 5,
+            default_model: None,
+            icon: "bot".into(),
+            sort_order: 0,
+        });
+        assert!(duplicate.is_err());
+
+        let mut edit = SubagentTemplateInput {
+            id: Some(created.id.clone()),
+            name: "Mon rôle".into(),
+            description: "Modifié".into(),
+            system_prompt: "Prompt modifié".into(),
+            tools: vec![],
+            max_iterations: 12,
+            default_model: None,
+            icon: "code".into(),
+            sort_order: 1,
+        };
+        let updated = db.save_subagent_template(&edit).expect("mise à jour");
+        assert_eq!(updated.created_at, created.created_at);
+        assert_eq!(updated.description, "Modifié");
+        assert!(updated.tools.is_empty());
+
+        edit.id = None;
+        edit.max_iterations = 0;
+        assert!(db.save_subagent_template(&edit).is_err());
+        edit.max_iterations = 12;
+        edit.system_prompt = "x".repeat(SUBAGENT_PROMPT_MAX_CHARS + 1);
+        assert!(db.save_subagent_template(&edit).is_err());
+        edit.system_prompt = String::new();
+        assert!(db.save_subagent_template(&edit).is_err());
+
+        db.delete_subagent_template(&created.id)
+            .expect("suppression");
+        assert!(db
+            .get_subagent_template(&created.id)
+            .expect("lecture")
+            .is_none());
     }
 
     #[test]
