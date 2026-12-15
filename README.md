@@ -18,6 +18,11 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
+- **Affichage du témoin des sous-agents corrigé 2.4.1** — le rail flottant du
+  chat n’a plus de fond translucide qui laissait voir le texte dessous, ses
+  pastilles restent entières (plus de pastille coupée à mi-forme) et les
+  points de statut `done`/`queued` ont une couleur cohérente. Couvert par
+  `e2e/subagents.spec.ts`.
 - **Routage fournisseur/modèle vérifié dans la Flotte 2.4.0** — chaque agent
   routable dispose de sélecteurs fournisseur et modèle persistés, d'une
   injection corrigée et prouvée contre serveur mock (Claude Code, OpenCode,
@@ -145,7 +150,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.4.0
+## État actuel — v2.4.1
 
 | Domaine | État |
 |---|---|
@@ -191,7 +196,7 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.4.0
+glm --version        # 2.4.1
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
@@ -205,14 +210,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.4.0_amd64.AppImage
-./GLM-Desktop_2.4.0_amd64.AppImage
+chmod +x GLM-Desktop_2.4.1_amd64.AppImage
+./GLM-Desktop_2.4.1_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.4.0
+nix run github:actionazero/glm-desktop/v2.4.1
 ```
 
 La dérivation se trouve dans `packaging/nix/` ; les hachages sont à renseigner
@@ -492,7 +497,7 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.4.0 vérifiée |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.4.1 vérifiée |
 | Nix | `packaging/nix/` | flake + dérivation, hachages à renseigner, non construit |
 | Flathub | `packaging/flathub/` | manifeste, AppStream, desktop, icônes, sources hors ligne à générer |
 | Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout |

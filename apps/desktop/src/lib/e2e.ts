@@ -5,6 +5,7 @@
 
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
+import { useSubagentsStore } from "../store/subagents";
 
 export const E2E_MODEL = "deepseek-ai/deepseek-v4.1-flash-1017";
 export const E2E_PROVIDER = "ollama-local";
@@ -58,5 +59,6 @@ export function installE2E(): void {
     seed,
     app: useAppStore,
     chat: useChatStore,
+    subagents: useSubagentsStore,
   };
 }

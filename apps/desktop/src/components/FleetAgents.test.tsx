@@ -553,6 +553,7 @@ describe("flotte : endpoints par agent", () => {
 
     // La frappe seule n'appelle pas le backend.
     fireEvent.change(input, { target: { value: "qwen3-coder" } });
+    await waitFor(() => expect(input.value).toBe("qwen3-coder"));
     expect(onEndpointChange).not.toHaveBeenCalled();
 
     fireEvent.blur(input);

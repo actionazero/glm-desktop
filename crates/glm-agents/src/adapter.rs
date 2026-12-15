@@ -743,7 +743,15 @@ fn read_version(binary: &Path, args: &[String], env: &[(String, String)]) -> Opt
     for (key, value) in env {
         command.env(key, value);
     }
-    let output = command.output().ok()?;
+    let output = match command.output() {
+        Ok(output) => output,
+        Err(_) => {
+            // Sous forte charge parallèle, un exécutable temporaire peut
+            // renvoyer brièvement ETXTBSY/EAGAIN : une seconde tentative suffit.
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            command.output().ok()?
+        }
+    };
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     let line = stdout.lines().next().or_else(|| stderr.lines().next())?;

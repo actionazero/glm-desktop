@@ -1,10 +1,10 @@
 # Maintainer: GLM Desktop contributors
-# PKGBUILD AUR — construit depuis l'archive du tag GitHub v2.4.0.
+# PKGBUILD AUR — construit depuis l'archive du tag GitHub v2.4.1.
 #
 # Ce fichier est distinct du PKGBUILD racine (build local depuis un checkout,
 # utilisé pour l'AppImage et le paquet personnel). Voir packaging/README.md.
 pkgname=glm-desktop
-pkgver=2.4.0
+pkgver=2.4.1
 pkgrel=1
 pkgdesc="Assistant IA local : chat, serveur compatible OpenAI, flotte d'agents et artefacts"
 arch=('x86_64' 'aarch64')
@@ -28,7 +28,7 @@ optdepends=(
 makedepends=('rust' 'nodejs' 'pnpm' 'base-devel')
 conflicts=('glm-desktop-git')
 source=("$pkgname-$pkgver.tar.gz::https://github.com/actionazero/glm-desktop/archive/refs/tags/v$pkgver.tar.gz")
-# Somme de l'archive du tag v2.4.0 : à générer après publication du tag
+# Somme de l'archive du tag v2.4.1 : à générer après publication du tag
 #   updpkgsums && makepkg --printsrcinfo > .SRCINFO
 sha256sums=('SKIP')
 

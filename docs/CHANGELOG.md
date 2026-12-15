@@ -2,6 +2,29 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.4.1] — 2026-12-15
+
+### Corrigé
+
+- **Affichage du témoin (rail) des sous-agents dans le chat.** La capsule
+  flottante en haut à droite laissait apparaître le texte de la conversation
+  à travers son fond en verre (`background: --glass-bg` + `opacity: 0.86` sur
+  la barre, donc aussi sur ses enfants) et coupait la deuxième pastille à
+  mi-forme dans un conteneur `overflow-x: auto` borné à 420 px.
+  - Fond désormais **opaque** (`--bg-1`, bordure `--border-strong`, ombre
+    `--shadow-2`) et suppression de l’opacité atténuée : plus de texte
+    « installé » / « non lancé » visible sous les pastilles.
+  - Largeur maximale portée à `min(560px, 100% - 2 gouttières)` et pastilles
+    `flex: 0 1 auto; min-width: 0` : chaque pastille reste entière (arrondie,
+    texte tronqué par ellipse) au lieu d’être coupée par le débordement caché.
+  - Témoins de statut colorés de façon cohérente : `done` en vert
+    (`--success`), `queued` en ambre (`--warning`), en plus de `running`
+    (vert pulsé) et `failed`/`stopped` (rouge).
+  - Nouveau test E2E Playwright `e2e/subagents.spec.ts` (1024 px et 720 px) :
+    fond opaque, opacité 1, aucune pastille coupée, aucun débordement
+    horizontal, couleurs des témoins `failed`/`done` distinctes. Store
+    `subagents` exposé uniquement au point d’entrée E2E (`?e2e=1`).
+
 ## [2.4.0] — 2026-12-15
 
 ### Ajouté

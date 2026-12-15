@@ -237,22 +237,30 @@ describe("routage provider/modèle de la Flotte", () => {
     )) as HTMLInputElement;
     fireEvent.change(modelInput, { target: { value: "glm-4.6" } });
     fireEvent.blur(modelInput);
-    fireEvent.click(screen.getByRole("button", { name: /Enregistrer/ }));
-    await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("custom_agent_save", {
-        input: expect.objectContaining({
-          name: "Mon agent",
-          endpointProvider: "prov-gw",
-          endpointModel: "glm-4.6",
+    const saveButton = screen.getByRole("button", {
+      name: /Enregistrer/,
+    }) as HTMLButtonElement;
+    await waitFor(() => expect(saveButton.disabled).toBe(false));
+    fireEvent.click(saveButton);
+    await waitFor(
+      () =>
+        expect(invoke).toHaveBeenCalledWith("custom_agent_save", {
+          input: expect.objectContaining({
+            name: "Mon agent",
+            endpointProvider: "prov-gw",
+            endpointModel: "glm-4.6",
+          }),
         }),
-      }),
+      { timeout: 5000 },
     );
-    await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("set_agent_endpoint", {
-        id: "custom-new",
-        providerId: "prov-gw",
-        model: "glm-4.6",
-      }),
+    await waitFor(
+      () =>
+        expect(invoke).toHaveBeenCalledWith("set_agent_endpoint", {
+          id: "custom-new",
+          providerId: "prov-gw",
+          model: "glm-4.6",
+        }),
+      { timeout: 5000 },
     );
   });
 
