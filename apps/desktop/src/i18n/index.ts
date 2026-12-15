@@ -993,6 +993,12 @@ const fr = {
   "connections.oauthOverrideHint": "Surcharge pour test / self-hosted",
   "connections.oauthStart": "Connecter avec OAuth",
   "connections.oauthPending": "En attente du navigateur…",
+  "connections.oauthMissing":
+    "Client ID et Client secret OAuth requis pour lancer la connexion.",
+  "connections.oauthFieldsHint":
+    "OAuth nécessite votre propre application développeur (Client ID + Client secret). Le secret n'est jamais écrit en base.",
+  "connections.clientSecretPlaceholder":
+    "Client secret requis (jamais stocké en base)",
   "connections.tokenSaved": "Connexion vérifiée : jeton enregistré dans le Secret Service.",
   "connections.tokenPlaceholder": "Collez le jeton du bot / PAT",
   "connections.passwordPlaceholder": "Mot de passe IMAP/SMTP",
@@ -2622,6 +2628,12 @@ const en: Record<MessageKey, string> = {
   "connections.oauthOverrideHint": "Override for tests / self-hosting",
   "connections.oauthStart": "Connect with OAuth",
   "connections.oauthPending": "Waiting for browser…",
+  "connections.oauthMissing":
+    "OAuth Client ID and Client secret are required to start the connection.",
+  "connections.oauthFieldsHint":
+    "OAuth requires your own developer application (Client ID + Client secret). The secret is never written to the database.",
+  "connections.clientSecretPlaceholder":
+    "Client secret required (never stored in the database)",
   "connections.tokenSaved": "Connection verified: token saved in the Secret Service.",
   "connections.tokenPlaceholder": "Paste the bot token / PAT",
   "connections.passwordPlaceholder": "IMAP/SMTP password",

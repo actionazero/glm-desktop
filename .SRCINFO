@@ -1,6 +1,6 @@
 pkgbase = glm-desktop
 	pkgdesc = Assistant IA local : chat, serveur compatible OpenAI, flotte d'agents et artefacts
-	pkgver = 2.7.2
+	pkgver = 2.7.3
 	pkgrel = 1
 	url = https://github.com/actionazero/glm-desktop
 	arch = x86_64

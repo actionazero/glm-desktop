@@ -84,6 +84,7 @@ export function ConnectionsView() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [oauthBusy, setOauthBusy] = useState(false);
+  const [oauthError, setOauthError] = useState<string | null>(null);
   const [whatsappQr, setWhatsappQr] = useState<string | null>(null);
   const [pendingDisconnect, setPendingDisconnect] =
     useState<ConnectionView | null>(null);
@@ -215,6 +216,7 @@ export function ConnectionsView() {
     setClientSecret("");
     setWhatsappQr(null);
     setError(null);
+    setOauthError(null);
   }
 
   function openById(id: string) {
@@ -317,11 +319,26 @@ export function ConnectionsView() {
   }
 
   async function startOAuth() {
-    if (!selected || !draft.clientId.trim() || !clientSecret.trim()) return;
+    if (!selected) return;
+    const missing: string[] = [];
+    if (!draft.clientId.trim()) missing.push(t("connections.clientId"));
+    if (!clientSecret.trim()) missing.push(t("connections.clientSecret"));
+    if (missing.length > 0) {
+      setOauthError(t("connections.oauthMissing"));
+      setError(null);
+      return;
+    }
     setBusy("oauth");
     setOauthBusy(true);
+    setOauthError(null);
     setError(null);
     try {
+      // Enregistre la configuration non secrète (Client ID, URLs optionnelles)
+      // avant de lancer le navigateur OAuth.
+      await invoke("connection_save_config", {
+        id: selected.id,
+        config: draft,
+      });
       await invoke<string>("connection_oauth_start", {
         id: selected.id,
         clientId: draft.clientId.trim(),
@@ -330,7 +347,7 @@ export function ConnectionsView() {
       setNotice(t("connections.oauthPending"));
     } catch (oauthError) {
       setOauthBusy(false);
-      setError(errorMessage(oauthError));
+      setOauthError(errorMessage(oauthError));
     } finally {
       setBusy(null);
     }
@@ -904,12 +921,13 @@ export function ConnectionsView() {
                     <span>{t("connections.clientId")}</span>
                     <input
                       value={draft.clientId}
-                      onChange={(event) =>
+                      onChange={(event) => {
+                        setOauthError(null);
                         setDraft((current) => ({
                           ...current,
                           clientId: event.target.value,
-                        }))
-                      }
+                        }));
+                      }}
                     />
                   </label>
                   <label className="field">
@@ -917,8 +935,11 @@ export function ConnectionsView() {
                     <input
                       type="password"
                       value={clientSecret}
-                      onChange={(event) => setClientSecret(event.target.value)}
-                      placeholder={t("connections.secretKept")}
+                      onChange={(event) => {
+                        setOauthError(null);
+                        setClientSecret(event.target.value);
+                      }}
+                      placeholder={t("connections.clientSecretPlaceholder")}
                     />
                   </label>
                   {[
@@ -953,6 +974,14 @@ export function ConnectionsView() {
                       ? t("connections.oauthPending")
                       : t("connections.oauthStart")}
                   </button>
+                  <p className="field-hint">
+                    {t("connections.oauthFieldsHint")}
+                  </p>
+                  {oauthError && (
+                    <p className="mcp-error connection-oauth-error" role="alert">
+                      {oauthError}
+                    </p>
+                  )}
                 </>
               )}
 

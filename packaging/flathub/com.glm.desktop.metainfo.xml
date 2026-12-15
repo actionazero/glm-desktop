@@ -61,6 +61,11 @@
     <content_attribute id="social-chat">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="2.7.3" date="2026-12-15">
+      <description>
+        <p>Correctif OAuth : le bouton « Connecter avec OAuth » n’est plus silencieux quand Client ID/Client secret manquent (message d’erreur immédiat près du bouton, champ requis, sauvegarde de la configuration avant lancement du navigateur).</p>
+      </description>
+    </release>
     <release version="2.7.2" date="2026-12-15">
       <description>
         <p>Retrait complet du connecteur Obsidian (11 connecteurs restants) : plus besoin de garder Obsidian ouvert. Migration SQLite v22 supprimant les données/config Obsidian et purge du secret du trousseau.</p>

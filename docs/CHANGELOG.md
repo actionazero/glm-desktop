@@ -2,6 +2,40 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.7.3] — 2026-12-15
+
+### Corrigé — bouton « Connecter avec OAuth » sans effet
+
+- **Diagnostic** : dans `ConnectionsView.tsx`, `startOAuth()` commençait par
+  `if (!selected || !draft.clientId.trim() || !clientSecret.trim()) return;`.
+  Un clic sans Client ID / Client secret ne déclenchait donc **aucun appel**,
+  aucun message et le bouton restait inchangé (capture du 23:28:20). De plus,
+  le placeholder du secret affichait « Stocké dans le Secret Service » alors
+  que le client secret n'est volontairement jamais persisté.
+- **Corrections** :
+  - validation explicite au clic : message immédiat **sous le bouton OAuth**
+    (« Client ID et Client secret OAuth requis pour lancer la connexion. »)
+    avec `role=alert`, effacé dès la saisie ; plus de retour silencieux ;
+  - aide visible sous le bouton (« OAuth nécessite votre propre application
+    développeur (Client ID + Client secret). Le secret n'est jamais écrit en
+    base. ») et placeholder du secret corrigé (« Client secret requis
+    (jamais stocké en base) ») ;
+  - la configuration non secrète (Client ID, URLs OAuth optionnelles) est
+    maintenant enregistrée via `connection_save_config` juste avant
+    `connection_oauth_start`, pour que le flux utilise bien les valeurs
+    saisies ;
+  - en cas d'erreur de lancement, le message s'affiche aussi localement sous
+    le bouton.
+- **Tests** : nouveau test Vitest dans `ConnectionsStatus.test.tsx` : clic à
+  vide → message d'erreur visible et aucun appel `connection_oauth_start` ;
+  remplissage Client ID + Client secret → `connection_save_config` puis
+  `connection_oauth_start` appelés avec les valeurs saisies. `pnpm check`
+  vert (245 tests Vitest, Rust workspace, clippy `-D warnings`, 10 E2E).
+- **Limite** : le Client ID et le Client secret OAuth restent ceux de votre
+  propre application développeur chez le fournisseur (Google, Microsoft,
+  GitHub, Slack ou Notion) ; GLM Desktop ne peut pas fournir ces
+  identifiants à votre place.
+
 ## [2.7.2] — 2026-12-15
 
 ### Supprimé — connecteur Obsidian retiré

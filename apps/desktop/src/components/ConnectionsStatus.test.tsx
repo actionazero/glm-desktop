@@ -344,6 +344,62 @@ describe("Connexions — états vérifiés et actions", () => {
     ).toBeTruthy();
   });
 
+  it("OAuth signale les champs manquants puis lance la connexion", async () => {
+    catalogue = [
+      connection({
+        id: "github",
+        label: "GitHub",
+        category: "productivity",
+        auth: "token",
+        oauthSupported: true,
+        status: "needs-auth",
+        hasSecret: false,
+        identity: null,
+        capabilities: ["list_repos", "read_issues", "create_issue"],
+      }),
+    ];
+    const original = vi.mocked(invoke).getMockImplementation();
+    vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "connection_save_config") {
+        return catalogue[0];
+      }
+      if (command === "connection_oauth_start") {
+        return "Connexion OAuth démarrée : le navigateur va s'ouvrir.";
+      }
+      if (original) return (original as (cmd: string, a?: unknown) => Promise<unknown>)(command, args);
+      return undefined;
+    });
+    render(<ConnectionsView />);
+    await screen.findByText("GitHub");
+    const card = screen.getByText("GitHub").closest(".connection-card") as HTMLElement;
+    fireEvent.click(within(card).getByRole("button", { name: "Connecter" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Connecter avec OAuth" }));
+    expect(await within(dialog).findByText("Client ID et Client secret OAuth requis pour lancer la connexion.")).toBeTruthy();
+    expect(vi.mocked(invoke)).not.toHaveBeenCalledWith(
+      "connection_oauth_start",
+      expect.anything(),
+    );
+    fireEvent.change(within(dialog).getByLabelText("Client ID OAuth"), {
+      target: { value: "client-123" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Client secret OAuth"), {
+      target: { value: "secret-456" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Connecter avec OAuth" }));
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("connection_oauth_start", {
+        id: "github",
+        clientId: "client-123",
+        clientSecret: "secret-456",
+      }),
+    );
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("connection_save_config", {
+      id: "github",
+      config: expect.objectContaining({ clientId: "client-123" }),
+    });
+  });
+
   it("affiche le badge de source du chat avec l'icône du service", () => {
     useChatStore.setState({
       status: "idle",
