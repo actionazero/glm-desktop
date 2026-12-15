@@ -938,6 +938,28 @@ const fr = {
   "connections.category.messaging": "Messageries",
   "connections.category.email-calendar": "Email & Calendrier",
   "connections.category.productivity": "Productivité & Forge",
+  "connections.tabConnectors": "Connecteurs",
+  "connections.retry": "Réessayer",
+  "connections.retryAt": "Prochaine tentative : {time}",
+  "connections.error.auth":
+    "Jeton expiré ou révoqué — régénérez-le dans {name} puis reconnectez.",
+  "connections.error.network":
+    "Service injoignable (réseau). Une nouvelle tentative automatique est planifiée.",
+  "connections.error.rateLimit":
+    "Limite de requêtes atteinte. Une nouvelle tentative automatique est planifiée.",
+  "connections.error.dependency": "Dépendance manquante : {detail}",
+  "connections.error.pairing":
+    "WhatsApp n'est pas appairé : démarrez l'appairage et scannez le QR.",
+  "connections.error.denied": "Opération refusée par le service.",
+  "connections.error.api":
+    "Réponse ou configuration refusée par le service ({detail}).",
+  "connections.connectedAs": "Connecté : {identity}.",
+  "connections.disconnected": "{name} déconnecté et secret supprimé du trousseau.",
+  "connections.conversations": "Conversations",
+  "connections.noConversations": "Aucune conversation reçue pour l'instant.",
+  "connections.itemsCount": "{count} élément(s)",
+  "connections.lastPing": "Dernier ping :",
+  "connections.noResults": "Aucune connexion ne correspond.",
   "connections.status.connected": "Connecté",
   "connections.status.needs-auth": "Connexion requise",
   "connections.status.error": "Erreur",
@@ -971,7 +993,7 @@ const fr = {
   "connections.oauthOverrideHint": "Surcharge pour test / self-hosted",
   "connections.oauthStart": "Connecter avec OAuth",
   "connections.oauthPending": "En attente du navigateur…",
-  "connections.tokenSaved": "Jeton enregistré dans le Secret Service.",
+  "connections.tokenSaved": "Connexion vérifiée : jeton enregistré dans le Secret Service.",
   "connections.tokenPlaceholder": "Collez le jeton du bot / PAT",
   "connections.passwordPlaceholder": "Mot de passe IMAP/SMTP",
   "connections.test": "Tester",
@@ -1053,6 +1075,11 @@ const fr = {
     "Lire l'historique d'un salon, lister les salons et poster si l'envoi est activé.",
   "connections.slack.steps":
     "Créez une app Slack avec un bot token, invitez le bot dans un salon, puis collez le jeton.",
+  "tools.connectionPreviewTitle": "Envoi via connecteur",
+  "tools.connectionTarget": "Destination",
+  "tools.connectionMessage": "Message envoyé",
+  "tools.connectionApprovalNote":
+    "Une approbation explicite est demandée à chaque envoi via un connecteur ; elle ne peut pas être mémorisée.",
   "message.sourceUsed": "Source : {name}",
   "settings.connections.intro":
     "Chaque connecteur se configure dans le panneau Connexions. Les jetons restent dans le Secret Service.",
@@ -1273,6 +1300,7 @@ const fr = {
   "model.recommended": "Modèles recommandés (non installés)",
   "model.oneAtATime": "Un seul modèle chargé à la fois.",
   "common.save": "Enregistrer",
+  "common.details": "Détails",
   "chat.thinking": "réfléchit…",
   "chat.generating": "écrit…",
   "message.copy": "Copier",
@@ -2544,6 +2572,28 @@ const en: Record<MessageKey, string> = {
   "connections.category.messaging": "Messaging",
   "connections.category.email-calendar": "Email & Calendar",
   "connections.category.productivity": "Productivity & Forge",
+  "connections.tabConnectors": "Connectors",
+  "connections.retry": "Retry",
+  "connections.retryAt": "Next attempt: {time}",
+  "connections.error.auth":
+    "Token expired or revoked — regenerate it in {name}, then reconnect.",
+  "connections.error.network":
+    "Service unreachable (network). An automatic retry is scheduled.",
+  "connections.error.rateLimit":
+    "Rate limit reached. An automatic retry is scheduled.",
+  "connections.error.dependency": "Missing dependency: {detail}",
+  "connections.error.pairing":
+    "WhatsApp is not paired: start pairing and scan the QR code.",
+  "connections.error.denied": "Operation denied by the service.",
+  "connections.error.api":
+    "Response or configuration refused by the service ({detail}).",
+  "connections.connectedAs": "Connected: {identity}.",
+  "connections.disconnected": "{name} disconnected and secret removed from keyring.",
+  "connections.conversations": "Conversations",
+  "connections.noConversations": "No conversation received yet.",
+  "connections.itemsCount": "{count} item(s)",
+  "connections.lastPing": "Last ping:",
+  "connections.noResults": "No connection matches.",
   "connections.status.connected": "Connected",
   "connections.status.needs-auth": "Connection required",
   "connections.status.error": "Error",
@@ -2577,7 +2627,7 @@ const en: Record<MessageKey, string> = {
   "connections.oauthOverrideHint": "Override for tests / self-hosting",
   "connections.oauthStart": "Connect with OAuth",
   "connections.oauthPending": "Waiting for browser…",
-  "connections.tokenSaved": "Token saved in the Secret Service.",
+  "connections.tokenSaved": "Connection verified: token saved in the Secret Service.",
   "connections.tokenPlaceholder": "Paste the bot token / PAT",
   "connections.passwordPlaceholder": "IMAP/SMTP password",
   "connections.test": "Test",
@@ -2659,6 +2709,11 @@ const en: Record<MessageKey, string> = {
     "Read channel history, list channels and post when sending is enabled.",
   "connections.slack.steps":
     "Create a Slack app with a bot token, invite the bot to a channel, then paste the token.",
+  "tools.connectionPreviewTitle": "Connector send",
+  "tools.connectionTarget": "Destination",
+  "tools.connectionMessage": "Message to send",
+  "tools.connectionApprovalNote":
+    "Explicit approval is requested for every connector send; it can never be remembered.",
   "message.sourceUsed": "Source: {name}",
   "settings.connections.intro":
     "Each connector is configured in the Connections panel. Tokens stay in the Secret Service.",
@@ -2877,6 +2932,7 @@ const en: Record<MessageKey, string> = {
   "model.recommended": "Recommended models (not installed)",
   "model.oneAtATime": "Only one model loaded at a time.",
   "common.save": "Save",
+  "common.details": "Details",
   "chat.thinking": "thinking…",
   "chat.generating": "writing…",
   "message.copy": "Copy",

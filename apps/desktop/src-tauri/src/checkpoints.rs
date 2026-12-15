@@ -5,7 +5,7 @@ use std::process::Command;
 
 use glm_memory::AgentCheckpoint;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Runtime};
 
 use crate::state::AppState;
 
@@ -65,8 +65,8 @@ fn repo_is_clean(repo: &str) -> bool {
 }
 
 /// Crée un checkpoint si le dépôt est propre, une seule fois par message.
-pub fn ensure_checkpoint(
-    app: &AppHandle,
+pub fn ensure_checkpoint<R: Runtime>(
+    app: &AppHandle<R>,
     state: &AppState,
     session_id: &str,
     message_id: &str,

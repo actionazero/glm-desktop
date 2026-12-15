@@ -7,7 +7,6 @@ import {
   Copy,
   FileText,
   GitBranch,
-  Link2,
   Pencil,
   RefreshCw,
   Volume2,
@@ -19,6 +18,7 @@ import { DotAvatar } from "./DotAvatar";
 import { Markdown } from "./Markdown";
 import { extractArtifacts } from "../lib/artifacts";
 import { connectionFromToolName } from "../lib/connections";
+import { ConnectorIcon } from "../lib/connectorIcons";
 import { documentSourcesFromToolCalls } from "../lib/documents";
 import { useChatStore } from "../store/chat";
 import { useAppStore } from "../store/app";
@@ -239,7 +239,7 @@ export const MessageItem = memo(function MessageItem({
           <div className="message-sources">
             {connectionSources.map((id) => (
               <span className="message-source" key={id}>
-                <Link2 size={12} strokeWidth={1.8} />
+                <ConnectorIcon id={id} size={12} />
                 {t("message.sourceUsed", {
                   name: t(`connections.${id}.label` as MessageKey),
                 })}

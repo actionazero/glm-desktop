@@ -123,8 +123,8 @@ struct BudgetPayload {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn emit_budget(
-    app: &AppHandle,
+fn emit_budget<R: Runtime>(
+    app: &AppHandle<R>,
     session_id: &str,
     message_id: &str,
     used: usize,
@@ -204,8 +204,8 @@ pub(crate) fn sampling_for_bot(bot: Option<&glm_memory::Bot>) -> SamplingOptions
 
 /// Lance une génération en arrière-plan et retourne son jeton d'annulation.
 #[allow(clippy::too_many_arguments)]
-pub fn start_generation(
-    app: AppHandle,
+pub fn start_generation<R: Runtime>(
+    app: AppHandle<R>,
     state: AppState,
     session_id: String,
     assistant_id: String,
@@ -747,8 +747,8 @@ fn compact_observations(conversation: &mut [Message], keep_recent: usize) {
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn build_checkpoint(
-    app: &AppHandle,
+async fn build_checkpoint<R: Runtime>(
+    app: &AppHandle<R>,
     session_id: &str,
     assistant_id: &str,
     provider: &Arc<dyn Provider>,
@@ -836,6 +836,7 @@ pub(crate) async fn request_approval<R: Runtime>(
             },
         );
     }
+    let connection_write = crate::approvals::is_connection_write(state, &call.name);
     let _ = app.emit(
         EVENT_APPROVAL,
         ApprovalPayload {
@@ -845,8 +846,9 @@ pub(crate) async fn request_approval<R: Runtime>(
             name: call.name.clone(),
             arguments: call.arguments.clone(),
             requires_approval: true,
-            auto_approvable: !crate::approvals::is_blacklisted(state, spec),
-            always_allow_enabled: crate::approvals::always_allow_enabled(state),
+            auto_approvable: !crate::approvals::is_blacklisted(state, spec) && !connection_write,
+            always_allow_enabled: crate::approvals::always_allow_enabled(state)
+                && !connection_write,
             security: security.as_ref().map(|(class, _)| class.clone()),
             security_reason: security.map(|(_, reason)| reason),
         },

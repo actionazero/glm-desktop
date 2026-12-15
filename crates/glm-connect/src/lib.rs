@@ -27,6 +27,22 @@ pub enum ConnectError {
     Io(#[from] std::io::Error),
     #[error("opération refusée : {0}")]
     Denied(String),
+    #[error("limite de requêtes atteinte (réessayer dans {0} s)")]
+    RateLimit(u64),
+}
+
+impl ConnectError {
+    /// Code stable pour l'UI i18n et la télémétrie locale.
+    pub fn code(&self) -> &'static str {
+        match self {
+            ConnectError::Network(_) => "network",
+            ConnectError::NeedsAuth => "auth",
+            ConnectError::Invalid(_) => "api",
+            ConnectError::Io(_) => "io",
+            ConnectError::Denied(_) => "denied",
+            ConnectError::RateLimit(_) => "rate_limit",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -697,6 +713,36 @@ fn http_client() -> Result<reqwest::Client, ConnectError> {
         .map_err(|error| ConnectError::Network(error.to_string()))
 }
 
+fn identity_from_ping(id: ConnectorId, value: &Value) -> Option<String> {
+    let nested = value.get("result").unwrap_or(value);
+    let text = |pointer: &str| {
+        nested
+            .pointer(pointer)
+            .or_else(|| value.pointer(pointer))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|entry| !entry.is_empty())
+            .map(str::to_string)
+    };
+    match id {
+        ConnectorId::Telegram => text("/username")
+            .map(|username| format!("@{username}"))
+            .or_else(|| text("/first_name")),
+        ConnectorId::Github => text("/login"),
+        ConnectorId::Discord => text("/username"),
+        ConnectorId::Slack => text("/user"),
+        ConnectorId::Matrix => text("/user_id"),
+        ConnectorId::Gmail => text("/emailAddress"),
+        ConnectorId::Outlook => text("/userPrincipalName")
+            .or_else(|| text("/mail"))
+            .or_else(|| text("/displayName")),
+        ConnectorId::Notion => text("/bot/owner/user/name")
+            .or_else(|| text("/name"))
+            .or_else(|| text("/id")),
+        _ => text("/name").or_else(|| text("/id")),
+    }
+}
+
 impl HttpConnection {
     pub fn new(id: ConnectorId, config: &ConnectorConfig, token: StoredToken) -> Self {
         let base_url = if config.base_url.trim().is_empty() {
@@ -755,12 +801,22 @@ impl HttpConnection {
             .await
             .map_err(|error| ConnectError::Network(error.to_string()))?;
         let status = response.status();
+        let retry_after = response
+            .headers()
+            .get("retry-after")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.trim().parse::<u64>().ok());
         let text = response
             .text()
             .await
             .map_err(|error| ConnectError::Network(error.to_string()))?;
         if status.as_u16() == 401 || status.as_u16() == 403 {
             return Err(ConnectError::NeedsAuth);
+        }
+        if status.as_u16() == 429 {
+            return Err(ConnectError::RateLimit(
+                retry_after.unwrap_or(60).clamp(1, 900),
+            ));
         }
         if !status.is_success() {
             return Err(ConnectError::Invalid(format!(
@@ -803,46 +859,26 @@ impl HttpConnection {
         .await
     }
 
-    pub async fn ping(&self) -> Result<(), ConnectError> {
-        match self.id {
-            ConnectorId::Telegram => {
-                self.get(&format!("/bot{}/getMe", self.bearer()?)).await?;
-            }
-            ConnectorId::Github => {
-                self.get("/user").await?;
-            }
-            ConnectorId::Discord => {
-                self.get("/users/@me").await?;
-            }
-            ConnectorId::Slack => {
-                self.post("/auth.test", json!({})).await?;
-            }
-            ConnectorId::Matrix => {
-                self.get("/_matrix/client/v3/account/whoami").await?;
-            }
-            ConnectorId::Gmail => {
-                self.get("/gmail/v1/users/me/profile").await?;
-            }
-            ConnectorId::GoogleCalendar => {
-                self.get("/calendar/v3/users/me/calendarList").await?;
-            }
-            ConnectorId::Outlook => {
-                self.get("/me").await?;
-            }
-            ConnectorId::Notion => {
-                self.get("/users/me").await?;
-            }
-            ConnectorId::Obsidian => {
-                self.get("/").await?;
-            }
+    pub async fn ping(&self) -> Result<Option<String>, ConnectError> {
+        let value = match self.id {
+            ConnectorId::Telegram => self.get(&format!("/bot{}/getMe", self.bearer()?)).await?,
+            ConnectorId::Github => self.get("/user").await?,
+            ConnectorId::Discord => self.get("/users/@me").await?,
+            ConnectorId::Slack => self.post("/auth.test", json!({})).await?,
+            ConnectorId::Matrix => self.get("/_matrix/client/v3/account/whoami").await?,
+            ConnectorId::Gmail => self.get("/gmail/v1/users/me/profile").await?,
+            ConnectorId::GoogleCalendar => self.get("/calendar/v3/users/me/calendarList").await?,
+            ConnectorId::Outlook => self.get("/me").await?,
+            ConnectorId::Notion => self.get("/users/me").await?,
+            ConnectorId::Obsidian => self.get("/").await?,
             ConnectorId::Imap => return Err(ConnectError::Denied("IMAP géré séparément".into())),
             ConnectorId::Whatsapp => {
                 return Err(ConnectError::Denied(
                     "WhatsApp géré par la passerelle".into(),
                 ))
             }
-        }
-        Ok(())
+        };
+        Ok(identity_from_ping(self.id, &value))
     }
 
     pub async fn execute(
@@ -856,6 +892,20 @@ impl HttpConnection {
                 .unwrap_or("")
                 .to_string()
         };
+        let channel = |args: &Value| -> String {
+            ["channel", "chat_id", "to"]
+                .iter()
+                .find_map(|key| args.get(*key).and_then(Value::as_str))
+                .unwrap_or("")
+                .to_string()
+        };
+        let recipient = |args: &Value| -> String {
+            ["to", "channel", "chat_id"]
+                .iter()
+                .find_map(|key| args.get(*key).and_then(Value::as_str))
+                .unwrap_or("")
+                .to_string()
+        };
         let limit = args
             .get("limit")
             .and_then(Value::as_u64)
@@ -863,8 +913,24 @@ impl HttpConnection {
             .clamp(1, 50);
         let value = match (self.id, capability) {
             (ConnectorId::Telegram, Capability::ReadMessages) => {
+                let offset = args
+                    .get("offset")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0)
+                    .max(0);
+                let timeout = args
+                    .get("timeout")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0)
+                    .min(50);
+                let allowed = urlencoding::encode("[\"message\"]");
+                let offset_part = if offset > 0 {
+                    format!("&offset={offset}")
+                } else {
+                    String::new()
+                };
                 self.get(&format!(
-                    "/bot{}/getUpdates?limit={limit}",
+                    "/bot{}/getUpdates?limit={limit}&timeout={timeout}{offset_part}&allowed_updates={allowed}",
                     self.bearer()?
                 ))
                 .await?
@@ -872,7 +938,7 @@ impl HttpConnection {
             (ConnectorId::Telegram, Capability::SendMessage) => {
                 self.post(
                     &format!("/bot{}/sendMessage", self.bearer()?),
-                    json!({ "chat_id": text(args, "channel"), "text": text(args, "text") }),
+                    json!({ "chat_id": channel(args), "text": text(args, "text") }),
                 )
                 .await?
             }
@@ -889,13 +955,13 @@ impl HttpConnection {
             (ConnectorId::Discord, Capability::ReadMessages) => {
                 self.get(&format!(
                     "/channels/{}/messages?limit={limit}",
-                    text(args, "channel")
+                    channel(args)
                 ))
                 .await?
             }
             (ConnectorId::Discord, Capability::SendMessage) => {
                 self.post(
-                    &format!("/channels/{}/messages", text(args, "channel")),
+                    &format!("/channels/{}/messages", channel(args)),
                     json!({ "content": text(args, "text") }),
                 )
                 .await?
@@ -907,14 +973,14 @@ impl HttpConnection {
             (ConnectorId::Slack, Capability::ReadMessages) => {
                 self.post(
                     "/conversations.history",
-                    json!({ "channel": text(args, "channel"), "limit": limit }),
+                    json!({ "channel": channel(args), "limit": limit }),
                 )
                 .await?
             }
             (ConnectorId::Slack, Capability::SendMessage) => {
                 self.post(
                     "/chat.postMessage",
-                    json!({ "channel": text(args, "channel"), "text": text(args, "text") }),
+                    json!({ "channel": channel(args), "text": text(args, "text") }),
                 )
                 .await?
             }
@@ -924,7 +990,7 @@ impl HttpConnection {
             (ConnectorId::Matrix, Capability::ReadMessages) => {
                 self.get(&format!(
                     "/_matrix/client/v3/rooms/{}/messages?dir=b&limit={limit}",
-                    text(args, "channel")
+                    channel(args)
                 ))
                 .await?
             }
@@ -932,7 +998,7 @@ impl HttpConnection {
                 self.put(
                     &format!(
                         "/_matrix/client/v3/rooms/{}/send/m.room.message/{}",
-                        text(args, "channel"),
+                        channel(args),
                         glm_now()
                     ),
                     json!({ "msgtype": "m.text", "body": text(args, "text") }),
@@ -950,7 +1016,7 @@ impl HttpConnection {
             (ConnectorId::Gmail, Capability::SendMessage) => {
                 let mail = format!(
                     "To: {}\r\nSubject: {}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{}",
-                    text(args, "to"),
+                    recipient(args),
                     text(args, "subject"),
                     text(args, "text")
                 );
@@ -988,7 +1054,7 @@ impl HttpConnection {
                     json!({ "message": {
                         "subject": text(args, "subject"),
                         "body": { "contentType": "Text", "content": text(args, "text") },
-                        "toRecipients": [{ "emailAddress": { "address": text(args, "to") } }]
+                        "toRecipients": [{ "emailAddress": { "address": recipient(args) } }]
                     }}),
                 )
                 .await?

@@ -29,14 +29,18 @@ pub fn connection_save_config(
     state.connections.save_config(parse(&id)?, config)
 }
 
-#[tauri::command(async)]
-pub fn connection_set_enabled(
+#[tauri::command]
+pub async fn connection_set_enabled(
     state: State<'_, AppState>,
     id: String,
     enabled: bool,
 ) -> Result<ConnectionView, String> {
     let connector = parse(&id)?;
     state.connections.set_enabled(connector, enabled)?;
+    if enabled && state.connections.get(connector)?.has_secret {
+        // Activation = vérification live ; en cas d'échec la vue passe en Erreur.
+        let _ = state.connections.test(connector).await;
+    }
     state.connections.get(connector)
 }
 
@@ -51,8 +55,8 @@ pub fn connection_set_send_allowed(
     state.connections.get(connector)
 }
 
-#[tauri::command(async)]
-pub fn connection_set_token(
+#[tauri::command]
+pub async fn connection_set_token(
     state: State<'_, AppState>,
     id: String,
     token: String,
@@ -62,14 +66,15 @@ pub fn connection_set_token(
     if token.is_empty() {
         return Err("Le jeton est vide.".into());
     }
+    // Enregistre au trousseau puis vérifie réellement le service (getMe / ping).
     state
         .connections
-        .store_secret(connector, StoredToken::bearer(token))?;
-    state.connections.get(connector)
+        .store_and_verify(connector, StoredToken::bearer(token))
+        .await
 }
 
-#[tauri::command(async)]
-pub fn connection_set_password(
+#[tauri::command]
+pub async fn connection_set_password(
     state: State<'_, AppState>,
     id: String,
     username: String,
@@ -95,8 +100,8 @@ pub fn connection_set_password(
         .map_err(|error| error.to_string())?;
     state
         .connections
-        .store_secret(connector, StoredToken::password(&password))?;
-    state.connections.get(connector)
+        .store_and_verify(connector, StoredToken::password(&password))
+        .await
 }
 
 #[tauri::command]
@@ -132,16 +137,13 @@ pub async fn connections_reevaluate(
 ) -> Result<usize, String> {
     let mut connected = 0;
     for id in ConnectorId::ALL {
-        if state
-            .connections
-            .get(id)
-            .map(|view| view.status == "connected")
-            .unwrap_or(false)
-        {
-            match state.connections.test(id).await {
-                Ok(view) if view.status == "connected" => connected += 1,
-                _ => {}
-            }
+        let view = state.connections.get(id)?;
+        if !view.enabled || !view.has_secret || id == ConnectorId::Whatsapp {
+            continue;
+        }
+        match state.connections.test(id).await {
+            Ok(view) if view.status == "connected" => connected += 1,
+            _ => {}
         }
     }
     let _ = app.emit(EVENT_UPDATE, ());
@@ -184,46 +186,93 @@ pub fn connection_oauth_start(
     let connector_id = connector.as_str().to_string();
     let db = state.db.clone();
     let app_handle = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let result =
-            glm_connect::oauth_loopback(&provider, client_id.trim(), client_secret.trim(), true);
+    let manager = state.connections.clone();
+    tauri::async_runtime::spawn(async move {
+        let provider_for_loopback = provider.clone();
+        let client_id_owned = client_id.trim().to_string();
+        let client_secret_owned = client_secret.trim().to_string();
+        let outcome = tauri::async_runtime::spawn_blocking(move || {
+            glm_connect::oauth_loopback(
+                &provider_for_loopback,
+                &client_id_owned,
+                &client_secret_owned,
+                true,
+            )
+        })
+        .await;
+        let result = match outcome {
+            Ok(result) => result.map_err(|error| error.to_string()),
+            Err(error) => Err(format!("Tâche OAuth interrompue : {error}")),
+        };
         match result {
-            Ok(token) => {
-                let store = crate::secrets::store(
-                    &format!("connection/{connector_id}"),
-                    &format!("GLM Desktop — connexion {connector_id}"),
-                    &serde_json::to_string(&token).unwrap_or_default(),
-                );
-                let message = match store {
-                    Ok(()) => {
-                        let _ = db.set_connection_state(&connector_id, "connected", None);
-                        let _ = db.add_connection_log(&connector_id, "success", "OAuth connecté");
-                        "Connexion OAuth réussie.".to_string()
+            Ok(token) => match manager.store_secret(connector, token) {
+                Ok(()) => match manager.test(connector).await {
+                    Ok(view) if view.status == "connected" => {
+                        let identity = view.identity.clone().unwrap_or_default();
+                        let message = if identity.is_empty() {
+                            "Connexion OAuth vérifiée.".to_string()
+                        } else {
+                            format!("Connexion OAuth vérifiée ({identity}).")
+                        };
+                        let _ = app_handle.emit(
+                            EVENT_OAUTH,
+                            OAuthResult {
+                                id: connector_id,
+                                ok: true,
+                                message,
+                            },
+                        );
+                    }
+                    Ok(view) => {
+                        let _ = app_handle.emit(
+                            EVENT_OAUTH,
+                            OAuthResult {
+                                id: connector_id,
+                                ok: false,
+                                message: view
+                                    .message
+                                    .unwrap_or_else(|| "Vérification OAuth échouée.".into()),
+                            },
+                        );
                     }
                     Err(error) => {
-                        let _ = db.set_connection_state(&connector_id, "error", Some(&error));
-                        error
+                        let _ = app_handle.emit(
+                            EVENT_OAUTH,
+                            OAuthResult {
+                                id: connector_id,
+                                ok: false,
+                                message: error,
+                            },
+                        );
                     }
-                };
-                let _ = app_handle.emit(
-                    EVENT_OAUTH,
-                    OAuthResult {
-                        id: connector_id,
-                        ok: !message.starts_with("Secret Service"),
-                        message,
-                    },
-                );
-            }
+                },
+                Err(error) => {
+                    let _ = app_handle.emit(
+                        EVENT_OAUTH,
+                        OAuthResult {
+                            id: connector_id,
+                            ok: false,
+                            message: error,
+                        },
+                    );
+                }
+            },
             Err(error) => {
-                let message = error.to_string();
-                let _ = db.set_connection_state(&connector_id, "error", Some(&message));
-                let _ = db.add_connection_log(&connector_id, "error", &message);
+                let code = crate::connections::infer_error_code(&error);
+                let _ = db.set_connection_failure(
+                    &connector_id,
+                    &error,
+                    Some(code),
+                    1,
+                    Some(glm_memory::now_ms() + 30_000),
+                );
+                let _ = db.add_connection_log(&connector_id, "error", &error);
                 let _ = app_handle.emit(
                     EVENT_OAUTH,
                     OAuthResult {
                         id: connector_id,
                         ok: false,
-                        message,
+                        message: error,
                     },
                 );
             }

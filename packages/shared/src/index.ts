@@ -438,7 +438,19 @@ export interface ConnectorConfigView {
 export interface ConnectionLogView {
   level: string;
   message: string;
+  items: number;
+  kind: string;
   createdAt: number;
+}
+
+export interface ConnectionConversation {
+  connectionId: string;
+  externalId: string;
+  title: string;
+  lastSender: string | null;
+  lastMessage: string;
+  lastMessageAt: number;
+  updatedAt: number;
 }
 
 export interface ConnectionView {
@@ -454,11 +466,18 @@ export interface ConnectionView {
   sendAllowed: boolean;
   status: ConnectionStatus;
   message: string | null;
+  errorCode: string | null;
+  retryCount: number;
+  nextRetryAt: number | null;
+  identity: string | null;
   config: ConnectorConfigView;
   hasSecret: boolean;
   lastSync: number | null;
+  lastSyncItems: number;
   lastTest: number | null;
   logs: ConnectionLogView[];
+  syncLogs: ConnectionLogView[];
+  conversations: ConnectionConversation[];
 }
 
 export interface ConnectionEventItem {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ConnectionView } from "@glm/shared";
 import { ConnectionsView } from "./ConnectionsView";
@@ -28,11 +28,18 @@ function connection(overrides: Partial<ConnectionView> = {}): ConnectionView {
     sendAllowed: false,
     status: "needs-auth",
     message: null,
+    errorCode: null,
+    retryCount: 0,
+    nextRetryAt: null,
+    identity: null,
     config: { baseUrl: "", clientId: "", username: "", extra: {} },
     hasSecret: false,
     lastSync: null,
+    lastSyncItems: 0,
     lastTest: null,
     logs: [],
+    syncLogs: [],
+    conversations: [],
     ...overrides,
   };
 }
@@ -159,21 +166,22 @@ describe("ConnectionsView", () => {
     render(<ConnectionsView />);
     await waitFor(() => expect(screen.getByText("Telegram")).toBeTruthy());
     fireEvent.click(screen.getAllByRole("button", { name: "Connecter" })[0]);
-    await waitFor(() => expect(screen.getByText("Journal des synchronisations")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "Tester" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Journal des synchronisations")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tester" }));
     await waitFor(() =>
       expect(vi.mocked(invoke)).toHaveBeenCalledWith("connection_test", {
         id: "telegram",
       }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Purger" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Purger" }));
     await waitFor(() =>
       expect(vi.mocked(invoke)).toHaveBeenCalledWith("connection_purge", {
         id: "telegram",
       }),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Flux" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Flux" }));
     await waitFor(() =>
       expect(screen.getByText("Derniers événements")).toBeTruthy(),
     );

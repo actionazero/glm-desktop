@@ -18,6 +18,17 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
+- **Connexions complètes et validées en réel sur Telegram 2.7.0** — les 12
+  connecteurs disposent d'états vérifiés en direct (ping/getMe avant
+  « Connecté »), de causes d'erreur i18n guidées, des boutons Tester /
+  Réessayer / Déconnecter par carte, d'un journal des 5 dernières syncs avec
+  nombre d'éléments, d'une reprise automatique avec backoff 30 s → 2 min →
+  5 min, d'un onglet Flux cliquable (10 derniers événements actifs), du doctor
+  par connecteur et de la lecture Telegram avec offset persisté et
+  conversations. Test réel complet : connexion @GLMDeskBot, lecture d'un
+  message utilisateur, réponse chat sourcée, envoi réel uniquement après
+  approbation explicite (refus vérifié), coupure réseau + reconnexion
+  automatique et rate-limit. Détail et preuves dans `docs/CHANGELOG.md`.
 - **Correctif sélection modèle/provider 2.6.1** — l'erreur
   `HTTP 400 Invalid Model Name` survenait quand un `session.model` périmé était
   réappliqué avec le provider courant (ex. `deepseek-flash` envoyé au
@@ -174,7 +185,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.6.1
+## État actuel — v2.7.0
 
 | Domaine | État |
 |---|---|
@@ -222,7 +233,7 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.6.1
+glm --version        # 2.7.0
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
@@ -236,14 +247,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.6.1_amd64.AppImage
-./GLM-Desktop_2.6.1_amd64.AppImage
+chmod +x GLM-Desktop_2.7.0_amd64.AppImage
+./GLM-Desktop_2.7.0_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.6.1
+nix run github:actionazero/glm-desktop/v2.7.0
 ```
 
 La dérivation se trouve dans `packaging/nix/` ; les hachages sont à renseigner
@@ -523,7 +534,7 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.6.1 à générer (`SKIP` dans l’attente) |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.7.0 à générer (`SKIP` dans l’attente) |
 | Nix | `packaging/nix/` | flake + dérivation, hachages à renseigner, non construit |
 | Flathub | `packaging/flathub/` | manifeste, AppStream, desktop, icônes, sources hors ligne à générer |
 | Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout |

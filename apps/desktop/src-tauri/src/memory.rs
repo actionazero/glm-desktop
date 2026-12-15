@@ -11,7 +11,7 @@ use glm_llm::provider::Provider;
 use glm_llm::{ChatEvent, Message};
 use glm_memory::{Db, USER_MEMORY_MAX_CHARS};
 use serde::Deserialize;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Runtime};
 use tokio_util::sync::CancellationToken;
 
 pub const EVENT_MEMORY_UPDATE: &str = "memory://update";
@@ -37,8 +37,8 @@ struct RawMemory {
 
 /// Lance l'extraction sans bloquer : erreurs silencieuses, événement émis
 /// seulement si au moins un souvenir a été ajouté ou fusionné.
-pub fn spawn_extraction(
-    app: AppHandle,
+pub fn spawn_extraction<R: Runtime>(
+    app: AppHandle<R>,
     db: Arc<Db>,
     provider: Arc<dyn Provider>,
     model: String,

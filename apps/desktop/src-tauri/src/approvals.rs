@@ -133,6 +133,15 @@ fn persistent_has(state: &AppState, tool: &str) -> bool {
 /// Portée d'auto-approbation active pour cet outil : `session`, `persistent`
 /// ou `trust`. `None` signifie qu'il faut afficher la modale.
 pub fn auto_scope(state: &AppState, spec: &ToolSpec) -> Option<&'static str> {
+    // Sécurité prioritaire : un envoi via connecteur exige TOUJOURS une
+    // approbation explicite, même en mode confiance ou avec une approbation
+    // persistante.
+    if spec
+        .connection
+        .is_some_and(|(_, capability)| capability.requires_approval())
+    {
+        return None;
+    }
     if trust_mode_enabled(state) {
         return Some("trust");
     }
@@ -171,6 +180,30 @@ pub fn store_approval(state: &AppState, tool: &str, scope: &str) -> Result<(), S
             .map_err(|error| error.to_string()),
         other => Err(format!("Portée d'approbation inconnue : {other}")),
     }
+}
+
+/// Vrai si l'outil est un envoi/écriture de connecteur (jamais mémorisable).
+pub fn is_connection_write(state: &AppState, tool_name: &str) -> bool {
+    if !tool_name.starts_with("connection_") {
+        return false;
+    }
+    if let Some(capability) = crate::tools::definitions(state)
+        .into_iter()
+        .find(|spec| spec.definition.name == tool_name)
+        .and_then(|spec| spec.connection.map(|(_, capability)| capability))
+    {
+        return capability.requires_approval();
+    }
+    // Repli sur le suffixe de capacité (approbation résiduelle ou test).
+    [
+        "send_message",
+        "create_event",
+        "append_note",
+        "create_issue",
+        "create_page",
+    ]
+    .iter()
+    .any(|capability| tool_name.ends_with(&format!("_{capability}")))
 }
 
 /// Incrémente le compteur de l'approbation réellement utilisée.
@@ -383,6 +416,34 @@ mod tests {
 
         store_approval(&state, "web_search", "persistent").expect("persistant");
         assert_eq!(auto_scope(&state, &web), Some("persistent"));
+    }
+
+    #[test]
+    fn connection_sends_always_require_explicit_approval() {
+        let state = state();
+        let mut send = spec("connection_telegram_send_message", true);
+        send.connection = Some((
+            glm_connect::ConnectorId::Telegram,
+            glm_connect::Capability::SendMessage,
+        ));
+        assert!(is_connection_write(
+            &state,
+            "connection_telegram_send_message"
+        ));
+        assert!(!is_connection_write(
+            &state,
+            "connection_telegram_read_messages"
+        ));
+        state.db.set_setting(TRUST_MODE_KEY, "true").expect("trust");
+        state
+            .db
+            .set_tool_blacklist("connection_telegram_send_message", false)
+            .expect("blacklist");
+        store_approval(&state, "connection_telegram_send_message", "persistent")
+            .expect("approbation");
+        // Ni le mode confiance, ni une approbation persistante, ni une
+        // surcharge de liste noire ne contournent l'approbation d'un envoi.
+        assert_eq!(auto_scope(&state, &send), None);
     }
 
     #[test]

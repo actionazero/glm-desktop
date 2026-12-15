@@ -2357,6 +2357,7 @@ pub fn resolve_tool_approval(
                     if matches!(scope, "session" | "persistent")
                         && crate::approvals::always_allow_enabled(&state)
                         && !crate::approvals::tool_blacklisted_by_name(&state, &pending.tool_name)
+                        && !crate::approvals::is_connection_write(&state, &pending.tool_name)
                     {
                         if let Err(error) =
                             crate::approvals::store_approval(&state, &pending.tool_name, scope)

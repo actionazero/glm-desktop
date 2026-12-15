@@ -239,6 +239,9 @@ pub fn run_doctor() -> ExitCode {
         }
     );
 
+    let connections_warnings = print_connections_section(&style, &data, &db);
+    warnings.extend(connections_warnings);
+
     println!(
         "\n{}",
         style.dim(
@@ -327,6 +330,185 @@ fn zram_gib() -> Option<f64> {
         .parse::<f64>()
         .ok()?;
     Some(bytes / 1024.0 / 1024.0 / 1024.0)
+}
+
+fn format_connection_time(ms: Option<i64>) -> String {
+    match ms.and_then(chrono::DateTime::from_timestamp_millis) {
+        Some(dt) => dt
+            .with_timezone(&chrono::Local)
+            .format("%d/%m %H:%M")
+            .to_string(),
+        None => "jamais".into(),
+    }
+}
+
+fn connector_installation(
+    id: glm_connect::ConnectorId,
+    data: &std::path::Path,
+) -> (bool, String, Option<String>) {
+    match id {
+        glm_connect::ConnectorId::Whatsapp => {
+            let root = data.join("gateway");
+            let node_ok = have("node");
+            let deps_ok = root
+                .join("node_modules")
+                .join("@whiskeysockets")
+                .join("baileys")
+                .is_dir()
+                && root.join("node_modules").join("qrcode").is_dir();
+            if node_ok && deps_ok {
+                (true, "✓".into(), None)
+            } else {
+                let action = format!(
+                    "npm install --prefix {} @whiskeysockets/baileys qrcode",
+                    root.display()
+                );
+                (false, "dépendances manquantes".into(), Some(action))
+            }
+        }
+        glm_connect::ConnectorId::Imap => {
+            if have("curl") {
+                (true, "✓".into(), None)
+            } else {
+                (
+                    false,
+                    "✗ (curl absent)".into(),
+                    Some("installer curl".into()),
+                )
+            }
+        }
+        _ => (true, "✓ (intégré)".into(), None),
+    }
+}
+
+fn print_connections_section(
+    style: &Style,
+    data: &std::path::Path,
+    db_path: &std::path::Path,
+) -> Vec<String> {
+    let mut warnings = Vec::new();
+    if !db_path.is_file() {
+        println!("Connexions  {} pas encore de base", style.dim("·"));
+        return warnings;
+    }
+    let db = match glm_memory::Db::open(db_path) {
+        Ok(db) => db,
+        Err(error) => {
+            println!("Connexions  {} base illisible : {error}", style.warn("!"));
+            warnings.push(format!("Connexions : base illisible ({error})."));
+            return warnings;
+        }
+    };
+    let records = db.list_connections().unwrap_or_default();
+    let by_id: std::collections::HashMap<String, glm_memory::ConnectionRecord> = records
+        .into_iter()
+        .map(|record| (record.id.clone(), record))
+        .collect();
+    let mut connected_count = 0usize;
+    let mut rows: Vec<String> = Vec::new();
+    for id in glm_connect::ConnectorId::ALL {
+        let label = id.label();
+        let record = by_id.get(id.as_str());
+        let has_secret = glm_core::secrets::load(&format!("connection/{}", id.as_str()))
+            .ok()
+            .flatten()
+            .is_some();
+        let (installed, installed_label, install_action) = connector_installation(id, data);
+        let enabled = record.map(|entry| entry.enabled).unwrap_or(false);
+        let state = record
+            .map(|entry| entry.state.as_str())
+            .unwrap_or("needs-auth");
+        let message = record.and_then(|entry| entry.message.clone());
+        let error_code = record.and_then(|entry| entry.error_code.clone());
+        let (status, status_label) = if !installed {
+            ("dependency", "dépendances manquantes")
+        } else if !enabled {
+            ("disabled", "désactivé")
+        } else if !has_secret {
+            ("needs-auth", "connexion requise")
+        } else if state == "error" {
+            ("error", "erreur")
+        } else if state == "connected" {
+            ("connected", "connecté")
+        } else {
+            ("needs-auth", "à vérifier")
+        };
+        if status == "connected" {
+            connected_count += 1;
+        }
+        let last_ping = format_connection_time(record.and_then(|entry| entry.last_test));
+        let last_sync = format_connection_time(record.and_then(|entry| entry.last_sync));
+        let items = record.map(|entry| entry.last_sync_items).unwrap_or(0);
+        let error_text = message
+            .as_deref()
+            .map(|value| value.chars().take(90).collect::<String>())
+            .unwrap_or_else(|| "—".into());
+        let action = if !installed {
+            install_action.clone().or_else(|| install_action.clone())
+        } else {
+            match status {
+                "connected" => None,
+                "disabled" => Some("réactiver dans Réglages → Connexions".to_string()),
+                "needs-auth" => Some(if has_secret {
+                    "tester la connexion dans Réglages → Connexions".to_string()
+                } else {
+                    "connecter dans Réglages → Connexions".to_string()
+                }),
+                "error" => Some(match error_code.as_deref().unwrap_or("api") {
+                    "auth" => format!(
+                        "régénérer le jeton dans {label} puis Réglages → Connexions → Tester"
+                    ),
+                    "network" => "vérifier le réseau ; reconnexion automatique planifiée".into(),
+                    "rate_limit" => "limiter les appels ; reprise automatique planifiée".into(),
+                    "dependency" => install_action
+                        .clone()
+                        .unwrap_or_else(|| "installer les dépendances".into()),
+                    "pairing" => "démarrer l'appairage et scanner le QR dans Connexions".into(),
+                    _ => "ouvrir Réglages → Connexions → Tester".into(),
+                }),
+                _ => Some("ouvrir Réglages → Connexions".to_string()),
+            }
+        };
+        let mark = match status {
+            "connected" => style.ok("✓"),
+            "error" | "dependency" => style.bad("✗"),
+            "disabled" => style.dim("·"),
+            _ => style.warn("!"),
+        };
+        println!(
+            "  {} {mark} {:<14} {} · installé {} · ping {} · sync {} ({} él.) · erreur {}",
+            style.bold("•"),
+            label,
+            status_label,
+            installed_label,
+            last_ping,
+            last_sync,
+            items,
+            error_text
+        );
+        if let Some(action) = action {
+            println!("      {} {}", style.dim("action :"), action);
+        }
+        if status == "error" {
+            warnings.push(format!(
+                "Connexion {label} en erreur : action requise (voir section Connexions)."
+            ));
+        }
+        rows.push(format!("{label}: {status_label}"));
+    }
+    println!(
+        "Connexions  {} {}/{} connecté(s) · {} rôle(s) configuré(s)",
+        if connected_count == glm_connect::ConnectorId::ALL.len() {
+            style.ok("✓")
+        } else {
+            style.dim("·")
+        },
+        connected_count,
+        glm_connect::ConnectorId::ALL.len(),
+        by_id.values().filter(|record| record.send_allowed).count()
+    );
+    let _ = rows;
+    warnings
 }
 
 fn have(binary: &str) -> bool {

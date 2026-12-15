@@ -2,6 +2,206 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.7.0] — 2026-12-15
+
+### Diagnostic préalable — divergence Telegram (preuve)
+
+- Capture du 2026-12-15 `20:22:00` : les 12 cartes sont « Connexion requise ».
+  Recherche trousseau (`secret-tool search service glm-desktop`) : le secret
+  `GLM Desktop — connexion Telegram`, attribut `account=connection/telegram`,
+  existe avec `created = 2026-12-15 20:24:22` (UTC, soit `21:24:22` local,
+  comme le confirme le journal SQLite), donc **postérieur à la capture**.
+- Avant cette saisie, aucun jeton Telegram n'était présent dans le trousseau :
+  la carte « Connexion requise » était l'état correct (bot créé côté Telegram
+  mais jeton pas encore saisi dans l'app), ce n'était pas un bug de
+  persistance. Après saisie, la base réelle montre `telegram|connected`,
+  `Secret enregistré` à 21:24:22, `Test réussi` à 21:24:26 et une sync à
+  21:25:18 ; le jeton `getMe` réel répond `@GLMDeskBot`.
+- Faiblesse réelle néanmoins identifiée et corrigée : `store_secret` passait
+  la carte en `connected` **avant** toute vérification live (risque de « vert
+  fantôme »), et une erreur ne planifiait ni reprise ni code i18n.
+
+### Audit initial des 12 connecteurs (avant correction)
+
+- **Existant vérifié** : 12 connecteurs (`glm-connect`), capacités, OAuth2
+  loopback PKCE, secrets au trousseau uniquement, lecture seule par défaut,
+  toggle « permettre l'envoi », approbation des outils d'écriture, panneau
+  12 cartes + recherche + catégories + intervalle 30 s–15 min, modale avec
+  test/déconnexion/purge et 5 logs, flux basique, outils
+  `connection_<id>_<capability>`, barre de source chat, boucle de fond
+  asynchrone avec rate-limit 2 s/service.
+- **Manques constatés** : « Connecté » sans ping live à la saisie du jeton ;
+  erreurs brutes sans code/cause i18n ; pas de bouton Réessayer ni de
+  Tester/Déconnecter sur les cartes ; pas de journal par cycle avec nombre
+  d'éléments ; les connecteurs en erreur n'étaient jamais retentés (pas de
+  backoff) ; HTTP 429 non géré spécifiquement ; Telegram `getUpdates` sans
+  offset persisté (relecture) et `list_channels` brut ; pas de conversations
+  accumulées ; Flux en simple toggle non cliquable/non filtré ; aucune section
+  Connexions dans `glm doctor` ; badge de source avec icône générique ;
+  approbation persistante/mode confiance pouvait auto-approuver un envoi de
+  connecteur ; premier cycle de sync après attente complète de l'intervalle ;
+  alias d'arguments `to`/`channel` non normalisés (révélé par le test réel).
+- **Validation historique** : GitHub réel (PAT, liste dépôts), Telegram et
+  Slack via mocks (v1.7.0), Obsidian local testé (logs de test réussi),
+  WhatsApp passerelle Baileys non installée, IMAP/SMTP sans serveur réel,
+  Gmail/Calendar/Outlook/Discord/Matrix/Notion validés sur mocks/unités.
+
+### Jalon 1 — Système complété (uniforme sur les 12 connecteurs)
+
+- **États réels vérifiés** : `connection_set_token` et
+  `connection_set_password` enregistrent le secret au trousseau puis
+  effectuent un **ping live** (`getMe`, `/user`, `/me`, IMAP, etc.) ; la carte
+  ne passe « Connecté » qu'après succès, avec identité (`@GLMDeskBot`,
+  `@login`, etc.) stockée et affichée dans la modale. Un jeton non vérifié
+  reste « Connexion requise ». Chaque cycle de sync met à jour `last_test` et
+  un connecteur mort passe en **Erreur** (jamais en vert fantôme).
+- **Trois états + erreurs guidées i18n** : codes stables `auth`, `network`,
+  `rate_limit`, `dependency`, `pairing`, `denied`, `api` ; traductions fr/en
+  avec action précise (« Jeton expiré ou révoqué — régénérez-le dans Telegram
+  puis reconnectez »), détail technique masqué affiché dans la modale, bouton
+  **Réessayer** sur Erreur.
+- **Boutons par carte** : **Tester** (ping live immédiat + résultat i18n),
+  **Déconnecter** (confirmation + suppression du secret au trousseau +
+  identité effacée), **Réessayer** sur Erreur ; les mêmes actions restent
+  dans la modale, avec Configurer/Connecter.
+- **Journal de sync** : chaque cycle écrit une entrée `kind=sync` avec niveau
+  (succès/erreur), message, **nombre d'éléments** et horodatage ; la modale
+  affiche les **5 dernières synchronisations** (`syncLogs`) et l'activité
+  récente, avec compteurs et dernière sync/ping.
+- **Reprise automatique** : backoff testé **30 s → 2 min → 5 min** (plafonné)
+  stocké dans `connections.retry_count/next_retry_at` ; un connecteur en
+  erreur est retenté à échéance par un ping live puis resynchronisé ; journal
+  « Reconnexion automatique réussie » ; aucun blocage UI (boucle Tokio
+  asynchrone, IMAP déporté en `spawn_blocking`). 401/403 → Erreur `auth`,
+  HTTP 429 → `RateLimit` avec `Retry-After` géré, erreurs réseau → `network`.
+- **Flux** : véritable onglet « Flux » (`role=tab`) listant les **10 derniers
+  événements** des connecteurs actifs (service + icône, type, aperçu,
+  horodatage), chaque ligne cliquable ouvre la modale du connecteur.
+- **Doctor par connecteur** : `glm doctor` affiche une section Connexions
+  pour les 12 rôles : installé ? (intégré / dépendances WhatsApp / curl),
+  connecté ?, dernier ping, dernière sync + éléments, dernière erreur, et
+  **action corrective** adaptée (jeton à régénérer dans le service, npm
+  install Baileys, appairage, réseau, etc.).
+- **Sécurité** : lecture seule par défaut (les outils d'envoi ne sont plus
+  exposés tant que « permettre l'envoi » est désactivé), approbation
+  **obligatoire à chaque envoi** de connecteur — `auto_scope` retourne
+  toujours `None` pour un envoi, même en mode confiance, avec approbation
+  persistante ou surcharge de liste noire ; aperçu dédié dans la modale
+  (destination + message), bouton « Toujours autoriser » absent ; secrets
+  sanitisés des erreurs/logs (`••••`) et jamais en base.
+- **Badge de source** : icône spécifique par service (`ConnectorIcon`) +
+  « Source : <service> » sur les réponses du chat ; conservé et testé.
+- **Migration SQLite v21** (idempotente, `PRAGMA table_info`) : colonnes
+  `connections.error_code`, `retry_count`, `next_retry_at`,
+  `last_sync_items` ; `connection_logs.items`, `kind` ; table
+  `connection_conversations` (conversations accumulées). Aucun secret.
+- **Sync non bloquante** : première passe ~2 s après démarrage puis intervalle
+  configuré ; rate-limit conservateur 2 s/service (testé) ; normalisation
+  des alias d'arguments `to`/`channel`/`chat_id` pour tous les envois.
+
+### Jalon 2 — Test réel Telegram de bout en bout
+
+Copie de la base réelle (`glm-before.db`, v20→v21) + jeton réel du trousseau
+(jamais journalisé) + modèle `deepseek-flash` réel pour le chat :
+
+1. **Connect / getMe / persistance** — `manual_telegram_connect_real_proof` :
+   `PREUVE connexion telegram: status=connected identite=@GLMDeskBot
+   dernier_ping=Some(...)` ; réouverture SQLite : `status=connected
+   identite=Some("@GLMDeskBot")`. Jeton invalide réel `123:invalid` :
+   `PREUVE jeton invalide: status=error error_code=Some("auth")
+   message="authentification requise"`.
+2. **Lecture réelle + offset** — après message réel de l'utilisateur
+   (`salut`) : `PREUVE lecture telegram: nouveaux=1 offset=525303633
+   conversations=1 events=6` ; second cycle : `second_sync_nouveaux=0
+   offset=525303633 events=6` (aucune relecture) ; conversation
+   `Action (8928783942)` accumulée avec le message réel.
+3. **Question chat sourcée** — `manual_telegram_chat_tool_real_proof` :
+   `PREUVE chat sourcé telegram: outil_appele=true modele=deepseek-flash`
+   avec réponse citant les 6 entrées réelles de la conversation ; badge
+   source Telegram vérifié par test UI.
+4. **Envoi réel avec approbation** —
+   `manual_telegram_chat_approval_real_proof` (start_generation réel +
+   événement `chat://approval`, handle Tauri mock) :
+   - refus : `PREUVE refus approbation: statut=denied
+     resultat="Appel refusé par l'utilisateur." apercu_channel=8928783942
+     autoApprovable=false alwaysAllow=false` — rien envoyé ;
+   - accord explicite de l'utilisateur : `PREUVE accord approbation:
+     statut=done ok=true message_id=7 texte="TEST-GLM-REPONSE-2026"` —
+     l'utilisateur a confirmé la réception dans Telegram ;
+   - sans toggle d'envoi : `PREUVE refus sans autorisation` (`lecture seule`).
+5. **Liste des conversations** — table `connection_conversations` et section
+   dédiée dans la modale (titre, dernier expéditeur, aperçu, date), testée UI.
+6. **Modes d'échec** —
+   - `manual_telegram_network_recovery_real_proof` : config coupée
+     (`127.0.0.1:9`) → `status=error error_code=Some("network")
+     retry_count=1 prochaine_tentative_dans=29s`, journal d'erreur avec jeton
+     masqué (`/bot••••/getUpdates`) ; backoff respecté (aucun appel avant
+     échéance) ; après attente réelle 30 596 ms et rétablissement :
+     `status=connected error_code=None retry_count=0`, journal
+     `Reconnexion automatique réussie` + `Sync read_messages : 0 élément(s)` ;
+   - rate-limit : `PREUVE rate-limit Telegram: 2 appels réels espacés de
+     2.122545908s (limite conservatrice 2 s)` ; HTTP 429 classé
+     `rate_limit` en test unitaire.
+7. **Secrets** — dump SQLite de la base de preuve : occurrence du jeton
+   Telegram complet = 0, secrets de tous les comptes `connection/*` = 0 ;
+   seules les données publiques (ex. id numérique du bot dans la réponse
+   Telegram) apparaissent.
+8. **Base utilisateur** — sauvegarde `glm-before.db` avant tests ; tous les
+   tests réels ont tourné sur copies ; base réelle non modifiée (fichier
+   principal SHA256 `a049d109…04b2` inchangé) et snapshot final identique à la
+   sauvegarde (SHA256 `430b6576…1d70`, 12 connexions, 7 événements, v20).
+
+### Tests et vérifications
+
+- `pnpm check` vert : **244 tests Vitest** (dont `ConnectionsStatus.test.tsx`
+  : 3 états + causes i18n, Tester/Réessayer/Déconnecter, journal 5 syncs +
+  compteurs + conversations, onglet Flux 10 événements cliquables, badge de
+  source avec icône, erreur jeton i18n, OAuth GitHub, aperçu d'approbation
+  sans mémorisation), tests Rust workspace (dont `glm-memory` 69 tests avec
+  migration v21 idempotente, `glm-desktop` 200 tests + 18 ignorés dont
+  connexions : statuts/ping mocké,
+  backoff, journal, offset Telegram, rate-limit, 401/429, approbation
+  prioritaire, 8 preuves réelles ignorées par défaut), fmt, clippy
+  `-D warnings`, 10 tests E2E Playwright (1024→1920).
+- Vérification de l'application installée (paquet Arch 2.7.0-1) sur copie
+  isolée de la base réelle : Telegram connecté et persistant au redémarrage,
+  Flux et journal alimentés par la boucle de sync, Doctor OK.
+
+### Tableau final — 12 connecteurs
+
+| Connecteur | État du système | Statut |
+| --- | --- | --- |
+| Telegram | getMe, sync offset persisté, conversations, lecture chat, envoi approuvé/refusé, backoff, rate-limit, erreurs 401 | **Testé réel complet (cette mission)** |
+| GitHub | PAT réel (liste dépôts), sync uniforme, OAuth + jeton UI | Testé réel antérieur + sync complétée |
+| Obsidian | REST local, test réel local antérieur, sync uniforme (Erreur réseau propre si Obsidian fermé) | Validé local, reprise auto testée |
+| Slack | API mock historique, OAuth + jeton UI, sync list_channels | Validé mock, auth prête |
+| Discord | API mock historique, jeton UI, sync list_channels | Validé mock, auth prête |
+| Matrix | API mock historique, jeton UI, sync joined_rooms | Validé mock, auth prête |
+| Gmail | OAuth2 mock loopback, API mock historique, sync read_messages | Validé mock, auth prête |
+| Google Calendar | OAuth2 mock loopback, API mock historique, sync read_events | Validé mock, auth prête |
+| Outlook / M365 | OAuth2 mock loopback, API mock historique, sync read_messages | Validé mock, auth prête |
+| Notion | OAuth2 mock loopback, sync search_notes, CRUD page | Validé mock, auth prête |
+| IMAP / SMTP | auth mot de passe + configuration UI, test/sync via curl, validation unités/mock | Auth prête (pas de serveur mail réel ici) |
+| WhatsApp | Passerelle Baileys + QR UI ; dépendances npm absentes → Erreur `dependency` + action doctor | Auth prête (dépendances à installer) |
+
+### Limites explicites
+
+- WhatsApp réel nécessite `npm install --prefix <data>/gateway
+  @whiskeysockets/baileys qrcode` et un téléphone pour scanner le QR ; non
+  testé réel ici.
+- IMAP/SMTP et les providers OAuth (Gmail, Calendar, Outlook, Notion) ne
+  disposent pas de comptes/serveurs réels de test dans cet environnement :
+  flux OAuth loopback et APIs validés par mocks/unités, UI complète.
+- Le message Telegram réel reçu pendant la preuve était `salut` (l'utilisateur
+  a confirmé l'envoi ; le bot n'a pas reçu la chaîne `TEST-...` initialement
+  demandée) ; la preuve porte sur ce message réel et l'envoi approuvé
+  `TEST-GLM-REPONSE-2026` (message_id 7) a été confirmé reçu par l'utilisateur.
+- Obsidian n'était pas lancé au moment de la vérification installée : le
+  connecteur passe en Erreur réseau avec reprise planifiée, comportement
+  attendu et vérifié par le test de coupure réseau.
+- Packaging : paquet local construit/installé pour vérification ; AUR non
+  soumis, Nix et Flathub non construits (outils absents).
+
 ## [2.6.1] — 2026-12-15
 
 ### Corrigé

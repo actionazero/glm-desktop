@@ -4,8 +4,6 @@ import { listen } from "@tauri-apps/api/event";
 import {
   Cable,
   Check,
-  Link2,
-  QrCode,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -20,6 +18,7 @@ import type {
 } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { errorMessage, inTauri } from "../lib/tauri";
+import { ConnectorIcon } from "../lib/connectorIcons";
 import { translate, type MessageKey } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
 
@@ -30,6 +29,10 @@ const CATEGORIES: ConnectionCategory[] = [
 ];
 
 type ConfigDraft = ConnectorConfigView;
+type Translate = (
+  key: MessageKey,
+  vars?: Record<string, string | number>,
+) => string;
 
 function categoryKey(category: ConnectionCategory): MessageKey {
   return `connections.category.${category}` as MessageKey;
@@ -39,17 +42,44 @@ function statusKey(status: ConnectionView["status"]): MessageKey {
   return `connections.status.${status}` as MessageKey;
 }
 
+function errorText(t: Translate, connection: ConnectionView): string {
+  const name = t(`connections.${connection.id}.label` as MessageKey);
+  switch (connection.errorCode) {
+    case "auth":
+      return t("connections.error.auth", { name });
+    case "network":
+    case "io":
+      return t("connections.error.network");
+    case "rate_limit":
+      return t("connections.error.rateLimit");
+    case "dependency":
+      return t("connections.error.dependency", {
+        detail: connection.message ?? "",
+      });
+    case "pairing":
+      return t("connections.error.pairing");
+    case "denied":
+      return t("connections.error.denied");
+    default:
+      return t("connections.error.api", {
+        detail: connection.message ?? "—",
+      });
+  }
+}
+
 export function ConnectionsView() {
   const locale = useAppStore((state) => state.locale);
-  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
-    translate(locale, key, vars);
+  const t = useCallback<Translate>(
+    (key, vars) => translate(locale, key, vars),
+    [locale],
+  );
 
   const [connections, setConnections] = useState<ConnectionView[]>([]);
   const [events, setEvents] = useState<ConnectionEventItem[]>([]);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<ConnectionCategory | "all">("all");
+  const [tab, setTab] = useState<"connectors" | "feed">("connectors");
   const [selected, setSelected] = useState<ConnectionView | null>(null);
-  const [showFeed, setShowFeed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -69,11 +99,11 @@ export function ConnectionsView() {
   const [clientSecret, setClientSecret] = useState("");
   const [interval, setIntervalValue] = useState("120");
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<ConnectionView[] | null> => {
     try {
       const [list, recent] = await Promise.all([
         invoke<ConnectionView[]>("connections_list"),
-        invoke<ConnectionEventItem[]>("connection_events", { limit: 10 }),
+        invoke<ConnectionEventItem[]>("connection_events", { limit: 50 }),
       ]);
       setConnections(list);
       setEvents(recent);
@@ -81,8 +111,10 @@ export function ConnectionsView() {
       setSelected((current) =>
         current ? list.find((entry) => entry.id === current.id) ?? null : null,
       );
+      return list;
     } catch (loadError) {
       setError(errorMessage(loadError));
+      return null;
     }
   }, []);
 
@@ -94,7 +126,8 @@ export function ConnectionsView() {
       "connections://oauth",
       (event) => {
         setOauthBusy(false);
-        setNotice(event.payload.message);
+        if (event.payload.ok) setNotice(event.payload.message);
+        else setError(event.payload.message);
         void load();
       },
     );
@@ -152,6 +185,17 @@ export function ConnectionsView() {
     (connection) => connection.status === "connected",
   ).length;
 
+  const activeEvents = useMemo(() => {
+    return events
+      .filter((event) => {
+        const connection = connections.find(
+          (entry) => entry.id === event.connectionId,
+        );
+        return connection && connection.enabled && connection.status !== "disabled";
+      })
+      .slice(0, 10);
+  }, [events, connections]);
+
   const groups = useMemo(() => {
     const visible =
       category === "all" ? CATEGORIES : [category as ConnectionCategory];
@@ -170,11 +214,18 @@ export function ConnectionsView() {
     setPassword("");
     setClientSecret("");
     setWhatsappQr(null);
+    setError(null);
+  }
+
+  function openById(id: string) {
+    const connection = connections.find((entry) => entry.id === id);
+    if (connection) open(connection);
   }
 
   async function reevaluate() {
     if (busy) return;
     setBusy("all");
+    setError(null);
     try {
       const count = await invoke<number>("connections_reevaluate");
       setNotice(t("connections.reevaluated", { count }));
@@ -207,16 +258,29 @@ export function ConnectionsView() {
   async function connectToken() {
     if (!selected || !token.trim()) return;
     setBusy("token");
+    setError(null);
     try {
-      await invoke("connection_set_token", {
+      const updated = await invoke<ConnectionView>("connection_set_token", {
         id: selected.id,
         token: token.trim(),
       });
       setToken("");
-      setNotice(t("connections.tokenSaved"));
+      setSelected(updated);
       await load();
+      if (updated.status === "error") {
+        setError(errorText(t, updated));
+      } else if (updated.status === "connected") {
+        setNotice(
+          updated.identity
+            ? t("connections.connectedAs", { identity: updated.identity })
+            : t("connections.tokenSaved"),
+        );
+      } else {
+        setNotice(t("connections.tokenSaved"));
+      }
     } catch (connectError) {
       setError(errorMessage(connectError));
+      await load();
     } finally {
       setBusy(null);
     }
@@ -225,21 +289,28 @@ export function ConnectionsView() {
   async function connectPassword() {
     if (!selected || !draft.username.trim() || !password) return;
     setBusy("password");
+    setError(null);
     try {
       await invoke("connection_save_config", {
         id: selected.id,
         config: draft,
       });
-      await invoke<ConnectionView>("connection_set_password", {
+      const updated = await invoke<ConnectionView>("connection_set_password", {
         id: selected.id,
         username: draft.username.trim(),
         password,
       });
       setPassword("");
-      setNotice(t("connections.tokenSaved"));
+      setSelected(updated);
       await load();
+      if (updated.status === "error") {
+        setError(errorText(t, updated));
+      } else {
+        setNotice(t("connections.tokenSaved"));
+      }
     } catch (connectError) {
       setError(errorMessage(connectError));
+      await load();
     } finally {
       setBusy(null);
     }
@@ -249,6 +320,7 @@ export function ConnectionsView() {
     if (!selected || !draft.clientId.trim() || !clientSecret.trim()) return;
     setBusy("oauth");
     setOauthBusy(true);
+    setError(null);
     try {
       await invoke<string>("connection_oauth_start", {
         id: selected.id,
@@ -264,14 +336,15 @@ export function ConnectionsView() {
     }
   }
 
-  async function testConnection() {
-    if (!selected) return;
-    setBusy("test");
+  async function testConnection(connection: ConnectionView) {
+    if (busy) return;
+    setBusy(`test:${connection.id}`);
+    setError(null);
     try {
       const updated = await invoke<ConnectionView>("connection_test", {
-        id: selected.id,
+        id: connection.id,
       });
-      setSelected(updated);
+      if (selected?.id === connection.id) setSelected(updated);
       await load();
       setNotice(
         updated.status === "connected"
@@ -279,14 +352,21 @@ export function ConnectionsView() {
           : t("connections.testFailed"),
       );
     } catch (testError) {
-      setError(errorMessage(testError));
-      await load();
+      const list = await load();
+      const updated = list?.find((entry) => entry.id === connection.id);
+      if (updated && selected?.id === connection.id) setSelected(updated);
+      setError(
+        updated
+          ? `${t("connections.testFailed")} ${errorText(t, updated)}`
+          : errorMessage(testError),
+      );
     } finally {
       setBusy(null);
     }
   }
 
   async function toggle(connection: ConnectionView, field: "enabled" | "send") {
+    setError(null);
     try {
       const updated = await invoke<ConnectionView>(
         field === "enabled"
@@ -296,7 +376,7 @@ export function ConnectionsView() {
           ? { id: connection.id, enabled: !connection.enabled }
           : { id: connection.id, allowed: !connection.sendAllowed },
       );
-      setSelected(updated);
+      if (selected?.id === connection.id) setSelected(updated);
       await load();
     } catch (toggleError) {
       setError(errorMessage(toggleError));
@@ -304,21 +384,27 @@ export function ConnectionsView() {
   }
 
   async function disconnect(connection: ConnectionView) {
+    setError(null);
     try {
       await invoke("connection_disconnect", { id: connection.id });
       await load();
-      setSelected(null);
+      setNotice(
+        t("connections.disconnected", {
+          name: t(`connections.${connection.id}.label` as MessageKey),
+        }),
+      );
     } catch (disconnectError) {
       setError(errorMessage(disconnectError));
     }
   }
 
   async function purge(connection: ConnectionView) {
+    setError(null);
     try {
       const updated = await invoke<ConnectionView>("connection_purge", {
         id: connection.id,
       });
-      setSelected(updated);
+      if (selected?.id === connection.id) setSelected(updated);
       setNotice(t("connections.purged"));
       await load();
     } catch (purgeError) {
@@ -329,6 +415,7 @@ export function ConnectionsView() {
   async function startWhatsapp() {
     if (!selected) return;
     setBusy("whatsapp");
+    setError(null);
     try {
       await invoke("connection_whatsapp_start", { id: selected.id });
       setNotice(t("connections.whatsappStarting"));
@@ -359,14 +446,22 @@ export function ConnectionsView() {
     }
   }
 
+  function logEntries(connection: ConnectionView) {
+    return connection.syncLogs.length > 0
+      ? connection.syncLogs
+      : connection.logs;
+  }
+
   function card(connection: ConnectionView) {
+    const name = t(`connections.${connection.id}.label` as MessageKey);
+    const testing = busy === `test:${connection.id}`;
     return (
       <article className="connection-card" key={connection.id}>
         <header className="connection-card-head">
           <span className={`connection-status is-${connection.status}`} />
           <div className="connection-card-title">
-            <Link2 size={16} strokeWidth={1.6} />
-            <span>{t(`connections.${connection.id}.label` as MessageKey)}</span>
+            <ConnectorIcon id={connection.id} size={16} />
+            <span>{name}</span>
           </div>
           <span className={`connection-status-label is-${connection.status}`}>
             {t(statusKey(connection.status))}
@@ -375,6 +470,19 @@ export function ConnectionsView() {
         <p className="connection-description">
           {t(`connections.${connection.id}.description` as MessageKey)}
         </p>
+        {connection.status === "error" && (
+          <p className="connection-card-error" role="status">
+            {errorText(t, connection)}
+            {connection.nextRetryAt
+              ? ` · ${t("connections.retryAt", {
+                  time: new Date(connection.nextRetryAt).toLocaleTimeString(
+                    locale,
+                    { hour: "2-digit", minute: "2-digit" },
+                  ),
+                })}`
+              : ""}
+          </p>
+        )}
         <div className="connection-card-meta">
           <span>{t(`connections.auth.${connection.auth}` as MessageKey)}</span>
           <span>
@@ -394,10 +502,44 @@ export function ConnectionsView() {
             className="cta-button cta-primary"
             onClick={() => open(connection)}
           >
-            {connection.status === "connected"
+            {connection.status === "connected" || connection.status === "error"
               ? t("connections.configure")
               : t("connections.connect")}
           </button>
+          {connection.hasSecret && (
+            <button
+              type="button"
+              className="cta-button"
+              onClick={() => void testConnection(connection)}
+              disabled={testing}
+            >
+              <RefreshCw
+                size={13}
+                strokeWidth={1.6}
+                className={testing ? "spin" : undefined}
+              />
+              {t("connections.test")}
+            </button>
+          )}
+          {connection.status === "error" && (
+            <button
+              type="button"
+              className="cta-button"
+              onClick={() => void testConnection(connection)}
+              disabled={testing}
+            >
+              {t("connections.retry")}
+            </button>
+          )}
+          {connection.hasSecret && (
+            <button
+              type="button"
+              className="cta-button cta-danger"
+              onClick={() => setPendingDisconnect(connection)}
+            >
+              {t("connections.disconnect")}
+            </button>
+          )}
         </footer>
       </article>
     );
@@ -418,14 +560,30 @@ export function ConnectionsView() {
             <p className="connections-subtitle">{t("connections.subtitle")}</p>
           </div>
           <div className="connections-header-actions">
-            <button
-              type="button"
-              className="cta-button"
-              onClick={() => setShowFeed((value) => !value)}
+            <div
+              className="connections-tabs"
+              role="tablist"
+              aria-label={t("connections.title")}
             >
-              <RefreshCw size={14} strokeWidth={1.5} />
-              {t("connections.feed")}
-            </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "connectors"}
+                className={`connection-tab${tab === "connectors" ? " is-active" : ""}`}
+                onClick={() => setTab("connectors")}
+              >
+                {t("connections.tabConnectors")}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "feed"}
+                className={`connection-tab${tab === "feed" ? " is-active" : ""}`}
+                onClick={() => setTab("feed")}
+              >
+                {t("connections.feed")}
+              </button>
+            </div>
             <button
               type="button"
               className="cta-button"
@@ -442,78 +600,112 @@ export function ConnectionsView() {
           </div>
         </header>
 
-        <div className="connections-toolbar">
-          <div className="connections-search">
-            <Search size={15} strokeWidth={1.5} />
-            <input
-              value={query}
-              placeholder={t("connections.search")}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-            {query && (
-              <button
-                type="button"
-                className="icon-button"
-                onClick={() => setQuery("")}
-                aria-label={t("connections.search")}
-              >
-                <X size={14} strokeWidth={1.5} />
-              </button>
-            )}
-          </div>
-          <div className="skills-filters" role="tablist">
-            {(["all", ...CATEGORIES] as const).map((entry) => (
-              <button
-                key={entry}
-                type="button"
-                role="tab"
-                aria-selected={category === entry}
-                className={`skill-filter ${category === entry ? "is-active" : ""}`}
-                onClick={() => setCategory(entry)}
-              >
-                {entry === "all"
-                  ? t("connections.filter.all")
-                  : t(categoryKey(entry))}
-                <span>
+        {tab === "connectors" && (
+          <div className="connections-toolbar">
+            <div className="connections-search">
+              <Search size={15} strokeWidth={1.5} />
+              <input
+                value={query}
+                placeholder={t("connections.search")}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              {query && (
+                <button
+                  type="button"
+                  className="icon-button"
+                  onClick={() => setQuery("")}
+                  aria-label={t("connections.search")}
+                >
+                  <X size={14} strokeWidth={1.5} />
+                </button>
+              )}
+            </div>
+            <div className="skills-filters" role="tablist">
+              {(["all", ...CATEGORIES] as const).map((entry) => (
+                <button
+                  key={entry}
+                  type="button"
+                  role="tab"
+                  aria-selected={category === entry}
+                  className={`skill-filter ${category === entry ? "is-active" : ""}`}
+                  onClick={() => setCategory(entry)}
+                >
                   {entry === "all"
-                    ? connections.length
-                    : connections.filter((connection) => connection.category === entry)
-                        .length}
-                </span>
-              </button>
-            ))}
-          </div>
-          <label className="connections-interval">
-            <span>{t("connections.interval")}</span>
-            <select
-              value={interval}
-              onChange={(event) => void updateInterval(event.target.value)}
-            >
-              {[30, 60, 120, 300, 600, 900].map((value) => (
-                <option key={value} value={value}>
-                  {value < 60
-                    ? t("connections.seconds", { count: value })
-                    : t("connections.minutes", { count: Math.round(value / 60) })}
-                </option>
+                    ? t("connections.filter.all")
+                    : t(categoryKey(entry))}
+                  <span>
+                    {entry === "all"
+                      ? connections.length
+                      : connections.filter(
+                          (connection) => connection.category === entry,
+                        ).length}
+                  </span>
+                </button>
               ))}
-            </select>
-          </label>
-        </div>
+            </div>
+            <label className="connections-interval">
+              <span>{t("connections.interval")}</span>
+              <select
+                value={interval}
+                onChange={(event) => void updateInterval(event.target.value)}
+              >
+                {[30, 60, 120, 300, 600, 900].map((value) => (
+                  <option key={value} value={value}>
+                    {value < 60
+                      ? t("connections.seconds", { count: value })
+                      : t("connections.minutes", {
+                          count: Math.round(value / 60),
+                        })}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
 
-        {showFeed && (
+        {tab === "feed" && (
           <section className="connection-feed">
             <h3>{t("connections.feedTitle")}</h3>
-            {events.length === 0 ? (
+            {activeEvents.length === 0 ? (
               <p>{t("connections.feedEmpty")}</p>
             ) : (
-              <ul>
-                {events.map((event) => (
-                  <li key={event.id}>
-                    <strong>{event.title}</strong>
-                    <span>{new Date(event.createdAt).toLocaleString(locale)}</span>
-                    <p>{event.body.slice(0, 240)}</p>
-                  </li>
-                ))}
+              <ul className="connection-feed-list">
+                {activeEvents.map((event) => {
+                  const connection = connections.find(
+                    (entry) => entry.id === event.connectionId,
+                  );
+                  if (!connection) return null;
+                  return (
+                    <li key={event.id}>
+                      <button
+                        type="button"
+                        className="connection-feed-item"
+                        onClick={() => openById(event.connectionId)}
+                      >
+                        <span className="connection-feed-head">
+                          <ConnectorIcon id={event.connectionId} size={14} />
+                          <strong>
+                            {t(
+                              `connections.${event.connectionId}.label` as MessageKey,
+                            )}
+                          </strong>
+                          <span className="connection-feed-kind">
+                            {event.kind}
+                          </span>
+                          <time>
+                            {new Date(event.createdAt).toLocaleString(locale)}
+                          </time>
+                        </span>
+                        <span className="connection-feed-title">
+                          {event.title}
+                        </span>
+                        <span className="connection-feed-preview">
+                          {event.body.slice(0, 240)}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>
@@ -525,15 +717,24 @@ export function ConnectionsView() {
           </p>
         )}
 
-        {groups.map((group) => (
-          <section className="skills-group" key={group.category}>
-            <header className="skills-group-head">
-              <h3>{t(categoryKey(group.category))}</h3>
-              <span>{group.items.length}</span>
-            </header>
-            <div className="connections-grid">{group.items.map(card)}</div>
-          </section>
-        ))}
+        {tab === "connectors" &&
+          groups.map((group) => (
+            <section className="skills-group" key={group.category}>
+              <header className="skills-group-head">
+                <h3>{t(categoryKey(group.category))}</h3>
+                <span>{group.items.length}</span>
+              </header>
+              <div className="connections-grid">
+                {group.items.map(card)}
+              </div>
+            </section>
+          ))}
+
+        {tab === "connectors" &&
+          groups.length === 0 &&
+          connections.length > 0 && (
+            <p className="skills-empty">{t("connections.noResults")}</p>
+          )}
 
         {notice && (
           <div className="topbar-toast skills-toast" role="status">
@@ -556,6 +757,7 @@ export function ConnectionsView() {
                 <span className={`connection-status is-${selected.status}`} />
                 <div>
                   <h2 id="connection-title">
+                    <ConnectorIcon id={selected.id} size={17} />
                     {t(`connections.${selected.id}.label` as MessageKey)}
                   </h2>
                   <span className="skill-detail-meta">
@@ -564,6 +766,7 @@ export function ConnectionsView() {
                     {t(categoryKey(selected.category))}
                     {" · "}
                     {t(statusKey(selected.status))}
+                    {selected.identity ? ` · ${selected.identity}` : ""}
                   </span>
                 </div>
               </div>
@@ -589,6 +792,36 @@ export function ConnectionsView() {
               <p className="settings-footnote">
                 {t(`connections.${selected.id}.steps` as MessageKey)}
               </p>
+
+              {selected.status === "error" && (
+                <div className="connection-error-box" role="alert">
+                  <strong>{t("connections.status.error")}</strong>
+                  <p>{errorText(t, selected)}</p>
+                  {selected.message && (
+                    <code className="connection-error-detail">
+                      {selected.message}
+                    </code>
+                  )}
+                  {selected.nextRetryAt && (
+                    <p className="field-hint">
+                      {t("connections.retryAt", {
+                        time: new Date(selected.nextRetryAt).toLocaleString(
+                          locale,
+                        ),
+                      })}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="cta-button"
+                    onClick={() => void testConnection(selected)}
+                    disabled={busy === `test:${selected.id}`}
+                  >
+                    <RefreshCw size={13} strokeWidth={1.6} />
+                    {t("connections.retry")}
+                  </button>
+                </div>
+              )}
 
               <div className="connection-toggles">
                 <label>
@@ -665,7 +898,7 @@ export function ConnectionsView() {
                 </div>
               )}
 
-              {selected.auth === "oauth2" && (
+              {selected.oauthSupported && (
                 <>
                   <label className="field">
                     <span>{t("connections.clientId")}</span>
@@ -700,7 +933,10 @@ export function ConnectionsView() {
                         onChange={(event) =>
                           setDraft((current) => ({
                             ...current,
-                            extra: { ...current.extra, [key]: event.target.value },
+                            extra: {
+                              ...current.extra,
+                              [key]: event.target.value,
+                            },
                           }))
                         }
                       />
@@ -767,7 +1003,6 @@ export function ConnectionsView() {
                       onClick={() => void startWhatsapp()}
                       disabled={busy === "whatsapp"}
                     >
-                      <QrCode size={15} strokeWidth={1.5} />
                       {t("connections.whatsappStart")}
                     </button>
                     <button
@@ -790,6 +1025,40 @@ export function ConnectionsView() {
                 </div>
               )}
 
+              {selected.id === "telegram" && (
+                <div className="connection-conversations">
+                  <h4>{t("connections.conversations")}</h4>
+                  {selected.conversations.length === 0 ? (
+                    <p>{t("connections.noConversations")}</p>
+                  ) : (
+                    <ul>
+                      {selected.conversations.map((conversation) => (
+                        <li key={conversation.externalId}>
+                          <div>
+                            <strong>{conversation.title}</strong>
+                            {conversation.lastSender && (
+                              <span>{conversation.lastSender}</span>
+                            )}
+                          </div>
+                          <p>{conversation.lastMessage}</p>
+                          <time>
+                            {new Date(
+                              conversation.lastMessageAt,
+                            ).toLocaleString(locale)}
+                          </time>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
+              {error && (
+                <p className="mcp-error" role="alert">
+                  {error}
+                </p>
+              )}
+
               <div className="modal-actions connection-actions">
                 <button
                   type="button"
@@ -803,8 +1072,8 @@ export function ConnectionsView() {
                 <button
                   type="button"
                   className="cta-button"
-                  onClick={() => void testConnection()}
-                  disabled={busy === "test"}
+                  onClick={() => void testConnection(selected)}
+                  disabled={busy === `test:${selected.id}`}
                 >
                   <RefreshCw size={14} strokeWidth={1.5} />
                   {t("connections.test")}
@@ -828,18 +1097,25 @@ export function ConnectionsView() {
 
               <div className="connection-logs">
                 <h4>{t("connections.logs")}</h4>
-                {selected.logs.length === 0 ? (
+                {logEntries(selected).length === 0 ? (
                   <p>{t("connections.noLogs")}</p>
                 ) : (
                   <ul>
-                    {selected.logs.map((entry, index) => (
+                    {logEntries(selected).map((entry, index) => (
                       <li key={`${entry.createdAt}-${index}`}>
                         <span className={`log-level is-${entry.level}`}>
                           {entry.level}
                         </span>
                         <span>{entry.message}</span>
+                        {(entry.kind === "sync" || entry.items > 0) && (
+                          <span className="connection-log-items">
+                            {t("connections.itemsCount", {
+                              count: entry.items,
+                            })}
+                          </span>
+                        )}
                         <time>
-                          {new Date(entry.createdAt).toLocaleTimeString(locale)}
+                          {new Date(entry.createdAt).toLocaleString(locale)}
                         </time>
                       </li>
                     ))}
@@ -847,8 +1123,11 @@ export function ConnectionsView() {
                 )}
                 <p className="settings-footnote">
                   {selected.lastSync
-                    ? `${t("connections.lastSync")} ${new Date(selected.lastSync).toLocaleString(locale)}`
+                    ? `${t("connections.lastSync")} ${new Date(selected.lastSync).toLocaleString(locale)} (${t("connections.itemsCount", { count: selected.lastSyncItems })})`
                     : t("connections.neverSynced")}
+                  {selected.lastTest
+                    ? ` · ${t("connections.lastPing")} ${new Date(selected.lastTest).toLocaleString(locale)}`
+                    : ""}
                 </p>
               </div>
             </div>

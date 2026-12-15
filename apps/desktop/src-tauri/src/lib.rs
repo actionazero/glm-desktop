@@ -240,7 +240,12 @@ pub fn run() {
                 }
             });
             tauri::async_runtime::spawn(async move {
+                // Première passe rapide (santé + lecture) après le démarrage,
+                // puis cadence configurée ; la boucle reste asynchrone et ne
+                // bloque jamais l'interface.
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 loop {
+                    state.connections.sync_all(&handle).await;
                     let interval = state
                         .db
                         .get_setting("connections.interval")
@@ -250,7 +255,6 @@ pub fn run() {
                         .unwrap_or(120)
                         .clamp(30, 900);
                     tokio::time::sleep(std::time::Duration::from_secs(interval)).await;
-                    state.connections.sync_all(&handle).await;
                 }
             });
             Ok(())

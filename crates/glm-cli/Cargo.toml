@@ -16,6 +16,7 @@ chrono = "0.4"
 glm-core.workspace = true
 glm-memory.workspace = true
 glm-agents.workspace = true
+glm-connect.workspace = true
 glm-llm.workspace = true
 glm-server.workspace = true
 serde.workspace = true

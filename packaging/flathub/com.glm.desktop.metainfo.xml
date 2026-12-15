@@ -61,6 +61,11 @@
     <content_attribute id="social-chat">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="2.7.0" date="2026-12-15">
+      <description>
+        <p>Connexions complètes : états vérifiés en direct, erreurs structurées i18n, boutons Tester/Réessayer/Déconnecter sur les cartes, journal des 5 dernières syncs avec compteurs, reprise automatique avec backoff 30 s → 2 min → 5 min, onglet Flux cliquable, doctor par connecteur, Telegram offset persisté et conversations, approbation d'envoi prioritaire, migration SQLite v21 — validé de bout en bout sur Telegram réel.</p>
+      </description>
+    </release>
     <release version="2.6.1" date="2026-12-15">
       <description>
         <p>Correctif : la sélection modèle/provider est désormais validée et réparée automatiquement (ouverture de session, chargement des modèles, envoi/régénération/édition), évitant l’erreur HTTP 400 Invalid Model Name lorsqu’un modèle était associé au mauvais provider. Le message d’erreur inclut aussi le modèle refusé.</p>

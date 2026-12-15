@@ -63,6 +63,23 @@ export function ApprovalDialog() {
   }
 
   const alwaysDisabled = !approval.autoApprovable;
+  const connectionApproval = approval.name.startsWith("connection_");
+  const connectionArguments =
+    approval.arguments && typeof approval.arguments === "object"
+      ? (approval.arguments as Record<string, unknown>)
+      : {};
+  const connectionTarget = String(
+    connectionArguments.channel ??
+      connectionArguments.to ??
+      connectionArguments.repo ??
+      "",
+  );
+  const connectionMessage = String(
+    connectionArguments.text ??
+      connectionArguments.body ??
+      connectionArguments.subject ??
+      "",
+  );
 
   return (
     <div className="modal-backdrop" onClick={() => void resolve(false)}>
@@ -107,7 +124,28 @@ export function ApprovalDialog() {
               </span>
             </div>
           )}
-          <pre className="tool-arguments">{argumentsText}</pre>
+          {connectionApproval ? (
+            <div className="approval-preview">
+              <strong>{t("tools.connectionPreviewTitle")}</strong>
+              {connectionTarget && (
+                <p>
+                  {t("tools.connectionTarget")} : <code>{connectionTarget}</code>
+                </p>
+              )}
+              {connectionMessage && (
+                <>
+                  <span>{t("tools.connectionMessage")}</span>
+                  <pre>{connectionMessage}</pre>
+                </>
+              )}
+              <details>
+                <summary>{t("common.details")}</summary>
+                <pre className="tool-arguments">{argumentsText}</pre>
+              </details>
+            </div>
+          ) : (
+            <pre className="tool-arguments">{argumentsText}</pre>
+          )}
 
           <div className="modal-actions modal-actions--approval">
             <button
@@ -183,7 +221,11 @@ export function ApprovalDialog() {
             )}
           </div>
 
-          {approval.autoApprovable ? (
+          {connectionApproval ? (
+            <p className="approval-note approval-note--warning">
+              {t("tools.connectionApprovalNote")}
+            </p>
+          ) : approval.autoApprovable ? (
             <p className="approval-note">
               {t("tools.autoExplain", { name: approval.name })}
             </p>
