@@ -468,6 +468,9 @@ mod tests {
             "kiro",
             "vibe",
             "cline",
+            // DSH garde son authentification propre (`DEEPSEEK_API_KEY` dans
+            // l'environnement ou le service de credentials de dsh).
+            "dsh",
         ] {
             assert!(
                 builtin_binding(id).is_none(),

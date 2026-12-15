@@ -1,6 +1,6 @@
 # Adaptateurs d'agents de la Flotte
 
-Registre extensible : 23 adaptateurs intégrés + agents personnalisés créés
+Registre extensible : 24 adaptateurs intégrés + agents personnalisés créés
 dans l'application. Chaque carte affiche **Installé** (version détectée),
 **Disponible** (commande d'installation copiable) ou **Personnalisé**.
 
@@ -39,6 +39,7 @@ dans l'application. Chaque carte affiche **Installé** (version détectée),
 | Kiro CLI | `kiro-cli` | `kiro-cli chat --no-interactive "{{mission}}"` | [Kiro CLI](https://kiro.dev/docs/cli/) — `chat --no-interactive` | Non |
 | Mistral Vibe | `vibe` | `vibe -p "{{mission}}"` | [mistral-vibe](https://github.com/mistralai/mistral-vibe) — mode programme `-p` | Non |
 | Cline CLI | `cline` | `cline "{{mission}}"` | [Cline CLI](https://docs.cline.bot/usage/cli-overview) — exécution headless sans session interactive | Non |
+| DSH (DeepSeek Harness) | `dsh` | `dsh --profile headless --json "{{mission}}"` | Docs locales du paquet `@deepseek-ai/dsh` 0.3.0-rc.2 (`dsh --help`, `dsh --profile headless --help`) + vérification réelle | **Oui** (0.3.0-rc.2 : fichier créé, sortie NDJSON texte/outils/tokens, réponse OK) |
 
 ## Liaison fournisseur et détection des modèles
 
@@ -50,7 +51,24 @@ décrite par `crates/glm-agents/src/endpoint.rs` (`builtin_binding`) :
 | Les 7 CLI déjà liés (2.3.3) | OpenAI ou Anthropic selon l'agent | URL de base + clé API + modèle | selon l'agent |
 | `opencode` | OpenAI | `OPENCODE_CONFIG_CONTENT` fusionné | — |
 | `hermes` | OpenAI | `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `HERMES_MODEL` | aucun (tout par variables) |
-| `pi`, `openclaw`, `antigravity`, `kimi`, `cursor`, `kiro`, `vibe`, `cline`, `amp`, `copilot`, `droid`, `iflow`, `crush`, `plandex` | — | aucune | — |
+| `pi`, `openclaw`, `antigravity`, `kimi`, `cursor`, `kiro`, `vibe`, `cline`, `amp`, `copilot`, `droid`, `iflow`, `crush`, `plandex`, `dsh` | — | aucune | — |
+
+### DSH (DeepSeek Harness)
+
+`dsh` gère sa propre authentification : la variable `DEEPSEEK_API_KEY` dans
+l'environnement de lancement (ou le service de credentials de `dsh`, alimenté
+par la page Models de son interface web). GLM Desktop ne stocke ni ne code
+aucune clé pour cet agent et ne lui associe pas d'endpoint fournisseur.
+
+- Détection : binaire `dsh` dans le `PATH` + `dsh --version`.
+- Installation : `npm install -g @deepseek-ai/dsh` (paquet npm officiel).
+- Headless : `dsh --profile headless --json "{{mission}}"` (la mission reste un
+  seul argument, échappement standard du template, cwd = workspace/worktree).
+- Sortie : événements NDJSON (`session`, `status`, `thinking`, `tool_call`,
+  `tool_result`, `text`, `final`) mappés vers la sortie lisible (texte, outils,
+  tokens). Sans clé, `dsh` écrit sur stderr
+  `dsh: MISSING_CREDENTIAL: … DEEPSEEK_API_KEY …` : la ligne réelle est
+  conservée dans la sortie du run et le run échoue proprement (code 1).
 
 - **Hermes** est le seul nouvel adaptateur lié à un fournisseur arbitraire :
   sa [référence officielle](https://hermes-agent.nousresearch.com/docs/reference/cli-commands)

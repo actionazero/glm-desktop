@@ -18,6 +18,13 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
+- **DSH (DeepSeek Harness) dans la Flotte 2.3.10** — nouvel adaptateur intégré
+  `dsh` (24ᵉ) : détection `dsh --version`, commande headless
+  `dsh --profile headless --json "{{mission}}"`, parsing NDJSON des événements
+  réels (texte, outils, tokens), avatar procédural bleu DeepSeek, hint
+  `npm install -g @deepseek-ai/dsh` et documentation. L'authentification reste
+  celle de `dsh` (`DEEPSEEK_API_KEY` ou son service de credentials) : aucune
+  clé n'est stockée ni codée dans l'adaptateur.
 - **Ajout de providers illimité 2.3.9** — un 5ᵉ (ou 6ᵉ, …) provider ne peut
   plus écraser ni désactiver un provider existant. La cause était un
   identifiant fixe `personnalise` réutilisé pour chaque « Personnalisé » avec
@@ -130,7 +137,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.3.9
+## État actuel — v2.3.10
 
 | Domaine | État |
 |---|---|
@@ -176,7 +183,7 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.3.9
+glm --version        # 2.3.10
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
@@ -190,14 +197,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.3.9_amd64.AppImage
-./GLM-Desktop_2.3.9_amd64.AppImage
+chmod +x GLM-Desktop_2.3.10_amd64.AppImage
+./GLM-Desktop_2.3.10_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.3.9
+nix run github:actionazero/glm-desktop/v2.3.10
 ```
 
 La dérivation se trouve dans `packaging/nix/` ; les hachages sont à renseigner
@@ -477,7 +484,7 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.3.9 vérifiée |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.3.10 vérifiée |
 | Nix | `packaging/nix/` | flake + dérivation, hachages à renseigner, non construit |
 | Flathub | `packaging/flathub/` | manifeste, AppStream, desktop, icônes, sources hors ligne à générer |
 | Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout |
@@ -537,7 +544,7 @@ Aucune publication (AUR, Flathub) n'a été effectuée. Voir
 
 ### Agents, flotte et MCP
 
-- Flotte de 23 adaptateurs headless avec worktrees Git isolés, kanban, diff,
+- Flotte de 24 adaptateurs headless avec worktrees Git isolés, kanban, diff,
   merge supervisé et tests avant intégration.
 - Sous-agents configurables (profil, modèle, prompt, outils, budget) et vue
   d'orchestration temps réel.

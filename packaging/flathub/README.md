@@ -9,7 +9,7 @@ ont été relus statiquement.
 - `com.glm.desktop.yml` — manifeste (runtime GNOME 49, extensions
   Rust et Node 22, permissions minimales, `cleanup`).
 - `com.glm.desktop.metainfo.xml` — AppStream (description, captures,
-  versions 2.3.9, 2.3.8, 2.3.7, 2.3.0, 2.2.2, 2.1.0 et 1.23.0, `content_rating` OARS).
+  versions 2.3.10, 2.3.9, 2.3.8, 2.3.7, 2.3.0, 2.2.2, 2.1.0 et 1.23.0, `content_rating` OARS).
 - `com.glm.desktop.desktop` — lanceur Flathub.
 - `icons/com.glm.desktop.png` (128 px) et `@2x` (256 px).
 

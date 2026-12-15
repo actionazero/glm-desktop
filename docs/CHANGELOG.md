@@ -2,6 +2,63 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.3.10] — 2026-12-15
+
+### Ajouté
+
+- **Flotte : adaptateur intégré DSH (DeepSeek Harness) — détection, headless,
+  galerie.** Nouveau builtin `dsh` (« DSH (DeepSeek Harness) », binaire `dsh`,
+  avatar procédural bleu seed `deepseek-harness`), 24ᵉ adaptateur du registre
+  (le registre réel en comptait 23 avant ce correctif, et non 17 : les ajouts
+  2.3.5/2.3.6 sont conservés intacts).
+  - **Détection** : binaire `dsh` dans le `PATH` + `dsh --version`
+    (`0.3.0-rc.2` installé sur la machine) ; carte Installé ou Disponible avec
+    hint copiable `npm install -g @deepseek-ai/dsh` et lien
+    `https://github.com/deepseek-ai/deepseek-harness`.
+  - **Headless vérifié en réel** : `dsh --profile headless --json "{{mission}}"`
+    (mission transmise en un seul argument, sans shell ; cwd = dossier de
+    travail/worktree existant). `--json` produit des événements NDJSON réels :
+    `session`, `status` (`turn_start`/`step_start`/`step_end` avec usage),
+    `thinking`, `tool_call`, `tool_result`, `text`, `final`. Le parsing mappe
+    le texte et les appels d'outils vers la sortie lisible, ignore les
+    événements structurels et affiche les tokens par étape ; `final` n'est pas
+    dupliqué. Le format texte par défaut (`answer` sur stdout, diagnostics sur
+    stderr) a aussi été constaté en réel.
+  - **Auth** : `dsh` gère sa propre authentification (`DEEPSEEK_API_KEY` dans
+    l'environnement ou son service de credentials) ; l'adaptateur ne stocke ni
+    ne code aucune clé et n'expose pas d'endpoint fournisseur. Sans clé, le
+    message réel `dsh: MISSING_CREDENTIAL: … DEEPSEEK_API_KEY …` est conservé
+    dans la sortie du run et le lancement échoue proprement (code 1), sans
+    crash. Sans binaire, le lancement renvoie le message existant
+    `Lancement impossible (dsh)`.
+  - **Galerie** : carte dans Installés/Disponibles (patron existant), version,
+    badge, toggle de flotte, documentation et hint copiable.
+
+### Limites
+
+- L'adaptateur n'injecte pas de clé via le mécanisme d'endpoint fournisseur :
+  `dsh` lit `DEEPSEEK_API_KEY` dans l'environnement du processus GLM Desktop
+  (ou sa configuration/credentials locale), conformément à sa documentation.
+- Les événements NDJSON inconnus d'une future version de `dsh` retombent sur
+  l'affichage brut de la ligne (pas de perte silencieuse).
+
+### Tests
+
+- Rust (`glm-agents`) : DSH présent dans le registre (24 builtins uniques),
+  faits vérifiés (nom, binaire, template, NDJSON, hint, doc, avatar), rendu du
+  template avec guillemets/`$`/`;` en un seul argument, détection binaire
+  présent (script temporaire `0.3.0-rc.2`) / absent, parsing des lignes NDJSON
+  réelles (session/status/thinking/tool_call/tool_result/step_end/text/final),
+  conservation de l'erreur réelle d'auth, absence de liaison endpoint.
+- Vitest (`FleetAgents.test.tsx`) : carte DSH installée (groupe Installés,
+  version, badge, documentation, avatar bleu `#61d7ff`, toggle) et disponible
+  (groupe Disponibles + compteur, badge Disponible, hint copiable dans le
+  presse-papiers, documentation).
+- Validation réelle : mission headless `dsh` sur dossier temporaire (fichier
+  `test.txt` créé, réponse `OK`, événements NDJSON complets) ; mission Flotte
+  réelle visible dans le kanban (sortie lisible, fichier créé) ; mission
+  OpenCode sur dépôt git toujours en worktree (non-régression).
+
 ## [2.3.9] — 2026-12-15
 
 ### Corrigé

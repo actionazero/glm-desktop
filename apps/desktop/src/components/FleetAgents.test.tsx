@@ -14,6 +14,7 @@ import { CustomAgentDialog } from "./CustomAgentDialog";
 import { MissionDialog } from "./FleetView";
 import { useAppStore } from "../store/app";
 import { useFleetStore } from "../store/fleet";
+import { createDot } from "../lib/dot";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -169,6 +170,90 @@ describe("AgentGallery", () => {
     fireEvent.click(screen.getByLabelText("Supprimer l'agent"));
     expect(onDelete).toHaveBeenCalledWith(
       expect.objectContaining({ id: "custom-1" }),
+    );
+  });
+});
+
+describe("AgentGallery — DSH (DeepSeek Harness)", () => {
+  const dshAvailable = agent({
+    id: "dsh",
+    name: "DSH (DeepSeek Harness)",
+    binary: "dsh",
+    installed: false,
+    version: null,
+    outputFormat: "ndjson",
+    installHint: "npm install -g @deepseek-ai/dsh",
+    docUrl: "https://github.com/deepseek-ai/deepseek-harness",
+    avatar: "deepseek-harness",
+    validated: true,
+    error: "Commande introuvable : dsh",
+  });
+  const dshInstalled = {
+    ...dshAvailable,
+    binary: "/usr/bin/dsh",
+    installed: true,
+    version: "0.3.0-rc.2",
+    error: null,
+  };
+
+  it("affiche DSH installé avec version, doc, avatar bleu et toggle", () => {
+    const onEnabledChange = vi.fn();
+    render(
+      <AgentGallery
+        agents={[dshInstalled]}
+        onEnabledChange={onEnabledChange}
+      />,
+    );
+    expect(screen.getByText("Installés")).toBeTruthy();
+    expect(screen.queryByText("Disponibles")).toBeNull();
+    const card = cardOf("DSH (DeepSeek Harness)");
+    expect(within(card).getByText("/usr/bin/dsh")).toBeTruthy();
+    expect(within(card).getByText("installé")).toBeTruthy();
+    expect(within(card).getByText("0.3.0-rc.2")).toBeTruthy();
+    const doc = within(card).getByRole("link", { name: /Documentation/ });
+    expect(doc.getAttribute("href")).toBe(
+      "https://github.com/deepseek-ai/deepseek-harness",
+    );
+    // Avatar procédural au ton DeepSeek (bleu).
+    const avatar = card.querySelector("[data-seed]");
+    expect(avatar?.getAttribute("data-seed")).toBe("deepseek-harness");
+    expect(createDot("deepseek-harness").body).toBe("#61d7ff");
+
+    const toggle = within(card).getByRole("switch");
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(toggle);
+    expect(onEnabledChange).toHaveBeenCalledWith("dsh", false);
+  });
+
+  it("affiche DSH disponible avec hint copiable et compteur Disponibles", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    render(<AgentGallery agents={[dshAvailable]} searchable />);
+    expect(screen.getByText("Disponibles")).toBeTruthy();
+    const groupHead = screen.getByText("Disponibles").closest(".agent-group-head") as HTMLElement;
+    expect(within(groupHead).getByText("1")).toBeTruthy();
+    const card = cardOf("DSH (DeepSeek Harness)");
+    expect(within(card).getByText("Disponible")).toBeTruthy();
+    expect(within(card).getByText("dsh")).toBeTruthy();
+    expect(
+      within(card).getByText("npm install -g @deepseek-ai/dsh"),
+    ).toBeTruthy();
+    const doc = within(card).getByRole("link", { name: /Documentation/ });
+    expect(doc.getAttribute("href")).toBe(
+      "https://github.com/deepseek-ai/deepseek-harness",
+    );
+    fireEvent.click(
+      within(card).getByRole("button", {
+        name: "Copier la commande d'installation",
+      }),
+    );
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        "npm install -g @deepseek-ai/dsh",
+      ),
     );
   });
 });

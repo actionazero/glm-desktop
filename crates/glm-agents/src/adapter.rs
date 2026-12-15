@@ -182,7 +182,7 @@ pub struct AgentInfo {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn builtin(
+fn builtin_with_avatar(
     id: &str,
     name: &str,
     binary: &str,
@@ -190,6 +190,7 @@ fn builtin(
     output_format: OutputFormat,
     install_hint: &str,
     doc_url: &str,
+    avatar: &str,
     validated: bool,
 ) -> AgentSpec {
     AgentSpec {
@@ -202,14 +203,38 @@ fn builtin(
         output_format,
         install_hint: install_hint.into(),
         doc_url: doc_url.into(),
-        avatar: id.into(),
+        avatar: avatar.into(),
         env: Vec::new(),
         endpoint: builtin_binding(id),
         validated,
     }
 }
 
-/// Les 23 adaptateurs intégrés.
+#[allow(clippy::too_many_arguments)]
+fn builtin(
+    id: &str,
+    name: &str,
+    binary: &str,
+    template: &str,
+    output_format: OutputFormat,
+    install_hint: &str,
+    doc_url: &str,
+    validated: bool,
+) -> AgentSpec {
+    builtin_with_avatar(
+        id,
+        name,
+        binary,
+        template,
+        output_format,
+        install_hint,
+        doc_url,
+        id,
+        validated,
+    )
+}
+
+/// Les 24 adaptateurs intégrés.
 pub fn builtins() -> Vec<AgentSpec> {
     vec![
         builtin(
@@ -442,6 +467,17 @@ pub fn builtins() -> Vec<AgentSpec> {
             "https://docs.cline.bot/usage/cli-overview",
             false,
         ),
+        builtin_with_avatar(
+            "dsh",
+            "DSH (DeepSeek Harness)",
+            "dsh",
+            r#"dsh --profile headless --json "{{mission}}""#,
+            OutputFormat::Ndjson,
+            "npm install -g @deepseek-ai/dsh",
+            "https://github.com/deepseek-ai/deepseek-harness",
+            "deepseek-harness",
+            true,
+        ),
     ]
 }
 
@@ -549,8 +585,40 @@ pub fn display_line(raw: &str, format: OutputFormat) -> Option<String> {
         return Some(trimmed.to_string());
     }
     if let Ok(value) = serde_json::from_str::<serde_json::Value>(trimmed) {
-        if value.get("type").and_then(serde_json::Value::as_str) == Some("step_start") {
+        let kind = value.get("type").and_then(serde_json::Value::as_str);
+        if kind == Some("step_start") {
             return None;
+        }
+        // Événements NDJSON réels de `dsh --profile headless --json`
+        // (vérifiés en réel sur @deepseek-ai/dsh 0.3.0-rc.2).
+        match kind {
+            Some("session") if value.get("sessionId").is_some() && value.get("cwd").is_some() => {
+                return None;
+            }
+            Some("status") if value.get("phase").is_some() => {
+                if value.get("phase").and_then(serde_json::Value::as_str) == Some("step_end") {
+                    if let Some(usage) = value.get("usage") {
+                        let input = usage
+                            .get("inputTokens")
+                            .and_then(serde_json::Value::as_u64)
+                            .unwrap_or(0);
+                        let output = usage
+                            .get("outputTokens")
+                            .and_then(serde_json::Value::as_u64)
+                            .unwrap_or(0);
+                        if input > 0 || output > 0 {
+                            return Some(format!("[tokens {input} entrée / {output} sortie]"));
+                        }
+                    }
+                }
+                return None;
+            }
+            Some("thinking") if value.get("text").is_some() && value.get("part").is_none() => {
+                return None;
+            }
+            Some("tool_result") if value.get("callId").is_some() => return None,
+            Some("final") if value.get("sessionId").is_some() => return None,
+            _ => {}
         }
         if let Some(text) = extract_json_text(&value) {
             return if text.trim().is_empty() {
@@ -568,6 +636,7 @@ fn extract_json_text(value: &serde_json::Value) -> Option<String> {
     match kind {
         Some("text") => value
             .pointer("/part/text")
+            .or_else(|| value.get("text"))
             .and_then(serde_json::Value::as_str)
             .map(str::to_string),
         Some("tool_use") | Some("tool_call") => {
@@ -575,6 +644,7 @@ fn extract_json_text(value: &serde_json::Value) -> Option<String> {
                 .pointer("/part/tool")
                 .or_else(|| value.get("toolName"))
                 .or_else(|| value.get("name"))
+                .or_else(|| value.get("tool"))
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("outil");
             Some(format!("[outil] {tool}"))
@@ -706,18 +776,137 @@ mod tests {
     use super::*;
 
     #[test]
-    fn registry_has_twenty_three_unique_builtins() {
+    fn registry_has_twenty_four_unique_builtins() {
         let agents = builtins();
-        assert_eq!(agents.len(), 23);
+        assert_eq!(agents.len(), 24);
         let mut ids: Vec<&str> = agents.iter().map(|agent| agent.id.as_str()).collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 23);
+        assert_eq!(ids.len(), 24);
         assert!(agents.iter().all(|agent| !agent.doc_url.is_empty()));
         assert!(agents
             .iter()
             .filter(|agent| agent.kind == AgentKind::Builtin)
             .all(|agent| !agent.install_hint.is_empty()));
+    }
+
+    fn dsh_spec() -> AgentSpec {
+        builtins()
+            .into_iter()
+            .find(|agent| agent.id == "dsh")
+            .expect("dsh")
+    }
+
+    #[test]
+    fn dsh_builtin_matches_verified_profile_facts() {
+        let spec = dsh_spec();
+        assert_eq!(spec.name, "DSH (DeepSeek Harness)");
+        assert_eq!(spec.binary, "dsh");
+        assert_eq!(spec.detection, "dsh --version");
+        assert_eq!(
+            spec.template,
+            r#"dsh --profile headless --json "{{mission}}""#
+        );
+        assert_eq!(spec.output_format, OutputFormat::Ndjson);
+        assert_eq!(spec.install_hint, "npm install -g @deepseek-ai/dsh");
+        assert_eq!(
+            spec.doc_url,
+            "https://github.com/deepseek-ai/deepseek-harness"
+        );
+        assert_eq!(spec.avatar, "deepseek-harness");
+        assert!(spec.validated);
+        assert!(spec.endpoint.is_none(), "dsh garde sa propre auth");
+    }
+
+    #[test]
+    fn dsh_template_keeps_mission_as_single_argument() {
+        let spec = dsh_spec();
+        let mission = "crée \"test.txt\" et $HOME; echo danger";
+        let (binary, args) = spec
+            .build_command(mission, "/tmp/worktree", DEFAULT_TIMEOUT_SECS)
+            .expect("commande dsh");
+        assert_eq!(binary, "dsh");
+        assert_eq!(
+            args,
+            vec![
+                "--profile".to_string(),
+                "headless".to_string(),
+                "--json".to_string(),
+                mission.to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn dsh_detection_handles_present_and_missing_binary() {
+        // Binaire absent : état Disponible avec message explicite.
+        let absent = AgentSpec {
+            binary: "dsh-binaire-absent-test".into(),
+            detection: "dsh-binaire-absent-test --version".into(),
+            ..dsh_spec()
+        };
+        let info = absent.detect();
+        assert!(!info.installed);
+        assert!(info.version.is_none());
+        assert!(info
+            .error
+            .as_deref()
+            .is_some_and(|message| message.contains("Commande introuvable")));
+
+        // Binaire présent : état Installé et version lue via `--version`.
+        let directory = tempfile::tempdir().expect("répertoire temporaire");
+        let script = directory.path().join("dsh");
+        std::fs::write(&script, "#!/bin/sh\necho 0.3.0-rc.2\n").expect("script");
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
+            .expect("permissions");
+        let present = AgentSpec {
+            binary: script.to_string_lossy().into_owned(),
+            detection: format!("{} --version", script.display()),
+            ..dsh_spec()
+        };
+        let info = present.detect();
+        assert!(info.installed);
+        assert_eq!(info.version.as_deref(), Some("0.3.0-rc.2"));
+        assert!(info.error.is_none());
+    }
+
+    #[test]
+    fn parses_real_dsh_ndjson_fixture_lines() {
+        // Lignes réelles capturées avec `dsh --profile headless --json`
+        // (@deepseek-ai/dsh 0.3.0-rc.2).
+        let lines = [
+            r#"{"type":"session","sessionId":"session-8d89d981-155b-4e68-8fa6-ddeb92a0dd00","cwd":"/tmp/dsh"}"#,
+            r#"{"type":"status","phase":"turn_start","turn":1}"#,
+            r#"{"type":"status","phase":"step_start","turn":1,"step":1}"#,
+            r#"{"type":"thinking","text":"Simple task: create test.txt."}"#,
+            r#"{"type":"tool_call","callId":"call_1","tool":"write","input":{"file_path":"test.txt","content":"ok\n"}}"#,
+            r#"{"type":"tool_result","callId":"call_1","status":"completed","result":"Created file"}"#,
+            r#"{"type":"status","phase":"step_end","turn":1,"step":1,"usage":{"inputTokens":1594,"outputTokens":77,"cacheReadTokens":6272,"cacheWriteTokens":0,"totalTokens":7943}}"#,
+            r#"{"type":"text","text":"OK"}"#,
+            r#"{"type":"status","phase":"turn_end","turn":1,"reason":{"kind":"completed"}}"#,
+            r#"{"type":"final","sessionId":"session-8d89d981-155b-4e68-8fa6-ddeb92a0dd00","reason":{"kind":"completed"},"text":"OK"}"#,
+        ];
+        let rendered: Vec<String> = lines
+            .iter()
+            .filter_map(|line| display_line(line, OutputFormat::Ndjson))
+            .collect();
+        assert_eq!(
+            rendered,
+            vec![
+                "[outil] write".to_string(),
+                "[tokens 1594 entrée / 77 sortie]".to_string(),
+                "OK".to_string(),
+            ]
+        );
+
+        // Erreur réelle d'auth sans clé : la sortie stderr de dsh est affichée
+        // telle quelle avec sa guidance, sans crash ni parsing JSON.
+        let auth_error = r#"dsh: MISSING_CREDENTIAL: llm-deepseek: no API key for provider route "deepseek-official"; store DEEPSEEK_API_KEY through the credentials service (the web Models page writes it), or export DEEPSEEK_API_KEY in the launching environment"#;
+        assert_eq!(
+            display_line(auth_error, OutputFormat::Ndjson).as_deref(),
+            Some(auth_error)
+        );
     }
 
     #[test]
@@ -812,9 +1001,9 @@ mod tests {
     }
 
     #[test]
-    fn detection_returns_twenty_three_entries() {
+    fn detection_returns_twenty_four_entries() {
         let agents = detect_all();
-        assert_eq!(agents.len(), 23);
+        assert_eq!(agents.len(), 24);
         assert!(agents.iter().all(|agent| !agent.id.is_empty()));
         assert!(agents.iter().all(|agent| agent.kind == AgentKind::Builtin));
     }
