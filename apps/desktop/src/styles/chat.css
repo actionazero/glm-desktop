@@ -3474,6 +3474,20 @@
   margin-top: var(--space-4);
 }
 
+.settings-provider-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.settings-provider-count {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
 .provider-list {
   display: flex;
   flex-direction: column;

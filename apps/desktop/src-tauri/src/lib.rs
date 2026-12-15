@@ -123,8 +123,8 @@ use commands_prompts::{
     prompt_delete, prompt_duplicate, prompt_save, prompts_export, prompts_import, prompts_list,
 };
 use commands_providers::{
-    delete_provider, list_all_models, list_model_pins, list_provider_catalog, list_provider_models,
-    list_providers, save_provider, test_provider, toggle_model_pin,
+    create_provider, delete_provider, list_all_models, list_model_pins, list_provider_catalog,
+    list_provider_models, list_providers, save_provider, test_provider, toggle_model_pin,
 };
 use commands_server::{
     server_clear_token, server_generate_token, server_set_port, server_start, server_status,
@@ -327,6 +327,7 @@ pub fn run() {
             voice_speak_flush,
             list_provider_catalog,
             list_providers,
+            create_provider,
             save_provider,
             delete_provider,
             test_provider,

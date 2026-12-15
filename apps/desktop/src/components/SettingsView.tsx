@@ -140,7 +140,7 @@ function ProviderEditor({
   const [numCtx, setNumCtx] = useState("32768");
   const [enabled, setEnabled] = useState(provider?.provider.enabled ?? true);
   const [clearKey, setClearKey] = useState(false);
-  const [catalogId, setCatalogId] = useState<string | null>(null);
+  const [suggestedId, setSuggestedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -165,17 +165,22 @@ function ProviderEditor({
     setBusy(true);
     setError(null);
     try {
-      const saved = await invoke<ProviderView>("save_provider", {
-        input: {
-          id: provider?.provider.id ?? catalogId,
-          name: name.trim(),
-          protocol,
-          baseUrl: baseUrl.trim(),
-          enabled,
-          apiKey: apiKey.trim() ? apiKey.trim() : null,
-          clearKey,
+      // « Ajouter » est une création pure (jamais un upsert) ; seul « Modifier »
+      // passe par save_provider avec l'id du provider édité.
+      const saved = await invoke<ProviderView>(
+        provider ? "save_provider" : "create_provider",
+        {
+          input: {
+            id: provider?.provider.id ?? suggestedId,
+            name: name.trim(),
+            protocol,
+            baseUrl: baseUrl.trim(),
+            enabled,
+            apiKey: apiKey.trim() ? apiKey.trim() : null,
+            clearKey,
+          },
         },
-      });
+      );
       if (protocol === "ollama") {
         const parsed = Math.round(Number(numCtx));
         const value =
@@ -231,14 +236,7 @@ function ProviderEditor({
                   setName(entry.name);
                   setProtocol(entry.protocol);
                   setBaseUrl(entry.baseUrl);
-                  setCatalogId(
-                    entry.name
-                      .toLowerCase()
-                      .normalize("NFD")
-                      .replace(/[\u0300-\u036f]/g, "")
-                      .replace(/[^a-z0-9]+/g, "-")
-                      .replace(/^-+|-+$/g, ""),
-                  );
+                  setSuggestedId(entry.id ?? null);
                 }}
               >
                 <option value="">—</option>
@@ -881,7 +879,12 @@ export function SettingsView() {
             </div>
 
             <div className="settings-provider-head">
-              <h4>{t("settings.providers.configured")}</h4>
+              <div className="settings-provider-title">
+                <h4>{t("settings.providers.configured")}</h4>
+                <span className="settings-provider-count">
+                  {t("settings.providers.count", { count: providers.length })}
+                </span>
+              </div>
               <button
                 type="button"
                 className="cta-button cta-primary"
@@ -2310,6 +2313,7 @@ export function SettingsView() {
 
       {editor && (
         <ProviderEditor
+          key={editor === "new" ? "new" : editor.provider.id}
           provider={editor === "new" ? null : editor}
           catalog={catalog}
           onClose={() => setEditor(null)}

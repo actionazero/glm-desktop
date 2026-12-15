@@ -37,6 +37,10 @@ pub struct ProviderInput {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderCatalogEntry {
+    /// Identifiant stable suggéré à la création (réutilisé seulement s'il est
+    /// libre ; jamais pour écraser un provider existant). `None` pour les
+    /// providers personnalisés, qui reçoivent un UUID unique.
+    pub id: Option<String>,
     pub name: String,
     pub protocol: String,
     pub base_url: String,
@@ -136,8 +140,9 @@ fn view(provider: Provider) -> ProviderView {
 
 #[tauri::command(async)]
 pub fn list_provider_catalog() -> Vec<ProviderCatalogEntry> {
-    let entries = [
+    let entries: [(&str, &str, &str, &str, &str, bool); 13] = [
         (
+            "openai",
             "OpenAI",
             "openai",
             "https://api.openai.com/v1",
@@ -145,6 +150,7 @@ pub fn list_provider_catalog() -> Vec<ProviderCatalogEntry> {
             false,
         ),
         (
+            "anthropic-claude",
             "Anthropic (Claude)",
             "anthropic",
             "https://api.anthropic.com",
@@ -152,14 +158,23 @@ pub fn list_provider_catalog() -> Vec<ProviderCatalogEntry> {
             false,
         ),
         (
+            "google-gemini",
             "Google Gemini",
             "google",
             "https://generativelanguage.googleapis.com",
             "AIza…",
             false,
         ),
-        ("Mistral", "openai", "https://api.mistral.ai/v1", "…", false),
         (
+            "mistral",
+            "Mistral",
+            "openai",
+            "https://api.mistral.ai/v1",
+            "…",
+            false,
+        ),
+        (
+            "xai-grok",
             "xAI (Grok)",
             "openai",
             "https://api.x.ai/v1",
@@ -167,6 +182,7 @@ pub fn list_provider_catalog() -> Vec<ProviderCatalogEntry> {
             false,
         ),
         (
+            "groq",
             "Groq",
             "openai",
             "https://api.groq.com/openai/v1",
@@ -174,6 +190,7 @@ pub fn list_provider_catalog() -> Vec<ProviderCatalogEntry> {
             false,
         ),
         (
+            "deepseek",
             "DeepSeek",
             "openai",
             "https://api.deepseek.com/v1",
@@ -181,6 +198,7 @@ pub fn list_provider_catalog() -> Vec<ProviderCatalogEntry> {
             false,
         ),
         (
+            "openrouter",
             "OpenRouter",
             "openai",
             "https://openrouter.ai/api/v1",
@@ -188,6 +206,7 @@ pub fn list_provider_catalog() -> Vec<ProviderCatalogEntry> {
             false,
         ),
         (
+            "together-ai",
             "Together AI",
             "openai",
             "https://api.together.xyz/v1",
@@ -195,6 +214,7 @@ pub fn list_provider_catalog() -> Vec<ProviderCatalogEntry> {
             false,
         ),
         (
+            "lm-studio-local",
             "LM Studio (local)",
             "openai",
             "http://localhost:1234/v1",
@@ -202,6 +222,7 @@ pub fn list_provider_catalog() -> Vec<ProviderCatalogEntry> {
             true,
         ),
         (
+            "vllm-llama-cpp-local",
             "vLLM / llama.cpp (local)",
             "openai",
             "http://localhost:8000/v1",
@@ -209,18 +230,20 @@ pub fn list_provider_catalog() -> Vec<ProviderCatalogEntry> {
             true,
         ),
         (
+            "ollama-compat-openai",
             "Ollama (compat OpenAI)",
             "openai",
             "http://localhost:11434/v1",
             "",
             true,
         ),
-        ("Personnalisé", "openai", "", "", true),
+        ("", "Personnalisé", "openai", "", "", true),
     ];
     entries
         .into_iter()
         .map(
-            |(name, protocol, base_url, key_hint, local)| ProviderCatalogEntry {
+            |(id, name, protocol, base_url, key_hint, local)| ProviderCatalogEntry {
+                id: (!id.is_empty()).then(|| id.to_string()),
                 name: name.to_string(),
                 protocol: protocol.to_string(),
                 base_url: base_url.to_string(),
@@ -237,8 +260,11 @@ pub fn list_providers(state: State<'_, AppState>) -> Result<Vec<ProviderView>, S
     Ok(providers.into_iter().map(view).collect())
 }
 
+/// Création pure d'un provider : ne modifie jamais un provider existant.
+/// L'identifiant suggéré (catalogue) n'est conservé que s'il est libre ;
+/// sinon un identifiant unique est généré par la base.
 #[tauri::command(async)]
-pub fn save_provider(
+pub fn create_provider(
     state: State<'_, AppState>,
     input: ProviderInput,
 ) -> Result<ProviderView, String> {
@@ -246,7 +272,7 @@ pub fn save_provider(
     let enabled = input.enabled.unwrap_or(true);
     let provider = state
         .db
-        .save_provider(
+        .create_provider(
             input.id.as_deref(),
             &input.name,
             &input.protocol,
@@ -254,7 +280,33 @@ pub fn save_provider(
             enabled,
         )
         .map_err(failure)?;
+    persist_provider_key(&provider, &input)?;
+    Ok(view(provider))
+}
 
+/// Modification ciblée d'un provider existant (édition, activation, clé).
+#[tauri::command(async)]
+pub fn save_provider(
+    state: State<'_, AppState>,
+    input: ProviderInput,
+) -> Result<ProviderView, String> {
+    parse_protocol(&input.protocol)?;
+    let id = input
+        .id
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "Identifiant de provider manquant pour la modification.".to_string())?;
+    let enabled = input.enabled.unwrap_or(true);
+    let provider = state
+        .db
+        .update_provider(id, &input.name, &input.protocol, &input.base_url, enabled)
+        .map_err(failure)?;
+    persist_provider_key(&provider, &input)?;
+    Ok(view(provider))
+}
+
+fn persist_provider_key(provider: &Provider, input: &ProviderInput) -> Result<(), String> {
     if let Some(key) = input
         .api_key
         .as_deref()
@@ -269,7 +321,7 @@ pub fn save_provider(
     if input.clear_key.unwrap_or(false) {
         secrets::delete(&provider.id)?;
     }
-    Ok(view(provider))
+    Ok(())
 }
 
 #[tauri::command]
@@ -468,6 +520,35 @@ fn enrich(provider_name: &str, model: &mut ModelInfo) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn catalog_uses_stable_ids_and_no_fixed_id_for_custom() {
+        let entries = list_provider_catalog();
+        let custom = entries
+            .iter()
+            .find(|entry| entry.name == "Personnalisé")
+            .expect("entrée personnalisée");
+        assert_eq!(
+            custom.id, None,
+            "un provider personnalisé doit recevoir un UUID"
+        );
+        let mut ids = std::collections::HashSet::new();
+        for entry in &entries {
+            if let Some(id) = &entry.id {
+                assert!(
+                    ids.insert(id.clone()),
+                    "identifiant de catalogue dupliqué : {id}"
+                );
+                assert!(!id.is_empty());
+            }
+        }
+        assert_eq!(ids.len(), entries.len() - 1);
+        let deepseek = entries
+            .iter()
+            .find(|entry| entry.name == "DeepSeek")
+            .expect("DeepSeek");
+        assert_eq!(deepseek.id.as_deref(), Some("deepseek"));
+    }
 
     #[test]
     fn ollama_num_ctx_prefers_provider_then_global() {

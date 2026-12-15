@@ -2,6 +2,87 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.3.9] — 2026-12-15
+
+### Corrigé
+
+- **Impossible d'ajouter un 5ᵉ provider : un existant disparaissait
+  silencieusement.** Aucune limite à 4 n'existait dans SQLite, l'API ou l'UI :
+  `list_providers` n'a pas de `LIMIT`, la table `providers` est une simple liste
+  de lignes à clé primaire `id` et aucun plafond de providers actifs n'était
+  codé. Le blocage venait d'une collision d'identifiant à la création :
+  - `apps/desktop/src/components/SettingsView.tsx:234-241` (commit `994b236`)
+    transformait le nom du catalogue en slug : « Personnalisé » donnait
+    l'identifiant fixe **`personnalise`** ;
+  - `SettingsView.tsx:170` envoyait cet identifiant à `save_provider` lors de
+    l'ajout (`id: provider?.provider.id ?? catalogId`) ;
+  - `crates/glm-memory/src/lib.rs:4212-4219` faisait un
+    `INSERT ... ON CONFLICT(id) DO UPDATE`, donc la 5ᵉ création mettait à jour
+    la ligne `personnalise` existante (Nvidia) au lieu d'en créer une nouvelle.
+  La base restait donc à 4 lignes (`ollama-local`, `deepseek`, `openrouter`,
+  `personnalise`), l'ancien provider disparaissait et sa clé de trousseau
+  restait rattachée au même identifiant. Reproduction sur copie de la base
+  réelle : ajout d'un 5ᵉ personnalisé → `COUNT` avant/après = 4, la ligne
+  `personnalise` passe de « Nvidia » à « Cinquieme », les trois autres sont
+  inchangées.
+
+### Correction
+
+- **Création pure séparée de la modification** :
+  - `Db::create_provider` (`crates/glm-memory/src/lib.rs`) fait un `INSERT`
+    simple, sans `ON CONFLICT`. L'identifiant suggéré par le catalogue n'est
+    conservé que s'il est libre ; sinon un identifiant unique suffixé est
+    généré. Les providers personnalisés n'ont plus d'identifiant fixe : ils
+    reçoivent un UUID à la création, stable ensuite, et chaque provider garde
+    son propre compte de trousseau (clé par `provider.id`).
+  - `Db::update_provider` fait un `UPDATE` ciblé et refuse un identifiant
+    inconnu (plus d'upsert caché) ; `created_at` et `id` restent stables.
+  - Nouvelle commande Tauri `create_provider` utilisée uniquement par
+    « Ajouter un provider » ; `save_provider` est réservée à « Modifier »,
+    l'activation/désactivation et l'effacement de clé.
+- **Catalogue** : `ProviderCatalogEntry` porte désormais un `id` explicite
+  (`deepseek`, `openrouter`, …) et `null` pour « Personnalisé ». Le frontend
+  n'invente plus de slug. Ajouter deux fois un même preset crée deux providers
+  distincts sans toucher au premier.
+- **UI** : compteur « N providers » visible à côté de « Providers configurés »,
+  bouton « Ajouter un provider » toujours actif, liste des providers inchangée
+  et défilante avec le contenu des réglages. Le `ModelPicker` continue de
+  lister tous les groupes de modèles des providers activés, sans troncature.
+- **Aucune migration SQLite** : le schéma de stockage (une ligne par provider,
+  clé primaire `id`) convenait déjà ; la base réelle et toutes ses données
+  restent intactes.
+
+### Récupération des données
+
+- La table `providers` de la base réelle contient **exactement 4 lignes** :
+  `ollama-local`, `deepseek`, `openrouter`, `personnalise` (Nvidia). Les
+  providers écrasés n'existent plus sous forme de ligne ; aucun fichier de
+  sauvegarde `glm.db` n'a été trouvé. L'analyse `.recover` et les chaînes du
+  WAL ne montrent que ces 4 lignes ; les lignes écrasées ne sont pas
+  récupérables techniquement. Aucune donnée de la base réelle n'a été modifiée
+  pendant le diagnostic (sauvegarde préalable dans `/tmp/opencode/providers-diag/`).
+- **Ollama** : `main` et l'application installée (2.3.8) incluent bien le
+  provider intégré `ollama-local`. La suppression d'Ollama (2.4.0, commit
+  `47e40e1`) a été annulée par le revert `4a43ed5` qui a restauré la v2.2.0
+  avec Ollama ; le CHANGELOG le reflète. La ligne `ollama-local` réelle
+  (`is_builtin=1`, activée) a été laissée intacte.
+
+### Tests anti-régression
+
+- **Rust** (`crates/glm-memory`) :
+  `provider_integrity_creation_illimitee_et_persistante` crée 6 providers avec
+  des identifiants suggérés en collision, vérifie à chaque étape que les
+  providers existants sont identiques (snapshot avant/après), recharge la base
+  depuis le disque et retrouve les 6, vérifie l'unicité des identifiants
+  (slots de trousseau distincts), la stabilité `id`/`created_at` à la
+  modification, l'isolation des autres lignes et le refus d'un id inconnu.
+  `catalog_uses_stable_ids_and_no_fixed_id_for_custom` verrouille le catalogue.
+- **Vitest** : `ProvidersIntegrity.test.tsx` reproduit l'ajout d'un 5ᵉ puis d'un
+  6ᵉ provider via l'UI ; il **échouait sur l'ancien code** (`length 4` au lieu
+  de `5`, Nvidia écrasé) et passe après correction, avec vérification du
+  compteur « 6 providers », de l'activation et de la présence des 6 modèles dans
+  le `ModelPicker`. Les 210 tests UI passent.
+
 ## [2.3.8] — 2026-12-15
 
 ### Corrigé

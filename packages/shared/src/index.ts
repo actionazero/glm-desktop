@@ -509,6 +509,7 @@ export interface ProviderView {
 }
 
 export interface ProviderCatalogEntry {
+  id: string | null;
   name: string;
   protocol: string;
   baseUrl: string;

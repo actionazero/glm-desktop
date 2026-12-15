@@ -4190,9 +4190,14 @@ impl Db {
             .ok_or_else(|| MemoryError::ProviderNotFound(id.to_string()))
     }
 
-    pub fn save_provider(
+    /// Crée un nouveau provider sans jamais modifier une ligne existante.
+    ///
+    /// `suggested_id` est un identifiant stable facultatif (catalogue) ; s'il
+    /// est déjà pris (ou vide), un identifiant unique est généré. L'insertion
+    /// est pure : aucun `ON CONFLICT DO UPDATE`.
+    pub fn create_provider(
         &self,
-        id: Option<&str>,
+        suggested_id: Option<&str>,
         name: &str,
         protocol: &str,
         base_url: &str,
@@ -4203,24 +4208,81 @@ impl Db {
         if name.is_empty() || base_url.is_empty() {
             return Err(MemoryError::Invalid("nom ou URL vide".into()));
         }
-        let id = id
+        let connection = self.lock()?;
+        let base = suggested_id
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
             .map(str::to_string)
             .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        let mut id = base.clone();
+        while provider_id_exists(&connection, &id)? {
+            let suffix = uuid::Uuid::new_v4().simple().to_string();
+            id = format!("{base}-{}", &suffix[..8]);
+        }
         let now = now_ms();
-        let connection = self.lock()?;
         connection.execute(
             "INSERT INTO providers (id, name, protocol, base_url, enabled, is_builtin, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?6)
-             ON CONFLICT(id) DO UPDATE SET
-                name = excluded.name,
-                protocol = excluded.protocol,
-                base_url = excluded.base_url,
-                enabled = excluded.enabled,
-                updated_at = excluded.updated_at",
+             VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?6)",
             params![id, name, protocol, base_url, if enabled { 1 } else { 0 }, now],
         )?;
         drop(connection);
         self.require_provider(&id)
+    }
+
+    /// Met à jour un provider existant en conservant son identifiant et sa
+    /// date de création. Refuse un identifiant inconnu (pas d'upsert caché).
+    pub fn update_provider(
+        &self,
+        id: &str,
+        name: &str,
+        protocol: &str,
+        base_url: &str,
+        enabled: bool,
+    ) -> Result<Provider, MemoryError> {
+        let name = name.trim();
+        let base_url = base_url.trim();
+        if name.is_empty() || base_url.is_empty() {
+            return Err(MemoryError::Invalid("nom ou URL vide".into()));
+        }
+        let now = now_ms();
+        let connection = self.lock()?;
+        let changed = connection.execute(
+            "UPDATE providers
+             SET name = ?2, protocol = ?3, base_url = ?4, enabled = ?5, updated_at = ?6
+             WHERE id = ?1",
+            params![
+                id,
+                name,
+                protocol,
+                base_url,
+                if enabled { 1 } else { 0 },
+                now
+            ],
+        )?;
+        drop(connection);
+        if changed == 0 {
+            return Err(MemoryError::ProviderNotFound(id.to_string()));
+        }
+        self.require_provider(id)
+    }
+
+    /// Compatibilité interne (tests, CLI) : création si `id` est absent ou
+    /// inconnu, mise à jour ciblée sinon. Le flux « Ajouter » de l'UI passe
+    /// exclusivement par [`Db::create_provider`].
+    pub fn save_provider(
+        &self,
+        id: Option<&str>,
+        name: &str,
+        protocol: &str,
+        base_url: &str,
+        enabled: bool,
+    ) -> Result<Provider, MemoryError> {
+        match id {
+            Some(id) if self.get_provider(id)?.is_some() => {
+                self.update_provider(id, name, protocol, base_url, enabled)
+            }
+            _ => self.create_provider(id, name, protocol, base_url, enabled),
+        }
     }
 
     pub fn delete_provider(&self, id: &str) -> Result<(), MemoryError> {
@@ -4978,6 +5040,13 @@ fn map_automation_queue_item(row: &rusqlite::Row<'_>) -> rusqlite::Result<Automa
     })
 }
 
+fn provider_id_exists(connection: &Connection, id: &str) -> Result<bool, MemoryError> {
+    Ok(connection
+        .query_row("SELECT 1 FROM providers WHERE id = ?1", [id], |_| Ok(()))
+        .optional()?
+        .is_some())
+}
+
 fn map_provider(row: &rusqlite::Row<'_>) -> rusqlite::Result<Provider> {
     Ok(Provider {
         id: row.get(0)?,
@@ -5010,6 +5079,158 @@ mod tests {
     fn migrates_to_current_version() {
         let db = db();
         assert_eq!(db.schema_version().expect("version"), SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn provider_integrity_creation_illimitee_et_persistante() {
+        use std::collections::HashSet;
+
+        let directory = tempfile::tempdir().expect("répertoire temporaire");
+        let path = directory.path().join("glm.db");
+        let existing: Vec<Provider>;
+        let created_ids: Vec<String>;
+
+        {
+            let db = Db::open(&path).expect("base");
+            existing = db.list_providers().expect("liste initiale");
+            // Un seul provider intégré au départ (ollama-local).
+            assert_eq!(existing.len(), 1);
+
+            let mut unique_ids = HashSet::new();
+            let mut ids = Vec::new();
+            for index in 0..6 {
+                // Même identifiant suggéré que le provider personnalisé
+                // existant : le backend doit générer un id unique et préserver
+                // l'existant, sans LIMIT ni ON CONFLICT DO UPDATE.
+                let suggested = match index {
+                    0 | 1 => Some("personnalise"),
+                    2 | 3 => Some("catalogue"),
+                    _ => None,
+                };
+                let created = db
+                    .create_provider(
+                        suggested,
+                        &format!("Provider {index}"),
+                        "openai",
+                        &format!("http://127.0.0.1:{}/v1", 8800 + index),
+                        true,
+                    )
+                    .expect("création");
+                assert!(
+                    unique_ids.insert(created.id.clone()),
+                    "identifiant dupliqué : {}",
+                    created.id
+                );
+                ids.push(created.id);
+
+                // Snapshot avant/après : aucun provider existant n'est modifié.
+                let current = db.list_providers().expect("liste");
+                for snapshot in &existing {
+                    assert_eq!(
+                        current.iter().find(|entry| entry.id == snapshot.id),
+                        Some(snapshot),
+                        "le provider existant {} a été modifié",
+                        snapshot.id
+                    );
+                }
+            }
+            created_ids = ids;
+            assert_eq!(db.list_providers().expect("liste").len(), 7);
+        }
+
+        // Rechargement complet depuis le fichier : les 6 providers sont là.
+        let reopened = Db::open(&path).expect("réouverture");
+        let reloaded = reopened.list_providers().expect("liste");
+        assert_eq!(reloaded.len(), 7);
+        for id in &created_ids {
+            assert!(
+                reloaded.iter().any(|provider| provider.id == *id),
+                "provider {id} perdu au rechargement"
+            );
+        }
+        let slots: HashSet<&str> = reloaded
+            .iter()
+            .map(|provider| provider.id.as_str())
+            .collect();
+        assert_eq!(
+            slots.len(),
+            7,
+            "les slots de trousseau doivent être distincts"
+        );
+
+        // Modification ciblée : id et created_at stables, les autres intacts.
+        let updated_target = reloaded
+            .iter()
+            .find(|provider| provider.id == created_ids[0])
+            .expect("cible")
+            .clone();
+        let before_update = reloaded.clone();
+        let updated = reopened
+            .update_provider(
+                &updated_target.id,
+                "Provider 0 renommé",
+                &updated_target.protocol,
+                &updated_target.base_url,
+                false,
+            )
+            .expect("mise à jour");
+        assert_eq!(updated.id, updated_target.id);
+        assert_eq!(updated.created_at, updated_target.created_at);
+        assert!(!updated.enabled);
+        let after_update = reopened.list_providers().expect("liste");
+        for provider in &before_update {
+            if provider.id == updated_target.id {
+                continue;
+            }
+            assert_eq!(
+                after_update.iter().find(|entry| entry.id == provider.id),
+                Some(provider),
+                "la modification de {} a affecté {}",
+                updated_target.id,
+                provider.id
+            );
+        }
+
+        // Un id inconnu est refusé, jamais créé silencieusement.
+        let before_missing = reopened.list_providers().expect("liste");
+        assert!(reopened
+            .update_provider(
+                "inexistant",
+                "Fantôme",
+                "openai",
+                "https://example.test/v1",
+                true,
+            )
+            .is_err());
+        assert_eq!(reopened.list_providers().expect("liste"), before_missing);
+
+        // Deux créations avec le même id suggéré restent deux lignes distinctes.
+        let first = reopened
+            .create_provider(
+                Some("doublon"),
+                "Doublon A",
+                "openai",
+                "https://a.test/v1",
+                true,
+            )
+            .expect("création A");
+        let second = reopened
+            .create_provider(
+                Some("doublon"),
+                "Doublon B",
+                "openai",
+                "https://b.test/v1",
+                true,
+            )
+            .expect("création B");
+        assert_ne!(first.id, second.id);
+        assert_eq!(
+            reopened
+                .get_provider(&first.id)
+                .expect("lecture")
+                .expect("présent"),
+            first
+        );
     }
 
     #[test]
