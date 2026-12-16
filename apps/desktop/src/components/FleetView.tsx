@@ -18,8 +18,9 @@ import {
   Users,
   X,
 } from "lucide-react";
-import type { AgentInfo, AgentRun, CustomAgent, ProviderView } from "@glm/shared";
+import type { AgentInfo, AgentRun, CustomAgent, FleetTask, ProviderView } from "@glm/shared";
 import { useAppStore } from "../store/app";
+import { useChatStore } from "../store/chat";
 import { useFleetStore } from "../store/fleet";
 import { useStudioStore } from "../store/studio";
 import { useWorkspaceStore } from "../store/workspace";
@@ -34,6 +35,20 @@ import { CustomAgentDialog } from "./CustomAgentDialog";
 import { SubagentLaunchDialog } from "./SubagentLaunchDialog";
 
 const EVENT_UPDATE = "fleet://update";
+const EVENT_TASK = "fleet://task";
+
+function taskStatusKey(status: string): MessageKey {
+  switch (status) {
+    case "running":
+      return "fleet.taskStatus.running";
+    case "done":
+      return "fleet.taskStatus.done";
+    case "failed":
+      return "fleet.taskStatus.failed";
+    default:
+      return "fleet.taskStatus.pending";
+  }
+}
 
 /** Fournisseurs utilisateur, pour le sélecteur d'endpoint des agents. */
 function useProviders(): ProviderView[] {
@@ -67,6 +82,8 @@ export function MissionDialog({ onClose }: { onClose: () => void }) {
   const start = useFleetStore((state) => state.start);
   const draft = useFleetStore((state) => state.missionDraft);
   const setDraft = useFleetStore((state) => state.setMissionDraft);
+  const selectedProviderId = useChatStore((state) => state.selectedProviderId);
+  const selectedModel = useChatStore((state) => state.selectedModel);
   const workingDir = useWorkspaceStore((state) => state.workingDir);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
@@ -163,7 +180,10 @@ export function MissionDialog({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      await start(repo.trim(), task.trim(), selected);
+      await start(repo.trim(), task.trim(), selected, {
+        providerId: selectedProviderId,
+        model: selectedModel,
+      });
       onClose();
     } catch (launchError) {
       setError(errorMessage(launchError));
@@ -592,10 +612,13 @@ export function FleetView() {
   const locale = useAppStore((state) => state.locale);
   const agents = useFleetStore((state) => state.agents);
   const runs = useFleetStore((state) => state.runs);
+  const tasks = useFleetStore((state) => state.tasks);
   const loading = useFleetStore((state) => state.loading);
   const error = useFleetStore((state) => state.error);
   const load = useFleetStore((state) => state.load);
   const apply = useFleetStore((state) => state.apply);
+  const applyTask = useFleetStore((state) => state.applyTask);
+  const retryTask = useFleetStore((state) => state.retryTask);
   const remove = useFleetStore((state) => state.remove);
   const setError = useFleetStore((state) => state.setError);
   const missionOpen = useFleetStore((state) => state.missionOpen);
@@ -631,10 +654,29 @@ export function FleetView() {
     const listener = listen<AgentRun>(EVENT_UPDATE, (event) =>
       apply(event.payload),
     );
+    const taskListener = listen<FleetTask>(EVENT_TASK, (event) =>
+      applyTask(event.payload),
+    );
     return () => {
       void listener.then((unlisten) => unlisten());
+      void taskListener.then((unlisten) => unlisten());
     };
-  }, [apply]);
+  }, [apply, applyTask]);
+
+  const missions = useMemo(() => {
+    const grouped = new Map<string, FleetTask[]>();
+    for (const task of tasks) {
+      const list = grouped.get(task.runId) ?? [];
+      list.push(task);
+      grouped.set(task.runId, list);
+    }
+    return Array.from(grouped.entries()).map(([runId, items]) => ({
+      runId,
+      tasks: items
+        .slice()
+        .sort((left, right) => left.position - right.position),
+    }));
+  }, [tasks]);
 
   const groups = useMemo(
     () => ({
@@ -743,6 +785,89 @@ export function FleetView() {
             })}
           </span>
         </div>
+
+        {missions.length > 0 && (
+          <section className="fleet-tasks" aria-label={t("fleet.tasks.title")}>
+            <header className="fleet-tasks-head">
+              <h3>{t("fleet.tasks.title")}</h3>
+            </header>
+            {missions.map((mission) => (
+              <div className="fleet-mission" key={mission.runId}>
+                <header className="fleet-mission-head">
+                  <strong>
+                    {t("fleet.tasks.mission", { id: mission.runId.slice(0, 8) })}
+                  </strong>
+                  <span>
+                    {t("fleet.tasks.count", { count: mission.tasks.length })}
+                  </span>
+                </header>
+                <div className="fleet-task-graph">
+                  {mission.tasks.map((task) => (
+                    <article
+                      key={`${task.runId}-${task.taskId}`}
+                      className={`fleet-task fleet-task--${task.status}`}
+                    >
+                      <header>
+                        <span className="fleet-task-id">{task.taskId}</span>
+                        <strong>{agentName(task.agentId)}</strong>
+                        <span
+                          className={`fleet-task-status is-${task.status}`}
+                        >
+                          {t(taskStatusKey(task.status))}
+                        </span>
+                      </header>
+                      <p className="fleet-task-prompt">{task.prompt}</p>
+                      {task.dependsOn.length > 0 && (
+                        <span className="fleet-task-deps">
+                          {t("fleet.tasks.dependsOn", {
+                            deps: task.dependsOn.join(", "),
+                          })}
+                        </span>
+                      )}
+                      {task.resultSummary && (
+                        <p className="fleet-task-summary">
+                          {task.resultSummary}
+                        </p>
+                      )}
+                      <footer>
+                        {task.diff && (
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={() =>
+                              setPanel({
+                                title: t("fleet.tasks.diffTitle", {
+                                  task: task.taskId,
+                                }),
+                                content: filterSensitiveDiff(task.diff),
+                              })
+                            }
+                          >
+                            {t("fleet.diff")}
+                          </button>
+                        )}
+                        <span className="run-actions-spacer" />
+                        {(task.status === "failed" || task.status === "done") && (
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={() =>
+                              void retryTask(task.runId, task.taskId).catch(
+                                () => undefined,
+                              )
+                            }
+                          >
+                            <RefreshCw size={12} /> {t("fleet.tasks.retry")}
+                          </button>
+                        )}
+                      </footer>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
 
         {runs.length === 0 && !loading ? (
           <div className="fleet-empty">

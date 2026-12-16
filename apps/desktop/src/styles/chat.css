@@ -2574,6 +2574,157 @@
   color: var(--text-1);
 }
 
+/* Graphe des tâches de flotte (planificateur DAG) */
+.fleet-tasks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  background: var(--bg-1);
+}
+
+.fleet-tasks-head h3 {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--text-sm);
+}
+
+.fleet-mission {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.fleet-mission-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.fleet-mission-head span {
+  color: var(--text-3);
+}
+
+.fleet-task-graph {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-2);
+}
+
+.fleet-task {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-2);
+}
+
+.fleet-task--running {
+  border-color: rgba(124, 107, 255, 0.55);
+}
+
+.fleet-task--done {
+  border-color: rgba(74, 222, 128, 0.35);
+}
+
+.fleet-task--failed {
+  border-color: rgba(255, 107, 107, 0.45);
+}
+
+.fleet-task header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fleet-task header strong {
+  overflow: hidden;
+  color: var(--text-1);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fleet-task-id {
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-3);
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+
+.fleet-task-status {
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-3);
+  color: var(--text-3);
+  font-size: 9px;
+  text-transform: uppercase;
+}
+
+.fleet-task-status.is-running {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.fleet-task-status.is-done {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.fleet-task-status.is-failed {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.fleet-task-prompt {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.fleet-task-deps {
+  color: var(--text-3);
+  font-size: 10px;
+}
+
+.fleet-task-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  padding: 6px;
+  border-radius: var(--radius-s);
+  background: var(--bg-1);
+  color: var(--text-2);
+  font-size: 10px;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.fleet-task footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 /* ---------------- Galerie d'agents ---------------- */
 
 .agent-gallery {

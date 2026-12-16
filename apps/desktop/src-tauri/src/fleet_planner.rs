@@ -1,0 +1,755 @@
+//! Planificateur LLM de la flotte : décomposition en tâches DAG, validation
+//! stricte, ordre topologique et contexte des dépendances.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use glm_agents::FleetMode;
+use glm_llm::provider::Provider;
+use glm_llm::{ChatEvent, Message, SamplingOptions};
+use glm_memory::FleetTask;
+use serde::{Deserialize, Serialize};
+use tokio_util::sync::CancellationToken;
+
+use crate::state::AppState;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlannedTask {
+    pub id: String,
+    pub agent_id: String,
+    pub prompt: String,
+    #[serde(default)]
+    pub depends_on: Vec<String>,
+    #[serde(default)]
+    pub files_scope: Vec<String>,
+    #[serde(default)]
+    pub acceptance: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FleetPlan {
+    pub tasks: Vec<PlannedTask>,
+    #[serde(default)]
+    pub integration_strategy: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TaskOutcome {
+    pub summary: String,
+    pub diff: String,
+}
+
+/// Valide le schéma et le graphe de dépendances (agent autorisé, ids uniques,
+/// dépendances existantes, absence de cycle).
+pub fn validate_plan(plan: &FleetPlan, allowed_agents: &[String]) -> Result<(), String> {
+    if plan.tasks.is_empty() {
+        return Err("le plan ne contient aucune tâche".into());
+    }
+    if plan.tasks.len() > 64 {
+        return Err("le plan dépasse 64 tâches".into());
+    }
+    let mut ids = HashSet::new();
+    for task in &plan.tasks {
+        let id = task.id.trim();
+        if id.is_empty() {
+            return Err("identifiant de tâche vide".into());
+        }
+        if !ids.insert(id.to_string()) {
+            return Err(format!("identifiant de tâche dupliqué : {id}"));
+        }
+        if task.prompt.trim().is_empty() {
+            return Err(format!("prompt vide pour la tâche {id}"));
+        }
+        if !allowed_agents.is_empty() && !allowed_agents.iter().any(|agent| agent == &task.agent_id)
+        {
+            return Err(format!(
+                "agent non autorisé pour la tâche {id} : {}",
+                task.agent_id
+            ));
+        }
+    }
+    for task in &plan.tasks {
+        for dependency in &task.depends_on {
+            if dependency == &task.id {
+                return Err(format!("la tâche {} dépend d'elle-même", task.id));
+            }
+            if !ids.contains(dependency) {
+                return Err(format!(
+                    "dépendance inconnue {dependency} pour la tâche {}",
+                    task.id
+                ));
+            }
+        }
+    }
+    topological_order(plan)?;
+    Ok(())
+}
+
+/// Ordre topologique déterministe (ordre du plan à égalité de dépendances).
+pub fn topological_order(plan: &FleetPlan) -> Result<Vec<String>, String> {
+    let mut done: HashSet<String> = HashSet::new();
+    let mut order = Vec::with_capacity(plan.tasks.len());
+    while order.len() < plan.tasks.len() {
+        let next = plan.tasks.iter().find(|task| {
+            !done.contains(&task.id) && task.depends_on.iter().all(|dep| done.contains(dep))
+        });
+        let Some(task) = next else {
+            return Err("cycle détecté dans les dépendances des tâches".into());
+        };
+        done.insert(task.id.clone());
+        order.push(task.id.clone());
+    }
+    Ok(order)
+}
+
+fn truncate_chars(value: &str, max: usize) -> String {
+    if value.chars().count() <= max {
+        return value.to_string();
+    }
+    let mut result: String = value.chars().take(max).collect();
+    result.push_str("\n[… tronqué]");
+    result
+}
+
+/// Compose le prompt effectif d'une tâche et injecte les sorties des
+/// dépendances (résumé + diff borné) en préambule de contexte.
+pub fn compose_task_prompt(
+    task: &PlannedTask,
+    dependency_outputs: &HashMap<String, TaskOutcome>,
+) -> String {
+    let mut prompt = task.prompt.trim().to_string();
+    if !task.files_scope.is_empty() {
+        prompt.push_str("\n\nPérimètre fichiers : ");
+        prompt.push_str(&task.files_scope.join(", "));
+    }
+    if !task.acceptance.trim().is_empty() {
+        prompt.push_str("\n\nCritères d'acceptation : ");
+        prompt.push_str(task.acceptance.trim());
+    }
+    let mut context = String::new();
+    for dependency in &task.depends_on {
+        let Some(outcome) = dependency_outputs.get(dependency) else {
+            continue;
+        };
+        context.push_str(&format!("\n### Tâche {dependency}\n"));
+        context.push_str("Résumé : ");
+        context.push_str(&truncate_chars(outcome.summary.trim(), 2000));
+        context.push('\n');
+        if !outcome.diff.trim().is_empty() {
+            context.push_str("Diff :\n```diff\n");
+            context.push_str(&truncate_chars(outcome.diff.trim(), 6000));
+            context.push_str("\n```\n");
+        }
+    }
+    if !context.is_empty() {
+        prompt.push_str("\n\n## Contexte des dépendances (lecture seule)\n");
+        prompt.push_str(&context);
+    }
+    prompt
+}
+
+fn extract_json_object(raw: &str) -> Result<&str, String> {
+    let trimmed = raw.trim();
+    let start = trimmed
+        .find('{')
+        .ok_or_else(|| "aucun objet JSON dans la réponse".to_string())?;
+    let end = trimmed
+        .rfind('}')
+        .ok_or_else(|| "objet JSON incomplet dans la réponse".to_string())?;
+    if end < start {
+        return Err("objet JSON mal formé".into());
+    }
+    Ok(&trimmed[start..=end])
+}
+
+/// Parse et valide une réponse JSON du planificateur (tolère les fences
+/// Markdown et le texte autour de l'objet JSON).
+pub fn parse_plan_response(raw: &str, allowed_agents: &[String]) -> Result<FleetPlan, String> {
+    let json = extract_json_object(raw)?;
+    let plan: FleetPlan =
+        serde_json::from_str(json).map_err(|error| format!("JSON invalide : {error}"))?;
+    validate_plan(&plan, allowed_agents)?;
+    Ok(plan)
+}
+
+fn planner_system_prompt(agents: &[String]) -> String {
+    format!(
+        "Tu es le planificateur de la flotte d'agents de GLM Desktop. \
+Décompose la mission utilisateur en tâches exécutables en parallèle ou en dépendance. \
+Réponds uniquement par un objet JSON strict, sans markdown ni texte autour, avec exactement ce schéma : \
+{{\"tasks\":[{{\"id\":\"t1\",\"agent_id\":\"<agent>\",\"prompt\":\"...\",\"depends_on\":[],\"files_scope\":[],\"acceptance\":\"...\"}}],\"integration_strategy\":\"...\"}}. \
+Règles : tasks non vide et au maximum 32 tâches ; ids uniques ; agent_id doit appartenir à [{}] ; \
+depends_on ne référence que des ids existants, sans cycle ; chaque prompt doit être autonome et décrire précisément le travail attendu ; \
+fichiers et critères d'acceptation sont optionnels mais utiles. Ne renvoie aucun autre champ.",
+        agents.join(", ")
+    )
+}
+
+fn planner_user_prompt(mission: &str, repo: &str, agents: &[String]) -> String {
+    format!(
+        "Mission :\n{mission}\n\nDépôt / dossier de travail : {repo}\nAgents autorisés : {}",
+        agents.join(", ")
+    )
+}
+
+async fn collect_provider_text(
+    provider: &dyn Provider,
+    model: &str,
+    messages: Vec<Message>,
+) -> Result<String, String> {
+    let mut receiver = provider
+        .chat_with_options(
+            model,
+            messages,
+            Vec::new(),
+            SamplingOptions::default(),
+            CancellationToken::new(),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+    let mut text = String::new();
+    while let Some(event) = receiver.recv().await {
+        match event {
+            ChatEvent::Token { delta } => text.push_str(&delta),
+            ChatEvent::Error { message } => return Err(message),
+            ChatEvent::Done { .. } => break,
+            ChatEvent::Thinking { .. } | ChatEvent::ToolCall { .. } => {}
+        }
+    }
+    let text = text.trim().to_string();
+    if text.is_empty() {
+        Err("réponse vide du planificateur".into())
+    } else {
+        Ok(text)
+    }
+}
+
+/// Demande un plan au provider : 1 retry avec le message d'erreur si le JSON
+/// est invalide, puis échec (l'appelant retombe sur le broadcast).
+pub async fn plan_mission_with_provider(
+    provider: &dyn Provider,
+    model: &str,
+    mission: &str,
+    repo: &str,
+    agents: &[String],
+) -> Result<FleetPlan, String> {
+    let mut messages = vec![
+        Message::system(planner_system_prompt(agents)),
+        Message::user(planner_user_prompt(mission, repo, agents)),
+    ];
+    let mut last_error = String::new();
+    for attempt in 0..2 {
+        let raw = collect_provider_text(provider, model, messages.clone()).await?;
+        match parse_plan_response(&raw, agents) {
+            Ok(plan) => return Ok(plan),
+            Err(error) => {
+                last_error = error.clone();
+                if attempt == 0 {
+                    messages.push(Message::assistant(truncate_chars(&raw, 6000)));
+                    messages.push(Message::user(format!(
+                        "La réponse précédente est invalide : {error}. \
+Corrige-la et réponds uniquement avec le JSON strict conforme au schéma, sans markdown."
+                    )));
+                }
+            }
+        }
+    }
+    Err(format!(
+        "planificateur invalide après 2 tentatives : {last_error}"
+    ))
+}
+
+/// Résout le provider/modèle du planificateur : arguments UI, sinon modèle
+/// actif de la session, sinon réglages `fleet.planner*`, sinon Ollama local.
+pub async fn resolve_planner_provider(
+    state: &AppState,
+    provider_id: Option<&str>,
+    model: Option<&str>,
+) -> Option<(Arc<dyn Provider>, String)> {
+    let active = state
+        .active_model
+        .lock()
+        .ok()
+        .and_then(|value| value.clone());
+    let stored_provider = state.db.get_setting("fleet.plannerProvider").ok().flatten();
+    let stored_model = state.db.get_setting("fleet.plannerModel").ok().flatten();
+    let provider_id = provider_id
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .or_else(|| active.as_ref().map(|(provider, _)| provider.clone()))
+        .or_else(|| stored_provider.filter(|value| !value.trim().is_empty()))
+        .unwrap_or_else(|| "ollama-local".into());
+    let mut model = model
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            active
+                .as_ref()
+                .filter(|(provider, _)| provider == &provider_id)
+                .map(|(_, model)| model.clone())
+        })
+        .or_else(|| stored_model.filter(|value| !value.trim().is_empty()));
+    let provider = crate::commands::resolve_provider(&state.db, &provider_id).ok()?;
+    if model.is_none() {
+        model = provider
+            .list_models()
+            .await
+            .ok()?
+            .into_iter()
+            .next()
+            .map(|entry| entry.name);
+    }
+    let model = model?;
+    Some((provider, model))
+}
+
+/// Fallback broadcast : une tâche identique par agent sélectionné.
+pub fn broadcast_tasks(mission: &str, agents: &[String]) -> Vec<PlannedTask> {
+    agents
+        .iter()
+        .enumerate()
+        .map(|(index, agent)| PlannedTask {
+            id: format!("broadcast-{}", index + 1),
+            agent_id: agent.clone(),
+            prompt: mission.trim().to_string(),
+            depends_on: Vec::new(),
+            files_scope: Vec::new(),
+            acceptance: String::new(),
+        })
+        .collect()
+}
+
+/// État mutable du graphe DAG pour l'ordonnanceur (production et tests).
+#[derive(Debug, Clone)]
+pub struct DagState {
+    pub plan: FleetPlan,
+    statuses: HashMap<String, String>,
+    pub outputs: HashMap<String, TaskOutcome>,
+}
+
+impl DagState {
+    pub fn new(plan: FleetPlan) -> Result<Self, String> {
+        validate_plan(&plan, &[])?;
+        let statuses = plan
+            .tasks
+            .iter()
+            .map(|task| (task.id.clone(), "pending".to_string()))
+            .collect();
+        Ok(Self {
+            plan,
+            statuses,
+            outputs: HashMap::new(),
+        })
+    }
+
+    pub fn status(&self, task_id: &str) -> Option<&str> {
+        self.statuses.get(task_id).map(String::as_str)
+    }
+
+    pub fn mark_running(&mut self, task_id: &str) {
+        self.statuses
+            .insert(task_id.to_string(), "running".to_string());
+    }
+
+    pub fn mark_done(&mut self, task_id: &str, outcome: TaskOutcome) {
+        self.statuses
+            .insert(task_id.to_string(), "done".to_string());
+        self.outputs.insert(task_id.to_string(), outcome);
+    }
+
+    pub fn mark_failed(&mut self, task_id: &str) {
+        self.statuses
+            .insert(task_id.to_string(), "failed".to_string());
+    }
+
+    /// Marque `failed` les tâches en attente dont une dépendance a échoué.
+    pub fn fail_blocked_tasks(&mut self) -> Vec<String> {
+        let mut failed = Vec::new();
+        for task in &self.plan.tasks {
+            if self.status(&task.id) != Some("pending") {
+                continue;
+            }
+            let blocked = task
+                .depends_on
+                .iter()
+                .any(|dependency| self.status(dependency) == Some("failed"));
+            if blocked {
+                self.statuses.insert(task.id.clone(), "failed".to_string());
+                failed.push(task.id.clone());
+            }
+        }
+        failed
+    }
+
+    pub fn ready_tasks(&self) -> Vec<PlannedTask> {
+        self.plan
+            .tasks
+            .iter()
+            .filter(|task| {
+                self.status(&task.id) == Some("pending")
+                    && task
+                        .depends_on
+                        .iter()
+                        .all(|dependency| self.status(dependency) == Some("done"))
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// Tâches à lancer : une seule en mode direct (séquentiel DAG), toutes
+    /// les tâches prêtes en mode worktree (branches indépendantes parallèles).
+    pub fn next_for_mode(&mut self, mode: FleetMode) -> Vec<PlannedTask> {
+        let mut ready = self.ready_tasks();
+        if mode == FleetMode::Direct {
+            ready.truncate(1);
+        }
+        for task in &ready {
+            self.mark_running(&task.id);
+        }
+        ready
+    }
+
+    pub fn prompt_for(&self, task_id: &str) -> Option<String> {
+        let task = self.plan.tasks.iter().find(|task| task.id == task_id)?;
+        Some(compose_task_prompt(task, &self.outputs))
+    }
+
+    pub fn has_running(&self) -> bool {
+        self.statuses.values().any(|status| status == "running")
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.statuses
+            .values()
+            .all(|status| status == "done" || status == "failed")
+    }
+}
+
+pub fn planned_from_stored(task: &FleetTask) -> PlannedTask {
+    PlannedTask {
+        id: task.task_id.clone(),
+        agent_id: task.agent_id.clone(),
+        prompt: task.prompt.clone(),
+        depends_on: task.depends_on.clone(),
+        files_scope: task.files_scope.clone(),
+        acceptance: task.acceptance.clone(),
+    }
+}
+
+/// Prompt de relance isolée : utilise les résumés/diffs stockés des
+/// dépendances en lecture seule, sans les réexécuter.
+pub fn retry_prompt_from_stored(stored: &[FleetTask], task_id: &str) -> Result<String, String> {
+    let target = stored
+        .iter()
+        .find(|task| task.task_id == task_id)
+        .ok_or_else(|| format!("Tâche introuvable : {task_id}"))?;
+    let planned = planned_from_stored(target);
+    let outputs: HashMap<String, TaskOutcome> = target
+        .depends_on
+        .iter()
+        .filter_map(|dependency| {
+            stored
+                .iter()
+                .find(|task| &task.task_id == dependency)
+                .map(|dependency_task| {
+                    (
+                        dependency.clone(),
+                        TaskOutcome {
+                            summary: dependency_task.result_summary.clone(),
+                            diff: dependency_task.diff.clone(),
+                        },
+                    )
+                })
+        })
+        .collect();
+    Ok(compose_task_prompt(&planned, &outputs))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glm_llm::provider::{ModelInfo, Protocol};
+    use glm_llm::{LlmError, ToolDefinition};
+    use std::collections::VecDeque;
+    use std::sync::Mutex;
+
+    struct FakeProvider {
+        responses: Mutex<VecDeque<String>>,
+        calls: Mutex<usize>,
+    }
+
+    impl FakeProvider {
+        fn new(responses: &[&str]) -> Self {
+            Self {
+                responses: Mutex::new(responses.iter().map(|value| value.to_string()).collect()),
+                calls: Mutex::new(0),
+            }
+        }
+
+        fn calls(&self) -> usize {
+            *self.calls.lock().expect("calls")
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Provider for FakeProvider {
+        fn protocol(&self) -> Protocol {
+            Protocol::OpenAiCompat
+        }
+
+        fn base_url(&self) -> String {
+            "http://127.0.0.1:1/v1".into()
+        }
+
+        async fn list_models(&self) -> Result<Vec<ModelInfo>, LlmError> {
+            Ok(vec![ModelInfo::simple("fake-model")])
+        }
+
+        async fn chat_with_options(
+            &self,
+            _model: &str,
+            _messages: Vec<Message>,
+            _tools: Vec<ToolDefinition>,
+            _options: SamplingOptions,
+            _cancel: CancellationToken,
+        ) -> Result<glm_llm::provider::ChatStream, LlmError> {
+            *self.calls.lock().expect("calls") += 1;
+            let response = self
+                .responses
+                .lock()
+                .expect("responses")
+                .pop_front()
+                .unwrap_or_else(|| "{}".into());
+            let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+            let _ = sender.send(ChatEvent::Token { delta: response });
+            let _ = sender.send(ChatEvent::Done {
+                usage: glm_llm::Usage::default(),
+                stopped: false,
+            });
+            Ok(receiver)
+        }
+
+        async fn test_connection(&self) -> Result<glm_llm::provider::ProviderHealth, LlmError> {
+            Ok(glm_llm::provider::ProviderHealth {
+                latency_ms: 0,
+                version: None,
+                models: 0,
+            })
+        }
+    }
+
+    fn valid_plan_json() -> String {
+        serde_json::json!({
+            "tasks": [
+                { "id": "t1", "agent_id": "opencode", "prompt": "Créer le module", "depends_on": [], "files_scope": ["src/a.rs"], "acceptance": "compile" },
+                { "id": "t2", "agent_id": "codex", "prompt": "Ajouter les tests", "depends_on": ["t1"], "files_scope": ["tests/"], "acceptance": "tests verts" },
+                { "id": "t3", "agent_id": "opencode", "prompt": "Documenter", "depends_on": [], "files_scope": ["docs/"], "acceptance": "relu" }
+            ],
+            "integration_strategy": "merge séquentiel"
+        })
+        .to_string()
+    }
+
+    #[tokio::test]
+    async fn planner_retries_once_on_invalid_json_then_accepts_valid_plan() {
+        let provider = FakeProvider::new(&["pas du json", &valid_plan_json()]);
+        let agents = vec!["opencode".to_string(), "codex".to_string()];
+        let plan = plan_mission_with_provider(
+            &provider,
+            "fake-model",
+            "Construire une fonctionnalité",
+            "/tmp/repo",
+            &agents,
+        )
+        .await
+        .expect("plan valide");
+        assert_eq!(provider.calls(), 2);
+        assert_eq!(plan.tasks.len(), 3);
+        assert_eq!(plan.integration_strategy, "merge séquentiel");
+        assert_eq!(
+            topological_order(&plan).expect("ordre"),
+            vec!["t1", "t2", "t3"]
+        );
+    }
+
+    #[tokio::test]
+    async fn planner_retries_once_then_broadcast_fallback_preserves_mission() {
+        let provider = FakeProvider::new(&["invalide 1", "invalide 2"]);
+        let agents = vec!["opencode".to_string(), "codex".to_string()];
+        let result = plan_mission_with_provider(
+            &provider,
+            "fake-model",
+            "Mission identique",
+            "/tmp/repo",
+            &agents,
+        )
+        .await;
+        assert!(result.is_err());
+        assert_eq!(provider.calls(), 2);
+        let fallback = broadcast_tasks("Mission identique", &agents);
+        assert_eq!(fallback.len(), 2);
+        assert!(fallback
+            .iter()
+            .all(|task| task.prompt == "Mission identique"));
+        assert_eq!(fallback[0].agent_id, "opencode");
+        assert_eq!(fallback[1].agent_id, "codex");
+    }
+
+    #[test]
+    fn validates_plan_rejects_cycles_unknown_agents_and_missing_dependencies() {
+        let agents = vec!["opencode".to_string()];
+        let mut plan = FleetPlan {
+            tasks: vec![
+                PlannedTask {
+                    id: "a".into(),
+                    agent_id: "opencode".into(),
+                    prompt: "x".into(),
+                    depends_on: vec!["b".into()],
+                    files_scope: vec![],
+                    acceptance: String::new(),
+                },
+                PlannedTask {
+                    id: "b".into(),
+                    agent_id: "opencode".into(),
+                    prompt: "y".into(),
+                    depends_on: vec!["a".into()],
+                    files_scope: vec![],
+                    acceptance: String::new(),
+                },
+            ],
+            integration_strategy: String::new(),
+        };
+        assert!(validate_plan(&plan, &agents).unwrap_err().contains("cycle"));
+        plan.tasks[1].depends_on = vec!["inconnue".into()];
+        assert!(validate_plan(&plan, &agents)
+            .unwrap_err()
+            .contains("dépendance inconnue"));
+        plan.tasks[1].depends_on = vec![];
+        plan.tasks[0].agent_id = "agent-interdit".into();
+        assert!(validate_plan(&plan, &agents)
+            .unwrap_err()
+            .contains("agent non autorisé"));
+    }
+
+    #[test]
+    fn dag_executes_topologically_and_injects_dependency_context() {
+        let plan: FleetPlan = parse_plan_response(
+            &valid_plan_json(),
+            &["opencode".to_string(), "codex".to_string()],
+        )
+        .expect("plan");
+        let mut dag = DagState::new(plan).expect("dag");
+        let mut order = Vec::new();
+        let mut prompts = HashMap::new();
+
+        // Mode direct : une seule tâche prête à la fois, DAG ordonné.
+        let first = dag.next_for_mode(FleetMode::Direct);
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].id, "t1");
+        let prompt = dag.prompt_for("t1").expect("prompt");
+        prompts.insert("t1".to_string(), prompt);
+        order.push(first[0].id.clone());
+        dag.mark_done(
+            "t1",
+            TaskOutcome {
+                summary: "module créé".into(),
+                diff: "+++ src/a.rs\n+fn hello() {}".into(),
+            },
+        );
+        let next = dag.next_for_mode(FleetMode::Direct);
+        assert_eq!(next[0].id, "t2");
+        let prompt = dag.prompt_for("t2").expect("prompt");
+        assert!(prompt.contains("module créé"));
+        assert!(prompt.contains("+fn hello() {}"));
+        assert!(prompt.contains("Contexte des dépendances (lecture seule)"));
+        prompts.insert("t2".to_string(), prompt);
+        order.push(next[0].id.clone());
+        dag.mark_done(
+            "t2",
+            TaskOutcome {
+                summary: "tests ajoutés".into(),
+                diff: "+++ tests/a.rs".into(),
+            },
+        );
+        assert_eq!(
+            topological_order(&dag.plan).expect("ordre"),
+            vec!["t1", "t2", "t3"]
+        );
+        let last = dag.next_for_mode(FleetMode::Direct);
+        assert_eq!(last[0].id, "t3");
+        order.push(last[0].id.clone());
+        dag.mark_done("t3", TaskOutcome::default());
+        assert!(dag.is_finished());
+        assert_eq!(order, vec!["t1", "t2", "t3"]);
+        assert!(order.iter().position(|id| id == "t1") < order.iter().position(|id| id == "t2"));
+    }
+
+    #[test]
+    fn worktree_dag_parallelizes_ready_branches_and_fails_blocked_dependents() {
+        let plan: FleetPlan = parse_plan_response(
+            &valid_plan_json(),
+            &["opencode".to_string(), "codex".to_string()],
+        )
+        .expect("plan");
+        let mut dag = DagState::new(plan).expect("dag");
+        let ready = dag.next_for_mode(FleetMode::Worktree);
+        let ids: Vec<&str> = ready.iter().map(|task| task.id.as_str()).collect();
+        assert_eq!(ids, vec!["t1", "t3"]);
+        // t2 n'est pas prêt tant que t1 tourne.
+        assert!(dag.ready_tasks().is_empty());
+        dag.mark_failed("t1");
+        let blocked = dag.fail_blocked_tasks();
+        assert_eq!(blocked, vec!["t2".to_string()]);
+        assert_eq!(dag.status("t2"), Some("failed"));
+    }
+
+    #[test]
+    fn isolated_retry_uses_stored_dependency_context_without_rerunning_them() {
+        let stored = vec![
+            FleetTask {
+                run_id: "mission".into(),
+                task_id: "t1".into(),
+                agent_id: "opencode".into(),
+                status: "done".into(),
+                depends_on: vec![],
+                prompt: "Créer le module".into(),
+                result_summary: "module prêt".into(),
+                diff: "+++ src/a.rs\n+ok".into(),
+                files_scope: vec!["src/a.rs".into()],
+                acceptance: "compile".into(),
+                agent_run_id: Some("run-1".into()),
+                position: 0,
+                repo: "/tmp/repo".into(),
+                mode: "direct".into(),
+                created_at: 1,
+                updated_at: 1,
+            },
+            FleetTask {
+                run_id: "mission".into(),
+                task_id: "t2".into(),
+                agent_id: "codex".into(),
+                status: "failed".into(),
+                depends_on: vec!["t1".into()],
+                prompt: "Ajouter les tests".into(),
+                result_summary: String::new(),
+                diff: String::new(),
+                files_scope: vec![],
+                acceptance: "tests verts".into(),
+                agent_run_id: Some("run-2".into()),
+                position: 1,
+                repo: "/tmp/repo".into(),
+                mode: "direct".into(),
+                created_at: 2,
+                updated_at: 2,
+            },
+        ];
+        let prompt = retry_prompt_from_stored(&stored, "t2").expect("prompt");
+        assert!(prompt.contains("Ajouter les tests"));
+        assert!(prompt.contains("module prêt"));
+        assert!(prompt.contains("+ok"));
+        assert!(!prompt.contains("Créer le module\n"));
+        assert!(retry_prompt_from_stored(&stored, "absente").is_err());
+    }
+}

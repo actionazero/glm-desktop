@@ -420,6 +420,26 @@ export interface AgentRun {
   updatedAt: number;
 }
 
+/** Tâche planifiée d'une mission de flotte (graphe DAG). */
+export interface FleetTask {
+  runId: string;
+  taskId: string;
+  agentId: string;
+  status: "pending" | "running" | "done" | "failed" | string;
+  dependsOn: string[];
+  prompt: string;
+  resultSummary: string;
+  diff: string;
+  filesScope: string[];
+  acceptance: string;
+  agentRunId: string | null;
+  position: number;
+  repo: string;
+  mode: "worktree" | "direct" | string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export type ConnectionCategory =
   | "messaging"
   | "email-calendar"

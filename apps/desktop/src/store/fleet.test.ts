@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import type { AgentInfo } from "@glm/shared";
+import type { AgentInfo, FleetTask } from "@glm/shared";
 import { useFleetStore } from "./fleet";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -39,6 +39,7 @@ beforeEach(() => {
       agent({ id: "copilot", name: "GitHub Copilot", endpoint: null }),
     ],
     runs: [],
+    tasks: [],
     loading: false,
     error: null,
     missionOpen: false,
@@ -128,5 +129,62 @@ describe("useFleetStore — endpoint", () => {
     expect(copilot?.endpointProvider).toBeNull();
     expect(copilot?.endpointModel).toBeNull();
     expect(useFleetStore.getState().error).toContain("agent lié au compte");
+  });
+});
+
+function fleetTask(overrides: Partial<FleetTask> = {}): FleetTask {
+  return {
+    runId: "mission-1",
+    taskId: "t1",
+    agentId: "opencode",
+    status: "pending",
+    dependsOn: [],
+    prompt: "Créer le module",
+    resultSummary: "",
+    diff: "",
+    filesScope: [],
+    acceptance: "",
+    agentRunId: null,
+    position: 0,
+    repo: "/tmp/repo",
+    mode: "direct",
+    createdAt: 1,
+    updatedAt: 1,
+    ...overrides,
+  };
+}
+
+describe("useFleetStore — graphe de tâches DAG", () => {
+  it("fusionne les mises à jour de tâches sans doublon", () => {
+    useFleetStore.setState({ tasks: [] });
+    useFleetStore.getState().applyTask(fleetTask());
+    expect(useFleetStore.getState().tasks).toHaveLength(1);
+    useFleetStore.getState().applyTask(
+      fleetTask({ status: "running", agentRunId: "run-1" }),
+    );
+    const tasks = useFleetStore.getState().tasks;
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0].status).toBe("running");
+    expect(tasks[0].agentRunId).toBe("run-1");
+  });
+
+  it("relance une tâche isolée et remonte l'erreur backend", async () => {
+    useFleetStore.setState({ tasks: [fleetTask({ status: "failed" })] });
+    vi.mocked(invoke).mockResolvedValueOnce(
+      fleetTask({ status: "running", agentRunId: "run-2" }),
+    );
+    await useFleetStore.getState().retryTask("mission-1", "t1");
+    expect(invoke).toHaveBeenCalledWith("retry_fleet_task", {
+      runId: "mission-1",
+      taskId: "t1",
+    });
+    expect(useFleetStore.getState().tasks[0].status).toBe("running");
+    expect(useFleetStore.getState().error).toBeNull();
+
+    vi.mocked(invoke).mockRejectedValueOnce(new Error("tâche déjà en cours"));
+    await expect(
+      useFleetStore.getState().retryTask("mission-1", "t1"),
+    ).rejects.toThrow("tâche déjà en cours");
+    expect(useFleetStore.getState().error).toContain("tâche déjà en cours");
   });
 });

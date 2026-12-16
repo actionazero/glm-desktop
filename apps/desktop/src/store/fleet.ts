@@ -1,19 +1,31 @@
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
-import type { AgentInfo, AgentRun } from "@glm/shared";
+import type { AgentInfo, AgentRun, FleetTask } from "@glm/shared";
 import { errorMessage, inTauri } from "../lib/tauri";
+
+export interface FleetPlannerSelection {
+  providerId: string | null;
+  model: string | null;
+}
 
 interface FleetState {
   agents: AgentInfo[];
   runs: AgentRun[];
+  tasks: FleetTask[];
   loading: boolean;
   error: string | null;
   missionOpen: boolean;
   missionDraft: string;
   load: () => Promise<void>;
-  start: (repo: string, task: string, agents: string[]) => Promise<AgentRun[]>;
+  start: (
+    repo: string,
+    task: string,
+    agents: string[],
+    planner?: FleetPlannerSelection,
+  ) => Promise<AgentRun[]>;
   stop: (runId: string) => Promise<void>;
   remove: (runId: string) => Promise<void>;
+  retryTask: (runId: string, taskId: string) => Promise<void>;
   setEnabled: (id: string, enabled: boolean) => Promise<void>;
   setEndpoint: (
     id: string,
@@ -21,6 +33,7 @@ interface FleetState {
     model: string | null,
   ) => Promise<void>;
   apply: (run: AgentRun) => void;
+  applyTask: (task: FleetTask) => void;
   setError: (message: string | null) => void;
   setMissionOpen: (open: boolean) => void;
   setMissionDraft: (draft: string) => void;
@@ -29,6 +42,7 @@ interface FleetState {
 export const useFleetStore = create<FleetState>()((set, get) => ({
   agents: [],
   runs: [],
+  tasks: [],
   loading: false,
   error: null,
   missionOpen: false,
@@ -38,21 +52,24 @@ export const useFleetStore = create<FleetState>()((set, get) => ({
     if (!inTauri()) return;
     set({ loading: true });
     try {
-      const [agents, runs] = await Promise.all([
+      const [agents, runs, tasks] = await Promise.all([
         invoke<AgentInfo[]>("detect_agents"),
         invoke<AgentRun[]>("list_agent_runs"),
+        invoke<FleetTask[]>("list_fleet_tasks", { runId: null }),
       ]);
-      set({ agents, runs, loading: false, error: null });
+      set({ agents, runs, tasks: tasks ?? [], loading: false, error: null });
     } catch (error) {
       set({ loading: false, error: errorMessage(error) });
     }
   },
 
-  start: async (repo, task, agents) => {
+  start: async (repo, task, agents, planner) => {
     const runs = await invoke<AgentRun[]>("start_fleet", {
       repo,
       task,
       agents,
+      providerId: planner?.providerId ?? null,
+      model: planner?.model ?? null,
     });
     set((state) => ({
       runs: [
@@ -63,6 +80,9 @@ export const useFleetStore = create<FleetState>()((set, get) => ({
       ],
       error: null,
     }));
+    // Un plan DAG crée ses exécutions de façon asynchrone : on recharge pour
+    // afficher immédiatement le graphe et les runs déjà lancés.
+    void get().load();
     return runs;
   },
 
@@ -82,6 +102,30 @@ export const useFleetStore = create<FleetState>()((set, get) => ({
       }));
     } catch (error) {
       set({ error: errorMessage(error) });
+    }
+  },
+
+  retryTask: async (runId, taskId) => {
+    try {
+      const task = await invoke<FleetTask>("retry_fleet_task", {
+        runId,
+        taskId,
+      });
+      set((state) => ({
+        tasks: state.tasks.some(
+          (item) => item.runId === task.runId && item.taskId === task.taskId,
+        )
+          ? state.tasks.map((item) =>
+              item.runId === task.runId && item.taskId === task.taskId
+                ? task
+                : item,
+            )
+          : [...state.tasks, task],
+        error: null,
+      }));
+    } catch (error) {
+      set({ error: errorMessage(error) });
+      throw error;
     }
   },
 
@@ -126,6 +170,20 @@ export const useFleetStore = create<FleetState>()((set, get) => ({
         : [run, ...state.runs],
     }));
     void get();
+  },
+
+  applyTask: (task) => {
+    set((state) => ({
+      tasks: state.tasks.some(
+        (item) => item.runId === task.runId && item.taskId === task.taskId,
+      )
+        ? state.tasks.map((item) =>
+            item.runId === task.runId && item.taskId === task.taskId
+              ? task
+              : item,
+          )
+        : [...state.tasks, task],
+    }));
   },
 
   setError: (message) => set({ error: message }),

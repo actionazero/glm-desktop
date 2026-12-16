@@ -24,7 +24,7 @@ pub use rag::{
     LOCAL_EMBEDDING_DIM, LOCAL_EMBEDDING_MODEL, RRF_K,
 };
 
-pub const SCHEMA_VERSION: i64 = 24;
+pub const SCHEMA_VERSION: i64 = 25;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -630,6 +630,30 @@ DROP TABLE IF EXISTS artcraft_artifacts;
 DELETE FROM settings WHERE key LIKE 'artcraft.%';
 "#;
 
+/// v25 — planification de flotte : tâches DAG persistées par mission.
+const MIGRATION_V25: &str = r#"
+CREATE TABLE IF NOT EXISTS fleet_tasks (
+    run_id         TEXT NOT NULL,
+    task_id        TEXT NOT NULL,
+    agent_id       TEXT NOT NULL,
+    status         TEXT NOT NULL DEFAULT 'pending',
+    depends_on     TEXT NOT NULL DEFAULT '[]',
+    prompt         TEXT NOT NULL,
+    result_summary TEXT NOT NULL DEFAULT '',
+    diff           TEXT NOT NULL DEFAULT '',
+    files_scope    TEXT NOT NULL DEFAULT '[]',
+    acceptance     TEXT NOT NULL DEFAULT '',
+    agent_run_id   TEXT,
+    position       INTEGER NOT NULL DEFAULT 0,
+    repo           TEXT NOT NULL DEFAULT '',
+    mode           TEXT NOT NULL DEFAULT 'worktree',
+    created_at     INTEGER NOT NULL,
+    updated_at     INTEGER NOT NULL,
+    PRIMARY KEY (run_id, task_id)
+);
+CREATE INDEX IF NOT EXISTS idx_fleet_tasks_run ON fleet_tasks(run_id, position);
+"#;
+
 #[derive(Debug, thiserror::Error)]
 pub enum MemoryError {
     #[error("base de données : {0}")]
@@ -952,6 +976,44 @@ pub struct AgentRun {
     pub model: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
+}
+
+/// Tâche d'une mission de flotte planifiée (graphe DAG).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FleetTask {
+    /// Identifiant de la mission de flotte (regroupe les tâches).
+    pub run_id: String,
+    pub task_id: String,
+    pub agent_id: String,
+    pub status: String,
+    pub depends_on: Vec<String>,
+    pub prompt: String,
+    pub result_summary: String,
+    pub diff: String,
+    pub files_scope: Vec<String>,
+    pub acceptance: String,
+    pub agent_run_id: Option<String>,
+    pub position: i64,
+    pub repo: String,
+    pub mode: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+/// Entrée d'insertion d'une tâche de flotte.
+#[derive(Debug, Clone)]
+pub struct FleetTaskInput {
+    pub run_id: String,
+    pub task_id: String,
+    pub agent_id: String,
+    pub prompt: String,
+    pub depends_on: Vec<String>,
+    pub files_scope: Vec<String>,
+    pub acceptance: String,
+    pub repo: String,
+    pub mode: String,
+    pub position: i64,
 }
 
 /// Provider configuré (local ou cloud). La clé vit dans Secret Service.
@@ -1420,6 +1482,9 @@ impl Db {
         if version < 24 {
             Self::migrate_v24(connection)?;
         }
+        if version < 25 {
+            Self::migrate_v25(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1511,6 +1576,12 @@ impl Db {
     /// Migration v24 idempotente : nettoie les tables d'outils externes retirées.
     fn migrate_v24(connection: &Connection) -> Result<(), MemoryError> {
         connection.execute_batch(MIGRATION_V24)?;
+        Ok(())
+    }
+
+    /// Migration v25 idempotente : tâches de flotte planifiées (DAG).
+    fn migrate_v25(connection: &Connection) -> Result<(), MemoryError> {
+        connection.execute_batch(MIGRATION_V25)?;
         Ok(())
     }
 
@@ -4945,6 +5016,128 @@ impl Db {
         Ok(())
     }
 
+    // ---- Tâches de flotte planifiées (DAG) ------------------------------
+
+    pub fn insert_fleet_task(&self, input: &FleetTaskInput) -> Result<FleetTask, MemoryError> {
+        let now = now_ms();
+        let depends_on = serde_json::to_string(&input.depends_on)
+            .map_err(|error| MemoryError::Invalid(error.to_string()))?;
+        let files_scope = serde_json::to_string(&input.files_scope)
+            .map_err(|error| MemoryError::Invalid(error.to_string()))?;
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT OR REPLACE INTO fleet_tasks
+                (run_id, task_id, agent_id, status, depends_on, prompt, result_summary,
+                 diff, files_scope, acceptance, agent_run_id, position, repo, mode,
+                 created_at, updated_at)
+             VALUES (?1, ?2, ?3, 'pending', ?4, ?5, '', '', ?6, ?7, NULL, ?8, ?9, ?10, ?11, ?11)",
+            params![
+                input.run_id,
+                input.task_id,
+                input.agent_id,
+                depends_on,
+                input.prompt,
+                files_scope,
+                input.acceptance,
+                input.position,
+                input.repo,
+                input.mode,
+                now
+            ],
+        )?;
+        drop(connection);
+        self.get_fleet_task(&input.run_id, &input.task_id)?
+            .ok_or_else(|| MemoryError::Invalid("tâche de flotte introuvable".into()))
+    }
+
+    pub fn list_fleet_tasks(&self, run_id: Option<&str>) -> Result<Vec<FleetTask>, MemoryError> {
+        let connection = self.lock()?;
+        let mut tasks = Vec::new();
+        if let Some(run_id) = run_id {
+            let mut statement = connection.prepare(
+                "SELECT run_id, task_id, agent_id, status, depends_on, prompt, result_summary,
+                        diff, files_scope, acceptance, agent_run_id, position, repo, mode,
+                        created_at, updated_at
+                 FROM fleet_tasks WHERE run_id = ?1 ORDER BY position ASC, created_at ASC",
+            )?;
+            let rows = statement.query_map([run_id], map_fleet_task)?;
+            for row in rows {
+                tasks.push(row?);
+            }
+        } else {
+            let mut statement = connection.prepare(
+                "SELECT run_id, task_id, agent_id, status, depends_on, prompt, result_summary,
+                        diff, files_scope, acceptance, agent_run_id, position, repo, mode,
+                        created_at, updated_at
+                 FROM fleet_tasks ORDER BY created_at ASC, run_id ASC, position ASC",
+            )?;
+            let rows = statement.query_map([], map_fleet_task)?;
+            for row in rows {
+                tasks.push(row?);
+            }
+        }
+        Ok(tasks)
+    }
+
+    pub fn get_fleet_task(
+        &self,
+        run_id: &str,
+        task_id: &str,
+    ) -> Result<Option<FleetTask>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT run_id, task_id, agent_id, status, depends_on, prompt, result_summary,
+                        diff, files_scope, acceptance, agent_run_id, position, repo, mode,
+                        created_at, updated_at
+                 FROM fleet_tasks WHERE run_id = ?1 AND task_id = ?2",
+                [run_id, task_id],
+                map_fleet_task,
+            )
+            .optional()?)
+    }
+
+    pub fn set_fleet_task_running(
+        &self,
+        run_id: &str,
+        task_id: &str,
+        agent_run_id: Option<&str>,
+    ) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE fleet_tasks
+             SET status = 'running', agent_run_id = COALESCE(?3, agent_run_id),
+                 result_summary = '', diff = '', updated_at = ?4
+             WHERE run_id = ?1 AND task_id = ?2",
+            params![run_id, task_id, agent_run_id, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn finish_fleet_task(
+        &self,
+        run_id: &str,
+        task_id: &str,
+        status: &str,
+        result_summary: &str,
+        diff: &str,
+    ) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "UPDATE fleet_tasks
+             SET status = ?3, result_summary = ?4, diff = ?5, updated_at = ?6
+             WHERE run_id = ?1 AND task_id = ?2",
+            params![run_id, task_id, status, result_summary, diff, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn clear_fleet_tasks(&self, run_id: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute("DELETE FROM fleet_tasks WHERE run_id = ?1", [run_id])?;
+        Ok(())
+    }
+
     // ---- Agents personnalisés -------------------------------------------
 
     pub fn list_custom_agents(&self) -> Result<Vec<CustomAgent>, MemoryError> {
@@ -5875,6 +6068,29 @@ fn map_agent_run(row: &rusqlite::Row<'_>) -> rusqlite::Result<AgentRun> {
         provider_id: row.get(16)?,
         provider_name: row.get(17)?,
         model: row.get(18)?,
+    })
+}
+
+fn map_fleet_task(row: &rusqlite::Row<'_>) -> rusqlite::Result<FleetTask> {
+    let depends_raw: String = row.get(4)?;
+    let files_raw: String = row.get(8)?;
+    Ok(FleetTask {
+        run_id: row.get(0)?,
+        task_id: row.get(1)?,
+        agent_id: row.get(2)?,
+        status: row.get(3)?,
+        depends_on: serde_json::from_str(&depends_raw).unwrap_or_default(),
+        prompt: row.get(5)?,
+        result_summary: row.get(6)?,
+        diff: row.get(7)?,
+        files_scope: serde_json::from_str(&files_raw).unwrap_or_default(),
+        acceptance: row.get(9)?,
+        agent_run_id: row.get(10)?,
+        position: row.get(11)?,
+        repo: row.get(12)?,
+        mode: row.get(13)?,
+        created_at: row.get(14)?,
+        updated_at: row.get(15)?,
     })
 }
 
@@ -8057,5 +8273,84 @@ mod user_memory_tests {
             assert_eq!(remaining, 0);
         }
         assert_eq!(db.get_setting("artcraft.suiteDir").expect("réglage"), None);
+    }
+
+    #[test]
+    fn migration_v25_cree_fleet_tasks_et_est_idempotente() {
+        let db = db();
+        {
+            let connection = db.lock().expect("verrou");
+            Db::migrate_v25(&connection).expect("v25");
+            Db::migrate_v25(&connection).expect("v25 rejouée");
+            let exists: i64 = connection
+                .query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='fleet_tasks'",
+                    [],
+                    |row| row.get(0),
+                )
+                .expect("table");
+            assert_eq!(exists, 1);
+        }
+    }
+
+    #[test]
+    fn fleet_tasks_persist_dependencies_and_results() {
+        let db = db();
+        let first = db
+            .insert_fleet_task(&FleetTaskInput {
+                run_id: "mission-1".into(),
+                task_id: "t1".into(),
+                agent_id: "opencode".into(),
+                prompt: "préparer".into(),
+                depends_on: vec![],
+                files_scope: vec!["src/a.rs".into()],
+                acceptance: "compile".into(),
+                repo: "/tmp/repo".into(),
+                mode: "direct".into(),
+                position: 0,
+            })
+            .expect("tâche 1");
+        assert_eq!(first.status, "pending");
+        let second = db
+            .insert_fleet_task(&FleetTaskInput {
+                run_id: "mission-1".into(),
+                task_id: "t2".into(),
+                agent_id: "codex".into(),
+                prompt: "utiliser t1".into(),
+                depends_on: vec!["t1".into()],
+                files_scope: vec![],
+                acceptance: String::new(),
+                repo: "/tmp/repo".into(),
+                mode: "direct".into(),
+                position: 1,
+            })
+            .expect("tâche 2");
+        assert_eq!(second.depends_on, vec!["t1".to_string()]);
+        assert_eq!(second.files_scope, Vec::<String>::new());
+        db.set_fleet_task_running("mission-1", "t1", Some("run-1"))
+            .expect("running");
+        db.finish_fleet_task("mission-1", "t1", "done", "résumé t1", "diff t1")
+            .expect("done");
+        let tasks = db.list_fleet_tasks(Some("mission-1")).expect("liste");
+        assert_eq!(tasks.len(), 2);
+        assert_eq!(tasks[0].status, "done");
+        assert_eq!(tasks[0].agent_run_id.as_deref(), Some("run-1"));
+        assert_eq!(tasks[0].result_summary, "résumé t1");
+        assert_eq!(tasks[0].diff, "diff t1");
+        assert_eq!(tasks[0].depends_on, Vec::<String>::new());
+        assert_eq!(tasks[0].files_scope, vec!["src/a.rs".to_string()]);
+        assert_eq!(tasks[1].depends_on, vec!["t1".to_string()]);
+        assert_eq!(
+            db.get_fleet_task("mission-1", "t2")
+                .expect("lecture")
+                .expect("présente")
+                .prompt,
+            "utiliser t1"
+        );
+        db.clear_fleet_tasks("mission-1").expect("vidage");
+        assert!(db
+            .list_fleet_tasks(Some("mission-1"))
+            .expect("liste")
+            .is_empty());
     }
 }

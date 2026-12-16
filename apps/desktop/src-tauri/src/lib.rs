@@ -42,6 +42,7 @@ mod conversation;
 mod cron;
 mod documents;
 mod fleet;
+mod fleet_planner;
 mod images;
 mod mcp;
 mod memory;
@@ -107,8 +108,8 @@ use commands_files::{
 use commands_fleet::{
     apply_fleet_merge, cleanup_fleet_merge, custom_agent_delete, custom_agent_save,
     custom_agents_list, delete_agent_run, detect_agents, get_agent_run, is_git_repo,
-    list_agent_runs, propose_fleet_merge, set_agent_enabled, set_agent_endpoint, start_fleet,
-    stop_agent_run, test_custom_agent,
+    list_agent_runs, list_fleet_tasks, propose_fleet_merge, retry_fleet_task, set_agent_enabled,
+    set_agent_endpoint, start_fleet, stop_agent_run, test_custom_agent,
 };
 use commands_images::{
     images_delete, images_export, images_favorite, images_generate, images_list, images_open,
@@ -336,6 +337,8 @@ pub fn run() {
             is_git_repo,
             start_fleet,
             list_agent_runs,
+            list_fleet_tasks,
+            retry_fleet_task,
             get_agent_run,
             stop_agent_run,
             delete_agent_run,

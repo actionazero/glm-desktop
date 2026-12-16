@@ -95,24 +95,48 @@ pub fn is_git_repo(path: String) -> bool {
         .unwrap_or(false)
 }
 
-// La création des worktrees git est bloquante (sous-processus) : on l'exécute
-// sur le pool bloquant, jamais sur le thread principal de l'interface.
 #[tauri::command]
 pub async fn start_fleet(
     app: AppHandle,
     repo: String,
     task: String,
     agents: Vec<String>,
+    provider_id: Option<String>,
+    model: Option<String>,
 ) -> Result<Vec<AgentRun>, String> {
-    let handle = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        use tauri::Manager;
-
-        let state = handle.state::<AppState>();
-        fleet::start_fleet(handle.clone(), &state, &repo, &task, &agents)
-    })
+    use tauri::Manager;
+    let state = app.state::<AppState>().inner().clone();
+    fleet::start_fleet(
+        app,
+        &state,
+        &repo,
+        &task,
+        &agents,
+        provider_id.as_deref(),
+        model.as_deref(),
+    )
     .await
-    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command(async)]
+pub fn list_fleet_tasks(
+    state: State<'_, AppState>,
+    run_id: Option<String>,
+) -> Result<Vec<glm_memory::FleetTask>, String> {
+    state
+        .db
+        .list_fleet_tasks(run_id.as_deref())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+pub fn retry_fleet_task(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    run_id: String,
+    task_id: String,
+) -> Result<glm_memory::FleetTask, String> {
+    fleet::retry_fleet_task(&app, &state, &run_id, &task_id)
 }
 
 #[tauri::command(async)]

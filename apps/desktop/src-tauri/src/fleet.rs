@@ -14,8 +14,13 @@ use glm_agents::{
     resolve_fleet_target, AgentSpec, EndpointPlan, EndpointProtocol, EndpointTarget, FleetMode,
     OutputFormat, DEFAULT_TIMEOUT_SECS,
 };
-use glm_memory::AgentRun;
+use glm_memory::{AgentRun, FleetTask, FleetTaskInput};
 use tauri::{AppHandle, Emitter, Runtime};
+
+use crate::fleet_planner::{
+    broadcast_tasks, planned_from_stored, retry_prompt_from_stored, DagState, FleetPlan,
+    PlannedTask, TaskOutcome,
+};
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::process::Command;
 use tokio::sync::mpsc;
@@ -24,8 +29,24 @@ use tokio_util::sync::CancellationToken;
 use crate::state::AppState;
 
 pub const EVENT_UPDATE: &str = "fleet://update";
+pub const EVENT_TASK: &str = "fleet://task";
 const MAX_OUTPUT_CHARS: usize = 150_000;
 const FLUSH_INTERVAL: Duration = Duration::from_millis(800);
+
+/// Notification de fin d'une tâche planifiée vers l'ordonnanceur DAG.
+struct TaskCompletion {
+    task_id: String,
+    status: String,
+    summary: String,
+    diff: String,
+}
+
+/// Lien entre une exécution d'agent et sa tâche `fleet_tasks`.
+struct TaskLink {
+    mission_id: String,
+    task_id: String,
+    sender: mpsc::UnboundedSender<TaskCompletion>,
+}
 
 /// Suivi des exécutions en cours (jetons d'annulation).
 #[derive(Default)]
@@ -318,12 +339,17 @@ fn persistent_hermes_home() -> PathBuf {
 }
 
 /// Prépare un worktree par agent puis lance les processus en parallèle.
-pub fn start_fleet<R: Runtime>(
+/// Tente d'abord un plan DAG via le provider courant ; en cas d'échec du
+/// planificateur (absence de provider, JSON invalide ×2), retombe sur le
+/// broadcast historique vers les agents sélectionnés.
+pub async fn start_fleet<R: Runtime>(
     app: AppHandle<R>,
     state: &AppState,
     repo: &str,
     task: &str,
     agents: &[String],
+    planner_provider_id: Option<&str>,
+    planner_model: Option<&str>,
 ) -> Result<Vec<AgentRun>, String> {
     let task = task.trim();
     if task.is_empty() {
@@ -347,12 +373,57 @@ pub fn start_fleet<R: Runtime>(
 
     let (root, mode) = resolve_fleet_target(Path::new(repo)).map_err(|error| error.to_string())?;
     let root_text = root.to_string_lossy().into_owned();
+    let agent_ids: Vec<String> = specs.iter().map(|spec| spec.id.clone()).collect();
 
+    // Planificateur LLM : provider courant de la session (ou paramètres UI).
+    let plan = match crate::fleet_planner::resolve_planner_provider(
+        state,
+        planner_provider_id,
+        planner_model,
+    )
+    .await
+    {
+        Some((provider, model)) => crate::fleet_planner::plan_mission_with_provider(
+            provider.as_ref(),
+            &model,
+            task,
+            &root_text,
+            &agent_ids,
+        )
+        .await
+        .ok(),
+        None => None,
+    };
+
+    if let Some(plan) = plan {
+        let mission_id = uuid::Uuid::new_v4().to_string();
+        for (position, planned) in plan.tasks.iter().enumerate() {
+            state
+                .db
+                .insert_fleet_task(&FleetTaskInput {
+                    run_id: mission_id.clone(),
+                    task_id: planned.id.clone(),
+                    agent_id: planned.agent_id.clone(),
+                    prompt: planned.prompt.clone(),
+                    depends_on: planned.depends_on.clone(),
+                    files_scope: planned.files_scope.clone(),
+                    acceptance: planned.acceptance.clone(),
+                    repo: root_text.clone(),
+                    mode: mode.as_str().to_string(),
+                    position: position as i64,
+                })
+                .map_err(|error| error.to_string())?;
+        }
+        spawn_mission_scheduler(app, state.clone(), mission_id, plan, root, mode);
+        return Ok(Vec::new());
+    }
+
+    // Fallback broadcast historique : une mission identique par agent.
     let mut runs = Vec::new();
-    for spec in specs {
+    for (spec, planned) in specs.into_iter().zip(broadcast_tasks(task, &agent_ids)) {
         let run = state
             .db
-            .create_agent_run(&root_text, &spec.id, task, "", "", mode.as_str())
+            .create_agent_run(&root_text, &spec.id, &planned.prompt, "", "", mode.as_str())
             .map_err(|error| error.to_string())?;
 
         if mode == FleetMode::Worktree {
@@ -389,11 +460,294 @@ pub fn start_fleet<R: Runtime>(
             .map_err(|error| error.to_string())?
             .ok_or_else(|| "Exécution introuvable.".to_string())?;
 
-        spawn_run(app.clone(), state.clone(), run.clone(), spec, mode);
+        spawn_run(app.clone(), state.clone(), run.clone(), spec, mode, None);
         runs.push(run);
     }
 
     Ok(runs)
+}
+
+fn emit_fleet_task<R: Runtime>(
+    app: &AppHandle<R>,
+    state: &AppState,
+    mission_id: &str,
+    task_id: &str,
+) {
+    if let Ok(Some(task)) = state.db.get_fleet_task(mission_id, task_id) {
+        let _ = app.emit(EVENT_TASK, task);
+    }
+}
+
+fn summarize_output(output: &str) -> String {
+    let trimmed = output.trim();
+    if trimmed.chars().count() <= 2000 {
+        trimmed.to_string()
+    } else {
+        let tail: String = trimmed
+            .chars()
+            .rev()
+            .take(2000)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        format!("[…]\n{tail}")
+    }
+}
+
+fn complete_linked_task<R: Runtime>(
+    app: &AppHandle<R>,
+    state: &AppState,
+    link: Option<&TaskLink>,
+    status: &str,
+    output: &str,
+    diff: &str,
+) {
+    let Some(link) = link else {
+        return;
+    };
+    let task_status = if status == "done" { "done" } else { "failed" };
+    let summary = summarize_output(output);
+    let _ =
+        state
+            .db
+            .finish_fleet_task(&link.mission_id, &link.task_id, task_status, &summary, diff);
+    emit_fleet_task(app, state, &link.mission_id, &link.task_id);
+    let _ = link.sender.send(TaskCompletion {
+        task_id: link.task_id.clone(),
+        status: task_status.to_string(),
+        summary,
+        diff: diff.to_string(),
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn launch_planned_task<R: Runtime>(
+    app: &AppHandle<R>,
+    state: &AppState,
+    mission_id: &str,
+    planned: &PlannedTask,
+    effective_prompt: &str,
+    root: &Path,
+    mode: FleetMode,
+    sender: mpsc::UnboundedSender<TaskCompletion>,
+) -> Result<AgentRun, String> {
+    let spec = resolve_agent(state, &planned.agent_id)?;
+    if disabled_agents(state).contains(&spec.id) {
+        return Err(format!(
+            "L'agent {} est désactivé dans la flotte.",
+            spec.name
+        ));
+    }
+    let root_text = root.to_string_lossy().into_owned();
+    let run = state
+        .db
+        .create_agent_run(
+            &root_text,
+            &spec.id,
+            effective_prompt,
+            "",
+            "",
+            mode.as_str(),
+        )
+        .map_err(|error| error.to_string())?;
+    if mode == FleetMode::Worktree {
+        let worktree = match prepare_worktree(root, &run.id) {
+            Ok(worktree) => worktree,
+            Err(error) => {
+                let _ = state.db.delete_agent_run(&run.id);
+                return Err(format!(
+                    "Impossible de créer le worktree pour {} : {error}",
+                    spec.name
+                ));
+            }
+        };
+        state
+            .db
+            .set_agent_run_worktree(&run.id, &worktree.path.to_string_lossy(), &worktree.branch)
+            .map_err(|error| error.to_string())?;
+    }
+    if let Some((provider_id, provider_name, model)) = effective_endpoint(state, &spec) {
+        state
+            .db
+            .set_agent_run_endpoint(
+                &run.id,
+                Some(&provider_id),
+                Some(&provider_name),
+                model.as_deref(),
+            )
+            .map_err(|error| error.to_string())?;
+    }
+    let run = state
+        .db
+        .get_agent_run(&run.id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Exécution introuvable.".to_string())?;
+    state
+        .db
+        .set_fleet_task_running(mission_id, &planned.id, Some(&run.id))
+        .map_err(|error| error.to_string())?;
+    emit_fleet_task(app, state, mission_id, &planned.id);
+    let link = Some(TaskLink {
+        mission_id: mission_id.to_string(),
+        task_id: planned.id.clone(),
+        sender,
+    });
+    spawn_run(app.clone(), state.clone(), run.clone(), spec, mode, link);
+    Ok(run)
+}
+
+fn spawn_mission_scheduler<R: Runtime>(
+    app: AppHandle<R>,
+    state: AppState,
+    mission_id: String,
+    plan: FleetPlan,
+    root: PathBuf,
+    mode: FleetMode,
+) {
+    tauri::async_runtime::spawn(async move {
+        let mut dag = match DagState::new(plan) {
+            Ok(dag) => dag,
+            Err(error) => {
+                if let Ok(tasks) = state.db.list_fleet_tasks(Some(&mission_id)) {
+                    for task in tasks {
+                        let _ = state.db.finish_fleet_task(
+                            &mission_id,
+                            &task.task_id,
+                            "failed",
+                            &error,
+                            "",
+                        );
+                        emit_fleet_task(&app, &state, &mission_id, &task.task_id);
+                    }
+                }
+                return;
+            }
+        };
+        let (sender, mut receiver) = mpsc::unbounded_channel::<TaskCompletion>();
+        loop {
+            for blocked in dag.fail_blocked_tasks() {
+                let _ = state.db.finish_fleet_task(
+                    &mission_id,
+                    &blocked,
+                    "failed",
+                    "Dépendance en échec : tâche non exécutée.",
+                    "",
+                );
+                emit_fleet_task(&app, &state, &mission_id, &blocked);
+            }
+            let ready = dag.next_for_mode(mode);
+            for planned in ready {
+                let prompt = dag
+                    .prompt_for(&planned.id)
+                    .unwrap_or_else(|| planned.prompt.clone());
+                if let Err(error) = launch_planned_task(
+                    &app,
+                    &state,
+                    &mission_id,
+                    &planned,
+                    &prompt,
+                    &root,
+                    mode,
+                    sender.clone(),
+                ) {
+                    dag.mark_failed(&planned.id);
+                    let _ =
+                        state
+                            .db
+                            .finish_fleet_task(&mission_id, &planned.id, "failed", &error, "");
+                    emit_fleet_task(&app, &state, &mission_id, &planned.id);
+                }
+            }
+            if dag.has_running() {
+                match receiver.recv().await {
+                    Some(completion) => {
+                        if completion.status == "done" {
+                            dag.mark_done(
+                                &completion.task_id,
+                                TaskOutcome {
+                                    summary: completion.summary,
+                                    diff: completion.diff,
+                                },
+                            );
+                        } else {
+                            dag.mark_failed(&completion.task_id);
+                        }
+                    }
+                    None => break,
+                }
+            } else if dag.is_finished() {
+                break;
+            } else {
+                let remaining: Vec<String> = dag
+                    .plan
+                    .tasks
+                    .iter()
+                    .filter(|task| dag.status(&task.id) == Some("pending"))
+                    .map(|task| task.id.clone())
+                    .collect();
+                if remaining.is_empty() {
+                    break;
+                }
+                for task_id in remaining {
+                    dag.mark_failed(&task_id);
+                    let _ = state.db.finish_fleet_task(
+                        &mission_id,
+                        &task_id,
+                        "failed",
+                        "Dépendances non satisfaites.",
+                        "",
+                    );
+                    emit_fleet_task(&app, &state, &mission_id, &task_id);
+                }
+                break;
+            }
+        }
+    });
+}
+
+/// Relance isolée d'une tâche : réutilise les résumés/diffs stockés des
+/// dépendances en lecture seule, sans réexécuter ces dernières.
+pub fn retry_fleet_task<R: Runtime>(
+    app: &AppHandle<R>,
+    state: &AppState,
+    mission_id: &str,
+    task_id: &str,
+) -> Result<FleetTask, String> {
+    let stored = state
+        .db
+        .list_fleet_tasks(Some(mission_id))
+        .map_err(|error| error.to_string())?;
+    let target = stored
+        .iter()
+        .find(|task| task.task_id == task_id)
+        .ok_or_else(|| format!("Tâche introuvable : {task_id}"))?;
+    if target.status == "running" || target.status == "pending" {
+        return Err("Cette tâche est déjà en cours ou en attente.".into());
+    }
+    let prompt = retry_prompt_from_stored(&stored, task_id)?;
+    let planned = planned_from_stored(target);
+    let mode = if target.mode == "direct" {
+        FleetMode::Direct
+    } else {
+        FleetMode::Worktree
+    };
+    let (sender, _receiver) = mpsc::unbounded_channel::<TaskCompletion>();
+    launch_planned_task(
+        app,
+        state,
+        mission_id,
+        &planned,
+        &prompt,
+        Path::new(&target.repo),
+        mode,
+        sender,
+    )?;
+    state
+        .db
+        .get_fleet_task(mission_id, task_id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Tâche introuvable après relance.".into())
 }
 
 /// Convertit un profil SQLite en spécification d'agent.
@@ -433,6 +787,7 @@ fn spawn_run<R: Runtime>(
     run: AgentRun,
     spec: AgentSpec,
     mode: FleetMode,
+    link: Option<TaskLink>,
 ) {
     let cancel = CancellationToken::new();
     state.fleet.insert(run.id.clone(), cancel.clone());
@@ -448,6 +803,7 @@ fn spawn_run<R: Runtime>(
                     let _ = state.db.set_agent_run_status(&run.id, "stopped");
                     emit_run(&app, &state, &run.id);
                     state.fleet.remove(&run.id);
+                    complete_linked_task(&app, &state, link.as_ref(), "stopped", "Tâche arrêtée avant exécution.", "");
                     return;
                 }
                 guard = _direct_lock.as_ref().expect("verrou direct").lock() => guard,
@@ -469,7 +825,15 @@ fn spawn_run<R: Runtime>(
             match spec.build_command(&run.task, &working_directory, DEFAULT_TIMEOUT_SECS) {
                 Ok(command) => command,
                 Err(error) => {
-                    finish(&state, &app, &run, "failed", None, &error.to_string());
+                    finish(
+                        &state,
+                        &app,
+                        &run,
+                        "failed",
+                        None,
+                        &error.to_string(),
+                        link.as_ref(),
+                    );
                     return;
                 }
             };
@@ -491,6 +855,7 @@ fn spawn_run<R: Runtime>(
                         "failed",
                         None,
                         &format!("Configuration endpoint impossible : {error}"),
+                        link.as_ref(),
                     );
                     return;
                 }
@@ -531,7 +896,7 @@ fn spawn_run<R: Runtime>(
                     let _ = std::fs::remove_dir_all(directory);
                 }
                 let message = format!("Lancement impossible ({binary}) : {error}");
-                finish(&state, &app, &run, "failed", None, &message);
+                finish(&state, &app, &run, "failed", None, &message, link.as_ref());
                 return;
             }
         };
@@ -605,7 +970,8 @@ fn spawn_run<R: Runtime>(
         let run_id = run.id.clone();
         let worktree = run.worktree.clone();
         let agent_id = run.agent.clone();
-        tokio::task::spawn_blocking(move || {
+        let output_for_db = output.clone();
+        let diff_text = tokio::task::spawn_blocking(move || {
             let diff = if mode == FleetMode::Direct {
                 glm_agents::Diff::default()
             } else {
@@ -615,7 +981,7 @@ fn spawn_run<R: Runtime>(
                 &run_id,
                 status,
                 exit_code,
-                &output,
+                &output_for_db,
                 &diff.text,
                 diff.files_changed,
                 diff.insertions,
@@ -626,10 +992,12 @@ fn spawn_run<R: Runtime>(
                 "Agent terminé",
                 &format!("{} · {}", agent_label(status), agent_id),
             );
+            diff.text
         })
         .await
-        .ok();
+        .unwrap_or_default();
 
+        complete_linked_task(&app, &state, link.as_ref(), status, &output, &diff_text);
         state.fleet.remove(&run.id);
         emit_run(&app, &state, &run.id);
     });
@@ -662,6 +1030,7 @@ fn agent_label(status: &str) -> &str {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn finish<R: Runtime>(
     state: &AppState,
     app: &AppHandle<R>,
@@ -669,12 +1038,14 @@ fn finish<R: Runtime>(
     status: &str,
     exit_code: Option<i32>,
     output: &str,
+    link: Option<&TaskLink>,
 ) {
     let _ = state
         .db
         .finish_agent_run(&run.id, status, exit_code, output, "", 0, 0, 0);
     state.fleet.remove(&run.id);
     emit_run(app, state, &run.id);
+    complete_linked_task(app, state, link, status, output, "");
 }
 
 async fn read_lines<R: AsyncRead + Unpin>(reader: R, sender: mpsc::UnboundedSender<String>) {
@@ -1246,13 +1617,15 @@ mod tests {
             let agent_work = working.join(agent_id);
             std::fs::create_dir_all(&agent_work).unwrap();
             let agent_work_text = agent_work.to_string_lossy().into_owned();
-            let runs = start_fleet(
+            let runs = tauri::async_runtime::block_on(start_fleet(
                 handle.clone(),
                 &state,
                 &agent_work_text,
                 "Reponds uniquement OK",
                 &[agent_id.to_string()],
-            )
+                Some("planner-disabled"),
+                None,
+            ))
             .expect("start direct");
             let run = wait_run(&state, &runs[0].id);
             println!(
@@ -1365,13 +1738,15 @@ open("resultat.txt", "w").write("ok\n")
         let custom_work = working.join("custom");
         std::fs::create_dir_all(&custom_work).unwrap();
         let custom_work_text = custom_work.to_string_lossy().into_owned();
-        let runs = start_fleet(
+        let runs = tauri::async_runtime::block_on(start_fleet(
             handle.clone(),
             &state,
             &custom_work_text,
             "Reponds uniquement OK",
             std::slice::from_ref(&custom.id),
-        )
+            Some("planner-disabled"),
+            None,
+        ))
         .expect("start custom");
         let run = wait_run(&state, &runs[0].id);
         println!("E2E custom: status={} output={:?}", run.status, run.output);
@@ -1409,7 +1784,7 @@ open("resultat.txt", "w").write("ok\n")
         git(&["commit", "-q", "-m", "init"]);
         let repo_text = repo.to_string_lossy().into_owned();
         let _ = std::fs::remove_file(mock_log);
-        let journey = start_fleet(
+        let journey = tauri::async_runtime::block_on(start_fleet(
             handle.clone(),
             &state,
             &repo_text,
@@ -1419,7 +1794,9 @@ open("resultat.txt", "w").write("ok\n")
                 "opencode".to_string(),
                 custom.id.clone(),
             ],
-        )
+            Some("planner-disabled"),
+            None,
+        ))
         .expect("start journey");
         let mut done = Vec::new();
         for started in &journey {
@@ -1465,13 +1842,15 @@ open("resultat.txt", "w").write("ok\n")
         let restart_work = working.join("restart");
         std::fs::create_dir_all(&restart_work).unwrap();
         let restart_work_text = restart_work.to_string_lossy().into_owned();
-        let runs_restart = start_fleet(
+        let runs_restart = tauri::async_runtime::block_on(start_fleet(
             handle.clone(),
             &state_reopened,
             &restart_work_text,
             "Reponds uniquement OK",
             &["codex".to_string()],
-        )
+            Some("planner-disabled"),
+            None,
+        ))
         .expect("start restart");
         let run_restart = wait_run(&state_reopened, &runs_restart[0].id);
         assert_eq!(run_restart.status, "done");
