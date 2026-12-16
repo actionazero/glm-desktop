@@ -27,6 +27,6 @@ pkgbase = glm-desktop
 	optdepends = gnome-keyring: secret-tool pour les clés et jetons
 	conflicts = glm-desktop-git
 	source = glm-desktop-2.10.0.tar.gz::https://github.com/actionazero/glm-desktop/archive/refs/tags/v2.10.0.tar.gz
-	sha256sums = SKIP
+	sha256sums = c825aaab941a9e8fa76a959fbc79b9954f64d881c55f5617072c62822cd67c62
 
 pkgname = glm-desktop
