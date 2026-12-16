@@ -52,7 +52,7 @@ pub const BLOCKED_TOOLS: &[&str] = &[
 
 /// Préfixes bloqués : connecteurs (envoi, calendrier, dépôt…) et outils MCP
 /// (effets arbitraires côté serveur MCP).
-pub const BLOCKED_PREFIXES: &[&str] = &["connection_", "mcp__"];
+pub const BLOCKED_PREFIXES: &[&str] = &["connection_", "mcp__", "artcraft__"];
 
 /// Vrai si l'outil ne doit **jamais** être exposé par l'API locale.
 pub fn is_tool_blocked(name: &str) -> bool {
@@ -128,6 +128,7 @@ mod tests {
             "merge_worktree",
             "connection_mail_send",
             "mcp__filesystem__write",
+            "artcraft__photocraft__doc_save",
             "save_memory",
             "browser_click",
         ] {

@@ -41,6 +41,10 @@ glm doctor benchmark
 
 ## Notes
 
+- `glm doctor benchmark` et les mesures Ollama ci-dessous concernent le
+  backend local Ollama ; les quatre protocoles (Ollama, OpenAI-compatible,
+  Anthropic, Google) et leurs tests réels sont détaillés dans
+  `docs/PROVIDERS.md`.
 - Mesures sur l'application **installée** (release, `strip`, LTO thin), GTX 1660 Ti
   6 Go, 16 Go RAM, Omarchy/Hyprland, Ollama 0.40.19.
 - **RAM** : la somme des RSS compte les bibliothèques partagées (GTK/WebKit)

@@ -24,6 +24,7 @@ import {
   Server,
   Settings2,
   Shield,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -55,6 +56,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { SettingsImport } from "./SettingsImport";
 import { SettingsServer } from "./SettingsServer";
 import { SettingsData } from "./SettingsData";
+import { ArtCraftSettings } from "./ArtCraftSettings";
 
 type SettingsMap = Record<string, string>;
 
@@ -79,6 +81,7 @@ const SECTIONS: Array<{ id: string; key: MessageKey; icon: typeof Settings2 }> =
   { id: "import", key: "settings.section.import", icon: Import },
   { id: "privacy", key: "settings.section.privacy", icon: Shield },
   { id: "integrations", key: "settings.section.integrations", icon: Plug },
+  { id: "artcraft", key: "settings.section.artcraft", icon: Sparkles },
   { id: "fleet", key: "settings.section.fleet", icon: Rocket },
   { id: "connections", key: "settings.section.connections", icon: Cable },
   { id: "shortcuts", key: "settings.section.shortcuts", icon: Keyboard },
@@ -1817,6 +1820,8 @@ export function SettingsView() {
             <p className="settings-footnote">{t("settings.privacy.local")}</p>
           </>
         )}
+
+        {section === "artcraft" && <ArtCraftSettings onNotice={setNotice} />}
 
         {section === "integrations" && (
           <>

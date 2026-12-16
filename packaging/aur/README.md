@@ -1,47 +1,28 @@
-# AUR — notes de publication
+# AUR — recette locale (non publiée)
 
-Ce dossier contient le `PKGBUILD` **source** destiné à l'AUR (archive du tag
-GitHub `v2.9.2`), distinct du `PKGBUILD` racine qui construit depuis un
+Ce dossier contient le `PKGBUILD` **source** correspondant à l'archive du tag
+GitHub `v2.10.0`, distinct du `PKGBUILD` racine qui construit depuis un
 checkout local.
+
+**État réel :** aucune publication AUR n'a été effectuée et **aucune
+publication AUR n'est prévue** (décision explicite de l'utilisateur). Aucun
+`git push` vers `aur.archlinux.org` ne doit être fait. La recette locale est
+conservée pour référence avec la somme SHA256 réelle de l'archive du tag.
 
 ## Somme du tag
 
-La somme SHA256 de l’archive GitHub `v2.9.2` est renseignée dans
-`PKGBUILD` et `.SRCINFO` (plus de `SKIP`). Après toute nouvelle release, la
-régénérer :
+La somme SHA256 de l'archive GitHub `v2.10.0` est renseignée dans `PKGBUILD`
+et `.SRCINFO`. Après toute nouvelle release, la régénérer :
 
 ```bash
 cd packaging/aur
 updpkgsums
 makepkg --printsrcinfo > .SRCINFO
-makepkg -f --nodeps       # vérification du build depuis l’archive
-glm --version
-glm doctor
 ```
-
-## Soumettre sur AUR (après accord explicite)
-
-1. Créer le dépôt AUR `glm-desktop` (nécessite un compte AUR et une clé SSH
-   enregistrée — absents de l’environnement de build actuel).
-2. Pousser `PKGBUILD` + `.SRCINFO` :
-
-```bash
-git clone ssh://aur@aur.archlinux.org/glm-desktop.git
-cp PKGBUILD .SRCINFO glm-desktop/
-cd glm-desktop && git add PKGBUILD .SRCINFO && git commit -m "2.9.2-1" && git push
-```
-
-**État réel :** aucune soumission AUR n'a été effectuée (pas de compte AUR dans
-cet environnement). Le `.SRCINFO` est régénéré avec `makepkg --printsrcinfo`,
-la somme de l'archive du tag `v2.9.2` est
-`33454359112edaf2cadfe14469709aec64372472b1d38e1437506a582947e380`, et le
-build `makepkg -f --nodeps` depuis l'archive a été rejoué avec succès
-(`AUR_V290_EXIT=0`) ; le détail est dans `docs/CHANGELOG.md`.
 
 ## Relation avec le PKGBUILD racine
 
-- `packaging/aur/PKGBUILD` : source tarball GitHub, somme réelle, destiné à
-  l'AUR.
-- `PKGBUILD` (racine) : `source=()` et build depuis le checkout courant ;
-  utilisé pour produire le paquet local et l'AppImage. Il n'est pas dupliqué
-  ici.
+- `packaging/aur/PKGBUILD` : archive tarball GitHub, somme réelle, recette
+  locale non publiée.
+- `PKGBUILD` (racine) : `source=()`, build depuis le checkout courant, utilisé
+  pour le paquet Arch local et l'AppImage.

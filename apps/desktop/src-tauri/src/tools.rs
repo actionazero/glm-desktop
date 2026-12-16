@@ -14,12 +14,21 @@ use crate::web;
 
 const MAX_RESULT_CHARS: usize = 20_000;
 
+/// Référence d'un outil ArtCraft exposé au tool-calling.
+#[derive(Debug, Clone)]
+pub struct ArtCraftToolRef {
+    pub app_id: String,
+    pub tool_name: String,
+    pub class: glm_tools::security::SecurityClass,
+}
+
 #[derive(Debug, Clone)]
 pub struct ToolSpec {
     pub definition: ToolDefinition,
     pub requires_approval: bool,
     pub mcp: Option<(String, String)>,
     pub connection: Option<(ConnectorId, Capability)>,
+    pub artcraft: Option<ArtCraftToolRef>,
 }
 
 fn schema(properties: Value, required: Vec<&str>) -> Value {
@@ -65,6 +74,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: false,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -76,6 +86,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: false,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -93,6 +104,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: false,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -103,6 +115,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: false,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -119,6 +132,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: false,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -136,6 +150,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: true,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -152,6 +167,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: true,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -162,6 +178,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: true,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -179,6 +196,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: true,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -195,6 +213,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: false,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -205,6 +224,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: true,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -222,6 +242,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: false,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -238,6 +259,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: false,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -248,6 +270,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: false,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -258,6 +281,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: false,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -274,6 +298,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: false,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -291,6 +316,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: true,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -308,6 +334,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: true,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -318,6 +345,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: false,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -328,6 +356,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: true,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -338,6 +367,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: false,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -351,6 +381,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: true,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -361,6 +392,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: false,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -377,6 +409,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: true,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -390,6 +423,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: false,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -408,6 +442,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: false,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -424,6 +459,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: true,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -440,6 +476,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: false,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -456,6 +493,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: false,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -472,6 +510,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: false,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -488,6 +527,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: true,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
         ToolSpec {
             definition: ToolDefinition {
@@ -499,6 +539,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: true,
             mcp: None,
             connection: None,
+            artcraft: None,
         },
     ];
 
@@ -513,6 +554,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
                 requires_approval: false,
                 mcp: None,
                 connection: None,
+                artcraft: None,
             });
         }
     }
@@ -528,8 +570,42 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
                 requires_approval: true,
                 mcp: Some((server_id.clone(), tool.name)),
                 connection: None,
+                artcraft: None,
             });
         }
+    }
+
+    for (app_id, app_name, cached) in crate::artcraft::cached_tool_specs(&state.db) {
+        let class = crate::artcraft::cached_tool_class(&cached);
+        let name = glm_tools::artcraft::tool_name(&app_id, &cached.name);
+        let description = if cached.description.trim().is_empty() {
+            format!(
+                "ArtCraft {app_name} : outil MCP {} ({})",
+                cached.name,
+                class.label()
+            )
+        } else {
+            format!(
+                "ArtCraft {app_name} : {} [{}]",
+                cached.description.trim(),
+                class.label()
+            )
+        };
+        tools.push(ToolSpec {
+            definition: ToolDefinition {
+                name,
+                description,
+                parameters: cached.input_schema.clone(),
+            },
+            requires_approval: class != glm_tools::security::SecurityClass::Safe,
+            mcp: None,
+            connection: None,
+            artcraft: Some(ArtCraftToolRef {
+                app_id: app_id.clone(),
+                tool_name: cached.name.clone(),
+                class,
+            }),
+        });
     }
 
     for (id, capability) in state.connections.tool_specs() {
@@ -564,6 +640,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
             requires_approval: capability.requires_approval(),
             mcp: None,
             connection: Some((id, capability)),
+            artcraft: None,
         });
     }
 
@@ -1202,6 +1279,15 @@ pub async fn execute(
             format!("Capture enregistrée : {}", written.to_string_lossy())
         }
         _ => {
+            if let Some(reference) = &spec.artcraft {
+                return crate::artcraft::call_tool(
+                    state,
+                    &reference.app_id,
+                    &reference.tool_name,
+                    arguments,
+                )
+                .await;
+            }
             if let Some((connection_id, capability)) = spec.connection {
                 return state
                     .connections
@@ -1351,6 +1437,17 @@ pub fn classify(
     arguments: &Value,
 ) -> Option<glm_tools::security::SecurityVerdict> {
     let name = spec.definition.name.as_str();
+    if let Some(reference) = &spec.artcraft {
+        return Some(glm_tools::security::SecurityVerdict {
+            class: reference.class,
+            reason: format!(
+                "ArtCraft {} · outil {} ({})",
+                reference.app_id,
+                reference.tool_name,
+                reference.class.label()
+            ),
+        });
+    }
     if name == "web_search" {
         return Some(glm_tools::security::SecurityVerdict {
             class: glm_tools::security::SecurityClass::Safe,
@@ -1972,5 +2069,79 @@ mod tests {
             .await
             .expect_err("timeout");
         assert!(error.contains("timeout"));
+    }
+    #[test]
+    fn artcraft_expose_outils_classes_et_exige_approbation_pour_les_ecritures() {
+        let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
+        let tools_json = serde_json::json!([
+            {"name": "doc_inspect", "description": "Inspecter", "inputSchema": {"type": "object"}, "class": "safe"},
+            {"name": "doc_save", "description": "Enregistrer", "inputSchema": {"type": "object"}, "class": "write"},
+            {"name": "page_delete", "description": "Supprimer", "inputSchema": {"type": "object"}, "class": "destructive"},
+            {"name": "plugin_install", "description": "Installer", "inputSchema": {"type": "object"}, "class": "privileged"}
+        ])
+        .to_string();
+        state
+            .db
+            .upsert_external_tool(&glm_memory::ExternalTool {
+                id: "photocraft".into(),
+                name: "PhotoCraft".into(),
+                kind: "craft".into(),
+                app_path: Some("/usr/bin/photocraft".into()),
+                cli_path: Some("/usr/bin/photocraft-cli".into()),
+                desktop_path: None,
+                version: Some("0.24.6".into()),
+                interface: "mcp".into(),
+                status: "installed".into(),
+                roots_required: true,
+                last_error: None,
+                tools_json: Some(tools_json),
+                last_checked: 1,
+                updated_at: 1,
+            })
+            .expect("outil");
+        let specs = definitions(&state);
+        let find = |name: &str| {
+            specs
+                .iter()
+                .find(|spec| spec.definition.name == name)
+                .unwrap_or_else(|| panic!("outil manquant : {name}"))
+        };
+        let safe = find("artcraft__photocraft__doc_inspect");
+        assert!(!safe.requires_approval);
+        assert_eq!(
+            classify(&state, safe, &json!({})).expect("verdict").class,
+            glm_tools::security::SecurityClass::Safe
+        );
+        let write = find("artcraft__photocraft__doc_save");
+        assert!(write.requires_approval);
+        assert_eq!(
+            classify(&state, write, &json!({})).expect("verdict").class,
+            glm_tools::security::SecurityClass::Write
+        );
+        assert!(crate::approvals::is_artcraft_write(write));
+        assert_eq!(
+            crate::approvals::default_blacklist_reason(write),
+            Some("artcraft-write")
+        );
+        // Même en mode confiance, une écriture ArtCraft exige l'UI.
+        state
+            .db
+            .set_setting(crate::approvals::TRUST_MODE_KEY, "true")
+            .expect("trust");
+        assert_eq!(crate::approvals::auto_scope(&state, write), None);
+        let destructive = find("artcraft__photocraft__page_delete");
+        assert_eq!(
+            classify(&state, destructive, &json!({}))
+                .expect("verdict")
+                .class,
+            glm_tools::security::SecurityClass::Destructive
+        );
+        let privileged = find("artcraft__photocraft__plugin_install");
+        assert_eq!(
+            classify(&state, privileged, &json!({}))
+                .expect("verdict")
+                .class,
+            glm_tools::security::SecurityClass::Privileged
+        );
     }
 }

@@ -431,6 +431,8 @@ const MERGE_TABLES: &[&str] = &[
     "document_chunks",
     "images",
     "mcp_servers",
+    "external_tools",
+    "artcraft_artifacts",
     "connections",
     "connection_logs",
     "connection_events",

@@ -1371,3 +1371,55 @@ export interface PaletteResponse {
   total: number;
   tookMs: number;
 }
+
+// ---- ArtCraft (2.10.0) ----------------------------------------------------
+
+export type ArtCraftSecurityClass =
+  | "safe"
+  | "write"
+  | "destructive"
+  | "privileged"
+  | "blocked";
+
+export interface ArtCraftApp {
+  id: string;
+  name: string;
+  kind: "craft" | "studio";
+  category: string;
+  status: "installed" | "missing" | string;
+  version: string | null;
+  appPath: string | null;
+  cliPath: string | null;
+  desktopPath: string | null;
+  interface: string;
+  rootsRequired: boolean;
+  toolCount: number;
+  lastError: string | null;
+  running: boolean;
+  pid: number | null;
+  installUrl: string;
+  workspaceDir: string;
+  lastChecked: number;
+}
+
+export interface ArtCraftTool {
+  name: string;
+  description: string;
+  class: ArtCraftSecurityClass;
+  inputSchema: unknown;
+}
+
+export interface ArtCraftArtifact {
+  id: string;
+  appId: string;
+  action: string;
+  path: string;
+  sessionId: string | null;
+  createdAt: number;
+}
+
+export interface ArtCraftTestResult {
+  appId: string;
+  message: string;
+  artifacts: ArtCraftArtifact[];
+}

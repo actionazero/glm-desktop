@@ -2,6 +2,96 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.10.0] — 2026-12-16
+
+### Ajouté — intégration native de la suite ArtCraft (Jalon 1)
+
+- **Détection et registre** : les **17 applications Crafting** installées sont
+  détectées par leurs binaires natifs, CLI et fichiers `.desktop`
+  (`ai.storyteller.*`), avec version réelle et sondage du serveur **MCP
+  officiel** de chaque CLI (557 outils découverts au total : PhotoCraft 20,
+  VectorCraft 34, FilmCraft 17, LightCraft 16, PdfCraft 217, EffectCraft 27,
+  AniCraft 5, DesignCraft 26, FigCraft 25, TextureCraft 23, MaterialCraft 21,
+  SoundCraft 17, WordCraft 19, DeckCraft 25, CADCraft 12, GridCraft 22,
+  Craft Anything 31). Aucune interface d'automatisation absente : les 17 apps
+  exposent un MCP stdio fonctionnel hors ligne.
+- **Migration SQLite v23** idempotente : tables `external_tools` (chemin,
+  version, interface, état, erreur, cache d'outils, dernier contrôle) et
+  `artcraft_artifacts` (app, action, chemin, session, date). Testée sur une
+  **copie de la base réelle v22** (1 session, 27 messages) : version passée à
+  v23, sauvegarde automatique pré-migration créée
+  (`backups/glm-pre-migration-v22-1797436082603.db`, 13 791 232 octets,
+  `PRAGMA user_version=22`, mêmes compteurs) et vérifiée.
+- **Réglages → ArtCraft** : grille de cartes des 17 apps (icône, nom, version,
+  dot installée / non détectée / en cours, chemin, badges MCP et nombre
+  d'outils, racines confinées), champs « dossier de la suite » et « dossier de
+  travail des artefacts » configurables, actions **Ouvrir / Arrêter / Tester /
+  Logs** (PID suivi, logs dans `logs/artcraft/<app>.log`), guide d'installation
+  par app manquante, et **carte dédiée ArtCraft Studio « non détectée »** avec
+  lien de téléchargement (aucun faux outil).
+- **Accès rapide** : rangée ArtCraft sur l'accueil (lancement direct ou accès
+  aux réglages) et section ArtCraft ajoutée à la palette Ctrl+K.
+- **Pilotage agents** : chaque outil MCP découvert est exposé sous
+  `artcraft__<app>__<outil>` avec son schéma JSON, classé
+  **SAFE / WRITE / DESTRUCTIVE / PRIVILEGED** (annotations MCP + nom), soumis à
+  l'allowlist des bots, à la liste noire prioritaire, aux budgets et au
+  contrôle des références sensibles. **Approbation UI obligatoire à chaque
+  appel** pour toute écriture/suppression/export, sans auto-approbation
+  possible (ni mode confiance, ni approbation persistante) ; les outils
+  `artcraft__*` sont bloqués côté serveur local OpenAI.
+- **Artefacts** : instantané du dossier de travail avant/après chaque appel
+  MCP pour enregistrer les fichiers créés/modifiés, décodage des images PNG
+  inline dans `<workspace>/inline/`, provenance (app, outil, chemin, session)
+  dans `artcraft_artifacts` et dans le résultat de conversation ; liste dans
+  Réglages → ArtCraft et bouton « Ouvrir dans l'app » qui relance le binaire
+  natif d'origine.
+- **Documentation** : `docs/ARTCRAFT.md` (inventaire réel, tableau
+  version/binaire/interface/mode/priorité, limites), README « Intégrations
+  externes »/fonctionnalités, suppression de `packaging/nix`,
+  `packaging/flathub`, `flake.nix`, `flake.lock` et des promesses Nix/Flatpak
+  (distribution = paquet Arch local + AppImage ; AUR non publié, décision
+  explicite).
+
+### Vérifié
+
+- **Test réel par app** :
+  `cargo test -p glm-desktop artcraft::tests::real_mcp_smoke_for_installed_apps -- --nocapture`
+  → `17 app(s) ArtCraft testée(s) en réel via MCP.` et
+  `557 outil(s) ArtCraft exposé(s) via 17 app(s) en cache.` Chaque app est
+  pilotée par son serveur MCP officiel (documents/rendus/PDF/audio/etc.) et
+  produit au moins un artefact non vide vérifié sur disque.
+- **`pnpm check` vert** : **253 tests Vitest / 58 fichiers**, workspace Rust
+  **485 passés / 23 ignorés**, `cargo fmt --check`, clippy
+  `--workspace --all-targets -D warnings`, **25 tests E2E / 11 fichiers**
+  (dont `e2e/artcraft.spec.ts` : détection mock, ouverture, pilotage,
+  artefact, rangée d'accueil ; axe-core et layout 4 résolutions inchangés).
+- **Audits** : `cargo audit` 0 vulnérabilité (2 avertissements « unmaintained »
+  tolérés : `chrono` RUSTSEC-2026-0543, `ttf-parser` RUSTSEC-2026-0192),
+  `cargo deny check` OK (advisories/bans/licenses/sources),
+  `pnpm audit --prod` sans vulnérabilité connue.
+- **Packaging** : `makepkg -f --nodeps` et
+  `pnpm tauri build --bundles appimage` produisent les artefacts signés :
+  - `glm-desktop-2.10.0-1-x86_64.pkg.tar.zst` (19 197 353 octets, SHA256
+    `0fca1d2fcb572f2ae901f218bdd6b31f6dae237c1dc5c58bf9adc817aad0cc26`) ;
+  - `GLM-Desktop_2.10.0_amd64.AppImage` (118 319 608 octets, SHA256
+    `ac971871241938e94ad01e91c3f933aa2aa7eb8b4bc82b61d18e1ad4d9bae1de`),
+    lancée sur cette machine (`timeout 10` → reste active, aucun crash) ;
+  - signatures `.asc` et `.minisig` vérifiées (`gpg --verify`, `sha256sum -c`).
+
+### Limites
+
+- **ArtCraft Studio** n'est pas installée sur cette machine (téléchargement
+  Linux officiel = Flatpak) : carte dédiée « non détectée » + guide, aucun
+  outil MCP simulé. Procédure d'ajout dans `docs/ARTCRAFT.md`.
+- Le mode « fenêtre live » via la passerelle `craft-ai-mcp` exige le réglage
+  ArtCraft Launcher › Settings › AI agents (laissé désactivé) ; l'intégration
+  passe par les serveurs MCP headless officiels de chaque app.
+- Les apps communautaires (SolidCraft, MailCraft, NoteCraft) sont hors du
+  périmètre des 17 apps ArtCraft.
+- **AUR** : aucune publication effectuée et aucune publication prévue
+  (décision explicite) ; Nix et Flatpak/Flathub sont retirés et non pris en
+  charge.
+
 ## [2.9.2] — 2026-12-16
 
 ### Rétabli — avatars Dot animés sans surcharge WebKit

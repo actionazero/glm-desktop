@@ -18,6 +18,25 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
+- **Intégration native ArtCraft 2.10.0** — les **17 applications Crafting**
+  installées (PhotoCraft 0.24.6, VectorCraft 0.25.3, FilmCraft 0.21.1,
+  LightCraft 0.23.0, PdfCraft 0.23.2, EffectCraft 0.26.0, AniCraft 0.3.0,
+  DesignCraft 0.22.0, FigCraft 0.20.0, TextureCraft 0.7.3, MaterialCraft
+  0.5.0, SoundCraft 0.21.0, WordCraft 0.21.0, DeckCraft 0.20.0, CADCraft
+  0.21.0, GridCraft 0.20.0, Craft Anything 0.7.0) sont pilotées par leurs
+  **serveurs MCP officiels** via le client `glm-mcp` : **Réglages → ArtCraft**
+  (grille de cartes, dots d'état, chemins, dossier de la suite et dossier de
+  travail configurables, Ouvrir/Arrêter/Logs/Tester, guide par app manquante,
+  carte dédiée ArtCraft Studio « non détectée »), rangée d'accès rapide sur
+  l'accueil, outils `artcraft__<app>__<outil>` classés
+  SAFE/WRITE/DESTRUCTIVE/PRIVILEGED avec **approbation UI obligatoire** pour
+  toute écriture/suppression/export, **artefacts** collectés avec provenance
+  (fichiers et images inline) et ouverts dans l'app d'origine. Migration
+  SQLite **v23** (`external_tools`, `artcraft_artifacts`). Tests réels par app
+  sur les 17 apps installées + Vitest + E2E `artcraft.spec.ts`. Nix et
+  Flatpak/Flathub sont retirés, l'AUR n'est pas publié (décision explicite) ;
+  distribution = paquet Arch local + AppImage. Détails et preuves dans
+  `docs/ARTCRAFT.md` et `docs/CHANGELOG.md`.
 - **Avatars animés rétablis 2.9.2** — la respiration, le clignement des
   yeux et les états `thinking`/`speaking` sont de retour, mais via des
   **transitions HTML espacées** pilotées par un ordonnanceur unique
@@ -62,8 +81,8 @@ Tauri 2 + React 19, sans télémétrie ni compte.
   (`SECURITY.md`, `CONTRIBUTING.md`, modèles d’issues), Dependabot groupé et job
   CI d’audit (`cargo audit` + `cargo deny check` bloquants, `pnpm audit`
   informatif) ; identifiant **`io.github.actionazero.GlmDesktop`** aligné
-  partout ; packaging AUR, Nix et Flathub reconstruit avec de vraies sommes et
-  sources hors ligne. Détail et preuves dans `docs/CHANGELOG.md`.
+  partout ; packaging Arch local et AppImage ; Nix et Flatpak/Flathub retirés
+  (non pris en charge). Détail et preuves dans `docs/CHANGELOG.md`.
 - **Correctif bouton OAuth 2.7.3** — cliquer sur « Connecter avec OAuth »
   sans Client ID / Client secret ne fait plus rien silencieusement : un
   message d'erreur explicite s'affiche sous le bouton, les champs sont
@@ -235,13 +254,13 @@ Tauri 2 + React 19, sans télémétrie ni compte.
   `mapping`), Claude (`chat_messages`) et GLM Desktop. Détection automatique,
   aperçu, confirmation, ordre chronologique, rôles normalisés et **doublons
   ignorés** (même source ou empreinte de contenu).
-- **Packaging** — `packaging/aur` (PKGBUILD source + `.SRCINFO`),
-  `packaging/nix` (flake + dérivation) et `packaging/flathub` (manifeste,
-  AppStream, desktop, icônes). Voir les limites honnêtes plus bas.
+- **Packaging** — paquet Arch local (`PKGBUILD` racine) et AppImage ; recette
+  AUR locale non publiée dans `packaging/aur`. Nix et Flatpak sont retirés.
+  Voir les limites honnêtes plus bas.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.9.2
+## État actuel — v2.10.0
 
 | Domaine | État |
 |---|---|
@@ -262,13 +281,14 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 | Serveur local compatible OpenAI (paramètres, SSE, embeddings) | ✅ |
 | Function calling OpenAI relayé, allowlist et liste noire | ✅ |
 | Recherche web DeepSeek (`web_search`/`web_fetch`) et pont MCP OpenCode | ✅ |
-| E2E Playwright (layout 4 résolutions, chat, connexions, sauvegarde, palette, axe) | ✅ 23 tests / 10 fichiers |
+| E2E Playwright (layout 4 résolutions, chat, liens, connexions, sauvegarde, palette, ArtCraft, axe) | ✅ 25 tests / 11 fichiers |
 | Sauvegarde/restauration bundle `.glmbackup`, dry-run, conflits, Doctor Données | ✅ |
 | Palette globale Ctrl+K (9 sources, clavier, <100 ms) | ✅ |
+| Intégration native ArtCraft (17 apps MCP, lancement/arrêt/logs, artefacts, Studio non détecté) | ✅ |
 | Accessibilité axe-core (4 vues, aucun critique/bloquant) | ✅ |
 | Import ChatGPT / Claude / GLM | ✅ |
 | CLI étendue et aide `glm help` | ✅ |
-| Packaging AUR / Nix / Flathub | ✅ recettes réelles, sommes et sources hors ligne ; publication AUR/Flathub non effectuée sans compte |
+| Packaging Arch local / AppImage | ✅ paquet local `makepkg` + AppImage signés ; AUR non publié (décision explicite) ; Nix/Flatpak retirés |
 | Signature GPG des releases et updater Minisign vérifié | ✅ |
 | Gouvernance, Dependabot et audit CI (`cargo audit`, `cargo deny`, npm) | ✅ |
 | Sécurité, approbations et secrets | ✅ |
@@ -289,46 +309,28 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 
 ## Installation
 
-### Arch / Omarchy — paquet ou AUR
+### Arch / Omarchy — paquet local
 
 ```bash
-# Paquet construit localement (recommandé pour cette machine)
+# Paquet construit localement
 makepkg -si
-glm --version        # 2.9.2
+glm --version        # 2.10.0
 glm doctor           # diagnostic matériel, Ollama, agents et outils
-
-# AUR (après publication du tag et de la somme SHA256)
-yay -S glm-desktop
 ```
 
-`packaging/aur/PKGBUILD` est la recette AUR (archive du tag GitHub) ;
 `PKGBUILD` à la racine construit depuis le checkout courant et sert aussi de
-base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
+base à l'AppImage. `packaging/aur/PKGBUILD` est conservé comme recette locale
+avec la somme du tag mais **n'est pas publié sur l'AUR** (décision explicite).
+Voir [packaging/README.md](packaging/README.md).
 
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.9.2_amd64.AppImage
-./GLM-Desktop_2.9.2_amd64.AppImage
+chmod +x GLM-Desktop_2.10.0_amd64.AppImage
+./GLM-Desktop_2.10.0_amd64.AppImage
 ```
 
-### Nix
-
-```bash
-nix run github:actionazero/glm-desktop/v2.9.2
-```
-
-Le flake racine (`flake.nix`) utilise `src = self` et `packaging/nix/glm-desktop.nix`
-avec les hachages `pnpmDeps` et `flake.lock` vérifiés par `nix build`.
-
-### Flathub
-
-Le manifeste est dans `packaging/flathub/` avec les sources hors ligne
-Cargo/pnpm (`cargo-sources.json`, `pnpm-sources.json`). Il est construit
-localement avec `flatpak-builder` ; la soumission à Flathub reste à faire avec
-un compte Flathub (voir `packaging/flathub/README.md`).
-
-### Vérifier les téléchargements
+## Vérifier les téléchargements
 
 Chaque release fournit `SHA256SUMS`, sa signature `SHA256SUMS.asc`, et une
 signature OpenPGP détachée `.asc` pour chaque asset. Empreinte de la clé du
@@ -338,8 +340,8 @@ projet : `ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92`.
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.9.2-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.9.2-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.10.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.10.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus la signature Minisign `.pkg.tar.zst.minisig`
@@ -613,14 +615,12 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme SHA256 réelle de l’archive du tag `v2.9.2`, build `makepkg` vérifié ; aucun push AUR sans compte/clé SSH |
-| Nix | `flake.nix`, `packaging/nix/` | flake racine + dérivation, `flake.lock` et hachage `pnpmDeps` réels, `nix build` vérifié |
-| Flathub | `packaging/flathub/` | ID `io.github.actionazero.GlmDesktop`, runtime GNOME 51, sources hors ligne Cargo/pnpm, AppStream, desktop, icônes |
-| Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout, sert de base à l’AppImage |
+| Arch local | `PKGBUILD` racine | build depuis le checkout, paquet local `glm-desktop-2.10.0-1-x86_64.pkg.tar.zst` |
+| AppImage | `pnpm tauri build --bundles appimage` | `GLM-Desktop_2.10.0_amd64.AppImage` signée et publiée |
+| AUR (recette locale) | `packaging/aur/` | PKGBUILD source + `.SRCINFO`, somme SHA256 réelle du tag `v2.10.0` ; **aucune publication AUR** (décision explicite) |
 
-Aucune publication AUR ou Flathub n’a été effectuée (pas de compte/clé SSH
-fournis) ; les recettes et procédures sont prêtes. Voir
-[packaging/README.md](packaging/README.md) et les notes de chaque dossier.
+Nix et Flatpak/Flathub sont **annulés et retirés** : non pris en charge, aucune
+recette ni promesse de distribution. Voir [packaging/README.md](packaging/README.md).
 
 ## Fonctionnalités
 
@@ -684,6 +684,32 @@ fournis) ; les recettes et procédures sont prêtes. Voir
   (pont MCP `glm-desktop --mcp`, désactivable dans Réglages → Intégrations).
 - Outils MCP soumis à approbation, liste noire et blocage des arguments
   référençant un secret.
+
+### ArtCraft (2.10.0)
+
+- **17 apps Crafting** intégrées nativement via leur serveur **MCP officiel**
+  (PhotoCraft, VectorCraft, FilmCraft, LightCraft, PdfCraft, EffectCraft,
+  AniCraft, DesignCraft, FigCraft, TextureCraft, MaterialCraft, SoundCraft,
+  WordCraft, DeckCraft, CADCraft, GridCraft, Craft Anything), avec racines MCP
+  confinées pour les apps qui l'exigent (AniCraft, FigCraft, TextureCraft,
+  WordCraft, etc.).
+- **Réglages → ArtCraft** : cartes par app (version, dot installée/non
+  détectée/en cours, chemin, nombre d'outils MCP), dossier de la suite et
+  dossier de travail des artefacts configurables, Ouvrir / Arrêter / Logs /
+  Tester, guide d'installation par app manquante et carte dédiée **ArtCraft
+  Studio** (non détectée sur cette machine, aucun faux outil).
+- **Outils agents** : chaque outil MCP devient `artcraft__<app>__<outil>`
+  classé SAFE/WRITE/DESTRUCTIVE/PRIVILEGED ; allowlist, liste noire et budgets
+  existants respectés ; **approbation UI obligatoire** pour toute
+  écriture/suppression/export (jamais auto-approuvée, même en mode confiance) ;
+  préfixe bloqué côté serveur local OpenAI.
+- **Artefacts** : collecte des fichiers créés/modifiés et des images PNG
+  renvoyées par les MCP dans le dossier de travail, provenance (app, outil,
+  chemin, session), liste dans Réglages → ArtCraft et ouverture dans l'app
+  d'origine ; résultats visibles dans la session.
+- **Documentation et preuves** : [ARTCRAFT.md](docs/ARTCRAFT.md), migration
+  SQLite v23, test d'intégration réel par app installée (17 apps), E2E
+  `artcraft.spec.ts`. Voir aussi [Limites connues](#limites-connues).
 
 ### Recherche web DeepSeek
 
@@ -798,7 +824,7 @@ pnpm tauri dev     # application complète (Tauri + Wayland)
 
 pnpm typecheck
 pnpm test          # vitest (UI)
-pnpm e2e           # Playwright, Chrome système, 23 tests (layout, chat, liens, connexions, backup, palette, axe)
+pnpm e2e           # Playwright, Chrome système, 25 tests (layout, chat, liens, connexions, backup, palette, ArtCraft, axe)
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
@@ -827,7 +853,7 @@ crates/                glm-core, glm-llm, glm-server, glm-connect, glm-agents,
                        glm-mcp, glm-memory, glm-voice, glm-tools, glm-avatars, glm-cli
 packages/ui            tokens CSS « Graphite Aurora »
 packages/shared        types IPC partagés
-packaging/             AUR, Nix, Flathub
+packaging/             AUR (recette locale non publiée), .desktop, clé GPG
 docs/                  ARCHITECTURE, DESIGN, ADAPTERS, OMARCHY,
                        DECISIONS, PERFORMANCE, CHANGELOG
 ```
@@ -844,7 +870,8 @@ docs/                  ARCHITECTURE, DESIGN, ADAPTERS, OMARCHY,
 - [DESIGN](docs/DESIGN.md) — design system Graphite Aurora
 - [ADAPTERS](docs/ADAPTERS.md) — adaptateurs de CLIs d'agents
 - [OMARCHY](docs/OMARCHY.md) — intégration Hyprland, raccourcis, notifications
-- [PACKAGING](packaging/README.md) — AUR, Nix, Flathub
+- [PACKAGING](packaging/README.md) — paquet Arch local, AppImage, recette AUR non publiée
+- [ARTCRAFT](docs/ARTCRAFT.md) — intégration native des 17 apps ArtCraft et limites
 - [DECISIONS](docs/DECISIONS.md) — choix techniques et arbitrages
 - [PERFORMANCE](docs/PERFORMANCE.md)
 - [RELEASE](docs/RELEASE.md) — clés, signature, publication et vérification
@@ -854,10 +881,10 @@ docs/                  ARCHITECTURE, DESIGN, ADAPTERS, OMARCHY,
 
 ## Limites connues
 
-- **Aucune publication** AUR ou Flathub n'a été faite : les recettes, sommes et
-  sources hors ligne sont prêtes, mais la soumission exige un compte AUR (clé
-  SSH) ou Flathub et un accord explicite sur le contenu. Les builds locaux sont
-  documentés dans `packaging/README.md` et `docs/CHANGELOG.md`.
+- **Distribution** : paquet Arch local et AppImage uniquement. **Aucune
+  publication AUR** n'a été faite et aucune n'est prévue (décision explicite) ;
+  la recette `packaging/aur/` reste locale. **Nix et Flatpak/Flathub ne sont
+  pas pris en charge** (recettes retirées).
 - **Paramètres d'échantillonnage dépendants du provider** : les pénalités et
   `seed` ne sont pas supportés par tous les protocoles ; ils sont refusés en
   400 plutôt qu'ignorés (tableau ci-dessus). Anthropic refuse la combinaison
@@ -874,10 +901,11 @@ docs/                  ARCHITECTURE, DESIGN, ADAPTERS, OMARCHY,
 - **Import** : seuls les trois formats documentés sont reconnus ; les pièces
   jointes, images et tool calls des exports ne sont pas réimportés. Les dates
   absentes retombent sur la date d'import.
-- **Flathub** : l’identifiant `io.github.actionazero.GlmDesktop` est aligné
-  entre Tauri, AppStream, lanceur, icônes et manifeste ; le bac à sable Flatpak
-  limite l’accès au système de fichiers aux dossiers documentés dans
-  `packaging/flathub/README.md`.
+- **ArtCraft** : les 17 apps Crafting installées sont intégrées par leur
+  serveur MCP officiel headless ; **ArtCraft Studio n'est pas installée** sur
+  cette machine (carte dédiée « non détectée » + guide d'installation, aucun
+  faux outil). Les apps communautaires (SolidCraft, MailCraft, NoteCraft) ne
+  font pas partie des 17 apps ArtCraft. Détail dans `docs/ARTCRAFT.md`.
 
 ## Contribuer
 

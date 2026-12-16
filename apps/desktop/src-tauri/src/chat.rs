@@ -474,15 +474,18 @@ pub fn start_generation<R: Runtime>(
                             let destructive = class == Some(SecurityClass::Destructive);
                             let needs_approval = match class {
                                 Some(SecurityClass::Destructive) => true,
-                                Some(SecurityClass::Safe) | Some(SecurityClass::Write) => false,
+                                Some(SecurityClass::Safe) => false,
+                                Some(SecurityClass::Write) if spec.artcraft.is_some() => true,
+                                Some(SecurityClass::Write) => false,
                                 _ => tools::requires_approval(&state, spec, &call.arguments),
                             };
                             let approved = if needs_approval {
-                                let scope = if destructive {
-                                    None
-                                } else {
-                                    crate::approvals::auto_scope(&state, spec)
-                                };
+                                let scope =
+                                    if destructive || crate::approvals::is_artcraft_write(spec) {
+                                        None
+                                    } else {
+                                        crate::approvals::auto_scope(&state, spec)
+                                    };
                                 match scope {
                                     Some(_) => {
                                         auto_approved = true;
@@ -846,9 +849,12 @@ pub(crate) async fn request_approval<R: Runtime>(
             name: call.name.clone(),
             arguments: call.arguments.clone(),
             requires_approval: true,
-            auto_approvable: !crate::approvals::is_blacklisted(state, spec) && !connection_write,
+            auto_approvable: !crate::approvals::is_blacklisted(state, spec)
+                && !connection_write
+                && !crate::approvals::is_artcraft_write(spec),
             always_allow_enabled: crate::approvals::always_allow_enabled(state)
-                && !connection_write,
+                && !connection_write
+                && !crate::approvals::is_artcraft_write(spec),
             security: security.as_ref().map(|(class, _)| class.clone()),
             security_reason: security.map(|(_, reason)| reason),
         },

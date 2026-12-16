@@ -9,6 +9,7 @@ use tauri::AppHandle;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
+use crate::artcraft::ArtCraftManager;
 use crate::automations::AutomationManager;
 use crate::background::BackgroundManager;
 use crate::connections::ConnectionManager;
@@ -43,6 +44,8 @@ pub struct AppState {
     pub mcp: Arc<McpManager>,
     /// Exécutions d'agents en cours.
     pub fleet: Arc<FleetManager>,
+    /// Applications ArtCraft : processus natifs, clients MCP et artefacts.
+    pub artcraft: Arc<ArtCraftManager>,
     /// Connecteurs applicatifs.
     pub connections: Arc<ConnectionManager>,
     /// Terminaux système (PTY).
@@ -89,6 +92,7 @@ impl AppState {
             generations: Arc::new(Mutex::new(HashMap::new())),
             mcp: Arc::new(McpManager::default()),
             fleet: Arc::new(FleetManager::default()),
+            artcraft: Arc::new(ArtCraftManager::default()),
             connections: Arc::new(ConnectionManager::new(db.clone())),
             terminal: Arc::new(TerminalManager::default()),
             active_session: Arc::new(Mutex::new(None)),

@@ -6,6 +6,7 @@
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { useSubagentsStore } from "../store/subagents";
+import { createArtCraftMock } from "./artcraft";
 
 export const E2E_MODEL = "deepseek-ai/deepseek-v4.1-flash-1017";
 export const E2E_PROVIDER = "ollama-local";
@@ -120,5 +121,6 @@ export function installE2E(): void {
     chat: useChatStore,
     subagents: useSubagentsStore,
     paletteGroups: PALETTE_GROUPS,
+    artcraft: createArtCraftMock(),
   };
 }

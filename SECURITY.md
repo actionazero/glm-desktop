@@ -15,8 +15,7 @@ GitHub (`actionazero/glm-desktop`) : le rapport et les échanges restent privés
 jusqu'à la publication d'un correctif. Indiquez si possible :
 
 - la version installée (`glm --version` ou Réglages → À propos) ;
-- le système et le mode d'installation (paquet Arch/AUR, AppImage, Nix,
-  Flatpak, build local) ;
+- le système et le mode d'installation (paquet Arch local, AppImage, build local) ;
 - les étapes de reproduction et l'impact estimé ;
 - tout élément de preuve (journal, capture) **sans secret** : ne joignez jamais
   de clé API, de jeton ou de contenu du trousseau.

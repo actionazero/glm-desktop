@@ -71,6 +71,15 @@ pub fn default_blacklist_reason(spec: &ToolSpec) -> Option<&'static str> {
     if spec.mcp.is_some() {
         return None;
     }
+    // ArtCraft : les outils SAFE sont directs ; toute écriture/suppression/
+    // export exige une approbation UI explicite à chaque appel.
+    if let Some(reference) = &spec.artcraft {
+        return if reference.class == glm_tools::security::SecurityClass::Safe {
+            None
+        } else {
+            Some("artcraft-write")
+        };
+    }
     match name {
         "run_shell" | "run_command" => Some("shell"),
         "write_file" | "delete_file" | "remove_file" | "edit_file" => Some("write"),
@@ -133,6 +142,15 @@ fn persistent_has(state: &AppState, tool: &str) -> bool {
 /// Portée d'auto-approbation active pour cet outil : `session`, `persistent`
 /// ou `trust`. `None` signifie qu'il faut afficher la modale.
 pub fn auto_scope(state: &AppState, spec: &ToolSpec) -> Option<&'static str> {
+    // ArtCraft : toute action non SAFE (écriture, suppression, export) exige
+    // une approbation UI à chaque appel, sans auto-approbation possible.
+    if spec
+        .artcraft
+        .as_ref()
+        .is_some_and(|reference| reference.class != glm_tools::security::SecurityClass::Safe)
+    {
+        return None;
+    }
     // Sécurité prioritaire : un envoi via connecteur exige TOUJOURS une
     // approbation explicite, même en mode confiance ou avec une approbation
     // persistante.
@@ -204,6 +222,13 @@ pub fn is_connection_write(state: &AppState, tool_name: &str) -> bool {
     ]
     .iter()
     .any(|capability| tool_name.ends_with(&format!("_{capability}")))
+}
+
+/// Vrai si l'outil est une action ArtCraft qui écrit/supprime/exporte.
+pub fn is_artcraft_write(spec: &ToolSpec) -> bool {
+    spec.artcraft
+        .as_ref()
+        .is_some_and(|reference| reference.class != glm_tools::security::SecurityClass::Safe)
 }
 
 /// Incrémente le compteur de l'approbation réellement utilisée.
@@ -336,6 +361,7 @@ mod tests {
             requires_approval,
             mcp: None,
             connection: None,
+            artcraft: None,
         }
     }
 
@@ -349,6 +375,7 @@ mod tests {
             requires_approval: true,
             mcp: Some(("playwright".into(), "browser_navigate".into())),
             connection: None,
+            artcraft: None,
         }
     }
 

@@ -25,6 +25,9 @@ pub struct McpTool {
     pub description: String,
     #[serde(default, rename = "inputSchema")]
     pub input_schema: Value,
+    /// Annotations MCP optionnelles (`readOnlyHint`, `destructiveHint`…).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annotations: Option<Value>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -84,6 +87,17 @@ impl McpClient {
         args: &[String],
         env: &[(String, String)],
     ) -> Result<Self, McpError> {
+        Self::connect_in(command, args, env, None).await
+    }
+
+    /// Variante avec dossier de travail explicite (utilisée par ArtCraft pour
+    /// confiner les fichiers relatifs au dossier de travail de l'app).
+    pub async fn connect_in(
+        command: &str,
+        args: &[String],
+        env: &[(String, String)],
+        current_dir: Option<&std::path::Path>,
+    ) -> Result<Self, McpError> {
         let mut process = Command::new(command);
         process
             .args(args)
@@ -91,6 +105,9 @@ impl McpClient {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .kill_on_drop(true);
+        if let Some(directory) = current_dir {
+            process.current_dir(directory);
+        }
         for (key, value) in env {
             process.env(key, value);
         }

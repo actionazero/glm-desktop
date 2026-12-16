@@ -403,6 +403,7 @@ d'indexer un document vide.
 - **Dépendances** : Dependabot (groupes patch/mineur, pas d'automerge, pas de
   majeures automatiques) ; CI `cargo audit` et `cargo deny check` bloquants,
   `pnpm audit --prod --audit-level=high` informatif.
-- **Distribution** : AUR, Nix et Flathub utilisent les builds réels et les
-  sommes calculées ; aucune publication AUR/Flathub n'est effectuée sans compte
-  et accord explicite sur le contenu soumis.
+- **Distribution** : paquet Arch local et AppImage uniquement ; Nix et
+  Flatpak/Flathub sont retirés (non pris en charge). L'AUR n'est **pas**
+  publié (décision utilisateur explicite) ; la recette locale peut être
+  conservée sans aucune soumission.
