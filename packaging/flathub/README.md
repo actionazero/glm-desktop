@@ -38,7 +38,7 @@ flatpak-builder --user --force-clean --build-only \
   io.github.actionazero.GlmDesktop.yml
 ```
 
-Le manifeste pointe sur le tag Git `v2.8.0` du dépôt GitHub (`type: git`,
+Le manifeste pointe sur le tag Git `v2.9.0` du dépôt GitHub (`type: git`,
 `dest: source`). Une fois le dépôt Flatpak exporté, le lancement et la CLI se
 vérifient par :
 

@@ -14,7 +14,7 @@
   --border-strong: rgba(255, 255, 255, 0.12);
   --text-1: #e8eef4;
   --text-2: #9aa7b4;
-  --text-3: #5d6b7a;
+  --text-3: #8b9aaa;
   --accent: #7c6bff;
   --accent-2: #34d3c8;
   --gradient: linear-gradient(135deg, #7c6bff, #34d3c8);
@@ -99,7 +99,7 @@
   --separator: rgba(15, 23, 42, 0.1);
   --text-1: #0f172a;
   --text-2: #475569;
-  --text-3: #94a3b8;
+  --text-3: #64748b;
   --code-bg: #f1f5f9;
   --glass-bg: rgba(255, 255, 255, 0.76);
   --hover: rgba(15, 23, 42, 0.04);

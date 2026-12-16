@@ -1,10 +1,10 @@
-# Packaging de GLM Desktop 2.8.0
+# Packaging de GLM Desktop 2.9.0
 
 Trois canaux distincts, chacun avec ses notes détaillées :
 
 | Dossier | Cible | État |
 |---|---|---|
-| `aur/` | Arch Linux / Omarchy (AUR, build système) | `PKGBUILD` + `.SRCINFO` avec somme SHA256 réelle de l’archive du tag `v2.8.0` ; build `makepkg` vérifié ; **non poussé sur AUR** (pas de compte/clé SSH) |
+| `aur/` | Arch Linux / Omarchy (AUR, build système) | `PKGBUILD` + `.SRCINFO` avec somme SHA256 réelle de l’archive du tag `v2.9.0` ; build `makepkg` vérifié ; **non poussé sur AUR** (pas de compte/clé SSH) |
 | `nix/` | NixOS et flake `nix run` | flake racine `flake.nix` + `flake.lock`, hachage `pnpmDeps` réel, `nix build` vérifié |
 | `flathub/` | Flathub (Flatpak GNOME) | ID `io.github.actionazero.GlmDesktop`, runtime GNOME 51, sources hors ligne Cargo/pnpm générées, build local `flatpak-builder` vérifié ; **non soumis** (pas de compte Flathub) |
 
@@ -24,7 +24,7 @@ produit par `makepkg`, pas par Tauri.
 ## Vérifications réellement effectuées
 
 - `makepkg --printsrcinfo` a régénéré `packaging/aur/.SRCINFO` ; la somme de
-  l’archive du tag `v2.8.0` est calculée et vérifiée.
+  l’archive du tag `v2.9.0` est calculée et vérifiée.
 - Le manifeste Flathub est construit localement avec `flatpak-builder`
   (runtime GNOME 51 et sources hors ligne Cargo/pnpm).
 - `nix build .#glm-desktop` est exécuté avec le flake racine et les hachages

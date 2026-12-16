@@ -1,0 +1,466 @@
+import { useCallback, useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { Database, Download, HardDrive, RefreshCw, RotateCcw, ShieldAlert, Upload } from "lucide-react";
+import type {
+  DataCounts,
+  DataDoctorReport,
+  BackupInspectResult,
+  BackupRestoreResult,
+  RestoreMode,
+} from "@glm/shared";
+import { useAppStore } from "../store/app";
+import { translate, type MessageKey } from "../i18n";
+import { errorMessage, inTauri } from "../lib/tauri";
+import {
+  dataDoctor,
+  exportBackup,
+  inspectBackup,
+  pickExportPath,
+  pickRestoreFile,
+  restoreBackup,
+} from "../lib/backup";
+import { ConfirmDialog } from "./ConfirmDialog";
+
+const RESTORE_MODES: RestoreMode[] = ["overwrite", "merge", "duplicate"];
+
+function formatBytes(value: number): string {
+  if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(2)} Go`;
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)} Mo`;
+  if (value >= 1_000) return `${Math.round(value / 1_000)} ko`;
+  return `${value} o`;
+}
+
+function formatDate(ms: number | null | undefined, locale: string): string {
+  if (!ms) return "—";
+  return new Date(ms).toLocaleString(locale, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
+function countsRows(counts: DataCounts): Array<[MessageKey, number]> {
+  return [
+    ["data.count.sessions", counts.sessions],
+    ["data.count.messages", counts.messages],
+    ["data.count.bots", counts.bots],
+    ["data.count.templates", counts.subagentTemplates],
+    ["data.count.customAgents", counts.customAgents],
+    ["data.count.documents", counts.documents],
+    ["data.count.automations", counts.automations],
+    ["data.count.prompts", counts.prompts],
+    ["data.count.settings", counts.settings],
+  ];
+}
+
+export function SettingsData({ onNotice }: { onNotice: (text: string) => void }) {
+  const locale = useAppStore((state) => state.locale);
+  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars);
+
+  const [doctor, setDoctor] = useState<DataDoctorReport | null>(null);
+  const [loadingDoctor, setLoadingDoctor] = useState(false);
+  const [includeSecrets, setIncludeSecrets] = useState(false);
+  const [exportConfirmOpen, setExportConfirmOpen] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  const [restorePath, setRestorePath] = useState<string | null>(null);
+  const [inspect, setInspect] = useState<BackupInspectResult | null>(null);
+  const [inspectBusy, setInspectBusy] = useState(false);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+  const [mode, setMode] = useState<RestoreMode>("overwrite");
+  const [restoreSecrets, setRestoreSecrets] = useState(false);
+  const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [lastRestore, setLastRestore] = useState<BackupRestoreResult | null>(null);
+
+  const refreshDoctor = useCallback(async () => {
+    setLoadingDoctor(true);
+    try {
+      setDoctor(await dataDoctor());
+    } catch (cause) {
+      setExportError(errorMessage(cause));
+    } finally {
+      setLoadingDoctor(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshDoctor();
+  }, [refreshDoctor]);
+
+  async function runExport(withSecrets: boolean) {
+    setExportConfirmOpen(false);
+    setExportBusy(true);
+    setExportError(null);
+    try {
+      const defaultName = `glm-desktop-backup-${new Date().toISOString().slice(0, 10)}.glmbackup`;
+      const path = await pickExportPath(defaultName);
+      if (!path) return;
+      const result = await exportBackup(path, withSecrets);
+      onNotice(
+        t("data.export.done", {
+          path: result.path.split("/").pop() ?? result.path,
+          size: formatBytes(result.bytes),
+        }),
+      );
+      await refreshDoctor();
+    } catch (cause) {
+      setExportError(errorMessage(cause));
+    } finally {
+      setExportBusy(false);
+    }
+  }
+
+  function requestExport() {
+    if (includeSecrets) {
+      setExportConfirmOpen(true);
+    } else {
+      void runExport(false);
+    }
+  }
+
+  async function chooseRestoreBundle() {
+    setInspectBusy(true);
+    setRestoreError(null);
+    setInspect(null);
+    setLastRestore(null);
+    try {
+      const path = await pickRestoreFile();
+      if (!path) return;
+      setRestorePath(path);
+      const result = await inspectBackup(path);
+      setInspect(result);
+      setRestoreSecrets(false);
+    } catch (cause) {
+      setRestoreError(errorMessage(cause));
+    } finally {
+      setInspectBusy(false);
+    }
+  }
+
+  async function runRestore() {
+    if (!restorePath) return;
+    setRestoreConfirmOpen(false);
+    setRestoreBusy(true);
+    setRestoreError(null);
+    try {
+      const result = await restoreBackup(restorePath, mode, restoreSecrets);
+      setLastRestore(result);
+      onNotice(t("data.restore.done", { mode: t(`data.mode.${mode}` as MessageKey) }));
+      await refreshDoctor();
+    } catch (cause) {
+      setRestoreError(errorMessage(cause));
+    } finally {
+      setRestoreBusy(false);
+    }
+  }
+
+  const canRestore = Boolean(
+    inspect &&
+      inspect.inspection.integrityOk &&
+      !inspect.inspection.newerSchema &&
+      !restoreBusy,
+  );
+
+  return (
+    <>
+      <h3>{t("settings.section.data")}</h3>
+      <p className="settings-footnote">{t("data.intro")}</p>
+
+      <div className="settings-subsection data-doctor" data-testid="data-doctor">
+        <div className="data-subhead">
+          <h4>
+            <HardDrive size={15} strokeWidth={1.5} /> {t("data.doctor.title")}
+          </h4>
+          <button
+            type="button"
+            className="cta-button"
+            onClick={() => void refreshDoctor()}
+            disabled={loadingDoctor}
+          >
+            <RefreshCw
+              size={13}
+              strokeWidth={1.5}
+              className={loadingDoctor ? "spin" : undefined}
+            />
+            {t("data.doctor.refresh")}
+          </button>
+        </div>
+        {doctor ? (
+          <>
+            <div className="stats-grid">
+              <div>
+                <span>{t("data.doctor.integrity")}</span>
+                <strong className={doctor.integrityOk ? "data-ok" : "data-error"}>
+                  {doctor.integrityOk ? t("data.doctor.ok") : t("data.doctor.corrupted")}
+                </strong>
+              </div>
+              <div>
+                <span>{t("data.doctor.size")}</span>
+                <strong>{formatBytes(doctor.databaseBytes)}</strong>
+              </div>
+              <div>
+                <span>{t("data.doctor.schema")}</span>
+                <strong>v{doctor.schemaVersion}</strong>
+              </div>
+              <div>
+                <span>{t("data.doctor.lastBackup")}</span>
+                <strong>{formatDate(doctor.lastBackup?.createdAt, locale)}</strong>
+              </div>
+              <div>
+                <span>{t("data.doctor.bundle")}</span>
+                <strong>
+                  {doctor.lastBundleIntegrity === null
+                    ? "—"
+                    : doctor.lastBundleIntegrity
+                      ? t("data.doctor.ok")
+                      : t("data.doctor.corrupted")}
+                </strong>
+              </div>
+            </div>
+            <p className="settings-mono data-path">{doctor.backupsDir}</p>
+            {doctor.backups.length > 0 && (
+              <ul className="data-backup-list">
+                {doctor.backups.map((backup) => (
+                  <li key={backup.name}>
+                    <span>{backup.name}</span>
+                    <span>
+                      {formatDate(backup.createdAt, locale)} · {formatBytes(backup.bytes)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        ) : (
+          <p className="settings-footnote">{t("data.doctor.loading")}</p>
+        )}
+      </div>
+
+      <div className="settings-subsection">
+        <h4>
+          <Download size={15} strokeWidth={1.5} /> {t("data.export.title")}
+        </h4>
+        <p className="settings-footnote">{t("data.export.hint")}</p>
+        <label className="setting-toggle">
+          <span>
+            <strong>{t("data.export.includeSecrets")}</strong>
+            <span>{t("data.export.includeSecretsHint")}</span>
+          </span>
+          <button
+            type="button"
+            className={`switch ${includeSecrets ? "is-on" : ""}`}
+            role="switch"
+            aria-checked={includeSecrets}
+            onClick={() => setIncludeSecrets((value) => !value)}
+          >
+            <span />
+          </button>
+        </label>
+        {includeSecrets && (
+          <p className="settings-warning" role="note">
+            <ShieldAlert size={14} strokeWidth={1.5} /> {t("data.export.secretsWarning")}
+          </p>
+        )}
+        <div className="setting-row">
+          <div>
+            <strong>{t("data.export.action")}</strong>
+            <p>{t("data.export.actionHint")}</p>
+          </div>
+          <button
+            type="button"
+            className="cta-button cta-primary"
+            onClick={requestExport}
+            disabled={exportBusy}
+          >
+            <Download size={13} />
+            {exportBusy ? t("data.export.working") : t("data.export.action")}
+          </button>
+        </div>
+        {exportError && (
+          <p className="settings-warning" role="alert">
+            {exportError}
+          </p>
+        )}
+      </div>
+
+      <div className="settings-subsection">
+        <h4>
+          <Upload size={15} strokeWidth={1.5} /> {t("data.restore.title")}
+        </h4>
+        <p className="settings-footnote">{t("data.restore.hint")}</p>
+        <div className="setting-row">
+          <div>
+            <strong>{t("data.restore.choose")}</strong>
+            <p>{restorePath ?? t("data.restore.noFile")}</p>
+          </div>
+          <button
+            type="button"
+            className="cta-button"
+            onClick={() => void chooseRestoreBundle()}
+            disabled={inspectBusy}
+          >
+            <Database size={13} />
+            {inspectBusy ? t("data.restore.inspecting") : t("data.restore.chooseAction")}
+          </button>
+        </div>
+
+        {inspect && (
+          <div className="data-inspect" data-testid="backup-inspect">
+            <div className="data-inspect-head">
+              <strong>
+                {t("data.inspect.title")} · {inspect.manifest.appVersion}
+              </strong>
+              <span>
+                {t("data.inspect.created", {
+                  date: formatDate(inspect.manifest.createdAt, locale),
+                })}
+              </span>
+            </div>
+            <p className="settings-footnote">
+              {t("data.inspect.schema", {
+                schema: inspect.manifest.schemaVersion,
+                current: inspect.inspection.currentSchemaVersion,
+              })}{" "}
+              · {formatBytes(inspect.bytes)}
+            </p>
+            {inspect.warnings.length > 0 && (
+              <ul className="data-warnings">
+                {inspect.warnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
+            )}
+            <div className="data-counts">
+              {countsRows(inspect.manifest.counts).map(([key, value]) => (
+                <span key={key}>
+                  {t(key)} : <strong>{value}</strong>
+                </span>
+              ))}
+            </div>
+            <p className="settings-footnote">
+              {t("data.inspect.conflicts", {
+                count:
+                  Object.values(inspect.inspection.conflicts).reduce(
+                    (sum, value) => sum + value,
+                    0,
+                  ),
+              })}
+            </p>
+            <label className="field">
+              <span>{t("data.restore.mode")}</span>
+              <select
+                value={mode}
+                onChange={(event) => setMode(event.target.value as RestoreMode)}
+              >
+                {RESTORE_MODES.map((entry) => (
+                  <option key={entry} value={entry}>
+                    {t(`data.mode.${entry}` as MessageKey)}
+                  </option>
+                ))}
+              </select>
+              <span className="field-hint">
+                {t(`data.mode.${mode}Hint` as MessageKey)}
+              </span>
+            </label>
+            {inspect.manifest.includesSecrets && (
+              <label className="setting-toggle">
+                <span>
+                  <strong>{t("data.restore.secrets")}</strong>
+                  <span>{t("data.restore.secretsHint")}</span>
+                </span>
+                <button
+                  type="button"
+                  className={`switch ${restoreSecrets ? "is-on" : ""}`}
+                  role="switch"
+                  aria-checked={restoreSecrets}
+                  onClick={() => setRestoreSecrets((value) => !value)}
+                >
+                  <span />
+                </button>
+              </label>
+            )}
+            <div className="setting-row">
+              <div>
+                <strong>{t("data.restore.action")}</strong>
+                <p>{t("data.restore.actionHint")}</p>
+              </div>
+              <button
+                type="button"
+                className="cta-button cta-primary"
+                disabled={!canRestore}
+                onClick={() => setRestoreConfirmOpen(true)}
+              >
+                <Upload size={13} />
+                {restoreBusy ? t("data.restore.working") : t("data.restore.action")}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {lastRestore && (
+          <div className="data-restore-result" role="status">
+            <p>
+              {t("data.restore.result", {
+                mode: t(`data.mode.${lastRestore.mode}` as MessageKey),
+                sessions: lastRestore.counts.sessions,
+                messages: lastRestore.counts.messages,
+              })}
+              {lastRestore.countsMatch === false
+                ? ` · ${t("data.restore.countsMismatch")}`
+                : lastRestore.countsMatch === true
+                  ? ` · ${t("data.restore.countsMatch")}`
+                  : ""}
+            </p>
+            {lastRestore.preRestoreBackup && (
+              <p className="settings-mono">
+                {t("data.restore.preBackup", { path: lastRestore.preRestoreBackup })}
+              </p>
+            )}
+            {lastRestore.warnings.map((warning) => (
+              <p className="settings-warning" key={warning}>
+                {warning}
+              </p>
+            ))}
+            {inTauri() && (
+              <button
+                type="button"
+                className="cta-button"
+                onClick={() => void invoke("restart_app")}
+              >
+                <RotateCcw size={13} />
+                {t("data.restore.restart")}
+              </button>
+            )}
+          </div>
+        )}
+
+        {restoreError && (
+          <p className="settings-warning" role="alert">
+            {restoreError}
+          </p>
+        )}
+      </div>
+
+      <ConfirmDialog
+        open={exportConfirmOpen}
+        title={t("data.export.secretsTitle")}
+        message={t("data.export.secretsConfirm")}
+        confirmLabel={t("data.export.includeSecretsConfirm")}
+        onConfirm={() => void runExport(true)}
+        onCancel={() => setExportConfirmOpen(false)}
+      />
+      <ConfirmDialog
+        open={restoreConfirmOpen}
+        title={t("data.restore.confirmTitle")}
+        message={t(`data.restore.confirmMessage.${mode}` as MessageKey, {
+          secrets: inspect?.manifest.includesSecrets ? 1 : 0,
+        })}
+        confirmLabel={t("data.restore.action")}
+        onConfirm={() => void runRestore()}
+        onCancel={() => setRestoreConfirmOpen(false)}
+      />
+    </>
+  );
+}

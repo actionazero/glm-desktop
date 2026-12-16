@@ -7,6 +7,7 @@ mod approvals;
 mod attachments;
 mod automations;
 mod background;
+mod backups;
 mod chat;
 mod checkpoints;
 mod commands;
@@ -23,6 +24,7 @@ mod commands_images;
 mod commands_import;
 mod commands_mcp;
 mod commands_memory;
+mod commands_palette;
 mod commands_profiles;
 mod commands_prompts;
 mod commands_providers;
@@ -62,6 +64,7 @@ use std::time::Instant;
 use glm_core::AppInfo;
 use tauri::{Manager, State};
 
+use backups::{backup_inspect, backup_restore, data_doctor, export_backup};
 use commands::{
     add_memory, bot_duplicate, bot_export, bot_import, bot_import_preview, bot_memories_list,
     bot_memory_clear, bot_memory_toggle_pin, bot_memory_update, bot_stats, bot_stats_list,
@@ -119,6 +122,7 @@ use commands_memory::{
     user_memory_clear, user_memory_delete, user_memory_list, user_memory_set_enabled,
     user_memory_toggle_pin, user_memory_upsert,
 };
+use commands_palette::palette_search;
 use commands_profiles::{
     subagent_profile_delete, subagent_profile_save, subagent_profiles_list, tools_catalog,
 };
@@ -458,6 +462,11 @@ pub fn run() {
             documents_open_path,
             conversations_preview,
             conversations_import,
+            export_backup,
+            backup_inspect,
+            backup_restore,
+            data_doctor,
+            palette_search,
             server_status,
             server_start,
             server_stop,

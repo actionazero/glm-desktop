@@ -10,7 +10,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+pub mod backup;
 pub mod import;
+pub mod palette;
 mod rag;
 pub use import::{
     detect_format, parse_export, parse_iso8601_ms, ImportError, ImportFormat, ImportPreview,
@@ -1294,6 +1296,14 @@ impl Db {
             })?;
         }
         let connection = Connection::open(path)?;
+        let existing_version: i64 = connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap_or(0);
+        if existing_version > 0 && existing_version < SCHEMA_VERSION {
+            // Sauvegarde automatique avant toute migration future, avec
+            // rotation des 3 dernières sauvegardes dans `<data_dir>/backups/`.
+            let _ = Self::pre_migration_backup(&connection, path, existing_version);
+        }
         Self::prepare(connection)
     }
 
@@ -1327,6 +1337,12 @@ impl Db {
 
     fn migrate(&self) -> Result<(), MemoryError> {
         let connection = self.lock()?;
+        Self::migrate_connection(&connection)
+    }
+
+    /// Applique les migrations manquantes sur une connexion donnée (partagé
+    /// avec la restauration d'instantané).
+    pub(crate) fn migrate_connection(connection: &Connection) -> Result<(), MemoryError> {
         let version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         if version < 1 {
             connection.execute_batch(MIGRATION_V1)?;
@@ -1386,13 +1402,13 @@ impl Db {
             connection.execute_batch(MIGRATION_V19)?;
         }
         if version < 20 {
-            Self::migrate_v20(&connection)?;
+            Self::migrate_v20(connection)?;
         }
         if version < 21 {
-            Self::migrate_v21(&connection)?;
+            Self::migrate_v21(connection)?;
         }
         if version < 22 {
-            Self::migrate_v22(&connection)?;
+            Self::migrate_v22(connection)?;
         }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())

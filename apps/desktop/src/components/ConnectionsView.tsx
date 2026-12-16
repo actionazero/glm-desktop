@@ -100,8 +100,36 @@ export function ConnectionsView() {
   const [clientSecret, setClientSecret] = useState("");
   const [interval, setIntervalValue] = useState("120");
 
+  useEffect(() => {
+    if (!selected) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setSelected(null);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selected]);
+
   const load = useCallback(async (): Promise<ConnectionView[] | null> => {
     try {
+      if (!inTauri()) {
+        const mock = (
+          window as unknown as {
+            __glmE2E?: {
+              connections?: ConnectionView[];
+              connectionEvents?: ConnectionEventItem[];
+            };
+          }
+        ).__glmE2E;
+        if (mock?.connections) {
+          setConnections(mock.connections);
+          setEvents(mock.connectionEvents ?? []);
+          setError(null);
+          return mock.connections;
+        }
+      }
       const [list, recent] = await Promise.all([
         invoke<ConnectionView[]>("connections_list"),
         invoke<ConnectionEventItem[]>("connection_events", { limit: 50 }),

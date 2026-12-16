@@ -85,7 +85,7 @@ export function WorkingDirMenu({
         type="button"
         className={`working-dir-pill ${workingDir ? "is-set" : ""}`}
         title={workingDir ?? t("workingDir.none")}
-        aria-label={t("topbar.workingDir")}
+        aria-label={`${t("topbar.workingDir")} : ${workingDir ? baseName(workingDir) : t("workingDir.none")}`}
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         onClick={() => setMenuOpen(!menuOpen)}

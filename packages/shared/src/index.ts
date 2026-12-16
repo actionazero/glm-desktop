@@ -505,6 +505,7 @@ export interface UpdateInfo {
   publishedAt: string;
   package: UpdateAsset | null;
   sums: UpdateAsset | null;
+  signature: UpdateAsset | null;
   checkedAt: number;
   fromCache: boolean;
 }
@@ -1228,3 +1229,145 @@ export const IPC_EVENTS = {
 } as const;
 
 export type IpcEvent = (typeof IPC_EVENTS)[keyof typeof IPC_EVENTS];
+
+// ---- Sauvegarde / restauration des données (2.9.0) ------------------------
+
+export interface DataCounts {
+  sessions: number;
+  messages: number;
+  bots: number;
+  subagentTemplates: number;
+  customAgents: number;
+  documents: number;
+  documentChunks: number;
+  automations: number;
+  prompts: number;
+  settings: number;
+  connections: number;
+  providers: number;
+  images: number;
+  memories: number;
+  userMemories: number;
+  agentRuns: number;
+}
+
+export interface ConflictCounts {
+  sessions: number;
+  bots: number;
+  subagentTemplates: number;
+  customAgents: number;
+  documents: number;
+  automations: number;
+  prompts: number;
+  settings: number;
+}
+
+export interface SnapshotInspection {
+  schemaVersion: number;
+  currentSchemaVersion: number;
+  integrityOk: boolean;
+  olderSchema: boolean;
+  newerSchema: boolean;
+  counts: DataCounts;
+  conflicts: ConflictCounts;
+}
+
+export interface BackupManifest {
+  format: string;
+  formatVersion: number;
+  appVersion: string;
+  schemaVersion: number;
+  createdAt: number;
+  includesSecrets: boolean;
+  counts: DataCounts;
+  databaseSha256: string;
+  secretsAccounts: string[];
+}
+
+export type RestoreMode = "overwrite" | "merge" | "duplicate";
+
+export interface BackupExportResult {
+  path: string;
+  bytes: number;
+  counts: DataCounts;
+  includesSecrets: boolean;
+  secretsExported: number;
+}
+
+export interface BackupInspectResult {
+  path: string;
+  bytes: number;
+  manifest: BackupManifest;
+  inspection: SnapshotInspection;
+  currentCounts: DataCounts;
+  warnings: string[];
+}
+
+export interface BackupRestoreResult {
+  path: string;
+  mode: RestoreMode;
+  schemaVersion: number;
+  counts: DataCounts;
+  countsMatch: boolean | null;
+  preRestoreBackup: string | null;
+  secretsRestored: number;
+  warnings: string[];
+}
+
+export interface BackupFileInfo {
+  name: string;
+  path: string;
+  bytes: number;
+  createdAt: number;
+  kind: string;
+}
+
+export interface DataDoctorReport {
+  databaseBytes: number;
+  integrityOk: boolean;
+  schemaVersion: number;
+  counts: DataCounts;
+  dataDir: string;
+  backupsDir: string;
+  backups: BackupFileInfo[];
+  lastBackup: BackupFileInfo | null;
+  lastExportAt: number | null;
+  lastExportPath: string | null;
+  lastBundleIntegrity: boolean | null;
+  lastRestoreAt: number | null;
+}
+
+// ---- Palette globale Ctrl+K (2.9.0) ---------------------------------------
+
+export type PaletteGroupKind =
+  | "sessions"
+  | "messages"
+  | "documents"
+  | "bots"
+  | "skills"
+  | "connections"
+  | "automations"
+  | "prompts"
+  | "settings";
+
+export interface PaletteItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  group: PaletteGroupKind;
+  sessionId: string | null;
+  messageId: string | null;
+  target: string | null;
+}
+
+export interface PaletteGroup {
+  kind: PaletteGroupKind;
+  items: PaletteItem[];
+}
+
+export interface PaletteResponse {
+  query: string;
+  groups: PaletteGroup[];
+  total: number;
+  tookMs: number;
+}

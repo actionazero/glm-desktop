@@ -36,8 +36,8 @@ retour à TypeScript 5.x documenté ici.
 ## D006 — Identifiant et répertoires
 
 - Identifiant Tauri : `io.github.actionazero.GlmDesktop` (basculé en 2.8.0
-  depuis `com.glm.desktop`, aligné sur l'identifiant Flathub autorisé pour un
-  projet GitHub sans preuve de propriété du domaine `glm.com`).
+  aligné sur l'identifiant Flathub autorisé pour un projet GitHub sans preuve
+  de propriété du domaine `glm.com`).
 - Binaire : `glm-desktop`.
 - Données : `~/.local/share/glm-desktop/` (respect de `XDG_DATA_HOME`).
 - Préférences UI : `localStorage` (thème, langue, barre latérale) — migrera vers

@@ -33,6 +33,7 @@ import { ApprovalDialog } from "./components/ApprovalDialog";
 import { TaskToasts } from "./components/TaskToasts";
 import { WebDialog } from "./components/WebDialog";
 import { SettingsView } from "./components/SettingsView";
+import { Palette } from "./components/Palette";
 import { applyAppearance } from "./lib/appearance";
 
 const BotsView = lazy(() =>
@@ -280,7 +281,11 @@ export default function App() {
     function onKeyDown(event: KeyboardEvent) {
       if (!(event.ctrlKey || event.metaKey)) return;
       const key = event.key.toLowerCase();
-      if (key === ",") {
+      if (key === "k" && !event.shiftKey) {
+        event.preventDefault();
+        const store = useAppStore.getState();
+        store.setPaletteOpen(!store.paletteOpen);
+      } else if (key === ",") {
         event.preventDefault();
         useAppStore.getState().setView("settings");
       } else if (key === "`" || event.code === "Backquote") {
@@ -421,6 +426,7 @@ export default function App() {
       </main>
       <SidePanel />
       <DoctorDialog />
+      <Palette />
       <ApprovalDialog />
       <UserMemoryPanel
         open={memoryOpen}

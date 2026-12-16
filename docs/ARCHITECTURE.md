@@ -635,3 +635,55 @@ La preuve anti-régression a été exécutée sur l'ancien commit `24037df` dans
 worktree temporaire : les 4 tests échouent (sessions à 16 px, `.sidebar-nav`
 absent), puis passent sur le code 2.1.0. `pnpm e2e` est la dernière commande de
 `pnpm check`.
+
+
+## Données, sauvegarde et restauration (2.9)
+
+```
+Réglages → Données
+  ├─ Exporter : Db::backup_to (API backup SQLite) → glm.db
+  │    manifest.json (format/version, schema, counts, sha256, includesSecrets)
+  │    [+ secrets.json si option explicite confirmée] → ZIP .glmbackup
+  ├─ Inspecter (dry-run) : vérifie ZIP/manifeste/SHA256, ouvre la copie
+  │    (PRAGMA integrity_check, user_version, compteurs, conflits d'ID)
+  └─ Restaurer : sauvegarde préalable backups/glm-pre-restore-*.db (rotation 3)
+       ├─ overwrite : Backup SQLite source → connexion vivante + migration
+       │              éventuelle si schéma plus ancien
+       ├─ merge     : INSERT OR IGNORE table par table (intersection colonnes)
+       └─ duplicate : mêmes tables non-utilisateur + nouveaux UUID pour
+                      sessions/messages, bots, rôles, agents, prompts, automatisations
+       puis secrets reconnus (si confirmé), contrôle des compteurs, Doctor Données
+```
+
+`crates/glm-memory/src/backup.rs` porte la logique SQLite testable (snapshot
+`rusqlite::backup::Backup`, inspection, restauration, rotation des 3
+sauvegardes pré-migration déclenchée dans `Db::open` avant toute migration).
+`apps/desktop/src-tauri/src/backups.rs` gère l’archive ZIP, le manifeste, les
+comptes de secrets connus (jamais `signing/*`), les commandes
+`export_backup`/`backup_inspect`/`backup_restore`/`data_doctor` et les tailles
+maximales. Les secrets ne sont inclus que sur demande explicite et restent hors
+SQLite ; aucune clé privée n’est exportée.
+
+## Palette globale Ctrl+K (2.9)
+
+`commands_palette.rs::build_palette` interroge les tables existantes sans
+créer d’index : `sessions`, `messages_fts` + embeddings locaux
+(`search_messages_hybrid`), `document_chunks_fts` (documents), `bots`,
+`skills/`, `connections`, `automations`, `prompts` et une table statique de
+sections de réglages (fr/en). Chaque groupe est limité à 8 éléments (11
+connecteurs), récent d’abord à vide ; les messages renvoient `sessionId` et
+`messageId`. Côté UI, `Palette.tsx` est un dialogue modal accessibles
+(`combobox`/`listbox`, `aria-activedescendant`), navigable aux flèches,
+Entrée, Home/End, Échap et Tab, avec marge de 35 ms et budget mesuré
+(< 100 ms dans les tests Rust). En aperçu navigateur/E2E, `lib/palette.ts`
+filtre le jeu local `window.__glmE2E.paletteGroups` (aucun service externe).
+
+## Accessibilité (2.9)
+
+`e2e/accessibility.spec.ts` exécute axe-core (WCAG 2 A/AA, 2.1 A/AA) sur
+l’accueil, un chat avec messages, les connexions et les réglages, et vérifie
+aussi le clavier des modales (Doctor, confirmation de restauration) : focus
+initial, Tab et fermeture par Échap. Les violations critiques/sérieuses
+doivent être nulles ; les contrastes du thème sombre/clair ont été ajustés
+(`--text-3`) et les noms accessibles des boutons illustrés complétés
+(texte visible inclus, `sr-only` pour le sélecteur de langue).

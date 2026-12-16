@@ -586,7 +586,10 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   },
 
   openSession: async (id) => {
-    if (!inTauri()) return;
+    if (!inTauri()) {
+      set({ activeSessionId: id, status: "idle", error: null });
+      return;
+    }
     set({ activeSessionId: id, status: "loading", error: null });
     try {
       const messages = await invoke<ChatMessage[]>("list_messages", { sessionId: id });

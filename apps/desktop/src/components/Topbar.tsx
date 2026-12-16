@@ -233,28 +233,29 @@ export function Topbar() {
 
       <div className="topbar-actions">
         <div className="topbar-group">
-          <button
-            type="button"
-            className={`voice-badge ${voiceActive ? "is-live" : ""} is-${voiceMode}`}
-            onClick={() => useAppStore.getState().setView("conversation")}
-            title={t("conversation.title")}
-            aria-label={t("conversation.title")}
-          >
-            <AudioLines size={15} strokeWidth={1.6} />
-            {mode !== "narrow" && (
-              <span>
-                {t(
-                  voiceMode === "listening"
-                    ? "conversation.state.listening"
-                    : voiceMode === "thinking"
-                      ? "conversation.state.thinking"
-                      : voiceMode === "speaking"
-                        ? "conversation.state.speaking"
-                        : "conversation.state.idle",
-                )}
-              </span>
-            )}
-          </button>
+          {(() => {
+            const voiceState = t(
+              voiceMode === "listening"
+                ? "conversation.state.listening"
+                : voiceMode === "thinking"
+                  ? "conversation.state.thinking"
+                  : voiceMode === "speaking"
+                    ? "conversation.state.speaking"
+                    : "conversation.state.idle",
+            );
+            return (
+              <button
+                type="button"
+                className={`voice-badge ${voiceActive ? "is-live" : ""} is-${voiceMode}`}
+                onClick={() => useAppStore.getState().setView("conversation")}
+                title={t("conversation.title")}
+                aria-label={`${t("conversation.title")} · ${voiceState}`}
+              >
+                <AudioLines size={15} strokeWidth={1.6} />
+                {mode !== "narrow" && <span>{voiceState}</span>}
+              </button>
+            );
+          })()}
         </div>
         <div className="topbar-group">
           <button
@@ -363,10 +364,10 @@ export function Topbar() {
               className="icon-button"
               onClick={toggleLocale}
               title={t("lang.toggle")}
-              aria-label={t("lang.toggle")}
             >
-              <Languages size={18} strokeWidth={1.5} />
+              <Languages size={18} strokeWidth={1.5} aria-hidden="true" />
               <span className="lang-code">{locale.toUpperCase()}</span>
+              <span className="sr-only">{t("lang.toggle")}</span>
             </button>
           </div>
         )}

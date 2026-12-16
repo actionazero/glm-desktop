@@ -44,6 +44,7 @@ interface AppState {
   autoRead: boolean;
   effort: EffortLevel;
   modelPickerOpen: boolean;
+  paletteOpen: boolean;
   pendingUpdate: UpdateInfo | null;
 
   setTheme: (theme: ThemeName) => void;
@@ -66,6 +67,7 @@ interface AppState {
   setArtifact: (artifact: Artifact | null) => void;
   setPreferences: (preferences: { enterToSend?: boolean; autoRead?: boolean }) => void;
   setModelPickerOpen: (open: boolean) => void;
+  setPaletteOpen: (open: boolean) => void;
   setPendingUpdate: (info: UpdateInfo | null) => void;
   setEffort: (effort: EffortLevel) => void;
 }
@@ -94,6 +96,7 @@ export const useAppStore = create<AppState>()(
       autoRead: false,
       effort: "medium",
       modelPickerOpen: false,
+      paletteOpen: false,
       pendingUpdate: null,
 
       setTheme: (theme) =>
@@ -191,6 +194,10 @@ export const useAppStore = create<AppState>()(
       setModelPickerOpen: (open) =>
         set((state) => {
           state.modelPickerOpen = open;
+        }),
+      setPaletteOpen: (open) =>
+        set((state) => {
+          state.paletteOpen = open;
         }),
       setPendingUpdate: (info) =>
         set((state) => {

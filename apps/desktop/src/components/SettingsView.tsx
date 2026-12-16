@@ -11,6 +11,7 @@ import {
   Download,
   FileText,
   Image as ImageIcon,
+  HardDrive,
   Import,
   Info,
   Keyboard,
@@ -53,6 +54,7 @@ import { translate, type MessageKey } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { SettingsImport } from "./SettingsImport";
 import { SettingsServer } from "./SettingsServer";
+import { SettingsData } from "./SettingsData";
 
 type SettingsMap = Record<string, string>;
 
@@ -81,6 +83,7 @@ const SECTIONS: Array<{ id: string; key: MessageKey; icon: typeof Settings2 }> =
   { id: "connections", key: "settings.section.connections", icon: Cable },
   { id: "shortcuts", key: "settings.section.shortcuts", icon: Keyboard },
   { id: "updates", key: "settings.section.updates", icon: Download },
+  { id: "data", key: "settings.section.data", icon: HardDrive },
   { id: "about", key: "settings.section.about", icon: Info },
 ];
 
@@ -516,7 +519,7 @@ export function SettingsView() {
 
   async function downloadAndInstall() {
     const info = updateInfo;
-    if (!info?.package || !info.sums || installingUpdate) return;
+    if (!info?.package || !info.sums || !info.signature || installingUpdate) return;
     setInstallingUpdate(true);
     setUpdateError(null);
     setFallbackCommand(null);
@@ -526,6 +529,7 @@ export function SettingsView() {
         url: info.package.url,
         name: info.package.name,
         sumsUrl: info.sums.url,
+        signatureUrl: info.signature.url,
       });
       const result = await invoke<{
         ok: boolean;
@@ -1649,6 +1653,8 @@ export function SettingsView() {
         {section === "server" && <SettingsServer onNotice={setNotice} />}
 
         {section === "import" && <SettingsImport onNotice={setNotice} />}
+
+        {section === "data" && <SettingsData onNotice={setNotice} />}
 
         {section === "privacy" && (
           <>

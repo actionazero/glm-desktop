@@ -1,0 +1,329 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Bot,
+  Cable,
+  FileText,
+  MessageSquare,
+  Search,
+  Settings,
+  Sparkles,
+  UserRound,
+  Workflow,
+  BookOpen,
+  CornerDownLeft,
+} from "lucide-react";
+import type {
+  PaletteItem,
+  PaletteGroupKind,
+  PaletteResponse,
+} from "@glm/shared";
+import { useAppStore, type AppView } from "../store/app";
+import { useChatStore } from "../store/chat";
+import { translate, type MessageKey } from "../i18n";
+import { searchPalette, PALETTE_GROUPS } from "../lib/palette";
+import { inTauri } from "../lib/tauri";
+
+const GROUP_LABEL: Record<PaletteGroupKind, MessageKey> = {
+  sessions: "palette.group.sessions",
+  messages: "palette.group.messages",
+  documents: "palette.group.documents",
+  bots: "palette.group.bots",
+  skills: "palette.group.skills",
+  connections: "palette.group.connections",
+  automations: "palette.group.automations",
+  prompts: "palette.group.prompts",
+  settings: "palette.group.settings",
+};
+
+const GROUP_ICON: Record<PaletteGroupKind, typeof Search> = {
+  sessions: MessageSquare,
+  messages: Sparkles,
+  documents: FileText,
+  bots: Bot,
+  skills: BookOpen,
+  connections: Cable,
+  automations: Workflow,
+  prompts: UserRound,
+  settings: Settings,
+};
+
+type FlatItem = { item: PaletteItem; index: number };
+
+export function Palette() {
+  const open = useAppStore((state) => state.paletteOpen);
+  const setOpen = useAppStore((state) => state.setPaletteOpen);
+  const locale = useAppStore((state) => state.locale);
+  const setView = useAppStore((state) => state.setView);
+  const setSettingsSection = useAppStore((state) => state.setSettingsSection);
+  const openSession = useChatStore((state) => state.openSession);
+  const [query, setQuery] = useState("");
+  const [response, setResponse] = useState<PaletteResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const requestId = useRef(0);
+
+  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars);
+
+  useEffect(() => {
+    if (!open) return;
+    setQuery("");
+    setResponse(null);
+    setActiveIndex(0);
+    const focusTimer = window.setTimeout(() => inputRef.current?.focus(), 20);
+    return () => window.clearTimeout(focusTimer);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const id = ++requestId.current;
+    setLoading(true);
+    const timer = window.setTimeout(
+      () => {
+        void searchPalette(query, locale)
+          .then((result) => {
+            if (requestId.current !== id) return;
+            setResponse(result);
+            setActiveIndex(0);
+          })
+          .catch(() => {
+            if (requestId.current !== id) return;
+            setResponse({
+              query,
+              groups: PALETTE_GROUPS.map((kind) => ({ kind, items: [] })),
+              total: 0,
+              tookMs: 0,
+            });
+          })
+          .finally(() => {
+            if (requestId.current === id) setLoading(false);
+          });
+      },
+      query.trim() ? 35 : 0,
+    );
+    return () => window.clearTimeout(timer);
+  }, [open, query, locale]);
+
+  const visibleGroups = useMemo(
+    () =>
+      (response?.groups ?? []).filter(
+        (group) => group.items.length > 0,
+      ),
+    [response],
+  );
+
+  const flat = useMemo<FlatItem[]>(() => {
+    let index = 0;
+    const items: FlatItem[] = [];
+    for (const group of visibleGroups) {
+      for (const item of group.items) {
+        items.push({ item, index });
+        index += 1;
+      }
+    }
+    return items;
+  }, [visibleGroups]);
+
+  useEffect(() => {
+    setActiveIndex((current) => {
+      if (flat.length === 0) return 0;
+      return Math.min(current, flat.length - 1);
+    });
+  }, [flat.length]);
+
+  const activate = useCallback(
+    async (item: PaletteItem) => {
+      setOpen(false);
+      if (item.sessionId) {
+        await openSession(item.sessionId).catch(() => undefined);
+        if (!inTauri()) {
+          useChatStore.setState({ activeSessionId: item.sessionId });
+        }
+        setView("chat");
+        return;
+      }
+      const target = item.target ?? "";
+      if (target.startsWith("settings:")) {
+        setSettingsSection(target.slice("settings:".length));
+        setView("settings");
+        return;
+      }
+      if (target === "settings") {
+        setView("settings");
+        return;
+      }
+      const views: AppView[] = [
+        "chat",
+        "bots",
+        "mcp",
+        "skills",
+        "connections",
+        "fleet",
+        "documents",
+        "images",
+        "studio",
+        "automations",
+      ];
+      if ((views as string[]).includes(target)) {
+        setView(target as AppView);
+      }
+    },
+    [openSession, setOpen, setSettingsSection, setView],
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    const node = document.getElementById(`palette-item-${activeIndex}`);
+    node?.scrollIntoView({ block: "nearest" });
+  }, [activeIndex, open]);
+
+  if (!open) return null;
+
+  const activeItem = flat[activeIndex]?.item;
+  const activeDomId = activeItem ? `palette-item-${activeIndex}` : undefined;
+
+  function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setOpen(false);
+      return;
+    }
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (flat.length > 0) setActiveIndex((activeIndex + 1) % flat.length);
+      return;
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (flat.length > 0) {
+        setActiveIndex((activeIndex - 1 + flat.length) % flat.length);
+      }
+      return;
+    }
+    if (event.key === "Home") {
+      event.preventDefault();
+      setActiveIndex(0);
+      return;
+    }
+    if (event.key === "End") {
+      event.preventDefault();
+      setActiveIndex(Math.max(flat.length - 1, 0));
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (activeItem) void activate(activeItem);
+    }
+  }
+
+  let runningIndex = -1;
+
+  return (
+    <div className="palette-backdrop" onClick={() => setOpen(false)}>
+      <div
+        className="palette"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="palette-title"
+        onClick={(event) => event.stopPropagation()}
+        data-took-ms={response?.tookMs ?? 0}
+      >
+        <h2 id="palette-title" className="sr-only">
+          {t("palette.title")}
+        </h2>
+        <div className="palette-input-row">
+          <Search size={17} strokeWidth={1.5} aria-hidden="true" />
+          <input
+            ref={inputRef}
+            id="palette-input"
+            className="palette-input"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={onKeyDown}
+            placeholder={t("palette.placeholder")}
+            aria-label={t("palette.placeholder")}
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="palette-listbox"
+            aria-activedescendant={activeDomId}
+            autoComplete="off"
+            spellCheck={false}
+            autoFocus
+          />
+          <kbd className="palette-kbd">Échap</kbd>
+        </div>
+
+        <div
+          className="palette-results"
+          id="palette-listbox"
+          role="listbox"
+          aria-label={t("palette.title")}
+          ref={listRef}
+        >
+          {loading && !response && (
+            <p className="palette-empty">{t("palette.loading")}</p>
+          )}
+          {response && flat.length === 0 && (
+            <p className="palette-empty">{t("palette.empty")}</p>
+          )}
+          {visibleGroups.map((group) => {
+            const Icon = GROUP_ICON[group.kind];
+            return (
+              <div
+                className="palette-group"
+                key={group.kind}
+                role="group"
+                aria-label={t(GROUP_LABEL[group.kind])}
+                data-group={group.kind}
+              >
+                <div className="palette-group-label">
+                  <Icon size={13} strokeWidth={1.5} aria-hidden="true" />
+                  <span>{t(GROUP_LABEL[group.kind])}</span>
+                  <span className="palette-group-count">{group.items.length}</span>
+                </div>
+                {group.items.map((item) => {
+                  runningIndex += 1;
+                  const domId = `palette-item-${runningIndex}`;
+                  const selected = runningIndex === activeIndex;
+                  return (
+                    <button
+                      key={item.id}
+                      id={domId}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      className={`palette-item ${selected ? "is-active" : ""}`}
+                      onMouseEnter={() => setActiveIndex(runningIndex)}
+                      onClick={() => void activate(item)}
+                    >
+                      <span className="palette-item-title">{item.title}</span>
+                      <span className="palette-item-subtitle">{item.subtitle}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+
+        <footer className="palette-footer">
+          <span>
+            <kbd>↑</kbd>
+            <kbd>↓</kbd> {t("palette.navigate")}
+          </span>
+          <span>
+            <kbd>
+              <CornerDownLeft size={11} />
+            </kbd>{" "}
+            {t("palette.open")}
+          </span>
+          <span className="palette-footer-meta">
+            {response ? t("palette.results", { count: response.total }) : ""}
+          </span>
+        </footer>
+      </div>
+    </div>
+  );
+}

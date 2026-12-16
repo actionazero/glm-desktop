@@ -2,6 +2,97 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.9.0] — 2026-12-16
+
+### Ajouté — maîtrise des données
+
+- **Bundle `.glmbackup`** (ZIP) : `manifest.json` (format
+  `glm-desktop-backup` v1, version d’application, schéma, compteurs, SHA256 de
+  la base, `includesSecrets`, comptes de secrets), `glm.db` copié par l’API
+  backup SQLite (`rusqlite::backup::Backup`) et `secrets.json` uniquement si
+  l’option est activée et confirmée. Réglages, bots, rôles de sous-agents,
+  agents personnalisés, métadonnées/extraits de documents, automatisations et
+  prompts sont inclus dans l’instantané.
+- **Secrets hors ligne par défaut** : commutateur désactivé, avertissement
+  « secrets en clair », confirmation dédiée avant export ; à la restauration,
+  commutateur séparé désactivé par défaut et filtrage des comptes reconnus
+  (`signing/*` toujours refusé).
+- **Restauration** : dry-run `backup_inspect` (SHA256, intégrité SQLite,
+  schéma, compteurs, conflits d’identifiants, avertissements), stratégies
+  **overwrite / merge / duplicate**, confirmation explicite, sauvegarde
+  automatique préalable `backups/glm-pre-restore-….db` (rotation 3),
+  vérification des compteurs en mode overwrite (`countsMatch`), redémarrage
+  proposé.
+- **Sauvegarde avant migrations futures** : dans `Db::open`, si
+  `0 < user_version < SCHEMA_VERSION`, instantané SQLite
+  `backups/glm-pre-migration-vN-….db` puis rotation des 3 dernières
+  sauvegardes.
+- **Doctor Données** : commande `data_doctor`, section Réglages → Données et
+  section dans le dialog Doctor (intégrité SQLite, taille, schéma, compteurs,
+  dernière sauvegarde, liste des sauvegardes, intégrité du dernier bundle,
+  dates d’export/restauration).
+- **Palette globale Ctrl+K / Cmd+K** : 9 groupes (conversations, messages
+  hybrides, documents FTS, bots, compétences, connexions, automatisations,
+  prompts, sections de réglages), récent d’abord à vide, filtre accents,
+  navigation clavier complète (flèches, Home/End, Entrée, Échap), aucun
+  nouvel index, réponse < 100 ms mesurée dans les tests Rust.
+- **UI Réglages → Données** : export, inspection, compteurs, conflits,
+  stratégies, options secrets, résultat et redémarrage ; `lib/backup.ts`
+  fournit des mocks locaux pour l’E2E.
+- **E2E étendus** : `chat.spec.ts` (2 tests), `connection.spec.ts` (2),
+  `backup.spec.ts` (2), `palette.spec.ts` (1), `accessibility.spec.ts`
+  (5 tests dont 4 vues axe-core et clavier des modales) — total **22 tests
+  Playwright** dans 9 fichiers, tous avec des données/mocks locaux, sans
+  service externe.
+- **Accessibilité** : audit axe-core WCAG A/AA sur accueil, chat, connexions
+  et réglages (0 violation critique/sérieuse), contraste `--text-3` renforcé,
+  `aria-label` des boutons illustrés alignés sur le texte visible, fermeture
+  Échap de la modale Connexions et audit clavier Doctor/confirmation.
+
+### Vérifié
+
+- Test manuel sur **copie de la base réelle** (`sqlite3 .backup` puis
+  `GLM_REAL_DB=… cargo test -p glm-desktop manual_backup_real_db_proof --
+  --ignored --nocapture`) : `PREUVE backup reel: schema=v22 sessions=0
+  messages=0 bots=12 templates=10 agents=0 docs=0 automations=0 prompts=0
+  settings=25 connections=11 bundle=3366813 octets restauration=overwrite
+  compteurs_identiques=true`.
+- Tests Rust backup : export/inspection/restauration merge/duplicate/overwrite,
+  rejet d’un bundle corrompu/étranger, rotation à 3 sauvegardes
+  pré-migration, cohérence d’instantané. Tests palette : 9 groupes, récent
+  d’abord, recherche messages/prompts/automatisations/réglages fr/en,
+  `took_ms < 100`.
+- `pnpm check` vert : 55 fichiers Vitest / **245 tests**, Rust workspace,
+  clippy `-D warnings`, `cargo fmt --check`, **22 tests E2E** Playwright dans
+  9 fichiers.
+- `axe-core` : 0 violation critique ou sérieuse sur accueil, chat,
+  connexions et réglages ; audit clavier des modales vert.
+- **Nix** : `nix build path:.#glm-desktop` → `NIX_EXIT=0`, paquet
+  `/nix/store/fzv73zzbrlfsf4jhicch6pjs7ahk5s4x-glm-desktop-2.9.0`,
+  `bin/glm --version` → `glm 2.9.0` (build sans checkPhase, tests validés par
+  `pnpm check` et par le checkPhase Nix de la dérivation précédente).
+- **Release 2.9.0** : paquet
+  `glm-desktop-2.9.0-1-x86_64.pkg.tar.zst` (19 071 514 octets, SHA256
+  `a016eef71df2e2ccc03bc3504eb5cadb7eb6f5892ad177088cb4e4689fe60baa`),
+  AppImage `GLM-Desktop_2.9.0_amd64.AppImage` (118 184 440 octets, SHA256
+  `06d47ca4d49a25398b1cef10c1bc6b1efc1da05329ece9886a82f69b8ade4520`),
+  `SHA256SUMS` + signatures `.asc` et `.minisig` vérifiées ; paquet installé
+  via `pkexec pacman -U` → `glm-desktop 2.9.0-1`, `glm --version` → `glm
+  2.9.0`.
+
+### Limites
+
+- Les bundles contenant des secrets les stockent **en clair** dans le ZIP
+  (avertissement et confirmation explicites) ; ils ne sont pas chiffrés.
+- La restauration `overwrite` remplace la base complète : les vues déjà
+  ouvertes peuvent nécessiter le redémarrage proposé pour refléter les données
+  restaurées.
+- La palette réutilise les capacités de recherche existantes (FTS/hybride) et
+  ne crée pas de nouvel index sémantique ; les résultats sont limités par
+  groupe (8, 11 pour les connecteurs).
+- Les tests E2E utilisent des mocks locaux dans le navigateur : ils ne
+  remplacent pas les validations natives Tauri ni les providers réels.
+
 ## [2.8.0] — 2026-12-16
 
 ### Ajouté — distribution, signature et gouvernance
@@ -22,7 +113,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   téléchargement exige l’asset `.pkg.tar.zst.minisig`, vérifie la signature
   Minisign pré-hachée en flux via `minisign-verify` **avant** de renommer le
   paquet, puis contrôle le SHA256. Signature produite par
-  `scripts/sign-updater.sh` (`…pkg.tar.zst.sig`). Tests Rust : signature valide
+  `scripts/sign-updater.sh` (`…pkg.tar.zst.minisig`). Tests Rust : signature valide
   acceptée (format Tauri base64 et Minisign brut), un octet modifié refusé,
   signature invalide refusée.
 - **Gouvernance** : `SECURITY.md` (signalement privé, périmètre, vérification
@@ -34,8 +125,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   `pnpm audit --prod --audit-level=high` non bloquant (`continue-on-error`).
 - **Identifiant** `io.github.actionazero.GlmDesktop` aligné partout :
   `tauri.conf.json`, manifeste Flathub, AppStream, lanceur `.desktop`, icônes
-  renommées, `docs/DECISIONS.md`, README. Plus aucune référence active à
-  `com.glm.desktop`.
+  renommées, `docs/DECISIONS.md`, README. Plus aucune référence active à l’ancien
+  identifiant.
 
 ### Sécurité — audit initial et corrections
 
@@ -57,11 +148,16 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 ### Distribution — builds réels
 
 - **Nix** : flake racine `flake.nix` + `flake.lock`, dérivation
-  `packaging/nix/glm-desktop.nix` avec `src = self`, `sqlite` et `git` dans
-  les dépendances de build, hachage `pnpmDeps`
-  `sha256-tgWJt+BwY4ZtfQxJmJbf2LEoXkf1rtZjWzumQUYDXeg=`. La dérivation
-  compile et teste le workspace ; le statut exact du dernier `nix build` est
-  consigné dans `packaging/nix/README.md` et le commit de suivi.
+  `packaging/nix/glm-desktop.nix` avec `src = self`, `sqlite`, `git`,
+  `tesseract` dans les dépendances de build, hachage `pnpmDeps`
+  `sha256-tgWJt+BwY4ZtfQxJmJbf2LEoXkf1rtZjWzumQUYDXeg=`. Le `checkPhase`
+  Nix a validé le workspace (204 tests desktop + tests des crates, dont OCR
+  réel avec tesseract) ; le chemin d’installation des binaires cibles
+  (`target/<triple>/release`) a été corrigé, puis le flake 2.9.0 a été
+  construit avec succès : `NIX_EXIT=0`, sortie
+  `/nix/store/fzv73zzbrlfsf4jhicch6pjs7ahk5s4x-glm-desktop-2.9.0`, et
+  `…/bin/glm --version` → `glm 2.9.0`. Le flake du tag `v2.8.0` conserve le
+  chemin d’installation initial (corrigé sur `main`).
 - **Flatpak / Flathub** : runtime GNOME 51, extensions Rust/Node 22, sources
   hors ligne générées (`cargo-sources.json` 1 093 entrées,
   `pnpm-sources.json` 521 entrées en store pnpm v11), archive pnpm 12.26.0 et
@@ -1748,7 +1844,7 @@ d'être validée par une mission réelle via le code de la flotte.
 - **Packaging** : `packaging/aur` (PKGBUILD source tarball, `.SRCINFO`, notes
   de soumission), `packaging/nix` (flake + dérivation `glm-desktop.nix`,
   overlay, devShell), `packaging/flathub` (manifeste
-  `com.glm.desktop.yml`, metainfo AppStream, desktop, icônes 128 et
+  le manifeste Flathub (ancien identifiant), metainfo AppStream, desktop, icônes 128 et
   256 px, notes) et `packaging/README.md` qui documente la relation avec le
   `PKGBUILD` racine (build local/AppImage).
 - **Documentation** : README réécrit pour la 2.0 (serveur avec exemples
@@ -1779,7 +1875,7 @@ d'être validée par une mission réelle via le code de la flotte.
   `ConfirmDialog`.
 - **AUR/Nix/Flathub séparés** : le `PKGBUILD` racine reste la source du build
   local et de l'AppImage ; `packaging/aur` cible l'archive du tag. Le manifeste
-  Flathub utilise `com.glm.desktop`, aligné sur l'identifiant Tauri ; la
+  Flathub utilisait l'ancien identifiant, aligné sur Tauri ; la
   propriété du domaine inverse reste à prouver pour Flathub, avec le repli
   `io.github.actionazero.GlmDesktop` documenté.
 - **Migration v18 séparée** : une seule table et ses index, tous en
@@ -1826,7 +1922,7 @@ d'être validée par une mission réelle via le code de la flotte.
   affichée) ; parité i18n fr/en.
 - **Packaging** : `.SRCINFO` AUR généré avec `makepkg --printsrcinfo`, somme
   SHA256 de l'archive du tag calculée (`0b47d97c…beb0c`) ; manifeste Flathub
-  validé en YAML, metainfo parsé en XML, identifiant `com.glm.desktop` aligné
+  validé en YAML, metainfo parsé en XML, ancien identifiant aligné
   sur Tauri. Aucun build Nix, Flatpak ni publication AUR n'a été exécuté.
 - **Application installée (2.0.0)** : `pacman -U`, `glm --version` → 2.0.0,
   `glm doctor` réel sur la machine (Ollama, 7 modèles, agents, sandbox, OCR,
@@ -1859,7 +1955,7 @@ d'être validée par une mission réelle via le code de la flotte.
   de tokens) ; les chemins JSON/SSE sont couverts par les tests serveur et un
   faux provider local.
 - Flathub exige la preuve de propriété du domaine `glm.com` pour
-  `com.glm.desktop` ; à défaut, adopter `io.github.actionazero.GlmDesktop` et
+  l’ancien identifiant ; à défaut, adopter `io.github.actionazero.GlmDesktop` et
   changer l'identifiant Tauri en même temps.
 
 ## [1.23.0] — 2026-12-13

@@ -18,6 +18,22 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
+- **Maîtrise des données 2.9.0** — **Réglages → Données** : export d’un
+  bundle `.glmbackup` (instantané SQLite cohérent par l’API backup + manifeste
+  avec compteurs et SHA256 ; réglages, bots, rôles, agents, documents,
+  automatisations, prompts) ; option secrets **désactivée par défaut** avec
+  avertissement et confirmation explicite. Restauration avec **inspection
+  dry-run** (compteurs, conflits, schéma, intégrité), stratégies **Écraser /
+  Fusionner / Dupliquer**, confirmation, sauvegarde automatique préalable et
+  vérification des compteurs ; sauvegarde automatique avant migrations avec
+  rotation des 3 dernières dans `data/backups/` ; **Doctor Données** (taille,
+  intégrité SQLite, dernière sauvegarde, intégrité du dernier bundle). Nouvelle
+  **palette globale Ctrl+K** unifiée sur 9 sources (conversations, messages,
+  documents, bots, compétences, connexions, automatisations, prompts, sections
+  de réglages) sans nouvel index, groupée, récent d’abord et pilotable au
+  clavier. E2E `chat`, `connection`, `backup`, `palette` avec mocks locaux,
+  audit **axe-core** sur 4 vues et clavier des modales. Preuves et limites
+  dans `docs/CHANGELOG.md`.
 - **Distribution et confiance 2.8.0** — release **signée GPG**
   (`ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92`, clé publique dans
   `packaging/glm-desktop-signing.asc`) : chaque asset et `SHA256SUMS` sont
@@ -206,7 +222,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.8.0
+## État actuel — v2.9.0
 
 | Domaine | État |
 |---|---|
@@ -227,7 +243,10 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 | Serveur local compatible OpenAI (paramètres, SSE, embeddings) | ✅ |
 | Function calling OpenAI relayé, allowlist et liste noire | ✅ |
 | Recherche web DeepSeek (`web_search`/`web_fetch`) et pont MCP OpenCode | ✅ |
-| E2E layout Playwright (Chrome réel, 4 résolutions) | ✅ |
+| E2E Playwright (layout 4 résolutions, chat, connexions, sauvegarde, palette, axe) | ✅ 22 tests / 9 fichiers |
+| Sauvegarde/restauration bundle `.glmbackup`, dry-run, conflits, Doctor Données | ✅ |
+| Palette globale Ctrl+K (9 sources, clavier, <100 ms) | ✅ |
+| Accessibilité axe-core (4 vues, aucun critique/bloquant) | ✅ |
 | Import ChatGPT / Claude / GLM | ✅ |
 | CLI étendue et aide `glm help` | ✅ |
 | Packaging AUR / Nix / Flathub | ✅ recettes réelles, sommes et sources hors ligne ; publication AUR/Flathub non effectuée sans compte |
@@ -256,7 +275,7 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.8.0
+glm --version        # 2.9.0
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
@@ -270,14 +289,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.8.0_amd64.AppImage
-./GLM-Desktop_2.8.0_amd64.AppImage
+chmod +x GLM-Desktop_2.9.0_amd64.AppImage
+./GLM-Desktop_2.9.0_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.8.0
+nix run github:actionazero/glm-desktop/v2.9.0
 ```
 
 Le flake racine (`flake.nix`) utilise `src = self` et `packaging/nix/glm-desktop.nix`
@@ -300,8 +319,8 @@ projet : `ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92`.
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.8.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.8.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.9.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.9.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus la signature Minisign `.pkg.tar.zst.minisig`
@@ -575,7 +594,7 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme SHA256 réelle de l’archive du tag `v2.8.0`, build `makepkg` vérifié ; aucun push AUR sans compte/clé SSH |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme SHA256 réelle de l’archive du tag `v2.9.0`, build `makepkg` vérifié ; aucun push AUR sans compte/clé SSH |
 | Nix | `flake.nix`, `packaging/nix/` | flake racine + dérivation, `flake.lock` et hachage `pnpmDeps` réels, `nix build` vérifié |
 | Flathub | `packaging/flathub/` | ID `io.github.actionazero.GlmDesktop`, runtime GNOME 51, sources hors ligne Cargo/pnpm, AppStream, desktop, icônes |
 | Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout, sert de base à l’AppImage |
@@ -676,6 +695,35 @@ fournis) ; les recettes et procédures sont prêtes. Voir
 - **Mode conversation** : écoute continue, VAD réglable, envoi automatique,
   lecture phrase par phrase et barge-in.
 
+### Données, sauvegarde et palette (2.9.0)
+
+- **Réglages → Données** : export/restauration d’un bundle unique
+  `.glmbackup` (ZIP avec `manifest.json`, `glm.db` et `secrets.json`
+  optionnel). La base est copiée via l’API backup SQLite (cohérente avec WAL) ;
+  le manifeste porte version, schéma, compteurs et empreinte SHA256.
+- **Secrets** : exclus par défaut ; leur inclusion exige l’activation du
+  commutateur puis une confirmation dédiée (avertissement : secrets en clair).
+  À la restauration, un second commutateur (désactivé par défaut) autorise leur
+  réécriture dans le trousseau.
+- **Restauration** : inspection dry-run avant écriture (intégrité, schéma,
+  compteurs, conflits d’identifiants), choix **Écraser** (snapshot SQLite
+  complet), **Fusionner** (`INSERT OR IGNORE` sur les tables connues) ou
+  **Dupliquer** (nouveaux identifiants pour sessions/messages, bots, rôles,
+  agents, prompts, automatisations), confirmation, sauvegarde préalable
+  automatique dans `backups/`, vérification des compteurs sur Écraser et
+  redémarrage proposé.
+- **Sauvegardes automatiques** : avant toute migration future, instantané
+  SQLite dans `<data_dir>/backups/glm-pre-migration-vN-….db` avec rotation des
+  3 dernières ; rotation identique pour les sauvegardes pré-restauration.
+- **Doctor Données** : intégré à Réglages → Données et au dialog Doctor
+  (intégrité SQLite, taille, schéma, dernière sauvegarde, sauvegardes
+  listées, intégrité du dernier bundle exporté/restauré).
+- **Palette Ctrl+K / Cmd+K** : 9 groupes (conversations, messages via
+  `search_messages_hybrid`, documents via FTS, bots, compétences, connexions,
+  automatisations, prompts, sections de réglages) ; aucun nouvel index,
+  récent d’abord, filtre insensible aux accents, navigation flèches/Entrée/
+  Échap, groupes et état actif accessibles. Budget mesuré < 100 ms.
+
 ### Automatisations, profils et prompts
 
 - Déclencheurs **cron**, intervalle, connecteur et fichier, file persistée,
@@ -731,7 +779,7 @@ pnpm tauri dev     # application complète (Tauri + Wayland)
 
 pnpm typecheck
 pnpm test          # vitest (UI)
-pnpm e2e           # Playwright, Chrome système, 4 résolutions réelles
+pnpm e2e           # Playwright, Chrome système, 22 tests (layout, chat, connexions, backup, palette, axe)
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check

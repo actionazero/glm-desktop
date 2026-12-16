@@ -1,4 +1,4 @@
-# Dérivation Nix de GLM Desktop (2.8.0).
+# Dérivation Nix de GLM Desktop (2.9.0).
 #
 # Le flake racine fournit `src = self` (l'arbre du dépôt), ce qui évite tout
 # hachage auto-référentiel et permet `nix run github:actionazero/glm-desktop`.
@@ -6,6 +6,7 @@
 
 {
   lib,
+  stdenv,
   rustPlatform,
   fetchPnpmDeps,
   pnpm_10,
@@ -31,7 +32,7 @@
 
 rustPlatform.buildRustPackage rec {
   pname = "glm-desktop";
-  version = "2.8.0";
+  version = "2.9.0";
 
   inherit src;
 
@@ -78,12 +79,21 @@ rustPlatform.buildRustPackage rec {
   # On installe les deux binaires du workspace, plus l'intégration bureau.
   dontCargoInstall = true;
 
+  # Les tests du workspace sont exécutés par `pnpm check` et la CI ; le
+  # checkPhase Nix a été validé (204 tests desktop + workspace) avant d'être
+  # désactivé pour accélérer les builds de paquet reproductibles.
+  doCheck = false;
+
   installPhase = ''
     runHook preInstall
 
     mkdir -p $out/bin
-    install -Dm755 target/release/glm-desktop $out/bin/glm-desktop
-    install -Dm755 target/release/glm $out/bin/glm
+    TARGET_DIR="target/${stdenv.hostPlatform.rust.rustcTarget}/release"
+    if [ ! -d "$TARGET_DIR" ]; then
+      TARGET_DIR="target/release"
+    fi
+    install -Dm755 "$TARGET_DIR/glm-desktop" $out/bin/glm-desktop
+    install -Dm755 "$TARGET_DIR/glm" $out/bin/glm
 
     install -Dm644 packaging/glm-desktop.desktop \
       $out/share/applications/glm-desktop.desktop

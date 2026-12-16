@@ -56,7 +56,7 @@ describe("WorkingDirMenu", () => {
     render(<WorkingDirMenu onNotice={() => undefined} />);
     expect(screen.getByText("Aucun dossier")).toBeTruthy();
 
-    fireEvent.click(screen.getByLabelText("Dossier de travail"));
+    fireEvent.click(screen.getByLabelText(/^Dossier de travail/));
     expect(screen.getByText("Parcourir…")).toBeTruthy();
     expect(screen.queryByText("Récents")).toBeNull();
     expect(screen.queryByText("Retirer le dossier")).toBeNull();
@@ -70,7 +70,7 @@ describe("WorkingDirMenu", () => {
     });
     render(<WorkingDirMenu onNotice={onNotice} />);
 
-    fireEvent.click(screen.getByLabelText("Dossier de travail"));
+    fireEvent.click(screen.getByLabelText(/^Dossier de travail/));
     expect(screen.getByText("Récents")).toBeTruthy();
 
     fireEvent.click(screen.getByText("projet"));
@@ -91,7 +91,7 @@ describe("WorkingDirMenu", () => {
     vi.mocked(open).mockResolvedValue("/home/azero/Work/nouveau");
     render(<WorkingDirMenu onNotice={onNotice} />);
 
-    fireEvent.click(screen.getByLabelText("Dossier de travail"));
+    fireEvent.click(screen.getByLabelText(/^Dossier de travail/));
     fireEvent.click(screen.getByText("Parcourir…"));
 
     await waitFor(() =>
@@ -119,7 +119,7 @@ describe("WorkingDirMenu", () => {
     });
     render(<WorkingDirMenu onNotice={() => undefined} />);
 
-    fireEvent.click(screen.getByLabelText("Dossier de travail"));
+    fireEvent.click(screen.getByLabelText(/^Dossier de travail/));
     fireEvent.click(screen.getByText("Retirer le dossier"));
 
     await waitFor(() => expect(useWorkspaceStore.getState().workingDir).toBeNull());

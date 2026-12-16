@@ -15,7 +15,7 @@ body:
     attributes:
       label: Version de GLM Desktop
       description: Sortie de `glm --version` ou Réglages → À propos.
-      placeholder: "2.8.0"
+      placeholder: "2.9.0"
     validations:
       required: true
   - type: dropdown
