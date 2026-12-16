@@ -99,16 +99,16 @@ Tool-calling vérifié en local avec `qwen3:8b` : `list_directory` exécuté en
 pleine génération (2 itérations, réponse « 10 »), et avec `qwen2.5:1.5b`.
 
 
-## Paquet final installé (v2.11.0)
+## Paquet final installé (v2.11.1)
 
 Paquet Arch local construit avec `makepkg -f --nodeps` puis installé avec
 `pkexec pacman -U` :
 
 | Métrique | Valeur |
 |---|---|
-| Version | `glm-desktop 2.11.0-1` / `glm 2.11.0` |
-| Archive | 19 197 943 octets (`.pkg.tar.zst`) |
-| AppImage | 118 315 512 octets (`GLM-Desktop_2.11.0_amd64.AppImage`) |
+| Version | `glm-desktop 2.11.1-1` / `glm 2.11.1` |
+| Archive | 19 196 379 octets (`.pkg.tar.zst`) |
+| AppImage | 118 323 704 octets (`GLM-Desktop_2.11.1_amd64.AppImage`) |
 | Démarrage interface prête (base v23, cache chaud) | **510 ms** (`GLM_STARTUP_MS=510`) |
 | Démarrage AppImage (base neuve) | **1 102 ms** (`GLM_STARTUP_MS=1102`) |
 | RAM au repos (RSS app / WebKitWebProcess) | **232 Mo** / **390 Mo** |

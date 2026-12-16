@@ -12,15 +12,10 @@ describe("ordonnanceur des animations d'avatars", () => {
     document.body.className = "";
   });
 
-  it("respire, cligne et anime les états actifs sans animation SVG", () => {
+  it("cligne et anime les états actifs sans zoom de repos ni animation SVG", () => {
     const stop = startDotAnimation();
-    expect(document.body.classList.contains("dots-inhale")).toBe(true);
-
-    // Respiration : inversion toutes les 4,5 s.
-    vi.advanceTimersByTime(4500);
+    // Aucun zoom avant/arrière au repos : pas de classe de respiration.
     expect(document.body.classList.contains("dots-inhale")).toBe(false);
-    vi.advanceTimersByTime(4500);
-    expect(document.body.classList.contains("dots-inhale")).toBe(true);
 
     // État actif (thinking/speaking) : oscillation rapide.
     const dot = document.createElement("span");
@@ -28,17 +23,18 @@ describe("ordonnanceur des animations d'avatars", () => {
     document.body.appendChild(dot);
     vi.advanceTimersByTime(900);
     expect(document.body.classList.contains("dots-tick")).toBe(true);
+    expect(document.body.classList.contains("dots-inhale")).toBe(false);
 
-    // Clignement bref quand un avatar est présent (t = 10 s).
-    vi.advanceTimersByTime(100);
+    // Clignement bref quand un avatar est présent (t = 5 s).
+    vi.advanceTimersByTime(4100);
     expect(document.body.classList.contains("dots-blink")).toBe(true);
     vi.advanceTimersByTime(100);
     expect(document.body.classList.contains("dots-blink")).toBe(false);
 
     stop();
-    expect(document.body.classList.contains("dots-inhale")).toBe(false);
     expect(document.body.classList.contains("dots-blink")).toBe(false);
     expect(document.body.classList.contains("dots-tick")).toBe(false);
+    expect(document.body.classList.contains("dots-inhale")).toBe(false);
     dot.remove();
   });
 
@@ -48,6 +44,7 @@ describe("ordonnanceur des animations d'avatars", () => {
     expect(document.body.classList.contains("dots-inhale")).toBe(false);
     vi.advanceTimersByTime(10000);
     expect(document.body.classList.contains("dots-blink")).toBe(false);
+    expect(document.body.classList.contains("dots-inhale")).toBe(false);
     stop();
   });
 });

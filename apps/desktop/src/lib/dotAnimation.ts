@@ -3,9 +3,9 @@
  *
  * Les animations CSS infinies sur les SVG internes des avatars saturaient
  * WebKitGTK (~45 % CPU au repos, gel/crash). On pilote donc des transitions
- * HTML courtes et espacées avec un seul intervalle global : respiration des
- * avatars au repos, clignement des yeux, et animation rapide uniquement
- * lorsqu'un avatar `thinking`/`speaking` est présent.
+ * HTML courtes et espacées avec un seul intervalle global : clignement des
+ * yeux, et animation rapide uniquement lorsqu'un avatar `thinking`/`speaking`
+ * est présent. L'avatar au repos ne zoome plus (pas de respiration).
  */
 export function startDotAnimation(): () => void {
   if (typeof window === "undefined" || typeof document === "undefined") {
@@ -18,22 +18,6 @@ export function startDotAnimation(): () => void {
   if (reducedMotion) return () => undefined;
 
   const canAnimate = () => !body.classList.contains("no-animations");
-
-  // Respiration douce : transition de 0,5 s toutes les 4,5 s (faible duty
-  // cycle pour laisser WebKitGTK au repos entre deux mouvements).
-  let inhale = canAnimate();
-  body.classList.toggle("dots-inhale", inhale);
-  const breathTimer = window.setInterval(() => {
-    if (!canAnimate()) {
-      if (inhale) {
-        inhale = false;
-        body.classList.remove("dots-inhale");
-      }
-      return;
-    }
-    inhale = !inhale;
-    body.classList.toggle("dots-inhale", inhale);
-  }, 4500);
 
   // Clignement bref toutes les 5 s (uniquement quand il y a des avatars).
   let blinkTimer = 0;
@@ -61,10 +45,9 @@ export function startDotAnimation(): () => void {
   }, 900);
 
   return () => {
-    window.clearInterval(breathTimer);
     window.clearInterval(blinkTimerId);
     window.clearTimeout(blinkTimer);
     window.clearInterval(tickTimer);
-    body.classList.remove("dots-inhale", "dots-blink", "dots-tick");
+    body.classList.remove("dots-blink", "dots-tick");
   };
 }

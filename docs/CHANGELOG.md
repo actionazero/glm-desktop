@@ -2,6 +2,33 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.11.1] — 2026-12-16
+
+### Corrigé — avatar Dot sans zoom de respiration au repos
+
+- Suppression **uniquement** de l'animation de zoom avant/arrière (respiration)
+  de l'avatar au repos : la règle `.dot--idle` transformée par
+  `body.dots-inhale` et l'intervalle de respiration de `dotAnimation.ts` sont
+  retirés. Le clignement des yeux (`dots-blink`), les états actifs
+  `thinking`/`speaking` (`dots-tick`), les animations `happy`/`error`, les
+  transitions et le respect de `prefers-reduced-motion` / Apparence →
+  Animations restent inchangés.
+- Tests mis à jour : `dotAnimation.test.ts` vérifie l'absence de respiration
+  et conserve clignement + états actifs ; `LayoutSpacing.test.ts` interdit la
+  règle de zoom `.dot--idle` / `dots-inhale` et garde les contrôles
+  anti-animation SVG infinie.
+- **Vérifié** : `pnpm check` vert (253 tests Vitest / 58 fichiers, 487 tests
+  Rust passés / 23 ignorés, 30 E2E / 11 fichiers), audits inchangés
+  (`cargo audit` 0 vulnérabilité / 2 avertissements « unmaintained » tolérés,
+  `cargo deny check` OK, `pnpm audit --prod` sans vulnérabilité connue).
+- **Build** : `glm-desktop-2.11.1-1-x86_64.pkg.tar.zst` (19 196 379 octets,
+  SHA256 `e5edcef0390e3416aed432e26e926f4d57302f0a9b1dcb980b25c12dd3b37869`)
+  et `GLM-Desktop_2.11.1_amd64.AppImage` (118 323 704 octets, SHA256
+  `6999d72c8d04af6d9057b4ce761b37a81c31b87e462d56633fb91d38101b8961`),
+  lancée sur cette machine (`GLM_STARTUP_MS=1082`, aucun crash) ; signatures
+  `.asc` / `.minisig` et `SHA256SUMS` vérifiées. Installation via
+  `pkexec pacman -U` : preuves ajoutées ci-dessous.
+
 ## [2.11.0] — 2026-12-16
 
 ### Consolidé — gouvernance, données, palette, accessibilité et E2E

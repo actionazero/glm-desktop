@@ -1062,18 +1062,13 @@
 
 /* Animations des avatars : portées uniquement par l'enveloppe HTML `.dot`
    via des transitions déclenchées par un unique ordonnanceur JS (classes
-   `dots-inhale`, `dots-blink`, `dots-tick` sur <body>). Aucune animation CSS
-   infinie sur les groupes SVG internes : sur WebKitGTK elles repeignent le
-   SVG en continu (~45 % CPU au repos, gel/crash du WebProcess). Des
-   transitions courtes espacées gardent le WebProcess léger (~5-8 % CPU)
-   tout en conservant respiration, clignement et animation des états. */
+   `dots-blink`, `dots-tick` sur <body>). Aucune animation CSS infinie sur les
+   groupes SVG internes et aucun zoom de repos (`dot--idle`) : sur WebKitGTK
+   ces animations repeignent le SVG en continu (~45 % CPU au repos, gel/crash
+   du WebProcess). Le clignement et les états actifs restent animés. */
 .dot {
   transform-origin: center;
   transition: transform 500ms ease-in-out;
-}
-
-body.dots-inhale .dot--idle {
-  transform: scale(1.04);
 }
 
 .dot--thinking,

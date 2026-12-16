@@ -19,8 +19,9 @@ MCP officiels**. Interface **Tauri 2 + React 19**, sans télémétrie ni compte.
 
 ![Accueil de GLM Desktop](docs/screenshots/hero.png)
 
-## À la une — v2.11.0
+## À la une — v2.11.1
 
+- **Correctif avatars 2.11.1** — suppression du zoom avant/arrière de respiration de l’avatar au repos ; le clignement des yeux et les animations des états actifs sont conservés.
 - **ArtCraft natif** — les **17 apps Crafting** sont détectées et pilotées via
   leurs serveurs **MCP officiels** (headless, racines confinées), avec cache
   des outils, lancement/arrêt/logs, **artefacts avec provenance** et carte
@@ -65,9 +66,9 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Depuis le checkout : construction du paquet
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.11.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.11.1-1-x86_64.pkg.tar.zst
 
-glm --version        # glm 2.11.0
+glm --version        # glm 2.11.1
 glm doctor           # diagnostic matériel, Ollama, agents, outils et connecteurs
 ```
 
@@ -77,8 +78,8 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.11.0_amd64.AppImage
-./GLM-Desktop_2.11.0_amd64.AppImage
+chmod +x GLM-Desktop_2.11.1_amd64.AppImage
+./GLM-Desktop_2.11.1_amd64.AppImage
 ```
 
 ### Vérifier les téléchargements
@@ -97,10 +98,10 @@ gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
 
-gpg --verify glm-desktop-2.11.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.11.0-1-x86_64.pkg.tar.zst
-gpg --verify GLM-Desktop_2.11.0_amd64.AppImage.asc \
-  GLM-Desktop_2.11.0_amd64.AppImage
+gpg --verify glm-desktop-2.11.1-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.11.1-1-x86_64.pkg.tar.zst
+gpg --verify GLM-Desktop_2.11.1_amd64.AppImage.asc \
+  GLM-Desktop_2.11.1_amd64.AppImage
 ```
 
 L’updater intégré vérifie en plus la signature Minisign avec la clé publique

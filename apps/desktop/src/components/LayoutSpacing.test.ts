@@ -50,10 +50,12 @@ describe("Grille d'espacement et layouts", () => {
 
   it("les avatars sont animés par transitions HTML, jamais par animation SVG interne", () => {
     // Les animations infinies sur SVG/filter faisaient tourner le WebProcess à
-    // ~45 % CPU au repos sur WebKitGTK (gel/crash). La respiration, le
-    // clignement et les états passent par des transitions HTML déclenchées par
-    // l'ordonnanceur JS (classes body.dots-*), jamais par les groupes SVG.
-    expect(app).toMatch(/body\.dots-inhale \.dot--idle\s*\{[^}]*transform:/s);
+    // ~45 % CPU au repos sur WebKitGTK (gel/crash). Le clignement et les états
+    // passent par des transitions HTML déclenchées par l'ordonnanceur JS
+    // (classes body.dots-*), jamais par les groupes SVG. L'avatar au repos ne
+    // zoome pas (pas de respiration) : seul le clignement et les états restent.
+    expect(app).not.toContain("dots-inhale");
+    expect(app).not.toMatch(/\.dot--idle[^{]*\{[^}]*transform:/s);
     expect(app).toMatch(/body\.dots-blink \.dot-eyes\s*\{[^}]*opacity:/s);
     expect(app).toMatch(/body\.dots-tick \.dot--thinking\s*\{[^}]*transform:/s);
     expect(app).toMatch(/body\.dots-tick \.dot--speaking\s*\{[^}]*transform:/s);
