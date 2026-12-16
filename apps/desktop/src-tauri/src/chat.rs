@@ -457,10 +457,11 @@ pub fn start_generation<R: Runtime>(
                     None => format!("Outil inconnu : {}", call.name),
                     Some(spec) => {
                         let class = verdict.as_ref().map(|value| value.class);
-                        if matches!(
-                            class,
-                            Some(SecurityClass::Blocked) | Some(SecurityClass::Privileged)
-                        ) {
+                        let privileged_allowed = class == Some(SecurityClass::Privileged)
+                            && tools::privileged_allowed(&state, spec, &call.arguments);
+                        if matches!(class, Some(SecurityClass::Blocked))
+                            || (class == Some(SecurityClass::Privileged) && !privileged_allowed)
+                        {
                             status = "blocked";
                             let reason = verdict
                                 .as_ref()

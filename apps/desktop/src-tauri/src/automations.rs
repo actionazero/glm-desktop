@@ -808,11 +808,13 @@ impl AutomationManager {
                 };
                 let verdict = crate::tools::classify(&state, spec, &call.arguments);
                 let class = verdict.as_ref().map(|value| value.class);
-                if matches!(
-                    class,
-                    Some(glm_tools::security::SecurityClass::Blocked)
-                        | Some(glm_tools::security::SecurityClass::Privileged)
-                ) {
+                let privileged_allowed = class
+                    == Some(glm_tools::security::SecurityClass::Privileged)
+                    && crate::tools::privileged_allowed(&state, spec, &call.arguments);
+                if matches!(class, Some(glm_tools::security::SecurityClass::Blocked))
+                    || (class == Some(glm_tools::security::SecurityClass::Privileged)
+                        && !privileged_allowed)
+                {
                     let reason = verdict
                         .as_ref()
                         .map(|value| value.reason.clone())

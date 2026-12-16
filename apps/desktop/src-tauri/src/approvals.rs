@@ -130,6 +130,27 @@ fn persistent_has(state: &AppState, tool: &str) -> bool {
     state.db.get_tool_approval(tool).ok().flatten().is_some()
 }
 
+/// Vrai si l'outil dispose d'une approbation persistante explicite, active et
+/// non neutralisée par la liste noire ou le réglage « Toujours autoriser ».
+/// Utilisé pour les modes privilégiés (ex. `run_command` non sandboxé) qui ne
+/// doivent jamais être couverts par une portée session ou le mode confiance.
+pub fn explicit_persistent(state: &AppState, spec: &ToolSpec) -> bool {
+    let name = spec.definition.name.as_str();
+    always_allow_enabled(state)
+        && !is_blacklisted(state, spec)
+        && !is_connection_write(state, name)
+        && persistent_has(state, name)
+}
+
+/// Même vérification à partir du seul nom d'outil (défense en profondeur
+/// dans l'exécution des outils).
+pub fn explicit_persistent_for(state: &AppState, tool: &str) -> bool {
+    always_allow_enabled(state)
+        && !tool_blacklisted_by_name(state, tool)
+        && !is_connection_write(state, tool)
+        && persistent_has(state, tool)
+}
+
 /// Portée d'auto-approbation active pour cet outil : `session`, `persistent`
 /// ou `trust`. `None` signifie qu'il faut afficher la modale.
 pub fn auto_scope(state: &AppState, spec: &ToolSpec) -> Option<&'static str> {
@@ -483,6 +504,35 @@ mod tests {
             .set_setting(TRUST_MODE_KEY, "true")
             .expect("réglage");
         assert_eq!(auto_scope(&state, &shell), Some("trust"));
+    }
+
+    #[test]
+    fn explicit_persistent_ignores_session_and_trust_scopes() {
+        let state = state();
+        let shell = spec("run_command", true);
+        store_approval(&state, "run_command", "session").expect("session");
+        assert!(!explicit_persistent(&state, &shell));
+        assert!(!explicit_persistent_for(&state, "run_command"));
+
+        state
+            .db
+            .set_setting(TRUST_MODE_KEY, "true")
+            .expect("confiance");
+        assert!(!explicit_persistent(&state, &shell));
+
+        state
+            .db
+            .set_tool_blacklist("run_command", false)
+            .expect("liste noire");
+        store_approval(&state, "run_command", "persistent").expect("persistant");
+        assert!(explicit_persistent(&state, &shell));
+        assert!(explicit_persistent_for(&state, "run_command"));
+
+        state
+            .db
+            .set_setting(ALWAYS_ALLOW_KEY, "false")
+            .expect("réglage");
+        assert!(!explicit_persistent(&state, &shell));
     }
 
     #[test]

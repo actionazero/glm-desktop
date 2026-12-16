@@ -609,11 +609,13 @@ async fn run<R: Runtime>(
                 result = format!("Outil non autorisé par le rôle : {}.", call.name);
             } else if let Some(spec) = &spec {
                 let class = verdict.as_ref().map(|value| value.class);
-                if matches!(
-                    class,
-                    Some(glm_tools::security::SecurityClass::Blocked)
-                        | Some(glm_tools::security::SecurityClass::Privileged)
-                ) {
+                let privileged_allowed = class
+                    == Some(glm_tools::security::SecurityClass::Privileged)
+                    && crate::tools::privileged_allowed(&state, spec, &call.arguments);
+                if matches!(class, Some(glm_tools::security::SecurityClass::Blocked))
+                    || (class == Some(glm_tools::security::SecurityClass::Privileged)
+                        && !privileged_allowed)
+                {
                     status = "blocked";
                     result = verdict
                         .as_ref()

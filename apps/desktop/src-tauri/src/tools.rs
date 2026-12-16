@@ -166,12 +166,16 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "run_command".into(),
-                description: "Exécute une commande shell réelle classifiée (SAFE/WRITE direct, DESTRUCTIVE confirmée, PRIVILEGED bloquée), timeout 120 s par défaut.".into(),
+                description: "Exécute une commande shell dans le bac à sable bwrap (réseau coupé, racines = dossier de travail) ; SAFE/WRITE direct, DESTRUCTIVE confirmée, PRIVILEGED bloquée. unsandboxed=true exige une approbation persistante explicite et est journalisé privileged. Timeout 120 s par défaut.".into(),
                 parameters: schema(
                     json!({
                         "command": { "type": "string" },
                         "cwd": { "type": "string" },
-                        "timeout": { "type": "number" }
+                        "timeout": { "type": "number" },
+                        "unsandboxed": {
+                            "type": "boolean",
+                            "description": "Exécution hors sandbox, refusée sauf approbation persistante explicite."
+                        }
                     }),
                     vec!["command"],
                 ),
@@ -570,6 +574,48 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
     tools
 }
 
+/// Vrai si l'appel demande explicitement une exécution hors sandbox de
+/// `run_command`.
+pub fn unsandboxed_requested(name: &str, arguments: &Value) -> bool {
+    name == "run_command"
+        && arguments
+            .get("unsandboxed")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+}
+
+/// Autorise le mode privilégié uniquement pour `run_command` avec
+/// `unsandboxed=true` et une approbation persistante explicite active.
+pub fn privileged_allowed(state: &AppState, spec: &ToolSpec, arguments: &Value) -> bool {
+    unsandboxed_requested(&spec.definition.name, arguments)
+        && crate::approvals::explicit_persistent(state, spec)
+}
+
+/// Sandbox shell dédié : racine unique = dossier de travail effectif.
+/// Contrairement à `sandbox_for` (outils fichiers, qui autorisent aussi le
+/// HOME), aucune autre racine n'est montée : `~/.ssh` reste hors périmètre.
+fn shell_sandbox_for_directory(directory: &std::path::Path) -> Result<Sandbox, String> {
+    let canonical = std::fs::canonicalize(directory).map_err(|error| {
+        format!(
+            "Dossier de travail introuvable : {} ({error})",
+            directory.display()
+        )
+    })?;
+    if !canonical.is_dir() {
+        return Err(format!(
+            "Dossier de travail introuvable : {}",
+            directory.display()
+        ));
+    }
+    Sandbox::new(&canonical).map_err(|error| error.to_string())
+}
+
+fn shell_sandbox_for(state: &AppState) -> Result<Sandbox, String> {
+    let cwd =
+        working_directory(state).ok_or_else(|| "Dossier de travail introuvable.".to_string())?;
+    shell_sandbox_for_directory(std::path::Path::new(&cwd))
+}
+
 pub(crate) fn sandbox_for(state: &AppState) -> Result<Sandbox, String> {
     let home = std::env::var_os("HOME").ok_or("HOME introuvable")?;
     let working_dir: Vec<PathBuf> = state
@@ -740,7 +786,7 @@ pub async fn execute(
                 .get("command")
                 .and_then(Value::as_str)
                 .ok_or("command manquante")?;
-            let output = sandbox_for(state)?
+            let output = shell_sandbox_for(state)?
                 .run_shell(command, false, true)
                 .map_err(|error| error.to_string())?;
             format!(
@@ -1399,6 +1445,12 @@ pub fn classify(
             reason: "lecture seule du corpus local".into(),
         });
     }
+    if unsandboxed_requested(name, arguments) {
+        return Some(glm_tools::security::SecurityVerdict {
+            class: glm_tools::security::SecurityClass::Privileged,
+            reason: "exécution non sandboxée : approbation persistante explicite requise".into(),
+        });
+    }
     let command = arguments
         .get("command")
         .and_then(Value::as_str)
@@ -1539,6 +1591,16 @@ async fn run_command(state: &AppState, arguments: &Value) -> Result<String, Stri
         .and_then(Value::as_u64)
         .unwrap_or(120)
         .clamp(1, 600);
+    let unsandboxed = arguments
+        .get("unsandboxed")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    if unsandboxed && !crate::approvals::explicit_persistent_for(state, "run_command") {
+        return Err(
+            "Exécution non sandboxée refusée : une approbation persistante explicite de run_command est requise."
+                .to_string(),
+        );
+    }
     let cwd = arguments
         .get("cwd")
         .and_then(Value::as_str)
@@ -1562,31 +1624,46 @@ async fn run_command(state: &AppState, arguments: &Value) -> Result<String, Stri
             cwd.display()
         ));
     }
+    let cwd = std::fs::canonicalize(&cwd).map_err(|error| {
+        format!(
+            "Dossier de travail introuvable : {} ({error})",
+            cwd.display()
+        )
+    })?;
 
-    let shell = std::env::var("SHELL")
-        .ok()
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| "/bin/sh".to_string());
-    let mut process = tokio::process::Command::new(&shell);
+    let mut process = if unsandboxed {
+        let shell = std::env::var("SHELL")
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| "/bin/sh".to_string());
+        let mut process = tokio::process::Command::new(&shell);
+        process
+            .arg("-lc")
+            .arg(command)
+            .current_dir(&cwd)
+            .env_clear()
+            .env(
+                "PATH",
+                std::env::var("PATH").unwrap_or_else(|_| "/usr/local/bin:/usr/bin:/bin".into()),
+            )
+            .env("HOME", std::env::var("HOME").unwrap_or_default())
+            .env(
+                "LANG",
+                std::env::var("LANG").unwrap_or_else(|_| "C.UTF-8".into()),
+            )
+            .env("TERM", "xterm-256color")
+            .env("SHELL", &shell)
+            .env("USER", std::env::var("USER").unwrap_or_default())
+            .env("LOGNAME", std::env::var("LOGNAME").unwrap_or_default())
+            .env("TMPDIR", "/tmp");
+        process
+    } else {
+        // Même sandbox bwrap que `run_shell` : réseau coupé, tmpfs /tmp,
+        // racine unique = dossier de travail effectif.
+        let sandbox = shell_sandbox_for_directory(&cwd)?;
+        tokio::process::Command::from(sandbox.sandboxed_shell(command, false))
+    };
     process
-        .arg("-lc")
-        .arg(command)
-        .current_dir(&cwd)
-        .env_clear()
-        .env(
-            "PATH",
-            std::env::var("PATH").unwrap_or_else(|_| "/usr/local/bin:/usr/bin:/bin".into()),
-        )
-        .env("HOME", std::env::var("HOME").unwrap_or_default())
-        .env(
-            "LANG",
-            std::env::var("LANG").unwrap_or_else(|_| "C.UTF-8".into()),
-        )
-        .env("TERM", "xterm-256color")
-        .env("SHELL", &shell)
-        .env("USER", std::env::var("USER").unwrap_or_default())
-        .env("LOGNAME", std::env::var("LOGNAME").unwrap_or_default())
-        .env("TMPDIR", "/tmp")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -1877,6 +1954,95 @@ mod tests {
             assert!(memories.iter().any(|item| item.category == expected));
         }
         assert_eq!(state.db.user_memory_list(None).expect("liste").len(), 3);
+    }
+
+    #[tokio::test]
+    async fn run_command_sandboxed_cannot_read_ssh_outside_working_dir() {
+        let workdir = tempfile::tempdir().expect("dossier");
+        let outside = tempfile::tempdir().expect("hors périmètre");
+        std::fs::create_dir_all(outside.path().join(".ssh")).expect("ssh");
+        let secret = outside.path().join(".ssh").join("id_rsa");
+        std::fs::write(&secret, "CLE-SECRETE-HORS-SANDBOX").expect("fichier");
+        std::fs::write(workdir.path().join("visible.txt"), "contenu-autorise").expect("fichier");
+        let state = file_state(workdir.path());
+
+        let command = format!(
+            "cat '{}' ; cat \"$HOME/.ssh/id_rsa\" ; cat visible.txt",
+            secret.display()
+        );
+        let out = run_command(&state, &json!({ "command": command, "timeout": 10 }))
+            .await
+            .expect("commande");
+        assert!(!out.contains("CLE-SECRETE-HORS-SANDBOX"));
+        assert!(out.contains("contenu-autorise"));
+        assert!(out.contains("[code de sortie : 0]"));
+    }
+
+    #[tokio::test]
+    async fn unsandboxed_run_command_requires_persistent_approval_and_is_privileged() {
+        let workdir = tempfile::tempdir().expect("dossier");
+        let state = file_state(workdir.path());
+        let spec = spec_named(&state, "run_command");
+        let args = json!({ "command": "printf hors-sandbox", "timeout": 10, "unsandboxed": true });
+
+        let verdict = classify(&state, &spec, &args).expect("verdict");
+        assert_eq!(
+            verdict.class,
+            glm_tools::security::SecurityClass::Privileged
+        );
+        let error = run_command(&state, &args)
+            .await
+            .expect_err("refus sans approbation persistante");
+        assert!(error.contains("approbation persistante"));
+
+        // Portée session ou mode confiance ne suffisent pas : il faut une
+        // approbation persistante explicite et la liste noire levée.
+        state
+            .db
+            .set_tool_blacklist("run_command", false)
+            .expect("liste noire");
+        assert!(!privileged_allowed(&state, &spec, &args));
+        crate::approvals::store_approval(&state, "run_command", "persistent").expect("approbation");
+        assert!(privileged_allowed(&state, &spec, &args));
+        state
+            .db
+            .set_setting(crate::approvals::TRUST_MODE_KEY, "true")
+            .expect("confiance");
+        let out = run_command(&state, &args).await.expect("exécution");
+        assert!(out.contains("hors-sandbox"));
+
+        // La décision de classification est journalisée `privileged`.
+        let session = state
+            .db
+            .create_session("audit", None, "glm")
+            .expect("session");
+        let message = state
+            .db
+            .append_message(glm_memory::NewMessage {
+                session_id: &session.id,
+                role: "assistant",
+                content: "test",
+                reasoning: None,
+                model: None,
+            })
+            .expect("message");
+        let record = state
+            .db
+            .add_tool_call(
+                &message.id,
+                "run_command",
+                &serde_json::to_string(&args).expect("json"),
+                &out,
+                "done",
+                Some(1),
+                true,
+                Some(verdict.class.as_str()),
+            )
+            .expect("journal");
+        assert_eq!(record.security.as_deref(), Some("privileged"));
+        let listed = state.db.list_tool_calls(&session.id).expect("liste");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].security.as_deref(), Some("privileged"));
     }
 
     #[tokio::test]
