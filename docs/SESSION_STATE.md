@@ -1,68 +1,106 @@
 # État de session — 2026-12-17
 
-Base : `v2.11.3` (`02d8c12`). Session consacrée à la **Phase 1 — Sécurité**
-du prompt de complétion GLM Desktop.
+Base : `v2.11.3` (`02d8c12`). Session consacrée au prompt de complétion GLM
+Desktop : **Phase 1 terminée**, puis **T2.1, T2.2 et T2.3** de la Phase 2.
 
 ## Terminé
+
+### Phase 1 — Sécurité
 
 - **T1.1 — Sandboxer `run_command`** (`a614e0d`)
   - `run_command` sandboxé par défaut via `bwrap` (réseau coupé, tmpfs `/tmp`,
     racine unique = dossier de travail effectif), timeout conservé ;
     `run_shell` utilise le même sandbox de dossier de travail.
   - Paramètre `unsandboxed: bool` : refusé sans approbation persistante
-    explicite active (`approvals::explicit_persistent` — une portée session ou
-    le mode confiance ne suffisent pas), journalisé avec
-    `security = privileged` (classe `Privileged`).
-  - Défense en profondeur dans `run_command` et dans les boucles chat,
-    sous-agents et automatisations (`tools::privileged_allowed`).
-  - Tests Rust : confinement `~/.ssh` hors dossier de travail malgré le HOME
-    hôte, refus sans approbation persistante, exécution autorisée avec
-    approbation persistante + liste noire levée, journal `privileged` vérifié.
+    explicite active (`approvals::explicit_persistent`), journalisé
+    `security = privileged` ; défense en profondeur dans `run_command`, chat,
+    sous-agents et automatisations.
+  - Tests Rust : confinement `~/.ssh` hors dossier de travail, refus/acceptation
+    de l'approbation persistante, journal `privileged`.
 
 - **T1.2 — Classification structurée des commandes** (`1dd668f`)
-  - `crates/glm-tools/src/security.rs` : second niveau d'analyse lexicale
-    (lexer shell minimal sans nouvelle dépendance) détectant interpréteurs avec
-    script non lu (sh/bash/zsh/python/node/perl/ruby/php/lua…, flags `-c`/`-e`,
-    fichiers, pipe, redirections/heredoc, `env`/`nohup`/`time`), encodage ou
-    décodage base64/base32/basenc, sous-shells imbriqués (`$(...)`, backticks,
-    substitutions de processus), `eval`/`source`.
-  - Escalade à `Write` minimum avec `SecurityVerdict.escalated` et raison
-    détaillée ; ces cas passent désormais par la modale d'approbation au lieu
-    d'un rejet silencieux ou d'une exécution directe ; les classes
-    `Destructive`/`Privileged`/`Blocked` restent prioritaires.
-  - `ApprovalDialog.tsx` : affiche la classe réelle et la raison pour toutes
-    les classes (fr/en : `tools.securityAlertTitle`,
-    `tools.securityAlertReason`, `tools.securityAlertHint`) ; test Vitest
-    dédié.
-  - Test Rust : table de 21 commandes adverses (interpréteurs, base64,
-    heredoc/pipe, sous-shells, `eval`, `env`, faux positifs chaînes simples et
-    `python --version`).
+  - Lexer shell minimal dans `crates/glm-tools/src/security.rs` : interpréteurs
+    avec script non lu (sh/bash/zsh/python/node/perl/ruby/php/lua…, flags
+    `-c`/`-e`, fichiers, pipes, heredocs/redirections, wrappers
+    `env`/`nohup`/`time`), base64/base32, sous-shells `$(...)`/backticks,
+    `eval`/`source`.
+  - Escalade `Write` minimum avec `SecurityVerdict.escalated` et raison ;
+    passage par la modale d'approbation ; classes
+    `Destructive`/`Privileged`/`Blocked` prioritaires.
+  - `ApprovalDialog.tsx` affiche la classe réelle et la raison (fr/en).
+  - Table de 21 commandes adverses dans les tests.
+
+### Phase 2 — Puissance agentic
+
+- **T2.1 — Orchestrateur de flotte : planner LLM + DAG** (`b726b79`)
+  - Nouveau module `apps/desktop/src-tauri/src/fleet_planner.rs` : appel LLM
+    via provider courant de la session (ou provider/modèle transmis par l'UI),
+    JSON strict validé, 1 retry avec message d'erreur, fallback broadcast.
+  - Table SQLite `fleet_tasks` (**migration v25** idempotente) : run_id,
+    task_id, agent_id, status, depends_on, prompt, result_summary, diff,
+    files_scope, acceptance, agent_run_id, position, repo, mode, timestamps.
+  - Exécution DAG (`DagState`, `spawn_mission_scheduler`) : ordre topologique
+    respecté, contexte (résumé + diff) des dépendances injecté dans le prompt,
+    mode direct séquentiel, mode worktree parallèle pour les branches
+    indépendantes, dépendances en échec marquées failed.
+  - Bouton « Relancer cette tâche » (`retry_fleet_task`) : relance isolée avec
+    les dépendances stockées en lecture seule, sans les réexécuter.
+  - UI `FleetView.tsx` : graphe des tâches par mission avec états
+    pending/running/done/failed, dépendances, résumé, diff et relance ;
+    événement `fleet://task` + commandes `list_fleet_tasks`/`retry_fleet_task`.
+  - Tests Rust avec provider fake : retry JSON invalide→valide, fallback
+    broadcast, validation (cycle/agent inconnu), ordre topologique + injection
+    de contexte, parallélisme worktree + propagation d'échec, retry isolé ;
+    tests Vitest store (fusion de tâches, relance + erreur).
+
+- **T2.2 — Vraies embeddings pour le RAG** (`2a233dd`)
+  - Backend d'embeddings réel : priorité Ollama `/api/embed`, repli sur
+    provider OpenAI-compatible configuré (`/v1/embeddings`), puis repli local
+    `local-hash-256` documenté ; URLs legacy Ollama conservées.
+  - Cache `embedding_cache` migré **v26** : `provider` + `dim` stockés, clé
+    (content_hash, provider, model, dim).
+  - Réindexation automatique en arrière-plan au changement de
+    modèle/provider (débounce par génération, `documents_lock`, événements de
+    progression `documents://progress` déjà consommés par l'UI Documents).
+  - `glm doctor` affiche la ligne `Embeddings  ✓ provider · model`.
+  - Tests : migration/cache scopé provider+dim, RRF avec deux backends fakes,
+    recherche paraphrasée via serveur Ollama fake HTTP (le vecteur retrouve le
+    kangourou pour la requête « animal bondissant » sans correspondance FTS,
+    origine `vecteur`, cosine > 0,99), format doctor.
+
+- **T2.3 — Persistance et reprise des sous-agents** (`9600a17`)
+  - Table SQLite `subagent_runs` (**migration v27** idempotente) : parent
+    session, rôle/template/profile, worktree/branche, statut, sortie,
+    raisonnement, logs JSON, rapport, diff, budget/tokens/coût, erreur,
+    created/updated/started/finished.
+  - Chaque mise à jour d'un sous-agent est persistée ; au démarrage
+    `SubagentManager::restore` marque les runs `queued`/`running` comme
+    `interrupted` et les recharge pour l'UI.
+  - `SubagentPanel.tsx` : statut `interrupted` et bouton « Reprendre »
+    (`subagent_resume`) qui relance avec la mission d'origine + le journal de
+    la tentative précédente ; store + i18n + tests Vitest.
+  - Fin de sous-agent réussi : rapport final mis en file pour la session
+    parente et injecté dans la prochaine itération du parent comme observation
+    outillée (paire `wait_subagent` synthétique + résultat), avec test Rust.
+  - Tests : survie au redémarrage (fichier SQLite rouvert, statut
+    `interrupted`), prompt de reprise, file de rapports et injection.
 
 ## Vérifications
 
-- `pnpm check` vert au commit `1dd668f` :
-  - Vitest : **252 tests / 57 fichiers** ;
-  - Rust : **482 passés / 23 ignorés**, `cargo fmt --check`, clippy
+- `pnpm check` vert au dernier commit de code `9600a17` :
+  - Vitest : **255 tests / 57 fichiers** ;
+  - Rust : **497 passés / 23 ignorés**, `cargo fmt --check`, clippy
     `-D warnings` ;
-  - E2E Playwright : **27 tests / 10 fichiers** ;
-  - axe-core : 0 violation sur les 4 vues auditées.
-- `glm doctor` exécuté sur la machine : système Wayland, Ollama et Piper
-  disponibles, sandbox/presse-papiers/captures/OCR/notifications/TTS ✓,
-  base 2,6 Mo ✓ (aucun secret affiché).
-- Passages manuels restants de la vérification finale (chat shell avec
-  approbation visible, flotte 2 tâches avec dépendance, recherche RAG,
-  export/import `.glmbackup`) : non rejoués dans cette session ; le test
-  Vitest `ApprovalDialog` couvre l'affichage classe + raison et les tests Rust
-  couvrent le sandbox et les approbations persistantes.
+  - E2E Playwright : **27 tests / 10 fichiers**, axe-core : 0 violation.
+- `glm doctor` exécuté précédemment sur la machine ; la ligne Embeddings est
+  couverte par test unitaire.
 
 ## Non commencé
 
-Toutes les tâches suivantes du prompt restent à faire, dans l'ordre prévu :
-
-- Phase 2 : T2.1 orchestrateur de flotte (planner LLM + DAG), T2.2 embeddings
-  réels RAG, T2.3 persistance/reprise des sous-agents, T2.4 résilience
-  d'exécution, T2.5 client MCP modernisé, T2.6 budget de contexte en tokens +
-  résumé d'historique.
+- Phase 2 : **T2.4** résilience d'exécution (backoff/retry, re-prompt
+  sous-agent, reconnexion MCP + logs stderr), **T2.5** client MCP modernisé
+  (protocole 2025-06-18, resources/prompts, health-check), **T2.6** budget de
+  contexte en tokens + résumé d'historique.
 - Phase 3 : T3.1 Computer Use, T3.2 recherche hybride câblée UI, T3.3
   commandes Rust mortes.
 - Phase 4 : T4.1 lint réel, T4.2 accessibilité complète, T4.3 performance
