@@ -2,6 +2,53 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.9.2] — 2026-12-16
+
+### Rétabli — avatars Dot animés sans surcharge WebKit
+
+- La suppression 2.9.1 des animations SVG infinies avait figé les avatars.
+  Elles sont rétablies **sans** réintroduire le bug CPU : respiration
+  (`dots-inhale`), clignement des yeux (`dots-blink`) et oscillation rapide
+  des états `thinking`/`speaking` (`dots-tick`) sont désormais des
+  **transitions HTML courtes** portées par l’enveloppe `.dot`, déclenchées
+  par un ordonnanceur unique (`lib/dotAnimation.ts`) :
+  - respiration : transition `transform` de 500 ms toutes les 4,5 s ;
+  - clignement : 100 ms toutes les 5 s si un `.dot` est monté ;
+  - états actifs : bascule toutes les 900 ms uniquement si un
+    `.dot--thinking`/`.dot--speaking` existe ;
+  - respect de `body.no-animations` (Apparence → Animations) et
+    `prefers-reduced-motion` ; nettoyage des classes et intervalles au
+    démontage.
+- Aucune animation SVG interne ni animation CSS infinie sur `.dot` :
+  `LayoutSpacing.test.ts` garde ce contrat, `dotAnimation.test.ts` vérifie
+  l’ordonnanceur.
+- **Vérifié** : sonde WebKitGTK sur le build : vide animé ~2,5 % CPU WebKit,
+  conversation affichée ~9,5 % (contre ~45 % avec les animations SVG
+  d’origine, et 0 % statique en 2.9.1) ; pas de gel ni de crash. Build
+  release relancé sur copie de la base réelle (session 25 messages) pendant
+  12 s : `glm-desktop` **5,7 % CPU / 239 Mo**, `WebKitWebProcess` **5,2 % CPU
+  / 341 Mo** (total ~11 % d’un cœur contre ~75 % avant), aucun coredump.
+- **Tests** : `pnpm check` vert : **251 tests Vitest / 57 fichiers**,
+  workspace Rust, clippy `-D warnings`, **23 tests E2E / 10 fichiers**.
+
+### Vérifié
+
+- Paquet `glm-desktop-2.9.2-1-x86_64.pkg.tar.zst` (19 074 121 octets, SHA256
+  `89d359c3be08309a08f78830534861851c2bd9c1b2329a7f9f8f871f2f778977`),
+  AppImage `GLM-Desktop_2.9.2_amd64.AppImage` (118 192 632 octets, SHA256
+  `af9160fad338409f2debf91c58a9912d6d2a6731afcd668e1f7146635a9f370b`),
+  signatures `.asc`/`.minisig` et `SHA256SUMS` publiés ; paquet installé via
+  `pkexec pacman -U`, `glm-desktop 2.9.2-1`, `glm --version` → `glm 2.9.2`.
+- `cargo audit` 0 vulnérabilité, `cargo deny check` OK,
+  `pnpm audit --prod` sans vulnérabilité connue.
+
+### Limites
+
+- Les transitions restent espacées (respiration toutes les 4,5 s) pour
+  économiser WebKitGTK ; elles sont moins continues qu’un cycle CSS permanent.
+- Le clignement n’est pas déclenché sur les avatars hors écran (seuls les
+  avatars montés sont animés, ce qui est le comportement voulu).
+
 ## [2.9.1] — 2026-12-16
 
 ### Corrigé — gel/crash WebKitWebProcess (CPU 100 % au repos)

@@ -1060,14 +1060,52 @@
   transform-origin: center;
 }
 
-/* Les animations SVG infinies (respiration, clignement, parole) sont
-   volontairement supprimées : sur WebKitGTK elles repeignent en continu le
-   SVG et faisaient tourner le WebProcess à ~45 % CPU au repos, jusqu'au gel
-   ou au crash du processus. Les états restent distincts par la géométrie. */
-.dot--thinking .dot-body-group {
-  transform: scale(1.03);
+/* Animations des avatars : portées uniquement par l'enveloppe HTML `.dot`
+   via des transitions déclenchées par un unique ordonnanceur JS (classes
+   `dots-inhale`, `dots-blink`, `dots-tick` sur <body>). Aucune animation CSS
+   infinie sur les groupes SVG internes : sur WebKitGTK elles repeignent le
+   SVG en continu (~45 % CPU au repos, gel/crash du WebProcess). Des
+   transitions courtes espacées gardent le WebProcess léger (~5-8 % CPU)
+   tout en conservant respiration, clignement et animation des états. */
+.dot {
+  transform-origin: center;
+  transition: transform 500ms ease-in-out;
 }
 
+body.dots-inhale .dot--idle {
+  transform: scale(1.04);
+}
+
+.dot--thinking,
+.dot--speaking {
+  transition: transform 220ms ease-in-out;
+}
+
+body.dots-tick .dot--thinking {
+  transform: translateY(-2px) rotate(1.5deg) scale(1.04);
+}
+
+body.dots-tick .dot--speaking {
+  transform: scale(1.05) translateY(-1px);
+}
+
+.dot--happy {
+  animation: dot-bounce 700ms var(--ease) 1;
+}
+
+.dot--error {
+  animation: dot-shake 300ms ease-in-out 2;
+}
+
+.dot .dot-eyes {
+  transition: opacity 70ms linear;
+}
+
+body.dots-blink .dot-eyes {
+  opacity: 0.12;
+}
+
+/* États statiques complémentaires (aucune animation SVG interne). */
 .dot--thinking .dot-eyes {
   transform: translateY(-1.5px);
   transform-box: fill-box;
@@ -1078,14 +1116,6 @@
   transform: scaleY(0.7);
   transform-box: fill-box;
   transform-origin: center;
-}
-
-.dot--happy .dot-body-group {
-  animation: dot-bounce 700ms var(--ease) 1;
-}
-
-.dot--error .dot-body-group {
-  animation: dot-shake 300ms ease-in-out 2;
 }
 
 /* ---------------- Animations ---------------- */

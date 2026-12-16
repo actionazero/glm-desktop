@@ -38,7 +38,6 @@ export function DotAvatar({
     "--dot-body": dot.body,
     width: size,
     height: size,
-    "--blink-delay": `${(Math.abs(dot.seed.length * 37) % 30) / 10}s`,
   } as CSSProperties;
 
   const stateClass = `dot dot--${state}${glow ? " dot--glow" : ""}${

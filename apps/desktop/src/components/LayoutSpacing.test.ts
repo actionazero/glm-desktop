@@ -48,13 +48,19 @@ describe("Grille d'espacement et layouts", () => {
     expect(app).toContain("@container (max-width: 360px)");
   });
 
-  it("aucune animation SVG infinie sur les avatars Dot ni le halo (CPU WebKit)", () => {
+  it("les avatars sont animés par transitions HTML, jamais par animation SVG interne", () => {
     // Les animations infinies sur SVG/filter faisaient tourner le WebProcess à
-    // ~45 % CPU au repos sur WebKitGTK (gel/crash). Garde-fou de non-régression.
-    expect(app).not.toContain("dot-breathe");
-    expect(app).not.toContain("dot-blink");
+    // ~45 % CPU au repos sur WebKitGTK (gel/crash). La respiration, le
+    // clignement et les états passent par des transitions HTML déclenchées par
+    // l'ordonnanceur JS (classes body.dots-*), jamais par les groupes SVG.
+    expect(app).toMatch(/body\.dots-inhale \.dot--idle\s*\{[^}]*transform:/s);
+    expect(app).toMatch(/body\.dots-blink \.dot-eyes\s*\{[^}]*opacity:/s);
+    expect(app).toMatch(/body\.dots-tick \.dot--thinking\s*\{[^}]*transform:/s);
+    expect(app).toMatch(/body\.dots-tick \.dot--speaking\s*\{[^}]*transform:/s);
+    expect(app).not.toMatch(/\.dot[^{]*\{[^}]*animation:[^;}]*infinite/s);
+    expect(app).not.toMatch(
+      /\.dot-(?:body-group|eyes|mouth|eye|stage-halo)[^{]*\{[^}]*animation:/s,
+    );
     expect(app).not.toContain("halo-pulse");
-    expect(app).not.toContain("dot-talk");
-    expect(app).not.toMatch(/\.dot[^}]*\{[^}]*animation:[^;}]*infinite/s);
   });
 });

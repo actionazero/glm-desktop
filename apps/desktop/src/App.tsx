@@ -35,6 +35,7 @@ import { WebDialog } from "./components/WebDialog";
 import { SettingsView } from "./components/SettingsView";
 import { Palette } from "./components/Palette";
 import { applyAppearance } from "./lib/appearance";
+import { startDotAnimation } from "./lib/dotAnimation";
 
 const BotsView = lazy(() =>
   import("./components/BotsView").then((module) => ({ default: module.BotsView })),
@@ -131,6 +132,9 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
+
+  // Animations légères des avatars (ordonnanceur unique, transitions HTML).
+  useEffect(() => startDotAnimation(), []);
 
   useEffect(() => {
     let cancelled = false;

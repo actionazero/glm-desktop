@@ -18,6 +18,15 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
+- **Avatars animés rétablis 2.9.2** — la respiration, le clignement des
+  yeux et les états `thinking`/`speaking` sont de retour, mais via des
+  **transitions HTML espacées** pilotées par un ordonnanceur unique
+  (`dots-inhale`, `dots-blink`, `dots-tick`) sur l’enveloppe `.dot`, sans
+  aucune animation SVG interne : le WebProcess reste léger (~2,5 % au repos,
+  ~9 % avec une conversation affichée) au lieu des ~45 % qui provoquaient
+  gels et crashs. Le réglage Apparence → Animations et
+  `prefers-reduced-motion` restent respectés. Détails dans
+  `docs/CHANGELOG.md`.
 - **Correctifs stabilité et liens 2.9.1** — le crash `WebKitWebProcess`
   venait d’animations CSS **infinies** sur les avatars Dot (SVG) et le halo,
   qui saturaient le WebProcess (~45 % CPU au repos, jusqu’à 1 h 53 de CPU et
@@ -232,7 +241,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.9.1
+## État actuel — v2.9.2
 
 | Domaine | État |
 |---|---|
@@ -285,7 +294,7 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.9.1
+glm --version        # 2.9.2
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
@@ -299,14 +308,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.9.1_amd64.AppImage
-./GLM-Desktop_2.9.1_amd64.AppImage
+chmod +x GLM-Desktop_2.9.2_amd64.AppImage
+./GLM-Desktop_2.9.2_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.9.1
+nix run github:actionazero/glm-desktop/v2.9.2
 ```
 
 Le flake racine (`flake.nix`) utilise `src = self` et `packaging/nix/glm-desktop.nix`
@@ -329,8 +338,8 @@ projet : `ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92`.
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.9.1-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.9.1-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.9.2-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.9.2-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus la signature Minisign `.pkg.tar.zst.minisig`
@@ -604,7 +613,7 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme SHA256 réelle de l’archive du tag `v2.9.1`, build `makepkg` vérifié ; aucun push AUR sans compte/clé SSH |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme SHA256 réelle de l’archive du tag `v2.9.2`, build `makepkg` vérifié ; aucun push AUR sans compte/clé SSH |
 | Nix | `flake.nix`, `packaging/nix/` | flake racine + dérivation, `flake.lock` et hachage `pnpmDeps` réels, `nix build` vérifié |
 | Flathub | `packaging/flathub/` | ID `io.github.actionazero.GlmDesktop`, runtime GNOME 51, sources hors ligne Cargo/pnpm, AppStream, desktop, icônes |
 | Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout, sert de base à l’AppImage |

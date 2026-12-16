@@ -1,4 +1,4 @@
-# Manifeste Flathub — GLM Desktop 2.9.1
+# Manifeste Flathub — GLM Desktop 2.9.2
 #
 # Sources hors ligne générées avec flatpak-builder-tools :
 #   flatpak-cargo-generator.py Cargo.lock -o cargo-sources.json
@@ -63,7 +63,7 @@ modules:
     sources:
       - type: git
         url: https://github.com/actionazero/glm-desktop.git
-        tag: v2.9.1
+        tag: v2.9.2
         dest: source
       - cargo-sources.json
       - pnpm-sources.json
