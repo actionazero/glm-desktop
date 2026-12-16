@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, ExternalLink, Pencil, Search, Trash2 } from "lucide-react";
+import { Check, Copy, ExternalLink as ExternalLinkIcon, Pencil, Search, Trash2 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AgentEndpointProtocol,
@@ -8,6 +8,7 @@ import type {
   ProviderView,
 } from "@glm/shared";
 import { useAppStore } from "../store/app";
+import { ExternalLink } from "./ExternalLink";
 import { translate, type MessageKey } from "../i18n";
 import { DotAvatar } from "./DotAvatar";
 
@@ -496,16 +497,14 @@ export function AgentGallery({
 
                     <div className="agent-card-footer">
                       {agent.docUrl && (
-                        <a
+                        <ExternalLink
                           className="agent-doc"
                           href={agent.docUrl}
-                          target="_blank"
-                          rel="noreferrer"
                           onClick={(event) => event.stopPropagation()}
                         >
-                          <ExternalLink size={12} />
+                          <ExternalLinkIcon size={12} />
                           {t("fleet.doc")}
-                        </a>
+                        </ExternalLink>
                       )}
                       <span className="agent-card-spacer" />
                       {onEdit && agent.kind === "custom" && (

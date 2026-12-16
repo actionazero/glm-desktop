@@ -632,7 +632,7 @@
     transparent 70%
   );
   filter: blur(18px);
-  animation: halo-pulse 7s ease-in-out infinite;
+  opacity: 0.85;
 }
 
 .empty-title {
@@ -1060,24 +1060,24 @@
   transform-origin: center;
 }
 
-.dot--idle .dot-body-group {
-  animation: dot-breathe 4s ease-in-out infinite;
-}
-
+/* Les animations SVG infinies (respiration, clignement, parole) sont
+   volontairement supprimées : sur WebKitGTK elles repeignent en continu le
+   SVG et faisaient tourner le WebProcess à ~45 % CPU au repos, jusqu'au gel
+   ou au crash du processus. Les états restent distincts par la géométrie. */
 .dot--thinking .dot-body-group {
-  animation: dot-think 1.6s ease-in-out infinite;
+  transform: scale(1.03);
 }
 
 .dot--thinking .dot-eyes {
-  animation: dot-look 1.6s ease-in-out infinite;
+  transform: translateY(-1.5px);
   transform-box: fill-box;
   transform-origin: center;
 }
 
 .dot--speaking .dot-mouth {
+  transform: scaleY(0.7);
   transform-box: fill-box;
   transform-origin: center;
-  animation: dot-talk 180ms ease-in-out infinite;
 }
 
 .dot--happy .dot-body-group {
@@ -1088,65 +1088,7 @@
   animation: dot-shake 300ms ease-in-out 2;
 }
 
-.dot-eye {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: dot-blink 5.4s infinite;
-  animation-delay: var(--blink-delay, 0s);
-}
-
 /* ---------------- Animations ---------------- */
-
-@keyframes dot-breathe {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.032);
-  }
-}
-
-@keyframes dot-think {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.05);
-  }
-}
-
-@keyframes dot-look {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-3px);
-  }
-}
-
-@keyframes dot-talk {
-  0%,
-  100% {
-    transform: scaleY(1);
-  }
-  50% {
-    transform: scaleY(0.5);
-  }
-}
-
-@keyframes dot-blink {
-  0%,
-  91%,
-  100% {
-    transform: scaleY(1);
-  }
-  94% {
-    transform: scaleY(0.1);
-  }
-}
 
 @keyframes dot-bounce {
   0% {
@@ -1170,18 +1112,6 @@
   }
   75% {
     transform: translateX(3%);
-  }
-}
-
-@keyframes halo-pulse {
-  0%,
-  100% {
-    opacity: 0.75;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.07);
   }
 }
 

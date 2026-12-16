@@ -3,6 +3,7 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import { CodeBlock } from "./CodeBlock";
+import { ExternalLink } from "./ExternalLink";
 
 const components: Components = {
   code({ className, children, node: _node, ...props }) {
@@ -30,9 +31,9 @@ const components: Components = {
   },
   a({ children, href, node: _node, ...props }) {
     return (
-      <a href={href} target="_blank" rel="noreferrer noopener" {...props}>
+      <ExternalLink href={href ?? ""} {...props}>
         {children}
-      </a>
+      </ExternalLink>
     );
   },
 };

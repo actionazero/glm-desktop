@@ -314,9 +314,6 @@ export function MessageList({
   }, [messages.length, loading, virtualizer]);
 
   const items = virtualizer.getVirtualItems();
-  if (typeof document !== "undefined") {
-    document.title = `GLM ${messages.length} msgs · ${items.length} rows · ${Math.round(virtualizer.getTotalSize())}px`;
-  }
 
   return (
     <>

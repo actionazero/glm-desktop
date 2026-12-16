@@ -18,6 +18,16 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
+- **Correctifs stabilité et liens 2.9.1** — le crash `WebKitWebProcess`
+  venait d’animations CSS **infinies** sur les avatars Dot (SVG) et le halo,
+  qui saturaient le WebProcess (~45 % CPU au repos, jusqu’à 1 h 53 de CPU et
+  1,9 Go avant gel/crash). Elles sont remplacées par des états statiques et un
+  garde-fou de non-régression. Les liens des conversations (Markdown, liens
+  nus GFM, résultats web, documentation d’agents) s’ouvrent désormais au clic
+  dans le navigateur système via la commande Tauri validée
+  `open_external_url` (`xdg-open`, repli `gio open` ; seuls `http(s)` et
+  `mailto` sont acceptés). Le titre de fenêtre n’est plus modifié par la liste
+  des messages. Détails et preuves dans `docs/CHANGELOG.md`.
 - **Maîtrise des données 2.9.0** — **Réglages → Données** : export d’un
   bundle `.glmbackup` (instantané SQLite cohérent par l’API backup + manifeste
   avec compteurs et SHA256 ; réglages, bots, rôles, agents, documents,
@@ -222,7 +232,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.9.0
+## État actuel — v2.9.1
 
 | Domaine | État |
 |---|---|
@@ -243,7 +253,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 | Serveur local compatible OpenAI (paramètres, SSE, embeddings) | ✅ |
 | Function calling OpenAI relayé, allowlist et liste noire | ✅ |
 | Recherche web DeepSeek (`web_search`/`web_fetch`) et pont MCP OpenCode | ✅ |
-| E2E Playwright (layout 4 résolutions, chat, connexions, sauvegarde, palette, axe) | ✅ 22 tests / 9 fichiers |
+| E2E Playwright (layout 4 résolutions, chat, connexions, sauvegarde, palette, axe) | ✅ 23 tests / 10 fichiers |
 | Sauvegarde/restauration bundle `.glmbackup`, dry-run, conflits, Doctor Données | ✅ |
 | Palette globale Ctrl+K (9 sources, clavier, <100 ms) | ✅ |
 | Accessibilité axe-core (4 vues, aucun critique/bloquant) | ✅ |
@@ -275,7 +285,7 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.9.0
+glm --version        # 2.9.1
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
@@ -289,14 +299,14 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.9.0_amd64.AppImage
-./GLM-Desktop_2.9.0_amd64.AppImage
+chmod +x GLM-Desktop_2.9.1_amd64.AppImage
+./GLM-Desktop_2.9.1_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.9.0
+nix run github:actionazero/glm-desktop/v2.9.1
 ```
 
 Le flake racine (`flake.nix`) utilise `src = self` et `packaging/nix/glm-desktop.nix`
@@ -319,8 +329,8 @@ projet : `ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92`.
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.9.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.9.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.9.1-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.9.1-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus la signature Minisign `.pkg.tar.zst.minisig`
@@ -594,7 +604,7 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme SHA256 réelle de l’archive du tag `v2.9.0`, build `makepkg` vérifié ; aucun push AUR sans compte/clé SSH |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme SHA256 réelle de l’archive du tag `v2.9.1`, build `makepkg` vérifié ; aucun push AUR sans compte/clé SSH |
 | Nix | `flake.nix`, `packaging/nix/` | flake racine + dérivation, `flake.lock` et hachage `pnpmDeps` réels, `nix build` vérifié |
 | Flathub | `packaging/flathub/` | ID `io.github.actionazero.GlmDesktop`, runtime GNOME 51, sources hors ligne Cargo/pnpm, AppStream, desktop, icônes |
 | Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout, sert de base à l’AppImage |
@@ -779,7 +789,7 @@ pnpm tauri dev     # application complète (Tauri + Wayland)
 
 pnpm typecheck
 pnpm test          # vitest (UI)
-pnpm e2e           # Playwright, Chrome système, 22 tests (layout, chat, connexions, backup, palette, axe)
+pnpm e2e           # Playwright, Chrome système, 23 tests (layout, chat, liens, connexions, backup, palette, axe)
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check

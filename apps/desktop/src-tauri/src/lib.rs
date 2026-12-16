@@ -22,6 +22,7 @@ mod commands_files;
 mod commands_fleet;
 mod commands_images;
 mod commands_import;
+mod commands_links;
 mod commands_mcp;
 mod commands_memory;
 mod commands_palette;
@@ -114,6 +115,7 @@ use commands_images::{
     images_providers,
 };
 use commands_import::{conversations_import, conversations_preview};
+use commands_links::open_external_url;
 use commands_mcp::{
     call_mcp_tool, connect_mcp_server, delete_mcp_server, disconnect_mcp_server, list_mcp_servers,
     save_mcp_server,
@@ -462,6 +464,7 @@ pub fn run() {
             documents_open_path,
             conversations_preview,
             conversations_import,
+            open_external_url,
             export_backup,
             backup_inspect,
             backup_restore,

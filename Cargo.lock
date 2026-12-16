@@ -1538,7 +1538,7 @@ dependencies = [
 
 [[package]]
 name = "glm-agents"
-version = "2.9.0"
+version = "2.9.1"
 dependencies = [
  "glm-core",
  "serde",
@@ -1549,11 +1549,11 @@ dependencies = [
 
 [[package]]
 name = "glm-avatars"
-version = "2.9.0"
+version = "2.9.1"
 
 [[package]]
 name = "glm-cli"
-version = "2.9.0"
+version = "2.9.1"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1573,7 +1573,7 @@ dependencies = [
 
 [[package]]
 name = "glm-connect"
-version = "2.9.0"
+version = "2.9.1"
 dependencies = [
  "base64 0.22.1",
  "reqwest 0.12.28",
@@ -1588,7 +1588,7 @@ dependencies = [
 
 [[package]]
 name = "glm-core"
-version = "2.9.0"
+version = "2.9.1"
 dependencies = [
  "glm-llm",
  "serde",
@@ -1597,7 +1597,7 @@ dependencies = [
 
 [[package]]
 name = "glm-desktop"
-version = "2.9.0"
+version = "2.9.1"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1629,13 +1629,14 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "url",
  "uuid",
  "zip",
 ]
 
 [[package]]
 name = "glm-llm"
-version = "2.9.0"
+version = "2.9.1"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -1649,7 +1650,7 @@ dependencies = [
 
 [[package]]
 name = "glm-mcp"
-version = "2.9.0"
+version = "2.9.1"
 dependencies = [
  "chrono",
  "futures-util",
@@ -1666,7 +1667,7 @@ dependencies = [
 
 [[package]]
 name = "glm-memory"
-version = "2.9.0"
+version = "2.9.1"
 dependencies = [
  "glm-core",
  "rusqlite",
@@ -1679,7 +1680,7 @@ dependencies = [
 
 [[package]]
 name = "glm-server"
-version = "2.9.0"
+version = "2.9.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -1696,7 +1697,7 @@ dependencies = [
 
 [[package]]
 name = "glm-tools"
-version = "2.9.0"
+version = "2.9.1"
 dependencies = [
  "reqwest 0.12.28",
  "scraper",
@@ -1709,7 +1710,7 @@ dependencies = [
 
 [[package]]
 name = "glm-voice"
-version = "2.9.0"
+version = "2.9.1"
 dependencies = [
  "serde",
 ]

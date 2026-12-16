@@ -61,6 +61,11 @@
     <content_attribute id="social-chat">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="2.9.1" date="2026-12-16">
+      <description>
+        <p>Correctifs stabilité et liens : suppression des animations SVG infinies des avatars/halo qui saturaient WebKitGTK et provoquaient gels/crashs ; ouverture des liens de conversation dans le navigateur système via une commande Tauri validée.</p>
+      </description>
+    </release>
     <release version="2.9.0" date="2026-12-16">
       <description>
         <p>Maîtrise des données : bundle d’export/restauration complet avec inspection dry-run, stratégies écraser/fusionner/dupliquer, sauvegardes automatiques avant migration, palette globale Ctrl+K sur 9 sources, Doctor Données, E2E étendus et audit axe-core.</p>

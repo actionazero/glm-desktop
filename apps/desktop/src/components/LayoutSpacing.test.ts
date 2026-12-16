@@ -47,4 +47,14 @@ describe("Grille d'espacement et layouts", () => {
     expect(chat).toContain("@container (max-width: 760px)");
     expect(app).toContain("@container (max-width: 360px)");
   });
+
+  it("aucune animation SVG infinie sur les avatars Dot ni le halo (CPU WebKit)", () => {
+    // Les animations infinies sur SVG/filter faisaient tourner le WebProcess à
+    // ~45 % CPU au repos sur WebKitGTK (gel/crash). Garde-fou de non-régression.
+    expect(app).not.toContain("dot-breathe");
+    expect(app).not.toContain("dot-blink");
+    expect(app).not.toContain("halo-pulse");
+    expect(app).not.toContain("dot-talk");
+    expect(app).not.toMatch(/\.dot[^}]*\{[^}]*animation:[^;}]*infinite/s);
+  });
 });

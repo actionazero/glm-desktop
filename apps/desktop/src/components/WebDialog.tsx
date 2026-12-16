@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { ExternalLink, Globe, Search, X } from "lucide-react";
+import { ExternalLink as ExternalLinkIcon, Globe, Search, X } from "lucide-react";
 import type { FetchedPage, SearchResult } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { errorMessage } from "../lib/tauri";
 import { translate, type MessageKey } from "../i18n";
+import { ExternalLink as ExternalLinkComponent } from "./ExternalLink";
 
 function insertIntoComposer(text: string, onDone: () => void) {
   window.dispatchEvent(
@@ -138,9 +139,9 @@ export function WebDialog({
             <div className="web-page">
               <header>
                 <h3>{page.title || page.url}</h3>
-                <a href={page.url} target="_blank" rel="noreferrer noopener">
-                  {page.url} <ExternalLink size={12} />
-                </a>
+                <ExternalLinkComponent href={page.url}>
+                  {page.url} <ExternalLinkIcon size={12} />
+                </ExternalLinkComponent>
                 {page.source && (
                   <span className="web-page-source">
                     {t("web.source")} : {page.source}
@@ -174,14 +175,12 @@ export function WebDialog({
                   <article className="web-result" key={result.url}>
                     <div className="web-result-main">
                       <h3>{result.title}</h3>
-                      <a
+                      <ExternalLinkComponent
                         href={result.url}
-                        target="_blank"
-                        rel="noreferrer noopener"
                         className="web-result-url"
                       >
                         {result.url}
-                      </a>
+                      </ExternalLinkComponent>
                       {(result.siteName ||
                         result.date ||
                         typeof result.score === "number" ||

@@ -1,4 +1,4 @@
-# Dérivation Nix de GLM Desktop (2.9.0).
+# Dérivation Nix de GLM Desktop (2.9.1).
 #
 # Le flake racine fournit `src = self` (l'arbre du dépôt), ce qui évite tout
 # hachage auto-référentiel et permet `nix run github:actionazero/glm-desktop`.
@@ -32,7 +32,7 @@
 
 rustPlatform.buildRustPackage rec {
   pname = "glm-desktop";
-  version = "2.9.0";
+  version = "2.9.1";
 
   inherit src;
 

@@ -2,6 +2,79 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.9.1] — 2026-12-16
+
+### Corrigé — gel/crash WebKitWebProcess (CPU 100 % au repos)
+
+- **Diagnostic** : `coredumpctl info 32978` montrait `WebKitWebProcess`
+  (SIGABRT, thread `WatchDogQueue`) avec le message GLib (symbolisé via
+  debuginfod) : « WebProcess didn't exit as expected after the UI process
+  connection was closed » ; l’unité applicative avait consommé **1 h 53 min
+  de CPU en 53 min** (pic 1,9 Go). Reproduit en lançant l’application sur une
+  copie de données vide ou la base réelle : `WebKitWebProcess` ~40-55 % +
+  processus `glm-desktop` ~30 % au repos. Isolation dans WebKitGTK : les
+  animations CSS infinies sur les SVG `.dot-body-group` (`dot-breathe`,
+  `dot-think`, `dot-look`, `dot-talk`) et `.dot-eye` (`dot-blink`) ainsi que
+  le halo (`halo-pulse`) forçaient un repaint/compositing continu ; leur
+  suppression ramène le WebProcess à ~0 % au repos (mesuré sur la page build).
+- **Corrections** :
+  - suppression des animations SVG infinies des avatars Dot et du halo
+    (`apps/desktop/src/styles/app.css`) ; les états `thinking`, `speaking`,
+    `happy`, `error` restent distincts par la géométrie/animations finies ;
+  - suppression du `document.title` de debug dans `MessageList.tsx` (le titre
+    de fenêtre reste « GLM Desktop ») ;
+  - garde-fou Vitest dans `LayoutSpacing.test.ts` interdisant le retour de
+    `dot-breathe`, `dot-blink`, `halo-pulse`, `dot-talk` ou d’une animation
+    infinie sur `.dot`.
+- **Vérifié** : la sonde WebKitGTK passe de 45 % à **0 %** au repos (vide ou
+  messages chargés) et le processus principal redescend ; l’application
+  installée 2.9.1 est relancée sur une copie de la base réelle et contrôlée
+  (CPU, mémoire, absence de nouveau coredump WebKit).
+
+### Corrigé — les liens de la conversation ne s’ouvraient pas
+
+- **Cause** : les ancres Markdown/WebDialog/AgentGallery utilisaient
+  `target="_blank"` sans gestion Tauri : la WebView ne crée pas de nouvelle
+  fenêtre et le clic ne faisait rien (le lien restait inerte).
+- **Corrections** :
+  - commande Tauri `open_external_url` (`commands_links.rs`) : validation
+    stricte des schémas (`http`, `https`, `mailto` uniquement, refus
+    `javascript:`, `data:`, `file:`, `ftp:`, URL vides/espaces/trop longues),
+    lancement de `xdg-open` (repli `gio open`), sans attente ni héritage
+    stdout/stderr ;
+  - composant `ExternalLink` + helper `lib/links.ts` : intercepte le clic
+    (`preventDefault`) et ouvre le navigateur système via Tauri en production
+    ou `window.open(..., "noopener,noreferrer")` en aperçu ; appliqué à
+    `Markdown` (liens et autoliens GFM), `WebDialog` et `AgentGallery` ;
+  - tests : 2 tests Rust de validation d’URL, 3 tests Vitest
+    `Markdown.test.tsx` (lien Markdown, autolien + mailto, schéma dangereux
+    refusé), 1 E2E `links.spec.ts` (clic sur lien blogspot + lien Markdown,
+    `window.open` local appelé, URL d’application inchangée).
+- **Vérifié** : `open_external_url` valide et refuse les schémas dangereux ;
+  `xdg-open`/`gio` présents ; test E2E liens vert ; le clic ouvre le
+  navigateur système sans naviguer la WebView.
+
+### Vérifié
+
+- `pnpm check` vert : **249 tests Vitest / 56 fichiers**, workspace Rust,
+  clippy `-D warnings`, `cargo fmt --check`, **23 tests E2E / 10 fichiers**.
+- `cargo audit` (0 vulnérabilité), `cargo deny check` OK,
+  `pnpm audit --prod` sans vulnérabilité connue.
+- Paquet `glm-desktop-2.9.1-1-x86_64.pkg.tar.zst` (19 072 991 octets, SHA256
+  `47ea5034d5dabdca5e50b369334f2b620b62a2b850c8ad8947fd532a77445318`),
+  AppImage `GLM-Desktop_2.9.1_amd64.AppImage` (118 192 632 octets, SHA256
+  `ba4ac05d29408ec249b2e8e7738aa6060af8dc886fea94d14e6bb56d153f93a5`),
+  signatures `.asc`/`.minisig` et `SHA256SUMS` publiés ; paquet installé via
+  `pkexec pacman -U` et vérifié (`glm --version` → `glm 2.9.1`).
+
+### Limites
+
+- Les animations non-SVG (spinners, curseur de streaming) restent actives
+  lorsqu’une action est en cours ; elles sont brèves et sans impact au repos.
+- L’ouverture externe s’appuie sur `xdg-open`/`gio` de l’hôte (paquet Arch) ;
+  dans un bac à sable Flatpak sans portail, ce mécanisme pourra nécessiter une
+  évolution vers un plugin opener natif.
+
 ## [2.9.0] — 2026-12-16
 
 ### Ajouté — maîtrise des données
