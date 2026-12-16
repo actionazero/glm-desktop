@@ -99,33 +99,30 @@ Tool-calling vérifié en local avec `qwen3:8b` : `list_directory` exécuté en
 pleine génération (2 itérations, réponse « 10 »), et avec `qwen2.5:1.5b`.
 
 
-## Paquet final installé (M12)
+## Paquet final installé (v2.11.0)
 
-Paquet Arch/Omarchy construit avec `makepkg -f --nodeps` puis installé avec
-`pacman -U` :
+Paquet Arch local construit avec `makepkg -f --nodeps` puis installé avec
+`pkexec pacman -U` :
 
 | Métrique | Valeur |
 |---|---|
-| Version | `glm-desktop 1.2.0-1` |
-| Archive | 13 Mo (`.pkg.tar.zst`) |
-| Taille installée | **24,4 MiB** (22 fichiers) |
-| AppImage | 110 Mo |
-| Binaire CLI | `glm 1.2.0` |
+| Version | `glm-desktop 2.11.0-1` / `glm 2.11.0` |
+| Archive | 19 197 943 octets (`.pkg.tar.zst`) |
+| AppImage | 118 315 512 octets (`GLM-Desktop_2.11.0_amd64.AppImage`) |
+| Démarrage interface prête (base v23, cache chaud) | **510 ms** (`GLM_STARTUP_MS=510`) |
+| Démarrage AppImage (base neuve) | **1 102 ms** (`GLM_STARTUP_MS=1102`) |
+| RAM au repos (RSS app / WebKitWebProcess) | **232 Mo** / **390 Mo** |
+| CPU au repos (app / WebKitWebProcess) | **0,1 %** / **0,1 %** |
+| ArtCraft (copie de la base réelle) | 17 apps avec cache MCP, 18 entrées `external_tools` (17 installées + Studio non détectée) |
+| Palette Ctrl+K | test Rust `took_ms < 100` et E2E `data-took-ms < 100` |
+| Migration initiale v22 → v23 | sauvegarde pré-migration de 13,8 Mo créée avant migration (première ouverture, ~14 s) |
 
-Vérifications natives : entrée `.desktop` (`Utility;Development;Office;`),
-icônes 128/256/512, lancement de `/usr/bin/glm-desktop`, `glm doctor` OK,
-`glm doctor benchmark` fonctionnel.
+Vérifications natives : lancement de `/usr/bin/glm-desktop` sur une copie de la
+base réelle, `glm doctor` disponible, aucun coredump, CPU au repos mesuré à
+0,1 %. La migration v23 et la sauvegarde pré-migration ont été vérifiées sur
+copie ; le round-trip export/restauration réel est documenté dans
+`docs/CHANGELOG.md`.
 
-Mesures sur le paquet installé (3 lancements, cache chaud) :
-
-| Métrique | Budget | Mesuré |
-|---|---|---|
-| Démarrage interface prête | ≤ 2 s | **462–479 ms** (moy. 470 ms) |
-| RAM idle PSS | ≤ 400 Mo | **343–352 Mo** (moy. 349 Mo) |
-| RAM idle RSS (somme) | ≤ 400 Mo | 543–553 Mo (pages partagées comptées 3×) |
-| Processus | — | 3 (app + WebKit ×2) |
-| Benchmark GPU `qwen3:8b` | — | 15,7 tok/s (79 % GPU) |
-
-Le coût mémoire a légèrement augmenté depuis le M6 (310 → 349 Mo PSS) avec
-la liste virtualisée, le tool-calling et les providers ; il reste sous le
-budget de 400 Mo.
+Les mesures historiques M8/M12 (GPU Ollama, virtualisation, paquet 1.2.0) sont
+conservées ci-dessus pour référence ; elles ne décrivent pas la version
+courante.

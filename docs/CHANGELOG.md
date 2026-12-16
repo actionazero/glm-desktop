@@ -89,8 +89,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
     lancée sur cette machine (`timeout 10` → reste active, aucun crash,
     `GLM_STARTUP_MS=1102`) ;
   - signatures `.asc` et `.minisig` vérifiées (`gpg --verify`, `sha256sum -c`).
-- **Installation** : preuves ajoutées ci-dessous après `pkexec pacman -U` et
-  vérification de l'application installée.
+- **Application installée** : `pkexec pacman -U` → `glm-desktop 2.11.0-1`,
+  `glm --version` → `glm 2.11.0`. Lancement de `/usr/bin/glm-desktop` sur une
+  copie de la base réelle v23 : `GLM_STARTUP_MS=510`, **18 entrées**
+  `external_tools` (17 installées + ArtCraft Studio non détectée), **17 apps
+  avec cache MCP**, CPU au repos `glm-desktop 0,1 %` /
+  `WebKitWebProcess 0,1 %` (RSS 232 Mo / 390 Mo), aucun coredump ; mesures
+  reportées dans `docs/PERFORMANCE.md`.
 
 ### Limites
 
