@@ -1060,12 +1060,13 @@
   transform-origin: center;
 }
 
-/* Animations des avatars : portées uniquement par l'enveloppe HTML `.dot`
-   via des transitions déclenchées par un unique ordonnanceur JS (classes
-   `dots-blink`, `dots-tick` sur <body>). Aucune animation CSS infinie sur les
-   groupes SVG internes et aucun zoom de repos (`dot--idle`) : sur WebKitGTK
-   ces animations repeignent le SVG en continu (~45 % CPU au repos, gel/crash
-   du WebProcess). Le clignement et les états actifs restent animés. */
+/* Animations des avatars : portées uniquement par des transitions HTML/SVG
+   déclenchées par un unique ordonnanceur JS (classes `dots-blink`,
+   `dots-talk`, `dots-tick` sur <body>). Aucune animation CSS infinie sur les
+   groupes SVG internes et aucun zoom avant/arrière (repos ou états actifs) :
+   sur WebKitGTK ces animations repeignent le SVG en continu (~45 % CPU au
+   repos, gel/crash du WebProcess). Le clignement, la bouche qui parle et les
+   autres états restent animés. */
 .dot {
   transform-origin: center;
   transition: transform 500ms ease-in-out;
@@ -1077,11 +1078,11 @@
 }
 
 body.dots-tick .dot--thinking {
-  transform: translateY(-2px) rotate(1.5deg) scale(1.04);
+  transform: translateY(-2px) rotate(1.5deg);
 }
 
 body.dots-tick .dot--speaking {
-  transform: scale(1.05) translateY(-1px);
+  transform: translateY(-1px);
 }
 
 .dot--happy {
@@ -1107,10 +1108,17 @@ body.dots-blink .dot-eyes {
   transform-origin: center;
 }
 
+/* Parole : la bouche oscille pendant que l'agent travaille (classe JS
+   `dots-talk`), sans zoom de l'avatar. */
 .dot--speaking .dot-mouth {
-  transform: scaleY(0.7);
+  transform: scaleY(0.55);
   transform-box: fill-box;
   transform-origin: center;
+  transition: transform 150ms ease-in-out;
+}
+
+body.dots-talk .dot--speaking .dot-mouth {
+  transform: scaleY(1);
 }
 
 /* ---------------- Animations ---------------- */

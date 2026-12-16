@@ -56,13 +56,13 @@ Seuls le **paquet Arch local** et l'**AppImage** sont pris en charge.
 ```bash
 # Arch / Omarchy — paquet local
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.11.2-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.11.2
+pkexec pacman -U glm-desktop-2.11.3-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.11.3
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage
-chmod +x GLM-Desktop_2.11.2_amd64.AppImage
-./GLM-Desktop_2.11.2_amd64.AppImage
+chmod +x GLM-Desktop_2.11.3_amd64.AppImage
+./GLM-Desktop_2.11.3_amd64.AppImage
 ```
 
 Prérequis Arch : `base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1 libsoup3`,
@@ -72,7 +72,7 @@ plus `bubblewrap`, `wl-clipboard`, `grim`, `slurp`, `tesseract`, `poppler`,
 
 ### Vérifier les téléchargements
 
-Clé de signature : `ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92`
+Clé de signature : `46FCE34AF0175C79A90B3D75821961D28AC97C4C`
 (`Action Azero <actionazero@gmail.com>`, clé publique dans
 [packaging/glm-desktop-signing.asc](packaging/glm-desktop-signing.asc)).
 
@@ -80,8 +80,8 @@ Clé de signature : `ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.11.2-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.11.2-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.11.3-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.11.3-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé
@@ -186,7 +186,7 @@ secrets dans le Secret Service ; outils sandboxés `bwrap`. Détails :
 - [PROVIDERS](docs/PROVIDERS.md) — providers, tool-calling, 11 connecteurs
 - [ADAPTERS](docs/ADAPTERS.md) — 24 adaptateurs de la flotte
 - [ARCHITECTURE](docs/ARCHITECTURE.md) — crates, flux, serveur local, données, palette
-- [PERFORMANCE](docs/PERFORMANCE.md) — mesures réelles v2.11.2
+- [PERFORMANCE](docs/PERFORMANCE.md) — mesures réelles v2.11.3
 - [DESIGN](docs/DESIGN.md) — design system Graphite Aurora
 - [OMARCHY](docs/OMARCHY.md) — intégration Hyprland, raccourcis, notifications
 - [PACKAGING](packaging/README.md) — paquet Arch local et AppImage

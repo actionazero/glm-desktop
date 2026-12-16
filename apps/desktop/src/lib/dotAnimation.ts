@@ -3,9 +3,10 @@
  *
  * Les animations CSS infinies sur les SVG internes des avatars saturaient
  * WebKitGTK (~45 % CPU au repos, gel/crash). On pilote donc des transitions
- * HTML courtes et espacées avec un seul intervalle global : clignement des
- * yeux, et animation rapide uniquement lorsqu'un avatar `thinking`/`speaking`
- * est présent. L'avatar au repos ne zoome plus (pas de respiration).
+ * courtes avec un seul intervalle global : clignement des yeux, animation de
+ * la bouche lorsqu'un avatar `speaking` parle pendant le travail de l'agent,
+ * et léger mouvement des états actifs sans zoom avant/arrière. L'avatar au
+ * repos ne zoome plus (pas de respiration).
  */
 export function startDotAnimation(): () => void {
   if (typeof window === "undefined" || typeof document === "undefined") {
@@ -28,7 +29,23 @@ export function startDotAnimation(): () => void {
     blinkTimer = window.setTimeout(() => body.classList.remove("dots-blink"), 100);
   }, 5000);
 
-  // États actifs : petite oscillation rapide seulement si un avatar
+  // Parole : la bouche s'ouvre et se ferme tant qu'un avatar `speaking`
+  // est monté (réponse en streaming pendant que l'agent travaille).
+  let talk = false;
+  const talkTimer = window.setInterval(() => {
+    const speaking = body.querySelector(".dot--speaking");
+    if (!canAnimate() || !speaking) {
+      if (talk) {
+        talk = false;
+        body.classList.remove("dots-talk");
+      }
+      return;
+    }
+    talk = !talk;
+    body.classList.toggle("dots-talk", talk);
+  }, 160);
+
+  // États actifs : léger déplacement (sans zoom) seulement si un avatar
   // `thinking` ou `speaking` est monté (streaming, chargement).
   let tick = false;
   const tickTimer = window.setInterval(() => {
@@ -47,7 +64,8 @@ export function startDotAnimation(): () => void {
   return () => {
     window.clearInterval(blinkTimerId);
     window.clearTimeout(blinkTimer);
+    window.clearInterval(talkTimer);
     window.clearInterval(tickTimer);
-    body.classList.remove("dots-blink", "dots-tick");
+    body.classList.remove("dots-blink", "dots-talk", "dots-tick");
   };
 }

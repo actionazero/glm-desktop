@@ -12,18 +12,25 @@ describe("ordonnanceur des animations d'avatars", () => {
     document.body.className = "";
   });
 
-  it("cligne et anime les états actifs sans zoom de repos ni animation SVG", () => {
+  it("anime la bouche quand l'avatar parle, cligne et bouge sans zoom ni animation SVG", () => {
     const stop = startDotAnimation();
     // Aucun zoom avant/arrière au repos : pas de classe de respiration.
     expect(document.body.classList.contains("dots-inhale")).toBe(false);
 
-    // État actif (thinking/speaking) : oscillation rapide.
+    // État actif (speaking) : la bouche s'ouvre et se ferme, l'avatar ne zoome pas.
     const dot = document.createElement("span");
     dot.className = "dot dot--speaking";
     document.body.appendChild(dot);
-    vi.advanceTimersByTime(900);
-    expect(document.body.classList.contains("dots-tick")).toBe(true);
+    vi.advanceTimersByTime(160);
+    expect(document.body.classList.contains("dots-talk")).toBe(true);
     expect(document.body.classList.contains("dots-inhale")).toBe(false);
+    vi.advanceTimersByTime(160);
+    expect(document.body.classList.contains("dots-talk")).toBe(false);
+    expect(document.body.classList.contains("dots-inhale")).toBe(false);
+
+    // État actif (thinking/speaking) : léger déplacement périodique.
+    vi.advanceTimersByTime(580);
+    expect(document.body.classList.contains("dots-tick")).toBe(true);
 
     // Clignement bref quand un avatar est présent (t = 5 s).
     vi.advanceTimersByTime(4100);
@@ -33,18 +40,24 @@ describe("ordonnanceur des animations d'avatars", () => {
 
     stop();
     expect(document.body.classList.contains("dots-blink")).toBe(false);
+    expect(document.body.classList.contains("dots-talk")).toBe(false);
     expect(document.body.classList.contains("dots-tick")).toBe(false);
-    expect(document.body.classList.contains("dots-inhale")).toBe(false);
     dot.remove();
   });
 
   it("ne fait rien si les animations sont désactivées", () => {
     document.body.classList.add("no-animations");
+    const dot = document.createElement("span");
+    dot.className = "dot dot--speaking";
+    document.body.appendChild(dot);
     const stop = startDotAnimation();
     expect(document.body.classList.contains("dots-inhale")).toBe(false);
     vi.advanceTimersByTime(10000);
     expect(document.body.classList.contains("dots-blink")).toBe(false);
+    expect(document.body.classList.contains("dots-talk")).toBe(false);
+    expect(document.body.classList.contains("dots-tick")).toBe(false);
     expect(document.body.classList.contains("dots-inhale")).toBe(false);
     stop();
+    dot.remove();
   });
 });

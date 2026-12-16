@@ -2,6 +2,43 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.11.3] — 2026-12-16
+
+### Corrigé — parole animée des avatars pendant le travail de l'agent, sans zoom
+
+- **Animation de parole rétablie** : quand un avatar `speaking` est affiché
+  pendant que l'agent travaille (réponse en streaming), la bouche s'ouvre et se
+  ferme via la classe `dots-talk` pilotée par l'ordonnanceur JS unique
+  (`dotAnimation.ts`, bascule toutes les 160 ms, transition
+  `transform 150 ms`), sans animation CSS infinie sur les groupes SVG.
+- **Zoom avant/arrière supprimé** : les transformations `scale(...)` des états
+  actifs `thinking`/`speaking` (`body.dots-tick`) sont retirées ; ils conservent
+  leur léger déplacement (translation/rotation). L'avatar au repos reste sans
+  zoom (pas de `dots-inhale`). Le clignement des yeux, `happy`, `error`, les
+  transitions et le respect de `prefers-reduced-motion` / Apparence →
+  Animations sont inchangés.
+- Tests mis à jour : `dotAnimation.test.ts` vérifie l'ouverture/fermeture de la
+  bouche (`dots-talk`), le clignement et l'absence de zoom ; `LayoutSpacing.test.ts`
+  exige la règle de parole et interdit `scale(` sur les états actifs comme les
+  animations SVG infinies.
+- **Rotation des clés de signature** : nouvelles clés GPG
+  `46FCE34AF0175C79A90B3D75821961D28AC97C4C` (ancienne clé publique conservée
+  dans `packaging/glm-desktop-signing.asc` pour vérifier les releases ≤ 2.11.2)
+  et Minisign `7FB346E3F413B8C1` (clé publique mise à jour dans `updater.rs`,
+  clé privée stockée dans le Secret Service, signature de test mise à jour).
+- **Vérifié** : `pnpm check` vert : **251 tests Vitest / 57 fichiers**,
+  workspace Rust **478 passés / 23 ignorés**, fmt, clippy `-D warnings`,
+  **27 tests E2E / 10 fichiers**, axe-core : 0 violation. Audits : `cargo audit`
+  0 vulnérabilité (2 avertissements « unmaintained » tolérés : `chrono`,
+  `ttf-parser`), `cargo deny check` OK, `pnpm audit --prod` sans vulnérabilité
+  connue.
+- **Build** : `glm-desktop-2.11.3-1-x86_64.pkg.tar.zst` (19 064 794 octets,
+  SHA256 `d0140ce75b3c9f0703b0d864da4df8e1cd6a5d9461b0058aa8f2c3db8250ddfd`)
+  et `GLM-Desktop_2.11.3_amd64.AppImage` (118 135 288 octets, SHA256
+  `32f1ba1dcaadf44e3d9977e9035424ff28cc54e61f4cd0e29f1c1cdb08a1f854`),
+  lancée sur cette machine (`GLM_STARTUP_MS=1776`, reste active, aucun crash) ;
+  signatures `.asc` / `.minisig` et `SHA256SUMS` vérifiées.
+
 ## [2.11.2] — 2026-12-16
 
 ### Retiré — intégration ArtCraft supprimée (MCP générique conservé)

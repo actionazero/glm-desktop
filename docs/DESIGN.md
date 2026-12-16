@@ -60,6 +60,7 @@ globalement** (media query dans `global.css`).
 
 Générés procéduralement depuis un seed (FNV-1a → PRNG xorshift32) :
 contour organique (10 points), palette 2 couleurs, yeux, accessoire, taches.
-Même seed = même Dot. États : `idle` (respiration 4 s, clignement 5,4 s),
-`thinking`, `speaking` (bouche synchronisée), `happy`, `error`.
+Même seed = même Dot. États : `idle` (clignement 5 s, sans zoom),
+`thinking` (léger déplacement), `speaking` (bouche animée pendant le travail de
+l'agent, sans zoom), `happy`, `error`.
 Implémentation : `apps/desktop/src/lib/dot.ts` + `components/DotAvatar.tsx`.

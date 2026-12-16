@@ -393,12 +393,15 @@ d'indexer un document vide.
 
 ## Signature et chaîne d'approvisionnement (2.8.0)
 
-- **GPG** : clé dédiée `ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92` pour les
-  tags signés et les signatures détachées `.asc` des assets ; clé publique
-  versionnée dans `packaging/glm-desktop-signing.asc`.
-- **Updater** : signature Minisign (clé `BA5BCCC0F09DEA03`) vérifiée dans
-  Rust via `minisign-verify` avec la clé publique embarquée avant le SHA256 et
-  l'installation ; la clé privée reste dans le Secret Service.
+- **GPG** : clé dédiée `46FCE34AF0175C79A90B3D75821961D28AC97C4C` (rotation
+  du 16/12/2026, l'ancienne clé `ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92`
+  reste dans `packaging/glm-desktop-signing.asc` pour vérifier les releases
+  ≤ 2.11.2) pour les tags signés et les signatures détachées `.asc` des
+  assets ; clés publiques versionnées dans `packaging/glm-desktop-signing.asc`.
+- **Updater** : signature Minisign (clé `7FB346E3F413B8C1`, rotation du
+  16/12/2026) vérifiée dans Rust via `minisign-verify` avec la clé publique
+  embarquée avant le SHA256 et l'installation ; la clé privée reste dans le
+  Secret Service.
 - **Dépendances** : Dependabot (groupes patch/mineur, pas d'automerge, pas de
   majeures automatiques) ; CI `cargo audit` et `cargo deny check` bloquants,
   `pnpm audit --prod --audit-level=high` informatif.

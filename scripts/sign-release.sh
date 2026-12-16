@@ -8,7 +8,7 @@ if [ "$#" -eq 0 ]; then
   exit 2
 fi
 
-KEY="${GLM_GPG_KEY:-ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92}"
+KEY="${GLM_GPG_KEY:-46FCE34AF0175C79A90B3D75821961D28AC97C4C}"
 for file in "$@"; do
   if [ ! -f "$file" ]; then
     echo "fichier introuvable : $file" >&2

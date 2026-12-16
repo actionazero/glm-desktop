@@ -4,8 +4,8 @@
 
 | Usage | Clé | Emplacement |
 |---|---|---|
-| Signature des tags et des assets (OpenPGP) | `ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92` (`Action Azero <actionazero@gmail.com>`) | trousseau GPG local ; clé publique dans `packaging/glm-desktop-signing.asc` |
-| Signature des paquets pour l'updater intégré (Minisign) | `BA5BCCC0F09DEA03` | clé publique embarquée dans `apps/desktop/src-tauri/src/updater.rs` ; clé privée dans le Secret Service (`service=glm-desktop`, `account=signing/updater-key`) |
+| Signature des tags et des assets (OpenPGP) | `46FCE34AF0175C79A90B3D75821961D28AC97C4C` (`Action Azero <actionazero@gmail.com>`) | trousseau GPG local ; clés publiques (courante + ancienne `ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92` pour les releases ≤ 2.11.2) dans `packaging/glm-desktop-signing.asc` |
+| Signature des paquets pour l'updater intégré (Minisign) | `7FB346E3F413B8C1` | clé publique embarquée dans `apps/desktop/src-tauri/src/updater.rs` ; clé privée dans le Secret Service (`service=glm-desktop`, `account=signing/updater-key`) |
 
 Aucune clé privée n'est présente dans le dépôt.
 
@@ -56,8 +56,8 @@ CHANGELOG.
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.11.2-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.11.2-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.11.3-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.11.3-1-x86_64.pkg.tar.zst
 ```
 
 L'updater intégré vérifie en plus la signature Minisign `.pkg.tar.zst.minisig`
