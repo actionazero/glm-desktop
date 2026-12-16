@@ -29,7 +29,8 @@ makedepends=('rust' 'nodejs' 'pnpm' 'base-devel')
 conflicts=('glm-desktop-git')
 source=("$pkgname-$pkgver.tar.gz::https://github.com/actionazero/glm-desktop/archive/refs/tags/v$pkgver.tar.gz")
 # Somme SHA256 de l'archive GitHub du tag v2.9.1 (vérifiée).
-sha256sums=('SKIP')
+# Somme SHA256 de l'archive GitHub du tag v2.9.1 (vérifiée).
+sha256sums=('c7854191d870177d9564937da0171993217ec427238be87dbd04d2e63ad49c06')
 
 build() {
   cd "$pkgname-$pkgver"

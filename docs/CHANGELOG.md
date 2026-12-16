@@ -28,8 +28,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
     infinie sur `.dot`.
 - **Vérifié** : la sonde WebKitGTK passe de 45 % à **0 %** au repos (vide ou
   messages chargés) et le processus principal redescend ; l’application
-  installée 2.9.1 est relancée sur une copie de la base réelle et contrôlée
-  (CPU, mémoire, absence de nouveau coredump WebKit).
+  installée `glm-desktop 2.9.1-1` est relancée sur une copie de la base réelle
+  (session 25 messages) : `glm-desktop` **0,0 % CPU / 239 Mo**, 
+  `WebKitWebProcess` **0,0 % CPU / 389 Mo** sur 6 s après démarrage (contre
+  ~30 % + ~45 % avant), aucun nouveau coredump WebKit.
 
 ### Corrigé — les liens de la conversation ne s’ouvraient pas
 
@@ -65,7 +67,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   AppImage `GLM-Desktop_2.9.1_amd64.AppImage` (118 192 632 octets, SHA256
   `ba4ac05d29408ec249b2e8e7738aa6060af8dc886fea94d14e6bb56d153f93a5`),
   signatures `.asc`/`.minisig` et `SHA256SUMS` publiés ; paquet installé via
-  `pkexec pacman -U` et vérifié (`glm --version` → `glm 2.9.1`).
+  `pkexec pacman -U` et vérifié (`glm-desktop 2.9.1-1`,
+  `glm --version` → `glm 2.9.1`).
+- AUR : archive du tag `v2.9.1` vérifiée (`c7854191d870177d9564937da0171993217ec427238be87dbd04d2e63ad49c06`),
+  reportée dans `packaging/aur/PKGBUILD` et `.SRCINFO` (commit de suivi).
 
 ### Limites
 
