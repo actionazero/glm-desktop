@@ -156,8 +156,8 @@ use commands_studio::{
     studio_search_files,
 };
 use commands_subagents::{
-    subagent_cancel, subagent_max_parallel_get, subagent_max_parallel_set, subagent_start,
-    subagent_template_delete, subagent_template_save, subagent_templates_list,
+    subagent_cancel, subagent_max_parallel_get, subagent_max_parallel_set, subagent_resume,
+    subagent_start, subagent_template_delete, subagent_template_save, subagent_templates_list,
     subagent_templates_restore, subagents_list,
 };
 use commands_terminal::{
@@ -407,6 +407,7 @@ pub fn run() {
             quit_app,
             subagents_list,
             subagent_cancel,
+            subagent_resume,
             subagent_start,
             subagent_templates_list,
             subagent_template_save,

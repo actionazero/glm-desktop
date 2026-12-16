@@ -21,6 +21,7 @@ interface SubagentsState {
   ) => Promise<SubagentView>;
   apply: (view: SubagentView) => void;
   cancel: (id: string) => Promise<void>;
+  resume: (id: string) => Promise<SubagentView>;
   saveTemplate: (input: SubagentTemplateInput) => Promise<SubagentTemplate>;
   deleteTemplate: (id: string) => Promise<void>;
   restoreBuiltinTemplates: () => Promise<number>;
@@ -95,6 +96,23 @@ export const useSubagentsStore = create<SubagentsState>()((set) => ({
       await invoke<boolean>("subagent_cancel", { id });
     } catch (error) {
       set({ error: errorMessage(error) });
+    }
+  },
+
+  resume: async (id) => {
+    try {
+      const view = await invoke<SubagentView>("subagent_resume", { id });
+      set((state) => ({
+        views: [
+          ...state.views.filter((item) => item.id !== view.id),
+          view,
+        ],
+        error: null,
+      }));
+      return view;
+    } catch (error) {
+      set({ error: errorMessage(error) });
+      throw error;
     }
   },
 

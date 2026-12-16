@@ -24,7 +24,7 @@ pub use rag::{
     LOCAL_EMBEDDING_DIM, LOCAL_EMBEDDING_MODEL, RRF_K,
 };
 
-pub const SCHEMA_VERSION: i64 = 26;
+pub const SCHEMA_VERSION: i64 = 27;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -630,6 +630,43 @@ DROP TABLE IF EXISTS artcraft_artifacts;
 DELETE FROM settings WHERE key LIKE 'artcraft.%';
 "#;
 
+/// v27 — persistance et reprise des sous-agents.
+const MIGRATION_V27: &str = r#"
+CREATE TABLE IF NOT EXISTS subagent_runs (
+    id               TEXT PRIMARY KEY,
+    parent_session_id TEXT NOT NULL DEFAULT '',
+    task             TEXT NOT NULL,
+    worktree         TEXT NOT NULL DEFAULT '',
+    branch           TEXT NOT NULL DEFAULT '',
+    template_id      TEXT,
+    template_name    TEXT,
+    template_icon    TEXT,
+    profile_id       TEXT,
+    profile_name     TEXT,
+    status           TEXT NOT NULL DEFAULT 'queued',
+    output           TEXT NOT NULL DEFAULT '',
+    reasoning        TEXT NOT NULL DEFAULT '',
+    logs             TEXT NOT NULL DEFAULT '[]',
+    report           TEXT NOT NULL DEFAULT '',
+    diff             TEXT NOT NULL DEFAULT '',
+    files_changed    INTEGER NOT NULL DEFAULT 0,
+    insertions       INTEGER NOT NULL DEFAULT 0,
+    deletions        INTEGER NOT NULL DEFAULT 0,
+    budget_used      INTEGER NOT NULL DEFAULT 0,
+    budget_total     INTEGER NOT NULL DEFAULT 0,
+    budget_exhausted INTEGER NOT NULL DEFAULT 0,
+    tokens_in        INTEGER NOT NULL DEFAULT 0,
+    tokens_out       INTEGER NOT NULL DEFAULT 0,
+    cost_usd         REAL NOT NULL DEFAULT 0,
+    error            TEXT,
+    created_at       INTEGER NOT NULL,
+    updated_at       INTEGER NOT NULL,
+    started_at       INTEGER,
+    finished_at      INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_subagent_runs_created ON subagent_runs(created_at ASC);
+"#;
+
 /// v25 — planification de flotte : tâches DAG persistées par mission.
 const MIGRATION_V25: &str = r#"
 CREATE TABLE IF NOT EXISTS fleet_tasks (
@@ -999,6 +1036,42 @@ pub struct FleetTask {
     pub mode: String,
     pub created_at: i64,
     pub updated_at: i64,
+}
+
+/// Exécution persistée d'un sous-agent (survit au redémarrage).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubagentRun {
+    pub id: String,
+    pub parent_session_id: String,
+    pub task: String,
+    pub worktree: String,
+    pub branch: String,
+    pub template_id: Option<String>,
+    pub template_name: Option<String>,
+    pub template_icon: Option<String>,
+    pub profile_id: Option<String>,
+    pub profile_name: Option<String>,
+    pub status: String,
+    pub output: String,
+    pub reasoning: String,
+    pub logs: String,
+    pub report: String,
+    pub diff: String,
+    pub files_changed: u32,
+    pub insertions: u32,
+    pub deletions: u32,
+    pub budget_used: u32,
+    pub budget_total: u32,
+    pub budget_exhausted: bool,
+    pub tokens_in: u32,
+    pub tokens_out: u32,
+    pub cost_usd: f64,
+    pub error: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub started_at: Option<i64>,
+    pub finished_at: Option<i64>,
 }
 
 /// Entrée d'insertion d'une tâche de flotte.
@@ -1488,6 +1561,9 @@ impl Db {
         if version < 26 {
             Self::migrate_v26(connection)?;
         }
+        if version < 27 {
+            Self::migrate_v27(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1585,6 +1661,12 @@ impl Db {
     /// Migration v25 idempotente : tâches de flotte planifiées (DAG).
     fn migrate_v25(connection: &Connection) -> Result<(), MemoryError> {
         connection.execute_batch(MIGRATION_V25)?;
+        Ok(())
+    }
+
+    /// Migration v27 idempotente : persistance des sous-agents.
+    fn migrate_v27(connection: &Connection) -> Result<(), MemoryError> {
+        connection.execute_batch(MIGRATION_V27)?;
         Ok(())
     }
 
@@ -5212,6 +5294,131 @@ impl Db {
         Ok(())
     }
 
+    // ---- Sous-agents persistés -------------------------------------------
+
+    pub fn save_subagent_run(&self, run: &SubagentRun) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO subagent_runs
+                (id, parent_session_id, task, worktree, branch, template_id,
+                 template_name, template_icon, profile_id, profile_name, status, output,
+                 reasoning, logs, report, diff, files_changed, insertions, deletions,
+                 budget_used, budget_total, budget_exhausted, tokens_in, tokens_out,
+                 cost_usd, error, created_at, updated_at, started_at, finished_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
+                     ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30)
+             ON CONFLICT(id) DO UPDATE SET
+                parent_session_id = excluded.parent_session_id,
+                task = excluded.task,
+                worktree = excluded.worktree,
+                branch = excluded.branch,
+                template_id = excluded.template_id,
+                template_name = excluded.template_name,
+                template_icon = excluded.template_icon,
+                profile_id = excluded.profile_id,
+                profile_name = excluded.profile_name,
+                status = excluded.status,
+                output = excluded.output,
+                reasoning = excluded.reasoning,
+                logs = excluded.logs,
+                report = excluded.report,
+                diff = excluded.diff,
+                files_changed = excluded.files_changed,
+                insertions = excluded.insertions,
+                deletions = excluded.deletions,
+                budget_used = excluded.budget_used,
+                budget_total = excluded.budget_total,
+                budget_exhausted = excluded.budget_exhausted,
+                tokens_in = excluded.tokens_in,
+                tokens_out = excluded.tokens_out,
+                cost_usd = excluded.cost_usd,
+                error = excluded.error,
+                updated_at = excluded.updated_at,
+                started_at = excluded.started_at,
+                finished_at = excluded.finished_at",
+            params![
+                run.id,
+                run.parent_session_id,
+                run.task,
+                run.worktree,
+                run.branch,
+                run.template_id,
+                run.template_name,
+                run.template_icon,
+                run.profile_id,
+                run.profile_name,
+                run.status,
+                run.output,
+                run.reasoning,
+                run.logs,
+                run.report,
+                run.diff,
+                run.files_changed as i64,
+                run.insertions as i64,
+                run.deletions as i64,
+                run.budget_used as i64,
+                run.budget_total as i64,
+                run.budget_exhausted as i64,
+                run.tokens_in as i64,
+                run.tokens_out as i64,
+                run.cost_usd,
+                run.error,
+                run.created_at,
+                run.updated_at,
+                run.started_at,
+                run.finished_at
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_subagent_runs(&self) -> Result<Vec<SubagentRun>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, parent_session_id, task, worktree, branch, template_id, template_name,
+                    template_icon, profile_id, profile_name, status, output, reasoning, logs,
+                    report, diff, files_changed, insertions, deletions, budget_used,
+                    budget_total, budget_exhausted, tokens_in, tokens_out, cost_usd, error,
+                    created_at, updated_at, started_at, finished_at
+             FROM subagent_runs ORDER BY created_at ASC",
+        )?;
+        let rows = statement.query_map([], map_subagent_run)?;
+        let mut runs = Vec::new();
+        for row in rows {
+            runs.push(row?);
+        }
+        Ok(runs)
+    }
+
+    pub fn get_subagent_run(&self, id: &str) -> Result<Option<SubagentRun>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT id, parent_session_id, task, worktree, branch, template_id, template_name,
+                        template_icon, profile_id, profile_name, status, output, reasoning, logs,
+                        report, diff, files_changed, insertions, deletions, budget_used,
+                        budget_total, budget_exhausted, tokens_in, tokens_out, cost_usd, error,
+                        created_at, updated_at, started_at, finished_at
+                 FROM subagent_runs WHERE id = ?1",
+                [id],
+                map_subagent_run,
+            )
+            .optional()?)
+    }
+
+    pub fn mark_interrupted_subagent_runs(&self) -> Result<usize, MemoryError> {
+        let connection = self.lock()?;
+        let now = now_ms();
+        let updated = connection.execute(
+            "UPDATE subagent_runs
+             SET status = 'interrupted', updated_at = ?1,
+                 finished_at = COALESCE(finished_at, ?1)
+             WHERE status IN ('queued', 'running')",
+            [now],
+        )?;
+        Ok(updated)
+    }
+
     // ---- Agents personnalisés -------------------------------------------
 
     pub fn list_custom_agents(&self) -> Result<Vec<CustomAgent>, MemoryError> {
@@ -6142,6 +6349,41 @@ fn map_agent_run(row: &rusqlite::Row<'_>) -> rusqlite::Result<AgentRun> {
         provider_id: row.get(16)?,
         provider_name: row.get(17)?,
         model: row.get(18)?,
+    })
+}
+
+fn map_subagent_run(row: &rusqlite::Row<'_>) -> rusqlite::Result<SubagentRun> {
+    Ok(SubagentRun {
+        id: row.get(0)?,
+        parent_session_id: row.get(1)?,
+        task: row.get(2)?,
+        worktree: row.get(3)?,
+        branch: row.get(4)?,
+        template_id: row.get(5)?,
+        template_name: row.get(6)?,
+        template_icon: row.get(7)?,
+        profile_id: row.get(8)?,
+        profile_name: row.get(9)?,
+        status: row.get(10)?,
+        output: row.get(11)?,
+        reasoning: row.get(12)?,
+        logs: row.get(13)?,
+        report: row.get(14)?,
+        diff: row.get(15)?,
+        files_changed: row.get::<_, i64>(16)? as u32,
+        insertions: row.get::<_, i64>(17)? as u32,
+        deletions: row.get::<_, i64>(18)? as u32,
+        budget_used: row.get::<_, i64>(19)? as u32,
+        budget_total: row.get::<_, i64>(20)? as u32,
+        budget_exhausted: row.get::<_, i64>(21)? != 0,
+        tokens_in: row.get::<_, i64>(22)? as u32,
+        tokens_out: row.get::<_, i64>(23)? as u32,
+        cost_usd: row.get(24)?,
+        error: row.get(25)?,
+        created_at: row.get(26)?,
+        updated_at: row.get(27)?,
+        started_at: row.get(28)?,
+        finished_at: row.get(29)?,
     })
 }
 
@@ -8411,6 +8653,57 @@ mod user_memory_tests {
                 .expect("get"),
             Some(vec![1.0, 0.0, 0.0])
         );
+    }
+
+    #[test]
+    fn subagent_runs_persist_and_recover_as_interrupted() {
+        let db = db();
+        let run = SubagentRun {
+            id: "sub-1".into(),
+            parent_session_id: "parent-1".into(),
+            task: "mission".into(),
+            worktree: "/tmp/wt".into(),
+            branch: "glm/sub-1".into(),
+            template_id: Some("dev-senior".into()),
+            template_name: Some("Développeur senior".into()),
+            template_icon: Some("code".into()),
+            profile_id: None,
+            profile_name: None,
+            status: "running".into(),
+            output: "sortie".into(),
+            reasoning: "raison".into(),
+            logs: r#"[{"name":"read_file","status":"done","security":"safe","result":"ok"}]"#
+                .into(),
+            report: String::new(),
+            diff: String::new(),
+            files_changed: 0,
+            insertions: 0,
+            deletions: 0,
+            budget_used: 1,
+            budget_total: 20,
+            budget_exhausted: false,
+            tokens_in: 10,
+            tokens_out: 5,
+            cost_usd: 0.01,
+            error: None,
+            created_at: 10,
+            updated_at: 10,
+            started_at: Some(10),
+            finished_at: None,
+        };
+        db.save_subagent_run(&run).expect("save");
+        assert_eq!(db.mark_interrupted_subagent_runs().expect("mark"), 1);
+        let stored = db.get_subagent_run("sub-1").expect("get").expect("présent");
+        assert_eq!(stored.status, "interrupted");
+        assert_eq!(stored.parent_session_id, "parent-1");
+        assert_eq!(stored.worktree, "/tmp/wt");
+        assert_eq!(stored.branch, "glm/sub-1");
+        assert_eq!(stored.budget_total, 20);
+        assert_eq!(stored.logs, run.logs);
+        assert!(stored.finished_at.is_some());
+        assert_eq!(db.list_subagent_runs().expect("list").len(), 1);
+        // Une deuxième récupération ne touche plus les statuts terminaux.
+        assert_eq!(db.mark_interrupted_subagent_runs().expect("mark2"), 0);
     }
 
     #[test]

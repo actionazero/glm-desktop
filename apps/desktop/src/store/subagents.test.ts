@@ -68,6 +68,24 @@ describe("sous-agents", () => {
     expect(invoke).toHaveBeenCalledWith("subagent_cancel", { id: "a1" });
   });
 
+  it("reprend un sous-agent interrompu et propage l'erreur éventuelle", async () => {
+    useSubagentsStore.getState().apply(view({ status: "interrupted" }));
+    vi.mocked(invoke).mockResolvedValueOnce(
+      view({ id: "a2", status: "running", task: "mission reprise" }),
+    );
+    const resumed = await useSubagentsStore.getState().resume("a1");
+    expect(invoke).toHaveBeenCalledWith("subagent_resume", { id: "a1" });
+    expect(resumed.id).toBe("a2");
+    expect(
+      useSubagentsStore.getState().views.some((item) => item.id === "a2"),
+    ).toBe(true);
+    vi.mocked(invoke).mockRejectedValueOnce(new Error("worktree introuvable"));
+    await expect(useSubagentsStore.getState().resume("a1")).rejects.toThrow(
+      "worktree introuvable",
+    );
+    expect(useSubagentsStore.getState().error).toContain("worktree introuvable");
+  });
+
   it("charge vues, rôles et parallélisme sans échouer si un appel manque", async () => {
     vi.mocked(invoke).mockImplementation(async (command: string) => {
       if (command === "subagents_list") return [view()];

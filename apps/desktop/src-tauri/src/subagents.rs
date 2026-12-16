@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use glm_llm::provider::Provider;
 use glm_llm::{ChatEvent, Message, SamplingOptions, ToolCall, Usage};
-use glm_memory::{Db, SubagentProfile, SubagentTemplate};
+use glm_memory::{Db, SubagentProfile, SubagentRun, SubagentTemplate};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Runtime};
 use tokio::sync::Mutex;
@@ -45,7 +45,7 @@ pub fn set_max_parallel(db: &Db, value: u32) -> Result<u32, String> {
     Ok(value)
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SubagentLog {
     pub name: String,
@@ -149,9 +149,87 @@ fn emit<R: Runtime>(app: &AppHandle<R>, view: &SubagentView) {
     let _ = app.emit(EVENT_SUBAGENT, view.clone());
 }
 
+fn view_from_run(run: SubagentRun) -> SubagentView {
+    SubagentView {
+        id: run.id,
+        parent_session: run.parent_session_id,
+        task: run.task,
+        worktree: run.worktree,
+        branch: run.branch,
+        profile_id: run.profile_id,
+        profile_name: run.profile_name,
+        template_id: run.template_id,
+        template_name: run.template_name,
+        template_icon: run.template_icon,
+        status: run.status,
+        reasoning: run.reasoning,
+        output: run.output,
+        logs: serde_json::from_str(&run.logs).unwrap_or_default(),
+        report: run.report,
+        diff: run.diff,
+        files_changed: run.files_changed,
+        insertions: run.insertions,
+        deletions: run.deletions,
+        budget_used: run.budget_used,
+        budget_total: run.budget_total,
+        budget_exhausted: run.budget_exhausted,
+        tokens_in: run.tokens_in,
+        tokens_out: run.tokens_out,
+        cost_usd: run.cost_usd,
+        active_tool: None,
+        error: run.error,
+        created_at: run.created_at,
+        updated_at: run.updated_at,
+    }
+}
+
+fn run_from_view(view: &SubagentView) -> SubagentRun {
+    let terminal = matches!(
+        view.status.as_str(),
+        "done" | "failed" | "stopped" | "interrupted"
+    );
+    SubagentRun {
+        id: view.id.clone(),
+        parent_session_id: view.parent_session.clone(),
+        task: view.task.clone(),
+        worktree: view.worktree.clone(),
+        branch: view.branch.clone(),
+        template_id: view.template_id.clone(),
+        template_name: view.template_name.clone(),
+        template_icon: view.template_icon.clone(),
+        profile_id: view.profile_id.clone(),
+        profile_name: view.profile_name.clone(),
+        status: view.status.clone(),
+        output: view.output.clone(),
+        reasoning: view.reasoning.clone(),
+        logs: serde_json::to_string(&view.logs).unwrap_or_else(|_| "[]".into()),
+        report: view.report.clone(),
+        diff: view.diff.clone(),
+        files_changed: view.files_changed,
+        insertions: view.insertions,
+        deletions: view.deletions,
+        budget_used: view.budget_used,
+        budget_total: view.budget_total,
+        budget_exhausted: view.budget_exhausted,
+        tokens_in: view.tokens_in,
+        tokens_out: view.tokens_out,
+        cost_usd: view.cost_usd,
+        error: view.error.clone(),
+        created_at: view.created_at,
+        updated_at: view.updated_at,
+        started_at: (view.status != "queued").then_some(view.created_at),
+        finished_at: terminal.then_some(view.updated_at),
+    }
+}
+
+fn persist_view(db: &Db, view: &SubagentView) {
+    let _ = db.save_subagent_run(&run_from_view(view));
+}
+
 async fn update<R: Runtime, F: FnOnce(&mut SubagentView)>(
     manager: &SubagentManager,
     app: &AppHandle<R>,
+    db: &Db,
     id: &str,
     apply: F,
 ) {
@@ -164,6 +242,7 @@ async fn update<R: Runtime, F: FnOnce(&mut SubagentView)>(
         view.updated_at = now_ms();
         view.clone()
     };
+    persist_view(db, &view);
     emit(app, &view);
 }
 
@@ -207,6 +286,23 @@ fn resolve_target(state: &AppState, role: &RoleConfig) -> Result<(String, String
 }
 
 impl SubagentManager {
+    /// Restaure les sous-agents persistés au démarrage. Les exécutions encore
+    /// `queued`/`running` sont marquées `interrupted` (reprise manuelle).
+    pub fn restore(db: &Db) -> Self {
+        let _ = db.mark_interrupted_subagent_runs();
+        let mut entries = HashMap::new();
+        if let Ok(runs) = db.list_subagent_runs() {
+            for run in runs {
+                let view = view_from_run(run);
+                entries.insert(view.id.clone(), view);
+            }
+        }
+        Self {
+            entries: Mutex::new(entries),
+            cancels: std::sync::Mutex::new(HashMap::new()),
+        }
+    }
+
     pub async fn list(&self) -> Vec<SubagentView> {
         let entries = self.entries.lock().await;
         let mut views: Vec<SubagentView> = entries.values().cloned().collect();
@@ -378,6 +474,7 @@ impl SubagentManager {
         } else {
             return Err("Sous-agents occupés, réessayez.".into());
         }
+        persist_view(&state.db, &view);
         emit(&app, &view);
 
         let manager_task = manager.clone();
@@ -441,7 +538,10 @@ async fn run<R: Runtime>(
     definitions: Vec<crate::tools::ToolSpec>,
     cancel: CancellationToken,
 ) {
-    update(&manager, &app, &id, |view| view.status = "running".into()).await;
+    update(&manager, &app, &state.db, &id, |view| {
+        view.status = "running".into()
+    })
+    .await;
     let base_prompt = format!(
         "Tu es un sous-agent de code isolé. Tu travailles uniquement dans le worktree {worktree}. \
          Accomplis la mission demandée, utilise les outils disponibles, et termine par un rapport \
@@ -469,7 +569,7 @@ async fn run<R: Runtime>(
             break;
         }
         budget_used = (iteration + 1) as u32;
-        update(&manager, &app, &id, |view| {
+        update(&manager, &app, &state.db, &id, |view| {
             view.budget_used = budget_used;
             view.budget_total = budget_total;
             view.active_tool = None;
@@ -492,7 +592,10 @@ async fn run<R: Runtime>(
             Err(error) => {
                 failed = true;
                 let message = error.to_string();
-                update(&manager, &app, &id, |view| view.error = Some(message)).await;
+                update(&manager, &app, &state.db, &id, |view| {
+                    view.error = Some(message)
+                })
+                .await;
                 break;
             }
         };
@@ -507,7 +610,10 @@ async fn run<R: Runtime>(
                     crate::output::trim_tail(&mut output, MAX_OUTPUT);
                     if last_emit.elapsed() >= Duration::from_millis(400) {
                         let snapshot = output.clone();
-                        update(&manager, &app, &id, |view| view.output = snapshot).await;
+                        update(&manager, &app, &state.db, &id, |view| {
+                            view.output = snapshot
+                        })
+                        .await;
                         last_emit = Instant::now();
                     }
                 }
@@ -515,7 +621,10 @@ async fn run<R: Runtime>(
                     reasoning.push_str(&delta);
                     if last_emit.elapsed() >= Duration::from_millis(400) {
                         let snapshot = reasoning.clone();
-                        update(&manager, &app, &id, |view| view.reasoning = snapshot).await;
+                        update(&manager, &app, &state.db, &id, |view| {
+                            view.reasoning = snapshot
+                        })
+                        .await;
                         last_emit = Instant::now();
                     }
                 }
@@ -547,7 +656,10 @@ async fn run<R: Runtime>(
                 }
                 ChatEvent::Error { message } => {
                     failed = true;
-                    update(&manager, &app, &id, |view| view.error = Some(message)).await;
+                    update(&manager, &app, &state.db, &id, |view| {
+                        view.error = Some(message)
+                    })
+                    .await;
                     break;
                 }
             }
@@ -555,7 +667,7 @@ async fn run<R: Runtime>(
         {
             let output_snapshot = output.clone();
             let reasoning_snapshot = reasoning.clone();
-            update(&manager, &app, &id, |view| {
+            update(&manager, &app, &state.db, &id, |view| {
                 view.output = output_snapshot;
                 view.reasoning = reasoning_snapshot;
                 view.budget_used = budget_used;
@@ -572,7 +684,10 @@ async fn run<R: Runtime>(
         }
         if iteration + 1 == budget {
             budget_exhausted = true;
-            update(&manager, &app, &id, |view| view.budget_exhausted = true).await;
+            update(&manager, &app, &state.db, &id, |view| {
+                view.budget_exhausted = true
+            })
+            .await;
         }
         for call in &mut calls {
             if call.id.is_empty() {
@@ -592,7 +707,7 @@ async fn run<R: Runtime>(
             } else {
                 None
             };
-            update(&manager, &app, &id, |view| {
+            update(&manager, &app, &state.db, &id, |view| {
                 view.active_tool = Some(call.name.clone())
             })
             .await;
@@ -699,7 +814,7 @@ async fn run<R: Runtime>(
                 security.as_deref(),
             );
             let logs_snapshot = logs.clone();
-            update(&manager, &app, &id, |view| {
+            update(&manager, &app, &state.db, &id, |view| {
                 view.logs = logs_snapshot;
                 view.active_tool = None;
             })
@@ -717,7 +832,7 @@ async fn run<R: Runtime>(
         "done"
     };
     let report = output.trim().to_string();
-    update(&manager, &app, &id, |view| {
+    update(&manager, &app, &state.db, &id, |view| {
         view.status = status.into();
         view.report = report;
         view.diff = diff.text;
@@ -735,9 +850,53 @@ async fn run<R: Runtime>(
         view.active_tool = None;
     })
     .await;
+    if status == "done" {
+        if let Some(view) = manager.get(&id).await {
+            if !view.report.trim().is_empty() {
+                state.queue_subagent_report(
+                    &view.parent_session,
+                    crate::state::SubagentReport {
+                        id: view.id.clone(),
+                        task: view.task.clone(),
+                        report: view.report.clone(),
+                    },
+                );
+            }
+        }
+    }
     if let Ok(mut cancels) = manager.cancels.lock() {
         cancels.remove(&id);
     }
+}
+
+/// Contexte de reprise : mission d'origine + journal de la tentative précédente.
+pub fn resume_task_text(view: &SubagentView) -> String {
+    let mut text = view.task.trim().to_string();
+    text.push_str(
+        "\n\nReprise après interruption : voici le journal de la tentative précédente.\n",
+    );
+    if !view.logs.is_empty() {
+        text.push_str("Outils déjà utilisés :\n");
+        for log in &view.logs {
+            text.push_str(&format!(
+                "- {} [{}] : {}\n",
+                log.name,
+                log.status,
+                log.result.chars().take(300).collect::<String>()
+            ));
+        }
+    }
+    if !view.output.trim().is_empty() {
+        text.push_str("Dernière sortie connue :\n");
+        text.push_str(&view.output.chars().take(2000).collect::<String>());
+        text.push('\n');
+    }
+    if !view.report.trim().is_empty() {
+        text.push_str("Dernier rapport :\n");
+        text.push_str(&view.report.chars().take(2000).collect::<String>());
+        text.push('\n');
+    }
+    text
 }
 
 async fn view_parent(manager: &SubagentManager, id: &str) -> String {
@@ -1265,6 +1424,60 @@ mod tests {
         let limit = max_parallel(&state.db);
         assert_eq!(limit, 8);
         eprintln!("PREUVE parallélisme: limite={limit} (bornes 1–8)");
+    }
+
+    #[tokio::test]
+    async fn persists_subagent_across_restart_as_interrupted_and_builds_resume_prompt() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let db_path = directory.path().join("glm.db");
+        let id;
+        {
+            let db = Db::open(&db_path).expect("db");
+            let app = tauri::test::mock_app();
+            let handle = app.handle().clone();
+            let state = AppState::new(db);
+            let dir = tempfile::tempdir().expect("dossier");
+            state
+                .db
+                .set_setting(
+                    crate::commands_settings::WORKING_DIR_KEY,
+                    dir.path().to_string_lossy().as_ref(),
+                )
+                .expect("working dir");
+            let manager = Arc::new(SubagentManager::default());
+            let view = pending_view("sub-persist", dir.path().to_string_lossy().as_ref(), 2);
+            let mut view = view;
+            view.status = "running".into();
+            view.parent_session = "parent-session".into();
+            manager
+                .entries
+                .lock()
+                .await
+                .insert(view.id.clone(), view.clone());
+            persist_view(&state.db, &view);
+            id = view.id.clone();
+            let _ = handle;
+        }
+        // Redémarrage : nouvel AppState sur la même base.
+        let db = Db::open(&db_path).expect("reopen");
+        let state = AppState::new(db);
+        let restored = state.subagents.list().await;
+        assert_eq!(restored.len(), 1);
+        assert_eq!(restored[0].id, id);
+        assert_eq!(restored[0].status, "interrupted");
+        let resumed = resume_task_text(&restored[0]);
+        assert!(resumed.contains("mission"));
+        assert!(resumed.contains("Reprise après interruption"));
+        let report = crate::state::SubagentReport {
+            id: id.clone(),
+            task: restored[0].task.clone(),
+            report: "rapport final".into(),
+        };
+        state.queue_subagent_report("parent-session", report);
+        let taken = state.take_subagent_reports("parent-session");
+        assert_eq!(taken.len(), 1);
+        assert_eq!(taken[0].report, "rapport final");
+        assert!(state.take_subagent_reports("parent-session").is_empty());
     }
 
     #[test]

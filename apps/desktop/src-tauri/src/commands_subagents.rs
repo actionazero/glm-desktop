@@ -29,6 +29,39 @@ pub fn subagent_cancel(state: State<'_, AppState>, id: String) -> Result<bool, S
     Ok(state.subagents.cancel(&id))
 }
 
+/// Reprend un sous-agent interrompu avec la même mission et le journal précédent.
+#[tauri::command]
+pub async fn subagent_resume(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<SubagentView, String> {
+    let view = state
+        .subagents
+        .get(&id)
+        .await
+        .ok_or_else(|| "Sous-agent introuvable.".to_string())?;
+    if view.status != "interrupted" && view.status != "failed" && view.status != "stopped" {
+        return Err("Ce sous-agent n'est pas interrompu.".into());
+    }
+    if !Path::new(&view.worktree).is_dir() {
+        return Err(format!(
+            "Le worktree de reprise est introuvable : {}",
+            view.worktree
+        ));
+    }
+    let task = crate::subagents::resume_task_text(&view);
+    state.subagents.spawn(
+        app,
+        state.inner().clone(),
+        view.parent_session.clone(),
+        task,
+        view.worktree.clone(),
+        view.template_id.clone(),
+        view.profile_id.clone(),
+    )
+}
+
 /// Lance un sous-agent sur un worktree isolé, avec un profil optionnel.
 ///
 /// Le worktree est créé depuis le dépôt demandé (aucune écriture dans le

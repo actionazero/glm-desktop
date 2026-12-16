@@ -25,6 +25,15 @@ pub struct PendingApproval {
     pub sender: oneshot::Sender<bool>,
 }
 
+/// Rapport final d'un sous-agent à injecter comme observation outillée dans
+/// la boucle du parent.
+#[derive(Debug, Clone)]
+pub struct SubagentReport {
+    pub id: String,
+    pub task: String,
+    pub report: String,
+}
+
 /// Approbation de portée « session », perdue au redémarrage.
 #[derive(Debug, Clone)]
 pub struct SessionApproval {
@@ -72,6 +81,9 @@ pub struct AppState {
     /// Génération de réindexation programmée (débounce des changements de
     /// modèle/provider d'embeddings).
     pub documents_reindex_generation: Arc<std::sync::atomic::AtomicU64>,
+    /// Rapports de sous-agents terminés en attente d'injection dans la
+    /// prochaine itération du parent (clé = session parente).
+    pub pending_subagent_reports: Arc<Mutex<HashMap<String, Vec<SubagentReport>>>>,
     /// Mode conversation : capture continue, VAD et lecture Piper annulable.
     pub voice: Arc<VoiceEngine>,
     /// Serveur local compatible OpenAI (M14).
@@ -96,7 +108,7 @@ impl AppState {
             terminal: Arc::new(TerminalManager::default()),
             active_session: Arc::new(Mutex::new(None)),
             active_model: Arc::new(Mutex::new(None)),
-            subagents: Arc::new(SubagentManager::default()),
+            subagents: Arc::new(SubagentManager::restore(&db)),
             automation: Arc::new(AutomationManager::default()),
             background: Arc::new(BackgroundManager::default()),
             browser_url: Arc::new(std::sync::Mutex::new(String::new())),
@@ -106,8 +118,30 @@ impl AppState {
             merges: Arc::new(Mutex::new(HashMap::new())),
             documents_lock: Arc::new(tokio::sync::Mutex::new(())),
             documents_reindex_generation: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            pending_subagent_reports: Arc::new(Mutex::new(HashMap::new())),
             voice: Arc::new(VoiceEngine::new(db.clone())),
             server: Arc::new(ServerManager::default()),
         }
+    }
+
+    /// Met en file le rapport final d'un sous-agent pour la session parente.
+    pub fn queue_subagent_report(&self, parent_session: &str, report: SubagentReport) {
+        if parent_session.trim().is_empty() {
+            return;
+        }
+        if let Ok(mut pending) = self.pending_subagent_reports.lock() {
+            pending
+                .entry(parent_session.to_string())
+                .or_default()
+                .push(report);
+        }
+    }
+
+    /// Extrait les rapports en attente pour une session (drain unique).
+    pub fn take_subagent_reports(&self, session_id: &str) -> Vec<SubagentReport> {
+        if let Ok(mut pending) = self.pending_subagent_reports.lock() {
+            return pending.remove(session_id).unwrap_or_default();
+        }
+        Vec::new()
     }
 }

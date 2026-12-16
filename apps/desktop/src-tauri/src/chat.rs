@@ -307,6 +307,7 @@ pub fn start_generation<R: Runtime>(
                 exhausted = true;
                 break;
             }
+            inject_subagent_reports(&mut conversation, state.take_subagent_reports(&session_id));
             let definitions: Vec<_> = registry
                 .iter()
                 .map(|spec| spec.definition.clone())
@@ -715,6 +716,29 @@ async fn execute_with_retry(
     }
 }
 
+/// Injecte les rapports finaux de sous-agents comme observation outillée
+/// (paire appel d'outil synthétique + résultat, comme wait_subagent).
+fn inject_subagent_reports(
+    conversation: &mut Vec<Message>,
+    reports: Vec<crate::state::SubagentReport>,
+) {
+    for report in reports {
+        let call = ToolCall {
+            id: format!("subagent-report-{}", report.id),
+            name: "wait_subagent".into(),
+            arguments: serde_json::json!({ "subagent_id": report.id }),
+        };
+        conversation.push(Message::assistant_tool_calls("", vec![call.clone()]));
+        conversation.push(Message::tool_result(
+            &call,
+            format!(
+                "Rapport final du sous-agent {} ({}) :\n{}",
+                report.id, report.task, report.report
+            ),
+        ));
+    }
+}
+
 fn tool_failure(name: &str, error: &str) -> String {
     format!(
         "L'outil {name} a échoué après 2 tentatives. Erreur : {error}\n\
@@ -958,6 +982,29 @@ mod tests {
         assert!(defaults.is_empty());
         let preset = db.require_bot("coder").expect("coder");
         assert!(sampling_for_bot(Some(&preset)).is_empty());
+    }
+
+    #[test]
+    fn injects_subagent_report_as_tool_observation_for_parent_loop() {
+        let mut conversation = vec![Message::user("mission parente")];
+        inject_subagent_reports(
+            &mut conversation,
+            vec![crate::state::SubagentReport {
+                id: "sub-42".into(),
+                task: "analyser le module".into(),
+                report: "RAPPORT-FINAL-SOUS-AGENT".into(),
+            }],
+        );
+        assert_eq!(conversation.len(), 3);
+        let tool_call = &conversation[1].tool_calls[0];
+        assert_eq!(tool_call.name, "wait_subagent");
+        assert_eq!(
+            conversation[2].tool_call_id.as_deref(),
+            Some(tool_call.id.as_str())
+        );
+        assert_eq!(conversation[2].role, Role::Tool);
+        assert!(conversation[2].content.contains("RAPPORT-FINAL-SOUS-AGENT"));
+        assert!(conversation[2].content.contains("sub-42"));
     }
 
     #[test]

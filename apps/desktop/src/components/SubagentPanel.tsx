@@ -3,6 +3,7 @@ import {
   FolderTree,
   GitBranch,
   Plus,
+  RefreshCw,
   Square,
   Users,
   X,
@@ -25,9 +26,15 @@ function statusKey(status: string): MessageKey {
       return "subagent.status.failed";
     case "stopped":
       return "subagent.status.stopped";
+    case "interrupted":
+      return "subagent.status.interrupted";
     default:
       return "subagent.status.queued";
   }
+}
+
+function canResume(status: string): boolean {
+  return status === "interrupted" || status === "failed" || status === "stopped";
 }
 
 function shortWorktree(path: string): string {
@@ -48,6 +55,7 @@ export function SubagentPanel() {
   const locale = useAppStore((state) => state.locale);
   const views = useSubagentsStore((state) => state.views);
   const cancel = useSubagentsStore((state) => state.cancel);
+  const resume = useSubagentsStore((state) => state.resume);
   const [openId, setOpenId] = useState<string | null>(null);
   const [launchOpen, setLaunchOpen] = useState(false);
   const railRef = useRef<HTMLDivElement | null>(null);
@@ -172,7 +180,7 @@ export function SubagentPanel() {
                 <GitBranch size={11} /> {selected.branch}
               </span>
               <span className="run-actions-spacer" />
-              {isActive(selected.status) && (
+              {isActive(selected.status) ? (
                 <button
                   type="button"
                   className="text-button subagent-stop"
@@ -181,7 +189,16 @@ export function SubagentPanel() {
                 >
                   <Square size={11} /> {t("subagent.stop")}
                 </button>
-              )}
+              ) : canResume(selected.status) ? (
+                <button
+                  type="button"
+                  className="text-button subagent-resume"
+                  onClick={() => void resume(selected.id).catch(() => undefined)}
+                  title={t("subagent.resume")}
+                >
+                  <RefreshCw size={11} /> {t("subagent.resume")}
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="subagent-popover-close"
