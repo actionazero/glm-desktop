@@ -109,12 +109,12 @@ Paquet Arch local construit avec `makepkg -f --nodeps` puis installé avec
 | Version | `glm-desktop 2.11.2-1` / `glm 2.11.2` |
 | Archive | 19 068 027 octets (`.pkg.tar.zst`) |
 | AppImage | 118 196 728 octets (`GLM-Desktop_2.11.2_amd64.AppImage`) |
-| Démarrage interface prête (base v23, cache chaud) | **470 ms** (`GLM_STARTUP_MS=470`) |
+| Démarrage interface prête (base v24, cache chaud) | **440 ms** (`GLM_STARTUP_MS=440`) |
 | Démarrage AppImage (base neuve) | **1 102 ms** (`GLM_STARTUP_MS=1102`) |
 | RAM au repos (RSS app / WebKitWebProcess) | **232 Mo** / **390 Mo** |
 | CPU au repos (app / WebKitWebProcess) | **0,1 %** / **0,1 %** |
 | Palette Ctrl+K | test Rust `took_ms < 100` et E2E `data-took-ms < 100` |
-| Migration v23 → v24 (retrait des tables retirées) | sauvegarde pré-migration de 15,7 Mo créée avant nettoyage, tables supprimées, données conservées |
+| Migration v23 → v24 (nettoyage des tables retirées) | sauvegarde pré-migration de 15,7 Mo créée avant nettoyage, tables supprimées, données conservées |
 
 Vérifications natives : lancement de `/usr/bin/glm-desktop` sur une copie de la
 base réelle, `glm doctor` disponible, aucun coredump, CPU au repos mesuré à

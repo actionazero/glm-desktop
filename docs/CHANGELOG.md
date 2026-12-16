@@ -42,8 +42,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   et `GLM-Desktop_2.11.2_amd64.AppImage` (118 196 728 octets, SHA256
   `46081f7a3c97a84231b29599d96d30c6bb019ad071b4d910ebed25cbdcdf80c2`),
   lancée sur cette machine (`GLM_STARTUP_MS=1012`, aucun crash) ; signatures
-  `.asc` / `.minisig` et `SHA256SUMS` vérifiées. Installation via
-  `pkexec pacman -U` : preuves ajoutées ci-dessous.
+  `.asc` / `.minisig` et `SHA256SUMS` vérifiées.
+- **Application installée** : `pkexec pacman -U` → `glm-desktop 2.11.2-1`,
+  `glm --version` → `glm 2.11.2`. Bundle frontend `dist` : **0 occurrence**
+  `artcraft`. Lancement de `/usr/bin/glm-desktop` sur copie de la base réelle
+  v23 : sauvegarde pré-migration `glm-pre-migration-v23-1797449248346.db`
+  (15 679 488 octets), migration v24, tables `external_tools` et
+  `artcraft_artifacts` supprimées, session conservée, CPU au repos `0,1 %` app
+  / `0,1 %` WebKit (RSS 236 Mo / 274 Mo), aucun coredump ; redémarrage à chaud
+  `GLM_STARTUP_MS=440`.
 
 ## [2.11.1] — 2026-12-16
 
