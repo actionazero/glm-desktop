@@ -38,8 +38,8 @@ télémétrie ni compte.
 - **Palette Ctrl+K** — 9 sources groupées (conversations, messages, documents,
   bots, compétences, connecteurs, automatisations, prompts, réglages), sans
   nouvel index, moins de 100 ms.
-- **Qualité mesurée** — `pnpm check` vert : 253 tests Vitest, 487 tests Rust
-  passés, 30 tests E2E ; axe-core : **0 violation** sur les 4 vues principales.
+- **Qualité mesurée** — `pnpm check` vert : 251 tests Vitest, 478 tests Rust
+  passés, 27 tests E2E ; axe-core : **0 violation** sur les 4 vues principales.
 
 ## Captures
 
