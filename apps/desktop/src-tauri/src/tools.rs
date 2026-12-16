@@ -1401,12 +1401,14 @@ pub fn classify(
         return Some(glm_tools::security::SecurityVerdict {
             class: glm_tools::security::SecurityClass::Safe,
             reason: "recherche web en lecture seule".into(),
+            escalated: false,
         });
     }
     if name == "ocr" {
         return Some(glm_tools::security::SecurityVerdict {
             class: glm_tools::security::SecurityClass::Safe,
             reason: "lecture seule d'une image locale (OCR)".into(),
+            escalated: false,
         });
     }
     if name == "generate_image" {
@@ -1417,6 +1419,7 @@ pub fn classify(
             return Some(glm_tools::security::SecurityVerdict {
                 class: glm_tools::security::SecurityClass::Safe,
                 reason: format!("génération locale via {}", config.provider),
+                escalated: false,
             });
         }
         let cloud_allowed = state
@@ -1432,6 +1435,7 @@ pub fn classify(
             return Some(glm_tools::security::SecurityVerdict {
                 class: glm_tools::security::SecurityClass::Safe,
                 reason: "génération cloud désactivée".into(),
+                escalated: false,
             });
         }
         return None;
@@ -1443,12 +1447,14 @@ pub fn classify(
         return Some(glm_tools::security::SecurityVerdict {
             class: glm_tools::security::SecurityClass::Safe,
             reason: "lecture seule du corpus local".into(),
+            escalated: false,
         });
     }
     if unsandboxed_requested(name, arguments) {
         return Some(glm_tools::security::SecurityVerdict {
             class: glm_tools::security::SecurityClass::Privileged,
             reason: "exécution non sandboxée : approbation persistante explicite requise".into(),
+            escalated: false,
         });
     }
     let command = arguments

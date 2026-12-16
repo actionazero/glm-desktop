@@ -624,10 +624,11 @@ async fn run<R: Runtime>(
                 } else {
                     let destructive =
                         class == Some(glm_tools::security::SecurityClass::Destructive);
+                    let escalated = verdict.as_ref().is_some_and(|value| value.escalated);
                     let needs_approval = match class {
                         Some(glm_tools::security::SecurityClass::Destructive) => true,
                         Some(glm_tools::security::SecurityClass::Safe)
-                        | Some(glm_tools::security::SecurityClass::Write) => false,
+                        | Some(glm_tools::security::SecurityClass::Write) => escalated,
                         _ => crate::tools::requires_approval(&state, spec, &call.arguments),
                     };
                     let approved = if needs_approval {
@@ -642,6 +643,13 @@ async fn run<R: Runtime>(
                                 true
                             }
                             None => {
+                                let warning = if destructive || escalated {
+                                    verdict.as_ref().map(|value| {
+                                        (value.class.as_str().to_string(), value.reason.clone())
+                                    })
+                                } else {
+                                    None
+                                };
                                 crate::chat::request_approval(
                                     &app,
                                     &state,
@@ -649,15 +657,7 @@ async fn run<R: Runtime>(
                                     &id,
                                     &call,
                                     spec,
-                                    destructive.then(|| {
-                                        (
-                                            "destructive".to_string(),
-                                            verdict
-                                                .as_ref()
-                                                .map(|value| value.reason.clone())
-                                                .unwrap_or_default(),
-                                        )
-                                    }),
+                                    warning,
                                 )
                                 .await
                             }

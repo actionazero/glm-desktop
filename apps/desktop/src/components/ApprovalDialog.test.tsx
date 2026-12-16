@@ -121,6 +121,23 @@ describe("ApprovalDialog — Toujours autoriser", () => {
     ).toBeTruthy();
   });
 
+  it("affiche la classe réelle et la raison d'une commande escaladée", () => {
+    useChatStore.setState({
+      approval: approval({
+        name: "run_command",
+        security: "write",
+        securityReason: "escalade : interpréteur avec script non lu : python",
+      }),
+    });
+    render(<ApprovalDialog />);
+    expect(screen.getByText("Commande classée WRITE")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Classe WRITE : escalade : interpréteur avec script non lu : python",
+      ),
+    ).toBeTruthy();
+  });
+
   it("masque le bouton quand l'option est désactivée", () => {
     useChatStore.setState({
       approval: approval({ alwaysAllowEnabled: false }),

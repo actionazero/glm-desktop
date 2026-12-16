@@ -122,15 +122,31 @@ export function ApprovalDialog() {
             <strong>{approval.name}</strong>
           </p>
           <p className="tool-description">{t("tools.approvalIntro")}</p>
-          {approval.security === "destructive" && (
-            <div className="approval-security" role="alert">
-              <strong>{t("tools.destructiveTitle")}</strong>
+          {approval.security && (
+            <div
+              className={`approval-security is-${approval.security}`}
+              role="alert"
+            >
+              <strong>
+                {approval.security === "destructive"
+                  ? t("tools.destructiveTitle")
+                  : t("tools.securityAlertTitle", {
+                      class: approval.security.toUpperCase(),
+                    })}
+              </strong>
               <span>
-                {approval.securityReason
-                  ? t("tools.destructiveReason", {
-                      reason: approval.securityReason,
-                    })
-                  : t("tools.destructiveHint")}
+                {approval.security === "destructive"
+                  ? approval.securityReason
+                    ? t("tools.destructiveReason", {
+                        reason: approval.securityReason,
+                      })
+                    : t("tools.destructiveHint")
+                  : approval.securityReason
+                    ? t("tools.securityAlertReason", {
+                        class: approval.security.toUpperCase(),
+                        reason: approval.securityReason,
+                      })
+                    : t("tools.securityAlertHint")}
               </span>
             </div>
           )}

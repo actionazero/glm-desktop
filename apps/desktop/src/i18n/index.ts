@@ -255,6 +255,9 @@ const fr = {
   "tools.destructiveHint":
     "L'agent souhaite exécuter une commande destructrice. Vérifiez-la attentivement.",
   "tools.destructiveReason": "L'agent souhaite exécuter une commande destructrice : {reason}",
+  "tools.securityAlertTitle": "Commande classée {class}",
+  "tools.securityAlertReason": "Classe {class} : {reason}",
+  "tools.securityAlertHint": "Vérifiez la commande avant d'autoriser.",
   "settings.search": "Rechercher un réglage…",
   "settings.resetDone": "Réglages réinitialisés.",
   "settings.section.general": "Général",
@@ -1998,6 +2001,9 @@ const en: Record<MessageKey, string> = {
   "tools.destructiveHint":
     "The agent wants to run a destructive command. Review it carefully.",
   "tools.destructiveReason": "The agent wants to run a destructive command: {reason}",
+  "tools.securityAlertTitle": "Command classified {class}",
+  "tools.securityAlertReason": "Class {class}: {reason}",
+  "tools.securityAlertHint": "Review the command before allowing it.",
   "settings.search": "Search settings…",
   "settings.resetDone": "Settings reset.",
   "settings.section.general": "General",

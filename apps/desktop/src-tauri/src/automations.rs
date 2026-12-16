@@ -827,9 +827,10 @@ impl AutomationManager {
                 }
                 let destructive = class == Some(glm_tools::security::SecurityClass::Destructive);
                 let write = class == Some(glm_tools::security::SecurityClass::Write);
+                let escalated = verdict.as_ref().is_some_and(|value| value.escalated);
                 // Les écritures et les outils destructifs passent toujours par
                 // une approbation explicite (sauf portée déjà approuvée).
-                let needs_approval = spec.requires_approval || destructive || write;
+                let needs_approval = spec.requires_approval || destructive || write || escalated;
                 let approved = if needs_approval {
                     let scope = if destructive {
                         None
@@ -844,6 +845,13 @@ impl AutomationManager {
                     match scope {
                         Some(_) => true,
                         None => {
+                            let warning = if destructive || escalated {
+                                verdict.as_ref().map(|value| {
+                                    (value.class.as_str().to_string(), value.reason.clone())
+                                })
+                            } else {
+                                None
+                            };
                             crate::chat::request_approval(
                                 &app,
                                 &state,
@@ -851,15 +859,7 @@ impl AutomationManager {
                                 &run_id,
                                 &call,
                                 spec,
-                                destructive.then(|| {
-                                    (
-                                        "destructive".to_string(),
-                                        verdict
-                                            .as_ref()
-                                            .map(|value| value.reason.clone())
-                                            .unwrap_or_default(),
-                                    )
-                                }),
+                                warning,
                             )
                             .await
                         }

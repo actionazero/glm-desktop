@@ -473,9 +473,10 @@ pub fn start_generation<R: Runtime>(
                             )
                         } else {
                             let destructive = class == Some(SecurityClass::Destructive);
+                            let escalated = verdict.as_ref().is_some_and(|value| value.escalated);
                             let needs_approval = match class {
                                 Some(SecurityClass::Destructive) => true,
-                                Some(SecurityClass::Safe) | Some(SecurityClass::Write) => false,
+                                Some(SecurityClass::Safe) | Some(SecurityClass::Write) => escalated,
                                 _ => tools::requires_approval(&state, spec, &call.arguments),
                             };
                             let approved = if needs_approval {
@@ -491,7 +492,7 @@ pub fn start_generation<R: Runtime>(
                                         true
                                     }
                                     None => {
-                                        let warning = if destructive {
+                                        let warning = if destructive || escalated {
                                             verdict.as_ref().map(|value| {
                                                 (
                                                     value.class.as_str().to_string(),
