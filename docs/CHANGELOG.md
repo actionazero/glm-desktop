@@ -77,6 +77,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
     `ac971871241938e94ad01e91c3f933aa2aa7eb8b4bc82b61d18e1ad4d9bae1de`),
     lancée sur cette machine (`timeout 10` → reste active, aucun crash) ;
   - signatures `.asc` et `.minisig` vérifiées (`gpg --verify`, `sha256sum -c`).
+- **Application installée** : `pkexec pacman -U` → `glm-desktop 2.10.0-1`,
+  `glm --version` → `glm 2.10.0`. Lancement de `/usr/bin/glm-desktop` sur une
+  copie de la base réelle v22 : migration v23 + sauvegarde pré-migration
+  (`13791232` octets, `user_version=22`), **18 entrées** `external_tools`
+  (17 installées + ArtCraft Studio non détectée), **17 apps avec cache MCP**
+  et **557 outils** ; CPU au repos `glm-desktop 0,0 %` /
+  `WebKitWebProcess 0,0 %`, aucun coredump. L'archive du tag `v2.10.0` a pour
+  SHA256 `c825aaab941a9e8fa76a959fbc79b9954f64d881c55f5617072c62822cd67c62`
+  (recette AUR locale mise à jour, aucune publication AUR).
 
 ### Limites
 
