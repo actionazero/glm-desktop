@@ -26,8 +26,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   et `GLM-Desktop_2.11.1_amd64.AppImage` (118 323 704 octets, SHA256
   `6999d72c8d04af6d9057b4ce761b37a81c31b87e462d56633fb91d38101b8961`),
   lancée sur cette machine (`GLM_STARTUP_MS=1082`, aucun crash) ; signatures
-  `.asc` / `.minisig` et `SHA256SUMS` vérifiées. Installation via
-  `pkexec pacman -U` : preuves ajoutées ci-dessous.
+  `.asc` / `.minisig` et `SHA256SUMS` vérifiées.
+- **Application installée** : `pkexec pacman -U` → `glm-desktop 2.11.1-1`,
+  `glm --version` → `glm 2.11.1`. Build frontend vérifié : `dots-inhale` et
+  `.dot--idle` absents du bundle `dist`, `dots-blink` et `dots-tick` toujours
+  présents. Lancement de `/usr/bin/glm-desktop` sur copie de la base réelle :
+  `GLM_STARTUP_MS=470`, CPU au repos `0,0 %` app / `0,0 %` WebKit, RSS 247 Mo
+  / 288 Mo, aucun coredump.
 
 ## [2.11.0] — 2026-12-16
 

@@ -109,7 +109,7 @@ Paquet Arch local construit avec `makepkg -f --nodeps` puis installé avec
 | Version | `glm-desktop 2.11.1-1` / `glm 2.11.1` |
 | Archive | 19 196 379 octets (`.pkg.tar.zst`) |
 | AppImage | 118 323 704 octets (`GLM-Desktop_2.11.1_amd64.AppImage`) |
-| Démarrage interface prête (base v23, cache chaud) | **510 ms** (`GLM_STARTUP_MS=510`) |
+| Démarrage interface prête (base v23, cache chaud) | **470 ms** (`GLM_STARTUP_MS=470`) |
 | Démarrage AppImage (base neuve) | **1 102 ms** (`GLM_STARTUP_MS=1102`) |
 | RAM au repos (RSS app / WebKitWebProcess) | **232 Mo** / **390 Mo** |
 | CPU au repos (app / WebKitWebProcess) | **0,1 %** / **0,1 %** |
