@@ -1,0 +1,57 @@
+name: Feature request
+description: Proposer une amélioration ou une nouvelle fonctionnalité
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Décrivez le besoin avant la solution technique. Merci de vérifier les
+        [limites connues](https://github.com/actionazero/glm-desktop#limites-connues)
+        et de ne joindre aucun secret.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Besoin ou problème
+      description: Quel usage actuel est insatisfaisant ou impossible ?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Solution proposée
+      description: Comportement attendu, alternatives envisagées.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives ou contournements
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Domaine principal
+      options:
+        - Chat et providers
+        - Botothèque et sous-agents
+        - Flotte et MCP
+        - Connexions
+        - Documents et RAG
+        - Voix
+        - Studio Git
+        - Automatisations et prompts
+        - Serveur local et CLI
+        - Interface et accessibilité
+        - Packaging et distribution
+        - Autre
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Vérifications
+      options:
+        - label: J'ai vérifié que la demande n'est pas déjà couverte par les limites connues ou une issue existante.
+          required: true

@@ -1,63 +1,78 @@
-# Flathub — notes de soumission
+# Flathub — build et notes de soumission
 
-**Le build Flathub n'a pas été exécuté.** `flatpak` et `flatpak-builder` ne sont
-pas installés dans l'environnement de cette version ; seuls le YAML et le XML
-ont été relus statiquement.
+L'application Flathub utilise l'identifiant `io.github.actionazero.GlmDesktop`,
+aligné sur `apps/desktop/src-tauri/tauri.conf.json`.
 
 ## Contenu
 
-- `com.glm.desktop.yml` — manifeste (runtime GNOME 49, extensions
-  Rust et Node 22, permissions minimales, `cleanup`).
-- `com.glm.desktop.metainfo.xml` — AppStream (description, captures,
-  versions 2.7.3, 2.3.9, 2.3.8, 2.3.7, 2.3.0, 2.2.2, 2.1.0 et 1.23.0, `content_rating` OARS).
-- `com.glm.desktop.desktop` — lanceur Flathub.
-- `icons/com.glm.desktop.png` (128 px) et `@2x` (256 px).
+- `io.github.actionazero.GlmDesktop.yml` — manifeste (runtime GNOME 51,
+  extensions Rust et Node 22, permissions minimales, `cleanup`).
+- `io.github.actionazero.GlmDesktop.metainfo.xml` — AppStream (description,
+  captures, versions, `content_rating` OARS).
+- `io.github.actionazero.GlmDesktop.desktop` — lanceur Flathub.
+- `icons/io.github.actionazero.GlmDesktop.png` (128 px) et `@2x` (256 px).
+- `cargo-sources.json` — 1 093 sources Cargo générées depuis `Cargo.lock`
+  avec `flatpak-cargo-generator.py`.
+- `pnpm-sources.json` — 521 sources pnpm générées depuis `pnpm-lock.yaml`
+  avec `flatpak-node-generator pnpm ... --pnpm-store-version v11` (store v11
+  compatible pnpm 12).
+- L’archive pnpm 12.26.0 et les binaires natifs `@pnpm/exe.linux-{x64,arm64}`
+  sont inclus comme sources pour un build strictement hors ligne, avec
+  `--trust-lockfile` pour éviter la vérification de métadonnées en ligne.
 
-## Avant de soumettre
+## Régénérer les sources hors ligne
 
-1. Générer les sources hors ligne (obligatoire : le build Flathub est sans
-   réseau) :
-   ```bash
-   python3 flatpak-cargo-generator.py Cargo.lock -o cargo-sources.json
-   flatpak-pnpm-generator pnpm-lock.yaml -o pnpm-sources.json
-   ```
-   Ajouter ensuite les deux entrées `type: file` dans `sources` du manifeste et
-   remplacer `pnpm install --offline` par l'installation issue de ces sources
-   (le manifeste actuel utilise Corepack, ce qui suppose un accès réseau).
-2. Construire localement :
-   ```bash
-   flatpak-builder --user --install --force-clean build-dir \
-     com.glm.desktop.yml
-   flatpak run com.glm.desktop
-   flatpak run --command=glm com.glm.desktop --version
-   ```
-3. Valider l'AppStream :
-   ```bash
-   appstreamcli validate com.glm.desktop.metainfo.xml
-   ```
-4. Ouvrir une PR sur `flathub/flathub` (branche `new-pr`) avec le manifeste,
-   le metainfo, le desktop et les icônes.
+```bash
+flatpak-cargo-generator.py Cargo.lock -o cargo-sources.json
+flatpak-node-generator pnpm pnpm-lock.yaml -o pnpm-sources.json \
+  --pnpm-store-version v11
+```
+
+## Construire localement
+
+```bash
+flatpak-builder --user --force-clean --build-only \
+  --state-dir ~/.cache/glm-flatpak-state \
+  --repo ~/.cache/glm-flatpak-repo \
+  ~/.cache/glm-flatpak-build \
+  io.github.actionazero.GlmDesktop.yml
+```
+
+Le manifeste pointe sur le tag Git `v2.8.0` du dépôt GitHub (`type: git`,
+`dest: source`). Une fois le dépôt Flatpak exporté, le lancement et la CLI se
+vérifient par :
+
+```bash
+flatpak run io.github.actionazero.GlmDesktop
+flatpak run --command=glm io.github.actionazero.GlmDesktop --version
+appstreamcli validate io.github.actionazero.GlmDesktop.metainfo.xml
+desktop-file-validate io.github.actionazero.GlmDesktop.desktop
+```
+
+## Soumettre à Flathub (après accord explicite)
+
+1. Créer un fork de `flathub/flathub` et la branche `new-pr` (ou utiliser
+   `flathub/new-pr`).
+2. Copier le manifeste, le metainfo, le desktop, les icônes et les deux
+   fichiers de sources hors ligne à la racine du dépôt.
+3. Ouvrir la pull request ; le compte Flathub et l’accord sur le contenu exact
+   sont requis avant toute publication.
 
 ## Identifiant et permissions
 
-- L'identifiant Flathub est `com.glm.desktop`, aligné sur `tauri.conf.json`.
-  Flathub vérifie la propriété du domaine inverse (`glm.com`) : si elle ne peut
-  pas être prouvée, adopter `io.github.actionazero.GlmDesktop` (autorisé pour
-  les projets GitHub) et changer en même temps l'identifiant Tauri, au prix
-  d'un nouveau répertoire de données WebKit.
+- L’identifiant `io.github.actionazero.GlmDesktop` est aligné entre Tauri,
+  AppStream, lanceur et icônes.
 - `--share=network` est nécessaire pour joindre Ollama sur
   `127.0.0.1:11434` et les providers cloud opt-in.
 - `--talk-name=org.freedesktop.secrets` donne accès au trousseau (clés API,
   jeton du serveur local) ; sans lui, la saisie des clés échoue explicitement.
 - Les dossiers `xdg-documents`, `xdg-download` et
   `~/.local/share/glm-desktop` sont accessibles ; le reste du `$HOME` ne l'est
-  pas. Le choix d'un dossier de travail hors de ces chemins nécessite un
-  portail ou une permission supplémentaire, non accordée ici.
-- Le terminal intégré et les outils shell s'exécutent **dans le bac à sable**
+  pas. Le terminal intégré et les outils shell s'exécutent dans le bac à sable
   Flatpak, pas sur l'hôte.
 
 ## Relation avec les autres paquets
 
 - `packaging/aur/` : paquet Arch/AUR (système, sans bac à sable).
-- `packaging/nix/` : flake Nix.
+- `packaging/nix/` + `flake.nix` : flake Nix.
 - `PKGBUILD` racine : build local depuis un checkout, source de l'AppImage.

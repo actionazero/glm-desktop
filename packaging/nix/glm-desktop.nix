@@ -1,26 +1,24 @@
-# Dérivation Nix de GLM Desktop (2.7.3).
+# Dérivation Nix de GLM Desktop (2.8.0).
 #
-# Build reproductible « au mieux » : les dépendances Cargo et pnpm sont
-# verrouillées, mais les hachages ci-dessous doivent être renseignés après la
-# publication du tag v2.7.3 (`nix build` affiche les hachages attendus).
-#
-# Ce fichier n'a pas été exécuté : `nix` n'est pas installé dans
-# l'environnement de développement de cette version. Voir README.md.
+# Le flake racine fournit `src = self` (l'arbre du dépôt), ce qui évite tout
+# hachage auto-référentiel et permet `nix run github:actionazero/glm-desktop`.
+# Seul `pnpmDeps` porte un hachage fixe, vérifié par `nix build`.
 
 {
   lib,
-  stdenv,
   rustPlatform,
-  fetchFromGitHub,
   fetchPnpmDeps,
   pnpm_10,
   nodejs_22,
   pnpmConfigHook,
   pkg-config,
+  git,
+  tesseract,
   wrapGAppsHook4,
   gtk3,
   webkitgtk_4_1,
   libsoup_3,
+  sqlite,
   glib,
   gdk-pixbuf,
   cairo,
@@ -28,19 +26,14 @@
   harfbuzz,
   librsvg,
   at-spi2-atk,
+  src,
 }:
 
 rustPlatform.buildRustPackage rec {
   pname = "glm-desktop";
-  version = "2.7.3";
+  version = "2.8.0";
 
-  src = fetchFromGitHub {
-    owner = "actionazero";
-    repo = "glm-desktop";
-    rev = "v${version}";
-    # À remplacer par `nix build`/`nix-prefetch-github` après le tag.
-    hash = lib.fakeHash;
-  };
+  inherit src;
 
   cargoLock.lockFile = "${src}/Cargo.lock";
 
@@ -48,8 +41,8 @@ rustPlatform.buildRustPackage rec {
     inherit pname version src;
     pnpm = pnpm_10;
     fetcherVersion = 3;
-    # À remplacer par le hachage affiché par `nix build`.
-    hash = lib.fakeHash;
+    # Hachage des dépendances pnpm (Cargo.lock et pnpm-lock.yaml verrouillés).
+    hash = "sha256-tgWJt+BwY4ZtfQxJmJbf2LEoXkf1rtZjWzumQUYDXeg=";
   };
 
   nativeBuildInputs = [
@@ -57,6 +50,8 @@ rustPlatform.buildRustPackage rec {
     pnpm_10
     pnpmConfigHook
     pkg-config
+    git
+    tesseract
     wrapGAppsHook4
   ];
 
@@ -64,6 +59,7 @@ rustPlatform.buildRustPackage rec {
     gtk3
     webkitgtk_4_1
     libsoup_3
+    sqlite
     glib
     gdk-pixbuf
     cairo

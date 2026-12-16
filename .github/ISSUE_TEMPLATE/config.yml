@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Signaler une vulnérabilité (privé)
+    url: https://github.com/actionazero/glm-desktop/security/advisories/new
+    about: Ne publiez pas de faille de sécurité dans une issue publique.
+  - name: Documentation
+    url: https://github.com/actionazero/glm-desktop/blob/main/README.md
+    about: Installation, fonctionnalités et limites connues.

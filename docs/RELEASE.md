@@ -1,0 +1,66 @@
+# Procédure de publication et de vérification
+
+## Clés
+
+| Usage | Clé | Emplacement |
+|---|---|---|
+| Signature des tags et des assets (OpenPGP) | `ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92` (`Action Azero <actionazero@gmail.com>`) | trousseau GPG local ; clé publique dans `packaging/glm-desktop-signing.asc` |
+| Signature des paquets pour l'updater intégré (Minisign) | `BA5BCCC0F09DEA03` | clé publique embarquée dans `apps/desktop/src-tauri/src/updater.rs` ; clé privée dans le Secret Service (`service=glm-desktop`, `account=signing/updater-key`) |
+
+Aucune clé privée n'est présente dans le dépôt.
+
+## Préparer une release
+
+1. Mettre à jour la version dans `package.json`, `apps/desktop/package.json`,
+   `Cargo.toml`, `tauri.conf.json`, `PKGBUILD`, `packaging/` et la documentation.
+2. Vérifier `pnpm check` et les audits :
+   ```bash
+   cargo audit
+   cargo deny check
+   pnpm audit --prod --audit-level=high
+   ```
+3. Construire les artefacts (paquet Arch via `makepkg`, AppImage via
+   `pnpm tauri build --bundles appimage`), puis les placer dans un répertoire
+   de publication avec `SHA256SUMS` :
+   ```bash
+   sha256sum glm-desktop-*.pkg.tar.zst GLM-Desktop_*_amd64.AppImage > SHA256SUMS
+   ```
+4. Signer chaque asset avec OpenPGP et signer le paquet pour l'updater :
+   ```bash
+   scripts/sign-release.sh SHA256SUMS glm-desktop-*.pkg.tar.zst GLM-Desktop_*_amd64.AppImage
+   scripts/sign-updater.sh glm-desktop-*.pkg.tar.zst
+   ```
+5. Commiter proprement, créer le tag signé puis pousser :
+   ```bash
+   git tag -s vX.Y.Z -m "GLM Desktop X.Y.Z"
+   git push origin main vX.Y.Z
+   ```
+6. Publier la release GitHub avec les assets, leurs `.asc` et `SHA256SUMS`
+   (plus `SHA256SUMS.asc`) :
+   ```bash
+   gh release create vX.Y.Z --title "GLM Desktop X.Y.Z" --notes-file notes.md \
+     release/*.pkg.tar.zst release/*.pkg.tar.zst.minisig \
+     release/GLM-Desktop_*_amd64.AppImage \
+     release/SHA256SUMS release/SHA256SUMS.asc \
+     release/*.asc
+   ```
+
+Pour l'AUR, la somme de l'archive du tag ne peut être connue qu'après la
+création du tag. La mettre à jour dans `packaging/aur/PKGBUILD` (commit
+ultérieur sur `main`, le tag reste immuable), régénérer `.SRCINFO` avec
+`makepkg --printsrcinfo`, puis pousser vers `ssh://aur@aur.archlinux.org/glm-desktop.git`
+après vérification du build.
+
+## Vérifier un téléchargement
+
+```bash
+gpg --import packaging/glm-desktop-signing.asc
+gpg --verify SHA256SUMS.asc SHA256SUMS
+sha256sum -c SHA256SUMS
+gpg --verify glm-desktop-2.8.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.8.0-1-x86_64.pkg.tar.zst
+```
+
+L'updater intégré vérifie en plus la signature Minisign `.pkg.tar.zst.minisig`
+avec la clé publique embarquée avant d'accepter le paquet, puis contrôle le
+SHA256.

@@ -1,6 +1,6 @@
 # Maintainer: GLM Desktop contributors
 pkgname=glm-desktop
-pkgver=2.7.3
+pkgver=2.8.0
 pkgrel=1
 pkgdesc="Assistant IA local : chat, serveur compatible OpenAI, flotte d'agents et artefacts"
 arch=('x86_64' 'aarch64')
@@ -19,6 +19,7 @@ optdepends=(
   'whisper-cpp: dictée locale'
   'piper: synthèse vocale'
   'pipewire-tools: enregistrement du microphone (pw-record)'
+  'gnome-keyring: secret-tool pour les clés et jetons'
 )
 makedepends=('rust' 'nodejs' 'pnpm' 'base-devel')
 conflicts=('glm-desktop-git')

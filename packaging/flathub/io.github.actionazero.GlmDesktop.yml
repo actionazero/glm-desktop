@@ -1,0 +1,86 @@
+# Manifeste Flathub — GLM Desktop 2.8.0
+#
+# Sources hors ligne générées avec flatpak-builder-tools :
+#   flatpak-cargo-generator.py Cargo.lock -o cargo-sources.json
+#   flatpak-node-generator pnpm pnpm-lock.yaml -o pnpm-sources.json
+# L'identifiant `io.github.actionazero.GlmDesktop` est aligné sur tauri.conf.json.
+
+app-id: io.github.actionazero.GlmDesktop
+runtime: org.gnome.Platform
+runtime-version: "51"
+sdk: org.gnome.Sdk
+command: glm-desktop
+
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.node22
+
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --talk-name=org.freedesktop.secrets
+  - --filesystem=xdg-documents
+  - --filesystem=xdg-download
+  - --filesystem=~/.local/share/glm-desktop:create
+  - --env=WEBKIT_DISABLE_DMABUF_RENDERER=1
+
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /share/man
+  - /share/doc
+  - /share/gtk-doc
+  - "*.a"
+  - "*.la"
+
+modules:
+  - name: glm-desktop
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin
+      env:
+        CARGO_HOME: /run/build/glm-desktop/cargo
+        COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    build-commands:
+      # pnpm 12.26.0 est fourni comme archive source (aucun accès réseau).
+      - cd source && node ../pnpm-cli/bin/pnpm.mjs install --frozen-lockfile --offline --trust-lockfile --store-dir ../flatpak-node/pnpm-store
+      - cd source && node ../pnpm-cli/bin/pnpm.mjs --filter @glm/desktop build
+      - cd source && cargo build --release --offline --workspace
+      - cd source && install -Dm755 target/release/glm-desktop /app/bin/glm-desktop
+      - cd source && install -Dm755 target/release/glm /app/bin/glm
+      - cd source && install -Dm644 packaging/flathub/io.github.actionazero.GlmDesktop.desktop
+        /app/share/applications/io.github.actionazero.GlmDesktop.desktop
+      - cd source && install -Dm644 packaging/flathub/io.github.actionazero.GlmDesktop.metainfo.xml
+        /app/share/metainfo/io.github.actionazero.GlmDesktop.metainfo.xml
+      - cd source && install -Dm644 packaging/flathub/icons/io.github.actionazero.GlmDesktop.png
+        /app/share/icons/hicolor/128x128/apps/io.github.actionazero.GlmDesktop.png
+      - cd source && install -Dm644 packaging/flathub/icons/io.github.actionazero.GlmDesktop@2x.png
+        /app/share/icons/hicolor/256x256/apps/io.github.actionazero.GlmDesktop@2x.png
+    sources:
+      - type: git
+        url: https://github.com/actionazero/glm-desktop.git
+        tag: v2.8.0
+        dest: source
+      - cargo-sources.json
+      - pnpm-sources.json
+      - type: archive
+        url: https://registry.npmjs.org/pnpm/-/pnpm-12.26.0.tgz
+        sha256: 4eff4ee4b144497f0df99d822e7aa0d3a546fd5880bad155a87365bc7617ed64
+        strip-components: 1
+        dest: pnpm-cli
+      - type: archive
+        url: https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-12.26.0.tgz
+        sha256: 672f6842cc67f2141b1d452f456d8dcb262d091e4671afaa3c612667806e54ce
+        strip-components: 1
+        dest: pnpm-cli/node_modules/@pnpm/exe.linux-x64
+        only-arches: [x86_64]
+      - type: archive
+        url: https://registry.npmjs.org/@pnpm/exe.linux-arm64/-/exe.linux-arm64-12.26.0.tgz
+        sha256: 7f0777954c0226f16879c05a1d4e3bec164de9a38613dd03893517768a8eed28
+        strip-components: 1
+        dest: pnpm-cli/node_modules/@pnpm/exe.linux-arm64
+        only-arches: [aarch64]

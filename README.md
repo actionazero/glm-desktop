@@ -18,6 +18,17 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
+- **Distribution et confiance 2.8.0** — release **signée GPG**
+  (`ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92`, clé publique dans
+  `packaging/glm-desktop-signing.asc`) : chaque asset et `SHA256SUMS` sont
+  accompagnés d’une signature détachée `.asc`. L’updater intégré vérifie en
+  plus une signature **Minisign** (clé publique embarquée, clé privée dans le
+  Secret Service) avant le SHA256 et l’installation. Gouvernance
+  (`SECURITY.md`, `CONTRIBUTING.md`, modèles d’issues), Dependabot groupé et job
+  CI d’audit (`cargo audit` + `cargo deny check` bloquants, `pnpm audit`
+  informatif) ; identifiant **`io.github.actionazero.GlmDesktop`** aligné
+  partout ; packaging AUR, Nix et Flathub reconstruit avec de vraies sommes et
+  sources hors ligne. Détail et preuves dans `docs/CHANGELOG.md`.
 - **Correctif bouton OAuth 2.7.3** — cliquer sur « Connecter avec OAuth »
   sans Client ID / Client secret ne fait plus rien silencieusement : un
   message d'erreur explicite s'affiche sous le bouton, les champs sont
@@ -195,7 +206,7 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.7.3
+## État actuel — v2.8.0
 
 | Domaine | État |
 |---|---|
@@ -219,7 +230,9 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 | E2E layout Playwright (Chrome réel, 4 résolutions) | ✅ |
 | Import ChatGPT / Claude / GLM | ✅ |
 | CLI étendue et aide `glm help` | ✅ |
-| Packaging AUR / Nix / Flathub | ✅ fichiers, builds non exécutés |
+| Packaging AUR / Nix / Flathub | ✅ recettes réelles, sommes et sources hors ligne ; publication AUR/Flathub non effectuée sans compte |
+| Signature GPG des releases et updater Minisign vérifié | ✅ |
+| Gouvernance, Dependabot et audit CI (`cargo audit`, `cargo deny`, npm) | ✅ |
 | Sécurité, approbations et secrets | ✅ |
 | Interface responsive fr/en | ✅ |
 
@@ -243,7 +256,7 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement (recommandé pour cette machine)
 makepkg -si
-glm --version        # 2.7.3
+glm --version        # 2.8.0
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 
 # AUR (après publication du tag et de la somme SHA256)
@@ -257,24 +270,42 @@ base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.7.3_amd64.AppImage
-./GLM-Desktop_2.7.3_amd64.AppImage
+chmod +x GLM-Desktop_2.8.0_amd64.AppImage
+./GLM-Desktop_2.8.0_amd64.AppImage
 ```
 
 ### Nix
 
 ```bash
-nix run github:actionazero/glm-desktop/v2.7.3
+nix run github:actionazero/glm-desktop/v2.8.0
 ```
 
-La dérivation se trouve dans `packaging/nix/` ; les hachages sont à renseigner
-après publication du tag (`nix build` les affiche).
+Le flake racine (`flake.nix`) utilise `src = self` et `packaging/nix/glm-desktop.nix`
+avec les hachages `pnpmDeps` et `flake.lock` vérifiés par `nix build`.
 
 ### Flathub
 
-Le manifeste est dans `packaging/flathub/` ; il n'est **pas encore publié**.
-Les sources hors ligne Cargo/pnpm doivent être générées avant le build (voir
-`packaging/flathub/README.md`).
+Le manifeste est dans `packaging/flathub/` avec les sources hors ligne
+Cargo/pnpm (`cargo-sources.json`, `pnpm-sources.json`). Il est construit
+localement avec `flatpak-builder` ; la soumission à Flathub reste à faire avec
+un compte Flathub (voir `packaging/flathub/README.md`).
+
+### Vérifier les téléchargements
+
+Chaque release fournit `SHA256SUMS`, sa signature `SHA256SUMS.asc`, et une
+signature OpenPGP détachée `.asc` pour chaque asset. Empreinte de la clé du
+projet : `ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92`.
+
+```bash
+gpg --import packaging/glm-desktop-signing.asc
+gpg --verify SHA256SUMS.asc SHA256SUMS
+sha256sum -c SHA256SUMS
+gpg --verify glm-desktop-2.8.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.8.0-1-x86_64.pkg.tar.zst
+```
+
+L’updater intégré vérifie en plus la signature Minisign `.pkg.tar.zst.minisig`
+avec la clé publique embarquée avant d’accepter le paquet.
 
 ## Démarrage rapide
 
@@ -544,12 +575,13 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme du tag v2.7.3 à générer (`SKIP` dans l’attente) |
-| Nix | `packaging/nix/` | flake + dérivation, hachages à renseigner, non construit |
-| Flathub | `packaging/flathub/` | manifeste, AppStream, desktop, icônes, sources hors ligne à générer |
-| Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout |
+| Arch / AUR | `packaging/aur/` | PKGBUILD source, `.SRCINFO`, somme SHA256 réelle de l’archive du tag `v2.8.0`, build `makepkg` vérifié ; aucun push AUR sans compte/clé SSH |
+| Nix | `flake.nix`, `packaging/nix/` | flake racine + dérivation, `flake.lock` et hachage `pnpmDeps` réels, `nix build` vérifié |
+| Flathub | `packaging/flathub/` | ID `io.github.actionazero.GlmDesktop`, runtime GNOME 51, sources hors ligne Cargo/pnpm, AppStream, desktop, icônes |
+| Local / AppImage | `PKGBUILD` racine, `pnpm tauri build` | build depuis le checkout, sert de base à l’AppImage |
 
-Aucune publication (AUR, Flathub) n'a été effectuée. Voir
+Aucune publication AUR ou Flathub n’a été effectuée (pas de compte/clé SSH
+fournis) ; les recettes et procédures sont prêtes. Voir
 [packaging/README.md](packaging/README.md) et les notes de chaque dossier.
 
 ## Fonctionnalités
@@ -724,8 +756,8 @@ cloud restent utilisables.
 
 ```
 apps/desktop/          Tauri 2 + React 19 (UI + src-tauri Rust)
-crates/                glm-core, glm-llm, glm-server, glm-agents, glm-mcp,
-                       glm-memory, glm-voice, glm-tools, glm-avatars, glm-cli
+crates/                glm-core, glm-llm, glm-server, glm-connect, glm-agents,
+                       glm-mcp, glm-memory, glm-voice, glm-tools, glm-avatars, glm-cli
 packages/ui            tokens CSS « Graphite Aurora »
 packages/shared        types IPC partagés
 packaging/             AUR, Nix, Flathub
@@ -748,37 +780,45 @@ docs/                  ARCHITECTURE, DESIGN, ADAPTERS, OMARCHY,
 - [PACKAGING](packaging/README.md) — AUR, Nix, Flathub
 - [DECISIONS](docs/DECISIONS.md) — choix techniques et arbitrages
 - [PERFORMANCE](docs/PERFORMANCE.md)
+- [RELEASE](docs/RELEASE.md) — clés, signature, publication et vérification
+- [SÉCURITÉ](SECURITY.md) — signalement responsable
+- [CONTRIBUER](CONTRIBUTING.md)
 - [CHANGELOG](docs/CHANGELOG.md)
 
 ## Limites connues
 
-- **Aucune publication** AUR ou Flathub n'a été faite ; les notes de soumission
-  et la génération des sommes/sources restent à faire.
-- **Build Nix et Flatpak non exécutés** (`nix`, `flatpak` et
-  `flatpak-builder` absents). Le manifeste Flathub ne construit pas tel quel
-  sans les listes de sources hors ligne.
+- **Aucune publication** AUR ou Flathub n'a été faite : les recettes, sommes et
+  sources hors ligne sont prêtes, mais la soumission exige un compte AUR (clé
+  SSH) ou Flathub et un accord explicite sur le contenu. Les builds locaux sont
+  documentés dans `packaging/README.md` et `docs/CHANGELOG.md`.
 - **Paramètres d'échantillonnage dépendants du provider** : les pénalités et
   `seed` ne sont pas supportés par tous les protocoles ; ils sont refusés en
   400 plutôt qu'ignorés (tableau ci-dessus). Anthropic refuse la combinaison
   `temperature` + `top_p`, relayée depuis l'amont.
-- **Aucun outil via l'API** : `tools`/`tool_choice` sont ignorés ; l'API ne
-  peut pas exécuter de commande, lire un fichier ou appeler MCP.
-- **E2E** : la suite couvre le layout (sessions, navigation, panneau, pill,
-  débordement) dans Chrome système, pas les interactions Tauri natives ni les
-  providers réels. Elle exige un environnement graphique headless fonctionnel.
+- **Outils via l’API locale** : `tools`/`tool_choice` sont validés et relayés
+  au provider (allowlist explicite, liste noire prioritaire, refus par défaut
+  `400 tools_not_enabled`/`tool_blocked`), mais le serveur **n’exécute jamais**
+  l’outil : l’exécution et les approbations restent côté client.
+- **E2E** : la suite couvre le layout, le budget, les sous-agents, les tableaux,
+  le chat, les connexions, la sauvegarde/restauration, la palette Ctrl+K et
+  l’accessibilité axe dans Chrome système avec des mocks locaux ; elle ne
+  remplace pas les tests natifs Tauri ni les providers réels. Elle exige un
+  environnement graphique headless fonctionnel.
 - **Import** : seuls les trois formats documentés sont reconnus ; les pièces
   jointes, images et tool calls des exports ne sont pas réimportés. Les dates
   absentes retombent sur la date d'import.
-- **Flathub** : l'identifiant `com.glm.desktop` est aligné sur Tauri, mais
-  Flathub exige la preuve de propriété du domaine `glm.com` ; à défaut, passer
-  à `io.github.actionazero.GlmDesktop` en changeant aussi l'identifiant Tauri.
+- **Flathub** : l’identifiant `io.github.actionazero.GlmDesktop` est aligné
+  entre Tauri, AppStream, lanceur, icônes et manifeste ; le bac à sable Flatpak
+  limite l’accès au système de fichiers aux dossiers documentés dans
+  `packaging/flathub/README.md`.
 
 ## Contribuer
 
 Les rapports de bug et suggestions passent par les
-[issues](https://github.com/actionazero/glm-desktop/issues). Pour une
-contribution : fork, branche, `pnpm check`, puis pull request. Aucun secret ne
-doit être commité.
+[issues](https://github.com/actionazero/glm-desktop/issues) et les modèles
+GitHub. Pour une contribution : lire [CONTRIBUTING.md](CONTRIBUTING.md), fork,
+branche, `pnpm check`, puis pull request. Les vulnérabilités se signalent en
+privé via [SECURITY.md](SECURITY.md). Aucun secret ne doit être commité.
 
 ## Licence
 

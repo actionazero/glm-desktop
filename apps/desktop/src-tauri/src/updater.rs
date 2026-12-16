@@ -1,8 +1,13 @@
-//! Mises à jour depuis les releases GitHub : vérification, téléchargement
-//! vérifié (SHA256) et installation via `pkexec pacman -U`.
+//! Mises à jour depuis les releases GitHub : vérification cryptographique
+//! Minisign (clé publique embarquée), contrôle SHA256 et installation via
+//! `pkexec pacman -U`.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+use base64::Engine as _;
+use minisign_verify::{PublicKey, Signature};
 
 use glm_core::APP_VERSION;
 use serde::{Deserialize, Serialize};
@@ -15,6 +20,11 @@ const RELEASES_URL: &str = "https://api.github.com/repos/actionazero/glm-desktop
 const CACHE_KEY: &str = "update.cache";
 const CACHE_TTL_MS: i64 = 3_600_000;
 const EVENT_PROGRESS: &str = "update://progress";
+
+/// Clé publique Minisign de l'updater (générée avec `tauri signer generate`).
+/// Seule la clé publique est embarquée ; la clé privée est conservée dans le
+/// trousseau Secret Service et n'est jamais commitée.
+pub const UPDATER_PUBLIC_KEY: &str = "untrusted comment: minisign public key: BA5BCCC0F09DEA03\nRWQD6p3wwMxbuulGc52g/hmzxDlytjpVIeHodRuTZ3q2MWvUxklhdzQJ";
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Version {
@@ -66,6 +76,7 @@ pub struct UpdateInfo {
     pub published_at: String,
     pub package: Option<UpdateAsset>,
     pub sums: Option<UpdateAsset>,
+    pub signature: Option<UpdateAsset>,
     pub checked_at: i64,
     pub from_cache: bool,
 }
@@ -158,6 +169,13 @@ async fn fetch_latest() -> Result<UpdateInfo, String> {
             package = Some(entry);
         }
     }
+    let signature = package.as_ref().and_then(|package| {
+        let expected = format!("{}.minisig", package.name);
+        assets
+            .iter()
+            .filter_map(asset_from)
+            .find(|entry| entry.name == expected)
+    });
 
     Ok(UpdateInfo {
         current_version: current.as_string(),
@@ -181,6 +199,7 @@ async fn fetch_latest() -> Result<UpdateInfo, String> {
             .to_string(),
         package,
         sums,
+        signature,
         checked_at: now_ms(),
         from_cache: false,
     })
@@ -233,6 +252,54 @@ fn parse_checksum(text: &str, file_name: &str) -> Option<String> {
     None
 }
 
+/// Décode la signature Tauri (base64 du fichier Minisign) ou accepte
+/// directement le texte Minisign brut.
+fn decode_signature(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("Signature de mise à jour vide.".into());
+    }
+    if trimmed.contains("untrusted comment:") {
+        return Ok(trimmed.to_string());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(trimmed)
+        .map_err(|_| "Signature de mise à jour illisible.".to_string())?;
+    String::from_utf8(bytes).map_err(|_| "Signature de mise à jour invalide.".to_string())
+}
+
+/// Vérifie une signature Minisign pré-hachée sur un fichier, sans charger tout
+/// le paquet en mémoire.
+fn verify_package_signature(
+    public_key_text: &str,
+    path: &Path,
+    signature_text: &str,
+) -> Result<(), String> {
+    let public_key = PublicKey::decode(public_key_text)
+        .map_err(|error| format!("Clé publique de mise à jour invalide : {error}"))?;
+    let decoded = decode_signature(signature_text)?;
+    let signature = Signature::decode(&decoded)
+        .map_err(|error| format!("Signature de mise à jour invalide : {error}"))?;
+    let mut file = std::fs::File::open(path)
+        .map_err(|error| format!("Paquet de mise à jour illisible : {error}"))?;
+    let mut verifier = public_key
+        .verify_stream(&signature)
+        .map_err(|error| format!("Signature non vérifiable : {error}"))?;
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let read = file
+            .read(&mut buffer)
+            .map_err(|error| format!("Lecture du paquet impossible : {error}"))?;
+        if read == 0 {
+            break;
+        }
+        verifier.update(&buffer[..read]);
+    }
+    verifier
+        .finalize()
+        .map_err(|error| format!("Signature de mise à jour invalide : {error}"))
+}
+
 #[tauri::command]
 pub async fn download_update(
     app: AppHandle,
@@ -240,6 +307,7 @@ pub async fn download_update(
     url: String,
     name: String,
     sums_url: String,
+    signature_url: String,
 ) -> Result<String, String> {
     let file_name = repo_file_name(&name).ok_or("Nom de paquet invalide.")?;
     let directory = update_directory();
@@ -261,11 +329,21 @@ pub async fn download_update(
         .map_err(failure)?;
     let expected = parse_checksum(&sums_text, file_name)
         .ok_or_else(|| format!("Empreinte SHA256 introuvable pour {file_name}."))?;
+    let signature_text = client
+        .get(&signature_url)
+        .send()
+        .await
+        .map_err(|error| format!("Téléchargement de la signature impossible : {error}"))?
+        .text()
+        .await
+        .map_err(failure)?;
 
     if target.exists() {
         if let Ok(bytes) = std::fs::read(&target) {
             let hash = format!("{:x}", Sha256::digest(&bytes));
-            if hash == expected {
+            if hash == expected
+                && verify_package_signature(UPDATER_PUBLIC_KEY, &target, &signature_text).is_ok()
+            {
                 return Ok(target.to_string_lossy().into_owned());
             }
         }
@@ -303,6 +381,10 @@ pub async fn download_update(
     if actual != expected {
         let _ = std::fs::remove_file(&temporary);
         return Err("Empreinte SHA256 invalide : fichier supprimé.".into());
+    }
+    if let Err(error) = verify_package_signature(UPDATER_PUBLIC_KEY, &temporary, &signature_text) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(format!("{error} : fichier supprimé."));
     }
     std::fs::rename(&temporary, &target).map_err(failure)?;
     let _ = state
@@ -454,5 +536,24 @@ mod tests {
         assert!(repo_file_name("glm-desktop-1.4.0-1-x86_64.pkg.tar.zst").is_some());
         assert!(repo_file_name("../evil.pkg.tar.zst").is_none());
         assert!(repo_file_name("glm-desktop.AppImage").is_none());
+    }
+
+    #[test]
+    fn verifies_embedded_key_signature_and_rejects_tampering() {
+        // Signature Minisign de test produite avec la clé privée du projet
+        // (format Tauri base64) sur le contenu exact ci-dessous.
+        const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRRDZwM3d3TXhidXNkRk9qYnZudkpvcDBONFBQZ2FqQlQrMnF3Nlovb3RvL2dSVWZ5RVFNNWx3NEtJaTk3WGs4Y3hDbXhELzZUbzVpVVR4YkhRcWdBdEV5ejBwaHZFNUFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzgwMTA0CWZpbGU6Z2xtLXNlbGZ0ZXN0LmJpbgpHWkVXTlozTDcxUjZqb3g3UlRrTkZ1SEk5cnRnTjNNY1dWelo0VU1oKzFBbzUwUjNvbjlkcnBCMmRtZTEwZm9RQ3NiOUluOC9LZlQrWjVXQ3hHZmZBUT09Cg==";
+        let directory = tempfile::tempdir().expect("tempdir");
+        let path = directory.path().join("payload.bin");
+        std::fs::write(&path, b"glm-selftest-update-payload").expect("write");
+        verify_package_signature(UPDATER_PUBLIC_KEY, &path, SIGNATURE).expect("signature valide");
+        // Texte Minisign brut accepté aussi.
+        let raw = decode_signature(SIGNATURE).expect("decode");
+        verify_package_signature(UPDATER_PUBLIC_KEY, &path, &raw).expect("signature brute");
+        // Un seul octet modifié invalide la signature.
+        std::fs::write(&path, b"glm-selftest-update-payloae").expect("write");
+        assert!(verify_package_signature(UPDATER_PUBLIC_KEY, &path, SIGNATURE).is_err());
+        // Une signature d'une autre clé ou tronquée est refusée.
+        assert!(verify_package_signature(UPDATER_PUBLIC_KEY, &path, "invalide").is_err());
     }
 }

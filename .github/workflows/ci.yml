@@ -32,6 +32,43 @@ jobs:
       - run: pnpm --filter @glm/desktop exec playwright install --with-deps chromium
       - run: pnpm e2e
 
+  audit:
+    name: Chaîne d'approvisionnement (RustSec · licences · npm)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Outils d'audit Rust
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit,cargo-deny
+
+      - name: Avis de sécurité Rust (bloquant)
+        run: cargo audit
+
+      - name: Licences, doublons et sources Rust (bloquant)
+        run: cargo deny check
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.26.0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Non bloquant par conception : les avis npm de sévérité faible ou
+      # moyenne sont signalés sans bloquer une release ; les avis high/critical
+      # doivent être corrigés avant publication (seuil --audit-level=high).
+      - name: Audit npm (non bloquant, seuil high/critical)
+        continue-on-error: true
+        run: pnpm audit --prod --audit-level=high
+
   rust:
     name: Rust (fmt · clippy · tests)
     runs-on: ubuntu-24.04

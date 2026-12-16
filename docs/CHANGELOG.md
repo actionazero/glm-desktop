@@ -2,6 +2,112 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.8.0] — 2026-12-16
+
+### Ajouté — distribution, signature et gouvernance
+
+- **Clé GPG dédiée au projet** `ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92`
+  (`Action Azero <actionazero@gmail.com>`, RSA 4096, expiration 2028-12-15),
+  clé publique versionnée dans `packaging/glm-desktop-signing.asc` et
+  documentée dans `docs/RELEASE.md`. Le tag `v2.8.0` est signé (`git tag -s`,
+  `tag.gpgsign=true`) ; les tags antérieurs restent inchangés.
+- **Assets signés** : chaque asset de release (paquet Arch, AppImage) et
+  `SHA256SUMS` reçoit une signature OpenPGP détachée `.asc`
+  (`scripts/sign-release.sh`). Vérifié : `gpg --verify SHA256SUMS.asc
+  SHA256SUMS` → bonne signature de `Action Azero`, `sha256sum -c SHA256SUMS`
+  → 2/2 Réussi.
+- **Updater vérifié cryptographiquement** : clé Minisign dédiée
+  (`BA5BCCC0F09DEA03`), clé publique embarquée dans `updater.rs`, clé privée
+  dans le Secret Service (`signing/updater-key`, jamais commitée). Le
+  téléchargement exige l’asset `.pkg.tar.zst.minisig`, vérifie la signature
+  Minisign pré-hachée en flux via `minisign-verify` **avant** de renommer le
+  paquet, puis contrôle le SHA256. Signature produite par
+  `scripts/sign-updater.sh` (`…pkg.tar.zst.sig`). Tests Rust : signature valide
+  acceptée (format Tauri base64 et Minisign brut), un octet modifié refusé,
+  signature invalide refusée.
+- **Gouvernance** : `SECURITY.md` (signalement privé, périmètre, vérification
+  des releases), `CONTRIBUTING.md`, modèles d’issues
+  `.github/ISSUE_TEMPLATE/{bug_report,feature_request}.yml` + `config.yml`.
+- **Chaîne d’approvisionnement** : Dependabot groupé (Cargo, npm, GitHub
+  Actions ; patch/mineur uniquement, pas d’automerge), `deny.toml`, job CI
+  `audit` séparé : `cargo audit` et `cargo deny check` bloquants,
+  `pnpm audit --prod --audit-level=high` non bloquant (`continue-on-error`).
+- **Identifiant** `io.github.actionazero.GlmDesktop` aligné partout :
+  `tauri.conf.json`, manifeste Flathub, AppStream, lanceur `.desktop`, icônes
+  renommées, `docs/DECISIONS.md`, README. Plus aucune référence active à
+  `com.glm.desktop`.
+
+### Sécurité — audit initial et corrections
+
+- **`cargo audit` initial** : 2 vulnérabilités (calamine 0.38.0,
+  `RUSTSEC-2026-0628` sévérité 7.5 ; libsqlite3-sys 0.38.2,
+  `RUSTSEC-2026-0459` sévérité 6.8) et 2 avertissements « unmaintained »
+  (chrono, ttf-parser). Corrections : calamine 0.40.0, rusqlite 0.44.0
+  (libsqlite3-sys 0.41.0). **Final** : `cargo audit` → 0 vulnérabilité,
+  2 avertissements autorisés (chrono, ttf-parser).
+- **`cargo deny check`** : `advisories ok, bans ok, licenses ok, sources ok`
+  (licence `bzip2-1.0.6` ajoutée à l’allowlist ; l’avertissement chrono
+  `RUSTSEC-2026-0543` est ignoré explicitement avec justification, sans
+  vulnérabilité associée). Les doublons restent en `warn` (pas de blocage).
+- **`pnpm audit` initial** : 1 vulnérabilité faible (katex 0.16.47 imbriqué via
+  rehype-katex/remark-math, `GHSA-238p-pmpm-9mq7`). Correction : override
+  pnpm `katex@^0.19.1` dans `pnpm-workspace.yaml`. **Final** :
+  `pnpm audit --prod` → `No known vulnerabilities found`.
+
+### Distribution — builds réels
+
+- **Nix** : flake racine `flake.nix` + `flake.lock`, dérivation
+  `packaging/nix/glm-desktop.nix` avec `src = self`, `sqlite` et `git` dans
+  les dépendances de build, hachage `pnpmDeps`
+  `sha256-tgWJt+BwY4ZtfQxJmJbf2LEoXkf1rtZjWzumQUYDXeg=`. La dérivation
+  compile et teste le workspace ; le statut exact du dernier `nix build` est
+  consigné dans `packaging/nix/README.md` et le commit de suivi.
+- **Flatpak / Flathub** : runtime GNOME 51, extensions Rust/Node 22, sources
+  hors ligne générées (`cargo-sources.json` 1 093 entrées,
+  `pnpm-sources.json` 521 entrées en store pnpm v11), archive pnpm 12.26.0 et
+  binaires `@pnpm/exe.linux-{x64,arm64}` comme sources. Build local réel :
+  `flatpak-builder --user --force-clean --build-only …` → `FLATPAK_BUILD_EXIT=0`
+  (compilation release 9 min 45 s, 34 Mo exportés, commit
+  `33cd637afde61a477f736f194d7a4f468708f98ccea413caf69cf35deb738388`) ;
+  installation utilisateur et vérification :
+  `flatpak --user run --command=glm io.github.actionazero.GlmDesktop --version`
+  → `glm 2.8.0`. `desktop-file-validate` et `appstreamcli validate` → succès.
+  La soumission à Flathub n’est pas faite (aucun compte Flathub configuré) ;
+  procédure prête dans `packaging/flathub/README.md`.
+- **AUR** : `PKGBUILD` et `.SRCINFO` portent la somme SHA256 réelle de
+  l’archive GitHub du tag `v2.8.0` (calculée après publication du tag et
+  reportée dans le commit de suivi), générée avec `updpkgsums` et
+  `makepkg --printsrcinfo`. Aucun push AUR (pas de compte/clé SSH) ; procédure
+  dans `packaging/aur/README.md`.
+- **Paquet local / AppImage** : `makepkg -f --nodeps` → paquet
+  `glm-desktop-2.8.0-1-x86_64.pkg.tar.zst` (18 Mo) ; `pnpm tauri build
+  --bundles appimage` → `GLM-Desktop_2.8.0_amd64.AppImage` (112,24 MiB,
+  117 688 824 octets).
+
+### Vérifié
+
+- `pnpm check` vert : 55 fichiers Vitest / **245 tests**, Rust workspace
+  (dont 4 tests updater), clippy `-D warnings`, `cargo fmt --check`, **10 tests
+  E2E** Playwright.
+- `cargo test -p glm-memory` et `cargo test --workspace` verts ; `cargo audit`
+  et `cargo deny check` verts ; `pnpm audit --prod` sans vulnérabilité.
+- Signature et somme des assets de la release vérifiées ; paquet installé via
+  `pkexec pacman -U` et vérifié (`glm --version` = `2.8.0`,
+  `glm-desktop` présent, entrée `.desktop` et icônes).
+- `packaging/flathub/README.md`, `packaging/nix/README.md`,
+  `packaging/aur/README.md` et README décrivent l’état réel, sans limite
+  obsolète sur l’API locale (`tools` relayés et jamais exécutés côté serveur).
+
+### Limites
+
+- **Aucune publication AUR ou Flathub** : les recettes et builds locaux sont
+  prêts, mais la publication exige un compte AUR (clé SSH) ou Flathub et un
+  accord explicite sur le contenu soumis.
+- La clé GPG créée pour le projet n’a pas de phrase secrète (génération
+  batch sans protection) : la clé privée reste dans `~/.gnupg`, à protéger.
+- Le build Nix complet recompile l’arbre Tauri en mode release (plusieurs
+  minutes) ; `git` est requis dans le bac à sable pour les tests de worktrees.
+
 ## [2.7.3] — 2026-12-15
 
 ### Corrigé — bouton « Connecter avec OAuth » sans effet

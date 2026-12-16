@@ -29,6 +29,7 @@ sessions, traces, coûts, tokens, diffs.
 | `glm-voice` | VAD énergétique, phrases, WAV et réglages voix — logique pure | M5 / M11 |
 | `glm-tools` | Outils sandboxés via `bwrap` (primitives) | M2 |
 | `glm-avatars` | Générateur procédural de Dots, export PNG/SVG | M2 (rendu UI) |
+| `glm-connect` | Connecteurs applicatifs (11 services), OAuth2/PKCE, capacités, sync et approbations | 2.7 |
 | `glm-server` | Serveur HTTP local compatible OpenAI (auth, SSE, échantillonnage, embeddings, function calling relayé), partagé app/CLI | M14–2.2 |
 | `glm-cli` | Binaire `glm` : diagnostic, benchmark, serveur, chat, import, prompts | M6 / M14 |
 
@@ -107,6 +108,41 @@ Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
   `cleanup_fleet_merge`, `export_artifact_png`, `export_conversation_pdf`,
   `resolve_mention_path`.
 - Streaming : channels Tauri, append-only côté UI (pas de re-render global).
+
+
+## Connecteurs applicatifs (2.7)
+
+`crates/glm-connect` est indépendant du Secret Service : il reçoit un jeton ou
+un mot de passe déjà résolu par l'application et ne journalise jamais de
+secret. Onze services sont enregistrés (Telegram, WhatsApp, Discord, Matrix,
+Gmail, Google Calendar, IMAP/SMTP, Outlook/M365, Notion, GitHub, Slack ;
+Obsidian a été retiré en 2.7.2). Chaque `ConnectorId` déclare sa catégorie
+(`messaging`, `email-calendar`, `productivity`), son type
+d'authentification (`token`, `oauth2`, `password`, `gateway`), ses capacités
+(`read_messages`, `send_message`, `list_channels`, `read_events`,
+`create_event`, `search_notes`, `read_note`, `create_page`, `list_repos`,
+`read_issues`, `create_issue`) et son URL par défaut.
+
+```
+Connexions (UI Réglages)
+  → connection_set_token / connection_set_password / OAuth loopback PKCE
+       → Secret Service (glm-desktop / connection/<id>) + ping live (getMe, /user, /me, IMAP)
+       → status connected | error (error_code stable) | needs_auth
+  → boucle Tokio de fond (première passe ~2 s, puis connections.interval 30–900 s)
+       → sync par service : events / logs / conversation_conversations
+       → backoff 30 s → 2 min → 5 min (connections.retry_count/next_retry_at)
+       → connection_logs (kind, items, niveau, message) + connection_events
+  → outils connection_<id>_<capacité> (lecture seule par défaut)
+       → envoi : toggle « permettre l'envoi » + approbation obligatoire à chaque appel
+```
+
+Les lectures sont SAFE ; les écritures (envoi de message, création d'événement
+ou d'issue/page) exigent l'approbation de l'utilisateur, même en mode
+confiance. Le flux Telegram persiste son offset, les erreurs 401/403/429 et
+réseau sont classées (`auth`, `rate_limit`, `network`, `api`, `denied`,
+`dependency`, `pairing`), et `glm doctor` ajoute une section Connexions avec
+l'action corrective adaptée. Les secrets restent dans le Secret Service et
+sont purgés au retrait d'un connecteur (migration SQLite v22 pour Obsidian).
 
 ## Documents et RAG (M9)
 

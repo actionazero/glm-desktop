@@ -16,12 +16,12 @@
     in
     {
       packages = forAllSystems (pkgs: {
-        default = pkgs.callPackage ./glm-desktop.nix { };
-        glm-desktop = pkgs.callPackage ./glm-desktop.nix { };
+        default = pkgs.callPackage ./packaging/nix/glm-desktop.nix { src = self; };
+        glm-desktop = pkgs.callPackage ./packaging/nix/glm-desktop.nix { src = self; };
       });
 
       overlays.default = final: prev: {
-        glm-desktop = final.callPackage ./glm-desktop.nix { };
+        glm-desktop = final.callPackage ./packaging/nix/glm-desktop.nix { src = self; };
       };
 
       devShells = forAllSystems (pkgs: {

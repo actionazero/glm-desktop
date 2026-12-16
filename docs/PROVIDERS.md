@@ -77,6 +77,52 @@ registre backend ; la boucle est bornée à 8 itérations et chaque appel
 destructif exige une approbation UI. Le coût et les tokens de tous les tours
 sont cumulés sur le message assistant.
 
+## Connecteurs (11 services)
+
+Les connecteurs sont documentés par le crate `glm-connect` et exposés dans
+Réglages → Connexions. Onze services sont disponibles : Telegram, WhatsApp,
+Discord, Matrix, Gmail, Google Calendar, IMAP/SMTP, Outlook/M365, Notion,
+GitHub et Slack (Obsidian retiré en 2.7.2).
+
+| Service | Catégorie | Authentification | Capacités |
+|---|---|---|---|
+| Telegram | Messagerie | Jeton bot | lire, envoyer, lister les canaux |
+| WhatsApp | Messagerie | Passerelle locale (Baileys) | lire, envoyer, lister |
+| Discord | Messagerie | Jeton bot | lire, envoyer, lister |
+| Matrix | Messagerie | Jeton | lire, envoyer, lister |
+| Gmail | E-mail / agenda | OAuth2 (PKCE loopback) | lire, envoyer |
+| Google Calendar | E-mail / agenda | OAuth2 (PKCE loopback) | lire/créer des événements |
+| IMAP/SMTP | E-mail / agenda | Mot de passe (trousseau) | lire, envoyer, lister |
+| Outlook/M365 | E-mail / agenda | OAuth2 (PKCE loopback) | lire, envoyer, événements |
+| Notion | Productivité | OAuth2 (PKCE loopback) | chercher, lire, créer une page |
+| GitHub | Productivité | Jeton personnel | lister les dépôts, lire/créer une issue |
+| Slack | Productivité | Jeton | lire, envoyer, lister |
+
+- **Secrets** : jeton/mot de passe et client secret OAuth uniquement dans le
+  Secret Service (`service=glm-desktop`, `account=connection/<service>`), jamais
+  en SQLite ni dans les logs. Le Client ID et les URL OAuth non secrètes sont
+  enregistrés en base ; le Client secret reste en mémoire pour le flux.
+- **États vérifiés** : la saisie d'un jeton ou mot de passe effectue un ping
+  live (`getMe`, `/user`, `/me`, IMAP…) avant de passer la carte à « Connecté ».
+  Une erreur est stockée avec un code stable (`auth`, `network`, `rate_limit`,
+  `dependency`, `pairing`, `denied`, `api`) traduit en fr/en avec une action
+  corrective ; l'identité vérifiée est affichée.
+- **Sync et reprise** : boucle de fond asynchrone (première passe ~2 s puis
+  intervalle réglable 30 s–15 min), rate-limit 2 s/service, journal des
+  synchronisations avec nombre d'éléments, backoff automatique 30 s → 2 min →
+  5 min. Telegram persiste son `offset` et accumule les conversations.
+- **Sécurité des outils** : lecture seule par défaut ; les outils
+  `connection_<id>_<capacité>` d'envoi ne sont exposés qu'après activation de
+  « permettre l'envoi » et chaque envoi exige une approbation explicite (jamais
+  auto-approuvé, même en mode confiance).
+- **Doctor** : `glm doctor` affiche pour chaque connecteur la disponibilité,
+  l'état de connexion, dernier ping, dernière sync et erreur éventuelle avec
+  l'action à effectuer.
+- **Limites** : WhatsApp nécessite la passerelle Baileys locale ; Gmail,
+  Calendar, Outlook, Notion et Slack exigent votre propre application
+  développeur OAuth ; seuls Telegram (réel) et GitHub (PAT réel) ont été validés
+  contre les services en ligne, les autres via mocks/unités.
+
 ## Limites connues
 
 - Anthropic et Google sont testés sur leur schéma, mais pas avec de vraies clés.

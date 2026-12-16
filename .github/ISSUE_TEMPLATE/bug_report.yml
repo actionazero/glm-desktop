@@ -1,0 +1,71 @@
+name: Bug report
+description: Signaler un comportement inattendu de GLM Desktop
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci de décrire précisément le problème. **N'incluez aucun secret**
+        (clé API, jeton, contenu du trousseau) ni votre base SQLite personnelle.
+        Pour une vulnérabilité de sécurité, n'ouvrez pas d'issue publique :
+        suivez [SECURITY.md](https://github.com/actionazero/glm-desktop/blob/main/SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: Version de GLM Desktop
+      description: Sortie de `glm --version` ou Réglages → À propos.
+      placeholder: "2.8.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Mode d'installation
+      options:
+        - Paquet Arch / AUR
+        - AppImage
+        - Nix / NixOS
+        - Flatpak / Flathub
+        - Build local
+        - Autre
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Système
+      placeholder: "Omarchy / Arch Linux, Hyprland, version du noyau"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Étapes de reproduction
+      description: Actions minimales pour reproduire le problème.
+      placeholder: |
+        1. Ouvrir ...
+        2. Cliquer sur ...
+        3. Constater ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Comportement attendu
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Comportement observé
+      description: Messages d'erreur, captures ou extraits de journal expurgés de tout secret.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Diagnostics complémentaires
+      description: Sortie de `glm doctor` (expurgée) ou messages pertinents.
+    validations:
+      required: false
