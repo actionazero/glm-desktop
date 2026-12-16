@@ -71,6 +71,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   `/nix/store/fzv73zzbrlfsf4jhicch6pjs7ahk5s4x-glm-desktop-2.9.0`,
   `bin/glm --version` → `glm 2.9.0` (build sans checkPhase, tests validés par
   `pnpm check` et par le checkPhase Nix de la dérivation précédente).
+- **AUR** : archive GitHub du tag `v2.9.0` (4 409 139 octets) vérifiée,
+  SHA256 `33454359112edaf2cadfe14469709aec64372472b1d38e1437506a582947e380` ;
+  build réel `makepkg -f --nodeps` dans un répertoire temporaire depuis cette
+  archive → `AUR_V290_EXIT=0`, paquet
+  `glm-desktop-2.9.0-1-x86_64.pkg.tar.zst` (19 Mo). Aucun push AUR (pas de
+  compte/clé SSH).
 - **Release 2.9.0** : paquet
   `glm-desktop-2.9.0-1-x86_64.pkg.tar.zst` (19 071 514 octets, SHA256
   `a016eef71df2e2ccc03bc3504eb5cadb7eb6f5892ad177088cb4e4689fe60baa`),

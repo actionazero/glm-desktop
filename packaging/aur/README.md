@@ -33,8 +33,10 @@ cd glm-desktop && git add PKGBUILD .SRCINFO && git commit -m "2.9.0-1" && git pu
 
 **État réel :** aucune soumission AUR n'a été effectuée (pas de compte AUR dans
 cet environnement). Le `.SRCINFO` est régénéré avec `makepkg --printsrcinfo`,
-la somme de l'archive du tag `v2.9.0` est réelle, et le build `makepkg` depuis
-l'archive a été rejoué ; le detail est dans `docs/CHANGELOG.md`.
+la somme de l'archive du tag `v2.9.0` est
+`33454359112edaf2cadfe14469709aec64372472b1d38e1437506a582947e380`, et le
+build `makepkg -f --nodeps` depuis l'archive a été rejoué avec succès
+(`AUR_V290_EXIT=0`) ; le détail est dans `docs/CHANGELOG.md`.
 
 ## Relation avec le PKGBUILD racine
 
