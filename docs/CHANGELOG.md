@@ -38,6 +38,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   `32f1ba1dcaadf44e3d9977e9035424ff28cc54e61f4cd0e29f1c1cdb08a1f854`),
   lancée sur cette machine (`GLM_STARTUP_MS=1776`, reste active, aucun crash) ;
   signatures `.asc` / `.minisig` et `SHA256SUMS` vérifiées.
+- **Application installée** : `pkexec pacman -U` → `glm-desktop 2.11.3-1`,
+  `glm --version` → `glm 2.11.3`. Bundle frontend `dist` : `dots-talk` présent
+  (CSS + JS), `dots-inhale` absent. `pacman -Qkk glm-desktop` : 22 fichiers,
+  0 fichier modifié. Lancement de `/usr/bin/glm-desktop` sur base neuve isolée :
+  `GLM_STARTUP_MS=631`, CPU au repos `0,0 %` app / `0,7 %` WebKit, RSS 235 Mo
+  / 284 Mo, aucun coredump ; AppImage lancée avec `GLM_STARTUP_MS=1776`.
 
 ## [2.11.2] — 2026-12-16
 
