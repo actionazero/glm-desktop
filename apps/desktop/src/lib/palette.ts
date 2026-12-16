@@ -16,7 +16,6 @@ export const PALETTE_GROUPS: PaletteGroupKind[] = [
   "connections",
   "automations",
   "prompts",
-  "artcraft",
   "settings",
 ];
 
@@ -33,7 +32,6 @@ const SETTINGS_LABELS: Record<"fr" | "en", Array<[string, string]>> = {
     ["import", "Importer des conversations"],
     ["privacy", "Confidentialité"],
     ["integrations", "Intégrations"],
-    ["artcraft", "ArtCraft"],
     ["fleet", "Flotte"],
     ["connections", "Connexions"],
     ["shortcuts", "Raccourcis"],
@@ -53,7 +51,6 @@ const SETTINGS_LABELS: Record<"fr" | "en", Array<[string, string]>> = {
     ["import", "Import conversations"],
     ["privacy", "Privacy"],
     ["integrations", "Integrations"],
-    ["artcraft", "ArtCraft"],
     ["fleet", "Fleet"],
     ["connections", "Connections"],
     ["shortcuts", "Shortcuts"],

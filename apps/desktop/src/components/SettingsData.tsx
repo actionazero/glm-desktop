@@ -49,8 +49,6 @@ function countsRows(counts: DataCounts): Array<[MessageKey, number]> {
     ["data.count.automations", counts.automations],
     ["data.count.prompts", counts.prompts],
     ["data.count.settings", counts.settings],
-    ["data.count.externalTools", counts.externalTools],
-    ["data.count.artcraftArtifacts", counts.artcraftArtifacts],
   ];
 }
 
@@ -227,18 +225,6 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
               <div>
                 <span>{t("data.count.messages")}</span>
                 <strong>{doctor.counts.messages}</strong>
-              </div>
-              <div>
-                <span>{t("data.count.externalTools")}</span>
-                <strong data-testid="doctor-external-tools">
-                  {doctor.counts.externalTools}
-                </strong>
-              </div>
-              <div>
-                <span>{t("data.count.artcraftArtifacts")}</span>
-                <strong data-testid="doctor-artcraft-artifacts">
-                  {doctor.counts.artcraftArtifacts}
-                </strong>
               </div>
             </div>
             <p className="settings-mono data-path">{doctor.backupsDir}</p>

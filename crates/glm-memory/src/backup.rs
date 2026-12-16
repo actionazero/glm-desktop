@@ -39,8 +39,6 @@ pub struct DataCounts {
     pub memories: i64,
     pub user_memories: i64,
     pub agent_runs: i64,
-    pub external_tools: i64,
-    pub artcraft_artifacts: i64,
 }
 
 /// Conflits potentiels entre une sauvegarde et la base courante.
@@ -55,8 +53,6 @@ pub struct ConflictCounts {
     pub automations: i64,
     pub prompts: i64,
     pub settings: i64,
-    pub external_tools: i64,
-    pub artcraft_artifacts: i64,
 }
 
 impl ConflictCounts {
@@ -69,8 +65,6 @@ impl ConflictCounts {
             + self.automations
             + self.prompts
             + self.settings
-            + self.external_tools
-            + self.artcraft_artifacts
     }
 }
 
@@ -168,8 +162,6 @@ pub fn counts_on(connection: &Connection) -> Result<DataCounts, MemoryError> {
         memories: count_table(connection, "memories")?,
         user_memories: count_table(connection, "user_memories")?,
         agent_runs: count_table(connection, "agent_runs")?,
-        external_tools: count_table(connection, "external_tools")?,
-        artcraft_artifacts: count_table(connection, "artcraft_artifacts")?,
     })
 }
 
@@ -302,8 +294,6 @@ impl Db {
             ("automations", 5),
             ("prompts", 6),
             ("settings", 7),
-            ("external_tools", 8),
-            ("artcraft_artifacts", 9),
         ] {
             let source_ids = id_set(&source, table)?;
             let current_ids = id_set(&current, table)?;
@@ -316,9 +306,7 @@ impl Db {
                 4 => conflicts.documents = count,
                 5 => conflicts.automations = count,
                 6 => conflicts.prompts = count,
-                7 => conflicts.settings = count,
-                8 => conflicts.external_tools = count,
-                _ => conflicts.artcraft_artifacts = count,
+                _ => conflicts.settings = count,
             }
         }
         Ok(SnapshotInspection {
@@ -450,8 +438,6 @@ const MERGE_TABLES: &[&str] = &[
     "document_chunks",
     "images",
     "mcp_servers",
-    "external_tools",
-    "artcraft_artifacts",
     "connections",
     "connection_logs",
     "connection_events",

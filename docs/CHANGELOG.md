@@ -2,6 +2,49 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.11.2] — 2026-12-16
+
+### Retiré — intégration ArtCraft supprimée (MCP générique conservé)
+
+- Suppression complète de l'intégration ArtCraft ajoutée en 2.10–2.11 :
+  modules Rust `glm-tools::artcraft` et `src-tauri/src/artcraft.rs`, commandes
+  Tauri, outils `artcraft__*` et classification/approbations associées,
+  garde-fou du serveur local, extension `McpClient::connect_in`/annotations,
+  tables et méthodes de registre/artefacts, compteurs de sauvegarde associés.
+- Suppression côté interface : `ArtCraftSettings`, `lib/artcraft.ts`, rangée
+  d'accueil, section Réglages → ArtCraft, entrée de la palette, types IPC,
+  i18n fr/en, styles CSS, mock E2E et spec `artcraft.spec.ts`.
+- La palette Ctrl+K revient à **9 sources** (sessions, messages, documents,
+  bots, compétences, connecteurs, automatisations, prompts, réglages) ;
+  `docs/ARTCRAFT.md` et les captures ArtCraft sont retirées ; README, README
+  GitHub, ARCHITECTURE, PERFORMANCE, SECURITY, CONTRIBUTING et template de
+  fonctionnalité sont nettoyés. Le client MCP générique reste disponible pour
+  connecter manuellement un serveur MCP (dont les CLI ArtCraft si besoin).
+- **Migration SQLite v24** idempotente : nettoyage des tables
+  `external_tools` / `artcraft_artifacts` et des réglages `artcraft.*`
+  résiduels. Testée sur copie de la base réelle v23 : sauvegarde automatique
+  pré-migration `glm-pre-migration-v23-*.db` (15 679 488 octets,
+  `user_version=23`, tables préservées dans la sauvegarde), passage en v24,
+  tables supprimées, sessions/messages conservés. Preuve round-trip backup sur
+  copie réelle migrée v24 :
+  `PREUVE backup reel: schema=v24 sessions=1 messages=0 bots=12 templates=10
+  agents=0 docs=0 chunks=0 automations=0 prompts=0 settings=25 connections=11
+  providers=5 images=0 memories=0 user_memories=135 runs=0 bundle=4130171
+  octets restauration=overwrite compteurs_identiques=true
+  pre_restore_integrite=ok`.
+- **Vérifié** : `pnpm check` vert : **251 tests Vitest / 57 fichiers**,
+  workspace Rust **478 passés / 23 ignorés**, fmt, clippy `-D warnings`,
+  **27 tests E2E / 10 fichiers**, axe-core : 0 violation. Audits inchangés :
+  `cargo audit` 0 vulnérabilité (2 avertissements « unmaintained » tolérés),
+  `cargo deny check` OK, `pnpm audit --prod` sans vulnérabilité connue.
+- **Build** : `glm-desktop-2.11.2-1-x86_64.pkg.tar.zst` (19 068 027 octets,
+  SHA256 `ec50b5db57bd484280a7497b38dbf67d318e5b2edf1ca873209c138efbfe59e5`)
+  et `GLM-Desktop_2.11.2_amd64.AppImage` (118 196 728 octets, SHA256
+  `46081f7a3c97a84231b29599d96d30c6bb019ad071b4d910ebed25cbdcdf80c2`),
+  lancée sur cette machine (`GLM_STARTUP_MS=1012`, aucun crash) ; signatures
+  `.asc` / `.minisig` et `SHA256SUMS` vérifiées. Installation via
+  `pkexec pacman -U` : preuves ajoutées ci-dessous.
+
 ## [2.11.1] — 2026-12-16
 
 ### Corrigé — avatar Dot sans zoom de respiration au repos

@@ -45,8 +45,6 @@ export function emptyCounts(): DataCounts {
     memories: 0,
     userMemories: 0,
     agentRuns: 0,
-    externalTools: 0,
-    artcraftArtifacts: 0,
   };
 }
 

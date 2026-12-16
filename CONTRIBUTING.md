@@ -98,24 +98,6 @@ services locaux (aucun service externe).
 3. Ajouter le cas Vitest/UI si nécessaire (Botothèque, sélection, avatar Dot,
    mémoire dédiée) et la traduction fr/en des nouveaux libellés.
 
-## Ajouter un outil ArtCraft
-
-1. L'interface officielle est le serveur **MCP stdio** du CLI
-   (`<app>-cli mcp`, headless, racines confinées). Ne jamais automatiser par
-   clics d'UI.
-2. Enregistrer l'app dans `crates/glm-tools/src/artcraft.rs` (`CraftApp::ALL` :
-   binaire natif, CLI, catégorie, URL d'installation, style de racines,
-   `--headless`), avec test de registre.
-3. Ajouter si besoin le scénario de test réel dans
-   `apps/desktop/src-tauri/src/artcraft.rs` (`scenario_calls`) et vérifier la
-   classification SAFE/WRITE/DESTRUCTIVE/PRIVILEGED (`classify_tool`). Toute
-   écriture/suppression/export exige une approbation UI explicite ; les outils
-   restent soumis à l'allowlist, la liste noire et les budgets.
-4. Mettre à jour `docs/ARTCRAFT.md`, les tests réels
-   (`real_mcp_smoke_for_installed_apps`, bouton « Tester ») et l'E2E
-   `e2e/artcraft.spec.ts`. Une app sans interface d'automatisation est listée
-   comme limite, sans faux outil.
-
 ## Process de release
 
 1. Développer sur une branche, mettre à jour `docs/CHANGELOG.md` (Ajouté /

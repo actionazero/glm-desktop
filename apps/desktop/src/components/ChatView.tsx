@@ -1,10 +1,8 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useRef } from "react";
 import { Bot, RotateCcw, Sparkles, Users } from "lucide-react";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { translate } from "../i18n";
-import type { ArtCraftApp } from "@glm/shared";
-import { listArtCraftApps, openArtCraftApp } from "../lib/artcraft";
 import { DotAvatar } from "./DotAvatar";
 
 const MessageList = lazy(() =>
@@ -22,44 +20,11 @@ export function ChatView() {
   const refreshModels = useChatStore((state) => state.refreshModels);
   const loading = useChatStore((state) => state.status === "loading");
   const setView = useAppStore((state) => state.setView);
-  const setSettingsSection = useAppStore((state) => state.setSettingsSection);
-  const [artcraft, setArtcraft] = useState<ArtCraftApp[]>([]);
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const empty = messages.length === 0 && !stream;
-
-  useEffect(() => {
-    if (!empty) return;
-    let cancelled = false;
-    void listArtCraftApps()
-      .then((apps) => {
-        if (!cancelled) setArtcraft(apps);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [empty]);
-
-  async function quickOpen(app: ArtCraftApp) {
-    if (app.status !== "installed" || app.kind === "studio") {
-      setSettingsSection("artcraft");
-      setView("settings");
-      return;
-    }
-    try {
-      await openArtCraftApp(app.id);
-    } catch {
-      setSettingsSection("artcraft");
-      setView("settings");
-    }
-  }
-
-  const installedArtcraft = artcraft.filter(
-    (app) => app.status === "installed" && app.kind !== "studio",
-  );
 
   return (
     <div className="chat-scroll" ref={scrollRef}>
@@ -134,42 +99,6 @@ export function ChatView() {
 
             <span className="empty-hint">{t("empty.hint")}</span>
 
-            {artcraft.length > 0 && (
-              <div className="home-artcraft" data-testid="home-artcraft">
-                <div className="home-artcraft-head">
-                  <span>{t("home.artcraft.title")}</span>
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={() => {
-                      setSettingsSection("artcraft");
-                      setView("settings");
-                    }}
-                  >
-                    {t("home.artcraft.configure")}
-                  </button>
-                </div>
-                <div className="home-artcraft-row">
-                  {installedArtcraft.map((app) => (
-                    <button
-                      key={app.id}
-                      type="button"
-                      className="home-artcraft-app"
-                      title={app.name}
-                      onClick={() => void quickOpen(app)}
-                    >
-                      <span
-                        className={`artcraft-dot ${
-                          app.running ? "is-running" : "is-installed"
-                        }`}
-                        aria-hidden="true"
-                      />
-                      {app.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </section>
         ) : (
           <Suspense

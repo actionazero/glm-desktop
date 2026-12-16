@@ -4,7 +4,6 @@
 //! régénération. Les bots et la flotte arrivent aux jalons suivants.
 
 mod approvals;
-mod artcraft;
 mod attachments;
 mod automations;
 mod background;
@@ -66,11 +65,6 @@ use std::time::Instant;
 use glm_core::AppInfo;
 use tauri::{Manager, State};
 
-use artcraft::{
-    artcraft_artifact_open, artcraft_artifacts_list, artcraft_list, artcraft_logs, artcraft_open,
-    artcraft_refresh, artcraft_set_suite_dir, artcraft_set_workspace_dir, artcraft_stop,
-    artcraft_test_action, artcraft_tools,
-};
 use backups::{backup_inspect, backup_restore, data_doctor, export_backup};
 use commands::{
     add_memory, bot_duplicate, bot_export, bot_import, bot_import_preview, bot_memories_list,
@@ -223,7 +217,6 @@ pub fn run() {
                     connections.stop_whatsapp().await;
                     mcp.close_all().await;
                     server.stop().await;
-                    artcraft::shutdown(&state).await;
                 });
             }
         })
@@ -244,11 +237,6 @@ pub fn run() {
                 *slot = Some(handle.clone());
             }
             state.automation.spawn_daemon(state.clone(), handle.clone());
-            let artcraft_state = state.clone();
-            tauri::async_runtime::spawn(async move {
-                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                artcraft::probe_missing(artcraft_state).await;
-            });
             let mcp_state = state.clone();
             tauri::async_runtime::spawn(async move {
                 if let Ok(servers) = mcp_state.db.list_mcp_servers() {
@@ -279,17 +267,6 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
-            artcraft_list,
-            artcraft_refresh,
-            artcraft_set_suite_dir,
-            artcraft_set_workspace_dir,
-            artcraft_open,
-            artcraft_stop,
-            artcraft_logs,
-            artcraft_tools,
-            artcraft_test_action,
-            artcraft_artifacts_list,
-            artcraft_artifact_open,
             list_sessions,
             create_session,
             rename_session,

@@ -24,7 +24,7 @@ pub use rag::{
     LOCAL_EMBEDDING_DIM, LOCAL_EMBEDDING_MODEL, RRF_K,
 };
 
-pub const SCHEMA_VERSION: i64 = 23;
+pub const SCHEMA_VERSION: i64 = 24;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -623,34 +623,11 @@ CREATE TABLE custom_agents (
 );
 "#;
 
-/// v23 — registre ArtCraft (outils externes détectés + artefacts produits).
-const MIGRATION_V23: &str = r#"
-CREATE TABLE IF NOT EXISTS external_tools (
-    id              TEXT PRIMARY KEY,
-    name            TEXT NOT NULL,
-    kind            TEXT NOT NULL DEFAULT 'craft',
-    app_path        TEXT,
-    cli_path        TEXT,
-    desktop_path    TEXT,
-    version         TEXT,
-    interface       TEXT NOT NULL DEFAULT 'none',
-    status          TEXT NOT NULL DEFAULT 'missing',
-    roots_required  INTEGER NOT NULL DEFAULT 0,
-    last_error      TEXT,
-    tools_json      TEXT,
-    last_checked    INTEGER NOT NULL DEFAULT 0,
-    updated_at      INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE IF NOT EXISTS artcraft_artifacts (
-    id          TEXT PRIMARY KEY,
-    app_id      TEXT NOT NULL,
-    action      TEXT NOT NULL,
-    path        TEXT NOT NULL,
-    session_id  TEXT,
-    created_at  INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_artcraft_artifacts_created
-    ON artcraft_artifacts(created_at DESC);
+/// v24 — nettoyage des tables d'outils externes retirées et de leurs réglages.
+const MIGRATION_V24: &str = r#"
+DROP TABLE IF EXISTS external_tools;
+DROP TABLE IF EXISTS artcraft_artifacts;
+DELETE FROM settings WHERE key LIKE 'artcraft.%';
 "#;
 
 #[derive(Debug, thiserror::Error)]
@@ -880,38 +857,6 @@ pub struct ConnectionEvent {
     pub kind: String,
     pub title: String,
     pub body: String,
-    pub created_at: i64,
-}
-
-/// Application externe détectée (ArtCraft) et état de son interface.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ExternalTool {
-    pub id: String,
-    pub name: String,
-    pub kind: String,
-    pub app_path: Option<String>,
-    pub cli_path: Option<String>,
-    pub desktop_path: Option<String>,
-    pub version: Option<String>,
-    pub interface: String,
-    pub status: String,
-    pub roots_required: bool,
-    pub last_error: Option<String>,
-    pub tools_json: Option<String>,
-    pub last_checked: i64,
-    pub updated_at: i64,
-}
-
-/// Artefact produit par une application ArtCraft, avec provenance.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ArtCraftArtifact {
-    pub id: String,
-    pub app_id: String,
-    pub action: String,
-    pub path: String,
-    pub session_id: Option<String>,
     pub created_at: i64,
 }
 
@@ -1472,8 +1417,8 @@ impl Db {
         if version < 22 {
             Self::migrate_v22(connection)?;
         }
-        if version < 23 {
-            Self::migrate_v23(connection)?;
+        if version < 24 {
+            Self::migrate_v24(connection)?;
         }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
@@ -1563,9 +1508,9 @@ impl Db {
         Ok(())
     }
 
-    /// Migration v23 idempotente : registre des outils ArtCraft et artefacts.
-    fn migrate_v23(connection: &Connection) -> Result<(), MemoryError> {
-        connection.execute_batch(MIGRATION_V23)?;
+    /// Migration v24 idempotente : nettoie les tables d'outils externes retirées.
+    fn migrate_v24(connection: &Connection) -> Result<(), MemoryError> {
+        connection.execute_batch(MIGRATION_V24)?;
         Ok(())
     }
 
@@ -3003,189 +2948,6 @@ impl Db {
             params![browser_args, now],
         )?;
         Ok(())
-    }
-
-    // ---- ArtCraft : outils externes et artefacts ------------------------
-
-    pub fn list_external_tools(&self) -> Result<Vec<ExternalTool>, MemoryError> {
-        let connection = self.lock()?;
-        let mut statement = connection.prepare(
-            "SELECT id, name, kind, app_path, cli_path, desktop_path, version, interface,
-                    status, roots_required, last_error, tools_json, last_checked, updated_at
-             FROM external_tools ORDER BY kind ASC, name ASC",
-        )?;
-        let rows = statement.query_map([], map_external_tool)?;
-        let mut items = Vec::new();
-        for row in rows {
-            items.push(row?);
-        }
-        Ok(items)
-    }
-
-    pub fn get_external_tool(&self, id: &str) -> Result<Option<ExternalTool>, MemoryError> {
-        let connection = self.lock()?;
-        Ok(connection
-            .query_row(
-                "SELECT id, name, kind, app_path, cli_path, desktop_path, version, interface,
-                        status, roots_required, last_error, tools_json, last_checked, updated_at
-                 FROM external_tools WHERE id = ?1",
-                [id],
-                map_external_tool,
-            )
-            .optional()?)
-    }
-
-    pub fn upsert_external_tool(&self, tool: &ExternalTool) -> Result<(), MemoryError> {
-        let connection = self.lock()?;
-        connection.execute(
-            "INSERT INTO external_tools
-                (id, name, kind, app_path, cli_path, desktop_path, version, interface,
-                 status, roots_required, last_error, tools_json, last_checked, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
-             ON CONFLICT(id) DO UPDATE SET
-                name = excluded.name,
-                kind = excluded.kind,
-                app_path = excluded.app_path,
-                cli_path = excluded.cli_path,
-                desktop_path = excluded.desktop_path,
-                version = excluded.version,
-                interface = excluded.interface,
-                status = excluded.status,
-                roots_required = excluded.roots_required,
-                last_error = excluded.last_error,
-                tools_json = excluded.tools_json,
-                last_checked = excluded.last_checked,
-                updated_at = excluded.updated_at",
-            params![
-                tool.id,
-                tool.name,
-                tool.kind,
-                tool.app_path,
-                tool.cli_path,
-                tool.desktop_path,
-                tool.version,
-                tool.interface,
-                tool.status,
-                if tool.roots_required { 1 } else { 0 },
-                tool.last_error,
-                tool.tools_json,
-                tool.last_checked,
-                tool.updated_at,
-            ],
-        )?;
-        Ok(())
-    }
-
-    pub fn update_external_tool_probe(
-        &self,
-        id: &str,
-        tools_json: Option<&str>,
-        last_error: Option<&str>,
-        checked_at: i64,
-    ) -> Result<(), MemoryError> {
-        let connection = self.lock()?;
-        connection.execute(
-            "UPDATE external_tools
-             SET tools_json = ?2, last_error = ?3, last_checked = ?4, updated_at = ?4
-             WHERE id = ?1",
-            params![id, tools_json, last_error, checked_at],
-        )?;
-        Ok(())
-    }
-
-    pub fn record_artcraft_artifact(
-        &self,
-        app_id: &str,
-        action: &str,
-        path: &str,
-        session_id: Option<&str>,
-    ) -> Result<ArtCraftArtifact, MemoryError> {
-        let artifact = ArtCraftArtifact {
-            id: uuid::Uuid::new_v4().to_string(),
-            app_id: app_id.to_string(),
-            action: action.to_string(),
-            path: path.to_string(),
-            session_id: session_id.map(str::to_string),
-            created_at: now_ms(),
-        };
-        let connection = self.lock()?;
-        connection.execute(
-            "INSERT INTO artcraft_artifacts (id, app_id, action, path, session_id, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![
-                artifact.id,
-                artifact.app_id,
-                artifact.action,
-                artifact.path,
-                artifact.session_id,
-                artifact.created_at
-            ],
-        )?;
-        Ok(artifact)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub fn insert_artcraft_artifact(
-        &self,
-        id: &str,
-        app_id: &str,
-        action: &str,
-        path: &str,
-        session_id: Option<&str>,
-        created_at: i64,
-    ) -> Result<ArtCraftArtifact, MemoryError> {
-        let artifact = ArtCraftArtifact {
-            id: id.to_string(),
-            app_id: app_id.to_string(),
-            action: action.to_string(),
-            path: path.to_string(),
-            session_id: session_id.map(str::to_string),
-            created_at,
-        };
-        let connection = self.lock()?;
-        connection.execute(
-            "INSERT OR REPLACE INTO artcraft_artifacts
-                (id, app_id, action, path, session_id, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![
-                artifact.id,
-                artifact.app_id,
-                artifact.action,
-                artifact.path,
-                artifact.session_id,
-                artifact.created_at
-            ],
-        )?;
-        Ok(artifact)
-    }
-
-    pub fn list_artcraft_artifacts(
-        &self,
-        limit: u32,
-    ) -> Result<Vec<ArtCraftArtifact>, MemoryError> {
-        let connection = self.lock()?;
-        let mut statement = connection.prepare(
-            "SELECT id, app_id, action, path, session_id, created_at
-             FROM artcraft_artifacts ORDER BY created_at DESC LIMIT ?1",
-        )?;
-        let rows = statement.query_map([limit as i64], map_artcraft_artifact)?;
-        let mut items = Vec::new();
-        for row in rows {
-            items.push(row?);
-        }
-        Ok(items)
-    }
-
-    pub fn get_artcraft_artifact(&self, id: &str) -> Result<Option<ArtCraftArtifact>, MemoryError> {
-        let connection = self.lock()?;
-        Ok(connection
-            .query_row(
-                "SELECT id, app_id, action, path, session_id, created_at
-                 FROM artcraft_artifacts WHERE id = ?1",
-                [id],
-                map_artcraft_artifact,
-            )
-            .optional()?)
     }
 
     // ---- Pièces jointes -------------------------------------------------
@@ -5992,36 +5754,6 @@ fn fts_query(input: &str) -> Option<String> {
     }
 }
 
-fn map_external_tool(row: &rusqlite::Row<'_>) -> rusqlite::Result<ExternalTool> {
-    Ok(ExternalTool {
-        id: row.get(0)?,
-        name: row.get(1)?,
-        kind: row.get(2)?,
-        app_path: row.get(3)?,
-        cli_path: row.get(4)?,
-        desktop_path: row.get(5)?,
-        version: row.get(6)?,
-        interface: row.get(7)?,
-        status: row.get(8)?,
-        roots_required: row.get::<_, i64>(9)? != 0,
-        last_error: row.get(10)?,
-        tools_json: row.get(11)?,
-        last_checked: row.get(12)?,
-        updated_at: row.get(13)?,
-    })
-}
-
-fn map_artcraft_artifact(row: &rusqlite::Row<'_>) -> rusqlite::Result<ArtCraftArtifact> {
-    Ok(ArtCraftArtifact {
-        id: row.get(0)?,
-        app_id: row.get(1)?,
-        action: row.get(2)?,
-        path: row.get(3)?,
-        session_id: row.get(4)?,
-        created_at: row.get(5)?,
-    })
-}
-
 fn map_mcp_server(row: &rusqlite::Row<'_>) -> rusqlite::Result<McpServer> {
     let args: String = row.get(3)?;
     let env: String = row.get(4)?;
@@ -8302,47 +8034,28 @@ mod user_memory_tests {
         assert_eq!(db.count_running_automation_runs().expect("compte"), 0);
     }
     #[test]
-    fn migration_v23_cree_le_registre_artcraft_et_est_idempotente() {
+    fn migration_v24_nettoie_les_tables_retirees_et_est_idempotente() {
         let db = db();
-        db.upsert_external_tool(&ExternalTool {
-            id: "photocraft".into(),
-            name: "PhotoCraft".into(),
-            kind: "craft".into(),
-            app_path: Some("/usr/bin/photocraft".into()),
-            cli_path: Some("/usr/bin/photocraft-cli".into()),
-            desktop_path: Some("/usr/share/applications/ai.storyteller.photocraft.desktop".into()),
-            version: Some("0.24.6".into()),
-            interface: "mcp".into(),
-            status: "installed".into(),
-            roots_required: true,
-            last_error: None,
-            tools_json: Some("[]".into()),
-            last_checked: 1,
-            updated_at: 1,
-        })
-        .expect("outil");
-        db.update_external_tool_probe("photocraft", Some("[{\"name\":\"doc_new\"}]"), None, 2)
-            .expect("sonde");
-        let stored = db
-            .get_external_tool("photocraft")
-            .expect("lecture")
-            .expect("présent");
-        assert_eq!(stored.version.as_deref(), Some("0.24.6"));
-        assert!(stored.roots_required);
-        assert!(stored.tools_json.unwrap().contains("doc_new"));
-        let artifact = db
-            .record_artcraft_artifact("photocraft", "doc_save", "/tmp/a.png", None)
-            .expect("artefact");
-        assert_eq!(db.list_artcraft_artifacts(10).expect("liste").len(), 1);
-        assert!(db
-            .get_artcraft_artifact(&artifact.id)
-            .expect("fiche")
-            .is_some());
         {
             let connection = db.lock().expect("verrou");
-            Db::migrate_v23(&connection).expect("v23");
-            Db::migrate_v23(&connection).expect("v23 rejouée");
+            connection
+                .execute_batch(
+                    "CREATE TABLE IF NOT EXISTS external_tools (id TEXT PRIMARY KEY);
+                     CREATE TABLE IF NOT EXISTS artcraft_artifacts (id TEXT PRIMARY KEY);
+                     INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('artcraft.suiteDir', '/tmp', 1);",
+                )
+                .expect("anciennes tables");
+            Db::migrate_v24(&connection).expect("v24");
+            Db::migrate_v24(&connection).expect("v24 rejouée");
+            let remaining: i64 = connection
+                .query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('external_tools','artcraft_artifacts')",
+                    [],
+                    |row| row.get(0),
+                )
+                .expect("compte tables");
+            assert_eq!(remaining, 0);
         }
-        assert_eq!(db.list_external_tools().expect("outils").len(), 1);
+        assert_eq!(db.get_setting("artcraft.suiteDir").expect("réglage"), None);
     }
 }

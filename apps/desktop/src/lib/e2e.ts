@@ -6,7 +6,6 @@
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { useSubagentsStore } from "../store/subagents";
-import { createArtCraftMock } from "./artcraft";
 
 export const E2E_MODEL = "deepseek-ai/deepseek-v4.1-flash-1017";
 export const E2E_PROVIDER = "ollama-local";
@@ -103,13 +102,6 @@ const PALETTE_GROUPS = [
     ],
   },
   {
-    kind: "artcraft",
-    items: [
-      { id: "artcraft:photocraft", title: "PhotoCraft", subtitle: "v0.24.6 · ArtCraft · MCP", group: "artcraft", sessionId: null, messageId: null, target: "artcraft:photocraft" },
-      { id: "artcraft-artifact:art-demo", title: "sample.png", subtitle: "PhotoCraft · doc_save", group: "artcraft", sessionId: null, messageId: null, target: "artcraft-artifact:art-demo" },
-    ],
-  },
-  {
     kind: "settings",
     items: [
       { id: "settings:data", title: "Données", subtitle: "settings", group: "settings", sessionId: null, messageId: null, target: "settings:data" },
@@ -128,6 +120,5 @@ export function installE2E(): void {
     chat: useChatStore,
     subagents: useSubagentsStore,
     paletteGroups: PALETTE_GROUPS,
-    artcraft: createArtCraftMock(),
   };
 }

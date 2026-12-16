@@ -10,7 +10,6 @@ import {
   UserRound,
   Workflow,
   BookOpen,
-  Boxes,
   CornerDownLeft,
 } from "lucide-react";
 import type {
@@ -23,7 +22,6 @@ import { useChatStore } from "../store/chat";
 import { translate, type MessageKey } from "../i18n";
 import { searchPalette, PALETTE_GROUPS } from "../lib/palette";
 import { inTauri } from "../lib/tauri";
-import { openArtCraftApp, openArtCraftArtifact } from "../lib/artcraft";
 import { trapFocus } from "../lib/focusTrap";
 
 const GROUP_LABEL: Record<PaletteGroupKind, MessageKey> = {
@@ -35,7 +33,6 @@ const GROUP_LABEL: Record<PaletteGroupKind, MessageKey> = {
   connections: "palette.group.connections",
   automations: "palette.group.automations",
   prompts: "palette.group.prompts",
-  artcraft: "palette.group.artcraft",
   settings: "palette.group.settings",
 };
 
@@ -48,7 +45,6 @@ const GROUP_ICON: Record<PaletteGroupKind, typeof Search> = {
   connections: Cable,
   automations: Workflow,
   prompts: UserRound,
-  artcraft: Boxes,
   settings: Settings,
 };
 
@@ -157,26 +153,6 @@ export function Palette() {
         return;
       }
       const target = item.target ?? "";
-      if (target.startsWith("artcraft-artifact:")) {
-        const artifactId = target.slice("artcraft-artifact:".length);
-        try {
-          await openArtCraftArtifact(artifactId);
-        } catch {
-          setSettingsSection("artcraft");
-          setView("settings");
-        }
-        return;
-      }
-      if (target.startsWith("artcraft:")) {
-        const appId = target.slice("artcraft:".length);
-        try {
-          await openArtCraftApp(appId);
-        } catch {
-          setSettingsSection("artcraft");
-          setView("settings");
-        }
-        return;
-      }
       if (target.startsWith("settings:")) {
         setSettingsSection(target.slice("settings:".length));
         setView("settings");

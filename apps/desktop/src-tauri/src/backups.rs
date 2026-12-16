@@ -926,114 +926,6 @@ mod tests {
             .iter()
             .any(|warning| warning.contains("Secret inconnu ignoré : inconnu")));
     }
-
-    #[test]
-    fn conflicts_and_counts_cover_artcraft_tables() {
-        let dir = tempfile::tempdir().expect("dir");
-        let source = Db::open(dir.path().join("source.db")).expect("source");
-        seed(&source);
-        let tool = |path: &str| glm_memory::ExternalTool {
-            id: "photocraft".into(),
-            name: "PhotoCraft".into(),
-            kind: "craft".into(),
-            app_path: Some(path.into()),
-            cli_path: Some("/usr/bin/photocraft-cli".into()),
-            desktop_path: None,
-            version: Some("0.24.6".into()),
-            interface: "mcp".into(),
-            status: "installed".into(),
-            roots_required: true,
-            last_error: None,
-            tools_json: None,
-            last_checked: 1,
-            updated_at: 1,
-        };
-        source
-            .upsert_external_tool(&tool("/usr/bin/photocraft-source"))
-            .expect("source tool");
-        source
-            .record_artcraft_artifact("photocraft", "doc_save", "/source/photo.png", None)
-            .expect("source artifact");
-        source
-            .insert_artcraft_artifact(
-                "art-fixed",
-                "photocraft",
-                "doc_save",
-                "/source/fixed.png",
-                None,
-                1,
-            )
-            .expect("artefact fixe source");
-
-        let target_dir = dir.path().join("target");
-        std::fs::create_dir_all(&target_dir).expect("target dir");
-        let target = Db::open(target_dir.join("glm.db")).expect("target");
-        target
-            .upsert_external_tool(&tool("/usr/bin/photocraft-target"))
-            .expect("target tool");
-        target
-            .insert_artcraft_artifact(
-                "art-fixed",
-                "photocraft",
-                "doc_save",
-                "/target/fixed.png",
-                None,
-                1,
-            )
-            .expect("artefact fixe cible");
-
-        let bundle = dir.path().join("artcraft.glmbackup");
-        let exported = roundtrip_for_tests(&source, &bundle, false).expect("export");
-        assert_eq!(exported.counts.external_tools, 1);
-        assert_eq!(exported.counts.artcraft_artifacts, 2);
-
-        let inspected = inspect_for_tests(&target, &bundle).expect("inspect");
-        assert_eq!(inspected.inspection.counts.external_tools, 1);
-        assert_eq!(inspected.inspection.counts.artcraft_artifacts, 2);
-        assert_eq!(inspected.inspection.conflicts.external_tools, 1);
-        assert_eq!(inspected.inspection.conflicts.artcraft_artifacts, 1);
-        assert!(inspected.inspection.conflicts.total() >= 2);
-
-        // Fusion : l'existant n'est pas écrasé, seuls les éléments absents sont ajoutés.
-        let merged = restore_for_tests(&target, &target_dir, &bundle, RestoreMode::Merge, false)
-            .expect("merge");
-        assert_eq!(merged.counts.external_tools, 1);
-        assert_eq!(merged.counts.artcraft_artifacts, 2);
-        let stored_tool = target
-            .get_external_tool("photocraft")
-            .expect("outil")
-            .expect("présent");
-        assert_eq!(
-            stored_tool.app_path.as_deref(),
-            Some("/usr/bin/photocraft-target")
-        );
-        let stored_fixed = target
-            .get_artcraft_artifact("art-fixed")
-            .expect("artefact")
-            .expect("présent");
-        assert_eq!(stored_fixed.path, "/target/fixed.png");
-
-        // Écrasement : compteurs complets vérifiés et données source restaurées.
-        let overwritten =
-            restore_for_tests(&target, &target_dir, &bundle, RestoreMode::Overwrite, false)
-                .expect("overwrite");
-        assert_eq!(overwritten.counts_match, Some(true));
-        assert_eq!(overwritten.counts.external_tools, 1);
-        assert_eq!(overwritten.counts.artcraft_artifacts, 2);
-        let restored_tool = target
-            .get_external_tool("photocraft")
-            .expect("outil")
-            .expect("présent");
-        assert_eq!(
-            restored_tool.app_path.as_deref(),
-            Some("/usr/bin/photocraft-source")
-        );
-        let restored_fixed = target
-            .get_artcraft_artifact("art-fixed")
-            .expect("artefact")
-            .expect("présent");
-        assert_eq!(restored_fixed.path, "/source/fixed.png");
-    }
 }
 
 /// Preuve manuelle sur une copie de la base réelle (jamais la base vivante) :
@@ -1054,37 +946,6 @@ mod real_db_proof {
         let work_db = dir.path().join("glm.db");
         std::fs::copy(&source, &work_db).expect("copie");
         let db = Db::open(&work_db).expect("ouverture copie");
-        // S'assure que le registre ArtCraft et un artefact sont présents dans
-        // la copie pour prouver leur round-trip même si la base réelle n'a pas
-        // encore exécuté d'action ArtCraft.
-        if db.list_external_tools().expect("outils").is_empty() {
-            db.upsert_external_tool(&glm_memory::ExternalTool {
-                id: "photocraft".into(),
-                name: "PhotoCraft".into(),
-                kind: "craft".into(),
-                app_path: Some("/usr/bin/photocraft".into()),
-                cli_path: Some("/usr/bin/photocraft-cli".into()),
-                desktop_path: None,
-                version: Some("0.24.6".into()),
-                interface: "mcp".into(),
-                status: "installed".into(),
-                roots_required: true,
-                last_error: None,
-                tools_json: None,
-                last_checked: 1,
-                updated_at: 1,
-            })
-            .expect("outil preuve");
-        }
-        if db.list_artcraft_artifacts(1).expect("artefacts").is_empty() {
-            db.record_artcraft_artifact(
-                "photocraft",
-                "doc_save",
-                "/tmp/opencode/preuve-artcraft.png",
-                None,
-            )
-            .expect("artefact preuve");
-        }
         let before = db.data_counts().expect("counts");
         assert!(db.integrity_ok().expect("integrity"));
         let bundle = dir.path().join("reel.glmbackup");
@@ -1109,7 +970,7 @@ mod real_db_proof {
         let after = db.data_counts().expect("counts after");
         assert_eq!(after, before);
         println!(
-            "PREUVE backup reel: schema=v{} sessions={} messages={} bots={} templates={} agents={} docs={} chunks={} automations={} prompts={} settings={} connections={} providers={} images={} memories={} user_memories={} runs={} external_tools={} artcraft_artifacts={} bundle={} octets restauration=overwrite compteurs_identiques={} pre_restore_integrite={}",
+            "PREUVE backup reel: schema=v{} sessions={} messages={} bots={} templates={} agents={} docs={} chunks={} automations={} prompts={} settings={} connections={} providers={} images={} memories={} user_memories={} runs={} bundle={} octets restauration=overwrite compteurs_identiques={} pre_restore_integrite={}",
             db.schema_version().expect("version"),
             after.sessions,
             after.messages,
@@ -1127,8 +988,6 @@ mod real_db_proof {
             after.memories,
             after.user_memories,
             after.agent_runs,
-            after.external_tools,
-            after.artcraft_artifacts,
             exported.bytes,
             after == before,
             backup_integrity

@@ -20,8 +20,6 @@ const COUNTS = {
   memories: 4,
   userMemories: 3,
   agentRuns: 1,
-  externalTools: 17,
-  artcraftArtifacts: 2,
 };
 
 const EMPTY_CONFLICTS = {
@@ -33,8 +31,6 @@ const EMPTY_CONFLICTS = {
   automations: 0,
   prompts: 0,
   settings: 0,
-  externalTools: 0,
-  artcraftArtifacts: 0,
 };
 
 async function openDataSettings(page: Page) {
@@ -221,7 +217,7 @@ test("restaure après dry-run, conflits et confirmation", async ({ page }) => {
   await expect(page.locator(".data-restore-result")).toContainText("option décochée");
 });
 
-test("round-trip stateful : export, dry-run, restauration et compteurs ArtCraft vérifiés", async ({
+test("round-trip stateful : export, dry-run, restauration et compteurs vérifiés", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1024, height: 900 });
@@ -242,8 +238,6 @@ test("round-trip stateful : export, dry-run, restauration et compteurs ArtCraft 
       ...(counts as Record<string, number>),
       sessions: 0,
       messages: 0,
-      externalTools: 0,
-      artcraftArtifacts: 0,
     };
     mock.restoreResult.mode = "overwrite";
     mock.restoreResult.countsMatch = true;
@@ -252,19 +246,13 @@ test("round-trip stateful : export, dry-run, restauration et compteurs ArtCraft 
 
   // Export : l'état du Doctor reflète immédiatement le bundle exporté.
   await page.getByRole("button", { name: "Exporter le bundle" }).click();
-  await expect(page.getByTestId("data-doctor")).toContainText("Outils ArtCraft");
-  await expect(page.getByTestId("data-doctor")).toContainText("Artefacts ArtCraft");
   await page.getByRole("button", { name: /Actualiser/ }).click();
   await expect(page.getByTestId("doctor-sessions")).toHaveText("3");
-  await expect(page.getByTestId("doctor-external-tools")).toHaveText("17");
-  await expect(page.getByTestId("doctor-artcraft-artifacts")).toHaveText("2");
 
   // Dry-run puis restauration en écrasement avec compteurs vérifiés.
   await page.getByRole("button", { name: "Choisir un bundle" }).click();
   const inspect = page.getByTestId("backup-inspect");
   await expect(inspect).toBeVisible();
-  await expect(inspect).toContainText("Outils ArtCraft : 17");
-  await expect(inspect).toContainText("Artefacts ArtCraft : 2");
   await inspect.locator("select").selectOption("overwrite");
   await inspect.getByRole("button", { name: "Restaurer", exact: true }).click();
   await page.locator(".modal").getByRole("button", { name: "Restaurer", exact: true }).click();

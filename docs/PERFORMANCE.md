@@ -99,23 +99,22 @@ Tool-calling vérifié en local avec `qwen3:8b` : `list_directory` exécuté en
 pleine génération (2 itérations, réponse « 10 »), et avec `qwen2.5:1.5b`.
 
 
-## Paquet final installé (v2.11.1)
+## Paquet final installé (v2.11.2)
 
 Paquet Arch local construit avec `makepkg -f --nodeps` puis installé avec
 `pkexec pacman -U` :
 
 | Métrique | Valeur |
 |---|---|
-| Version | `glm-desktop 2.11.1-1` / `glm 2.11.1` |
-| Archive | 19 196 379 octets (`.pkg.tar.zst`) |
-| AppImage | 118 323 704 octets (`GLM-Desktop_2.11.1_amd64.AppImage`) |
+| Version | `glm-desktop 2.11.2-1` / `glm 2.11.2` |
+| Archive | 19 068 027 octets (`.pkg.tar.zst`) |
+| AppImage | 118 196 728 octets (`GLM-Desktop_2.11.2_amd64.AppImage`) |
 | Démarrage interface prête (base v23, cache chaud) | **470 ms** (`GLM_STARTUP_MS=470`) |
 | Démarrage AppImage (base neuve) | **1 102 ms** (`GLM_STARTUP_MS=1102`) |
 | RAM au repos (RSS app / WebKitWebProcess) | **232 Mo** / **390 Mo** |
 | CPU au repos (app / WebKitWebProcess) | **0,1 %** / **0,1 %** |
-| ArtCraft (copie de la base réelle) | 17 apps avec cache MCP, 18 entrées `external_tools` (17 installées + Studio non détectée) |
 | Palette Ctrl+K | test Rust `took_ms < 100` et E2E `data-took-ms < 100` |
-| Migration initiale v22 → v23 | sauvegarde pré-migration de 13,8 Mo créée avant migration (première ouverture, ~14 s) |
+| Migration v23 → v24 (retrait des tables retirées) | sauvegarde pré-migration de 15,7 Mo créée avant nettoyage, tables supprimées, données conservées |
 
 Vérifications natives : lancement de `/usr/bin/glm-desktop` sur une copie de la
 base réelle, `glm doctor` disponible, aucun coredump, CPU au repos mesuré à

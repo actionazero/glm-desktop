@@ -1,4 +1,4 @@
-//! Palette globale Ctrl+K : 10 sources groupées, sans nouvel index.
+//! Palette globale Ctrl+K : 9 sources groupées, sans nouvel index.
 //!
 //! Les requêtes SQLite réutilisent les tables/FTS existantes ; les compétences
 //! proviennent du dossier `skills/` déjà lu par l'application.
@@ -8,7 +8,6 @@ use std::time::Instant;
 
 use glm_memory::Db;
 use serde::Serialize;
-use std::path::Path;
 use tauri::State;
 
 use crate::state::AppState;
@@ -112,7 +111,6 @@ fn settings_sections(locale: &str) -> Vec<(&'static str, &'static str)> {
             ("import", "Import conversations"),
             ("privacy", "Privacy"),
             ("integrations", "Integrations"),
-            ("artcraft", "ArtCraft"),
             ("fleet", "Fleet"),
             ("connections", "Connections"),
             ("shortcuts", "Shortcuts"),
@@ -133,7 +131,6 @@ fn settings_sections(locale: &str) -> Vec<(&'static str, &'static str)> {
             ("import", "Importer des conversations"),
             ("privacy", "Confidentialité"),
             ("integrations", "Intégrations"),
-            ("artcraft", "ArtCraft"),
             ("fleet", "Flotte"),
             ("connections", "Connexions"),
             ("shortcuts", "Raccourcis"),
@@ -370,75 +367,7 @@ pub fn build_palette(db: &Db, query: &str, locale: &str) -> Result<PaletteRespon
         })
         .collect();
 
-    // 9. ArtCraft (registre des outils et artefacts récents, tables v23)
-    let external_tools = db.list_external_tools().unwrap_or_default();
-    let app_names: HashMap<String, String> = external_tools
-        .iter()
-        .map(|tool| (tool.id.clone(), tool.name.clone()))
-        .collect();
-    let mut artcraft_items: Vec<PaletteItem> = external_tools
-        .iter()
-        .filter(|tool| {
-            matches(
-                &needle,
-                &[
-                    &tool.name,
-                    &tool.id,
-                    tool.version.as_deref().unwrap_or(""),
-                    &tool.interface,
-                    &tool.status,
-                ],
-            )
-        })
-        .map(|tool| {
-            let subtitle = if tool.status == "installed" {
-                format!(
-                    "v{} · ArtCraft · MCP",
-                    tool.version.as_deref().unwrap_or("?")
-                )
-            } else {
-                format!("ArtCraft · {}", tool.status)
-            };
-            let mut item = PaletteItem::new(
-                format!("artcraft:{}", tool.id),
-                &tool.name,
-                subtitle,
-                "artcraft",
-            );
-            item.target = Some(format!("artcraft:{}", tool.id));
-            item
-        })
-        .collect();
-    for artifact in db
-        .list_artcraft_artifacts(PALETTE_LIMIT)
-        .unwrap_or_default()
-    {
-        let app_name = app_names
-            .get(&artifact.app_id)
-            .cloned()
-            .unwrap_or_else(|| artifact.app_id.clone());
-        let filename = Path::new(&artifact.path)
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or(&artifact.path)
-            .to_string();
-        if matches(
-            &needle,
-            &[&filename, &app_name, &artifact.action, &artifact.path],
-        ) {
-            let mut item = PaletteItem::new(
-                format!("artcraft-artifact:{}", artifact.id),
-                filename,
-                format!("{app_name} · {}", artifact.action),
-                "artcraft",
-            );
-            item.target = Some(format!("artcraft-artifact:{}", artifact.id));
-            artcraft_items.push(item);
-        }
-    }
-    artcraft_items.truncate(24);
-
-    // 10. Sections de réglages
+    // 9. Sections de réglages
     let setting_items: Vec<PaletteItem> = settings_sections(locale)
         .into_iter()
         .filter(|(id, label)| matches(&needle, &[id, label]))
@@ -483,10 +412,6 @@ pub fn build_palette(db: &Db, query: &str, locale: &str) -> Result<PaletteRespon
         PaletteGroup {
             kind: "prompts".into(),
             items: prompt_items,
-        },
-        PaletteGroup {
-            kind: "artcraft".into(),
-            items: artcraft_items,
         },
         PaletteGroup {
             kind: "settings".into(),
@@ -551,33 +476,14 @@ mod tests {
             next_run_at: None,
         })
         .expect("automation");
-        db.upsert_external_tool(&glm_memory::ExternalTool {
-            id: "photocraft".into(),
-            name: "PhotoCraft".into(),
-            kind: "craft".into(),
-            app_path: Some("/usr/bin/photocraft".into()),
-            cli_path: Some("/usr/bin/photocraft-cli".into()),
-            desktop_path: None,
-            version: Some("0.24.6".into()),
-            interface: "mcp".into(),
-            status: "installed".into(),
-            roots_required: true,
-            last_error: None,
-            tools_json: None,
-            last_checked: 1,
-            updated_at: 1,
-        })
-        .expect("artcraft tool");
-        db.record_artcraft_artifact("photocraft", "doc_save", "/tmp/photo.png", None)
-            .expect("artcraft artifact");
     }
 
     #[test]
-    fn returns_ten_grouped_sources_and_recent_first() {
+    fn returns_nine_grouped_sources_and_recent_first() {
         let db = Db::open_in_memory().expect("db");
         seed(&db);
         let response = build_palette(&db, "", "fr").expect("palette");
-        assert_eq!(response.groups.len(), 10);
+        assert_eq!(response.groups.len(), 9);
         assert_eq!(response.groups[0].kind, "sessions");
         assert_eq!(
             response.groups[0].items[0].title,
@@ -633,35 +539,5 @@ mod tests {
             .find(|g| g.kind == "settings")
             .expect("settings");
         assert!(settings_en.items.iter().any(|item| item.title == "Data"));
-
-        // 10ᵉ source : app ArtCraft et artefact récent.
-        let response_all = build_palette(&db, "", "fr").expect("palette");
-        let artcraft = response_all
-            .groups
-            .iter()
-            .find(|g| g.kind == "artcraft")
-            .expect("artcraft");
-        assert!(artcraft.items.iter().any(|item| item.title == "PhotoCraft"));
-        assert!(artcraft.items.iter().any(|item| item.title == "photo.png"));
-        let photo = build_palette(&db, "photocraft", "fr").expect("palette artcraft");
-        let found = photo
-            .groups
-            .iter()
-            .find(|g| g.kind == "artcraft")
-            .expect("artcraft");
-        assert!(found
-            .items
-            .iter()
-            .any(|item| item.target.as_deref() == Some("artcraft:photocraft")));
-        let artifact = build_palette(&db, "photo.png", "fr").expect("palette artefact");
-        let found = artifact
-            .groups
-            .iter()
-            .find(|g| g.kind == "artcraft")
-            .expect("artcraft");
-        assert!(found.items.iter().any(|item| item
-            .target
-            .as_deref()
-            .is_some_and(|t| t.starts_with("artcraft-artifact:"))));
     }
 }

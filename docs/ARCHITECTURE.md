@@ -658,56 +658,21 @@ Réglages → Données
 `crates/glm-memory/src/backup.rs` porte la logique SQLite testable (snapshot
 `rusqlite::backup::Backup`, inspection, restauration, rotation des 3
 sauvegardes pré-migration déclenchée dans `Db::open` avant toute migration).
-Les compteurs `DataCounts` et `ConflictCounts` incluent les tables ArtCraft
-(`external_tools`, `artcraft_artifacts`) en plus des sessions, messages, bots,
-templates, agents, documents/extraits, automatisations, prompts, réglages,
-connexions, providers, images, mémoires et runs ; `countsMatch` vérifie donc
-aussi le registre et les artefacts ArtCraft en mode écrasement.
 `apps/desktop/src-tauri/src/backups.rs` gère l’archive ZIP, le manifeste, les
 comptes de secrets connus (jamais `signing/*`), les commandes
 `export_backup`/`backup_inspect`/`backup_restore`/`data_doctor` et les tailles
 maximales. Les secrets ne sont inclus que sur demande explicite et restent hors
 SQLite ; aucune clé privée n’est exportée.
 
-## Intégration ArtCraft (2.10–2.11)
-
-- `crates/glm-tools/src/artcraft.rs` : registre des 17 apps (binaire natif,
-  CLI, catégorie, URL d'installation, racines MCP, `--headless`), construction
-  des arguments `mcp`, classification SAFE/WRITE/DESTRUCTIVE/PRIVILEGED et
-  normalisation des noms `artcraft__<app>__<outil>`.
-- `apps/desktop/src-tauri/src/artcraft.rs` : détection binaires/versions/
-  `.desktop`, client MCP stdio par app via `glm-mcp` (`connect_in`, dossier de
-  travail confiné), cache des outils dans `external_tools.tools_json`,
-  lancement/arrêt des processus natifs avec logs, collecte des artefacts
-  (fichiers nouveaux/modifiés + images PNG inline dans `<workspace>/inline/`)
-  et scénarios de test réels par app.
-- **Migration SQLite v23** (`crates/glm-memory/src/lib.rs`) : tables
-  `external_tools` (chemin, version, interface, état, erreur, outils en cache)
-  et `artcraft_artifacts` (app, action, chemin, session, date), idempotente,
-  sauvegarde automatique pré-migration dans `backups/`.
-- **Sécurité** : les outils `artcraft__*` sont exposés au tool-calling avec
-  leur schéma JSON, soumis à l'allowlist des bots, à la liste noire, aux
-  budgets et au contrôle des références sensibles ; toute action non SAFE
-  exige une approbation UI explicite à chaque appel (aucune auto-approbation,
-  même en mode confiance) ; le préfixe `artcraft__` est bloqué côté serveur
-  local OpenAI (`glm-server::tool_policy`).
-- **UI** : Réglages → ArtCraft (17 cartes + carte Studio « non détectée »,
-  Ouvrir/Arrêter/Logs/Tester, dossiers suite/travail, artefacts avec
-  provenance), rangée d'accueil et groupe palette `artcraft`.
-- **Documentation et preuves** : `docs/ARTCRAFT.md`, test d'intégration réel
-  `artcraft::tests::real_mcp_smoke_for_installed_apps` (17 apps, 557 outils
-  en cache) et E2E `e2e/artcraft.spec.ts`.
-
-## Palette globale Ctrl+K (2.9–2.11)
+## Palette globale Ctrl+K (2.9)
 
 `commands_palette.rs::build_palette` interroge les tables existantes sans
 créer d’index : `sessions`, `messages_fts` + embeddings locaux
 (`search_messages_hybrid`), `document_chunks_fts` (documents), `bots`,
-`skills/`, `connections`, `automations`, `prompts`, `external_tools` +
-`artcraft_artifacts` (apps et artefacts ArtCraft récents, tables v23) et une
-table statique de sections de réglages (fr/en), soit **10 groupes**. Chaque
-groupe est limité (8 éléments, 11 connecteurs, jusqu'à 24 entrées ArtCraft),
-récent d’abord à vide ; les messages renvoient `sessionId` et `messageId`. Côté UI, `Palette.tsx` est un dialogue modal accessibles
+`skills/`, `connections`, `automations`, `prompts` et une table statique de
+sections de réglages (fr/en), soit **9 groupes**. Chaque groupe est limité
+(8 éléments, 11 connecteurs), récent d’abord à vide ; les messages renvoient
+`sessionId` et `messageId`. Côté UI, `Palette.tsx` est un dialogue modal accessible
 (`combobox`/`listbox`, `aria-activedescendant`), navigable aux flèches,
 Entrée, Home/End, Échap et Tab, avec marge de 35 ms et budget mesuré
 (< 100 ms dans les tests Rust). En aperçu navigateur/E2E, `lib/palette.ts`

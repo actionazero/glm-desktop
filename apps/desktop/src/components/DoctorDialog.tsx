@@ -71,8 +71,6 @@ export function DoctorDialog() {
         [t("doctor.data.schema"), `v${data.schemaVersion}`],
         [t("doctor.data.sessions"), String(data.counts.sessions)],
         [t("doctor.data.messages"), String(data.counts.messages)],
-        [t("doctor.data.externalTools"), String(data.counts.externalTools)],
-        [t("doctor.data.artcraftArtifacts"), String(data.counts.artcraftArtifacts)],
         [
           t("doctor.data.lastBackup"),
           data.lastBackup

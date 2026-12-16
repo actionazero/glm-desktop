@@ -1,4 +1,4 @@
-//! Suite E2E de la palette globale Ctrl+K : 10 sources groupées, clavier,
+//! Suite E2E de la palette globale Ctrl+K : 9 sources groupées, clavier,
 //! récent en premier et navigation, avec le jeu local `?e2e=1`.
 
 import { expect, test, type Page } from "@playwright/test";
@@ -16,7 +16,7 @@ async function openSeededApp(page: Page) {
   await expect(page.locator(".composer")).toBeVisible();
 }
 
-test("Ctrl+K ouvre la palette avec 10 groupes et navigue au clavier", async ({ page }) => {
+test("Ctrl+K ouvre la palette avec 9 groupes et navigue au clavier", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await openSeededApp(page);
 
@@ -25,7 +25,7 @@ test("Ctrl+K ouvre la palette avec 10 groupes et navigue au clavier", async ({ p
   await expect(palette).toBeVisible();
   await expect(page.locator("#palette-input")).toBeFocused();
   const groups = page.locator(".palette-group");
-  await expect(groups).toHaveCount(10);
+  await expect(groups).toHaveCount(9);
   expect(await groups.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-group")))).toEqual([
     "sessions",
     "messages",
@@ -35,7 +35,6 @@ test("Ctrl+K ouvre la palette avec 10 groupes et navigue au clavier", async ({ p
     "connections",
     "automations",
     "prompts",
-    "artcraft",
     "settings",
   ]);
 
@@ -75,59 +74,3 @@ test("Ctrl+K ouvre la palette avec 10 groupes et navigue au clavier", async ({ p
   await expect(page.locator(".palette")).toHaveCount(0);
 });
 
-
-test("la palette lance une app ArtCraft et ouvre un artefact récent", async ({ page }) => {
-  await page.setViewportSize({ width: 1024, height: 768 });
-  await openSeededApp(page);
-  await page.evaluate(() => {
-    const e2e = (
-      window as unknown as {
-        __glmE2E?: {
-          artcraft?: {
-            calls: string[];
-            artifacts: Array<{
-              id: string;
-              appId: string;
-              action: string;
-              path: string;
-              sessionId: null;
-              createdAt: number;
-            }>;
-          };
-        };
-      }
-    ).__glmE2E;
-    e2e?.artcraft?.artifacts.push({
-      id: "art-demo",
-      appId: "photocraft",
-      action: "doc_save",
-      path: "/home/azero/Documents/ArtCraft/GLM-Desktop/photocraft/sample.png",
-      sessionId: null,
-      createdAt: Date.now(),
-    });
-  });
-
-  await page.keyboard.press("Control+k");
-  await page.locator("#palette-input").fill("sample.png");
-  await expect(page.locator(".palette-item").first()).toContainText("sample.png");
-  const took = Number(await page.locator(".palette").getAttribute("data-took-ms"));
-  expect(took).toBeLessThan(100);
-  await page.keyboard.press("Enter");
-  await expect(page.locator(".palette")).toHaveCount(0);
-
-  await page.keyboard.press("Control+k");
-  await page.locator("#palette-input").fill("PhotoCraft");
-  await expect(page.locator(".palette-item").first()).toContainText("PhotoCraft");
-  await page.keyboard.press("Enter");
-  await expect(page.locator(".palette")).toHaveCount(0);
-  const calls = await page.evaluate(
-    () =>
-      (
-        window as unknown as {
-          __glmE2E?: { artcraft?: { calls: string[] } };
-        }
-      ).__glmE2E?.artcraft?.calls ?? [],
-  );
-  expect(calls).toContain("artifact:art-demo");
-  expect(calls).toContain("open:photocraft");
-});
