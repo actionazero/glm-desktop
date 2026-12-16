@@ -119,3 +119,74 @@ test("OAuth affiche un message explicite si Client ID et secret manquent", async
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 });
+
+
+test("cycle de vie connecté → 401 → réessayer → déconnecté avec journal visible", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await openWithConnections(page);
+  await page.evaluate(() => {
+    const e2e = (
+      window as unknown as {
+        __glmE2E?: {
+          connectionTestSequence?: Array<"401" | "connected">;
+          connectionCalls?: string[];
+        };
+      }
+    ).__glmE2E;
+    if (!e2e) throw new Error("Point d'entrée E2E absent");
+    e2e.connectionTestSequence = ["401", "connected"];
+    e2e.connectionCalls = [];
+  });
+  const telegram = page.locator(".connection-card").nth(0);
+  await expect(telegram).toContainText("Connecté");
+
+  // 401 sur le test de connexion : la carte passe en erreur guidée.
+  await telegram.getByRole("button", { name: "Tester" }).click();
+  await expect(telegram).toContainText("Erreur");
+  await expect(telegram).toContainText("Jeton expiré ou révoqué");
+
+  // Réessayer : retour à l'état connecté.
+  await telegram.getByRole("button", { name: "Réessayer" }).click();
+  await expect(telegram).toContainText("Connecté");
+  await expect(telegram).not.toContainText("Jeton expiré ou révoqué");
+
+  // Journal visible dans la configuration du connecteur.
+  await telegram.getByRole("button", { name: "Configurer" }).click();
+  const dialog = page.locator('[role="dialog"]');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(".connection-logs")).toContainText(
+    "HTTP 401 Unauthorized (mock)",
+  );
+  await expect(dialog.locator(".connection-logs")).toContainText(
+    "Connexion rétablie (mock)",
+  );
+
+  // Déconnexion avec confirmation, secret supprimé et événement dans le flux.
+  await dialog.getByRole("button", { name: "Déconnecter" }).click();
+  const confirm = page.locator('[role="alertdialog"]');
+  await expect(confirm).toContainText("Déconnecter ce service ?");
+  await confirm.getByRole("button", { name: "Déconnecter" }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(telegram).toContainText("Connexion requise");
+  await page.getByRole("tab", { name: "Flux" }).click();
+  await expect(page.locator(".connection-feed")).toContainText("Déconnexion");
+  await expect(page.locator(".connection-feed")).toContainText(
+    "Secret supprimé du trousseau (mock)",
+  );
+  const calls = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __glmE2E?: { connectionCalls?: string[] };
+        }
+      ).__glmE2E?.connectionCalls ?? [],
+  );
+  expect(calls).toContain("test:telegram:401");
+  expect(calls).toContain("test:telegram:connected");
+  expect(calls).toContain("disconnect:telegram");
+});

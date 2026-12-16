@@ -67,6 +67,41 @@ function errorText(t: Translate, connection: ConnectionView): string {
   }
 }
 
+interface E2EConnectionsMock {
+  connections?: ConnectionView[];
+  connectionEvents?: ConnectionEventItem[];
+  connectionTestSequence?: Array<"401" | "connected">;
+  connectionCalls?: string[];
+}
+
+function browserConnectionsMock(): E2EConnectionsMock | undefined {
+  if (typeof window === "undefined") return undefined;
+  return (
+    window as unknown as { __glmE2E?: E2EConnectionsMock }
+  ).__glmE2E;
+}
+
+function withLog(
+  connection: ConnectionView,
+  level: string,
+  message: string,
+): ConnectionView {
+  const now = Date.now();
+  return {
+    ...connection,
+    logs: [
+      {
+        level,
+        message,
+        items: 0,
+        kind: "test",
+        createdAt: now,
+      },
+      ...connection.logs,
+    ],
+  };
+}
+
 export function ConnectionsView() {
   const locale = useAppStore((state) => state.locale);
   const t = useCallback<Translate>(
@@ -124,10 +159,11 @@ export function ConnectionsView() {
           }
         ).__glmE2E;
         if (mock?.connections) {
-          setConnections(mock.connections);
-          setEvents(mock.connectionEvents ?? []);
+          const list = mock.connections.map((connection) => ({ ...connection }));
+          setConnections(list);
+          setEvents([...(mock.connectionEvents ?? [])]);
           setError(null);
-          return mock.connections;
+          return list;
         }
       }
       const [list, recent] = await Promise.all([
@@ -386,6 +422,47 @@ export function ConnectionsView() {
     setBusy(`test:${connection.id}`);
     setError(null);
     try {
+      if (!inTauri()) {
+        const mock = browserConnectionsMock();
+        const index = mock?.connections?.findIndex((entry) => entry.id === connection.id) ?? -1;
+        if (mock?.connections && index >= 0) {
+          const current = mock.connections[index];
+          const outcome = mock.connectionTestSequence?.shift() ?? "connected";
+          mock.connectionCalls?.push(`test:${connection.id}:${outcome}`);
+          const now = Date.now();
+          const updated =
+            outcome === "401"
+              ? {
+                  ...withLog(current, "error", "HTTP 401 Unauthorized (mock)"),
+                  status: "error" as const,
+                  errorCode: "auth",
+                  message: "HTTP 401 Unauthorized",
+                  retryCount: current.retryCount + 1,
+                  nextRetryAt: now + 30_000,
+                  lastTest: now,
+                }
+              : {
+                  ...withLog(current, "info", "Connexion rétablie (mock)"),
+                  status: "connected" as const,
+                  errorCode: null,
+                  message: null,
+                  retryCount: 0,
+                  nextRetryAt: null,
+                  identity: current.identity ?? "@GLMDeskBot",
+                  hasSecret: true,
+                  lastTest: now,
+                };
+          mock.connections[index] = updated;
+          if (selected?.id === connection.id) setSelected(updated);
+          await load();
+          setNotice(
+            updated.status === "connected"
+              ? t("connections.testOk")
+              : t("connections.testFailed"),
+          );
+          return;
+        }
+      }
       const updated = await invoke<ConnectionView>("connection_test", {
         id: connection.id,
       });
@@ -431,6 +508,45 @@ export function ConnectionsView() {
   async function disconnect(connection: ConnectionView) {
     setError(null);
     try {
+      if (!inTauri()) {
+        const mock = browserConnectionsMock();
+        const index = mock?.connections?.findIndex((entry) => entry.id === connection.id) ?? -1;
+        if (mock?.connections && index >= 0) {
+          const current = mock.connections[index];
+          const now = Date.now();
+          const updated: ConnectionView = {
+            ...withLog(current, "info", "Déconnecté et secret supprimé (mock)"),
+            status: "needs-auth",
+            hasSecret: false,
+            identity: null,
+            errorCode: null,
+            message: null,
+            retryCount: 0,
+            nextRetryAt: null,
+            lastTest: null,
+          };
+          mock.connections[index] = updated;
+          mock.connectionEvents = [
+            {
+              id: `evt-disconnect-${now}`,
+              connectionId: current.id,
+              kind: "disconnect",
+              title: "Déconnexion",
+              body: "Secret supprimé du trousseau (mock)",
+              createdAt: now,
+            },
+            ...(mock.connectionEvents ?? []),
+          ];
+          mock.connectionCalls?.push(`disconnect:${current.id}`);
+          await load();
+          setNotice(
+            t("connections.disconnected", {
+              name: t(`connections.${current.id}.label` as MessageKey),
+            }),
+          );
+          return;
+        }
+      }
       await invoke("connection_disconnect", { id: connection.id });
       await load();
       setNotice(

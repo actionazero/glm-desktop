@@ -35,9 +35,8 @@ retour à TypeScript 5.x documenté ici.
 
 ## D006 — Identifiant et répertoires
 
-- Identifiant Tauri : `io.github.actionazero.GlmDesktop` (basculé en 2.8.0
-  aligné sur l'identifiant Flathub autorisé pour un projet GitHub sans preuve
-  de propriété du domaine `glm.com`).
+- Identifiant Tauri : `io.github.actionazero.GlmDesktop` (identifiant de
+  projet GitHub, sans preuve de propriété d'un domaine `glm.com`).
 - Binaire : `glm-desktop`.
 - Données : `~/.local/share/glm-desktop/` (respect de `XDG_DATA_HOME`).
 - Préférences UI : `localStorage` (thème, langue, barre latérale) — migrera vers
@@ -403,7 +402,5 @@ d'indexer un document vide.
 - **Dépendances** : Dependabot (groupes patch/mineur, pas d'automerge, pas de
   majeures automatiques) ; CI `cargo audit` et `cargo deny check` bloquants,
   `pnpm audit --prod --audit-level=high` informatif.
-- **Distribution** : paquet Arch local et AppImage uniquement ; Nix et
-  Flatpak/Flathub sont retirés (non pris en charge). L'AUR n'est **pas**
-  publié (décision utilisateur explicite) ; la recette locale peut être
-  conservée sans aucune soumission.
+- **Distribution** : paquet Arch local et AppImage uniquement ; aucun dépôt
+  tiers n'est utilisé, publié ou maintenu.

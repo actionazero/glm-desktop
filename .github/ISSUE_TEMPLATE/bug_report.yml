@@ -15,7 +15,7 @@ body:
     attributes:
       label: Version de GLM Desktop
       description: Sortie de `glm --version` ou Réglages → À propos.
-      placeholder: "2.10.0"
+      placeholder: "2.11.0"
     validations:
       required: true
   - type: dropdown
@@ -63,7 +63,12 @@ body:
   - type: textarea
     id: logs
     attributes:
-      label: Diagnostics complémentaires
-      description: Sortie de `glm doctor` (expurgée) ou messages pertinents.
+      label: Diagnostic complet `glm doctor`
+      description: |
+        Collez la sortie complète de `glm doctor` (expurgée de tout secret :
+        aucune clé API, jeton ou contenu du trousseau).
+      placeholder: |
+        $ glm doctor
+        ...
     validations:
-      required: false
+      required: true

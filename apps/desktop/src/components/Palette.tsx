@@ -10,6 +10,7 @@ import {
   UserRound,
   Workflow,
   BookOpen,
+  Boxes,
   CornerDownLeft,
 } from "lucide-react";
 import type {
@@ -22,6 +23,8 @@ import { useChatStore } from "../store/chat";
 import { translate, type MessageKey } from "../i18n";
 import { searchPalette, PALETTE_GROUPS } from "../lib/palette";
 import { inTauri } from "../lib/tauri";
+import { openArtCraftApp, openArtCraftArtifact } from "../lib/artcraft";
+import { trapFocus } from "../lib/focusTrap";
 
 const GROUP_LABEL: Record<PaletteGroupKind, MessageKey> = {
   sessions: "palette.group.sessions",
@@ -32,6 +35,7 @@ const GROUP_LABEL: Record<PaletteGroupKind, MessageKey> = {
   connections: "palette.group.connections",
   automations: "palette.group.automations",
   prompts: "palette.group.prompts",
+  artcraft: "palette.group.artcraft",
   settings: "palette.group.settings",
 };
 
@@ -44,6 +48,7 @@ const GROUP_ICON: Record<PaletteGroupKind, typeof Search> = {
   connections: Cable,
   automations: Workflow,
   prompts: UserRound,
+  artcraft: Boxes,
   settings: Settings,
 };
 
@@ -61,7 +66,9 @@ export function Palette() {
   const [loading, setLoading] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
   const requestId = useRef(0);
 
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
@@ -69,11 +76,16 @@ export function Palette() {
 
   useEffect(() => {
     if (!open) return;
+    previousFocus.current = document.activeElement as HTMLElement | null;
     setQuery("");
     setResponse(null);
     setActiveIndex(0);
     const focusTimer = window.setTimeout(() => inputRef.current?.focus(), 20);
-    return () => window.clearTimeout(focusTimer);
+    return () => {
+      window.clearTimeout(focusTimer);
+      const previous = previousFocus.current;
+      if (previous?.isConnected) previous.focus();
+    };
   }, [open]);
 
   useEffect(() => {
@@ -145,6 +157,26 @@ export function Palette() {
         return;
       }
       const target = item.target ?? "";
+      if (target.startsWith("artcraft-artifact:")) {
+        const artifactId = target.slice("artcraft-artifact:".length);
+        try {
+          await openArtCraftArtifact(artifactId);
+        } catch {
+          setSettingsSection("artcraft");
+          setView("settings");
+        }
+        return;
+      }
+      if (target.startsWith("artcraft:")) {
+        const appId = target.slice("artcraft:".length);
+        try {
+          await openArtCraftApp(appId);
+        } catch {
+          setSettingsSection("artcraft");
+          setView("settings");
+        }
+        return;
+      }
       if (target.startsWith("settings:")) {
         setSettingsSection(target.slice("settings:".length));
         setView("settings");
@@ -223,6 +255,15 @@ export function Palette() {
   return (
     <div className="palette-backdrop" onClick={() => setOpen(false)}>
       <div
+        ref={dialogRef}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            setOpen(false);
+            return;
+          }
+          trapFocus(event, dialogRef.current);
+        }}
         className="palette"
         role="dialog"
         aria-modal="true"
@@ -250,7 +291,6 @@ export function Palette() {
             aria-activedescendant={activeDomId}
             autoComplete="off"
             spellCheck={false}
-            autoFocus
           />
           <kbd className="palette-kbd">Échap</kbd>
         </div>

@@ -167,6 +167,15 @@ fn write_bundle(
     target: &Path,
     include_secrets: bool,
 ) -> Result<BackupExportResult, String> {
+    write_bundle_with_entries(db, target, include_secrets, None)
+}
+
+fn write_bundle_with_entries(
+    db: &Db,
+    target: &Path,
+    include_secrets: bool,
+    secrets_override: Option<Vec<SecretEntry>>,
+) -> Result<BackupExportResult, String> {
     if target.as_os_str().is_empty() {
         return Err("Chemin d'export vide.".into());
     }
@@ -181,10 +190,10 @@ fn write_bundle(
     let database_sha256 = sha256_file(&snapshot)?;
     let counts = db.data_counts().map_err(|error| error.to_string())?;
     let schema_version = db.schema_version().map_err(|error| error.to_string())?;
-    let entries = if include_secrets {
-        collect_secrets(db)
-    } else {
-        Vec::new()
+    let entries = match secrets_override {
+        Some(entries) if include_secrets => entries,
+        _ if include_secrets => collect_secrets(db),
+        _ => Vec::new(),
     };
     let manifest = BackupManifest {
         format: BACKUP_FORMAT.into(),
@@ -407,6 +416,30 @@ fn restore_bundle(
     mode: RestoreMode,
     restore_secrets: bool,
 ) -> Result<BackupRestoreResult, String> {
+    restore_bundle_with_store(
+        db,
+        data_dir,
+        path,
+        mode,
+        restore_secrets,
+        &|account, value| {
+            secrets::store(
+                account,
+                &format!("GLM Desktop — secret restauré ({account})"),
+                value,
+            )
+        },
+    )
+}
+
+fn restore_bundle_with_store(
+    db: &Db,
+    data_dir: &Path,
+    path: &Path,
+    mode: RestoreMode,
+    restore_secrets: bool,
+    store_secret: &dyn Fn(&str, &str) -> Result<(), String>,
+) -> Result<BackupRestoreResult, String> {
     let bundle = extract_bundle(path)?;
     let inspection = db
         .inspect_snapshot(&bundle.database_path)
@@ -442,11 +475,7 @@ fn restore_bundle(
                 warnings.push(format!("Secret inconnu ignoré : {}", entry.account));
                 continue;
             }
-            secrets::store(
-                &entry.account,
-                &format!("GLM Desktop — secret restauré ({})", entry.account),
-                &entry.value,
-            )?;
+            store_secret(&entry.account, &entry.value)?;
             secrets_restored += 1;
         }
     } else if bundle.manifest.includes_secrets {
@@ -636,6 +665,40 @@ pub fn restore_for_tests(
 }
 
 #[cfg(test)]
+pub fn roundtrip_with_secrets_for_tests(
+    db: &Db,
+    target: &Path,
+    entries: Vec<SecretEntry>,
+) -> Result<BackupExportResult, String> {
+    write_bundle_with_entries(db, target, true, Some(entries))
+}
+
+#[cfg(test)]
+pub fn restore_collecting_secrets_for_tests(
+    db: &Db,
+    data_dir: &Path,
+    path: &Path,
+    mode: RestoreMode,
+    restore_secrets: bool,
+) -> Result<(BackupRestoreResult, Vec<(String, String)>), String> {
+    let stored = std::cell::RefCell::new(Vec::new());
+    let result = restore_bundle_with_store(
+        db,
+        data_dir,
+        path,
+        mode,
+        restore_secrets,
+        &|account, value| {
+            stored
+                .borrow_mut()
+                .push((account.to_string(), value.to_string()));
+            Ok(())
+        },
+    )?;
+    Ok((result, stored.into_inner()))
+}
+
+#[cfg(test)]
 pub fn doctor_for_tests(db: &Db, data_dir: &Path) -> Result<DataDoctorReport, String> {
     collect_data_doctor(db, data_dir)
 }
@@ -764,6 +827,213 @@ mod tests {
         // Mode inconnu.
         assert!(RestoreMode::parse("inconnu").is_none());
     }
+
+    #[test]
+    fn bundle_secrets_are_opt_in_and_filtered_on_restore() {
+        let dir = tempfile::tempdir().expect("dir");
+        let source = Db::open(dir.path().join("source.db")).expect("source");
+        seed(&source);
+        let bundle = dir.path().join("avec-secrets.glmbackup");
+        let entries = vec![
+            SecretEntry {
+                account: "deepseek".into(),
+                value: "sk-test-deepseek".into(),
+            },
+            SecretEntry {
+                account: "server-token".into(),
+                value: "sk-glm-server".into(),
+            },
+            SecretEntry {
+                account: "signing/updater-key".into(),
+                value: "ne-doit-jamais-sortir".into(),
+            },
+            SecretEntry {
+                account: "inconnu".into(),
+                value: "ignore".into(),
+            },
+        ];
+        let exported = roundtrip_with_secrets_for_tests(&source, &bundle, entries)
+            .expect("export avec secrets");
+        assert!(exported.includes_secrets);
+        assert_eq!(exported.secrets_exported, 4);
+        let extracted = extract_bundle(&bundle).expect("extraction");
+        assert!(extracted.manifest.includes_secrets);
+        assert_eq!(extracted.manifest.secrets_accounts.len(), 4);
+        assert_eq!(extracted.secrets.len(), 4);
+        let inspected = inspect_for_tests(&source, &bundle).expect("inspect");
+        assert!(inspected
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("secrets en clair")));
+
+        // Sans option : aucun secrets.json, aucun secret exporté.
+        let plain = dir.path().join("sans-secrets.glmbackup");
+        let exported_plain =
+            roundtrip_for_tests(&source, &plain, false).expect("export sans secrets");
+        assert!(!exported_plain.includes_secrets);
+        assert_eq!(exported_plain.secrets_exported, 0);
+        let extracted_plain = extract_bundle(&plain).expect("extraction sans secrets");
+        assert!(extracted_plain.secrets.is_empty());
+        assert!(!extracted_plain.manifest.includes_secrets);
+
+        // Restauration sans demande : secrets présents mais non restaurés.
+        let target_dir = dir.path().join("target");
+        std::fs::create_dir_all(&target_dir).expect("target dir");
+        let target = Db::open(target_dir.join("glm.db")).expect("target");
+        let (outcome, stored) = restore_collecting_secrets_for_tests(
+            &target,
+            &target_dir,
+            &bundle,
+            RestoreMode::Overwrite,
+            false,
+        )
+        .expect("restauration sans secrets");
+        assert_eq!(outcome.secrets_restored, 0);
+        assert!(stored.is_empty());
+        assert!(outcome
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("non restaurés")));
+
+        // Restauration avec option : seuls les comptes connus et autorisés sont écrits.
+        let (outcome, stored) = restore_collecting_secrets_for_tests(
+            &target,
+            &target_dir,
+            &bundle,
+            RestoreMode::Overwrite,
+            true,
+        )
+        .expect("restauration avec secrets");
+        assert_eq!(outcome.secrets_restored, 2);
+        let accounts: Vec<&str> = stored.iter().map(|(account, _)| account.as_str()).collect();
+        assert!(accounts.contains(&"deepseek"));
+        assert!(accounts.contains(&"server-token"));
+        assert!(!accounts.contains(&"signing/updater-key"));
+        assert!(!accounts.contains(&"inconnu"));
+        assert_eq!(
+            stored
+                .iter()
+                .find(|(account, _)| account == "deepseek")
+                .map(|(_, value)| value.as_str()),
+            Some("sk-test-deepseek")
+        );
+        assert!(outcome
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("Secret refusé : signing/updater-key")));
+        assert!(outcome
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("Secret inconnu ignoré : inconnu")));
+    }
+
+    #[test]
+    fn conflicts_and_counts_cover_artcraft_tables() {
+        let dir = tempfile::tempdir().expect("dir");
+        let source = Db::open(dir.path().join("source.db")).expect("source");
+        seed(&source);
+        let tool = |path: &str| glm_memory::ExternalTool {
+            id: "photocraft".into(),
+            name: "PhotoCraft".into(),
+            kind: "craft".into(),
+            app_path: Some(path.into()),
+            cli_path: Some("/usr/bin/photocraft-cli".into()),
+            desktop_path: None,
+            version: Some("0.24.6".into()),
+            interface: "mcp".into(),
+            status: "installed".into(),
+            roots_required: true,
+            last_error: None,
+            tools_json: None,
+            last_checked: 1,
+            updated_at: 1,
+        };
+        source
+            .upsert_external_tool(&tool("/usr/bin/photocraft-source"))
+            .expect("source tool");
+        source
+            .record_artcraft_artifact("photocraft", "doc_save", "/source/photo.png", None)
+            .expect("source artifact");
+        source
+            .insert_artcraft_artifact(
+                "art-fixed",
+                "photocraft",
+                "doc_save",
+                "/source/fixed.png",
+                None,
+                1,
+            )
+            .expect("artefact fixe source");
+
+        let target_dir = dir.path().join("target");
+        std::fs::create_dir_all(&target_dir).expect("target dir");
+        let target = Db::open(target_dir.join("glm.db")).expect("target");
+        target
+            .upsert_external_tool(&tool("/usr/bin/photocraft-target"))
+            .expect("target tool");
+        target
+            .insert_artcraft_artifact(
+                "art-fixed",
+                "photocraft",
+                "doc_save",
+                "/target/fixed.png",
+                None,
+                1,
+            )
+            .expect("artefact fixe cible");
+
+        let bundle = dir.path().join("artcraft.glmbackup");
+        let exported = roundtrip_for_tests(&source, &bundle, false).expect("export");
+        assert_eq!(exported.counts.external_tools, 1);
+        assert_eq!(exported.counts.artcraft_artifacts, 2);
+
+        let inspected = inspect_for_tests(&target, &bundle).expect("inspect");
+        assert_eq!(inspected.inspection.counts.external_tools, 1);
+        assert_eq!(inspected.inspection.counts.artcraft_artifacts, 2);
+        assert_eq!(inspected.inspection.conflicts.external_tools, 1);
+        assert_eq!(inspected.inspection.conflicts.artcraft_artifacts, 1);
+        assert!(inspected.inspection.conflicts.total() >= 2);
+
+        // Fusion : l'existant n'est pas écrasé, seuls les éléments absents sont ajoutés.
+        let merged = restore_for_tests(&target, &target_dir, &bundle, RestoreMode::Merge, false)
+            .expect("merge");
+        assert_eq!(merged.counts.external_tools, 1);
+        assert_eq!(merged.counts.artcraft_artifacts, 2);
+        let stored_tool = target
+            .get_external_tool("photocraft")
+            .expect("outil")
+            .expect("présent");
+        assert_eq!(
+            stored_tool.app_path.as_deref(),
+            Some("/usr/bin/photocraft-target")
+        );
+        let stored_fixed = target
+            .get_artcraft_artifact("art-fixed")
+            .expect("artefact")
+            .expect("présent");
+        assert_eq!(stored_fixed.path, "/target/fixed.png");
+
+        // Écrasement : compteurs complets vérifiés et données source restaurées.
+        let overwritten =
+            restore_for_tests(&target, &target_dir, &bundle, RestoreMode::Overwrite, false)
+                .expect("overwrite");
+        assert_eq!(overwritten.counts_match, Some(true));
+        assert_eq!(overwritten.counts.external_tools, 1);
+        assert_eq!(overwritten.counts.artcraft_artifacts, 2);
+        let restored_tool = target
+            .get_external_tool("photocraft")
+            .expect("outil")
+            .expect("présent");
+        assert_eq!(
+            restored_tool.app_path.as_deref(),
+            Some("/usr/bin/photocraft-source")
+        );
+        let restored_fixed = target
+            .get_artcraft_artifact("art-fixed")
+            .expect("artefact")
+            .expect("présent");
+        assert_eq!(restored_fixed.path, "/source/fixed.png");
+    }
 }
 
 /// Preuve manuelle sur une copie de la base réelle (jamais la base vivante) :
@@ -784,6 +1054,37 @@ mod real_db_proof {
         let work_db = dir.path().join("glm.db");
         std::fs::copy(&source, &work_db).expect("copie");
         let db = Db::open(&work_db).expect("ouverture copie");
+        // S'assure que le registre ArtCraft et un artefact sont présents dans
+        // la copie pour prouver leur round-trip même si la base réelle n'a pas
+        // encore exécuté d'action ArtCraft.
+        if db.list_external_tools().expect("outils").is_empty() {
+            db.upsert_external_tool(&glm_memory::ExternalTool {
+                id: "photocraft".into(),
+                name: "PhotoCraft".into(),
+                kind: "craft".into(),
+                app_path: Some("/usr/bin/photocraft".into()),
+                cli_path: Some("/usr/bin/photocraft-cli".into()),
+                desktop_path: None,
+                version: Some("0.24.6".into()),
+                interface: "mcp".into(),
+                status: "installed".into(),
+                roots_required: true,
+                last_error: None,
+                tools_json: None,
+                last_checked: 1,
+                updated_at: 1,
+            })
+            .expect("outil preuve");
+        }
+        if db.list_artcraft_artifacts(1).expect("artefacts").is_empty() {
+            db.record_artcraft_artifact(
+                "photocraft",
+                "doc_save",
+                "/tmp/opencode/preuve-artcraft.png",
+                None,
+            )
+            .expect("artefact preuve");
+        }
         let before = db.data_counts().expect("counts");
         assert!(db.integrity_ok().expect("integrity"));
         let bundle = dir.path().join("reel.glmbackup");
@@ -791,13 +1092,24 @@ mod real_db_proof {
         let inspected = inspect_for_tests(&db, &bundle).expect("inspect");
         assert!(inspected.inspection.integrity_ok);
         assert!(!inspected.manifest.includes_secrets);
+        assert_eq!(inspected.manifest.counts, before);
         let overwritten =
             restore_for_tests(&db, dir.path(), &bundle, RestoreMode::Overwrite, false)
                 .expect("restore overwrite");
         assert_eq!(overwritten.counts_match, Some(true));
+        let pre_restore = overwritten
+            .pre_restore_backup
+            .clone()
+            .expect("sauvegarde pré-restauration");
+        assert!(Path::new(&pre_restore).is_file());
+        let backup_ok = glm_memory::backup::sqlite_integrity_ok(Path::new(&pre_restore))
+            .expect("intégrité pré-restauration");
+        assert!(backup_ok);
+        let backup_integrity = if backup_ok { "ok" } else { "ko" };
         let after = db.data_counts().expect("counts after");
+        assert_eq!(after, before);
         println!(
-            "PREUVE backup reel: schema=v{} sessions={} messages={} bots={} templates={} agents={} docs={} automations={} prompts={} settings={} connections={} bundle={} octets restauration=overwrite compteurs_identiques={}",
+            "PREUVE backup reel: schema=v{} sessions={} messages={} bots={} templates={} agents={} docs={} chunks={} automations={} prompts={} settings={} connections={} providers={} images={} memories={} user_memories={} runs={} external_tools={} artcraft_artifacts={} bundle={} octets restauration=overwrite compteurs_identiques={} pre_restore_integrite={}",
             db.schema_version().expect("version"),
             after.sessions,
             after.messages,
@@ -805,12 +1117,21 @@ mod real_db_proof {
             after.subagent_templates,
             after.custom_agents,
             after.documents,
+            after.document_chunks,
             after.automations,
             after.prompts,
             after.settings,
             after.connections,
+            after.providers,
+            after.images,
+            after.memories,
+            after.user_memories,
+            after.agent_runs,
+            after.external_tools,
+            after.artcraft_artifacts,
             exported.bytes,
-            after == before
+            after == before,
+            backup_integrity
         );
     }
 }

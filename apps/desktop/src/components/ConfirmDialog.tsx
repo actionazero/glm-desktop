@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { AlertTriangle } from "lucide-react";
 import { useAppStore } from "../store/app";
 import { translate } from "../i18n";
+import { trapFocus } from "../lib/focusTrap";
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -22,15 +23,22 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const locale = useAppStore((state) => state.locale);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    previousFocus.current = document.activeElement as HTMLElement | null;
     cancelRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onCancel();
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      const previous = previousFocus.current;
+      if (previous?.isConnected) previous.focus();
+    };
   }, [open, onCancel]);
 
   if (!open) return null;
@@ -38,6 +46,8 @@ export function ConfirmDialog({
   return (
     <div className="modal-backdrop" onClick={onCancel}>
       <div
+        ref={dialogRef}
+        onKeyDown={(event) => trapFocus(event, dialogRef.current)}
         className="modal modal--small"
         role="alertdialog"
         aria-modal="true"

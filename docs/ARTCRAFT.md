@@ -1,7 +1,7 @@
 # Intégration ArtCraft
 
 Intégration native des **17 applications Crafting** de la suite ArtCraft dans
-GLM Desktop (v2.10.0), via leurs interfaces d'automatisation **officielles** :
+GLM Desktop (v2.10.0–v2.11.0), via leurs interfaces d'automatisation **officielles** :
 les serveurs **MCP stdio** fournis par chaque CLI `<app>-cli mcp`. Aucun clic
 d'UI simulé, aucun stub : les outils sont découverts dynamiquement et exécutés
 par le client MCP existant (`glm-mcp`).
@@ -33,7 +33,7 @@ installées et leur serveur MCP répond hors ligne (`initialize` + `tools/list`)
 | GridCraft | 0.20.0 | `gridcraft-cli` / `gridcraft` | MCP stdio (headless, cwd confiné) | 22 | MCP + lancement/arrêt/logs | 1 |
 | Craft Anything | 0.7.0 | `craft-anything-cli` / `craft-anything` | MCP stdio (headless) | 31 (Essentials ; `--all-tools` disponible) | MCP + lancement/arrêt/logs | 1 |
 | ArtCraft Launcher | 0.21.0 | `artcraft-launcher`, `craft-ai-mcp` | Passerelle `craft-ai-mcp` présente, réglage « AI agents » désactivé | — | Non requis : serveurs MCP par app | — |
-| ArtCraft Studio | **non détectée** | aucun binaire / paquet / `.desktop` local | non installée (téléchargement Linux officiel = Flatpak) | — | **Carte dédiée « non détectée » + guide**, aucun faux outil | 1 (carte) |
+| ArtCraft Studio | **non détectée** | aucun binaire / paquet / `.desktop` local | non installée (téléchargement Linux officiel disponible, aucun paquet local détecté) | — | **Carte dédiée « non détectée » + guide**, aucun faux outil | 1 (carte) |
 
 ### Notes de détection
 

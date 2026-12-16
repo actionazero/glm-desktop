@@ -103,6 +103,13 @@ const PALETTE_GROUPS = [
     ],
   },
   {
+    kind: "artcraft",
+    items: [
+      { id: "artcraft:photocraft", title: "PhotoCraft", subtitle: "v0.24.6 · ArtCraft · MCP", group: "artcraft", sessionId: null, messageId: null, target: "artcraft:photocraft" },
+      { id: "artcraft-artifact:art-demo", title: "sample.png", subtitle: "PhotoCraft · doc_save", group: "artcraft", sessionId: null, messageId: null, target: "artcraft-artifact:art-demo" },
+    ],
+  },
+  {
     kind: "settings",
     items: [
       { id: "settings:data", title: "Données", subtitle: "settings", group: "settings", sessionId: null, messageId: null, target: "settings:data" },

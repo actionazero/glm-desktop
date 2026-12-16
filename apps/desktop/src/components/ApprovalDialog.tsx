@@ -3,20 +3,28 @@ import { ChevronDown, Clock3, Infinity as InfinityIcon, ShieldAlert, ShieldCheck
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { translate, type MessageKey } from "../i18n";
+import { trapFocus } from "../lib/focusTrap";
 
 export function ApprovalDialog() {
   const approval = useChatStore((state) => state.approval);
   const resolve = useChatStore((state) => state.resolveApproval);
   const locale = useAppStore((state) => state.locale);
   const denyRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
 
   useEffect(() => {
     if (approval) {
+      previousFocus.current = document.activeElement as HTMLElement | null;
       denyRef.current?.focus();
       setMenuOpen(false);
+      return () => {
+        const previous = previousFocus.current;
+        if (previous?.isConnected) previous.focus();
+      };
     }
   }, [approval]);
 
@@ -84,6 +92,8 @@ export function ApprovalDialog() {
   return (
     <div className="modal-backdrop" onClick={() => void resolve(false)}>
       <div
+        ref={dialogRef}
+        onKeyDown={(event) => trapFocus(event, dialogRef.current)}
         className="modal modal--approval"
         role="alertdialog"
         aria-modal="true"

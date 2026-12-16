@@ -704,6 +704,148 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   send: async (content, skillIds) => {
     const text = content.trim();
     if (!text || get().status === "streaming") return;
+    if (!inTauri()) {
+      const e2e = (
+        window as unknown as { __glmE2E?: { chatBackendUrl?: string } }
+      ).__glmE2E;
+      if (e2e?.chatBackendUrl) {
+        const now = Date.now();
+        let sessionId = get().activeSessionId;
+        if (!sessionId) {
+          sessionId = `e2e-session-local-${now}`;
+          const session: Session = {
+            id: sessionId,
+            title: text.slice(0, 60),
+            model: get().selectedModel ?? "mock-model",
+            botId: get().activeBot?.id ?? "glm",
+            createdAt: now,
+            updatedAt: now,
+          };
+          set((state) => ({
+            sessions: [session, ...state.sessions],
+            activeSessionId: sessionId,
+            messages: [],
+          }));
+        }
+        const model = get().selectedModel ?? "mock-model";
+        const seq = get().messages.length > 0
+          ? Math.max(...get().messages.map((message) => message.seq)) + 1
+          : 1;
+        const userId = `e2e-user-${now}`;
+        const assistantId = `e2e-assistant-${now}`;
+        const userMessage: ChatMessage = {
+          id: userId,
+          sessionId,
+          role: "user",
+          content: text,
+          reasoning: null,
+          model: null,
+          tokensIn: null,
+          tokensOut: null,
+          createdAt: now,
+          seq,
+        };
+        const priorMessages = get().messages.map((message) => ({
+          role: message.role,
+          content: message.content,
+        }));
+        set((state) => ({
+          status: "streaming",
+          error: null,
+          budget: null,
+          checkpoint: null,
+          messages: [...state.messages, userMessage],
+          stream: {
+            sessionId: sessionId!,
+            messageId: assistantId,
+            content: "",
+            reasoning: "",
+            active: true,
+          },
+        }));
+        try {
+          const response = await fetch(`${e2e.chatBackendUrl}/v1/chat/completions`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              model,
+              stream: true,
+              messages: [...priorMessages, { role: "user", content: text }],
+            }),
+          });
+          if (!response.ok || !response.body) {
+            throw new Error(`Mock OpenAI HTTP ${response.status}`);
+          }
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          let streamed = "";
+          let tokensIn: number | null = null;
+          let tokensOut: number | null = null;
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            let newline = buffer.indexOf("\n");
+            while (newline >= 0) {
+              const line = buffer.slice(0, newline).trim();
+              buffer = buffer.slice(newline + 1);
+              newline = buffer.indexOf("\n");
+              if (!line.startsWith("data:")) continue;
+              const payload = line.slice(5).trim();
+              if (payload === "[DONE]" || !payload) continue;
+              try {
+                const event = JSON.parse(payload) as {
+                  choices?: Array<{ delta?: { content?: string } }>;
+                  usage?: { prompt_tokens?: number; completion_tokens?: number };
+                };
+                const delta = event.choices?.[0]?.delta?.content ?? "";
+                if (delta) {
+                  streamed += delta;
+                  set((state) =>
+                    state.stream
+                      ? { stream: { ...state.stream, content: streamed } }
+                      : {},
+                  );
+                }
+                if (event.usage) {
+                  tokensIn = event.usage.prompt_tokens ?? null;
+                  tokensOut = event.usage.completion_tokens ?? null;
+                }
+              } catch {
+                // Ligne SSE non JSON ignorée.
+              }
+            }
+          }
+          const assistantMessage: ChatMessage = {
+            id: assistantId,
+            sessionId,
+            role: "assistant",
+            content: streamed,
+            reasoning: null,
+            model,
+            tokensIn,
+            tokensOut,
+            createdAt: Date.now(),
+            seq: seq + 1,
+          };
+          set((state) => ({
+            status: "idle",
+            error: null,
+            stream: null,
+            messages: [...state.messages, assistantMessage],
+            sessions: state.sessions.map((session) =>
+              session.id === sessionId
+                ? { ...session, updatedAt: Date.now() }
+                : session,
+            ),
+          }));
+        } catch (error) {
+          set({ status: "idle", stream: null, error: errorMessage(error) });
+        }
+        return;
+      }
+    }
     const validationError = await get().ensureSelectionValid();
     if (validationError) {
       set({ error: validationError });

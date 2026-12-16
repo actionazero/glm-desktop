@@ -47,6 +47,11 @@ async function openSeeded(page: Page) {
   }, CONNECTIONS);
 }
 
+function violationsSummary(counts: Record<string, number>): string {
+  const keys = Object.keys(counts).sort();
+  return keys.length === 0 ? "0 violation" : keys.map((key) => `${key}=${counts[key]}`).join(", ");
+}
+
 async function audit(page: Page, label: string) {
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
@@ -54,6 +59,12 @@ async function audit(page: Page, label: string) {
   const blocking = results.violations.filter(
     (violation) => violation.impact === "critical" || violation.impact === "serious",
   );
+  const counts = results.violations.reduce<Record<string, number>>((summary, violation) => {
+    const impact = violation.impact ?? "unknown";
+    summary[impact] = (summary[impact] ?? 0) + violation.nodes.length;
+    return summary;
+  }, {});
+  console.log(`[axe] ${label}: ${violationsSummary(counts)}`);
   expect(
     blocking.map((violation) => ({
       id: violation.id,
@@ -133,9 +144,15 @@ test("clavier — les modales se ferment avec Échap et gardent un focus utile",
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Fermer" })).toBeFocused();
   await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  expect(
+    await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]'))),
+  ).toBe(true);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(doctor).toBeVisible();
+  await expect(doctor).toBeFocused();
 
   // Confirmation d'export avec secrets : Échap annule sans écrire.
   await page.evaluate(() => {
@@ -155,10 +172,34 @@ test("clavier — les modales se ferment avec Échap et gardent un focus utile",
   await expect(confirm).toBeVisible();
   await expect(confirm.getByRole("button", { name: "Annuler" })).toBeFocused();
   await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  expect(
+    await page.evaluate(() => Boolean(document.activeElement?.closest('[role="alertdialog"]'))),
+  ).toBe(true);
   await page.keyboard.press("Escape");
   await expect(confirm).toHaveCount(0);
   const calls = await page.evaluate(
     () => (window as unknown as { __glmE2E: { backup: { calls: string[] } } }).__glmE2E.backup.calls,
   );
   expect(calls.filter((call) => call.startsWith("export:"))).toEqual([]);
+});
+
+
+test("clavier — la palette garde le focus et le rend à la fermeture", async ({ page }) => {
+  await openSeeded(page);
+  const trigger = page.locator(".sidebar-actions").getByRole("button").first();
+  await trigger.focus();
+  await page.keyboard.press("Control+k");
+  const palette = page.locator(".palette");
+  await expect(palette).toBeVisible();
+  await expect(page.locator("#palette-input")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  expect(
+    await page.evaluate(() => Boolean(document.activeElement?.closest(".palette"))),
+  ).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(palette).toHaveCount(0);
+  await expect(trigger).toBeFocused();
 });

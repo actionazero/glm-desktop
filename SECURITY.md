@@ -1,47 +1,79 @@
-# Politique de sécurité
+# Security Policy
 
-## Versions prises en charge
+## Supported versions
 
-Seule la dernière version publiée de GLM Desktop reçoit des correctifs de
-sécurité. Les versions antérieures sont considérées comme obsolètes dès la
-sortie d'une nouvelle version mineure ou corrective.
+Only the latest published GLM Desktop release receives security fixes.
+Older minor or patch releases are considered unsupported as soon as a newer
+release is published. Security fixes are shipped in a signed release with a
+detailed entry in `docs/CHANGELOG.md`.
 
-## Signaler une vulnérabilité
+## Reporting a vulnerability
 
-Merci de **ne pas ouvrir d'issue publique** pour une vulnérabilité.
+**Please do not open a public issue for a vulnerability.**
 
-Utilisez l'onglet **Security → Advisories → Report a vulnerability** du dépôt
-GitHub (`actionazero/glm-desktop`) : le rapport et les échanges restent privés
-jusqu'à la publication d'un correctif. Indiquez si possible :
+Use the repository's private GitHub Security Advisories form:
 
-- la version installée (`glm --version` ou Réglages → À propos) ;
-- le système et le mode d'installation (paquet Arch local, AppImage, build local) ;
-- les étapes de reproduction et l'impact estimé ;
-- tout élément de preuve (journal, capture) **sans secret** : ne joignez jamais
-  de clé API, de jeton ou de contenu du trousseau.
+<https://github.com/actionazero/glm-desktop/security/advisories/new>
 
-## Engagements
+The report and the discussion stay private until a fix is published. If you
+cannot use GitHub, you may contact the maintainer through the PGP key listed in
+the README (`Action Azero <actionazero@gmail.com>`, fingerprint
+`ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92`) and encrypt sensitive details with
+that key.
 
-- Accusé de réception sous 72 heures ouvrées.
-- Évaluation et plan de correction sous 7 jours ouvrés lorsque le rapport est
-  exploitable.
-- Divulgation coordonnée : un avis et une version corrigée sont publiés avant
-  toute divulgation publique, avec crédit si vous le souhaitez.
+Please include when possible:
 
-## Périmètre
+- the installed version (`glm --version` or Settings → About);
+- the operating system and installation channel (local Arch package, AppImage,
+  local build);
+- reproduction steps and the estimated impact;
+- sanitized evidence (logs, screenshots) **without secrets**: never attach API
+  keys, tokens, passwords or keyring contents.
 
-Sont concernés l'application desktop, le serveur local compatible OpenAI, la
-CLI `glm`, les connecteurs et les scripts de publication. Les vulnérabilités
-des dépendances amont sont suivies par `cargo audit`, `cargo deny` et
-`pnpm audit` dans la CI et corrigées dans une release dédiée.
+### Response commitments
 
-## Vérifier une release
+- Acknowledgement within **72 working hours**.
+- Triage and remediation plan within **7 working days** for actionable reports.
+- Coordinated disclosure: an advisory and a fixed version are published before
+  any public disclosure, with credit if requested.
 
-Les artefacts sont accompagnés de `SHA256SUMS` et de signatures détachées
-OpenPGP (`.asc`). La clé de signature du projet et la procédure de vérification
-sont documentées dans [README.md](README.md#vérifier-les-téléchargements) et
+## Scope
+
+In scope:
+
+- the GLM Desktop desktop application (Tauri backend and React UI);
+- the local OpenAI-compatible HTTP server (`glm-server`), including
+  authentication, tool allowlist/blacklist enforcement and relayed tool calls;
+- the `glm` CLI, configuration/data handling and backup/restore bundles;
+- application connectors (`glm-connect`), MCP client/server, ArtCraft
+  integration (official MCP servers, tool classification, approvals and
+  artifact collection), updater verification and release scripts;
+- local SQLite migrations, secret storage integration (Secret Service) and
+  sandboxed tools.
+
+Out of scope:
+
+- vulnerabilities in third-party providers, models, remote APIs or upstream
+  dependencies themselves (report them upstream; we track them with
+  `cargo audit`, `cargo deny` and `pnpm audit`);
+- vulnerabilities in the ArtCraft applications or ArtCraft Studio themselves
+  (report them to their upstream projects; GLM Desktop only integrates their
+  documented CLI/MCP interfaces);
+- attacks requiring physical access to an unlocked machine, malware already
+  running with the user's privileges, or social engineering;
+- denial-of-service against local services, unrealistic resource exhaustion
+  without a concrete security impact, or missing hardening headers on
+  localhost-only endpoints without demonstrated impact;
+- issues already documented as known limitations in `README.md`,
+  `docs/ARTCRAFT.md` or `docs/CHANGELOG.md`.
+
+## Verifying releases
+
+Release artifacts are accompanied by `SHA256SUMS` and detached OpenPGP
+signatures (`.asc`). The project signing key and verification commands are
+documented in [README.md](README.md#vérifier-les-téléchargements) and
 [packaging/glm-desktop-signing.asc](packaging/glm-desktop-signing.asc).
 
-Les mises à jour intégrées vérifient en plus une signature Minisign avec la clé
-publique embarquée dans l'application : le SHA256 seul n'est jamais considéré
-comme une preuve de provenance.
+The built-in updater additionally verifies a Minisign signature with the
+embedded public key before accepting a package; a SHA256 published alongside
+the artifact is never treated as sufficient provenance on its own.

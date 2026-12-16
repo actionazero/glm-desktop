@@ -1249,6 +1249,8 @@ export interface DataCounts {
   memories: number;
   userMemories: number;
   agentRuns: number;
+  externalTools: number;
+  artcraftArtifacts: number;
 }
 
 export interface ConflictCounts {
@@ -1260,6 +1262,8 @@ export interface ConflictCounts {
   automations: number;
   prompts: number;
   settings: number;
+  externalTools: number;
+  artcraftArtifacts: number;
 }
 
 export interface SnapshotInspection {
@@ -1348,6 +1352,7 @@ export type PaletteGroupKind =
   | "connections"
   | "automations"
   | "prompts"
+  | "artcraft"
   | "settings";
 
 export interface PaletteItem {

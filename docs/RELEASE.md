@@ -45,12 +45,10 @@ Aucune clé privée n'est présente dans le dépôt.
      release/*.asc
    ```
 
-L'AUR n'est pas publié (décision explicite) : aucune soumission ni `git push`
-vers `aur.archlinux.org` n'est prévu. La somme de l'archive du tag est tout de
-même mise à jour dans `packaging/aur/PKGBUILD` (commit ultérieur sur `main`,
-le tag reste immuable) et `.SRCINFO` est régénéré avec
-`makepkg --printsrcinfo` pour garder la recette locale exacte. Distribution
-officielle : paquet Arch local et AppImage ; Nix et Flatpak sont retirés.
+Distribution officielle : paquet Arch local et AppImage uniquement. Aucun
+dépôt tiers n'est utilisé ni publié. Après le tag, vérifier l'installation du
+paquet local via `pkexec pacman -U` et consigner les preuves dans le
+CHANGELOG.
 
 ## Vérifier un téléchargement
 
@@ -58,8 +56,8 @@ officielle : paquet Arch local et AppImage ; Nix et Flatpak sont retirés.
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.10.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.10.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.11.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.11.0-1-x86_64.pkg.tar.zst
 ```
 
 L'updater intégré vérifie en plus la signature Minisign `.pkg.tar.zst.minisig`

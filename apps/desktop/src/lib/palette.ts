@@ -16,6 +16,7 @@ export const PALETTE_GROUPS: PaletteGroupKind[] = [
   "connections",
   "automations",
   "prompts",
+  "artcraft",
   "settings",
 ];
 

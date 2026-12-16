@@ -20,6 +20,8 @@ const COUNTS = {
   memories: 4,
   userMemories: 3,
   agentRuns: 1,
+  externalTools: 17,
+  artcraftArtifacts: 2,
 };
 
 const EMPTY_CONFLICTS = {
@@ -31,6 +33,8 @@ const EMPTY_CONFLICTS = {
   automations: 0,
   prompts: 0,
   settings: 0,
+  externalTools: 0,
+  artcraftArtifacts: 0,
 };
 
 async function openDataSettings(page: Page) {
@@ -54,7 +58,7 @@ async function openDataSettings(page: Page) {
       doctor: {
         databaseBytes: 245_760,
         integrityOk: true,
-        schemaVersion: 22,
+        schemaVersion: 23,
         counts,
         dataDir: "/home/e2e/.local/share/glm-desktop",
         backupsDir: "/home/e2e/.local/share/glm-desktop/backups",
@@ -93,7 +97,7 @@ async function openDataSettings(page: Page) {
           format: "glm-desktop-backup",
           formatVersion: 1,
           appVersion: "2.8.0",
-          schemaVersion: 22,
+          schemaVersion: 23,
           createdAt: Date.now() - 86_400_000,
           includesSecrets: true,
           counts,
@@ -101,7 +105,7 @@ async function openDataSettings(page: Page) {
           secretsAccounts: ["provider/demo"],
         },
         inspection: {
-          schemaVersion: 22,
+          schemaVersion: 23,
           currentSchemaVersion: 22,
           integrityOk: true,
           olderSchema: false,
@@ -215,4 +219,56 @@ test("restaure après dry-run, conflits et confirmation", async ({ page }) => {
   await expect(page.locator(".data-restore-result")).toContainText("3 session(s), 12 message(s)");
   await expect(page.locator(".data-restore-result")).toContainText("glm-pre-restore.db");
   await expect(page.locator(".data-restore-result")).toContainText("option décochée");
+});
+
+test("round-trip stateful : export, dry-run, restauration et compteurs ArtCraft vérifiés", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await openDataSettings(page);
+  await page.evaluate((counts) => {
+    const mock = (
+      window as unknown as {
+        __glmE2E: {
+          backup: {
+            doctor: { counts: unknown };
+            restoreResult: { mode: string; countsMatch: boolean; counts: unknown };
+          };
+        };
+      }
+    ).__glmE2E.backup;
+    // État initial avant export/restauration : aucune donnée restaurée.
+    mock.doctor.counts = {
+      ...(counts as Record<string, number>),
+      sessions: 0,
+      messages: 0,
+      externalTools: 0,
+      artcraftArtifacts: 0,
+    };
+    mock.restoreResult.mode = "overwrite";
+    mock.restoreResult.countsMatch = true;
+    mock.restoreResult.counts = counts;
+  }, COUNTS);
+
+  // Export : l'état du Doctor reflète immédiatement le bundle exporté.
+  await page.getByRole("button", { name: "Exporter le bundle" }).click();
+  await expect(page.getByTestId("data-doctor")).toContainText("Outils ArtCraft");
+  await expect(page.getByTestId("data-doctor")).toContainText("Artefacts ArtCraft");
+  await page.getByRole("button", { name: /Actualiser/ }).click();
+  await expect(page.getByTestId("doctor-sessions")).toHaveText("3");
+  await expect(page.getByTestId("doctor-external-tools")).toHaveText("17");
+  await expect(page.getByTestId("doctor-artcraft-artifacts")).toHaveText("2");
+
+  // Dry-run puis restauration en écrasement avec compteurs vérifiés.
+  await page.getByRole("button", { name: "Choisir un bundle" }).click();
+  const inspect = page.getByTestId("backup-inspect");
+  await expect(inspect).toBeVisible();
+  await expect(inspect).toContainText("Outils ArtCraft : 17");
+  await expect(inspect).toContainText("Artefacts ArtCraft : 2");
+  await inspect.locator("select").selectOption("overwrite");
+  await inspect.getByRole("button", { name: "Restaurer", exact: true }).click();
+  await page.locator(".modal").getByRole("button", { name: "Restaurer", exact: true }).click();
+  await expect(page.locator(".data-restore-result")).toContainText("Restauré (Écraser)");
+  await expect(page.locator(".data-restore-result")).toContainText("compteurs vérifiés");
+  await expect(page.getByTestId("doctor-sessions")).toHaveText("3");
 });

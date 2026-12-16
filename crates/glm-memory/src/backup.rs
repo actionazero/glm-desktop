@@ -39,6 +39,8 @@ pub struct DataCounts {
     pub memories: i64,
     pub user_memories: i64,
     pub agent_runs: i64,
+    pub external_tools: i64,
+    pub artcraft_artifacts: i64,
 }
 
 /// Conflits potentiels entre une sauvegarde et la base courante.
@@ -53,6 +55,8 @@ pub struct ConflictCounts {
     pub automations: i64,
     pub prompts: i64,
     pub settings: i64,
+    pub external_tools: i64,
+    pub artcraft_artifacts: i64,
 }
 
 impl ConflictCounts {
@@ -65,6 +69,8 @@ impl ConflictCounts {
             + self.automations
             + self.prompts
             + self.settings
+            + self.external_tools
+            + self.artcraft_artifacts
     }
 }
 
@@ -162,6 +168,8 @@ pub fn counts_on(connection: &Connection) -> Result<DataCounts, MemoryError> {
         memories: count_table(connection, "memories")?,
         user_memories: count_table(connection, "user_memories")?,
         agent_runs: count_table(connection, "agent_runs")?,
+        external_tools: count_table(connection, "external_tools")?,
+        artcraft_artifacts: count_table(connection, "artcraft_artifacts")?,
     })
 }
 
@@ -217,6 +225,13 @@ pub fn backup_connection(source: &Connection, target: &Path) -> Result<(), Memor
     // Le fichier de sauvegarde doit être autonome (sans WAL annexe).
     let _ = destination.pragma_update(None, "journal_mode", "DELETE");
     Ok(())
+}
+
+/// Vérifie l'intégrité SQLite d'un fichier sans le modifier (lecture seule).
+pub fn sqlite_integrity_ok(path: &Path) -> Result<bool, MemoryError> {
+    let connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let integrity: String = connection.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
+    Ok(integrity.eq_ignore_ascii_case("ok"))
 }
 
 /// Supprime les sauvegardes pré-migration les plus anciennes au-delà de `keep`.
@@ -287,6 +302,8 @@ impl Db {
             ("automations", 5),
             ("prompts", 6),
             ("settings", 7),
+            ("external_tools", 8),
+            ("artcraft_artifacts", 9),
         ] {
             let source_ids = id_set(&source, table)?;
             let current_ids = id_set(&current, table)?;
@@ -299,7 +316,9 @@ impl Db {
                 4 => conflicts.documents = count,
                 5 => conflicts.automations = count,
                 6 => conflicts.prompts = count,
-                _ => conflicts.settings = count,
+                7 => conflicts.settings = count,
+                8 => conflicts.external_tools = count,
+                _ => conflicts.artcraft_artifacts = count,
             }
         }
         Ok(SnapshotInspection {

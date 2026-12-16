@@ -2,6 +2,110 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.11.0] — 2026-12-16
+
+### Consolidé — gouvernance, données, palette, accessibilité et E2E
+
+- **Gouvernance** : `SECURITY.md` réécrit en anglais (versions supportées,
+  signalement privé GitHub Security Advisories + contact PGP, délais 72 h /
+  7 jours, périmètre desktop/serveur local/CLI/connecteurs/ArtCraft/updater,
+  hors périmètre explicite) ; `CONTRIBUTING.md` complété (setup, Conventional
+  Commits, SemVer, i18n, `pnpm check`, guides « ajouter un connecteur /
+  adaptateur / bot / outil ArtCraft », process de release complet) ;
+  `bug_report.yml` exige désormais le diagnostic **complet `glm doctor`**
+  (expurgé) et `feature_request.yml` couvre le domaine ArtCraft.
+- **Données** : `DataCounts` et `ConflictCounts` incluent `externalTools` et
+  `artcraftArtifacts` (compteurs, conflits, manifeste, dry-run, `countsMatch`
+  et Doctor Données) sans nouvelle migration (schéma v23 conservé). Tests
+  ajoutés : bundle avec/sans secrets (helper déterministe sans trousseau réel,
+  `secrets.json` uniquement si opt-in, restauration filtrée : comptes connus
+  acceptés, `signing/*` refusé, inconnus ignorés), conflits réels sur
+  `external_tools` et `artcraft_artifacts` avec fusion sans écrasement et
+  écrasement vérifié, compteurs ArtCraft dans `SettingsData` et
+  `DoctorDialog`.
+- **Preuve round-trip base réelle** : `manual_backup_real_db_proof` rejoué sur
+  copie cohérente de la base réelle v23 (1 session, 27 messages, 12 bots,
+  18 outils ArtCraft, 1 artefact de preuve) :
+  `PREUVE backup reel: schema=v23 sessions=1 messages=27 bots=12
+  templates=10 agents=0 docs=0 chunks=0 automations=0 prompts=0 settings=25
+  connections=11 providers=5 images=0 memories=0 user_memories=88 runs=0
+  external_tools=18 artcraft_artifacts=1 bundle=3668057 octets
+  restauration=overwrite compteurs_identiques=true pre_restore_integrite=ok`.
+- **Palette Ctrl+K : 10 sources** — ajout du groupe `artcraft` (apps du
+  registre `external_tools` + artefacts récents `artcraft_artifacts`, tables
+  v23 existantes, **aucun nouvel index**) : lancement direct d'une app via
+  `artcraft_open`, ouverture d'un artefact via `artcraft_artifact_open`, repli
+  sur Réglages → ArtCraft pour une app manquante. i18n fr/en
+  (`palette.group.artcraft`), clavier inchangé (flèches, Home/End, Entrée,
+  Échap, focus piégé), tests Rust 10 groupes + recherche ArtCraft +
+  `took_ms < 100`, E2E `palette.spec.ts` 10 groupes + lancement app/artefact.
+- **Accessibilité et clavier** : utilitaire `lib/focusTrap.ts` appliqué aux
+  modales (`ConfirmDialog`, `DoctorDialog`, `ApprovalDialog`, `Palette`) avec
+  Tab/Shift+Tab cyclique et retour du focus au déclencheur ; `Palette` sans
+  `autoFocus` pour préserver le focus précédent. `accessibility.spec.ts`
+  imprime le résumé axe-core : **0 violation** sur accueil, chat, connexions et
+  réglages ; tests clavier étendus (Doctor, confirmation, palette).
+- **E2E renforcés** (30 tests / 11 fichiers, tous locaux et déterministes) :
+  - `chat.spec.ts` : conversation streaming complète contre un mini-serveur
+    HTTP mock OpenAI-compatible local (SSE), session créée et conservée avec
+    titre, message assistant et tokens ;
+  - `connection.spec.ts` : cycle de vie connecté → 401 → réessayer →
+    déconnecté avec journal visible dans la configuration et événement dans le
+    flux ;
+  - `backup.spec.ts` : round-trip stateful export → dry-run → restauration →
+    compteurs ArtCraft vérifiés dans Doctor Données ;
+  - `palette.spec.ts` : 10 groupes + lancement app/artefact ArtCraft ;
+  - `accessibility.spec.ts` : 6 tests dont 4 vues axe-core et clavier modales
+    + palette.
+- **Documentation et distribution** : README v2.11.0 (canaux réels paquet
+  Arch local + AppImage uniquement, section « Vérifier les téléchargements »
+  avec commandes GPG actualisées, palette 10 sources), `ARCHITECTURE.md`
+  (section ArtCraft, migration v23, palette 10 sources, compteurs backup),
+  `ARTCRAFT.md`, `PERFORMANCE.md` actualisé après installation,
+  `RELEASE.md` et `packaging/README.md` nettoyés. La recette de dépôt
+  alternatif et toutes ses mentions ont été supprimées du dépôt ; aucune
+  mention de canaux de distribution non pris en charge dans la documentation
+  courante.
+
+### Vérifié
+
+- **`pnpm check` vert** : **253 tests Vitest / 58 fichiers**, workspace Rust
+  **487 passés / 23 ignorés**, `cargo fmt --check`, clippy
+  `--workspace --all-targets -D warnings`, **30 tests E2E / 11 fichiers**,
+  rapports axe : `accueil=0 violation`, `chat=0 violation`,
+  `connexions=0 violation`, `réglages=0 violation`.
+- **Preuves data** : `cargo test -p glm-desktop backups::tests` (4 tests,
+  secrets/conflits/3 modes/corruption) ; preuve réelle ci-dessus.
+- **Audits** : `cargo audit` 0 vulnérabilité (2 avertissements
+  « unmaintained » tolérés : `chrono` RUSTSEC-2026-0543, `ttf-parser`
+  RUSTSEC-2026-0192), `cargo deny check` OK, `pnpm audit --prod` sans
+  vulnérabilité connue.
+- **Build** : `makepkg -f --nodeps` et
+  `pnpm tauri build --bundles appimage` produisent :
+  - `glm-desktop-2.11.0-1-x86_64.pkg.tar.zst` (19 197 943 octets, SHA256
+    `96c0471118cb4c04245af1a72ef597070e952a229115c33befda56b29f5996e6`) ;
+  - `GLM-Desktop_2.11.0_amd64.AppImage` (118 315 512 octets, SHA256
+    `eaf091d22c550b7e620e02f44887887dd21263a3c2ddb3bb422c6ef17ec44f7f`),
+    lancée sur cette machine (`timeout 10` → reste active, aucun crash,
+    `GLM_STARTUP_MS=1102`) ;
+  - signatures `.asc` et `.minisig` vérifiées (`gpg --verify`, `sha256sum -c`).
+- **Installation** : preuves ajoutées ci-dessous après `pkexec pacman -U` et
+  vérification de l'application installée.
+
+### Limites
+
+- Les bundles contenant des secrets les stockent en clair dans le ZIP
+  (avertissement et confirmation explicites) ; ils ne sont pas chiffrés.
+- Les tests E2E navigateur utilisent des mocks locaux (serveur SSE et état
+  connecteurs inclus) ; les tests Rust couvrent le backend réel, la migration
+  et le round-trip SQLite.
+- **ArtCraft Studio** n'est pas installée sur cette machine (carte « non
+  détectée » + guide, aucun outil simulé) ; le mode fenêtre live via
+  `craft-ai-mcp` reste désactivé tant que le réglage Launcher n'est pas activé
+  et confirmé.
+- Les apps communautaires SolidCraft, MailCraft et NoteCraft restent hors
+  périmètre des 17 apps ArtCraft.
+
 ## [2.10.0] — 2026-12-16
 
 ### Ajouté — intégration native de la suite ArtCraft (Jalon 1)
@@ -49,7 +153,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   version/binaire/interface/mode/priorité, limites), README « Intégrations
   externes »/fonctionnalités, suppression de `packaging/nix`,
   `packaging/flathub`, `flake.nix`, `flake.lock` et des promesses Nix/Flatpak
-  (distribution = paquet Arch local + AppImage ; AUR non publié, décision
+  (distribution = paquet Arch local + AppImage ; dépôt alternatif non publié, décision
   explicite).
 
 ### Vérifié
@@ -85,7 +189,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   et **557 outils** ; CPU au repos `glm-desktop 0,0 %` /
   `WebKitWebProcess 0,0 %`, aucun coredump. L'archive du tag `v2.10.0` a pour
   SHA256 `c825aaab941a9e8fa76a959fbc79b9954f64d881c55f5617072c62822cd67c62`
-  (recette AUR locale mise à jour, aucune publication AUR).
+  (recette dépôt alternatif locale mise à jour, aucune publication dépôt alternatif).
 
 ### Limites
 
@@ -97,7 +201,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   passe par les serveurs MCP headless officiels de chaque app.
 - Les apps communautaires (SolidCraft, MailCraft, NoteCraft) sont hors du
   périmètre des 17 apps ArtCraft.
-- **AUR** : aucune publication effectuée et aucune publication prévue
+- **dépôt alternatif** : aucune publication effectuée et aucune publication prévue
   (décision explicite) ; Nix et Flatpak/Flathub sont retirés et non pris en
   charge.
 
@@ -215,8 +319,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   signatures `.asc`/`.minisig` et `SHA256SUMS` publiés ; paquet installé via
   `pkexec pacman -U` et vérifié (`glm-desktop 2.9.1-1`,
   `glm --version` → `glm 2.9.1`).
-- AUR : archive du tag `v2.9.1` vérifiée (`c7854191d870177d9564937da0171993217ec427238be87dbd04d2e63ad49c06`),
-  reportée dans `packaging/aur/PKGBUILD` et `.SRCINFO` (commit de suivi).
+- dépôt alternatif : archive du tag `v2.9.1` vérifiée (`c7854191d870177d9564937da0171993217ec427238be87dbd04d2e63ad49c06`),
+  reportée dans `recette de dépôt alternative (retirée)PKGBUILD` et `.SRCINFO` (commit de suivi).
 
 ### Limites
 
@@ -295,11 +399,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   `/nix/store/fzv73zzbrlfsf4jhicch6pjs7ahk5s4x-glm-desktop-2.9.0`,
   `bin/glm --version` → `glm 2.9.0` (build sans checkPhase, tests validés par
   `pnpm check` et par le checkPhase Nix de la dérivation précédente).
-- **AUR** : archive GitHub du tag `v2.9.0` (4 409 139 octets) vérifiée,
+- **dépôt alternatif** : archive GitHub du tag `v2.9.0` (4 409 139 octets) vérifiée,
   SHA256 `33454359112edaf2cadfe14469709aec64372472b1d38e1437506a582947e380` ;
   build réel `makepkg -f --nodeps` dans un répertoire temporaire depuis cette
   archive → `AUR_V290_EXIT=0`, paquet
-  `glm-desktop-2.9.0-1-x86_64.pkg.tar.zst` (19 Mo). Aucun push AUR (pas de
+  `glm-desktop-2.9.0-1-x86_64.pkg.tar.zst` (19 Mo). Aucun push dépôt alternatif (pas de
   compte/clé SSH).
 - **Release 2.9.0** : paquet
   `glm-desktop-2.9.0-1-x86_64.pkg.tar.zst` (19 071 514 octets, SHA256
@@ -400,11 +504,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   → `glm 2.8.0`. `desktop-file-validate` et `appstreamcli validate` → succès.
   La soumission à Flathub n’est pas faite (aucun compte Flathub configuré) ;
   procédure prête dans `packaging/flathub/README.md`.
-- **AUR** : `PKGBUILD` et `.SRCINFO` portent la somme SHA256 réelle de
+- **dépôt alternatif** : `PKGBUILD` et `.SRCINFO` portent la somme SHA256 réelle de
   l’archive GitHub du tag `v2.8.0` (calculée après publication du tag et
   reportée dans le commit de suivi), générée avec `updpkgsums` et
-  `makepkg --printsrcinfo`. Aucun push AUR (pas de compte/clé SSH) ; procédure
-  dans `packaging/aur/README.md`.
+  `makepkg --printsrcinfo`. Aucun push dépôt alternatif (pas de compte/clé SSH) ; procédure
+  dans `recette de dépôt alternative (retirée)README.md`.
 - **Paquet local / AppImage** : `makepkg -f --nodeps` → paquet
   `glm-desktop-2.8.0-1-x86_64.pkg.tar.zst` (18 Mo) ; `pnpm tauri build
   --bundles appimage` → `GLM-Desktop_2.8.0_amd64.AppImage` (112,24 MiB,
@@ -421,13 +525,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   `pkexec pacman -U` et vérifié (`glm --version` = `2.8.0`,
   `glm-desktop` présent, entrée `.desktop` et icônes).
 - `packaging/flathub/README.md`, `packaging/nix/README.md`,
-  `packaging/aur/README.md` et README décrivent l’état réel, sans limite
+  `recette de dépôt alternative (retirée)README.md` et README décrivent l’état réel, sans limite
   obsolète sur l’API locale (`tools` relayés et jamais exécutés côté serveur).
 
 ### Limites
 
-- **Aucune publication AUR ou Flathub** : les recettes et builds locaux sont
-  prêts, mais la publication exige un compte AUR (clé SSH) ou Flathub et un
+- **Aucune publication dépôt alternatif ou Flathub** : les recettes et builds locaux sont
+  prêts, mais la publication exige un compte dépôt alternatif (clé SSH) ou Flathub et un
   accord explicite sur le contenu soumis.
 - La clé GPG créée pour le projet n’a pas de phrase secrète (génération
   batch sans protection) : la clé privée reste dans `~/.gnupg`, à protéger.
@@ -739,7 +843,7 @@ Copie de la base réelle (`glm-before.db`, v20→v21) + jeton réel du trousseau
 - Obsidian n'était pas lancé au moment de la vérification installée : le
   connecteur passe en Erreur réseau avec reprise planifiée, comportement
   attendu et vérifié par le test de coupure réseau.
-- Packaging : paquet local construit/installé pour vérification ; AUR non
+- Packaging : paquet local construit/installé pour vérification ; dépôt alternatif non
   soumis, Nix et Flathub non construits (outils absents).
 
 ## [2.6.1] — 2026-12-15
@@ -901,7 +1005,7 @@ Copie de la base réelle (`glm-before.db`, v20→v21) + jeton réel du trousseau
 - La preuve réelle dépend de la disponibilité du provider DeepSeek et de la
   clé temporaire au trousseau ; elle reste ignorée par défaut dans
   `pnpm check`, comme la preuve Jalon 1.
-- Packaging : paquet local reconstruit et installé pour vérification ; AUR
+- Packaging : paquet local reconstruit et installé pour vérification ; dépôt alternatif
   non soumis (pas de compte), Nix et Flathub non construits (outils absents).
 
 ## [2.5.0] — 2026-12-15
@@ -1005,7 +1109,7 @@ Copie de la base réelle (`glm-before.db`, v20→v21) + jeton réel du trousseau
   envoyés sont observés) et SearXNG/DeepSeek pour `web_search` ; les tests
   réseau dépendent de la disponibilité des providers et restent ignorés par
   défaut dans `pnpm check`.
-- Packaging : paquet local construit et installé pour vérification ; AUR non
+- Packaging : paquet local construit et installé pour vérification ; dépôt alternatif non
   soumis (pas de compte), Nix et Flathub non construits (outils absents).
 
 ## [2.4.1] — 2026-12-15
@@ -1133,8 +1237,8 @@ d'être validée par une mission réelle via le code de la flotte.
   applicatif (`~/.cache/glm-desktop/fleet/hermes`, ~20 s) ; les suivants
   réutilisent ce cache et mettent à jour `config.yaml` (0600). Le gateway
   auto-démarré sort après 2 s d'inactivité.
-- **Packaging AUR** : somme SHA256 de l'archive du tag v2.4.0 non encore
-  publiable avant le tag ; `packaging/aur/PKGBUILD` utilise `SKIP` en attendant
+- **Packaging dépôt alternatif** : somme SHA256 de l'archive du tag v2.4.0 non encore
+  publiable avant le tag ; `recette de dépôt alternative (retirée)PKGBUILD` utilise `SKIP` en attendant
   `updpkgsums` après publication (le paquet local et l'AppImage sont construits
   depuis le checkout, sans tarball).
 
@@ -1753,11 +1857,11 @@ d'être validée par une mission réelle via le code de la flotte.
 
 ### Publication écosystème (J3)
 
-- **AUR** : recette `packaging/aur` mise à jour en 2.2.0 avec la somme SHA256
+- **dépôt alternatif** : recette `recette de dépôt alternative (retirée)` mise à jour en 2.2.0 avec la somme SHA256
   réelle de l'archive du tag (`f8a98696…`), mais **aucune publication** : pas
-  de compte AUR/clé SSH configurée sur cette machine et l'utilisateur a
+  de compte dépôt alternatif/clé SSH configurée sur cette machine et l'utilisateur a
   explicitement demandé de ne pas publier. Les commandes exactes sont dans
-  `packaging/aur/README.md`.
+  `recette de dépôt alternative (retirée)README.md`.
 - **Nix** : le flake et la dérivation sont en 2.2.0, mais `nix` n'est pas
   installé et l'installation a été refusée ; `nix build` n'a donc **pas** été
   exécuté, les hachages restent `lib.fakeHash`. Procédure dans
@@ -2071,7 +2175,7 @@ d'être validée par une mission réelle via le code de la flotte.
   aperçu (titre, nombre de messages, date, extrait, badge « déjà importée »),
   confirmation via `ConfirmDialog`, résultat et parité fr/en. Commandes :
   `conversations_preview`, `conversations_import`.
-- **Packaging** : `packaging/aur` (PKGBUILD source tarball, `.SRCINFO`, notes
+- **Packaging** : `recette de dépôt alternative (retirée)` (PKGBUILD source tarball, `.SRCINFO`, notes
   de soumission), `packaging/nix` (flake + dérivation `glm-desktop.nix`,
   overlay, devShell), `packaging/flathub` (manifeste
   le manifeste Flathub (ancien identifiant), metainfo AppStream, desktop, icônes 128 et
@@ -2103,8 +2207,8 @@ d'être validée par une mission réelle via le code de la flotte.
 - **Import headless explicite** : `--dry-run` n'écrit rien ; sans lui, la CLI
   importe et affiche le rapport. L'UI, elle, impose une confirmation via
   `ConfirmDialog`.
-- **AUR/Nix/Flathub séparés** : le `PKGBUILD` racine reste la source du build
-  local et de l'AppImage ; `packaging/aur` cible l'archive du tag. Le manifeste
+- **dépôt alternatif/Nix/Flathub séparés** : le `PKGBUILD` racine reste la source du build
+  local et de l'AppImage ; `recette de dépôt alternative (retirée)` cible l'archive du tag. Le manifeste
   Flathub utilisait l'ancien identifiant, aligné sur Tauri ; la
   propriété du domaine inverse reste à prouver pour Flathub, avec le repli
   `io.github.actionazero.GlmDesktop` documenté.
@@ -2150,10 +2254,10 @@ d'être validée par une mission réelle via le code de la flotte.
   jeton affiché une fois puis supprimé ; import : aperçu + confirmation +
   appel réel, format transmis et import bloqué si aucun nouveau, erreur
   affichée) ; parité i18n fr/en.
-- **Packaging** : `.SRCINFO` AUR généré avec `makepkg --printsrcinfo`, somme
+- **Packaging** : `.SRCINFO` dépôt alternatif généré avec `makepkg --printsrcinfo`, somme
   SHA256 de l'archive du tag calculée (`0b47d97c…beb0c`) ; manifeste Flathub
   validé en YAML, metainfo parsé en XML, ancien identifiant aligné
-  sur Tauri. Aucun build Nix, Flatpak ni publication AUR n'a été exécuté.
+  sur Tauri. Aucun build Nix, Flatpak ni publication dépôt alternatif n'a été exécuté.
 - **Application installée (2.0.0)** : `pacman -U`, `glm --version` → 2.0.0,
   `glm doctor` réel sur la machine (Ollama, 7 modèles, agents, sandbox, OCR,
   TTS), `glm conversations list --json` sur la base réelle (migrée en **v18**,
@@ -2167,8 +2271,8 @@ d'être validée par une mission réelle via le code de la flotte.
 
 ### Limites
 
-- Aucune publication AUR ni Flathub : la somme SHA256 AUR est calculée pour
-  l'archive du tag v2.0.0, mais la PR AUR/Flathub n'est pas ouverte et les
+- Aucune publication dépôt alternatif ni Flathub : la somme SHA256 dépôt alternatif est calculée pour
+  l'archive du tag v2.0.0, mais la PR dépôt alternatif/Flathub n'est pas ouverte et les
   sources hors ligne Cargo/pnpm Flathub ne sont pas générées.
 - `nix`, `flatpak` et `flatpak-builder` absents : builds Nix et Flatpak non
   exécutés ; hachages Nix volontairement `lib.fakeHash`.

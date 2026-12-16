@@ -3124,6 +3124,41 @@ impl Db {
         Ok(artifact)
     }
 
+    #[allow(clippy::too_many_arguments)]
+    pub fn insert_artcraft_artifact(
+        &self,
+        id: &str,
+        app_id: &str,
+        action: &str,
+        path: &str,
+        session_id: Option<&str>,
+        created_at: i64,
+    ) -> Result<ArtCraftArtifact, MemoryError> {
+        let artifact = ArtCraftArtifact {
+            id: id.to_string(),
+            app_id: app_id.to_string(),
+            action: action.to_string(),
+            path: path.to_string(),
+            session_id: session_id.map(str::to_string),
+            created_at,
+        };
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT OR REPLACE INTO artcraft_artifacts
+                (id, app_id, action, path, session_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                artifact.id,
+                artifact.app_id,
+                artifact.action,
+                artifact.path,
+                artifact.session_id,
+                artifact.created_at
+            ],
+        )?;
+        Ok(artifact)
+    }
+
     pub fn list_artcraft_artifacts(
         &self,
         limit: u32,

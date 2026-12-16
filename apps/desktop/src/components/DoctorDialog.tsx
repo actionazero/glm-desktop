@@ -5,6 +5,7 @@ import { useAppStore } from "../store/app";
 import { translate } from "../i18n";
 import { dataDoctor } from "../lib/backup";
 import { DotAvatar } from "./DotAvatar";
+import { trapFocus } from "../lib/focusTrap";
 
 function formatBytes(value: number): string {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)} Mo`;
@@ -20,10 +21,13 @@ export function DoctorDialog() {
   const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
   const [data, setData] = useState<DataDoctorReport | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    previousFocus.current = document.activeElement as HTMLElement | null;
     closeRef.current?.focus();
     let cancelled = false;
     setData(null);
@@ -39,6 +43,8 @@ export function DoctorDialog() {
     return () => {
       cancelled = true;
       window.removeEventListener("keydown", onKey);
+      const previous = previousFocus.current;
+      if (previous?.isConnected) previous.focus();
     };
   }, [open, setOpen]);
 
@@ -65,6 +71,8 @@ export function DoctorDialog() {
         [t("doctor.data.schema"), `v${data.schemaVersion}`],
         [t("doctor.data.sessions"), String(data.counts.sessions)],
         [t("doctor.data.messages"), String(data.counts.messages)],
+        [t("doctor.data.externalTools"), String(data.counts.externalTools)],
+        [t("doctor.data.artcraftArtifacts"), String(data.counts.artcraftArtifacts)],
         [
           t("doctor.data.lastBackup"),
           data.lastBackup
@@ -89,6 +97,8 @@ export function DoctorDialog() {
   return (
     <div className="modal-backdrop" onClick={() => setOpen(false)}>
       <div
+        ref={dialogRef}
+        onKeyDown={(event) => trapFocus(event, dialogRef.current)}
         className="modal"
         role="dialog"
         aria-modal="true"

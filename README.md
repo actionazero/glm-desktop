@@ -18,6 +18,17 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 
 ## Nouveautés récentes
 
+- **Consolidation finale 2.11.0** — gouvernance complète (`SECURITY.md` en
+  anglais avec périmètre et hors périmètre, `CONTRIBUTING.md` avec guides
+  d’extension et process de release, templates de tickets), sauvegarde
+  `.glmbackup` étendue aux compteurs **ArtCraft** (`externalTools`,
+  `artcraftArtifacts`) avec tests secrets/conflits et round-trip sur copie de
+  base réelle, **palette Ctrl+K à 10 sources** (apps et artefacts ArtCraft),
+  accessibilité axe-core sans aucune violation sur les 4 vues et piège de
+  focus clavier dans les modales/palette, E2E renforcés (streaming contre mock
+  OpenAI-compatible local, cycle de vie connecteur 401/réessayer/déconnecter,
+  sauvegarde stateful, palette ArtCraft, round-trip réel documenté). Preuves
+  dans `docs/CHANGELOG.md`.
 - **Intégration native ArtCraft 2.10.0** — les **17 applications Crafting**
   installées (PhotoCraft 0.24.6, VectorCraft 0.25.3, FilmCraft 0.21.1,
   LightCraft 0.23.0, PdfCraft 0.23.2, EffectCraft 0.26.0, AniCraft 0.3.0,
@@ -33,10 +44,9 @@ Tauri 2 + React 19, sans télémétrie ni compte.
   toute écriture/suppression/export, **artefacts** collectés avec provenance
   (fichiers et images inline) et ouverts dans l'app d'origine. Migration
   SQLite **v23** (`external_tools`, `artcraft_artifacts`). Tests réels par app
-  sur les 17 apps installées + Vitest + E2E `artcraft.spec.ts`. Nix et
-  Flatpak/Flathub sont retirés, l'AUR n'est pas publié (décision explicite) ;
-  distribution = paquet Arch local + AppImage. Détails et preuves dans
-  `docs/ARTCRAFT.md` et `docs/CHANGELOG.md`.
+  sur les 17 apps installées + Vitest + E2E `artcraft.spec.ts`. Distribution :
+  paquet Arch local + AppImage. Détails et preuves dans `docs/ARTCRAFT.md` et
+  `docs/CHANGELOG.md`.
 - **Avatars animés rétablis 2.9.2** — la respiration, le clignement des
   yeux et les états `thinking`/`speaking` sont de retour, mais via des
   **transitions HTML espacées** pilotées par un ordonnanceur unique
@@ -66,10 +76,10 @@ Tauri 2 + React 19, sans télémétrie ni compte.
   vérification des compteurs ; sauvegarde automatique avant migrations avec
   rotation des 3 dernières dans `data/backups/` ; **Doctor Données** (taille,
   intégrité SQLite, dernière sauvegarde, intégrité du dernier bundle). Nouvelle
-  **palette globale Ctrl+K** unifiée sur 9 sources (conversations, messages,
-  documents, bots, compétences, connexions, automatisations, prompts, sections
-  de réglages) sans nouvel index, groupée, récent d’abord et pilotable au
-  clavier. E2E `chat`, `connection`, `backup`, `palette` avec mocks locaux,
+  **palette globale Ctrl+K** unifiée sur 10 sources (conversations, messages,
+  documents, bots, compétences, connexions, automatisations, prompts, apps et
+  artefacts ArtCraft, sections de réglages) sans nouvel index, groupée, récent
+  d’abord et pilotable au clavier. E2E `chat`, `connection`, `backup`, `palette` avec mocks locaux,
   audit **axe-core** sur 4 vues et clavier des modales. Preuves et limites
   dans `docs/CHANGELOG.md`.
 - **Distribution et confiance 2.8.0** — release **signée GPG**
@@ -81,8 +91,8 @@ Tauri 2 + React 19, sans télémétrie ni compte.
   (`SECURITY.md`, `CONTRIBUTING.md`, modèles d’issues), Dependabot groupé et job
   CI d’audit (`cargo audit` + `cargo deny check` bloquants, `pnpm audit`
   informatif) ; identifiant **`io.github.actionazero.GlmDesktop`** aligné
-  partout ; packaging Arch local et AppImage ; Nix et Flatpak/Flathub retirés
-  (non pris en charge). Détail et preuves dans `docs/CHANGELOG.md`.
+  partout ; distribution paquet Arch local + AppImage. Détail et preuves dans
+  `docs/CHANGELOG.md`.
 - **Correctif bouton OAuth 2.7.3** — cliquer sur « Connecter avec OAuth »
   sans Client ID / Client secret ne fait plus rien silencieusement : un
   message d'erreur explicite s'affiche sous le bouton, les champs sont
@@ -254,13 +264,12 @@ Tauri 2 + React 19, sans télémétrie ni compte.
   `mapping`), Claude (`chat_messages`) et GLM Desktop. Détection automatique,
   aperçu, confirmation, ordre chronologique, rôles normalisés et **doublons
   ignorés** (même source ou empreinte de contenu).
-- **Packaging** — paquet Arch local (`PKGBUILD` racine) et AppImage ; recette
-  AUR locale non publiée dans `packaging/aur`. Nix et Flatpak sont retirés.
-  Voir les limites honnêtes plus bas.
+- **Packaging** — paquet Arch local (`PKGBUILD` racine) et AppImage. Voir les
+  limites honnêtes plus bas.
 - **Migration SQLite v18** — table `imported_conversations` idempotente, aucun
   secret en base.
 
-## État actuel — v2.10.0
+## État actuel — v2.11.0
 
 | Domaine | État |
 |---|---|
@@ -281,14 +290,14 @@ Tauri 2 + React 19, sans télémétrie ni compte.
 | Serveur local compatible OpenAI (paramètres, SSE, embeddings) | ✅ |
 | Function calling OpenAI relayé, allowlist et liste noire | ✅ |
 | Recherche web DeepSeek (`web_search`/`web_fetch`) et pont MCP OpenCode | ✅ |
-| E2E Playwright (layout 4 résolutions, chat, liens, connexions, sauvegarde, palette, ArtCraft, axe) | ✅ 25 tests / 11 fichiers |
+| E2E Playwright (layout 4 résolutions, chat SSE, liens, connexions lifecycle, sauvegarde stateful, palette 10 sources, ArtCraft, axe/clavier) | ✅ 30 tests / 11 fichiers |
 | Sauvegarde/restauration bundle `.glmbackup`, dry-run, conflits, Doctor Données | ✅ |
-| Palette globale Ctrl+K (9 sources, clavier, <100 ms) | ✅ |
+| Palette globale Ctrl+K (10 sources dont ArtCraft, clavier, <100 ms) | ✅ |
 | Intégration native ArtCraft (17 apps MCP, lancement/arrêt/logs, artefacts, Studio non détecté) | ✅ |
 | Accessibilité axe-core (4 vues, aucun critique/bloquant) | ✅ |
 | Import ChatGPT / Claude / GLM | ✅ |
 | CLI étendue et aide `glm help` | ✅ |
-| Packaging Arch local / AppImage | ✅ paquet local `makepkg` + AppImage signés ; AUR non publié (décision explicite) ; Nix/Flatpak retirés |
+| Packaging Arch local / AppImage | ✅ paquet local `makepkg` + AppImage signés |
 | Signature GPG des releases et updater Minisign vérifié | ✅ |
 | Gouvernance, Dependabot et audit CI (`cargo audit`, `cargo deny`, npm) | ✅ |
 | Sécurité, approbations et secrets | ✅ |
@@ -314,20 +323,18 @@ Captures réelles prises sur Omarchy (Arch Linux + Hyprland).
 ```bash
 # Paquet construit localement
 makepkg -si
-glm --version        # 2.10.0
+glm --version        # 2.11.0
 glm doctor           # diagnostic matériel, Ollama, agents et outils
 ```
 
 `PKGBUILD` à la racine construit depuis le checkout courant et sert aussi de
-base à l'AppImage. `packaging/aur/PKGBUILD` est conservé comme recette locale
-avec la somme du tag mais **n'est pas publié sur l'AUR** (décision explicite).
-Voir [packaging/README.md](packaging/README.md).
+base à l'AppImage. Voir [packaging/README.md](packaging/README.md).
 
 ### AppImage
 
 ```bash
-chmod +x GLM-Desktop_2.10.0_amd64.AppImage
-./GLM-Desktop_2.10.0_amd64.AppImage
+chmod +x GLM-Desktop_2.11.0_amd64.AppImage
+./GLM-Desktop_2.11.0_amd64.AppImage
 ```
 
 ## Vérifier les téléchargements
@@ -340,8 +347,8 @@ projet : `ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92`.
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.10.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.10.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.11.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.11.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus la signature Minisign `.pkg.tar.zst.minisig`
@@ -615,12 +622,10 @@ importée » avant confirmation.
 
 | Canal | Dossier | Notes |
 |---|---|---|
-| Arch local | `PKGBUILD` racine | build depuis le checkout, paquet local `glm-desktop-2.10.0-1-x86_64.pkg.tar.zst` |
-| AppImage | `pnpm tauri build --bundles appimage` | `GLM-Desktop_2.10.0_amd64.AppImage` signée et publiée |
-| AUR (recette locale) | `packaging/aur/` | PKGBUILD source + `.SRCINFO`, somme SHA256 réelle du tag `v2.10.0` ; **aucune publication AUR** (décision explicite) |
+| Arch local | `PKGBUILD` racine | build depuis le checkout, paquet local `glm-desktop-2.11.0-1-x86_64.pkg.tar.zst` |
+| AppImage | `pnpm tauri build --bundles appimage` | `GLM-Desktop_2.11.0_amd64.AppImage` signée et publiée |
 
-Nix et Flatpak/Flathub sont **annulés et retirés** : non pris en charge, aucune
-recette ni promesse de distribution. Voir [packaging/README.md](packaging/README.md).
+Seuls ces deux canaux sont pris en charge. Voir [packaging/README.md](packaging/README.md).
 
 ## Fonctionnalités
 
@@ -763,11 +768,12 @@ recette ni promesse de distribution. Voir [packaging/README.md](packaging/README
 - **Doctor Données** : intégré à Réglages → Données et au dialog Doctor
   (intégrité SQLite, taille, schéma, dernière sauvegarde, sauvegardes
   listées, intégrité du dernier bundle exporté/restauré).
-- **Palette Ctrl+K / Cmd+K** : 9 groupes (conversations, messages via
+- **Palette Ctrl+K / Cmd+K** : 10 groupes (conversations, messages via
   `search_messages_hybrid`, documents via FTS, bots, compétences, connexions,
-  automatisations, prompts, sections de réglages) ; aucun nouvel index,
-  récent d’abord, filtre insensible aux accents, navigation flèches/Entrée/
-  Échap, groupes et état actif accessibles. Budget mesuré < 100 ms.
+  automatisations, prompts, apps et artefacts ArtCraft, sections de réglages) ;
+  aucun nouvel index, récent d’abord, filtre insensible aux accents, navigation
+  flèches/Entrée/Échap, groupes et état actif accessibles. Budget mesuré
+  < 100 ms.
 
 ### Automatisations, profils et prompts
 
@@ -824,7 +830,7 @@ pnpm tauri dev     # application complète (Tauri + Wayland)
 
 pnpm typecheck
 pnpm test          # vitest (UI)
-pnpm e2e           # Playwright, Chrome système, 25 tests (layout, chat, liens, connexions, backup, palette, ArtCraft, axe)
+pnpm e2e           # Playwright, Chrome système, 30 tests (layout, chat SSE, liens, connexions lifecycle, backup, palette ArtCraft, axe/clavier)
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
@@ -853,7 +859,7 @@ crates/                glm-core, glm-llm, glm-server, glm-connect, glm-agents,
                        glm-mcp, glm-memory, glm-voice, glm-tools, glm-avatars, glm-cli
 packages/ui            tokens CSS « Graphite Aurora »
 packages/shared        types IPC partagés
-packaging/             AUR (recette locale non publiée), .desktop, clé GPG
+packaging/             .desktop, clé GPG, polices
 docs/                  ARCHITECTURE, DESIGN, ADAPTERS, OMARCHY,
                        DECISIONS, PERFORMANCE, CHANGELOG
 ```
@@ -870,7 +876,7 @@ docs/                  ARCHITECTURE, DESIGN, ADAPTERS, OMARCHY,
 - [DESIGN](docs/DESIGN.md) — design system Graphite Aurora
 - [ADAPTERS](docs/ADAPTERS.md) — adaptateurs de CLIs d'agents
 - [OMARCHY](docs/OMARCHY.md) — intégration Hyprland, raccourcis, notifications
-- [PACKAGING](packaging/README.md) — paquet Arch local, AppImage, recette AUR non publiée
+- [PACKAGING](packaging/README.md) — paquet Arch local et AppImage
 - [ARTCRAFT](docs/ARTCRAFT.md) — intégration native des 17 apps ArtCraft et limites
 - [DECISIONS](docs/DECISIONS.md) — choix techniques et arbitrages
 - [PERFORMANCE](docs/PERFORMANCE.md)
@@ -881,10 +887,8 @@ docs/                  ARCHITECTURE, DESIGN, ADAPTERS, OMARCHY,
 
 ## Limites connues
 
-- **Distribution** : paquet Arch local et AppImage uniquement. **Aucune
-  publication AUR** n'a été faite et aucune n'est prévue (décision explicite) ;
-  la recette `packaging/aur/` reste locale. **Nix et Flatpak/Flathub ne sont
-  pas pris en charge** (recettes retirées).
+- **Distribution** : seuls le paquet Arch local et l'AppImage sont pris en
+  charge.
 - **Paramètres d'échantillonnage dépendants du provider** : les pénalités et
   `seed` ne sont pas supportés par tous les protocoles ; ils sont refusés en
   400 plutôt qu'ignorés (tableau ci-dessus). Anthropic refuse la combinaison

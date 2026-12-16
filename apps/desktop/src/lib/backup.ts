@@ -45,6 +45,8 @@ export function emptyCounts(): DataCounts {
     memories: 0,
     userMemories: 0,
     agentRuns: 0,
+    externalTools: 0,
+    artcraftArtifacts: 0,
   };
 }
 
@@ -52,7 +54,7 @@ function demoDoctor(): DataDoctorReport {
   return {
     databaseBytes: 0,
     integrityOk: true,
-    schemaVersion: 22,
+    schemaVersion: 23,
     counts: emptyCounts(),
     dataDir: "~/.local/share/glm-desktop",
     backupsDir: "~/.local/share/glm-desktop/backups",
@@ -82,14 +84,25 @@ export async function exportBackup(
   if (!inTauri()) {
     const mock = backupMock();
     mock?.calls?.push(`export:${includeSecrets}`);
-    if (mock?.exportResult) return mock.exportResult;
-    return {
-      path,
-      bytes: 0,
-      counts: emptyCounts(),
-      includesSecrets: includeSecrets,
-      secretsExported: 0,
-    };
+    const result = mock?.exportResult
+      ? { ...mock.exportResult, includesSecrets: includeSecrets }
+      : {
+          path,
+          bytes: 0,
+          counts: emptyCounts(),
+          includesSecrets: includeSecrets,
+          secretsExported: 0,
+        };
+    if (mock?.doctor) {
+      mock.doctor = {
+        ...mock.doctor,
+        counts: result.counts,
+        lastExportAt: Date.now(),
+        lastExportPath: path,
+        lastBundleIntegrity: true,
+      };
+    }
+    return result;
   }
   return invoke<BackupExportResult>("export_backup", {
     path,
@@ -105,17 +118,25 @@ export async function restoreBackup(
   if (!inTauri()) {
     const mock = backupMock();
     mock?.calls?.push(`restore:${mode}:${restoreSecrets}`);
-    if (mock?.restoreResult) return mock.restoreResult;
-    return {
+    const result = mock?.restoreResult ?? {
       path,
       mode,
-      schemaVersion: 22,
+      schemaVersion: 23,
       counts: emptyCounts(),
       countsMatch: mode === "overwrite" ? true : null,
       preRestoreBackup: null,
       secretsRestored: 0,
       warnings: [],
     };
+    if (mock?.doctor) {
+      mock.doctor = {
+        ...mock.doctor,
+        counts: result.counts,
+        lastRestoreAt: Date.now(),
+        lastBundleIntegrity: true,
+      };
+    }
+    return result;
   }
   return invoke<BackupRestoreResult>("backup_restore", {
     path,
