@@ -539,4 +539,39 @@ mod tests {
         let list: Vec<String> = (0..20).map(|index| index.to_string()).collect();
         assert_eq!(reciprocal_rank_fusion(&[list], 5).len(), 5);
     }
+
+    #[test]
+    fn rrf_fuses_rankings_from_two_fake_embedding_backends() {
+        // Backend 1 (Ollama fake) : classe les extraits sémantiquement proches.
+        let ollama: Vec<String> = ["chunk-marsupial", "chunk-oiseau", "chunk-outil"]
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        // Backend 2 (OpenAI-compatible fake) : classement différent, même cible.
+        let openai: Vec<String> = ["chunk-outil", "chunk-marsupial", "chunk-geologie"]
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        let fused = reciprocal_rank_fusion(&[ollama.clone(), openai.clone()], 10);
+        assert_eq!(fused[0].0, "chunk-marsupial");
+        assert!(fused.iter().any(|(id, _)| id == "chunk-outil"));
+        assert!(fused.iter().any(|(id, _)| id == "chunk-geologie"));
+        // Le score fusionné d'un extrait présent dans les deux listes est
+        // strictement supérieur à celui d'un extrait présent dans une seule.
+        let marsupial = fused
+            .iter()
+            .find(|(id, _)| id == "chunk-marsupial")
+            .expect("marsupial")
+            .1;
+        let oiseau = fused
+            .iter()
+            .find(|(id, _)| id == "chunk-oiseau")
+            .expect("oiseau")
+            .1;
+        assert!(marsupial > oiseau);
+        // Limite et déterminisme de l'ordre.
+        let limited = reciprocal_rank_fusion(&[ollama, openai], 2);
+        assert_eq!(limited.len(), 2);
+        assert_eq!(limited[0].0, "chunk-marsupial");
+    }
 }

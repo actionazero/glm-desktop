@@ -183,6 +183,41 @@ fn cache_model(config: &EmbeddingConfig) -> &str {
     }
 }
 
+/// Provider OpenAI-compatible configuré, utilisé en repli quand Ollama échoue.
+fn openai_fallback_config(db: &Db) -> Option<EmbeddingConfig> {
+    let providers = db.list_providers().ok()?;
+    let provider = providers
+        .into_iter()
+        .find(|provider| provider.enabled && provider.protocol != "ollama")?;
+    Some(EmbeddingConfig {
+        provider: "openai".into(),
+        model: "text-embedding-3-small".into(),
+        base_url: provider.base_url.clone(),
+        api_key: secrets::load(&provider.id).ok().flatten(),
+    })
+}
+
+async fn fetch_missing_vectors(
+    config: &EmbeddingConfig,
+    items: &[(String, String)],
+    missing: &[usize],
+) -> Result<Vec<Vec<f32>>, String> {
+    let mut vectors = Vec::with_capacity(missing.len());
+    for batch in missing.chunks(EMBED_BATCH) {
+        let texts: Vec<String> = batch.iter().map(|index| items[*index].1.clone()).collect();
+        match provider_embed(config, &texts).await {
+            Ok(batch_vectors) if batch_vectors.len() == texts.len() => {
+                vectors.extend(batch_vectors);
+            }
+            Ok(_) => {
+                return Err("Le provider a renvoyé un nombre de vecteurs inattendu.".to_string());
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(vectors)
+}
+
 /// Calcule les embeddings avec cache et batching.
 ///
 /// En cas d'échec du provider (Ollama/OpenAI), bascule intégralement sur le
@@ -203,11 +238,12 @@ pub async fn embed_hashed(
     }
 
     let requested_model = cache_model(config).to_string();
+    let cache_provider = config.provider.as_str();
     let mut vectors: Vec<Option<Vec<f32>>> = vec![None; items.len()];
     let mut cached = 0usize;
     let mut missing: Vec<usize> = Vec::new();
     for (index, (hash, _)) in items.iter().enumerate() {
-        match db.embedding_cache_get(hash, &requested_model) {
+        match db.embedding_cache_get_scoped(hash, cache_provider, &requested_model) {
             Ok(Some(vector)) => {
                 vectors[index] = Some(vector);
                 cached += 1;
@@ -230,63 +266,85 @@ pub async fn embed_hashed(
     }
 
     if config.provider != "local" {
-        let mut provider_vectors: Vec<Option<Vec<f32>>> = vec![None; missing.len()];
-        let mut failure = None;
-        for (batch_number, batch) in missing.chunks(EMBED_BATCH).enumerate() {
-            let texts: Vec<String> = batch.iter().map(|index| items[*index].1.clone()).collect();
-            match provider_embed(config, &texts).await {
-                Ok(batch_vectors) if batch_vectors.len() == texts.len() => {
-                    for (position, vector) in batch_vectors.into_iter().enumerate() {
-                        provider_vectors[batch_number * EMBED_BATCH + position] = Some(vector);
+        let failure = match fetch_missing_vectors(config, items, &missing).await {
+            Ok(provider_vectors) => {
+                for (index, vector) in missing.iter().zip(provider_vectors) {
+                    let _ = db.embedding_cache_put_scoped(
+                        &items[*index].0,
+                        cache_provider,
+                        &requested_model,
+                        &vector,
+                    );
+                    vectors[*index] = Some(vector);
+                }
+                return EmbedOutcome {
+                    vectors: vectors
+                        .into_iter()
+                        .map(|value| value.unwrap_or_default())
+                        .collect(),
+                    model: requested_model,
+                    cached,
+                    computed: missing.len(),
+                    warning: None,
+                };
+            }
+            Err(error) => error,
+        };
+
+        // Priorité Ollama → provider OpenAI-compatible configuré → repli local.
+        if config.provider == "ollama" {
+            if let Some(fallback) = openai_fallback_config(db) {
+                if let Ok(fallback_vectors) =
+                    fetch_missing_vectors(&fallback, items, &missing).await
+                {
+                    for (index, vector) in missing.iter().zip(fallback_vectors) {
+                        let _ = db.embedding_cache_put_scoped(
+                            &items[*index].0,
+                            &fallback.provider,
+                            &fallback.model,
+                            &vector,
+                        );
+                        vectors[*index] = Some(vector);
                     }
-                }
-                Ok(_) => {
-                    failure =
-                        Some("Le provider a renvoyé un nombre de vecteurs inattendu.".to_string());
-                    break;
-                }
-                Err(error) => {
-                    failure = Some(error);
-                    break;
+                    return EmbedOutcome {
+                        vectors: vectors
+                            .into_iter()
+                            .map(|value| value.unwrap_or_default())
+                            .collect(),
+                        model: fallback.model.clone(),
+                        cached,
+                        computed: missing.len(),
+                        warning: Some(format!(
+                            "Embeddings « {} » indisponibles ({failure}) : repli sur « {} ».",
+                            config.model, fallback.model
+                        )),
+                    };
                 }
             }
-        }
-        if failure.is_none() {
-            for (position, index) in missing.iter().enumerate() {
-                let vector = provider_vectors[position].take().unwrap_or_default();
-                let _ = db.embedding_cache_put(&items[*index].0, &requested_model, &vector);
-                vectors[*index] = Some(vector);
-            }
-            return EmbedOutcome {
-                vectors: vectors
-                    .into_iter()
-                    .map(|value| value.unwrap_or_default())
-                    .collect(),
-                model: requested_model,
-                cached,
-                computed: missing.len(),
-                warning: None,
-            };
         }
 
         // Repli local complet : on recalcule le lot manquant avec le modèle
         // déterministe, en réutilisant son propre cache si présent.
         let warning = format!(
-            "Embeddings « {} » indisponibles ({}) : repli local « {LOCAL_EMBEDDING_MODEL} ».",
+            "Embeddings « {} » indisponibles ({failure}) : repli local « {LOCAL_EMBEDDING_MODEL} ».",
             config.model,
-            failure.unwrap_or_else(|| "erreur inconnue".to_string())
         );
         let mut computed = 0usize;
         for index in missing {
             let (hash, text) = &items[index];
-            let vector = match db.embedding_cache_get(hash, LOCAL_EMBEDDING_MODEL) {
+            let vector = match db.embedding_cache_get_scoped(hash, "local", LOCAL_EMBEDDING_MODEL) {
                 Ok(Some(vector)) => {
                     cached += 1;
                     vector
                 }
                 _ => {
                     let vector = local_embedding(text);
-                    let _ = db.embedding_cache_put(hash, LOCAL_EMBEDDING_MODEL, &vector);
+                    let _ = db.embedding_cache_put_scoped(
+                        hash,
+                        "local",
+                        LOCAL_EMBEDDING_MODEL,
+                        &vector,
+                    );
                     computed += 1;
                     vector
                 }
@@ -309,7 +367,7 @@ pub async fn embed_hashed(
     for index in missing {
         let (hash, text) = &items[index];
         let vector = local_embedding(text);
-        let _ = db.embedding_cache_put(hash, LOCAL_EMBEDDING_MODEL, &vector);
+        let _ = db.embedding_cache_put_scoped(hash, "local", LOCAL_EMBEDDING_MODEL, &vector);
         computed += 1;
         vectors[index] = Some(vector);
     }
@@ -323,6 +381,56 @@ pub async fn embed_hashed(
         computed,
         warning: None,
     }
+}
+
+/// Réindexe tout le corpus en arrière-plan après un changement du modèle ou
+/// du provider d'embeddings (debounce par génération, verrou documents_lock).
+pub fn schedule_reindex_on_config_change(app: AppHandle, state: crate::state::AppState) {
+    use std::sync::atomic::Ordering;
+    let generation = state
+        .documents_reindex_generation
+        .fetch_add(1, Ordering::SeqCst)
+        + 1;
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        if state.documents_reindex_generation.load(Ordering::SeqCst) != generation {
+            return;
+        }
+        let guard = state.documents_lock.lock().await;
+        if state.documents_reindex_generation.load(Ordering::SeqCst) != generation {
+            return;
+        }
+        let Ok(documents) = state.db.list_documents() else {
+            return;
+        };
+        if documents.is_empty() {
+            return;
+        }
+        let config = EmbeddingConfig::load(&state.db);
+        let total = documents.len();
+        for (index, document) in documents.iter().enumerate() {
+            if state.documents_reindex_generation.load(Ordering::SeqCst) != generation {
+                break;
+            }
+            match ingest_path(
+                &state.db,
+                Path::new(&document.path),
+                &config,
+                Some(&app),
+                index,
+                total,
+            )
+            .await
+            {
+                Ok(_) => {}
+                Err(error) => {
+                    let _ = state.db.fail_document(&document.id, &error);
+                    mark_failed(Some(&app), &document.name, &error, index, total);
+                }
+            }
+        }
+        drop(guard);
+    });
 }
 
 /// Appelle le provider d'embeddings (Ollama puis repli legacy, ou OpenAI).
@@ -938,6 +1046,151 @@ mod tests {
 
         let stored = read_file(&path);
         assert!(stored.contains("manchot"));
+    }
+
+    fn fake_ollama_embedding_server() -> (
+        String,
+        std::sync::Arc<std::sync::atomic::AtomicBool>,
+        std::thread::JoinHandle<()>,
+    ) {
+        use std::io::{Read, Write};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        listener.set_nonblocking(true).expect("nonblocking");
+        let address = listener.local_addr().expect("addr");
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_flag = stop.clone();
+        let handle = std::thread::spawn(move || {
+            while !stop_flag.load(Ordering::Relaxed) {
+                match listener.accept() {
+                    Ok((mut stream, _)) => {
+                        let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                        let mut request = Vec::new();
+                        let mut buffer = [0u8; 4096];
+                        let mut expected = None;
+                        loop {
+                            match stream.read(&mut buffer) {
+                                Ok(0) => break,
+                                Ok(read) => {
+                                    request.extend_from_slice(&buffer[..read]);
+                                    if let Some(header_end) =
+                                        request.windows(4).position(|window| window == b"\r\n\r\n")
+                                    {
+                                        if expected.is_none() {
+                                            let headers =
+                                                String::from_utf8_lossy(&request[..header_end]);
+                                            expected = headers
+                                                .lines()
+                                                .find_map(|line| {
+                                                    let lower = line.to_ascii_lowercase();
+                                                    lower.strip_prefix("content-length:").and_then(
+                                                        |value| value.trim().parse::<usize>().ok(),
+                                                    )
+                                                })
+                                                .or(Some(0));
+                                        }
+                                        if let Some(length) = expected {
+                                            if request.len() >= header_end + 4 + length {
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
+                                Err(_) => break,
+                            }
+                        }
+                        let body_text = request
+                            .windows(4)
+                            .position(|window| window == b"\r\n\r\n")
+                            .map(|index| {
+                                String::from_utf8_lossy(&request[index + 4..]).into_owned()
+                            })
+                            .unwrap_or_default();
+                        let parsed: serde_json::Value =
+                            serde_json::from_str(&body_text).unwrap_or(serde_json::Value::Null);
+                        let inputs: Vec<String> = parsed
+                            .get("input")
+                            .and_then(|value| value.as_array())
+                            .map(|items| {
+                                items
+                                    .iter()
+                                    .filter_map(|item| item.as_str().map(str::to_string))
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        let embeddings: Vec<Vec<f32>> = inputs
+                            .iter()
+                            .map(|input| {
+                                let lower = input.to_lowercase();
+                                if lower.contains("kangourou")
+                                    || lower.contains("marsupial")
+                                    || lower.contains("bondissant")
+                                {
+                                    vec![1.0, 0.0]
+                                } else {
+                                    vec![0.0, 1.0]
+                                }
+                            })
+                            .collect();
+                        let payload = serde_json::json!({ "embeddings": embeddings }).to_string();
+                        let response = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            payload.len(),
+                            payload
+                        );
+                        let _ = stream.write_all(response.as_bytes());
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+        (format!("http://{address}"), stop, handle)
+    }
+
+    #[tokio::test]
+    async fn remote_ollama_embeddings_find_paraphrase_and_cache_provider_dim() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let path = directory.path().join("faune.txt");
+        std::fs::write(
+            &path,
+            "# Faune\n\nLe kangourou est un marsupial d'Australie.\n\n\
+             # Oiseaux\n\nLe manchot empereur vit en Antarctique.",
+        )
+        .expect("écriture");
+        let (base_url, stop, handle) = fake_ollama_embedding_server();
+        let db = Db::open_in_memory().expect("db");
+        let config = EmbeddingConfig {
+            provider: "ollama".into(),
+            model: "fake-embed".into(),
+            base_url,
+            api_key: None,
+        };
+        let document = ingest_path(&db, &path, &config, None, 0, 1)
+            .await
+            .expect("ingestion distante");
+        assert_eq!(document.embed_model.as_deref(), Some("fake-embed"));
+        let (provider, dim) = db
+            .embedding_cache_meta_for_model("ollama", "fake-embed")
+            .expect("cache provider/dim")
+            .expect("entrée en cache");
+        assert_eq!(provider, "ollama");
+        assert_eq!(dim, 2);
+        // La requête n'a aucune correspondance littérale (FTS) mais le
+        // vecteur renvoyé par le backend la rapproche du kangourou.
+        let hits = search(&db, "animal bondissant", 4, &config)
+            .await
+            .expect("recherche paraphrasée");
+        assert!(!hits.is_empty());
+        assert_eq!(hits[0].name, "faune.txt");
+        assert!(hits[0].content.contains("kangourou"));
+        assert_eq!(hits[0].origin, "vecteur");
+        assert!(hits[0].cosine.unwrap_or(0.0) > 0.99);
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        let _ = handle.join();
     }
 
     #[tokio::test]

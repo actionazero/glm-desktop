@@ -24,7 +24,7 @@ pub use rag::{
     LOCAL_EMBEDDING_DIM, LOCAL_EMBEDDING_MODEL, RRF_K,
 };
 
-pub const SCHEMA_VERSION: i64 = 25;
+pub const SCHEMA_VERSION: i64 = 26;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -1485,6 +1485,9 @@ impl Db {
         if version < 25 {
             Self::migrate_v25(connection)?;
         }
+        if version < 26 {
+            Self::migrate_v26(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1582,6 +1585,37 @@ impl Db {
     /// Migration v25 idempotente : tâches de flotte planifiées (DAG).
     fn migrate_v25(connection: &Connection) -> Result<(), MemoryError> {
         connection.execute_batch(MIGRATION_V25)?;
+        Ok(())
+    }
+
+    /// Migration v26 idempotente : le cache d'embeddings est scoping par
+    /// provider + modèle + dimension (recréation non destructive de la table).
+    fn migrate_v26(connection: &Connection) -> Result<(), MemoryError> {
+        let mut statement = connection.prepare("PRAGMA table_info(embedding_cache)")?;
+        let has_provider = statement
+            .query_map([], |row| row.get::<_, String>(1))?
+            .filter_map(Result::ok)
+            .any(|name| name == "provider");
+        drop(statement);
+        if !has_provider {
+            connection.execute_batch(
+                "CREATE TABLE IF NOT EXISTS embedding_cache_v26 (
+                    content_hash TEXT NOT NULL,
+                    provider     TEXT NOT NULL DEFAULT 'local',
+                    model        TEXT NOT NULL,
+                    dim          INTEGER NOT NULL,
+                    vector       BLOB NOT NULL,
+                    created_at   INTEGER NOT NULL,
+                    PRIMARY KEY (content_hash, provider, model)
+                );
+                INSERT OR IGNORE INTO embedding_cache_v26
+                    (content_hash, provider, model, dim, vector, created_at)
+                    SELECT content_hash, 'local', model, dim, vector, created_at
+                    FROM embedding_cache;
+                DROP TABLE IF EXISTS embedding_cache;
+                ALTER TABLE embedding_cache_v26 RENAME TO embedding_cache;",
+            )?;
+        }
         Ok(())
     }
 
@@ -3416,38 +3450,42 @@ impl Db {
         Ok(vectors)
     }
 
-    /// Lit un vecteur du cache d'embeddings.
-    pub fn embedding_cache_get(
+    /// Lit un vecteur du cache d'embeddings pour un provider et un modèle donnés.
+    pub fn embedding_cache_get_scoped(
         &self,
         content_hash: &str,
+        provider: &str,
         model: &str,
     ) -> Result<Option<Vec<f32>>, MemoryError> {
         let connection = self.lock()?;
         let blob: Option<Vec<u8>> = connection
             .query_row(
-                "SELECT vector FROM embedding_cache WHERE content_hash = ?1 AND model = ?2",
-                params![content_hash, model],
+                "SELECT vector FROM embedding_cache
+                 WHERE content_hash = ?1 AND provider = ?2 AND model = ?3",
+                params![content_hash, provider, model],
                 |row| row.get(0),
             )
             .optional()?;
         Ok(blob.map(|bytes| blob_to_vector(&bytes)))
     }
 
-    /// Écrit un vecteur dans le cache (idempotent).
-    pub fn embedding_cache_put(
+    /// Écrit un vecteur dans le cache avec provider + dimension (idempotent).
+    pub fn embedding_cache_put_scoped(
         &self,
         content_hash: &str,
+        provider: &str,
         model: &str,
         vector: &[f32],
     ) -> Result<(), MemoryError> {
         let connection = self.lock()?;
         connection.execute(
-            "INSERT INTO embedding_cache (content_hash, model, dim, vector, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT(content_hash, model) DO UPDATE SET
+            "INSERT INTO embedding_cache (content_hash, provider, model, dim, vector, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(content_hash, provider, model) DO UPDATE SET
                 dim = excluded.dim, vector = excluded.vector, created_at = excluded.created_at",
             params![
                 content_hash,
+                provider,
                 model,
                 vector.len() as i64,
                 vector_to_blob(vector),
@@ -3455,6 +3493,42 @@ impl Db {
             ],
         )?;
         Ok(())
+    }
+
+    /// Métadonnées (provider, dimension) d'une entrée du cache pour un modèle.
+    pub fn embedding_cache_meta_for_model(
+        &self,
+        provider: &str,
+        model: &str,
+    ) -> Result<Option<(String, i64)>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT provider, dim FROM embedding_cache
+                 WHERE provider = ?1 AND model = ?2 LIMIT 1",
+                params![provider, model],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?)
+    }
+
+    /// Lit un vecteur du cache local (compatibilité API historique).
+    pub fn embedding_cache_get(
+        &self,
+        content_hash: &str,
+        model: &str,
+    ) -> Result<Option<Vec<f32>>, MemoryError> {
+        self.embedding_cache_get_scoped(content_hash, "local", model)
+    }
+
+    /// Écrit un vecteur dans le cache local (compatibilité API historique).
+    pub fn embedding_cache_put(
+        &self,
+        content_hash: &str,
+        model: &str,
+        vector: &[f32],
+    ) -> Result<(), MemoryError> {
+        self.embedding_cache_put_scoped(content_hash, "local", model, vector)
     }
 
     pub fn document_stats(&self, quota_bytes: u64) -> Result<DocumentStats, MemoryError> {
@@ -8291,6 +8365,52 @@ mod user_memory_tests {
                 .expect("table");
             assert_eq!(exists, 1);
         }
+    }
+
+    #[test]
+    fn migration_v26_scopes_embedding_cache_by_provider_and_dim() {
+        let db = db();
+        db.embedding_cache_put_scoped("hash-1", "ollama", "nomic-embed-text", &[1.0, 0.0, 0.0])
+            .expect("put ollama");
+        db.embedding_cache_put_scoped("hash-1", "openai", "text-embedding-3-small", &[0.5, 0.5])
+            .expect("put openai");
+        assert_eq!(
+            db.embedding_cache_get_scoped("hash-1", "ollama", "nomic-embed-text")
+                .expect("get"),
+            Some(vec![1.0, 0.0, 0.0])
+        );
+        assert_eq!(
+            db.embedding_cache_get_scoped("hash-1", "openai", "text-embedding-3-small")
+                .expect("get"),
+            Some(vec![0.5, 0.5])
+        );
+        assert_eq!(
+            db.embedding_cache_get_scoped("hash-1", "local", "nomic-embed-text")
+                .expect("get local"),
+            None
+        );
+        let (provider, dim): (String, i64) = {
+            let connection = db.lock().expect("verrou");
+            connection
+                .query_row(
+                    "SELECT provider, dim FROM embedding_cache
+                     WHERE content_hash = 'hash-1' AND model = 'text-embedding-3-small'",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .expect("métadonnées")
+        };
+        assert_eq!(provider, "openai");
+        assert_eq!(dim, 2);
+        {
+            let connection = db.lock().expect("verrou");
+            Db::migrate_v26(&connection).expect("v26 rejouée");
+        }
+        assert_eq!(
+            db.embedding_cache_get_scoped("hash-1", "ollama", "nomic-embed-text")
+                .expect("get"),
+            Some(vec![1.0, 0.0, 0.0])
+        );
     }
 
     #[test]

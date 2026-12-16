@@ -239,6 +239,7 @@ pub fn run_doctor() -> ExitCode {
         }
     );
 
+    print_embeddings_section(&style, &db);
     let connections_warnings = print_connections_section(&style, &data, &db);
     warnings.extend(connections_warnings);
 
@@ -379,6 +380,38 @@ fn connector_installation(
         }
         _ => (true, "✓ (intégré)".into(), None),
     }
+}
+
+fn embedding_summary(provider: Option<&str>, model: Option<&str>) -> (String, String) {
+    let provider = provider
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("ollama")
+        .to_string();
+    let default_model = match provider.as_str() {
+        "local" => glm_memory::LOCAL_EMBEDDING_MODEL,
+        "openai" => "text-embedding-3-small",
+        _ => "nomic-embed-text",
+    };
+    let model = model
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(default_model)
+        .to_string();
+    (provider, model)
+}
+
+fn print_embeddings_section(style: &Style, db_path: &std::path::Path) {
+    if !db_path.is_file() {
+        return;
+    }
+    let Ok(db) = glm_memory::Db::open(db_path) else {
+        return;
+    };
+    let provider = db.get_setting("documents.embedProvider").ok().flatten();
+    let model = db.get_setting("documents.embedModel").ok().flatten();
+    let (provider, model) = embedding_summary(provider.as_deref(), model.as_deref());
+    println!("Embeddings  {} {provider} · {model}", style.ok("✓"));
 }
 
 fn print_connections_section(
@@ -765,5 +798,25 @@ mod tests {
     fn detects_common_tools() {
         assert!(have("sh"));
         assert!(!have("commande-inexistante-glm"));
+    }
+
+    #[test]
+    fn embedding_summary_reflects_provider_defaults_and_overrides() {
+        assert_eq!(
+            embedding_summary(None, None),
+            ("ollama".to_string(), "nomic-embed-text".to_string())
+        );
+        assert_eq!(
+            embedding_summary(Some("openai"), None),
+            ("openai".to_string(), "text-embedding-3-small".to_string())
+        );
+        assert_eq!(
+            embedding_summary(Some("local"), Some("ignored")),
+            ("local".to_string(), "ignored".to_string())
+        );
+        assert_eq!(
+            embedding_summary(Some("ollama"), Some("  mxbai-embed-large ")),
+            ("ollama".to_string(), "mxbai-embed-large".to_string())
+        );
     }
 }

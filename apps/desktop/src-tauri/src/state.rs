@@ -69,6 +69,9 @@ pub struct AppState {
     pub merges: Arc<Mutex<HashMap<String, glm_agents::MergeProposal>>>,
     /// Sérialise la file d'indexation des documents (une ingestion à la fois).
     pub documents_lock: Arc<tokio::sync::Mutex<()>>,
+    /// Génération de réindexation programmée (débounce des changements de
+    /// modèle/provider d'embeddings).
+    pub documents_reindex_generation: Arc<std::sync::atomic::AtomicU64>,
     /// Mode conversation : capture continue, VAD et lecture Piper annulable.
     pub voice: Arc<VoiceEngine>,
     /// Serveur local compatible OpenAI (M14).
@@ -102,6 +105,7 @@ impl AppState {
             approval_session: Arc::new(Mutex::new(HashMap::new())),
             merges: Arc::new(Mutex::new(HashMap::new())),
             documents_lock: Arc::new(tokio::sync::Mutex::new(())),
+            documents_reindex_generation: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             voice: Arc::new(VoiceEngine::new(db.clone())),
             server: Arc::new(ServerManager::default()),
         }

@@ -100,7 +100,12 @@ pub fn get_settings(state: State<'_, AppState>) -> Result<BTreeMap<String, Strin
 }
 
 #[tauri::command(async)]
-pub fn set_setting(state: State<'_, AppState>, key: String, value: String) -> Result<(), String> {
+pub fn set_setting(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    key: String,
+    value: String,
+) -> Result<(), String> {
     const PREFIXES: [&str; 18] = [
         "general.",
         "appearance.",
@@ -124,7 +129,20 @@ pub fn set_setting(state: State<'_, AppState>, key: String, value: String) -> Re
     if !PREFIXES.iter().any(|prefix| key.starts_with(prefix)) {
         return Err(format!("Clé de réglage inconnue : {key}"));
     }
-    state.db.set_setting(&key, &value).map_err(failure)
+    let embedding_change = key.starts_with("documents.embed");
+    let before = if embedding_change {
+        Some(crate::documents::EmbeddingConfig::load(&state.db))
+    } else {
+        None
+    };
+    state.db.set_setting(&key, &value).map_err(failure)?;
+    if let Some(before) = before {
+        let after = crate::documents::EmbeddingConfig::load(&state.db);
+        if before != after {
+            crate::documents::schedule_reindex_on_config_change(app, state.inner().clone());
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command(async)]
