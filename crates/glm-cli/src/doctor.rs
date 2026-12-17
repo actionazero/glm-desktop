@@ -240,6 +240,7 @@ pub fn run_doctor() -> ExitCode {
     );
 
     print_embeddings_section(&style, &db);
+    warnings.extend(print_youtube_studio_sections(&style, &db));
     let connections_warnings = print_connections_section(&style, &data, &db);
     warnings.extend(connections_warnings);
 
@@ -429,6 +430,125 @@ fn print_embeddings_section(style: &Style, db_path: &std::path::Path) {
             report.total_30d_usd
         );
     }
+}
+
+fn print_youtube_studio_sections(style: &Style, db_path: &std::path::Path) -> Vec<String> {
+    let mut warnings = Vec::new();
+    let db = if db_path.is_file() {
+        glm_memory::Db::open(db_path).ok()
+    } else {
+        None
+    };
+    let store = glm_youtube::SecretServiceStore;
+    let status = glm_youtube::token_status(&store, glm_memory::now_ms());
+    match status {
+        Ok(status) => {
+            let account = db
+                .as_ref()
+                .and_then(|db| db.get_youtube_account().ok().flatten());
+            if let Some(account) = account {
+                let token_label = if status.access_token_present && !status.expired {
+                    status
+                        .expires_at_ms
+                        .map(|expires| {
+                            format!("valide jusqu'au {}", glm_youtube::format_expiry(expires))
+                        })
+                        .unwrap_or_else(|| "valide".into())
+                } else if status.refresh_token_present {
+                    "expiré (renouvellement automatique)".into()
+                } else {
+                    "absent".into()
+                };
+                let credentials = if status.client_present && status.refresh_token_present {
+                    "✓"
+                } else {
+                    "!"
+                };
+                println!(
+                    "YouTube     {} {} · credentials {} · token {}",
+                    style.ok("✓"),
+                    account.title,
+                    credentials,
+                    token_label
+                );
+            } else if status.client_present || status.refresh_token_present {
+                println!(
+                    "YouTube     {} client configuré · non connecté — glm youtube login --client <json>",
+                    style.warn("!")
+                );
+            } else {
+                println!(
+                    "YouTube     {} non connecté — glm youtube status pour la procédure Google Cloud",
+                    style.dim("·")
+                );
+            }
+        }
+        Err(error) => {
+            println!(
+                "YouTube     {} état des secrets illisible ({error})",
+                style.warn("!")
+            );
+            warnings.push(format!("YouTube : état des secrets illisible ({error})."));
+        }
+    }
+
+    let ffmpeg = have("ffmpeg") && have("ffprobe");
+    let rsvg = have("rsvg-convert");
+    let tts = studio_tts_label();
+    let studio_ready = ffmpeg && rsvg && tts.is_some();
+    println!(
+        "Studio      {} ffmpeg {} · rsvg-convert {} · TTS {}",
+        if studio_ready {
+            style.ok("✓")
+        } else {
+            style.warn("!")
+        },
+        if ffmpeg {
+            style.ok("✓")
+        } else {
+            style.bad("✗")
+        },
+        if rsvg {
+            style.ok("✓")
+        } else {
+            style.bad("✗")
+        },
+        tts.unwrap_or_else(|| "absent".into())
+    );
+    if !ffmpeg {
+        warnings.push("ffmpeg/ffprobe absent : le Studio vidéo est indisponible.".into());
+    }
+    if !rsvg {
+        warnings.push("rsvg-convert absent : le Studio vidéo est indisponible.".into());
+    }
+    warnings
+}
+
+fn studio_tts_label() -> Option<String> {
+    let voices_dir = glm_core::data_dir().join("tts").join("voices");
+    let voice = std::fs::read_dir(&voices_dir)
+        .ok()
+        .and_then(|entries| {
+            entries.flatten().map(|entry| entry.path()).find(|path| {
+                path.extension()
+                    .and_then(|value| value.to_str())
+                    .map(|value| value.eq_ignore_ascii_case("onnx"))
+                    .unwrap_or(false)
+            })
+        })
+        .and_then(|path| {
+            path.file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+        });
+    if have("piper") {
+        if let Some(voice) = voice {
+            return Some(format!("Piper ({voice})"));
+        }
+    }
+    if have("edge-tts") {
+        return Some("edge-tts".into());
+    }
+    None
 }
 
 fn print_connections_section(

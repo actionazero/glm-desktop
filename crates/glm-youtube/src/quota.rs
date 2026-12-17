@@ -246,6 +246,43 @@ impl QuotaStorage for MemoryQuotaStore {
     }
 }
 
+/// Stockage SQLite des compteurs de quota (table `youtube_quota_usage`).
+pub struct DbQuotaStore {
+    db: Arc<glm_memory::Db>,
+}
+
+impl DbQuotaStore {
+    pub fn new(db: Arc<glm_memory::Db>) -> Self {
+        Self { db }
+    }
+}
+
+impl QuotaStorage for DbQuotaStore {
+    fn method_usage(&self, date: &str, method: &str) -> Result<(u64, u64), YoutubeError> {
+        self.db
+            .youtube_quota_usage(date, method)
+            .map_err(|error| YoutubeError::Secret(error.to_string()))
+    }
+
+    fn total_units(&self, date: &str) -> Result<u64, YoutubeError> {
+        self.db
+            .youtube_quota_total_units(date)
+            .map_err(|error| YoutubeError::Secret(error.to_string()))
+    }
+
+    fn add_usage(
+        &self,
+        date: &str,
+        method: &str,
+        calls: u64,
+        units: u64,
+    ) -> Result<(), YoutubeError> {
+        self.db
+            .add_youtube_quota_usage(date, method, calls, units)
+            .map_err(|error| YoutubeError::Secret(error.to_string()))
+    }
+}
+
 /// Indique si la date UTC est en heure d'été Pacifique.
 fn pacific_is_dst(utc: DateTime<Utc>) -> bool {
     let year = utc.year();

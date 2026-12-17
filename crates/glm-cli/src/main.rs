@@ -8,6 +8,7 @@ mod doctor;
 mod library;
 mod provider;
 mod serve;
+mod youtube;
 
 use std::process::ExitCode;
 
@@ -38,6 +39,7 @@ fn dispatch(global: &Global, args: &[String]) -> ExitCode {
         Some("conversations") => conversations::run(global, &args[1..]),
         Some("automations") => library::run_automations(global, &args[1..]),
         Some("prompts") => library::run_prompts(global, &args[1..]),
+        Some("youtube") => youtube::run(global, &args[1..]),
         Some("--version" | "-v") => {
             println!("glm {}", glm_core::APP_VERSION);
             ExitCode::SUCCESS
@@ -74,6 +76,9 @@ Usage :
   glm automations run <id> [--json] Exécute une automatisation (sans outils)
   glm prompts list [--json]         Bibliothèque de prompts
   glm prompts export [--output f]   Exporte les prompts en JSON
+  glm youtube login --client <json> Connecte une chaîne YouTube (OAuth Desktop)
+  glm youtube status                Chaîne, scopes et validité du jeton YouTube
+  glm youtube logout                Supprime les jetons et la connexion YouTube
   glm --version                     Version
   glm help                          Cette aide
 

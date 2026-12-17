@@ -19,6 +19,7 @@ glm-agents.workspace = true
 glm-connect.workspace = true
 glm-llm.workspace = true
 glm-server.workspace = true
+glm-youtube.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "blocking"] }

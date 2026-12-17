@@ -1603,6 +1603,7 @@ dependencies = [
  "glm-llm",
  "glm-memory",
  "glm-server",
+ "glm-youtube",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
