@@ -349,6 +349,52 @@
   box-shadow: 0 0 8px var(--success);
 }
 
+/* ---------------- Bouton Conversation (topbar, chargé au boot) ---------------- */
+
+.voice-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-2);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  transition:
+    color var(--dur-2) var(--ease),
+    border-color var(--dur-2) var(--ease);
+}
+
+.voice-badge:hover {
+  color: var(--text-1);
+  border-color: var(--border-strong);
+}
+
+.voice-badge.is-live {
+  border-color: rgba(52, 211, 200, 0.35);
+  color: var(--accent-2);
+  background: var(--accent-2-soft);
+}
+
+.voice-badge.is-listening svg,
+.voice-badge.is-speaking svg {
+  animation: voice-pulse 1.6s var(--ease) infinite;
+}
+
+@keyframes voice-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
 /* ---------------- Colonne principale ---------------- */
 
 .app-main {

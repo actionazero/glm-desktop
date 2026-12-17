@@ -10,6 +10,7 @@ function read(path: string): string {
 
 const app = read("../styles/app.css");
 const settings = read("../styles/settings.css");
+const conversation = read("../styles/conversation.css");
 const tokens = read("../../../../packages/ui/src/tokens.css");
 
 describe("Grille d'espacement et layouts", () => {
@@ -40,6 +41,13 @@ describe("Grille d'espacement et layouts", () => {
     expect(app).toContain("padding: var(--space-2) var(--space-3) var(--space-3)");
     expect(app).toContain("text-overflow: ellipsis");
     expect(app).toContain("white-space: nowrap");
+  });
+
+  it("le bouton Conversation de la topbar est stylé dès le boot", () => {
+    expect(app).toContain(".voice-badge {");
+    expect(app).toContain("gap: 6px");
+    expect(app).toContain("@keyframes voice-pulse");
+    expect(conversation).not.toContain(".voice-badge {");
   });
 
   it("panneau droit réductible et adapté aux petits écrans", () => {
