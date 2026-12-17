@@ -136,6 +136,17 @@ pub fn list_fleet_tasks(
 }
 
 #[tauri::command(async)]
+pub fn list_fleet_replans(
+    state: State<'_, AppState>,
+    run_id: Option<String>,
+) -> Result<Vec<glm_memory::FleetReplan>, String> {
+    state
+        .db
+        .list_fleet_replans(run_id.as_deref())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
 pub fn retry_fleet_task(
     app: AppHandle,
     state: State<'_, AppState>,

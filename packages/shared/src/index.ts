@@ -425,6 +425,22 @@ export interface AgentRun {
   updatedAt: number;
 }
 
+export interface FleetReplanTask {
+  taskId: string;
+  agentId: string;
+  prompt: string;
+  dependsOn: string[];
+}
+
+export interface FleetReplan {
+  id: string;
+  runId: string;
+  failedTaskId: string;
+  error: string;
+  tasks: FleetReplanTask[];
+  createdAt: number;
+}
+
 /** Tâche planifiée d'une mission de flotte (graphe DAG). */
 export interface FleetTask {
   runId: string;

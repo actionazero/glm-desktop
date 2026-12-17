@@ -19,7 +19,14 @@ import {
   Users,
   X,
 } from "lucide-react";
-import type { AgentInfo, AgentRun, CustomAgent, FleetTask, ProviderView } from "@glm/shared";
+import type {
+  AgentInfo,
+  AgentRun,
+  CustomAgent,
+  FleetReplan,
+  FleetTask,
+  ProviderView,
+} from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { useFleetStore } from "../store/fleet";
@@ -37,6 +44,7 @@ import { SubagentLaunchDialog } from "./SubagentLaunchDialog";
 
 const EVENT_UPDATE = "fleet://update";
 const EVENT_TASK = "fleet://task";
+const EVENT_REPLAN = "fleet://replan";
 
 function taskStatusKey(status: string): MessageKey {
   switch (status) {
@@ -584,11 +592,13 @@ export function FleetView() {
   const agents = useFleetStore((state) => state.agents);
   const runs = useFleetStore((state) => state.runs);
   const tasks = useFleetStore((state) => state.tasks);
+  const replans = useFleetStore((state) => state.replans);
   const loading = useFleetStore((state) => state.loading);
   const error = useFleetStore((state) => state.error);
   const load = useFleetStore((state) => state.load);
   const apply = useFleetStore((state) => state.apply);
   const applyTask = useFleetStore((state) => state.applyTask);
+  const applyReplan = useFleetStore((state) => state.applyReplan);
   const retryTask = useFleetStore((state) => state.retryTask);
   const remove = useFleetStore((state) => state.remove);
   const setError = useFleetStore((state) => state.setError);
@@ -622,11 +632,13 @@ export function FleetView() {
   useEffect(() => {
     const listener = listen<AgentRun>(EVENT_UPDATE, (event) => apply(event.payload));
     const taskListener = listen<FleetTask>(EVENT_TASK, (event) => applyTask(event.payload));
+    const replanListener = listen<FleetReplan>(EVENT_REPLAN, (event) => applyReplan(event.payload));
     return () => {
       void listener.then((unlisten) => unlisten());
       void taskListener.then((unlisten) => unlisten());
+      void replanListener.then((unlisten) => unlisten());
     };
-  }, [apply, applyTask]);
+  }, [apply, applyTask, applyReplan]);
 
   const missions = useMemo(() => {
     const grouped = new Map<string, FleetTask[]>();
@@ -746,71 +758,101 @@ export function FleetView() {
             <header className="fleet-tasks-head">
               <h3>{t("fleet.tasks.title")}</h3>
             </header>
-            {missions.map((mission) => (
-              <div className="fleet-mission" key={mission.runId}>
-                <header className="fleet-mission-head">
-                  <strong>{t("fleet.tasks.mission", { id: mission.runId.slice(0, 8) })}</strong>
-                  <span>{t("fleet.tasks.count", { count: mission.tasks.length })}</span>
-                </header>
-                <div className="fleet-task-graph">
-                  {mission.tasks.map((task) => (
-                    <article
-                      key={`${task.runId}-${task.taskId}`}
-                      className={`fleet-task fleet-task--${task.status}`}
-                    >
-                      <header>
-                        <span className="fleet-task-id">{task.taskId}</span>
-                        <strong>{agentName(task.agentId)}</strong>
-                        <span className={`fleet-task-status is-${task.status}`}>
-                          {t(taskStatusKey(task.status))}
-                        </span>
-                      </header>
-                      <p className="fleet-task-prompt">{task.prompt}</p>
-                      {task.dependsOn.length > 0 && (
-                        <span className="fleet-task-deps">
-                          {t("fleet.tasks.dependsOn", {
-                            deps: task.dependsOn.join(", "),
-                          })}
-                        </span>
-                      )}
-                      {task.resultSummary && (
-                        <p className="fleet-task-summary">{task.resultSummary}</p>
-                      )}
-                      <footer>
-                        {task.diff && (
-                          <button
-                            type="button"
-                            className="text-button"
-                            onClick={() =>
-                              setPanel({
-                                title: t("fleet.tasks.diffTitle", {
-                                  task: task.taskId,
-                                }),
-                                content: filterSensitiveDiff(task.diff),
-                              })
-                            }
-                          >
-                            {t("fleet.diff")}
-                          </button>
+            {missions.map((mission) => {
+              const missionReplans = replans.filter((entry) => entry.runId === mission.runId);
+              return (
+                <div className="fleet-mission" key={mission.runId}>
+                  <header className="fleet-mission-head">
+                    <strong>{t("fleet.tasks.mission", { id: mission.runId.slice(0, 8) })}</strong>
+                    {missionReplans.length > 0 && (
+                      <span className="fleet-replan-badge" title={t("fleet.replannedHint")}>
+                        {t("fleet.replanned")}
+                      </span>
+                    )}
+                    <span>{t("fleet.tasks.count", { count: mission.tasks.length })}</span>
+                  </header>
+                  {missionReplans.length > 0 && (
+                    <details className="fleet-replan-history">
+                      <summary>{t("fleet.replanHistory")}</summary>
+                      {missionReplans.map((replan) => (
+                        <div className="fleet-replan-entry" key={replan.id}>
+                          <p>
+                            {t("fleet.replanFailed", {
+                              task: replan.failedTaskId,
+                              error: replan.error || "—",
+                            })}
+                          </p>
+                          <p>
+                            {t("fleet.replanTasks", {
+                              tasks: replan.tasks
+                                .map((task) => `${task.taskId} (${agentName(task.agentId)})`)
+                                .join(", "),
+                            })}
+                          </p>
+                        </div>
+                      ))}
+                    </details>
+                  )}
+                  <div className="fleet-task-graph">
+                    {mission.tasks.map((task) => (
+                      <article
+                        key={`${task.runId}-${task.taskId}`}
+                        className={`fleet-task fleet-task--${task.status}`}
+                      >
+                        <header>
+                          <span className="fleet-task-id">{task.taskId}</span>
+                          <strong>{agentName(task.agentId)}</strong>
+                          <span className={`fleet-task-status is-${task.status}`}>
+                            {t(taskStatusKey(task.status))}
+                          </span>
+                        </header>
+                        <p className="fleet-task-prompt">{task.prompt}</p>
+                        {task.dependsOn.length > 0 && (
+                          <span className="fleet-task-deps">
+                            {t("fleet.tasks.dependsOn", {
+                              deps: task.dependsOn.join(", "),
+                            })}
+                          </span>
                         )}
-                        <span className="run-actions-spacer" />
-                        {(task.status === "failed" || task.status === "done") && (
-                          <button
-                            type="button"
-                            className="text-button"
-                            onClick={() =>
-                              void retryTask(task.runId, task.taskId).catch(() => undefined)
-                            }
-                          >
-                            <RefreshCw size={12} /> {t("fleet.tasks.retry")}
-                          </button>
+                        {task.resultSummary && (
+                          <p className="fleet-task-summary">{task.resultSummary}</p>
                         )}
-                      </footer>
-                    </article>
-                  ))}
+                        <footer>
+                          {task.diff && (
+                            <button
+                              type="button"
+                              className="text-button"
+                              onClick={() =>
+                                setPanel({
+                                  title: t("fleet.tasks.diffTitle", {
+                                    task: task.taskId,
+                                  }),
+                                  content: filterSensitiveDiff(task.diff),
+                                })
+                              }
+                            >
+                              {t("fleet.diff")}
+                            </button>
+                          )}
+                          <span className="run-actions-spacer" />
+                          {(task.status === "failed" || task.status === "done") && (
+                            <button
+                              type="button"
+                              className="text-button"
+                              onClick={() =>
+                                void retryTask(task.runId, task.taskId).catch(() => undefined)
+                              }
+                            >
+                              <RefreshCw size={12} /> {t("fleet.tasks.retry")}
+                            </button>
+                          )}
+                        </footer>
+                      </article>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </section>
         )}
 

@@ -1031,6 +1031,29 @@ pub struct AgentRun {
 }
 
 /// Tâche d'une mission de flotte planifiée (graphe DAG).
+/// Tâche produite par un replan adaptatif (sous-DAG des tâches restantes).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FleetReplanTask {
+    pub task_id: String,
+    pub agent_id: String,
+    pub prompt: String,
+    #[serde(default)]
+    pub depends_on: Vec<String>,
+}
+
+/// Historique persistant d'un replan de mission (un seul par mission).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FleetReplan {
+    pub id: String,
+    pub run_id: String,
+    pub failed_task_id: String,
+    pub error: String,
+    pub tasks: Vec<FleetReplanTask>,
+    pub created_at: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FleetTask {
@@ -1760,6 +1783,18 @@ impl Db {
                 "INSERT INTO user_memories_fts(user_memories_fts) VALUES ('rebuild');",
             )?;
         }
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS fleet_replans (
+                id             TEXT PRIMARY KEY,
+                run_id         TEXT NOT NULL,
+                failed_task_id TEXT NOT NULL,
+                error          TEXT NOT NULL DEFAULT '',
+                tasks          TEXT NOT NULL DEFAULT '[]',
+                created_at     INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_fleet_replans_run
+                ON fleet_replans(run_id, created_at);",
+        )?;
         Ok(())
     }
 
@@ -5569,6 +5604,65 @@ impl Db {
         Ok(())
     }
 
+    /// Enregistre un replan adaptatif de mission (historique FleetView).
+    pub fn add_fleet_replan(
+        &self,
+        run_id: &str,
+        failed_task_id: &str,
+        error: &str,
+        tasks: &[FleetReplanTask],
+    ) -> Result<FleetReplan, MemoryError> {
+        let now = now_ms();
+        let id = uuid::Uuid::new_v4().to_string();
+        let tasks_json = serde_json::to_string(tasks)
+            .map_err(|failure| MemoryError::Invalid(format!("replan : {failure}")))?;
+        let error_short = error.chars().take(2_000).collect::<String>();
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO fleet_replans
+                (id, run_id, failed_task_id, error, tasks, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![id, run_id, failed_task_id, error_short, tasks_json, now],
+        )?;
+        Ok(FleetReplan {
+            id,
+            run_id: run_id.to_string(),
+            failed_task_id: failed_task_id.to_string(),
+            error: error_short,
+            tasks: tasks.to_vec(),
+            created_at: now,
+        })
+    }
+
+    pub fn list_fleet_replans(
+        &self,
+        run_id: Option<&str>,
+    ) -> Result<Vec<FleetReplan>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, run_id, failed_task_id, error, tasks, created_at
+             FROM fleet_replans
+             WHERE (?1 IS NULL OR run_id = ?1)
+             ORDER BY created_at ASC",
+        )?;
+        let rows = statement.query_map([run_id], |row| {
+            let tasks_json: String = row.get(4)?;
+            Ok(FleetReplan {
+                id: row.get(0)?,
+                run_id: row.get(1)?,
+                failed_task_id: row.get(2)?,
+                error: row.get(3)?,
+                tasks: serde_json::from_str(&tasks_json).unwrap_or_default(),
+                created_at: row.get(5)?,
+            })
+        })?;
+        let mut replans = Vec::new();
+        for row in rows {
+            replans.push(row?);
+        }
+        Ok(replans)
+    }
+
     // ---- Sous-agents persistés -------------------------------------------
 
     pub fn save_subagent_run(&self, run: &SubagentRun) -> Result<(), MemoryError> {
@@ -9108,6 +9202,31 @@ mod user_memory_tests {
         assert_eq!(db.list_subagent_runs().expect("list").len(), 1);
         // Une deuxième récupération ne touche plus les statuts terminaux.
         assert_eq!(db.mark_interrupted_subagent_runs().expect("mark2"), 0);
+    }
+
+    #[test]
+    fn fleet_replans_persist_history_per_mission() {
+        let db = db();
+        let tasks = vec![crate::FleetReplanTask {
+            task_id: "r1".into(),
+            agent_id: "opencode".into(),
+            prompt: "Contourner l'échec".into(),
+            depends_on: vec![],
+        }];
+        let replan = db
+            .add_fleet_replan("mission-1", "t2", "boom", &tasks)
+            .expect("replan");
+        assert_eq!(replan.run_id, "mission-1");
+        assert_eq!(replan.tasks.len(), 1);
+        let stored = db.list_fleet_replans(Some("mission-1")).expect("liste");
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].failed_task_id, "t2");
+        assert_eq!(stored[0].tasks[0].task_id, "r1");
+        assert!(db
+            .list_fleet_replans(Some("autre"))
+            .expect("liste")
+            .is_empty());
+        assert_eq!(db.list_fleet_replans(None).expect("tous").len(), 1);
     }
 
     #[test]

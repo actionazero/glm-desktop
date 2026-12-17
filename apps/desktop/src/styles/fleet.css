@@ -521,6 +521,40 @@
   color: var(--danger);
 }
 
+.fleet-replan-badge {
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+  color: var(--warning);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.fleet-replan-history {
+  margin: 0 0 8px;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-2);
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.fleet-replan-history > summary {
+  cursor: pointer;
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.fleet-replan-entry p {
+  margin: 4px 0 0;
+  color: var(--text-3);
+  line-height: 1.4;
+}
+
 .fleet-task-prompt {
   display: -webkit-box;
   overflow: hidden;

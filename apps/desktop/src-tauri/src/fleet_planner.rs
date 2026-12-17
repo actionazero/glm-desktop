@@ -259,6 +259,138 @@ Corrige-la et réponds uniquement avec le JSON strict conforme au schéma, sans 
     ))
 }
 
+/// État remis au provider courant pour replanifier après un échec de tâche.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplanRequest {
+    pub mission: String,
+    pub repo: String,
+    pub agents: Vec<String>,
+    pub completed: Vec<(String, String)>,
+    pub failed_task_id: String,
+    pub failed_error: String,
+    pub remaining: Vec<PlannedTask>,
+}
+
+fn replan_system_prompt(agents: &[String]) -> String {
+    format!(
+        "Tu es le planificateur adaptatif de la flotte d'agents de GLM Desktop. \
+Une tâche du plan initial a échoué après son retry. Produis un sous-DAG UNIQUEMENT pour les tâches restantes, \
+en tenant compte des tâches réussies et de l'erreur. Réponds uniquement par un objet JSON strict, sans markdown ni texte autour, avec exactement ce schéma : \
+{{\"tasks\":[{{\"id\":\"r1\",\"agent_id\":\"<agent>\",\"prompt\":\"...\",\"depends_on\":[],\"files_scope\":[],\"acceptance\":\"...\"}}],\"integration_strategy\":\"...\"}}. \
+Règles : tasks non vide et au maximum 32 tâches ; ids nouveaux (ne réutilise aucun id des tâches déjà terminées, de la tâche échouée ou des tâches remplacées) ; \
+agent_id doit appartenir à [{}] ; depends_on ne référence que des ids du nouveau plan, sans cycle ; \
+chaque prompt doit être autonome et adapté pour contourner l'échec. Ne renvoie aucun autre champ.",
+        agents.join(", ")
+    )
+}
+
+fn replan_user_prompt(request: &ReplanRequest) -> String {
+    let mut prompt = format!(
+        "Mission initiale :\n{}\n\nDépôt / dossier de travail : {}\nAgents autorisés : {}\n",
+        request.mission,
+        request.repo,
+        request.agents.join(", ")
+    );
+    if request.completed.is_empty() {
+        prompt.push_str("\nTâches réussies : aucune.\n");
+    } else {
+        prompt.push_str("\nTâches réussies (résumés) :\n");
+        for (task_id, summary) in &request.completed {
+            prompt.push_str(&format!(
+                "- {task_id} : {}\n",
+                truncate_chars(summary.trim(), 1000)
+            ));
+        }
+    }
+    prompt.push_str(&format!(
+        "\nTâche échouée : {} — erreur : {}\n",
+        request.failed_task_id,
+        truncate_chars(request.failed_error.trim(), 2000)
+    ));
+    prompt.push_str("\nTâches restantes du plan initial (à adapter) :\n");
+    for task in &request.remaining {
+        prompt.push_str(&format!(
+            "- {} (agent {}) : {} [dépend de : {}]\n",
+            task.id,
+            task.agent_id,
+            truncate_chars(task.prompt.trim(), 800),
+            if task.depends_on.is_empty() {
+                "aucune".to_string()
+            } else {
+                task.depends_on.join(", ")
+            }
+        ));
+    }
+    prompt.push_str("\nRenvoie uniquement le JSON strict du sous-DAG des tâches restantes.");
+    prompt
+}
+
+/// Valide qu'un replan ne réutilise aucun identifiant déjà présent et ne
+/// dépend que de ses propres tâches.
+pub fn validate_replan_plan(plan: &FleetPlan, request: &ReplanRequest) -> Result<(), String> {
+    let new_ids: HashSet<&str> = plan.tasks.iter().map(|task| task.id.as_str()).collect();
+    let old_ids: HashSet<&str> = request
+        .completed
+        .iter()
+        .map(|(id, _)| id.as_str())
+        .chain(std::iter::once(request.failed_task_id.as_str()))
+        .chain(request.remaining.iter().map(|task| task.id.as_str()))
+        .collect();
+    for task in &plan.tasks {
+        if old_ids.contains(task.id.as_str()) {
+            return Err(format!(
+                "identifiant déjà utilisé dans le plan initial : {}",
+                task.id
+            ));
+        }
+        for dependency in &task.depends_on {
+            if !new_ids.contains(dependency.as_str()) {
+                return Err(format!(
+                    "dépendance hors du sous-DAG restant : {} (tâche {})",
+                    dependency, task.id
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Un seul appel de replan auprès du provider courant ; échoue proprement si
+/// la réponse est invalide (l'appelant propage alors l'échec initial).
+pub async fn replan_mission_with_provider(
+    provider: &dyn Provider,
+    model: &str,
+    request: &ReplanRequest,
+) -> Result<FleetPlan, String> {
+    let messages = vec![
+        Message::system(replan_system_prompt(&request.agents)),
+        Message::user(replan_user_prompt(request)),
+    ];
+    let raw = collect_provider_text(provider, model, messages).await?;
+    let plan = parse_plan_response(&raw, &request.agents)?;
+    validate_replan_plan(&plan, request)?;
+    Ok(plan)
+}
+
+/// Décide et exécute le replan unique : désactivé, déjà utilisé ou sans
+/// dépendante = aucun appel provider.
+pub async fn maybe_replan(
+    enabled: bool,
+    already_replanned: bool,
+    has_dependents: bool,
+    provider: Option<&dyn Provider>,
+    model: &str,
+    request: ReplanRequest,
+) -> Option<FleetPlan> {
+    if !enabled || already_replanned || !has_dependents {
+        return None;
+    }
+    let provider = provider?;
+    replan_mission_with_provider(provider, model, &request)
+        .await
+        .ok()
+}
+
 /// Résout le provider/modèle du planificateur : arguments UI, sinon modèle
 /// actif de la session, sinon réglages `fleet.planner*`, sinon Ollama local.
 pub async fn resolve_planner_provider(
@@ -424,6 +556,106 @@ impl DagState {
         self.statuses
             .values()
             .all(|status| status == "done" || status == "failed")
+    }
+
+    /// Vrai si au moins une tâche encore en attente dépend (directement ou
+    /// transitivement) de la tâche indiquée.
+    pub fn has_pending_dependents(&self, task_id: &str) -> bool {
+        let mut affected: HashSet<String> = HashSet::new();
+        affected.insert(task_id.to_string());
+        loop {
+            let mut changed = false;
+            for task in &self.plan.tasks {
+                if self.status(&task.id) == Some("pending")
+                    && !affected.contains(&task.id)
+                    && task
+                        .depends_on
+                        .iter()
+                        .any(|dependency| affected.contains(dependency))
+                {
+                    affected.insert(task.id.clone());
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        affected
+            .iter()
+            .any(|id| id != task_id && self.status(id) == Some("pending"))
+    }
+
+    /// Construit la requête de replan à partir de l'état courant du DAG.
+    pub fn replan_request(
+        &self,
+        mission: &str,
+        repo: &str,
+        agents: &[String],
+        failed_task_id: &str,
+        failed_error: &str,
+    ) -> ReplanRequest {
+        let completed = self
+            .plan
+            .tasks
+            .iter()
+            .filter(|task| self.status(&task.id) == Some("done"))
+            .map(|task| {
+                (
+                    task.id.clone(),
+                    self.outputs
+                        .get(&task.id)
+                        .map(|outcome| outcome.summary.clone())
+                        .unwrap_or_default(),
+                )
+            })
+            .collect();
+        let remaining = self
+            .plan
+            .tasks
+            .iter()
+            .filter(|task| self.status(&task.id) == Some("pending"))
+            .cloned()
+            .collect();
+        ReplanRequest {
+            mission: mission.to_string(),
+            repo: repo.to_string(),
+            agents: agents.to_vec(),
+            completed,
+            failed_task_id: failed_task_id.to_string(),
+            failed_error: failed_error.to_string(),
+            remaining,
+        }
+    }
+
+    /// Remplace les tâches restantes par le sous-DAG replanifié ; les tâches
+    /// encore en attente du plan initial sont marquées remplacées (retournées
+    /// pour mise à jour SQLite). Les tâches terminées restent dans l'état.
+    pub fn apply_replan(&mut self, plan: FleetPlan) -> Result<Vec<String>, String> {
+        validate_plan(&plan, &[])?;
+        for task in &plan.tasks {
+            if self.statuses.contains_key(&task.id) {
+                return Err(format!(
+                    "identifiant déjà utilisé dans le plan initial : {}",
+                    task.id
+                ));
+            }
+        }
+        let replaced: Vec<String> = self
+            .plan
+            .tasks
+            .iter()
+            .filter(|task| self.status(&task.id) == Some("pending"))
+            .map(|task| task.id.clone())
+            .collect();
+        for task_id in &replaced {
+            self.statuses.insert(task_id.clone(), "failed".to_string());
+        }
+        self.plan.tasks = plan.tasks;
+        for task in &self.plan.tasks {
+            self.statuses.insert(task.id.clone(), "pending".to_string());
+        }
+        Ok(replaced)
     }
 }
 
@@ -703,6 +935,176 @@ mod tests {
         let blocked = dag.fail_blocked_tasks();
         assert_eq!(blocked, vec!["t2".to_string()]);
         assert_eq!(dag.status("t2"), Some("failed"));
+    }
+
+    fn chain_plan() -> FleetPlan {
+        FleetPlan {
+            tasks: vec![
+                PlannedTask {
+                    id: "t1".into(),
+                    agent_id: "opencode".into(),
+                    prompt: "Préparer le module".into(),
+                    depends_on: vec![],
+                    files_scope: vec![],
+                    acceptance: String::new(),
+                },
+                PlannedTask {
+                    id: "t2".into(),
+                    agent_id: "codex".into(),
+                    prompt: "Écrire les tests".into(),
+                    depends_on: vec!["t1".into()],
+                    files_scope: vec![],
+                    acceptance: String::new(),
+                },
+                PlannedTask {
+                    id: "t3".into(),
+                    agent_id: "opencode".into(),
+                    prompt: "Documenter".into(),
+                    depends_on: vec!["t2".into()],
+                    files_scope: vec![],
+                    acceptance: String::new(),
+                },
+            ],
+            integration_strategy: "merge séquentiel".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn replan_after_failure_adjusts_subdag_and_completes_mission() {
+        let mut dag = DagState::new(chain_plan()).expect("dag");
+        dag.mark_done(
+            "t1",
+            TaskOutcome {
+                summary: "module prêt".into(),
+                diff: "+fn ok() {}".into(),
+            },
+        );
+        dag.mark_failed("t2");
+        assert!(dag.has_pending_dependents("t2"));
+        let agents = vec!["opencode".to_string(), "codex".to_string()];
+        let replan_json = serde_json::json!({
+            "tasks": [
+                { "id": "r1", "agent_id": "opencode", "prompt": "Reprendre les tests autrement", "depends_on": [], "files_scope": ["tests/"], "acceptance": "tests verts" }
+            ],
+            "integration_strategy": "merge"
+        })
+        .to_string();
+        let provider = FakeProvider::new(&[&replan_json]);
+        let request = dag.replan_request("mission", "/tmp/repo", &agents, "t2", "tests rouges");
+        assert!(request.completed.iter().any(|(id, _)| id == "t1"));
+        assert!(request.remaining.iter().any(|task| task.id == "t3"));
+        let adjusted = maybe_replan(
+            true,
+            false,
+            dag.has_pending_dependents("t2"),
+            Some(&provider),
+            "fake-model",
+            request,
+        )
+        .await
+        .expect("replan accepté");
+        assert_eq!(provider.calls(), 1);
+        assert_eq!(adjusted.tasks.len(), 1);
+        assert_eq!(adjusted.tasks[0].id, "r1");
+        let replaced = dag.apply_replan(adjusted).expect("application");
+        assert_eq!(replaced, vec!["t3".to_string()]);
+        assert_eq!(dag.status("t1"), Some("done"));
+        assert_eq!(dag.status("t2"), Some("failed"));
+        assert_eq!(dag.status("t3"), Some("failed"));
+        let ready = dag.next_for_mode(FleetMode::Direct);
+        assert_eq!(ready[0].id, "r1");
+        dag.mark_done(
+            "r1",
+            TaskOutcome {
+                summary: "tests verts".into(),
+                diff: "+#[test]".into(),
+            },
+        );
+        assert!(dag.is_finished());
+        // Une seule replanification par mission : un second appel est refusé.
+        let request_again = dag.replan_request("mission", "/tmp/repo", &agents, "t2", "boom");
+        let provider_again = FakeProvider::new(&[&replan_json]);
+        assert!(maybe_replan(
+            true,
+            true,
+            true,
+            Some(&provider_again),
+            "fake-model",
+            request_again
+        )
+        .await
+        .is_none());
+        assert_eq!(provider_again.calls(), 0);
+    }
+
+    #[tokio::test]
+    async fn replan_disabled_keeps_failure_propagation_and_no_provider_call() {
+        let mut dag = DagState::new(chain_plan()).expect("dag");
+        dag.mark_done("t1", TaskOutcome::default());
+        dag.mark_failed("t2");
+        let agents = vec!["opencode".to_string(), "codex".to_string()];
+        let provider = FakeProvider::new(&[]);
+        let request = dag.replan_request("mission", "/tmp/repo", &agents, "t2", "boom");
+        let result = maybe_replan(
+            false,
+            false,
+            dag.has_pending_dependents("t2"),
+            Some(&provider),
+            "fake-model",
+            request,
+        )
+        .await;
+        assert!(result.is_none());
+        assert_eq!(provider.calls(), 0);
+        assert_eq!(dag.fail_blocked_tasks(), vec!["t3".to_string()]);
+        assert_eq!(dag.status("t3"), Some("failed"));
+    }
+
+    #[test]
+    fn replan_validation_rejects_reused_ids_and_foreign_dependencies() {
+        let mut dag = DagState::new(chain_plan()).expect("dag");
+        dag.mark_done("t1", TaskOutcome::default());
+        dag.mark_failed("t2");
+        let agents = vec!["opencode".to_string()];
+        let request = dag.replan_request("mission", "/tmp/repo", &agents, "t2", "boom");
+        let reused = FleetPlan {
+            tasks: vec![PlannedTask {
+                id: "t1".into(),
+                agent_id: "opencode".into(),
+                prompt: "x".into(),
+                depends_on: vec![],
+                files_scope: vec![],
+                acceptance: String::new(),
+            }],
+            integration_strategy: String::new(),
+        };
+        assert!(validate_replan_plan(&reused, &request).is_err());
+        let fresh = FleetPlan {
+            tasks: vec![PlannedTask {
+                id: "r1".into(),
+                agent_id: "opencode".into(),
+                prompt: "alternative".into(),
+                depends_on: vec![],
+                files_scope: vec![],
+                acceptance: String::new(),
+            }],
+            integration_strategy: String::new(),
+        };
+        assert!(validate_replan_plan(&fresh, &request).is_ok());
+        let replaced = dag.apply_replan(fresh).expect("apply");
+        assert_eq!(replaced, vec!["t3".to_string()]);
+        let collision = FleetPlan {
+            tasks: vec![PlannedTask {
+                id: "t1".into(),
+                agent_id: "opencode".into(),
+                prompt: "encore".into(),
+                depends_on: vec![],
+                files_scope: vec![],
+                acceptance: String::new(),
+            }],
+            integration_strategy: String::new(),
+        };
+        assert!(dag.apply_replan(collision).is_err());
     }
 
     #[test]

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
-import type { AgentInfo, AgentRun, FleetTask } from "@glm/shared";
+import type { AgentInfo, AgentRun, FleetReplan, FleetTask } from "@glm/shared";
 import { errorMessage, inTauri } from "../lib/tauri";
 
 export interface FleetPlannerSelection {
@@ -12,6 +12,7 @@ interface FleetState {
   agents: AgentInfo[];
   runs: AgentRun[];
   tasks: FleetTask[];
+  replans: FleetReplan[];
   loading: boolean;
   error: string | null;
   missionOpen: boolean;
@@ -30,6 +31,7 @@ interface FleetState {
   setEndpoint: (id: string, providerId: string | null, model: string | null) => Promise<void>;
   apply: (run: AgentRun) => void;
   applyTask: (task: FleetTask) => void;
+  applyReplan: (replan: FleetReplan) => void;
   setError: (message: string | null) => void;
   setMissionOpen: (open: boolean) => void;
   setMissionDraft: (draft: string) => void;
@@ -39,6 +41,7 @@ export const useFleetStore = create<FleetState>()((set, get) => ({
   agents: [],
   runs: [],
   tasks: [],
+  replans: [],
   loading: false,
   error: null,
   missionOpen: false,
@@ -48,12 +51,20 @@ export const useFleetStore = create<FleetState>()((set, get) => ({
     if (!inTauri()) return;
     set({ loading: true });
     try {
-      const [agents, runs, tasks] = await Promise.all([
+      const [agents, runs, tasks, replans] = await Promise.all([
         invoke<AgentInfo[]>("detect_agents"),
         invoke<AgentRun[]>("list_agent_runs"),
         invoke<FleetTask[]>("list_fleet_tasks", { runId: null }),
+        invoke<FleetReplan[]>("list_fleet_replans", { runId: null }).catch(() => []),
       ]);
-      set({ agents, runs, tasks: tasks ?? [], loading: false, error: null });
+      set({
+        agents,
+        runs,
+        tasks: tasks ?? [],
+        replans: Array.isArray(replans) ? replans : [],
+        loading: false,
+        error: null,
+      });
     } catch (error) {
       set({ loading: false, error: errorMessage(error) });
     }
@@ -167,6 +178,14 @@ export const useFleetStore = create<FleetState>()((set, get) => ({
             item.runId === task.runId && item.taskId === task.taskId ? task : item,
           )
         : [...state.tasks, task],
+    }));
+  },
+
+  applyReplan: (replan) => {
+    set((state) => ({
+      replans: state.replans.some((item) => item.id === replan.id)
+        ? state.replans.map((item) => (item.id === replan.id ? replan : item))
+        : [...state.replans, replan],
     }));
   },
 

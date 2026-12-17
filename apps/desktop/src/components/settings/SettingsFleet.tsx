@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { errorMessage } from "../../lib/tauri";
+import { Toggle } from "./Toggle";
 import { useSettingsContext } from "./context";
 
 export function SettingsFleet() {
@@ -22,6 +23,12 @@ export function SettingsFleet() {
           onChange={(event) => update("fleet.maxParallel", event.target.value)}
         />
       </div>
+      <Toggle
+        checked={get("fleet.autoReplan", "true") !== "false"}
+        onChange={(value) => update("fleet.autoReplan", value ? "true" : "false")}
+        label={t("settings.fleet.autoReplan")}
+        hint={t("settings.fleet.autoReplanHint")}
+      />
       <div className="setting-row">
         <div>
           <strong>{t("settings.fleet.testCommand")}</strong>

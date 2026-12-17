@@ -30,6 +30,7 @@ use crate::state::AppState;
 
 pub const EVENT_UPDATE: &str = "fleet://update";
 pub const EVENT_TASK: &str = "fleet://task";
+pub const EVENT_REPLAN: &str = "fleet://replan";
 const MAX_OUTPUT_CHARS: usize = 150_000;
 const FLUSH_INTERVAL: Duration = Duration::from_millis(800);
 
@@ -104,6 +105,15 @@ impl FleetManager {
 
 /// Clé de réglage : identifiants des agents désactivés dans la flotte.
 pub const DISABLED_AGENTS_KEY: &str = "fleet.disabledAgents";
+
+/// Réglage du replan adaptatif après échec d'une tâche (ON par défaut).
+pub fn auto_replan_enabled(db: &glm_memory::Db) -> bool {
+    db.get_setting("fleet.autoReplan")
+        .ok()
+        .flatten()
+        .map(|value| value.trim() != "false")
+        .unwrap_or(true)
+}
 
 /// Endpoint choisi pour un agent (fournisseur + modèle optionnel).
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -424,7 +434,19 @@ pub async fn start_fleet<R: Runtime>(
                 })
                 .map_err(|error| error.to_string())?;
         }
-        spawn_mission_scheduler(app, state.clone(), mission_id, plan, root, mode);
+        spawn_mission_scheduler(
+            app,
+            state.clone(),
+            mission_id,
+            task.to_string(),
+            plan,
+            root,
+            root_text.clone(),
+            mode,
+            agent_ids.clone(),
+            planner_provider_id.map(str::to_string),
+            planner_model.map(str::to_string),
+        );
         return Ok(Vec::new());
     }
 
@@ -607,15 +629,22 @@ fn launch_planned_task<R: Runtime>(
     Ok(run)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spawn_mission_scheduler<R: Runtime>(
     app: AppHandle<R>,
     state: AppState,
     mission_id: String,
+    mission: String,
     plan: FleetPlan,
     root: PathBuf,
+    root_text: String,
     mode: FleetMode,
+    agent_ids: Vec<String>,
+    planner_provider_id: Option<String>,
+    planner_model: Option<String>,
 ) {
     tauri::async_runtime::spawn(async move {
+        let mut replanned = false;
         let mut dag = match DagState::new(plan) {
             Ok(dag) => dag,
             Err(error) => {
@@ -682,6 +711,121 @@ fn spawn_mission_scheduler<R: Runtime>(
                             );
                         } else {
                             dag.mark_failed(&completion.task_id);
+                            let has_dependents = dag.has_pending_dependents(&completion.task_id);
+                            let auto_replan = auto_replan_enabled(&state.db);
+                            if auto_replan && !replanned && has_dependents {
+                                // Un seul replan par mission, même si l'appel échoue.
+                                replanned = true;
+                                if let Some((provider, model)) =
+                                    crate::fleet_planner::resolve_planner_provider(
+                                        &state,
+                                        planner_provider_id.as_deref(),
+                                        planner_model.as_deref(),
+                                    )
+                                    .await
+                                {
+                                    let request = dag.replan_request(
+                                        &mission,
+                                        &root_text,
+                                        &agent_ids,
+                                        &completion.task_id,
+                                        &completion.summary,
+                                    );
+                                    if let Some(new_plan) = crate::fleet_planner::maybe_replan(
+                                        true,
+                                        false,
+                                        true,
+                                        Some(provider.as_ref()),
+                                        &model,
+                                        request,
+                                    )
+                                    .await
+                                    {
+                                        let replan_tasks: Vec<glm_memory::FleetReplanTask> =
+                                            new_plan
+                                                .tasks
+                                                .iter()
+                                                .map(|task| glm_memory::FleetReplanTask {
+                                                    task_id: task.id.clone(),
+                                                    agent_id: task.agent_id.clone(),
+                                                    prompt: task.prompt.clone(),
+                                                    depends_on: task.depends_on.clone(),
+                                                })
+                                                .collect();
+                                        let new_tasks = new_plan.tasks.clone();
+                                        match dag.apply_replan(new_plan) {
+                                            Ok(replaced) => {
+                                                for task_id in replaced {
+                                                    let _ = state.db.finish_fleet_task(
+                                                        &mission_id,
+                                                        &task_id,
+                                                        "failed",
+                                                        "Remplacée par le replan adaptatif.",
+                                                        "",
+                                                    );
+                                                    emit_fleet_task(
+                                                        &app,
+                                                        &state,
+                                                        &mission_id,
+                                                        &task_id,
+                                                    );
+                                                }
+                                                let existing = state
+                                                    .db
+                                                    .list_fleet_tasks(Some(&mission_id))
+                                                    .unwrap_or_default();
+                                                let mut next_position = existing
+                                                    .iter()
+                                                    .map(|task| task.position)
+                                                    .max()
+                                                    .unwrap_or(-1)
+                                                    + 1;
+                                                if let Ok(replan) = state.db.add_fleet_replan(
+                                                    &mission_id,
+                                                    &completion.task_id,
+                                                    &completion.summary,
+                                                    &replan_tasks,
+                                                ) {
+                                                    let _ = app.emit(EVENT_REPLAN, replan);
+                                                } else {
+                                                    eprintln!(
+                                                        "Replan non persisté pour la mission {mission_id}"
+                                                    );
+                                                }
+                                                for planned in new_tasks {
+                                                    let position = next_position;
+                                                    next_position += 1;
+                                                    match state.db.insert_fleet_task(
+                                                        &FleetTaskInput {
+                                                            run_id: mission_id.clone(),
+                                                            task_id: planned.id.clone(),
+                                                            agent_id: planned.agent_id.clone(),
+                                                            prompt: planned.prompt.clone(),
+                                                            depends_on: planned.depends_on.clone(),
+                                                            files_scope: planned.files_scope.clone(),
+                                                            acceptance: planned.acceptance.clone(),
+                                                            repo: root_text.clone(),
+                                                            mode: mode.as_str().to_string(),
+                                                            position,
+                                                        },
+                                                    ) {
+                                                        Ok(_) => emit_fleet_task(
+                                                            &app, &state, &mission_id,
+                                                            &planned.id,
+                                                        ),
+                                                        Err(error) => eprintln!(
+                                                            "Tâche replanifiée non persistée : {error}"
+                                                        ),
+                                                    }
+                                                }
+                                            }
+                                            Err(error) => {
+                                                eprintln!("Replan rejeté : {error}");
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     None => break,
