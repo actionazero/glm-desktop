@@ -28,6 +28,16 @@
   OK) ; `glm youtube status` OK (jeton expiré renouvelable) ;
   `glm plugins list` affiche `plugin-hello` ; démarrage installé sur base
   isolée : `GLM_STARTUP_MS=494`.
+- Publication : commit `586cb4a`, tag signé GPG `v2.14.0`
+  (`623386a`), release GitHub
+  `https://github.com/actionazero/glm-desktop/releases/tag/v2.14.0` avec les
+  7 assets (notes générées depuis `[2.14.0]` du CHANGELOG, sans
+  `SESSION_STATE.md`).
+- Nettoyage : toolchain temporaire `/tmp/opencode/glm-tools`, répertoire de
+  release temporaire, captures et logs temporaires, caches Tauri/pnpm,
+  `target/`, `node_modules/`, `pkg/`, `src/`, `apps/desktop/dist/`,
+  `apps/desktop/e2e-artifacts/` et `apps/desktop/src-tauri/gen/` supprimés ;
+  arbre git propre.
 
 ## Session v2.14.0 (T8.1–T8.11) — capacités agent YouTube & Studio vidéo, zéro UI
 
