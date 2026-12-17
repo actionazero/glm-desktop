@@ -1,0 +1,13 @@
+node_modules/
+dist/
+target/
+apps/desktop/src-tauri/
+e2e-artifacts/
+playwright-report/
+test-results/
+coverage/
+pnpm-lock.yaml
+Cargo.lock
+docs/
+README.md
+packaging/
