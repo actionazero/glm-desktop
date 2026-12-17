@@ -5,6 +5,7 @@
 //! Le branchement au tool-calling du modèle arrive avec le registre d'outils
 //! du jalon M3 (MCP).
 
+pub mod injection;
 pub mod security;
 pub mod web;
 

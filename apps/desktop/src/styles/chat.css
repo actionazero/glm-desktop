@@ -1481,6 +1481,59 @@
   font-size: 11px;
 }
 
+/* ---------------- Contenu suspect (T6.2) ---------------- */
+
+.injection-banner {
+  margin: 8px 0;
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border));
+  border-radius: var(--radius-m);
+  background: color-mix(in srgb, var(--warning) 8%, var(--bg-2));
+  font-size: 12px;
+}
+
+.injection-banner > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  color: var(--warning);
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+}
+
+.injection-banner > summary::-webkit-details-marker {
+  display: none;
+}
+
+.injection-banner-severity {
+  margin-left: auto;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.injection-banner-body {
+  padding: 0 10px 8px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+
+.injection-banner-body p {
+  margin: 4px 0;
+}
+
+.tool-entry-injection {
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border));
+  border-radius: var(--radius-pill);
+  color: var(--warning);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
 /* ---------------- Souvenirs injectés (T6.1) ---------------- */
 
 .composer-memories {

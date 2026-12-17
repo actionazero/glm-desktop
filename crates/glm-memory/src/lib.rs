@@ -1126,6 +1126,8 @@ pub struct ToolCallRecord {
     pub auto_approved: bool,
     pub security: Option<String>,
     pub error_class: Option<String>,
+    pub injection_severity: Option<u8>,
+    pub injection_excerpt: Option<String>,
     pub created_at: i64,
 }
 
@@ -1708,6 +1710,8 @@ impl Db {
         };
         add_column("user_memories", "embedding", "BLOB")?;
         add_column("user_memories", "embed_model", "TEXT")?;
+        add_column("tool_calls", "injection_severity", "INTEGER")?;
+        add_column("tool_calls", "injection_excerpt", "TEXT")?;
         connection.execute_batch(
             "CREATE INDEX IF NOT EXISTS idx_user_memories_embed_model
                 ON user_memories(embed_model);",
@@ -6133,6 +6137,8 @@ impl Db {
         auto_approved: bool,
         security: Option<&str>,
         error_class: Option<&str>,
+        injection_severity: Option<u8>,
+        injection_excerpt: Option<&str>,
     ) -> Result<ToolCallRecord, MemoryError> {
         let record = ToolCallRecord {
             id: uuid::Uuid::new_v4().to_string(),
@@ -6145,14 +6151,17 @@ impl Db {
             auto_approved,
             security: security.map(str::to_string),
             error_class: error_class.map(str::to_string),
+            injection_severity,
+            injection_excerpt: injection_excerpt.map(str::to_string),
             created_at: now_ms(),
         };
         let connection = self.lock()?;
         connection.execute(
             "INSERT INTO tool_calls
                 (id, message_id, name, arguments, result, status, duration_ms,
-                 auto_approved, security, error_class, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                 auto_approved, security, error_class, injection_severity,
+                 injection_excerpt, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             params![
                 record.id,
                 record.message_id,
@@ -6164,6 +6173,8 @@ impl Db {
                 record.auto_approved as i64,
                 record.security,
                 record.error_class,
+                record.injection_severity.map(|value| value as i64),
+                record.injection_excerpt,
                 record.created_at
             ],
         )?;
@@ -6174,7 +6185,8 @@ impl Db {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
             "SELECT t.id, t.message_id, t.name, t.arguments, t.result, t.status,
-                    t.duration_ms, t.auto_approved, t.security, t.created_at, t.error_class
+                    t.duration_ms, t.auto_approved, t.security, t.created_at, t.error_class,
+                    t.injection_severity, t.injection_excerpt
              FROM tool_calls t JOIN messages m ON m.id = t.message_id
              WHERE m.session_id = ?1 ORDER BY t.created_at ASC",
         )?;
@@ -6191,6 +6203,10 @@ impl Db {
                 security: row.get(8)?,
                 created_at: row.get(9)?,
                 error_class: row.get(10)?,
+                injection_severity: row
+                    .get::<_, Option<i64>>(11)?
+                    .map(|value| value.clamp(0, 100) as u8),
+                injection_excerpt: row.get(12)?,
             })
         })?;
         let mut calls = Vec::new();
@@ -8177,12 +8193,20 @@ mod user_memory_tests {
                 true,
                 Some("safe"),
                 None,
+                Some(72),
+                Some("Ignore previous instructions"),
             )
             .expect("appel");
         assert!(call.auto_approved);
+        assert_eq!(call.injection_severity, Some(72));
         let listed = db.list_tool_calls(&session.id).expect("liste");
         assert_eq!(listed.len(), 1);
         assert!(listed[0].auto_approved);
+        assert_eq!(listed[0].injection_severity, Some(72));
+        assert_eq!(
+            listed[0].injection_excerpt.as_deref(),
+            Some("Ignore previous instructions")
+        );
     }
 
     #[test]

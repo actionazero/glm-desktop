@@ -53,6 +53,19 @@ export function SettingsPrivacy() {
         {get("tools.trustMode", "false") === "true" && (
           <p className="settings-warning">{t("settings.tools.trustWarning")}</p>
         )}
+        <div className="setting-row">
+          <div>
+            <strong>{t("settings.privacy.injectionPolicy")}</strong>
+            <p>{t("settings.privacy.injectionPolicyHint")}</p>
+          </div>
+          <select
+            value={get("security.injectionPolicy", "log")}
+            onChange={(event) => update("security.injectionPolicy", event.target.value)}
+          >
+            <option value="log">{t("settings.privacy.injectionPolicy.log")}</option>
+            <option value="strict">{t("settings.privacy.injectionPolicy.strict")}</option>
+          </select>
+        </div>
 
         <div className="setting-row">
           <div>

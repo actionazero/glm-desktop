@@ -10,6 +10,7 @@ use crate::tools::ToolSpec;
 
 pub const ALWAYS_ALLOW_KEY: &str = "tools.alwaysAllow";
 pub const TRUST_MODE_KEY: &str = "tools.trustMode";
+pub const INJECTION_POLICY_KEY: &str = "security.injectionPolicy";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -102,6 +103,53 @@ pub fn trust_mode_enabled(state: &AppState) -> bool {
         .flatten()
         .map(|value| value == "true")
         .unwrap_or(false)
+}
+
+/// Politique anti-injection : `log` (défaut) ou `strict`.
+pub fn injection_policy(state: &AppState) -> String {
+    state
+        .db
+        .get_setting(INJECTION_POLICY_KEY)
+        .ok()
+        .flatten()
+        .map(|value| value.trim().to_ascii_lowercase())
+        .filter(|value| value == "strict")
+        .unwrap_or_else(|| "log".to_string())
+}
+
+pub fn injection_strict(state: &AppState) -> bool {
+    injection_policy(state) == "strict"
+}
+
+/// Outils d'écriture ou d'effet sortant soumis à l'approbation renforcée
+/// après un contenu marqué en politique `strict`.
+pub fn is_write_tool_for_injection(
+    state: &AppState,
+    tool_name: &str,
+    security: Option<&str>,
+) -> bool {
+    crate::checkpoints::is_write_tool(tool_name, security)
+        || matches!(
+            tool_name,
+            "run_command"
+                | "run_shell"
+                | "write_file"
+                | "edit_file"
+                | "delete_file"
+                | "remove_file"
+        )
+        || is_connection_write(state, tool_name)
+}
+
+/// Vrai si un résultat marqué impose une approbation explicite pour le
+/// prochain outil d'écriture (politique `strict` uniquement).
+pub fn injection_forces_approval(
+    state: &AppState,
+    pending: bool,
+    tool_name: &str,
+    security: Option<&str>,
+) -> bool {
+    pending && injection_strict(state) && is_write_tool_for_injection(state, tool_name, security)
 }
 
 pub fn is_blacklisted(state: &AppState, spec: &ToolSpec) -> bool {
@@ -414,6 +462,49 @@ mod tests {
             default_blacklist_reason(&spec("skill__review", false)),
             None
         );
+    }
+
+    #[test]
+    fn injection_policy_defaults_to_log_and_strict_forces_write_approval() {
+        let state = state();
+        assert_eq!(injection_policy(&state), "log");
+        assert!(!injection_forces_approval(
+            &state,
+            true,
+            "write_file",
+            Some("write")
+        ));
+
+        state
+            .db
+            .set_setting(INJECTION_POLICY_KEY, "strict")
+            .expect("politique");
+        assert!(injection_strict(&state));
+        // Seul le prochain outil d'écriture est concerné.
+        assert!(injection_forces_approval(
+            &state,
+            true,
+            "write_file",
+            Some("write")
+        ));
+        assert!(injection_forces_approval(
+            &state,
+            true,
+            "run_command",
+            Some("safe")
+        ));
+        assert!(!injection_forces_approval(
+            &state,
+            true,
+            "read_file",
+            Some("safe")
+        ));
+        assert!(!injection_forces_approval(
+            &state,
+            false,
+            "write_file",
+            Some("write")
+        ));
     }
 
     #[test]

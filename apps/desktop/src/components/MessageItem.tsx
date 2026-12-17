@@ -9,6 +9,7 @@ import {
   GitBranch,
   Pencil,
   RefreshCw,
+  ShieldAlert,
   Volume2,
   Wrench,
   X,
@@ -73,6 +74,14 @@ export const MessageItem = memo(function MessageItem({
     return [...sources];
   }, [toolCalls]);
   const documentSources = useMemo(() => documentSourcesFromToolCalls(toolCalls), [toolCalls]);
+  const flaggedCalls = useMemo(
+    () => toolCalls.filter((call) => (call.injectionSeverity ?? 0) > 0),
+    [toolCalls],
+  );
+  const flaggedSeverity = useMemo(
+    () => Math.max(0, ...flaggedCalls.map((call) => call.injectionSeverity ?? 0)),
+    [flaggedCalls],
+  );
 
   if (hidden) return null;
   if (!message.content && message.role === "assistant") return null;
@@ -218,6 +227,29 @@ export const MessageItem = memo(function MessageItem({
           )}
         </header>
 
+        {flaggedCalls.length > 0 && (
+          <details className="injection-banner">
+            <summary>
+              <ShieldAlert size={14} strokeWidth={1.7} />
+              <span>{t("message.suspiciousContent")}</span>
+              <span className="injection-banner-severity">
+                {t("message.suspiciousSeverity", { score: flaggedSeverity })}
+              </span>
+            </summary>
+            <div className="injection-banner-body">
+              <p>{t("message.suspiciousHint")}</p>
+              {flaggedCalls.map((call) => (
+                <p key={call.id}>
+                  <strong>{call.name}</strong>
+                  {call.injectionExcerpt
+                    ? ` — ${t("message.suspiciousExcerpt", { excerpt: call.injectionExcerpt })}`
+                    : ""}
+                </p>
+              ))}
+            </div>
+          </details>
+        )}
+
         {message.reasoning && (
           <details className="thinking">
             <summary>{t("message.reasoning")}</summary>
@@ -278,6 +310,11 @@ export const MessageItem = memo(function MessageItem({
                         title={translate(locale, "tools.security")}
                       >
                         {call.security.toUpperCase()}
+                      </span>
+                    )}
+                    {(call.injectionSeverity ?? 0) > 0 && (
+                      <span className="tool-entry-injection" title={t("message.suspiciousContent")}>
+                        {t("message.suspiciousContent")} · {call.injectionSeverity}
                       </span>
                     )}
                     {call.durationMs != null && (

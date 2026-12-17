@@ -313,6 +313,9 @@ pub fn start_generation<R: Runtime>(
         .await;
         let mut last_compaction = 0usize;
         let mut exhausted = false;
+        // Politique stricte : un résultat marqué impose une approbation
+        // explicite pour le prochain outil d'écriture.
+        let mut injection_pending = false;
         emit_budget(
             &app,
             &session_id,
@@ -480,6 +483,8 @@ pub fn start_generation<R: Runtime>(
                 let mut duration = None;
                 let mut auto_approved = false;
                 let mut error_class: Option<String> = None;
+                let mut injection_severity: Option<u8> = None;
+                let mut injection_excerpt: Option<String> = None;
                 let verdict = spec.and_then(|spec| tools::classify(&state, spec, &call.arguments));
                 let security = verdict
                     .as_ref()
@@ -505,44 +510,70 @@ pub fn start_generation<R: Runtime>(
                         } else {
                             let destructive = class == Some(SecurityClass::Destructive);
                             let escalated = verdict.as_ref().is_some_and(|value| value.escalated);
-                            let needs_approval = match class {
-                                Some(SecurityClass::Destructive) => true,
-                                Some(SecurityClass::Safe) | Some(SecurityClass::Write) => escalated,
-                                _ => tools::requires_approval(&state, spec, &call.arguments),
-                            };
-                            let approved = if needs_approval {
-                                let scope = if destructive {
-                                    None
-                                } else {
-                                    crate::approvals::auto_scope(&state, spec)
-                                };
-                                match scope {
-                                    Some(_) => {
-                                        auto_approved = true;
-                                        crate::approvals::mark_used(&state, &call.name);
-                                        true
+                            let strict_injection = crate::approvals::injection_forces_approval(
+                                &state,
+                                injection_pending,
+                                &call.name,
+                                security.as_deref(),
+                            );
+                            let needs_approval = strict_injection
+                                || match class {
+                                    Some(SecurityClass::Destructive) => true,
+                                    Some(SecurityClass::Safe) | Some(SecurityClass::Write) => {
+                                        escalated
                                     }
-                                    None => {
-                                        let warning = if destructive || escalated {
-                                            verdict.as_ref().map(|value| {
-                                                (
-                                                    value.class.as_str().to_string(),
-                                                    value.reason.clone(),
-                                                )
-                                            })
-                                        } else {
-                                            None
-                                        };
-                                        request_approval(
-                                            &app,
-                                            &state,
-                                            &session_id,
-                                            &assistant_id,
-                                            &call,
-                                            spec,
-                                            warning,
-                                        )
-                                        .await
+                                    _ => tools::requires_approval(&state, spec, &call.arguments),
+                                };
+                            let approved = if needs_approval {
+                                if strict_injection {
+                                    injection_pending = false;
+                                    request_approval(
+                                        &app,
+                                        &state,
+                                        &session_id,
+                                        &assistant_id,
+                                        &call,
+                                        spec,
+                                        Some((
+                                            "injection".to_string(),
+                                            "Contenu externe suspect détecté : approbation explicite requise pour le prochain outil d'écriture.".to_string(),
+                                        )),
+                                    )
+                                    .await
+                                } else {
+                                    let scope = if destructive {
+                                        None
+                                    } else {
+                                        crate::approvals::auto_scope(&state, spec)
+                                    };
+                                    match scope {
+                                        Some(_) => {
+                                            auto_approved = true;
+                                            crate::approvals::mark_used(&state, &call.name);
+                                            true
+                                        }
+                                        None => {
+                                            let warning = if destructive || escalated {
+                                                verdict.as_ref().map(|value| {
+                                                    (
+                                                        value.class.as_str().to_string(),
+                                                        value.reason.clone(),
+                                                    )
+                                                })
+                                            } else {
+                                                None
+                                            };
+                                            request_approval(
+                                                &app,
+                                                &state,
+                                                &session_id,
+                                                &assistant_id,
+                                                &call,
+                                                spec,
+                                                warning,
+                                            )
+                                            .await
+                                        }
                                     }
                                 }
                             } else {
@@ -572,10 +603,17 @@ pub fn start_generation<R: Runtime>(
                                     execute_with_retry(&state, spec, &call.arguments).await;
                                 duration = Some(tools::elapsed_ms(started));
                                 match result {
-                                    Ok(text) => {
+                                    Ok(execution) => {
+                                        if let Some(verdict) = execution.injection {
+                                            injection_severity = Some(verdict.severity);
+                                            injection_excerpt = verdict.excerpt;
+                                            if crate::approvals::injection_strict(&state) {
+                                                injection_pending = true;
+                                            }
+                                        }
                                         status = "done";
                                         iteration_success = true;
-                                        text
+                                        execution.text
                                     }
                                     Err(failure) => {
                                         error_class = Some(failure.class.as_str().to_string());
@@ -600,6 +638,8 @@ pub fn start_generation<R: Runtime>(
                     auto_approved,
                     security.as_deref(),
                     error_class.as_deref(),
+                    injection_severity,
+                    injection_excerpt.as_deref(),
                 ) {
                     let _ = app.emit(EVENT_TOOL, record);
                 }
@@ -843,11 +883,11 @@ async fn execute_with_retry(
     state: &AppState,
     spec: &tools::ToolSpec,
     arguments: &Value,
-) -> Result<String, crate::resilience::RetryFailure> {
+) -> Result<tools::ToolExecution, crate::resilience::RetryFailure> {
     crate::resilience::retry_with_clock(
         crate::resilience::MAX_ATTEMPTS,
         &crate::resilience::TokioClock,
-        |_| tools::execute(state, spec, arguments),
+        |_| tools::execute_detailed(state, spec, arguments),
     )
     .await
 }
@@ -865,11 +905,15 @@ fn inject_subagent_reports(
             arguments: serde_json::json!({ "subagent_id": report.id }),
         };
         conversation.push(Message::assistant_tool_calls("", vec![call.clone()]));
+        let raw = format!(
+            "Rapport final du sous-agent {} ({}) :\n{}",
+            report.id, report.task, report.report
+        );
         conversation.push(Message::tool_result(
             &call,
-            format!(
-                "Rapport final du sous-agent {} ({}) :\n{}",
-                report.id, report.task, report.report
+            glm_tools::injection::wrap_untrusted(
+                &format!("rapport du sous-agent {} — {}", report.id, report.task),
+                &raw,
             ),
         ));
     }
@@ -1236,6 +1280,40 @@ mod tests {
         assert_eq!(conversation[2].role, Role::Tool);
         assert!(conversation[2].content.contains("RAPPORT-FINAL-SOUS-AGENT"));
         assert!(conversation[2].content.contains("sub-42"));
+        assert!(conversation[2].content.contains("CONTENU NON FIABLE"));
+    }
+
+    #[test]
+    fn strict_injection_policy_requires_approval_for_next_write_tool() {
+        let state = AppState::new(Db::open_in_memory().expect("db"));
+        assert!(!crate::approvals::injection_forces_approval(
+            &state,
+            true,
+            "write_file",
+            Some("write")
+        ));
+        state
+            .db
+            .set_setting(crate::approvals::INJECTION_POLICY_KEY, "strict")
+            .expect("politique");
+        assert!(crate::approvals::injection_forces_approval(
+            &state,
+            true,
+            "write_file",
+            Some("write")
+        ));
+        assert!(!crate::approvals::injection_forces_approval(
+            &state,
+            true,
+            "web_search",
+            Some("safe")
+        ));
+        assert!(!crate::approvals::injection_forces_approval(
+            &state,
+            false,
+            "write_file",
+            Some("write")
+        ));
     }
 
     #[test]

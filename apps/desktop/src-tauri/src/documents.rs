@@ -877,20 +877,24 @@ pub fn injection_enabled(db: &Db) -> bool {
         .unwrap_or(false)
 }
 
-/// Bloc de prompt citant fichier, page et section.
+/// Bloc de prompt citant fichier, page et section, encapsulé comme contenu
+/// externe non fiable (défense anti-injection).
 pub fn prompt_block(hits: &[DocumentChunkRow]) -> String {
     if hits.is_empty() {
         return String::new();
     }
     let mut block = String::from(
-        "\n\nPassages de la bibliothèque de documents (cite le fichier et la page ou la section entre crochets quand tu t'appuies dessus) :\n",
+        "Passages de la bibliothèque de documents (cite le fichier et la page ou la section entre crochets quand tu t'appuies dessus) :\n",
     );
     for hit in hits {
         let location = location_label(hit.page, hit.section.as_deref());
         let excerpt: String = hit.content.replace('\n', " ").chars().take(700).collect();
         block.push_str(&format!("- [{} · {}] {}\n", hit.name, location, excerpt));
     }
-    block
+    format!(
+        "\n\n{}",
+        glm_tools::injection::wrap_untrusted("bibliothèque de documents", &block)
+    )
 }
 
 fn location_label(page: Option<u32>, section: Option<&str>) -> String {

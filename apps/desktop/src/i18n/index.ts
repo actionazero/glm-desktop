@@ -717,6 +717,11 @@ const fr = {
   "settings.privacy.clearKeys": "Supprimer toutes les clés",
   "settings.privacy.keysCleared": "Clés supprimées du Secret Service.",
   "settings.privacy.local": "Conversations, mémoire et pièces jointes restent sur cette machine.",
+  "settings.privacy.injectionPolicy": "Protection anti-injection",
+  "settings.privacy.injectionPolicyHint":
+    "Encapsule les contenus externes comme non fiables et marque les résultats suspects. Le mode strict exige une approbation pour le prochain outil d'écriture après un contenu suspect.",
+  "settings.privacy.injectionPolicy.log": "Journaliser (défaut)",
+  "settings.privacy.injectionPolicy.strict": "Strict",
   "settings.tools.title": "Outils & approbations",
   "settings.tools.intro":
     "Une approbation « Toujours autoriser » évite les confirmations répétées, sans jamais masquer l'exécution dans la conversation.",
@@ -1353,6 +1358,11 @@ const fr = {
   "chat.summary": "Résumé de la conversation",
   "chat.generating": "écrit…",
   "message.copy": "Copier",
+  "message.suspiciousContent": "Contenu suspect",
+  "message.suspiciousSeverity": "Sévérité {score}/100",
+  "message.suspiciousHint":
+    "Un contenu externe a été marqué par la protection anti-injection. Il est conservé intact (mode journalisation) et encapsulé comme non fiable dans le contexte du modèle.",
+  "message.suspiciousExcerpt": "Extrait : {excerpt}",
   "message.edit": "Modifier",
   "message.branch": "Créer une branche",
   "message.regenerate": "Régénérer",
@@ -2471,6 +2481,11 @@ const en: Record<MessageKey, string> = {
   "settings.privacy.clearKeys": "Delete all keys",
   "settings.privacy.keysCleared": "Keys removed from Secret Service.",
   "settings.privacy.local": "Conversations, memory and attachments stay on this machine.",
+  "settings.privacy.injectionPolicy": "Prompt-injection protection",
+  "settings.privacy.injectionPolicyHint":
+    "Wraps external content as untrusted and flags suspicious results. Strict mode requires approval for the next write tool after suspicious content.",
+  "settings.privacy.injectionPolicy.log": "Log (default)",
+  "settings.privacy.injectionPolicy.strict": "Strict",
   "settings.tools.title": "Tools & approvals",
   "settings.tools.intro":
     'An "Always allow" approval avoids repeated confirmations while keeping every run visible in the conversation.',
@@ -3091,6 +3106,11 @@ const en: Record<MessageKey, string> = {
   "chat.summary": "Conversation summary",
   "chat.generating": "writing…",
   "message.copy": "Copy",
+  "message.suspiciousContent": "Suspicious content",
+  "message.suspiciousSeverity": "Severity {score}/100",
+  "message.suspiciousHint":
+    "External content was flagged by prompt-injection protection. It is kept intact (log mode) and wrapped as untrusted in the model context.",
+  "message.suspiciousExcerpt": "Excerpt: {excerpt}",
   "message.edit": "Edit",
   "message.branch": "Branch conversation",
   "message.regenerate": "Regenerate",

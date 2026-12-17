@@ -712,6 +712,8 @@ export interface ToolCallRecord {
   autoApproved: boolean;
   security: string | null;
   errorClass?: string | null;
+  injectionSeverity?: number | null;
+  injectionExcerpt?: string | null;
   createdAt: number;
 }
 

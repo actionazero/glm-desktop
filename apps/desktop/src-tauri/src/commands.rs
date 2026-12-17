@@ -229,18 +229,26 @@ fn build_system_prompt(
                 let text = db.attachment_text(&attachment.id).unwrap_or_default();
                 let excerpt = truncate_chars(&text, 1_500);
                 if !excerpt.trim().is_empty() {
-                    prompt.push_str(&format!("\n### [{}]\n{}\n", attachment.name, excerpt));
+                    let raw = format!("### [{}]\n{}\n", attachment.name, excerpt);
+                    let block = glm_tools::injection::wrap_untrusted(
+                        &format!("pièce jointe [{}]", attachment.name),
+                        &raw,
+                    );
+                    prompt.push_str(&format!("\n{block}\n"));
                 }
             }
             let hits = db
                 .search_attachment_chunks(&last_user.content, session_id, 4)
                 .unwrap_or_default();
             if !hits.is_empty() {
-                prompt.push_str("\nExtraits pertinents :\n");
+                let mut raw = String::from("Extraits pertinents :\n");
                 for hit in hits {
                     let excerpt = truncate_chars(&hit.content.replace('\n', " "), 500);
-                    prompt.push_str(&format!("- [{}] {}\n", hit.name, excerpt));
+                    raw.push_str(&format!("- [{}] {}\n", hit.name, excerpt));
                 }
+                let block =
+                    glm_tools::injection::wrap_untrusted("extraits de pièces jointes", &raw);
+                prompt.push_str(&format!("\n{block}\n"));
             }
         }
 
@@ -1934,6 +1942,7 @@ mod tests {
         let prompt = system_prompt(&db, &session.id).expect("prompt");
         assert!(prompt.contains("[rapport.pdf]"));
         assert!(prompt.contains("12 %"));
+        assert!(prompt.contains("CONTENU NON FIABLE"));
     }
 
     #[test]
