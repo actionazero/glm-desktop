@@ -24,7 +24,7 @@ pub use rag::{
     LOCAL_EMBEDDING_DIM, LOCAL_EMBEDDING_MODEL, RRF_K,
 };
 
-pub const SCHEMA_VERSION: i64 = 28;
+pub const SCHEMA_VERSION: i64 = 29;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -1568,6 +1568,9 @@ impl Db {
         if version < 28 {
             Self::migrate_v28(connection)?;
         }
+        if version < 29 {
+            Self::migrate_v29(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1671,6 +1674,18 @@ impl Db {
     /// Migration v27 idempotente : persistance des sous-agents.
     fn migrate_v27(connection: &Connection) -> Result<(), MemoryError> {
         connection.execute_batch(MIGRATION_V27)?;
+        Ok(())
+    }
+
+    /// Migration v29 idempotente : résumés glissants de sessions.
+    fn migrate_v29(connection: &Connection) -> Result<(), MemoryError> {
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS session_summaries (
+                session_id TEXT PRIMARY KEY,
+                summary    TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            );",
+        )?;
         Ok(())
     }
 
@@ -5190,6 +5205,31 @@ impl Db {
         Ok(())
     }
 
+    // ---- Résumés de sessions ---------------------------------------------
+
+    pub fn save_session_summary(&self, session_id: &str, summary: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO session_summaries (session_id, summary, updated_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(session_id) DO UPDATE SET
+                summary = excluded.summary, updated_at = excluded.updated_at",
+            params![session_id, summary, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_session_summary(&self, session_id: &str) -> Result<Option<String>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT summary FROM session_summaries WHERE session_id = ?1",
+                [session_id],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
     // ---- Tâches de flotte planifiées (DAG) ------------------------------
 
     pub fn insert_fleet_task(&self, input: &FleetTaskInput) -> Result<FleetTask, MemoryError> {
@@ -8630,6 +8670,32 @@ mod user_memory_tests {
                 .expect("table");
             assert_eq!(exists, 1);
         }
+    }
+
+    #[test]
+    fn session_summary_persists_and_updates() {
+        let db = db();
+        assert_eq!(db.get_session_summary("s1").expect("get"), None);
+        db.save_session_summary("s1", "premier résumé")
+            .expect("save");
+        assert_eq!(
+            db.get_session_summary("s1").expect("get").as_deref(),
+            Some("premier résumé")
+        );
+        db.save_session_summary("s1", "résumé mis à jour")
+            .expect("update");
+        assert_eq!(
+            db.get_session_summary("s1").expect("get").as_deref(),
+            Some("résumé mis à jour")
+        );
+        {
+            let connection = db.lock().expect("lock");
+            Db::migrate_v29(&connection).expect("v29 rejouée");
+        }
+        assert_eq!(
+            db.get_session_summary("s1").expect("get").as_deref(),
+            Some("résumé mis à jour")
+        );
     }
 
     #[test]

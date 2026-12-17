@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use glm_core::{estimate_tokens, PromptBudget};
 use glm_llm::provider::Provider;
 use glm_llm::{ChatEvent, Message, Role, SamplingOptions, ToolCall, Usage};
 use glm_memory::Db;
@@ -288,6 +289,28 @@ pub fn start_generation<R: Runtime>(
                 );
             }
         }
+        let margin = db
+            .get_setting(&format!("providers.{provider_id}.contextMargin"))
+            .ok()
+            .flatten()
+            .or_else(|| db.get_setting("agent.contextMargin").ok().flatten())
+            .and_then(|value| value.trim().parse::<u8>().ok())
+            .unwrap_or(15)
+            .min(50);
+        let budget = PromptBudget {
+            max_messages: 40,
+            max_tokens: 6_000,
+            margin_percent: margin,
+        };
+        maybe_summarize_history(
+            &db,
+            &provider,
+            &model,
+            &session_id,
+            &mut conversation,
+            budget.effective_tokens(),
+        )
+        .await;
         let mut last_compaction = 0usize;
         let mut exhausted = false;
         emit_budget(
@@ -713,6 +736,109 @@ pub fn start_generation<R: Runtime>(
     cancel
 }
 
+/// Résumé glissant : si la conversation dépasse le budget en tokens, demande
+/// au provider de condenser les messages les plus anciens, persiste la note
+/// dans `session_summaries` et l'injecte en tête du contexte.
+async fn maybe_summarize_history(
+    db: &Db,
+    provider: &Arc<dyn Provider>,
+    model: &str,
+    session_id: &str,
+    conversation: &mut Vec<Message>,
+    max_tokens: usize,
+) -> bool {
+    let total: usize = conversation
+        .iter()
+        .map(|message| estimate_tokens(&message.content))
+        .sum();
+    if total <= max_tokens {
+        return false;
+    }
+    let non_system: Vec<Message> = conversation
+        .iter()
+        .filter(|message| message.role != Role::System)
+        .cloned()
+        .collect();
+    if non_system.len() <= 4 {
+        return false;
+    }
+    let keep = (non_system.len() / 3).max(4).min(non_system.len() - 1);
+    let split = non_system.len() - keep;
+    let oldest = &non_system[..split];
+    let kept = &non_system[split..];
+    let previous = db
+        .get_session_summary(session_id)
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let mut prompt = String::from(
+        "Condense en un résumé factuel et concis (même langue que la conversation) les échanges anciens suivants, \
+en conservant les décisions, faits, contraintes et questions ouvertes utiles pour la suite. \
+Ne réponds que par le résumé, sans préambule.",
+    );
+    if !previous.trim().is_empty() {
+        prompt.push_str("\n\nRésumé précédent à intégrer/mettre à jour :\n");
+        prompt.push_str(&previous);
+    }
+    prompt.push_str("\n\nÉchanges à résumer :\n");
+    for message in oldest {
+        let label = match message.role {
+            Role::User => "Utilisateur",
+            Role::Assistant => "Assistant",
+            Role::Tool => "Outil",
+            Role::System => "Système",
+        };
+        prompt.push_str(&format!(
+            "[{label}] {}\n",
+            message.content.chars().take(2000).collect::<String>()
+        ));
+    }
+    let messages = vec![
+        Message::system("Tu résumes des conversations de manière fidèle et compacte."),
+        Message::user(prompt),
+    ];
+    let Ok(mut receiver) = crate::resilience::retry_llm_chat(
+        provider.as_ref(),
+        model,
+        messages,
+        Vec::new(),
+        SamplingOptions::default(),
+        CancellationToken::new(),
+        &crate::resilience::TokioClock,
+    )
+    .await
+    else {
+        return false;
+    };
+    let mut summary = String::new();
+    while let Some(event) = receiver.recv().await {
+        match event {
+            ChatEvent::Token { delta } => summary.push_str(&delta),
+            ChatEvent::Done { .. } => break,
+            ChatEvent::Error { .. } => return false,
+            ChatEvent::Thinking { .. } | ChatEvent::ToolCall { .. } => {}
+        }
+    }
+    let summary = summary.trim();
+    if summary.is_empty() {
+        return false;
+    }
+    let _ = db.save_session_summary(session_id, summary);
+    let system = conversation
+        .first()
+        .cloned()
+        .unwrap_or_else(|| Message::system(""));
+    let mut rebuilt = vec![
+        system,
+        Message::system(format!(
+            "Résumé condensé des échanges précédents :\n{summary}"
+        )),
+    ];
+    rebuilt.extend(kept.iter().cloned());
+    *conversation = rebuilt;
+    true
+}
+
 async fn execute_with_retry(
     state: &AppState,
     spec: &tools::ToolSpec,
@@ -992,6 +1118,101 @@ mod tests {
         assert!(defaults.is_empty());
         let preset = db.require_bot("coder").expect("coder");
         assert!(sampling_for_bot(Some(&preset)).is_empty());
+    }
+
+    struct SummaryProvider;
+
+    #[async_trait::async_trait]
+    impl Provider for SummaryProvider {
+        fn protocol(&self) -> glm_llm::provider::Protocol {
+            glm_llm::provider::Protocol::OpenAiCompat
+        }
+        fn base_url(&self) -> String {
+            "http://127.0.0.1:1/v1".into()
+        }
+        async fn list_models(
+            &self,
+        ) -> Result<Vec<glm_llm::provider::ModelInfo>, glm_llm::LlmError> {
+            Ok(Vec::new())
+        }
+        async fn chat_with_options(
+            &self,
+            _model: &str,
+            _messages: Vec<Message>,
+            _tools: Vec<glm_llm::ToolDefinition>,
+            _options: SamplingOptions,
+            _cancel: CancellationToken,
+        ) -> Result<glm_llm::provider::ChatStream, glm_llm::LlmError> {
+            let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+            let _ = sender.send(ChatEvent::Token {
+                delta: "RÉSUMÉ-GLISSANT-TEST".into(),
+            });
+            let _ = sender.send(ChatEvent::Done {
+                usage: glm_llm::Usage::default(),
+                stopped: false,
+            });
+            Ok(receiver)
+        }
+        async fn test_connection(
+            &self,
+        ) -> Result<glm_llm::provider::ProviderHealth, glm_llm::LlmError> {
+            Ok(glm_llm::provider::ProviderHealth {
+                latency_ms: 0,
+                version: None,
+                models: 0,
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn summarizes_history_above_token_threshold_and_injects_summary() {
+        let db = Db::open_in_memory().expect("db");
+        let mut conversation = vec![Message::system("persona")];
+        for index in 0..12 {
+            conversation.push(Message::user(format!(
+                "message ancien {index} avec beaucoup de contenu pour dépasser le seuil"
+            )));
+            conversation.push(Message::assistant(format!("réponse ancienne {index}")));
+        }
+        conversation.push(Message::user("dernière question"));
+        let provider: Arc<dyn Provider> = Arc::new(SummaryProvider);
+        let summarized = maybe_summarize_history(
+            &db,
+            &provider,
+            "fake-model",
+            "session-summary",
+            &mut conversation,
+            80,
+        )
+        .await;
+        assert!(summarized);
+        assert_eq!(
+            db.get_session_summary("session-summary")
+                .expect("summary")
+                .as_deref(),
+            Some("RÉSUMÉ-GLISSANT-TEST")
+        );
+        assert_eq!(conversation[0].content, "persona");
+        assert!(conversation[1].content.contains("RÉSUMÉ-GLISSANT-TEST"));
+        assert_eq!(
+            conversation.last().expect("dernier").content,
+            "dernière question"
+        );
+        assert!(conversation.len() <= 10);
+        // Sous le seuil : pas de nouvel appel ni de modification.
+        let before = conversation.clone();
+        assert!(
+            !maybe_summarize_history(
+                &db,
+                &provider,
+                "fake-model",
+                "session-summary",
+                &mut conversation,
+                10_000
+            )
+            .await
+        );
+        assert_eq!(before, conversation);
     }
 
     #[test]

@@ -9345,3 +9345,26 @@ body.grain-on::before {
     grid-template-columns: 1fr;
   }
 }
+
+/* Résumé glissant de conversation (replié par défaut) */
+.session-summary {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-2);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.session-summary summary {
+  cursor: pointer;
+  color: var(--text-3);
+  font-weight: 600;
+}
+
+.session-summary p {
+  margin: 8px 0 0;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}

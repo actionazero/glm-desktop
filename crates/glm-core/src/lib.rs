@@ -353,51 +353,116 @@ fn data_dir_from(xdg_data_home: Option<PathBuf>, home: Option<PathBuf>) -> PathB
     }
 }
 
-/// Budget de contexte envoyé au modèle.
+/// Budget de contexte envoyé au modèle (en tokens estimés).
 #[derive(Debug, Clone, Copy)]
 pub struct PromptBudget {
     pub max_messages: usize,
-    pub max_chars: usize,
+    pub max_tokens: usize,
+    /// Marge de sécurité par provider (pourcentage retiré du budget).
+    pub margin_percent: u8,
 }
 
 impl Default for PromptBudget {
     fn default() -> Self {
         Self {
             max_messages: 40,
-            max_chars: 24_000,
+            max_tokens: 6_000,
+            margin_percent: 15,
         }
     }
 }
 
-/// Assemble la conversation : system prompt en tête, puis les messages les plus
-/// récents qui tiennent dans le budget.
+impl PromptBudget {
+    pub fn effective_tokens(&self) -> usize {
+        let margin = self.max_tokens.saturating_mul(self.margin_percent as usize) / 100;
+        self.max_tokens.saturating_sub(margin).max(256)
+    }
+}
+
+fn is_cjk(character: char) -> bool {
+    matches!(
+        character as u32,
+        0x3040..=0x30ff
+            | 0x3400..=0x4dbf
+            | 0x4e00..=0x9fff
+            | 0xac00..=0xd7af
+            | 0xf900..=0xfaff
+    )
+}
+
+/// Estimation multilingue de tokens : CJK ≈ 1 token/caractère, mots latins
+/// ≈ 4 caractères/token, code ≈ 3,5 caractères/token.
+pub fn estimate_tokens(text: &str) -> usize {
+    let mut cjk = 0u64;
+    let mut other = 0u64;
+    let mut code_signals = 0u64;
+    for character in text.chars() {
+        if is_cjk(character) {
+            cjk += 1;
+        } else if !character.is_whitespace() {
+            other += 1;
+            if matches!(
+                character,
+                '{' | '}' | ';' | '=' | '(' | ')' | '[' | ']' | '<' | '>' | '/' | '\\' | '_' | ':'
+            ) {
+                code_signals += 1;
+            }
+        }
+    }
+    let code_ratio = code_signals as f64 / other.max(1) as f64;
+    let latin_cost = if code_ratio > 0.04 { 3.5 } else { 4.0 };
+    let tokens = cjk as f64 + (other as f64 / latin_cost);
+    if text.is_empty() {
+        0
+    } else {
+        (tokens.ceil() as usize).max(1)
+    }
+}
+
+/// Assemble la conversation : system prompt en tête, résumé éventuel, puis les
+/// messages les plus récents qui tiennent dans le budget en tokens estimés.
 ///
 /// Le dernier message est toujours conservé, même s'il dépasse à lui seul le
 /// budget (mieux vaut un prompt long qu'un message utilisateur tronqué).
-pub fn build_conversation(system: &str, history: &[Message], budget: PromptBudget) -> Vec<Message> {
+pub fn build_conversation_with_summary(
+    system: &str,
+    summary: Option<&str>,
+    history: &[Message],
+    budget: PromptBudget,
+) -> Vec<Message> {
     let mut conversation = vec![Message::system(system)];
+    if let Some(summary) = summary.map(str::trim).filter(|value| !value.is_empty()) {
+        conversation.push(Message::system(format!(
+            "Résumé condensé des échanges précédents :\n{summary}"
+        )));
+    }
 
     let usable: Vec<&Message> = history
         .iter()
         .filter(|message| message.role != Role::System && !message.content.trim().is_empty())
         .collect();
 
+    let max_tokens = budget.effective_tokens();
     let mut selected: Vec<&Message> = Vec::new();
-    let mut chars = 0usize;
+    let mut tokens = 0usize;
     for message in usable.iter().rev() {
-        let length = message.content.chars().count();
+        let length = estimate_tokens(&message.content);
         let exceeds_count = selected.len() >= budget.max_messages;
-        let exceeds_chars = !selected.is_empty() && chars + length > budget.max_chars;
-        if exceeds_count || exceeds_chars {
+        let exceeds_tokens = !selected.is_empty() && tokens + length > max_tokens;
+        if exceeds_count || exceeds_tokens {
             break;
         }
         selected.push(message);
-        chars += length;
+        tokens += length;
     }
     selected.reverse();
 
     conversation.extend(selected.into_iter().cloned());
     conversation
+}
+
+pub fn build_conversation(system: &str, history: &[Message], budget: PromptBudget) -> Vec<Message> {
+    build_conversation_with_summary(system, None, history, budget)
 }
 
 /// Dérive un titre de session depuis le premier message de l'utilisateur.
@@ -481,7 +546,8 @@ mod tests {
             .collect();
         let budget = PromptBudget {
             max_messages: 3,
-            max_chars: 1_000,
+            max_tokens: 1_000,
+            margin_percent: 0,
         };
         let conversation = build_conversation("persona", &history, budget);
         assert_eq!(conversation.len(), 4);
@@ -494,7 +560,8 @@ mod tests {
         let history = vec![Message::user("x".repeat(500))];
         let budget = PromptBudget {
             max_messages: 10,
-            max_chars: 10,
+            max_tokens: 10,
+            margin_percent: 0,
         };
         let conversation = build_conversation("persona", &history, budget);
         assert_eq!(conversation.len(), 2);
@@ -512,6 +579,41 @@ mod tests {
         let conversation = build_conversation("persona", &history, PromptBudget::default());
         assert_eq!(conversation.len(), 2);
         assert_eq!(conversation[1].content, "utile");
+    }
+
+    #[test]
+    fn estimates_tokens_for_french_english_cjk_and_code() {
+        let fr = "Le kangourou bondit rapidement dans la forêt.";
+        let en = "The quick brown fox jumps over the lazy dog.";
+        let cjk = "人工智能助手可以回答法语问题";
+        let code = "fn main() { let x = (1 + 2); println!(\"{}\", x); }";
+        assert!(estimate_tokens(fr) >= 8 && estimate_tokens(fr) <= 20);
+        assert!(estimate_tokens(en) >= 8 && estimate_tokens(en) <= 16);
+        // CJK : ~1 token par caractère.
+        assert_eq!(estimate_tokens(cjk), cjk.chars().count());
+        // Code : ~3,5 caractères par token, plus dense que du texte latin.
+        let code_chars = code.chars().filter(|c| !c.is_whitespace()).count();
+        let code_tokens = estimate_tokens(code);
+        assert!(code_tokens >= (code_chars as f64 / 4.0) as usize);
+        assert!(code_tokens <= code_chars);
+        assert_eq!(estimate_tokens(""), 0);
+        // Le budget en tokens remplace l'ancien budget en caractères.
+        let budget = PromptBudget {
+            max_messages: 10,
+            max_tokens: 400,
+            margin_percent: 10,
+        };
+        assert_eq!(budget.effective_tokens(), 360);
+        let mut history: Vec<Message> = (0..20)
+            .map(|index| Message::user(format!("message {index} ").repeat(10)))
+            .collect();
+        history.push(Message::assistant("dernier"));
+        let conversation =
+            build_conversation_with_summary("persona", Some("résumé précédent"), &history, budget);
+        assert_eq!(conversation[0].content, "persona");
+        assert!(conversation[1].content.contains("résumé précédent"));
+        assert_eq!(conversation.last().expect("dernier").content, "dernier");
+        assert!(conversation.len() < history.len());
     }
 
     #[test]

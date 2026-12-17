@@ -4,7 +4,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use glm_core::{
-    build_conversation, derive_title, PromptBudget, DEFAULT_BOT_ID, DEFAULT_SYSTEM_PROMPT,
+    build_conversation_with_summary, derive_title, PromptBudget, DEFAULT_BOT_ID,
+    DEFAULT_SYSTEM_PROMPT,
 };
 use glm_llm::provider::ModelInfo;
 use glm_llm::provider::{self, Provider};
@@ -54,6 +55,30 @@ fn clean_model(model: &str) -> Result<String, String> {
         return Err("Aucun modèle sélectionné.".into());
     }
     Ok(model.to_string())
+}
+
+fn conversation_with_summary(
+    db: &glm_memory::Db,
+    session_id: &str,
+) -> Result<Vec<LlmMessage>, String> {
+    let summary = db.get_session_summary(session_id).map_err(failure)?;
+    let margin = db
+        .get_setting("agent.contextMargin")
+        .ok()
+        .flatten()
+        .and_then(|value| value.trim().parse::<u8>().ok())
+        .unwrap_or(15)
+        .min(50);
+    let budget = PromptBudget {
+        margin_percent: margin,
+        ..PromptBudget::default()
+    };
+    Ok(build_conversation_with_summary(
+        &system_prompt(db, session_id)?,
+        summary.as_deref(),
+        &history(db, session_id)?,
+        budget,
+    ))
 }
 
 fn history(db: &glm_memory::Db, session_id: &str) -> Result<Vec<LlmMessage>, String> {
@@ -451,6 +476,15 @@ pub fn list_sessions(state: State<'_, AppState>) -> Result<Vec<Session>, String>
     state.db.list_sessions().map_err(failure)
 }
 
+/// Résumé glissant persisté d'une session (affiché replié dans le chat).
+#[tauri::command(async)]
+pub fn get_session_summary(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> Result<Option<String>, String> {
+    state.db.get_session_summary(&session_id).map_err(failure)
+}
+
 #[tauri::command(async)]
 pub fn create_session(
     state: State<'_, AppState>,
@@ -577,11 +611,7 @@ pub fn send_message(
         user_message.skills = skill_selection;
     }
 
-    let mut conversation = build_conversation(
-        &system_prompt(&state.db, &session_id)?,
-        &history(&state.db, &session_id)?,
-        PromptBudget::default(),
-    );
+    let mut conversation = conversation_with_summary(&state.db, &session_id)?;
     attach_images(&state.db, &session_id, &mut conversation)?;
 
     let assistant_message = append_assistant(&state.db, &session_id, &target_model)?;
@@ -646,11 +676,7 @@ pub fn regenerate(
         .delete_messages_after(&session_id, target.seq - 1)
         .map_err(failure)?;
 
-    let mut conversation = build_conversation(
-        &system_prompt(&state.db, &session_id)?,
-        &history(&state.db, &session_id)?,
-        PromptBudget::default(),
-    );
+    let mut conversation = conversation_with_summary(&state.db, &session_id)?;
     attach_images(&state.db, &session_id, &mut conversation)?;
     let assistant = append_assistant(&state.db, &session_id, &target_model)?;
     start_generation(
@@ -702,11 +728,7 @@ pub fn resume_generation(
     }
 
     cancel_generation(&state, &session_id);
-    let mut conversation = build_conversation(
-        &system_prompt(&state.db, &session_id)?,
-        &history(&state.db, &session_id)?,
-        PromptBudget::default(),
-    );
+    let mut conversation = conversation_with_summary(&state.db, &session_id)?;
     conversation.push(glm_llm::Message::user(format!(
         "Reprise après checkpoint. Voici le résumé de l'exécution précédente :\n\n{}\n\n\
          Tu disposes d'un nouveau budget d'itérations. Continue la tâche à partir de la \
@@ -789,11 +811,7 @@ pub fn edit_message(
         .delete_messages_after(&session_id, target.seq)
         .map_err(failure)?;
 
-    let mut conversation = build_conversation(
-        &system_prompt(&state.db, &session_id)?,
-        &history(&state.db, &session_id)?,
-        PromptBudget::default(),
-    );
+    let mut conversation = conversation_with_summary(&state.db, &session_id)?;
     attach_images(&state.db, &session_id, &mut conversation)?;
     let assistant = append_assistant(&state.db, &session_id, &target_model)?;
     start_generation(

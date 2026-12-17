@@ -1,4 +1,5 @@
-import { lazy, Suspense, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { Bot, RotateCcw, Sparkles, Users } from "lucide-react";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
@@ -13,6 +14,7 @@ export function ChatView() {
   const locale = useAppStore((state) => state.locale);
   const togglePanel = useAppStore((state) => state.togglePanel);
   const messages = useChatStore((state) => state.messages);
+  const activeSessionId = useChatStore((state) => state.activeSessionId);
   const activeBot = useChatStore((state) => state.activeBot);
   const stream = useChatStore((state) => state.stream);
   const ready = useChatStore((state) => state.ready);
@@ -23,12 +25,39 @@ export function ChatView() {
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [summary, setSummary] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!activeSessionId) {
+      setSummary(null);
+      return;
+    }
+    let cancelled = false;
+    void invoke<string | null>("get_session_summary", {
+      sessionId: activeSessionId,
+    })
+      .then((value) => {
+        if (!cancelled) setSummary(value ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setSummary(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSessionId]);
 
   const empty = messages.length === 0 && !stream;
 
   return (
     <div className="chat-scroll" ref={scrollRef}>
       <div className="chat-column">
+        {!empty && summary && (
+          <details className="session-summary">
+            <summary>{t("chat.summary")}</summary>
+            <p>{summary}</p>
+          </details>
+        )}
         {!ready || loading ? (
           <div className="chat-loading" role="status">
             <span className="skeleton-line" />
