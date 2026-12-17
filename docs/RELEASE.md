@@ -56,8 +56,8 @@ CHANGELOG.
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.11.3-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.11.3-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.12.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.12.0-1-x86_64.pkg.tar.zst
 ```
 
 L'updater intégré vérifie en plus la signature Minisign `.pkg.tar.zst.minisig`
