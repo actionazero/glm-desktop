@@ -32,7 +32,9 @@
         "enable": true,
         "scope": [
           "$APPDATA/glm-desktop/images/**",
-          "$HOME/.local/share/glm-desktop/images/**"
+          "$HOME/.local/share/glm-desktop/images/**",
+          "$APPDATA/glm-desktop/screenshots/**",
+          "$HOME/.local/share/glm-desktop/screenshots/**"
         ]
       }
     },

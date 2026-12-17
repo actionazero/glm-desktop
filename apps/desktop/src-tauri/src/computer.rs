@@ -223,6 +223,25 @@ mod tests {
         .is_err());
     }
 
+    #[tokio::test]
+    async fn execute_rejects_x11_with_clear_error_before_spawning() {
+        let previous = std::env::var_os("WAYLAND_DISPLAY");
+        std::env::remove_var("WAYLAND_DISPLAY");
+        let error = execute(ComputerAction::Click {
+            button: "left".into(),
+        })
+        .await
+        .expect_err("X11 doit être refusé");
+        if let Some(previous) = previous {
+            std::env::set_var("WAYLAND_DISPLAY", previous);
+        }
+        assert_eq!(
+            error,
+            "Computer Use nécessite une session Wayland (X11 non pris en charge)."
+        );
+        println!("PREUVE computer x11: {error}");
+    }
+
     #[test]
     fn reports_x11_and_missing_tools_clearly() {
         assert!(environment_error(true, true, true, true).is_none());
