@@ -711,6 +711,20 @@ export interface TestReport {
   durationMs: number;
 }
 
+export interface MergeReviewFinding {
+  severity: "blocking" | "non_blocking" | string;
+  file: string;
+  line: number | null;
+  justification: string;
+}
+
+export interface MergeReview {
+  findings: MergeReviewFinding[];
+  summary: string | null;
+  model: string | null;
+  error: string | null;
+}
+
 export interface MergeProposal {
   base: string;
   branch: string;
@@ -719,6 +733,7 @@ export interface MergeProposal {
   conflicts: MergeConflict[];
   diff: string;
   tests: TestReport | null;
+  review?: MergeReview | null;
 }
 
 export interface MergeResult {

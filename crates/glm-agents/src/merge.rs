@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::adapter::repository_root;
 use crate::AgentError;
@@ -34,6 +34,27 @@ pub struct TestReport {
     pub duration_ms: u64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeReviewFinding {
+    /// `blocking` ou `non_blocking`.
+    pub severity: String,
+    pub file: String,
+    pub line: Option<u32>,
+    pub justification: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeReview {
+    pub findings: Vec<MergeReviewFinding>,
+    pub summary: Option<String>,
+    pub model: Option<String>,
+    /// Renseigné quand la revue a échoué : le merge reste toujours possible
+    /// (fail-open), la revue n'est jamais bloquante.
+    pub error: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MergeProposal {
@@ -44,6 +65,8 @@ pub struct MergeProposal {
     pub conflicts: Vec<MergeConflict>,
     pub diff: String,
     pub tests: Option<TestReport>,
+    #[serde(default)]
+    pub review: Option<MergeReview>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -207,6 +230,7 @@ pub fn propose_merge(
         conflicts,
         diff,
         tests,
+        review: None,
     })
 }
 

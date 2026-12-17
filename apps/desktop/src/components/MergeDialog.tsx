@@ -259,6 +259,47 @@ export function MergeDialog({ runs, onClose }: { runs: AgentRun[]; onClose: () =
                 </details>
               )}
 
+              {proposal.review && (
+                <details className="merge-review">
+                  <summary>
+                    {t("merge.review.title")}
+                    {proposal.review.findings.length > 0
+                      ? ` · ${t("merge.review.count", {
+                          count: proposal.review.findings.length,
+                        })}`
+                      : ""}
+                  </summary>
+                  {proposal.review.error ? (
+                    <p className="merge-review-error">
+                      {t("merge.review.error", { error: proposal.review.error })}
+                    </p>
+                  ) : proposal.review.findings.length === 0 ? (
+                    <p className="merge-review-empty">{t("merge.review.none")}</p>
+                  ) : (
+                    <ul className="merge-review-findings">
+                      {proposal.review.findings.map((finding, index) => (
+                        <li
+                          key={`${finding.file}-${finding.line ?? 0}-${index}`}
+                          className={`is-${finding.severity}`}
+                        >
+                          <span className="merge-review-severity">
+                            {finding.severity === "blocking"
+                              ? t("merge.review.blocking")
+                              : t("merge.review.nonBlocking")}
+                          </span>
+                          <code>
+                            {finding.file}
+                            {finding.line != null ? `:${finding.line}` : ""}
+                          </code>
+                          <p>{finding.justification}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="merge-hint">{t("merge.review.failOpen")}</p>
+                </details>
+              )}
+
               <details className="merge-diff">
                 <summary>{t("merge.diff")}</summary>
                 <pre>{proposal.diff || "—"}</pre>

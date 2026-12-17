@@ -21,7 +21,7 @@ pub use endpoint::{
 };
 pub use merge::{
     apply_merge, cleanup_merge_worktree, propose_merge, run_tests, MergeConflict, MergeInput,
-    MergeProposal, MergeResult, TestReport,
+    MergeProposal, MergeResult, MergeReview, MergeReviewFinding, TestReport,
 };
 pub use mode::{resolve_fleet_target, FleetMode};
 pub use opencode::{

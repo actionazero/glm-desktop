@@ -263,12 +263,22 @@ pub async fn propose_fleet_merge(
     let (repo, inputs) = merge_inputs(&state, &run_ids)?;
     let command = test_command(&state);
     let repo_path = repo.clone();
-    let proposal = tauri::async_runtime::spawn_blocking(move || {
+    let mut proposal = tauri::async_runtime::spawn_blocking(move || {
         glm_agents::propose_merge(Path::new(&repo_path), &inputs, command.as_deref())
     })
     .await
     .map_err(|error| error.to_string())?
     .map_err(|error| error.to_string())?;
+    let target = crate::fleet_planner::resolve_planner_provider(&state, None, None).await;
+    proposal.review = Some(
+        crate::merge_review::review_merge_fail_open(
+            target,
+            &proposal.diff,
+            &proposal.files,
+            proposal.tests.as_ref(),
+        )
+        .await,
+    );
     if let Ok(mut merges) = state.merges.lock() {
         merges.insert(proposal.branch.clone(), proposal.clone());
     }

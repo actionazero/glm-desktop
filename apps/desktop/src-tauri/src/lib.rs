@@ -48,6 +48,7 @@ mod fleet_planner;
 mod images;
 mod mcp;
 mod memory;
+mod merge_review;
 mod notifications;
 mod output;
 mod resilience;

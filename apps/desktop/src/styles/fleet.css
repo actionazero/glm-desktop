@@ -1393,6 +1393,77 @@
   white-space: pre-wrap;
 }
 
+.merge-review {
+  margin: var(--space-2) 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-1);
+  font-size: var(--text-xs);
+}
+
+.merge-review > summary {
+  cursor: pointer;
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.merge-review-error {
+  margin: 6px 0 0;
+  color: var(--warning);
+}
+
+.merge-review-empty {
+  margin: 6px 0 0;
+  color: var(--success);
+}
+
+.merge-review-findings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.merge-review-findings li {
+  padding: 6px 8px;
+  border-left: 3px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-2);
+}
+
+.merge-review-findings li.is-blocking {
+  border-left-color: var(--danger);
+}
+
+.merge-review-findings li.is-non_blocking {
+  border-left-color: var(--warning);
+}
+
+.merge-review-severity {
+  display: inline-block;
+  margin-right: 6px;
+  color: var(--text-3);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.merge-review-findings code {
+  color: var(--accent-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.merge-review-findings p {
+  margin: 4px 0 0;
+  color: var(--text-2);
+  line-height: 1.4;
+}
+
 .merge-diff {
   border: 1px solid var(--border);
   border-radius: var(--radius-m);
