@@ -1738,6 +1738,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "glm-studio"
+version = "2.13.0"
+dependencies = [
+ "base64 0.22.1",
+ "glm-core",
+ "glm-memory",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "uuid",
+]
+
+[[package]]
 name = "glm-tools"
 version = "2.13.0"
 dependencies = [

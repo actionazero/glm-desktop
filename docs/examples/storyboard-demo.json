@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "title": "GLM Desktop en 60 secondes",
+  "language": "fr",
+  "fps": 30,
+  "scenes": [
+    {
+      "id": "intro",
+      "layout": "title",
+      "title": "GLM Desktop",
+      "bullets": ["Assistant local, privé et extensible"],
+      "narration": "GLM Desktop réunit vos modèles, vos documents et vos outils dans une seule interface locale.",
+      "duration_hint_s": 5
+    },
+    {
+      "id": "capacites",
+      "layout": "bullets",
+      "title": "Ce que vous pouvez faire",
+      "bullets": [
+        "Discuter avec vos modèles locaux ou cloud",
+        "Rechercher dans vos documents en privé",
+        "Automatiser vos tâches avec des agents et des compétences"
+      ],
+      "narration": "Vous dialoguez avec vos modèles, interrogez vos documents et laissez les agents exécuter les tâches répétitives, avec votre approbation.",
+      "duration_hint_s": 8
+    },
+    {
+      "id": "citation",
+      "layout": "quote",
+      "title": "Vos données restent sur votre machine",
+      "bullets": ["GLM Desktop"],
+      "narration": "Vos données restent sur votre machine et chaque action sensible reste sous votre contrôle.",
+      "duration_hint_s": 5
+    }
+  ],
+  "palette": {
+    "background": "#0F172A",
+    "surface": "#1E293B",
+    "accent": "#38BDF8",
+    "text": "#F8FAFC",
+    "muted": "#94A3B8"
+  }
+}

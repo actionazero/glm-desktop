@@ -6898,7 +6898,7 @@ impl Db {
         connection.execute(
             "UPDATE studio_jobs
              SET status = ?2, error = ?3, progress_pct = ?4, updated_at = ?5,
-                 finished_at = CASE WHEN ?6 = 1 THEN ?5 ELSE finished_at END
+                 finished_at = CASE WHEN ?6 = 1 THEN ?5 ELSE NULL END
              WHERE id = ?1",
             params![id, status, error, progress_value, now, finished as i64],
         )?;

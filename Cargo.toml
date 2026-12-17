@@ -12,6 +12,7 @@ members = [
   "crates/glm-server",
   "crates/glm-cli",
   "crates/glm-youtube",
+  "crates/glm-studio",
 ]
 
 [workspace.package]
