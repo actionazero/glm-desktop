@@ -1,5 +1,134 @@
 # État de session — 2026-12-17 — Release 2.12.0
 
+## Session v2.13.0 (T6.1–T6.8) — schéma SQLite v30, sans bump de version
+
+Exécution complète du prompt `v2.13.0` (Phase A T6.1–T6.4 puis Phase B
+T6.5–T6.8). La release 2.13.0 reste hors périmètre (session T7 séparée).
+
+### T6.1 — Mémoire utilisateur vectorielle (`de6799c`)
+
+- Migration SQLite **v30** idempotente (`SCHEMA_VERSION = 30`) : colonnes
+  `embedding`/`embed_model` sur `user_memories`, index FTS5
+  `user_memories_fts` avec triggers et `rebuild`, sauvegarde pré-migration
+  conservée.
+- Embeddings des souvenirs calculés en arrière-plan au `save_memory`
+  (commandes, outil agent, extraction automatique) via le backend réel
+  Ollama → OpenAI-compatible → repli local, cache scopé provider/modèle ;
+  rattrapage au démarrage et lors d'un changement de modèle d'embeddings.
+- Rappel hybride : top-k FTS5 fusionnés en RRF avec le cosinus des vecteurs
+  (seuil configurable `memory.semanticThreshold`, défaut 0,35), repli
+  prioritaire si aucune correspondance ; réglage `memory.semanticRecall`
+  (activé par défaut ; désactivé = zéro injection), chips des souvenirs
+  injectés au-dessus du composer ouvrant `UserMemoryPanel` ; ligne
+  `Mémoire x/y souvenir(s) indexé(s)` dans `glm doctor`.
+- Tests : paraphrase sans mot commun avec backend HTTP factice, ordre RRF,
+  seuil, toggle désactivé = zéro injection, migration/FTS, i18n fr/en.
+
+### T6.2 — Défense anti prompt-injection (`06a739d`)
+
+- Module `crates/glm-tools/src/injection.rs` : heuristiques fr/en
+  (ignore-instructions, impératifs d'outils, outils sensibles, exfiltration
+  URL/e-mail + secrets, syntaxe d'appel d'outil, accès secrets), score de
+  sévérité et extrait ; **23 échantillons** testés + faux positifs README et
+  article de blog ; contenu original jamais altéré.
+- Encapsulation « contenu non fiable » + préambule pour `web_fetch`,
+  `rag_search`, pièces jointes, passages RAG, rapports de sous-agents ;
+  marquage persistant des `tool_calls` (`injection_severity`,
+  `injection_excerpt`, migration v30).
+- UI : bannière repliable « Contenu suspect » (sévérité + extrait) sur le
+  message, badge sur le `tool_call`, réglage `security.injectionPolicy`
+  `log` (défaut) / `strict` (approbation explicite forcée pour le prochain
+  outil d'écriture, y compris dans les sous-agents).
+- Tests Rust : détection, marquage, politique stricte, wrap ; test Vitest
+  de la bannière.
+
+### T6.3 — Adaptateurs : routage complet + sonde (`4fc3cda`, `0cae210`)
+
+- 23 adaptateurs intégrés (Amazon Q retiré honnêtement, alias documenté vers
+  Kiro), **tous routables** : nouveaux modes Crush, Droid, Plandex, Pi,
+  OpenClaw, Cline, Vibe, Antigravity et bindings env Amp/Cursor/Kiro ;
+  fichiers générés en 0600, clé uniquement en env, jamais dans les fichiers.
+- `glm doctor agents [--deep]` : sonde réelle dans un dossier temporaire
+  (`.glm-probe` = OK, sortie OK, timeout 60 s), capture de la forme
+  `plain/json/ndjson`, statut persistant `fleet.agentProbe.<id>`, sortie
+  assainie sans secret ; retry ETXTBSY transitoire.
+- `AgentGallery.tsx` : badges Routable / Validé (sonde) / Non testé (et
+  sonde échouée) + filtre de statut ; `docs/ADAPTERS.md` généré depuis le
+  registre avec test de non-dérive.
+- Tests : 3 faux binaires NDJSON, échec sans fuite de secret, compteurs du
+  registre (23/23/7), bindings privés sans secret.
+
+### T6.4 — Coûts et budgets mensuels (`1ec748c`)
+
+- Agrégats SQL 30 jours jour × provider × modèle pour chat (`messages`),
+  flotte (`agent_runs.cost_usd` v30, coût extrait des NDJSON) et sous-agents
+  (`subagent_runs.cost_usd` + provider/modèle v30) ; commande
+  `cost_report`, total du mois courant dans `glm doctor`.
+- Vue « Coûts » : cartes total 30 j / chat / flotte / sous-agents / mois,
+  barres Chart.js par jour, tableau par provider/modèle, budgets mensuels ;
+  budget mensuel par provider dans Réglages → Modèles & Providers ;
+  bannière Topbar persistante + toast à >80 % et au dépassement via
+  `cost://update`.
+- Tests Rust d'agrégation sur données seedées (frontières de jour,
+  providers multiples, frontière de fenêtre, niveaux de budget), tests
+  Vitest du store de coûts.
+
+### T6.5 — Replan adaptatif de mission (`8d33c4e`)
+
+- Après échec d'une tâche ayant des dépendantes : **un seul** appel de
+  replan au provider courant avec résumés des tâches réussies et erreur,
+  sous-DAG des tâches restantes uniquement (ids nouveaux, dépendances
+  internes validées) ; max 1 replan par mission.
+- Réglage `fleet.autoReplan` (défaut activé) ; remplacement des tâches en
+  attente, persistance `fleet_replans`, événement `fleet://replan`, badge
+  « Replanifié » + historique repliable dans FleetView.
+- Tests provider fake : échec en milieu de DAG → replan ajusté → mission
+  terminée, replan désactivé = propagation d'échec sans appel provider,
+  fallback broadcast préservé.
+
+### T6.6 — Revue LLM avant merge de flotte (`5bab87c`)
+
+- Revue structurée JSON (constats `blocking`/`non_blocking`, fichier, ligne,
+  justification) via le provider courant après `propose_merge`, persistée
+  sur la proposition ; section repliable dans `MergeDialog.tsx` ; revue
+  toujours **fail-open** et jamais bloquante pour l'application.
+- Tests provider fake (constats affichés) + fail-open (JSON invalide,
+  provider en erreur, provider absent), test Vitest de la modale.
+
+### T6.7 — Fiabilité par adaptateur (`b7a4107`)
+
+- Agrégats SQL par agent sur `agent_runs` (taux de succès, durée moyenne,
+  coût, 30 jours) + commande `agent_reliability` ; mini-stats sur les cartes
+  `AgentGallery` ; chip « Recommandé : agent (x % sur n runs) » dans la
+  mission uniquement si ≥ 5 runs d'historique.
+- Tests Rust d'agrégation (frontière de fenêtre, statuts, durée/coût) et
+  tests Vitest cartes + chip.
+
+### T6.8 — Auto-RAG en conversation (`5c51428`)
+
+- Réglage `documents.autoRag` (désactivé par défaut) + seuil
+  `documents.autoRagThreshold` (défaut 0,010) ; recherche hybride
+  silencieuse top-3 à chaque message, bloc contexte encapsulé non fiable,
+  sources persistées (`message_rag_sources` v30) et affichées sous la
+  réponse (titre, page/section, chunk, clic ouvre le fichier).
+- Toggle dans Réglages → Documents et icône rapide dans le Composer ;
+  désactivé = comportement strictement inchangé (aucune recherche).
+- Tests Rust (désactivé par défaut, activation, seuil, top-3, sources),
+  Vitest (affichage des sources, icône du composer).
+
+### Vérifications finales
+
+- `pnpm check` vert : ESLint strict + Prettier 0 erreur, **278 tests
+  Vitest / 63 fichiers**, `cargo fmt --check`, clippy `-D warnings`, Rust
+  **550 passés / 24 ignorés**, **37 tests E2E**, axe-core **0 violation**
+  sur les 14 vues auditées (dont Coûts).
+- Migration v30 idempotente avec sauvegarde pré-migration ; test de
+  restauration du fixture legacy v24 toujours vert (`schema_version = 30`).
+- Aucun secret en clair dans tests/logs/fixtures ; parité i18n fr/en
+  vérifiée ; aucun bump de version (2.12.2 conservée pour la session T7).
+- Nettoyage : toolchain temporaire `/tmp/opencode/glm-tools`, `target/`,
+  `node_modules/` et caches supprimés après vérification.
+
 ## Correctif 2.12.2 — champs de formulaire de la modale de mission
 
 - Commit fix `3c3ccb0` : `.field`, `.field-hint`, `input`/`select`/`textarea`
