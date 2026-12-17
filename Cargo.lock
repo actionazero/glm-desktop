@@ -1604,6 +1604,7 @@ dependencies = [
  "glm-mcp",
  "glm-memory",
  "glm-server",
+ "glm-studio",
  "glm-youtube",
  "reqwest 0.12.28",
  "serde",

@@ -525,30 +525,7 @@ fn print_youtube_studio_sections(style: &Style, db_path: &std::path::Path) -> Ve
 }
 
 fn studio_tts_label() -> Option<String> {
-    let voices_dir = glm_core::data_dir().join("tts").join("voices");
-    let voice = std::fs::read_dir(&voices_dir)
-        .ok()
-        .and_then(|entries| {
-            entries.flatten().map(|entry| entry.path()).find(|path| {
-                path.extension()
-                    .and_then(|value| value.to_str())
-                    .map(|value| value.eq_ignore_ascii_case("onnx"))
-                    .unwrap_or(false)
-            })
-        })
-        .and_then(|path| {
-            path.file_stem()
-                .map(|stem| stem.to_string_lossy().into_owned())
-        });
-    if have("piper") {
-        if let Some(voice) = voice {
-            return Some(format!("Piper ({voice})"));
-        }
-    }
-    if have("edge-tts") {
-        return Some("edge-tts".into());
-    }
-    None
+    glm_studio::detect_tts().map(|engine| engine.label)
 }
 
 fn print_connections_section(

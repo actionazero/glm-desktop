@@ -642,6 +642,97 @@ mod tests {
         );
     }
 
+    struct VariableTts {
+        first_s: f64,
+        second_s: f64,
+    }
+
+    impl TtsBackend for VariableTts {
+        fn name(&self) -> String {
+            "variable-mock-tts".into()
+        }
+
+        fn synthesize(&self, text: &str, output_wav: &Path) -> Result<(), StudioError> {
+            let duration = if text.contains("première") {
+                self.first_s
+            } else {
+                self.second_s
+            };
+            crate::tts::write_silence_wav(output_wav, duration)
+        }
+    }
+
+    #[test]
+    fn narration_to_audio_to_srt_offsets_follow_measured_durations() {
+        if !binary_available("ffprobe") {
+            eprintln!("ffprobe absent : test narration → SRT ignoré");
+            return;
+        }
+        let directory = tempfile::tempdir().expect("tempdir");
+        let narrations = vec![
+            "Ceci est la première narration de la vidéo.".to_string(),
+            "Ceci est la seconde narration, plus brève.".to_string(),
+        ];
+        let tts = VariableTts {
+            first_s: 1.3,
+            second_s: 0.7,
+        };
+        let mut durations = Vec::new();
+        for (index, narration) in narrations.iter().enumerate() {
+            let wav = directory.path().join(format!("scene_{index}.wav"));
+            tts.synthesize(narration, &wav).expect("tts mock");
+            let measured = measure_audio_duration(&wav).expect("ffprobe wav");
+            assert!(
+                (measured - if index == 0 { 1.3 } else { 0.7 }).abs() < 0.05,
+                "durée mesurée {measured}"
+            );
+            durations.push(measured);
+        }
+        let timeline = compute_timeline(&durations, 30, TRANSITION_S);
+        let entries = build_subtitle_entries(&narrations, &durations, &timeline.scene_starts_s);
+        assert_eq!(entries.len(), 2);
+        for (index, entry) in entries.iter().enumerate() {
+            assert!((entry.end_s - entry.start_s - durations[index]).abs() < 1e-9);
+        }
+        assert!((entries[1].start_s - timeline.scene_starts_s[1]).abs() < 1e-9);
+        let srt = format_srt(&entries);
+        let timestamps: Vec<&str> = srt.lines().filter(|line| line.contains("-->")).collect();
+        assert_eq!(timestamps.len(), 2);
+        assert!(timestamps[0].starts_with("00:00:00,000 -->"));
+        let expected_end_ms = (durations[0] * 1000.0).round() as u64;
+        let expected_end = format!(
+            "00:00:{:02},{:03}",
+            (expected_end_ms / 1000) % 60,
+            expected_end_ms % 1000
+        );
+        assert!(
+            timestamps[0].ends_with(&expected_end),
+            "{} vs {}",
+            timestamps[0],
+            expected_end
+        );
+        assert!(srt.contains("Ceci est la première narration"));
+    }
+
+    #[test]
+    fn real_tts_engine_synthesizes_audio_when_installed() {
+        let Some(engine) = crate::tts::detect_tts() else {
+            eprintln!("aucun moteur TTS installé : test réel ignoré");
+            return;
+        };
+        let directory = tempfile::tempdir().expect("tempdir");
+        let wav = directory.path().join("voix.wav");
+        engine
+            .synthesize("Bonjour, ceci est un test de voix.", &wav)
+            .expect("synthèse réelle");
+        let size = std::fs::metadata(&wav).expect("wav").len();
+        assert!(size > 64, "audio vide");
+        if binary_available("ffprobe") {
+            let duration = measure_audio_duration(&wav).expect("durée réelle");
+            assert!(duration > 0.2, "durée trop courte : {duration}");
+        }
+    }
+
     #[tokio::test]
     async fn cancellation_marks_render_canceled() {
         let directory = tempfile::tempdir().expect("tempdir");
