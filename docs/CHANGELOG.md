@@ -2,7 +2,7 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
-## [2.12.0] — 2026-12-17 (en préparation)
+## [2.12.0] — 2026-12-17
 
 ### Sécurité
 - `run_command` sandboxé par défaut via bwrap (réseau coupé, tmpfs `/tmp`,
@@ -63,6 +63,27 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - Documentation remise à jour : D004 (~1 580 clés i18n par langue),
   `docs/MIGRATION_V20.md` archivé (schéma courant v29), compteurs adaptateurs
   harmonisés (24 déclarés / 12 routables / 7 validés), README (T4.5).
+- **Release 2.12.0** : versions alignées dans le workspace Cargo/lock,
+  package.json, tauri.conf.json, PKGBUILD, packaging et README ; `glm
+  --version` = `glm 2.12.0` (T5.1).
+- **Packaging Computer Use** : `wtype` (dépôt `extra`) et `wlrctl` (AUR)
+  ajoutés aux `optdepends` du PKGBUILD et aux prérequis README, OMARCHY et
+  COMPUTER_USE ; paquet Arch reconstruit avec `makepkg -f --nodeps` (T5.2).
+- **Validations réelles** : sandbox `run_command` (réseau coupé, `~/.ssh`
+  bloqué, `unsandboxed` refusé sans approbation persistante puis exécuté et
+  journalisé `privileged`), flotte DAG à deux tâches `opencode` réelles sur
+  Ollama local (injection résumé/diff, relance isolée, merge `--3way` avec
+  tests verts), RAG PDF réel avec `nomic-embed-text` (cosinus 0,64, recherche
+  vectorielle, réindexation automatique), Computer Use Wayland (capture
+  inline, `click`/`type_text` sous approbation, erreur propre X11/XWayland),
+  restauration d'un bundle v24 exporté par l'ancienne release vers le schéma
+  v29 avec compteurs vérifiés (T5.3).
+- **Correctif Computer Use** : `assetProtocol` autorise
+  `screenshots/**` pour l'affichage inline des captures ; test d'erreur
+  Wayland/X11 avant lancement (T5.3).
+- **Compatibilité sauvegardes** : fixture `legacy-v24.glmbackup` (sans secret)
+  et test Rust de restauration `Overwrite` → migration v29, compteurs et
+  sauvegarde pré-restauration vérifiés (T5.4).
 
 ## [2.11.3] — 2026-12-16
 

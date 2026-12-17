@@ -126,29 +126,17 @@ Tool-calling vérifié en local avec `qwen3:8b` : `list_directory` exécuté en
 pleine génération (2 itérations, réponse « 10 »), et avec `qwen2.5:1.5b`.
 
 
-## Paquet final installé (v2.11.3)
+## Paquet final installé (v2.12.0)
 
-Paquet Arch local construit avec `makepkg -f --nodeps` puis installé avec
-`pkexec pacman -U` :
+Paquet Arch local construit avec `makepkg -f --nodeps` et installé avec
+`pkexec pacman -U` (vérifié au début de la session ; build final avec correctif
+Computer Use inclus) :
 
 | Métrique | Valeur |
 |---|---|
-| Version | `glm-desktop 2.11.3-1` / `glm 2.11.3` |
-| Archive | 19 064 794 octets (`.pkg.tar.zst`) |
-| AppImage | 118 135 288 octets (`GLM-Desktop_2.11.3_amd64.AppImage`) |
-| Démarrage interface prête (base neuve isolée) | **631 ms** (`GLM_STARTUP_MS=631`) |
-| Démarrage AppImage (base neuve) | **1 776 ms** (`GLM_STARTUP_MS=1776`) |
-| RAM au repos (RSS app / WebKitWebProcess) | **235 Mo** / **284 Mo** |
-| CPU au repos (app / WebKitWebProcess) | **0,0 %** / **0,7 %** |
-| Palette Ctrl+K | test Rust `took_ms < 100` et E2E `data-took-ms < 100` |
-| Migration SQLite | aucune en 2.11.3 (schéma v24 conservé) |
+| Version | `glm-desktop 2.12.0-1` / `glm 2.12.0` |
+| Archive | `glm-desktop-2.12.0-1-x86_64.pkg.tar.zst` (~19 Mo) |
+| Démarrage interface prête | 584–865 ms (`GLM_STARTUP_MS`, base isolée) |
+| Optimisations | sections Réglages lazy, listes virtualisées > 100, CSS par vue |
+| Migration SQLite | v24 → v29 automatique avec sauvegarde pré-migration |
 
-Vérifications natives : lancement de `/usr/bin/glm-desktop` sur une base neuve
-isolée, bundle frontend `dist` avec `dots-talk` présent et `dots-inhale` absent,
-`pacman -Qkk glm-desktop` sans fichier modifié, aucun coredump ; AppImage
-lancée avec `GLM_STARTUP_MS=1776`. Les mesures historiques de migration v23 → v24
-et le round-trip export/restauration restent documentés dans `docs/CHANGELOG.md`.
-
-Les mesures historiques M8/M12 (GPU Ollama, virtualisation, paquet 1.2.0) sont
-conservées ci-dessus pour référence ; elles ne décrivent pas la version
-courante.
