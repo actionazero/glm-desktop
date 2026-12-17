@@ -272,13 +272,20 @@ export function BotEditor({
 
   return (
     <>
-      <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            onClose();
+          }
+        }}
+      >
         <div
           className="modal modal--editor bot-editor-modal"
           role="dialog"
           aria-modal="true"
           aria-labelledby="bot-editor-title"
-          onClick={(event) => event.stopPropagation()}
         >
           <header className="modal-header">
             <div className="modal-title">

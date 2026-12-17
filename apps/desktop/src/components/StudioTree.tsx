@@ -295,6 +295,7 @@ export function StudioTree() {
         role="tree"
         aria-label={t("studio.tree")}
         ref={treeRef}
+        tabIndex={0}
         onKeyDown={onKeyDown}
       >
         {flattened.length === 0 && (

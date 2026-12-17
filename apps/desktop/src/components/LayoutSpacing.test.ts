@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error les types Node ne sont pas inclus dans le tsconfig de l'UI
 import { readFileSync } from "node:fs";
-// @ts-expect-error idem
+// @ts-expect-error types Node absents du tsconfig UI
 import { fileURLToPath } from "node:url";
 
 function read(path: string): string {

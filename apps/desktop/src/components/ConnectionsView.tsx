@@ -905,13 +905,20 @@ export function ConnectionsView() {
       </div>
 
       {selected && (
-        <div className="modal-backdrop" onClick={() => setSelected(null)}>
+        <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            setSelected(null);
+          }
+        }}
+      >
           <div
             className="modal modal--connection"
             role="dialog"
             aria-modal="true"
             aria-labelledby="connection-title"
-            onClick={(event) => event.stopPropagation()}
           >
             <header className="modal-header">
               <div className="modal-title">

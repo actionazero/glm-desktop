@@ -226,21 +226,21 @@ export function AgentGallery({
     () => [
       {
         key: "installed",
-        label: t("fleet.group.installed"),
+        label: translate(locale, "fleet.group.installed"),
         items: filtered.filter(
           (agent) => agent.kind === "builtin" && agent.installed,
         ),
       },
       {
         key: "available",
-        label: t("fleet.group.available"),
+        label: translate(locale, "fleet.group.available"),
         items: filtered.filter(
           (agent) => agent.kind === "builtin" && !agent.installed,
         ),
       },
       {
         key: "custom",
-        label: t("fleet.group.custom"),
+        label: translate(locale, "fleet.group.custom"),
         items: filtered.filter((agent) => agent.kind === "custom"),
       },
     ],
@@ -386,6 +386,7 @@ export function AgentGallery({
                     {onEndpointChange && (
                       <div
                         className="agent-endpoint"
+                        role="presentation"
                         onClick={(event) => event.stopPropagation()}
                       >
                         {agent.endpoint ? (

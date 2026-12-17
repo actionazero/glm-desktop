@@ -78,13 +78,20 @@ export function WebDialog({
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            onClose();
+          }
+        }}
+      >
       <div
         className="modal modal--web"
         role="dialog"
         aria-modal="true"
         aria-labelledby="web-title"
-        onClick={(event) => event.stopPropagation()}
       >
         <header className="modal-header">
           <div className="modal-title">

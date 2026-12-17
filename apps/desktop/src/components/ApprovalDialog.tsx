@@ -30,6 +30,7 @@ export function ApprovalDialog() {
 
   useEffect(() => {
     if (!approval) return;
+    const currentApproval = approval;
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -44,7 +45,7 @@ export function ApprovalDialog() {
         }
         event.preventDefault();
         if (event.shiftKey) {
-          if (approval!.alwaysAllowEnabled && approval!.autoApprovable) {
+          if (currentApproval.alwaysAllowEnabled && currentApproval.autoApprovable) {
             void resolve(true, "persistent");
           }
           return;
@@ -90,15 +91,22 @@ export function ApprovalDialog() {
   );
 
   return (
-    <div className="modal-backdrop" onClick={() => void resolve(false)}>
+    <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            void resolve(false);
+          }
+        }}
+      >
       <div
         ref={dialogRef}
-        onKeyDown={(event) => trapFocus(event, dialogRef.current)}
+        onKeyDownCapture={(event) => trapFocus(event, dialogRef.current)}
         className="modal modal--approval"
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="approval-title"
-        onClick={(event) => event.stopPropagation()}
       >
         <header className="modal-header">
           <div className="modal-title">

@@ -756,7 +756,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
           checkpoint: null,
           messages: [...state.messages, userMessage],
           stream: {
-            sessionId: sessionId!,
+            sessionId,
             messageId: assistantId,
             content: "",
             reasoning: "",

@@ -44,16 +44,23 @@ export function ConfirmDialog({
   if (!open) return null;
 
   return (
-    <div className="modal-backdrop" onClick={onCancel}>
+    <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            onCancel();
+          }
+        }}
+      >
       <div
         ref={dialogRef}
-        onKeyDown={(event) => trapFocus(event, dialogRef.current)}
+        onKeyDownCapture={(event) => trapFocus(event, dialogRef.current)}
         className="modal modal--small"
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="confirm-title"
         aria-describedby="confirm-message"
-        onClick={(event) => event.stopPropagation()}
       >
         <header className="modal-header">
           <div className="modal-title">

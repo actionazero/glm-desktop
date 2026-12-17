@@ -232,7 +232,7 @@ export function SkillsView() {
     }
   }
 
-  function useSkill(skill: Skill) {
+  function applySkill(skill: Skill) {
     window.dispatchEvent(
       new CustomEvent("glm:composer-draft", {
         detail: t("skills.useDraft", { name: skill.name }),
@@ -345,7 +345,7 @@ export function SkillsView() {
           <button
             type="button"
             className="cta-button cta-primary"
-            onClick={() => useSkill(skill)}
+            onClick={() => applySkill(skill)}
           >
             {t("skills.use")}
           </button>
@@ -480,13 +480,20 @@ export function SkillsView() {
       )}
 
       {selected && (
-        <div className="modal-backdrop" onClick={() => setSelected(null)}>
+        <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            setSelected(null);
+          }
+        }}
+      >
           <div
             className="modal modal--skill"
             role="dialog"
             aria-modal="true"
             aria-labelledby="skill-detail-title"
-            onClick={(event) => event.stopPropagation()}
           >
             <header className="modal-header">
               <div className="modal-title">
@@ -553,7 +560,7 @@ export function SkillsView() {
               <button
                 type="button"
                 className="cta-button cta-primary"
-                onClick={() => useSkill(selected)}
+                onClick={() => applySkill(selected)}
                 title={t("skills.useHint")}
               >
                 <Check size={15} strokeWidth={2} />
@@ -600,13 +607,20 @@ export function SkillsView() {
       )}
 
       {editor && (
-        <div className="modal-backdrop" onClick={() => setEditor(null)}>
+        <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            setEditor(null);
+          }
+        }}
+      >
           <div
             className="modal modal--editor"
             role="dialog"
             aria-modal="true"
             aria-labelledby="skill-editor-title"
-            onClick={(event) => event.stopPropagation()}
           >
             <header className="modal-header">
               <div className="modal-title">
@@ -742,13 +756,20 @@ export function SkillsView() {
       )}
 
       {importOpen && (
-        <div className="modal-backdrop" onClick={() => setImportOpen(false)}>
+        <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            setImportOpen(false);
+          }
+        }}
+      >
           <div
             className="modal modal--skill-import"
             role="dialog"
             aria-modal="true"
             aria-labelledby="skill-import-title"
-            onClick={(event) => event.stopPropagation()}
           >
             <header className="modal-header">
               <div className="modal-title">

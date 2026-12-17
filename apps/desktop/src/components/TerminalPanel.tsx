@@ -57,8 +57,13 @@ function TerminalPane({
   active: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef(tab.title);
   const setStatus = useTerminalStore((state) => state.setStatus);
   const setTitle = useTerminalStore((state) => state.setTitle);
+
+  useEffect(() => {
+    titleRef.current = tab.title;
+  }, [tab.title]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -112,7 +117,7 @@ function TerminalPane({
       void invoke<string | null>("terminal_cwd", { id: tab.id })
         .then((cwd) => {
           if (cwd) {
-            setTitle(tab.id, `${tab.title.split(" — ")[0]} — ${shortCwd(cwd)}`);
+            setTitle(tab.id, `${titleRef.current.split(" — ")[0]} — ${shortCwd(cwd)}`);
           }
         })
         .catch(() => undefined);

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 // @ts-expect-error les types Node ne sont pas inclus dans le tsconfig de l'UI
 import { readFileSync } from "node:fs";
-// @ts-expect-error idem
+// @ts-expect-error types Node absents du tsconfig UI
 import { fileURLToPath } from "node:url";
 import { Sidebar } from "./Sidebar";
 import { SidePanel } from "./SidePanel";

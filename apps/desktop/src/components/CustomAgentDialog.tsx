@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { FlaskConical, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
 import type {
@@ -35,8 +35,9 @@ export function CustomAgentDialog({
     translate(locale, key, vars);
 
   const [name, setName] = useState(initial?.name ?? "");
+  const generatedSeed = useId().replace(/[^a-zA-Z0-9]/g, "");
   const [avatarSeed, setAvatarSeed] = useState(
-    initial?.avatarSeed ?? `agent-${Math.random().toString(36).slice(2, 8)}`,
+    initial?.avatarSeed ?? `agent-${generatedSeed}`,
   );
   const [detection, setDetection] = useState(
     initial?.detectionCommand ?? "",
@@ -108,13 +109,20 @@ export function CustomAgentDialog({
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            onClose();
+          }
+        }}
+      >
       <div
         className="modal modal--custom-agent"
         role="dialog"
         aria-modal="true"
         aria-labelledby="custom-agent-title"
-        onClick={(event) => event.stopPropagation()}
       >
         <header className="modal-header">
           <div className="modal-title">

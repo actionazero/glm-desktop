@@ -226,13 +226,26 @@ export function Palette() {
     }
   }
 
-  let runningIndex = -1;
+  const groupOffsets: number[] = [];
+  let offset = 0;
+  for (const group of visibleGroups) {
+    groupOffsets.push(offset);
+    offset += group.items.length;
+  }
 
   return (
-    <div className="palette-backdrop" onClick={() => setOpen(false)}>
+    <div
+        className="palette-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            setOpen(false);
+          }
+        }}
+      >
       <div
         ref={dialogRef}
-        onKeyDown={(event) => {
+        onKeyDownCapture={(event) => {
           if (event.key === "Escape") {
             event.preventDefault();
             setOpen(false);
@@ -244,7 +257,6 @@ export function Palette() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="palette-title"
-        onClick={(event) => event.stopPropagation()}
         data-took-ms={response?.tookMs ?? 0}
       >
         <h2 id="palette-title" className="sr-only">
@@ -284,8 +296,9 @@ export function Palette() {
           {response && flat.length === 0 && (
             <p className="palette-empty">{t("palette.empty")}</p>
           )}
-          {visibleGroups.map((group) => {
+          {visibleGroups.map((group, groupIndex) => {
             const Icon = GROUP_ICON[group.kind];
+            const groupStart = groupOffsets[groupIndex] ?? 0;
             return (
               <div
                 className="palette-group"
@@ -299,8 +312,8 @@ export function Palette() {
                   <span>{t(GROUP_LABEL[group.kind])}</span>
                   <span className="palette-group-count">{group.items.length}</span>
                 </div>
-                {group.items.map((item) => {
-                  runningIndex += 1;
+                {group.items.map((item, itemIndex) => {
+                  const runningIndex = groupStart + itemIndex;
                   const domId = `palette-item-${runningIndex}`;
                   const selected = runningIndex === activeIndex;
                   return (

@@ -30,13 +30,16 @@ export function CodeEditor({
   const locale = useAppStore((state) => state.locale);
   const hostRef = useRef<HTMLDivElement>(null);
   const changeRef = useRef(onChange);
-  changeRef.current = onChange;
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const dirty = buffer.content !== buffer.original;
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
+
+  useEffect(() => {
+    changeRef.current = onChange;
+  }, [onChange]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -92,7 +95,7 @@ export function CodeEditor({
   }
 
   return (
-    <div className="studio-editor" onKeyDown={onKeyDown}>
+    <div className="studio-editor" role="presentation" onKeyDown={onKeyDown}>
       <header className="studio-editor-head">
         <div className="studio-editor-file">
           <FileCode2 size={15} strokeWidth={1.6} aria-hidden="true" />

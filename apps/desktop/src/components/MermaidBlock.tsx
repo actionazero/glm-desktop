@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 let mermaidPromise: Promise<typeof import("mermaid").default> | null = null;
 
@@ -12,7 +12,8 @@ function loadMermaid() {
 export function MermaidBlock({ code }: { code: string }) {
   const [svg, setSvg] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
-  const idRef = useRef(`mermaid-${Math.random().toString(36).slice(2)}`);
+  const generatedId = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const idRef = useRef(`mermaid-${generatedId}`);
   const theme = document.documentElement.dataset.theme;
 
   useEffect(() => {

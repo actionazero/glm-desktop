@@ -170,13 +170,20 @@ export function SubagentTemplatesDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            onClose();
+          }
+        }}
+      >
         <div
           className="modal modal--profiles modal--templates"
           role="dialog"
           aria-modal="true"
           aria-labelledby="templates-title"
-          onClick={(event) => event.stopPropagation()}
         >
           <header className="modal-header">
             <div className="modal-title">
@@ -281,13 +288,20 @@ export function SubagentTemplatesDialog({ onClose }: { onClose: () => void }) {
       </div>
 
       {editing && (
-        <div className="modal-backdrop" onClick={() => setEditing(null)}>
+        <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            setEditing(null);
+          }
+        }}
+      >
           <div
             className="modal modal--profile-editor modal--template-editor"
             role="dialog"
             aria-modal="true"
             aria-labelledby="template-editor-title"
-            onClick={(event) => event.stopPropagation()}
           >
             <header className="modal-header">
               <div className="modal-title">

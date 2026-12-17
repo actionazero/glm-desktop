@@ -188,7 +188,8 @@ export function Sidebar() {
     const element = navRef.current;
     if (!element) return;
     function update() {
-      setNavOverflow(element!.scrollHeight > element!.clientHeight + 1);
+      if (!element) return;
+      setNavOverflow(element.scrollHeight > element.clientHeight + 1);
     }
     update();
     if (typeof ResizeObserver === "undefined") return;

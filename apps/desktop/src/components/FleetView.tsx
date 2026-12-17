@@ -193,13 +193,20 @@ export function MissionDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            onClose();
+          }
+        }}
+      >
       <div
         className="modal modal--mission"
         role="dialog"
         aria-modal="true"
         aria-labelledby="mission-title"
-        onClick={(event) => event.stopPropagation()}
       >
         <header className="modal-header">
           <div className="modal-title">
@@ -440,13 +447,20 @@ function PanelDialog({
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            onClose();
+          }
+        }}
+      >
       <div
         className="modal modal--panel"
         role="dialog"
         aria-modal="true"
         aria-labelledby="panel-title"
-        onClick={(event) => event.stopPropagation()}
       >
         <header className="modal-header">
           <div className="modal-title">
@@ -533,13 +547,20 @@ function AgentManagerDialog({
 
   return (
     <>
-      <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            onClose();
+          }
+        }}
+      >
         <div
           className="modal modal--agent-manager"
           role="dialog"
           aria-modal="true"
           aria-labelledby="agent-manager-title"
-          onClick={(event) => event.stopPropagation()}
         >
           <header className="modal-header">
             <div className="modal-title">

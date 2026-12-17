@@ -206,13 +206,20 @@ function ProviderEditor({
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            onClose();
+          }
+        }}
+      >
       <div
         className="modal modal--editor"
         role="dialog"
         aria-modal="true"
         aria-labelledby="provider-editor-title"
-        onClick={(event) => event.stopPropagation()}
       >
         <header className="modal-header">
           <div className="modal-title">
@@ -397,8 +404,11 @@ export function SettingsView() {
   const [integrationKeys, setIntegrationKeys] = useState<Record<string, string>>({});
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
-    translate(locale, key, vars);
+  const t = useCallback(
+    (key: MessageKey, vars?: Record<string, string | number>) =>
+      translate(locale, key, vars),
+    [locale],
+  );
 
   const load = useCallback(async () => {
     const results = await Promise.allSettled([
@@ -561,7 +571,7 @@ export function SettingsView() {
     return SECTIONS.filter((entry) =>
       t(entry.key).toLowerCase().includes(needle),
     );
-  }, [search, locale, t]);
+  }, [search, t]);
 
   async function testProvider(provider: ProviderView) {
     setTesting((current) => ({ ...current, [provider.provider.id]: t("settings.providers.testing") }));

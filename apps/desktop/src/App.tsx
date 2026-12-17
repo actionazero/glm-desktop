@@ -212,7 +212,7 @@ export default function App() {
       detachVoiceStreaming();
       void listeners.then((unlisten) => unlisten.forEach((fn) => fn()));
     };
-  }, []);
+  }, [setPanelTab]);
 
   // Préférences globales (apparence, Entrée, lecture auto, raccourcis).
   useEffect(() => {
@@ -443,13 +443,20 @@ export default function App() {
       <WebDialog open={webOpen} onClose={() => setWebOpen(false)} />
       <TaskToasts />
       {closePrompt !== null && (
-        <div className="modal-backdrop" onClick={() => setClosePrompt(null)}>
+        <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            setClosePrompt(null);
+          }
+        }}
+      >
           <div
             className="modal modal--small"
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="close-title"
-            onClick={(event) => event.stopPropagation()}
           >
             <header className="modal-header">
               <h2 id="close-title">{translate(locale, "close.title")}</h2>

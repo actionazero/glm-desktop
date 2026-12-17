@@ -22,7 +22,7 @@ async function main() {
   try {
     baileys = await import("@whiskeysockets/baileys");
     qrcode = await import("qrcode");
-  } catch (error) {
+  } catch {
     emit({
       type: "status",
       status: "error",
@@ -34,7 +34,7 @@ async function main() {
     return;
   }
   const makeWASocket = baileys.default;
-  const { useMultiFileAuthState, DisconnectReason } = baileys;
+  const { useMultiFileAuthState } = baileys;
   const { state, saveCreds } = await useMultiFileAuthState(authDir);
   sock = makeWASocket({ auth: state, printQRInTerminal: false, markOnlineOnConnect: false });
   sock.ev.on("creds.update", saveCreds);

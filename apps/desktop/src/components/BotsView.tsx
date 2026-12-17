@@ -459,13 +459,20 @@ export function BotsView() {
       )}
 
       {importOpen && (
-        <div className="modal-backdrop" onClick={() => setImportOpen(false)}>
+        <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            setImportOpen(false);
+          }
+        }}
+      >
           <div
             className="modal modal--small"
             role="dialog"
             aria-modal="true"
             aria-labelledby="bot-import-title"
-            onClick={(event) => event.stopPropagation()}
           >
             <header className="modal-header">
               <div className="modal-title">

@@ -188,7 +188,7 @@ test("restaure après dry-run, conflits et confirmation", async ({ page }) => {
   await expect(inspect).toContainText("Prompts : 5");
   await expect(inspect).toContainText("3 conflit(s) d’identifiants");
   await expect(inspect).toContainText("secrets en clair");
-  let calls = await page.evaluate(
+  const calls = await page.evaluate(
     () => (window as unknown as { __glmE2E: { backup: { calls: string[] } } }).__glmE2E.backup.calls,
   );
   expect(calls).toContain("inspect:/tmp/e2e-restore.glmbackup");

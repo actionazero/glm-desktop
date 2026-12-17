@@ -251,7 +251,7 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
           <Download size={15} strokeWidth={1.5} /> {t("data.export.title")}
         </h4>
         <p className="settings-footnote">{t("data.export.hint")}</p>
-        <label className="setting-toggle">
+        <div className="setting-toggle">
           <span>
             <strong>{t("data.export.includeSecrets")}</strong>
             <span>{t("data.export.includeSecretsHint")}</span>
@@ -265,7 +265,7 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
           >
             <span />
           </button>
-        </label>
+        </div>
         {includeSecrets && (
           <p className="settings-warning" role="note">
             <ShieldAlert size={14} strokeWidth={1.5} /> {t("data.export.secretsWarning")}
@@ -373,7 +373,7 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
               </span>
             </label>
             {inspect.manifest.includesSecrets && (
-              <label className="setting-toggle">
+              <div className="setting-toggle">
                 <span>
                   <strong>{t("data.restore.secrets")}</strong>
                   <span>{t("data.restore.secretsHint")}</span>
@@ -387,7 +387,7 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
                 >
                   <span />
                 </button>
-              </label>
+              </div>
             )}
             <div className="setting-row">
               <div>

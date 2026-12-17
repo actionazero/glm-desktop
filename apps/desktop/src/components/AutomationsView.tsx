@@ -230,13 +230,20 @@ function AutomationForm({
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            onClose();
+          }
+        }}
+      >
       <div
         className="modal modal--automation"
         role="dialog"
         aria-modal="true"
         aria-labelledby="automation-form-title"
-        onClick={(event) => event.stopPropagation()}
       >
         <header className="modal-header">
           <div className="modal-title">
@@ -495,13 +502,20 @@ function HistoryPanel({
   const filtered = runs.filter((run) => run.automationId === automation.id);
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            onClose();
+          }
+        }}
+      >
       <div
         className="modal modal--automation-history"
         role="dialog"
         aria-modal="true"
         aria-labelledby="automation-history-title"
-        onClick={(event) => event.stopPropagation()}
       >
         <header className="modal-header">
           <div className="modal-title">

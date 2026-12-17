@@ -100,7 +100,7 @@ export function DiffViewer({ diff, busy, onHunk }: DiffViewerProps) {
   useEffect(() => {
     // Repart du premier hunk quand un nouveau diff est ouvert.
     setActive(hunks[0]?.hunk.id ?? null);
-  }, [diff.text]);
+  }, [diff.text, hunks]);
 
   function navigate(delta: number) {
     if (hunks.length === 0) return;

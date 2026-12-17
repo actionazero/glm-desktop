@@ -171,7 +171,7 @@ export function UserMemoryPanel({
 
   return (
     <>
-      <div className="memory-panel-backdrop" onClick={onClose} />
+      <div className="memory-panel-backdrop" role="presentation" onClick={onClose} />
       <aside
         className="memory-panel"
         role="dialog"

@@ -93,15 +93,22 @@ export function DoctorDialog() {
     : [];
 
   return (
-    <div className="modal-backdrop" onClick={() => setOpen(false)}>
+    <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            setOpen(false);
+          }
+        }}
+      >
       <div
         ref={dialogRef}
-        onKeyDown={(event) => trapFocus(event, dialogRef.current)}
+        onKeyDownCapture={(event) => trapFocus(event, dialogRef.current)}
         className="modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="doctor-title"
-        onClick={(event) => event.stopPropagation()}
       >
         <header className="modal-header">
           <div className="modal-title">

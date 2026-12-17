@@ -62,8 +62,11 @@ export function StudioView() {
   const [confirm, setConfirm] = useState<Confirmation | null>(null);
   const [applying, setApplying] = useState(false);
 
-  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
-    translate(locale, key, vars);
+  const t = useCallback(
+    (key: MessageKey, vars?: Record<string, string | number>) =>
+      translate(locale, key, vars),
+    [locale],
+  );
 
   useEffect(() => {
     // Le changement de dossier de travail réinitialise l'arbre, l'éditeur et
@@ -156,7 +159,7 @@ export function StudioView() {
         </div>
       </header>
 
-      <nav className="studio-tabs" role="tablist" aria-label={t("studio.title")}>
+      <div className="studio-tabs" role="tablist" aria-label={t("studio.title")}>
         {TABS.map(({ id, key, icon: Icon }) => (
           <button
             key={id}
@@ -173,7 +176,7 @@ export function StudioView() {
             )}
           </button>
         ))}
-      </nav>
+      </div>
 
       {error && (
         <div className="studio-error" role="alert">

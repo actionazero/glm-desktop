@@ -327,13 +327,20 @@ export function PromptLibrary() {
       )}
 
       {editing && (
-        <div className="modal-backdrop" onClick={() => setEditing(null)}>
+        <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            setEditing(null);
+          }
+        }}
+      >
           <div
             className="modal modal--prompt-editor"
             role="dialog"
             aria-modal="true"
             aria-labelledby="prompt-editor-title"
-            onClick={(event) => event.stopPropagation()}
           >
             <header className="modal-header">
               <h2 id="prompt-editor-title">

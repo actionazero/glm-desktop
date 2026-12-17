@@ -102,13 +102,20 @@ export function SubagentLaunchDialog({
 
   return (
     <>
-      <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal-backdrop"
+        role="presentation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            onClose();
+          }
+        }}
+      >
         <div
           className="modal modal--subagent-launch"
           role="dialog"
           aria-modal="true"
           aria-labelledby="subagent-launch-title"
-          onClick={(event) => event.stopPropagation()}
         >
           <header className="modal-header">
             <div className="modal-title">

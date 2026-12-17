@@ -152,7 +152,7 @@ export function Composer() {
           kind: "skill" as const,
           value: skill.id,
           label: skill.name,
-          hint: t("composer.skillHint"),
+          hint: translate(locale, "composer.skillHint"),
         }));
     }
     const match = /(^|\s)@([^\s@]*)$/.exec(value);
@@ -169,7 +169,7 @@ export function Composer() {
         kind: "bot" as const,
         value: bot.id,
         label: bot.name,
-        hint: t("composer.mention.bot"),
+        hint: translate(locale, "composer.mention.bot"),
       }));
     return [...botMatches, { kind: "file" as const }];
   }, [value, commands, bots, activeBot, locale, dismissed, skills]);

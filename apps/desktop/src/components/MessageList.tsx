@@ -311,7 +311,7 @@ export function MessageList({
       window.clearTimeout(timeout);
       observer.disconnect();
     };
-  }, [messages.length, loading, virtualizer]);
+  }, [messages.length, loading, virtualizer, scrollRef]);
 
   const items = virtualizer.getVirtualItems();
 
