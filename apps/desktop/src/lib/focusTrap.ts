@@ -8,7 +8,10 @@ const FOCUSABLE_SELECTOR = [
 ].join(",");
 
 /** Garde le focus clavier (Tab / Shift+Tab) à l'intérieur d'une modale. */
-export function trapFocus(event: KeyboardEvent | React.KeyboardEvent, container: HTMLElement | null) {
+export function trapFocus(
+  event: KeyboardEvent | React.KeyboardEvent,
+  container: HTMLElement | null,
+) {
   if (event.key !== "Tab" || !container) return;
   const items = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
     (element) =>

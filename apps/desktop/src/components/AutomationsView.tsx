@@ -100,10 +100,7 @@ function fieldsFrom(config: AutomationTriggerConfig): TriggerFields {
   };
 }
 
-function configFrom(
-  kind: AutomationTriggerKind,
-  fields: TriggerFields,
-): AutomationTriggerConfig {
+function configFrom(kind: AutomationTriggerKind, fields: TriggerFields): AutomationTriggerConfig {
   switch (kind) {
     case "cron":
       return { expression: fields.expression.trim() };
@@ -112,9 +109,7 @@ function configFrom(
     case "connector":
       return {
         connectionId: fields.connectionId.trim(),
-        ...(fields.eventKind.trim()
-          ? { eventKind: fields.eventKind.trim() }
-          : {}),
+        ...(fields.eventKind.trim() ? { eventKind: fields.eventKind.trim() } : {}),
       };
     case "file":
       return { path: fields.path.trim() || ".", events: fields.events };
@@ -150,9 +145,7 @@ function AutomationForm({
         }
       : emptyAutomation(),
   );
-  const [fields, setFields] = useState<TriggerFields>(() =>
-    fieldsFrom(draft.triggerConfig),
-  );
+  const [fields, setFields] = useState<TriggerFields>(() => fieldsFrom(draft.triggerConfig));
   const [connectors, setConnectors] = useState<ConnectionView[]>([]);
   const [cronNext, setCronNext] = useState<number | null>(null);
   const [cronError, setCronError] = useState<string | null>(null);
@@ -231,14 +224,14 @@ function AutomationForm({
 
   return (
     <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            onClose();
-          }
-        }}
-      >
+      className="modal-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
       <div
         className="modal modal--automation"
         role="dialog"
@@ -271,9 +264,7 @@ function AutomationForm({
               <input
                 autoFocus
                 value={draft.name}
-                onChange={(event) =>
-                  setDraft({ ...draft, name: event.target.value })
-                }
+                onChange={(event) => setDraft({ ...draft, name: event.target.value })}
               />
             </label>
             <label className="field">
@@ -302,9 +293,7 @@ function AutomationForm({
             <span>{t("automations.form.description")}</span>
             <input
               value={draft.description}
-              onChange={(event) =>
-                setDraft({ ...draft, description: event.target.value })
-              }
+              onChange={(event) => setDraft({ ...draft, description: event.target.value })}
             />
           </label>
           <label className="field">
@@ -313,18 +302,14 @@ function AutomationForm({
               rows={5}
               maxLength={8000}
               value={draft.prompt}
-              onChange={(event) =>
-                setDraft({ ...draft, prompt: event.target.value })
-              }
+              onChange={(event) => setDraft({ ...draft, prompt: event.target.value })}
             />
           </label>
 
           <div className="field">
             <span>{t("automations.form.trigger")}</span>
             <div className="automation-triggers" role="tablist">
-              {(
-                ["cron", "interval", "connector", "file"] as const
-              ).map((kind) => (
+              {(["cron", "interval", "connector", "file"] as const).map((kind) => (
                 <button
                   key={kind}
                   type="button"
@@ -345,9 +330,7 @@ function AutomationForm({
               <input
                 value={fields.expression}
                 placeholder="*/15 * * * *"
-                onChange={(event) =>
-                  setFields({ ...fields, expression: event.target.value })
-                }
+                onChange={(event) => setFields({ ...fields, expression: event.target.value })}
               />
               <span className="field-hint">
                 {cronError
@@ -385,9 +368,7 @@ function AutomationForm({
                 <span>{t("automations.form.connector")}</span>
                 <select
                   value={fields.connectionId}
-                  onChange={(event) =>
-                    setFields({ ...fields, connectionId: event.target.value })
-                  }
+                  onChange={(event) => setFields({ ...fields, connectionId: event.target.value })}
                 >
                   <option value="">—</option>
                   {connectors.map((connection) => (
@@ -396,18 +377,14 @@ function AutomationForm({
                     </option>
                   ))}
                 </select>
-                <span className="field-hint">
-                  {t("automations.form.connectorHint")}
-                </span>
+                <span className="field-hint">{t("automations.form.connectorHint")}</span>
               </label>
               <label className="field">
                 <span>{t("automations.form.eventKind")}</span>
                 <input
                   value={fields.eventKind}
                   placeholder="message, mention…"
-                  onChange={(event) =>
-                    setFields({ ...fields, eventKind: event.target.value })
-                  }
+                  onChange={(event) => setFields({ ...fields, eventKind: event.target.value })}
                 />
               </label>
             </>
@@ -420,9 +397,7 @@ function AutomationForm({
                 <input
                   value={fields.path}
                   placeholder="src"
-                  onChange={(event) =>
-                    setFields({ ...fields, path: event.target.value })
-                  }
+                  onChange={(event) => setFields({ ...fields, path: event.target.value })}
                 />
               </label>
               <div className="field">
@@ -435,9 +410,7 @@ function AutomationForm({
                         checked={fields.events.includes(event)}
                         onChange={() => toggleEvent(event)}
                       />
-                      <span>
-                        {t(`automations.form.event.${event}` as MessageKey)}
-                      </span>
+                      <span>{t(`automations.form.event.${event}` as MessageKey)}</span>
                     </label>
                   ))}
                 </div>
@@ -449,9 +422,7 @@ function AutomationForm({
             <input
               type="checkbox"
               checked={draft.enabled}
-              onChange={(event) =>
-                setDraft({ ...draft, enabled: event.target.checked })
-              }
+              onChange={(event) => setDraft({ ...draft, enabled: event.target.checked })}
             />
             <span>{t("automations.form.enabled")}</span>
           </label>
@@ -503,14 +474,14 @@ function HistoryPanel({
 
   return (
     <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            onClose();
-          }
-        }}
-      >
+      className="modal-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
       <div
         className="modal modal--automation-history"
         role="dialog"
@@ -536,9 +507,7 @@ function HistoryPanel({
           </button>
         </header>
         <div className="modal-body automation-history">
-          {filtered.length === 0 && (
-            <p className="skills-empty">{t("automations.historyEmpty")}</p>
-          )}
+          {filtered.length === 0 && <p className="skills-empty">{t("automations.historyEmpty")}</p>}
           {filtered.map((run) => (
             <article className={`run-row is-${run.status}`} key={run.id}>
               <header className="run-row-head">
@@ -561,9 +530,7 @@ function HistoryPanel({
                 )}
               </header>
               {run.durationMs !== null && (
-                <p className="field-hint">
-                  {(run.durationMs / 1000).toFixed(1)} s
-                </p>
+                <p className="field-hint">{(run.durationMs / 1000).toFixed(1)} s</p>
               )}
               {run.error && <p className="subagent-error">{run.error}</p>}
               {run.summary && <pre className="run-summary">{run.summary}</pre>}
@@ -600,9 +567,7 @@ function AutomationCard({
   }
 
   return (
-    <article
-      className={`automation-card ${automation.enabled ? "is-enabled" : "is-paused"}`}
-    >
+    <article className={`automation-card ${automation.enabled ? "is-enabled" : "is-paused"}`}>
       <header className="automation-card-head">
         <span className={`automation-dot ${automation.enabled ? "is-on" : ""}`} />
         <div className="automation-card-title">
@@ -612,18 +577,12 @@ function AutomationCard({
             {triggerLabel(automation, t("automations.never"))}
           </span>
         </div>
-        <span
-          className={`automation-state ${automation.enabled ? "is-on" : ""}`}
-        >
-          {automation.enabled
-            ? t("automations.enabled")
-            : t("automations.disabled")}
+        <span className={`automation-state ${automation.enabled ? "is-on" : ""}`}>
+          {automation.enabled ? t("automations.enabled") : t("automations.disabled")}
         </span>
       </header>
 
-      {automation.description && (
-        <p className="automation-description">{automation.description}</p>
-      )}
+      {automation.description && <p className="automation-description">{automation.description}</p>}
 
       <div className="automation-meta">
         <span>
@@ -641,8 +600,8 @@ function AutomationCard({
         {automation.profileId && (
           <span>
             <Users size={12} />{" "}
-            {profiles.find((profile) => profile.id === automation.profileId)
-              ?.name ?? automation.profileId}
+            {profiles.find((profile) => profile.id === automation.profileId)?.name ??
+              automation.profileId}
           </span>
         )}
       </div>
@@ -661,16 +620,8 @@ function AutomationCard({
           type="button"
           className={`icon-button ${automation.enabled ? "is-active" : ""}`}
           onClick={() => void toggle(automation.id, !automation.enabled)}
-          title={
-            automation.enabled
-              ? t("automations.disabled")
-              : t("automations.enabled")
-          }
-          aria-label={
-            automation.enabled
-              ? t("automations.disabled")
-              : t("automations.enabled")
-          }
+          title={automation.enabled ? t("automations.disabled") : t("automations.enabled")}
+          aria-label={automation.enabled ? t("automations.disabled") : t("automations.enabled")}
         >
           <Power size={14} strokeWidth={1.5} />
         </button>
@@ -709,19 +660,14 @@ export function AutomationsView() {
   const setNotice = useAutomationsStore((state) => state.setNotice);
 
   const [tab, setTab] = useState<"automations" | "prompts">("automations");
-  const [editor, setEditor] = useState<AutomationRecord | null | undefined>(
-    undefined,
-  );
+  const [editor, setEditor] = useState<AutomationRecord | null | undefined>(undefined);
   const [history, setHistory] = useState<AutomationRecord | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<AutomationRecord | null>(
-    null,
-  );
+  const [pendingDelete, setPendingDelete] = useState<AutomationRecord | null>(null);
   const [profilesOpen, setProfilesOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
 
   const t = useCallback(
-    (key: MessageKey, vars?: Record<string, string | number>) =>
-      translate(locale, key, vars),
+    (key: MessageKey, vars?: Record<string, string | number>) => translate(locale, key, vars),
     [locale],
   );
 
@@ -762,19 +708,11 @@ export function AutomationsView() {
             <p className="automations-subtitle">{t("automations.subtitle")}</p>
           </div>
           <div className="skills-header-actions">
-            <button
-              type="button"
-              className="cta-button"
-              onClick={() => setTemplatesOpen(true)}
-            >
+            <button type="button" className="cta-button" onClick={() => setTemplatesOpen(true)}>
               <Users size={15} strokeWidth={1.5} />
               {t("templates.manage")}
             </button>
-            <button
-              type="button"
-              className="cta-button"
-              onClick={() => setProfilesOpen(true)}
-            >
+            <button type="button" className="cta-button" onClick={() => setProfilesOpen(true)}>
               <Users size={15} strokeWidth={1.5} />
               {t("profiles.title")}
             </button>
@@ -814,11 +752,7 @@ export function AutomationsView() {
         {error && (
           <div className="fleet-error" role="alert">
             <span>{error}</span>
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => setError(null)}
-            >
+            <button type="button" className="text-button" onClick={() => setError(null)}>
               {t("common.dismiss")}
             </button>
           </div>
@@ -877,25 +811,17 @@ export function AutomationsView() {
           onClose={() => setEditor(undefined)}
           onSaved={(created) => {
             setEditor(undefined);
-            setNotice(
-              created ? t("automations.created") : t("automations.updated"),
-            );
+            setNotice(created ? t("automations.created") : t("automations.updated"));
             void load();
           }}
         />
       )}
 
-      {history && (
-        <HistoryPanel automation={history} onClose={() => setHistory(null)} />
-      )}
+      {history && <HistoryPanel automation={history} onClose={() => setHistory(null)} />}
 
-      {profilesOpen && (
-        <SubagentProfilesDialog onClose={() => setProfilesOpen(false)} />
-      )}
+      {profilesOpen && <SubagentProfilesDialog onClose={() => setProfilesOpen(false)} />}
 
-      {templatesOpen && (
-        <SubagentTemplatesDialog onClose={() => setTemplatesOpen(false)} />
-      )}
+      {templatesOpen && <SubagentTemplatesDialog onClose={() => setTemplatesOpen(false)} />}
 
       <ConfirmDialog
         open={pendingDelete !== null}

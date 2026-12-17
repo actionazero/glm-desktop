@@ -60,9 +60,7 @@ describe("Grille d'espacement et layouts", () => {
     expect(app).toMatch(/body\.dots-talk \.dot--speaking \.dot-mouth\s*\{[^}]*transform:/s);
     expect(app).toMatch(/body\.dots-tick \.dot--thinking\s*\{[^}]*transform:/s);
     expect(app).toMatch(/body\.dots-tick \.dot--speaking\s*\{[^}]*transform:/s);
-    expect(app).not.toMatch(
-      /body\.dots-tick \.dot--(?:thinking|speaking)\s*\{[^}]*scale\(/s,
-    );
+    expect(app).not.toMatch(/body\.dots-tick \.dot--(?:thinking|speaking)\s*\{[^}]*scale\(/s);
     expect(app).not.toMatch(/\.dot[^{]*\{[^}]*animation:[^;}]*infinite/s);
     expect(app).not.toMatch(
       /\.dot-(?:body-group|eyes|mouth|eye|stage-halo)[^{]*\{[^}]*animation:/s,

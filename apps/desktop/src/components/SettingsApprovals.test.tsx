@@ -88,9 +88,7 @@ beforeEach(() => {
         current = {
           ...current,
           tools: current.tools.map((tool) =>
-            tool.name === input.tool
-              ? { ...tool, blacklisted: input.blacklisted }
-              : tool,
+            tool.name === input.tool ? { ...tool, blacklisted: input.blacklisted } : tool,
           ),
         };
         return undefined;
@@ -120,18 +118,14 @@ describe("Réglages — Outils & approbations", () => {
         tool: "web_search",
       }),
     );
-    expect(
-      await screen.findByText(/Aucune approbation : chaque outil confirmé/),
-    ).toBeTruthy();
+    expect(await screen.findByText(/Aucune approbation : chaque outil confirmé/)).toBeTruthy();
   });
 
   it("révoque toutes les approbations", async () => {
     render(<SettingsView />);
     const button = await screen.findByRole("button", { name: /Tout révoquer/ });
     fireEvent.click(button);
-    await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("approvals_revoke_all"),
-    );
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("approvals_revoke_all"));
   });
 
   it("gère la liste noire de sécurité", async () => {

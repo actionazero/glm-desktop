@@ -84,9 +84,7 @@ describe("Composer et témoin de budget", () => {
       budget: budget({ exhausted: true, checkpoint: "Bilan et prochaine étape." }),
     });
     const { container } = render(<Composer />);
-    fireEvent.click(
-      container.querySelector(".composer-budget.is-action") as HTMLButtonElement,
-    );
+    fireEvent.click(container.querySelector(".composer-budget.is-action") as HTMLButtonElement);
     expect(vi.mocked(invoke)).toHaveBeenCalledWith(
       "resume_generation",
       expect.objectContaining({ sessionId: "s1", messageId: "m1" }),

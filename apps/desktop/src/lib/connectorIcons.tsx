@@ -14,13 +14,7 @@ import {
 } from "lucide-react";
 
 /** Icône lucide d'un connecteur (carte, flux et badge de source chat). */
-export function ConnectorIcon({
-  id,
-  size = 13,
-}: {
-  id: string;
-  size?: number;
-}): ReactNode {
+export function ConnectorIcon({ id, size = 13 }: { id: string; size?: number }): ReactNode {
   switch (id) {
     case "telegram":
       return <Send size={size} strokeWidth={1.7} />;

@@ -47,9 +47,7 @@ describe("Réglages — Voix Superwhisper", () => {
   it("affiche Superwhisper prêt et permet de le choisir", async () => {
     render(<SettingsView />);
     expect(await screen.findByText("STT : superwhisper")).toBeTruthy();
-    const select = screen.getByDisplayValue(
-      "Automatique (Superwhisper si disponible)",
-    );
+    const select = screen.getByDisplayValue("Automatique (Superwhisper si disponible)");
     fireEvent.change(select, { target: { value: "superwhisper" } });
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("set_setting", {
@@ -88,9 +86,7 @@ describe("Réglages — Voix Superwhisper", () => {
       }),
     );
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Ouvrir la Conversation" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Ouvrir la Conversation" }));
     expect(useAppStore.getState().view).toBe("conversation");
   });
 });

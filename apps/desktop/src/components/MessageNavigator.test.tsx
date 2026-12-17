@@ -50,9 +50,7 @@ describe("MessageNavigator", () => {
         onNext={() => undefined}
       />,
     );
-    expect(
-      (screen.getByLabelText("Message précédent") as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect((screen.getByLabelText("Message précédent") as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("propose « sauter au plus récent » sur le dernier message", () => {
@@ -74,13 +72,7 @@ describe("MessageNavigator", () => {
     const onPrevious = vi.fn();
     const onNext = vi.fn();
     render(
-      <MessageNavigator
-        visible
-        position={2}
-        total={4}
-        onPrevious={onPrevious}
-        onNext={onNext}
-      />,
+      <MessageNavigator visible position={2} total={4} onPrevious={onPrevious} onNext={onNext} />,
     );
     fireEvent.click(screen.getByLabelText("Message précédent"));
     fireEvent.click(screen.getByLabelText("Message suivant"));

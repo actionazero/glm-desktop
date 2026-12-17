@@ -18,20 +18,18 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 const RECENTS = ["/home/azero/Work/projet", "/home/azero/Documents"];
 
 function mockBackend() {
-  vi.mocked(invoke).mockImplementation(
-    async (command: string, args?: unknown) => {
-      switch (command) {
-        case "set_working_dir":
-          return (args as { path: string }).path;
-        case "list_recent_dirs":
-          return RECENTS;
-        case "clear_working_dir":
-          return undefined;
-        default:
-          throw new Error(`commande inattendue : ${command}`);
-      }
-    },
-  );
+  vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+    switch (command) {
+      case "set_working_dir":
+        return (args as { path: string }).path;
+      case "list_recent_dirs":
+        return RECENTS;
+      case "clear_working_dir":
+        return undefined;
+      default:
+        throw new Error(`commande inattendue : ${command}`);
+    }
+  });
 }
 
 beforeEach(() => {
@@ -75,13 +73,9 @@ describe("WorkingDirMenu", () => {
 
     fireEvent.click(screen.getByText("projet"));
     await waitFor(() =>
-      expect(onNotice).toHaveBeenCalledWith(
-        "Dossier de travail : /home/azero/Work/projet",
-      ),
+      expect(onNotice).toHaveBeenCalledWith("Dossier de travail : /home/azero/Work/projet"),
     );
-    expect(useWorkspaceStore.getState().workingDir).toBe(
-      "/home/azero/Work/projet",
-    );
+    expect(useWorkspaceStore.getState().workingDir).toBe("/home/azero/Work/projet");
     expect(useWorkspaceStore.getState().recentDirs).toEqual(RECENTS);
   });
 
@@ -107,9 +101,7 @@ describe("WorkingDirMenu", () => {
         path: "/home/azero/Work/nouveau",
       }),
     );
-    expect(onNotice).toHaveBeenCalledWith(
-      "Dossier de travail : /home/azero/Work/nouveau",
-    );
+    expect(onNotice).toHaveBeenCalledWith("Dossier de travail : /home/azero/Work/nouveau");
   });
 
   it("retire le dossier de travail", async () => {

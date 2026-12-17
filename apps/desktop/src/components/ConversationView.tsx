@@ -24,9 +24,7 @@ const MODE_LABEL: Record<VoiceModeState, MessageKey> = {
 };
 
 /** Dernières paroles de l'assistant, pour le fil conversationnel. */
-function lastAssistantText(
-  messages: Array<{ role: string; content: string }>,
-): string | null {
+function lastAssistantText(messages: Array<{ role: string; content: string }>): string | null {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
     if (message.role === "assistant" && message.content.trim()) {
@@ -74,9 +72,7 @@ export function ConversationView() {
   const meterLevel = Math.max(0, Math.min(1, level));
   const lastTurn = turns[turns.length - 1];
   const liveTranscript = transcript ?? lastTurn?.text ?? null;
-  const speakingLabel = speaking
-    ? t("conversation.speakingNow", { count: pending })
-    : null;
+  const speakingLabel = speaking ? t("conversation.speakingNow", { count: pending }) : null;
 
   function openVoiceSettings() {
     setSettingsSection("voice");
@@ -102,11 +98,7 @@ export function ConversationView() {
             </h1>
             <p className="conversation-subtitle">{t("conversation.subtitle")}</p>
           </div>
-          <button
-            type="button"
-            className="conversation-settings"
-            onClick={openVoiceSettings}
-          >
+          <button type="button" className="conversation-settings" onClick={openVoiceSettings}>
             <Settings2 size={15} strokeWidth={1.7} />
             {t("conversation.settings")}
           </button>
@@ -133,13 +125,15 @@ export function ConversationView() {
               onClick={() => void (active ? stop() : start())}
               aria-label={active ? t("conversation.stop") : t("conversation.start")}
             >
-              {active ? <MicOff size={30} strokeWidth={1.6} /> : <Mic size={30} strokeWidth={1.6} />}
+              {active ? (
+                <MicOff size={30} strokeWidth={1.6} />
+              ) : (
+                <Mic size={30} strokeWidth={1.6} />
+              )}
             </button>
             <div className="conversation-control-copy">
               <strong>{active ? t("conversation.stop") : t("conversation.start")}</strong>
-              <span>
-                {active ? t("conversation.listeningHint") : t("conversation.idleHint")}
-              </span>
+              <span>{active ? t("conversation.listeningHint") : t("conversation.idleHint")}</span>
             </div>
 
             <div className="conversation-level" aria-hidden="true">
@@ -150,9 +144,7 @@ export function ConversationView() {
                   style={{ width: `${Math.round(meterLevel * 100)}%` }}
                 />
               </span>
-              <span className="conversation-level-value">
-                {Math.round(meterLevel * 100)}%
-              </span>
+              <span className="conversation-level-value">{Math.round(meterLevel * 100)}%</span>
             </div>
 
             <div className="conversation-actions">
@@ -196,9 +188,7 @@ export function ConversationView() {
             <div className="conversation-thread-head">
               <span>{t("conversation.live")}</span>
               {liveTranscript && (
-                <span className="conversation-thread-badge">
-                  {t("conversation.lastSegment")}
-                </span>
+                <span className="conversation-thread-badge">{t("conversation.lastSegment")}</span>
               )}
             </div>
 
@@ -217,34 +207,43 @@ export function ConversationView() {
 
             {assistantText && (
               <div className="conversation-bubble is-assistant">
-                <span className="conversation-bubble-role">
-                  {t("conversation.assistant")}
-                </span>
+                <span className="conversation-bubble-role">{t("conversation.assistant")}</span>
                 <p>{assistantText.slice(0, 1_600)}</p>
               </div>
             )}
 
             {turns.length > 1 && (
               <ul className="conversation-history">
-                {turns.slice(0, -1).slice(-4).map((turn) => (
-                  <li key={turn.id}>
-                    <span>{new Date(turn.at).toLocaleTimeString(locale, {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}</span>
-                    <p>{turn.text}</p>
-                  </li>
-                ))}
+                {turns
+                  .slice(0, -1)
+                  .slice(-4)
+                  .map((turn) => (
+                    <li key={turn.id}>
+                      <span>
+                        {new Date(turn.at).toLocaleTimeString(locale, {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                      <p>{turn.text}</p>
+                    </li>
+                  ))}
               </ul>
             )}
           </section>
         </div>
 
         <footer className="conversation-footer">
-          <span>{t("conversation.engine", {
-            stt: voiceStatus?.sttReady ? t("conversation.engineReady") : t("conversation.engineMissing"),
-            tts: voiceStatus?.ttsReady ? t("conversation.engineReady") : t("conversation.engineMissing"),
-          })}</span>
+          <span>
+            {t("conversation.engine", {
+              stt: voiceStatus?.sttReady
+                ? t("conversation.engineReady")
+                : t("conversation.engineMissing"),
+              tts: voiceStatus?.ttsReady
+                ? t("conversation.engineReady")
+                : t("conversation.engineMissing"),
+            })}
+          </span>
           <button type="button" className="text-button" onClick={openVoiceSettings}>
             {t("settings.section.voice")}
           </button>

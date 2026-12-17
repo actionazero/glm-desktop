@@ -1,12 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ChatMessage, ConnectionEventItem, ConnectionView } from "@glm/shared";
 import { ConnectionsView } from "./ConnectionsView";
@@ -194,9 +187,7 @@ describe("Connexions — états vérifiés et actions", () => {
     expect(screen.getByText("Connecté")).toBeTruthy();
     expect(screen.getByText("Erreur")).toBeTruthy();
     expect(screen.getByText("Connexion requise")).toBeTruthy();
-    expect(
-      screen.getByText(/Jeton expiré ou révoqué — régénérez-le dans WhatsApp/),
-    ).toBeTruthy();
+    expect(screen.getByText(/Jeton expiré ou révoqué — régénérez-le dans WhatsApp/)).toBeTruthy();
     const telegramCard = screen.getByText("Telegram").closest(".connection-card") as HTMLElement;
     fireEvent.click(within(telegramCard).getByRole("button", { name: "Configurer" }));
     const dialog = await screen.findByRole("dialog", { name: /Telegram/ });
@@ -301,7 +292,8 @@ describe("Connexions — états vérifiés et actions", () => {
         catalogue = [updated];
         return updated;
       }
-      if (original) return (original as (cmd: string, a?: unknown) => Promise<unknown>)(command, args);
+      if (original)
+        return (original as (cmd: string, a?: unknown) => Promise<unknown>)(command, args);
       return undefined;
     });
     render(<ConnectionsView />);
@@ -339,9 +331,7 @@ describe("Connexions — états vérifiés et actions", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Connecter" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Connecter avec OAuth")).toBeTruthy();
-    expect(
-      within(dialog).getByPlaceholderText("Collez le jeton du bot / PAT"),
-    ).toBeTruthy();
+    expect(within(dialog).getByPlaceholderText("Collez le jeton du bot / PAT")).toBeTruthy();
   });
 
   it("OAuth signale les champs manquants puis lance la connexion", async () => {
@@ -366,7 +356,8 @@ describe("Connexions — états vérifiés et actions", () => {
       if (command === "connection_oauth_start") {
         return "Connexion OAuth démarrée : le navigateur va s'ouvrir.";
       }
-      if (original) return (original as (cmd: string, a?: unknown) => Promise<unknown>)(command, args);
+      if (original)
+        return (original as (cmd: string, a?: unknown) => Promise<unknown>)(command, args);
       return undefined;
     });
     render(<ConnectionsView />);
@@ -375,11 +366,12 @@ describe("Connexions — états vérifiés et actions", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Connecter" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Connecter avec OAuth" }));
-    expect(await within(dialog).findByText("Client ID et Client secret OAuth requis pour lancer la connexion.")).toBeTruthy();
-    expect(vi.mocked(invoke)).not.toHaveBeenCalledWith(
-      "connection_oauth_start",
-      expect.anything(),
-    );
+    expect(
+      await within(dialog).findByText(
+        "Client ID et Client secret OAuth requis pour lancer la connexion.",
+      ),
+    ).toBeTruthy();
+    expect(vi.mocked(invoke)).not.toHaveBeenCalledWith("connection_oauth_start", expect.anything());
     fireEvent.change(within(dialog).getByLabelText("Client ID OAuth"), {
       target: { value: "client-123" },
     });

@@ -95,9 +95,7 @@ export const useAutomationsStore = create<AutomationsState>()((set, get) => ({
     });
     set((state) => ({
       automations: state.automations.some((item) => item.id === saved.id)
-        ? state.automations.map((item) =>
-            item.id === saved.id ? saved : item,
-          )
+        ? state.automations.map((item) => (item.id === saved.id ? saved : item))
         : [saved, ...state.automations],
       error: null,
     }));
@@ -219,9 +217,7 @@ export const useAutomationsStore = create<AutomationsState>()((set, get) => ({
         ? state.runs.map((item) => (item.id === run.id ? run : item))
         : [run, ...state.runs],
       automations: state.automations.map((item) =>
-        item.id === run.automationId
-          ? { ...item, lastRunAt: run.endedAt ?? item.lastRunAt }
-          : item,
+        item.id === run.automationId ? { ...item, lastRunAt: run.endedAt ?? item.lastRunAt } : item,
       ),
     }));
   },
@@ -229,9 +225,7 @@ export const useAutomationsStore = create<AutomationsState>()((set, get) => ({
   applyAutomation: (automation) => {
     set((state) => ({
       automations: state.automations.some((item) => item.id === automation.id)
-        ? state.automations.map((item) =>
-            item.id === automation.id ? automation : item,
-          )
+        ? state.automations.map((item) => (item.id === automation.id ? automation : item))
         : [...state.automations, automation],
     }));
   },

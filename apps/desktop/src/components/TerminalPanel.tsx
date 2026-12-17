@@ -9,10 +9,7 @@ import "@xterm/xterm/css/xterm.css";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { useWorkspaceStore } from "../store/workspace";
-import {
-  useTerminalStore,
-  type TerminalTab,
-} from "../store/terminal";
+import { useTerminalStore, type TerminalTab } from "../store/terminal";
 import { translate, type MessageKey } from "../i18n";
 import { inTauri } from "../lib/tauri";
 
@@ -49,13 +46,7 @@ export function focusTerminal(id: string) {
   terminals.get(id)?.focus();
 }
 
-function TerminalPane({
-  tab,
-  active,
-}: {
-  tab: TerminalTab;
-  active: boolean;
-}) {
+function TerminalPane({ tab, active }: { tab: TerminalTab; active: boolean }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef(tab.title);
   const setStatus = useTerminalStore((state) => state.setStatus);
@@ -125,14 +116,11 @@ function TerminalPane({
     const dataDisposable = term.onData((data) => {
       void invoke("terminal_write", { id: tab.id, data }).catch(() => undefined);
     });
-    const outputListener = listen<{ id: string; data: string }>(
-      "terminal://output",
-      (event) => {
-        if (event.payload.id === tab.id) {
-          term.write(decodeBase64(event.payload.data));
-        }
-      },
-    );
+    const outputListener = listen<{ id: string; data: string }>("terminal://output", (event) => {
+      if (event.payload.id === tab.id) {
+        term.write(decodeBase64(event.payload.data));
+      }
+    });
     const exitListener = listen<{ id: string; exitCode: number | null }>(
       "terminal://exit",
       (event) => {
@@ -140,9 +128,7 @@ function TerminalPane({
           setStatus(tab.id, "exited", event.payload.exitCode);
           term.write(
             `\r\n\x1b[38;5;244m[processus terminé${
-              event.payload.exitCode != null
-                ? ` · code ${event.payload.exitCode}`
-                : ""
+              event.payload.exitCode != null ? ` · code ${event.payload.exitCode}` : ""
             }]\x1b[0m\r\n`,
           );
         }
@@ -180,12 +166,7 @@ function TerminalPane({
     }, 30);
   }, [active, tab.id]);
 
-  return (
-    <div
-      className={`terminal-pane ${active ? "is-active" : ""}`}
-      ref={containerRef}
-    />
-  );
+  return <div className={`terminal-pane ${active ? "is-active" : ""}`} ref={containerRef} />;
 }
 
 export function TerminalPanel({ hidden = false }: { hidden?: boolean }) {

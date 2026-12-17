@@ -34,10 +34,7 @@ beforeEach(() => {
   vi.mocked(invoke).mockReset();
   vi.mocked(invoke).mockResolvedValue(undefined);
   useFleetStore.setState({
-    agents: [
-      agent(),
-      agent({ id: "copilot", name: "GitHub Copilot", endpoint: null }),
-    ],
+    agents: [agent(), agent({ id: "copilot", name: "GitHub Copilot", endpoint: null })],
     runs: [],
     tasks: [],
     loading: false,
@@ -103,9 +100,7 @@ describe("useFleetStore — endpoint", () => {
 
   it("efface le modèle quand on revient à la configuration par défaut", async () => {
     useFleetStore.setState({
-      agents: [
-        agent({ endpointProvider: "prov-gw", endpointModel: "gpt-4o-mini" }),
-      ],
+      agents: [agent({ endpointProvider: "prov-gw", endpointModel: "gpt-4o-mini" })],
     });
 
     await useFleetStore.getState().setEndpoint("opencode", null, "gpt-4o-mini");
@@ -159,9 +154,7 @@ describe("useFleetStore — graphe de tâches DAG", () => {
     useFleetStore.setState({ tasks: [] });
     useFleetStore.getState().applyTask(fleetTask());
     expect(useFleetStore.getState().tasks).toHaveLength(1);
-    useFleetStore.getState().applyTask(
-      fleetTask({ status: "running", agentRunId: "run-1" }),
-    );
+    useFleetStore.getState().applyTask(fleetTask({ status: "running", agentRunId: "run-1" }));
     const tasks = useFleetStore.getState().tasks;
     expect(tasks).toHaveLength(1);
     expect(tasks[0].status).toBe("running");
@@ -170,9 +163,7 @@ describe("useFleetStore — graphe de tâches DAG", () => {
 
   it("relance une tâche isolée et remonte l'erreur backend", async () => {
     useFleetStore.setState({ tasks: [fleetTask({ status: "failed" })] });
-    vi.mocked(invoke).mockResolvedValueOnce(
-      fleetTask({ status: "running", agentRunId: "run-2" }),
-    );
+    vi.mocked(invoke).mockResolvedValueOnce(fleetTask({ status: "running", agentRunId: "run-2" }));
     await useFleetStore.getState().retryTask("mission-1", "t1");
     expect(invoke).toHaveBeenCalledWith("retry_fleet_task", {
       runId: "mission-1",
@@ -182,9 +173,9 @@ describe("useFleetStore — graphe de tâches DAG", () => {
     expect(useFleetStore.getState().error).toBeNull();
 
     vi.mocked(invoke).mockRejectedValueOnce(new Error("tâche déjà en cours"));
-    await expect(
-      useFleetStore.getState().retryTask("mission-1", "t1"),
-    ).rejects.toThrow("tâche déjà en cours");
+    await expect(useFleetStore.getState().retryTask("mission-1", "t1")).rejects.toThrow(
+      "tâche déjà en cours",
+    );
     expect(useFleetStore.getState().error).toContain("tâche déjà en cours");
   });
 });

@@ -154,7 +154,7 @@ const SPECS: Record<string, LanguageSpec> = {
 /** Alias de noms de langage (clôtures Markdown) vers une extension. */
 const ALIASES: Record<string, string> = {
   javascript: "js",
-  "node": "js",
+  node: "js",
   typescript: "ts",
   rust: "rs",
   python: "py",

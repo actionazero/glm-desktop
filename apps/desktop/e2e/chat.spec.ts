@@ -8,9 +8,7 @@ async function openSeededApp(page: Page) {
   await page.goto("/?e2e=1");
   await page.waitForSelector(".app-shell");
   await page.evaluate(() => {
-    const e2e = (
-      window as unknown as { __glmE2E?: { seed: () => void } }
-    ).__glmE2E;
+    const e2e = (window as unknown as { __glmE2E?: { seed: () => void } }).__glmE2E;
     if (!e2e) throw new Error("Point d'entrée E2E absent");
     e2e.seed();
   });
@@ -97,7 +95,9 @@ test("le chat permet de changer de session depuis la barre latérale", async ({ 
     .poll(async () =>
       page.evaluate(() => {
         const e2e = (
-          window as unknown as { __glmE2E?: { chat: { getState: () => { activeSessionId: string | null } } } }
+          window as unknown as {
+            __glmE2E?: { chat: { getState: () => { activeSessionId: string | null } } };
+          }
         ).__glmE2E;
         return e2e?.chat.getState().activeSessionId;
       }),
@@ -105,10 +105,7 @@ test("le chat permet de changer de session depuis la barre latérale", async ({ 
     .toBe("e2e-session-1");
 });
 
-
-test("conversation streaming complète contre un mock OpenAI-compatible local", async ({
-  page,
-}) => {
+test("conversation streaming complète contre un mock OpenAI-compatible local", async ({ page }) => {
   let requests = 0;
   const server = createServer((request, response) => {
     const cors = {
@@ -189,9 +186,7 @@ test("conversation streaming complète contre un mock OpenAI-compatible local", 
     await page.locator("#composer-input").fill("Bonjour mock SSE");
     await page.locator("#composer-input").press("Enter");
     await expect(page.locator(".message--user")).toContainText("Bonjour mock SSE");
-    await expect(page.locator(".message--assistant")).toContainText(
-      "Bonjour depuis le mock SSE.",
-    );
+    await expect(page.locator(".message--assistant")).toContainText("Bonjour depuis le mock SSE.");
     await expect
       .poll(async () =>
         page.evaluate(() => {

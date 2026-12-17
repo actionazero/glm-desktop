@@ -1,15 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Copy,
-  Download,
-  Pencil,
-  Plus,
-  Search,
-  Star,
-  Trash2,
-  Upload,
-  X,
-} from "lucide-react";
+import { Copy, Download, Pencil, Plus, Search, Star, Trash2, Upload, X } from "lucide-react";
 import type { PromptInput, PromptItem } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useAutomationsStore } from "../store/automations";
@@ -73,9 +63,7 @@ export function PromptLibrary() {
   }, [prompts, query]);
 
   function insert(prompt: PromptItem) {
-    window.dispatchEvent(
-      new CustomEvent("glm:composer-draft", { detail: prompt.content }),
-    );
+    window.dispatchEvent(new CustomEvent("glm:composer-draft", { detail: prompt.content }));
     setNotice(t("prompts.inserted"));
     setView("chat");
     window.setTimeout(() => {
@@ -95,8 +83,7 @@ export function PromptLibrary() {
   }
 
   async function save() {
-    if (!editing || !editing.title.trim() || !editing.content.trim() || saving)
-      return;
+    if (!editing || !editing.title.trim() || !editing.content.trim() || saving) return;
     setSaving(true);
     setError(null);
     try {
@@ -168,10 +155,7 @@ export function PromptLibrary() {
     }
   }
 
-  function updateField<K extends keyof PromptInput>(
-    key: K,
-    value: PromptInput[K],
-  ) {
+  function updateField<K extends keyof PromptInput>(key: K, value: PromptInput[K]) {
     setEditing((current) => (current ? { ...current, [key]: value } : current));
   }
 
@@ -191,11 +175,7 @@ export function PromptLibrary() {
             aria-label={t("prompts.import")}
             onChange={(event) => void importFile(event.target.files?.[0])}
           />
-          <button
-            type="button"
-            className="cta-button"
-            onClick={() => fileInput.current?.click()}
-          >
+          <button type="button" className="cta-button" onClick={() => fileInput.current?.click()}>
             <Upload size={14} strokeWidth={1.5} />
             {t("prompts.import")}
           </button>
@@ -234,9 +214,7 @@ export function PromptLibrary() {
             </button>
           )}
         </div>
-        <span className="field-hint">
-          {t("prompts.count", { count: filtered.length })}
-        </span>
+        <span className="field-hint">{t("prompts.count", { count: filtered.length })}</span>
       </div>
 
       {error && (
@@ -256,16 +234,8 @@ export function PromptLibrary() {
                   type="button"
                   className={`icon-button prompt-favorite ${prompt.favorite ? "is-favorite" : ""}`}
                   onClick={() => void toggleFavorite(prompt)}
-                  title={
-                    prompt.favorite
-                      ? t("prompts.unfavorite")
-                      : t("prompts.favorite")
-                  }
-                  aria-label={
-                    prompt.favorite
-                      ? t("prompts.unfavorite")
-                      : t("prompts.favorite")
-                  }
+                  title={prompt.favorite ? t("prompts.unfavorite") : t("prompts.favorite")}
+                  aria-label={prompt.favorite ? t("prompts.unfavorite") : t("prompts.favorite")}
                 >
                   <Star
                     size={14}
@@ -328,14 +298,14 @@ export function PromptLibrary() {
 
       {editing && (
         <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            setEditing(null);
-          }
-        }}
-      >
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setEditing(null);
+            }
+          }}
+        >
           <div
             className="modal modal--prompt-editor"
             role="dialog"
@@ -343,9 +313,7 @@ export function PromptLibrary() {
             aria-labelledby="prompt-editor-title"
           >
             <header className="modal-header">
-              <h2 id="prompt-editor-title">
-                {editing.id ? t("prompts.edit") : t("prompts.new")}
-              </h2>
+              <h2 id="prompt-editor-title">{editing.id ? t("prompts.edit") : t("prompts.new")}</h2>
               <button
                 type="button"
                 className="icon-button"
@@ -361,9 +329,7 @@ export function PromptLibrary() {
                 <input
                   autoFocus
                   value={editing.title}
-                  onChange={(event) =>
-                    updateField("title", event.target.value)
-                  }
+                  onChange={(event) => updateField("title", event.target.value)}
                 />
               </label>
               <label className="field">
@@ -371,9 +337,7 @@ export function PromptLibrary() {
                 <textarea
                   rows={7}
                   value={editing.content}
-                  onChange={(event) =>
-                    updateField("content", event.target.value)
-                  }
+                  onChange={(event) => updateField("content", event.target.value)}
                 />
               </label>
               <div className="profile-editor-grid">
@@ -396,9 +360,7 @@ export function PromptLibrary() {
                   <span>{t("prompts.form.category")}</span>
                   <input
                     value={editing.category}
-                    onChange={(event) =>
-                      updateField("category", event.target.value)
-                    }
+                    onChange={(event) => updateField("category", event.target.value)}
                   />
                 </label>
               </div>
@@ -406,9 +368,7 @@ export function PromptLibrary() {
                 <input
                   type="checkbox"
                   checked={editing.favorite}
-                  onChange={(event) =>
-                    updateField("favorite", event.target.checked)
-                  }
+                  onChange={(event) => updateField("favorite", event.target.checked)}
                 />
                 <span>{t("prompts.form.favorite")}</span>
               </label>
@@ -419,20 +379,14 @@ export function PromptLibrary() {
               )}
             </div>
             <footer className="modal-actions">
-              <button
-                type="button"
-                className="cta-button"
-                onClick={() => setEditing(null)}
-              >
+              <button type="button" className="cta-button" onClick={() => setEditing(null)}>
                 {t("prompts.form.cancel")}
               </button>
               <button
                 type="button"
                 className="cta-button cta-primary"
                 onClick={() => void save()}
-                disabled={
-                  !editing.title.trim() || !editing.content.trim() || saving
-                }
+                disabled={!editing.title.trim() || !editing.content.trim() || saving}
               >
                 {editing.id ? t("prompts.form.save") : t("prompts.form.create")}
               </button>

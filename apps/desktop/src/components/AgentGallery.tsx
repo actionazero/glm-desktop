@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, ExternalLink as ExternalLinkIcon, Pencil, Search, Trash2 } from "lucide-react";
+import {
+  Check,
+  Copy,
+  ExternalLink as ExternalLinkIcon,
+  Pencil,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
-import type {
-  AgentEndpointProtocol,
-  AgentInfo,
-  OllamaModel,
-  ProviderView,
-} from "@glm/shared";
+import type { AgentEndpointProtocol, AgentInfo, OllamaModel, ProviderView } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { ExternalLink } from "./ExternalLink";
 import { translate, type MessageKey } from "../i18n";
@@ -71,9 +73,7 @@ function ModelInput({
 }
 
 type ModelDetection =
-  | { state: "loading" }
-  | { state: "ready"; models: string[] }
-  | { state: "fallback" };
+  { state: "loading" } | { state: "ready"; models: string[] } | { state: "fallback" };
 
 /**
  * Modèle de l'agent : dès qu'un fournisseur est choisi, ses modèles sont
@@ -110,16 +110,9 @@ export function ModelField({
         const models = Array.isArray(list)
           ? list
               .map((model) => model?.name)
-              .filter(
-                (name): name is string =>
-                  typeof name === "string" && name.trim() !== "",
-              )
+              .filter((name): name is string => typeof name === "string" && name.trim() !== "")
           : [];
-        setDetection(
-          models.length > 0
-            ? { state: "ready", models }
-            : { state: "fallback" },
-        );
+        setDetection(models.length > 0 ? { state: "ready", models } : { state: "fallback" });
       })
       .catch(() => {
         if (alive) setDetection({ state: "fallback" });
@@ -187,11 +180,7 @@ export function AgentGallery({
   /** Présent = la flotte est gérable ici (interrupteur par agent). */
   onEnabledChange?: (id: string, enabled: boolean) => void;
   /** Présent = un fournisseur d'endpoint peut être associé à l'agent. */
-  onEndpointChange?: (
-    id: string,
-    providerId: string | null,
-    model: string | null,
-  ) => void;
+  onEndpointChange?: (id: string, providerId: string | null, model: string | null) => void;
   providers?: ProviderView[];
   searchable?: boolean;
 }) {
@@ -227,16 +216,12 @@ export function AgentGallery({
       {
         key: "installed",
         label: translate(locale, "fleet.group.installed"),
-        items: filtered.filter(
-          (agent) => agent.kind === "builtin" && agent.installed,
-        ),
+        items: filtered.filter((agent) => agent.kind === "builtin" && agent.installed),
       },
       {
         key: "available",
         label: translate(locale, "fleet.group.available"),
-        items: filtered.filter(
-          (agent) => agent.kind === "builtin" && !agent.installed,
-        ),
+        items: filtered.filter((agent) => agent.kind === "builtin" && !agent.installed),
       },
       {
         key: "custom",
@@ -294,9 +279,7 @@ export function AgentGallery({
                     key={agent.id}
                     className={`agent-card agent-card--${group.key} ${
                       checked ? "is-selected" : ""
-                    } ${selectable ? "is-selectable" : ""} ${
-                      enabled ? "" : "is-disabled"
-                    }`}
+                    } ${selectable ? "is-selectable" : ""} ${enabled ? "" : "is-disabled"}`}
                     onClick={() => {
                       if (selectable) onToggle?.(agent.id);
                     }}
@@ -311,11 +294,7 @@ export function AgentGallery({
                     aria-pressed={selectable ? checked : undefined}
                   >
                     <div className="agent-card-head">
-                      <DotAvatar
-                        seed={agent.avatar || agent.id}
-                        size={30}
-                        name={agent.name}
-                      />
+                      <DotAvatar seed={agent.avatar || agent.id} size={30} name={agent.name} />
                       <div className="agent-card-title">
                         <strong>{agent.name}</strong>
                         <span className="agent-card-binary">{agent.binary}</span>
@@ -325,16 +304,8 @@ export function AgentGallery({
                           type="button"
                           role="switch"
                           aria-checked={enabled}
-                          aria-label={
-                            enabled
-                              ? t("fleet.disableAgent")
-                              : t("fleet.enableAgent")
-                          }
-                          title={
-                            enabled
-                              ? t("fleet.disableAgent")
-                              : t("fleet.enableAgent")
-                          }
+                          aria-label={enabled ? t("fleet.disableAgent") : t("fleet.enableAgent")}
+                          title={enabled ? t("fleet.disableAgent") : t("fleet.enableAgent")}
                           className={`agent-switch ${enabled ? "is-on" : ""}`}
                           onClick={(event) => {
                             event.stopPropagation();
@@ -353,9 +324,7 @@ export function AgentGallery({
 
                     <div className="agent-card-meta">
                       {agent.kind === "custom" ? (
-                        <span className="agent-badge agent-badge--custom">
-                          {t("fleet.custom")}
-                        </span>
+                        <span className="agent-badge agent-badge--custom">{t("fleet.custom")}</span>
                       ) : agent.installed ? (
                         <span className="agent-badge agent-badge--installed">
                           {t("fleet.installed")}
@@ -371,9 +340,7 @@ export function AgentGallery({
                             enabled ? "is-on" : "is-off"
                           }`}
                         >
-                          {enabled
-                            ? t("fleet.inFleet")
-                            : t("fleet.outOfFleet")}
+                          {enabled ? t("fleet.inFleet") : t("fleet.outOfFleet")}
                         </span>
                       )}
                       {agent.installed && (
@@ -403,9 +370,7 @@ export function AgentGallery({
                               <select
                                 className="agent-endpoint-select"
                                 value={providerId}
-                                aria-label={`${agent.name} — ${t(
-                                  "fleet.endpoint.provider",
-                                )}`}
+                                aria-label={`${agent.name} — ${t("fleet.endpoint.provider")}`}
                                 title={t("fleet.endpoint.hint")}
                                 onChange={(event) =>
                                   onEndpointChange(
@@ -415,14 +380,9 @@ export function AgentGallery({
                                   )
                                 }
                               >
-                                <option value="">
-                                  {t("fleet.endpoint.auto")}
-                                </option>
+                                <option value="">{t("fleet.endpoint.auto")}</option>
                                 {usableProviders.map((view) => (
-                                  <option
-                                    key={view.provider.id}
-                                    value={view.provider.id}
-                                  >
+                                  <option key={view.provider.id} value={view.provider.id}>
                                     {view.provider.name}
                                     {view.hasKey ? "" : " (sans clé)"}
                                   </option>
@@ -436,13 +396,9 @@ export function AgentGallery({
                                 label={t("fleet.endpoint.model")}
                                 detectLabel={t("fleet.endpoint.modelDetect")}
                                 autoLabel={t("fleet.endpoint.modelAuto")}
-                                detectedTitle={t(
-                                  "fleet.endpoint.modelDetected",
-                                )}
+                                detectedTitle={t("fleet.endpoint.modelDetected")}
                                 fallbackHint={t("fleet.endpoint.modelNone")}
-                                onCommit={(model) =>
-                                  onEndpointChange(agent.id, providerId, model)
-                                }
+                                onCommit={(model) => onEndpointChange(agent.id, providerId, model)}
                               />
                             ) : (
                               <select
@@ -451,9 +407,7 @@ export function AgentGallery({
                                 title={t("fleet.endpoint.modelHint")}
                                 disabled
                               >
-                                <option>
-                                  {t("fleet.endpoint.modelChooseProvider")}
-                                </option>
+                                <option>{t("fleet.endpoint.modelChooseProvider")}</option>
                               </select>
                             )}
                           </>
@@ -487,11 +441,7 @@ export function AgentGallery({
                             void copyHint(agent);
                           }}
                         >
-                          {copied === agent.id ? (
-                            <Check size={13} />
-                          ) : (
-                            <Copy size={13} />
-                          )}
+                          {copied === agent.id ? <Check size={13} /> : <Copy size={13} />}
                         </button>
                       </div>
                     )}
@@ -545,9 +495,7 @@ export function AgentGallery({
         ),
       )}
 
-      {filtered.length === 0 && (
-        <p className="fleet-gallery-empty">{t("fleet.noAgentMatch")}</p>
-      )}
+      {filtered.length === 0 && <p className="fleet-gallery-empty">{t("fleet.noAgentMatch")}</p>}
     </div>
   );
 }

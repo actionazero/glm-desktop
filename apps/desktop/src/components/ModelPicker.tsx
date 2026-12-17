@@ -51,9 +51,7 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
     const next = EFFORT_NEXT[effort];
     setEffort(next);
     if (runtime === "tauri") {
-      void invoke("set_setting", { key: "agent.effort", value: next }).catch(
-        () => undefined,
-      );
+      void invoke("set_setting", { key: "agent.effort", value: next }).catch(() => undefined);
     }
   }
 
@@ -68,19 +66,14 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
       .map((group) => ({
         ...group,
         models: needle
-          ? group.models.filter((model) =>
-              model.name.toLowerCase().includes(needle),
-            )
+          ? group.models.filter((model) => model.name.toLowerCase().includes(needle))
           : group.models,
       }))
       .filter((group) => group.models.length > 0);
   }, [groups, query]);
 
   const flatModels = useMemo(
-    () =>
-      filtered.flatMap((group) =>
-        group.models.map((model) => ({ group, model })),
-      ),
+    () => filtered.flatMap((group) => group.models.map((model) => ({ group, model }))),
     [filtered],
   );
 
@@ -103,10 +96,7 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
     return (groups ?? []).flatMap((group) =>
       group.models
         .filter((model) =>
-          pins.some(
-            ([providerId, name]) =>
-              providerId === group.providerId && name === model.name,
-          ),
+          pins.some(([providerId, name]) => providerId === group.providerId && name === model.name),
         )
         .map((model) => ({ group, model })),
     );
@@ -114,7 +104,10 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
 
   const freeVram = hardware?.gpu?.freeMib ?? hardware?.ramAvailableMib ?? 0;
 
-  function select(providerId: string, model: { name: string; priceIn?: number | null; priceOut?: number | null }) {
+  function select(
+    providerId: string,
+    model: { name: string; priceIn?: number | null; priceOut?: number | null },
+  ) {
     setModel(model.name, providerId, model.priceIn ?? null, model.priceOut ?? null);
     onClose();
   }
@@ -148,9 +141,7 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
             if (event.key === "ArrowDown") {
               event.preventDefault();
               setActive((index) =>
-                flatModels.length === 0
-                  ? 0
-                  : Math.min(index + 1, flatModels.length - 1),
+                flatModels.length === 0 ? 0 : Math.min(index + 1, flatModels.length - 1),
               );
             } else if (event.key === "ArrowUp") {
               event.preventDefault();
@@ -168,14 +159,13 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
 
       {hardware?.gpu && freeVram > 0 && (
         <p className="model-budget">
-          VRAM libre : {(freeVram / 1024).toFixed(1)} / {(hardware.gpu.totalMib / 1024).toFixed(1)} Go
+          VRAM libre : {(freeVram / 1024).toFixed(1)} / {(hardware.gpu.totalMib / 1024).toFixed(1)}{" "}
+          Go
           <span>{t("model.oneAtATime")}</span>
         </p>
       )}
 
-      {groups === null && modelsLoading && (
-        <p className="model-empty">{t("model.loading")}</p>
-      )}
+      {groups === null && modelsLoading && <p className="model-empty">{t("model.loading")}</p>}
 
       {modelsError && (
         <p className="model-error" role="alert">
@@ -218,17 +208,13 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
                 </span>
               </span>
             </header>
-            {group.error && (
-              <p className="model-group-error">{group.error}</p>
-            )}
+            {group.error && <p className="model-group-error">{group.error}</p>}
             {group.models.map((model) => {
               const selected =
-                model.name === selectedModel &&
-                group.providerId === selectedProviderId;
+                model.name === selectedModel && group.providerId === selectedProviderId;
               const index = flatModels.findIndex(
                 (entry) =>
-                  entry.group.providerId === group.providerId &&
-                  entry.model.name === model.name,
+                  entry.group.providerId === group.providerId && entry.model.name === model.name,
               );
               return (
                 <div className="model-row" key={model.name}>
@@ -321,9 +307,7 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
         <p className="model-empty">{t("model.noResults")}</p>
       )}
 
-      {providers.length === 0 && (
-        <p className="model-empty">{t("model.noProviders")}</p>
-      )}
+      {providers.length === 0 && <p className="model-empty">{t("model.noProviders")}</p>}
 
       <button
         type="button"

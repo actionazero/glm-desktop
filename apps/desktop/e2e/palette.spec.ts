@@ -7,9 +7,7 @@ async function openSeededApp(page: Page) {
   await page.goto("/?e2e=1");
   await page.waitForSelector(".app-shell");
   await page.evaluate(() => {
-    const e2e = (
-      window as unknown as { __glmE2E?: { seed: () => void } }
-    ).__glmE2E;
+    const e2e = (window as unknown as { __glmE2E?: { seed: () => void } }).__glmE2E;
     if (!e2e) throw new Error("Point d'entrée E2E absent");
     e2e.seed();
   });
@@ -26,7 +24,9 @@ test("Ctrl+K ouvre la palette avec 9 groupes et navigue au clavier", async ({ pa
   await expect(page.locator("#palette-input")).toBeFocused();
   const groups = page.locator(".palette-group");
   await expect(groups).toHaveCount(9);
-  expect(await groups.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-group")))).toEqual([
+  expect(
+    await groups.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-group"))),
+  ).toEqual([
     "sessions",
     "messages",
     "documents",
@@ -49,7 +49,9 @@ test("Ctrl+K ouvre la palette avec 9 groupes et navigue au clavier", async ({ pa
   await expect(page.locator(".composer")).toBeVisible();
   const active = await page.evaluate(() => {
     const e2e = (
-      window as unknown as { __glmE2E?: { chat: { getState: () => { activeSessionId: string | null } } } }
+      window as unknown as {
+        __glmE2E?: { chat: { getState: () => { activeSessionId: string | null } } };
+      }
     ).__glmE2E;
     return e2e?.chat.getState().activeSessionId;
   });
@@ -73,4 +75,3 @@ test("Ctrl+K ouvre la palette avec 9 groupes et navigue au clavier", async ({ pa
   await page.keyboard.press("Escape");
   await expect(page.locator(".palette")).toHaveCount(0);
 });
-

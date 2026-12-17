@@ -2,12 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type {
-  DocumentHit,
-  DocumentProgress,
-  DocumentRecord,
-  DocumentStats,
-} from "@glm/shared";
+import type { DocumentHit, DocumentProgress, DocumentRecord, DocumentStats } from "@glm/shared";
 import { DocumentsView } from "./DocumentsView";
 import { useAppStore } from "../store/app";
 
@@ -114,9 +109,7 @@ beforeEach(() => {
   vi.mocked(listen).mockReset();
   vi.mocked(listen).mockImplementation(async (name, handler) => {
     if (name === "documents://progress") {
-      progressHandler = handler as unknown as (event: {
-        payload: DocumentProgress;
-      }) => void;
+      progressHandler = handler as unknown as (event: { payload: DocumentProgress }) => void;
     }
     return () => undefined;
   });

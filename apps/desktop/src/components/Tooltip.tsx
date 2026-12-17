@@ -8,13 +8,7 @@ interface TooltipState {
   above: boolean;
 }
 
-export function Tooltip({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactElement;
-}) {
+export function Tooltip({ label, children }: { label: string; children: ReactElement }) {
   const anchorRef = useRef<HTMLSpanElement>(null);
   const [position, setPosition] = useState<TooltipState | null>(null);
 

@@ -31,7 +31,12 @@ export function BrowserPreview() {
           placeholder="http://localhost:5173"
           aria-label={t("preview.url")}
         />
-        <button type="submit" className="icon-button" title={t("preview.go")} aria-label={t("preview.go")}>
+        <button
+          type="submit"
+          className="icon-button"
+          title={t("preview.go")}
+          aria-label={t("preview.go")}
+        >
           <ExternalLink size={14} />
         </button>
         <button

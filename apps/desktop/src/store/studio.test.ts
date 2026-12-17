@@ -71,30 +71,28 @@ describe("store Studio", () => {
         readOnly: false,
       },
     });
-    vi.mocked(invoke).mockImplementation(
-      async (command: string, args?: unknown) => {
-        const params = (args ?? {}) as Record<string, unknown>;
-        if (command === "studio_save_file") {
-          expect(params).toEqual({
-            path: "src/a.ts",
-            content: "const a = 2;\n",
-            expectedMtime: 10,
-            approved: true,
-          });
-          return { path: "src/a.ts", size: 14, mtime: 11 };
-        }
-        if (command === "studio_list_dir") {
-          return {
-            root: "/tmp/projet",
-            path: params.path,
-            entries: [],
-            truncated: false,
-          };
-        }
-        if (command === "studio_git_available") return false;
-        return null;
-      },
-    );
+    vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+      const params = (args ?? {}) as Record<string, unknown>;
+      if (command === "studio_save_file") {
+        expect(params).toEqual({
+          path: "src/a.ts",
+          content: "const a = 2;\n",
+          expectedMtime: 10,
+          approved: true,
+        });
+        return { path: "src/a.ts", size: 14, mtime: 11 };
+      }
+      if (command === "studio_list_dir") {
+        return {
+          root: "/tmp/projet",
+          path: params.path,
+          entries: [],
+          truncated: false,
+        };
+      }
+      if (command === "studio_git_available") return false;
+      return null;
+    });
 
     const saved = await useStudioStore.getState().save();
     expect(saved).toBe(true);
@@ -136,22 +134,20 @@ describe("store Studio", () => {
         staged: false,
       },
     });
-    vi.mocked(invoke).mockImplementation(
-      async (command: string) => {
-        if (command === "studio_apply_hunk") return { applied: true };
-        if (command === "studio_git_diff") {
-          return {
-            isRepo: true,
-            staged: false,
-            path: "src/a.ts",
-            text: "diff --git a/src/a.ts b/src/a.ts\n@@ -1 +1 @@\n-a\n+b\n",
-            files: ["src/a.ts"],
-          };
-        }
-        if (command === "studio_git_available") return false;
-        return null;
-      },
-    );
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === "studio_apply_hunk") return { applied: true };
+      if (command === "studio_git_diff") {
+        return {
+          isRepo: true,
+          staged: false,
+          path: "src/a.ts",
+          text: "diff --git a/src/a.ts b/src/a.ts\n@@ -1 +1 @@\n-a\n+b\n",
+          files: ["src/a.ts"],
+        };
+      }
+      if (command === "studio_git_available") return false;
+      return null;
+    });
 
     const ok = await useStudioStore.getState().applyHunk({
       path: "src/a.ts",
@@ -205,13 +201,11 @@ describe("store Studio", () => {
   });
 
   it("transmet l'approbation au stash et rafraîchit Git", async () => {
-    vi.mocked(invoke).mockImplementation(
-      async (command: string) => {
-        if (command === "studio_git_stash_push") return "stash créé";
-        if (command === "studio_git_available") return false;
-        return null;
-      },
-    );
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === "studio_git_stash_push") return "stash créé";
+      if (command === "studio_git_available") return false;
+      return null;
+    });
     const ok = await useStudioStore.getState().stashPush("essai");
     expect(ok).toBe(true);
     expect(vi.mocked(invoke)).toHaveBeenCalledWith("studio_git_stash_push", {

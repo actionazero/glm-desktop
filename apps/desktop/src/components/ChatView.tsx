@@ -86,11 +86,7 @@ export function ChatView() {
             {modelsError && (
               <div className="empty-warning" role="alert">
                 <p>{t("empty.ollamaDown")}</p>
-                <button
-                  type="button"
-                  className="cta-button"
-                  onClick={() => void refreshModels()}
-                >
+                <button type="button" className="cta-button" onClick={() => void refreshModels()}>
                   <RotateCcw size={15} strokeWidth={1.5} />
                   {t("common.retry")}
                 </button>
@@ -108,26 +104,17 @@ export function ChatView() {
                 <Sparkles size={16} strokeWidth={1.5} />
                 {t("empty.cta.chat")}
               </button>
-              <button
-                type="button"
-                className="cta-button"
-                onClick={() => setView("bots")}
-              >
+              <button type="button" className="cta-button" onClick={() => setView("bots")}>
                 <Bot size={16} strokeWidth={1.5} />
                 {t("empty.cta.bots")}
               </button>
-              <button
-                type="button"
-                className="cta-button"
-                onClick={() => togglePanel("fleet")}
-              >
+              <button type="button" className="cta-button" onClick={() => togglePanel("fleet")}>
                 <Users size={16} strokeWidth={1.5} />
                 {t("empty.cta.fleet")}
               </button>
             </div>
 
             <span className="empty-hint">{t("empty.hint")}</span>
-
           </section>
         ) : (
           <Suspense

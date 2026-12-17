@@ -8,19 +8,11 @@ import { translate, type MessageKey } from "../i18n";
 import { ExternalLink as ExternalLinkComponent } from "./ExternalLink";
 
 function insertIntoComposer(text: string, onDone: () => void) {
-  window.dispatchEvent(
-    new CustomEvent("glm:composer-draft", { detail: text }),
-  );
+  window.dispatchEvent(new CustomEvent("glm:composer-draft", { detail: text }));
   onDone();
 }
 
-export function WebDialog({
-  open,
-  onClose,
-}: {
-  open: boolean;
-  onClose: () => void;
-}) {
+export function WebDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const locale = useAppStore((state) => state.locale);
   const t = (key: MessageKey) => translate(locale, key);
   const [query, setQuery] = useState("");
@@ -79,20 +71,15 @@ export function WebDialog({
 
   return (
     <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            onClose();
-          }
-        }}
-      >
-      <div
-        className="modal modal--web"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="web-title"
-      >
+      className="modal-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
+      <div className="modal modal--web" role="dialog" aria-modal="true" aria-labelledby="web-title">
         <header className="modal-header">
           <div className="modal-title">
             <span className="modal-icon">
@@ -182,10 +169,7 @@ export function WebDialog({
                   <article className="web-result" key={result.url}>
                     <div className="web-result-main">
                       <h3>{result.title}</h3>
-                      <ExternalLinkComponent
-                        href={result.url}
-                        className="web-result-url"
-                      >
+                      <ExternalLinkComponent href={result.url} className="web-result-url">
                         {result.url}
                       </ExternalLinkComponent>
                       {(result.siteName ||
@@ -223,11 +207,7 @@ export function WebDialog({
 
               {results.length > 0 && (
                 <div className="modal-actions">
-                  <button
-                    type="button"
-                    className="cta-button cta-primary"
-                    onClick={insertResults}
-                  >
+                  <button type="button" className="cta-button cta-primary" onClick={insertResults}>
                     {t("web.insertResults")}
                   </button>
                 </div>

@@ -13,17 +13,14 @@ export function resolveSkillCommand(
   if (!needle) return null;
 
   const exact = skills.find(
-    (skill) =>
-      skill.name.toLowerCase() === needle || skill.id.toLowerCase() === needle,
+    (skill) => skill.name.toLowerCase() === needle || skill.id.toLowerCase() === needle,
   );
   if (exact) return { skill: exact, request: "" };
 
   const candidates = skills
     .flatMap((skill) => {
       const keys = [skill.name.toLowerCase(), skill.id.toLowerCase()];
-      const prefix = keys.find(
-        (key) => needle === key || needle.startsWith(`${key} `),
-      );
+      const prefix = keys.find((key) => needle === key || needle.startsWith(`${key} `));
       return prefix ? [{ skill, prefix }] : [];
     })
     .sort((left, right) => right.prefix.length - left.prefix.length);
@@ -36,8 +33,7 @@ export function resolveSkillCommand(
 
   const partial = skills.filter(
     (skill) =>
-      skill.name.toLowerCase().startsWith(needle) ||
-      skill.id.toLowerCase().startsWith(needle),
+      skill.name.toLowerCase().startsWith(needle) || skill.id.toLowerCase().startsWith(needle),
   );
   return partial.length === 1 ? { skill: partial[0], request: "" } : null;
 }

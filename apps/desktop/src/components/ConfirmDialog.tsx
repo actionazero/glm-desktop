@@ -45,14 +45,14 @@ export function ConfirmDialog({
 
   return (
     <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            onCancel();
-          }
-        }}
-      >
+      className="modal-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onCancel();
+        }
+      }}
+    >
       <div
         ref={dialogRef}
         onKeyDownCapture={(event) => trapFocus(event, dialogRef.current)}
@@ -75,12 +75,7 @@ export function ConfirmDialog({
             {message}
           </p>
           <div className="modal-actions">
-            <button
-              ref={cancelRef}
-              type="button"
-              className="cta-button"
-              onClick={onCancel}
-            >
+            <button ref={cancelRef} type="button" className="cta-button" onClick={onCancel}>
               {translate(locale, "common.cancel")}
             </button>
             <button type="button" className="cta-button cta-danger" onClick={onConfirm}>

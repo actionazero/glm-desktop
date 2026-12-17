@@ -63,7 +63,14 @@ beforeEach(() => {
       case "voice_status":
         return { stt: null, tts: null, recorder: null, sttReady: false, ttsReady: false };
       case "db_stats":
-        return { databaseBytes: 0, sessions: 0, messages: 0, attachments: 0, memories: 0, dataDir: "" };
+        return {
+          databaseBytes: 0,
+          sessions: 0,
+          messages: 0,
+          attachments: 0,
+          memories: 0,
+          dataDir: "",
+        };
       case "documents_stats":
         return {
           documents: 0,
@@ -105,9 +112,7 @@ describe("Réglages — Images", () => {
     expect(screen.queryByText("Autoriser la génération cloud")).toBeNull();
 
     fireEvent.change(select, { target: { value: "openai" } });
-    expect(
-      await screen.findByText("Autoriser la génération cloud"),
-    ).toBeTruthy();
+    expect(await screen.findByText("Autoriser la génération cloud")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("switch"));
     await waitFor(() =>

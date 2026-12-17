@@ -41,9 +41,7 @@ export function SubagentProfilesDialog({ onClose }: { onClose: () => void }) {
 
   const [providers, setProviders] = useState<ProviderView[]>([]);
   const [editing, setEditing] = useState<SubagentProfileInput | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<SubagentProfile | null>(
-    null,
-  );
+  const [pendingDelete, setPendingDelete] = useState<SubagentProfile | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -99,9 +97,7 @@ export function SubagentProfilesDialog({ onClose }: { onClose: () => void }) {
     setError(null);
     try {
       await saveProfile(editing);
-      setNotice(
-        editing.id ? t("profiles.updated") : t("profiles.created"),
-      );
+      setNotice(editing.id ? t("profiles.updated") : t("profiles.created"));
       setEditing(null);
     } catch (saveError) {
       setError(errorMessage(saveError));
@@ -176,9 +172,7 @@ export function SubagentProfilesDialog({ onClose }: { onClose: () => void }) {
                 {error}
               </p>
             )}
-            {profiles.length === 0 && (
-              <p className="skills-empty">{t("profiles.empty")}</p>
-            )}
+            {profiles.length === 0 && <p className="skills-empty">{t("profiles.empty")}</p>}
             <ul className="profile-list">
               {profiles.map((profile) => (
                 <li className="profile-row" key={profile.id}>
@@ -191,11 +185,8 @@ export function SubagentProfilesDialog({ onClose }: { onClose: () => void }) {
                     <strong>{profile.name}</strong>
                     <span>{profile.description || profile.model || "—"}</span>
                     <span className="profile-meta">
-                      {t("profiles.form.budget")} : {profile.maxIterations} ·{" "}
-                      {profile.tools.length} outil(s) ·{" "}
-                      {profile.active
-                        ? t("profiles.active")
-                        : t("profiles.inactive")}
+                      {t("profiles.form.budget")} : {profile.maxIterations} · {profile.tools.length}{" "}
+                      outil(s) · {profile.active ? t("profiles.active") : t("profiles.inactive")}
                     </span>
                   </div>
                   <button
@@ -225,14 +216,14 @@ export function SubagentProfilesDialog({ onClose }: { onClose: () => void }) {
 
       {editing && (
         <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            setEditing(null);
-          }
-        }}
-      >
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setEditing(null);
+            }
+          }}
+        >
           <div
             className="modal modal--profile-editor"
             role="dialog"
@@ -264,18 +255,14 @@ export function SubagentProfilesDialog({ onClose }: { onClose: () => void }) {
                   <input
                     autoFocus
                     value={editing.name}
-                    onChange={(event) =>
-                      updateField("name", event.target.value)
-                    }
+                    onChange={(event) => updateField("name", event.target.value)}
                   />
                 </label>
                 <label className="field">
                   <span>{t("profiles.form.avatar")}</span>
                   <input
                     value={editing.avatarSeed}
-                    onChange={(event) =>
-                      updateField("avatarSeed", event.target.value)
-                    }
+                    onChange={(event) => updateField("avatarSeed", event.target.value)}
                   />
                 </label>
               </div>
@@ -283,9 +270,7 @@ export function SubagentProfilesDialog({ onClose }: { onClose: () => void }) {
                 <span>{t("profiles.form.description")}</span>
                 <input
                   value={editing.description}
-                  onChange={(event) =>
-                    updateField("description", event.target.value)
-                  }
+                  onChange={(event) => updateField("description", event.target.value)}
                 />
               </label>
               <div className="profile-editor-grid">
@@ -293,12 +278,7 @@ export function SubagentProfilesDialog({ onClose }: { onClose: () => void }) {
                   <span>{t("profiles.form.provider")}</span>
                   <select
                     value={editing.providerId ?? ""}
-                    onChange={(event) =>
-                      updateField(
-                        "providerId",
-                        event.target.value || null,
-                      )
-                    }
+                    onChange={(event) => updateField("providerId", event.target.value || null)}
                   >
                     <option value="">{t("automations.form.profileInherit")}</option>
                     {providers.map((view) => (
@@ -313,13 +293,9 @@ export function SubagentProfilesDialog({ onClose }: { onClose: () => void }) {
                   <input
                     value={editing.model ?? ""}
                     placeholder="qwen2.5-coder:7b"
-                    onChange={(event) =>
-                      updateField("model", event.target.value || null)
-                    }
+                    onChange={(event) => updateField("model", event.target.value || null)}
                   />
-                  <span className="field-hint">
-                    {t("profiles.form.modelHint")}
-                  </span>
+                  <span className="field-hint">{t("profiles.form.modelHint")}</span>
                 </label>
               </div>
               <label className="field">
@@ -328,9 +304,7 @@ export function SubagentProfilesDialog({ onClose }: { onClose: () => void }) {
                   rows={5}
                   maxLength={8000}
                   value={editing.systemPrompt}
-                  onChange={(event) =>
-                    updateField("systemPrompt", event.target.value)
-                  }
+                  onChange={(event) => updateField("systemPrompt", event.target.value)}
                 />
               </label>
               <div className="field">
@@ -347,9 +321,7 @@ export function SubagentProfilesDialog({ onClose }: { onClose: () => void }) {
                     </label>
                   ))}
                 </div>
-                <span className="field-hint">
-                  {t("profiles.form.toolsHint")}
-                </span>
+                <span className="field-hint">{t("profiles.form.toolsHint")}</span>
               </div>
               <div className="profile-editor-grid">
                 <label className="field">
@@ -360,10 +332,7 @@ export function SubagentProfilesDialog({ onClose }: { onClose: () => void }) {
                     max={50}
                     value={editing.maxIterations}
                     onChange={(event) =>
-                      updateField(
-                        "maxIterations",
-                        Number(event.target.value) || 1,
-                      )
+                      updateField("maxIterations", Number(event.target.value) || 1)
                     }
                   />
                 </label>
@@ -378,9 +347,7 @@ export function SubagentProfilesDialog({ onClose }: { onClose: () => void }) {
                     onChange={(event) =>
                       updateField(
                         "temperature",
-                        event.target.value === ""
-                          ? null
-                          : Number(event.target.value),
+                        event.target.value === "" ? null : Number(event.target.value),
                       )
                     }
                   />
@@ -390,9 +357,7 @@ export function SubagentProfilesDialog({ onClose }: { onClose: () => void }) {
                   <input
                     type="number"
                     value={editing.sortOrder}
-                    onChange={(event) =>
-                      updateField("sortOrder", Number(event.target.value) || 0)
-                    }
+                    onChange={(event) => updateField("sortOrder", Number(event.target.value) || 0)}
                   />
                 </label>
               </div>
@@ -400,9 +365,7 @@ export function SubagentProfilesDialog({ onClose }: { onClose: () => void }) {
                 <input
                   type="checkbox"
                   checked={editing.active}
-                  onChange={(event) =>
-                    updateField("active", event.target.checked)
-                  }
+                  onChange={(event) => updateField("active", event.target.checked)}
                 />
                 <span>{t("profiles.form.active")}</span>
               </label>
@@ -413,11 +376,7 @@ export function SubagentProfilesDialog({ onClose }: { onClose: () => void }) {
               )}
             </div>
             <footer className="modal-actions">
-              <button
-                type="button"
-                className="cta-button"
-                onClick={() => setEditing(null)}
-              >
+              <button type="button" className="cta-button" onClick={() => setEditing(null)}>
                 {t("profiles.form.cancel")}
               </button>
               <button
@@ -426,9 +385,7 @@ export function SubagentProfilesDialog({ onClose }: { onClose: () => void }) {
                 onClick={() => void save()}
                 disabled={!editing.name.trim() || saving}
               >
-                {editing.id
-                  ? t("profiles.form.save")
-                  : t("profiles.form.create")}
+                {editing.id ? t("profiles.form.save") : t("profiles.form.create")}
               </button>
             </footer>
           </div>

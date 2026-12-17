@@ -177,21 +177,11 @@ export function Topbar() {
           <Globe size={15} strokeWidth={1.5} />
           <span>{t("web.title")}</span>
         </button>
-        <button
-          type="button"
-          role="menuitem"
-          className="topbar-menu-item"
-          onClick={cycleTheme}
-        >
+        <button type="button" role="menuitem" className="topbar-menu-item" onClick={cycleTheme}>
           <ThemeIcon size={15} strokeWidth={1.5} />
           <span>{`${t("topbar.theme")} · ${t(THEME_KEY[theme])}`}</span>
         </button>
-        <button
-          type="button"
-          role="menuitem"
-          className="topbar-menu-item"
-          onClick={toggleLocale}
-        >
+        <button type="button" role="menuitem" className="topbar-menu-item" onClick={toggleLocale}>
           <Languages size={15} strokeWidth={1.5} />
           <span>{t("lang.toggle")}</span>
         </button>
@@ -261,19 +251,13 @@ export function Topbar() {
           <button
             type="button"
             className="model-pill"
-            title={
-              selectedModel
-                ? `${t("topbar.model")} · ${selectedModel}`
-                : t("topbar.model")
-            }
+            title={selectedModel ? `${t("topbar.model")} · ${selectedModel}` : t("topbar.model")}
             onClick={() => setPickerOpen(!pickerOpen)}
             aria-haspopup="dialog"
             aria-expanded={pickerOpen}
           >
             <Sparkles size={15} strokeWidth={1.5} />
-            {mode !== "narrow" && (
-              <span className="pill-name">{selectedModel ?? "—"}</span>
-            )}
+            {mode !== "narrow" && <span className="pill-name">{selectedModel ?? "—"}</span>}
             {mode === "full" && (
               <span className="pill-tag">
                 {providers.find((entry) => entry.provider.id === selectedProviderId)?.local

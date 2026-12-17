@@ -58,9 +58,7 @@ export function GitPanel({
             <GitBranch size={16} strokeWidth={1.6} />
             {t("studio.git.title")}
           </h3>
-          <p className="studio-section-subtitle">
-            {root ?? t("studio.noRoot")}
-          </p>
+          <p className="studio-section-subtitle">{root ?? t("studio.noRoot")}</p>
         </div>
         <div className="studio-git-actions">
           <button
@@ -89,9 +87,7 @@ export function GitPanel({
       </header>
 
       {gitAvailable === false && (
-        <p className="studio-note studio-note--block">
-          {t("studio.git.noRepo")}
-        </p>
+        <p className="studio-note studio-note--block">{t("studio.git.noRepo")}</p>
       )}
 
       {gitAvailable !== false && (
@@ -115,9 +111,7 @@ export function GitPanel({
                 </span>
               )}
               {status?.clean && (
-                <span className="studio-chip is-clean">
-                  {t("studio.git.clean")}
-                </span>
+                <span className="studio-chip is-clean">{t("studio.git.clean")}</span>
               )}
             </div>
             <ul className="studio-git-files">
@@ -125,11 +119,7 @@ export function GitPanel({
                 <li key={file.path} className="studio-git-file">
                   <span
                     className={`studio-git-code ${
-                      file.untracked
-                        ? "is-new"
-                        : file.conflicted
-                          ? "is-conflict"
-                          : ""
+                      file.untracked ? "is-new" : file.conflicted ? "is-conflict" : ""
                     }`}
                     title={
                       file.untracked
@@ -167,9 +157,7 @@ export function GitPanel({
                   </button>
                 </li>
               ))}
-              {status?.clean && (
-                <li className="studio-git-empty">{t("studio.git.noChange")}</li>
-              )}
+              {status?.clean && <li className="studio-git-empty">{t("studio.git.noChange")}</li>}
             </ul>
           </section>
 
@@ -188,9 +176,7 @@ export function GitPanel({
                   <span className="studio-git-author">
                     <UserRound size={11} /> {commit.author}
                   </span>
-                  <span className="studio-git-date">
-                    {formatDate(commit.date)}
-                  </span>
+                  <span className="studio-git-date">{formatDate(commit.date)}</span>
                 </li>
               ))}
             </ul>
@@ -204,29 +190,21 @@ export function GitPanel({
               {(branches?.branches ?? []).map((branch) => (
                 <li
                   key={`${branch.name}:${branch.remote}`}
-                  className={`studio-git-branchitem ${
-                    branch.current ? "is-current" : ""
-                  }`}
+                  className={`studio-git-branchitem ${branch.current ? "is-current" : ""}`}
                 >
                   <GitBranch size={12} />
                   <span className="studio-git-branchname">{branch.name}</span>
                   {branch.current && (
-                    <span className="studio-chip is-clean">
-                      {t("studio.git.current")}
-                    </span>
+                    <span className="studio-chip is-clean">{t("studio.git.current")}</span>
                   )}
                   {branch.upstream && (
-                    <span className="studio-git-upstream">
-                      {branch.upstream}
-                    </span>
+                    <span className="studio-git-upstream">{branch.upstream}</span>
                   )}
                   {branch.ahead > 0 && (
                     <span className="studio-chip is-ahead">↑{branch.ahead}</span>
                   )}
                   {branch.behind > 0 && (
-                    <span className="studio-chip is-behind">
-                      ↓{branch.behind}
-                    </span>
+                    <span className="studio-chip is-behind">↓{branch.behind}</span>
                   )}
                   <span className="studio-git-branchsubject" title={branch.subject}>
                     {branch.subject}
@@ -302,8 +280,7 @@ export function GitPanel({
               </h4>
               {blameLoading && (
                 <p className="studio-note">
-                  <Loader2 size={13} className="studio-spin" />{" "}
-                  {t("studio.loading")}
+                  <Loader2 size={13} className="studio-spin" /> {t("studio.loading")}
                 </p>
               )}
               {blame && (

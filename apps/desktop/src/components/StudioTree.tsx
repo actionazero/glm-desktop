@@ -133,8 +133,7 @@ export function StudioTree() {
 
   useEffect(() => {
     if (!focusPath) return;
-    const nodes =
-      treeRef.current?.querySelectorAll<HTMLElement>("[data-node]") ?? [];
+    const nodes = treeRef.current?.querySelectorAll<HTMLElement>("[data-node]") ?? [];
     for (const node of nodes) {
       if (node.dataset.node === focusPath) {
         node.focus();
@@ -146,13 +145,8 @@ export function StudioTree() {
   const moveFocus = useCallback(
     (delta: number) => {
       if (flattened.length === 0) return;
-      const index = flattened.findIndex(
-        (node) => node.entry.path === focusPath,
-      );
-      const next = Math.min(
-        flattened.length - 1,
-        Math.max(0, (index < 0 ? 0 : index) + delta),
-      );
+      const index = flattened.findIndex((node) => node.entry.path === focusPath);
+      const next = Math.min(flattened.length - 1, Math.max(0, (index < 0 ? 0 : index) + delta));
       setFocusPath(flattened[next].entry.path);
     },
     [flattened, focusPath],
@@ -245,24 +239,18 @@ export function StudioTree() {
             <button
               key={hit.path}
               type="button"
-              className={`studio-search-hit ${
-                hit.path === activePath ? "is-active" : ""
-              }`}
+              className={`studio-search-hit ${hit.path === activePath ? "is-active" : ""}`}
               onClick={() => void selectFile(hit.path)}
               title={hit.path}
             >
               <FileCode2 size={13} strokeWidth={1.6} aria-hidden="true" />
               <span className="studio-search-name">{hit.name}</span>
               <span className="studio-search-dir">
-                {hit.path.includes("/")
-                  ? hit.path.slice(0, hit.path.lastIndexOf("/"))
-                  : "."}
+                {hit.path.includes("/") ? hit.path.slice(0, hit.path.lastIndexOf("/")) : "."}
               </span>
             </button>
           ))}
-          {searchTruncated && (
-            <p className="studio-tree-note">{t("studio.truncated")}</p>
-          )}
+          {searchTruncated && <p className="studio-tree-note">{t("studio.truncated")}</p>}
         </div>
       </div>
     );
@@ -298,9 +286,7 @@ export function StudioTree() {
         tabIndex={0}
         onKeyDown={onKeyDown}
       >
-        {flattened.length === 0 && (
-          <p className="studio-tree-note">{t("studio.emptyDir")}</p>
-        )}
+        {flattened.length === 0 && <p className="studio-tree-note">{t("studio.emptyDir")}</p>}
         {flattened.map(({ entry, depth }) => {
           const open = entry.isDir && expanded[entry.path];
           return (
@@ -346,18 +332,12 @@ export function StudioTree() {
                   )}
                 </span>
                 <span className="studio-tree-name">{entry.name}</span>
-                {!entry.isDir && (
-                  <span className="studio-tree-size">
-                    {formatSize(entry.size)}
-                  </span>
-                )}
+                {!entry.isDir && <span className="studio-tree-size">{formatSize(entry.size)}</span>}
               </button>
             </div>
           );
         })}
-        {truncated[""] && (
-          <p className="studio-tree-note">{t("studio.truncated")}</p>
-        )}
+        {truncated[""] && <p className="studio-tree-note">{t("studio.truncated")}</p>}
       </div>
     </div>
   );

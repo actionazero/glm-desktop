@@ -110,23 +110,15 @@ describe("Vue Conversation", () => {
     backendStatus = status({ active: true, state: "listening" });
     useVoiceStore.setState({ active: true, mode: "listening" });
     render(<ConversationView />);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Arrêter la conversation" }),
-    );
-    await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("voice_conversation_stop"),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Arrêter la conversation" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("voice_conversation_stop"));
     expect(useVoiceStore.getState().active).toBe(false);
   });
 
   it("démarre le mode depuis l'état inactif", async () => {
     render(<ConversationView />);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Démarrer la conversation" }),
-    );
-    await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("voice_conversation_start"),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Démarrer la conversation" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("voice_conversation_start"));
     expect(useVoiceStore.getState().active).toBe(true);
   });
 
@@ -175,9 +167,7 @@ describe("Vue Conversation", () => {
       return undefined;
     });
     render(<ConversationView />);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Démarrer la conversation" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Démarrer la conversation" }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Aucun moteur de dictée prêt.");
     expect(useVoiceStore.getState().active).toBe(false);

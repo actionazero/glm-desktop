@@ -171,26 +171,20 @@ function ProviderEditor({
     try {
       // « Ajouter » est une création pure (jamais un upsert) ; seul « Modifier »
       // passe par save_provider avec l'id du provider édité.
-      const saved = await invoke<ProviderView>(
-        provider ? "save_provider" : "create_provider",
-        {
-          input: {
-            id: provider?.provider.id ?? suggestedId,
-            name: name.trim(),
-            protocol,
-            baseUrl: baseUrl.trim(),
-            enabled,
-            apiKey: apiKey.trim() ? apiKey.trim() : null,
-            clearKey,
-          },
+      const saved = await invoke<ProviderView>(provider ? "save_provider" : "create_provider", {
+        input: {
+          id: provider?.provider.id ?? suggestedId,
+          name: name.trim(),
+          protocol,
+          baseUrl: baseUrl.trim(),
+          enabled,
+          apiKey: apiKey.trim() ? apiKey.trim() : null,
+          clearKey,
         },
-      );
+      });
       if (protocol === "ollama") {
         const parsed = Math.round(Number(numCtx));
-        const value =
-          Number.isFinite(parsed) && parsed >= 512
-            ? Math.min(parsed, 262144)
-            : 32768;
+        const value = Number.isFinite(parsed) && parsed >= 512 ? Math.min(parsed, 262144) : 32768;
         await invoke("set_setting", {
           key: `ollama.numCtx.${saved.provider.id}`,
           value: String(value),
@@ -207,14 +201,14 @@ function ProviderEditor({
 
   return (
     <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            onClose();
-          }
-        }}
-      >
+      className="modal-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
       <div
         className="modal modal--editor"
         role="dialog"
@@ -230,7 +224,12 @@ function ProviderEditor({
               {provider ? t("settings.providers.edit") : t("settings.providers.add")}
             </h2>
           </div>
-          <button type="button" className="icon-button" onClick={onClose} aria-label={t("common.close")}>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onClose}
+            aria-label={t("common.close")}
+          >
             <X size={17} />
           </button>
         </header>
@@ -313,11 +312,7 @@ function ProviderEditor({
             </label>
           )}
 
-          <Toggle
-            checked={enabled}
-            onChange={setEnabled}
-            label={t("settings.providers.enabled")}
-          />
+          <Toggle checked={enabled} onChange={setEnabled} label={t("settings.providers.enabled")} />
           {provider?.hasKey && (
             <Toggle
               checked={clearKey}
@@ -405,25 +400,31 @@ export function SettingsView() {
   const searchRef = useRef<HTMLInputElement>(null);
 
   const t = useCallback(
-    (key: MessageKey, vars?: Record<string, string | number>) =>
-      translate(locale, key, vars),
+    (key: MessageKey, vars?: Record<string, string | number>) => translate(locale, key, vars),
     [locale],
   );
 
   const load = useCallback(async () => {
     const results = await Promise.allSettled([
-        invoke<SettingsMap>("get_settings"),
-        invoke<DbStats>("db_stats"),
-        invoke<ProviderView[]>("list_providers"),
-        invoke<ProviderCatalogEntry[]>("list_provider_catalog"),
-        invoke<VoiceStatus>("voice_status"),
-        invoke<Array<unknown>>("list_mcp_servers"),
-        invoke<Array<unknown>>("list_skills"),
-        invoke<ConnectionView[]>("connections_list"),
-        invoke<DocumentStats>("documents_stats"),
-      ]);
-    const [settingsResult, statsResult, providersResult, catalogResult, voiceResult, mcpResult, skillsResult] =
-      results;
+      invoke<SettingsMap>("get_settings"),
+      invoke<DbStats>("db_stats"),
+      invoke<ProviderView[]>("list_providers"),
+      invoke<ProviderCatalogEntry[]>("list_provider_catalog"),
+      invoke<VoiceStatus>("voice_status"),
+      invoke<Array<unknown>>("list_mcp_servers"),
+      invoke<Array<unknown>>("list_skills"),
+      invoke<ConnectionView[]>("connections_list"),
+      invoke<DocumentStats>("documents_stats"),
+    ]);
+    const [
+      settingsResult,
+      statsResult,
+      providersResult,
+      catalogResult,
+      voiceResult,
+      mcpResult,
+      skillsResult,
+    ] = results;
     const connectionsResult = results[7];
     const documentsResult = results[8];
 
@@ -465,9 +466,8 @@ export function SettingsView() {
 
   useEffect(() => {
     if (!inTauri()) return;
-    const listener = listen<{ downloaded: number; total: number }>(
-      "update://progress",
-      (event) => setUpdateProgress(event.payload),
+    const listener = listen<{ downloaded: number; total: number }>("update://progress", (event) =>
+      setUpdateProgress(event.payload),
     );
     return () => {
       void listener.then((unlisten) => unlisten());
@@ -553,9 +553,7 @@ export function SettingsView() {
         setFallbackCommand(result.fallbackCommand);
         setUpdateError(t("settings.updates.noAgent"));
       } else {
-        setUpdateError(
-          result.output.trim() || t("settings.updates.failed"),
-        );
+        setUpdateError(result.output.trim() || t("settings.updates.failed"));
       }
     } catch (error) {
       setUpdateError(errorMessage(error));
@@ -568,13 +566,14 @@ export function SettingsView() {
   const visibleSections = useMemo(() => {
     const needle = search.trim().toLowerCase();
     if (!needle) return SECTIONS;
-    return SECTIONS.filter((entry) =>
-      t(entry.key).toLowerCase().includes(needle),
-    );
+    return SECTIONS.filter((entry) => t(entry.key).toLowerCase().includes(needle));
   }, [search, t]);
 
   async function testProvider(provider: ProviderView) {
-    setTesting((current) => ({ ...current, [provider.provider.id]: t("settings.providers.testing") }));
+    setTesting((current) => ({
+      ...current,
+      [provider.provider.id]: t("settings.providers.testing"),
+    }));
     try {
       const result = await invoke<ProviderTestResult>("test_provider", {
         providerId: provider.provider.id,
@@ -586,7 +585,7 @@ export function SettingsView() {
               latency: result.latencyMs,
               models: result.models,
             })
-          : result.error ?? t("settings.providers.testError"),
+          : (result.error ?? t("settings.providers.testError")),
       }));
     } catch (error) {
       setTesting((current) => ({
@@ -786,9 +785,7 @@ export function SettingsView() {
                 ).map(([level, key, count]) => (
                   <div className="field" key={level}>
                     <span>{t(key)}</span>
-                    <strong>
-                      {t("settings.general.budgetIterations", { count })}
-                    </strong>
+                    <strong>{t("settings.general.budgetIterations", { count })}</strong>
                   </div>
                 ))}
               </div>
@@ -925,7 +922,9 @@ export function SettingsView() {
                   </header>
                   <div className="provider-flags">
                     <span className={entry.provider.enabled ? "is-on" : ""}>
-                      {entry.provider.enabled ? t("settings.providers.enabled") : t("settings.providers.disabled")}
+                      {entry.provider.enabled
+                        ? t("settings.providers.enabled")
+                        : t("settings.providers.disabled")}
                     </span>
                     <span>
                       {entry.provider.protocol === "ollama"
@@ -940,7 +939,9 @@ export function SettingsView() {
                   )}
                   {models[entry.provider.id] && (
                     <p className="provider-test">
-                      {t("settings.providers.modelsCount", { count: models[entry.provider.id].length })}
+                      {t("settings.providers.modelsCount", {
+                        count: models[entry.provider.id].length,
+                      })}
                       {models[entry.provider.id].length > 0 &&
                         ` — ${models[entry.provider.id]
                           .slice(0, 4)
@@ -949,13 +950,25 @@ export function SettingsView() {
                     </p>
                   )}
                   <footer className="provider-actions">
-                    <button type="button" className="text-button" onClick={() => void testProvider(entry)}>
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => void testProvider(entry)}
+                    >
                       {t("settings.providers.test")}
                     </button>
-                    <button type="button" className="text-button" onClick={() => void loadModels(entry)}>
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => void loadModels(entry)}
+                    >
                       {t("settings.providers.models")}
                     </button>
-                    <button type="button" className="text-button" onClick={() => void toggleProvider(entry)}>
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => void toggleProvider(entry)}
+                    >
                       {entry.provider.enabled
                         ? t("settings.providers.disable")
                         : t("settings.providers.enable")}
@@ -984,7 +997,8 @@ export function SettingsView() {
               let label = t("settings.providers.none");
               try {
                 const parsed = JSON.parse(raw) as { providerId?: string; model?: string };
-                if (parsed.providerId && parsed.model) label = `${parsed.providerId} / ${parsed.model}`;
+                if (parsed.providerId && parsed.model)
+                  label = `${parsed.providerId} / ${parsed.model}`;
               } catch {
                 // ignore
               }
@@ -1034,9 +1048,7 @@ export function SettingsView() {
                 onChange={(event) => update("voice.sttProvider", event.target.value)}
               >
                 <option value="auto">{t("settings.voice.engineAuto")}</option>
-                <option value="superwhisper">
-                  {t("settings.voice.engineSuperwhisper")}
-                </option>
+                <option value="superwhisper">{t("settings.voice.engineSuperwhisper")}</option>
                 <option value="whisper">{t("settings.voice.engineWhisper")}</option>
                 <option value="custom">{t("settings.voice.engineCustom")}</option>
               </select>
@@ -1075,12 +1087,7 @@ export function SettingsView() {
             <div className="field field-range">
               <div className="field-range-head">
                 <span>{t("settings.voice.vadSensitivity")}</span>
-                <strong>
-                  {Math.round(
-                    Number(get("voice.vadSensitivity", "0.5")) * 100,
-                  )}{" "}
-                  %
-                </strong>
+                <strong>{Math.round(Number(get("voice.vadSensitivity", "0.5")) * 100)} %</strong>
               </div>
               <input
                 type="range"
@@ -1088,9 +1095,7 @@ export function SettingsView() {
                 max={1}
                 step={0.05}
                 value={get("voice.vadSensitivity", "0.5")}
-                onChange={(event) =>
-                  update("voice.vadSensitivity", event.target.value)
-                }
+                onChange={(event) => update("voice.vadSensitivity", event.target.value)}
               />
               <span className="field-hint">{t("settings.voice.vadHint")}</span>
             </div>
@@ -1106,13 +1111,9 @@ export function SettingsView() {
                 max={2000}
                 step={50}
                 value={get("voice.silenceMs", "700")}
-                onChange={(event) =>
-                  update("voice.silenceMs", event.target.value)
-                }
+                onChange={(event) => update("voice.silenceMs", event.target.value)}
               />
-              <span className="field-hint">
-                {t("settings.voice.silenceHint")}
-              </span>
+              <span className="field-hint">{t("settings.voice.silenceHint")}</span>
             </div>
 
             <div className="field field-range">
@@ -1126,9 +1127,7 @@ export function SettingsView() {
                 max={2}
                 step={0.05}
                 value={get("voice.lengthScale", "1")}
-                onChange={(event) =>
-                  update("voice.lengthScale", event.target.value)
-                }
+                onChange={(event) => update("voice.lengthScale", event.target.value)}
               />
               <span className="field-hint">{t("settings.voice.speedHint")}</span>
             </div>
@@ -1161,19 +1160,11 @@ export function SettingsView() {
             />
             <Toggle
               checked={get("voice.conversationAutostart", "false") === "true"}
-              onChange={(value) =>
-                update("voice.conversationAutostart", value ? "true" : "false")
-              }
+              onChange={(value) => update("voice.conversationAutostart", value ? "true" : "false")}
               label={t("settings.voice.conversationAutostart")}
             />
-            <p className="settings-footnote">
-              {t("settings.voice.conversationHint")}
-            </p>
-            <button
-              type="button"
-              className="cta-button"
-              onClick={() => setView("conversation")}
-            >
+            <p className="settings-footnote">{t("settings.voice.conversationHint")}</p>
+            <button type="button" className="cta-button" onClick={() => setView("conversation")}>
               {t("settings.voice.openConversation")}
             </button>
             <button
@@ -1224,9 +1215,7 @@ export function SettingsView() {
             <p className="settings-footnote">{t("settings.computer.hint")}</p>
             <Toggle
               checked={get("computer.enabled", "false") === "true"}
-              onChange={(value) =>
-                update("computer.enabled", value ? "true" : "false")
-              }
+              onChange={(value) => update("computer.enabled", value ? "true" : "false")}
               label={t("settings.computer.enable")}
               hint={t("settings.computer.enableHint")}
             />
@@ -1237,14 +1226,10 @@ export function SettingsView() {
               </div>
               <select
                 value={get("computer.scope", "ask")}
-                onChange={(event) =>
-                  update("computer.scope", event.target.value)
-                }
+                onChange={(event) => update("computer.scope", event.target.value)}
               >
                 <option value="ask">{t("settings.computer.scopeAsk")}</option>
-                <option value="always">
-                  {t("settings.computer.scopeAlways")}
-                </option>
+                <option value="always">{t("settings.computer.scopeAlways")}</option>
               </select>
             </div>
           </>
@@ -1254,25 +1239,36 @@ export function SettingsView() {
           <>
             <h3>{t("settings.section.memory")}</h3>
             <div className="stats-grid">
-              <div><span>{t("settings.memory.db")}</span><strong>{stats ? bytes(stats.databaseBytes) : "—"}</strong></div>
-              <div><span>{t("settings.memory.sessions")}</span><strong>{stats?.sessions ?? "—"}</strong></div>
-              <div><span>{t("settings.memory.messages")}</span><strong>{stats?.messages ?? "—"}</strong></div>
-              <div><span>{t("settings.memory.attachments")}</span><strong>{stats?.attachments ?? "—"}</strong></div>
-              <div><span>{t("settings.memory.memories")}</span><strong>{stats?.memories ?? "—"}</strong></div>
+              <div>
+                <span>{t("settings.memory.db")}</span>
+                <strong>{stats ? bytes(stats.databaseBytes) : "—"}</strong>
+              </div>
+              <div>
+                <span>{t("settings.memory.sessions")}</span>
+                <strong>{stats?.sessions ?? "—"}</strong>
+              </div>
+              <div>
+                <span>{t("settings.memory.messages")}</span>
+                <strong>{stats?.messages ?? "—"}</strong>
+              </div>
+              <div>
+                <span>{t("settings.memory.attachments")}</span>
+                <strong>{stats?.attachments ?? "—"}</strong>
+              </div>
+              <div>
+                <span>{t("settings.memory.memories")}</span>
+                <strong>{stats?.memories ?? "—"}</strong>
+              </div>
             </div>
             <Toggle
               checked={get("memory.autoExtract", "true") !== "false"}
-              onChange={(value) =>
-                update("memory.autoExtract", value ? "true" : "false")
-              }
+              onChange={(value) => update("memory.autoExtract", value ? "true" : "false")}
               label={t("settings.memory.auto")}
               hint={t("settings.memory.autoHint")}
             />
             <Toggle
               checked={get("memory.inject", "true") !== "false"}
-              onChange={(value) =>
-                update("memory.inject", value ? "true" : "false")
-              }
+              onChange={(value) => update("memory.inject", value ? "true" : "false")}
               label={t("settings.memory.inject")}
               hint={t("settings.memory.injectHint")}
             />
@@ -1311,11 +1307,7 @@ export function SettingsView() {
                   <strong>{t("settings.memory.agentManage")}</strong>
                   <p>{t("settings.memory.agentManageHint")}</p>
                 </div>
-                <button
-                  type="button"
-                  className="cta-button"
-                  onClick={() => setMemoryOpen(true)}
-                >
+                <button type="button" className="cta-button" onClick={() => setMemoryOpen(true)}>
                   {t("settings.memory.agentOpen")}
                 </button>
               </div>
@@ -1325,7 +1317,11 @@ export function SettingsView() {
                 <strong>{t("settings.memory.purge")}</strong>
                 <p>{t("settings.memory.purgeHint")}</p>
               </div>
-              <button type="button" className="cta-button cta-danger" onClick={() => setPurgeOpen(true)}>
+              <button
+                type="button"
+                className="cta-button cta-danger"
+                onClick={() => setPurgeOpen(true)}
+              >
                 {t("settings.memory.purge")}
               </button>
             </div>
@@ -1378,9 +1374,7 @@ export function SettingsView() {
                 </div>
                 <select
                   value={get("documents.embedProviderId", "")}
-                  onChange={(event) =>
-                    update("documents.embedProviderId", event.target.value)
-                  }
+                  onChange={(event) => update("documents.embedProviderId", event.target.value)}
                 >
                   <option value="">—</option>
                   {providers
@@ -1403,9 +1397,7 @@ export function SettingsView() {
                   type="text"
                   value={get("documents.embedBaseUrl", "")}
                   placeholder="http://127.0.0.1:11434"
-                  onChange={(event) =>
-                    update("documents.embedBaseUrl", event.target.value)
-                  }
+                  onChange={(event) => update("documents.embedBaseUrl", event.target.value)}
                 />
               </div>
             )}
@@ -1432,16 +1424,12 @@ export function SettingsView() {
                 min={16}
                 max={8192}
                 value={get("documents.quotaMb", "512")}
-                onChange={(event) =>
-                  update("documents.quotaMb", event.target.value)
-                }
+                onChange={(event) => update("documents.quotaMb", event.target.value)}
               />
             </div>
             <Toggle
               checked={get("documents.inject", "false") === "true"}
-              onChange={(value) =>
-                update("documents.inject", value ? "true" : "false")
-              }
+              onChange={(value) => update("documents.inject", value ? "true" : "false")}
               label={t("documents.inject")}
               hint={t("documents.injectHint")}
             />
@@ -1458,11 +1446,7 @@ export function SettingsView() {
                     : t("documents.empty")}
                 </p>
               </div>
-              <button
-                type="button"
-                className="cta-button"
-                onClick={() => setView("documents")}
-              >
+              <button type="button" className="cta-button" onClick={() => setView("documents")}>
                 {t("settings.documents.openView")}
               </button>
             </div>
@@ -1503,9 +1487,7 @@ export function SettingsView() {
               <>
                 <Toggle
                   checked={get("images.cloudEnabled", "false") === "true"}
-                  onChange={(value) =>
-                    update("images.cloudEnabled", value ? "true" : "false")
-                  }
+                  onChange={(value) => update("images.cloudEnabled", value ? "true" : "false")}
                   label={t("settings.images.cloud")}
                   hint={t("settings.images.cloudHint")}
                 />
@@ -1516,9 +1498,7 @@ export function SettingsView() {
                   </div>
                   <select
                     value={get("images.providerId", "")}
-                    onChange={(event) =>
-                      update("images.providerId", event.target.value)
-                    }
+                    onChange={(event) => update("images.providerId", event.target.value)}
                   >
                     <option value="">—</option>
                     {providers
@@ -1568,9 +1548,7 @@ export function SettingsView() {
               <div className="settings-inline-fields">
                 <select
                   value={String(clampImageSize(Number(get("images.width", "1024"))))}
-                  onChange={(event) =>
-                    update("images.width", event.target.value)
-                  }
+                  onChange={(event) => update("images.width", event.target.value)}
                 >
                   {IMAGE_SIZE_PRESETS.map((value) => (
                     <option key={value} value={String(value)}>
@@ -1581,9 +1559,7 @@ export function SettingsView() {
                 <span>×</span>
                 <select
                   value={String(clampImageSize(Number(get("images.height", "1024"))))}
-                  onChange={(event) =>
-                    update("images.height", event.target.value)
-                  }
+                  onChange={(event) => update("images.height", event.target.value)}
                 >
                   {IMAGE_SIZE_PRESETS.map((value) => (
                     <option key={value} value={String(value)}>
@@ -1605,9 +1581,7 @@ export function SettingsView() {
                     min={1}
                     max={80}
                     value={get("images.steps", "25")}
-                    onChange={(event) =>
-                      update("images.steps", event.target.value)
-                    }
+                    onChange={(event) => update("images.steps", event.target.value)}
                   />
                 </div>
                 <div className="setting-row">
@@ -1618,9 +1592,7 @@ export function SettingsView() {
                   <input
                     type="text"
                     value={get("images.negativePrompt", "")}
-                    onChange={(event) =>
-                      update("images.negativePrompt", event.target.value)
-                    }
+                    onChange={(event) => update("images.negativePrompt", event.target.value)}
                   />
                 </div>
               </>
@@ -1635,9 +1607,7 @@ export function SettingsView() {
                 min={5}
                 max={600}
                 value={get("images.timeoutSec", "180")}
-                onChange={(event) =>
-                  update("images.timeoutSec", event.target.value)
-                }
+                onChange={(event) => update("images.timeoutSec", event.target.value)}
               />
             </div>
             <div className="setting-row">
@@ -1645,20 +1615,12 @@ export function SettingsView() {
                 <strong>{t("images.title")}</strong>
                 <p>{t("images.emptyHint")}</p>
               </div>
-              <button
-                type="button"
-                className="cta-button"
-                onClick={() => setView("images")}
-              >
+              <button type="button" className="cta-button" onClick={() => setView("images")}>
                 {t("settings.images.openGallery")}
               </button>
             </div>
-            <h4 className="settings-subtitle">
-              {t("settings.images.visionTitle")}
-            </h4>
-            <p className="settings-footnote">
-              {t("settings.images.visionProviderHint")}
-            </p>
+            <h4 className="settings-subtitle">{t("settings.images.visionTitle")}</h4>
+            <p className="settings-footnote">{t("settings.images.visionProviderHint")}</p>
             <div className="setting-row">
               <div>
                 <strong>{t("settings.images.visionProvider")}</strong>
@@ -1666,9 +1628,7 @@ export function SettingsView() {
               </div>
               <select
                 value={get("vision.provider", "")}
-                onChange={(event) =>
-                  update("vision.provider", event.target.value)
-                }
+                onChange={(event) => update("vision.provider", event.target.value)}
               >
                 <option value="">—</option>
                 {providers.map((entry) => (
@@ -1761,9 +1721,7 @@ export function SettingsView() {
                       <div>
                         <strong>{entry.toolName}</strong>
                         <span>
-                          {t(
-                            `settings.tools.scope.${entry.scope}` as MessageKey,
-                          )}
+                          {t(`settings.tools.scope.${entry.scope}` as MessageKey)}
                           {" · "}
                           {t("settings.tools.uses", {
                             count: entry.timesUsed,
@@ -1772,10 +1730,10 @@ export function SettingsView() {
                         <span>
                           {entry.lastUsedAt
                             ? t("settings.tools.lastUsed", {
-                                date: new Date(entry.lastUsedAt).toLocaleString(
-                                  locale,
-                                  { dateStyle: "short", timeStyle: "short" },
-                                ),
+                                date: new Date(entry.lastUsedAt).toLocaleString(locale, {
+                                  dateStyle: "short",
+                                  timeStyle: "short",
+                                }),
                               })
                             : t("settings.tools.never")}
                         </span>
@@ -1868,9 +1826,7 @@ export function SettingsView() {
               <div>
                 <strong>{t("settings.integrations.web")}</strong>
                 <p>
-                  {providers.some(
-                    (entry) => entry.provider.id === "deepseek" && entry.hasKey,
-                  )
+                  {providers.some((entry) => entry.provider.id === "deepseek" && entry.hasKey)
                     ? t("settings.integrations.webDeepseekReady")
                     : t("settings.integrations.webHint")}
                 </p>
@@ -1888,9 +1844,7 @@ export function SettingsView() {
                 max={200000}
                 step={500}
                 value={get("integrations.webFetchMaxChars", "20000")}
-                onChange={(event) =>
-                  update("integrations.webFetchMaxChars", event.target.value)
-                }
+                onChange={(event) => update("integrations.webFetchMaxChars", event.target.value)}
               />
             </div>
             <Toggle
@@ -1924,10 +1878,18 @@ export function SettingsView() {
                       setIntegrationKeys((current) => ({ ...current, [name]: event.target.value }))
                     }
                   />
-                  <button type="button" className="cta-button" onClick={() => void saveIntegrationKey(name)}>
+                  <button
+                    type="button"
+                    className="cta-button"
+                    onClick={() => void saveIntegrationKey(name)}
+                  >
                     {t("common.save")}
                   </button>
-                  <button type="button" className="text-button" onClick={() => void clearIntegrationKey(name)}>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => void clearIntegrationKey(name)}
+                  >
                     {t("settings.integrations.clear")}
                   </button>
                 </div>
@@ -1935,9 +1897,7 @@ export function SettingsView() {
             ))}
             <Toggle
               checked={get("skills.autoMatch", "true") !== "false"}
-              onChange={(value) =>
-                update("skills.autoMatch", value ? "true" : "false")
-              }
+              onChange={(value) => update("skills.autoMatch", value ? "true" : "false")}
               label={t("settings.integrations.skillsAuto")}
               hint={t("settings.integrations.skillsAutoHint")}
             />
@@ -1967,9 +1927,7 @@ export function SettingsView() {
                 min={1}
                 max={600}
                 value={get("integrations.mcpTimeoutSec", "30")}
-                onChange={(event) =>
-                  update("integrations.mcpTimeoutSec", event.target.value)
-                }
+                onChange={(event) => update("integrations.mcpTimeoutSec", event.target.value)}
               />
             </div>
             <div className="setting-row">
@@ -2062,7 +2020,9 @@ export function SettingsView() {
                   ["Ctrl + Shift + N", t("settings.shortcuts.newChat")],
                 ].map(([keys, action]) => (
                   <tr key={keys}>
-                    <td><kbd>{keys}</kbd></td>
+                    <td>
+                      <kbd>{keys}</kbd>
+                    </td>
                     <td>{action}</td>
                   </tr>
                 ))}
@@ -2075,18 +2035,12 @@ export function SettingsView() {
         {section === "connections" && (
           <>
             <h3>{t("settings.section.connections")}</h3>
-            <p className="settings-footnote">
-              {t("settings.connections.intro")}
-            </p>
+            <p className="settings-footnote">{t("settings.connections.intro")}</p>
             <div className="setting-row">
               <div>
                 <strong>{t("settings.connections.open")}</strong>
               </div>
-              <button
-                type="button"
-                className="cta-button"
-                onClick={() => setView("connections")}
-              >
+              <button type="button" className="cta-button" onClick={() => setView("connections")}>
                 <Cable size={14} />
                 {t("nav.connections")}
               </button>
@@ -2095,9 +2049,7 @@ export function SettingsView() {
               <span>{t("settings.connections.interval")}</span>
               <select
                 value={get("connections.interval", "120")}
-                onChange={(event) =>
-                  update("connections.interval", event.target.value)
-                }
+                onChange={(event) => update("connections.interval", event.target.value)}
               >
                 {[30, 60, 120, 300, 600, 900].map((value) => (
                   <option key={value} value={value}>
@@ -2109,22 +2061,14 @@ export function SettingsView() {
                   </option>
                 ))}
               </select>
-              <span className="field-hint">
-                {t("settings.connections.intervalHint")}
-              </span>
+              <span className="field-hint">{t("settings.connections.intervalHint")}</span>
             </label>
             <div className="connection-settings-list">
               {connections.map((connection) => (
                 <div className="connection-settings-row" key={connection.id}>
                   <div>
-                    <strong>
-                      {t(`connections.${connection.id}.label` as MessageKey)}
-                    </strong>
-                    <span>
-                      {t(
-                        `connections.status.${connection.status}` as MessageKey,
-                      )}
-                    </span>
+                    <strong>{t(`connections.${connection.id}.label` as MessageKey)}</strong>
+                    <span>{t(`connections.status.${connection.status}` as MessageKey)}</span>
                   </div>
                   <label className="connection-settings-toggle">
                     <input
@@ -2183,9 +2127,7 @@ export function SettingsView() {
               </div>
               <Toggle
                 checked={get("update.auto", "true") !== "false"}
-                onChange={(value) =>
-                  update("update.auto", value ? "true" : "false")
-                }
+                onChange={(value) => update("update.auto", value ? "true" : "false")}
                 label={t("settings.updates.auto")}
                 hint={t("settings.updates.autoHint")}
               />
@@ -2196,13 +2138,8 @@ export function SettingsView() {
                   onClick={() => void checkUpdates(true)}
                   disabled={checkingUpdate}
                 >
-                  <RefreshCw
-                    size={14}
-                    className={checkingUpdate ? "spin" : undefined}
-                  />
-                  {checkingUpdate
-                    ? t("settings.updates.checking")
-                    : t("settings.updates.check")}
+                  <RefreshCw size={14} className={checkingUpdate ? "spin" : undefined} />
+                  {checkingUpdate ? t("settings.updates.checking") : t("settings.updates.check")}
                 </button>
               </div>
 
@@ -2227,20 +2164,14 @@ export function SettingsView() {
                       version: updateInfo.latestVersion,
                     })}
                   </strong>
-                  <p className="settings-footnote">
-                    {t("settings.updates.notesHint")}
-                  </p>
+                  <p className="settings-footnote">{t("settings.updates.notesHint")}</p>
                   {installingUpdate && updateProgress && (
                     <div className="update-progress" aria-hidden="true">
                       <span
                         style={{
                           width: `${
                             updateProgress.total > 0
-                              ? Math.round(
-                                  (updateProgress.downloaded /
-                                    updateProgress.total) *
-                                    100,
-                                )
+                              ? Math.round((updateProgress.downloaded / updateProgress.total) * 100)
                               : 0
                           }%`,
                         }}
@@ -2260,9 +2191,7 @@ export function SettingsView() {
                             percent:
                               updateProgress && updateProgress.total > 0
                                 ? Math.round(
-                                    (updateProgress.downloaded /
-                                      updateProgress.total) *
-                                      100,
+                                    (updateProgress.downloaded / updateProgress.total) * 100,
                                   )
                                 : 0,
                           })
@@ -2303,11 +2232,7 @@ export function SettingsView() {
                 </div>
               )}
 
-              {updateInstalled && (
-                <p className="update-ok">
-                  {t("settings.updates.installed")}
-                </p>
-              )}
+              {updateInstalled && <p className="update-ok">{t("settings.updates.installed")}</p>}
             </div>
           </>
         )}
@@ -2316,8 +2241,14 @@ export function SettingsView() {
           <>
             <h3>{t("settings.section.about")}</h3>
             <div className="stats-grid">
-              <div><span>{t("settings.about.version")}</span><strong>{appInfo?.version ?? "1.1.0"}</strong></div>
-              <div><span>{t("settings.about.license")}</span><strong>MIT</strong></div>
+              <div>
+                <span>{t("settings.about.version")}</span>
+                <strong>{appInfo?.version ?? "1.1.0"}</strong>
+              </div>
+              <div>
+                <span>{t("settings.about.license")}</span>
+                <strong>MIT</strong>
+              </div>
             </div>
             <p className="settings-mono">{appInfo?.dataDir ?? stats?.dataDir}</p>
             <div className="about-actions">

@@ -36,97 +36,100 @@ const EMPTY_CONFLICTS = {
 async function openDataSettings(page: Page) {
   await page.goto("/?e2e=1");
   await page.waitForSelector(".app-shell");
-  await page.evaluate(({ counts, conflicts }) => {
-    const e2e = (
-      window as unknown as {
-        __glmE2E?: {
-          seed: () => void;
-          backup?: Record<string, unknown>;
-        };
-      }
-    ).__glmE2E;
-    if (!e2e) throw new Error("Point d'entrée E2E absent");
-    e2e.seed();
-    e2e.backup = {
-      calls: [] as string[],
-      exportPath: "/tmp/e2e-export.glmbackup",
-      restorePath: "/tmp/e2e-restore.glmbackup",
-      doctor: {
-        databaseBytes: 245_760,
-        integrityOk: true,
-        schemaVersion: 23,
-        counts,
-        dataDir: "/home/e2e/.local/share/glm-desktop",
-        backupsDir: "/home/e2e/.local/share/glm-desktop/backups",
-        backups: [
-          {
+  await page.evaluate(
+    ({ counts, conflicts }) => {
+      const e2e = (
+        window as unknown as {
+          __glmE2E?: {
+            seed: () => void;
+            backup?: Record<string, unknown>;
+          };
+        }
+      ).__glmE2E;
+      if (!e2e) throw new Error("Point d'entrée E2E absent");
+      e2e.seed();
+      e2e.backup = {
+        calls: [] as string[],
+        exportPath: "/tmp/e2e-export.glmbackup",
+        restorePath: "/tmp/e2e-restore.glmbackup",
+        doctor: {
+          databaseBytes: 245_760,
+          integrityOk: true,
+          schemaVersion: 23,
+          counts,
+          dataDir: "/home/e2e/.local/share/glm-desktop",
+          backupsDir: "/home/e2e/.local/share/glm-desktop/backups",
+          backups: [
+            {
+              name: "glm-pre-migration-v21-1.db",
+              path: "/home/e2e/.local/share/glm-desktop/backups/glm-pre-migration-v21-1.db",
+              bytes: 120_000,
+              createdAt: Date.now() - 3600_000,
+              kind: "migration",
+            },
+          ],
+          lastBackup: {
             name: "glm-pre-migration-v21-1.db",
             path: "/home/e2e/.local/share/glm-desktop/backups/glm-pre-migration-v21-1.db",
             bytes: 120_000,
             createdAt: Date.now() - 3600_000,
             kind: "migration",
           },
-        ],
-        lastBackup: {
-          name: "glm-pre-migration-v21-1.db",
-          path: "/home/e2e/.local/share/glm-desktop/backups/glm-pre-migration-v21-1.db",
-          bytes: 120_000,
-          createdAt: Date.now() - 3600_000,
-          kind: "migration",
+          lastExportAt: null,
+          lastExportPath: null,
+          lastBundleIntegrity: null,
+          lastRestoreAt: null,
         },
-        lastExportAt: null,
-        lastExportPath: null,
-        lastBundleIntegrity: null,
-        lastRestoreAt: null,
-      },
-      exportResult: {
-        path: "/tmp/e2e-export.glmbackup",
-        bytes: 512_000,
-        counts,
-        includesSecrets: false,
-        secretsExported: 0,
-      },
-      inspect: {
-        path: "/tmp/e2e-restore.glmbackup",
-        bytes: 512_000,
-        manifest: {
-          format: "glm-desktop-backup",
-          formatVersion: 1,
-          appVersion: "2.8.0",
-          schemaVersion: 23,
-          createdAt: Date.now() - 86_400_000,
-          includesSecrets: true,
+        exportResult: {
+          path: "/tmp/e2e-export.glmbackup",
+          bytes: 512_000,
           counts,
-          databaseSha256: "a".repeat(64),
-          secretsAccounts: ["provider/demo"],
+          includesSecrets: false,
+          secretsExported: 0,
         },
-        inspection: {
-          schemaVersion: 23,
-          currentSchemaVersion: 22,
-          integrityOk: true,
-          olderSchema: false,
-          newerSchema: false,
+        inspect: {
+          path: "/tmp/e2e-restore.glmbackup",
+          bytes: 512_000,
+          manifest: {
+            format: "glm-desktop-backup",
+            formatVersion: 1,
+            appVersion: "2.8.0",
+            schemaVersion: 23,
+            createdAt: Date.now() - 86_400_000,
+            includesSecrets: true,
+            counts,
+            databaseSha256: "a".repeat(64),
+            secretsAccounts: ["provider/demo"],
+          },
+          inspection: {
+            schemaVersion: 23,
+            currentSchemaVersion: 22,
+            integrityOk: true,
+            olderSchema: false,
+            newerSchema: false,
+            counts,
+            conflicts: { ...conflicts, sessions: 1, prompts: 2 },
+          },
+          currentCounts: counts,
+          warnings: [
+            "3 identifiant(s) en conflit avec les données actuelles.",
+            "Ce bundle contient des secrets en clair : ne le partagez pas et confirmez leur restauration.",
+          ],
+        },
+        restoreResult: {
+          path: "/tmp/e2e-restore.glmbackup",
+          mode: "merge",
+          schemaVersion: 22,
           counts,
-          conflicts: { ...conflicts, sessions: 1, prompts: 2 },
+          countsMatch: null,
+          preRestoreBackup: "/home/e2e/.local/share/glm-desktop/backups/glm-pre-restore.db",
+          secretsRestored: 0,
+          warnings: ["Secrets présents dans le bundle mais non restaurés (option décochée)."],
         },
-        currentCounts: counts,
-        warnings: [
-          "3 identifiant(s) en conflit avec les données actuelles.",
-          "Ce bundle contient des secrets en clair : ne le partagez pas et confirmez leur restauration.",
-        ],
-      },
-      restoreResult: {
-        path: "/tmp/e2e-restore.glmbackup",
-        mode: "merge",
-        schemaVersion: 22,
-        counts,
-        countsMatch: null,
-        preRestoreBackup: "/home/e2e/.local/share/glm-desktop/backups/glm-pre-restore.db",
-        secretsRestored: 0,
-        warnings: ["Secrets présents dans le bundle mais non restaurés (option décochée)."],
-      },
-    };
-  }, { counts: COUNTS, conflicts: EMPTY_CONFLICTS });
+      };
+    },
+    { counts: COUNTS, conflicts: EMPTY_CONFLICTS },
+  );
 
   await page.locator(".sidebar-nav").getByRole("button", { name: "Réglages" }).click();
   await expect(page.locator(".settings-view")).toBeVisible();
@@ -146,7 +149,8 @@ test("exporte un bundle, secrets exclus par défaut et confirmés si activés", 
   await page.getByRole("button", { name: "Exporter le bundle" }).click();
   await expect(page.getByRole("status")).toContainText("Bundle exporté");
   let calls = await page.evaluate(
-    () => (window as unknown as { __glmE2E: { backup: { calls: string[] } } }).__glmE2E.backup.calls,
+    () =>
+      (window as unknown as { __glmE2E: { backup: { calls: string[] } } }).__glmE2E.backup.calls,
   );
   expect(calls).toContain("export:false");
 
@@ -162,7 +166,8 @@ test("exporte un bundle, secrets exclus par défaut et confirmés si activés", 
   // Annuler ne doit rien exporter.
   await confirm.getByRole("button", { name: "Annuler" }).click();
   calls = await page.evaluate(
-    () => (window as unknown as { __glmE2E: { backup: { calls: string[] } } }).__glmE2E.backup.calls,
+    () =>
+      (window as unknown as { __glmE2E: { backup: { calls: string[] } } }).__glmE2E.backup.calls,
   );
   expect(calls).not.toContain("export:true");
   await page.getByRole("button", { name: "Exporter le bundle" }).click();
@@ -170,7 +175,9 @@ test("exporte un bundle, secrets exclus par défaut et confirmés si activés", 
   await expect
     .poll(async () =>
       page.evaluate(
-        () => (window as unknown as { __glmE2E: { backup: { calls: string[] } } }).__glmE2E.backup.calls,
+        () =>
+          (window as unknown as { __glmE2E: { backup: { calls: string[] } } }).__glmE2E.backup
+            .calls,
       ),
     )
     .toContain("export:true");
@@ -189,7 +196,8 @@ test("restaure après dry-run, conflits et confirmation", async ({ page }) => {
   await expect(inspect).toContainText("3 conflit(s) d’identifiants");
   await expect(inspect).toContainText("secrets en clair");
   const calls = await page.evaluate(
-    () => (window as unknown as { __glmE2E: { backup: { calls: string[] } } }).__glmE2E.backup.calls,
+    () =>
+      (window as unknown as { __glmE2E: { backup: { calls: string[] } } }).__glmE2E.backup.calls,
   );
   expect(calls).toContain("inspect:/tmp/e2e-restore.glmbackup");
   expect(calls.some((call) => call.startsWith("restore:"))).toBe(false);
@@ -206,11 +214,15 @@ test("restaure après dry-run, conflits et confirmation", async ({ page }) => {
   await expect(confirm).toContainText("sans écraser l’existant");
   await confirm.getByRole("button", { name: "Restaurer", exact: true }).click();
 
-  await expect.poll(async () =>
-    page.evaluate(
-      () => (window as unknown as { __glmE2E: { backup: { calls: string[] } } }).__glmE2E.backup.calls,
-    ),
-  ).toContain("restore:merge:false");
+  await expect
+    .poll(async () =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __glmE2E: { backup: { calls: string[] } } }).__glmE2E.backup
+            .calls,
+      ),
+    )
+    .toContain("restore:merge:false");
   await expect(page.locator(".data-restore-result")).toContainText("Restauré (Fusionner)");
   await expect(page.locator(".data-restore-result")).toContainText("3 session(s), 12 message(s)");
   await expect(page.locator(".data-restore-result")).toContainText("glm-pre-restore.db");

@@ -61,13 +61,11 @@ function BotCard({
     translate(locale, key, vars);
 
   const providerName = bot.providerId
-    ? providers.find((view) => view.provider.id === bot.providerId)?.provider
-        .name ?? bot.providerId
+    ? (providers.find((view) => view.provider.id === bot.providerId)?.provider.name ??
+      bot.providerId)
     : null;
   const statsProviders = (stats?.providers ?? []).map((id) => {
-    return (
-      providers.find((view) => view.provider.id === id)?.provider.name ?? id
-    );
+    return providers.find((view) => view.provider.id === id)?.provider.name ?? id;
   });
   const totalTokens = (stats?.tokensIn ?? 0) + (stats?.tokensOut ?? 0);
 
@@ -83,9 +81,7 @@ function BotCard({
             {bot.model ?? t("bots.defaultModel")}
           </span>
           <div className="bot-card-badges">
-            {bot.isPreset && (
-              <span className="bot-card-preset">{t("bots.preset")}</span>
-            )}
+            {bot.isPreset && <span className="bot-card-preset">{t("bots.preset")}</span>}
             <span className="bot-card-memory-state">
               <Brain size={11} strokeWidth={1.7} />
               {bot.memoryEnabled ? t("bots.memoryOn") : t("bots.memoryOff")}
@@ -104,8 +100,7 @@ function BotCard({
           <strong>{totalTokens}</strong> {t("bots.statsTokens")}
         </span>
         <span>
-          <strong>${(stats?.costUsd ?? 0).toFixed(4)}</strong>{" "}
-          {t("bots.statsCost")}
+          <strong>${(stats?.costUsd ?? 0).toFixed(4)}</strong> {t("bots.statsCost")}
         </span>
         <span title={statsProviders.join(", ")}>
           <strong>{statsProviders.length ? statsProviders.join(", ") : "—"}</strong>{" "}
@@ -204,16 +199,12 @@ export function BotsView() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<Bot | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Bot | null>(null);
-  const [pendingClearMemory, setPendingClearMemory] = useState<Bot | null>(
-    null,
-  );
+  const [pendingClearMemory, setPendingClearMemory] = useState<Bot | null>(null);
   const [memoryBot, setMemoryBot] = useState<Bot | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState("");
-  const [importPreview, setImportPreview] = useState<BotImportPreview | null>(
-    null,
-  );
+  const [importPreview, setImportPreview] = useState<BotImportPreview | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [importBusy, setImportBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -233,11 +224,7 @@ export function BotsView() {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (
-        (event.ctrlKey || event.metaKey) &&
-        event.shiftKey &&
-        event.key.toLowerCase() === "n"
-      ) {
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "n") {
         event.preventDefault();
         setEditing(null);
         setEditorOpen(true);
@@ -274,11 +261,7 @@ export function BotsView() {
 
   async function handleRestore() {
     const restored = await restoreBuiltinBots();
-    setNotice(
-      restored > 0
-        ? t("bots.restored", { count: restored })
-        : t("bots.restoreNone"),
-    );
+    setNotice(restored > 0 ? t("bots.restored", { count: restored }) : t("bots.restoreNone"));
   }
 
   function openImport() {
@@ -386,11 +369,7 @@ export function BotsView() {
               <RotateCcw size={15} strokeWidth={1.5} />
               {t("bots.restore")}
             </button>
-            <button
-              type="button"
-              className="cta-button"
-              onClick={openImport}
-            >
+            <button type="button" className="cta-button" onClick={openImport}>
               <Upload size={15} strokeWidth={1.5} />
               {t("bots.import")}
             </button>
@@ -413,9 +392,7 @@ export function BotsView() {
             {notice}
           </p>
         )}
-        <p className="bots-count">
-          {t("bots.count", { count: bots.length })}
-        </p>
+        <p className="bots-count">{t("bots.count", { count: bots.length })}</p>
 
         <div className="bots-grid">
           {bots.map((bot) => (
@@ -460,14 +437,14 @@ export function BotsView() {
 
       {importOpen && (
         <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            setImportOpen(false);
-          }
-        }}
-      >
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setImportOpen(false);
+            }
+          }}
+        >
           <div
             className="modal modal--small"
             role="dialog"
@@ -542,9 +519,7 @@ export function BotsView() {
                     <div>
                       <strong>{importPreview.bot.name}</strong>
                       <span>
-                        {importPreview.bot.providerId
-                          ? `${importPreview.bot.providerId} · `
-                          : ""}
+                        {importPreview.bot.providerId ? `${importPreview.bot.providerId} · ` : ""}
                         {importPreview.bot.model ?? t("bots.defaultModel")}
                       </span>
                       <span>
@@ -562,9 +537,7 @@ export function BotsView() {
                       </span>
                     </div>
                   </div>
-                  <p className="bot-import-persona">
-                    {importPreview.bot.persona.slice(0, 500)}
-                  </p>
+                  <p className="bot-import-persona">{importPreview.bot.persona.slice(0, 500)}</p>
                   {conflict && (
                     <p className="mission-error" role="alert">
                       {conflict === "id"
@@ -602,9 +575,7 @@ export function BotsView() {
                       disabled={importBusy}
                       onClick={() => void executeImport("duplicate")}
                     >
-                      {conflict
-                        ? t("bots.importDuplicate")
-                        : t("bots.importConfirm")}
+                      {conflict ? t("bots.importDuplicate") : t("bots.importConfirm")}
                     </button>
                   </div>
                 </>

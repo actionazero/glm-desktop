@@ -1,12 +1,7 @@
 import { useId, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { FlaskConical, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
-import type {
-  AgentTestResult,
-  CustomAgent,
-  CustomAgentInput,
-  ProviderView,
-} from "@glm/shared";
+import type { AgentTestResult, CustomAgent, CustomAgentInput, ProviderView } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { errorMessage } from "../lib/tauri";
 import { translate, type MessageKey } from "../i18n";
@@ -36,15 +31,9 @@ export function CustomAgentDialog({
 
   const [name, setName] = useState(initial?.name ?? "");
   const generatedSeed = useId().replace(/[^a-zA-Z0-9]/g, "");
-  const [avatarSeed, setAvatarSeed] = useState(
-    initial?.avatarSeed ?? `agent-${generatedSeed}`,
-  );
-  const [detection, setDetection] = useState(
-    initial?.detectionCommand ?? "",
-  );
-  const [template, setTemplate] = useState(
-    initial?.commandTemplate ?? "",
-  );
+  const [avatarSeed, setAvatarSeed] = useState(initial?.avatarSeed ?? `agent-${generatedSeed}`);
+  const [detection, setDetection] = useState(initial?.detectionCommand ?? "");
+  const [template, setTemplate] = useState(initial?.commandTemplate ?? "");
   const [format, setFormat] = useState<"plain" | "ndjson" | "json">(
     initial?.outputFormat ?? "plain",
   );
@@ -110,14 +99,14 @@ export function CustomAgentDialog({
 
   return (
     <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            onClose();
-          }
-        }}
-      >
+      className="modal-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
       <div
         className="modal modal--custom-agent"
         role="dialog"
@@ -129,9 +118,7 @@ export function CustomAgentDialog({
             <span className="modal-icon">
               <Plus size={18} strokeWidth={1.5} />
             </span>
-            <h2 id="custom-agent-title">
-              {initial ? t("fleet.editAgent") : t("fleet.addAgent")}
-            </h2>
+            <h2 id="custom-agent-title">{initial ? t("fleet.editAgent") : t("fleet.addAgent")}</h2>
           </div>
           <button
             type="button"
@@ -150,9 +137,7 @@ export function CustomAgentDialog({
               <button
                 type="button"
                 className="text-button"
-                onClick={() =>
-                  setAvatarSeed(`agent-${Math.random().toString(36).slice(2, 10)}`)
-                }
+                onClick={() => setAvatarSeed(`agent-${Math.random().toString(36).slice(2, 10)}`)}
               >
                 <RefreshCw size={13} /> {t("fleet.regenerateAvatar")}
               </button>
@@ -201,9 +186,7 @@ export function CustomAgentDialog({
               <span>{t("fleet.outputFormat")}</span>
               <select
                 value={format}
-                onChange={(event) =>
-                  setFormat(event.target.value as "plain" | "ndjson" | "json")
-                }
+                onChange={(event) => setFormat(event.target.value as "plain" | "ndjson" | "json")}
               >
                 <option value="plain">plain</option>
                 <option value="ndjson">ndjson</option>
@@ -246,10 +229,7 @@ export function CustomAgentDialog({
                 {providers
                   .filter((view) => view.provider.enabled)
                   .map((view) => (
-                    <option
-                      key={view.provider.id}
-                      value={view.provider.id}
-                    >
+                    <option key={view.provider.id} value={view.provider.id}>
                       {view.provider.name}
                       {view.hasKey ? "" : " (sans clé)"}
                     </option>
@@ -280,13 +260,9 @@ export function CustomAgentDialog({
           </div>
 
           {test && (
-            <div
-              className={`agent-test-result ${test.success ? "is-ok" : "is-error"}`}
-            >
+            <div className={`agent-test-result ${test.success ? "is-ok" : "is-error"}`}>
               <header>
-                <strong>
-                  {test.success ? t("fleet.testOk") : t("fleet.testFailed")}
-                </strong>
+                <strong>{test.success ? t("fleet.testOk") : t("fleet.testFailed")}</strong>
                 <span>
                   {test.durationMs} ms
                   {test.fileCreated ? ` · ${t("fleet.testFile")}` : ""}

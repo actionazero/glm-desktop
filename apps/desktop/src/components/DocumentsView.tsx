@@ -66,10 +66,7 @@ function formatBytes(value: number): string {
   return `${value} o`;
 }
 
-function locationLabel(
-  page: number | null,
-  section: string | null,
-): string | null {
+function locationLabel(page: number | null, section: string | null): string | null {
   const parts: string[] = [];
   if (page != null) parts.push(`page ${page}`);
   if (section && section.trim()) parts.push(section.trim());
@@ -79,8 +76,7 @@ function locationLabel(
 export function DocumentsView() {
   const locale = useAppStore((state) => state.locale);
   const t = useCallback(
-    (key: MessageKey, vars?: Record<string, string | number>) =>
-      translate(locale, key, vars),
+    (key: MessageKey, vars?: Record<string, string | number>) => translate(locale, key, vars),
     [locale],
   );
 
@@ -127,25 +123,20 @@ export function DocumentsView() {
 
   useEffect(() => {
     if (!inTauri()) return;
-    const listener = listen<DocumentProgress>(
-      IPC_EVENTS.documentsProgress,
-      (event) => {
-        const payload = event.payload;
-        const key = payload.documentId || payload.name;
-        setProgress((current) => ({ ...current, [key]: payload }));
-        if (payload.status === "failed") {
-          setError(
-            `${payload.name} : ${payload.error ?? t("documents.status.failed")}`,
-          );
-        }
-        if (payload.warning) {
-          setNotice(t("documents.warning", { message: payload.warning }));
-        }
-        if (payload.status === "ready" || payload.status === "failed") {
-          void refresh();
-        }
-      },
-    );
+    const listener = listen<DocumentProgress>(IPC_EVENTS.documentsProgress, (event) => {
+      const payload = event.payload;
+      const key = payload.documentId || payload.name;
+      setProgress((current) => ({ ...current, [key]: payload }));
+      if (payload.status === "failed") {
+        setError(`${payload.name} : ${payload.error ?? t("documents.status.failed")}`);
+      }
+      if (payload.warning) {
+        setNotice(t("documents.warning", { message: payload.warning }));
+      }
+      if (payload.status === "ready" || payload.status === "failed") {
+        void refresh();
+      }
+    });
     return () => {
       void listener.then((unlisten) => unlisten());
     };
@@ -165,9 +156,7 @@ export function DocumentsView() {
           setError(t("documents.failedList", { list: report.failed.join(" ; ") }));
         }
         if (report.documents.length > 0) {
-          setNotice(
-            t("documents.filesAdded", { count: report.documents.length }),
-          );
+          setNotice(t("documents.filesAdded", { count: report.documents.length }));
         }
         await refresh();
       } catch (ingestError) {
@@ -279,9 +268,7 @@ export function DocumentsView() {
     try {
       await invoke("documents_delete", { documentId: document.id });
       setNotice(t("documents.deleted"));
-      setResults((current) =>
-        current.filter((hit) => hit.documentId !== document.id),
-      );
+      setResults((current) => current.filter((hit) => hit.documentId !== document.id));
       await refresh();
     } catch (deleteError) {
       setError(errorMessage(deleteError));
@@ -302,8 +289,7 @@ export function DocumentsView() {
   }, [stats]);
 
   const embeddedModel = useMemo(
-    () =>
-      documents.find((document) => document.embedModel)?.embedModel ?? null,
+    () => documents.find((document) => document.embedModel)?.embedModel ?? null,
     [documents],
   );
 
@@ -401,10 +387,7 @@ export function DocumentsView() {
           </div>
           <label className="documents-topk">
             <span>{t("documents.topK")}</span>
-            <select
-              value={topK}
-              onChange={(event) => setTopK(Number(event.target.value))}
-            >
+            <select value={topK} onChange={(event) => setTopK(Number(event.target.value))}>
               {[4, 8, 12, 20].map((value) => (
                 <option key={value} value={value}>
                   {value}
@@ -412,11 +395,7 @@ export function DocumentsView() {
               ))}
             </select>
           </label>
-          <button
-            type="submit"
-            className="cta-button"
-            disabled={searching || !query.trim()}
-          >
+          <button type="submit" className="cta-button" disabled={searching || !query.trim()}>
             <FileSearch size={15} strokeWidth={1.6} />
             {t("documents.searchAction")}
           </button>
@@ -455,9 +434,7 @@ export function DocumentsView() {
                         <FileText size={14} strokeWidth={1.6} />
                         {hit.name}
                       </button>
-                      {location && (
-                        <span className="documents-location">{location}</span>
-                      )}
+                      {location && <span className="documents-location">{location}</span>}
                       <span className={`documents-origin is-${hit.origin}`}>
                         {t(`documents.origin.${hit.origin}` as MessageKey)}
                       </span>
@@ -534,16 +511,10 @@ export function DocumentsView() {
                           <span>{t("documents.pages", { count: document.pages })}</span>
                         )}
                         <span>{formatBytes(document.size)}</span>
-                        {document.title && (
-                          <span className="document-title">{document.title}</span>
-                        )}
+                        {document.title && <span className="document-title">{document.title}</span>}
                       </span>
-                      {document.error && (
-                        <span className="document-error">{document.error}</span>
-                      )}
-                      {live?.warning && (
-                        <span className="document-warning">{live.warning}</span>
-                      )}
+                      {document.error && <span className="document-error">{document.error}</span>}
+                      {live?.warning && <span className="document-warning">{live.warning}</span>}
                     </div>
                     <div className="document-actions">
                       <button

@@ -1,15 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  Brain,
-  Check,
-  Pencil,
-  Pin,
-  PinOff,
-  Plus,
-  Search,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Brain, Check, Pencil, Pin, PinOff, Plus, Search, Trash2, X } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import type { MemoryItem } from "@glm/shared";
 import { useAppStore } from "../store/app";
@@ -125,9 +115,7 @@ export function MemoryDialog({
       });
       setItems((current) =>
         current
-          .map((entry) =>
-            entry.id === item.id ? { ...entry, pinned } : entry,
-          )
+          .map((entry) => (entry.id === item.id ? { ...entry, pinned } : entry))
           .sort((left, right) => Number(right.pinned) - Number(left.pinned)),
       );
     } catch (pinError) {
@@ -143,9 +131,7 @@ export function MemoryDialog({
         memoryId: item.id,
         content,
       });
-      setItems((current) =>
-        current.map((entry) => (entry.id === item.id ? updated : entry)),
-      );
+      setItems((current) => current.map((entry) => (entry.id === item.id ? updated : entry)));
       setEditingId(null);
       setError(null);
     } catch (editError) {
@@ -176,9 +162,7 @@ export function MemoryDialog({
                 <Brain size={18} strokeWidth={1.5} />
               </span>
               <h2 id="memory-title">
-                {scoped
-                  ? t("memory.botTitle", { name: targetBotName })
-                  : t("memory.title")}
+                {scoped ? t("memory.botTitle", { name: targetBotName }) : t("memory.title")}
               </h2>
             </div>
             <button
@@ -192,9 +176,7 @@ export function MemoryDialog({
           </header>
 
           <div className="modal-body memory-body">
-            <p className="memory-intro">
-              {scoped ? t("memory.botIntro") : t("memory.intro")}
-            </p>
+            <p className="memory-intro">{scoped ? t("memory.botIntro") : t("memory.intro")}</p>
 
             <form
               className="memory-form"
@@ -279,9 +261,7 @@ export function MemoryDialog({
                             rows={2}
                             maxLength={1000}
                             aria-label={t("memory.editContent")}
-                            onChange={(event) =>
-                              setEditDraft(event.target.value)
-                            }
+                            onChange={(event) => setEditDraft(event.target.value)}
                           />
                           <div className="memory-edit-actions">
                             <button
@@ -322,12 +302,8 @@ export function MemoryDialog({
                         type="button"
                         className={`icon-button ${item.pinned ? "is-active" : ""}`}
                         onClick={() => void togglePin(item)}
-                        title={
-                          item.pinned ? t("memory.unpin") : t("memory.pin")
-                        }
-                        aria-label={
-                          item.pinned ? t("memory.unpin") : t("memory.pin")
-                        }
+                        title={item.pinned ? t("memory.unpin") : t("memory.pin")}
+                        aria-label={item.pinned ? t("memory.unpin") : t("memory.pin")}
                       >
                         {item.pinned ? (
                           <PinOff size={14} strokeWidth={1.5} />
@@ -362,9 +338,7 @@ export function MemoryDialog({
               })}
             </ul>
 
-            {items.length === 0 && (
-              <p className="memory-empty">{t("memory.empty")}</p>
-            )}
+            {items.length === 0 && <p className="memory-empty">{t("memory.empty")}</p>}
           </div>
         </div>
 

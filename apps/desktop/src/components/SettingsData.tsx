@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Database, Download, HardDrive, RefreshCw, RotateCcw, ShieldAlert, Upload } from "lucide-react";
+import {
+  Database,
+  Download,
+  HardDrive,
+  RefreshCw,
+  RotateCcw,
+  ShieldAlert,
+  Upload,
+} from "lucide-react";
 import type {
   DataCounts,
   DataDoctorReport,
@@ -157,10 +165,7 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
   }
 
   const canRestore = Boolean(
-    inspect &&
-      inspect.inspection.integrityOk &&
-      !inspect.inspection.newerSchema &&
-      !restoreBusy,
+    inspect && inspect.inspection.integrityOk && !inspect.inspection.newerSchema && !restoreBusy,
   );
 
   return (
@@ -179,11 +184,7 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
             onClick={() => void refreshDoctor()}
             disabled={loadingDoctor}
           >
-            <RefreshCw
-              size={13}
-              strokeWidth={1.5}
-              className={loadingDoctor ? "spin" : undefined}
-            />
+            <RefreshCw size={13} strokeWidth={1.5} className={loadingDoctor ? "spin" : undefined} />
             {t("data.doctor.refresh")}
           </button>
         </div>
@@ -349,28 +350,22 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
             </div>
             <p className="settings-footnote">
               {t("data.inspect.conflicts", {
-                count:
-                  Object.values(inspect.inspection.conflicts).reduce(
-                    (sum, value) => sum + value,
-                    0,
-                  ),
+                count: Object.values(inspect.inspection.conflicts).reduce(
+                  (sum, value) => sum + value,
+                  0,
+                ),
               })}
             </p>
             <label className="field">
               <span>{t("data.restore.mode")}</span>
-              <select
-                value={mode}
-                onChange={(event) => setMode(event.target.value as RestoreMode)}
-              >
+              <select value={mode} onChange={(event) => setMode(event.target.value as RestoreMode)}>
                 {RESTORE_MODES.map((entry) => (
                   <option key={entry} value={entry}>
                     {t(`data.mode.${entry}` as MessageKey)}
                   </option>
                 ))}
               </select>
-              <span className="field-hint">
-                {t(`data.mode.${mode}Hint` as MessageKey)}
-              </span>
+              <span className="field-hint">{t(`data.mode.${mode}Hint` as MessageKey)}</span>
             </label>
             {inspect.manifest.includesSecrets && (
               <div className="setting-toggle">

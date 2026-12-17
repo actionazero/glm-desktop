@@ -27,11 +27,7 @@ interface FleetState {
   remove: (runId: string) => Promise<void>;
   retryTask: (runId: string, taskId: string) => Promise<void>;
   setEnabled: (id: string, enabled: boolean) => Promise<void>;
-  setEndpoint: (
-    id: string,
-    providerId: string | null,
-    model: string | null,
-  ) => Promise<void>;
+  setEndpoint: (id: string, providerId: string | null, model: string | null) => Promise<void>;
   apply: (run: AgentRun) => void;
   applyTask: (task: FleetTask) => void;
   setError: (message: string | null) => void;
@@ -74,9 +70,7 @@ export const useFleetStore = create<FleetState>()((set, get) => ({
     set((state) => ({
       runs: [
         ...runs,
-        ...state.runs.filter(
-          (run) => !runs.some((started) => started.id === run.id),
-        ),
+        ...state.runs.filter((run) => !runs.some((started) => started.id === run.id)),
       ],
       error: null,
     }));
@@ -112,13 +106,9 @@ export const useFleetStore = create<FleetState>()((set, get) => ({
         taskId,
       });
       set((state) => ({
-        tasks: state.tasks.some(
-          (item) => item.runId === task.runId && item.taskId === task.taskId,
-        )
+        tasks: state.tasks.some((item) => item.runId === task.runId && item.taskId === task.taskId)
           ? state.tasks.map((item) =>
-              item.runId === task.runId && item.taskId === task.taskId
-                ? task
-                : item,
+              item.runId === task.runId && item.taskId === task.taskId ? task : item,
             )
           : [...state.tasks, task],
         error: null,
@@ -132,9 +122,7 @@ export const useFleetStore = create<FleetState>()((set, get) => ({
   setEnabled: async (id, enabled) => {
     const previous = get().agents;
     set((state) => ({
-      agents: state.agents.map((agent) =>
-        agent.id === id ? { ...agent, enabled } : agent,
-      ),
+      agents: state.agents.map((agent) => (agent.id === id ? { ...agent, enabled } : agent)),
     }));
     try {
       await invoke("set_agent_enabled", { id, enabled });
@@ -174,13 +162,9 @@ export const useFleetStore = create<FleetState>()((set, get) => ({
 
   applyTask: (task) => {
     set((state) => ({
-      tasks: state.tasks.some(
-        (item) => item.runId === task.runId && item.taskId === task.taskId,
-      )
+      tasks: state.tasks.some((item) => item.runId === task.runId && item.taskId === task.taskId)
         ? state.tasks.map((item) =>
-            item.runId === task.runId && item.taskId === task.taskId
-              ? task
-              : item,
+            item.runId === task.runId && item.taskId === task.taskId ? task : item,
           )
         : [...state.tasks, task],
     }));

@@ -111,9 +111,7 @@ export function SettingsServer({ onNotice }: { onNotice: (text: string) => void 
 
   const toggleTool = (name: string) => {
     setAllowlist((previous) =>
-      previous.includes(name)
-        ? previous.filter((entry) => entry !== name)
-        : [...previous, name],
+      previous.includes(name) ? previous.filter((entry) => entry !== name) : [...previous, name],
     );
   };
 
@@ -181,9 +179,7 @@ export function SettingsServer({ onNotice }: { onNotice: (text: string) => void 
             </button>
           </div>
         </div>
-        {status?.running && (
-          <p className="settings-footnote">{t("settings.server.portLocked")}</p>
-        )}
+        {status?.running && <p className="settings-footnote">{t("settings.server.portLocked")}</p>}
 
         <div className="setting-row">
           <div>
@@ -220,9 +216,7 @@ export function SettingsServer({ onNotice }: { onNotice: (text: string) => void 
           </div>
         </div>
 
-        {status?.running && (
-          <p className="settings-footnote">{t("settings.server.tokenLocked")}</p>
-        )}
+        {status?.running && <p className="settings-footnote">{t("settings.server.tokenLocked")}</p>}
 
         {token && (
           <div className="settings-subsection">

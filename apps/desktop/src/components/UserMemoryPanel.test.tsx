@@ -85,7 +85,11 @@ describe("UserMemoryPanel", () => {
     items = [];
     render(<UserMemoryPanel open onClose={() => undefined} />);
     await waitFor(() =>
-      expect(screen.getByText("Aucun souvenir pour l'instant. Ajoutez-en un ou discutez pour en extraire.")).toBeTruthy(),
+      expect(
+        screen.getByText(
+          "Aucun souvenir pour l'instant. Ajoutez-en un ou discutez pour en extraire.",
+        ),
+      ).toBeTruthy(),
     );
     expect(screen.getByText("0 souvenir(s)")).toBeTruthy();
   });
@@ -106,9 +110,7 @@ describe("UserMemoryPanel", () => {
 
   it("ajoute un souvenir manuel", async () => {
     render(<UserMemoryPanel open onClose={() => undefined} />);
-    const field = screen.getByPlaceholderText(
-      "Ex. Je préfère les réponses courtes et concrètes.",
-    );
+    const field = screen.getByPlaceholderText("Ex. Je préfère les réponses courtes et concrètes.");
     fireEvent.change(field, { target: { value: "Mon projet s'appelle Aurora." } });
     fireEvent.click(screen.getByRole("button", { name: /Mémoriser/ }));
     await waitFor(() =>
@@ -128,9 +130,7 @@ describe("UserMemoryPanel", () => {
       expect(screen.getByText("Je préfère les réponses en français.")).toBeTruthy(),
     );
     fireEvent.click(screen.getByLabelText("Modifier"));
-    const editor = screen.getByDisplayValue(
-      "Je préfère les réponses en français.",
-    );
+    const editor = screen.getByDisplayValue("Je préfère les réponses en français.");
     fireEvent.change(editor, { target: { value: "Je préfère les réponses courtes." } });
     fireEvent.click(screen.getByRole("button", { name: /Enregistrer/ }));
     await waitFor(() =>
@@ -163,11 +163,7 @@ describe("UserMemoryPanel", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Vider la mémoire" }));
     const dialog = await screen.findByRole("alertdialog");
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Vider la mémoire" }),
-    );
-    await waitFor(() =>
-      expect(vi.mocked(invoke)).toHaveBeenCalledWith("user_memory_clear"),
-    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Vider la mémoire" }));
+    await waitFor(() => expect(vi.mocked(invoke)).toHaveBeenCalledWith("user_memory_clear"));
   });
 });

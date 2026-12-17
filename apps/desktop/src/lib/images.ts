@@ -39,9 +39,7 @@ export const IMAGE_SIZE_STEP = 64;
 export const IMAGE_SIZE_PRESETS = [512, 768, 1024, 1280, 1536];
 
 export function imageProvider(id: string | null | undefined): ImageProviderInfo {
-  return (
-    IMAGE_PROVIDERS.find((provider) => provider.id === id) ?? IMAGE_PROVIDERS[0]
-  );
+  return IMAGE_PROVIDERS.find((provider) => provider.id === id) ?? IMAGE_PROVIDERS[0];
 }
 
 export function isCloudProvider(id: string | null | undefined): boolean {
@@ -52,8 +50,7 @@ export function isCloudProvider(id: string | null | undefined): boolean {
 export function clampImageSize(value: number): number {
   if (!Number.isFinite(value)) return 1024;
   const clamped = Math.min(IMAGE_SIZE_MAX, Math.max(IMAGE_SIZE_MIN, Math.round(value)));
-  const rounded =
-    Math.round((clamped + IMAGE_SIZE_STEP / 2) / IMAGE_SIZE_STEP) * IMAGE_SIZE_STEP;
+  const rounded = Math.round((clamped + IMAGE_SIZE_STEP / 2) / IMAGE_SIZE_STEP) * IMAGE_SIZE_STEP;
   return Math.min(IMAGE_SIZE_MAX, Math.max(IMAGE_SIZE_MIN, rounded));
 }
 
@@ -77,10 +74,7 @@ export function formatImageDate(value: number, locale: string): string {
 }
 
 /** Filtre la galerie par provider, en conservant l'ordre reçu du backend. */
-export function filterGallery(
-  images: GalleryImage[],
-  provider: string,
-): GalleryImage[] {
+export function filterGallery(images: GalleryImage[], provider: string): GalleryImage[] {
   if (!provider || provider === "all") return images;
   return images.filter((image) => image.provider === provider);
 }

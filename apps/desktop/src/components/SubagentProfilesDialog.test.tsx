@@ -1,11 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { SubagentProfilesDialog } from "./SubagentProfilesDialog";
 import { useAppStore } from "../store/app";
@@ -40,47 +34,45 @@ beforeEach(() => {
     loading: false,
   });
   vi.mocked(invoke).mockReset();
-  vi.mocked(invoke).mockImplementation(
-    async (command: string, args?: unknown) => {
-      switch (command) {
-        case "list_providers":
-          return [];
-        case "subagent_profiles_list":
-          return [];
-        case "tools_catalog":
-          return useAutomationsStore.getState().tools;
-        case "prompts_list":
-          return [];
-        case "automations_list":
-          return [];
-        case "automation_runs_list":
-          return [];
-        case "subagent_profile_save": {
-          const input = (args as { profile: Record<string, unknown> }).profile;
-          return {
-            id: "profil-new",
-            name: String(input.name),
-            description: "",
-            avatarSeed: "subagent",
-            providerId: null,
-            model: null,
-            systemPrompt: "",
-            tools: input.tools as string[],
-            maxIterations: 12,
-            temperature: null,
-            active: true,
-            sortOrder: 0,
-            createdAt: 1,
-            updatedAt: 2,
-          };
-        }
-        case "subagent_profile_delete":
-          return undefined;
-        default:
-          throw new Error(`commande inattendue : ${command}`);
+  vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+    switch (command) {
+      case "list_providers":
+        return [];
+      case "subagent_profiles_list":
+        return [];
+      case "tools_catalog":
+        return useAutomationsStore.getState().tools;
+      case "prompts_list":
+        return [];
+      case "automations_list":
+        return [];
+      case "automation_runs_list":
+        return [];
+      case "subagent_profile_save": {
+        const input = (args as { profile: Record<string, unknown> }).profile;
+        return {
+          id: "profil-new",
+          name: String(input.name),
+          description: "",
+          avatarSeed: "subagent",
+          providerId: null,
+          model: null,
+          systemPrompt: "",
+          tools: input.tools as string[],
+          maxIterations: 12,
+          temperature: null,
+          active: true,
+          sortOrder: 0,
+          createdAt: 1,
+          updatedAt: 2,
+        };
       }
-    },
-  );
+      case "subagent_profile_delete":
+        return undefined;
+      default:
+        throw new Error(`commande inattendue : ${command}`);
+    }
+  });
 });
 
 afterEach(() => {
@@ -91,9 +83,7 @@ afterEach(() => {
 describe("SubagentProfilesDialog", () => {
   it("crée un profil avec outils, budget et prompt", async () => {
     render(<SubagentProfilesDialog onClose={() => undefined} />);
-    await waitFor(() =>
-      expect(screen.getByText("Profils de sous-agents")).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByText("Profils de sous-agents")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /Nouveau profil/ }));
     fireEvent.change(screen.getByLabelText("Nom"), {
       target: { value: "Relecteur" },
@@ -125,9 +115,7 @@ describe("SubagentProfilesDialog", () => {
 
   it("refuse d'enregistrer un profil sans nom", async () => {
     render(<SubagentProfilesDialog onClose={() => undefined} />);
-    await waitFor(() =>
-      expect(screen.getByText("Profils de sous-agents")).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByText("Profils de sous-agents")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /Nouveau profil/ }));
     const create = screen.getByRole("button", {
       name: "Créer le profil",

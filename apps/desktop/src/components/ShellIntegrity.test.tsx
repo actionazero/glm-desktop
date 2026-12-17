@@ -167,12 +167,16 @@ describe("Intégrité du shell — 1024×680 et 1920×1080", () => {
     expect(navRule).toContain("overflow-y: auto");
     expect(navRule).toMatch(/max-height:\s*40%/);
 
-    expect(css).toMatch(/@media \(min-height: 900px\)[\s\S]*?\.sidebar-nav\s*\{[\s\S]*?max-height:\s*none/);
+    expect(css).toMatch(
+      /@media \(min-height: 900px\)[\s\S]*?\.sidebar-nav\s*\{[\s\S]*?max-height:\s*none/,
+    );
 
     const pillRule = css.match(/\.model-pill\s*\{[^}]*\}/)?.[0] ?? "";
     const maxWidth = Number(pillRule.match(/max-width:\s*(\d+)px/)?.[1] ?? 0);
     expect(maxWidth).toBeGreaterThanOrEqual(320);
 
-    expect(css).not.toMatch(/@container \(max-width: 360px\)\s*\{[\s\S]*?\.panel-tab-label\s*\{\s*display:\s*none/);
+    expect(css).not.toMatch(
+      /@container \(max-width: 360px\)\s*\{[\s\S]*?\.panel-tab-label\s*\{\s*display:\s*none/,
+    );
   });
 });

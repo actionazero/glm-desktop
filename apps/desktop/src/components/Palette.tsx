@@ -12,11 +12,7 @@ import {
   BookOpen,
   CornerDownLeft,
 } from "lucide-react";
-import type {
-  PaletteItem,
-  PaletteGroupKind,
-  PaletteResponse,
-} from "@glm/shared";
+import type { PaletteItem, PaletteGroupKind, PaletteResponse } from "@glm/shared";
 import { useAppStore, type AppView } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { translate, type MessageKey } from "../i18n";
@@ -115,10 +111,7 @@ export function Palette() {
   }, [open, query, locale]);
 
   const visibleGroups = useMemo(
-    () =>
-      (response?.groups ?? []).filter(
-        (group) => group.items.length > 0,
-      ),
+    () => (response?.groups ?? []).filter((group) => group.items.length > 0),
     [response],
   );
 
@@ -235,14 +228,14 @@ export function Palette() {
 
   return (
     <div
-        className="palette-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            setOpen(false);
-          }
-        }}
-      >
+      className="palette-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          setOpen(false);
+        }
+      }}
+    >
       <div
         ref={dialogRef}
         onKeyDownCapture={(event) => {
@@ -290,12 +283,8 @@ export function Palette() {
           aria-label={t("palette.title")}
           ref={listRef}
         >
-          {loading && !response && (
-            <p className="palette-empty">{t("palette.loading")}</p>
-          )}
-          {response && flat.length === 0 && (
-            <p className="palette-empty">{t("palette.empty")}</p>
-          )}
+          {loading && !response && <p className="palette-empty">{t("palette.loading")}</p>}
+          {response && flat.length === 0 && <p className="palette-empty">{t("palette.empty")}</p>}
           {visibleGroups.map((group, groupIndex) => {
             const Icon = GROUP_ICON[group.kind];
             const groupStart = groupOffsets[groupIndex] ?? 0;

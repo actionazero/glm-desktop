@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Clock3, Infinity as InfinityIcon, ShieldAlert, ShieldCheck, X } from "lucide-react";
+import {
+  ChevronDown,
+  Clock3,
+  Infinity as InfinityIcon,
+  ShieldAlert,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { translate, type MessageKey } from "../i18n";
@@ -78,28 +85,22 @@ export function ApprovalDialog() {
       ? (approval.arguments as Record<string, unknown>)
       : {};
   const connectionTarget = String(
-    connectionArguments.channel ??
-      connectionArguments.to ??
-      connectionArguments.repo ??
-      "",
+    connectionArguments.channel ?? connectionArguments.to ?? connectionArguments.repo ?? "",
   );
   const connectionMessage = String(
-    connectionArguments.text ??
-      connectionArguments.body ??
-      connectionArguments.subject ??
-      "",
+    connectionArguments.text ?? connectionArguments.body ?? connectionArguments.subject ?? "",
   );
 
   return (
     <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            void resolve(false);
-          }
-        }}
-      >
+      className="modal-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          void resolve(false);
+        }
+      }}
+    >
       <div
         ref={dialogRef}
         onKeyDownCapture={(event) => trapFocus(event, dialogRef.current)}
@@ -131,10 +132,7 @@ export function ApprovalDialog() {
           </p>
           <p className="tool-description">{t("tools.approvalIntro")}</p>
           {approval.security && (
-            <div
-              className={`approval-security is-${approval.security}`}
-              role="alert"
-            >
+            <div className={`approval-security is-${approval.security}`} role="alert">
               <strong>
                 {approval.security === "destructive"
                   ? t("tools.destructiveTitle")
@@ -204,9 +202,7 @@ export function ApprovalDialog() {
                   className="cta-button approval-always__main"
                   disabled={alwaysDisabled}
                   title={
-                    alwaysDisabled
-                      ? t("tools.alwaysDisabledHint")
-                      : t("tools.alwaysPersistentHint")
+                    alwaysDisabled ? t("tools.alwaysDisabledHint") : t("tools.alwaysPersistentHint")
                   }
                   onClick={() => void resolve(true, "persistent")}
                 >
@@ -260,13 +256,9 @@ export function ApprovalDialog() {
               {t("tools.connectionApprovalNote")}
             </p>
           ) : approval.autoApprovable ? (
-            <p className="approval-note">
-              {t("tools.autoExplain", { name: approval.name })}
-            </p>
+            <p className="approval-note">{t("tools.autoExplain", { name: approval.name })}</p>
           ) : (
-            <p className="approval-note approval-note--warning">
-              {t("tools.blacklistedHint")}
-            </p>
+            <p className="approval-note approval-note--warning">{t("tools.blacklistedHint")}</p>
           )}
         </div>
       </div>

@@ -63,8 +63,7 @@ export function StudioView() {
   const [applying, setApplying] = useState(false);
 
   const t = useCallback(
-    (key: MessageKey, vars?: Record<string, string | number>) =>
-      translate(locale, key, vars),
+    (key: MessageKey, vars?: Record<string, string | number>) => translate(locale, key, vars),
     [locale],
   );
 
@@ -80,10 +79,7 @@ export function StudioView() {
   }, [root, refreshGit]);
 
   const dirty = editor ? editor.content !== editor.original : false;
-  const changeCount = useMemo(
-    () => gitStatus?.files.length ?? 0,
-    [gitStatus],
-  );
+  const changeCount = useMemo(() => gitStatus?.files.length ?? 0, [gitStatus]);
 
   const requestSave = useCallback(() => {
     if (!editor || !dirty) return;
@@ -100,9 +96,7 @@ export function StudioView() {
   const requestHunk = useCallback(
     (target: DiffFile, hunk: DiffHunk, action: HunkAction) => {
       const verb =
-        action === "apply"
-          ? t("studio.confirm.apply.title")
-          : t("studio.confirm.reject.title");
+        action === "apply" ? t("studio.confirm.apply.title") : t("studio.confirm.reject.title");
       const message =
         action === "apply"
           ? t("studio.confirm.apply.message", { path: target.path })
@@ -110,15 +104,10 @@ export function StudioView() {
       setConfirm({
         title: verb,
         message,
-        confirmLabel:
-          action === "apply"
-            ? t("studio.diff.apply")
-            : t("studio.diff.reject"),
+        confirmLabel: action === "apply" ? t("studio.diff.apply") : t("studio.diff.reject"),
         action: () => {
           setApplying(true);
-          void applyHunk(buildHunkRequest(target, hunk, action)).finally(() =>
-            setApplying(false),
-          );
+          void applyHunk(buildHunkRequest(target, hunk, action)).finally(() => setApplying(false));
         },
       });
     },
@@ -251,9 +240,7 @@ export function StudioView() {
               <div className="studio-empty">
                 <FileDiff size={30} strokeWidth={1.2} />
                 <p>{t("studio.diff.empty")}</p>
-                <span className="studio-note">
-                  {t("studio.diff.emptyHint")}
-                </span>
+                <span className="studio-note">{t("studio.diff.emptyHint")}</span>
                 <button
                   type="button"
                   className="cta-button cta-primary"
@@ -267,7 +254,7 @@ export function StudioView() {
       </div>
 
       <div className="studio-statusbar">
-        <span>{editor ? editor.path ?? editor.name : file?.path ?? ""}</span>
+        <span>{editor ? (editor.path ?? editor.name) : (file?.path ?? "")}</span>
         <span className="studio-statusbar-spacer" />
         {gitStatus && !gitStatus.clean && (
           <span className="studio-statusbar-git">

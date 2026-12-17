@@ -5,9 +5,7 @@ import { useStudioStore } from "../store/studio";
 import { translate } from "../i18n";
 import { MermaidBlock } from "./MermaidBlock";
 
-type ShikiHighlighter = Awaited<
-  ReturnType<typeof import("shiki").createHighlighter>
->;
+type ShikiHighlighter = Awaited<ReturnType<typeof import("shiki").createHighlighter>>;
 
 let highlighterPromise: Promise<ShikiHighlighter> | null = null;
 
@@ -120,11 +118,7 @@ export function CodeBlock({ language, code }: { language: string; code: string }
             title="Copier le code"
             aria-label="Copier le code"
           >
-            {copied ? (
-              <Check size={14} strokeWidth={1.5} />
-            ) : (
-              <Copy size={14} strokeWidth={1.5} />
-            )}
+            {copied ? <Check size={14} strokeWidth={1.5} /> : <Copy size={14} strokeWidth={1.5} />}
           </button>
         </div>
       </header>

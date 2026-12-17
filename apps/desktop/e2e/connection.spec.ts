@@ -120,7 +120,6 @@ test("OAuth affiche un message explicite si Client ID et secret manquent", async
   await expect(dialog).toHaveCount(0);
 });
 
-
 test("cycle de vie connecté → 401 → réessayer → déconnecté avec journal visible", async ({
   page,
 }) => {
@@ -156,12 +155,8 @@ test("cycle de vie connecté → 401 → réessayer → déconnecté avec journa
   await telegram.getByRole("button", { name: "Configurer" }).click();
   const dialog = page.locator('[role="dialog"]');
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator(".connection-logs")).toContainText(
-    "HTTP 401 Unauthorized (mock)",
-  );
-  await expect(dialog.locator(".connection-logs")).toContainText(
-    "Connexion rétablie (mock)",
-  );
+  await expect(dialog.locator(".connection-logs")).toContainText("HTTP 401 Unauthorized (mock)");
+  await expect(dialog.locator(".connection-logs")).toContainText("Connexion rétablie (mock)");
 
   // Déconnexion avec confirmation, secret supprimé et événement dans le flux.
   await dialog.getByRole("button", { name: "Déconnecter" }).click();

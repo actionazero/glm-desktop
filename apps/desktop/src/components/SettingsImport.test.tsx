@@ -119,12 +119,10 @@ describe("Réglages — import de conversations", () => {
     render(<SettingsImport onNotice={vi.fn()} />);
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "claude" } });
     fireEvent.click(screen.getByRole("button", { name: /Choisir un fichier/ }));
-    expect(
-      await screen.findByText(/Toutes ces conversations sont déjà présentes/),
-    ).toBeTruthy();
-    expect(
-      (screen.getByRole("button", { name: "Importer" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect(await screen.findByText(/Toutes ces conversations sont déjà présentes/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Importer" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
   });
 
   it("affiche une erreur si l'aperçu échoue", async () => {

@@ -46,16 +46,12 @@ describe("Composer et effort", () => {
     const { container } = render(<Composer />);
     expect(container.querySelector(".composer-effort")).toBeNull();
     expect(screen.queryByRole("slider", { name: "Effort" })).toBeNull();
-    expect(container.querySelector(".composer-effort-mention")?.textContent).toContain(
-      "Moyen",
-    );
+    expect(container.querySelector(".composer-effort-mention")?.textContent).toContain("Moyen");
   });
 
   it("reflète le niveau Effort global dans le pied du composer", () => {
     useAppStore.setState({ effort: "max" });
     const { container } = render(<Composer />);
-    expect(container.querySelector(".composer-effort-mention")?.textContent).toContain(
-      "Max",
-    );
+    expect(container.querySelector(".composer-effort-mention")?.textContent).toContain("Max");
   });
 });

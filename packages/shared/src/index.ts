@@ -52,7 +52,6 @@ export interface ChatMessage {
   skills?: MessageSkill[];
 }
 
-
 /** Bot compagnon (Dot) : persona, avatar déterministe et permissions. */
 export interface Bot {
   id: string;
@@ -165,7 +164,6 @@ export interface HardwareInfo {
   ramAvailableMib: number;
 }
 
-
 /** Serveur MCP configuré (stdio). */
 export interface McpServer {
   id: string;
@@ -200,13 +198,7 @@ export interface ToolCallResult {
 
 /** Compétence locale (SKILL.md). */
 export type SkillCategory =
-  | "development"
-  | "writing"
-  | "analysis"
-  | "productivity"
-  | "learning"
-  | "system"
-  | "other";
+  "development" | "writing" | "analysis" | "productivity" | "learning" | "system" | "other";
 
 export type SkillRequirement = "web" | "vision" | "tools" | "artifacts";
 
@@ -330,7 +322,6 @@ export interface GalleryImage {
   createdAt: number;
 }
 
-
 /** Protocole d'API accepté par un agent. */
 export type AgentEndpointProtocol = "openai" | "anthropic" | "gemini";
 
@@ -441,10 +432,7 @@ export interface FleetTask {
   updatedAt: number;
 }
 
-export type ConnectionCategory =
-  | "messaging"
-  | "email-calendar"
-  | "productivity";
+export type ConnectionCategory = "messaging" | "email-calendar" | "productivity";
 
 export type ConnectionAuth = "oauth2" | "token" | "password" | "gateway";
 export type ConnectionStatus = "connected" | "needs-auth" | "error" | "disabled";
@@ -1133,12 +1121,7 @@ export interface AutomationInput {
   enabled: boolean;
 }
 
-export type AutomationRunStatus =
-  | "queued"
-  | "running"
-  | "done"
-  | "failed"
-  | "stopped";
+export type AutomationRunStatus = "queued" | "running" | "done" | "failed" | "stopped";
 
 /** Exécution d'une automatisation. */
 export interface AutomationRun {
@@ -1393,4 +1376,3 @@ export interface PaletteResponse {
   total: number;
   tookMs: number;
 }
-

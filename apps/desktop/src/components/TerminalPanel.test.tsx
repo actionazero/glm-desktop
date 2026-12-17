@@ -17,7 +17,6 @@ if (!("ResizeObserver" in globalThis)) {
   });
 }
 
-
 const terminals: Array<{
   write: ReturnType<typeof vi.fn>;
   clear: ReturnType<typeof vi.fn>;

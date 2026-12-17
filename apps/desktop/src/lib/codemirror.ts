@@ -16,12 +16,7 @@ import {
   lineNumbers,
   rectangularSelection,
 } from "@codemirror/view";
-import {
-  defaultKeymap,
-  history,
-  historyKeymap,
-  indentWithTab,
-} from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import {
   HighlightStyle,
   bracketMatching,
@@ -128,10 +123,7 @@ export interface EditorHandle {
 }
 
 /** Crée un éditeur et l'attache au conteneur fourni. */
-export function createEditor(
-  parent: HTMLElement,
-  options: EditorOptions,
-): EditorHandle {
+export function createEditor(parent: HTMLElement, options: EditorOptions): EditorHandle {
   const extensions: Extension[] = [
     lineNumbers(),
     highlightActiveLineGutter(),
@@ -145,12 +137,7 @@ export function createEditor(
     highlightActiveLine(),
     syntaxHighlighting(auroraHighlight),
     auroraTheme,
-    keymap.of([
-      ...defaultKeymap,
-      ...historyKeymap,
-      ...foldKeymap,
-      indentWithTab,
-    ]),
+    keymap.of([...defaultKeymap, ...historyKeymap, ...foldKeymap, indentWithTab]),
     EditorView.lineWrapping,
   ];
   if (options.language) {

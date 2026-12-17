@@ -29,11 +29,7 @@ export function MessageNavigator({
   const nextLabel = atLast ? t("messageNav.latest") : t("messageNav.next");
 
   return (
-    <div
-      className="message-nav"
-      role="group"
-      aria-label={t("messageNav.label")}
-    >
+    <div className="message-nav" role="group" aria-label={t("messageNav.label")}>
       <button
         type="button"
         className="message-nav-button"

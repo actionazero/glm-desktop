@@ -128,10 +128,7 @@ describe("store voix — mode conversation", () => {
       at: 2,
     });
     expect(useVoiceStore.getState().transcript).toBe("Segment manuel");
-    expect(invoke).not.toHaveBeenCalledWith(
-      "send_message",
-      expect.anything(),
-    );
+    expect(invoke).not.toHaveBeenCalledWith("send_message", expect.anything());
   });
 
   it("marque le message courant comme muet après un barge-in", () => {
@@ -184,10 +181,7 @@ describe("store voix — mode conversation", () => {
     });
     expect(useVoiceStore.getState().transcript).toBe("Deuxième question");
     expect(useVoiceStore.getState().error).toContain("déjà en cours");
-    expect(invoke).not.toHaveBeenCalledWith(
-      "send_message",
-      expect.anything(),
-    );
+    expect(invoke).not.toHaveBeenCalledWith("send_message", expect.anything());
   });
 
   it("pousse les deltas de génération phrase par phrase en lecture auto", async () => {

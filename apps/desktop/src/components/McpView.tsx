@@ -65,14 +65,14 @@ function ToolCallDialog({
 
   return (
     <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            onClose();
-          }
-        }}
-      >
+      className="modal-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
       <div
         className="modal modal--tool"
         role="dialog"
@@ -163,9 +163,7 @@ export function McpView() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [call, setCall] = useState<{ server: McpServerView; tool: McpTool } | null>(
-    null,
-  );
+  const [call, setCall] = useState<{ server: McpServerView; tool: McpTool } | null>(null);
   const [logsOpen, setLogsOpen] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<McpServerView | null>(null);
 
@@ -196,9 +194,7 @@ export function McpView() {
     setBusyId(serverId);
     try {
       const view = await invoke<McpServerView>("connect_mcp_server", { serverId });
-      setServers((current) =>
-        current.map((item) => (item.server.id === serverId ? view : item)),
-      );
+      setServers((current) => current.map((item) => (item.server.id === serverId ? view : item)));
     } catch (connectError) {
       setError(errorMessage(connectError));
     } finally {
@@ -310,13 +306,10 @@ export function McpView() {
                 <div>
                   <h3>{view.server.name}</h3>
                   <span className="mcp-card-command">
-                    {view.server.command}{" "}
-                    {view.server.args.join(" ")}
+                    {view.server.command} {view.server.args.join(" ")}
                   </span>
                 </div>
-                <span
-                  className={`mcp-status ${view.connected ? "is-online" : ""}`}
-                >
+                <span className={`mcp-status ${view.connected ? "is-online" : ""}`}>
                   {view.connected ? t("mcp.connected") : t("mcp.disconnected")}
                 </span>
               </header>
@@ -332,9 +325,7 @@ export function McpView() {
                   type="button"
                   className="text-button"
                   onClick={() =>
-                    setLogsOpen((current) =>
-                      current === view.server.id ? null : view.server.id,
-                    )
+                    setLogsOpen((current) => (current === view.server.id ? null : view.server.id))
                   }
                   aria-expanded={logsOpen === view.server.id}
                 >
@@ -343,9 +334,7 @@ export function McpView() {
               </div>
               {logsOpen === view.server.id && (
                 <pre className="mcp-card-logs" aria-label={t("mcp.logs")}>
-                  {(view.logs ?? []).length > 0
-                    ? (view.logs ?? []).join("\n")
-                    : t("mcp.noLogs")}
+                  {(view.logs ?? []).length > 0 ? (view.logs ?? []).join("\n") : t("mcp.noLogs")}
                 </pre>
               )}
 
@@ -356,9 +345,7 @@ export function McpView() {
                       <div className="mcp-tool" key={tool.name}>
                         <div>
                           <span className="mcp-tool-name">{tool.name}</span>
-                          <span className="mcp-tool-description">
-                            {tool.description}
-                          </span>
+                          <span className="mcp-tool-description">{tool.description}</span>
                         </div>
                         <button
                           type="button"
@@ -402,9 +389,7 @@ export function McpView() {
                     disabled={busyId === view.server.id}
                   >
                     <Plug size={15} strokeWidth={1.5} />
-                    {busyId === view.server.id
-                      ? t("mcp.connecting")
-                      : t("mcp.connect")}
+                    {busyId === view.server.id ? t("mcp.connecting") : t("mcp.connect")}
                   </button>
                   <button
                     type="button"
@@ -439,9 +424,7 @@ export function McpView() {
               <span>{t("mcp.transport")}</span>
               <select
                 value={transport}
-                onChange={(event) =>
-                  setTransport(event.target.value as "stdio" | "http" | "sse")
-                }
+                onChange={(event) => setTransport(event.target.value as "stdio" | "http" | "sse")}
               >
                 <option value="stdio">stdio</option>
                 <option value="http">HTTP (streamable)</option>
@@ -449,14 +432,14 @@ export function McpView() {
               </select>
             </label>
             <label className="field field--wide">
-              <span>{transport === "http" || transport === "sse" ? t("mcp.url") : t("mcp.command")}</span>
+              <span>
+                {transport === "http" || transport === "sse" ? t("mcp.url") : t("mcp.command")}
+              </span>
               <input
                 value={command}
                 placeholder={
-                transport === "http" || transport === "sse"
-                  ? "https://exemple.dev/mcp"
-                  : "npx"
-              }
+                  transport === "http" || transport === "sse" ? "https://exemple.dev/mcp" : "npx"
+                }
                 onChange={(event) => setCommand(event.target.value)}
               />
             </label>
@@ -484,11 +467,7 @@ export function McpView() {
       </div>
 
       {call && (
-        <ToolCallDialog
-          server={call.server}
-          tool={call.tool}
-          onClose={() => setCall(null)}
-        />
+        <ToolCallDialog server={call.server} tool={call.tool} onClose={() => setCall(null)} />
       )}
 
       <ConfirmDialog

@@ -1,11 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import type { SubagentView } from "@glm/shared";
 import { SubagentLaunchDialog } from "./SubagentLaunchDialog";
@@ -111,9 +105,7 @@ afterEach(() => {
 describe("SubagentLaunchDialog", () => {
   it("pré-remplit le dossier, liste les rôles et filtre par recherche", async () => {
     render(<SubagentLaunchDialog open onClose={() => undefined} />);
-    expect(
-      (screen.getByLabelText("Dépôt Git") as HTMLInputElement).value,
-    ).toBe("/tmp/projet");
+    expect((screen.getByLabelText("Dépôt Git") as HTMLInputElement).value).toBe("/tmp/projet");
     expect(await screen.findByText("Relecteur de code")).toBeTruthy();
     expect(screen.getByText("Ingénieur QA")).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/Rechercher un rôle/), {
@@ -129,9 +121,7 @@ describe("SubagentLaunchDialog", () => {
     fireEvent.change(screen.getByLabelText("Mission"), {
       target: { value: "Audite le dépôt" },
     });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Lancer un sous-agent" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Lancer un sous-agent" }));
     await waitFor(() =>
       expect(vi.mocked(invoke)).toHaveBeenCalledWith("subagent_start", {
         repo: "/tmp/projet",
@@ -148,10 +138,7 @@ describe("SubagentLaunchDialog", () => {
       target: { value: "8" },
     });
     await waitFor(() =>
-      expect(vi.mocked(invoke)).toHaveBeenCalledWith(
-        "subagent_max_parallel_set",
-        { value: 8 },
-      ),
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("subagent_max_parallel_set", { value: 8 }),
     );
     expect(useSubagentsStore.getState().maxParallel).toBe(8);
   });

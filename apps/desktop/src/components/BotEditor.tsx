@@ -1,13 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Brain, Dices, Eraser, Sparkles, Wrench, X } from "lucide-react";
-import type {
-  Bot,
-  BotInput,
-  OllamaModel,
-  Skill,
-  ToolCatalogEntry,
-} from "@glm/shared";
+import type { Bot, BotInput, OllamaModel, Skill, ToolCatalogEntry } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { errorMessage } from "../lib/tauri";
@@ -51,9 +45,7 @@ export function BotEditor({
   const models = useChatStore((state) => state.models);
   const providers = useChatStore((state) => state.providers);
   const voice = useChatStore((state) => state.voice);
-  const botStat = useChatStore((state) =>
-    bot ? state.botStats[bot.id] : undefined,
-  );
+  const botStat = useChatStore((state) => (bot ? state.botStats[bot.id] : undefined));
   const createBot = useChatStore((state) => state.createBot);
   const updateBot = useChatStore((state) => state.updateBot);
 
@@ -68,15 +60,11 @@ export function BotEditor({
   const [skills, setSkills] = useState<string[]>(bot?.skills ?? []);
   const [availableSkills, setAvailableSkills] = useState<Skill[]>([]);
   const [skillSearch, setSkillSearch] = useState("");
-  const [memoryEnabled, setMemoryEnabled] = useState(
-    bot?.memoryEnabled ?? true,
-  );
+  const [memoryEnabled, setMemoryEnabled] = useState(bot?.memoryEnabled ?? true);
   const [temperature, setTemperature] = useState(
     bot?.temperature != null ? String(bot.temperature) : "",
   );
-  const [maxTokens, setMaxTokens] = useState(
-    bot?.maxTokens != null ? String(bot.maxTokens) : "",
-  );
+  const [maxTokens, setMaxTokens] = useState(bot?.maxTokens != null ? String(bot.maxTokens) : "");
   const [topP, setTopP] = useState(bot?.topP != null ? String(bot.topP) : "");
   const [voiceId, setVoiceId] = useState(bot?.voiceId ?? "");
   const [voices, setVoices] = useState<string[]>([]);
@@ -155,17 +143,11 @@ export function BotEditor({
     );
   }, [availableSkills, skillSearch]);
 
-  const selectedProvider = providers.find(
-    (view) => view.provider.id === providerId,
-  );
+  const selectedProvider = providers.find((view) => view.provider.id === providerId);
 
   function toggleTool(toolName: string) {
     if (allToolsSelected) {
-      setTools(
-        builtInTools
-          .map((tool) => tool.name)
-          .filter((entry) => entry !== toolName),
-      );
+      setTools(builtInTools.map((tool) => tool.name).filter((entry) => entry !== toolName));
       return;
     }
     if (noToolsSelected) {
@@ -186,11 +168,7 @@ export function BotEditor({
 
   function toggleSkill(skillId: string) {
     if (allSkillsSelected) {
-      setSkills(
-        availableSkills
-          .map((skill) => skill.id)
-          .filter((entry) => entry !== skillId),
-      );
+      setSkills(availableSkills.map((skill) => skill.id).filter((entry) => entry !== skillId));
       return;
     }
     if (noSkillsSelected) {
@@ -214,7 +192,11 @@ export function BotEditor({
     const parsedTemperature = parseOptionalNumber(temperature);
     const parsedTopP = parseOptionalNumber(topP);
     const parsedMaxTokens = parseOptionalInt(maxTokens);
-    if (parsedTemperature === "invalid" || parsedTopP === "invalid" || parsedMaxTokens === "invalid") {
+    if (
+      parsedTemperature === "invalid" ||
+      parsedTopP === "invalid" ||
+      parsedMaxTokens === "invalid"
+    ) {
       setError(t("bots.errorNumber"));
       return;
     }
@@ -265,9 +247,7 @@ export function BotEditor({
 
   const providerName = (id: string | null) => {
     if (!id) return t("bots.providerDefault");
-    return (
-      providers.find((view) => view.provider.id === id)?.provider.name ?? id
-    );
+    return providers.find((view) => view.provider.id === id)?.provider.name ?? id;
   };
 
   return (
@@ -292,9 +272,7 @@ export function BotEditor({
               <span className="modal-icon">
                 <Sparkles size={18} strokeWidth={1.5} />
               </span>
-              <h2 id="bot-editor-title">
-                {bot ? t("bots.edit") : t("bots.create")}
-              </h2>
+              <h2 id="bot-editor-title">{bot ? t("bots.edit") : t("bots.create")}</h2>
             </div>
             <button
               type="button"
@@ -348,14 +326,9 @@ export function BotEditor({
                       {providers
                         .filter((view) => view.provider.enabled)
                         .map((view) => (
-                          <option
-                            key={view.provider.id}
-                            value={view.provider.id}
-                          >
+                          <option key={view.provider.id} value={view.provider.id}>
                             {view.provider.name}
-                            {view.hasKey
-                              ? ""
-                              : ` (${t("bots.noKey")})`}
+                            {view.hasKey ? "" : ` (${t("bots.noKey")})`}
                           </option>
                         ))}
                     </select>
@@ -410,9 +383,7 @@ export function BotEditor({
                 <input
                   type="checkbox"
                   checked={allToolsSelected}
-                  onChange={(event) =>
-                    setTools(event.target.checked ? [] : [NONE_ALLOWLIST])
-                  }
+                  onChange={(event) => setTools(event.target.checked ? [] : [NONE_ALLOWLIST])}
                 />
                 <span>{t("bots.allowAll")}</span>
               </label>
@@ -437,9 +408,7 @@ export function BotEditor({
                 <input
                   type="checkbox"
                   checked={allSkillsSelected}
-                  onChange={(event) =>
-                    setSkills(event.target.checked ? [] : [NONE_ALLOWLIST])
-                  }
+                  onChange={(event) => setSkills(event.target.checked ? [] : [NONE_ALLOWLIST])}
                 />
                 <span>{t("bots.allowAllSkills")}</span>
               </label>
@@ -482,11 +451,7 @@ export function BotEditor({
               <p className="field-hint">{t("bots.memoryHint")}</p>
               {bot && (
                 <div className="bot-memory-actions">
-                  <button
-                    type="button"
-                    className="cta-button"
-                    onClick={() => setMemoryOpen(true)}
-                  >
+                  <button type="button" className="cta-button" onClick={() => setMemoryOpen(true)}>
                     {t("bots.viewMemory")}
                   </button>
                   <button
@@ -563,9 +528,7 @@ export function BotEditor({
                   ))}
                 </select>
                 <span className="field-hint">
-                  {voice?.ttsReady
-                    ? t("bots.voiceHint")
-                    : t("bots.voiceNotConfigured")}
+                  {voice?.ttsReady ? t("bots.voiceHint") : t("bots.voiceNotConfigured")}
                 </span>
               </label>
             </section>
@@ -577,9 +540,7 @@ export function BotEditor({
                   <span>{t("bots.statsMessages")}</span>
                   <strong>{botStat?.messages ?? 0}</strong>
                   <span>{t("bots.statsTokens")}</span>
-                  <strong>
-                    {(botStat?.tokensIn ?? 0) + (botStat?.tokensOut ?? 0)}
-                  </strong>
+                  <strong>{(botStat?.tokensIn ?? 0) + (botStat?.tokensOut ?? 0)}</strong>
                   <span>{t("bots.statsCost")}</span>
                   <strong>${(botStat?.costUsd ?? 0).toFixed(4)}</strong>
                   <span>{t("bots.provider")}</span>
@@ -613,11 +574,7 @@ export function BotEditor({
               <button type="button" className="cta-button" onClick={onClose}>
                 {t("common.cancel")}
               </button>
-              <button
-                type="submit"
-                className="cta-button cta-primary"
-                disabled={!valid || saving}
-              >
+              <button type="submit" className="cta-button cta-primary" disabled={!valid || saving}>
                 {bot ? t("common.save") : t("bots.create")}
               </button>
             </div>

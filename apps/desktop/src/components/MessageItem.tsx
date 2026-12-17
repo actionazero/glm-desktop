@@ -26,8 +26,7 @@ import { translate, type MessageKey } from "../i18n";
 
 function useT() {
   const locale = useAppStore((state) => state.locale);
-  return (key: MessageKey, vars?: Record<string, string | number>) =>
-    translate(locale, key, vars);
+  return (key: MessageKey, vars?: Record<string, string | number>) => translate(locale, key, vars);
 }
 
 function formatTime(timestamp: number, locale: string): string {
@@ -73,10 +72,7 @@ export const MessageItem = memo(function MessageItem({
     }
     return [...sources];
   }, [toolCalls]);
-  const documentSources = useMemo(
-    () => documentSourcesFromToolCalls(toolCalls),
-    [toolCalls],
-  );
+  const documentSources = useMemo(() => documentSourcesFromToolCalls(toolCalls), [toolCalls]);
 
   if (hidden) return null;
   if (!message.content && message.role === "assistant") return null;
@@ -204,11 +200,7 @@ export const MessageItem = memo(function MessageItem({
 
   return (
     <article className="message message--assistant">
-      <DotAvatar
-        seed={bot?.avatarSeed ?? "glm"}
-        size={32}
-        name={bot?.name ?? "GLM"}
-      />
+      <DotAvatar seed={bot?.avatarSeed ?? "glm"} size={32} name={bot?.name ?? "GLM"} />
       <div className="message__body">
         <header className="message__meta">
           <strong>{bot?.name ?? "GLM"}</strong>
@@ -276,9 +268,7 @@ export const MessageItem = memo(function MessageItem({
                 <div className="tool-entry" key={call.id}>
                   <header>
                     <span className="tool-entry-name">{call.name}</span>
-                    <span className={`tool-entry-status is-${call.status}`}>
-                      {call.status}
-                    </span>
+                    <span className={`tool-entry-status is-${call.status}`}>{call.status}</span>
                     {call.autoApproved && (
                       <span className="tool-entry-auto">{translate(locale, "tools.auto")}</span>
                     )}
@@ -300,9 +290,7 @@ export const MessageItem = memo(function MessageItem({
                     <pre>{call.result}</pre>
                     {call.name === "screenshot" &&
                       (() => {
-                        const match = call.result.match(
-                          /Capture enregistrée\s*:\s*(.+)$/,
-                        );
+                        const match = call.result.match(/Capture enregistrée\s*:\s*(.+)$/);
                         const path = match?.[1]?.trim();
                         return path ? (
                           <img

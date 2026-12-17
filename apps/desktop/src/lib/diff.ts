@@ -44,8 +44,7 @@ export interface SideBySideRow {
   right: DiffLine | null;
 }
 
-const HUNK_HEADER =
-  /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$/;
+const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$/;
 
 function stripPrefix(path: string): string {
   if (path === "/dev/null") return "";
@@ -77,7 +76,10 @@ function gitHeaderPaths(rest: string): { oldPath: string; newPath: string } {
 
 /** Vrai si un chemin correspond à un secret qu'il ne faut jamais afficher. */
 export function isSensitiveDiffPath(path: string): boolean {
-  const cleaned = path.trim().replace(/^[a-z]\//, "").toLowerCase();
+  const cleaned = path
+    .trim()
+    .replace(/^[a-z]\//, "")
+    .toLowerCase();
   if (!cleaned) return false;
   const parts = cleaned.split("/");
   if (parts.includes(".ssh")) return true;
@@ -303,12 +305,8 @@ export function hunkPayload(
     path: file.path,
     oldStart: hunk.oldStart,
     newStart: hunk.newStart,
-    oldLines: hunk.lines
-      .filter((line) => line.type !== "add")
-      .map((line) => line.text),
-    newLines: hunk.lines
-      .filter((line) => line.type !== "del")
-      .map((line) => line.text),
+    oldLines: hunk.lines.filter((line) => line.type !== "add").map((line) => line.text),
+    newLines: hunk.lines.filter((line) => line.type !== "del").map((line) => line.text),
     direction,
     approved,
   };

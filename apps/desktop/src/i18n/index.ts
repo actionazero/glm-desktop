@@ -103,8 +103,7 @@ const fr = {
   "empty.cta.bots": "Découvrir les Dots",
   "empty.cta.fleet": "Lancer la flotte d'agents",
   "empty.hint": "Chat local · Ollama · privé par défaut",
-  "empty.ollamaDown":
-    "Ollama ne répond pas. Démarrez-le avec « ollama serve », puis réessayez.",
+  "empty.ollamaDown": "Ollama ne répond pas. Démarrez-le avec « ollama serve », puis réessayez.",
   "messageNav.label": "Navigation entre les messages",
   "messageNav.previous": "Message précédent",
   "messageNav.next": "Message suivant",
@@ -230,8 +229,7 @@ const fr = {
   "doctor.mode": "Mode",
   "doctor.debug": "Développement",
   "doctor.release": "Production",
-  "doctor.note":
-    "Le diagnostic complet (GPU, VRAM, Ollama, agents, benchmark) arrive au jalon M6.",
+  "doctor.note": "Le diagnostic complet (GPU, VRAM, Ollama, agents, benchmark) arrive au jalon M6.",
   "status.placeholder": "Interface prête — backend connecté",
   "status.browser": "Aperçu navigateur",
   "dot.state.idle": "au repos",
@@ -255,7 +253,8 @@ const fr = {
   "tools.scopeMenu": "Choisir la portée",
   "tools.autoExplain": "« {name} » sera exécuté automatiquement, sans confirmation.",
   "tools.blacklistedHint": "Outil sensible : la confirmation reste obligatoire à chaque appel.",
-  "tools.alwaysDisabledHint": "Cet outil ne peut pas être auto-approuvé pour des raisons de sécurité.",
+  "tools.alwaysDisabledHint":
+    "Cet outil ne peut pas être auto-approuvé pour des raisons de sécurité.",
   "tools.security": "Classification de sécurité",
   "tools.destructiveTitle": "Commande destructrice",
   "tools.destructiveHint":
@@ -326,8 +325,7 @@ const fr = {
   "settings.server.portLocked": "Arrêtez le serveur pour changer de port.",
   "settings.server.tokenLocked": "Arrêtez le serveur pour changer ou supprimer le jeton.",
   "settings.server.auth": "Jeton Bearer",
-  "settings.server.authOn":
-    "Authentification active (jeton {hint}, conservé dans le trousseau).",
+  "settings.server.authOn": "Authentification active (jeton {hint}, conservé dans le trousseau).",
   "settings.server.authOff":
     "Aucun jeton : seules les connexions locales à 127.0.0.1 sont acceptées.",
   "settings.server.generateToken": "Générer un jeton",
@@ -371,8 +369,7 @@ const fr = {
   "settings.import.choose": "Choisir un fichier",
   "settings.import.working": "Analyse en cours…",
   "settings.import.previewTitle": "Aperçu avant import",
-  "settings.import.summary":
-    "{total} conversation(s) · format {format} · {duplicates} doublon(s)",
+  "settings.import.summary": "{total} conversation(s) · format {format} · {duplicates} doublon(s)",
   "settings.import.itemMeta": "{count} message(s) · {date}",
   "settings.import.duplicate": "déjà importée",
   "settings.import.more": "… et {count} autre(s) conversation(s).",
@@ -404,8 +401,10 @@ const fr = {
   "settings.general.enterToSendHint": "Désactivé : Ctrl+Entrée envoie, Entrée ajoute une ligne.",
   "settings.general.reset": "Réinitialiser les réglages",
   "settings.general.resetHint": "Thème, langue et providers sont conservés.",
-  "settings.general.resetConfirm": "Les préférences générales et d'apparence seront remises à leurs valeurs par défaut. Les providers et les données ne sont pas supprimés.",
-  "settings.general.confirmations": "Les suppressions demandent toujours une confirmation explicite.",
+  "settings.general.resetConfirm":
+    "Les préférences générales et d'apparence seront remises à leurs valeurs par défaut. Les providers et les données ne sont pas supprimés.",
+  "settings.general.confirmations":
+    "Les suppressions demandent toujours une confirmation explicite.",
   "settings.appearance.theme": "Thème",
   "settings.appearance.fontScale": "Taille de police",
   "settings.appearance.density": "Densité",
@@ -423,7 +422,8 @@ const fr = {
   "settings.providers.edit": "Modifier le provider",
   "settings.providers.delete": "Supprimer",
   "settings.providers.deleteTitle": "Supprimer ce provider ?",
-  "settings.providers.deleteMessage": "« {name} » et sa clé seront supprimés. Les conversations restent intactes.",
+  "settings.providers.deleteMessage":
+    "« {name} » et sa clé seront supprimés. Les conversations restent intactes.",
   "settings.providers.local": "Local",
   "settings.providers.cloud": "Cloud",
   "settings.providers.enabled": "Activé",
@@ -470,16 +470,13 @@ const fr = {
   "settings.voice.vadHint":
     "0 % = seuil élevé (pièce bruyante), 100 % = très sensible (voix lointaine).",
   "settings.voice.silence": "Silence de fin de parole",
-  "settings.voice.silenceHint":
-    "Durée de silence qui clôt un segment (300–2000 ms).",
+  "settings.voice.silenceHint": "Durée de silence qui clôt un segment (300–2000 ms).",
   "settings.voice.speed": "Vitesse Piper",
-  "settings.voice.speedHint":
-    "0,5 = rapide, 1 = normal, 2 = lent (--length-scale).",
+  "settings.voice.speedHint": "0,5 = rapide, 1 = normal, 2 = lent (--length-scale).",
   "settings.voice.volume": "Volume Piper",
   "settings.voice.volumeHint": "Gain appliqué par Piper (0,1–2).",
   "settings.voice.bargeIn": "Interrompre la lecture quand je parle (barge-in)",
-  "settings.voice.conversationAutostart":
-    "Démarrer le mode conversation au lancement",
+  "settings.voice.conversationAutostart": "Démarrer le mode conversation au lancement",
   "settings.voice.openConversation": "Ouvrir la Conversation",
   "settings.voice.conversationHint":
     "Le mode conversation enchaîne écoute continue, transcription Superwhisper, envoi au chat et lecture Piper phrase par phrase. Les réglages restent dans la base locale, sans secret.",
@@ -491,7 +488,8 @@ const fr = {
   "settings.voice.ttsSample": "Bonjour, je suis GLM. La synthèse vocale est prête.",
   "settings.voice.ttsPlayed": "Synthèse vocale jouée.",
   "settings.voice.result": "Transcription : {text}",
-  "settings.voice.hint": "Superwhisper, whisper-cli, pw-record et piper sont détectés à l'exécution. Superwhisper est prioritaire en mode automatique ; Piper utilise automatiquement la voix .onnx installée dans le dossier de données.",
+  "settings.voice.hint":
+    "Superwhisper, whisper-cli, pw-record et piper sont détectés à l'exécution. Superwhisper est prioritaire en mode automatique ; Piper utilise automatiquement la voix .onnx installée dans le dossier de données.",
 
   "conversation.title": "Conversation",
   "conversation.subtitle":
@@ -519,8 +517,7 @@ const fr = {
   "conversation.speakingNow": "Lecture en cours · {count} phrase(s) en attente",
   "conversation.model": "Modèle",
   "conversation.noModel": "Aucun modèle sélectionné",
-  "conversation.noStt":
-    "Aucun moteur de dictée prêt : activez Superwhisper dans Réglages → Voix.",
+  "conversation.noStt": "Aucun moteur de dictée prêt : activez Superwhisper dans Réglages → Voix.",
   "conversation.engine": "STT : {stt} · TTS : {tts}",
   "conversation.engineReady": "prêt",
   "conversation.engineMissing": "indisponible",
@@ -534,8 +531,7 @@ const fr = {
   "settings.memory.attachments": "Pièces jointes",
   "settings.memory.memories": "Faits mémorisés",
   "settings.memory.manage": "Mémoire utilisateur",
-  "settings.memory.manageHint":
-    "Préférences et faits partagés par toutes les conversations.",
+  "settings.memory.manageHint": "Préférences et faits partagés par toutes les conversations.",
   "settings.memory.open": "Gérer",
   "settings.memory.agentTitle": "Mémoire de l'agent",
   "settings.memory.agentHint":
@@ -555,7 +551,8 @@ const fr = {
     "Faits liés aux bots et retrouvés par recherche FTS5 (comportement inchangé).",
   "settings.memory.openDots": "Gérer les Dots",
   "settings.memory.export": "Exporter les données",
-  "settings.memory.exportHint": "JSON complet (réglages, providers sans clés, bots, mémoire, conversations).",
+  "settings.memory.exportHint":
+    "JSON complet (réglages, providers sans clés, bots, mémoire, conversations).",
   "settings.memory.exported": "Exporté : {path}",
   "settings.memory.purge": "Purger les pièces jointes",
   "settings.memory.purgeHint": "Supprime les fichiers ingérés et leurs index RAG.",
@@ -583,8 +580,7 @@ const fr = {
   "settings.images.steps": "Étapes de diffusion",
   "settings.images.stepsHint": "ComfyUI et Automatic1111 uniquement (1 à 80).",
   "settings.images.timeout": "Délai maximal (s)",
-  "settings.images.timeoutHint":
-    "Attente maximale d'une génération locale ou cloud (5 à 600 s).",
+  "settings.images.timeoutHint": "Attente maximale d'une génération locale ou cloud (5 à 600 s).",
   "settings.images.negative": "Prompt négatif",
   "settings.images.negativeHint": "Ce qu'il faut éviter (local uniquement).",
   "settings.images.openGallery": "Ouvrir la galerie",
@@ -606,8 +602,7 @@ const fr = {
   "images.filter.all": "Tous",
   "images.loading": "Chargement…",
   "images.empty": "Aucune image pour l'instant.",
-  "images.emptyHint":
-    "Générez une image ici ou demandez à l'agent d'utiliser generate_image.",
+  "images.emptyHint": "Générez une image ici ou demandez à l'agent d'utiliser generate_image.",
   "images.promptLabel": "Prompt de génération",
   "images.prompt": "Décrivez l'image à générer…",
   "images.size": "Taille",
@@ -642,8 +637,7 @@ const fr = {
   "settings.documents.modelHint":
     "Par exemple nomic-embed-text (Ollama) ou text-embedding-3-small (OpenAI).",
   "settings.documents.baseUrl": "URL de base",
-  "settings.documents.baseUrlHint":
-    "Vide = provider Ollama configuré ou http://127.0.0.1:11434.",
+  "settings.documents.baseUrlHint": "Vide = provider Ollama configuré ou http://127.0.0.1:11434.",
   "settings.documents.providerId": "Provider OpenAI-compatible",
   "settings.documents.providerIdHint":
     "La clé API est lue dans le trousseau ; elle n'est jamais écrite dans la base.",
@@ -676,8 +670,7 @@ const fr = {
   "documents.deleteMessage":
     "« {name} » et ses {chunks} extraits seront retirés de l'index. Le fichier d'origine n'est pas supprimé.",
   "documents.open": "Ouvrir le fichier",
-  "documents.empty":
-    "Aucun document indexé. Ajoutez un PDF, un EPUB ou un fichier Markdown.",
+  "documents.empty": "Aucun document indexé. Ajoutez un PDF, un EPUB ou un fichier Markdown.",
   "documents.noResults": "Aucun passage trouvé.",
   "documents.loading": "Chargement…",
   "documents.status.pending": "En attente",
@@ -704,7 +697,8 @@ const fr = {
   "documents.inject": "Injecter les meilleurs passages dans le prompt",
   "documents.injectHint":
     "Les passages pertinents de la bibliothèque sont ajoutés au prompt système à chaque message (4 extraits).",
-  "settings.memory.purgeConfirm": "Toutes les pièces jointes et leurs extraits seront définitivement supprimés.",
+  "settings.memory.purgeConfirm":
+    "Toutes les pièces jointes et leurs extraits seront définitivement supprimés.",
   "settings.memory.purged": "{count} pièce(s) jointe(s) supprimée(s).",
   "settings.privacy.intro": "Local-first : rien ne sort sans provider cloud configuré et autorisé.",
   "settings.privacy.cloud": "Cloud autorisé",
@@ -715,12 +709,15 @@ const fr = {
   "settings.privacy.keysCleared": "Clés supprimées du Secret Service.",
   "settings.privacy.local": "Conversations, mémoire et pièces jointes restent sur cette machine.",
   "settings.tools.title": "Outils & approbations",
-  "settings.tools.intro": "Une approbation « Toujours autoriser » évite les confirmations répétées, sans jamais masquer l'exécution dans la conversation.",
+  "settings.tools.intro":
+    "Une approbation « Toujours autoriser » évite les confirmations répétées, sans jamais masquer l'exécution dans la conversation.",
   "settings.tools.alwaysAllow": "Autoriser le Toujours autoriser",
-  "settings.tools.alwaysAllowHint": "Si désactivé, toutes les approbations redeviennent ponctuelles.",
+  "settings.tools.alwaysAllowHint":
+    "Si désactivé, toutes les approbations redeviennent ponctuelles.",
   "settings.tools.trust": "Mode confiance : tout auto-approuver",
   "settings.tools.trustHint": "Aucune modale pour aucun outil, y compris les outils sensibles.",
-  "settings.tools.trustWarning": "Attention : le mode confiance exécute automatiquement les commandes shell, les écritures de fichiers et les envois sortants. Chaque appel reste visible dans « Outils utilisés ».",
+  "settings.tools.trustWarning":
+    "Attention : le mode confiance exécute automatiquement les commandes shell, les écritures de fichiers et les envois sortants. Chaque appel reste visible dans « Outils utilisés ».",
   "settings.tools.approvals": "Approbations actives",
   "settings.tools.approvalsHint": "Portée session (jusqu'au redémarrage) ou persistante (SQLite).",
   "settings.tools.revoke": "Révoquer",
@@ -734,7 +731,8 @@ const fr = {
   "settings.tools.lastUsed": "Dernier usage : {date}",
   "settings.tools.never": "Jamais utilisé",
   "settings.tools.blacklist": "Liste noire de sécurité (avancé)",
-  "settings.tools.blacklistHint": "Les outils sensibles ne sont jamais auto-approuvables par défaut. Retirer une protection est explicite et déconseillé.",
+  "settings.tools.blacklistHint":
+    "Les outils sensibles ne sont jamais auto-approuvables par défaut. Retirer une protection est explicite et déconseillé.",
   "settings.tools.reason.shell": "commande shell",
   "settings.tools.reason.write": "écriture/suppression de fichier",
   "settings.tools.reason.outbound": "requête web sortante",
@@ -757,7 +755,8 @@ const fr = {
     "Expose web_search et web_fetch à l'adaptateur OpenCode via glm-desktop --mcp, sans modifier le dépôt.",
   "settings.integrations.searxng": "URL SearXNG",
   "settings.integrations.notifications": "Notifications système",
-  "settings.integrations.notificationsHint": "notify-send à la fin d'une réponse et d'une mission d'agent.",
+  "settings.integrations.notificationsHint":
+    "notify-send à la fin d'une réponse et d'une mission d'agent.",
   "settings.integrations.keyHint": "Clé stockée dans le Secret Service.",
   "settings.integrations.clear": "Effacer",
   "settings.integrations.saved": "Clé enregistrée.",
@@ -783,7 +782,8 @@ const fr = {
   "settings.about.version": "Version",
   "settings.about.license": "Licence",
   "settings.about.benchmarkRunning": "Benchmark en cours…",
-  "settings.about.update": "Vérification de mise à jour : non configurée (aucun flux de publication).",
+  "settings.about.update":
+    "Vérification de mise à jour : non configurée (aucun flux de publication).",
   "model.loading": "Chargement des modèles…",
   "model.search": "Rechercher un modèle…",
   "model.pinned": "Épinglés",
@@ -843,8 +843,7 @@ const fr = {
   "fleet.emptyHint": "Choisissez un dépôt git et lancez un ou plusieurs agents.",
   "fleet.status.queued": "En attente",
   "fleet.merge": "Intégrer",
-  "fleet.counts":
-    "{installed} installés · {available} disponibles · {custom} personnalisés",
+  "fleet.counts": "{installed} installés · {available} disponibles · {custom} personnalisés",
   "fleet.reevaluate": "Réévaluer",
   "fleet.manageAgents": "Gérer les agents",
   "fleet.addAgent": "Ajouter un agent",
@@ -867,22 +866,24 @@ const fr = {
   "fleet.enableAgent": "Activer dans la flotte",
   "fleet.disableAgent": "Désactiver dans la flotte",
   "fleet.enabledCount": "{count} activé(s) dans la flotte",
-  "fleet.someDisabled":
-    "{count} agent(s) désactivé(s) — activez-les dans « Gérer les agents ».",
+  "fleet.someDisabled": "{count} agent(s) désactivé(s) — activez-les dans « Gérer les agents ».",
   "fleet.endpoint.title": "Endpoint API",
   "fleet.endpoint.provider": "Fournisseur",
   "fleet.endpoint.auto": "Configuration par défaut de l'agent",
   "fleet.endpoint.model": "Modèle",
   "fleet.endpoint.modelHint": "Modèle envoyé au CLI (optionnel)",
-  "fleet.endpoint.hint": "URL et clé lues dans le Secret Service, transmises par variable d'environnement.",
+  "fleet.endpoint.hint":
+    "URL et clé lues dans le Secret Service, transmises par variable d'environnement.",
   "fleet.endpoint.protocol.openai": "Compatible OpenAI",
   "fleet.endpoint.protocol.anthropic": "Anthropic",
   "fleet.endpoint.protocol.gemini": "Gemini",
   "fleet.endpoint.accountOnly": "Routage non supporté par cet agent",
-  "fleet.endpoint.accountOnlyHint": "Cet agent ne permet pas de choisir un fournisseur arbitraire : il utilise son propre compte ou sa configuration locale.",
+  "fleet.endpoint.accountOnlyHint":
+    "Cet agent ne permet pas de choisir un fournisseur arbitraire : il utilise son propre compte ou sa configuration locale.",
   "fleet.endpoint.modelChooseProvider": "Choisissez d'abord un fournisseur",
   "fleet.endpoint.customOptional": "Endpoint API (optionnel)",
-  "fleet.endpoint.customHint": "Injecte les variables standard OpenAI, Anthropic ou Gemini (URL, clé du Secret Service, modèle) dans le processus de l'agent.",
+  "fleet.endpoint.customHint":
+    "Injecte les variables standard OpenAI, Anthropic ou Gemini (URL, clé du Secret Service, modèle) dans le processus de l'agent.",
   "fleet.endpoint.customNone": "Aucun fournisseur (configuration locale de l'agent)",
   "fleet.run.defaultProvider": "Configuration par défaut de l'agent",
   "fleet.run.providerTitle": "Fournisseur et modèle effectifs de ce run",
@@ -895,15 +896,14 @@ const fr = {
   "fleet.regenerateAvatar": "Régénérer l'avatar",
   "fleet.agentName": "Nom de l'agent",
   "fleet.detectionCommand": "Commande de détection",
-  "fleet.detectionHint":
-    "Ex. monagent --version — sert à afficher la version et l'état.",
+  "fleet.detectionHint": "Ex. monagent --version — sert à afficher la version et l'état.",
   "fleet.commandTemplate": "Template d'appel headless",
   "fleet.templateHint":
     "Variables : {{mission}}, {{cwd}}, {{timeout}}. Les arguments sont passés sans shell : les guillemets de la mission restent sûrs.",
   "fleet.outputFormat": "Format de sortie",
   "fleet.docUrl": "URL de documentation",
   "fleet.env": "Variables d'environnement",
-  "fleet.envHint": "Objet JSON, ex. {\"API_KEY\":\"…\"}.",
+  "fleet.envHint": 'Objet JSON, ex. {"API_KEY":"…"}.',
   "fleet.testAgent": "Tester",
   "fleet.testing": "Test en cours…",
   "fleet.testOk": "Test réussi",
@@ -911,25 +911,29 @@ const fr = {
   "fleet.testFile": "test.txt créé",
   "fleet.testNoOutput": "Aucune sortie.",
   "merge.title": "Merge de la flotte",
-  "merge.selectHint": "Choisissez le dépôt, puis les missions terminées à intégrer dans une branche unique.",
+  "merge.selectHint":
+    "Choisissez le dépôt, puis les missions terminées à intégrer dans une branche unique.",
   "merge.runsCount": "{count} mission(s)",
   "merge.propose": "Proposer le merge",
   "merge.branch": "Branche d'intégration",
   "merge.worktree": "Worktree",
   "merge.files": "Fichiers modifiés",
   "merge.conflicts": "{count} conflit(s) à résoudre",
-  "merge.conflictsHint": "Résolvez les conflits dans le worktree d'intégration, puis relancez l'analyse.",
+  "merge.conflictsHint":
+    "Résolvez les conflits dans le worktree d'intégration, puis relancez l'analyse.",
   "merge.tests": "Tests : {command} ({duration} ms)",
   "merge.diff": "Diff complet",
   "merge.discard": "Abandonner",
   "merge.apply": "Appliquer le merge",
   "merge.confirmTitle": "Appliquer le merge ?",
-  "merge.confirmMessage": "Les diffs sélectionnés seront commités sur la branche d'intégration. Votre branche courante ne change pas.",
+  "merge.confirmMessage":
+    "Les diffs sélectionnés seront commités sur la branche d'intégration. Votre branche courante ne change pas.",
   "merge.applied": "Merge appliqué sur {branch}.",
   "merge.copyReport": "Copier le rapport",
   "merge.done": "Terminer",
   "settings.fleet.testCommand": "Commande de test",
-  "settings.fleet.testCommandHint": "Lancée dans le worktree d'intégration avant chaque merge (ex. pnpm test).",
+  "settings.fleet.testCommandHint":
+    "Lancée dans le worktree d'intégration avant chaque merge (ex. pnpm test).",
 
   "fleet.status.running": "En cours",
   "fleet.status.done": "Terminé",
@@ -972,8 +976,7 @@ const fr = {
   "connections.tabConnectors": "Connecteurs",
   "connections.retry": "Réessayer",
   "connections.retryAt": "Prochaine tentative : {time}",
-  "connections.error.auth":
-    "Jeton expiré ou révoqué — régénérez-le dans {name} puis reconnectez.",
+  "connections.error.auth": "Jeton expiré ou révoqué — régénérez-le dans {name} puis reconnectez.",
   "connections.error.network":
     "Service injoignable (réseau). Une nouvelle tentative automatique est planifiée.",
   "connections.error.rateLimit":
@@ -982,8 +985,7 @@ const fr = {
   "connections.error.pairing":
     "WhatsApp n'est pas appairé : démarrez l'appairage et scannez le QR.",
   "connections.error.denied": "Opération refusée par le service.",
-  "connections.error.api":
-    "Réponse ou configuration refusée par le service ({detail}).",
+  "connections.error.api": "Réponse ou configuration refusée par le service ({detail}).",
   "connections.connectedAs": "Connecté : {identity}.",
   "connections.disconnected": "{name} déconnecté et secret supprimé du trousseau.",
   "connections.conversations": "Conversations",
@@ -1024,12 +1026,10 @@ const fr = {
   "connections.oauthOverrideHint": "Surcharge pour test / self-hosted",
   "connections.oauthStart": "Connecter avec OAuth",
   "connections.oauthPending": "En attente du navigateur…",
-  "connections.oauthMissing":
-    "Client ID et Client secret OAuth requis pour lancer la connexion.",
+  "connections.oauthMissing": "Client ID et Client secret OAuth requis pour lancer la connexion.",
   "connections.oauthFieldsHint":
     "OAuth nécessite votre propre application développeur (Client ID + Client secret). Le secret n'est jamais écrit en base.",
-  "connections.clientSecretPlaceholder":
-    "Client secret requis (jamais stocké en base)",
+  "connections.clientSecretPlaceholder": "Client secret requis (jamais stocké en base)",
   "connections.tokenSaved": "Connexion vérifiée : jeton enregistré dans le Secret Service.",
   "connections.tokenPlaceholder": "Collez le jeton du bot / PAT",
   "connections.passwordPlaceholder": "Mot de passe IMAP/SMTP",
@@ -1169,11 +1169,9 @@ const fr = {
     "Ce contenu est injecté dans le prompt uniquement quand la compétence est pertinente.",
   "skills.delete": "Supprimer",
   "skills.deleteTitle": "Supprimer cette compétence ?",
-  "skills.deleteMessage":
-    "« {name} » sera supprimée du disque. Cette action est irréversible.",
+  "skills.deleteMessage": "« {name} » sera supprimée du disque. Cette action est irréversible.",
   "skills.empty": "Aucune compétence pour l'instant.",
-  "skills.hint":
-    "Les compétences vivent dans ~/.local/share/glm-desktop/skills/<id>/SKILL.md.",
+  "skills.hint": "Les compétences vivent dans ~/.local/share/glm-desktop/skills/<id>/SKILL.md.",
   "web.title": "Recherche web",
   "web.placeholder": "Rechercher sur le web…",
   "web.search": "Chercher",
@@ -1191,8 +1189,7 @@ const fr = {
   "composer.removeAttachment": "Retirer la pièce jointe",
   "nav.memory": "Mémoire",
   "bots.title": "Botothèque",
-  "bots.subtitle":
-    "Des compagnons avec leur persona, leur avatar et leur modèle. Un Dot = un bot.",
+  "bots.subtitle": "Des compagnons avec leur persona, leur avatar et leur modèle. Un Dot = un bot.",
   "bots.new": "Nouveau bot",
   "bots.create": "Créer le bot",
   "bots.edit": "Modifier le bot",
@@ -1203,8 +1200,7 @@ const fr = {
   "bots.name": "Nom",
   "bots.model": "Modèle",
   "bots.persona": "Persona (system prompt)",
-  "bots.personaPlaceholder":
-    "Tu es… Tu réponds dans la langue de l'utilisateur, avec un ton…",
+  "bots.personaPlaceholder": "Tu es… Tu réponds dans la langue de l'utilisateur, avec un ton…",
   "bots.personaHint":
     "Le persona définit la personnalité et les règles du bot. Il est envoyé en system prompt à chaque conversation.",
   "bots.regenerateAvatar": "Régénérer l'avatar",
@@ -1219,20 +1215,24 @@ const fr = {
   "bots.errorRange": "Paramètre hors limites (température 0–2, top_p 0–1, max_tokens 1–200000).",
   "bots.saveError": "Enregistrement du bot impossible.",
   "bots.toolsTitle": "Outils",
-  "bots.toolsHint": "Liste blanche d'outils exposés au modèle. La liste noire et les approbations restent prioritaires.",
+  "bots.toolsHint":
+    "Liste blanche d'outils exposés au modèle. La liste noire et les approbations restent prioritaires.",
   "bots.allowAll": "Tous les outils",
   "bots.skillsTitle": "Compétences",
-  "bots.skillsHint": "Un bot n'utilise que ses compétences autorisées ; la correspondance automatique est limitée à cette liste.",
+  "bots.skillsHint":
+    "Un bot n'utilise que ses compétences autorisées ; la correspondance automatique est limitée à cette liste.",
   "bots.allowAllSkills": "Toutes les compétences",
   "bots.searchSkill": "Rechercher une compétence…",
   "bots.noSkillMatch": "Aucune compétence ne correspond.",
   "bots.memoryTitle": "Mémoire du bot",
   "bots.memoryEnabled": "Mémoire activée pour ce bot",
-  "bots.memoryHint": "Mémoire dédiée au bot, distincte de la mémoire utilisateur (aucune fusion ni croisement).",
+  "bots.memoryHint":
+    "Mémoire dédiée au bot, distincte de la mémoire utilisateur (aucune fusion ni croisement).",
   "bots.viewMemory": "Voir la mémoire",
   "bots.clearMemory": "Effacer la mémoire",
   "bots.clearMemoryTitle": "Effacer la mémoire de ce bot ?",
-  "bots.clearMemoryMessage": "Tous les faits mémorisés par « {name} » seront supprimés définitivement.",
+  "bots.clearMemoryMessage":
+    "Tous les faits mémorisés par « {name} » seront supprimés définitivement.",
   "bots.memoryCleared": "Mémoire de {name} effacée.",
   "bots.memoryOn": "Mémoire on",
   "bots.memoryOff": "Mémoire off",
@@ -1240,12 +1240,14 @@ const fr = {
   "bots.temperature": "Température (0–2)",
   "bots.maxTokens": "Max tokens",
   "bots.topP": "Top-p (0–1)",
-  "bots.paramsHint": "Vide = valeur neutre du provider. Les valeurs sont transmises au backend et vérifiées par les tests golden.",
+  "bots.paramsHint":
+    "Vide = valeur neutre du provider. Les valeurs sont transmises au backend et vérifiées par les tests golden.",
   "bots.voiceTitle": "Voix",
   "bots.voice": "Voix Piper",
   "bots.voiceDefault": "Voix globale",
   "bots.voiceHint": "Utilisée par ce bot en mode Conversation.",
-  "bots.voiceNotConfigured": "Piper non configuré : installez piper-tts et une voix .onnx (Réglages → Voix, Doctor).",
+  "bots.voiceNotConfigured":
+    "Piper non configuré : installez piper-tts et une voix .onnx (Réglages → Voix, Doctor).",
   "bots.statsTitle": "Statistiques",
   "bots.statsMessages": "messages",
   "bots.statsTokens": "tokens",
@@ -1268,7 +1270,8 @@ const fr = {
   "bots.importPreview": "Prévisualiser",
   "bots.importInvalid": "Export de bot invalide.",
   "bots.imported": "Bot « {name} » importé.",
-  "bots.importConflictId": "Un bot existe déjà avec cet identifiant : choisissez Écraser ou Dupliquer.",
+  "bots.importConflictId":
+    "Un bot existe déjà avec cet identifiant : choisissez Écraser ou Dupliquer.",
   "bots.importConflictName": "Un bot porte déjà ce nom : Dupliquer créera une copie distincte.",
   "bots.importNoSecret": "Aucun token ni mémoire n'est inclus dans l'export.",
   "bots.importOverwrite": "Écraser",
@@ -1280,7 +1283,8 @@ const fr = {
   "bots.skillsCount": "{count} compétence(s)",
   "bots.importConfirm": "Importer",
   "memory.botTitle": "Mémoire de {name}",
-  "memory.botIntro": "Faits mémorisés par ce bot uniquement. La mémoire utilisateur et la mémoire des autres bots ne sont pas affichées.",
+  "memory.botIntro":
+    "Faits mémorisés par ce bot uniquement. La mémoire utilisateur et la mémoire des autres bots ne sont pas affichées.",
   "memory.edit": "Modifier",
   "memory.editContent": "Contenu du fait",
   "memory.pin": "Épingler",
@@ -1288,8 +1292,7 @@ const fr = {
   "memory.title": "Mémoire",
   "memory.intro":
     "GLM ne mémorise que ce que vous ajoutez ici. Chaque fait est consultable et effaçable, et rien ne quitte la machine.",
-  "memory.placeholder":
-    "Ex. Je préfère les réponses courtes, avec des exemples concrets.",
+  "memory.placeholder": "Ex. Je préfère les réponses courtes, avec des exemples concrets.",
   "memory.add": "Mémoriser",
   "memory.search": "Rechercher dans la mémoire…",
   "memory.searchAction": "Chercher",
@@ -1304,8 +1307,7 @@ const fr = {
   "memory.deleteMessage":
     "Ce fait sera définitivement retiré de la mémoire. Cette action est irréversible.",
   "memoryPanel.title": "Mémoire",
-  "memoryPanel.subtitle":
-    "Préférences et faits durables, partagés par toutes les conversations.",
+  "memoryPanel.subtitle": "Préférences et faits durables, partagés par toutes les conversations.",
   "memoryPanel.search": "Rechercher un souvenir…",
   "memoryPanel.clearSearch": "Effacer la recherche",
   "memoryPanel.placeholder": "Ex. Je préfère les réponses courtes et concrètes.",
@@ -1329,8 +1331,7 @@ const fr = {
   "memoryPanel.sourceAuto": "auto",
   "memoryPanel.sourceManual": "manuel",
   "memoryPanel.usedAt": "utilisé {date}",
-  "memoryPanel.empty":
-    "Aucun souvenir pour l'instant. Ajoutez-en un ou discutez pour en extraire.",
+  "memoryPanel.empty": "Aucun souvenir pour l'instant. Ajoutez-en un ou discutez pour en extraire.",
   "memoryPanel.count": "{count} souvenir(s)",
   "model.budgetVram": "VRAM libre : {free} / {total} Go",
   "model.budgetRam": "RAM libre : {free} Go",
@@ -1374,8 +1375,7 @@ const fr = {
   "studio.clearSearch": "Effacer la recherche",
   "studio.noResults": "Aucun fichier trouvé.",
   "studio.emptyDir": "Ce dossier est vide.",
-  "studio.truncated":
-    "Affichage tronqué : affinez la recherche ou ouvrez un sous-dossier.",
+  "studio.truncated": "Affichage tronqué : affinez la recherche ou ouvrez un sous-dossier.",
   "studio.loading": "Chargement…",
   "studio.refresh": "Actualiser",
   "studio.noRoot": "Aucun dossier de travail",
@@ -1396,10 +1396,8 @@ const fr = {
   "studio.imageTruncated": "Image tronquée à 8 Mio.",
   "studio.imageUnavailable": "Aperçu d'image indisponible.",
   "studio.binary": "Fichier binaire",
-  "studio.binaryHint":
-    "Aperçu désactivé ({size}). Utilisez un éditeur ou un outil externe.",
-  "studio.textTruncated":
-    "Fichier tronqué à 2 Mio : ouverture en lecture seule.",
+  "studio.binaryHint": "Aperçu désactivé ({size}). Utilisez un éditeur ou un outil externe.",
+  "studio.textTruncated": "Fichier tronqué à 2 Mio : ouverture en lecture seule.",
   "studio.openFromChat": "Ouvrir dans le Studio",
   "studio.openDiff": "Ouvrir dans le Studio",
   "studio.filesChanged": "{count} fichier(s) modifié(s)",
@@ -1413,14 +1411,11 @@ const fr = {
   "studio.confirm.reject.message":
     "Les lignes de ce hunk seront restaurées à leur état d'origine dans {path}.",
   "studio.confirm.stashPush.title": "Mettre les modifications de côté ?",
-  "studio.confirm.stashPush.message":
-    "Un stash Git sera créé ; la copie de travail sera nettoyée.",
+  "studio.confirm.stashPush.message": "Un stash Git sera créé ; la copie de travail sera nettoyée.",
   "studio.confirm.stashPop.title": "Restaurer ce stash ?",
-  "studio.confirm.stashPop.message":
-    "Le stash stash@{index} sera appliqué et retiré de la pile.",
+  "studio.confirm.stashPop.message": "Le stash stash@{index} sera appliqué et retiré de la pile.",
   "studio.diff.empty": "Aucun diff à afficher",
-  "studio.diff.emptyHint":
-    "Ouvrez un diff depuis Git, la flotte ou un sous-agent.",
+  "studio.diff.emptyHint": "Ouvrez un diff depuis Git, la flotte ou un sous-agent.",
   "studio.diff.unified": "Unifié",
   "studio.diff.split": "Côte à côte",
   "studio.diff.prev": "Hunk précédent",
@@ -1428,8 +1423,7 @@ const fr = {
   "studio.diff.apply": "Appliquer",
   "studio.diff.reject": "Rejeter",
   "studio.diff.applyHint": "Appliquer ce hunk au fichier (approbation requise)",
-  "studio.diff.rejectHint":
-    "Restaurer ces lignes à l'état d'origine (approbation requise)",
+  "studio.diff.rejectHint": "Restaurer ces lignes à l'état d'origine (approbation requise)",
   "studio.diff.readOnly": "Lecture seule",
   "studio.diff.binary": "Fichier binaire : aperçu textuel indisponible.",
   "studio.diff.before": "Avant",
@@ -1458,22 +1452,18 @@ const fr = {
   "studio.git.current": "courante",
   "studio.git.stashPlaceholder": "Message du stash (facultatif)",
   "studio.git.stashPush": "Mettre de côté",
-  "studio.git.stashPushHint":
-    "Créer un stash des modifications locales (approbation requise)",
+  "studio.git.stashPushHint": "Créer un stash des modifications locales (approbation requise)",
   "studio.git.stashPop": "Restaurer",
-  "studio.git.stashPopHint":
-    "Restaurer et retirer ce stash (approbation requise)",
+  "studio.git.stashPopHint": "Restaurer et retirer ce stash (approbation requise)",
   "studio.git.stashEmpty": "Aucun stash.",
   "nav.automations": "Automatisations",
   "automations.title": "Automatisations",
-  "automations.subtitle":
-    "Cron, connecteurs et fichiers — exécution réelle avec approbations.",
+  "automations.subtitle": "Cron, connecteurs et fichiers — exécution réelle avec approbations.",
   "automations.tab.automations": "Automatisations",
   "automations.tab.prompts": "Prompts",
   "automations.new": "Nouvelle automatisation",
   "automations.empty": "Aucune automatisation pour l'instant.",
-  "automations.emptyHint":
-    "Créez une automatisation cron, intervalle, connecteur ou fichier.",
+  "automations.emptyHint": "Créez une automatisation cron, intervalle, connecteur ou fichier.",
   "automations.enabled": "Active",
   "automations.disabled": "En pause",
   "automations.nextRun": "Prochaine : {date}",
@@ -1485,8 +1475,7 @@ const fr = {
   "automations.edit": "Modifier",
   "automations.delete": "Supprimer",
   "automations.deleteTitle": "Supprimer cette automatisation ?",
-  "automations.deleteMessage":
-    "L'historique d'exécution de « {name} » sera supprimé.",
+  "automations.deleteMessage": "L'historique d'exécution de « {name} » sera supprimé.",
   "automations.history": "Historique",
   "automations.historyEmpty": "Aucune exécution.",
   "automations.status.queued": "En file",
@@ -1505,8 +1494,7 @@ const fr = {
   "automations.form.profileInherit": "Aucun (modèle actif)",
   "automations.form.trigger": "Déclencheur",
   "automations.form.cron": "Expression cron (5 ou 6 champs)",
-  "automations.form.cronHint":
-    "Exemple : */15 * * * * (toutes les 15 min, heure locale).",
+  "automations.form.cronHint": "Exemple : */15 * * * * (toutes les 15 min, heure locale).",
   "automations.form.cronPreview": "Prochaine exécution : {date}",
   "automations.form.interval": "Intervalle (minutes)",
   "automations.form.connector": "Connecteur",
@@ -1529,8 +1517,7 @@ const fr = {
   "automations.imported": "{count} prompt(s) importé(s).",
   "automations.exported": "Prompts exportés.",
   "prompts.title": "Bibliothèque de prompts",
-  "prompts.subtitle":
-    "Prompts réutilisables, insérables dans le composer.",
+  "prompts.subtitle": "Prompts réutilisables, insérables dans le composer.",
   "prompts.new": "Nouveau prompt",
   "prompts.search": "Rechercher un prompt…",
   "prompts.empty": "Aucun prompt pour l'instant.",
@@ -1556,11 +1543,9 @@ const fr = {
   "prompts.import": "Importer",
   "prompts.count": "{count} prompt(s)",
   "profiles.title": "Profils de sous-agents",
-  "profiles.subtitle":
-    "Modèle, prompt système et outils autorisés pour les sous-agents.",
+  "profiles.subtitle": "Modèle, prompt système et outils autorisés pour les sous-agents.",
   "profiles.new": "Nouveau profil",
-  "profiles.empty":
-    "Aucun profil. Le sous-agent hérite du modèle actif et de tous les outils.",
+  "profiles.empty": "Aucun profil. Le sous-agent hérite du modèle actif et de tous les outils.",
   "profiles.active": "Actif",
   "profiles.inactive": "Inactif",
   "profiles.edit": "Modifier",
@@ -1573,12 +1558,10 @@ const fr = {
   "profiles.form.avatar": "Emoji ou graine d'avatar",
   "profiles.form.provider": "Provider (hériter si vide)",
   "profiles.form.model": "Modèle (hériter si vide)",
-  "profiles.form.modelHint":
-    "Le modèle n'est utilisé que si le provider est renseigné.",
+  "profiles.form.modelHint": "Le modèle n'est utilisé que si le provider est renseigné.",
   "profiles.form.prompt": "Prompt système",
   "profiles.form.tools": "Outils autorisés",
-  "profiles.form.toolsHint":
-    "Une liste vide signifie qu'aucun outil n'est autorisé.",
+  "profiles.form.toolsHint": "Une liste vide signifie qu'aucun outil n'est autorisé.",
   "profiles.form.budget": "Budget d'itérations",
   "profiles.form.temperature": "Température (0–2, optionnel)",
   "profiles.form.order": "Ordre d'affichage",
@@ -1652,19 +1635,16 @@ const fr = {
   "subagent.launch": "Lancer un sous-agent",
   "subagent.launchTitle": "Nouveau sous-agent",
   "subagent.repo": "Dépôt Git",
-  "subagent.repoHint":
-    "Un worktree isolé sera créé ; le dépôt principal n'est pas modifié.",
+  "subagent.repoHint": "Un worktree isolé sera créé ; le dépôt principal n'est pas modifié.",
   "subagent.task": "Mission",
   "subagent.profile": "Profil",
-  "subagent.profileNone":
-    "Profil par défaut (modèle actif, tous les outils)",
+  "subagent.profileNone": "Profil par défaut (modèle actif, tous les outils)",
   "subagent.launching": "Lancement…",
   "subagent.launched": "Sous-agent lancé sur {branch}.",
   "subagent.worktree": "Worktree",
   "skills.import": "Importer par URL",
   "skills.importTitle": "Importer une compétence",
-  "skills.importSubtitle":
-    "Téléchargement contrôlé (http(s), 512 Kio max, 3 redirections).",
+  "skills.importSubtitle": "Téléchargement contrôlé (http(s), 512 Kio max, 3 redirections).",
   "skills.importUrl": "URL de la compétence",
   "skills.importPreview": "Prévisualiser",
   "skills.importDownloading": "Téléchargement…",
@@ -1676,7 +1656,8 @@ const fr = {
   "skills.importError": "Import impossible : {message}",
   "settings.section.data": "Données",
   "palette.title": "Palette de commandes",
-  "palette.placeholder": "Rechercher conversations, messages, documents, bots, compétences, connexions, automatisations, prompts, réglages…",
+  "palette.placeholder":
+    "Rechercher conversations, messages, documents, bots, compétences, connexions, automatisations, prompts, réglages…",
   "palette.loading": "Recherche…",
   "palette.empty": "Aucun résultat.",
   "palette.navigate": "naviguer",
@@ -1768,8 +1749,7 @@ const fr = {
   "data.restore.actionHint": "Vérifie l’intégrité, sauvegarde l’état actuel puis restaure.",
   "data.restore.working": "Restauration…",
   "data.restore.done": "Restauration terminée ({mode}).",
-  "data.restore.result":
-    "Restauré ({mode}) : {sessions} session(s), {messages} message(s).",
+  "data.restore.result": "Restauré ({mode}) : {sessions} session(s), {messages} message(s).",
   "data.restore.countsMatch": "compteurs vérifiés",
   "data.restore.countsMismatch": "compteurs différents du manifeste",
   "data.restore.preBackup": "Sauvegarde préalable : {path}",
@@ -1801,8 +1781,7 @@ const en: Record<MessageKey, string> = {
   "agent.effort.lowShort": "Low",
   "agent.effort.mediumShort": "Medium",
   "agent.effort.maxShort": "Max",
-  "agent.effort.hint":
-    "Adjusts the iteration budget, subagent access, memory and checkpoints.",
+  "agent.effort.hint": "Adjusts the iteration budget, subagent access, memory and checkpoints.",
   "agent.effort.cycleHint": "click to cycle (Low → Medium → Max)",
   "agent.resume": "Continue execution (reset budget)",
   "agent.resumeShort": "Continue",
@@ -1836,8 +1815,7 @@ const en: Record<MessageKey, string> = {
   "terminal.expand": "Expand terminal",
   "terminal.hide": "Hide terminal",
   "terminal.resize": "Resize terminal",
-  "terminal.destructiveWarning":
-    "Warning: the agent is requesting a DESTRUCTIVE command ({name}).",
+  "terminal.destructiveWarning": "Warning: the agent is requesting a DESTRUCTIVE command ({name}).",
   "nav.collapse": "Collapse sidebar",
   "nav.expand": "Expand sidebar",
   "sidebar.today": "Today",
@@ -1884,8 +1862,7 @@ const en: Record<MessageKey, string> = {
   "empty.cta.bots": "Discover the Dots",
   "empty.cta.fleet": "Start the agent fleet",
   "empty.hint": "Local chat · Ollama · private by default",
-  "empty.ollamaDown":
-    "Ollama is not responding. Start it with “ollama serve”, then try again.",
+  "empty.ollamaDown": "Ollama is not responding. Start it with “ollama serve”, then try again.",
   "messageNav.label": "Message navigation",
   "messageNav.previous": "Previous message",
   "messageNav.next": "Next message",
@@ -1932,7 +1909,7 @@ const en: Record<MessageKey, string> = {
   "skills.restoreNone": "All built-in skills are present.",
   "skills.restoreOne": "Restore built-in",
   "skills.restoreOneHint": "Restores the original content of this built-in skill.",
-  "skills.restoreOneDone": "\"{name}\" restored from the built-in template.",
+  "skills.restoreOneDone": '"{name}" restored from the built-in template.',
   "skills.requires": "Uses",
   "skills.requires.web": "Web",
   "skills.requires.vision": "Vision",
@@ -1951,8 +1928,7 @@ const en: Record<MessageKey, string> = {
   "skills.keywordsPlaceholder": "review, code, security",
   "skills.categoryLabel": "Category",
   "skills.requiresLabel": "Resources used",
-  "skills.useDraft":
-    "Use the “{name}” skill.\n\nGoal:\nContext:\nProvided material:\n",
+  "skills.useDraft": "Use the “{name}” skill.\n\nGoal:\nContext:\nProvided material:\n",
   "skills.open": "Open details",
   "skills.useHint": "Pre-fills the composer with a skeleton.",
   "message.skillUsed": "Skill: {name}",
@@ -1970,8 +1946,7 @@ const en: Record<MessageKey, string> = {
   "composer.hint": "Enter to send · Shift+Enter for a new line",
   "composer.browser": "Browser preview — backend not connected",
   "composer.noModel": "No model installed — download one with ollama pull",
-  "composer.ollamaDown":
-    "Ollama unreachable — start “ollama serve”, then refresh the models.",
+  "composer.ollamaDown": "Ollama unreachable — start “ollama serve”, then refresh the models.",
   "panel.title": "Panel",
   "panel.artifacts": "Artifacts",
   "panel.tasks": "Tasks",
@@ -2034,13 +2009,12 @@ const en: Record<MessageKey, string> = {
   "tools.alwaysPersistent": "Always",
   "tools.alwaysPersistentHint": "Persistent, revocable in Settings",
   "tools.scopeMenu": "Choose scope",
-  "tools.autoExplain": "\"{name}\" will run automatically, without confirmation.",
+  "tools.autoExplain": '"{name}" will run automatically, without confirmation.',
   "tools.blacklistedHint": "Sensitive tool: confirmation is still required on every call.",
   "tools.alwaysDisabledHint": "This tool cannot be auto-approved for security reasons.",
   "tools.security": "Security classification",
   "tools.destructiveTitle": "Destructive command",
-  "tools.destructiveHint":
-    "The agent wants to run a destructive command. Review it carefully.",
+  "tools.destructiveHint": "The agent wants to run a destructive command. Review it carefully.",
   "tools.destructiveReason": "The agent wants to run a destructive command: {reason}",
   "tools.securityAlertTitle": "Command classified {class}",
   "tools.securityAlertReason": "Class {class}: {reason}",
@@ -2055,8 +2029,7 @@ const en: Record<MessageKey, string> = {
   "settings.computer.hint":
     "Controls the keyboard (wtype) and pointer (wlrctl) on Wayland, with grim screenshots. Disabled by default; every action goes through standard approval.",
   "settings.computer.enable": "Enable Computer Use",
-  "settings.computer.enableHint":
-    "Requires Wayland, wtype, wlrctl and grim. X11 is not supported.",
+  "settings.computer.enableHint": "Requires Wayland, wtype, wlrctl and grim. X11 is not supported.",
   "settings.computer.scope": "Approval scope",
   "settings.computer.scopeHint":
     "Ask on every action or automatically allow enabled Computer Use tools.",
@@ -2071,8 +2044,7 @@ const en: Record<MessageKey, string> = {
   "settings.section.updates": "Updates",
   "settings.updates.current": "Installed version",
   "settings.updates.auto": "Automatic checks",
-  "settings.updates.autoHint":
-    "Once a day at startup (outbound network to GitHub only).",
+  "settings.updates.autoHint": "Once a day at startup (outbound network to GitHub only).",
   "settings.updates.check": "Check for updates",
   "settings.updates.checking": "Checking…",
   "settings.updates.upToDate": "GLM Desktop is up to date (v{version}).",
@@ -2081,8 +2053,7 @@ const en: Record<MessageKey, string> = {
     "The official package (.pkg.tar.zst) will be downloaded and verified with its SHA256 checksum.",
   "settings.updates.download": "Download and install {version}",
   "settings.updates.downloading": "Downloading… {percent}%",
-  "settings.updates.installed":
-    "Update installed. Restart to use the new version.",
+  "settings.updates.installed": "Update installed. Restart to use the new version.",
   "settings.updates.restart": "Restart GLM Desktop",
   "settings.updates.noAgent":
     "No polkit authentication agent is running under Hyprland. Copy the command below into a terminal:",
@@ -2107,10 +2078,8 @@ const en: Record<MessageKey, string> = {
   "settings.server.portLocked": "Stop the server to change the port.",
   "settings.server.tokenLocked": "Stop the server to change or remove the token.",
   "settings.server.auth": "Bearer token",
-  "settings.server.authOn":
-    "Authentication enabled (token {hint}, kept in the keyring).",
-  "settings.server.authOff":
-    "No token: only local connections to 127.0.0.1 are accepted.",
+  "settings.server.authOn": "Authentication enabled (token {hint}, kept in the keyring).",
+  "settings.server.authOff": "No token: only local connections to 127.0.0.1 are accepted.",
   "settings.server.generateToken": "Generate a token",
   "settings.server.rotateToken": "Rotate token",
   "settings.server.clearToken": "Remove token",
@@ -2132,8 +2101,7 @@ const en: Record<MessageKey, string> = {
   "settings.server.toolsSave": "Save tools",
   "settings.server.toolsSaved": "Tool allowlist saved.",
   "settings.server.toolsCount": "{count} allowed tool(s)",
-  "settings.server.toolsRestart":
-    "Restart the server to apply this list: it is read at startup.",
+  "settings.server.toolsRestart": "Restart the server to apply this list: it is read at startup.",
   "settings.server.toolsNone":
     "No allowed tool: requests containing `tools` are refused (400 `tools_not_enabled`).",
   "settings.server.privacy":
@@ -2167,8 +2135,7 @@ const en: Record<MessageKey, string> = {
   "settings.import.done":
     "{imported} conversation(s) imported, {skipped} skipped, {messages} message(s).",
   "settings.import.emptyTitle": "No preview",
-  "settings.import.emptyHint":
-    "Pick a JSON file exported from ChatGPT, Claude or GLM Desktop.",
+  "settings.import.emptyHint": "Pick a JSON file exported from ChatGPT, Claude or GLM Desktop.",
   "settings.import.confirmTitle": "Import these conversations?",
   "settings.import.confirmMessage":
     "{count} new conversation(s) will be added to the local database. Duplicates are skipped.",
@@ -2185,7 +2152,8 @@ const en: Record<MessageKey, string> = {
   "settings.general.enterToSendHint": "Disabled: Ctrl+Enter sends, Enter adds a line.",
   "settings.general.reset": "Reset settings",
   "settings.general.resetHint": "Theme, language and providers are kept.",
-  "settings.general.resetConfirm": "General and appearance preferences will be reset. Providers and data are not deleted.",
+  "settings.general.resetConfirm":
+    "General and appearance preferences will be reset. Providers and data are not deleted.",
   "settings.general.confirmations": "Deletions always require explicit confirmation.",
   "settings.appearance.theme": "Theme",
   "settings.appearance.fontScale": "Font size",
@@ -2204,7 +2172,8 @@ const en: Record<MessageKey, string> = {
   "settings.providers.edit": "Edit provider",
   "settings.providers.delete": "Delete",
   "settings.providers.deleteTitle": "Delete this provider?",
-  "settings.providers.deleteMessage": "“{name}” and its key will be deleted. Conversations are kept.",
+  "settings.providers.deleteMessage":
+    "“{name}” and its key will be deleted. Conversations are kept.",
   "settings.providers.local": "Local",
   "settings.providers.cloud": "Cloud",
   "settings.providers.enabled": "Enabled",
@@ -2251,11 +2220,9 @@ const en: Record<MessageKey, string> = {
   "settings.voice.vadHint":
     "0 % = high threshold (noisy room), 100 % = very sensitive (distant voice).",
   "settings.voice.silence": "End-of-speech silence",
-  "settings.voice.silenceHint":
-    "Silence duration that closes a segment (300–2000 ms).",
+  "settings.voice.silenceHint": "Silence duration that closes a segment (300–2000 ms).",
   "settings.voice.speed": "Piper speed",
-  "settings.voice.speedHint":
-    "0.5 = fast, 1 = normal, 2 = slow (--length-scale).",
+  "settings.voice.speedHint": "0.5 = fast, 1 = normal, 2 = slow (--length-scale).",
   "settings.voice.volume": "Piper volume",
   "settings.voice.volumeHint": "Gain applied by Piper (0.1–2).",
   "settings.voice.bargeIn": "Interrupt playback when I speak (barge-in)",
@@ -2271,7 +2238,8 @@ const en: Record<MessageKey, string> = {
   "settings.voice.ttsSample": "Hello, I am GLM. Speech synthesis is ready.",
   "settings.voice.ttsPlayed": "Speech played.",
   "settings.voice.result": "Transcript: {text}",
-  "settings.voice.hint": "Superwhisper, whisper-cli, pw-record and piper are detected at runtime. Superwhisper is preferred in automatic mode; Piper automatically uses the .onnx voice installed in the data folder.",
+  "settings.voice.hint":
+    "Superwhisper, whisper-cli, pw-record and piper are detected at runtime. Superwhisper is preferred in automatic mode; Piper automatically uses the .onnx voice installed in the data folder.",
 
   "conversation.title": "Conversation",
   "conversation.subtitle":
@@ -2290,8 +2258,7 @@ const en: Record<MessageKey, string> = {
   "conversation.empty": "No segment yet.",
   "conversation.emptyHint":
     "Start listening and speak: end of speech is detected after a configurable silence.",
-  "conversation.listeningHint":
-    "Speak naturally. Playback stops if you start talking again.",
+  "conversation.listeningHint": "Speak naturally. Playback stops if you start talking again.",
   "conversation.idleHint":
     "Continuous listening uses the microphone and Superwhisper; replies are read by Piper.",
   "conversation.hint":
@@ -2299,8 +2266,7 @@ const en: Record<MessageKey, string> = {
   "conversation.speakingNow": "Playing · {count} sentence(s) queued",
   "conversation.model": "Model",
   "conversation.noModel": "No model selected",
-  "conversation.noStt":
-    "No dictation engine ready: enable Superwhisper in Settings → Voice.",
+  "conversation.noStt": "No dictation engine ready: enable Superwhisper in Settings → Voice.",
   "conversation.engine": "STT: {stt} · TTS: {tts}",
   "conversation.engineReady": "ready",
   "conversation.engineMissing": "unavailable",
@@ -2314,28 +2280,25 @@ const en: Record<MessageKey, string> = {
   "settings.memory.attachments": "Attachments",
   "settings.memory.memories": "Memorized facts",
   "settings.memory.manage": "User memory",
-  "settings.memory.manageHint":
-    "Preferences and facts shared by every conversation.",
+  "settings.memory.manageHint": "Preferences and facts shared by every conversation.",
   "settings.memory.open": "Manage",
   "settings.memory.agentTitle": "Agent memory",
   "settings.memory.agentHint":
     "Project memory (conventions), user memory (preferences) and lessons learned from failures. Injected into the system prompt for every session.",
   "settings.memory.agentManage": "Read, edit or delete",
-  "settings.memory.agentManageHint":
-    "Opens the Memory panel: manual add, edit, delete and purge.",
+  "settings.memory.agentManageHint": "Opens the Memory panel: manual add, edit, delete and purge.",
   "settings.memory.agentOpen": "Open memory",
   "settings.memory.auto": "Automatic memory",
   "settings.memory.autoHint":
     "Extracts durable preferences after each exchange, in the background.",
   "settings.memory.inject": "Inject memory",
-  "settings.memory.injectHint":
-    "Adds relevant memories to the system prompt, for every provider.",
+  "settings.memory.injectHint": "Adds relevant memories to the system prompt, for every provider.",
   "settings.memory.dotsManage": "Dots memory",
-  "settings.memory.dotsManageHint":
-    "Bot-related facts retrieved by FTS5 search (unchanged).",
+  "settings.memory.dotsManageHint": "Bot-related facts retrieved by FTS5 search (unchanged).",
   "settings.memory.openDots": "Manage Dots",
   "settings.memory.export": "Export data",
-  "settings.memory.exportHint": "Full JSON (settings, providers without keys, bots, memory, conversations).",
+  "settings.memory.exportHint":
+    "Full JSON (settings, providers without keys, bots, memory, conversations).",
   "settings.memory.exported": "Exported: {path}",
   "settings.memory.purge": "Purge attachments",
   "settings.memory.purgeHint": "Deletes ingested files and their RAG index.",
@@ -2363,8 +2326,7 @@ const en: Record<MessageKey, string> = {
   "settings.images.steps": "Diffusion steps",
   "settings.images.stepsHint": "ComfyUI and Automatic1111 only (1 to 80).",
   "settings.images.timeout": "Maximum delay (s)",
-  "settings.images.timeoutHint":
-    "Maximum wait for a local or cloud generation (5 to 600 s).",
+  "settings.images.timeoutHint": "Maximum wait for a local or cloud generation (5 to 600 s).",
   "settings.images.negative": "Negative prompt",
   "settings.images.negativeHint": "What to avoid (local only).",
   "settings.images.openGallery": "Open gallery",
@@ -2386,8 +2348,7 @@ const en: Record<MessageKey, string> = {
   "images.filter.all": "All",
   "images.loading": "Loading…",
   "images.empty": "No images yet.",
-  "images.emptyHint":
-    "Generate an image here or ask the agent to use generate_image.",
+  "images.emptyHint": "Generate an image here or ask the agent to use generate_image.",
   "images.promptLabel": "Generation prompt",
   "images.prompt": "Describe the image to generate…",
   "images.size": "Size",
@@ -2422,8 +2383,7 @@ const en: Record<MessageKey, string> = {
   "settings.documents.modelHint":
     "For example nomic-embed-text (Ollama) or text-embedding-3-small (OpenAI).",
   "settings.documents.baseUrl": "Base URL",
-  "settings.documents.baseUrlHint":
-    "Empty = configured Ollama provider or http://127.0.0.1:11434.",
+  "settings.documents.baseUrlHint": "Empty = configured Ollama provider or http://127.0.0.1:11434.",
   "settings.documents.providerId": "OpenAI-compatible provider",
   "settings.documents.providerIdHint":
     "The API key is read from the keyring; it is never written to the database.",
@@ -2456,8 +2416,7 @@ const en: Record<MessageKey, string> = {
   "documents.deleteMessage":
     "“{name}” and its {chunks} excerpts will be removed from the index. The original file is not deleted.",
   "documents.open": "Open file",
-  "documents.empty":
-    "No indexed documents yet. Add a PDF, an EPUB or a Markdown file.",
+  "documents.empty": "No indexed documents yet. Add a PDF, an EPUB or a Markdown file.",
   "documents.noResults": "No passage found.",
   "documents.loading": "Loading…",
   "documents.status.pending": "Pending",
@@ -2486,7 +2445,8 @@ const en: Record<MessageKey, string> = {
     "Relevant library passages are added to the system prompt for each message (4 excerpts).",
   "settings.memory.purgeConfirm": "All attachments and their excerpts will be permanently deleted.",
   "settings.memory.purged": "{count} attachment(s) deleted.",
-  "settings.privacy.intro": "Local-first: nothing leaves without a configured and allowed cloud provider.",
+  "settings.privacy.intro":
+    "Local-first: nothing leaves without a configured and allowed cloud provider.",
   "settings.privacy.cloud": "Cloud allowed",
   "settings.privacy.cloudHint": "Cuts off all remote providers instantly.",
   "settings.privacy.keys": "API keys",
@@ -2495,12 +2455,14 @@ const en: Record<MessageKey, string> = {
   "settings.privacy.keysCleared": "Keys removed from Secret Service.",
   "settings.privacy.local": "Conversations, memory and attachments stay on this machine.",
   "settings.tools.title": "Tools & approvals",
-  "settings.tools.intro": "An \"Always allow\" approval avoids repeated confirmations while keeping every run visible in the conversation.",
+  "settings.tools.intro":
+    'An "Always allow" approval avoids repeated confirmations while keeping every run visible in the conversation.',
   "settings.tools.alwaysAllow": "Enable Always allow",
   "settings.tools.alwaysAllowHint": "When off, every approval becomes one-time again.",
   "settings.tools.trust": "Trust mode: auto-approve everything",
   "settings.tools.trustHint": "No dialog for any tool, including sensitive ones.",
-  "settings.tools.trustWarning": "Warning: trust mode automatically runs shell commands, file writes and outbound sends. Every call stays visible under \"Tools used\".",
+  "settings.tools.trustWarning":
+    'Warning: trust mode automatically runs shell commands, file writes and outbound sends. Every call stays visible under "Tools used".',
   "settings.tools.approvals": "Active approvals",
   "settings.tools.approvalsHint": "Session scope (until restart) or persistent (SQLite).",
   "settings.tools.revoke": "Revoke",
@@ -2514,7 +2476,8 @@ const en: Record<MessageKey, string> = {
   "settings.tools.lastUsed": "Last used: {date}",
   "settings.tools.never": "Never used",
   "settings.tools.blacklist": "Security blacklist (advanced)",
-  "settings.tools.blacklistHint": "Sensitive tools are never auto-approvable by default. Removing a protection is explicit and discouraged.",
+  "settings.tools.blacklistHint":
+    "Sensitive tools are never auto-approvable by default. Removing a protection is explicit and discouraged.",
   "settings.tools.reason.shell": "shell command",
   "settings.tools.reason.write": "file write/delete",
   "settings.tools.reason.outbound": "outbound web request",
@@ -2544,7 +2507,8 @@ const en: Record<MessageKey, string> = {
   "settings.integrations.cleared": "Key cleared.",
   "settings.integrations.mcp": "MCP servers",
   "settings.integrations.mcpTimeout": "MCP timeout",
-  "settings.integrations.mcpTimeoutHint": "Seconds before an MCP HTTP request is abandoned (1–600).",
+  "settings.integrations.mcpTimeoutHint":
+    "Seconds before an MCP HTTP request is abandoned (1–600).",
   "settings.integrations.mcpHint": "{count} configured server(s).",
   "settings.integrations.skills": "Skills",
   "settings.integrations.skillsHint": "{count} loaded skill(s).",
@@ -2581,8 +2545,7 @@ const en: Record<MessageKey, string> = {
     "Dictation unavailable: enable Superwhisper or configure whisper-cli in Settings → Voice.",
   "message.speak": "Read aloud",
   "message.artifact": "Open artifact",
-  "artifact.empty":
-    "No artifact yet. Ask GLM for an HTML report or a chart.",
+  "artifact.empty": "No artifact yet. Ask GLM for an HTML report or a chart.",
   "artifact.copy": "Copy code",
   "artifact.export": "Export artifact",
   "artifact.exportHtml": "Export as HTML",
@@ -2593,15 +2556,13 @@ const en: Record<MessageKey, string> = {
   "composer.image": "image · OCR",
   "nav.fleet": "Fleet",
   "fleet.title": "Agent fleet",
-  "fleet.subtitle":
-    "Run several code agents in parallel, each in an isolated git worktree.",
+  "fleet.subtitle": "Run several code agents in parallel, each in an isolated git worktree.",
   "fleet.new": "New mission",
   "fleet.mission": "New mission",
   "fleet.repo": "Git repository",
   "fleet.repoPlaceholder": "/path/to/repository",
   "fleet.notGit": "direct mode (no git)",
-  "fleet.directHint":
-    "Agents work directly in this folder, one at a time (no git worktree).",
+  "fleet.directHint": "Agents work directly in this folder, one at a time (no git worktree).",
   "fleet.modeDirect": "direct",
   "fleet.modeWorktree": "worktree",
   "fleet.browse": "Browse…",
@@ -2610,8 +2571,7 @@ const en: Record<MessageKey, string> = {
   "fleet.taskPlaceholder": "Describe what the agents should accomplish…",
   "fleet.agents": "Agents",
   "fleet.instances": "Each agent works in its own worktree; conflicts are impossible.",
-  "fleet.directInstances":
-    "Agents run one after another in this folder (direct mode).",
+  "fleet.directInstances": "Agents run one after another in this folder (direct mode).",
   "fleet.launch": "Launch fleet",
   "fleet.launching": "Launching…",
   "fleet.installed": "installed",
@@ -2623,15 +2583,14 @@ const en: Record<MessageKey, string> = {
   "fleet.emptyHint": "Pick a git repository and launch one or more agents.",
   "fleet.status.queued": "Queued",
   "fleet.merge": "Integrate",
-  "fleet.counts":
-    "{installed} installed · {available} available · {custom} custom",
+  "fleet.counts": "{installed} installed · {available} available · {custom} custom",
   "fleet.reevaluate": "Re-evaluate",
   "fleet.manageAgents": "Manage agents",
   "fleet.addAgent": "Add an agent",
   "fleet.editAgent": "Edit agent",
   "fleet.deleteAgent": "Delete agent",
   "fleet.deleteAgentMessage":
-    "The agent \"{name}\" will be removed from the fleet. Past runs stay in the kanban.",
+    'The agent "{name}" will be removed from the fleet. Past runs stay in the kanban.',
   "fleet.group.installed": "Installed",
   "fleet.group.available": "Available",
   "fleet.group.custom": "Custom",
@@ -2647,22 +2606,24 @@ const en: Record<MessageKey, string> = {
   "fleet.enableAgent": "Enable in fleet",
   "fleet.disableAgent": "Disable in fleet",
   "fleet.enabledCount": "{count} enabled in fleet",
-  "fleet.someDisabled":
-    "{count} agent(s) disabled — enable them in “Manage agents”.",
+  "fleet.someDisabled": "{count} agent(s) disabled — enable them in “Manage agents”.",
   "fleet.endpoint.title": "API endpoint",
   "fleet.endpoint.provider": "Provider",
   "fleet.endpoint.auto": "Agent default configuration",
   "fleet.endpoint.model": "Model",
   "fleet.endpoint.modelHint": "Model passed to the CLI (optional)",
-  "fleet.endpoint.hint": "URL and key read from the Secret Service, passed via environment variable.",
+  "fleet.endpoint.hint":
+    "URL and key read from the Secret Service, passed via environment variable.",
   "fleet.endpoint.protocol.openai": "OpenAI-compatible",
   "fleet.endpoint.protocol.anthropic": "Anthropic",
   "fleet.endpoint.protocol.gemini": "Gemini",
   "fleet.endpoint.accountOnly": "Routing not supported by this agent",
-  "fleet.endpoint.accountOnlyHint": "This agent does not allow choosing an arbitrary provider: it uses its own account or local configuration.",
+  "fleet.endpoint.accountOnlyHint":
+    "This agent does not allow choosing an arbitrary provider: it uses its own account or local configuration.",
   "fleet.endpoint.modelChooseProvider": "Choose a provider first",
   "fleet.endpoint.customOptional": "API endpoint (optional)",
-  "fleet.endpoint.customHint": "Injects standard OpenAI, Anthropic or Gemini environment variables (URL, Secret Service key, model) into the agent process.",
+  "fleet.endpoint.customHint":
+    "Injects standard OpenAI, Anthropic or Gemini environment variables (URL, Secret Service key, model) into the agent process.",
   "fleet.endpoint.customNone": "No provider (agent local configuration)",
   "fleet.run.defaultProvider": "Agent default configuration",
   "fleet.run.providerTitle": "Effective provider and model of this run",
@@ -2675,15 +2636,14 @@ const en: Record<MessageKey, string> = {
   "fleet.regenerateAvatar": "Regenerate avatar",
   "fleet.agentName": "Agent name",
   "fleet.detectionCommand": "Detection command",
-  "fleet.detectionHint":
-    "E.g. myagent --version — used for the version and state.",
+  "fleet.detectionHint": "E.g. myagent --version — used for the version and state.",
   "fleet.commandTemplate": "Headless command template",
   "fleet.templateHint":
     "Variables: {{mission}}, {{cwd}}, {{timeout}}. Arguments are passed without a shell, so quotes in the mission stay safe.",
   "fleet.outputFormat": "Output format",
   "fleet.docUrl": "Documentation URL",
   "fleet.env": "Environment variables",
-  "fleet.envHint": "JSON object, e.g. {\"API_KEY\":\"…\"}.",
+  "fleet.envHint": 'JSON object, e.g. {"API_KEY":"…"}.',
   "fleet.testAgent": "Test",
   "fleet.testing": "Testing…",
   "fleet.testOk": "Test passed",
@@ -2691,7 +2651,8 @@ const en: Record<MessageKey, string> = {
   "fleet.testFile": "test.txt created",
   "fleet.testNoOutput": "No output.",
   "merge.title": "Fleet merge",
-  "merge.selectHint": "Pick the repository, then the completed missions to integrate into a single branch.",
+  "merge.selectHint":
+    "Pick the repository, then the completed missions to integrate into a single branch.",
   "merge.runsCount": "{count} mission(s)",
   "merge.propose": "Propose merge",
   "merge.branch": "Integration branch",
@@ -2704,12 +2665,14 @@ const en: Record<MessageKey, string> = {
   "merge.discard": "Discard",
   "merge.apply": "Apply merge",
   "merge.confirmTitle": "Apply the merge?",
-  "merge.confirmMessage": "The selected diffs will be committed on the integration branch. Your current branch stays untouched.",
+  "merge.confirmMessage":
+    "The selected diffs will be committed on the integration branch. Your current branch stays untouched.",
   "merge.applied": "Merge applied on {branch}.",
   "merge.copyReport": "Copy report",
   "merge.done": "Done",
   "settings.fleet.testCommand": "Test command",
-  "settings.fleet.testCommandHint": "Run in the integration worktree before each merge (e.g. pnpm test).",
+  "settings.fleet.testCommandHint":
+    "Run in the integration worktree before each merge (e.g. pnpm test).",
 
   "fleet.status.running": "Running",
   "fleet.status.done": "Done",
@@ -2752,18 +2715,13 @@ const en: Record<MessageKey, string> = {
   "connections.tabConnectors": "Connectors",
   "connections.retry": "Retry",
   "connections.retryAt": "Next attempt: {time}",
-  "connections.error.auth":
-    "Token expired or revoked — regenerate it in {name}, then reconnect.",
-  "connections.error.network":
-    "Service unreachable (network). An automatic retry is scheduled.",
-  "connections.error.rateLimit":
-    "Rate limit reached. An automatic retry is scheduled.",
+  "connections.error.auth": "Token expired or revoked — regenerate it in {name}, then reconnect.",
+  "connections.error.network": "Service unreachable (network). An automatic retry is scheduled.",
+  "connections.error.rateLimit": "Rate limit reached. An automatic retry is scheduled.",
   "connections.error.dependency": "Missing dependency: {detail}",
-  "connections.error.pairing":
-    "WhatsApp is not paired: start pairing and scan the QR code.",
+  "connections.error.pairing": "WhatsApp is not paired: start pairing and scan the QR code.",
   "connections.error.denied": "Operation denied by the service.",
-  "connections.error.api":
-    "Response or configuration refused by the service ({detail}).",
+  "connections.error.api": "Response or configuration refused by the service ({detail}).",
   "connections.connectedAs": "Connected: {identity}.",
   "connections.disconnected": "{name} disconnected and secret removed from keyring.",
   "connections.conversations": "Conversations",
@@ -2808,8 +2766,7 @@ const en: Record<MessageKey, string> = {
     "OAuth Client ID and Client secret are required to start the connection.",
   "connections.oauthFieldsHint":
     "OAuth requires your own developer application (Client ID + Client secret). The secret is never written to the database.",
-  "connections.clientSecretPlaceholder":
-    "Client secret required (never stored in the database)",
+  "connections.clientSecretPlaceholder": "Client secret required (never stored in the database)",
   "connections.tokenSaved": "Connection verified: token saved in the Secret Service.",
   "connections.tokenPlaceholder": "Paste the bot token / PAT",
   "connections.passwordPlaceholder": "IMAP/SMTP password",
@@ -2850,8 +2807,7 @@ const en: Record<MessageKey, string> = {
   "connections.matrix.label": "Matrix",
   "connections.matrix.description":
     "Matrix client: read joined rooms, send messages and list rooms.",
-  "connections.matrix.steps":
-    "Enter your homeserver URL and paste a Matrix access token.",
+  "connections.matrix.steps": "Enter your homeserver URL and paste a Matrix access token.",
   "connections.gmail.label": "Gmail",
   "connections.gmail.description":
     "Read emails and send through Gmail (gmail.modify scope) after OAuth consent.",
@@ -2934,10 +2890,9 @@ const en: Record<MessageKey, string> = {
   "mcp.delete": "Delete",
   "mcp.deleteTitle": "Delete this MCP server?",
   "mcp.deleteMessage":
-    "\"{name}\" and its configuration will be removed. Its tools will disappear from the registry.",
+    '"{name}" and its configuration will be removed. Its tools will disappear from the registry.',
   "skills.title": "Skills",
-  "skills.subtitle":
-    "Reusable methods (SKILL.md), loaded when they match your request.",
+  "skills.subtitle": "Reusable methods (SKILL.md), loaded when they match your request.",
   "skills.new": "New skill",
   "skills.create": "Create skill",
   "skills.name": "Name",
@@ -2945,12 +2900,10 @@ const en: Record<MessageKey, string> = {
   "skills.descriptionPlaceholder": "When and why to use it…",
   "skills.content": "Content (method, checklist…)",
   "skills.contentPlaceholder": "# Method\n\n1. …",
-  "skills.contentHint":
-    "This content is injected into the prompt only when the skill is relevant.",
+  "skills.contentHint": "This content is injected into the prompt only when the skill is relevant.",
   "skills.delete": "Delete",
   "skills.deleteTitle": "Delete this skill?",
-  "skills.deleteMessage":
-    "“{name}” will be removed from disk. This cannot be undone.",
+  "skills.deleteMessage": "“{name}” will be removed from disk. This cannot be undone.",
   "skills.empty": "No skill yet.",
   "skills.hint": "Skills live in ~/.local/share/glm-desktop/skills/<id>/SKILL.md.",
   "web.title": "Web search",
@@ -2970,8 +2923,7 @@ const en: Record<MessageKey, string> = {
   "composer.removeAttachment": "Remove attachment",
   "nav.memory": "Memory",
   "bots.title": "Bot library",
-  "bots.subtitle":
-    "Companions with their own persona, avatar and model. One Dot = one bot.",
+  "bots.subtitle": "Companions with their own persona, avatar and model. One Dot = one bot.",
   "bots.new": "New bot",
   "bots.create": "Create bot",
   "bots.edit": "Edit bot",
@@ -2982,13 +2934,11 @@ const en: Record<MessageKey, string> = {
   "bots.name": "Name",
   "bots.model": "Model",
   "bots.persona": "Persona (system prompt)",
-  "bots.personaPlaceholder":
-    "You are… You answer in the user's language, with a…",
+  "bots.personaPlaceholder": "You are… You answer in the user's language, with a…",
   "bots.personaHint":
     "The persona defines the bot's personality and rules. It is sent as the system prompt of every conversation.",
   "bots.regenerateAvatar": "Regenerate avatar",
-  "bots.hint":
-    "Avatars are generated from the seed: the same seed always produces the same Dot.",
+  "bots.hint": "Avatars are generated from the seed: the same seed always produces the same Dot.",
   "bots.deleteTitle": "Delete this bot?",
   "bots.deleteMessage":
     "“{name}” will be deleted. Its conversations are kept and reassigned to GLM.",
@@ -2998,10 +2948,12 @@ const en: Record<MessageKey, string> = {
   "bots.errorRange": "Parameter out of range (temperature 0–2, top_p 0–1, max_tokens 1–200000).",
   "bots.saveError": "Could not save the bot.",
   "bots.toolsTitle": "Tools",
-  "bots.toolsHint": "Allowlist of tools exposed to the model. The blacklist and approvals remain authoritative.",
+  "bots.toolsHint":
+    "Allowlist of tools exposed to the model. The blacklist and approvals remain authoritative.",
   "bots.allowAll": "All tools",
   "bots.skillsTitle": "Skills",
-  "bots.skillsHint": "A bot only uses its allowed skills; automatic matching is limited to this list.",
+  "bots.skillsHint":
+    "A bot only uses its allowed skills; automatic matching is limited to this list.",
   "bots.allowAllSkills": "All skills",
   "bots.searchSkill": "Search a skill…",
   "bots.noSkillMatch": "No skill matches.",
@@ -3019,12 +2971,14 @@ const en: Record<MessageKey, string> = {
   "bots.temperature": "Temperature (0–2)",
   "bots.maxTokens": "Max tokens",
   "bots.topP": "Top-p (0–1)",
-  "bots.paramsHint": "Empty = provider-neutral default. Values are sent to the backend and checked by golden tests.",
+  "bots.paramsHint":
+    "Empty = provider-neutral default. Values are sent to the backend and checked by golden tests.",
   "bots.voiceTitle": "Voice",
   "bots.voice": "Piper voice",
   "bots.voiceDefault": "Global voice",
   "bots.voiceHint": "Used by this bot in Conversation mode.",
-  "bots.voiceNotConfigured": "Piper not configured: install piper-tts and a .onnx voice (Settings → Voice, Doctor).",
+  "bots.voiceNotConfigured":
+    "Piper not configured: install piper-tts and a .onnx voice (Settings → Voice, Doctor).",
   "bots.statsTitle": "Statistics",
   "bots.statsMessages": "messages",
   "bots.statsTokens": "tokens",
@@ -3059,7 +3013,8 @@ const en: Record<MessageKey, string> = {
   "bots.importDuplicate": "Duplicate",
   "bots.count": "{count} bot(s)",
   "memory.botTitle": "{name}'s memory",
-  "memory.botIntro": "Facts memorized by this bot only. User memory and other bots' memory are not shown.",
+  "memory.botIntro":
+    "Facts memorized by this bot only. User memory and other bots' memory are not shown.",
   "memory.edit": "Edit",
   "memory.editContent": "Fact content",
   "memory.pin": "Pin",
@@ -3082,8 +3037,7 @@ const en: Record<MessageKey, string> = {
   "memory.deleteMessage":
     "This fact will be permanently removed from memory. This cannot be undone.",
   "memoryPanel.title": "Memory",
-  "memoryPanel.subtitle":
-    "Durable preferences and facts, shared by every conversation.",
+  "memoryPanel.subtitle": "Durable preferences and facts, shared by every conversation.",
   "memoryPanel.search": "Search a memory…",
   "memoryPanel.clearSearch": "Clear search",
   "memoryPanel.placeholder": "E.g. I prefer short, concrete answers.",
@@ -3107,8 +3061,7 @@ const en: Record<MessageKey, string> = {
   "memoryPanel.sourceAuto": "auto",
   "memoryPanel.sourceManual": "manual",
   "memoryPanel.usedAt": "used {date}",
-  "memoryPanel.empty":
-    "No memory yet. Add one or chat to extract some.",
+  "memoryPanel.empty": "No memory yet. Add one or chat to extract some.",
   "memoryPanel.count": "{count} memory item(s)",
   "model.budgetVram": "Free VRAM: {free} / {total} GB",
   "model.budgetRam": "Free RAM: {free} GB",
@@ -3152,14 +3105,12 @@ const en: Record<MessageKey, string> = {
   "studio.clearSearch": "Clear search",
   "studio.noResults": "No file found.",
   "studio.emptyDir": "This folder is empty.",
-  "studio.truncated":
-    "Truncated view: refine the search or open a subfolder.",
+  "studio.truncated": "Truncated view: refine the search or open a subfolder.",
   "studio.loading": "Loading…",
   "studio.refresh": "Refresh",
   "studio.noRoot": "No working directory",
   "studio.empty": "No file open",
-  "studio.emptyHint":
-    "Pick a file in the tree or open a code block from the chat.",
+  "studio.emptyHint": "Pick a file in the tree or open a code block from the chat.",
   "studio.path": "File path",
   "studio.pathPlaceholder": "relative/path/file.ts",
   "studio.save": "Save",
@@ -3174,8 +3125,7 @@ const en: Record<MessageKey, string> = {
   "studio.imageTruncated": "Image truncated at 8 MiB.",
   "studio.imageUnavailable": "Image preview unavailable.",
   "studio.binary": "Binary file",
-  "studio.binaryHint":
-    "Preview disabled ({size}). Use an editor or an external tool.",
+  "studio.binaryHint": "Preview disabled ({size}). Use an editor or an external tool.",
   "studio.textTruncated": "File truncated at 2 MiB: opened read-only.",
   "studio.openFromChat": "Open in Studio",
   "studio.openDiff": "Open in Studio",
@@ -3196,8 +3146,7 @@ const en: Record<MessageKey, string> = {
   "studio.confirm.stashPop.message":
     "Stash stash@{index} will be applied and removed from the stack.",
   "studio.diff.empty": "No diff to display",
-  "studio.diff.emptyHint":
-    "Open a diff from Git, the fleet or a subagent.",
+  "studio.diff.emptyHint": "Open a diff from Git, the fleet or a subagent.",
   "studio.diff.unified": "Unified",
   "studio.diff.split": "Side by side",
   "studio.diff.prev": "Previous hunk",
@@ -3205,8 +3154,7 @@ const en: Record<MessageKey, string> = {
   "studio.diff.apply": "Apply",
   "studio.diff.reject": "Reject",
   "studio.diff.applyHint": "Apply this hunk to the file (approval required)",
-  "studio.diff.rejectHint":
-    "Restore these lines to their original state (approval required)",
+  "studio.diff.rejectHint": "Restore these lines to their original state (approval required)",
   "studio.diff.readOnly": "Read-only",
   "studio.diff.binary": "Binary file: text preview unavailable.",
   "studio.diff.before": "Before",
@@ -3235,22 +3183,18 @@ const en: Record<MessageKey, string> = {
   "studio.git.current": "current",
   "studio.git.stashPlaceholder": "Stash message (optional)",
   "studio.git.stashPush": "Stash",
-  "studio.git.stashPushHint":
-    "Create a stash of local changes (approval required)",
+  "studio.git.stashPushHint": "Create a stash of local changes (approval required)",
   "studio.git.stashPop": "Restore",
-  "studio.git.stashPopHint":
-    "Restore and drop this stash (approval required)",
+  "studio.git.stashPopHint": "Restore and drop this stash (approval required)",
   "studio.git.stashEmpty": "No stash.",
   "nav.automations": "Automations",
   "automations.title": "Automations",
-  "automations.subtitle":
-    "Cron, connectors and files — real runs with approvals.",
+  "automations.subtitle": "Cron, connectors and files — real runs with approvals.",
   "automations.tab.automations": "Automations",
   "automations.tab.prompts": "Prompts",
   "automations.new": "New automation",
   "automations.empty": "No automation yet.",
-  "automations.emptyHint":
-    "Create a cron, interval, connector or file automation.",
+  "automations.emptyHint": "Create a cron, interval, connector or file automation.",
   "automations.enabled": "Active",
   "automations.disabled": "Paused",
   "automations.nextRun": "Next: {date}",
@@ -3262,8 +3206,7 @@ const en: Record<MessageKey, string> = {
   "automations.edit": "Edit",
   "automations.delete": "Delete",
   "automations.deleteTitle": "Delete this automation?",
-  "automations.deleteMessage":
-    "The run history of \"{name}\" will be deleted.",
+  "automations.deleteMessage": 'The run history of "{name}" will be deleted.',
   "automations.history": "History",
   "automations.historyEmpty": "No run yet.",
   "automations.status.queued": "Queued",
@@ -3282,13 +3225,11 @@ const en: Record<MessageKey, string> = {
   "automations.form.profileInherit": "None (active model)",
   "automations.form.trigger": "Trigger",
   "automations.form.cron": "Cron expression (5 or 6 fields)",
-  "automations.form.cronHint":
-    "Example: */15 * * * * (every 15 min, local time).",
+  "automations.form.cronHint": "Example: */15 * * * * (every 15 min, local time).",
   "automations.form.cronPreview": "Next run: {date}",
   "automations.form.interval": "Interval (minutes)",
   "automations.form.connector": "Connector",
-  "automations.form.connectorHint":
-    "The automation reacts to events from the selected connector.",
+  "automations.form.connectorHint": "The automation reacts to events from the selected connector.",
   "automations.form.eventKind": "Event type (empty = all)",
   "automations.form.filePath": "Path relative to the working directory",
   "automations.form.fileEvents": "Events",
@@ -3325,25 +3266,23 @@ const en: Record<MessageKey, string> = {
   "prompts.form.create": "Create prompt",
   "prompts.form.cancel": "Cancel",
   "prompts.deleteTitle": "Delete this prompt?",
-  "prompts.deleteMessage": "The prompt \"{title}\" will be deleted.",
+  "prompts.deleteMessage": 'The prompt "{title}" will be deleted.',
   "prompts.inserted": "Prompt inserted into the composer.",
   "prompts.duplicated": "Prompt duplicated: {title}",
   "prompts.export": "Export",
   "prompts.import": "Import",
   "prompts.count": "{count} prompt(s)",
   "profiles.title": "Subagent profiles",
-  "profiles.subtitle":
-    "Model, system prompt and allowed tools for subagents.",
+  "profiles.subtitle": "Model, system prompt and allowed tools for subagents.",
   "profiles.new": "New profile",
-  "profiles.empty":
-    "No profile. The subagent inherits the active model and all tools.",
+  "profiles.empty": "No profile. The subagent inherits the active model and all tools.",
   "profiles.active": "Active",
   "profiles.inactive": "Inactive",
   "profiles.edit": "Edit",
   "profiles.delete": "Delete",
   "profiles.deleteTitle": "Delete this profile?",
   "profiles.deleteMessage":
-    "The profile \"{name}\" will be deleted; linked automations will forget it.",
+    'The profile "{name}" will be deleted; linked automations will forget it.',
   "profiles.form.name": "Name",
   "profiles.form.description": "Description",
   "profiles.form.avatar": "Emoji or avatar seed",
@@ -3379,16 +3318,14 @@ const en: Record<MessageKey, string> = {
   "subagent.modelInherited": "active model",
   "templates.manage": "Subagent roles",
   "templates.title": "Role library",
-  "templates.subtitle":
-    "Dense built-in roles and custom templates for specialized subagents.",
+  "templates.subtitle": "Dense built-in roles and custom templates for specialized subagents.",
   "templates.new": "New role",
   "templates.editTitle": "Edit role",
   "templates.edit": "Edit",
   "templates.delete": "Delete",
   "templates.empty": "No role yet.",
   "templates.restore": "Restore built-in roles",
-  "templates.restoreHint":
-    "Restores missing built-in roles without overwriting your changes.",
+  "templates.restoreHint": "Restores missing built-in roles without overwriting your changes.",
   "templates.restored": "{count} built-in role(s) restored.",
   "templates.restoreNone": "All built-in roles are present.",
   "templates.created": "Role created.",
@@ -3426,8 +3363,7 @@ const en: Record<MessageKey, string> = {
   "subagent.launch": "Launch a subagent",
   "subagent.launchTitle": "New subagent",
   "subagent.repo": "Git repository",
-  "subagent.repoHint":
-    "An isolated worktree will be created; the main repository is untouched.",
+  "subagent.repoHint": "An isolated worktree will be created; the main repository is untouched.",
   "subagent.task": "Mission",
   "subagent.profile": "Profile",
   "subagent.profileNone": "Default profile (active model, all tools)",
@@ -3436,8 +3372,7 @@ const en: Record<MessageKey, string> = {
   "subagent.worktree": "Worktree",
   "skills.import": "Import from URL",
   "skills.importTitle": "Import a skill",
-  "skills.importSubtitle":
-    "Controlled download (http(s), 512 KiB max, 3 redirects).",
+  "skills.importSubtitle": "Controlled download (http(s), 512 KiB max, 3 redirects).",
   "skills.importUrl": "Skill URL",
   "skills.importPreview": "Preview",
   "skills.importDownloading": "Downloading…",
@@ -3450,7 +3385,8 @@ const en: Record<MessageKey, string> = {
 
   "settings.section.data": "Data",
   "palette.title": "Command palette",
-  "palette.placeholder": "Search conversations, messages, documents, bots, skills, connections, automations, prompts, settings…",
+  "palette.placeholder":
+    "Search conversations, messages, documents, bots, skills, connections, automations, prompts, settings…",
   "palette.loading": "Searching…",
   "palette.empty": "No results.",
   "palette.navigate": "navigate",
@@ -3531,8 +3467,7 @@ const en: Record<MessageKey, string> = {
   "data.mode.duplicate": "Duplicate",
   "data.mode.overwriteHint":
     "Replaces the whole current database with the snapshot (automatic prior backup).",
-  "data.mode.mergeHint":
-    "Keeps current data and only adds missing items.",
+  "data.mode.mergeHint": "Keeps current data and only adds missing items.",
   "data.mode.duplicateHint":
     "Keeps existing data and imports conversations, bots, prompts and automations with new identifiers.",
   "data.restore.secrets": "Restore secrets too",
@@ -3542,8 +3477,7 @@ const en: Record<MessageKey, string> = {
   "data.restore.actionHint": "Checks integrity, backs up current state, then restores.",
   "data.restore.working": "Restoring…",
   "data.restore.done": "Restore complete ({mode}).",
-  "data.restore.result":
-    "Restored ({mode}): {sessions} session(s), {messages} message(s).",
+  "data.restore.result": "Restored ({mode}): {sessions} session(s), {messages} message(s).",
   "data.restore.countsMatch": "counts verified",
   "data.restore.countsMismatch": "counts differ from manifest",
   "data.restore.preBackup": "Prior backup: {path}",

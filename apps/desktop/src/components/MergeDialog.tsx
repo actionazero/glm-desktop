@@ -1,18 +1,7 @@
 import { useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import {
-  AlertTriangle,
-  Check,
-  Copy,
-  GitMerge,
-  LoaderCircle,
-  X,
-} from "lucide-react";
-import type {
-  AgentRun,
-  MergeProposal,
-  MergeResult,
-} from "@glm/shared";
+import { AlertTriangle, Check, Copy, GitMerge, LoaderCircle, X } from "lucide-react";
+import type { AgentRun, MergeProposal, MergeResult } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { errorMessage } from "../lib/tauri";
 import { translate, type MessageKey } from "../i18n";
@@ -20,13 +9,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 
 type Step = "select" | "review" | "result";
 
-export function MergeDialog({
-  runs,
-  onClose,
-}: {
-  runs: AgentRun[];
-  onClose: () => void;
-}) {
+export function MergeDialog({ runs, onClose }: { runs: AgentRun[]; onClose: () => void }) {
   const locale = useAppStore((state) => state.locale);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
@@ -40,9 +23,7 @@ export function MergeDialog({
   }, [runs]);
 
   const [repo, setRepo] = useState(repos[0]?.[0] ?? "");
-  const [selected, setSelected] = useState<string[]>(
-    repos[0]?.[1].map((run) => run.id) ?? [],
-  );
+  const [selected, setSelected] = useState<string[]>(repos[0]?.[1].map((run) => run.id) ?? []);
   const [step, setStep] = useState<Step>("select");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,9 +43,7 @@ export function MergeDialog({
 
   function toggle(runId: string) {
     setSelected((current) =>
-      current.includes(runId)
-        ? current.filter((id) => id !== runId)
-        : [...current, runId],
+      current.includes(runId) ? current.filter((id) => id !== runId) : [...current, runId],
     );
   }
 
@@ -130,14 +109,14 @@ export function MergeDialog({
 
   return (
     <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            onClose();
-          }
-        }}
-      >
+      className="modal-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
       <div
         className="modal modal--merge"
         role="dialog"
@@ -193,13 +172,8 @@ export function MergeDialog({
                       checked={selected.includes(run.id)}
                       onChange={() => toggle(run.id)}
                     />
-                    <span className="merge-run-agent">
-                      {agentsById(run.agent)}
-                    </span>
-                    <span
-                      className="merge-run-branch"
-                      title={run.branch}
-                    >
+                    <span className="merge-run-agent">{agentsById(run.agent)}</span>
+                    <span className="merge-run-branch" title={run.branch}>
                       {run.branch}
                     </span>
                     <span className="merge-run-stats">

@@ -38,9 +38,8 @@ async function openSeeded(page: Page) {
   await page.goto("/?e2e=1");
   await page.waitForSelector(".app-shell");
   await page.evaluate((connections) => {
-    const e2e = (
-      window as unknown as { __glmE2E?: { seed: () => void; connections?: unknown } }
-    ).__glmE2E;
+    const e2e = (window as unknown as { __glmE2E?: { seed: () => void; connections?: unknown } })
+      .__glmE2E;
     if (!e2e) throw new Error("Point d'entrée E2E absent");
     e2e.seed();
     e2e.connections = connections;
@@ -180,11 +179,11 @@ test("clavier — les modales se ferment avec Échap et gardent un focus utile",
   await page.keyboard.press("Escape");
   await expect(confirm).toHaveCount(0);
   const calls = await page.evaluate(
-    () => (window as unknown as { __glmE2E: { backup: { calls: string[] } } }).__glmE2E.backup.calls,
+    () =>
+      (window as unknown as { __glmE2E: { backup: { calls: string[] } } }).__glmE2E.backup.calls,
   );
   expect(calls.filter((call) => call.startsWith("export:"))).toEqual([]);
 });
-
 
 test("clavier — la palette garde le focus et le rend à la fermeture", async ({ page }) => {
   await openSeeded(page);
@@ -196,9 +195,9 @@ test("clavier — la palette garde le focus et le rend à la fermeture", async (
   await expect(page.locator("#palette-input")).toBeFocused();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
-  expect(
-    await page.evaluate(() => Boolean(document.activeElement?.closest(".palette"))),
-  ).toBe(true);
+  expect(await page.evaluate(() => Boolean(document.activeElement?.closest(".palette")))).toBe(
+    true,
+  );
   await page.keyboard.press("Escape");
   await expect(palette).toHaveCount(0);
   await expect(trigger).toBeFocused();

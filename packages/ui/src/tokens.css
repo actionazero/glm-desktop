@@ -80,10 +80,10 @@
   --space-10: 40px;
 
   /* Grille d'espacement sémantique (dérivée de l'échelle 4 px). */
-  --space-control: var(--space-2);   /* 8 px entre contrôles interactifs */
-  --space-group: var(--space-4);     /* 16 px entre groupes logiques */
-  --window-gutter: var(--space-3);   /* 12 px de marge de fenêtre */
-  --topbar-padding: var(--space-2);  /* 8 px de padding interne topbar */
+  --space-control: var(--space-2); /* 8 px entre contrôles interactifs */
+  --space-group: var(--space-4); /* 16 px entre groupes logiques */
+  --window-gutter: var(--space-3); /* 12 px de marge de fenêtre */
+  --topbar-padding: var(--space-2); /* 8 px de padding interne topbar */
   --control-size: 32px;
   --control-size-lg: 40px;
   --separator: rgba(255, 255, 255, 0.1);

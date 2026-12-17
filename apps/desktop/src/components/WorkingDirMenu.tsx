@@ -12,11 +12,7 @@ function baseName(path: string): string {
   return parts[parts.length - 1] ?? path;
 }
 
-export function WorkingDirMenu({
-  onNotice,
-}: {
-  onNotice: (message: string) => void;
-}) {
+export function WorkingDirMenu({ onNotice }: { onNotice: (message: string) => void }) {
   const locale = useAppStore((state) => state.locale);
   const workingDir = useWorkspaceStore((state) => state.workingDir);
   const recentDirs = useWorkspaceStore((state) => state.recentDirs);
@@ -97,11 +93,7 @@ export function WorkingDirMenu({
       </button>
 
       {menuOpen && (
-        <div
-          className="working-dir-menu"
-          role="menu"
-          aria-label={t("topbar.workingDir")}
-        >
+        <div className="working-dir-menu" role="menu" aria-label={t("topbar.workingDir")}>
           <button
             type="button"
             role="menuitem"
@@ -122,9 +114,7 @@ export function WorkingDirMenu({
                   type="button"
                   role="menuitem"
                   key={directory}
-                  className={`working-dir-item ${
-                    directory === workingDir ? "is-current" : ""
-                  }`}
+                  className={`working-dir-item ${directory === workingDir ? "is-current" : ""}`}
                   title={directory}
                   onClick={() => void choose(directory)}
                 >

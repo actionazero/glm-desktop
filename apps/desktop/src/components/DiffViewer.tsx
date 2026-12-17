@@ -63,15 +63,11 @@ function SplitLine({
   return (
     <div className={`studio-diff-split-row is-${kind}`}>
       <span className="studio-diff-num">{left?.oldLine ?? ""}</span>
-      <span
-        className={`studio-diff-cell ${left ? `is-${left.type}` : "is-empty"}`}
-      >
+      <span className={`studio-diff-cell ${left ? `is-${left.type}` : "is-empty"}`}>
         {left?.text ?? ""}
       </span>
       <span className="studio-diff-num">{right?.newLine ?? ""}</span>
-      <span
-        className={`studio-diff-cell ${right ? `is-${right.type}` : "is-empty"}`}
-      >
+      <span className={`studio-diff-cell ${right ? `is-${right.type}` : "is-empty"}`}>
         {right?.text ?? ""}
       </span>
     </div>
@@ -84,10 +80,7 @@ export function DiffViewer({ diff, busy, onHunk }: DiffViewerProps) {
   const [active, setActive] = useState<string | null>(null);
   const hunkRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
-  const files = useMemo(
-    () => parseUnifiedDiff(filterSensitiveDiff(diff.text)),
-    [diff.text],
-  );
+  const files = useMemo(() => parseUnifiedDiff(filterSensitiveDiff(diff.text)), [diff.text]);
   const stats = useMemo(() => diffStats(files), [files]);
   const hunks = useMemo(
     () => files.flatMap((file) => file.hunks.map((hunk) => ({ file, hunk }))),
@@ -215,9 +208,7 @@ export function DiffViewer({ diff, busy, onHunk }: DiffViewerProps) {
               </span>
             </header>
 
-            {file.binary && (
-              <p className="studio-note">{t("studio.diff.binary")}</p>
-            )}
+            {file.binary && <p className="studio-note">{t("studio.diff.binary")}</p>}
 
             {file.hunks.map((hunk) => (
               <div
@@ -229,9 +220,7 @@ export function DiffViewer({ diff, busy, onHunk }: DiffViewerProps) {
               >
                 <div className="studio-hunk-head">
                   <code>{hunk.header}</code>
-                  {hunk.section && (
-                    <span className="studio-hunk-section">{hunk.section}</span>
-                  )}
+                  {hunk.section && <span className="studio-hunk-section">{hunk.section}</span>}
                   <span className="studio-hunk-stats">
                     <span className="is-add">+{hunk.additions}</span>{" "}
                     <span className="is-del">−{hunk.deletions}</span>
@@ -263,10 +252,7 @@ export function DiffViewer({ diff, busy, onHunk }: DiffViewerProps) {
                 {mode === "unified" ? (
                   <div className="studio-diff-lines">
                     {hunk.lines.map((line, index) => (
-                      <UnifiedLine
-                        key={`${hunk.id}:${index}`}
-                        line={line}
-                      />
+                      <UnifiedLine key={`${hunk.id}:${index}`} line={line} />
                     ))}
                   </div>
                 ) : (
@@ -297,10 +283,6 @@ export function DiffViewer({ diff, busy, onHunk }: DiffViewerProps) {
 }
 
 /** Construit la requête approuvée pour le backend (exporté pour les tests). */
-export function buildHunkRequest(
-  file: DiffFile,
-  hunk: DiffHunk,
-  action: HunkAction,
-) {
+export function buildHunkRequest(file: DiffFile, hunk: DiffHunk, action: HunkAction) {
   return hunkPayload(file, hunk, action, true);
 }

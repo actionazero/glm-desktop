@@ -1,11 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Pencil, Plus, RotateCcw, Trash2, Users, X } from "lucide-react";
-import type {
-  SubagentTemplate,
-  SubagentTemplateInput,
-  ToolCatalogEntry,
-} from "@glm/shared";
+import type { SubagentTemplate, SubagentTemplateInput, ToolCatalogEntry } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useSubagentsStore } from "../store/subagents";
 import { errorMessage } from "../lib/tauri";
@@ -47,15 +43,11 @@ export function SubagentTemplatesDialog({ onClose }: { onClose: () => void }) {
   const loadTemplates = useSubagentsStore((state) => state.loadTemplates);
   const saveTemplate = useSubagentsStore((state) => state.saveTemplate);
   const deleteTemplate = useSubagentsStore((state) => state.deleteTemplate);
-  const restoreBuiltin = useSubagentsStore(
-    (state) => state.restoreBuiltinTemplates,
-  );
+  const restoreBuiltin = useSubagentsStore((state) => state.restoreBuiltinTemplates);
 
   const [tools, setTools] = useState<ToolCatalogEntry[]>([]);
   const [editing, setEditing] = useState<SubagentTemplateInput | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<SubagentTemplate | null>(
-    null,
-  );
+  const [pendingDelete, setPendingDelete] = useState<SubagentTemplate | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -68,9 +60,7 @@ export function SubagentTemplatesDialog({ onClose }: { onClose: () => void }) {
     void invoke<ToolCatalogEntry[]>("tools_catalog")
       .then((list) =>
         setTools(
-          Array.isArray(list)
-            ? list.filter((tool) => !tool.name.startsWith("skill__"))
-            : [],
+          Array.isArray(list) ? list.filter((tool) => !tool.name.startsWith("skill__")) : [],
         ),
       )
       .catch(() => setTools([]));
@@ -151,11 +141,7 @@ export function SubagentTemplatesDialog({ onClose }: { onClose: () => void }) {
     setError(null);
     try {
       const count = await restoreBuiltin();
-      setNotice(
-        count > 0
-          ? t("templates.restored", { count })
-          : t("templates.restoreNone"),
-      );
+      setNotice(count > 0 ? t("templates.restored", { count }) : t("templates.restoreNone"));
     } catch (restoreError) {
       setError(errorMessage(restoreError));
     }
@@ -233,9 +219,7 @@ export function SubagentTemplatesDialog({ onClose }: { onClose: () => void }) {
                 {error}
               </p>
             )}
-            {sorted.length === 0 && (
-              <p className="skills-empty">{t("templates.empty")}</p>
-            )}
+            {sorted.length === 0 && <p className="skills-empty">{t("templates.empty")}</p>}
             <ul className="profile-list">
               {sorted.map((template) => (
                 <li className="profile-row" key={template.id}>
@@ -246,9 +230,7 @@ export function SubagentTemplatesDialog({ onClose }: { onClose: () => void }) {
                     <strong>
                       {template.name}
                       {template.isPreset && (
-                        <span className="bot-card-preset">
-                          {t("bots.preset")}
-                        </span>
+                        <span className="bot-card-preset">{t("bots.preset")}</span>
                       )}
                     </strong>
                     <span>{template.description || "—"}</span>
@@ -289,14 +271,14 @@ export function SubagentTemplatesDialog({ onClose }: { onClose: () => void }) {
 
       {editing && (
         <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            setEditing(null);
-          }
-        }}
-      >
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setEditing(null);
+            }
+          }}
+        >
           <div
             className="modal modal--profile-editor modal--template-editor"
             role="dialog"
@@ -355,9 +337,7 @@ export function SubagentTemplatesDialog({ onClose }: { onClose: () => void }) {
                 <input
                   value={editing.description}
                   maxLength={400}
-                  onChange={(event) =>
-                    updateField("description", event.target.value)
-                  }
+                  onChange={(event) => updateField("description", event.target.value)}
                 />
               </label>
               <div className="profile-editor-grid">
@@ -366,13 +346,9 @@ export function SubagentTemplatesDialog({ onClose }: { onClose: () => void }) {
                   <input
                     value={editing.defaultModel ?? ""}
                     placeholder={t("templates.form.modelPlaceholder")}
-                    onChange={(event) =>
-                      updateField("defaultModel", event.target.value || null)
-                    }
+                    onChange={(event) => updateField("defaultModel", event.target.value || null)}
                   />
-                  <span className="field-hint">
-                    {t("templates.form.modelHint")}
-                  </span>
+                  <span className="field-hint">{t("templates.form.modelHint")}</span>
                 </label>
                 <label className="field">
                   <span>{t("templates.form.budget")}</span>
@@ -396,9 +372,7 @@ export function SubagentTemplatesDialog({ onClose }: { onClose: () => void }) {
                   rows={6}
                   maxLength={8000}
                   value={editing.systemPrompt}
-                  onChange={(event) =>
-                    updateField("systemPrompt", event.target.value)
-                  }
+                  onChange={(event) => updateField("systemPrompt", event.target.value)}
                 />
               </label>
               <div className="field">
@@ -415,18 +389,14 @@ export function SubagentTemplatesDialog({ onClose }: { onClose: () => void }) {
                     </label>
                   ))}
                 </div>
-                <span className="field-hint">
-                  {t("templates.form.toolsHint")}
-                </span>
+                <span className="field-hint">{t("templates.form.toolsHint")}</span>
               </div>
               <label className="field">
                 <span>{t("templates.form.order")}</span>
                 <input
                   type="number"
                   value={editing.sortOrder}
-                  onChange={(event) =>
-                    updateField("sortOrder", Number(event.target.value) || 0)
-                  }
+                  onChange={(event) => updateField("sortOrder", Number(event.target.value) || 0)}
                 />
               </label>
               {error && (
@@ -436,26 +406,16 @@ export function SubagentTemplatesDialog({ onClose }: { onClose: () => void }) {
               )}
             </div>
             <footer className="modal-actions">
-              <button
-                type="button"
-                className="cta-button"
-                onClick={() => setEditing(null)}
-              >
+              <button type="button" className="cta-button" onClick={() => setEditing(null)}>
                 {t("common.cancel")}
               </button>
               <button
                 type="button"
                 className="cta-button cta-primary"
                 onClick={() => void save()}
-                disabled={
-                  !editing.name.trim() ||
-                  !editing.systemPrompt.trim() ||
-                  saving
-                }
+                disabled={!editing.name.trim() || !editing.systemPrompt.trim() || saving}
               >
-                {editing.id
-                  ? t("templates.form.save")
-                  : t("templates.form.create")}
+                {editing.id ? t("templates.form.save") : t("templates.form.create")}
               </button>
             </footer>
           </div>

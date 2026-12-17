@@ -63,11 +63,7 @@ export function CodeEditor({
         setReady(true);
       } catch (editorError) {
         if (!cancelled) {
-          setError(
-            editorError instanceof Error
-              ? editorError.message
-              : String(editorError),
-          );
+          setError(editorError instanceof Error ? editorError.message : String(editorError));
         }
       }
     })();
@@ -113,9 +109,7 @@ export function CodeEditor({
               {buffer.path}
             </span>
           )}
-          <span className="studio-editor-lang">
-            {languageLabel(buffer.language)}
-          </span>
+          <span className="studio-editor-lang">{languageLabel(buffer.language)}</span>
           {dirty && (
             <span className="studio-dirty" title={t("studio.modified")}>
               <span className="studio-dirty-dot" aria-hidden="true" />
@@ -127,9 +121,7 @@ export function CodeEditor({
               <Check size={12} /> {t("studio.saved")}
             </span>
           )}
-          {buffer.readOnly && (
-            <span className="studio-readonly">{t("studio.readOnly")}</span>
-          )}
+          {buffer.readOnly && <span className="studio-readonly">{t("studio.readOnly")}</span>}
         </div>
         <div className="studio-editor-actions">
           <button
@@ -148,9 +140,7 @@ export function CodeEditor({
         </div>
       </header>
 
-      {buffer.fromChat && (
-        <p className="studio-editor-hint">{t("studio.snippetHint")}</p>
-      )}
+      {buffer.fromChat && <p className="studio-editor-hint">{t("studio.snippetHint")}</p>}
 
       <div className="studio-editor-host" ref={hostRef} />
 

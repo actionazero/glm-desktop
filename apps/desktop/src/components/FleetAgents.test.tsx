@@ -1,12 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import type { AgentInfo, ProviderView } from "@glm/shared";
 import { AgentGallery } from "./AgentGallery";
@@ -142,13 +135,7 @@ describe("AgentGallery", () => {
 
   it("sélectionne un agent installé", () => {
     const onToggle = vi.fn();
-    render(
-      <AgentGallery
-        agents={catalogue}
-        selected={[]}
-        onToggle={onToggle}
-      />,
-    );
+    render(<AgentGallery agents={catalogue} selected={[]} onToggle={onToggle} />);
     fireEvent.click(screen.getByText("OpenCode"));
     expect(onToggle).toHaveBeenCalledWith("opencode");
   });
@@ -156,21 +143,11 @@ describe("AgentGallery", () => {
   it("expose modification et suppression d'un agent personnalisé", () => {
     const onEdit = vi.fn();
     const onDelete = vi.fn();
-    render(
-      <AgentGallery
-        agents={catalogue}
-        onEdit={onEdit}
-        onDelete={onDelete}
-      />,
-    );
+    render(<AgentGallery agents={catalogue} onEdit={onEdit} onDelete={onDelete} />);
     fireEvent.click(screen.getByLabelText("Modifier l'agent"));
-    expect(onEdit).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "custom-1" }),
-    );
+    expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ id: "custom-1" }));
     fireEvent.click(screen.getByLabelText("Supprimer l'agent"));
-    expect(onDelete).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "custom-1" }),
-    );
+    expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: "custom-1" }));
   });
 });
 
@@ -198,12 +175,7 @@ describe("AgentGallery — DSH (DeepSeek Harness)", () => {
 
   it("affiche DSH installé avec version, doc, avatar bleu et toggle", () => {
     const onEnabledChange = vi.fn();
-    render(
-      <AgentGallery
-        agents={[dshInstalled]}
-        onEnabledChange={onEnabledChange}
-      />,
-    );
+    render(<AgentGallery agents={[dshInstalled]} onEnabledChange={onEnabledChange} />);
     expect(screen.getByText("Installés")).toBeTruthy();
     expect(screen.queryByText("Disponibles")).toBeNull();
     const card = cardOf("DSH (DeepSeek Harness)");
@@ -211,9 +183,7 @@ describe("AgentGallery — DSH (DeepSeek Harness)", () => {
     expect(within(card).getByText("installé")).toBeTruthy();
     expect(within(card).getByText("0.3.0-rc.2")).toBeTruthy();
     const doc = within(card).getByRole("link", { name: /Documentation/ });
-    expect(doc.getAttribute("href")).toBe(
-      "https://github.com/deepseek-ai/deepseek-harness",
-    );
+    expect(doc.getAttribute("href")).toBe("https://github.com/deepseek-ai/deepseek-harness");
     // Avatar procédural au ton DeepSeek (bleu).
     const avatar = card.querySelector("[data-seed]");
     expect(avatar?.getAttribute("data-seed")).toBe("deepseek-harness");
@@ -238,42 +208,28 @@ describe("AgentGallery — DSH (DeepSeek Harness)", () => {
     const card = cardOf("DSH (DeepSeek Harness)");
     expect(within(card).getByText("Disponible")).toBeTruthy();
     expect(within(card).getByText("dsh")).toBeTruthy();
-    expect(
-      within(card).getByText("npm install -g @deepseek-ai/dsh"),
-    ).toBeTruthy();
+    expect(within(card).getByText("npm install -g @deepseek-ai/dsh")).toBeTruthy();
     const doc = within(card).getByRole("link", { name: /Documentation/ });
-    expect(doc.getAttribute("href")).toBe(
-      "https://github.com/deepseek-ai/deepseek-harness",
-    );
+    expect(doc.getAttribute("href")).toBe("https://github.com/deepseek-ai/deepseek-harness");
     fireEvent.click(
       within(card).getByRole("button", {
         name: "Copier la commande d'installation",
       }),
     );
-    await waitFor(() =>
-      expect(writeText).toHaveBeenCalledWith(
-        "npm install -g @deepseek-ai/dsh",
-      ),
-    );
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("npm install -g @deepseek-ai/dsh"));
   });
 });
 
 describe("CustomAgentDialog", () => {
   it("teste un agent et affiche la sortie", async () => {
     render(
-      <CustomAgentDialog
-        initial={null}
-        onClose={() => undefined}
-        onSaved={() => undefined}
-      />,
+      <CustomAgentDialog initial={null} onClose={() => undefined} onSaved={() => undefined} />,
     );
     fireEvent.change(screen.getByPlaceholderText("Mon agent"), {
       target: { value: "Mon agent" },
     });
     fireEvent.change(
-      screen.getByPlaceholderText(
-        'monagent run --prompt "{{mission}}" --cwd "{{cwd}}"',
-      ),
+      screen.getByPlaceholderText('monagent run --prompt "{{mission}}" --cwd "{{cwd}}"'),
       { target: { value: 'monagent run "{{mission}}"' } },
     );
     fireEvent.click(screen.getByRole("button", { name: /Tester/ }));
@@ -290,19 +246,13 @@ describe("CustomAgentDialog", () => {
 
   it("enregistre l'agent personnalisé", async () => {
     render(
-      <CustomAgentDialog
-        initial={null}
-        onClose={() => undefined}
-        onSaved={() => undefined}
-      />,
+      <CustomAgentDialog initial={null} onClose={() => undefined} onSaved={() => undefined} />,
     );
     fireEvent.change(screen.getByPlaceholderText("Mon agent"), {
       target: { value: "Mon agent" },
     });
     fireEvent.change(
-      screen.getByPlaceholderText(
-        'monagent run --prompt "{{mission}}" --cwd "{{cwd}}"',
-      ),
+      screen.getByPlaceholderText('monagent run --prompt "{{mission}}" --cwd "{{cwd}}"'),
       { target: { value: 'monagent run "{{mission}}"' } },
     );
     fireEvent.click(screen.getByRole("button", { name: /Enregistrer/ }));
@@ -394,12 +344,7 @@ function cardOf(name: string): HTMLElement {
 describe("flotte : activation des agents", () => {
   it("compte les agents actifs et bascule l'activation", () => {
     const onEnabledChange = vi.fn();
-    render(
-      <AgentGallery
-        agents={fleetCatalogue()}
-        onEnabledChange={onEnabledChange}
-      />,
-    );
+    render(<AgentGallery agents={fleetCatalogue()} onEnabledChange={onEnabledChange} />);
 
     expect(screen.getByText("3 activé(s) dans la flotte")).toBeTruthy();
     expect(screen.getAllByText("Hors flotte")).toHaveLength(1);
@@ -408,9 +353,7 @@ describe("flotte : activation des agents", () => {
     // Agent désactivé : le libellé invite à l'activer.
     const claudeSwitch = within(cardOf("Claude Code")).getByRole("switch");
     expect(claudeSwitch.getAttribute("aria-checked")).toBe("false");
-    expect(claudeSwitch.getAttribute("aria-label")).toBe(
-      "Activer dans la flotte",
-    );
+    expect(claudeSwitch.getAttribute("aria-label")).toBe("Activer dans la flotte");
     expect(cardOf("Claude Code").classList.contains("is-disabled")).toBe(true);
 
     fireEvent.click(claudeSwitch);
@@ -420,9 +363,7 @@ describe("flotte : activation des agents", () => {
     // Agent activé : un clic le retire de la flotte.
     const openSwitch = within(cardOf("OpenCode")).getByRole("switch");
     expect(openSwitch.getAttribute("aria-checked")).toBe("true");
-    expect(openSwitch.getAttribute("aria-label")).toBe(
-      "Désactiver dans la flotte",
-    );
+    expect(openSwitch.getAttribute("aria-label")).toBe("Désactiver dans la flotte");
     fireEvent.click(openSwitch);
     expect(onEnabledChange).toHaveBeenLastCalledWith("opencode", false);
   });
@@ -461,9 +402,7 @@ describe("flotte : endpoints par agent", () => {
 
     // Agent lié à son compte : badge explicite et tooltip, aucune liaison.
     const copilotCard = cardOf("GitHub Copilot");
-    expect(
-      within(copilotCard).getByText("Routage non supporté par cet agent"),
-    ).toBeTruthy();
+    expect(within(copilotCard).getByText("Routage non supporté par cet agent")).toBeTruthy();
     expect(
       within(copilotCard).getByTitle(
         "Cet agent ne permet pas de choisir un fournisseur arbitraire : il utilise son propre compte ou sa configuration locale.",
@@ -509,11 +448,7 @@ describe("flotte : endpoints par agent", () => {
       endpointModel: "gpt-4o-mini",
     };
     render(
-      <AgentGallery
-        agents={agents}
-        onEndpointChange={onEndpointChange}
-        providers={PROVIDERS}
-      />,
+      <AgentGallery agents={agents} onEndpointChange={onEndpointChange} providers={PROVIDERS} />,
     );
 
     const select = within(cardOf("OpenCode")).getByRole("combobox", {
@@ -533,11 +468,7 @@ describe("flotte : endpoints par agent", () => {
       endpointModel: "gpt-4o-mini",
     };
     const { rerender } = render(
-      <AgentGallery
-        agents={agents}
-        onEndpointChange={onEndpointChange}
-        providers={PROVIDERS}
-      />,
+      <AgentGallery agents={agents} onEndpointChange={onEndpointChange} providers={PROVIDERS} />,
     );
 
     // Aucun modèle détecté : le champ reste en saisie libre.
@@ -546,9 +477,7 @@ describe("flotte : endpoints par agent", () => {
     )) as HTMLInputElement;
     expect(input.value).toBe("gpt-4o-mini");
     expect(
-      within(cardOf("OpenCode")).getByText(
-        "Aucun modèle détecté — saisie libre du nom",
-      ),
+      within(cardOf("OpenCode")).getByText("Aucun modèle détecté — saisie libre du nom"),
     ).toBeTruthy();
 
     // La frappe seule n'appelle pas le backend.
@@ -558,11 +487,7 @@ describe("flotte : endpoints par agent", () => {
 
     fireEvent.blur(input);
     expect(onEndpointChange).toHaveBeenCalledTimes(1);
-    expect(onEndpointChange).toHaveBeenLastCalledWith(
-      "opencode",
-      "prov-gw",
-      "qwen3-coder",
-    );
+    expect(onEndpointChange).toHaveBeenLastCalledWith("opencode", "prov-gw", "qwen3-coder");
 
     // Retour du parent : la prop reflète le modèle enregistré, un blur
     // supplémentaire ne redéclenche rien.
@@ -573,11 +498,7 @@ describe("flotte : endpoints par agent", () => {
       endpointModel: "qwen3-coder",
     };
     rerender(
-      <AgentGallery
-        agents={saved}
-        onEndpointChange={onEndpointChange}
-        providers={PROVIDERS}
-      />,
+      <AgentGallery agents={saved} onEndpointChange={onEndpointChange} providers={PROVIDERS} />,
     );
     const synced = (await within(cardOf("OpenCode")).findByPlaceholderText(
       "Modèle",
@@ -589,11 +510,7 @@ describe("flotte : endpoints par agent", () => {
     // Champ vidé : le modèle est retiré (null).
     fireEvent.change(synced, { target: { value: "   " } });
     fireEvent.blur(synced);
-    expect(onEndpointChange).toHaveBeenLastCalledWith(
-      "opencode",
-      "prov-gw",
-      null,
-    );
+    expect(onEndpointChange).toHaveBeenLastCalledWith("opencode", "prov-gw", null);
   });
   it("détecte les modèles du fournisseur choisi et propose la liste", async () => {
     const onEndpointChange = vi.fn();
@@ -611,11 +528,7 @@ describe("flotte : endpoints par agent", () => {
     });
 
     render(
-      <AgentGallery
-        agents={agents}
-        onEndpointChange={onEndpointChange}
-        providers={PROVIDERS}
-      />,
+      <AgentGallery agents={agents} onEndpointChange={onEndpointChange} providers={PROVIDERS} />,
     );
 
     const select = (await within(cardOf("OpenCode")).findByRole("combobox", {
@@ -632,11 +545,7 @@ describe("flotte : endpoints par agent", () => {
 
     // Choisir dans la liste enregistre le modèle immédiatement.
     fireEvent.change(select, { target: { value: "glm-4.6" } });
-    expect(onEndpointChange).toHaveBeenCalledWith(
-      "opencode",
-      "prov-gw",
-      "glm-4.6",
-    );
+    expect(onEndpointChange).toHaveBeenCalledWith("opencode", "prov-gw", "glm-4.6");
   });
 
   it("garde la valeur enregistrée hors liste et revient au défaut", async () => {
@@ -655,11 +564,7 @@ describe("flotte : endpoints par agent", () => {
     });
 
     render(
-      <AgentGallery
-        agents={agents}
-        onEndpointChange={onEndpointChange}
-        providers={PROVIDERS}
-      />,
+      <AgentGallery agents={agents} onEndpointChange={onEndpointChange} providers={PROVIDERS} />,
     );
 
     const select = (await within(cardOf("OpenCode")).findByRole("combobox", {
@@ -687,11 +592,7 @@ describe("flotte : endpoints par agent", () => {
     });
 
     render(
-      <AgentGallery
-        agents={agents}
-        onEndpointChange={() => undefined}
-        providers={PROVIDERS}
-      />,
+      <AgentGallery agents={agents} onEndpointChange={() => undefined} providers={PROVIDERS} />,
     );
 
     const input = (await within(cardOf("OpenCode")).findByPlaceholderText(
@@ -699,9 +600,7 @@ describe("flotte : endpoints par agent", () => {
     )) as HTMLInputElement;
     expect(input.value).toBe("gpt-4o-mini");
     expect(
-      within(cardOf("OpenCode")).getByText(
-        "Aucun modèle détecté — saisie libre du nom",
-      ),
+      within(cardOf("OpenCode")).getByText("Aucun modèle détecté — saisie libre du nom"),
     ).toBeTruthy();
   });
 });
@@ -728,9 +627,7 @@ describe("mission : seuls les agents de la flotte sont proposés", () => {
     expect(screen.queryByText("Claude Code")).toBeNull();
 
     expect(
-      screen.getByText(
-        "1 agent(s) désactivé(s) — activez-les dans « Gérer les agents ».",
-      ),
+      screen.getByText("1 agent(s) désactivé(s) — activez-les dans « Gérer les agents »."),
     ).toBeTruthy();
   });
 
@@ -739,10 +636,6 @@ describe("mission : seuls les agents de la flotte sont proposés", () => {
     const card = await waitFor(() => cardOf("GitHub Copilot"));
     expect(card.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(card);
-    await waitFor(() =>
-      expect(cardOf("GitHub Copilot").getAttribute("aria-pressed")).toBe(
-        "true",
-      ),
-    );
+    await waitFor(() => expect(cardOf("GitHub Copilot").getAttribute("aria-pressed")).toBe("true"));
   });
 });

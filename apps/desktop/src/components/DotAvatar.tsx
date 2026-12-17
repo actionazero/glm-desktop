@@ -65,12 +65,7 @@ export function DotAvatar({
 
         {dot.accessory === "antenna" && (
           <g className="dot-antenna">
-            <path
-              d="M50 19 L50 9"
-              stroke={dot.accent}
-              strokeWidth="2.4"
-              strokeLinecap="round"
-            />
+            <path d="M50 19 L50 9" stroke={dot.accent} strokeWidth="2.4" strokeLinecap="round" />
             <circle cx="50" cy="7" r="3.6" fill={dot.accent} />
           </g>
         )}
@@ -80,20 +75,11 @@ export function DotAvatar({
           <path d={bodyPath} fill={`url(#${gradientId})`} />
 
           {dot.accessory === "hat" && (
-            <path
-              d="M28 30 Q50 8 72 30 L70 33 Q50 16 30 33 Z"
-              fill={dot.accent}
-              opacity="0.95"
-            />
+            <path d="M28 30 Q50 8 72 30 L70 33 Q50 16 30 33 Z" fill={dot.accent} opacity="0.95" />
           )}
 
           {dot.accessory === "glasses" && (
-            <g
-              stroke={dot.ink}
-              strokeWidth="1.9"
-              fill="none"
-              strokeLinecap="round"
-            >
+            <g stroke={dot.ink} strokeWidth="1.9" fill="none" strokeLinecap="round">
               <circle cx={leftEye} cy={dot.eyeY} r={lensRadius} />
               <circle cx={rightEye} cy={dot.eyeY} r={lensRadius} />
               <path
@@ -164,11 +150,7 @@ export function DotAvatar({
 
           {dot.accessory === "headphones" && (
             <g stroke={dot.ink} fill={dot.accent}>
-              <path
-                d="M24 50 Q24 26 50 26 Q76 26 76 50"
-                strokeWidth="3"
-                fill="none"
-              />
+              <path d="M24 50 Q24 26 50 26 Q76 26 76 50" strokeWidth="3" fill="none" />
               <rect x="19" y="44" width="8" height="14" rx="4" />
               <rect x="73" y="44" width="8" height="14" rx="4" />
             </g>

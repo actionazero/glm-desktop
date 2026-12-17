@@ -32,9 +32,7 @@ export function MermaidBlock({ code }: { code: string }) {
           if (!cancelled) setSvg(rendered.svg);
         } catch (renderError) {
           if (!cancelled) {
-            setError(
-              renderError instanceof Error ? renderError.message : String(renderError),
-            );
+            setError(renderError instanceof Error ? renderError.message : String(renderError));
           }
         }
       })

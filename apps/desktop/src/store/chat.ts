@@ -118,10 +118,7 @@ interface ChatState {
   removeAttachment: (attachmentId: string) => Promise<void>;
   pasteImage: () => Promise<void>;
   loadToolCalls: (sessionId: string) => Promise<void>;
-  resolveApproval: (
-    approved: boolean,
-    scope?: "once" | "session" | "persistent",
-  ) => Promise<void>;
+  resolveApproval: (approved: boolean, scope?: "once" | "session" | "persistent") => Promise<void>;
 
   onToken: (payload: TokenPayload) => void;
   onThinking: (payload: TokenPayload) => void;
@@ -156,10 +153,7 @@ function pickModel(models: OllamaModel[], stored: string | null): string | null 
 }
 
 function visionModel(models: OllamaModel[]): string | null {
-  return (
-    models.find((model) => /(vl|vision)/i.test(model.name))?.name ??
-    null
-  );
+  return models.find((model) => /(vl|vision)/i.test(model.name))?.name ?? null;
 }
 
 function defaultBot(bots: Bot[]): Bot | null {
@@ -168,10 +162,7 @@ function defaultBot(bots: Bot[]): Bot | null {
 
 /** Aligne la sélection UI (provider/modèle/prix) sur le bot ciblé. */
 function applyBotSelection(
-  state: Pick<
-    ChatState,
-    "selectedModel" | "selectedProviderId" | "modelGroups" | "setModel"
-  >,
+  state: Pick<ChatState, "selectedModel" | "selectedProviderId" | "modelGroups" | "setModel">,
   bot: Bot | null,
 ): void {
   if (!bot) return;
@@ -180,16 +171,9 @@ function applyBotSelection(
       state.setModel("", bot.providerId, null, null);
       return;
     }
-    const group = state.modelGroups?.find(
-      (entry) => entry.providerId === bot.providerId,
-    );
+    const group = state.modelGroups?.find((entry) => entry.providerId === bot.providerId);
     const model = group?.models.find((entry) => entry.name === bot.model);
-    state.setModel(
-      bot.model,
-      bot.providerId,
-      model?.priceIn ?? null,
-      model?.priceOut ?? null,
-    );
+    state.setModel(bot.model, bot.providerId, model?.priceIn ?? null, model?.priceOut ?? null);
   } else if (bot.model) {
     state.setModel(bot.model);
   }
@@ -333,8 +317,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         invoke<BotStats[]>("bot_stats_list"),
       ]);
 
-    const sessions =
-      sessionsResult.status === "fulfilled" ? sessionsResult.value : [];
+    const sessions = sessionsResult.status === "fulfilled" ? sessionsResult.value : [];
     const bots = botsResult.status === "fulfilled" ? botsResult.value : [];
     let models: OllamaModel[] = [];
     let modelsError: string | null = null;
@@ -345,8 +328,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       modelsError = errorMessage(modelsResult.reason);
     }
 
-    const providers =
-      providersResult.status === "fulfilled" ? providersResult.value : [];
+    const providers = providersResult.status === "fulfilled" ? providersResult.value : [];
     const statsList = statsResult.status === "fulfilled" ? statsResult.value : [];
     const botStats: Record<string, BotStats> = {};
     for (const stats of Array.isArray(statsList) ? statsList : []) {
@@ -356,7 +338,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     const selected =
       storedProvider === "ollama-local"
         ? pickModel(models, get().selectedModel)
-        : get().selectedModel ?? models[0]?.name ?? null;
+        : (get().selectedModel ?? models[0]?.name ?? null);
     set({
       sessions,
       models,
@@ -369,14 +351,9 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       voice: voiceResult.status === "fulfilled" ? voiceResult.value : null,
       activeBot: defaultBot(bots),
       ready: true,
-      error:
-        sessionsResult.status === "rejected"
-          ? errorMessage(sessionsResult.reason)
-          : null,
+      error: sessionsResult.status === "rejected" ? errorMessage(sessionsResult.reason) : null,
       sessionsError:
-        sessionsResult.status === "rejected"
-          ? errorMessage(sessionsResult.reason)
-          : null,
+        sessionsResult.status === "rejected" ? errorMessage(sessionsResult.reason) : null,
     });
 
     const first = sessions[0];
@@ -411,9 +388,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
           invoke<Array<[string, string]>>("list_model_pins"),
         ]);
         const flat = groups.flatMap((group) => group.models);
-        const ollama = groups.find(
-          (group) => group.providerId === "ollama-local",
-        );
+        const ollama = groups.find((group) => group.providerId === "ollama-local");
         let selectedModel = get().selectedModel;
         let selectedProvider = get().selectedProviderId;
         if (!selectedModel && flat.length > 0) {
@@ -424,12 +399,8 @@ export const useChatStore = create<ChatState>()((set, get) => ({
           // Le modèle restauré doit appartenir au provider courant. S'il
           // appartient à un autre provider, on répare le couple
           // modèle/provider au lieu d'envoyer un modèle inconnu.
-          const group = groups.find(
-            (entry) => entry.providerId === selectedProvider,
-          );
-          const valid = group?.models.some(
-            (model) => model.name === selectedModel,
-          );
+          const group = groups.find((entry) => entry.providerId === selectedProvider);
+          const valid = group?.models.some((model) => model.name === selectedModel);
           if (group && group.models.length > 0 && !valid) {
             const owner = groups.find(
               (entry) =>
@@ -494,9 +465,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
           providerId,
         });
         if (Array.isArray(list) && list.length > 0) {
-          const provider = state.providers.find(
-            (entry) => entry.provider.id === providerId,
-          );
+          const provider = state.providers.find((entry) => entry.provider.id === providerId);
           const fresh: ProviderModels = {
             providerId,
             providerName: provider?.provider.name ?? providerId,
@@ -505,10 +474,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
             models: list,
             error: null,
           };
-          groups = [
-            ...(groups ?? []).filter((entry) => entry.providerId !== providerId),
-            fresh,
-          ];
+          groups = [...(groups ?? []).filter((entry) => entry.providerId !== providerId), fresh];
           set({ modelGroups: groups });
           group = fresh;
           state = get();
@@ -526,15 +492,8 @@ export const useChatStore = create<ChatState>()((set, get) => ({
           entry.models.some((candidate) => candidate.name === model),
       );
       if (owner) {
-        const target = owner.models.find(
-          (candidate) => candidate.name === model,
-        );
-        get().setModel(
-          model,
-          owner.providerId,
-          target?.priceIn ?? null,
-          target?.priceOut ?? null,
-        );
+        const target = owner.models.find((candidate) => candidate.name === model);
+        get().setModel(model, owner.providerId, target?.priceIn ?? null, target?.priceOut ?? null);
         providerId = owner.providerId;
       } else {
         const replacement = group.models[0];
@@ -595,16 +554,11 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       const messages = await invoke<ChatMessage[]>("list_messages", { sessionId: id });
       if (get().activeSessionId !== id) return;
       const session = get().sessions.find((item) => item.id === id);
-      const bot =
-        get().bots.find((item) => item.id === session?.botId) ??
-        defaultBot(get().bots);
+      const bot = get().bots.find((item) => item.id === session?.botId) ?? defaultBot(get().bots);
       set({ messages, stream: null, status: "idle", activeBot: bot });
       const lastAssistant = [...messages]
         .reverse()
-        .find(
-          (message) =>
-            message.role === "assistant" && message.providerId && message.model,
-        );
+        .find((message) => message.role === "assistant" && message.providerId && message.model);
       if (lastAssistant?.providerId && lastAssistant.model) {
         get().setModel(lastAssistant.model, lastAssistant.providerId);
       } else if (bot?.providerId || bot?.model) {
@@ -627,9 +581,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     if (!inTauri()) return;
     try {
       const bot =
-        get().bots.find((item) => item.id === botId) ??
-        get().activeBot ??
-        defaultBot(get().bots);
+        get().bots.find((item) => item.id === botId) ?? get().activeBot ?? defaultBot(get().bots);
       const model = bot?.model ?? get().selectedModel;
       applyBotSelection(get(), bot ?? null);
       const session = await invoke<Session>("create_session", {
@@ -705,9 +657,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     const text = content.trim();
     if (!text || get().status === "streaming") return;
     if (!inTauri()) {
-      const e2e = (
-        window as unknown as { __glmE2E?: { chatBackendUrl?: string } }
-      ).__glmE2E;
+      const e2e = (window as unknown as { __glmE2E?: { chatBackendUrl?: string } }).__glmE2E;
       if (e2e?.chatBackendUrl) {
         const now = Date.now();
         let sessionId = get().activeSessionId;
@@ -728,9 +678,10 @@ export const useChatStore = create<ChatState>()((set, get) => ({
           }));
         }
         const model = get().selectedModel ?? "mock-model";
-        const seq = get().messages.length > 0
-          ? Math.max(...get().messages.map((message) => message.seq)) + 1
-          : 1;
+        const seq =
+          get().messages.length > 0
+            ? Math.max(...get().messages.map((message) => message.seq)) + 1
+            : 1;
         const userId = `e2e-user-${now}`;
         const assistantId = `e2e-assistant-${now}`;
         const userMessage: ChatMessage = {
@@ -803,9 +754,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
                 if (delta) {
                   streamed += delta;
                   set((state) =>
-                    state.stream
-                      ? { stream: { ...state.stream, content: streamed } }
-                      : {},
+                    state.stream ? { stream: { ...state.stream, content: streamed } } : {},
                   );
                 }
                 if (event.usage) {
@@ -835,9 +784,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
             stream: null,
             messages: [...state.messages, assistantMessage],
             sessions: state.sessions.map((session) =>
-              session.id === sessionId
-                ? { ...session, updatedAt: Date.now() }
-                : session,
+              session.id === sessionId ? { ...session, updatedAt: Date.now() } : session,
             ),
           }));
         } catch (error) {
@@ -1018,7 +965,6 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     }
   },
 
-
   refreshHardware: async () => {
     if (!inTauri()) return;
     try {
@@ -1063,8 +1009,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       const bots = get().bots.filter((bot) => bot.id !== botId);
       set({
         bots,
-        activeBot:
-          get().activeBot?.id === botId ? defaultBot(bots) : get().activeBot,
+        activeBot: get().activeBot?.id === botId ? defaultBot(bots) : get().activeBot,
       });
       await get().refreshSessions();
       void get().refreshBotStats();
@@ -1173,9 +1118,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         botId,
       });
       set((state) => ({
-        sessions: state.sessions.map((item) =>
-          item.id === sessionId ? session : item,
-        ),
+        sessions: state.sessions.map((item) => (item.id === sessionId ? session : item)),
         activeBot: bot,
       }));
       applyBotSelection(get(), bot);
@@ -1183,7 +1126,6 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       set({ error: errorMessage(error) });
     }
   },
-
 
   loadAttachments: async () => {
     const sessionId = get().activeSessionId;
@@ -1231,9 +1173,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     try {
       await invoke("delete_attachment", { attachmentId });
       set((state) => ({
-        attachments: state.attachments.filter(
-          (attachment) => attachment.id !== attachmentId,
-        ),
+        attachments: state.attachments.filter((attachment) => attachment.id !== attachmentId),
       }));
     } catch (error) {
       set({ error: errorMessage(error) });
@@ -1249,10 +1189,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     }
     if (!sessionId) return;
     try {
-      const attachment = await invoke<Attachment | null>(
-        "paste_clipboard_image",
-        { sessionId },
-      );
+      const attachment = await invoke<Attachment | null>("paste_clipboard_image", { sessionId });
       if (!attachment) {
         set({ error: "Aucune image dans le presse-papiers." });
         return;
@@ -1266,7 +1203,6 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       set({ error: errorMessage(error) });
     }
   },
-
 
   loadToolCalls: async (sessionId) => {
     if (!inTauri()) return;
@@ -1305,16 +1241,12 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       const groups = get().modelGroups;
       if (groups && groups.length > 0) {
         const current = groups.find((entry) => entry.providerId === provider);
-        const currentModel = current?.models.find(
-          (entry) => entry.name === name,
-        );
+        const currentModel = current?.models.find((entry) => entry.name === name);
         if (currentModel) {
           resolvedPriceIn = priceIn ?? currentModel.priceIn ?? null;
           resolvedPriceOut = priceOut ?? currentModel.priceOut ?? null;
         } else {
-          const owner = groups.find((entry) =>
-            entry.models.some((model) => model.name === name),
-          );
+          const owner = groups.find((entry) => entry.models.some((model) => model.name === name));
           const ownerModel = owner?.models.find((entry) => entry.name === name);
           if (owner && ownerModel) {
             provider = owner.providerId;
@@ -1385,9 +1317,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     try {
       await invoke<string>("checkpoint_rollback", { sessionId });
       set((state) => ({
-        checkpoint: state.checkpoint
-          ? { ...state.checkpoint, rolledBack: true }
-          : null,
+        checkpoint: state.checkpoint ? { ...state.checkpoint, rolledBack: true } : null,
         error: null,
       }));
     } catch (error) {
@@ -1398,10 +1328,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   loadCheckpoint: async (sessionId) => {
     if (!inTauri()) return;
     try {
-      const checkpoint = await invoke<AgentCheckpoint | null>(
-        "checkpoint_latest",
-        { sessionId },
-      );
+      const checkpoint = await invoke<AgentCheckpoint | null>("checkpoint_latest", { sessionId });
       set({ checkpoint: checkpoint && !checkpoint.rolledBack ? checkpoint : null });
     } catch {
       set({ checkpoint: null });
@@ -1447,8 +1374,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       ),
       stream: null,
       status: "idle",
-      budget:
-        get().budget && !get().budget?.exhausted ? null : get().budget,
+      budget: get().budget && !get().budget?.exhausted ? null : get().budget,
     });
     const artifacts = extractArtifacts(payload.content);
     if (artifacts.length > 0) {
@@ -1468,9 +1394,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         ? state.toolCalls.map((item) => (item.id === record.id ? record : item))
         : [...state.toolCalls, record],
       checkpoint:
-        record.name === "rollback_to_checkpoint" &&
-        record.status === "done" &&
-        state.checkpoint
+        record.name === "rollback_to_checkpoint" && record.status === "done" && state.checkpoint
           ? { ...state.checkpoint, rolledBack: true }
           : state.checkpoint,
     }));

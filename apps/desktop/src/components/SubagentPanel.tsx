@@ -1,13 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  FolderTree,
-  GitBranch,
-  Plus,
-  RefreshCw,
-  Square,
-  Users,
-  X,
-} from "lucide-react";
+import { FolderTree, GitBranch, Plus, RefreshCw, Square, Users, X } from "lucide-react";
 import { useAppStore } from "../store/app";
 import { useStudioStore } from "../store/studio";
 import { useSubagentsStore } from "../store/subagents";
@@ -151,24 +143,15 @@ export function SubagentPanel() {
           aria-label={t("subagent.launch")}
         >
           <Plus size={13} strokeWidth={1.9} />
-          <span className="subagent-rail-launch-label">
-            {t("subagent.launchShort")}
-          </span>
+          <span className="subagent-rail-launch-label">{t("subagent.launchShort")}</span>
         </button>
 
         {selected && (
-          <div
-            className="subagent-popover"
-            role="dialog"
-            aria-label={selected.task}
-          >
+          <div className="subagent-popover" role="dialog" aria-label={selected.task}>
             <header className="subagent-popover-head">
               <span className={`subagent-dot is-${selected.status}`} />
               {(selected.templateName ?? selected.profileName) && (
-                <span
-                  className="subagent-role-badge"
-                  title={t("subagent.role")}
-                >
+                <span className="subagent-role-badge" title={t("subagent.role")}>
                   <SubagentRoleIcon icon={selected.templateIcon} size={11} />
                   {selected.templateName ?? selected.profileName}
                 </span>
@@ -225,8 +208,7 @@ export function SubagentPanel() {
                 </strong>
               </span>
               <span className="subagent-metric subagent-cost">
-                {t("subagent.cost")}{" "}
-                <strong>${(selected.costUsd ?? 0).toFixed(4)}</strong>
+                {t("subagent.cost")} <strong>${(selected.costUsd ?? 0).toFixed(4)}</strong>
               </span>
               <span className="subagent-metric subagent-tools-live">
                 {selected.activeTool ? (
@@ -241,19 +223,15 @@ export function SubagentPanel() {
                 )}
               </span>
               {selected.budgetExhausted && (
-                <span className="subagent-metric is-warning">
-                  {t("subagent.budgetExhausted")}
-                </span>
+                <span className="subagent-metric is-warning">{t("subagent.budgetExhausted")}</span>
               )}
             </div>
 
             <p className="subagent-branch">
-              {selected.filesChanged} fichier(s) (+{selected.insertions} −
-              {selected.deletions}) · {shortWorktree(selected.worktree)}
+              {selected.filesChanged} fichier(s) (+{selected.insertions} −{selected.deletions}) ·{" "}
+              {shortWorktree(selected.worktree)}
             </p>
-            {selected.error && (
-              <p className="subagent-error">{selected.error}</p>
-            )}
+            {selected.error && <p className="subagent-error">{selected.error}</p>}
 
             {selected.reasoning && (
               <details open>
@@ -268,14 +246,10 @@ export function SubagentPanel() {
                 {selected.logs.map((log, index) => (
                   <div className="subagent-log" key={`${log.name}-${index}`}>
                     <span className="subagent-log-name">{log.name}</span>
-                    <span
-                      className={`tool-entry-security is-${log.security ?? "safe"}`}
-                    >
+                    <span className={`tool-entry-security is-${log.security ?? "safe"}`}>
                       {(log.security ?? "safe").toUpperCase()}
                     </span>
-                    <span className={`subagent-log-status is-${log.status}`}>
-                      {log.status}
-                    </span>
+                    <span className={`subagent-log-status is-${log.status}`}>{log.status}</span>
                     <pre>{log.result}</pre>
                   </div>
                 ))}
@@ -321,10 +295,7 @@ export function SubagentPanel() {
         )}
       </div>
 
-      <SubagentLaunchDialog
-        open={launchOpen}
-        onClose={() => setLaunchOpen(false)}
-      />
+      <SubagentLaunchDialog open={launchOpen} onClose={() => setLaunchOpen(false)} />
     </div>
   );
 }

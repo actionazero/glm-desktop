@@ -16,12 +16,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import type {
-  Skill,
-  SkillCategory,
-  SkillDraft,
-  SkillRequirement,
-} from "@glm/shared";
+import type { Skill, SkillCategory, SkillDraft, SkillRequirement } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { errorMessage } from "../lib/tauri";
 import { translate, type MessageKey } from "../i18n";
@@ -120,8 +115,7 @@ export function SkillsView() {
   }, [skills, query, category]);
 
   const groups = useMemo(() => {
-    const visibleCategories =
-      category === "all" ? CATEGORIES : [category as SkillCategory];
+    const visibleCategories = category === "all" ? CATEGORIES : [category as SkillCategory];
     return visibleCategories
       .map((entry) => ({
         category: entry,
@@ -219,11 +213,7 @@ export function SkillsView() {
     setRestoring(true);
     try {
       const restored = await invoke<number>("restore_builtin_skills");
-      setNotice(
-        restored > 0
-          ? t("skills.restored", { count: restored })
-          : t("skills.restoreNone"),
-      );
+      setNotice(restored > 0 ? t("skills.restored", { count: restored }) : t("skills.restoreNone"));
       await refresh();
     } catch (restoreError) {
       setError(errorMessage(restoreError));
@@ -264,9 +254,7 @@ export function SkillsView() {
         }),
       );
     } catch (previewError) {
-      setImportError(
-        t("skills.importError", { message: errorMessage(previewError) }),
-      );
+      setImportError(t("skills.importError", { message: errorMessage(previewError) }));
     } finally {
       setImporting(false);
     }
@@ -285,9 +273,7 @@ export function SkillsView() {
       setImportDraft(null);
       await refresh();
     } catch (importFailure) {
-      setImportError(
-        t("skills.importError", { message: errorMessage(importFailure) }),
-      );
+      setImportError(t("skills.importError", { message: errorMessage(importFailure) }));
     } finally {
       setImporting(false);
     }
@@ -324,15 +310,11 @@ export function SkillsView() {
             title={t("skills.open")}
           >
             <span className="skill-card-name">{skill.name}</span>
-            <span
-              className={`skill-origin ${skill.builtin ? "is-builtin" : ""}`}
-            >
+            <span className={`skill-origin ${skill.builtin ? "is-builtin" : ""}`}>
               {skill.builtin ? t("skills.builtin") : t("skills.personal")}
             </span>
           </button>
-          <span className="skill-version">
-            {t("skills.version", { version: skill.version })}
-          </span>
+          <span className="skill-version">{t("skills.version", { version: skill.version })}</span>
         </header>
         <p className="skill-description">{skill.description}</p>
         <div className="skill-card-meta">
@@ -386,11 +368,7 @@ export function SkillsView() {
             <p className="skills-subtitle">{t("skills.subtitle")}</p>
           </div>
           <div className="skills-header-actions">
-            <button
-              type="button"
-              className="cta-button"
-              onClick={openImport}
-            >
+            <button type="button" className="cta-button" onClick={openImport}>
               <Download size={15} strokeWidth={1.5} />
               {t("skills.import")}
             </button>
@@ -403,11 +381,7 @@ export function SkillsView() {
               <RotateCcw size={15} strokeWidth={1.5} />
               {t("skills.restore")}
             </button>
-            <button
-              type="button"
-              className="cta-button cta-primary"
-              onClick={() => openEditor()}
-            >
+            <button type="button" className="cta-button cta-primary" onClick={() => openEditor()}>
               <Plus size={16} strokeWidth={1.5} />
               {t("skills.new")}
             </button>
@@ -466,9 +440,7 @@ export function SkillsView() {
           </section>
         ))}
 
-        {filtered.length === 0 && !error && (
-          <p className="skills-empty">{t("skills.empty")}</p>
-        )}
+        {filtered.length === 0 && !error && <p className="skills-empty">{t("skills.empty")}</p>}
 
         <p className="skills-hint">{t("skills.hint")}</p>
       </div>
@@ -481,14 +453,14 @@ export function SkillsView() {
 
       {selected && (
         <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            setSelected(null);
-          }
-        }}
-      >
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setSelected(null);
+            }
+          }}
+        >
           <div
             className="modal modal--skill"
             role="dialog"
@@ -503,19 +475,11 @@ export function SkillsView() {
                 <div>
                   <h2 id="skill-detail-title">{selected.name}</h2>
                   <span className="skill-detail-meta">
-                    <span
-                      className={`skill-origin ${
-                        selected.builtin ? "is-builtin" : ""
-                      }`}
-                    >
-                      {selected.builtin
-                        ? t("skills.builtin")
-                        : t("skills.personal")}
+                    <span className={`skill-origin ${selected.builtin ? "is-builtin" : ""}`}>
+                      {selected.builtin ? t("skills.builtin") : t("skills.personal")}
                     </span>
                     <span>{categoryLabel(selected.category)}</span>
-                    <span>
-                      {t("skills.version", { version: selected.version })}
-                    </span>
+                    <span>{t("skills.version", { version: selected.version })}</span>
                   </span>
                 </div>
               </div>
@@ -529,24 +493,16 @@ export function SkillsView() {
               </button>
             </header>
             <div className="modal-body skill-detail">
-              <p className="skill-detail-description">
-                {selected.description}
-              </p>
+              <p className="skill-detail-description">{selected.description}</p>
               {selected.requires.length > 0 && (
                 <div className="skill-detail-row">
-                  <span className="skill-detail-label">
-                    {t("skills.requires")}
-                  </span>
-                  <div className="skill-detail-badges">
-                    {requirements(selected)}
-                  </div>
+                  <span className="skill-detail-label">{t("skills.requires")}</span>
+                  <div className="skill-detail-badges">{requirements(selected)}</div>
                 </div>
               )}
               {selected.keywords.length > 0 && (
                 <div className="skill-detail-row">
-                  <span className="skill-detail-label">
-                    {t("skills.keywords")}
-                  </span>
+                  <span className="skill-detail-label">{t("skills.keywords")}</span>
                   <div className="skill-keywords">
                     {selected.keywords.map((keyword) => (
                       <span key={keyword}>{keyword}</span>
@@ -566,11 +522,7 @@ export function SkillsView() {
                 <Check size={15} strokeWidth={2} />
                 {t("skills.use")}
               </button>
-              <button
-                type="button"
-                className="cta-button"
-                onClick={() => void duplicate(selected)}
-              >
+              <button type="button" className="cta-button" onClick={() => void duplicate(selected)}>
                 <Copy size={14} strokeWidth={1.5} />
                 {t("skills.duplicate")}
               </button>
@@ -585,11 +537,7 @@ export function SkillsView() {
                   {t("skills.restoreOne")}
                 </button>
               )}
-              <button
-                type="button"
-                className="cta-button"
-                onClick={() => openEditor(selected)}
-              >
+              <button type="button" className="cta-button" onClick={() => openEditor(selected)}>
                 <Pencil size={14} strokeWidth={1.5} />
                 {t("skills.edit")}
               </button>
@@ -608,14 +556,14 @@ export function SkillsView() {
 
       {editor && (
         <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            setEditor(null);
-          }
-        }}
-      >
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setEditor(null);
+            }
+          }}
+        >
           <div
             className="modal modal--editor"
             role="dialog"
@@ -628,9 +576,7 @@ export function SkillsView() {
                   <BookOpen size={18} strokeWidth={1.5} />
                 </span>
                 <h2 id="skill-editor-title">
-                  {editor.mode === "edit"
-                    ? t("skills.editTitle")
-                    : t("skills.create")}
+                  {editor.mode === "edit" ? t("skills.editTitle") : t("skills.create")}
                 </h2>
               </div>
               <button
@@ -681,9 +627,7 @@ export function SkillsView() {
                   <span>{t("skills.categoryLabel")}</span>
                   <select
                     value={editCategory}
-                    onChange={(event) =>
-                      setEditCategory(event.target.value as SkillCategory)
-                    }
+                    onChange={(event) => setEditCategory(event.target.value as SkillCategory)}
                   >
                     {CATEGORIES.map((entry) => (
                       <option key={entry} value={entry}>
@@ -701,9 +645,7 @@ export function SkillsView() {
                         <button
                           type="button"
                           key={entry}
-                          className={`skill-requires-toggle ${
-                            checked ? "is-checked" : ""
-                          }`}
+                          className={`skill-requires-toggle ${checked ? "is-checked" : ""}`}
                           aria-pressed={checked}
                           onClick={() =>
                             setRequires((current) =>
@@ -733,11 +675,7 @@ export function SkillsView() {
               </label>
 
               <div className="modal-actions">
-                <button
-                  type="button"
-                  className="cta-button"
-                  onClick={() => setEditor(null)}
-                >
+                <button type="button" className="cta-button" onClick={() => setEditor(null)}>
                   {t("common.cancel")}
                 </button>
                 <button
@@ -745,9 +683,7 @@ export function SkillsView() {
                   className="cta-button cta-primary"
                   disabled={!name.trim() || !content.trim() || saving}
                 >
-                  {editor.mode === "edit"
-                    ? t("skills.save")
-                    : t("skills.create")}
+                  {editor.mode === "edit" ? t("skills.save") : t("skills.create")}
                 </button>
               </div>
             </form>
@@ -757,14 +693,14 @@ export function SkillsView() {
 
       {importOpen && (
         <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            setImportOpen(false);
-          }
-        }}
-      >
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setImportOpen(false);
+            }
+          }}
+        >
           <div
             className="modal modal--skill-import"
             role="dialog"
@@ -850,11 +786,7 @@ export function SkillsView() {
               )}
             </div>
             <footer className="modal-actions">
-              <button
-                type="button"
-                className="cta-button"
-                onClick={() => setImportOpen(false)}
-              >
+              <button type="button" className="cta-button" onClick={() => setImportOpen(false)}>
                 {t("common.cancel")}
               </button>
               <button
@@ -863,9 +795,7 @@ export function SkillsView() {
                 onClick={() => void confirmImport()}
                 disabled={!importDraft || importing}
               >
-                {importing
-                  ? t("skills.importing")
-                  : t("skills.importConfirm")}
+                {importing ? t("skills.importing") : t("skills.importConfirm")}
               </button>
             </footer>
           </div>

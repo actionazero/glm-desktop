@@ -91,7 +91,9 @@ async function seedTableMessage(page: Page, content: string) {
 async function measureCells(page: Page) {
   return page.evaluate(() => {
     const cells = Array.from(
-      document.querySelectorAll<HTMLTableCellElement>(".markdown .table-scroll th, .markdown .table-scroll td"),
+      document.querySelectorAll<HTMLTableCellElement>(
+        ".markdown .table-scroll th, .markdown .table-scroll td",
+      ),
     );
     const linesOf = (cell: HTMLTableCellElement) => {
       const range = document.createRange();
@@ -168,28 +170,15 @@ test("un tableau Markdown garde ses colonnes lisibles en conversation étroite",
   const headers = report.cells.filter((cell) => cell.tag === "th");
   expect(headers.map((cell) => cell.text)).toEqual(["Étape", "Résultat", "Preuve"]);
   for (const header of headers) {
-    expect(
-      header.lines,
-      `en-tête « ${header.text} » coupé sur ${header.lines} lignes`,
-    ).toBe(1);
+    expect(header.lines, `en-tête « ${header.text} » coupé sur ${header.lines} lignes`).toBe(1);
     expect(header.width).toBeGreaterThan(0);
   }
 
   // 2. Les libellés de la première colonne ne sont jamais coupés en syllabes.
-  const firstColumn = report.cells.filter(
-    (cell, index) => index % 3 === 0 && cell.tag === "td",
-  );
-  expect(firstColumn.map((cell) => cell.text)).toEqual([
-    "Paquet",
-    "AppImage",
-    "SHA256SUMS",
-    "Git",
-  ]);
+  const firstColumn = report.cells.filter((cell, index) => index % 3 === 0 && cell.tag === "td");
+  expect(firstColumn.map((cell) => cell.text)).toEqual(["Paquet", "AppImage", "SHA256SUMS", "Git"]);
   for (const cell of firstColumn) {
-    expect(
-      cell.lines,
-      `cellule « ${cell.text} » coupée sur ${cell.lines} lignes`,
-    ).toBe(1);
+    expect(cell.lines, `cellule « ${cell.text} » coupée sur ${cell.lines} lignes`).toBe(1);
   }
 
   // 3. La largeur de la première colonne couvre son mot le plus long.
@@ -242,16 +231,17 @@ test("un tableau à jeton très long reste dans le panneau sans casser les libel
   for (const header of report.cells.filter((cell) => cell.tag === "th")) {
     expect(header.lines, `en-tête « ${header.text} » coupé`).toBe(1);
   }
-  const libelles = report.cells.filter(
-    (cell, index) => index % 3 === 0 && cell.tag === "td",
-  );
+  const libelles = report.cells.filter((cell, index) => index % 3 === 0 && cell.tag === "td");
   for (const cell of libelles) {
     expect(cell.lines, `cellule « ${cell.text} » coupée sur ${cell.lines} lignes`).toBe(1);
   }
 
   // Aucun texte ne déborde de sa cellule.
   for (const cell of report.cells) {
-    expect(cell.overflow, `débordement de ${cell.overflow}px dans « ${cell.text} »`).toBeLessThanOrEqual(1);
+    expect(
+      cell.overflow,
+      `débordement de ${cell.overflow}px dans « ${cell.text} »`,
+    ).toBeLessThanOrEqual(1);
   }
 
   // La page ne déborde pas ; le tableau tient dans le conteneur ou défile

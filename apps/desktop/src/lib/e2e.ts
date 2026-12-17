@@ -55,57 +55,145 @@ const PALETTE_GROUPS = [
   {
     kind: "sessions",
     items: [
-      { id: "session:e2e-session-0", title: "Conversation de référence", subtitle: E2E_MODEL, group: "sessions", sessionId: "e2e-session-0", messageId: null, target: "chat" },
-      { id: "session:e2e-session-1", title: "Recette tarte aux pommes", subtitle: E2E_MODEL, group: "sessions", sessionId: "e2e-session-1", messageId: null, target: "chat" },
+      {
+        id: "session:e2e-session-0",
+        title: "Conversation de référence",
+        subtitle: E2E_MODEL,
+        group: "sessions",
+        sessionId: "e2e-session-0",
+        messageId: null,
+        target: "chat",
+      },
+      {
+        id: "session:e2e-session-1",
+        title: "Recette tarte aux pommes",
+        subtitle: E2E_MODEL,
+        group: "sessions",
+        sessionId: "e2e-session-1",
+        messageId: null,
+        target: "chat",
+      },
     ],
   },
   {
     kind: "messages",
     items: [
-      { id: "message:m1", title: "Comment réussir une tarte croustillante ?", subtitle: "user · Recette tarte aux pommes", group: "messages", sessionId: "e2e-session-1", messageId: "m1", target: "chat" },
+      {
+        id: "message:m1",
+        title: "Comment réussir une tarte croustillante ?",
+        subtitle: "user · Recette tarte aux pommes",
+        group: "messages",
+        sessionId: "e2e-session-1",
+        messageId: "m1",
+        target: "chat",
+      },
     ],
   },
   {
     kind: "documents",
     items: [
-      { id: "document:d1", title: "Guide utilisateur", subtitle: "guide.pdf", group: "documents", sessionId: null, messageId: null, target: "documents" },
+      {
+        id: "document:d1",
+        title: "Guide utilisateur",
+        subtitle: "guide.pdf",
+        group: "documents",
+        sessionId: null,
+        messageId: null,
+        target: "documents",
+      },
     ],
   },
   {
     kind: "bots",
     items: [
-      { id: "bot:glm", title: "GLM", subtitle: "Assistant généraliste", group: "bots", sessionId: null, messageId: null, target: "bots" },
+      {
+        id: "bot:glm",
+        title: "GLM",
+        subtitle: "Assistant généraliste",
+        group: "bots",
+        sessionId: null,
+        messageId: null,
+        target: "bots",
+      },
     ],
   },
   {
     kind: "skills",
     items: [
-      { id: "skill:revue-code", title: "Revue de code", subtitle: "Analyse un diff", group: "skills", sessionId: null, messageId: null, target: "skills" },
+      {
+        id: "skill:revue-code",
+        title: "Revue de code",
+        subtitle: "Analyse un diff",
+        group: "skills",
+        sessionId: null,
+        messageId: null,
+        target: "skills",
+      },
     ],
   },
   {
     kind: "connections",
     items: [
-      { id: "connection:telegram", title: "Telegram", subtitle: "messaging · connected", group: "connections", sessionId: null, messageId: null, target: "connections" },
+      {
+        id: "connection:telegram",
+        title: "Telegram",
+        subtitle: "messaging · connected",
+        group: "connections",
+        sessionId: null,
+        messageId: null,
+        target: "connections",
+      },
     ],
   },
   {
     kind: "automations",
     items: [
-      { id: "automation:a1", title: "Veille quotidienne", subtitle: "Résumé du matin", group: "automations", sessionId: null, messageId: null, target: "automations" },
+      {
+        id: "automation:a1",
+        title: "Veille quotidienne",
+        subtitle: "Résumé du matin",
+        group: "automations",
+        sessionId: null,
+        messageId: null,
+        target: "automations",
+      },
     ],
   },
   {
     kind: "prompts",
     items: [
-      { id: "prompt:p1", title: "Résumé de réunion", subtitle: "travail", group: "prompts", sessionId: null, messageId: null, target: "chat" },
+      {
+        id: "prompt:p1",
+        title: "Résumé de réunion",
+        subtitle: "travail",
+        group: "prompts",
+        sessionId: null,
+        messageId: null,
+        target: "chat",
+      },
     ],
   },
   {
     kind: "settings",
     items: [
-      { id: "settings:data", title: "Données", subtitle: "settings", group: "settings", sessionId: null, messageId: null, target: "settings:data" },
-      { id: "settings:general", title: "Général", subtitle: "settings", group: "settings", sessionId: null, messageId: null, target: "settings:general" },
+      {
+        id: "settings:data",
+        title: "Données",
+        subtitle: "settings",
+        group: "settings",
+        sessionId: null,
+        messageId: null,
+        target: "settings:data",
+      },
+      {
+        id: "settings:general",
+        title: "Général",
+        subtitle: "settings",
+        group: "settings",
+        sessionId: null,
+        messageId: null,
+        target: "settings:general",
+      },
     ],
   },
 ];

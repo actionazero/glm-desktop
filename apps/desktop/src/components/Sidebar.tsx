@@ -225,8 +225,7 @@ export function Sidebar() {
     if (!normalizedQuery) return sessions;
     return sessions.filter(
       (session) =>
-        session.title.toLowerCase().includes(normalizedQuery) ||
-        hitsBySession.has(session.id),
+        session.title.toLowerCase().includes(normalizedQuery) || hitsBySession.has(session.id),
     );
   }, [sessions, normalizedQuery, hitsBySession]);
 
@@ -239,14 +238,10 @@ export function Sidebar() {
 
   function highlighted(text: string) {
     if (searchTerms.length === 0) return text;
-    const escaped = searchTerms.map((term) =>
-      term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
-    );
+    const escaped = searchTerms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     const pattern = new RegExp(`(${escaped.join("|")})`, "gi");
     const parts = text.split(pattern);
-    return parts.map((part, index) =>
-      index % 2 === 1 ? <mark key={index}>{part}</mark> : part,
-    );
+    return parts.map((part, index) => (index % 2 === 1 ? <mark key={index}>{part}</mark> : part));
   }
 
   function messageSnippet(content: string) {
@@ -344,9 +339,7 @@ export function Sidebar() {
           <div className="sidebar-sessions-error" role="alert">
             <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" />
             <div className="sidebar-sessions-error-body">
-              <p>
-                {translate(locale, "sidebar.loadError", { cause: sessionsError })}
-              </p>
+              <p>{translate(locale, "sidebar.loadError", { cause: sessionsError })}</p>
               <button
                 type="button"
                 className="sidebar-sessions-error-action"
@@ -367,9 +360,7 @@ export function Sidebar() {
                 {group.items.map((session) => (
                   <li
                     key={session.id}
-                    className={`session-item ${
-                      session.id === activeSessionId ? "is-active" : ""
-                    }`}
+                    className={`session-item ${session.id === activeSessionId ? "is-active" : ""}`}
                   >
                     <button
                       type="button"
@@ -381,17 +372,12 @@ export function Sidebar() {
                       title={session.title}
                     >
                       <DotAvatar
-                        seed={
-                          bots.find((bot) => bot.id === session.botId)
-                            ?.avatarSeed ?? "glm"
-                        }
+                        seed={bots.find((bot) => bot.id === session.botId)?.avatarSeed ?? "glm"}
                         size={18}
                         name={session.botId}
                       />
                       <span className="session-title">{session.title}</span>
-                      <span className="session-time">
-                        {formatSessionTime(session)}
-                      </span>
+                      <span className="session-time">{formatSessionTime(session)}</span>
                     </button>
                     {hitsBySession.get(session.id) && (
                       <ul className="session-hits">
@@ -428,7 +414,11 @@ export function Sidebar() {
 
         {!collapsed && groups.length === 0 && (
           <p className="sidebar-empty">
-            {searching ? t("sidebar.searching") : sessions.length === 0 ? t("sidebar.empty") : t("sidebar.noResults")}
+            {searching
+              ? t("sidebar.searching")
+              : sessions.length === 0
+                ? t("sidebar.empty")
+                : t("sidebar.noResults")}
           </p>
         )}
       </div>
@@ -446,10 +436,7 @@ export function Sidebar() {
             aria-labelledby={`nav-section-${section.key}`}
           >
             {!collapsed && (
-              <h2
-                className="sidebar-nav-heading"
-                id={`nav-section-${section.key}`}
-              >
+              <h2 className="sidebar-nav-heading" id={`nav-section-${section.key}`}>
                 {t(section.labelKey)}
               </h2>
             )}
@@ -464,9 +451,7 @@ export function Sidebar() {
                 <button
                   key={item.key}
                   type="button"
-                  className={`sidebar-action sidebar-nav-item ${
-                    active ? "is-active" : ""
-                  }`}
+                  className={`sidebar-action sidebar-nav-item ${active ? "is-active" : ""}`}
                   title={t(item.labelKey)}
                   aria-current={active ? "page" : undefined}
                   onClick={() => {
@@ -491,9 +476,7 @@ export function Sidebar() {
             <DotAvatar seed="glm" size={28} name="GLM" />
             <div className="sidebar-presence-text">
               <strong>GLM</strong>
-              <span>
-                {runtime === "tauri" ? t("topbar.local") : t("status.browser")}
-              </span>
+              <span>{runtime === "tauri" ? t("topbar.local") : t("status.browser")}</span>
             </div>
             <span
               className={`status-dot ${runtime === "tauri" ? "is-online" : ""}`}

@@ -99,12 +99,8 @@ for (const width of [1024, 720]) {
       const rail = document.querySelector<HTMLElement>(".subagent-rail")!;
       const bar = document.querySelector<HTMLElement>(".subagent-rail-bar")!;
       const chips = document.querySelector<HTMLElement>(".subagent-rail-chips")!;
-      const chipEls = Array.from(
-        document.querySelectorAll<HTMLElement>(".subagent-chip"),
-      );
-      const dots = chipEls.map(
-        (chip) => chip.querySelector<HTMLElement>(".subagent-dot")!,
-      );
+      const chipEls = Array.from(document.querySelectorAll<HTMLElement>(".subagent-chip"));
+      const dots = chipEls.map((chip) => chip.querySelector<HTMLElement>(".subagent-dot")!);
       const barStyle = getComputedStyle(bar);
       const rect = (el: Element) => {
         const box = el.getBoundingClientRect();
@@ -118,9 +114,7 @@ for (const width of [1024, 720]) {
         chips: rect(chips),
         chipRects: chipEls.map(rect),
         chipOverflow: chips.scrollWidth - chips.clientWidth,
-        docOverflow:
-          document.documentElement.scrollWidth -
-          document.documentElement.clientWidth,
+        docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         dotColors: dots.map((dot) => getComputedStyle(dot).backgroundColor),
       };
     });
@@ -129,9 +123,7 @@ for (const width of [1024, 720]) {
     // transparaître à travers la capsule (l'ancien opacity 0.86 + glass 0.72
     // laissait « installé » / « non lancé » visibles sous les pastilles).
     expect(report.barOpacity).toBe("1");
-    const alphaMatch = report.barBackground.match(
-      /^rgba?\(([^)]+)\)$/,
-    );
+    const alphaMatch = report.barBackground.match(/^rgba?\(([^)]+)\)$/);
     expect(alphaMatch, `fond inattendu: ${report.barBackground}`).not.toBeNull();
     const parts = alphaMatch![1].split(",").map((part) => part.trim());
     const alpha = parts.length === 4 ? Number(parts[3]) : 1;
@@ -151,8 +143,7 @@ for (const width of [1024, 720]) {
 
     // Les témoins de statut ont une couleur distincte : terminé = vert,
     // échec = rouge (avant, « done » gardait le point gris par défaut).
-    const rgb = (value: string) =>
-      value.match(/\d+/g)!.slice(0, 3).map(Number);
+    const rgb = (value: string) => value.match(/\d+/g)!.slice(0, 3).map(Number);
     const failed = rgb(report.dotColors[0]);
     const done = rgb(report.dotColors[1]);
     expect(failed[0]).toBeGreaterThan(failed[1]);
@@ -161,25 +152,17 @@ for (const width of [1024, 720]) {
     // Badge rôle, budget n/N, outils live et coût dans le détail, sans débordement.
     await page.locator(".subagent-chip").first().click();
     await expect(page.locator(".subagent-popover")).toBeVisible();
-    await expect(page.locator(".subagent-role-badge")).toContainText(
-      "Développeur senior",
-    );
+    await expect(page.locator(".subagent-role-badge")).toContainText("Développeur senior");
     await expect(page.locator(".subagent-metrics")).toContainText("3/20");
     await expect(page.locator(".subagent-metrics")).toContainText("$0.0100");
-    await expect(page.locator(".subagent-tools-live")).toContainText(
-      "0 outil(s)",
-    );
+    await expect(page.locator(".subagent-tools-live")).toContainText("0 outil(s)");
     const popoverOverflow = await page.evaluate(
-      () =>
-        document.documentElement.scrollWidth -
-        document.documentElement.clientWidth,
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(popoverOverflow).toBeLessThanOrEqual(0);
 
     await page.locator(".subagent-chip").nth(1).click();
-    await expect(page.locator(".subagent-popover")).toContainText(
-      "Budget atteint",
-    );
+    await expect(page.locator(".subagent-popover")).toContainText("Budget atteint");
     await expect(page.locator(".subagent-popover")).toContainText("12/12");
   });
 }

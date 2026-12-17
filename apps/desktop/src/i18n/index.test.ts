@@ -18,9 +18,7 @@ describe("i18n", () => {
   });
 
   it("interpole les variables", () => {
-    expect(translate("fr", "app.tagline", { x: 1 })).toBe(
-      "Assistant local, privé par défaut",
-    );
+    expect(translate("fr", "app.tagline", { x: 1 })).toBe("Assistant local, privé par défaut");
   });
 
   it("retombe sur la clé si elle est inconnue", () => {

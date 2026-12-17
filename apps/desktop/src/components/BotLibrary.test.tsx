@@ -1,12 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import type { Bot, MemoryItem, ProviderView } from "@glm/shared";
@@ -229,16 +222,10 @@ describe("Botothèque complète", () => {
     expect(within(coder).getByText("4")).toBeTruthy();
     expect(within(coder).getByText(/0\.0042/)).toBeTruthy();
     expect(within(coder).getByText("DeepSeek")).toBeTruthy();
-    expect(
-      within(coder).getByRole("button", { name: "Voir la mémoire" }),
-    ).toBeTruthy();
-    expect(
-      within(coder).getByRole("button", { name: "Effacer la mémoire" }),
-    ).toBeTruthy();
+    expect(within(coder).getByRole("button", { name: "Voir la mémoire" })).toBeTruthy();
+    expect(within(coder).getByRole("button", { name: "Effacer la mémoire" })).toBeTruthy();
 
-    const redacteur = screen.getByText("Rédacteur").closest(
-      ".bot-card",
-    ) as HTMLElement;
+    const redacteur = screen.getByText("Rédacteur").closest(".bot-card") as HTMLElement;
     expect(within(redacteur).getByText(/DeepSeek · deepseek-chat/)).toBeTruthy();
     expect(within(redacteur).getByText("Mémoire off")).toBeTruthy();
   });
@@ -246,23 +233,17 @@ describe("Botothèque complète", () => {
   it("duplique et exporte un bot sans secret", async () => {
     render(<BotsView />);
     fireEvent.click(
-      within(screen.getByText("Coder").closest(".bot-card") as HTMLElement).getByRole(
-        "button",
-        { name: "Dupliquer" },
-      ),
+      within(screen.getByText("Coder").closest(".bot-card") as HTMLElement).getByRole("button", {
+        name: "Dupliquer",
+      }),
     );
-    await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("bot_duplicate", { botId: "coder" }),
-    );
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("bot_duplicate", { botId: "coder" }));
     fireEvent.click(
-      within(screen.getByText("Coder").closest(".bot-card") as HTMLElement).getByRole(
-        "button",
-        { name: "Exporter" },
-      ),
+      within(screen.getByText("Coder").closest(".bot-card") as HTMLElement).getByRole("button", {
+        name: "Exporter",
+      }),
     );
-    await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("bot_export", { botId: "coder" }),
-    );
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("bot_export", { botId: "coder" }));
     await waitFor(() => expect(save).toHaveBeenCalled());
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("save_text_file", {
@@ -280,9 +261,7 @@ describe("Botothèque complète", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Prévisualiser" }));
     expect(await screen.findByText("Coder importé")).toBeTruthy();
-    expect(
-      screen.getByText(/Un bot existe déjà avec cet identifiant/),
-    ).toBeTruthy();
+    expect(screen.getByText(/Un bot existe déjà avec cet identifiant/)).toBeTruthy();
     const dialog = screen.getByRole("dialog", { name: "Importer un bot" });
     expect(within(dialog).getByRole("button", { name: "Écraser" })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Dupliquer" }));
@@ -303,9 +282,7 @@ describe("Botothèque complète", () => {
     });
     render(<BotsView />);
     fireEvent.click(screen.getByRole("button", { name: /Restaurer les prédéfinis/ }));
-    await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("restore_builtin_bots"),
-    );
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("restore_builtin_bots"));
   });
 });
 
@@ -321,7 +298,9 @@ describe("Éditeur de bot complet", () => {
     fireEvent.change(screen.getByLabelText("Provider"), {
       target: { value: "deepseek" },
     });
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("list_provider_models", { providerId: "deepseek" }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("list_provider_models", { providerId: "deepseek" }),
+    );
     fireEvent.change(screen.getByLabelText("Modèle"), {
       target: { value: "deepseek-reasoner" },
     });
@@ -379,9 +358,7 @@ describe("Éditeur de bot complet", () => {
 
 describe("Mémoire par bot", () => {
   it("liste, recherche, épingle, édite et ajoute dans le périmètre du bot", async () => {
-    render(
-      <MemoryDialog open={true} botId="coder" botName="Coder" onClose={() => undefined} />,
-    );
+    render(<MemoryDialog open={true} botId="coder" botName="Coder" onClose={() => undefined} />);
     expect(screen.getByText("Mémoire de Coder")).toBeTruthy();
     expect(await screen.findByText("Le chat s'appelle Pixel.")).toBeTruthy();
     expect(invoke).toHaveBeenCalledWith("bot_memories_list", {

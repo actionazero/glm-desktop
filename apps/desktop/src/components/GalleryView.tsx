@@ -27,22 +27,14 @@ import {
 import { translate, type MessageKey } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
 
-const PROVIDER_FILTERS = [
-  "all",
-  "comfyui",
-  "a1111",
-  "openai",
-  "gemini",
-  "imported",
-] as const;
+const PROVIDER_FILTERS = ["all", "comfyui", "a1111", "openai", "gemini", "imported"] as const;
 
 export function GalleryView() {
   const locale = useAppStore((state) => state.locale);
   const setView = useAppStore((state) => state.setView);
   const attachFile = useChatStore((state) => state.attachFile);
   const t = useCallback(
-    (key: MessageKey, vars?: Record<string, string | number>) =>
-      translate(locale, key, vars),
+    (key: MessageKey, vars?: Record<string, string | number>) => translate(locale, key, vars),
     [locale],
   );
 
@@ -194,9 +186,7 @@ export function GalleryView() {
 
   function providerLabel(provider: string): string {
     const known = ["comfyui", "a1111", "openai", "gemini", "imported"];
-    return known.includes(provider)
-      ? t(`images.provider.${provider}` as MessageKey)
-      : provider;
+    return known.includes(provider) ? t(`images.provider.${provider}` as MessageKey) : provider;
   }
 
   return (
@@ -214,17 +204,12 @@ export function GalleryView() {
           <div className="gallery-header-actions">
             <label className="gallery-filter">
               <span>{t("images.filter")}</span>
-              <select
-                value={filter}
-                onChange={(event) => setFilter(event.target.value)}
-              >
+              <select value={filter} onChange={(event) => setFilter(event.target.value)}>
                 {PROVIDER_FILTERS.filter(
                   (entry) => entry === "all" || providers.includes(entry),
                 ).map((entry) => (
                   <option key={entry} value={entry}>
-                    {entry === "all"
-                      ? t("images.filter.all")
-                      : providerLabel(entry)}
+                    {entry === "all" ? t("images.filter.all") : providerLabel(entry)}
                   </option>
                 ))}
               </select>
@@ -278,11 +263,7 @@ export function GalleryView() {
               ))}
             </select>
           </label>
-          <button
-            type="submit"
-            className="cta-button"
-            disabled={generating || !prompt.trim()}
-          >
+          <button type="submit" className="cta-button" disabled={generating || !prompt.trim()}>
             <Sparkles size={15} strokeWidth={1.6} />
             {t("images.generate")}
           </button>
@@ -332,7 +313,9 @@ export function GalleryView() {
                     <span className={`gallery-provider is-${image.provider}`}>
                       {providerLabel(image.provider)}
                     </span>
-                    <span>{t("images.dimensions", { width: image.width, height: image.height })}</span>
+                    <span>
+                      {t("images.dimensions", { width: image.width, height: image.height })}
+                    </span>
                     <span>{formatImageBytes(image.bytes)}</span>
                     <span>{formatImageDate(image.createdAt, locale)}</span>
                   </div>

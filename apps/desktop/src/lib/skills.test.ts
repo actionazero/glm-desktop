@@ -18,31 +18,21 @@ function skill(overrides: Partial<Skill>): Skill {
   };
 }
 
-const catalogue = [
-  skill({}),
-  skill({ id: "revue-securite", name: "Revue de sécurité" }),
-];
+const catalogue = [skill({}), skill({ id: "revue-securite", name: "Revue de sécurité" })];
 
 describe("resolveSkillCommand", () => {
   it("résout un identifiant partiel unique", () => {
-    expect(resolveSkillCommand(catalogue, "resume")?.skill.id).toBe(
-      "resume-structure",
-    );
+    expect(resolveSkillCommand(catalogue, "resume")?.skill.id).toBe("resume-structure");
   });
 
   it("résout un nom complet avec espaces et garde la demande", () => {
-    const result = resolveSkillCommand(
-      catalogue,
-      "Résumé structuré ce rapport de 40 pages",
-    );
+    const result = resolveSkillCommand(catalogue, "Résumé structuré ce rapport de 40 pages");
     expect(result?.skill.id).toBe("resume-structure");
     expect(result?.request).toBe("ce rapport de 40 pages");
   });
 
   it("est insensible à la casse", () => {
-    expect(resolveSkillCommand(catalogue, "REVUE DE SÉCURITÉ")?.skill.id).toBe(
-      "revue-securite",
-    );
+    expect(resolveSkillCommand(catalogue, "REVUE DE SÉCURITÉ")?.skill.id).toBe("revue-securite");
   });
 
   it("refuse une invocation ambiguë ou inconnue", () => {

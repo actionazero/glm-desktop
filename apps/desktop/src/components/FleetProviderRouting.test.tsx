@@ -1,12 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import type { AgentInfo, AgentRun, ProviderView } from "@glm/shared";
 import { AgentGallery } from "./AgentGallery";
@@ -83,7 +76,11 @@ const ROUTABLE: Array<[string, string, AgentInfo["endpoint"]]> = [
   ["goose", "Goose", { protocol: "openai", protocols: ["openai"] }],
   ["qwen", "Qwen Code", { protocol: "openai", protocols: ["openai"] }],
   ["hermes", "Hermes Agent", { protocol: "openai", protocols: ["openai", "anthropic"] }],
-  ["dsh", "DSH (DeepSeek Harness)", { protocol: "openai", protocols: ["openai", "anthropic", "gemini"] }],
+  [
+    "dsh",
+    "DSH (DeepSeek Harness)",
+    { protocol: "openai", protocols: ["openai", "anthropic", "gemini"] },
+  ],
   ["copilot", "GitHub Copilot CLI", { protocol: "openai", protocols: ["openai"] }],
   ["iflow", "iFlow CLI", { protocol: "openai", protocols: ["openai"] }],
   ["kimi", "Kimi Code", { protocol: "openai", protocols: ["openai"] }],
@@ -170,18 +167,12 @@ describe("routage provider/modèle de la Flotte", () => {
       }),
     ];
     render(
-      <AgentGallery
-        agents={agents}
-        onEndpointChange={() => undefined}
-        providers={PROVIDERS}
-      />,
+      <AgentGallery agents={agents} onEndpointChange={() => undefined} providers={PROVIDERS} />,
     );
 
     for (const [, name, endpoint] of ROUTABLE) {
       const card = cardOf(name);
-      expect(
-        within(card).getByRole("combobox", { name: `${name} — Fournisseur` }),
-      ).toBeTruthy();
+      expect(within(card).getByRole("combobox", { name: `${name} — Fournisseur` })).toBeTruthy();
       const model = within(card).getByRole("combobox", { name: "Modèle" });
       expect(model).toBeTruthy();
       if (endpoint?.protocols && endpoint.protocols.length > 1) {
@@ -190,9 +181,7 @@ describe("routage provider/modèle de la Flotte", () => {
     }
 
     const customCard = cardOf("Mon agent personnalisé");
-    expect(
-      within(customCard).getByText("Compatible OpenAI / Anthropic"),
-    ).toBeTruthy();
+    expect(within(customCard).getByText("Compatible OpenAI / Anthropic")).toBeTruthy();
     expect(
       within(customCard).getByRole("combobox", { name: "Mon agent personnalisé — Fournisseur" }),
     ).toBeTruthy();
@@ -220,21 +209,15 @@ describe("routage provider/modèle de la Flotte", () => {
       target: { value: "Mon agent" },
     });
     fireEvent.change(
-      screen.getByPlaceholderText(
-        'monagent run --prompt "{{mission}}" --cwd "{{cwd}}"',
-      ),
+      screen.getByPlaceholderText('monagent run --prompt "{{mission}}" --cwd "{{cwd}}"'),
       { target: { value: 'monagent "{{mission}}"' } },
     );
     const providerSelect = screen.getByRole("combobox", {
       name: "Mon agent — Fournisseur",
     }) as HTMLSelectElement;
-    expect(
-      screen.getByRole("combobox", { name: "Modèle" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Modèle" })).toBeTruthy();
     fireEvent.change(providerSelect, { target: { value: "prov-gw" } });
-    const modelInput = (await screen.findByPlaceholderText(
-      "Modèle",
-    )) as HTMLInputElement;
+    const modelInput = (await screen.findByPlaceholderText("Modèle")) as HTMLInputElement;
     fireEvent.change(modelInput, { target: { value: "glm-4.6" } });
     fireEvent.blur(modelInput);
     const saveButton = screen.getByRole("button", {
@@ -297,10 +280,7 @@ describe("routage provider/modèle de la Flotte", () => {
     };
     vi.mocked(invoke).mockImplementation(async (command: string) => {
       if (command === "detect_agents") {
-        return [
-          agent({ id: "codex", name: "Codex CLI" }),
-          agent({ id: "aider", name: "Aider" }),
-        ];
+        return [agent({ id: "codex", name: "Codex CLI" }), agent({ id: "aider", name: "Aider" })];
       }
       if (command === "list_agent_runs") return [baseRun, defaultRun];
       if (command === "list_providers") return PROVIDERS;
@@ -308,11 +288,7 @@ describe("routage provider/modèle de la Flotte", () => {
     });
     render(<FleetView />);
     const providerBadge = await screen.findByText("Ma passerelle · glm-4.6");
-    expect(providerBadge.getAttribute("title")).toBe(
-      "Fournisseur et modèle effectifs de ce run",
-    );
-    expect(
-      await screen.findByText("Configuration par défaut de l'agent"),
-    ).toBeTruthy();
+    expect(providerBadge.getAttribute("title")).toBe("Fournisseur et modèle effectifs de ce run");
+    expect(await screen.findByText("Configuration par défaut de l'agent")).toBeTruthy();
   });
 });

@@ -82,7 +82,6 @@ export function Composer() {
       .catch(() => undefined);
   }, [runtime]);
 
-
   useEffect(() => {
     const element = textareaRef.current;
     if (!element) return;
@@ -136,16 +135,12 @@ export function Composer() {
     if (skillMatch) {
       const query = skillMatch[1].toLowerCase();
       const allowed = activeBot?.skills ?? [];
-      const noneAllowed =
-        allowed.length === 1 && allowed[0] === "__none__";
+      const noneAllowed = allowed.length === 1 && allowed[0] === "__none__";
       return skills
         .filter((skill) => {
           if (noneAllowed) return false;
           if (allowed.length > 0 && !allowed.includes(skill.id)) return false;
-          return (
-            skill.name.toLowerCase().includes(query) ||
-            skill.id.toLowerCase().includes(query)
-          );
+          return skill.name.toLowerCase().includes(query) || skill.id.toLowerCase().includes(query);
         })
         .slice(0, 8)
         .map((skill) => ({
@@ -160,9 +155,7 @@ export function Composer() {
     const query = (match[2] ?? "").toLowerCase();
     const botMatches = bots
       .filter(
-        (bot) =>
-          bot.name.toLowerCase().includes(query) ||
-          bot.id.toLowerCase().includes(query),
+        (bot) => bot.name.toLowerCase().includes(query) || bot.id.toLowerCase().includes(query),
       )
       .slice(0, 6)
       .map((bot) => ({
@@ -237,9 +230,7 @@ export function Composer() {
 
   async function resolveAttachmentMentions(text: string) {
     if (runtime !== "tauri") return;
-    const tokens = [...text.matchAll(/(^|\s)@([^\s@]+)/g)]
-      .map((match) => match[2])
-      .filter(Boolean);
+    const tokens = [...text.matchAll(/(^|\s)@([^\s@]+)/g)].map((match) => match[2]).filter(Boolean);
     for (const token of tokens) {
       if (bots.some((bot) => bot.id === token || bot.name === token)) continue;
       try {
@@ -254,17 +245,17 @@ export function Composer() {
   async function runWebCommand(query: string) {
     if (!query) return;
     try {
-      const results = await invoke<
-        { title: string; url: string; snippet: string }[]
-      >("web_search", { query });
+      const results = await invoke<{ title: string; url: string; snippet: string }[]>(
+        "web_search",
+        { query },
+      );
       if (results.length === 0) {
         setChatError(t("composer.webEmpty"));
         return;
       }
       const body = results
         .map(
-          (result, index) =>
-            `${index + 1}. ${result.title} — ${result.url}\n   ${result.snippet}`,
+          (result, index) => `${index + 1}. ${result.title} — ${result.url}\n   ${result.snippet}`,
         )
         .join("\n");
       void send(
@@ -288,8 +279,7 @@ export function Composer() {
         return;
       }
       const message =
-        resolved.request ||
-        translate(locale, "composer.skillApply", { name: resolved.skill.name });
+        resolved.request || translate(locale, "composer.skillApply", { name: resolved.skill.name });
       await resolveAttachmentMentions(message);
       await send(message, [resolved.skill.id]);
     } catch (error) {
@@ -382,9 +372,7 @@ export function Composer() {
               <FileText size={13} strokeWidth={1.5} />
               <span className="attachment-name">{attachment.name}</span>
               <span className="attachment-size">
-                {attachment.kind === "image"
-                  ? t("composer.image")
-                  : formatSize(attachment.size)}
+                {attachment.kind === "image" ? t("composer.image") : formatSize(attachment.size)}
               </span>
               <button
                 type="button"
@@ -504,9 +492,7 @@ export function Composer() {
               }
               if (event.key === "ArrowUp") {
                 event.preventDefault();
-                setSuggestIndex(
-                  (index) => (index - 1 + suggestions.length) % suggestions.length,
-                );
+                setSuggestIndex((index) => (index - 1 + suggestions.length) % suggestions.length);
                 return;
               }
               if (event.key === "Escape") {
@@ -607,7 +593,8 @@ export function Composer() {
         <span className="composer-model">
           {selectedModel ?? "—"}
           <span className="composer-effort-mention">
-            {" "}· {t(`agent.effort.${effort}Short` as Parameters<typeof t>[0])}
+            {" "}
+            · {t(`agent.effort.${effort}Short` as Parameters<typeof t>[0])}
           </span>
           {modelsError && (
             <button

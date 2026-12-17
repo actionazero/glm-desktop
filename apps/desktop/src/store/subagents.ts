@@ -1,10 +1,6 @@
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
-import type {
-  SubagentTemplate,
-  SubagentTemplateInput,
-  SubagentView,
-} from "@glm/shared";
+import type { SubagentTemplate, SubagentTemplateInput, SubagentView } from "@glm/shared";
 import { errorMessage, inTauri } from "../lib/tauri";
 
 interface SubagentsState {
@@ -49,10 +45,7 @@ export const useSubagentsStore = create<SubagentsState>()((set) => ({
     if (templates.status === "fulfilled" && Array.isArray(templates.value)) {
       next.templates = templates.value;
     }
-    if (
-      maxParallel.status === "fulfilled" &&
-      typeof maxParallel.value === "number"
-    ) {
+    if (maxParallel.status === "fulfilled" && typeof maxParallel.value === "number") {
       next.maxParallel = Math.min(8, Math.max(1, Math.round(maxParallel.value)));
     }
     set(next);
@@ -61,9 +54,7 @@ export const useSubagentsStore = create<SubagentsState>()((set) => ({
   loadTemplates: async () => {
     if (!inTauri()) return;
     try {
-      const templates = await invoke<SubagentTemplate[]>(
-        "subagent_templates_list",
-      );
+      const templates = await invoke<SubagentTemplate[]>("subagent_templates_list");
       if (Array.isArray(templates)) set({ templates });
     } catch (error) {
       set({ error: errorMessage(error) });
@@ -103,10 +94,7 @@ export const useSubagentsStore = create<SubagentsState>()((set) => ({
     try {
       const view = await invoke<SubagentView>("subagent_resume", { id });
       set((state) => ({
-        views: [
-          ...state.views.filter((item) => item.id !== view.id),
-          view,
-        ],
+        views: [...state.views.filter((item) => item.id !== view.id), view],
         error: null,
       }));
       return view;
@@ -122,9 +110,7 @@ export const useSubagentsStore = create<SubagentsState>()((set) => ({
     });
     set((state) => ({
       templates: state.templates.some((item) => item.id === saved.id)
-        ? state.templates.map((item) =>
-            item.id === saved.id ? saved : item,
-          )
+        ? state.templates.map((item) => (item.id === saved.id ? saved : item))
         : [...state.templates, saved],
       error: null,
     }));
@@ -144,9 +130,7 @@ export const useSubagentsStore = create<SubagentsState>()((set) => ({
 
   restoreBuiltinTemplates: async () => {
     const restored = await invoke<number>("subagent_templates_restore");
-    const templates = await invoke<SubagentTemplate[]>(
-      "subagent_templates_list",
-    );
+    const templates = await invoke<SubagentTemplate[]>("subagent_templates_list");
     set({ templates: Array.isArray(templates) ? templates : [] });
     return restored;
   },

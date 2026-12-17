@@ -73,9 +73,7 @@ export function DoctorDialog() {
         [t("doctor.data.messages"), String(data.counts.messages)],
         [
           t("doctor.data.lastBackup"),
-          data.lastBackup
-            ? `${data.lastBackup.name} · ${formatBytes(data.lastBackup.bytes)}`
-            : "—",
+          data.lastBackup ? `${data.lastBackup.name} · ${formatBytes(data.lastBackup.bytes)}` : "—",
         ],
         [
           t("doctor.data.bundle"),
@@ -85,23 +83,20 @@ export function DoctorDialog() {
               ? t("doctor.data.ok")
               : t("doctor.data.corrupted"),
         ],
-        [
-          t("doctor.data.backups"),
-          t("doctor.data.backupsCount", { count: data.backups.length }),
-        ],
+        [t("doctor.data.backups"), t("doctor.data.backupsCount", { count: data.backups.length })],
       ]
     : [];
 
   return (
     <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            setOpen(false);
-          }
-        }}
-      >
+      className="modal-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          setOpen(false);
+        }
+      }}
+    >
       <div
         ref={dialogRef}
         onKeyDownCapture={(event) => trapFocus(event, dialogRef.current)}

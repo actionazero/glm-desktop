@@ -1,10 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type {
-  PaletteGroup,
-  PaletteGroupKind,
-  PaletteItem,
-  PaletteResponse,
-} from "@glm/shared";
+import type { PaletteGroup, PaletteGroupKind, PaletteItem, PaletteResponse } from "@glm/shared";
 import { inTauri } from "./tauri";
 
 export const PALETTE_GROUPS: PaletteGroupKind[] = [
@@ -68,9 +63,8 @@ function normalize(value: string): string {
 }
 
 function browserGroups(locale: string): PaletteGroup[] {
-  const mock = (
-    window as unknown as { __glmE2E?: { paletteGroups?: PaletteGroup[] } }
-  ).__glmE2E?.paletteGroups;
+  const mock = (window as unknown as { __glmE2E?: { paletteGroups?: PaletteGroup[] } }).__glmE2E
+    ?.paletteGroups;
   if (mock && mock.length > 0) return mock;
   const settings = SETTINGS_LABELS[locale === "en" ? "en" : "fr"].map(
     ([id, label]) =>
@@ -91,10 +85,7 @@ function browserGroups(locale: string): PaletteGroup[] {
 }
 
 /** Recherche unifiée : backend SQLite en Tauri, données locales en E2E/navigateur. */
-export async function searchPalette(
-  query: string,
-  locale: string,
-): Promise<PaletteResponse> {
+export async function searchPalette(query: string, locale: string): Promise<PaletteResponse> {
   if (inTauri()) {
     return invoke<PaletteResponse>("palette_search", { query, locale });
   }

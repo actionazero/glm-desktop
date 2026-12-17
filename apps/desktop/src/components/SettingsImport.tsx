@@ -27,25 +27,22 @@ export function SettingsImport({ onNotice }: { onNotice: (text: string) => void 
       ? new Date(ms).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })
       : t("settings.import.unknownDate");
 
-  const analyze = useCallback(
-    async (path: string, nextFormat: ImportFormat) => {
-      setBusy(true);
-      setError(null);
-      try {
-        const result = await invoke<ImportPreviewResponse>("conversations_preview", {
-          path,
-          format: nextFormat === "auto" ? null : nextFormat,
-        });
-        setPreview(result);
-      } catch (cause) {
-        setPreview(null);
-        setError(errorMessage(cause));
-      } finally {
-        setBusy(false);
-      }
-    },
-    [],
-  );
+  const analyze = useCallback(async (path: string, nextFormat: ImportFormat) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await invoke<ImportPreviewResponse>("conversations_preview", {
+        path,
+        format: nextFormat === "auto" ? null : nextFormat,
+      });
+      setPreview(result);
+    } catch (cause) {
+      setPreview(null);
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  }, []);
 
   const choose = async () => {
     try {
@@ -144,8 +141,11 @@ export function SettingsImport({ onNotice }: { onNotice: (text: string) => void 
               <div className="approval-row" key={`${item.sourceId}-${index}`}>
                 <div>
                   <strong>
-                    {item.title} {item.duplicate && (
-                      <span className="documents-count-badge">{t("settings.import.duplicate")}</span>
+                    {item.title}{" "}
+                    {item.duplicate && (
+                      <span className="documents-count-badge">
+                        {t("settings.import.duplicate")}
+                      </span>
                     )}
                   </strong>
                   <span>

@@ -1,17 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import type {
-  AutomationRecord,
-  AutomationRun,
-  PromptItem,
-} from "@glm/shared";
+import type { AutomationRecord, AutomationRun, PromptItem } from "@glm/shared";
 import { AutomationsView } from "./AutomationsView";
 import { useAppStore } from "../store/app";
 import { useAutomationsStore } from "../store/automations";
@@ -114,58 +104,55 @@ beforeEach(() => {
   prompts = [prompt()];
   runs = [run()];
   vi.mocked(invoke).mockReset();
-  vi.mocked(invoke).mockImplementation(
-    async (command: string, args?: unknown) => {
-      switch (command) {
-        case "automations_list":
-          return automations;
-        case "prompts_list":
-          return prompts;
-        case "subagent_profiles_list":
-          return useAutomationsStore.getState().profiles;
-        case "tools_catalog":
-          return useAutomationsStore.getState().tools;
-        case "automation_runs_list":
-          return runs;
-        case "automation_preview_cron":
-          return 1_800_000_000_000;
-        case "automation_run_now":
-          return run({ id: "run-now", status: "running" });
-        case "automation_set_enabled":
-          return undefined;
-        case "automation_delete":
-          return undefined;
-        case "automation_save": {
-          const input = (args as { automation: Record<string, unknown> })
-            .automation;
-          return automation({
-            id: "auto-new",
-            name: String(input.name),
-            prompt: String(input.prompt),
-            triggerKind: input.triggerKind as AutomationRecord["triggerKind"],
-            triggerConfig: input.triggerConfig as AutomationRecord["triggerConfig"],
-          });
-        }
-        case "prompt_save": {
-          const input = (args as { prompt: Record<string, unknown> }).prompt;
-          return prompt({
-            id: "prompt-new",
-            title: String(input.title),
-            content: String(input.content),
-          });
-        }
-        case "prompt_delete":
-        case "prompt_duplicate":
-          return prompt({ id: "prompt-copy", title: "Revue de PR (copie)" });
-        case "connections_list":
-          return [];
-        case "list_providers":
-          return [];
-        default:
-          throw new Error(`commande inattendue : ${command}`);
+  vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+    switch (command) {
+      case "automations_list":
+        return automations;
+      case "prompts_list":
+        return prompts;
+      case "subagent_profiles_list":
+        return useAutomationsStore.getState().profiles;
+      case "tools_catalog":
+        return useAutomationsStore.getState().tools;
+      case "automation_runs_list":
+        return runs;
+      case "automation_preview_cron":
+        return 1_800_000_000_000;
+      case "automation_run_now":
+        return run({ id: "run-now", status: "running" });
+      case "automation_set_enabled":
+        return undefined;
+      case "automation_delete":
+        return undefined;
+      case "automation_save": {
+        const input = (args as { automation: Record<string, unknown> }).automation;
+        return automation({
+          id: "auto-new",
+          name: String(input.name),
+          prompt: String(input.prompt),
+          triggerKind: input.triggerKind as AutomationRecord["triggerKind"],
+          triggerConfig: input.triggerConfig as AutomationRecord["triggerConfig"],
+        });
       }
-    },
-  );
+      case "prompt_save": {
+        const input = (args as { prompt: Record<string, unknown> }).prompt;
+        return prompt({
+          id: "prompt-new",
+          title: String(input.title),
+          content: String(input.content),
+        });
+      }
+      case "prompt_delete":
+      case "prompt_duplicate":
+        return prompt({ id: "prompt-copy", title: "Revue de PR (copie)" });
+      case "connections_list":
+        return [];
+      case "list_providers":
+        return [];
+      default:
+        throw new Error(`commande inattendue : ${command}`);
+    }
+  });
 });
 
 afterEach(() => {
@@ -176,9 +163,7 @@ afterEach(() => {
 describe("AutomationsView", () => {
   it("liste les automatisations et lance une exécution manuelle", async () => {
     render(<AutomationsView />);
-    await waitFor(() =>
-      expect(screen.getByText("Veille quotidienne")).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByText("Veille quotidienne")).toBeTruthy());
     expect(screen.getByText(/cron · 0 9 \* \* \*/)).toBeTruthy();
     expect(screen.getByText("Active")).toBeTruthy();
 
@@ -192,21 +177,15 @@ describe("AutomationsView", () => {
 
   it("crée une automatisation cron avec aperçu de la prochaine exécution", async () => {
     render(<AutomationsView />);
-    await waitFor(() =>
-      expect(screen.getByText("Veille quotidienne")).toBeTruthy(),
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: /Nouvelle automatisation/ }),
-    );
+    await waitFor(() => expect(screen.getByText("Veille quotidienne")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /Nouvelle automatisation/ }));
     fireEvent.change(screen.getByLabelText("Nom"), {
       target: { value: "Audit nocturne" },
     });
     fireEvent.change(screen.getByLabelText("Prompt"), {
       target: { value: "Audite le dépôt." },
     });
-    await waitFor(() =>
-      expect(screen.getByText(/Prochaine exécution/)).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByText(/Prochaine exécution/)).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
 
     await waitFor(() =>
@@ -226,9 +205,7 @@ describe("AutomationsView", () => {
   it("affiche l'historique et annule une exécution en cours", async () => {
     runs = [run({ status: "running", id: "run-live" })];
     render(<AutomationsView />);
-    await waitFor(() =>
-      expect(screen.getByText("Veille quotidienne")).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByText("Veille quotidienne")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /Historique/ }));
     await waitFor(() => expect(screen.getByText("En cours")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /Annuler/ }));
@@ -241,17 +218,12 @@ describe("AutomationsView", () => {
 
   it("insère un prompt de la bibliothèque dans le composer", async () => {
     const drafts: string[] = [];
-    const onDraft = (event: Event) =>
-      drafts.push((event as CustomEvent<string>).detail);
+    const onDraft = (event: Event) => drafts.push((event as CustomEvent<string>).detail);
     window.addEventListener("glm:composer-draft", onDraft);
     render(<AutomationsView />);
-    await waitFor(() =>
-      expect(screen.getByText("Veille quotidienne")).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByText("Veille quotidienne")).toBeTruthy());
     fireEvent.click(screen.getByRole("tab", { name: /Prompts/ }));
-    await waitFor(() =>
-      expect(screen.getByText("Revue de PR")).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByText("Revue de PR")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Insérer" }));
     await waitFor(() => expect(drafts.length).toBe(1));
     expect(drafts[0]).toContain("Relis cette PR");
@@ -261,9 +233,7 @@ describe("AutomationsView", () => {
 
   it("crée un prompt depuis la bibliothèque", async () => {
     render(<AutomationsView />);
-    await waitFor(() =>
-      expect(screen.getByText("Veille quotidienne")).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByText("Veille quotidienne")).toBeTruthy());
     fireEvent.click(screen.getByRole("tab", { name: /Prompts/ }));
     fireEvent.click(screen.getByRole("button", { name: /Nouveau prompt/ }));
     fireEvent.change(screen.getByLabelText("Titre"), {

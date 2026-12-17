@@ -65,9 +65,7 @@ beforeEach(() => {
           content: input.content,
           keywords: input.keywords.split(",").map((entry) => entry.trim()),
           category: (input.category as Skill["category"]) ?? "development",
-          requires: input.requires
-            ? (input.requires.split(",") as Skill["requires"])
-            : [],
+          requires: input.requires ? (input.requires.split(",") as Skill["requires"]) : [],
           builtin: false,
         });
         catalogue = [...catalogue, created];
@@ -111,42 +109,31 @@ afterEach(() => {
 describe("SkillsView", () => {
   it("groupe par catégorie, filtre et recherche", async () => {
     render(<SkillsView />);
-    await waitFor(() =>
-      expect(screen.getByText("Revue de code")).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByText("Revue de code")).toBeTruthy());
     expect(screen.getAllByText("Développement").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Rédaction").length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole("tab", { name: /Rédaction/ }));
-    await waitFor(() =>
-      expect(screen.getByText("Rédaction professionnelle")).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByText("Rédaction professionnelle")).toBeTruthy());
     expect(screen.queryByText("Revue de code")).toBeNull();
 
     fireEvent.click(screen.getByRole("tab", { name: /Tout/ }));
     fireEvent.change(screen.getByPlaceholderText("Rechercher une compétence…"), {
       target: { value: "contraste" },
     });
-    await waitFor(() =>
-      expect(screen.getByText("Audit d'interface")).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByText("Audit d'interface")).toBeTruthy());
     expect(screen.queryByText("Rédaction professionnelle")).toBeNull();
   });
 
   it("ouvre le détail et pré-remplit le composer", async () => {
     const drafts: string[] = [];
-    const onDraft = (event: Event) =>
-      drafts.push((event as CustomEvent<string>).detail);
+    const onDraft = (event: Event) => drafts.push((event as CustomEvent<string>).detail);
     window.addEventListener("glm:composer-draft", onDraft);
     render(<SkillsView />);
-    await waitFor(() =>
-      expect(screen.getByText("Revue de code")).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByText("Revue de code")).toBeTruthy());
 
     fireEvent.click(screen.getByText("Revue de code"));
-    await waitFor(() =>
-      expect(screen.getByText("Code review", { exact: false })).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByText("Code review", { exact: false })).toBeTruthy());
     expect(screen.getByText(/Vérifier la correction/)).toBeTruthy();
 
     fireEvent.click(screen.getAllByRole("button", { name: "Utiliser" })[0]);
@@ -158,13 +145,9 @@ describe("SkillsView", () => {
 
   it("restaure les compétences intégrées", async () => {
     render(<SkillsView />);
-    await waitFor(() =>
-      expect(screen.getByText("Revue de code")).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByText("Revue de code")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /Restaurer/ }));
-    await waitFor(() =>
-      expect(vi.mocked(invoke)).toHaveBeenCalledWith("restore_builtin_skills"),
-    );
+    await waitFor(() => expect(vi.mocked(invoke)).toHaveBeenCalledWith("restore_builtin_skills"));
     await waitFor(() =>
       expect(screen.getByText("2 compétence(s) intégrée(s) restaurée(s).")).toBeTruthy(),
     );
@@ -172,17 +155,14 @@ describe("SkillsView", () => {
 
   it("crée une compétence avec catégorie, mots-clés et ressources", async () => {
     render(<SkillsView />);
-    await waitFor(() =>
-      expect(screen.getByText("Revue de code")).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByText("Revue de code")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /Nouvelle compétence/ }));
     fireEvent.change(screen.getByLabelText("Nom"), {
       target: { value: "Ma compétence" },
     });
-    fireEvent.change(
-      screen.getByLabelText("Mots-clés (séparés par des virgules)"),
-      { target: { value: "test, demo" } },
-    );
+    fireEvent.change(screen.getByLabelText("Mots-clés (séparés par des virgules)"), {
+      target: { value: "test, demo" },
+    });
     fireEvent.change(screen.getByLabelText(/Contenu \(méthode/), {
       target: { value: "# Méthode\n\n1. Faire." },
     });
@@ -202,24 +182,18 @@ describe("SkillsView", () => {
 
   it("importe une compétence par URL après aperçu et confirmation", async () => {
     render(<SkillsView />);
-    await waitFor(() =>
-      expect(screen.getByText("Revue de code")).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByText("Revue de code")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /Importer par URL/ }));
     fireEvent.change(screen.getByLabelText("URL de la compétence"), {
       target: { value: "https://exemple.test/SKILL.md" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Prévisualiser" }));
-    await waitFor(() =>
-      expect(screen.getByText("Compétence importée")).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByText("Compétence importée")).toBeTruthy());
     expect(vi.mocked(invoke)).toHaveBeenCalledWith("preview_skill_url", {
       url: "https://exemple.test/SKILL.md",
     });
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Importer la compétence" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Importer la compétence" }));
     await waitFor(() =>
       expect(vi.mocked(invoke)).toHaveBeenCalledWith(
         "import_skill_draft",
@@ -229,9 +203,7 @@ describe("SkillsView", () => {
       ),
     );
     await waitFor(() =>
-      expect(
-        screen.getByText("Compétence importée : Compétence importée"),
-      ).toBeTruthy(),
+      expect(screen.getByText("Compétence importée : Compétence importée")).toBeTruthy(),
     );
   });
 });

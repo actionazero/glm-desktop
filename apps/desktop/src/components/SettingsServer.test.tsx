@@ -88,7 +88,9 @@ describe("Réglages — serveur local", () => {
   it("affiche l'état, démarre, arrête et notifie", async () => {
     const notice = vi.fn();
     render(<SettingsServer onNotice={notice} />);
-    expect(await screen.findByText("Arrêté. Démarrez-le pour accepter des requêtes locales.")).toBeTruthy();
+    expect(
+      await screen.findByText("Arrêté. Démarrez-le pour accepter des requêtes locales."),
+    ).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Démarrer/ }));
     await waitFor(() =>
@@ -105,9 +107,7 @@ describe("Réglages — serveur local", () => {
     const input = await screen.findByDisplayValue("8765");
     fireEvent.change(input, { target: { value: "9000" } });
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
-    await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("server_set_port", { port: 9000 }),
-    );
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("server_set_port", { port: 9000 }));
 
     running = true;
     fireEvent.click(screen.getByRole("button", { name: /Actualiser/ }));
@@ -123,9 +123,7 @@ describe("Réglages — serveur local", () => {
       ),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Générer un jeton/ }));
-    await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("server_generate_token"),
-    );
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("server_generate_token"));
     expect(await screen.findByText("sk-glm-jeton-de-test")).toBeTruthy();
     expect(screen.getByText(/ne sera affiché qu'une fois/)).toBeTruthy();
 
@@ -183,9 +181,9 @@ describe("Réglages — outils exposés à l'API", () => {
       name: /read_file/,
     })) as HTMLInputElement;
     expect(readFile.checked).toBe(true);
-    expect(
-      (screen.getByRole("checkbox", { name: /list_files/ }) as HTMLInputElement).checked,
-    ).toBe(false);
+    expect((screen.getByRole("checkbox", { name: /list_files/ }) as HTMLInputElement).checked).toBe(
+      false,
+    );
     expect(screen.getByText("1 outil(s) autorisé(s)")).toBeTruthy();
   });
 });

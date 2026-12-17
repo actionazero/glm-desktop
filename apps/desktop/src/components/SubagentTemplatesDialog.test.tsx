@@ -1,12 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import type { SubagentTemplate } from "@glm/shared";
 import { SubagentTemplatesDialog } from "./SubagentTemplatesDialog";
@@ -143,18 +136,13 @@ describe("SubagentTemplatesDialog", () => {
     });
     fireEvent.click(within(dialog).getByRole("button", { name: "Supprimer" }));
     await waitFor(() =>
-      expect(vi.mocked(invoke)).toHaveBeenCalledWith(
-        "subagent_template_delete",
-        { id: "dev-senior" },
-      ),
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("subagent_template_delete", {
+        id: "dev-senior",
+      }),
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: /Restaurer les prédéfinis/ }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Restaurer les prédéfinis/ }));
     await waitFor(() =>
-      expect(vi.mocked(invoke)).toHaveBeenCalledWith(
-        "subagent_templates_restore",
-      ),
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("subagent_templates_restore"),
     );
   });
 });

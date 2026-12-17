@@ -71,9 +71,7 @@ export function MissionControl() {
               <span className="task-name" title={task.command}>
                 {task.name}
               </span>
-              <span className={`task-status is-${task.status}`}>
-                {t(statusKey(task.status))}
-              </span>
+              <span className={`task-status is-${task.status}`}>{t(statusKey(task.status))}</span>
               <span className="task-time">{elapsed(task)}</span>
               {running && (
                 <button
@@ -102,9 +100,7 @@ export function MissionControl() {
                 <span className="task-exit">{t("tasks.exit", { code: task.exitCode })}</span>
               )}
             </div>
-            {showLogs && (
-              <pre className="task-logs">{task.output || t("tasks.noOutput")}</pre>
-            )}
+            {showLogs && <pre className="task-logs">{task.output || t("tasks.noOutput")}</pre>}
           </article>
         );
       })}

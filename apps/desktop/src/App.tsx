@@ -98,11 +98,7 @@ import { useTasksStore } from "./store/tasks";
 import { usePreviewStore } from "./store/preview";
 import { useTerminalStore } from "./store/terminal";
 import { useWorkspaceStore } from "./store/workspace";
-import {
-  attachVoiceStreaming,
-  detachVoiceStreaming,
-  useVoiceStore,
-} from "./store/voice";
+import { attachVoiceStreaming, detachVoiceStreaming, useVoiceStore } from "./store/voice";
 import { fetchAppInfo, inTauri } from "./lib/tauri";
 import { translate } from "./i18n";
 
@@ -195,9 +191,7 @@ export default function App() {
         usePreviewStore.getState().setUrl(event.payload.url);
         if (event.payload.url) setPanelTab("preview");
       }),
-      listen<number>(IPC_EVENTS.closeRequested, (event) =>
-        setClosePrompt(event.payload),
-      ),
+      listen<number>(IPC_EVENTS.closeRequested, (event) => setClosePrompt(event.payload)),
       listen<VoiceStatePayload>(IPC_EVENTS.voiceState, (event) =>
         useVoiceStore.getState().onState(event.payload),
       ),
@@ -226,9 +220,7 @@ export default function App() {
           enterToSend: settings["general.enterToSend"] !== "false",
           autoRead: settings["voice.autoRead"] === "true",
         });
-        useAppStore
-          .getState()
-          .setEffort(normalizeEffort(settings["agent.effort"]));
+        useAppStore.getState().setEffort(normalizeEffort(settings["agent.effort"]));
         // Démarrage explicite seulement : jamais de micro ouvert par défaut.
         if (settings["voice.conversationAutostart"] === "true") {
           void useVoiceStore.getState().start();
@@ -252,9 +244,7 @@ export default function App() {
         void invoke<UpdateInfo>("check_update", { force: false })
           .then((info) => {
             if (cancelled) return;
-            useAppStore
-              .getState()
-              .setPendingUpdate(info.available ? info : null);
+            useAppStore.getState().setPendingUpdate(info.available ? info : null);
             void invoke("set_setting", {
               key: "update.lastAutoCheck",
               value: String(Date.now()),
@@ -300,9 +290,7 @@ export default function App() {
           window.setTimeout(() => {
             const id = useTerminalStore.getState().activeId;
             if (id) {
-              void import("./components/TerminalPanel").then((module) =>
-                module.focusTerminal(id),
-              );
+              void import("./components/TerminalPanel").then((module) => module.focusTerminal(id));
             }
           }, 180);
         } else {
@@ -432,26 +420,20 @@ export default function App() {
       <DoctorDialog />
       <Palette />
       <ApprovalDialog />
-      <UserMemoryPanel
-        open={memoryOpen}
-        onClose={() => setMemoryOpen(false)}
-      />
-      <MemoryDialog
-        open={dotsMemoryOpen}
-        onClose={() => setDotsMemoryOpen(false)}
-      />
+      <UserMemoryPanel open={memoryOpen} onClose={() => setMemoryOpen(false)} />
+      <MemoryDialog open={dotsMemoryOpen} onClose={() => setDotsMemoryOpen(false)} />
       <WebDialog open={webOpen} onClose={() => setWebOpen(false)} />
       <TaskToasts />
       {closePrompt !== null && (
         <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            setClosePrompt(null);
-          }
-        }}
-      >
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setClosePrompt(null);
+            }
+          }}
+        >
           <div
             className="modal modal--small"
             role="alertdialog"

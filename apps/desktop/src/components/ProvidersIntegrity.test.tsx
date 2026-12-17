@@ -232,7 +232,9 @@ describe("Réglages — intégrité des providers", () => {
         .filter((entry) => entry.provider.id !== "ollama-local")
         .every((entry) => entry.provider.enabled),
     ).toBe(true);
-    const addButton = screen.getByRole("button", { name: "Ajouter un provider" }) as HTMLButtonElement;
+    const addButton = screen.getByRole("button", {
+      name: "Ajouter un provider",
+    }) as HTMLButtonElement;
     expect(addButton.disabled).toBe(false);
   });
 

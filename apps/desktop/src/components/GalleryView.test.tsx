@@ -1,12 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -113,9 +106,7 @@ describe("Galerie", () => {
     render(<GalleryView />);
     expect(await screen.findByText("un renard dans la neige")).toBeTruthy();
     expect(screen.getByText("un nuage violet")).toBeTruthy();
-    expect(
-      screen.getByText("2", { selector: ".gallery-count-badge" }),
-    ).toBeTruthy();
+    expect(screen.getByText("2", { selector: ".gallery-count-badge" })).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("Provider"), {
       target: { value: "openai" },
@@ -127,24 +118,16 @@ describe("Galerie", () => {
   it("envoie une image dans le chat", async () => {
     render(<GalleryView />);
     await screen.findByText("un renard dans la neige");
-    const card = screen
-      .getByText("un renard dans la neige")
-      .closest("article") as HTMLElement;
-    fireEvent.click(
-      within(card).getByRole("button", { name: "Envoyer dans le chat" }),
-    );
-    await waitFor(() =>
-      expect(attachFile).toHaveBeenCalledWith(images[0].path),
-    );
+    const card = screen.getByText("un renard dans la neige").closest("article") as HTMLElement;
+    fireEvent.click(within(card).getByRole("button", { name: "Envoyer dans le chat" }));
+    await waitFor(() => expect(attachFile).toHaveBeenCalledWith(images[0].path));
     await waitFor(() => expect(useAppStore.getState().view).toBe("chat"));
   });
 
   it("supprime une image après confirmation", async () => {
     render(<GalleryView />);
     await screen.findByText("un renard dans la neige");
-    const card = screen
-      .getByText("un renard dans la neige")
-      .closest("article") as HTMLElement;
+    const card = screen.getByText("un renard dans la neige").closest("article") as HTMLElement;
     fireEvent.click(within(card).getByRole("button", { name: "Supprimer" }));
 
     const dialog = await screen.findByRole("alertdialog");
@@ -155,18 +138,14 @@ describe("Galerie", () => {
         imageId: "img-1",
       }),
     );
-    await waitFor(() =>
-      expect(screen.queryByText("un renard dans la neige")).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByText("un renard dans la neige")).toBeNull());
   });
 
   it("exporte un PNG via le dialogue de sauvegarde", async () => {
     vi.mocked(save).mockImplementation(async () => "/home/azero/Images/renard");
     render(<GalleryView />);
     await screen.findByText("un renard dans la neige");
-    const card = screen
-      .getByText("un renard dans la neige")
-      .closest("article") as HTMLElement;
+    const card = screen.getByText("un renard dans la neige").closest("article") as HTMLElement;
     fireEvent.click(within(card).getByRole("button", { name: "Exporter" }));
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("images_export", {

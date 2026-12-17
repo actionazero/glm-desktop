@@ -11,12 +11,7 @@ type ExternalLinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> &
  * le clic ouvre le navigateur système via Tauri au lieu de naviguer dans la
  * WebView, ce qui ne faisait rien avec `target="_blank"`.
  */
-export function ExternalLink({
-  href,
-  children,
-  onClick,
-  ...rest
-}: ExternalLinkProps) {
+export function ExternalLink({ href, children, onClick, ...rest }: ExternalLinkProps) {
   function handleClick(event: MouseEvent<HTMLAnchorElement>) {
     onClick?.(event);
     if (event.defaultPrevented || !isExternalHref(href)) return;

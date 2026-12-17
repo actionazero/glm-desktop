@@ -18,15 +18,12 @@ const MODE_BASE = {
 } as const;
 
 async function setBudget(page: Page, budget: Record<string, unknown>) {
-  await page.evaluate(
-    (value) => {
-      const e2e = (window as unknown as { __glmE2E?: { chat: { setState: (s: unknown) => void } } })
-        .__glmE2E;
-      if (!e2e) throw new Error("Point d'entrée E2E absent");
-      e2e.chat.setState({ budget: value, status: "idle" });
-    },
-    budget,
-  );
+  await page.evaluate((value) => {
+    const e2e = (window as unknown as { __glmE2E?: { chat: { setState: (s: unknown) => void } } })
+      .__glmE2E;
+    if (!e2e) throw new Error("Point d'entrée E2E absent");
+    e2e.chat.setState({ budget: value, status: "idle" });
+  }, budget);
 }
 
 async function openSeededApp(page: Page) {
@@ -69,9 +66,7 @@ test("le témoin de budget épuisé reste dans la ligne méta du composer", asyn
   const after = await page.evaluate(() => {
     const wrap = document.querySelector(".composer-wrap")!.getBoundingClientRect();
     const meta = document.querySelector(".composer-meta")!.getBoundingClientRect();
-    const button = document
-      .querySelector(".composer-budget.is-action")!
-      .getBoundingClientRect();
+    const button = document.querySelector(".composer-budget.is-action")!.getBoundingClientRect();
     return {
       wrap: wrap.height,
       meta: meta.height,

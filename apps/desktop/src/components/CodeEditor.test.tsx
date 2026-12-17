@@ -75,9 +75,7 @@ describe("CodeEditor", () => {
     expect(onChange).toHaveBeenCalledWith("const a = 2;\n");
 
     // Tant que le parent n'a pas propagé le contenu, le bouton reste inactif.
-    expect(
-      screen.getByRole("button", { name: /Enregistrer/ }).hasAttribute("disabled"),
-    ).toBe(true);
+    expect(screen.getByRole("button", { name: /Enregistrer/ }).hasAttribute("disabled")).toBe(true);
 
     rerender(
       <CodeEditor

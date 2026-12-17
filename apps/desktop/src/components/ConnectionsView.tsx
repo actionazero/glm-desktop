@@ -1,15 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import {
-  Cable,
-  Check,
-  RefreshCw,
-  Search,
-  ShieldCheck,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Cable, Check, RefreshCw, Search, ShieldCheck, Trash2, X } from "lucide-react";
 import type {
   ConnectorConfigView,
   ConnectionCategory,
@@ -22,17 +14,10 @@ import { ConnectorIcon } from "../lib/connectorIcons";
 import { translate, type MessageKey } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
 
-const CATEGORIES: ConnectionCategory[] = [
-  "messaging",
-  "email-calendar",
-  "productivity",
-];
+const CATEGORIES: ConnectionCategory[] = ["messaging", "email-calendar", "productivity"];
 
 type ConfigDraft = ConnectorConfigView;
-type Translate = (
-  key: MessageKey,
-  vars?: Record<string, string | number>,
-) => string;
+type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string;
 
 function categoryKey(category: ConnectionCategory): MessageKey {
   return `connections.category.${category}` as MessageKey;
@@ -76,16 +61,10 @@ interface E2EConnectionsMock {
 
 function browserConnectionsMock(): E2EConnectionsMock | undefined {
   if (typeof window === "undefined") return undefined;
-  return (
-    window as unknown as { __glmE2E?: E2EConnectionsMock }
-  ).__glmE2E;
+  return (window as unknown as { __glmE2E?: E2EConnectionsMock }).__glmE2E;
 }
 
-function withLog(
-  connection: ConnectionView,
-  level: string,
-  message: string,
-): ConnectionView {
+function withLog(connection: ConnectionView, level: string, message: string): ConnectionView {
   const now = Date.now();
   return {
     ...connection,
@@ -104,10 +83,7 @@ function withLog(
 
 export function ConnectionsView() {
   const locale = useAppStore((state) => state.locale);
-  const t = useCallback<Translate>(
-    (key, vars) => translate(locale, key, vars),
-    [locale],
-  );
+  const t = useCallback<Translate>((key, vars) => translate(locale, key, vars), [locale]);
 
   const [connections, setConnections] = useState<ConnectionView[]>([]);
   const [events, setEvents] = useState<ConnectionEventItem[]>([]);
@@ -121,8 +97,7 @@ export function ConnectionsView() {
   const [oauthBusy, setOauthBusy] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [whatsappQr, setWhatsappQr] = useState<string | null>(null);
-  const [pendingDisconnect, setPendingDisconnect] =
-    useState<ConnectionView | null>(null);
+  const [pendingDisconnect, setPendingDisconnect] = useState<ConnectionView | null>(null);
 
   const [draft, setDraft] = useState<ConfigDraft>({
     baseUrl: "",
@@ -174,7 +149,7 @@ export function ConnectionsView() {
       setEvents(recent);
       setError(null);
       setSelected((current) =>
-        current ? list.find((entry) => entry.id === current.id) ?? null : null,
+        current ? (list.find((entry) => entry.id === current.id) ?? null) : null,
       );
       return list;
     } catch (loadError) {
@@ -235,9 +210,7 @@ export function ConnectionsView() {
       if (category !== "all" && connection.category !== category) return false;
       if (!needle) return true;
       const label = t(`connections.${connection.id}.label` as MessageKey);
-      const description = t(
-        `connections.${connection.id}.description` as MessageKey,
-      );
+      const description = t(`connections.${connection.id}.description` as MessageKey);
       return (
         label.toLowerCase().includes(needle) ||
         description.toLowerCase().includes(needle) ||
@@ -246,24 +219,19 @@ export function ConnectionsView() {
     });
   }, [connections, category, query, t]);
 
-  const active = connections.filter(
-    (connection) => connection.status === "connected",
-  ).length;
+  const active = connections.filter((connection) => connection.status === "connected").length;
 
   const activeEvents = useMemo(() => {
     return events
       .filter((event) => {
-        const connection = connections.find(
-          (entry) => entry.id === event.connectionId,
-        );
+        const connection = connections.find((entry) => entry.id === event.connectionId);
         return connection && connection.enabled && connection.status !== "disabled";
       })
       .slice(0, 10);
   }, [events, connections]);
 
   const groups = useMemo(() => {
-    const visible =
-      category === "all" ? CATEGORIES : [category as ConnectionCategory];
+    const visible = category === "all" ? CATEGORIES : [category as ConnectionCategory];
     return visible
       .map((entry) => ({
         category: entry,
@@ -456,9 +424,7 @@ export function ConnectionsView() {
           if (selected?.id === connection.id) setSelected(updated);
           await load();
           setNotice(
-            updated.status === "connected"
-              ? t("connections.testOk")
-              : t("connections.testFailed"),
+            updated.status === "connected" ? t("connections.testOk") : t("connections.testFailed"),
           );
           return;
         }
@@ -469,9 +435,7 @@ export function ConnectionsView() {
       if (selected?.id === connection.id) setSelected(updated);
       await load();
       setNotice(
-        updated.status === "connected"
-          ? t("connections.testOk")
-          : t("connections.testFailed"),
+        updated.status === "connected" ? t("connections.testOk") : t("connections.testFailed"),
       );
     } catch (testError) {
       const list = await load();
@@ -491,9 +455,7 @@ export function ConnectionsView() {
     setError(null);
     try {
       const updated = await invoke<ConnectionView>(
-        field === "enabled"
-          ? "connection_set_enabled"
-          : "connection_set_send_allowed",
+        field === "enabled" ? "connection_set_enabled" : "connection_set_send_allowed",
         field === "enabled"
           ? { id: connection.id, enabled: !connection.enabled }
           : { id: connection.id, allowed: !connection.sendAllowed },
@@ -608,9 +570,7 @@ export function ConnectionsView() {
   }
 
   function logEntries(connection: ConnectionView) {
-    return connection.syncLogs.length > 0
-      ? connection.syncLogs
-      : connection.logs;
+    return connection.syncLogs.length > 0 ? connection.syncLogs : connection.logs;
   }
 
   function card(connection: ConnectionView) {
@@ -636,10 +596,10 @@ export function ConnectionsView() {
             {errorText(t, connection)}
             {connection.nextRetryAt
               ? ` · ${t("connections.retryAt", {
-                  time: new Date(connection.nextRetryAt).toLocaleTimeString(
-                    locale,
-                    { hour: "2-digit", minute: "2-digit" },
-                  ),
+                  time: new Date(connection.nextRetryAt).toLocaleTimeString(locale, {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  }),
                 })}`
               : ""}
           </p>
@@ -652,17 +612,11 @@ export function ConnectionsView() {
             })}
           </span>
           <span>
-            {connection.sendAllowed
-              ? t("connections.sendOn")
-              : t("connections.readOnly")}
+            {connection.sendAllowed ? t("connections.sendOn") : t("connections.readOnly")}
           </span>
         </div>
         <footer className="connection-card-actions">
-          <button
-            type="button"
-            className="cta-button cta-primary"
-            onClick={() => open(connection)}
-          >
+          <button type="button" className="cta-button cta-primary" onClick={() => open(connection)}>
             {connection.status === "connected" || connection.status === "error"
               ? t("connections.configure")
               : t("connections.connect")}
@@ -674,11 +628,7 @@ export function ConnectionsView() {
               onClick={() => void testConnection(connection)}
               disabled={testing}
             >
-              <RefreshCw
-                size={13}
-                strokeWidth={1.6}
-                className={testing ? "spin" : undefined}
-              />
+              <RefreshCw size={13} strokeWidth={1.6} className={testing ? "spin" : undefined} />
               {t("connections.test")}
             </button>
           )}
@@ -721,11 +671,7 @@ export function ConnectionsView() {
             <p className="connections-subtitle">{t("connections.subtitle")}</p>
           </div>
           <div className="connections-header-actions">
-            <div
-              className="connections-tabs"
-              role="tablist"
-              aria-label={t("connections.title")}
-            >
+            <div className="connections-tabs" role="tablist" aria-label={t("connections.title")}>
               <button
                 type="button"
                 role="tab"
@@ -791,15 +737,11 @@ export function ConnectionsView() {
                   className={`skill-filter ${category === entry ? "is-active" : ""}`}
                   onClick={() => setCategory(entry)}
                 >
-                  {entry === "all"
-                    ? t("connections.filter.all")
-                    : t(categoryKey(entry))}
+                  {entry === "all" ? t("connections.filter.all") : t(categoryKey(entry))}
                   <span>
                     {entry === "all"
                       ? connections.length
-                      : connections.filter(
-                          (connection) => connection.category === entry,
-                        ).length}
+                      : connections.filter((connection) => connection.category === entry).length}
                   </span>
                 </button>
               ))}
@@ -832,9 +774,7 @@ export function ConnectionsView() {
             ) : (
               <ul className="connection-feed-list">
                 {activeEvents.map((event) => {
-                  const connection = connections.find(
-                    (entry) => entry.id === event.connectionId,
-                  );
+                  const connection = connections.find((entry) => entry.id === event.connectionId);
                   if (!connection) return null;
                   return (
                     <li key={event.id}>
@@ -846,23 +786,13 @@ export function ConnectionsView() {
                         <span className="connection-feed-head">
                           <ConnectorIcon id={event.connectionId} size={14} />
                           <strong>
-                            {t(
-                              `connections.${event.connectionId}.label` as MessageKey,
-                            )}
+                            {t(`connections.${event.connectionId}.label` as MessageKey)}
                           </strong>
-                          <span className="connection-feed-kind">
-                            {event.kind}
-                          </span>
-                          <time>
-                            {new Date(event.createdAt).toLocaleString(locale)}
-                          </time>
+                          <span className="connection-feed-kind">{event.kind}</span>
+                          <time>{new Date(event.createdAt).toLocaleString(locale)}</time>
                         </span>
-                        <span className="connection-feed-title">
-                          {event.title}
-                        </span>
-                        <span className="connection-feed-preview">
-                          {event.body.slice(0, 240)}
-                        </span>
+                        <span className="connection-feed-title">{event.title}</span>
+                        <span className="connection-feed-preview">{event.body.slice(0, 240)}</span>
                       </button>
                     </li>
                   );
@@ -885,17 +815,13 @@ export function ConnectionsView() {
                 <h3>{t(categoryKey(group.category))}</h3>
                 <span>{group.items.length}</span>
               </header>
-              <div className="connections-grid">
-                {group.items.map(card)}
-              </div>
+              <div className="connections-grid">{group.items.map(card)}</div>
             </section>
           ))}
 
-        {tab === "connectors" &&
-          groups.length === 0 &&
-          connections.length > 0 && (
-            <p className="skills-empty">{t("connections.noResults")}</p>
-          )}
+        {tab === "connectors" && groups.length === 0 && connections.length > 0 && (
+          <p className="skills-empty">{t("connections.noResults")}</p>
+        )}
 
         {notice && (
           <div className="topbar-toast skills-toast" role="status">
@@ -906,14 +832,14 @@ export function ConnectionsView() {
 
       {selected && (
         <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            setSelected(null);
-          }
-        }}
-      >
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setSelected(null);
+            }
+          }}
+        >
           <div
             className="modal modal--connection"
             role="dialog"
@@ -966,16 +892,12 @@ export function ConnectionsView() {
                   <strong>{t("connections.status.error")}</strong>
                   <p>{errorText(t, selected)}</p>
                   {selected.message && (
-                    <code className="connection-error-detail">
-                      {selected.message}
-                    </code>
+                    <code className="connection-error-detail">{selected.message}</code>
                   )}
                   {selected.nextRetryAt && (
                     <p className="field-hint">
                       {t("connections.retryAt", {
-                        time: new Date(selected.nextRetryAt).toLocaleString(
-                          locale,
-                        ),
+                        time: new Date(selected.nextRetryAt).toLocaleString(locale),
                       })}
                     </p>
                   )}
@@ -1121,13 +1043,9 @@ export function ConnectionsView() {
                     disabled={oauthBusy}
                   >
                     <ShieldCheck size={15} strokeWidth={1.5} />
-                    {oauthBusy
-                      ? t("connections.oauthPending")
-                      : t("connections.oauthStart")}
+                    {oauthBusy ? t("connections.oauthPending") : t("connections.oauthStart")}
                   </button>
-                  <p className="field-hint">
-                    {t("connections.oauthFieldsHint")}
-                  </p>
+                  <p className="field-hint">{t("connections.oauthFieldsHint")}</p>
                   {oauthError && (
                     <p className="mcp-error connection-oauth-error" role="alert">
                       {oauthError}
@@ -1156,9 +1074,7 @@ export function ConnectionsView() {
                     type="button"
                     className="cta-button cta-primary"
                     onClick={() =>
-                      void (selected.auth === "password"
-                        ? connectPassword()
-                        : connectToken())
+                      void (selected.auth === "password" ? connectPassword() : connectToken())
                     }
                     disabled={
                       busy === "token" ||
@@ -1173,9 +1089,7 @@ export function ConnectionsView() {
 
               {selected.auth === "gateway" && (
                 <div className="connection-whatsapp">
-                  <p className="settings-footnote">
-                    {t("connections.whatsappHint")}
-                  </p>
+                  <p className="settings-footnote">{t("connections.whatsappHint")}</p>
                   <div className="connection-token-row">
                     <button
                       type="button"
@@ -1216,16 +1130,10 @@ export function ConnectionsView() {
                         <li key={conversation.externalId}>
                           <div>
                             <strong>{conversation.title}</strong>
-                            {conversation.lastSender && (
-                              <span>{conversation.lastSender}</span>
-                            )}
+                            {conversation.lastSender && <span>{conversation.lastSender}</span>}
                           </div>
                           <p>{conversation.lastMessage}</p>
-                          <time>
-                            {new Date(
-                              conversation.lastMessageAt,
-                            ).toLocaleString(locale)}
-                          </time>
+                          <time>{new Date(conversation.lastMessageAt).toLocaleString(locale)}</time>
                         </li>
                       ))}
                     </ul>
@@ -1265,11 +1173,7 @@ export function ConnectionsView() {
                 >
                   {t("connections.disconnect")}
                 </button>
-                <button
-                  type="button"
-                  className="cta-button"
-                  onClick={() => void purge(selected)}
-                >
+                <button type="button" className="cta-button" onClick={() => void purge(selected)}>
                   <Trash2 size={14} strokeWidth={1.5} />
                   {t("connections.purge")}
                 </button>
@@ -1283,9 +1187,7 @@ export function ConnectionsView() {
                   <ul>
                     {logEntries(selected).map((entry, index) => (
                       <li key={`${entry.createdAt}-${index}`}>
-                        <span className={`log-level is-${entry.level}`}>
-                          {entry.level}
-                        </span>
+                        <span className={`log-level is-${entry.level}`}>{entry.level}</span>
                         <span>{entry.message}</span>
                         {(entry.kind === "sync" || entry.items > 0) && (
                           <span className="connection-log-items">
@@ -1294,9 +1196,7 @@ export function ConnectionsView() {
                             })}
                           </span>
                         )}
-                        <time>
-                          {new Date(entry.createdAt).toLocaleString(locale)}
-                        </time>
+                        <time>{new Date(entry.createdAt).toLocaleString(locale)}</time>
                       </li>
                     ))}
                   </ul>

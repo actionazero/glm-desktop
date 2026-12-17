@@ -255,8 +255,7 @@ export const useStudioStore = create<StudioState>()((set, get) => ({
     }
   },
 
-  clearSearch: () =>
-    set({ query: "", searchHits: [], searchTruncated: false }),
+  clearSearch: () => set({ query: "", searchHits: [], searchTruncated: false }),
 
   openFromChat: (code, language) => {
     const extension = extensionForLanguage(language);
@@ -280,15 +279,11 @@ export const useStudioStore = create<StudioState>()((set, get) => ({
   },
 
   updateContent: (content) =>
-    set((state) =>
-      state.editor ? { editor: { ...state.editor, content } } : {},
-    ),
+    set((state) => (state.editor ? { editor: { ...state.editor, content } } : {})),
 
   setSavePath: (path) =>
     set((state) =>
-      state.editor
-        ? { editor: { ...state.editor, name: path, path: path || null } }
-        : {},
+      state.editor ? { editor: { ...state.editor, name: path, path: path || null } } : {},
     ),
 
   save: async () => {
@@ -391,8 +386,7 @@ export const useStudioStore = create<StudioState>()((set, get) => ({
         files: string[];
       }>("studio_git_diff", { staged, path });
       get().openDiff({
-        title:
-          path ?? (staged ? "Modifications indexées" : "Modifications locales"),
+        title: path ?? (staged ? "Modifications indexées" : "Modifications locales"),
         text: result.text,
         readOnly: false,
         filePath: path,
@@ -420,10 +414,7 @@ export const useStudioStore = create<StudioState>()((set, get) => ({
   applyHunk: async (payload) => {
     if (!inTauri()) return false;
     const editor = get().editor;
-    if (
-      editor?.path === payload.path &&
-      editor.content !== editor.original
-    ) {
+    if (editor?.path === payload.path && editor.content !== editor.original) {
       set({
         error:
           "Ce fichier a des modifications non enregistrées : enregistrez-le ou rechargez-le avant d'appliquer un hunk.",

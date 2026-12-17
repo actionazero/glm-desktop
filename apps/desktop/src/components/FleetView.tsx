@@ -95,10 +95,7 @@ export function MissionDialog({ onClose }: { onClose: () => void }) {
   const [repoIsGit, setRepoIsGit] = useState<boolean | null>(null);
 
   // Seuls les agents activés dans la flotte sont proposés à la mission.
-  const fleetAgents = useMemo(
-    () => agents.filter((agent) => agent.enabled !== false),
-    [agents],
-  );
+  const fleetAgents = useMemo(() => agents.filter((agent) => agent.enabled !== false), [agents]);
   const disabledCount = agents.length - fleetAgents.length;
 
   useEffect(() => {
@@ -115,11 +112,7 @@ export function MissionDialog({ onClose }: { onClose: () => void }) {
         try {
           const ids = JSON.parse(raw) as string[];
           setSelected(
-            ids.filter((id) =>
-              fleetAgents.some(
-                (agent) => agent.id === id && agent.installed,
-              ),
-            ),
+            ids.filter((id) => fleetAgents.some((agent) => agent.id === id && agent.installed)),
           );
         } catch {
           // réglage invalide : aucune présélection
@@ -169,9 +162,7 @@ export function MissionDialog({ onClose }: { onClose: () => void }) {
 
   function toggle(id: string) {
     setSelected((current) =>
-      current.includes(id)
-        ? current.filter((item) => item !== id)
-        : [...current, id],
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
     );
   }
 
@@ -194,14 +185,14 @@ export function MissionDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            onClose();
-          }
-        }}
-      >
+      className="modal-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
       <div
         className="modal modal--mission"
         role="dialog"
@@ -263,21 +254,14 @@ export function MissionDialog({ onClose }: { onClose: () => void }) {
 
           <div className="field">
             <span>{t("fleet.agents")}</span>
-            <AgentGallery
-              agents={fleetAgents}
-              selected={selected}
-              onToggle={toggle}
-              searchable
-            />
+            <AgentGallery agents={fleetAgents} selected={selected} onToggle={toggle} searchable />
             {disabledCount > 0 && (
               <span className="field-hint">
                 {t("fleet.someDisabled", { count: disabledCount })}
               </span>
             )}
             <span className="field-hint">
-              {repoIsGit === false
-                ? t("fleet.directInstances")
-                : t("fleet.instances")}
+              {repoIsGit === false ? t("fleet.directInstances") : t("fleet.instances")}
             </span>
           </div>
 
@@ -295,9 +279,7 @@ export function MissionDialog({ onClose }: { onClose: () => void }) {
               type="button"
               className="cta-button cta-primary"
               onClick={() => void launch()}
-              disabled={
-                !repo.trim() || !task.trim() || selected.length === 0 || busy
-              }
+              disabled={!repo.trim() || !task.trim() || selected.length === 0 || busy}
             >
               <Rocket size={15} strokeWidth={1.5} />
               {busy ? t("fleet.launching") : t("fleet.launch")}
@@ -328,8 +310,7 @@ function RunCard({
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
 
-  const agentName =
-    agents.find((agent) => agent.id === run.agent)?.name ?? run.agent;
+  const agentName = agents.find((agent) => agent.id === run.agent)?.name ?? run.agent;
   const running = run.status === "running" || run.status === "queued";
   const providerName = run.providerName ?? run.providerId;
 
@@ -339,9 +320,7 @@ function RunCard({
         <DotAvatar seed={run.agent} size={30} name={agentName} />
         <div className="run-card-title">
           <strong>{agentName}</strong>
-          <span className={`run-status run-status--${run.status}`}>
-            {t(statusKey(run.status))}
-          </span>
+          <span className={`run-status run-status--${run.status}`}>{t(statusKey(run.status))}</span>
         </div>
       </header>
 
@@ -349,9 +328,7 @@ function RunCard({
 
       <div className="run-meta">
         <span
-          className={`run-provider ${
-            providerName ? "" : "run-provider--default"
-          }`}
+          className={`run-provider ${providerName ? "" : "run-provider--default"}`}
           title={t("fleet.run.providerTitle")}
         >
           <Cpu size={12} />
@@ -363,9 +340,7 @@ function RunCard({
           <GitBranch size={12} />
           {run.branch}
         </span>
-        {run.mode === "direct" && (
-          <span className="run-mode">{t("fleet.modeDirect")}</span>
-        )}
+        {run.mode === "direct" && <span className="run-mode">{t("fleet.modeDirect")}</span>}
         {run.filesChanged > 0 && (
           <span className="run-stats">
             {t("fleet.files", { count: run.filesChanged })}{" "}
@@ -376,20 +351,10 @@ function RunCard({
       </div>
 
       <footer className="run-actions">
-        <button
-          type="button"
-          className="text-button"
-          onClick={onDiff}
-          disabled={!run.diff}
-        >
+        <button type="button" className="text-button" onClick={onDiff} disabled={!run.diff}>
           {t("fleet.diff")}
         </button>
-        <button
-          type="button"
-          className="text-button"
-          onClick={onLog}
-          disabled={!run.output}
-        >
+        <button type="button" className="text-button" onClick={onLog} disabled={!run.output}>
           <Terminal size={13} /> {t("fleet.log")}
         </button>
         <button
@@ -402,19 +367,11 @@ function RunCard({
         </button>
         <span className="run-actions-spacer" />
         {running ? (
-          <button
-            type="button"
-            className="text-button run-stop"
-            onClick={() => void stop(run.id)}
-          >
+          <button type="button" className="text-button run-stop" onClick={() => void stop(run.id)}>
             <Square size={12} /> {t("fleet.stop")}
           </button>
         ) : (
-          <button
-            type="button"
-            className="text-button run-delete"
-            onClick={onDelete}
-          >
+          <button type="button" className="text-button run-delete" onClick={onDelete}>
             <Trash2 size={13} /> {t("fleet.delete")}
           </button>
         )}
@@ -448,14 +405,14 @@ function PanelDialog({
 
   return (
     <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            onClose();
-          }
-        }}
-      >
+      className="modal-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
       <div
         className="modal modal--panel"
         role="dialog"
@@ -470,11 +427,7 @@ function PanelDialog({
             <h2 id="panel-title">{title}</h2>
           </div>
           <div className="panel-actions">
-            <button
-              type="button"
-              className="cta-button"
-              onClick={() => void copy()}
-            >
+            <button type="button" className="cta-button" onClick={() => void copy()}>
               <Copy size={14} strokeWidth={1.5} />
               {copied ? t("fleet.copied") : t("fleet.copy")}
             </button>
@@ -496,20 +449,14 @@ function PanelDialog({
   );
 }
 
-function AgentManagerDialog({
-  onClose,
-}: {
-  onClose: () => void;
-}) {
+function AgentManagerDialog({ onClose }: { onClose: () => void }) {
   const locale = useAppStore((state) => state.locale);
   const agents = useFleetStore((state) => state.agents);
   const load = useFleetStore((state) => state.load);
   const setEnabled = useFleetStore((state) => state.setEnabled);
   const setEndpoint = useFleetStore((state) => state.setEndpoint);
   const providers = useProviders();
-  const [editing, setEditing] = useState<CustomAgent | null | undefined>(
-    undefined,
-  );
+  const [editing, setEditing] = useState<CustomAgent | null | undefined>(undefined);
   const [editingEndpoint, setEditingEndpoint] = useState<{
     providerId: string | null;
     model: string | null;
@@ -519,9 +466,7 @@ function AgentManagerDialog({
     translate(locale, key, vars);
 
   async function edit(agent: AgentInfo) {
-    const customs = await invoke<CustomAgent[]>("custom_agents_list").catch(
-      () => [],
-    );
+    const customs = await invoke<CustomAgent[]>("custom_agents_list").catch(() => []);
     setEditing(customs.find((item) => item.id === agent.id) ?? null);
     setEditingEndpoint({
       providerId: agent.endpointProvider,
@@ -530,17 +475,13 @@ function AgentManagerDialog({
   }
 
   async function confirmDelete(agent: AgentInfo) {
-    const customs = await invoke<CustomAgent[]>("custom_agents_list").catch(
-      () => [],
-    );
+    const customs = await invoke<CustomAgent[]>("custom_agents_list").catch(() => []);
     setPendingDelete(customs.find((item) => item.id === agent.id) ?? null);
   }
 
   async function remove() {
     if (!pendingDelete) return;
-    await invoke("custom_agent_delete", { id: pendingDelete.id }).catch(
-      () => undefined,
-    );
+    await invoke("custom_agent_delete", { id: pendingDelete.id }).catch(() => undefined);
     setPendingDelete(null);
     await load();
   }
@@ -597,9 +538,7 @@ function AgentManagerDialog({
               onEdit={(agent) => void edit(agent)}
               onDelete={(agent) => void confirmDelete(agent)}
               onEnabledChange={(id, enabled) => void setEnabled(id, enabled)}
-              onEndpointChange={(id, providerId, model) =>
-                void setEndpoint(id, providerId, model)
-              }
+              onEndpointChange={(id, providerId, model) => void setEndpoint(id, providerId, model)}
               providers={providers}
               searchable
             />
@@ -655,9 +594,7 @@ export function FleetView() {
   const missionOpen = useFleetStore((state) => state.missionOpen);
   const setMissionOpen = useFleetStore((state) => state.setMissionOpen);
 
-  const [panel, setPanel] = useState<{ title: string; content: string } | null>(
-    null,
-  );
+  const [panel, setPanel] = useState<{ title: string; content: string } | null>(null);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<AgentRun | null>(null);
   const [managerOpen, setManagerOpen] = useState(false);
@@ -682,12 +619,8 @@ export function FleetView() {
   }, [load]);
 
   useEffect(() => {
-    const listener = listen<AgentRun>(EVENT_UPDATE, (event) =>
-      apply(event.payload),
-    );
-    const taskListener = listen<FleetTask>(EVENT_TASK, (event) =>
-      applyTask(event.payload),
-    );
+    const listener = listen<AgentRun>(EVENT_UPDATE, (event) => apply(event.payload));
+    const taskListener = listen<FleetTask>(EVENT_TASK, (event) => applyTask(event.payload));
     return () => {
       void listener.then((unlisten) => unlisten());
       void taskListener.then((unlisten) => unlisten());
@@ -703,27 +636,20 @@ export function FleetView() {
     }
     return Array.from(grouped.entries()).map(([runId, items]) => ({
       runId,
-      tasks: items
-        .slice()
-        .sort((left, right) => left.position - right.position),
+      tasks: items.slice().sort((left, right) => left.position - right.position),
     }));
   }, [tasks]);
 
   const groups = useMemo(
     () => ({
-      active: runs.filter(
-        (run) => run.status === "queued" || run.status === "running",
-      ),
+      active: runs.filter((run) => run.status === "queued" || run.status === "running"),
       done: runs.filter((run) => run.status === "done"),
-      failed: runs.filter(
-        (run) => run.status === "failed" || run.status === "stopped",
-      ),
+      failed: runs.filter((run) => run.status === "failed" || run.status === "stopped"),
     }),
     [runs],
   );
 
-  const agentName = (id: string) =>
-    agents.find((agent) => agent.id === id)?.name ?? id;
+  const agentName = (id: string) => agents.find((agent) => agent.id === id)?.name ?? id;
 
   const refreshRun = async (runId: string) => {
     try {
@@ -756,11 +682,7 @@ export function FleetView() {
               {t("fleet.reevaluate")}
             </button>
             {groups.done.some((run) => run.mode === "worktree") && (
-              <button
-                type="button"
-                className="cta-button"
-                onClick={() => setMergeOpen(true)}
-              >
+              <button type="button" className="cta-button" onClick={() => setMergeOpen(true)}>
                 <GitMerge size={16} strokeWidth={1.5} />
                 {t("fleet.merge")}
               </button>
@@ -783,11 +705,7 @@ export function FleetView() {
               <Users size={15} strokeWidth={1.5} />
               {t("subagent.launch")}
             </button>
-            <button
-              type="button"
-              className="cta-button"
-              onClick={() => setAddOpen(true)}
-            >
+            <button type="button" className="cta-button" onClick={() => setAddOpen(true)}>
               <Plus size={15} strokeWidth={1.5} />
               {t("fleet.addAgent")}
             </button>
@@ -806,11 +724,7 @@ export function FleetView() {
         {error && (
           <div className="fleet-error" role="alert">
             <span>{error}</span>
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => setError(null)}
-            >
+            <button type="button" className="text-button" onClick={() => setError(null)}>
               {t("common.dismiss")}
             </button>
           </div>
@@ -834,12 +748,8 @@ export function FleetView() {
             {missions.map((mission) => (
               <div className="fleet-mission" key={mission.runId}>
                 <header className="fleet-mission-head">
-                  <strong>
-                    {t("fleet.tasks.mission", { id: mission.runId.slice(0, 8) })}
-                  </strong>
-                  <span>
-                    {t("fleet.tasks.count", { count: mission.tasks.length })}
-                  </span>
+                  <strong>{t("fleet.tasks.mission", { id: mission.runId.slice(0, 8) })}</strong>
+                  <span>{t("fleet.tasks.count", { count: mission.tasks.length })}</span>
                 </header>
                 <div className="fleet-task-graph">
                   {mission.tasks.map((task) => (
@@ -850,9 +760,7 @@ export function FleetView() {
                       <header>
                         <span className="fleet-task-id">{task.taskId}</span>
                         <strong>{agentName(task.agentId)}</strong>
-                        <span
-                          className={`fleet-task-status is-${task.status}`}
-                        >
+                        <span className={`fleet-task-status is-${task.status}`}>
                           {t(taskStatusKey(task.status))}
                         </span>
                       </header>
@@ -865,9 +773,7 @@ export function FleetView() {
                         </span>
                       )}
                       {task.resultSummary && (
-                        <p className="fleet-task-summary">
-                          {task.resultSummary}
-                        </p>
+                        <p className="fleet-task-summary">{task.resultSummary}</p>
                       )}
                       <footer>
                         {task.diff && (
@@ -892,9 +798,7 @@ export function FleetView() {
                             type="button"
                             className="text-button"
                             onClick={() =>
-                              void retryTask(task.runId, task.taskId).catch(
-                                () => undefined,
-                              )
+                              void retryTask(task.runId, task.taskId).catch(() => undefined)
                             }
                           >
                             <RefreshCw size={12} /> {t("fleet.tasks.retry")}
@@ -967,9 +871,7 @@ export function FleetView() {
                       onDelete={() => setPendingDelete(run)}
                     />
                   ))}
-                  {items.length === 0 && (
-                    <p className="kanban-empty">—</p>
-                  )}
+                  {items.length === 0 && <p className="kanban-empty">—</p>}
                 </div>
               </section>
             ))}
@@ -979,14 +881,9 @@ export function FleetView() {
 
       {missionOpen && <MissionDialog onClose={() => setMissionOpen(false)} />}
 
-      {managerOpen && (
-        <AgentManagerDialog onClose={() => setManagerOpen(false)} />
-      )}
+      {managerOpen && <AgentManagerDialog onClose={() => setManagerOpen(false)} />}
 
-      <SubagentLaunchDialog
-        open={subagentOpen}
-        onClose={() => setSubagentOpen(false)}
-      />
+      <SubagentLaunchDialog open={subagentOpen} onClose={() => setSubagentOpen(false)} />
 
       {addOpen && (
         <CustomAgentDialog
@@ -1011,11 +908,7 @@ export function FleetView() {
       )}
 
       {panel && (
-        <PanelDialog
-          title={panel.title}
-          content={panel.content}
-          onClose={() => setPanel(null)}
-        />
+        <PanelDialog title={panel.title} content={panel.content} onClose={() => setPanel(null)} />
       )}
 
       <ConfirmDialog

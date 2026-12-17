@@ -8,13 +8,7 @@ import { translate, type MessageKey } from "../i18n";
 import { SubagentRoleIcon } from "../lib/subagentIcons";
 import { SubagentTemplatesDialog } from "./SubagentTemplatesDialog";
 
-export function SubagentLaunchDialog({
-  open,
-  onClose,
-}: {
-  open: boolean;
-  onClose: () => void;
-}) {
+export function SubagentLaunchDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const locale = useAppStore((state) => state.locale);
   const templates = useSubagentsStore((state) => state.templates);
   const loadTemplates = useSubagentsStore((state) => state.loadTemplates);
@@ -75,12 +69,7 @@ export function SubagentLaunchDialog({
     setBusy(true);
     setError(null);
     try {
-      const view = await start(
-        repo.trim(),
-        task.trim(),
-        templateId || null,
-        null,
-      );
+      const view = await start(repo.trim(), task.trim(), templateId || null, null);
       setNotice(t("subagent.launched", { branch: view.branch }));
       setTask("");
       window.setTimeout(onClose, 900);
@@ -150,9 +139,7 @@ export function SubagentLaunchDialog({
                 <select
                   value={maxParallel}
                   aria-label={t("subagent.parallelism")}
-                  onChange={(event) =>
-                    void changeParallel(Number(event.target.value) || 1)
-                  }
+                  onChange={(event) => void changeParallel(Number(event.target.value) || 1)}
                 >
                   {[1, 2, 3, 4, 5, 6, 7, 8].map((value) => (
                     <option key={value} value={value}>
@@ -172,11 +159,7 @@ export function SubagentLaunchDialog({
             <section className="field">
               <div className="subagent-role-head">
                 <span>{t("subagent.role")}</span>
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => setManageOpen(true)}
-                >
+                <button type="button" className="text-button" onClick={() => setManageOpen(true)}>
                   <Settings2 size={13} strokeWidth={1.6} />
                   {t("templates.manage")}
                 </button>
@@ -190,11 +173,7 @@ export function SubagentLaunchDialog({
                   onChange={(event) => setQuery(event.target.value)}
                 />
               </div>
-              <div
-                className="subagent-role-list"
-                role="radiogroup"
-                aria-label={t("subagent.role")}
-              >
+              <div className="subagent-role-list" role="radiogroup" aria-label={t("subagent.role")}>
                 <button
                   type="button"
                   role="radio"
@@ -226,9 +205,7 @@ export function SubagentLaunchDialog({
                       <strong>
                         {template.name}
                         {template.isPreset && (
-                          <span className="bot-card-preset">
-                            {t("bots.preset")}
-                          </span>
+                          <span className="bot-card-preset">{t("bots.preset")}</span>
                         )}
                       </strong>
                       <span>{template.description}</span>
@@ -287,9 +264,7 @@ export function SubagentLaunchDialog({
           </div>
         </div>
       </div>
-      {manageOpen && (
-        <SubagentTemplatesDialog onClose={() => setManageOpen(false)} />
-      )}
+      {manageOpen && <SubagentTemplatesDialog onClose={() => setManageOpen(false)} />}
     </>
   );
 }

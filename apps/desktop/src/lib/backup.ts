@@ -22,9 +22,7 @@ export interface BackupE2EMock {
 }
 
 function backupMock(): BackupE2EMock | undefined {
-  return (
-    window as unknown as { __glmE2E?: { backup?: BackupE2EMock } }
-  ).__glmE2E?.backup;
+  return (window as unknown as { __glmE2E?: { backup?: BackupE2EMock } }).__glmE2E?.backup;
 }
 
 export function emptyCounts(): DataCounts {

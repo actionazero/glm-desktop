@@ -76,13 +76,9 @@ describe("sous-agents", () => {
     const resumed = await useSubagentsStore.getState().resume("a1");
     expect(invoke).toHaveBeenCalledWith("subagent_resume", { id: "a1" });
     expect(resumed.id).toBe("a2");
-    expect(
-      useSubagentsStore.getState().views.some((item) => item.id === "a2"),
-    ).toBe(true);
+    expect(useSubagentsStore.getState().views.some((item) => item.id === "a2")).toBe(true);
     vi.mocked(invoke).mockRejectedValueOnce(new Error("worktree introuvable"));
-    await expect(useSubagentsStore.getState().resume("a1")).rejects.toThrow(
-      "worktree introuvable",
-    );
+    await expect(useSubagentsStore.getState().resume("a1")).rejects.toThrow("worktree introuvable");
     expect(useSubagentsStore.getState().error).toContain("worktree introuvable");
   });
 

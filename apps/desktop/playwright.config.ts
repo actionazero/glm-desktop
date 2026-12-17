@@ -3,8 +3,8 @@ import { existsSync } from "node:fs";
 
 const systemChrome =
   process.env.PLAYWRIGHT_CHROME ??
-  ["/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find(
-    (path) => existsSync(path),
+  ["/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find((path) =>
+    existsSync(path),
   );
 
 export default defineConfig({
@@ -24,8 +24,7 @@ export default defineConfig({
     launchOptions: systemChrome ? { executablePath: systemChrome } : {},
   },
   webServer: {
-    command:
-      "pnpm exec vite --host 127.0.0.1 --port 4173 --strictPort",
+    command: "pnpm exec vite --host 127.0.0.1 --port 4173 --strictPort",
     url: "http://127.0.0.1:4173",
     reuseExistingServer: false,
     timeout: 120_000,

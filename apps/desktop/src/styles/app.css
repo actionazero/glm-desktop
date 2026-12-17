@@ -12,8 +12,7 @@
   overflow: hidden;
   background:
     radial-gradient(1100px 700px at 72% -12%, rgba(124, 107, 255, 0.09), transparent 62%),
-    radial-gradient(900px 600px at 8% 108%, rgba(52, 211, 200, 0.05), transparent 60%),
-    var(--bg-0);
+    radial-gradient(900px 600px at 8% 108%, rgba(52, 211, 200, 0.05), transparent 60%), var(--bg-0);
   transition: grid-template-columns var(--dur-3) var(--ease);
 }
 
@@ -736,7 +735,9 @@
 
 .composer:focus-within {
   border-color: rgba(124, 107, 255, 0.5);
-  box-shadow: 0 0 0 3px var(--accent-softer), var(--shadow-1);
+  box-shadow:
+    0 0 0 3px var(--accent-softer),
+    var(--shadow-1);
 }
 
 .composer-attach {
@@ -1225,8 +1226,7 @@ body.dots-talk .dot--speaking .dot-mouth {
   min-height: 0;
   border-top: 1px solid var(--border-strong);
   background:
-    radial-gradient(90% 60% at 20% 0%, rgba(124, 107, 255, 0.08), transparent 70%),
-    #0b0e14;
+    radial-gradient(90% 60% at 20% 0%, rgba(124, 107, 255, 0.08), transparent 70%), #0b0e14;
   transition: height var(--dur-2) var(--ease);
 }
 
@@ -1590,7 +1590,6 @@ body.dots-talk .dot--speaking .dot-mouth {
   }
 }
 
-
 /* ---------------- Grille responsive des composants ---------------- */
 
 @container (max-width: 660px) {
@@ -1656,7 +1655,6 @@ body.dots-talk .dot--speaking .dot-mouth {
   overflow-wrap: anywhere;
   pointer-events: none;
 }
-
 
 @media (max-height: 740px) {
   .empty-state {
@@ -1931,8 +1929,13 @@ body.dots-talk .dot--speaking .dot-mouth {
 }
 
 @media (max-width: 720px) {
-  .palette { max-height: 82vh; }
-  .palette-footer { flex-wrap: wrap; gap: 8px; }
+  .palette {
+    max-height: 82vh;
+  }
+  .palette-footer {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
 }
 
 .session-hits {

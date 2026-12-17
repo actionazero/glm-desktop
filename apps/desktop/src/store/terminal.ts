@@ -41,10 +41,7 @@ export const useTerminalStore = create<TerminalState>()((set) => ({
   setCollapsed: (collapsed) => set({ collapsed }),
   setHeight: (height) =>
     set({
-      height: Math.min(
-        TERMINAL_MAX_HEIGHT,
-        Math.max(TERMINAL_MIN_HEIGHT, Math.round(height)),
-      ),
+      height: Math.min(TERMINAL_MAX_HEIGHT, Math.max(TERMINAL_MIN_HEIGHT, Math.round(height))),
     }),
   addTab: (tab) =>
     set((state) => ({
@@ -56,18 +53,13 @@ export const useTerminalStore = create<TerminalState>()((set) => ({
   removeTab: (id) =>
     set((state) => {
       const tabs = state.tabs.filter((tab) => tab.id !== id);
-      const activeId =
-        state.activeId === id
-          ? (tabs[tabs.length - 1]?.id ?? null)
-          : state.activeId;
+      const activeId = state.activeId === id ? (tabs[tabs.length - 1]?.id ?? null) : state.activeId;
       return { tabs, activeId };
     }),
   setActive: (id) => set({ activeId: id }),
   setStatus: (id, status, exitCode) =>
     set((state) => ({
-      tabs: state.tabs.map((tab) =>
-        tab.id === id ? { ...tab, status, exitCode } : tab,
-      ),
+      tabs: state.tabs.map((tab) => (tab.id === id ? { ...tab, status, exitCode } : tab)),
     })),
   setTitle: (id, title) =>
     set((state) => ({

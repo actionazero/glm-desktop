@@ -43,12 +43,8 @@ describe("ApprovalDialog — Toujours autoriser", () => {
     render(<ApprovalDialog />);
     expect(screen.getByRole("button", { name: "Refuser" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Autoriser" })).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: /Toujours autoriser/ }),
-    ).toBeTruthy();
-    expect(
-      screen.getByText(/« web_search » sera exécuté automatiquement/),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Toujours autoriser/ })).toBeTruthy();
+    expect(screen.getByText(/« web_search » sera exécuté automatiquement/)).toBeTruthy();
   });
 
   it("un clic simple sur Toujours autoriser enregistre une portée persistante", () => {
@@ -116,9 +112,7 @@ describe("ApprovalDialog — Toujours autoriser", () => {
     expect(button.title).toBe(
       "Cet outil ne peut pas être auto-approuvé pour des raisons de sécurité.",
     );
-    expect(
-      screen.getByText(/la confirmation reste obligatoire/),
-    ).toBeTruthy();
+    expect(screen.getByText(/la confirmation reste obligatoire/)).toBeTruthy();
   });
 
   it("affiche la classe réelle et la raison d'une commande escaladée", () => {
@@ -132,9 +126,7 @@ describe("ApprovalDialog — Toujours autoriser", () => {
     render(<ApprovalDialog />);
     expect(screen.getByText("Commande classée WRITE")).toBeTruthy();
     expect(
-      screen.getByText(
-        "Classe WRITE : escalade : interpréteur avec script non lu : python",
-      ),
+      screen.getByText("Classe WRITE : escalade : interpréteur avec script non lu : python"),
     ).toBeTruthy();
   });
 

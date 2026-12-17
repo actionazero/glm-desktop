@@ -1,28 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import {
-  Brain,
-  Check,
-  Pencil,
-  Pin,
-  Plus,
-  Search,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Brain, Check, Pencil, Pin, Plus, Search, Trash2, X } from "lucide-react";
 import type { UserMemory, UserMemoryCategory } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { errorMessage, inTauri } from "../lib/tauri";
 import { translate, type MessageKey } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
 
-const CATEGORIES: UserMemoryCategory[] = [
-  "preference",
-  "fact",
-  "project",
-  "correction",
-];
+const CATEGORIES: UserMemoryCategory[] = ["preference", "fact", "project", "correction"];
 
 const EVENT_UPDATE = "memory://update";
 
@@ -30,13 +16,7 @@ function categoryKey(category: UserMemoryCategory): MessageKey {
   return `memoryPanel.category.${category}` as MessageKey;
 }
 
-export function UserMemoryPanel({
-  open,
-  onClose,
-}: {
-  open: boolean;
-  onClose: () => void;
-}) {
+export function UserMemoryPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const locale = useAppStore((state) => state.locale);
 
   const [items, setItems] = useState<UserMemory[]>([]);
@@ -46,8 +26,7 @@ export function UserMemoryPanel({
   const [importance, setImportance] = useState(3);
   const [editing, setEditing] = useState<UserMemory | null>(null);
   const [editContent, setEditContent] = useState("");
-  const [editCategory, setEditCategory] =
-    useState<UserMemoryCategory>("preference");
+  const [editCategory, setEditCategory] = useState<UserMemoryCategory>("preference");
   const [editImportance, setEditImportance] = useState(3);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,9 +51,7 @@ export function UserMemoryPanel({
   useEffect(() => {
     if (!open) return;
     void load("");
-    const listener = inTauri()
-      ? listen(EVENT_UPDATE, () => void load(""))
-      : null;
+    const listener = inTauri() ? listen(EVENT_UPDATE, () => void load("")) : null;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !editing) onClose();
     };
@@ -93,11 +70,7 @@ export function UserMemoryPanel({
 
   if (!open) return null;
 
-  async function upsert(
-    content: string,
-    itemCategory: UserMemoryCategory,
-    itemImportance: number,
-  ) {
+  async function upsert(content: string, itemCategory: UserMemoryCategory, itemImportance: number) {
     const value = content.trim();
     if (!value || busy) return;
     setBusy(true);
@@ -134,9 +107,7 @@ export function UserMemoryPanel({
         memoryId: item.id,
       });
       setItems((current) =>
-        current.map((entry) =>
-          entry.id === item.id ? { ...entry, pinned } : entry,
-        ),
+        current.map((entry) => (entry.id === item.id ? { ...entry, pinned } : entry)),
       );
     } catch (pinError) {
       setError(errorMessage(pinError));
@@ -235,9 +206,7 @@ export function UserMemoryPanel({
             <select
               value={category}
               aria-label={t("memoryPanel.category")}
-              onChange={(event) =>
-                setCategory(event.target.value as UserMemoryCategory)
-              }
+              onChange={(event) => setCategory(event.target.value as UserMemoryCategory)}
             >
               {CATEGORIES.map((entry) => (
                 <option key={entry} value={entry}>
@@ -293,9 +262,7 @@ export function UserMemoryPanel({
                       value={editCategory}
                       aria-label={t("memoryPanel.category")}
                       onChange={(event) =>
-                        setEditCategory(
-                          event.target.value as UserMemoryCategory,
-                        )
+                        setEditCategory(event.target.value as UserMemoryCategory)
                       }
                     >
                       {CATEGORIES.map((entry) => (
@@ -307,9 +274,7 @@ export function UserMemoryPanel({
                     <select
                       value={editImportance}
                       aria-label={t("memoryPanel.importance")}
-                      onChange={(event) =>
-                        setEditImportance(Number(event.target.value))
-                      }
+                      onChange={(event) => setEditImportance(Number(event.target.value))}
                     >
                       {[1, 2, 3, 4, 5].map((value) => (
                         <option key={value} value={value}>
@@ -325,11 +290,7 @@ export function UserMemoryPanel({
                       <Check size={14} strokeWidth={2} />
                       {t("common.save")}
                     </button>
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={() => setEditing(null)}
-                    >
+                    <button type="button" className="text-button" onClick={() => setEditing(null)}>
                       {t("common.cancel")}
                     </button>
                   </div>
@@ -343,9 +304,7 @@ export function UserMemoryPanel({
                     </span>
                     <span className="memory-stars" title={t("memoryPanel.importance")}>
                       {"●".repeat(item.importance)}
-                      <span className="memory-stars-empty">
-                        {"●".repeat(5 - item.importance)}
-                      </span>
+                      <span className="memory-stars-empty">{"●".repeat(5 - item.importance)}</span>
                     </span>
                     <span>
                       {item.source === "auto"
@@ -355,10 +314,10 @@ export function UserMemoryPanel({
                     {item.lastUsedAt && (
                       <span>
                         {t("memoryPanel.usedAt", {
-                          date: new Date(item.lastUsedAt).toLocaleDateString(
-                            locale,
-                            { day: "2-digit", month: "short" },
-                          ),
+                          date: new Date(item.lastUsedAt).toLocaleDateString(locale, {
+                            day: "2-digit",
+                            month: "short",
+                          }),
                         })}
                       </span>
                     )}
@@ -368,16 +327,8 @@ export function UserMemoryPanel({
                       type="button"
                       className={`icon-button ${item.pinned ? "is-active" : ""}`}
                       onClick={() => void togglePin(item)}
-                      title={
-                        item.pinned
-                          ? t("memoryPanel.unpin")
-                          : t("memoryPanel.pin")
-                      }
-                      aria-label={
-                        item.pinned
-                          ? t("memoryPanel.unpin")
-                          : t("memoryPanel.pin")
-                      }
+                      title={item.pinned ? t("memoryPanel.unpin") : t("memoryPanel.pin")}
+                      aria-label={item.pinned ? t("memoryPanel.unpin") : t("memoryPanel.pin")}
                       aria-pressed={item.pinned}
                     >
                       <Pin size={14} strokeWidth={1.8} />
@@ -405,9 +356,7 @@ export function UserMemoryPanel({
               )}
             </article>
           ))}
-          {items.length === 0 && (
-            <p className="memory-panel-empty">{t("memoryPanel.empty")}</p>
-          )}
+          {items.length === 0 && <p className="memory-panel-empty">{t("memoryPanel.empty")}</p>}
         </div>
 
         <footer className="memory-panel-foot">

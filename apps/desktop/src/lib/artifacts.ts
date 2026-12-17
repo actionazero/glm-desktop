@@ -85,10 +85,7 @@ const BASE_CSS = (theme: ThemeName) => {
 };
 
 /** Construit le document rendu dans l'iframe sandboxée. */
-export function buildArtifactDocument(
-  artifact: Artifact,
-  theme: ThemeName,
-): string {
+export function buildArtifactDocument(artifact: Artifact, theme: ThemeName): string {
   if (artifact.language === "html") {
     const css = `<style>${BASE_CSS(theme)}</style>`;
     if (/<html[\s>]/i.test(artifact.code)) {

@@ -70,10 +70,7 @@ function createBodyPoints(seed: number): Array<[number, number]> {
   for (let index = 0; index < count; index += 1) {
     const angle = (index / count) * Math.PI * 2 - Math.PI / 2;
     const radius = 33 + (random() - 0.5) * 5;
-    points.push([
-      50 + Math.cos(angle) * radius,
-      50 + Math.sin(angle) * radius,
-    ]);
+    points.push([50 + Math.cos(angle) * radius, 50 + Math.sin(angle) * radius]);
   }
   return points;
 }
@@ -92,9 +89,7 @@ export function createDot(seed: string): DotTraits {
   // Les lunettes ajoutent une monture : on écarte encore les yeux pour que
   // les deux verres restent distincts et ne forment pas un 8.
   const eyeGap =
-    accessory === "glasses"
-      ? Math.max(wideGap, eyeStyle === "wide" ? 21 : 17)
-      : wideGap;
+    accessory === "glasses" ? Math.max(wideGap, eyeStyle === "wide" ? 21 : 17) : wideGap;
 
   return {
     seed,

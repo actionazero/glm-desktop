@@ -152,12 +152,7 @@
 .skeleton-line {
   height: 12px;
   border-radius: var(--radius-s);
-  background: linear-gradient(
-    90deg,
-    var(--bg-2),
-    var(--bg-3),
-    var(--bg-2)
-  );
+  background: linear-gradient(90deg, var(--bg-2), var(--bg-3), var(--bg-2));
   background-size: 200% 100%;
   animation: shimmer 1.4s linear infinite;
 }
@@ -3556,7 +3551,9 @@
   height: 16px;
   border-radius: 50%;
   background: var(--text-3);
-  transition: transform var(--dur-2) var(--ease), background var(--dur-2) var(--ease);
+  transition:
+    transform var(--dur-2) var(--ease),
+    background var(--dur-2) var(--ease);
 }
 
 .switch.is-on {
@@ -6767,7 +6764,6 @@ body.grain-on::before {
   background: #fff;
 }
 
-
 /* ---------------- Réglages compacts (conteneur principal) ---------------- */
 
 @container (max-width: 760px) {
@@ -7289,7 +7285,6 @@ body.grain-on::before {
   }
 }
 
-
 /* ---------------- Galerie d'images (M10) ---------------- */
 
 .settings-inline-fields {
@@ -7619,7 +7614,9 @@ body.grain-on::before {
   background: var(--bg-2);
   color: var(--text-3);
   font-size: var(--text-xs);
-  transition: color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
+  transition:
+    color var(--dur-2) var(--ease),
+    border-color var(--dur-2) var(--ease);
 }
 
 .voice-badge:hover {
@@ -7810,8 +7807,11 @@ body.grain-on::before {
   border-radius: 50%;
   background: radial-gradient(circle at 30% 25%, var(--bg-3), var(--bg-1));
   color: var(--text-2);
-  transition: transform var(--dur-2) var(--ease), color var(--dur-2) var(--ease),
-    border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
+  transition:
+    transform var(--dur-2) var(--ease),
+    color var(--dur-2) var(--ease),
+    border-color var(--dur-2) var(--ease),
+    box-shadow var(--dur-2) var(--ease);
 }
 
 .conversation-mic:hover {
@@ -7823,13 +7823,17 @@ body.grain-on::before {
 .conversation-mic.is-active {
   border-color: var(--accent-2);
   color: var(--accent-2);
-  box-shadow: 0 0 0 6px var(--accent-2-soft), 0 0 32px rgba(52, 211, 200, 0.25);
+  box-shadow:
+    0 0 0 6px var(--accent-2-soft),
+    0 0 32px rgba(52, 211, 200, 0.25);
 }
 
 .conversation-mic.is-speaking {
   border-color: var(--accent);
   color: var(--accent);
-  box-shadow: 0 0 0 6px var(--accent-soft), 0 0 32px rgba(124, 107, 255, 0.25);
+  box-shadow:
+    0 0 0 6px var(--accent-soft),
+    0 0 32px rgba(124, 107, 255, 0.25);
 }
 
 .conversation-control-copy {

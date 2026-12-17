@@ -105,14 +105,10 @@ describe("MessageList — navigation entre messages", () => {
     fireEvent.scroll(scroll);
 
     await waitFor(() =>
-      expect(
-        screen.getByRole("group", { name: "Navigation entre les messages" }),
-      ).toBeTruthy(),
+      expect(screen.getByRole("group", { name: "Navigation entre les messages" })).toBeTruthy(),
     );
     expect(screen.getByText(`1 / ${ANCHORS}`)).toBeTruthy();
-    expect(
-      (screen.getByLabelText("Message précédent") as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect((screen.getByLabelText("Message précédent") as HTMLButtonElement).disabled).toBe(true);
 
     scroll.remove();
   });
@@ -133,9 +129,7 @@ describe("MessageList — navigation entre messages", () => {
     fireEvent.click(screen.getByLabelText("Message suivant"));
 
     await waitFor(() => expect(screen.getByText(`2 / ${ANCHORS}`)).toBeTruthy());
-    await waitFor(() =>
-      expect(container.querySelector(".message-row.is-nav-target")).toBeTruthy(),
-    );
+    await waitFor(() => expect(container.querySelector(".message-row.is-nav-target")).toBeTruthy());
 
     fireEvent.click(screen.getByLabelText("Message précédent"));
     await waitFor(() => expect(screen.getByText(`1 / ${ANCHORS}`)).toBeTruthy());
@@ -155,17 +149,13 @@ describe("MessageList — navigation entre messages", () => {
     scroll.scrollTop = 0;
     fireEvent.scroll(scroll);
     await waitFor(() =>
-      expect(
-        screen.getByRole("group", { name: "Navigation entre les messages" }),
-      ).toBeTruthy(),
+      expect(screen.getByRole("group", { name: "Navigation entre les messages" })).toBeTruthy(),
     );
 
     scroll.scrollTop = 500_000 - 600;
     fireEvent.scroll(scroll);
     await waitFor(() =>
-      expect(
-        screen.queryByRole("group", { name: "Navigation entre les messages" }),
-      ).toBeNull(),
+      expect(screen.queryByRole("group", { name: "Navigation entre les messages" })).toBeNull(),
     );
 
     const extra = messages(2).map((message) => ({
@@ -177,9 +167,7 @@ describe("MessageList — navigation entre messages", () => {
     }));
 
     await waitFor(() =>
-      expect(
-        screen.queryByRole("group", { name: "Navigation entre les messages" }),
-      ).toBeNull(),
+      expect(screen.queryByRole("group", { name: "Navigation entre les messages" })).toBeNull(),
     );
 
     scroll.remove();

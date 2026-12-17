@@ -81,9 +81,7 @@ beforeEach(() => {
       case "connection_set_token": {
         const input = args as { id: string };
         catalogue = catalogue.map((entry) =>
-          entry.id === input.id
-            ? { ...entry, hasSecret: true, status: "connected" }
-            : entry,
+          entry.id === input.id ? { ...entry, hasSecret: true, status: "connected" } : entry,
         );
         return catalogue.find((entry) => entry.id === input.id);
       }
@@ -143,17 +141,12 @@ describe("ConnectionsView", () => {
     render(<ConnectionsView />);
     await waitFor(() => expect(screen.getByText("Telegram")).toBeTruthy());
     fireEvent.click(screen.getAllByRole("button", { name: "Connecter" })[0]);
-    await waitFor(() =>
-      expect(screen.getAllByText("Jeton / API key").length).toBeGreaterThan(0),
-    );
+    await waitFor(() => expect(screen.getAllByText("Jeton / API key").length).toBeGreaterThan(0));
 
-    fireEvent.change(
-      screen.getByPlaceholderText("Collez le jeton du bot / PAT"),
-      { target: { value: "123:token" } },
-    );
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Connecter" }).at(-1) as HTMLElement,
-    );
+    fireEvent.change(screen.getByPlaceholderText("Collez le jeton du bot / PAT"), {
+      target: { value: "123:token" },
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "Connecter" }).at(-1) as HTMLElement);
     await waitFor(() =>
       expect(vi.mocked(invoke)).toHaveBeenCalledWith("connection_set_token", {
         id: "telegram",
@@ -182,8 +175,6 @@ describe("ConnectionsView", () => {
     );
 
     fireEvent.click(screen.getByRole("tab", { name: "Flux" }));
-    await waitFor(() =>
-      expect(screen.getByText("Derniers événements")).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByText("Derniers événements")).toBeTruthy());
   });
 });

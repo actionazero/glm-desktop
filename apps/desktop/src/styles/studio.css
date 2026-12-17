@@ -80,7 +80,9 @@
   color: var(--text-2);
   font-size: var(--text-sm);
   cursor: pointer;
-  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+  transition:
+    background var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease);
 }
 
 .studio-tab:hover {
@@ -409,8 +411,7 @@
   gap: var(--space-2);
   padding: var(--space-4);
   overflow: auto;
-  background:
-    repeating-conic-gradient(var(--bg-2) 0% 25%, var(--bg-1) 0% 50%) 0 0 / 18px 18px;
+  background: repeating-conic-gradient(var(--bg-2) 0% 25%, var(--bg-1) 0% 50%) 0 0 / 18px 18px;
 }
 
 .studio-image img {

@@ -70,18 +70,16 @@ test("les liens du chat s'ouvrent au clic sans naviguer la WebView", async ({ pa
   await first.click();
   await expect
     .poll(async () =>
-      page.evaluate(
-        () => (window as unknown as { __openedLinks: string[] }).__openedLinks,
-      ),
+      page.evaluate(() => (window as unknown as { __openedLinks: string[] }).__openedLinks),
     )
-    .toContain("https://actionazero.blogspot.com/2026/12/glm-desktop-290-sauvegarder-restaurer.html");
+    .toContain(
+      "https://actionazero.blogspot.com/2026/12/glm-desktop-290-sauvegarder-restaurer.html",
+    );
 
   await links.nth(1).click();
   await expect
     .poll(async () =>
-      page.evaluate(
-        () => (window as unknown as { __openedLinks: string[] }).__openedLinks,
-      ),
+      page.evaluate(() => (window as unknown as { __openedLinks: string[] }).__openedLinks),
     )
     .toContain("https://example.com/docs");
 

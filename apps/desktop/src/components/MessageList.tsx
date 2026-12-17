@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { Bot } from "@glm/shared";
 import { useChatStore } from "../store/chat";
@@ -34,9 +27,7 @@ function StreamingMessage({ bot }: { bot: Bot | null }) {
         <header className="message__meta">
           <strong>{bot?.name ?? "GLM"}</strong>
           <span className="message__time">
-            {waiting
-              ? translate(locale, "chat.thinking")
-              : translate(locale, "chat.generating")}
+            {waiting ? translate(locale, "chat.thinking") : translate(locale, "chat.generating")}
           </span>
         </header>
 
@@ -66,11 +57,7 @@ function StreamingMessage({ bot }: { bot: Bot | null }) {
  * Liste virtualisée (D016) : seuls les messages proches du viewport sont montés.
  * Le parent `.chat-scroll` reste le conteneur de défilement.
  */
-export function MessageList({
-  scrollRef,
-}: {
-  scrollRef: RefObject<HTMLDivElement | null>;
-}) {
+export function MessageList({ scrollRef }: { scrollRef: RefObject<HTMLDivElement | null> }) {
   const messages = useChatStore((state) => state.messages);
   const sessionId = useChatStore((state) => state.activeSessionId);
   const stream = useChatStore((state) => state.stream);
@@ -83,8 +70,7 @@ export function MessageList({
     estimateSize: (index) => {
       const message = messages[index];
       if (!message) return 320;
-      const chars =
-        (message.content?.length ?? 0) + (message.reasoning?.length ?? 0);
+      const chars = (message.content?.length ?? 0) + (message.reasoning?.length ?? 0);
       if (chars === 0) return 160;
       // Estimation volontairement haute : sous-estimer ferait ouvrir une
       // session longue au milieu de l'historique.
@@ -123,8 +109,7 @@ export function MessageList({
     let lastTop = element.scrollTop;
     const onScroll = () => {
       const top = element.scrollTop;
-      const atBottom =
-        element.scrollHeight - top - element.clientHeight < 120;
+      const atBottom = element.scrollHeight - top - element.clientHeight < 120;
       // Une hauteur qui change pendant l'auto-scroll ne doit pas casser le
       // « collé au bas » : seul un défilement vers le haut le désactive.
       if (top < lastTop - 2) {
@@ -163,8 +148,7 @@ export function MessageList({
   const updateNavigation = useCallback(() => {
     const element = scrollRef.current;
     if (!element) return;
-    const bottom =
-      element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+    const bottom = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
     setAtBottom(bottom);
     if (anchors.length === 0) {
       setAnchorPosition(1);
@@ -246,15 +230,10 @@ export function MessageList({
   useEffect(() => {
     if (anchors.length === 0) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey)
-        return;
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
       if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
       const target = event.target as HTMLElement | null;
-      if (
-        target?.closest(
-          "input, textarea, select, [contenteditable='true']",
-        )
-      ) {
+      if (target?.closest("input, textarea, select, [contenteditable='true']")) {
         return;
       }
       event.preventDefault();

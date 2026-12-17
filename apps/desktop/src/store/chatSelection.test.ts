@@ -138,9 +138,7 @@ describe("sélection modèle/provider cohérente", () => {
     });
     const error = await useChatStore.getState().ensureSelectionValid();
     expect(error).toBeNull();
-    expect(useChatStore.getState().selectedModel).toBe(
-      "deepseek-ai/deepseek-v4.1-flash-1214",
-    );
+    expect(useChatStore.getState().selectedModel).toBe("deepseek-ai/deepseek-v4.1-flash-1214");
     expect(invoke).toHaveBeenCalledWith("list_provider_models", {
       providerId: DEPLOY,
     });
@@ -233,8 +231,6 @@ describe("sélection modèle/provider cohérente", () => {
     });
     await useChatStore.getState().openSession("s1");
     expect(useChatStore.getState().selectedProviderId).toBe(DEPLOY);
-    expect(useChatStore.getState().selectedModel).toBe(
-      "deepseek-ai/deepseek-v4.1-flash-1214",
-    );
+    expect(useChatStore.getState().selectedModel).toBe("deepseek-ai/deepseek-v4.1-flash-1214");
   });
 });

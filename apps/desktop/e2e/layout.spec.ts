@@ -129,10 +129,7 @@ for (const resolution of RESOLUTIONS) {
     await expectNoHorizontalOverflow(page);
 
     // 4. Le panneau s'ouvre, ses quatre onglets gardent une largeur visible.
-    await page
-      .locator(".topbar")
-      .getByRole("button", { name: "Panneau" })
-      .click();
+    await page.locator(".topbar").getByRole("button", { name: "Panneau" }).click();
     const panel = page.locator(".side-panel");
     await expect(panel).toBeVisible();
     const tabs = panel.getByRole("tab");

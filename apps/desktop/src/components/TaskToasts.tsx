@@ -12,11 +12,7 @@ function Toast({ toast }: { toast: TaskToast }) {
 
   return (
     <div className={`task-toast is-${toast.kind}`} role="status">
-      {toast.kind === "done" ? (
-        <CheckCircle2 size={15} />
-      ) : (
-        <XCircle size={15} />
-      )}
+      {toast.kind === "done" ? <CheckCircle2 size={15} /> : <XCircle size={15} />}
       <div className="task-toast-body">
         <strong>{toast.title}</strong>
         <span>{toast.body}</span>
