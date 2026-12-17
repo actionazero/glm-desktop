@@ -8143,7 +8143,9 @@ mod user_memory_tests {
         let hits = db.user_memory_search_fts("rongeur", 5).expect("fts");
         assert_eq!(hits, vec![item.id.clone()]);
         assert!(db.user_memory_search_fts("!!", 5).expect("fts").is_empty());
-        let ordered = db.user_memory_by_ids(&[item.id.clone()]).expect("par ids");
+        let ordered = db
+            .user_memory_by_ids(std::slice::from_ref(&item.id))
+            .expect("par ids");
         assert_eq!(ordered.len(), 1);
         assert_eq!(ordered[0].content, item.content);
     }
