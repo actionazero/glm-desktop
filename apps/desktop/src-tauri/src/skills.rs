@@ -1,6 +1,6 @@
 //! Compétences (skills) locales : dossiers `skills/<id>/SKILL.md`.
 //!
-//! Une bibliothèque de 24 compétences est embarquée dans le binaire. Elle est
+//! Une bibliothèque de compétences est embarquée dans le binaire. Elle est
 //! copiée au démarrage uniquement si la compétence est absente : une
 //! compétence existante (modifiée ou non) n'est jamais écrasée.
 //!
@@ -118,6 +118,10 @@ pub const BUILTIN_SKILLS: &[(&str, &str)] = &[
     (
         "audit-ui",
         include_str!("../builtin-skills/audit-ui/SKILL.md"),
+    ),
+    (
+        "youtube-manager",
+        include_str!("../builtin-skills/youtube-manager/SKILL.md"),
     ),
 ];
 
@@ -1061,7 +1065,7 @@ mod tests {
 
     #[test]
     fn builtin_library_is_complete_and_dense() {
-        assert_eq!(BUILTIN_SKILLS.len(), 24);
+        assert_eq!(BUILTIN_SKILLS.len(), 25);
         for (id, document) in BUILTIN_SKILLS {
             let skill = parse_skill(id, document, Path::new(id));
             assert!(!skill.name.is_empty(), "{id}");
@@ -1085,12 +1089,50 @@ mod tests {
     }
 
     #[test]
+    fn youtube_manager_skill_documents_required_workflow() {
+        let (id, document) = BUILTIN_SKILLS
+            .iter()
+            .find(|(id, _)| *id == "youtube-manager")
+            .expect("skill youtube-manager");
+        assert!(is_builtin("youtube-manager"));
+        let skill = parse_skill(id, document, Path::new("youtube-manager/SKILL.md"));
+        assert!(skill.keywords.iter().any(|keyword| keyword.contains("youtube")));
+        assert_eq!(skill.category, "productivity");
+        for marker in [
+            "Google Cloud",
+            "YouTube Data API v3",
+            "YouTube Analytics API",
+            "glm youtube login --client",
+            "glm youtube status",
+            "100 caractères",
+            "chapitres horodatés",
+            "privé",
+            "confirmed_by_user=true",
+            "publish_at",
+            "RFC 3339",
+            "youtube_playlist_create",
+            "youtube_list_comments",
+            "youtube_reply_comment",
+            "youtube_moderate_comment",
+            "youtube_analytics_report",
+            "subscribersGained",
+            "search.list",
+            "10 000 unités",
+            "80 %",
+            "quotaExceeded",
+            "invalid_grant",
+        ] {
+            assert!(document.contains(marker), "section manquante : {marker}");
+        }
+    }
+
+    #[test]
     fn seed_is_idempotent_and_never_overwrites() {
         let _guard = env_lock();
         let directory = tempfile::tempdir().expect("tempdir");
         std::env::set_var("XDG_DATA_HOME", directory.path());
         let first = seed_builtin_skills().expect("seed");
-        assert_eq!(first, 24);
+        assert_eq!(first, 25);
         let second = seed_builtin_skills().expect("seed 2");
         assert_eq!(second, 0);
 
