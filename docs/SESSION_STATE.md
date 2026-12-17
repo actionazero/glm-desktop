@@ -1,5 +1,19 @@
 # État de session — 2026-12-17 — Release 2.12.0
 
+## Correctif 2.12.1 — bouton Conversation
+
+- Commit fix `8eb0c97` : `.voice-badge` et `@keyframes voice-pulse` déplacés
+  de `conversation.css` (lazy) vers `app.css` (boot) ; test de régression
+  dans `LayoutSpacing.test.ts`.
+- Release 2.12.1 publiée : paquet `glm-desktop-2.12.1-1-x86_64.pkg.tar.zst`
+  (19 239 062 o, SHA256 `70cd6fbad39ad7def80d9d51e705706808cb284b030d38c328769ba1cc00cb35`),
+  AppImage `GLM-Desktop_2.12.1_amd64.AppImage` (118 299 128 o, SHA256
+  `1cb3eea17aa2e781dad190ada09de2bd83b2cd7e1d8174a236be27a26976cc5c`),
+  signatures `.asc`/`.minisig`, tag `v2.12.1`.
+- `pnpm check` vert : 262 Vitest / 58 fichiers, Rust 515 / 23 ignorés,
+  36 E2E, axe 0.
+
+
 Session de rattrapage release 2.12.0 : bump de version, empaquetage des
 dépendances Computer Use, validations manuelles lourdes sur matériel réel,
 test automatisé de compatibilité des sauvegardes et publication.

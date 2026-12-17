@@ -2,6 +2,25 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.12.1] — 2026-12-17
+
+### Corrigé
+- **Bouton Conversation de la topbar** : les styles `.voice-badge` et
+  `@keyframes voice-pulse` étaient dans `conversation.css`, chargé en lazy
+  uniquement en ouvrant la vue Conversation ; avant cela le bouton
+  s'affichait sans pilule ni espacement. Ils sont déplacés dans `app.css`
+  (chargé au boot) avec un test de régression.
+
+### Vérifications
+- `pnpm check` vert : **262 tests Vitest / 58 fichiers**, Rust **515 passés /
+  23 ignorés**, `cargo fmt --check`, clippy `-D warnings`, **36 tests E2E**,
+  axe-core 0 violation.
+- Assets : `glm-desktop-2.12.1-1-x86_64.pkg.tar.zst` (19 239 062 octets,
+  SHA256 `70cd6fbad39ad7def80d9d51e705706808cb284b030d38c328769ba1cc00cb35`),
+  `GLM-Desktop_2.12.1_amd64.AppImage` (118 299 128 octets, SHA256
+  `1cb3eea17aa2e781dad190ada09de2bd83b2cd7e1d8174a236be27a26976cc5c`),
+  `SHA256SUMS`, signatures `.asc` et `.minisig` vérifiées.
+
 ## [2.12.0] — 2026-12-17
 
 ### Sécurité
