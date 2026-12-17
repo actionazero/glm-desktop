@@ -163,6 +163,18 @@ Desktop : **Phase 1 terminée**, puis **T2.1, T2.2 et T2.3** de la Phase 2.
   - Tests Vitest : debounce/coalescence, réponse obsolète ignorée, `clear` et
     remontée d'erreur ; 58 fichiers / 258 tests.
 
+- **T3.3 — Commandes Rust mortes côté UI**
+  - Câblées à l'UI : `delete_mcp_server` (suppression avec confirmation dans
+    `McpView.tsx`), `restore_builtin_skill` (bouton « Restaurer le modèle »
+    dans le détail `SkillsView.tsx`), `get_agent_run` (bouton « Actualiser »
+    sur les cartes de flotte, `FleetView.tsx`).
+  - Déjà câblées : `search_messages_hybrid` (sidebar + palette).
+  - Les 10 autres (`attachment_text`, `automation_get`, `background_running`,
+    `bot_stats`, `connection_get`, `polkit_agent_available`,
+    `search_messages`, `user_memory_set_enabled`, `voice_push_transcript`,
+    `voice_speak_text`) sont documentées « réservées CLI/serveur » avec leur
+    raison dans `docs/ARCHITECTURE.md`.
+
 ## Vérifications
 
 - `pnpm check` vert au dernier commit de code :
@@ -173,9 +185,9 @@ Desktop : **Phase 1 terminée**, puis **T2.1, T2.2 et T2.3** de la Phase 2.
 - `glm doctor` exécuté précédemment sur la machine ; la ligne Embeddings est
   couverte par test unitaire.
 
-## Non commencé
-
-- Phase 3 : **T3.3** commandes Rust mortes.
+**Phase 3 terminée.** Non commencé : Phase 4 (T4.1 lint réel, T4.2
+accessibilité complète, T4.3 performance frontend, T4.4 `glm-avatars`, T4.5
+remise à jour des docs + CHANGELOG).
 - Phase 4 : T4.1 lint réel, T4.2 accessibilité complète, T4.3 performance
   frontend, T4.4 `glm-avatars`, T4.5 remise à jour des docs + CHANGELOG.
 - Phase 3 : T3.1 Computer Use, T3.2 recherche hybride câblée UI, T3.3

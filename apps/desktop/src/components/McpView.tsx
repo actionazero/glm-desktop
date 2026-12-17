@@ -7,6 +7,7 @@ import {
   Plus,
   RefreshCw,
   Terminal,
+  Trash2,
   Wrench,
   X,
   Play,
@@ -15,6 +16,7 @@ import type { McpServerView, McpTool, ToolCallResult } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { errorMessage } from "../lib/tauri";
 import { translate, type MessageKey } from "../i18n";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 function ToolCallDialog({
   server,
@@ -147,7 +149,8 @@ function ToolCallDialog({
 
 export function McpView() {
   const locale = useAppStore((state) => state.locale);
-  const t = (key: MessageKey) => translate(locale, key);
+  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars);
 
   const [servers, setServers] = useState<McpServerView[]>([]);
   const [loading, setLoading] = useState(true);
@@ -157,6 +160,7 @@ export function McpView() {
     null,
   );
   const [logsOpen, setLogsOpen] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<McpServerView | null>(null);
 
   const [name, setName] = useState("");
   const [transport, setTransport] = useState<"stdio" | "http" | "sse">("stdio");
@@ -202,6 +206,19 @@ export function McpView() {
       await refresh();
     } catch (disconnectError) {
       setError(errorMessage(disconnectError));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function removeServer(serverId: string) {
+    setBusyId(serverId);
+    try {
+      await invoke("delete_mcp_server", { serverId });
+      setPendingDelete(null);
+      await refresh();
+    } catch (deleteError) {
+      setError(errorMessage(deleteError));
     } finally {
       setBusyId(null);
     }
@@ -359,6 +376,14 @@ export function McpView() {
                     >
                       {t("mcp.disconnect")}
                     </button>
+                    <button
+                      type="button"
+                      className="text-button mcp-card-delete"
+                      onClick={() => setPendingDelete(view)}
+                      disabled={busyId === view.server.id}
+                    >
+                      <Trash2 size={13} strokeWidth={1.5} /> {t("mcp.delete")}
+                    </button>
                   </footer>
                 </>
               ) : (
@@ -373,6 +398,14 @@ export function McpView() {
                     {busyId === view.server.id
                       ? t("mcp.connecting")
                       : t("mcp.connect")}
+                  </button>
+                  <button
+                    type="button"
+                    className="text-button mcp-card-delete"
+                    onClick={() => setPendingDelete(view)}
+                    disabled={busyId === view.server.id}
+                  >
+                    <Trash2 size={13} strokeWidth={1.5} /> {t("mcp.delete")}
                   </button>
                 </footer>
               )}
@@ -450,6 +483,20 @@ export function McpView() {
           onClose={() => setCall(null)}
         />
       )}
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={t("mcp.deleteTitle")}
+        message={t("mcp.deleteMessage", {
+          name: pendingDelete?.server.name ?? "",
+        })}
+        confirmLabel={t("mcp.delete")}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          const target = pendingDelete;
+          if (target) void removeServer(target.server.id);
+        }}
+      />
     </div>
   );
 }

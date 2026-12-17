@@ -689,3 +689,26 @@ déclencheur. Les violations critiques/sérieuses doivent être nulles ; les
 contrastes du thème sombre/clair ont été ajustés (`--text-3`) et les noms
 accessibles des boutons illustrés complétés (texte visible inclus, `sr-only`
 pour le sélecteur de langue).
+
+## Commandes Rust réservées CLI / serveur (T3.3)
+
+Les commandes Tauri suivantes restent exposées au backend mais ne sont pas
+appelées directement par l'interface React ; elles sont réservées aux
+intégrations CLI/serveur, aux flux internes ou à la compatibilité :
+
+| Commande | Raison |
+|---|---|
+| `attachment_text` | extraction texte brute d'une pièce jointe, utilisée par les pipelines d'ingestion/CLI ; l'UI passe par `list_attachments`/`ingest_attachment`. |
+| `automation_get` | lecture d'une automatisation isolée réservée au CLI `glm automations` ; l'UI utilise `automations_list`. |
+| `background_running` | interrogation rapide d'état pour scripts/MCP ; l'UI consomme `background_list` et les événements `background://update`. |
+| `bot_stats` | statistique d'un bot isolé (compatibilité) ; l'UI agrège via `bot_stats_list`. |
+| `connection_get` | détail d'un connecteur pour CLI/serveur ; l'UI utilise `connections_list`. |
+| `polkit_agent_available` | sonde interne de disponibilité polkit utilisée par l'updater/CLI, pas par une vue. |
+| `search_messages` | recherche FTS5 héritée conservée pour compatibilité ; l'UI et la palette utilisent `search_messages_hybrid`. |
+| `user_memory_set_enabled` | bascule d'activation utilisée par les scripts/CLI ; l'UI passe par `user_memory_upsert`/`user_memory_delete`. |
+| `voice_push_transcript` | injection de transcript réservée au flux voix interne (mode conversation). |
+| `voice_speak_text` | synthèse vocale directe réservée au CLI/serveur ; l'UI passe par `speak`/le flux Piper. |
+
+`search_messages_hybrid` (sidebar + palette), `delete_mcp_server` (McpView),
+`restore_builtin_skill` (SkillsView) et `get_agent_run` (bouton Actualiser de
+la flotte) sont désormais câblés côté UI.

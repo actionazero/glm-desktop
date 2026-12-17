@@ -306,11 +306,13 @@ function RunCard({
   run,
   onDiff,
   onLog,
+  onRefresh,
   onDelete,
 }: {
   run: AgentRun;
   onDiff: () => void;
   onLog: () => void;
+  onRefresh: () => void;
   onDelete: () => void;
 }) {
   const locale = useAppStore((state) => state.locale);
@@ -382,6 +384,14 @@ function RunCard({
           disabled={!run.output}
         >
           <Terminal size={13} /> {t("fleet.log")}
+        </button>
+        <button
+          type="button"
+          className="text-button"
+          onClick={onRefresh}
+          title={t("fleet.refreshRun")}
+        >
+          <RefreshCw size={12} /> {t("fleet.refreshRun")}
         </button>
         <span className="run-actions-spacer" />
         {running ? (
@@ -694,6 +704,15 @@ export function FleetView() {
   const agentName = (id: string) =>
     agents.find((agent) => agent.id === id)?.name ?? id;
 
+  const refreshRun = async (runId: string) => {
+    try {
+      const fresh = await invoke<AgentRun | null>("get_agent_run", { runId });
+      if (fresh) apply(fresh);
+    } catch {
+      // silencieux : le prochain événement fleet://update rafraîchira
+    }
+  };
+
   return (
     <div className="fleet-view">
       <div className="fleet-column">
@@ -923,6 +942,7 @@ export function FleetView() {
                           content: run.output || t("fleet.noDiff"),
                         })
                       }
+                      onRefresh={() => void refreshRun(run.id)}
                       onDelete={() => setPendingDelete(run)}
                     />
                   ))}

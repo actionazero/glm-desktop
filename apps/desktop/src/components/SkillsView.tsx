@@ -201,6 +201,19 @@ export function SkillsView() {
     }
   }
 
+  async function restoreOne(skill: Skill) {
+    try {
+      const restored = await invoke<Skill>("restore_builtin_skill", {
+        skillId: skill.id,
+      });
+      setSelected(restored);
+      setNotice(t("skills.restoreOneDone", { name: restored.name }));
+      await refresh();
+    } catch (restoreError) {
+      setError(errorMessage(restoreError));
+    }
+  }
+
   async function restore() {
     if (restoring) return;
     setRestoring(true);
@@ -554,6 +567,17 @@ export function SkillsView() {
                 <Copy size={14} strokeWidth={1.5} />
                 {t("skills.duplicate")}
               </button>
+              {selected.builtin && (
+                <button
+                  type="button"
+                  className="cta-button"
+                  onClick={() => void restoreOne(selected)}
+                  title={t("skills.restoreOneHint")}
+                >
+                  <RotateCcw size={14} strokeWidth={1.5} />
+                  {t("skills.restoreOne")}
+                </button>
+              )}
               <button
                 type="button"
                 className="cta-button"
