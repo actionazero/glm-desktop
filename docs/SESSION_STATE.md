@@ -5,6 +5,11 @@
 - Commit fix `3c3ccb0` : `.field`, `.field-hint`, `input`/`select`/`textarea`
   déplacés de `bots.css` (lazy) vers `app.css` (boot) ; test de régression
   `LayoutSpacing.test.ts`.
+- Release 2.12.2 publiée : paquet `glm-desktop-2.12.2-1-x86_64.pkg.tar.zst`
+  (19 237 029 o, SHA256 `996b44f609cf9bbe5c09f70b69a0ed89cc9da31bcc5cdc472d54dc8db1239112`),
+  AppImage `GLM-Desktop_2.12.2_amd64.AppImage` (118 290 936 o, SHA256
+  `65d1f2a1becad36e64fe8afb127d802131b580d0ff23f44e104608def863f178`),
+  signatures `.asc`/`.minisig`, tag `v2.12.2`.
 - `pnpm check` vert : 263 Vitest / 58 fichiers, Rust 515 / 23 ignorés,
   36 E2E, axe 0.
 
