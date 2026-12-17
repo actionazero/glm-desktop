@@ -1548,10 +1548,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "glm-avatars"
-version = "2.11.3"
-
-[[package]]
 name = "glm-cli"
 version = "2.11.3"
 dependencies = [

@@ -1,5 +1,7 @@
 # Adaptateurs d'agents de la Flotte
 
+Synthèse : **24 adaptateurs déclarés**, **12 routables** vers un fournisseur
+arbitraire (binding endpoint), **7 validés** en conditions réelles de mission.
 Registre extensible : 24 adaptateurs intégrés + agents personnalisés créés
 dans l'application. Chaque carte affiche **Installé** (version détectée),
 **Disponible** (commande d'installation copiable) ou **Personnalisé**.

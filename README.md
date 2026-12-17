@@ -26,9 +26,10 @@ télémétrie ni compte.
   explicitement, restauration avec dry-run **Écraser / Fusionner / Dupliquer**,
   compteurs vérifiés, sauvegardes automatiques avant
   migration et Doctor Données.
-- **Agents et outils** — flotte de 24 adaptateurs headless, sous-agents
-  spécialisés, worktrees Git isolés, MCP stdio/HTTP/SSE, Computer Use,
-  automatisations, bibliothèque de prompts et Studio Git.
+- **Agents et outils** — flotte de 24 adaptateurs headless (12 routables,
+  7 validés), sous-agents spécialisés, worktrees Git isolés, MCP stdio/HTTP/SSE
+  (protocole 2025-06-18), Computer Use Wayland, automatisations, bibliothèque
+  de prompts et Studio Git.
 - **RAG, images et voix** — documents locaux (PDF, Office, EPUB, HTML…),
   recherche hybride BM25 + embeddings, génération locale ComfyUI/A1111 ou cloud
   opt-in, OCR, dictée Superwhisper et synthèse Piper.
@@ -38,8 +39,9 @@ télémétrie ni compte.
 - **Palette Ctrl+K** — 9 sources groupées (conversations, messages, documents,
   bots, compétences, connecteurs, automatisations, prompts, réglages), sans
   nouvel index, moins de 100 ms.
-- **Qualité mesurée** — `pnpm check` vert : 251 tests Vitest, 478 tests Rust
-  passés, 27 tests E2E ; axe-core : **0 violation** sur les 4 vues principales.
+- **Qualité mesurée** — `pnpm check` vert : 258 tests Vitest / 58 fichiers,
+  513 tests Rust passés, 27 tests E2E ; axe-core : **0 violation** sur les 4
+  vues principales.
 
 ## Captures
 
@@ -131,8 +133,8 @@ publique embarquée avant d’accepter un paquet.
 
 ## Qualité et sécurité
 
-- `pnpm check` : typecheck, **251 Vitest / 57 fichiers**, `cargo fmt --check`,
-  clippy `-D warnings`, **478 tests Rust passés / 23 ignorés**, **27 E2E /
+- `pnpm check` : typecheck, **258 Vitest / 58 fichiers**, `cargo fmt --check`,
+  clippy `-D warnings`, **513 tests Rust passés / 23 ignorés**, **27 E2E /
   10 fichiers** (mocks locaux déterministes : streaming SSE, connecteurs,
   sauvegarde stateful, palette, axe-core et clavier).
 - **Acceptation** : axe-core WCAG 2/2.1 A/AA sur accueil, chat, connexions et
@@ -170,14 +172,15 @@ Build : `pnpm tauri build --bundles appimage` pour l’AppImage ;
 ```
 apps/desktop/     Tauri 2 + React 19 (UI + backend Rust)
 crates/           glm-core, glm-llm, glm-server, glm-connect, glm-agents,
-                  glm-mcp, glm-memory, glm-voice, glm-tools, glm-avatars, glm-cli
+                  glm-mcp, glm-memory, glm-voice, glm-tools, glm-cli
+                  (le rendu des avatars Dot vit côté UI TypeScript)
 packages/ui       tokens Graphite Aurora
 packages/shared   types IPC
 packaging/        .desktop, clé GPG de signature
 docs/             architecture, providers, adapters, performances, release, changelog
 ```
 
-SQLite **schéma v24** (migrations idempotentes, FTS5, RAG, sauvegarde) ;
+SQLite **schéma v29** (migrations idempotentes, FTS5, RAG, sauvegarde) ;
 secrets dans le Secret Service ; outils sandboxés `bwrap`. Détails :
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

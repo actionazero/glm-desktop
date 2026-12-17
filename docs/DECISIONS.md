@@ -23,9 +23,10 @@ apparaîtra (M5 : panneau d'administration, docs).
 
 ## D004 — i18n maison, sans dépendance
 
-Un dictionnaire typé (`MessageKey`) suffit pour fr/en : ~80 clés, interpolation
-simple, aucune dépendance runtime. `react-i18next` sera introduit seulement si
-les besoins (pluriels complexes, formats) le justifient.
+Un dictionnaire typé (`MessageKey`) suffit pour fr/en : ~1 580 clés par langue
+(parité fr/en vérifiée par `i18n/index.test.ts`), interpolation simple, aucune
+dépendance runtime. `react-i18next` sera introduit seulement si les besoins
+(pluriels complexes, formats) le justifient.
 
 ## D005 — TypeScript 7 (compilateur natif)
 

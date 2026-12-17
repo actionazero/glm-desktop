@@ -2,6 +2,56 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.12.0] — 2026-12-17 (en préparation)
+
+### Sécurité
+- `run_command` sandboxé par défaut via bwrap (réseau coupé, tmpfs `/tmp`,
+  racine = dossier de travail) ; `unsandboxed` exige une approbation
+  persistante explicite et est journalisé `privileged` (T1.1).
+- Classification structurée des commandes (interpréteurs à script non lu,
+  base64, sous-shells, `eval`/`source`) avec escalade `Write` minimale et
+  affichage classe + raison dans la modale d'approbation (T1.2).
+
+### Agentique
+- Orchestrateur de flotte : planificateur LLM JSON strict + DAG `fleet_tasks`
+  (migration v25), contexte des dépendances, relance isolée, fallback
+  broadcast, graphe de tâches dans la flotte (T2.1).
+- RAG : embeddings réels Ollama `/api/embed` → OpenAI-compatible → repli local,
+  cache scopé provider/modèle/dim (v26), réindexation automatique débouncée,
+  modèle actif dans `glm doctor` (T2.2).
+- Sous-agents persistés `subagent_runs` (v27), reprise `interrupted` avec
+  journal, injection du rapport final dans la boucle parente (T2.3).
+- Résilience : backoff exponentiel 200→1600 ms, classification d'erreurs
+  (429/Retry-After, réseau, timeout, modèle, 4xx), `tool_calls.error_class`
+  (v28), re-prompt correctif unique des sous-agents, reconnexion MCP avec
+  backoff et logs stderr (T2.4).
+- MCP : protocole 2025-06-18 (compat 2024-11-05), ping/requêtes serveur,
+  resources/prompts (`glm_prompt_list`, `glm_resource_read`), health-check
+  30 s (T2.5).
+- Contexte : estimation de tokens multilingue, marge par provider, résumé
+  glissant `session_summaries` (v29) affiché replié dans le chat (T2.6).
+
+### Interface
+- Computer Use Wayland (`screenshot`/grim, `cursor_move`/`click`/wlrctl,
+  `type_text`/wtype) désactivé par défaut, portée d'approbation `computer`,
+  réglage dédié et capture inline dans le chat ; `docs/COMPUTER_USE.md`
+  (T3.1).
+- Recherche hybride FTS5 + RRF câblée dans la sidebar (debounce 200 ms,
+  réponses obsolètes ignorées, extraits surlignés) (T3.2).
+- Commandes mortes câblées : suppression MCP, restauration d'une compétence
+  intégrée, actualisation d'un run de flotte ; les autres documentées comme
+  réservées CLI/serveur dans `docs/ARCHITECTURE.md` (T3.3).
+
+### Qualité et nettoyage
+- Suppression du crate `glm-avatars` (7 lignes inutilisées) : le rendu Dot
+  est entièrement porté par l'UI TypeScript (`apps/desktop/src/lib/dot.ts`,
+  `DotAvatar.tsx`) ; workspace Rust à 10 crates (T4.4).
+- Documentation remise à jour : D004 (~1 580 clés i18n par langue),
+  `docs/MIGRATION_V20.md` archivé (schéma courant v29), compteurs adaptateurs
+  harmonisés (24 déclarés / 12 routables / 7 validés), README (T4.5).
+- Reste à faire pour finaliser la Phase 4 : T4.1 lint ESLint/Prettier,
+  T4.2 audit axe-core étendu aux 8 vues, T4.3 découpage SettingsView/lists/chat.css.
+
 ## [2.11.3] — 2026-12-16
 
 ### Corrigé — parole animée des avatars pendant le travail de l'agent, sans zoom

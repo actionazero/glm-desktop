@@ -175,6 +175,17 @@ Desktop : **Phase 1 terminée**, puis **T2.1, T2.2 et T2.3** de la Phase 2.
     `voice_speak_text`) sont documentées « réservées CLI/serveur » avec leur
     raison dans `docs/ARCHITECTURE.md`.
 
+### Phase 4 — Qualité et performance (partiel)
+
+- **T4.4 — `glm-avatars` supprimé** : crate de 7 lignes inutilisé retiré du
+  workspace et de `Cargo.lock` ; le rendu Dot reste entièrement côté UI
+  TypeScript (`dot.ts` / `DotAvatar.tsx`), zéro dépendance Rust ajoutée.
+- **T4.5 — Documentation remise à jour** : D004 corrigé (~1 580 clés par
+  langue), `docs/MIGRATION_V20.md` archivé avec le schéma courant v29,
+  `docs/ADAPTERS.md` harmonisé (24 déclarés / 12 routables / 7 validés),
+  README actualisé (compteurs tests, schéma v29), CHANGELOG `[2.12.0]`
+  ajouté pour toute la série.
+
 ## Vérifications
 
 - `pnpm check` vert au dernier commit de code :
@@ -185,9 +196,10 @@ Desktop : **Phase 1 terminée**, puis **T2.1, T2.2 et T2.3** de la Phase 2.
 - `glm doctor` exécuté précédemment sur la machine ; la ligne Embeddings est
   couverte par test unitaire.
 
-**Phase 3 terminée.** Non commencé : Phase 4 (T4.1 lint réel, T4.2
-accessibilité complète, T4.3 performance frontend, T4.4 `glm-avatars`, T4.5
-remise à jour des docs + CHANGELOG).
+**Phases 1 à 3 terminées.** Phase 4 : T4.4 et T4.5 faits ; restent **T4.1**
+(lint ESLint/Prettier + CI), **T4.2** (audit axe-core étendu aux 8 vues),
+**T4.3** (découpage `SettingsView.tsx`, virtualisation Documents/Gallery/
+Connections, découpage `chat.css`).
 - Phase 4 : T4.1 lint réel, T4.2 accessibilité complète, T4.3 performance
   frontend, T4.4 `glm-avatars`, T4.5 remise à jour des docs + CHANGELOG.
 - Phase 3 : T3.1 Computer Use, T3.2 recherche hybride câblée UI, T3.3

@@ -9,7 +9,6 @@ members = [
   "crates/glm-memory",
   "crates/glm-voice",
   "crates/glm-tools",
-  "crates/glm-avatars",
   "crates/glm-server",
   "crates/glm-cli",
 ]

@@ -1,8 +1,0 @@
-[package]
-name = "glm-avatars"
-version.workspace = true
-edition.workspace = true
-rust-version.workspace = true
-license.workspace = true
-description = "Générateur procédural d'avatars Dots"
-

@@ -28,7 +28,6 @@ sessions, traces, coûts, tokens, diffs.
 | `glm-memory` | SQLite (WAL), FTS5, bots, mémoire, RAG, documents, galerie, profils, prompts, automatisations, import | M1–M14 |
 | `glm-voice` | VAD énergétique, phrases, WAV et réglages voix — logique pure | M5 / M11 |
 | `glm-tools` | Outils sandboxés via `bwrap` (primitives) | M2 |
-| `glm-avatars` | Générateur procédural de Dots, export PNG/SVG | M2 (rendu UI) |
 | `glm-connect` | Connecteurs applicatifs (11 services), OAuth2/PKCE, capacités, sync et approbations | 2.7 |
 | `glm-server` | Serveur HTTP local compatible OpenAI (auth, SSE, échantillonnage, embeddings, function calling relayé), partagé app/CLI | M14–2.2 |
 | `glm-cli` | Binaire `glm` : diagnostic, benchmark, serveur, chat, import, prompts | M6 / M14 |
