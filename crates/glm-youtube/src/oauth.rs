@@ -185,7 +185,8 @@ pub fn import_client_file(
     Ok(client)
 }
 
-/// Charge le client OAuth depuis le Secret Service.
+/// Charge le client OAuth depuis le Secret Service (format normalisé ou
+/// fichier Google brut).
 pub fn load_client(store: &dyn SecretStore) -> Result<OAuthClient, YoutubeError> {
     let raw = store.get(ACCOUNT_CLIENT)?.ok_or_else(|| {
         YoutubeError::NotConnected(
@@ -193,6 +194,11 @@ pub fn load_client(store: &dyn SecretStore) -> Result<OAuthClient, YoutubeError>
                 .to_string(),
         )
     })?;
+    if let Ok(client) = serde_json::from_str::<OAuthClient>(&raw) {
+        if !client.client_id.trim().is_empty() {
+            return Ok(client);
+        }
+    }
     parse_client_json(&raw)
 }
 

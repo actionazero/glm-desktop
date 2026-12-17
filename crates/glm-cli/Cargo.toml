@@ -28,3 +28,5 @@ tokio-util.workspace = true
 
 [dev-dependencies]
 tempfile = "3"
+glm-mcp.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }

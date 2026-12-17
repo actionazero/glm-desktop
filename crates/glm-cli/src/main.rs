@@ -6,6 +6,7 @@ mod chat;
 mod conversations;
 mod doctor;
 mod library;
+mod mcp;
 mod provider;
 mod serve;
 mod youtube;
@@ -40,6 +41,7 @@ fn dispatch(global: &Global, args: &[String]) -> ExitCode {
         Some("automations") => library::run_automations(global, &args[1..]),
         Some("prompts") => library::run_prompts(global, &args[1..]),
         Some("youtube") => youtube::run(global, &args[1..]),
+        Some("mcp") => mcp::run(global, &args[1..]),
         Some("--version" | "-v") => {
             println!("glm {}", glm_core::APP_VERSION);
             ExitCode::SUCCESS
@@ -79,6 +81,8 @@ Usage :
   glm youtube login --client <json> Connecte une chaîne YouTube (OAuth Desktop)
   glm youtube status                Chaîne, scopes et validité du jeton YouTube
   glm youtube logout                Supprime les jetons et la connexion YouTube
+  glm mcp serve-youtube             Serveur MCP stdio YouTube (utilisé par l'agent)
+  glm mcp serve-studio              Serveur MCP stdio Studio vidéo (utilisé par l'agent)
   glm --version                     Version
   glm help                          Cette aide
 

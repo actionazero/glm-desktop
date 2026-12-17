@@ -3,6 +3,7 @@
 
 pub mod client;
 pub mod error;
+pub mod mcp;
 pub mod oauth;
 pub mod quota;
 
@@ -11,6 +12,7 @@ pub use client::{
     UploadChunkOutcome, UploadSession, VideoMetadata, YoutubeClient, DEFAULT_UPLOAD_CHUNK_SIZE,
 };
 pub use error::{retry_delay, YoutubeError};
+pub use mcp::{serve_stdio, tool_definitions, UploadJob, YoutubeService};
 pub use oauth::{
     authorization_url, begin_loopback_login, clear_secrets, exchange_code, format_expiry,
     generate_pkce, generate_state, import_client_file, load_client, parse_client_json,

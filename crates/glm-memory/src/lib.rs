@@ -3617,6 +3617,20 @@ impl Db {
              VALUES ('playwright', 'Playwright (navigateur)', 'npx', ?1, '{}', 'stdio', 1, ?2)",
             params![browser_args, now],
         )?;
+        let cli = std::path::Path::new(executable)
+            .parent()
+            .map(|directory| directory.join("glm"))
+            .filter(|path| path.is_file())
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "glm".to_string());
+        let youtube_args =
+            serde_json::to_string(&["mcp", "serve-youtube"]).unwrap_or_else(|_| "[]".into());
+        connection.execute(
+            "INSERT OR IGNORE INTO mcp_servers
+                (id, name, command, args, env, transport, enabled, created_at)
+             VALUES ('glm-youtube', 'YouTube', ?1, ?2, '{}', 'stdio', 1, ?3)",
+            params![cli, youtube_args, now],
+        )?;
         Ok(())
     }
 
@@ -9899,6 +9913,35 @@ mod user_memory_tests {
             .list_fleet_tasks(Some("mission-1"))
             .expect("liste")
             .is_empty());
+    }
+
+    #[test]
+    fn seed_mcp_defaults_registers_youtube_server_enabled() {
+        let db = db();
+        let directory = tempfile::tempdir().expect("tempdir");
+        let executable = directory.path().join("glm-desktop");
+        std::fs::write(&executable, b"bin").expect("executable");
+        let cli = directory.path().join("glm");
+        std::fs::write(&cli, b"bin").expect("cli");
+        db.seed_mcp_defaults(&executable.to_string_lossy(), "/home/test")
+            .expect("seed");
+        db.seed_mcp_defaults(&executable.to_string_lossy(), "/home/test")
+            .expect("seed idempotent");
+        let servers = db.list_mcp_servers().expect("servers");
+        let youtube = servers
+            .iter()
+            .find(|server| server.id == "glm-youtube")
+            .expect("serveur glm-youtube");
+        assert!(youtube.enabled);
+        assert_eq!(youtube.command, cli.to_string_lossy());
+        assert_eq!(youtube.args, vec!["mcp", "serve-youtube"]);
+        assert_eq!(
+            servers
+                .iter()
+                .filter(|server| server.id == "glm-youtube")
+                .count(),
+            1
+        );
     }
 
     #[test]
