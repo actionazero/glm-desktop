@@ -3,6 +3,7 @@
 //! Le schéma évolue par migrations versionnées (`PRAGMA user_version`).
 //! FTS5 et sqlite-vec arrivent au jalon M2.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -24,7 +25,7 @@ pub use rag::{
     LOCAL_EMBEDDING_DIM, LOCAL_EMBEDDING_MODEL, RRF_K,
 };
 
-pub const SCHEMA_VERSION: i64 = 29;
+pub const SCHEMA_VERSION: i64 = 30;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -865,6 +866,14 @@ pub struct UserMemory {
     pub last_used_at: Option<i64>,
 }
 
+/// Souvenir utilisateur accompagné de son vecteur d'embedding stocké.
+#[derive(Debug, Clone)]
+pub struct UserMemoryVector {
+    pub memory: UserMemory,
+    pub embedding: Vec<f32>,
+    pub embed_model: String,
+}
+
 /// État non secret d'un connecteur applicatif.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1571,6 +1580,9 @@ impl Db {
         if version < 29 {
             Self::migrate_v29(connection)?;
         }
+        if version < 30 {
+            Self::migrate_v30(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1674,6 +1686,65 @@ impl Db {
     /// Migration v27 idempotente : persistance des sous-agents.
     fn migrate_v27(connection: &Connection) -> Result<(), MemoryError> {
         connection.execute_batch(MIGRATION_V27)?;
+        Ok(())
+    }
+
+    /// Migration v30 idempotente : embeddings des souvenirs utilisateur et
+    /// index FTS5 pour la fusion RRF (rappel sémantique + lexical).
+    fn migrate_v30(connection: &Connection) -> Result<(), MemoryError> {
+        let add_column = |table: &str, column: &str, definition: &str| -> Result<(), MemoryError> {
+            let mut statement = connection.prepare(&format!("PRAGMA table_info({table})"))?;
+            let exists = statement
+                .query_map([], |row| row.get::<_, String>(1))?
+                .filter_map(Result::ok)
+                .any(|name| name == column);
+            drop(statement);
+            if !exists {
+                connection.execute_batch(&format!(
+                    "ALTER TABLE {table} ADD COLUMN {column} {definition};"
+                ))?;
+            }
+            Ok(())
+        };
+        add_column("user_memories", "embedding", "BLOB")?;
+        add_column("user_memories", "embed_model", "TEXT")?;
+        connection.execute_batch(
+            "CREATE INDEX IF NOT EXISTS idx_user_memories_embed_model
+                ON user_memories(embed_model);",
+        )?;
+        let fts_exists: bool = connection.query_row(
+            "SELECT EXISTS(
+                SELECT 1 FROM sqlite_master
+                WHERE type = 'table' AND name = 'user_memories_fts'
+             )",
+            [],
+            |row| row.get::<_, i64>(0),
+        )? != 0;
+        connection.execute_batch(
+            "CREATE VIRTUAL TABLE IF NOT EXISTS user_memories_fts USING fts5(
+                content,
+                content='user_memories',
+                content_rowid='rowid',
+                tokenize=\"unicode61 remove_diacritics 2\"
+            );
+            CREATE TRIGGER IF NOT EXISTS user_memories_fts_ai AFTER INSERT ON user_memories BEGIN
+                INSERT INTO user_memories_fts(rowid, content) VALUES (new.rowid, new.content);
+            END;
+            CREATE TRIGGER IF NOT EXISTS user_memories_fts_ad AFTER DELETE ON user_memories BEGIN
+                INSERT INTO user_memories_fts(user_memories_fts, rowid, content)
+                VALUES ('delete', old.rowid, old.content);
+            END;
+            CREATE TRIGGER IF NOT EXISTS user_memories_fts_au AFTER UPDATE OF content ON user_memories BEGIN
+                INSERT INTO user_memories_fts(user_memories_fts, rowid, content)
+                VALUES ('delete', old.rowid, old.content);
+                INSERT INTO user_memories_fts(rowid, content) VALUES (new.rowid, new.content);
+            END;",
+        )?;
+        if !fts_exists {
+            connection.execute_batch(
+                "INSERT INTO user_memories_fts(user_memories_fts) VALUES ('rebuild');",
+            )?;
+        }
         Ok(())
     }
 
@@ -2985,6 +3056,133 @@ impl Db {
             )?;
         }
         Ok(())
+    }
+
+    /// Stocke (ou remplace) l'embedding d'un souvenir utilisateur.
+    pub fn user_memory_set_embedding(
+        &self,
+        id: &str,
+        embed_model: &str,
+        embedding: &[f32],
+    ) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        let updated = connection.execute(
+            "UPDATE user_memories SET embedding = ?2, embed_model = ?3 WHERE id = ?1",
+            params![id, vector_to_blob(embedding), embed_model],
+        )?;
+        if updated == 0 {
+            return Err(MemoryError::MemoryNotFound(id.to_string()));
+        }
+        Ok(())
+    }
+
+    /// Vecteurs stockés, éventuellement filtrés par modèle d'embedding.
+    pub fn user_memory_vectors(
+        &self,
+        model: Option<&str>,
+    ) -> Result<Vec<UserMemoryVector>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, content, category, importance, pinned, source,
+                    created_at, updated_at, last_used_at, embedding, embed_model
+             FROM user_memories
+             WHERE embedding IS NOT NULL
+               AND (?1 IS NULL OR embed_model = ?1)
+             ORDER BY pinned DESC, importance DESC, updated_at DESC",
+        )?;
+        let rows = statement.query_map([model], |row| {
+            let blob: Vec<u8> = row.get(9)?;
+            Ok(UserMemoryVector {
+                memory: map_user_memory(row)?,
+                embedding: blob_to_vector(&blob),
+                embed_model: row.get::<_, Option<String>>(10)?.unwrap_or_default(),
+            })
+        })?;
+        let mut vectors = Vec::new();
+        for row in rows {
+            vectors.push(row?);
+        }
+        Ok(vectors)
+    }
+
+    /// Souvenirs dont l'embedding est absent ou lié à un autre modèle.
+    pub fn user_memory_ids_needing_embedding(
+        &self,
+        model: &str,
+    ) -> Result<Vec<(String, String)>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, content FROM user_memories
+             WHERE embedding IS NULL OR embed_model IS NULL OR embed_model != ?1
+             ORDER BY updated_at DESC",
+        )?;
+        let rows = statement.query_map([model], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        let mut items = Vec::new();
+        for row in rows {
+            items.push(row?);
+        }
+        Ok(items)
+    }
+
+    /// Identifiants classés par BM25 FTS5 sur le contenu des souvenirs.
+    pub fn user_memory_search_fts(
+        &self,
+        query: &str,
+        limit: u32,
+    ) -> Result<Vec<String>, MemoryError> {
+        let Some(fts) = fts_query(query) else {
+            return Ok(Vec::new());
+        };
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT m.id
+             FROM user_memories_fts f JOIN user_memories m ON m.rowid = f.rowid
+             WHERE user_memories_fts MATCH ?1
+             ORDER BY bm25(user_memories_fts) LIMIT ?2",
+        )?;
+        let rows = statement.query_map(params![fts, limit], |row| row.get::<_, String>(0))?;
+        let mut ids = Vec::new();
+        for row in rows {
+            ids.push(row?);
+        }
+        Ok(ids)
+    }
+
+    /// Récupère des souvenirs dans l'ordre demandé (les identifiants absents
+    /// sont ignorés).
+    pub fn user_memory_by_ids(&self, ids: &[String]) -> Result<Vec<UserMemory>, MemoryError> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, content, category, importance, pinned, source,
+                    created_at, updated_at, last_used_at
+             FROM user_memories",
+        )?;
+        let rows = statement.query_map([], map_user_memory)?;
+        let mut by_id = HashMap::new();
+        for row in rows {
+            let item = row?;
+            by_id.insert(item.id.clone(), item);
+        }
+        Ok(ids
+            .iter()
+            .filter_map(|id| by_id.remove(id))
+            .collect::<Vec<_>>())
+    }
+
+    /// Compteurs de l'index mémoire utilisateur : (total, avec embedding).
+    pub fn user_memory_index_stats(&self) -> Result<(u64, u64), MemoryError> {
+        let connection = self.lock()?;
+        let total: i64 =
+            connection.query_row("SELECT COUNT(*) FROM user_memories", [], |row| row.get(0))?;
+        let embedded: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM user_memories WHERE embedding IS NOT NULL",
+            [],
+            |row| row.get(0),
+        )?;
+        Ok((total as u64, embedded as u64))
     }
 
     /// Recherche plein texte dans l'historique des messages.
@@ -7843,6 +8041,59 @@ mod user_memory_tests {
                 .count()
                 >= 1
         );
+    }
+
+    #[test]
+    fn stores_user_memory_embeddings_and_indexes_them_in_fts() {
+        let db = db();
+        let item = db
+            .user_memory_upsert(
+                "Le capybara est un rongeur semi-aquatique.",
+                "fact",
+                4,
+                "manual",
+            )
+            .expect("souvenir");
+        assert_eq!(db.user_memory_index_stats().expect("stats"), (1, 0));
+        assert_eq!(
+            db.user_memory_ids_needing_embedding("fake-embed")
+                .expect("manquants")
+                .len(),
+            1
+        );
+
+        db.user_memory_set_embedding(&item.id, "fake-embed", &[0.5, 0.5])
+            .expect("embedding");
+        assert_eq!(db.user_memory_index_stats().expect("stats"), (1, 1));
+        assert!(db
+            .user_memory_ids_needing_embedding("fake-embed")
+            .expect("manquants")
+            .is_empty());
+        assert_eq!(
+            db.user_memory_ids_needing_embedding("autre-modele")
+                .expect("manquants")
+                .len(),
+            1
+        );
+
+        let vectors = db
+            .user_memory_vectors(Some("fake-embed"))
+            .expect("vecteurs");
+        assert_eq!(vectors.len(), 1);
+        assert_eq!(vectors[0].memory.id, item.id);
+        assert_eq!(vectors[0].embedding, vec![0.5, 0.5]);
+        assert_eq!(vectors[0].embed_model, "fake-embed");
+        assert!(db
+            .user_memory_vectors(Some("autre-modele"))
+            .expect("vecteurs")
+            .is_empty());
+
+        let hits = db.user_memory_search_fts("rongeur", 5).expect("fts");
+        assert_eq!(hits, vec![item.id.clone()]);
+        assert!(db.user_memory_search_fts("!!", 5).expect("fts").is_empty());
+        let ordered = db.user_memory_by_ids(&[item.id.clone()]).expect("par ids");
+        assert_eq!(ordered.len(), 1);
+        assert_eq!(ordered[0].content, item.content);
     }
 
     #[test]

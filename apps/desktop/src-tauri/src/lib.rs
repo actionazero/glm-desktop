@@ -124,8 +124,8 @@ use commands_mcp::{
     mcp_server_logs, save_mcp_server,
 };
 use commands_memory::{
-    user_memory_clear, user_memory_delete, user_memory_list, user_memory_set_enabled,
-    user_memory_toggle_pin, user_memory_upsert,
+    session_injected_memories, user_memory_clear, user_memory_delete, user_memory_list,
+    user_memory_set_enabled, user_memory_toggle_pin, user_memory_upsert,
 };
 use commands_palette::palette_search;
 use commands_profiles::{
@@ -240,6 +240,7 @@ pub fn run() {
                 *slot = Some(handle.clone());
             }
             state.automation.spawn_daemon(state.clone(), handle.clone());
+            memory::spawn_backfill(state.db.clone());
             let mcp_state = state.clone();
             tauri::async_runtime::spawn(async move {
                 if let Ok(servers) = mcp_state.db.list_mcp_servers() {
@@ -456,6 +457,7 @@ pub fn run() {
             user_memory_toggle_pin,
             user_memory_clear,
             user_memory_set_enabled,
+            session_injected_memories,
             check_update,
             download_update,
             install_update,

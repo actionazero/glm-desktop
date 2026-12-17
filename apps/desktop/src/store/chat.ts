@@ -23,6 +23,7 @@ import type {
   TokenPayload,
   ToolApproval,
   ToolCallRecord,
+  UserMemory,
   VoiceStatus,
 } from "@glm/shared";
 import { errorMessage, inTauri } from "../lib/tauri";
@@ -71,6 +72,7 @@ interface ChatState {
   approval: ToolApproval | null;
   budget: AgentBudget | null;
   checkpoint: AgentCheckpoint | null;
+  injectedMemories: UserMemory[];
 
   init: () => Promise<void>;
   refreshSessions: () => Promise<void>;
@@ -300,6 +302,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   approval: null,
   budget: null,
   checkpoint: null,
+  injectedMemories: [],
 
   init: async () => {
     if (!inTauri()) {
@@ -546,16 +549,19 @@ export const useChatStore = create<ChatState>()((set, get) => ({
 
   openSession: async (id) => {
     if (!inTauri()) {
-      set({ activeSessionId: id, status: "idle", error: null });
+      set({ activeSessionId: id, status: "idle", error: null, injectedMemories: [] });
       return;
     }
     set({ activeSessionId: id, status: "loading", error: null });
     try {
-      const messages = await invoke<ChatMessage[]>("list_messages", { sessionId: id });
+      const [messages, injectedMemories] = await Promise.all([
+        invoke<ChatMessage[]>("list_messages", { sessionId: id }),
+        invoke<UserMemory[]>("session_injected_memories", { sessionId: id }).catch(() => []),
+      ]);
       if (get().activeSessionId !== id) return;
       const session = get().sessions.find((item) => item.id === id);
       const bot = get().bots.find((item) => item.id === session?.botId) ?? defaultBot(get().bots);
-      set({ messages, stream: null, status: "idle", activeBot: bot });
+      set({ messages, stream: null, status: "idle", activeBot: bot, injectedMemories });
       const lastAssistant = [...messages]
         .reverse()
         .find((message) => message.role === "assistant" && message.providerId && message.model);
@@ -600,6 +606,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         attachments: [],
         toolCalls: [],
         approval: null,
+        injectedMemories: [],
       }));
       useAppStore.getState().setView("chat");
     } catch (error) {
@@ -837,6 +844,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
           reasoning: "",
           active: true,
         },
+        injectedMemories: result.injectedMemories ?? [],
       }));
     } catch (error) {
       set({ status: "idle", error: errorMessage(error) });
@@ -880,6 +888,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         ],
         messages: outcome.messages,
         stream: streamFromMessages(outcome.messages),
+        injectedMemories: outcome.injectedMemories ?? [],
       }));
     } catch (error) {
       set({ status: "idle", error: errorMessage(error) });
@@ -915,6 +924,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         ],
         messages: outcome.messages,
         stream: streamFromMessages(outcome.messages),
+        injectedMemories: outcome.injectedMemories ?? [],
       }));
     } catch (error) {
       set({ status: "idle", error: errorMessage(error) });
@@ -1294,6 +1304,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         .find((message) => message.role === "assistant");
       set({
         messages: result.messages,
+        injectedMemories: result.injectedMemories ?? [],
         budget: { ...budget, exhausted: false, checkpoint: null },
         stream: lastAssistant
           ? {

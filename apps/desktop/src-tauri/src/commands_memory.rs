@@ -35,7 +35,7 @@ pub fn user_memory_upsert(
     importance: Option<i64>,
     source: Option<String>,
 ) -> Result<UserMemory, String> {
-    state
+    let item = state
         .db
         .user_memory_upsert(
             &content,
@@ -43,7 +43,19 @@ pub fn user_memory_upsert(
             importance.unwrap_or(3),
             source.as_deref().unwrap_or("manual"),
         )
-        .map_err(failure)
+        .map_err(failure)?;
+    crate::memory::spawn_embedding(state.db.clone(), item.id.clone(), item.content.clone());
+    Ok(item)
+}
+
+/// Souvenirs utilisateur injectés lors de la dernière génération de la
+/// session (affichés en chips au-dessus du composer).
+#[tauri::command(async)]
+pub fn session_injected_memories(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> Result<Vec<UserMemory>, String> {
+    Ok(state.injected_memories_for(&session_id))
 }
 
 #[tauri::command(async)]

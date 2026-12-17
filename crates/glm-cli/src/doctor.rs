@@ -412,6 +412,15 @@ fn print_embeddings_section(style: &Style, db_path: &std::path::Path) {
     let model = db.get_setting("documents.embedModel").ok().flatten();
     let (provider, model) = embedding_summary(provider.as_deref(), model.as_deref());
     println!("Embeddings  {} {provider} · {model}", style.ok("✓"));
+    let (total, embedded) = db.user_memory_index_stats().unwrap_or((0, 0));
+    println!(
+        "Mémoire     {} {embedded}/{total} souvenir(s) indexé(s) vectoriellement",
+        if total == 0 || embedded == total {
+            style.ok("✓")
+        } else {
+            style.warn("!")
+        }
+    );
 }
 
 fn print_connections_section(

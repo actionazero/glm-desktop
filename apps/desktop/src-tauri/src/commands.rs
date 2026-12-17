@@ -12,7 +12,7 @@ use glm_llm::provider::{self, Provider};
 use glm_llm::{Message as LlmMessage, Role};
 use glm_memory::{
     Bot, BotInput, BotStats, MemoryItem, Message as StoredMessage, MessageSkill, NewMessage,
-    Session, DEFAULT_SESSION_TITLE,
+    Session, UserMemory, DEFAULT_SESSION_TITLE,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
@@ -27,6 +27,7 @@ pub struct SendResult {
     pub session: Session,
     pub user_message: StoredMessage,
     pub assistant_message: StoredMessage,
+    pub injected_memories: Vec<UserMemory>,
 }
 
 #[derive(Debug, Serialize)]
@@ -34,6 +35,7 @@ pub struct SendResult {
 pub struct GenerationOutcome {
     pub session: Session,
     pub messages: Vec<StoredMessage>,
+    pub injected_memories: Vec<UserMemory>,
 }
 
 #[derive(Debug, Serialize)]
@@ -57,10 +59,11 @@ fn clean_model(model: &str) -> Result<String, String> {
     Ok(model.to_string())
 }
 
-fn conversation_with_summary(
+async fn conversation_with_summary(
     db: &glm_memory::Db,
     session_id: &str,
-) -> Result<Vec<LlmMessage>, String> {
+) -> Result<(Vec<LlmMessage>, Vec<UserMemory>), String> {
+    let (prompt, injected) = system_prompt_async(db, session_id).await?;
     let summary = db.get_session_summary(session_id).map_err(failure)?;
     let margin = db
         .get_setting("agent.contextMargin")
@@ -73,11 +76,14 @@ fn conversation_with_summary(
         margin_percent: margin,
         ..PromptBudget::default()
     };
-    Ok(build_conversation_with_summary(
-        &system_prompt(db, session_id)?,
-        summary.as_deref(),
-        &history(db, session_id)?,
-        budget,
+    Ok((
+        build_conversation_with_summary(
+            &prompt,
+            summary.as_deref(),
+            &history(db, session_id)?,
+            budget,
+        ),
+        injected,
     ))
 }
 
@@ -104,8 +110,65 @@ fn history(db: &glm_memory::Db, session_id: &str) -> Result<Vec<LlmMessage>, Str
         .collect())
 }
 
-/// Persona du bot de la session + mémoires pertinentes (RAG FTS5).
+/// Persona du bot de la session + mémoires pertinentes (rappel sémantique +
+/// FTS5 fusionnés en RRF). Ne fait aucun appel réseau : variante synchrone
+/// utilisée par les tests et les chemins hors génération.
+#[cfg(test)]
 fn system_prompt(db: &glm_memory::Db, session_id: &str) -> Result<String, String> {
+    let memories = if should_inject_user_memory(db) {
+        let query = last_user_content(db, session_id);
+        crate::memory::recall_user_memories_sync(db, &query, crate::memory::SEMANTIC_RECALL_LIMIT)
+    } else {
+        Vec::new()
+    };
+    build_system_prompt(db, session_id, &memories)
+}
+
+/// Construit le prompt système de génération et retourne aussi les souvenirs
+/// injectés (pour les chips du composer).
+async fn system_prompt_async(
+    db: &glm_memory::Db,
+    session_id: &str,
+) -> Result<(String, Vec<UserMemory>), String> {
+    let memories = if should_inject_user_memory(db) {
+        let query = last_user_content(db, session_id);
+        crate::memory::recall_user_memories(db, &query, crate::memory::SEMANTIC_RECALL_LIMIT).await
+    } else {
+        Vec::new()
+    };
+    let prompt = build_system_prompt(db, session_id, &memories)?;
+    Ok((prompt, memories))
+}
+
+/// Vrai si la mémoire utilisateur doit être injectée : le réglage
+/// `memory.semanticRecall` désactivé garantit zéro injection, même en effort
+/// Max. `memory.inject` reste le commutateur global existant.
+fn should_inject_user_memory(db: &glm_memory::Db) -> bool {
+    if !crate::memory::semantic_recall_enabled(db) {
+        return false;
+    }
+    let effort = crate::chat::Effort::load(db);
+    effort.forces_memory() || crate::commands_memory::injection_enabled(db)
+}
+
+fn last_user_content(db: &glm_memory::Db, session_id: &str) -> String {
+    db.list_messages(session_id)
+        .ok()
+        .and_then(|messages| {
+            messages
+                .into_iter()
+                .rev()
+                .find(|message| message.role == "user")
+                .map(|message| message.content)
+        })
+        .unwrap_or_default()
+}
+
+fn build_system_prompt(
+    db: &glm_memory::Db,
+    session_id: &str,
+    user_memories: &[UserMemory],
+) -> Result<String, String> {
     let session = db.require_session(session_id).map_err(failure)?;
     let bot = db.get_bot(&session.bot_id).map_err(failure)?;
     let mut prompt = bot
@@ -115,27 +178,25 @@ fn system_prompt(db: &glm_memory::Db, session_id: &str) -> Result<String, String
         .map(str::to_string)
         .unwrap_or_else(|| DEFAULT_SYSTEM_PROMPT.to_string());
 
-    // Mémoire persistante de l'utilisateur (tous providers) : pinned d'abord,
-    // puis importance × récence, budget ~1000 tokens (≈ 4 000 caractères).
-    // Effort Max force l'injection même si le réglage global est désactivé.
-    let effort = crate::chat::Effort::load(db);
-    if effort.forces_memory() || crate::commands_memory::injection_enabled(db) {
-        let memories = db.user_memories_for_prompt(4_000).unwrap_or_default();
-        if !memories.is_empty() {
-            prompt.push_str(
-                "\n\n## Mémoire persistante\nMémoire projet (conventions), mémoire utilisateur (préférences) et leçons apprises des erreurs passées. Utilise-les quand ils sont pertinents, sans les répéter inutilement :\n",
-            );
-            for memory in &memories {
-                let label = match memory.category.as_str() {
-                    "project" => "Projet",
-                    "correction" => "Leçon",
-                    _ => "Utilisateur",
-                };
-                prompt.push_str(&format!("- [{label}] {}\n", memory.content));
-            }
-            let ids: Vec<String> = memories.iter().map(|memory| memory.id.clone()).collect();
-            let _ = db.touch_user_memories(&ids);
+    // Mémoire persistante de l'utilisateur (tous providers) : souvenirs
+    // pertinents issus du rappel sémantique + FTS5 (RRF), ou repli prioritaire.
+    if !user_memories.is_empty() {
+        prompt.push_str(
+            "\n\n## Mémoire persistante\nSouvenirs pertinents injectés comme contexte (mémoire projet, préférences utilisateur et leçons apprises). Utilise-les quand ils sont pertinents, sans les répéter inutilement :\n",
+        );
+        for memory in user_memories {
+            let label = match memory.category.as_str() {
+                "project" => "Projet",
+                "correction" => "Leçon",
+                _ => "Utilisateur",
+            };
+            prompt.push_str(&format!("- [{label}] {}\n", memory.content));
         }
+        let ids: Vec<String> = user_memories
+            .iter()
+            .map(|memory| memory.id.clone())
+            .collect();
+        let _ = db.touch_user_memories(&ids);
     }
 
     let bot_memory_enabled = bot.as_ref().map(|bot| bot.memory_enabled).unwrap_or(true);
@@ -545,9 +606,9 @@ pub fn branch_session(
 
 // ---- Génération ---------------------------------------------------------
 
-#[tauri::command(async)]
+#[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub fn send_message(
+pub async fn send_message(
     app: AppHandle,
     state: State<'_, AppState>,
     session_id: String,
@@ -559,6 +620,7 @@ pub fn send_message(
     force: Option<bool>,
     skill_ids: Option<Vec<String>>,
 ) -> Result<SendResult, String> {
+    let state = state.inner().clone();
     let content = content.trim().to_string();
     if content.is_empty() {
         return Err("Le message est vide.".into());
@@ -611,13 +673,15 @@ pub fn send_message(
         user_message.skills = skill_selection;
     }
 
-    let mut conversation = conversation_with_summary(&state.db, &session_id)?;
+    let (mut conversation, injected_memories) =
+        conversation_with_summary(&state.db, &session_id).await?;
     attach_images(&state.db, &session_id, &mut conversation)?;
+    state.store_injected_memories(&session_id, injected_memories.clone());
 
     let assistant_message = append_assistant(&state.db, &session_id, &target_model)?;
     start_generation(
         app,
-        state.inner().clone(),
+        state.clone(),
         session_id.clone(),
         assistant_message.id.clone(),
         provider,
@@ -632,6 +696,7 @@ pub fn send_message(
         session,
         user_message,
         assistant_message,
+        injected_memories,
     })
 }
 
@@ -641,9 +706,9 @@ pub fn stop_generation(state: State<'_, AppState>, session_id: String) -> Result
     Ok(())
 }
 
-#[tauri::command(async)]
+#[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub fn regenerate(
+pub async fn regenerate(
     app: AppHandle,
     state: State<'_, AppState>,
     session_id: String,
@@ -653,6 +718,7 @@ pub fn regenerate(
     price_in: Option<f64>,
     price_out: Option<f64>,
 ) -> Result<GenerationOutcome, String> {
+    let state = state.inner().clone();
     let model = clean_model(&model)?;
     let provider_id = provider_id
         .filter(|value| !value.trim().is_empty())
@@ -676,12 +742,14 @@ pub fn regenerate(
         .delete_messages_after(&session_id, target.seq - 1)
         .map_err(failure)?;
 
-    let mut conversation = conversation_with_summary(&state.db, &session_id)?;
+    let (mut conversation, injected_memories) =
+        conversation_with_summary(&state.db, &session_id).await?;
     attach_images(&state.db, &session_id, &mut conversation)?;
+    state.store_injected_memories(&session_id, injected_memories.clone());
     let assistant = append_assistant(&state.db, &session_id, &target_model)?;
     start_generation(
         app,
-        state.inner().clone(),
+        state.clone(),
         session_id.clone(),
         assistant.id.clone(),
         provider,
@@ -695,12 +763,13 @@ pub fn regenerate(
     Ok(GenerationOutcome {
         session,
         messages: state.db.list_messages(&session_id).map_err(failure)?,
+        injected_memories,
     })
 }
 
-#[tauri::command(async)]
+#[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub fn resume_generation(
+pub async fn resume_generation(
     app: AppHandle,
     state: State<'_, AppState>,
     session_id: String,
@@ -710,6 +779,7 @@ pub fn resume_generation(
     price_in: Option<f64>,
     price_out: Option<f64>,
 ) -> Result<GenerationOutcome, String> {
+    let state = state.inner().clone();
     let model = clean_model(&model)?;
     let provider_id = provider_id
         .filter(|value| !value.trim().is_empty())
@@ -728,7 +798,8 @@ pub fn resume_generation(
     }
 
     cancel_generation(&state, &session_id);
-    let mut conversation = conversation_with_summary(&state.db, &session_id)?;
+    let (mut conversation, injected_memories) =
+        conversation_with_summary(&state.db, &session_id).await?;
     conversation.push(glm_llm::Message::user(format!(
         "Reprise après checkpoint. Voici le résumé de l'exécution précédente :\n\n{}\n\n\
          Tu disposes d'un nouveau budget d'itérations. Continue la tâche à partir de la \
@@ -736,10 +807,11 @@ pub fn resume_generation(
         target.content
     )));
     attach_images(&state.db, &session_id, &mut conversation)?;
+    state.store_injected_memories(&session_id, injected_memories.clone());
     let assistant = append_assistant(&state.db, &session_id, &target_model)?;
     start_generation(
         app,
-        state.inner().clone(),
+        state.clone(),
         session_id.clone(),
         assistant.id.clone(),
         provider,
@@ -753,12 +825,13 @@ pub fn resume_generation(
     Ok(GenerationOutcome {
         session,
         messages: state.db.list_messages(&session_id).map_err(failure)?,
+        injected_memories,
     })
 }
 
-#[tauri::command(async)]
+#[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub fn edit_message(
+pub async fn edit_message(
     app: AppHandle,
     state: State<'_, AppState>,
     session_id: String,
@@ -769,6 +842,7 @@ pub fn edit_message(
     price_in: Option<f64>,
     price_out: Option<f64>,
 ) -> Result<GenerationOutcome, String> {
+    let state = state.inner().clone();
     let content = content.trim().to_string();
     if content.is_empty() {
         return Err("Le message est vide.".into());
@@ -811,12 +885,14 @@ pub fn edit_message(
         .delete_messages_after(&session_id, target.seq)
         .map_err(failure)?;
 
-    let mut conversation = conversation_with_summary(&state.db, &session_id)?;
+    let (mut conversation, injected_memories) =
+        conversation_with_summary(&state.db, &session_id).await?;
     attach_images(&state.db, &session_id, &mut conversation)?;
+    state.store_injected_memories(&session_id, injected_memories.clone());
     let assistant = append_assistant(&state.db, &session_id, &target_model)?;
     start_generation(
         app,
-        state.inner().clone(),
+        state.clone(),
         session_id.clone(),
         assistant.id.clone(),
         provider,
@@ -830,6 +906,7 @@ pub fn edit_message(
     Ok(GenerationOutcome {
         session,
         messages: state.db.list_messages(&session_id).map_err(failure)?,
+        injected_memories,
     })
 }
 
@@ -1773,6 +1850,15 @@ mod tests {
         db.set_setting("memory.inject", "false").expect("réglage");
         let prompt = system_prompt(&db, &session.id).expect("prompt");
         assert!(!prompt.contains("## Mémoire"));
+
+        // Toggle de rappel sémantique désactivé : zéro injection, même si
+        // l'injection globale est réactivée.
+        db.set_setting("memory.inject", "true").expect("réglage");
+        db.set_setting("memory.semanticRecall", "false")
+            .expect("réglage sémantique");
+        let prompt = system_prompt(&db, &session.id).expect("prompt");
+        assert!(!prompt.contains("## Mémoire"));
+        assert!(!prompt.contains("réponses en français"));
     }
 
     #[test]

@@ -1481,6 +1481,50 @@
   font-size: 11px;
 }
 
+/* ---------------- Souvenirs injectés (T6.1) ---------------- */
+
+.composer-memories {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  max-width: var(--chat-max);
+  margin: 0 auto 6px;
+}
+
+.composer-memories-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-3);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.composer-memories-label > svg {
+  color: var(--accent-2);
+}
+
+.injected-memory-chip {
+  max-width: 260px;
+  overflow: hidden;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-2);
+  color: var(--text-2);
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.injected-memory-chip:hover {
+  border-color: var(--accent-2);
+  color: var(--text-1);
+}
+
 /* ---------------- Pièces jointes (M3) ---------------- */
 
 .composer-attachments {

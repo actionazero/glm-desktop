@@ -883,10 +883,11 @@ pub async fn execute(
                 "lesson" | "error" | "correction" => "correction",
                 _ => "preference",
             };
-            state
+            let item = state
                 .db
                 .user_memory_upsert(content, category, 4, "agent")
                 .map_err(|error| error.to_string())?;
+            crate::memory::spawn_embedding(state.db.clone(), item.id, item.content);
             format!("Mémoire {kind} enregistrée.")
         }
         "spawn_subagent" => {

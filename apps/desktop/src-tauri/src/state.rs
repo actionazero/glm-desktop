@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use glm_llm::ollama::{OllamaClient, DEFAULT_BASE_URL};
-use glm_memory::Db;
+use glm_memory::{Db, UserMemory};
 use tauri::AppHandle;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
@@ -88,6 +88,8 @@ pub struct AppState {
     pub voice: Arc<VoiceEngine>,
     /// Serveur local compatible OpenAI (M14).
     pub server: Arc<ServerManager>,
+    /// Derniers souvenirs utilisateur injectés par session (chips du composer).
+    pub injected_memories: Arc<Mutex<HashMap<String, Vec<UserMemory>>>>,
 }
 
 impl AppState {
@@ -121,7 +123,28 @@ impl AppState {
             pending_subagent_reports: Arc::new(Mutex::new(HashMap::new())),
             voice: Arc::new(VoiceEngine::new(db.clone())),
             server: Arc::new(ServerManager::default()),
+            injected_memories: Arc::new(Mutex::new(HashMap::new())),
         }
+    }
+
+    /// Mémorise les souvenirs injectés pour une session.
+    pub fn store_injected_memories(&self, session_id: &str, memories: Vec<UserMemory>) {
+        if let Ok(mut map) = self.injected_memories.lock() {
+            if memories.is_empty() {
+                map.remove(session_id);
+            } else {
+                map.insert(session_id.to_string(), memories);
+            }
+        }
+    }
+
+    /// Souvenirs injectés lors de la dernière génération de la session.
+    pub fn injected_memories_for(&self, session_id: &str) -> Vec<UserMemory> {
+        self.injected_memories
+            .lock()
+            .ok()
+            .and_then(|map| map.get(session_id).cloned())
+            .unwrap_or_default()
     }
 
     /// Met en file le rapport final d'un sous-agent pour la session parente.

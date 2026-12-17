@@ -175,7 +175,7 @@ pub fn content_hash(text: &str) -> String {
     format!("{:x}", hasher.finalize())
 }
 
-fn cache_model(config: &EmbeddingConfig) -> &str {
+pub(crate) fn cache_model(config: &EmbeddingConfig) -> &str {
     if config.provider == "local" {
         LOCAL_EMBEDDING_MODEL
     } else {

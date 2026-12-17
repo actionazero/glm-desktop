@@ -638,11 +638,13 @@ export interface SendResult {
   session: Session;
   userMessage: ChatMessage;
   assistantMessage: ChatMessage;
+  injectedMemories: UserMemory[];
 }
 
 export interface GenerationOutcome {
   session: Session;
   messages: ChatMessage[];
+  injectedMemories: UserMemory[];
 }
 
 export interface Usage {

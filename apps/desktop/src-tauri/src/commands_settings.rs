@@ -141,6 +141,7 @@ pub fn set_setting(
         let after = crate::documents::EmbeddingConfig::load(&state.db);
         if before != after {
             crate::documents::schedule_reindex_on_config_change(app, state.inner().clone());
+            crate::memory::spawn_backfill(state.db.clone());
         }
     }
     Ok(())

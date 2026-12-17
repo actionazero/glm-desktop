@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import {
   ArrowUp,
+  Brain,
   FileText,
   GitCommit,
   ImageDown,
@@ -60,6 +61,8 @@ export function Composer() {
   const setMissionOpen = useFleetStore((state) => state.setMissionOpen);
   const setMissionDraft = useFleetStore((state) => state.setMissionDraft);
   const workingDir = useWorkspaceStore((state) => state.workingDir);
+  const injectedMemories = useChatStore((state) => state.injectedMemories);
+  const setMemoryOpen = useAppStore((state) => state.setMemoryOpen);
   const [skills, setSkills] = useState<Skill[]>([]);
   const effort = useAppStore((state) => state.effort);
 
@@ -363,6 +366,25 @@ export function Composer() {
         <div className="composer-dictating" role="status">
           <span className="composer-dictating-dot" />
           {t("composer.dictatingHint")}
+        </div>
+      )}
+      {injectedMemories.length > 0 && (
+        <div className="composer-memories" role="group" aria-label={t("composer.injectedMemories")}>
+          <span className="composer-memories-label">
+            <Brain size={13} strokeWidth={1.5} />
+            {t("composer.injectedMemories")}
+          </span>
+          {injectedMemories.map((memory) => (
+            <button
+              key={memory.id}
+              type="button"
+              className="injected-memory-chip"
+              title={`${t("composer.injectedMemoryHint")} — ${memory.content}`}
+              onClick={() => setMemoryOpen(true)}
+            >
+              {memory.content}
+            </button>
+          ))}
         </div>
       )}
       {attachments.length > 0 && (

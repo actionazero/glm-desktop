@@ -43,6 +43,27 @@ export function SettingsMemory() {
         label={t("settings.memory.inject")}
         hint={t("settings.memory.injectHint")}
       />
+      <Toggle
+        checked={get("memory.semanticRecall", "true") !== "false"}
+        onChange={(value) => update("memory.semanticRecall", value ? "true" : "false")}
+        label={t("settings.memory.semantic")}
+        hint={t("settings.memory.semanticHint")}
+      />
+      <div className="setting-row">
+        <div>
+          <strong>{t("settings.memory.semanticThreshold")}</strong>
+          <p>{t("settings.memory.semanticThresholdHint")}</p>
+        </div>
+        <input
+          type="number"
+          min={0}
+          max={1}
+          step={0.05}
+          value={get("memory.semanticThreshold", "0.35")}
+          disabled={get("memory.semanticRecall", "true") === "false"}
+          onChange={(event) => update("memory.semanticThreshold", event.target.value)}
+        />
+      </div>
       <div className="setting-row">
         <div>
           <strong>{t("settings.memory.agentManage")}</strong>

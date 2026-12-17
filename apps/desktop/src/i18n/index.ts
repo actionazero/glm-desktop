@@ -128,6 +128,9 @@ const fr = {
   "composer.webHeader": "Recherche web « {query} » :",
   "composer.webFooter": "Réponds à ma question en citant ces sources.",
   "composer.webEmpty": "Aucun résultat web : vérifiez SearXNG/Tavily/Brave dans Réglages.",
+  "composer.injectedMemories": "Souvenirs utilisés",
+  "composer.injectedMemoryHint":
+    "Souvenirs pertinents injectés dans cette réponse — ouvrir la mémoire",
   "composer.skillHeader": "Compétence « {name} » :",
   "composer.skillRequest": "Demande :",
   "composer.skillApply": "Applique la compétence « {name} ».",
@@ -547,6 +550,11 @@ const fr = {
   "settings.memory.inject": "Injecter la mémoire",
   "settings.memory.injectHint":
     "Ajoute les souvenirs pertinents au prompt système, pour tous les providers.",
+  "settings.memory.semantic": "Rappel sémantique",
+  "settings.memory.semanticHint":
+    "Classe les souvenirs par similarité vectorielle et FTS5 (RRF). Désactivé : aucun souvenir n'est injecté.",
+  "settings.memory.semanticThreshold": "Seuil de pertinence",
+  "settings.memory.semanticThresholdHint": "Similarité cosinus minimale (0–1, défaut 0,35).",
   "settings.memory.dotsManage": "Mémoire des Dots",
   "settings.memory.dotsManageHint":
     "Faits liés aux bots et retrouvés par recherche FTS5 (comportement inchangé).",
@@ -1888,6 +1896,8 @@ const en: Record<MessageKey, string> = {
   "composer.webHeader": "Web search “{query}”:",
   "composer.webFooter": "Answer my question citing these sources.",
   "composer.webEmpty": "No web results: check SearXNG/Tavily/Brave in Settings.",
+  "composer.injectedMemories": "Memories used",
+  "composer.injectedMemoryHint": "Relevant memories injected into this reply — open memory",
   "composer.skillHeader": "Skill “{name}”:",
   "composer.skillRequest": "Request:",
   "composer.skillApply": "Apply the “{name}” skill.",
@@ -2295,6 +2305,11 @@ const en: Record<MessageKey, string> = {
     "Extracts durable preferences after each exchange, in the background.",
   "settings.memory.inject": "Inject memory",
   "settings.memory.injectHint": "Adds relevant memories to the system prompt, for every provider.",
+  "settings.memory.semantic": "Semantic recall",
+  "settings.memory.semanticHint":
+    "Ranks memories by vector similarity and FTS5 (RRF). Disabled: no memory is injected.",
+  "settings.memory.semanticThreshold": "Relevance threshold",
+  "settings.memory.semanticThresholdHint": "Minimum cosine similarity (0–1, default 0.35).",
   "settings.memory.dotsManage": "Dots memory",
   "settings.memory.dotsManageHint": "Bot-related facts retrieved by FTS5 search (unchanged).",
   "settings.memory.openDots": "Manage Dots",
