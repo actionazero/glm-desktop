@@ -3,7 +3,7 @@
 use glm_memory::{Db, GalleryImage};
 use tauri::{AppHandle, Emitter, State};
 
-use crate::images::{self, ImageConfig, EVENT_IMAGE_GENERATED};
+use crate::images::{self, ImageConfig, ImageModelsResult, EVENT_IMAGE_GENERATED};
 use crate::state::AppState;
 
 fn failure(error: impl std::fmt::Display) -> String {
@@ -36,6 +36,24 @@ pub async fn images_generate(
     let image = images::generate_and_record(&state.db, &config, &prompt, width, height).await?;
     emit_generated(Some(&app), &image);
     Ok(image)
+}
+
+/// Découvre les modèles/checkpoints réels du provider configuré (ou des
+/// valeurs surchargées par l'écran de réglages avant sauvegarde).
+#[tauri::command]
+pub async fn images_models(
+    state: State<'_, AppState>,
+    provider: Option<String>,
+    base_url: Option<String>,
+    provider_id: Option<String>,
+) -> Result<ImageModelsResult, String> {
+    let config = ImageConfig::resolve(
+        &state.db,
+        provider.as_deref(),
+        base_url.as_deref(),
+        provider_id.as_deref(),
+    );
+    Ok(images::discover_models(&config).await)
 }
 
 /// Liste la galerie, avec filtre optionnel par provider.

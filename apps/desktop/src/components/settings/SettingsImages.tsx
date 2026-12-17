@@ -1,3 +1,6 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { RefreshCw } from "lucide-react";
 import type { MessageKey } from "../../i18n";
 import {
   IMAGE_PROVIDERS,
@@ -5,12 +8,64 @@ import {
   clampImageSize,
   imageProvider,
   isCloudProvider,
+  providersForImageProvider,
+  type ImageModelOption,
+  type ImageModelsResult,
 } from "../../lib/images";
+import { errorMessage, inTauri } from "../../lib/tauri";
 import { Toggle } from "./Toggle";
 import { useSettingsContext } from "./context";
 
 export function SettingsImages() {
   const { setView, providers, t, update, get, imageProviderId } = useSettingsContext();
+  const providerInfo = imageProvider(imageProviderId);
+  const baseUrlValue = get("images.baseUrl", providerInfo.baseUrl);
+  const providerIdValue = get("images.providerId", "");
+  const cloudProviders = useMemo(
+    () => providersForImageProvider(imageProviderId, providers),
+    [imageProviderId, providers],
+  );
+  const selectedCloudProvider = cloudProviders.some(
+    (entry) => entry.provider.id === providerIdValue,
+  )
+    ? providerIdValue
+    : "";
+  const [imageModels, setImageModels] = useState<ImageModelOption[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [modelsError, setModelsError] = useState<string | null>(null);
+
+  const loadModels = useCallback(async () => {
+    if (!inTauri()) return;
+    setModelsLoading(true);
+    setModelsError(null);
+    try {
+      const result = await invoke<ImageModelsResult>("images_models", {
+        provider: imageProviderId,
+        baseUrl: baseUrlValue,
+        providerId: providerIdValue,
+      });
+      setImageModels(Array.isArray(result?.models) ? result.models : []);
+      setModelsError(result?.error ?? null);
+    } catch (error) {
+      setImageModels([]);
+      setModelsError(errorMessage(error));
+    } finally {
+      setModelsLoading(false);
+    }
+  }, [imageProviderId, baseUrlValue, providerIdValue]);
+
+  useEffect(() => {
+    if (!inTauri()) return;
+    if (isCloudProvider(imageProviderId) && !providerIdValue.trim()) {
+      setImageModels([]);
+      setModelsError(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void loadModels();
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [imageProviderId, providerIdValue, baseUrlValue, loadModels]);
 
   return (
     <>
@@ -25,14 +80,23 @@ export function SettingsImages() {
           value={imageProviderId}
           onChange={(event) => {
             const id = imageProvider(event.target.value).id;
+            const next = imageProvider(id);
             update("images.provider", id);
             // Vide = URL du provider sélectionné, sinon défaut backend.
             update("images.baseUrl", "");
-            update("images.model", imageProvider(id).model);
+            update("images.model", next.model);
             update(
               "images.cloudEnabled",
               isCloudProvider(id) ? get("images.cloudEnabled", "false") : "false",
             );
+            if (isCloudProvider(id)) {
+              const matches = providersForImageProvider(id, providers);
+              const match =
+                matches.find((entry) => entry.provider.enabled && entry.hasKey) ?? matches[0];
+              update("images.providerId", match?.provider.id ?? "");
+            } else {
+              update("images.providerId", "");
+            }
           }}
         >
           {IMAGE_PROVIDERS.map((provider) => (
@@ -56,21 +120,16 @@ export function SettingsImages() {
               <p>{t("settings.images.providerIdHint")}</p>
             </div>
             <select
-              value={get("images.providerId", "")}
+              value={selectedCloudProvider}
               onChange={(event) => update("images.providerId", event.target.value)}
             >
               <option value="">—</option>
-              {providers
-                .filter(
-                  (entry) =>
-                    entry.provider.protocol ===
-                    (imageProviderId === "gemini" ? "google" : "openai"),
-                )
-                .map((entry) => (
-                  <option key={entry.provider.id} value={entry.provider.id}>
-                    {entry.provider.name}
-                  </option>
-                ))}
+              {cloudProviders.map((entry) => (
+                <option key={entry.provider.id} value={entry.provider.id}>
+                  {entry.provider.name}
+                  {entry.hasKey ? "" : " (clé absente)"}
+                </option>
+              ))}
             </select>
           </div>
         </>
@@ -92,12 +151,50 @@ export function SettingsImages() {
           <strong>{t("settings.images.model")}</strong>
           <p>{t("settings.images.modelHint")}</p>
         </div>
-        <input
-          type="text"
-          value={get("images.model", imageProvider(imageProviderId).model)}
-          placeholder={imageProvider(imageProviderId).model}
-          onChange={(event) => update("images.model", event.target.value)}
-        />
+        <div className="settings-images-model-field">
+          <div className="settings-inline-fields">
+            <input
+              type="text"
+              list="images-model-options"
+              autoComplete="off"
+              aria-label={t("settings.images.model")}
+              value={get("images.model", providerInfo.model)}
+              placeholder={providerInfo.model}
+              onChange={(event) => update("images.model", event.target.value)}
+            />
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => void loadModels()}
+              disabled={modelsLoading}
+              title={t("settings.images.modelsRefresh")}
+              aria-label={t("settings.images.modelsRefresh")}
+            >
+              <RefreshCw size={14} strokeWidth={1.6} />
+            </button>
+          </div>
+          <datalist id="images-model-options">
+            {imageModels.map((model) => (
+              <option key={model.id} value={model.id}>
+                {model.name !== model.id ? model.name : undefined}
+              </option>
+            ))}
+          </datalist>
+          {(modelsLoading || modelsError || imageModels.length > 0) && (
+            <p
+              className={`settings-images-models-status ${modelsError ? "is-error" : ""}`}
+              role="status"
+            >
+              {modelsLoading
+                ? t("settings.images.modelsLoading")
+                : modelsError
+                  ? t("settings.images.modelsError", { error: modelsError })
+                  : imageModels.length > 0
+                    ? t("settings.images.modelsFound", { count: imageModels.length })
+                    : null}
+            </p>
+          )}
+        </div>
       </div>
       <div className="setting-row">
         <div>

@@ -44,7 +44,7 @@ pub const EVENT_IMAGE_GENERATED: &str = "images://generated";
 /// Configuration de génération résolue depuis les réglages et les providers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageConfig {
-    /// `comfyui`, `a1111`, `openai` ou `gemini`.
+    /// `comfyui`, `a1111`, `openai`, `gemini` ou `openrouter`.
     pub provider: String,
     pub base_url: String,
     pub model: String,
@@ -59,22 +59,62 @@ pub struct ImageConfig {
     pub negative_prompt: String,
 }
 
+/// Retourne vrai si un provider de la table `providers` correspond au provider
+/// d'images demandé (OpenAI, OpenRouter et Gemini sont distingués par leur
+/// identifiant ou leur hôte, pour ne jamais réutiliser DeepSeek par erreur).
+pub fn provider_matches_image_provider(provider: &str, entry: &glm_memory::Provider) -> bool {
+    let base = entry.base_url.to_lowercase();
+    match provider {
+        "openrouter" => {
+            entry.protocol == "openai"
+                && (entry.id.eq_ignore_ascii_case("openrouter") || base.contains("openrouter.ai"))
+        }
+        "openai" => {
+            entry.protocol == "openai"
+                && !entry.id.eq_ignore_ascii_case("openrouter")
+                && !base.contains("openrouter.ai")
+        }
+        "gemini" => entry.protocol == "google",
+        _ => false,
+    }
+}
+
 impl ImageConfig {
     /// Charge les réglages, en résolvant la clé du provider sélectionné.
     pub fn load(db: &Db) -> Self {
-        let provider = db
-            .get_setting(SETTING_PROVIDER)
-            .ok()
-            .flatten()
+        Self::resolve(db, None, None, None)
+    }
+
+    /// Résout la configuration avec des surcharges optionnelles (utilisé par
+    /// l'écran de réglages pour tester un provider avant/après sauvegarde).
+    pub fn resolve(
+        db: &Db,
+        provider_override: Option<&str>,
+        base_url_override: Option<&str>,
+        provider_id_override: Option<&str>,
+    ) -> Self {
+        let provider = provider_override
             .map(|value| value.trim().to_lowercase())
             .filter(|value| is_known(value))
+            .or_else(|| {
+                db.get_setting(SETTING_PROVIDER)
+                    .ok()
+                    .flatten()
+                    .map(|value| value.trim().to_lowercase())
+                    .filter(|value| is_known(value))
+            })
             .unwrap_or_else(|| "comfyui".to_string());
         let providers = db.list_providers().unwrap_or_default();
-        let requested_provider = db
-            .get_setting(SETTING_PROVIDER_ID)
-            .ok()
-            .flatten()
-            .filter(|value| !value.trim().is_empty());
+        let requested_provider = provider_id_override
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+            .or_else(|| {
+                db.get_setting(SETTING_PROVIDER_ID)
+                    .ok()
+                    .flatten()
+                    .filter(|value| !value.trim().is_empty())
+            });
         let expected = expected_protocol(&provider);
         // La clé et l'URL d'un provider existant ne servent qu'aux providers
         // cloud : un provider OpenAI mémorisé ne doit pas déteindre sur
@@ -83,19 +123,28 @@ impl ImageConfig {
             requested_provider
                 .as_deref()
                 .and_then(|id| providers.iter().find(|entry| entry.id == id))
-                .filter(|entry| entry.protocol == protocol)
+                .filter(|entry| {
+                    entry.protocol == protocol && provider_matches_image_provider(&provider, entry)
+                })
                 .or_else(|| {
-                    providers
-                        .iter()
-                        .find(|entry| entry.enabled && entry.protocol == protocol)
+                    providers.iter().find(|entry| {
+                        entry.enabled
+                            && entry.protocol == protocol
+                            && provider_matches_image_provider(&provider, entry)
+                    })
                 })
         });
 
-        let base_setting = db
-            .get_setting(SETTING_BASE_URL)
-            .ok()
-            .flatten()
-            .filter(|value| !value.trim().is_empty());
+        let base_setting = base_url_override
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+            .or_else(|| {
+                db.get_setting(SETTING_BASE_URL)
+                    .ok()
+                    .flatten()
+                    .filter(|value| !value.trim().is_empty())
+            });
         let base_url = base_setting
             .or_else(|| selected.map(|entry| entry.base_url.clone()))
             .unwrap_or_else(|| default_base_url(&provider).to_string());
@@ -162,16 +211,19 @@ fn read_size(db: &Db, key: &str, fallback: u32) -> u32 {
 
 /// Vrai si le provider est un service cloud (opt-in obligatoire).
 pub fn is_cloud(provider: &str) -> bool {
-    matches!(provider, "openai" | "gemini")
+    matches!(provider, "openai" | "gemini" | "openrouter")
 }
 
 pub fn is_known(provider: &str) -> bool {
-    matches!(provider, "comfyui" | "a1111" | "openai" | "gemini")
+    matches!(
+        provider,
+        "comfyui" | "a1111" | "openai" | "gemini" | "openrouter"
+    )
 }
 
 fn expected_protocol(provider: &str) -> Option<&'static str> {
     match provider {
-        "openai" => Some("openai"),
+        "openai" | "openrouter" => Some("openai"),
         "gemini" => Some("google"),
         _ => None,
     }
@@ -182,6 +234,7 @@ pub fn default_base_url(provider: &str) -> &'static str {
         "a1111" => "http://127.0.0.1:7860",
         "openai" => "https://api.openai.com",
         "gemini" => "https://generativelanguage.googleapis.com",
+        "openrouter" => "https://openrouter.ai/api/v1",
         _ => "http://127.0.0.1:8188",
     }
 }
@@ -191,6 +244,7 @@ pub fn default_model(provider: &str) -> &'static str {
         "a1111" => "",
         "openai" => "gpt-image-1",
         "gemini" => "imagen-3.0-generate-002",
+        "openrouter" => "google/gemini-nano-banana-3",
         _ => "sd_xl_base_1.0.safetensors",
     }
 }
@@ -263,11 +317,98 @@ pub async fn generate_bytes(
         .build()
         .map_err(|error| error.to_string())?;
 
-    match config.provider.as_str() {
-        "a1111" => a1111_generate(config, &client, prompt, width, height).await,
-        "openai" => openai_generate(config, &client, prompt, width, height).await,
-        "gemini" => gemini_generate(config, &client, prompt, width, height).await,
-        _ => comfyui_generate(config, &client, prompt, width, height).await,
+    let bytes = match config.provider.as_str() {
+        "a1111" => a1111_generate(config, &client, prompt, width, height).await?,
+        "openai" => openai_generate(config, &client, prompt, width, height).await?,
+        "gemini" => gemini_generate(config, &client, prompt, width, height).await?,
+        "openrouter" => openrouter_generate(config, &client, prompt, width, height).await?,
+        _ => comfyui_generate(config, &client, prompt, width, height).await?,
+    };
+    ensure_png(&bytes, &config.provider)
+}
+
+/// Décode l'image reçue (PNG, JPEG, WebP ou GIF) et la convertit en PNG si
+/// nécessaire : la galerie et les exports sont toujours des PNG.
+pub fn ensure_png(bytes: &[u8], label: &str) -> Result<Vec<u8>, String> {
+    if png_size(bytes).is_some() {
+        return Ok(bytes.to_vec());
+    }
+    if bytes.is_empty() || bytes.len() > 64 * 1024 * 1024 {
+        return Err(format!("{label} : taille d'image invalide."));
+    }
+    let image = image::load_from_memory(bytes)
+        .map_err(|error| format!("{label} : image reçue illisible ({error})"))?;
+    let (width, height) = (image.width(), image.height());
+    if width == 0 || height == 0 || width > 8192 || height > 8192 {
+        return Err(format!(
+            "{label} : dimensions d'image invalides ({width}×{height})."
+        ));
+    }
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    image
+        .write_to(&mut cursor, image::ImageFormat::Png)
+        .map_err(|error| format!("{label} : conversion PNG impossible ({error})"))?;
+    let converted = cursor.into_inner();
+    if png_size(&converted).is_none() {
+        return Err(format!("{label} : conversion PNG invalide."));
+    }
+    Ok(converted)
+}
+
+/// Option de modèle d'image exposée à l'UI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageModelOption {
+    pub id: String,
+    pub name: String,
+}
+
+/// Résultat de la découverte de modèles pour un provider d'images.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageModelsResult {
+    pub provider: String,
+    pub models: Vec<ImageModelOption>,
+    pub error: Option<String>,
+    pub default_model: String,
+}
+
+/// Interroge le provider configuré pour lister ses modèles/checkpoints réels.
+pub async fn discover_models(config: &ImageConfig) -> ImageModelsResult {
+    let client = match reqwest::Client::builder()
+        .timeout(Duration::from_secs(config.timeout_secs.clamp(5, 30)))
+        .build()
+    {
+        Ok(client) => client,
+        Err(error) => {
+            return ImageModelsResult {
+                provider: config.provider.clone(),
+                models: Vec::new(),
+                error: Some(error.to_string()),
+                default_model: default_model(&config.provider).to_string(),
+            };
+        }
+    };
+    let result = match config.provider.as_str() {
+        "a1111" => discover_a1111_models(config, &client).await,
+        "openai" => discover_openai_models(config, &client).await,
+        "gemini" => discover_gemini_models(config, &client).await,
+        "openrouter" => discover_openrouter_models(config, &client).await,
+        _ => discover_comfyui_models(config, &client).await,
+    };
+    match result {
+        Ok(models) => ImageModelsResult {
+            provider: config.provider.clone(),
+            models,
+            error: None,
+            default_model: default_model(&config.provider).to_string(),
+        },
+        Err(error) => ImageModelsResult {
+            provider: config.provider.clone(),
+            models: Vec::new(),
+            error: Some(error),
+            default_model: default_model(&config.provider).to_string(),
+        },
     }
 }
 
@@ -686,9 +827,6 @@ async fn comfyui_generate(
                 let bytes = response.bytes().await.map_err(|error| {
                     format!("ComfyUI : lecture de l'image impossible ({error})")
                 })?;
-                if png_size(&bytes).is_none() {
-                    return Err("ComfyUI : le fichier reçu n'est pas un PNG.".into());
-                }
                 return Ok(bytes.to_vec());
             }
         }
@@ -776,11 +914,7 @@ async fn a1111_generate(
         .into_iter()
         .next()
         .ok_or_else(|| "A1111 : aucune image renvoyée.".to_string())?;
-    let bytes = decode_image_base64(&encoded)?;
-    if png_size(&bytes).is_none() {
-        return Err("A1111 : l'image reçue n'est pas un PNG.".into());
-    }
-    Ok(bytes)
+    decode_image_base64(&encoded)
 }
 
 // ---- Cloud : OpenAI et Gemini/Imagen ---------------------------------------
@@ -792,11 +926,10 @@ pub enum CloudImage {
     Url(String),
 }
 
-/// Extrait les images de `POST /v1/images/generations`.
-pub fn parse_openai_images(body: &Value) -> Result<Vec<CloudImage>, String> {
+fn parse_data_images(body: &Value, label: &str) -> Result<Vec<CloudImage>, String> {
     let data = body.get("data").and_then(Value::as_array).ok_or_else(|| {
         format!(
-            "OpenAI : réponse inattendue ({})",
+            "{label} : réponse inattendue ({})",
             body.get("error")
                 .and_then(|error| error.get("message"))
                 .and_then(Value::as_str)
@@ -812,9 +945,19 @@ pub fn parse_openai_images(body: &Value) -> Result<Vec<CloudImage>, String> {
         }
     }
     if images.is_empty() {
-        return Err("OpenAI : aucune image renvoyée.".to_string());
+        return Err(format!("{label} : aucune image renvoyée."));
     }
     Ok(images)
+}
+
+/// Extrait les images de `POST /v1/images/generations`.
+pub fn parse_openai_images(body: &Value) -> Result<Vec<CloudImage>, String> {
+    parse_data_images(body, "OpenAI")
+}
+
+/// Extrait les images de `POST /api/v1/images` OpenRouter.
+pub fn parse_openrouter_images(body: &Value) -> Result<Vec<CloudImage>, String> {
+    parse_data_images(body, "OpenRouter")
 }
 
 /// Extrait les images base64 d'une réponse Imagen `:predict`.
@@ -882,10 +1025,22 @@ pub fn openai_size(width: u32, height: u32, model: &str) -> &'static str {
 }
 
 fn aspect_ratio(width: u32, height: u32) -> &'static str {
-    if width > height.saturating_add(height / 4) {
+    if width == 0 || height == 0 {
+        return "1:1";
+    }
+    let ratio = width as f64 / height as f64;
+    if ratio >= 1.6 {
         "16:9"
-    } else if height > width.saturating_add(width / 4) {
+    } else if ratio >= 1.45 {
+        "3:2"
+    } else if ratio >= 1.2 {
+        "4:3"
+    } else if ratio <= 0.625 {
         "9:16"
+    } else if ratio <= 0.69 {
+        "2:3"
+    } else if ratio <= 0.83 {
+        "3:4"
     } else {
         "1:1"
     }
@@ -983,11 +1138,7 @@ async fn openai_generate(
         .into_iter()
         .next()
         .ok_or_else(|| "OpenAI : aucune image renvoyée.".to_string())?;
-    let bytes = fetch_cloud_image(client, image).await?;
-    if png_size(&bytes).is_none() {
-        return Err("OpenAI : l'image reçue n'est pas un PNG.".into());
-    }
-    Ok(bytes)
+    fetch_cloud_image(client, image).await
 }
 
 async fn gemini_generate(
@@ -1043,11 +1194,425 @@ async fn gemini_generate(
         .into_iter()
         .next()
         .ok_or_else(|| "Gemini : aucune image renvoyée.".to_string())?;
-    let bytes = decode_image_base64(&encoded)?;
-    if png_size(&bytes).is_none() {
-        return Err("Gemini : l'image reçue n'est pas un PNG.".into());
+    decode_image_base64(&encoded)
+}
+
+// ---- Découverte des modèles ------------------------------------------------
+
+fn provider_base(config: &ImageConfig, provider: &str) -> String {
+    let base = config.base_url.trim().trim_end_matches('/');
+    if base.is_empty() {
+        default_base_url(provider).to_string()
+    } else {
+        base.to_string()
     }
-    Ok(bytes)
+}
+
+fn cloud_error(status: reqwest::StatusCode, body: &Value, label: &str) -> String {
+    format!(
+        "{label} HTTP {} : {}",
+        status.as_u16(),
+        body.get("error")
+            .and_then(|error| error.get("message"))
+            .and_then(Value::as_str)
+            .or_else(|| body.get("detail").and_then(Value::as_str))
+            .unwrap_or("requête refusée")
+    )
+}
+
+async fn discover_comfyui_models(
+    config: &ImageConfig,
+    client: &reqwest::Client,
+) -> Result<Vec<ImageModelOption>, String> {
+    let base = provider_base(config, "comfyui");
+    let url = format!("{base}/object_info/CheckpointLoaderSimple");
+    let response = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|error| format!("ComfyUI injoignable ({base}) : {error}"))?;
+    let status = response.status();
+    let body: Value = response
+        .json()
+        .await
+        .map_err(|error| format!("ComfyUI : réponse illisible ({error})"))?;
+    if !status.is_success() {
+        return Err(cloud_error(status, &body, "ComfyUI"));
+    }
+    let values = body
+        .pointer("/CheckpointLoaderSimple/input/required/ckpt_name/0")
+        .and_then(Value::as_array)
+        .ok_or_else(|| {
+            "ComfyUI : aucun checkpoint trouvé (vérifiez les modèles installés).".to_string()
+        })?;
+    let models: Vec<ImageModelOption> = values
+        .iter()
+        .filter_map(Value::as_str)
+        .map(|id| ImageModelOption {
+            id: id.to_string(),
+            name: id.to_string(),
+        })
+        .collect();
+    if models.is_empty() {
+        return Err("ComfyUI : aucun checkpoint installé.".into());
+    }
+    Ok(models)
+}
+
+async fn discover_a1111_models(
+    config: &ImageConfig,
+    client: &reqwest::Client,
+) -> Result<Vec<ImageModelOption>, String> {
+    let base = provider_base(config, "a1111");
+    let url = format!("{base}/sdapi/v1/sd-models");
+    let response = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|error| format!("Automatic1111 injoignable ({base}) : {error}"))?;
+    let status = response.status();
+    let body: Value = response
+        .json()
+        .await
+        .map_err(|error| format!("A1111 : réponse illisible ({error})"))?;
+    if !status.is_success() {
+        return Err(cloud_error(status, &body, "A1111"));
+    }
+    let entries = body
+        .as_array()
+        .ok_or_else(|| "A1111 : réponse inattendue pour sd-models.".to_string())?;
+    let mut models = Vec::new();
+    for entry in entries {
+        let title = entry
+            .get("title")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let name = entry
+            .get("model_name")
+            .and_then(Value::as_str)
+            .unwrap_or(title);
+        if !title.is_empty() {
+            models.push(ImageModelOption {
+                id: title.to_string(),
+                name: name.to_string(),
+            });
+        }
+    }
+    if models.is_empty() {
+        return Err("A1111 : aucun modèle Stable Diffusion disponible.".into());
+    }
+    Ok(models)
+}
+
+fn openai_models_url(base: &str) -> String {
+    if base.ends_with("/v1") {
+        format!("{base}/models")
+    } else {
+        format!("{base}/v1/models")
+    }
+}
+
+async fn discover_openai_models(
+    config: &ImageConfig,
+    client: &reqwest::Client,
+) -> Result<Vec<ImageModelOption>, String> {
+    let key = require_key(config, "OpenAI")?;
+    let base = provider_base(config, "openai");
+    let url = openai_models_url(&base);
+    let response = client
+        .get(&url)
+        .bearer_auth(key)
+        .send()
+        .await
+        .map_err(|error| format!("OpenAI injoignable : {error}"))?;
+    let status = response.status();
+    let body: Value = response
+        .json()
+        .await
+        .map_err(|error| format!("OpenAI : réponse illisible ({error})"))?;
+    if !status.is_success() {
+        return Err(cloud_error(status, &body, "OpenAI"));
+    }
+    let mut ids: Vec<String> = body
+        .get("data")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry.get("id").and_then(Value::as_str))
+        .filter(|id| {
+            let lower = id.to_ascii_lowercase();
+            lower.contains("gpt-image") || lower.contains("dall-e") || lower.contains("image")
+        })
+        .map(str::to_string)
+        .collect();
+    ids.sort();
+    ids.dedup();
+    if ids.is_empty() {
+        return Err(
+            "OpenAI : aucun modèle d'image détecté sur ce provider (vérifiez la clé et l'URL)."
+                .into(),
+        );
+    }
+    Ok(ids
+        .into_iter()
+        .map(|id| ImageModelOption {
+            name: id.clone(),
+            id,
+        })
+        .collect())
+}
+
+async fn discover_gemini_models(
+    config: &ImageConfig,
+    client: &reqwest::Client,
+) -> Result<Vec<ImageModelOption>, String> {
+    let key = require_key(config, "Gemini")?;
+    let base = provider_base(config, "gemini");
+    let url = format!("{base}/v1beta/models");
+    let response = client
+        .get(&url)
+        .header("x-goog-api-key", key)
+        .send()
+        .await
+        .map_err(|error| format!("Gemini injoignable : {error}"))?;
+    let status = response.status();
+    let body: Value = response
+        .json()
+        .await
+        .map_err(|error| format!("Gemini : réponse illisible ({error})"))?;
+    if !status.is_success() {
+        return Err(cloud_error(status, &body, "Gemini"));
+    }
+    let mut ids: Vec<String> = body
+        .get("models")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry.get("name").and_then(Value::as_str))
+        .map(|name| name.strip_prefix("models/").unwrap_or(name).to_string())
+        .filter(|id| id.to_ascii_lowercase().contains("imagen"))
+        .collect();
+    ids.sort();
+    ids.dedup();
+    if ids.is_empty() {
+        return Err(
+            "Gemini : aucun modèle Imagen détecté (activez l'API Gemini et vérifiez la clé)."
+                .into(),
+        );
+    }
+    Ok(ids
+        .into_iter()
+        .map(|id| ImageModelOption {
+            name: id.clone(),
+            id,
+        })
+        .collect())
+}
+
+/// Base API OpenRouter normalisée (`.../api/v1` ou `.../v1`).
+fn openrouter_api_base(base_url: &str) -> String {
+    let base = base_url.trim().trim_end_matches('/');
+    if base.is_empty() {
+        return default_base_url("openrouter").to_string();
+    }
+    if base.ends_with("/api/v1") || base.ends_with("/v1") {
+        base.to_string()
+    } else if base.ends_with("/api") {
+        format!("{base}/v1")
+    } else {
+        format!("{base}/api/v1")
+    }
+}
+
+async fn fetch_openrouter_models_json(
+    config: &ImageConfig,
+    client: &reqwest::Client,
+    key: &str,
+) -> Result<Value, String> {
+    let api_base = openrouter_api_base(&config.base_url);
+    let url = format!("{api_base}/images/models");
+    let response = client
+        .get(&url)
+        .bearer_auth(key)
+        .send()
+        .await
+        .map_err(|error| format!("OpenRouter injoignable ({api_base}) : {error}"))?;
+    let status = response.status();
+    let body: Value = response
+        .json()
+        .await
+        .map_err(|error| format!("OpenRouter : réponse illisible ({error})"))?;
+    if !status.is_success() {
+        return Err(cloud_error(status, &body, "OpenRouter"));
+    }
+    Ok(body)
+}
+
+async fn discover_openrouter_models(
+    config: &ImageConfig,
+    client: &reqwest::Client,
+) -> Result<Vec<ImageModelOption>, String> {
+    let key = require_key(config, "OpenRouter")?;
+    let body = fetch_openrouter_models_json(config, client, key).await?;
+    let models: Vec<ImageModelOption> = body
+        .get("data")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            let id = entry.get("id").and_then(Value::as_str)?;
+            let name = entry
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or(id);
+            Some(ImageModelOption {
+                id: id.to_string(),
+                name: name.to_string(),
+            })
+        })
+        .collect();
+    if models.is_empty() {
+        return Err("OpenRouter : aucun modèle d'image disponible.".into());
+    }
+    Ok(models)
+}
+
+#[derive(Debug, Clone, Default)]
+struct OpenRouterModelCaps {
+    aspect_ratio: Option<Vec<String>>,
+    resolution: Option<Vec<String>>,
+    output_format_png: bool,
+}
+
+fn param_enum_values(entry: &Value, key: &str) -> Option<Vec<String>> {
+    let param = entry.get("supported_parameters")?.get(key)?;
+    let values = param.get("values")?.as_array()?;
+    let list: Vec<String> = values
+        .iter()
+        .filter_map(Value::as_str)
+        .map(str::to_string)
+        .collect();
+    (!list.is_empty()).then_some(list)
+}
+
+fn openrouter_caps_for(body: &Value, model: &str) -> OpenRouterModelCaps {
+    let Some(entry) = body
+        .get("data")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|entry| entry.get("id").and_then(Value::as_str) == Some(model))
+    else {
+        return OpenRouterModelCaps {
+            aspect_ratio: Some(vec!["1:1".into(), "16:9".into(), "9:16".into()]),
+            resolution: Some(vec!["1K".into()]),
+            output_format_png: false,
+        };
+    };
+    let aspect_ratio = param_enum_values(entry, "aspect_ratio").or_else(|| {
+        entry
+            .get("supported_parameters")
+            .and_then(|params| params.get("aspect_ratio"))
+            .map(|_| vec!["1:1".into(), "16:9".into(), "9:16".into()])
+    });
+    let resolution = param_enum_values(entry, "resolution");
+    let output_format_png = param_enum_values(entry, "output_format")
+        .map(|values| values.iter().any(|value| value.eq_ignore_ascii_case("png")))
+        .unwrap_or(false);
+    OpenRouterModelCaps {
+        aspect_ratio,
+        resolution,
+        output_format_png,
+    }
+}
+
+fn choose_openrouter_resolution(
+    supported: Option<&[String]>,
+    width: u32,
+    height: u32,
+) -> Option<String> {
+    let values = supported?;
+    if values.is_empty() {
+        return None;
+    }
+    let preferred = if width.max(height) >= 1536 {
+        "2K"
+    } else {
+        "1K"
+    };
+    if values.iter().any(|value| value == preferred) {
+        return Some(preferred.to_string());
+    }
+    for candidate in ["1K", "2K", "1.5K", "768", "512", "4K"] {
+        if values.iter().any(|value| value == candidate) {
+            return Some(candidate.to_string());
+        }
+    }
+    values.first().cloned()
+}
+
+async fn openrouter_generate(
+    config: &ImageConfig,
+    client: &reqwest::Client,
+    prompt: &str,
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>, String> {
+    let key = require_key(config, "OpenRouter")?;
+    let api_base = openrouter_api_base(&config.base_url);
+    let model = if config.model.trim().is_empty() {
+        default_model("openrouter")
+    } else {
+        config.model.trim()
+    };
+    let caps = fetch_openrouter_models_json(config, client, key)
+        .await
+        .ok()
+        .map(|body| openrouter_caps_for(&body, model))
+        .unwrap_or_default();
+    let mut payload = json!({
+        "model": model,
+        "prompt": prompt,
+        "response_format": "b64_json",
+    });
+    if let Some(ratios) = caps.aspect_ratio.as_deref() {
+        let wanted = aspect_ratio(width, height);
+        if ratios.is_empty() || ratios.iter().any(|value| value == wanted) {
+            payload["aspect_ratio"] = json!(wanted);
+        } else if let Some(fallback) = ratios.first() {
+            payload["aspect_ratio"] = json!(fallback);
+        }
+    }
+    if let Some(resolution) =
+        choose_openrouter_resolution(caps.resolution.as_deref(), width, height)
+    {
+        payload["resolution"] = json!(resolution);
+    }
+    if caps.output_format_png {
+        payload["output_format"] = json!("png");
+    }
+    let url = format!("{api_base}/images");
+    let response = client
+        .post(&url)
+        .bearer_auth(key)
+        .json(&payload)
+        .send()
+        .await
+        .map_err(|error| format!("OpenRouter injoignable ({api_base}) : {error}"))?;
+    let status = response.status();
+    let body: Value = response
+        .json()
+        .await
+        .map_err(|error| format!("OpenRouter : réponse illisible ({error})"))?;
+    if !status.is_success() {
+        return Err(cloud_error(status, &body, "OpenRouter"));
+    }
+    let image = parse_openrouter_images(&body)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| "OpenRouter : aucune image renvoyée.".to_string())?;
+    fetch_cloud_image(client, image).await
 }
 
 // ---- Galerie ---------------------------------------------------------------
@@ -1535,5 +2100,154 @@ mod tests {
             .await
             .expect("génération");
         assert_eq!(png_size(&bytes), Some((1, 1)));
+    }
+
+    #[test]
+    fn selectionne_openrouter_et_non_deepseek_pour_le_provider_openrouter() {
+        let db = Db::open_in_memory().expect("db");
+        db.save_provider(
+            Some("deepseek"),
+            "DeepSeek",
+            "openai",
+            "https://api.deepseek.com/v1",
+            true,
+        )
+        .expect("deepseek");
+        db.save_provider(
+            Some("openrouter"),
+            "OpenRouter",
+            "openai",
+            "https://openrouter.ai/api/v1",
+            true,
+        )
+        .expect("openrouter");
+        db.set_setting("images.provider", "openrouter")
+            .expect("provider");
+        let config = ImageConfig::load(&db);
+        assert_eq!(config.provider_id.as_deref(), Some("openrouter"));
+        assert_eq!(config.base_url, "https://openrouter.ai/api/v1");
+        assert_eq!(config.model, "google/gemini-nano-banana-3");
+        assert!(is_cloud("openrouter"));
+    }
+
+    #[test]
+    fn convertit_une_image_jpeg_en_png_pour_la_galerie() {
+        use image::ImageFormat;
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(2, 2)
+            .write_to(&mut cursor, ImageFormat::Jpeg)
+            .expect("jpeg");
+        let jpeg = cursor.into_inner();
+        assert!(png_size(&jpeg).is_none());
+        let png = ensure_png(&jpeg, "openrouter").expect("conversion png");
+        assert_eq!(png_size(&png), Some((2, 2)));
+        assert!(ensure_png(b"pas une image", "openrouter").is_err());
+    }
+
+    #[tokio::test]
+    async fn decouvre_les_modeles_comfyui_et_a1111() {
+        let comfy = http_response(
+            "200 OK",
+            "application/json",
+            br#"{"CheckpointLoaderSimple":{"input":{"required":{"ckpt_name":[["sd_xl_base_1.0.safetensors","flux.safetensors"]]}}}}"#,
+        );
+        let server = start_mock(vec![comfy]);
+        let config = test_config("comfyui", &server.base);
+        let result = discover_models(&config).await;
+        assert!(result.error.is_none(), "{result:?}");
+        let ids: Vec<&str> = result
+            .models
+            .iter()
+            .map(|model| model.id.as_str())
+            .collect();
+        assert_eq!(ids, vec!["sd_xl_base_1.0.safetensors", "flux.safetensors"]);
+
+        let a1111 = http_response(
+            "200 OK",
+            "application/json",
+            br#"[{"title":"model-a [abc]","model_name":"model-a"},{"title":"model-b [def]","model_name":"model-b"}]"#,
+        );
+        let server = start_mock(vec![a1111]);
+        let config = test_config("a1111", &server.base);
+        let result = discover_models(&config).await;
+        assert!(result.error.is_none(), "{result:?}");
+        assert_eq!(result.models[0].id, "model-a [abc]");
+        assert_eq!(result.models[1].name, "model-b");
+    }
+
+    #[tokio::test]
+    async fn decouvre_les_modeles_cloud_openai_gemini_openrouter() {
+        let openai = http_response(
+            "200 OK",
+            "application/json",
+            br#"{"data":[{"id":"gpt-image-1"},{"id":"gpt-4o"},{"id":"dall-e-3"}]}"#,
+        );
+        let server = start_mock(vec![openai]);
+        let config = test_config("openai", &server.base);
+        let result = discover_models(&config).await;
+        assert!(result.error.is_none(), "{result:?}");
+        assert_eq!(
+            result
+                .models
+                .iter()
+                .map(|model| model.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["dall-e-3", "gpt-image-1"]
+        );
+
+        let gemini = http_response(
+            "200 OK",
+            "application/json",
+            br#"{"models":[{"name":"models/imagen-3.0-generate-002"},{"name":"models/gemini-2.5-flash"}]}"#,
+        );
+        let server = start_mock(vec![gemini]);
+        let config = test_config("gemini", &server.base);
+        let result = discover_models(&config).await;
+        assert!(result.error.is_none(), "{result:?}");
+        assert_eq!(result.models.len(), 1);
+        assert_eq!(result.models[0].id, "imagen-3.0-generate-002");
+
+        let openrouter = http_response(
+            "200 OK",
+            "application/json",
+            br#"{"data":[{"id":"google/gemini-nano-banana-3","name":"Gemini Nano Banana 3"},{"id":"bytedance-seed/seedream-5-0-flash","name":"Seedream 5 Flash"}]}"#,
+        );
+        let server = start_mock(vec![openrouter]);
+        let config = test_config("openrouter", &format!("{}/api/v1", server.base));
+        let result = discover_models(&config).await;
+        assert!(result.error.is_none(), "{result:?}");
+        assert_eq!(result.models.len(), 2);
+        assert_eq!(result.models[0].id, "google/gemini-nano-banana-3");
+    }
+
+    #[tokio::test]
+    async fn genere_via_openrouter_et_normalise_le_jpeg_en_png() {
+        use base64::Engine as _;
+        use image::ImageFormat;
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(3, 2)
+            .write_to(&mut cursor, ImageFormat::Jpeg)
+            .expect("jpeg");
+        let jpeg_b64 = base64::engine::general_purpose::STANDARD.encode(cursor.into_inner());
+        let models = http_response(
+            "200 OK",
+            "application/json",
+            br#"{"data":[{"id":"test/image","name":"Test","supported_parameters":{"aspect_ratio":{"type":"enum","values":["1:1","16:9"]},"resolution":{"type":"enum","values":["1K","2K"]}}}]}"#,
+        );
+        let generated = http_response(
+            "200 OK",
+            "application/json",
+            format!(r#"{{"data":[{{"b64_json":"{jpeg_b64}","media_type":"image/jpeg"}}]}}"#)
+                .as_bytes(),
+        );
+        let server = start_mock(vec![models, generated]);
+        let db = Db::open_in_memory().expect("db");
+        let mut config = test_config("openrouter", &format!("{}/api/v1", server.base));
+        config.model = "test/image".into();
+        config.cloud_enabled = true;
+        let bytes = generate_bytes(&db, &config, "un chat", 1024, 1024)
+            .await
+            .expect("génération openrouter");
+        assert_eq!(png_size(&bytes), Some((3, 2)));
     }
 }

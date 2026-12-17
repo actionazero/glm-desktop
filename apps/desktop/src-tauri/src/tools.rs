@@ -464,7 +464,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "generate_image".into(),
-                description: "Génère une image avec le provider configuré (ComfyUI/A1111 en local, OpenAI/Gemini en cloud opt-in), l'enregistre dans la galerie et renvoie le chemin du PNG.".into(),
+                description: "Génère une image avec le provider configuré (ComfyUI/A1111 en local, OpenAI/Gemini/OpenRouter en cloud opt-in), l'enregistre dans la galerie et renvoie le chemin du PNG.".into(),
                 parameters: schema(
                     json!({
                         "prompt": { "type": "string" },

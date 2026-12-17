@@ -30,7 +30,15 @@ import {
 import { translate, type MessageKey } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
 
-const PROVIDER_FILTERS = ["all", "comfyui", "a1111", "openai", "gemini", "imported"] as const;
+const PROVIDER_FILTERS = [
+  "all",
+  "comfyui",
+  "a1111",
+  "openai",
+  "gemini",
+  "openrouter",
+  "imported",
+] as const;
 
 export function GalleryView() {
   const locale = useAppStore((state) => state.locale);
@@ -188,7 +196,7 @@ export function GalleryView() {
   }
 
   function providerLabel(provider: string): string {
-    const known = ["comfyui", "a1111", "openai", "gemini", "imported"];
+    const known = ["comfyui", "a1111", "openai", "gemini", "openrouter", "imported"];
     return known.includes(provider) ? t(`images.provider.${provider}` as MessageKey) : provider;
   }
 

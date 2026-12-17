@@ -2,6 +2,52 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.14.1] — 2026-12-17
+
+### Ajouté
+- **Provider d'images OpenRouter** : nouveau provider cloud opt-in
+  (`images.provider=openrouter`) utilisant la clé du provider OpenRouter du
+  trousseau et l'API Images dédiée (`GET /api/v1/images/models`,
+  `POST /api/v1/images`) avec les modèles d'image disponibles
+  (`google/gemini-nano-banana-3` par défaut), dimensions/ratio/résolution
+  négociés selon les capacités du modèle.
+- **Découverte dynamique des providers et modèles d'images** : commande Tauri
+  `images_models` et sélection dans Réglages → Images (bouton Actualiser,
+  compteur de modèles, erreurs explicites) — checkpoints ComfyUI
+  (`/object_info/CheckpointLoaderSimple`), modèles A1111
+  (`/sdapi/v1/sd-models`), modèles OpenAI (`/v1/models` filtrés image),
+  modèles Imagen Gemini (`/v1beta/models`) et 69 modèles OpenRouter.
+- **Sélection fiable du provider cloud** : OpenRouter privilégie le provider
+  `openrouter` (et non DeepSeek/le premier provider OpenAI-compatible) ;
+  l'écran de réglages présélectionne le provider compatible avec clé et
+  filtre les listes selon le provider d'images ; la galerie reconnaît les
+  images `openrouter`.
+- **Normalisation PNG** : les réponses JPEG/WebP/GIF (notamment OpenRouter)
+  sont décodées et converties en PNG avant stockage dans la galerie.
+
+### Vérifié
+- `pnpm check` vert : **279 tests Vitest / 63 fichiers**, **623 tests Rust
+  passés / 24 ignorés**, **37 tests E2E**, axe-core **0 violation** sur 14
+  vues, `cargo fmt --check` et clippy `--workspace --all-targets -D warnings`.
+- Tests Rust : découverte des modèles pour les 5 providers (mocks HTTP),
+  sélection OpenRouter vs DeepSeek, génération OpenRouter avec conversion
+  JPEG → PNG, normalisation des erreurs.
+- Tests Vitest : sélection OpenRouter, chargement dynamique des modèles,
+  opt-in cloud et galerie.
+- Validation réelle OpenRouter : 69 modèles d'image listés, génération
+  réelle 1024×1024 PNG via `images::generate_bytes`.
+- Audits : `pnpm audit --prod --audit-level=high` OK, `cargo audit` aucune
+  vulnérabilité (2 avertissements `unmaintained` : `chrono`, `ttf-parser`),
+  `cargo deny check` vert.
+
+### Assets
+- `glm-desktop-2.14.1-1-x86_64.pkg.tar.zst` (20 463 857 octets, SHA256
+  `3e31c6a4f8f3bc2a105de8d6147eb2a4eb228bf2671256f7d68dda14a214ff65`) ;
+- `GLM-Desktop_2.14.1_amd64.AppImage` (118 901 240 octets, SHA256
+  `1a251668e3c9a6e04678cf08832350d106af0faa68bd36f8e7e4ea61b025b7ec`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=580`).
+
 ## [2.14.0] — 2026-12-17
 
 ### Ajouté

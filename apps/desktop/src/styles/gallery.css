@@ -267,7 +267,8 @@
 }
 
 .gallery-provider.is-openai,
-.gallery-provider.is-gemini {
+.gallery-provider.is-gemini,
+.gallery-provider.is-openrouter {
   border-color: rgba(124, 107, 255, 0.3);
   background: rgba(124, 107, 255, 0.1);
   color: var(--accent);

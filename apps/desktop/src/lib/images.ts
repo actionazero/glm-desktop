@@ -1,13 +1,25 @@
 import type { GalleryImage } from "@glm/shared";
 
 /** Providers de génération d'images supportés. */
-export type ImageProvider = "comfyui" | "a1111" | "openai" | "gemini";
+export type ImageProvider = "comfyui" | "a1111" | "openai" | "gemini" | "openrouter";
 
 export interface ImageProviderInfo {
   id: ImageProvider;
   cloud: boolean;
   baseUrl: string;
   model: string;
+}
+
+export interface ImageModelOption {
+  id: string;
+  name: string;
+}
+
+export interface ImageModelsResult {
+  provider: string;
+  models: ImageModelOption[];
+  error: string | null;
+  defaultModel: string;
 }
 
 /** Valeurs par défaut alignées sur `images.rs` (source de vérité backend). */
@@ -31,7 +43,35 @@ export const IMAGE_PROVIDERS: ImageProviderInfo[] = [
     baseUrl: "https://generativelanguage.googleapis.com",
     model: "imagen-3.0-generate-002",
   },
+  {
+    id: "openrouter",
+    cloud: true,
+    baseUrl: "https://openrouter.ai/api/v1",
+    model: "google/gemini-nano-banana-3",
+  },
 ];
+
+export interface ImageProviderMatchInput {
+  provider: { id: string; name: string; protocol: string; baseUrl: string; enabled: boolean };
+  hasKey?: boolean;
+}
+
+/** Filtre les providers configurés pertinents pour un provider d'images. */
+export function providersForImageProvider(
+  imageProviderId: string,
+  providers: ImageProviderMatchInput[],
+): ImageProviderMatchInput[] {
+  return providers.filter((entry) => {
+    const base = entry.provider.baseUrl.toLowerCase();
+    const isOpenRouter =
+      entry.provider.id.toLowerCase() === "openrouter" || base.includes("openrouter.ai");
+    if (imageProviderId === "openrouter")
+      return entry.provider.protocol === "openai" && isOpenRouter;
+    if (imageProviderId === "openai") return entry.provider.protocol === "openai" && !isOpenRouter;
+    if (imageProviderId === "gemini") return entry.provider.protocol === "google";
+    return false;
+  });
+}
 
 export const IMAGE_SIZE_MIN = 256;
 export const IMAGE_SIZE_MAX = 2048;
@@ -40,6 +80,10 @@ export const IMAGE_SIZE_PRESETS = [512, 768, 1024, 1280, 1536];
 
 export function imageProvider(id: string | null | undefined): ImageProviderInfo {
   return IMAGE_PROVIDERS.find((provider) => provider.id === id) ?? IMAGE_PROVIDERS[0];
+}
+
+export function isKnownImageProvider(id: string | null | undefined): id is ImageProvider {
+  return IMAGE_PROVIDERS.some((provider) => provider.id === id);
 }
 
 export function isCloudProvider(id: string | null | undefined): boolean {

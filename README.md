@@ -33,8 +33,9 @@ télémétrie ni compte.
   de prompts et Studio Git.
 - **RAG, images et voix** — documents locaux (PDF, Office, EPUB, HTML…),
   recherche hybride BM25 + embeddings, auto-RAG optionnel en conversation avec
-  sources, génération locale ComfyUI/A1111 ou cloud opt-in, OCR, dictée
-  Superwhisper et synthèse Piper.
+  sources, génération locale ComfyUI/A1111 ou cloud opt-in (OpenAI, Gemini,
+  OpenRouter) avec découverte des modèles, OCR, dictée Superwhisper et synthèse
+  Piper.
 - **Mémoire, coûts et fiabilité** — rappel sémantique des souvenirs (RRF),
   tableau de bord des coûts 30 jours avec budgets mensuels par provider,
   fiabilité des adaptateurs et recommandation de mission.
@@ -49,8 +50,8 @@ télémétrie ni compte.
 - **Palette Ctrl+K** — 9 sources groupées (conversations, messages, documents,
   bots, compétences, connecteurs, automatisations, prompts, réglages), sans
   nouvel index, moins de 100 ms.
-- **Qualité mesurée** — `pnpm check` vert : 278 tests Vitest / 63 fichiers,
-  618 tests Rust passés (24 ignorés), 37 tests E2E ; axe-core : **0 violation**
+- **Qualité mesurée** — `pnpm check` vert : 279 tests Vitest / 63 fichiers,
+  623 tests Rust passés (24 ignorés), 37 tests E2E ; axe-core : **0 violation**
   sur les 14 vues auditées, ESLint strict + Prettier.
 
 ## Captures
@@ -68,13 +69,13 @@ Seuls le **paquet Arch local** et l'**AppImage** sont pris en charge.
 ```bash
 # Arch / Omarchy — paquet local
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.14.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.14.0
+pkexec pacman -U glm-desktop-2.14.1-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.14.1
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage
-chmod +x GLM-Desktop_2.14.0_amd64.AppImage
-./GLM-Desktop_2.14.0_amd64.AppImage
+chmod +x GLM-Desktop_2.14.1_amd64.AppImage
+./GLM-Desktop_2.14.1_amd64.AppImage
 ```
 
 Prérequis Arch : `base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1 libsoup3`,
@@ -94,8 +95,8 @@ Clé de signature : `46FCE34AF0175C79A90B3D75821961D28AC97C4C`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.14.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.14.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.14.1-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.14.1-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé
@@ -155,7 +156,7 @@ dans le chat).
 - **Documents et recherche** : RAG hybride local (PDF, DOCX, PPTX, XLSX/ODS,
   EPUB, HTML, TXT, Markdown, CSV, code), `rag_search`, `web_search` DeepSeek
   et `web_fetch` avec anti-SSRF et approbation réseau.
-- **Images et voix** : ComfyUI/A1111 local ou cloud opt-in, galerie, OCR
+- **Images et voix** : ComfyUI/A1111 local ou cloud opt-in (OpenAI, Gemini, OpenRouter) avec détection des modèles disponibles, galerie, OCR
   tesseract ; dictée Superwhisper, Piper, VAD et conversation continue.
 - **Données** : bundle `.glmbackup`, Doctor Données, sauvegardes
   pré-migration avec rotation 3, restauration sécurisée. Voir

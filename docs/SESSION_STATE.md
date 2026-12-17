@@ -1,3 +1,31 @@
+# État de session — 2026-12-17 — Release 2.14.1
+
+## T10 — Correction complète du système d'images (providers, modèles, OpenRouter)
+
+- Cause : seuls ComfyUI/A1111/OpenAI/Gemini étaient proposés ; aucun n'était
+  disponible sur la machine (pas de ComfyUI/A1111, pas de clé OpenAI/Gemini),
+  alors que le provider OpenRouter configuré possède une clé et des modèles
+  d'image. Le champ modèle était un texte libre sans découverte.
+- Ajouts : provider cloud opt-in **OpenRouter** (`POST /api/v1/images`,
+  modèles `GET /api/v1/images/models`, défaut
+  `google/gemini-nano-banana-3`, payload adapté aux capacités du modèle) ;
+  commande Tauri `images_models` ; sélection dynamique des modèles dans
+  Réglages → Images (bouton Actualiser, compteur, erreurs explicites) pour
+  ComfyUI (checkpoints), A1111, OpenAI, Gemini/Imagen et OpenRouter ; sélection
+  fiable du provider OpenRouter (et non DeepSeek/le premier
+  OpenAI-compatible) ; filtre des providers compatibles avec clé ; conversion
+  PNG des réponses JPEG/WebP/GIF (`crate image`) ; libellé/filtre galerie
+  `openrouter`.
+- Vérifications : `pnpm check` vert (**279 Vitest / 63 fichiers**, **623 Rust
+  passés / 24 ignorés**, 37 E2E, axe 0, clippy `-D warnings`) ; test réel
+  OpenRouter (69 modèles listés, génération 1024×1024 convertie PNG) ;
+  `makepkg -f --nodeps` OK ; AppImage signée.
+- Assets : `glm-desktop-2.14.1-1-x86_64.pkg.tar.zst` (20 463 857 o, SHA256
+  `3e31c6a4f8f3bc2a105de8d6147eb2a4eb228bf2671256f7d68dda14a214ff65`) ;
+  `GLM-Desktop_2.14.1_amd64.AppImage` (118 901 240 o, SHA256
+  `1a251668e3c9a6e04678cf08832350d106af0faa68bd36f8e7e4ea61b025b7ec`) ;
+  signatures GPG/Minisign et `SHA256SUMS` vérifiées (`GLM_STARTUP_MS=580`).
+
 # État de session — 2026-12-17 — Release 2.14.0
 
 ## T9 — Release 2.14.0 et installation locale

@@ -87,7 +87,8 @@ Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
   `voice_speak_text`, `voice_speak_push`, `voice_speak_flush`.
   Événements : `voice://state`, `voice://transcript`, `voice://level`.
 - Commandes M10 : `images_generate`, `images_list`, `images_providers`,
-  `images_delete`, `images_favorite`, `images_export`, `images_open`.
+  `images_models`, `images_delete`, `images_favorite`, `images_export`,
+  `images_open`.
 - Commandes M9 : `documents_list`, `documents_ingest`, `documents_reindex`,
   `documents_delete`, `documents_search`, `documents_stats`,
   `documents_open_path`, `search_messages_hybrid`.
@@ -237,14 +238,22 @@ sur disque, dans `~/.local/share/glm-desktop/images/`, nommé
 prompt → images::ImageConfig::load (réglages + provider/clé Secret Service)
        → ComfyUI (/prompt + /history + /view) | A1111 (/sdapi/v1/txt2img)
        | OpenAI (/v1/images/generations) | Gemini-Imagen (:predict)
-       → vérification PNG + dimensions (IHDR)
+       | OpenRouter (/api/v1/images, modèles /api/v1/images/models)
+       → normalisation PNG (conversion JPEG/WebP/GIF via crate image)
        → images/ + ligne SQLite
 ```
 
 - **Providers locaux** : ComfyUI construit un workflow txt2img minimal et
   attend la fin via `/history/<prompt_id>` (400 ms, délai réglable) ; A1111
   appelle `txt2img` et décode les images base64. Aucun secret n'est requis.
-- **Providers cloud** : OpenAI et Gemini/Imagen exigent `images.cloudEnabled`
+- **Découverte des modèles** : `images_models` interroge le provider actif
+  (`object_info/CheckpointLoaderSimple` pour ComfyUI, `sdapi/v1/sd-models`
+  pour A1111, `/v1/models` pour OpenAI, `/v1beta/models` pour Gemini/Imagen,
+  `/api/v1/images/models` pour OpenRouter) et alimente la sélection des
+  modèles dans Réglages → Images (datalist + rafraîchissement + erreurs).
+  OpenRouter est distingué d'un provider OpenAI-compatible générique par son
+  identifiant/hôte ; ses réponses binaires sont converties en PNG.
+- **Providers cloud** : OpenAI, Gemini/Imagen et OpenRouter exigent `images.cloudEnabled`
   (désactivé par défaut), le cloud global autorisé et une clé lue dans le
   Secret Service. Chaque appel d'outil cloud passe par l'approbation ; un
   provider local est exécuté directement (verdict SAFE).

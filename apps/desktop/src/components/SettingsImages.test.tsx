@@ -57,7 +57,29 @@ beforeEach(() => {
         return [
           provider("openai-perso", "OpenAI perso", "openai"),
           provider("google-perso", "Gemini perso", "google"),
+          {
+            ...provider("openrouter", "OpenRouter", "openai"),
+            provider: {
+              ...provider("openrouter", "OpenRouter", "openai").provider,
+              baseUrl: "https://openrouter.ai/api/v1",
+            },
+          },
         ];
+      case "images_models": {
+        const input = args as { provider?: string };
+        return {
+          provider: input.provider ?? "",
+          models:
+            input.provider === "openrouter"
+              ? [
+                  { id: "google/gemini-nano-banana-3", name: "Gemini Nano Banana 3" },
+                  { id: "bytedance-seed/seedream-5-0-flash", name: "Seedream 5 Flash" },
+                ]
+              : [{ id: "sd_xl_base_1.0.safetensors", name: "sd_xl_base_1.0.safetensors" }],
+          error: null,
+          defaultModel: "",
+        };
+      }
       case "list_provider_catalog":
         return [];
       case "voice_status":
@@ -121,6 +143,34 @@ describe("Réglages — Images", () => {
         value: "true",
       }),
     );
+  });
+
+  it("propose OpenRouter et charge dynamiquement ses modèles d'image", async () => {
+    settings = { "images.provider": "comfyui" };
+    render(<SettingsView />);
+    const select = await screen.findByDisplayValue("ComfyUI (local)");
+    fireEvent.change(select, { target: { value: "openrouter" } });
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("set_setting", {
+        key: "images.provider",
+        value: "openrouter",
+      }),
+    );
+    expect(invoke).toHaveBeenCalledWith("set_setting", {
+      key: "images.providerId",
+      value: "openrouter",
+    });
+    expect(invoke).toHaveBeenCalledWith("set_setting", {
+      key: "images.model",
+      value: "google/gemini-nano-banana-3",
+    });
+    expect(await screen.findByText("Autoriser la génération cloud")).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        document.querySelector('#images-model-options option[value="google/gemini-nano-banana-3"]'),
+      ).toBeTruthy(),
+    );
+    expect(await screen.findByText("2 modèle(s) détecté(s) sur le provider.")).toBeTruthy();
   });
 
   it("configure le provider et le modèle de vision de secours", async () => {

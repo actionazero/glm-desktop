@@ -646,3 +646,27 @@
 .connection-settings-toggle input {
   accent-color: var(--accent);
 }
+
+.settings-images-model-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  min-width: 0;
+}
+
+.settings-images-model-field input {
+  min-width: 280px;
+}
+
+.settings-images-models-status {
+  max-width: 420px;
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  text-align: right;
+}
+
+.settings-images-models-status.is-error {
+  color: var(--danger, #ff6b6b);
+}

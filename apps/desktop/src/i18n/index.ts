@@ -583,10 +583,15 @@ const fr = {
     "Vide = adresse par défaut du provider choisi (ex. http://127.0.0.1:8188).",
   "settings.images.model": "Modèle / checkpoint",
   "settings.images.modelHint":
-    "ComfyUI : nom exact du checkpoint (ex. sd_xl_base_1.0.safetensors). OpenAI : gpt-image-1. Gemini : imagen-3.0-generate-002.",
+    "Choisissez un modèle détecté sur le provider (ou saisissez un identifiant personnalisé). ComfyUI : checkpoint exact ; OpenRouter : modèle d'image (ex. google/gemini-nano-banana-3).",
   "settings.images.providerId": "Provider cloud (clé API)",
   "settings.images.providerIdHint":
     "La clé est lue dans le trousseau ; elle n'est jamais écrite dans la base.",
+  "settings.images.modelsRefresh": "Actualiser les modèles",
+  "settings.images.modelsLoading": "Recherche des modèles disponibles…",
+  "settings.images.modelsFound": "{count} modèle(s) détecté(s) sur le provider.",
+  "settings.images.modelsError": "Impossible de lister les modèles : {error}",
+  "settings.images.modelsNone": "Aucun modèle détecté ; saisissez un identifiant manuellement.",
   "settings.images.cloud": "Autoriser la génération cloud",
   "settings.images.cloudHint":
     "Désactivé par défaut. Le prompt et le résultat transitent par le service choisi.",
@@ -644,6 +649,7 @@ const fr = {
   "images.provider.a1111": "Automatic1111 (local)",
   "images.provider.openai": "OpenAI (cloud)",
   "images.provider.gemini": "Gemini / Imagen (cloud)",
+  "images.provider.openrouter": "OpenRouter (cloud)",
   "images.provider.imported": "Importées",
   "settings.section.documents": "Documents & RAG",
   "settings.documents.provider": "Moteur d'embeddings",
@@ -2421,10 +2427,15 @@ const en: Record<MessageKey, string> = {
     "Empty = default address for the selected provider (e.g. http://127.0.0.1:8188).",
   "settings.images.model": "Model / checkpoint",
   "settings.images.modelHint":
-    "ComfyUI: exact checkpoint name (e.g. sd_xl_base_1.0.safetensors). OpenAI: gpt-image-1. Gemini: imagen-3.0-generate-002.",
+    "Pick a model detected on the provider (or type a custom identifier). ComfyUI: exact checkpoint; OpenRouter: image model (e.g. google/gemini-nano-banana-3).",
   "settings.images.providerId": "Cloud provider (API key)",
   "settings.images.providerIdHint":
     "The key is read from the keyring; it is never written to the database.",
+  "settings.images.modelsRefresh": "Refresh models",
+  "settings.images.modelsLoading": "Looking up available models…",
+  "settings.images.modelsFound": "{count} model(s) detected on the provider.",
+  "settings.images.modelsError": "Cannot list models: {error}",
+  "settings.images.modelsNone": "No model detected; type an identifier manually.",
   "settings.images.cloud": "Allow cloud generation",
   "settings.images.cloudHint":
     "Disabled by default. The prompt and the result travel through the selected service.",
@@ -2482,6 +2493,7 @@ const en: Record<MessageKey, string> = {
   "images.provider.a1111": "Automatic1111 (local)",
   "images.provider.openai": "OpenAI (cloud)",
   "images.provider.gemini": "Gemini / Imagen (cloud)",
+  "images.provider.openrouter": "OpenRouter (cloud)",
   "images.provider.imported": "Imported",
   "settings.section.documents": "Documents & RAG",
   "settings.documents.provider": "Embedding engine",
