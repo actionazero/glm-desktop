@@ -2,6 +2,25 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.12.2] — 2026-12-17
+
+### Corrigé
+- **Champs de formulaire de la modale « Nouvelle mission »** : les styles
+  partagés `.field`, `.field-hint` et `input`/`select`/`textarea` étaient dans
+  `bots.css`, chargé en lazy par la Botothèque ; la zone de texte de mission
+  s'affichait donc avec les styles bruts du navigateur. Ils sont déplacés
+  dans `app.css` (chargé au boot) avec un test de régression.
+
+### Vérifications
+- `pnpm check` vert : **263 tests Vitest / 58 fichiers**, Rust **515 passés /
+  23 ignorés**, `cargo fmt --check`, clippy `-D warnings`, **36 tests E2E**,
+  axe-core 0 violation.
+- Assets : `glm-desktop-2.12.2-1-x86_64.pkg.tar.zst` (19 237 029 octets,
+  SHA256 `996b44f609cf9bbe5c09f70b69a0ed89cc9da31bcc5cdc472d54dc8db1239112`),
+  `GLM-Desktop_2.12.2_amd64.AppImage` (118 290 936 octets, SHA256
+  `65d1f2a1becad36e64fe8afb127d802131b580d0ff23f44e104608def863f178`),
+  `SHA256SUMS`, signatures `.asc` et `.minisig` vérifiées.
+
 ## [2.12.1] — 2026-12-17
 
 ### Corrigé

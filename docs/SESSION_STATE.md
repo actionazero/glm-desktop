@@ -1,5 +1,14 @@
 # État de session — 2026-12-17 — Release 2.12.0
 
+## Correctif 2.12.2 — champs de formulaire de la modale de mission
+
+- Commit fix `3c3ccb0` : `.field`, `.field-hint`, `input`/`select`/`textarea`
+  déplacés de `bots.css` (lazy) vers `app.css` (boot) ; test de régression
+  `LayoutSpacing.test.ts`.
+- `pnpm check` vert : 263 Vitest / 58 fichiers, Rust 515 / 23 ignorés,
+  36 E2E, axe 0.
+
+
 ## Correctif 2.12.1 — bouton Conversation
 
 - Commit fix `8eb0c97` : `.voice-badge` et `@keyframes voice-pulse` déplacés
