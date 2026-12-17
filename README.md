@@ -39,9 +39,9 @@ télémétrie ni compte.
 - **Palette Ctrl+K** — 9 sources groupées (conversations, messages, documents,
   bots, compétences, connecteurs, automatisations, prompts, réglages), sans
   nouvel index, moins de 100 ms.
-- **Qualité mesurée** — `pnpm check` vert : 258 tests Vitest / 58 fichiers,
-  513 tests Rust passés, 27 tests E2E ; axe-core : **0 violation** sur les 4
-  vues principales.
+- **Qualité mesurée** — `pnpm check` vert : 261 tests Vitest / 58 fichiers,
+  513 tests Rust passés, 36 tests E2E ; axe-core : **0 violation** sur les 13
+  vues auditées, ESLint strict + Prettier.
 
 ## Captures
 
@@ -133,10 +133,11 @@ publique embarquée avant d’accepter un paquet.
 
 ## Qualité et sécurité
 
-- `pnpm check` : typecheck, **258 Vitest / 58 fichiers**, `cargo fmt --check`,
-  clippy `-D warnings`, **513 tests Rust passés / 23 ignorés**, **27 E2E /
-  10 fichiers** (mocks locaux déterministes : streaming SSE, connecteurs,
-  sauvegarde stateful, palette, axe-core et clavier).
+- `pnpm check` : `pnpm lint` (ESLint strict + Prettier), typecheck,
+  **261 Vitest / 58 fichiers**, `cargo fmt --check`, clippy `-D warnings`,
+  **513 tests Rust passés / 23 ignorés**, **36 E2E / 10 fichiers** (mocks
+  locaux déterministes : streaming SSE, connecteurs, sauvegarde stateful,
+  palette, axe-core et clavier).
 - **Acceptation** : axe-core WCAG 2/2.1 A/AA sur accueil, chat, connexions et
   réglages → **0 violation** ; piège de focus Tab/Shift+Tab dans les modales et
   la palette avec retour au déclencheur.
@@ -189,7 +190,7 @@ secrets dans le Secret Service ; outils sandboxés `bwrap`. Détails :
 - [PROVIDERS](docs/PROVIDERS.md) — providers, tool-calling, 11 connecteurs
 - [ADAPTERS](docs/ADAPTERS.md) — 24 adaptateurs de la flotte
 - [ARCHITECTURE](docs/ARCHITECTURE.md) — crates, flux, serveur local, données, palette
-- [PERFORMANCE](docs/PERFORMANCE.md) — mesures réelles v2.11.3
+- [PERFORMANCE](docs/PERFORMANCE.md) — mesures réelles v2.11.3 et optimisations 2.12
 - [DESIGN](docs/DESIGN.md) — design system Graphite Aurora
 - [OMARCHY](docs/OMARCHY.md) — intégration Hyprland, raccourcis, notifications
 - [PACKAGING](packaging/README.md) — paquet Arch local et AppImage

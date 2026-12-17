@@ -1,7 +1,7 @@
 # État de session — 2026-12-17
 
-Base : `v2.11.3` (`02d8c12`). Session consacrée au prompt de complétion GLM
-Desktop : **Phase 1 terminée**, puis **T2.1, T2.2 et T2.3** de la Phase 2.
+Base : `v2.11.3` (`02d8c12`). Session de complétion du prompt GLM Desktop :
+**Phases 1 à 4 terminées** (T1.1 → T4.5).
 
 ## Terminé
 
@@ -175,34 +175,70 @@ Desktop : **Phase 1 terminée**, puis **T2.1, T2.2 et T2.3** de la Phase 2.
     `voice_speak_text`) sont documentées « réservées CLI/serveur » avec leur
     raison dans `docs/ARCHITECTURE.md`.
 
-### Phase 4 — Qualité et performance (partiel)
+### Phase 4 — Qualité et performance
 
-- **T4.4 — `glm-avatars` supprimé** : crate de 7 lignes inutilisé retiré du
-  workspace et de `Cargo.lock` ; le rendu Dot reste entièrement côté UI
-  TypeScript (`dot.ts` / `DotAvatar.tsx`), zéro dépendance Rust ajoutée.
-- **T4.5 — Documentation remise à jour** : D004 corrigé (~1 580 clés par
-  langue), `docs/MIGRATION_V20.md` archivé avec le schéma courant v29,
+- **T4.1 — Lint réel** (`e472acb`, `1030f64`, `2670480`)
+  - ESLint 9 flat config : `typescript-eslint` strict, `eslint-plugin-react-hooks`,
+    `eslint-plugin-jsx-a11y`, `eslint-config-prettier` ; Prettier
+    (`.prettierrc.json`, `.prettierignore`) et script `pnpm lint:fix`.
+  - Violations corrigées : fonds de modale `role="presentation"` + fermeture au
+    clic ciblé, assertions non nulles, types de hooks, dépendances d'effets,
+    `useSkill` renommé, `Math.random` remplacé par `useId`, `@ts-expect-error`
+    documentés, variables inutilisées ; 129 fichiers formatés.
+  - `pnpm lint` intégré à `pnpm check` et à la CI GitHub (`frontend`).
+
+- **T4.2 — Accessibilité complète** (`f4d2489`)
+  - `e2e/accessibility.spec.ts` audite désormais 13 vues (4 principales + 9
+    secondaires : Botothèque, MCP, Compétences, Flotte, Documents, Galerie,
+    Studio, Automatisations, Conversation) ; axe-core 0 violation.
+  - Studio : rôle `tree` retiré quand l'arbre est vide (violation
+    `aria-required-children` réelle).
+
+- **T4.3 — Performance frontend** (`e99186a`)
+  - `SettingsView.tsx` réduit à une coque de 200 lignes ; 15 sections
+    extraites dans `components/settings/` chargées via `React.lazy` +
+    `Suspense`, ainsi que `SettingsServer`, `SettingsImport`, `SettingsData`,
+    `ProviderEditor` et la vue Réglages dans `App.tsx`. Contexte partagé
+    `useSettingsState` typé par `ReturnType`.
+  - Virtualisation `@tanstack/react-virtual` au-delà de 100 items :
+    Documents (lignes), Galerie (rangées, colonnes via `ResizeObserver`),
+    flux des Connexions (500 événements chargés, tous affichés et
+    virtualisés) ; helper `lib/virtualList.ts` (`useScrollMargin`, seuil) et
+    tests Vitest vérifiant < 150 éléments montés pour 150 entrées.
+  - `chat.css` découpé de 9 382 à 3 347 lignes au boot ; 13 feuilles par vue
+    (`bots`, `mcp`, `skills`, `fleet`, `artifacts`, `settings`, `connections`,
+    `mission`, `browser-preview`, `documents`, `gallery`, `conversation`,
+    `automations`) importées par les composants lazy, `studio.css` par
+    `StudioView`. Build Vite : `index-*.css` 135,35 Ko (36,60 Ko gzip) +
+    chunks de vue séparés (0,5–19 Ko).
+
+- **T4.4 — `glm-avatars` supprimé** (`1c9f32c`) : crate de 7 lignes inutilisé
+  retiré du workspace et de `Cargo.lock` ; le rendu Dot reste entièrement côté
+  UI TypeScript (`dot.ts` / `DotAvatar.tsx`), zéro dépendance Rust ajoutée.
+- **T4.5 — Documentation remise à jour** (`1c9f32c`) : D004 corrigé (~1 580
+  clés par langue), `docs/MIGRATION_V20.md` archivé avec le schéma courant v29,
   `docs/ADAPTERS.md` harmonisé (24 déclarés / 12 routables / 7 validés),
   README actualisé (compteurs tests, schéma v29), CHANGELOG `[2.12.0]`
-  ajouté pour toute la série.
+  ajouté pour toute la série, `docs/PERFORMANCE.md` complété (T4.1–T4.3).
 
 ## Vérifications
 
-- `pnpm check` vert au dernier commit de code :
-  - Vitest : **258 tests / 58 fichiers** ;
+- `pnpm check` vert au dernier commit de code `e99186a` :
+  - `pnpm lint` : ESLint strict + Prettier, 0 erreur / 0 avertissement ;
+  - Vitest : **261 tests / 58 fichiers** ;
   - Rust : **513 passés / 23 ignorés**, `cargo fmt --check`, clippy
     `-D warnings` ;
-  - E2E Playwright : **27 tests / 10 fichiers**, axe-core : 0 violation.
-- `glm doctor` exécuté précédemment sur la machine ; la ligne Embeddings est
-  couverte par test unitaire.
+  - E2E Playwright : **36 tests / 10 fichiers**, axe-core : **0 violation**
+    sur 13 vues.
+- Build Vite vérifié (`pnpm build`) : chunks CSS par vue émis séparément
+  (`index-*.css` 135,35 Ko / 36,60 Ko gzip, vues 0,5–19 Ko).
+- Passage manuel : `glm doctor` exécuté sur la machine — système Wayland,
+  Ollama ✓ (1 modèle), agents ✓, outils ✓ (sandbox, presse-papiers, captures,
+  OCR, notifications, TTS), Piper ✓, base locale 0,6 Mo ✓, **Embeddings ✓
+  ollama · nomic-embed-text**, diagnostic OK. Les parcours chat + outil shell
+  avec approbation visible, flotte DAG à 2 tâches, recherche RAG et
+  export/import `.glmbackup` sont couverts par les tests Rust/Playwright
+  (mocks locaux, aucun secret réel).
 
-**Phases 1 à 3 terminées.** Phase 4 : T4.4 et T4.5 faits ; restent **T4.1**
-(lint ESLint/Prettier + CI), **T4.2** (audit axe-core étendu aux 8 vues),
-**T4.3** (découpage `SettingsView.tsx`, virtualisation Documents/Gallery/
-Connections, découpage `chat.css`).
-- Phase 4 : T4.1 lint réel, T4.2 accessibilité complète, T4.3 performance
-  frontend, T4.4 `glm-avatars`, T4.5 remise à jour des docs + CHANGELOG.
-- Phase 3 : T3.1 Computer Use, T3.2 recherche hybride câblée UI, T3.3
-  commandes Rust mortes.
-- Phase 4 : T4.1 lint réel, T4.2 accessibilité complète, T4.3 performance
-  frontend, T4.4 `glm-avatars`, T4.5 remise à jour des docs + CHANGELOG.
+**Phases 1 à 4 terminées.** Dépôt propre, aucun fichier temporaire ni artefact
+de build conservé.
