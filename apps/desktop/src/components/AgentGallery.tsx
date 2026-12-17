@@ -10,6 +10,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import type { AgentEndpointProtocol, AgentInfo, OllamaModel, ProviderView } from "@glm/shared";
 import { useAppStore } from "../store/app";
+import { useFleetStore } from "../store/fleet";
 import { ExternalLink } from "./ExternalLink";
 import { translate, type MessageKey } from "../i18n";
 import { DotAvatar } from "./DotAvatar";
@@ -185,6 +186,7 @@ export function AgentGallery({
   searchable?: boolean;
 }) {
   const locale = useAppStore((state) => state.locale);
+  const reliability = useFleetStore((state) => state.reliability);
   const [query, setQuery] = useState("");
   const [probeFilter, setProbeFilter] = useState<"all" | "routable" | "validated" | "untested">(
     "all",
@@ -415,6 +417,41 @@ export function AgentGallery({
                         </span>
                       )}
                     </div>
+
+                    {(() => {
+                      const stats = reliability[agent.id];
+                      if (!stats || stats.runs <= 0) return null;
+                      const duration =
+                        stats.avgDurationMs < 1000
+                          ? `${Math.round(stats.avgDurationMs)} ms`
+                          : `${(stats.avgDurationMs / 1000).toFixed(1)} s`;
+                      return (
+                        <div
+                          className="agent-card-stats"
+                          title={t("fleet.stats.hint", { runs: stats.runs })}
+                        >
+                          <span
+                            className={
+                              stats.successRate >= 0.8
+                                ? "is-good"
+                                : stats.successRate >= 0.5
+                                  ? "is-mid"
+                                  : "is-bad"
+                            }
+                          >
+                            {t("fleet.stats.success", {
+                              percent: Math.round(stats.successRate * 100),
+                            })}
+                          </span>
+                          <span>{t("fleet.stats.duration", { duration })}</span>
+                          <span>
+                            {t("fleet.stats.cost", {
+                              cost: stats.costUsd.toFixed(2),
+                            })}
+                          </span>
+                        </div>
+                      );
+                    })()}
 
                     {onEndpointChange && (
                       <div

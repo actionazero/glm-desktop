@@ -56,6 +56,17 @@ pub struct ProviderBudgetStatus {
     pub level: String,
 }
 
+/// Fiabilité observée d'un agent sur une fenêtre glissante (30 jours).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentReliability {
+    pub agent_id: String,
+    pub runs: u64,
+    pub success_rate: f64,
+    pub avg_duration_ms: u64,
+    pub cost_usd: f64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CostReport {
@@ -278,6 +289,58 @@ fn budget_level(spent: f64, budget: Option<f64>) -> (f64, String) {
         }
         _ => (0.0, "ok".to_string()),
     }
+}
+
+/// Début (UTC, minuit) de la fenêtre glissante de `window_days` jours.
+pub fn window_start_ms(now_ms: i64, window_days: u32) -> i64 {
+    let window_days = window_days.clamp(1, 365) as i64;
+    let today = now_ms.div_euclid(DAY_MS);
+    (today - (window_days - 1)) * DAY_MS
+}
+
+/// Agrégats de fiabilité par agent sur `agent_runs` (succès, durée moyenne
+/// des runs réussis, coût cumulé).
+pub(crate) fn build_agent_reliability(
+    connection: &Connection,
+    now_ms: i64,
+    window_days: u32,
+) -> Result<Vec<AgentReliability>, MemoryError> {
+    let since_ms = window_start_ms(now_ms, window_days);
+    let mut statement = connection.prepare(
+        "SELECT agent,
+                COUNT(*) AS runs,
+                SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) AS successes,
+                COALESCE(AVG(CASE WHEN status = 'done'
+                    THEN CASE WHEN updated_at > created_at THEN updated_at - created_at ELSE 0 END
+                    ELSE NULL END), 0.0) AS avg_duration,
+                COALESCE(SUM(cost_usd), 0.0) AS cost
+         FROM agent_runs
+         WHERE created_at >= ?1
+         GROUP BY agent
+         ORDER BY agent",
+    )?;
+    let rows = statement.query_map([since_ms], |row| {
+        let runs = row.get::<_, i64>(1)?.max(0) as u64;
+        let successes = row.get::<_, i64>(2)?.max(0) as u64;
+        let avg_duration = row.get::<_, f64>(3)?;
+        let cost = row.get::<_, f64>(4)?;
+        Ok(AgentReliability {
+            agent_id: row.get(0)?,
+            runs,
+            success_rate: if runs == 0 {
+                0.0
+            } else {
+                successes as f64 / runs as f64
+            },
+            avg_duration_ms: avg_duration.max(0.0).round() as u64,
+            cost_usd: cost,
+        })
+    })?;
+    let mut entries = Vec::new();
+    for row in rows {
+        entries.push(row?);
+    }
+    Ok(entries)
 }
 
 /// Construit le rapport de coûts depuis une connexion SQLite (agrégats SQL).
@@ -684,5 +747,66 @@ mod tests {
         assert!((budget_b.spent_usd - 0.50).abs() < 1e-9);
         assert_eq!(budget_b.level, "exceeded");
         assert!(budget_b.ratio > 2.4);
+    }
+
+    #[test]
+    fn aggregates_agent_reliability_with_window_and_cost() {
+        let db = Db::open_in_memory().expect("db");
+        let now = timestamp(2026, 6, 15, 12, 0);
+        let old = timestamp(2026, 5, 1, 12, 0);
+        let run_a = db
+            .create_agent_run("/tmp/repo", "opencode", "m1", "", "", "direct")
+            .expect("run a");
+        let run_b = db
+            .create_agent_run("/tmp/repo", "opencode", "m2", "", "", "direct")
+            .expect("run b");
+        let run_c = db
+            .create_agent_run("/tmp/repo", "opencode", "m3", "", "", "direct")
+            .expect("run c");
+        let run_old = db
+            .create_agent_run("/tmp/repo", "opencode", "m4", "", "", "direct")
+            .expect("run old");
+        let run_codex = db
+            .create_agent_run("/tmp/repo", "codex", "m5", "", "", "direct")
+            .expect("run codex");
+        {
+            let connection = db.lock().expect("lock");
+            let seed = |id: &str,
+                        status: &str,
+                        created: i64,
+                        duration: i64,
+                        cost: f64|
+             -> Result<(), rusqlite::Error> {
+                connection.execute(
+                    "UPDATE agent_runs
+                     SET status = ?2, created_at = ?3, updated_at = ?4, cost_usd = ?5
+                     WHERE id = ?1",
+                    params![id, status, created, created + duration, cost],
+                )?;
+                Ok(())
+            };
+            seed(&run_a.id, "done", now, 1_000, 0.10).expect("seed");
+            seed(&run_b.id, "done", now, 3_000, 0.20).expect("seed");
+            seed(&run_c.id, "failed", now, 9_000, 0.05).expect("seed");
+            seed(&run_old.id, "done", old, 500, 0.99).expect("seed");
+            seed(&run_codex.id, "done", now, 2_000, 0.02).expect("seed");
+        }
+        let entries = db.agent_reliability(now, 30).expect("fiabilité");
+        let opencode = entries
+            .iter()
+            .find(|entry| entry.agent_id == "opencode")
+            .expect("opencode");
+        assert_eq!(opencode.runs, 3);
+        assert!((opencode.success_rate - 2.0 / 3.0).abs() < 1e-9);
+        assert_eq!(opencode.avg_duration_ms, 2_000);
+        assert!((opencode.cost_usd - 0.35).abs() < 1e-9);
+        let codex = entries
+            .iter()
+            .find(|entry| entry.agent_id == "codex")
+            .expect("codex");
+        assert_eq!(codex.runs, 1);
+        assert!((codex.success_rate - 1.0).abs() < 1e-9);
+        assert_eq!(codex.avg_duration_ms, 2_000);
+        assert!((codex.cost_usd - 0.02).abs() < 1e-9);
     }
 }

@@ -635,6 +635,50 @@
   font-size: 11px;
 }
 
+.agent-card-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 4px;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+
+.agent-card-stats .is-good {
+  color: var(--success);
+}
+
+.agent-card-stats .is-mid {
+  color: var(--warning);
+}
+
+.agent-card-stats .is-bad {
+  color: var(--danger);
+}
+
+.mission-recommended {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.agent-recommend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid color-mix(in srgb, var(--accent-2) 45%, var(--border));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent-2) 10%, var(--bg-2));
+  color: var(--accent-2);
+  font-size: 10px;
+}
+
+.agent-recommend-chip:hover,
+.agent-recommend-chip.is-selected {
+  background: color-mix(in srgb, var(--accent-2) 20%, var(--bg-2));
+}
+
 .agent-badge--routable {
   border-color: color-mix(in srgb, var(--accent-2) 45%, var(--border));
   background: color-mix(in srgb, var(--accent-2) 12%, transparent);

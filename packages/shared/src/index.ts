@@ -1295,6 +1295,14 @@ export interface ProviderBudgetStatus {
   level: "ok" | "warning" | "exceeded" | string;
 }
 
+export interface AgentReliability {
+  agentId: string;
+  runs: number;
+  successRate: number;
+  avgDurationMs: number;
+  costUsd: number;
+}
+
 export interface CostReport {
   generatedAt: number;
   windowDays: number;

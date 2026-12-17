@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Rocket,
   Settings2,
+  Sparkles,
   Square,
   Terminal,
   Trash2,
@@ -93,6 +94,7 @@ export function MissionDialog({ onClose }: { onClose: () => void }) {
   const setDraft = useFleetStore((state) => state.setMissionDraft);
   const selectedProviderId = useChatStore((state) => state.selectedProviderId);
   const selectedModel = useChatStore((state) => state.selectedModel);
+  const reliability = useFleetStore((state) => state.reliability);
   const workingDir = useWorkspaceStore((state) => state.workingDir);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
@@ -106,6 +108,20 @@ export function MissionDialog({ onClose }: { onClose: () => void }) {
   // Seuls les agents activés dans la flotte sont proposés à la mission.
   const fleetAgents = useMemo(() => agents.filter((agent) => agent.enabled !== false), [agents]);
   const disabledCount = agents.length - fleetAgents.length;
+  const recommended = useMemo(() => {
+    const candidates = fleetAgents
+      .flatMap((agent) => {
+        const stats = reliability[agent.id];
+        return agent.installed && stats && stats.runs >= 5 ? [{ agent, stats }] : [];
+      })
+      .sort(
+        (left, right) =>
+          right.stats.successRate - left.stats.successRate ||
+          left.stats.avgDurationMs - right.stats.avgDurationMs ||
+          left.stats.costUsd - right.stats.costUsd,
+      );
+    return candidates[0] ?? null;
+  }, [fleetAgents, reliability]);
 
   useEffect(() => {
     if (draft) setDraft("");
@@ -263,6 +279,26 @@ export function MissionDialog({ onClose }: { onClose: () => void }) {
 
           <div className="field">
             <span>{t("fleet.agents")}</span>
+            {recommended && (
+              <div className="mission-recommended">
+                <button
+                  type="button"
+                  className={`agent-recommend-chip ${
+                    selected.includes(recommended.agent.id) ? "is-selected" : ""
+                  }`}
+                  aria-pressed={selected.includes(recommended.agent.id)}
+                  title={t("fleet.recommendedHint", { runs: recommended.stats.runs })}
+                  onClick={() => toggle(recommended.agent.id)}
+                >
+                  <Sparkles size={12} strokeWidth={1.6} />
+                  {t("fleet.recommended", {
+                    name: recommended.agent.name,
+                    percent: Math.round(recommended.stats.successRate * 100),
+                    runs: recommended.stats.runs,
+                  })}
+                </button>
+              </div>
+            )}
             <AgentGallery agents={fleetAgents} selected={selected} onToggle={toggle} searchable />
             {disabledCount > 0 && (
               <span className="field-hint">

@@ -76,6 +76,16 @@ beforeEach(() => {
       validated: false,
     }),
   ];
+  useFleetStore.setState({
+    reliability: {},
+    replans: [],
+    agents: [],
+    runs: [],
+    tasks: [],
+    error: null,
+    loading: false,
+    missionDraft: "",
+  });
   vi.mocked(invoke).mockReset();
   vi.mocked(invoke).mockImplementation(async (command: string) => {
     if (command === "get_settings") return {};
@@ -187,6 +197,25 @@ describe("AgentGallery", () => {
     });
     expect(screen.queryByText("OpenCode")).toBeNull();
     expect(screen.getByText("Codex CLI")).toBeTruthy();
+  });
+
+  it("affiche les mini-stats de fiabilité sur les cartes", () => {
+    useFleetStore.setState({
+      reliability: {
+        opencode: {
+          agentId: "opencode",
+          runs: 10,
+          successRate: 0.9,
+          avgDurationMs: 1500,
+          costUsd: 0.42,
+        },
+      },
+    });
+    render(<AgentGallery agents={catalogue} />);
+    const card = cardOf("OpenCode");
+    expect(within(card).getByText("90 % succès")).toBeTruthy();
+    expect(within(card).getByText("1.5 s moy.")).toBeTruthy();
+    expect(within(card).getByText("0.42 $")).toBeTruthy();
   });
 
   it("expose modification et suppression d'un agent personnalisé", () => {
@@ -686,5 +715,49 @@ describe("mission : seuls les agents de la flotte sont proposés", () => {
     expect(card.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(card);
     await waitFor(() => expect(cardOf("GitHub Copilot").getAttribute("aria-pressed")).toBe("true"));
+  });
+
+  it("suggère l'agent le plus fiable seulement avec au moins 5 runs", async () => {
+    useFleetStore.setState({
+      reliability: {
+        opencode: {
+          agentId: "opencode",
+          runs: 6,
+          successRate: 0.83,
+          avgDurationMs: 2000,
+          costUsd: 0.5,
+        },
+        gemini: {
+          agentId: "gemini",
+          runs: 4,
+          successRate: 1,
+          avgDurationMs: 1000,
+          costUsd: 0.1,
+        },
+      },
+    });
+    const { unmount } = render(<MissionDialog onClose={() => undefined} />);
+    const chip = await screen.findByRole("button", {
+      name: /Recommandé : OpenCode \(83 % sur 6 runs\)/,
+    });
+    const before = chip.getAttribute("aria-pressed");
+    fireEvent.click(chip);
+    expect(chip.getAttribute("aria-pressed")).not.toBe(before);
+    unmount();
+
+    useFleetStore.setState({
+      reliability: {
+        opencode: {
+          agentId: "opencode",
+          runs: 4,
+          successRate: 0.8,
+          avgDurationMs: 2000,
+          costUsd: 0.5,
+        },
+      },
+    });
+    render(<MissionDialog onClose={() => undefined} />);
+    expect(await screen.findByText("OpenCode")).toBeTruthy();
+    expect(screen.queryByText(/Recommandé/)).toBeNull();
   });
 });

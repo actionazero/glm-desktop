@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
-import type { AgentInfo, AgentRun, FleetReplan, FleetTask } from "@glm/shared";
+import type { AgentInfo, AgentReliability, AgentRun, FleetReplan, FleetTask } from "@glm/shared";
 import { errorMessage, inTauri } from "../lib/tauri";
 
 export interface FleetPlannerSelection {
@@ -13,6 +13,7 @@ interface FleetState {
   runs: AgentRun[];
   tasks: FleetTask[];
   replans: FleetReplan[];
+  reliability: Record<string, AgentReliability>;
   loading: boolean;
   error: string | null;
   missionOpen: boolean;
@@ -42,6 +43,7 @@ export const useFleetStore = create<FleetState>()((set, get) => ({
   runs: [],
   tasks: [],
   replans: [],
+  reliability: {},
   loading: false,
   error: null,
   missionOpen: false,
@@ -51,17 +53,23 @@ export const useFleetStore = create<FleetState>()((set, get) => ({
     if (!inTauri()) return;
     set({ loading: true });
     try {
-      const [agents, runs, tasks, replans] = await Promise.all([
+      const [agents, runs, tasks, replans, reliabilityList] = await Promise.all([
         invoke<AgentInfo[]>("detect_agents"),
         invoke<AgentRun[]>("list_agent_runs"),
         invoke<FleetTask[]>("list_fleet_tasks", { runId: null }),
         invoke<FleetReplan[]>("list_fleet_replans", { runId: null }).catch(() => []),
+        invoke<AgentReliability[]>("agent_reliability").catch(() => []),
       ]);
+      const reliability: Record<string, AgentReliability> = {};
+      for (const entry of Array.isArray(reliabilityList) ? reliabilityList : []) {
+        reliability[entry.agentId] = entry;
+      }
       set({
         agents,
         runs,
         tasks: tasks ?? [],
         replans: Array.isArray(replans) ? replans : [],
+        reliability,
         loading: false,
         error: null,
       });

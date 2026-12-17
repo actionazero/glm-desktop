@@ -2,7 +2,7 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use glm_memory::{CostReport, COST_WINDOW_DAYS};
+use glm_memory::{AgentReliability, CostReport, COST_WINDOW_DAYS};
 use tauri::State;
 
 use crate::state::AppState;
@@ -22,5 +22,13 @@ pub fn cost_report(state: State<'_, AppState>) -> Result<CostReport, String> {
     state
         .db
         .cost_report(now_ms(), COST_WINDOW_DAYS)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+pub fn agent_reliability(state: State<'_, AppState>) -> Result<Vec<AgentReliability>, String> {
+    state
+        .db
+        .agent_reliability(now_ms(), COST_WINDOW_DAYS)
         .map_err(|error| error.to_string())
 }

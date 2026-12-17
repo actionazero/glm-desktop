@@ -17,7 +17,8 @@ pub mod import;
 pub mod palette;
 mod rag;
 pub use costs::{
-    CostBreakdownRow, CostDayPoint, CostReport, CostTotals, ProviderBudgetStatus, COST_WINDOW_DAYS,
+    AgentReliability, CostBreakdownRow, CostDayPoint, CostReport, CostTotals, ProviderBudgetStatus,
+    COST_WINDOW_DAYS,
 };
 pub use import::{
     detect_format, parse_export, parse_iso8601_ms, ImportError, ImportFormat, ImportPreview,
@@ -6220,6 +6221,16 @@ impl Db {
     ) -> Result<costs::CostReport, MemoryError> {
         let connection = self.lock()?;
         costs::build_cost_report(&connection, now_ms, window_days)
+    }
+
+    /// Fiabilité par agent (`agent_runs`) sur une fenêtre glissante.
+    pub fn agent_reliability(
+        &self,
+        now_ms: i64,
+        window_days: u32,
+    ) -> Result<Vec<costs::AgentReliability>, MemoryError> {
+        let connection = self.lock()?;
+        costs::build_agent_reliability(&connection, now_ms, window_days)
     }
 
     pub fn counts(&self) -> Result<(i64, i64, i64, i64), MemoryError> {
