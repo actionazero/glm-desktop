@@ -118,11 +118,25 @@ Desktop : **Phase 1 terminée**, puis **T2.1, T2.2 et T2.3** de la Phase 2.
   - Tests d'intégration MCP contre serveur de test : négociation, ping,
     ressources, prompts, requêtes serveur ; tests serveur existants verts.
 
+- **T2.6 — Budget de contexte en tokens + résumé glissant**
+  - `glm-core` : estimation multilingue `estimate_tokens` (CJK ≈ 1 token/car.,
+    latin ≈ 4 car./token, code ≈ 3,5 car./token), `PromptBudget` en tokens avec
+    `margin_percent` configurable par provider (`providers.<id>.contextMargin`,
+    défaut `agent.contextMargin` = 15 %), `build_conversation_with_summary`.
+  - Table `session_summaries` (migration **v29** idempotente) + commande
+    `get_session_summary`.
+  - Résumé glissant LLM dans `chat.rs` (`maybe_summarize_history`) déclenché
+    au dépassement du budget token : condense les messages anciens, persiste le
+    résumé et l'injecte en tête du contexte ; affichage replié « Résumé de la
+    conversation » dans `ChatView.tsx` (fr/en).
+  - Tests : estimation fr/en/CJK/code + budget tokens, persistance/mise à jour
+    du résumé, déclenchement au seuil avec provider fake et injection en tête.
+
 ## Vérifications
 
-- `pnpm check` vert au dernier commit de code `754e46d` :
+- `pnpm check` vert au dernier commit de code de la Phase 2 :
   - Vitest : **255 tests / 57 fichiers** ;
-  - Rust : **507 passés / 23 ignorés**, `cargo fmt --check`, clippy
+  - Rust : **510 passés / 23 ignorés**, `cargo fmt --check`, clippy
     `-D warnings` ;
   - E2E Playwright : **27 tests / 10 fichiers**, axe-core : 0 violation.
 - `glm doctor` exécuté précédemment sur la machine ; la ligne Embeddings est
@@ -130,7 +144,10 @@ Desktop : **Phase 1 terminée**, puis **T2.1, T2.2 et T2.3** de la Phase 2.
 
 ## Non commencé
 
-- Phase 2 : **T2.6** budget de contexte en tokens + résumé d'historique.
+- Phase 3 : T3.1 Computer Use, T3.2 recherche hybride câblée UI, T3.3
+  commandes Rust mortes.
+- Phase 4 : T4.1 lint réel, T4.2 accessibilité complète, T4.3 performance
+  frontend, T4.4 `glm-avatars`, T4.5 remise à jour des docs + CHANGELOG.
 - Phase 3 : T3.1 Computer Use, T3.2 recherche hybride câblée UI, T3.3
   commandes Rust mortes.
 - Phase 4 : T4.1 lint réel, T4.2 accessibilité complète, T4.3 performance
