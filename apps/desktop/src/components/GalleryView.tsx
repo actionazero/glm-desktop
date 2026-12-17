@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import "../styles/gallery.css";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -18,6 +20,7 @@ import { IPC_EVENTS } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { errorMessage, inTauri } from "../lib/tauri";
+import { VIRTUALIZE_THRESHOLD, useScrollMargin } from "../lib/virtualList";
 import {
   IMAGE_SIZE_PRESETS,
   filterGallery,
@@ -189,8 +192,153 @@ export function GalleryView() {
     return known.includes(provider) ? t(`images.provider.${provider}` as MessageKey) : provider;
   }
 
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLElement>(null);
+  const [columns, setColumns] = useState(3);
+  const virtualizeImages = visible.length > VIRTUALIZE_THRESHOLD;
+
+  useEffect(() => {
+    if (!virtualizeImages) return;
+    function updateColumns() {
+      const node = gridRef.current;
+      if (!node) return;
+      const width = node.clientWidth || 960;
+      setColumns(Math.max(1, Math.floor((width + 16) / (240 + 16))));
+    }
+    updateColumns();
+    const observer =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateColumns) : null;
+    if (gridRef.current) observer?.observe(gridRef.current);
+    window.addEventListener("resize", updateColumns);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", updateColumns);
+    };
+  }, [virtualizeImages]);
+
+  const virtualRows = useMemo(() => {
+    const rows: GalleryImage[][] = [];
+    for (let index = 0; index < visible.length; index += columns) {
+      rows.push(visible.slice(index, index + columns));
+    }
+    return rows;
+  }, [visible, columns]);
+
+  const scrollMargin = useScrollMargin(
+    scrollRef,
+    gridRef,
+    virtualizeImages,
+    `${visible.length}:${columns}`,
+  );
+  const gridVirtualizer = useVirtualizer({
+    enabled: virtualizeImages,
+    count: virtualRows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 330,
+    overscan: 4,
+    scrollMargin,
+    getItemKey: (index) => virtualRows[index]?.map((entry) => entry.id).join("|") ?? index,
+    initialRect: { width: 1200, height: 720 },
+  });
+
+  function renderGalleryCard(image: GalleryImage) {
+    return (
+      <article className="gallery-card" key={image.id}>
+        <div className="gallery-thumb">
+          {brokenImages[image.id] ? (
+            <span className="gallery-thumb-missing" aria-hidden="true">
+              <ImageIcon size={24} strokeWidth={1.3} />
+            </span>
+          ) : (
+            <img
+              src={convertFileSrc(image.path)}
+              alt={image.prompt || t("images.noPrompt")}
+              loading="lazy"
+              onError={() =>
+                setBrokenImages((current) => ({
+                  ...current,
+                  [image.id]: true,
+                }))
+              }
+            />
+          )}
+          {image.favorite && (
+            <span className="gallery-favorite-badge" aria-hidden="true">
+              <Star size={12} strokeWidth={2} />
+            </span>
+          )}
+        </div>
+        <div className="gallery-card-body">
+          <p className="gallery-prompt" title={image.prompt}>
+            {image.prompt || t("images.noPrompt")}
+          </p>
+          <div className="gallery-meta">
+            <span className={`gallery-provider is-${image.provider}`}>
+              {providerLabel(image.provider)}
+            </span>
+            <span>{t("images.dimensions", { width: image.width, height: image.height })}</span>
+            <span>{formatImageBytes(image.bytes)}</span>
+            <span>{formatImageDate(image.createdAt, locale)}</span>
+          </div>
+          {image.model && (
+            <span className="gallery-model" title={image.model}>
+              {t("images.model", { model: image.model })}
+            </span>
+          )}
+        </div>
+        <div className="gallery-actions">
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => void sendToChat(image)}
+            title={t("images.sendToChat")}
+            aria-label={t("images.sendToChat")}
+          >
+            <MessageSquare size={15} strokeWidth={1.5} />
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => void exportImage(image)}
+            title={t("images.export")}
+            aria-label={t("images.export")}
+          >
+            <Download size={15} strokeWidth={1.5} />
+          </button>
+          <button
+            type="button"
+            className={`icon-button ${image.favorite ? "is-favorite" : ""}`}
+            onClick={() => void toggleFavorite(image)}
+            title={t(image.favorite ? "images.unfavorite" : "images.favorite")}
+            aria-label={t(image.favorite ? "images.unfavorite" : "images.favorite")}
+          >
+            <Star size={15} strokeWidth={1.5} />
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => void openImage(image)}
+            title={t("images.open")}
+            aria-label={t("images.open")}
+          >
+            <ImageIcon size={15} strokeWidth={1.5} />
+          </button>
+          <button
+            type="button"
+            className="icon-button gallery-delete"
+            onClick={() => setPendingDelete(image)}
+            title={t("images.delete")}
+            aria-label={t("images.delete")}
+          >
+            <Trash2 size={15} strokeWidth={1.5} />
+          </button>
+        </div>
+      </article>
+    );
+  }
+
   return (
-    <div className="gallery-view">
+    <div className="gallery-view" ref={scrollRef}>
       <div className="gallery-column">
         <header className="gallery-header">
           <div>
@@ -269,7 +417,12 @@ export function GalleryView() {
           </button>
         </form>
 
-        <section className="gallery-grid" aria-label={t("images.title")}>
+        <section
+          ref={gridRef}
+          className={`gallery-grid ${virtualizeImages ? "gallery-grid--virtual" : ""}`}
+          style={virtualizeImages ? { height: gridVirtualizer.getTotalSize() } : undefined}
+          aria-label={t("images.title")}
+        >
           {loading ? (
             <p className="gallery-empty">{t("images.loading")}</p>
           ) : visible.length === 0 ? (
@@ -278,102 +431,27 @@ export function GalleryView() {
               <p>{t("images.empty")}</p>
               <p className="gallery-empty-hint">{t("images.emptyHint")}</p>
             </div>
+          ) : virtualizeImages ? (
+            gridVirtualizer.getVirtualItems().map((item) => {
+              const row = virtualRows[item.index];
+              if (!row) return null;
+              return (
+                <div
+                  key={item.key}
+                  className="gallery-row"
+                  data-index={item.index}
+                  ref={gridVirtualizer.measureElement}
+                  style={{
+                    gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+                    transform: `translateY(${item.start - scrollMargin}px)`,
+                  }}
+                >
+                  {row.map((image) => renderGalleryCard(image))}
+                </div>
+              );
+            })
           ) : (
-            visible.map((image) => (
-              <article className="gallery-card" key={image.id}>
-                <div className="gallery-thumb">
-                  {brokenImages[image.id] ? (
-                    <span className="gallery-thumb-missing" aria-hidden="true">
-                      <ImageIcon size={24} strokeWidth={1.3} />
-                    </span>
-                  ) : (
-                    <img
-                      src={convertFileSrc(image.path)}
-                      alt={image.prompt || t("images.noPrompt")}
-                      loading="lazy"
-                      onError={() =>
-                        setBrokenImages((current) => ({
-                          ...current,
-                          [image.id]: true,
-                        }))
-                      }
-                    />
-                  )}
-                  {image.favorite && (
-                    <span className="gallery-favorite-badge" aria-hidden="true">
-                      <Star size={12} strokeWidth={2} />
-                    </span>
-                  )}
-                </div>
-                <div className="gallery-card-body">
-                  <p className="gallery-prompt" title={image.prompt}>
-                    {image.prompt || t("images.noPrompt")}
-                  </p>
-                  <div className="gallery-meta">
-                    <span className={`gallery-provider is-${image.provider}`}>
-                      {providerLabel(image.provider)}
-                    </span>
-                    <span>
-                      {t("images.dimensions", { width: image.width, height: image.height })}
-                    </span>
-                    <span>{formatImageBytes(image.bytes)}</span>
-                    <span>{formatImageDate(image.createdAt, locale)}</span>
-                  </div>
-                  {image.model && (
-                    <span className="gallery-model" title={image.model}>
-                      {t("images.model", { model: image.model })}
-                    </span>
-                  )}
-                </div>
-                <div className="gallery-actions">
-                  <button
-                    type="button"
-                    className="icon-button"
-                    onClick={() => void sendToChat(image)}
-                    title={t("images.sendToChat")}
-                    aria-label={t("images.sendToChat")}
-                  >
-                    <MessageSquare size={15} strokeWidth={1.5} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    onClick={() => void exportImage(image)}
-                    title={t("images.export")}
-                    aria-label={t("images.export")}
-                  >
-                    <Download size={15} strokeWidth={1.5} />
-                  </button>
-                  <button
-                    type="button"
-                    className={`icon-button ${image.favorite ? "is-favorite" : ""}`}
-                    onClick={() => void toggleFavorite(image)}
-                    title={t(image.favorite ? "images.unfavorite" : "images.favorite")}
-                    aria-label={t(image.favorite ? "images.unfavorite" : "images.favorite")}
-                  >
-                    <Star size={15} strokeWidth={1.5} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    onClick={() => void openImage(image)}
-                    title={t("images.open")}
-                    aria-label={t("images.open")}
-                  >
-                    <ImageIcon size={15} strokeWidth={1.5} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button gallery-delete"
-                    onClick={() => setPendingDelete(image)}
-                    title={t("images.delete")}
-                    aria-label={t("images.delete")}
-                  >
-                    <Trash2 size={15} strokeWidth={1.5} />
-                  </button>
-                </div>
-              </article>
-            ))
+            visible.map((image) => renderGalleryCard(image))
           )}
         </section>
       </div>

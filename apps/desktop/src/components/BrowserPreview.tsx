@@ -1,3 +1,4 @@
+import "../styles/browser-preview.css";
 import { useEffect, useState } from "react";
 import { ExternalLink, Globe, RotateCw } from "lucide-react";
 import { useAppStore } from "../store/app";

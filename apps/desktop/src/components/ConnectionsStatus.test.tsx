@@ -247,7 +247,7 @@ describe("Connexions — états vérifiés et actions", () => {
     expect(within(dialog).getAllByText("Alice").length).toBeGreaterThan(0);
   });
 
-  it("affiche les 10 derniers événements actifs dans l'onglet Flux et ouvre le détail", async () => {
+  it("affiche tous les événements actifs dans l'onglet Flux et ouvre le détail", async () => {
     events = Array.from({ length: 12 }, (_, index) => ({
       id: `evt-${index}`,
       connectionId: "telegram",
@@ -261,7 +261,7 @@ describe("Connexions — états vérifiés et actions", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Flux" }));
     expect(await screen.findByText("Derniers événements")).toBeTruthy();
     const items = document.querySelectorAll(".connection-feed-item");
-    expect(items).toHaveLength(10);
+    expect(items).toHaveLength(12);
     expect(items[0].textContent).toContain("Telegram");
     expect(items[0].textContent).toContain("read_messages");
     expect(items[0].textContent).toContain("Aperçu 0");

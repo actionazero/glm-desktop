@@ -132,6 +132,7 @@ test("axe — réglages", async ({ page }) => {
   await openSeeded(page);
   await page.locator(".sidebar-nav").getByRole("button", { name: "Réglages" }).click();
   await expect(page.locator(".settings-view")).toBeVisible();
+  await expect(page.locator(".settings-content h3")).toBeVisible();
   await audit(page, "réglages");
 });
 

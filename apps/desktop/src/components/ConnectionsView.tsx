@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import "../styles/connections.css";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Cable, Check, RefreshCw, Search, ShieldCheck, Trash2, X } from "lucide-react";
@@ -10,6 +12,7 @@ import type {
 } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { errorMessage, inTauri } from "../lib/tauri";
+import { VIRTUALIZE_THRESHOLD, useScrollMargin } from "../lib/virtualList";
 import { ConnectorIcon } from "../lib/connectorIcons";
 import { translate, type MessageKey } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -143,7 +146,7 @@ export function ConnectionsView() {
       }
       const [list, recent] = await Promise.all([
         invoke<ConnectionView[]>("connections_list"),
-        invoke<ConnectionEventItem[]>("connection_events", { limit: 50 }),
+        invoke<ConnectionEventItem[]>("connection_events", { limit: 500 }),
       ]);
       setConnections(list);
       setEvents(recent);
@@ -222,13 +225,54 @@ export function ConnectionsView() {
   const active = connections.filter((connection) => connection.status === "connected").length;
 
   const activeEvents = useMemo(() => {
-    return events
-      .filter((event) => {
-        const connection = connections.find((entry) => entry.id === event.connectionId);
-        return connection && connection.enabled && connection.status !== "disabled";
-      })
-      .slice(0, 10);
+    return events.filter((event) => {
+      const connection = connections.find((entry) => entry.id === event.connectionId);
+      return connection && connection.enabled && connection.status !== "disabled";
+    });
   }, [events, connections]);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const feedRef = useRef<HTMLUListElement>(null);
+  const virtualizeFeed = activeEvents.length > VIRTUALIZE_THRESHOLD;
+  const feedScrollMargin = useScrollMargin(
+    scrollRef,
+    feedRef,
+    virtualizeFeed,
+    `${activeEvents.length}:${tab}`,
+  );
+  const feedVirtualizer = useVirtualizer({
+    enabled: virtualizeFeed,
+    count: activeEvents.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 96,
+    overscan: 6,
+    scrollMargin: feedScrollMargin,
+    getItemKey: (index) => activeEvents[index]?.id ?? index,
+    initialRect: { width: 1000, height: 720 },
+  });
+
+  function renderFeedEvent(event: ConnectionEventItem) {
+    const connection = connections.find((entry) => entry.id === event.connectionId);
+    if (!connection) return null;
+    return (
+      <li key={event.id} className="connection-feed-row">
+        <button
+          type="button"
+          className="connection-feed-item"
+          onClick={() => openById(event.connectionId)}
+        >
+          <span className="connection-feed-head">
+            <ConnectorIcon id={event.connectionId} size={14} />
+            <strong>{t(`connections.${event.connectionId}.label` as MessageKey)}</strong>
+            <span className="connection-feed-kind">{event.kind}</span>
+            <time>{new Date(event.createdAt).toLocaleString(locale)}</time>
+          </span>
+          <span className="connection-feed-title">{event.title}</span>
+          <span className="connection-feed-preview">{event.body.slice(0, 240)}</span>
+        </button>
+      </li>
+    );
+  }
 
   const groups = useMemo(() => {
     const visible = category === "all" ? CATEGORIES : [category as ConnectionCategory];
@@ -657,7 +701,7 @@ export function ConnectionsView() {
   }
 
   return (
-    <div className="connections-view">
+    <div className="connections-view" ref={scrollRef}>
       <div className="connections-column">
         <header className="connections-header">
           <div>
@@ -771,13 +815,29 @@ export function ConnectionsView() {
             <h3>{t("connections.feedTitle")}</h3>
             {activeEvents.length === 0 ? (
               <p>{t("connections.feedEmpty")}</p>
-            ) : (
-              <ul className="connection-feed-list">
-                {activeEvents.map((event) => {
-                  const connection = connections.find((entry) => entry.id === event.connectionId);
-                  if (!connection) return null;
+            ) : virtualizeFeed ? (
+              <ul
+                ref={feedRef}
+                className="connection-feed-list connection-feed-list--virtual"
+                style={{ height: feedVirtualizer.getTotalSize() }}
+              >
+                {feedVirtualizer.getVirtualItems().map((item) => {
+                  const event = activeEvents[item.index];
+                  if (!event) return null;
                   return (
-                    <li key={event.id}>
+                    <li
+                      key={event.id}
+                      className="connection-feed-row"
+                      data-index={item.index}
+                      ref={feedVirtualizer.measureElement}
+                      style={{
+                        position: "absolute",
+                        top: 0,
+                        left: 0,
+                        width: "100%",
+                        transform: `translateY(${item.start - feedScrollMargin}px)`,
+                      }}
+                    >
                       <button
                         type="button"
                         className="connection-feed-item"
@@ -797,6 +857,10 @@ export function ConnectionsView() {
                     </li>
                   );
                 })}
+              </ul>
+            ) : (
+              <ul ref={feedRef} className="connection-feed-list">
+                {activeEvents.map((event) => renderFeedEvent(event))}
               </ul>
             )}
           </section>

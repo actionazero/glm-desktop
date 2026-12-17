@@ -42,15 +42,27 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   intégrée, actualisation d'un run de flotte ; les autres documentées comme
   réservées CLI/serveur dans `docs/ARCHITECTURE.md` (T3.3).
 
-### Qualité et nettoyage
+### Qualité et performance
+- Lint réel : ESLint 9 (presets `typescript-eslint` strict,
+  `react-hooks`, `jsx-a11y`), Prettier et `pnpm lint:fix` ; les violations
+  existantes sont corrigées (accessibilité des fonds de modale, assertions
+  non nulles, hooks, dépendances d'effets) et `pnpm lint` est exécuté par
+  `pnpm check` et la CI GitHub (T4.1).
+- Audit axe-core étendu aux 9 vues secondaires (Botothèque, MCP, Compétences,
+  Flotte, Documents, Galerie, Studio, Automatisations, Conversation) ;
+  l'arbre Studio vide n'expose plus un rôle `tree` sans enfant valide (T4.2).
+- Performance frontend : `SettingsView.tsx` réduit à une coque (navigation,
+  dialogues) avec sections et éditeur de provider chargés à la demande ;
+  listes virtualisées au-delà de 100 items dans Documents, Galerie et le flux
+  d'événements des Connexions ; `chat.css` découpé en feuilles par vue
+  importées par les composants lazy (le bundle CSS initial passe de ~9 400
+  lignes monolithiques à 3 347 lignes + chunks de vue séparés) (T4.3).
 - Suppression du crate `glm-avatars` (7 lignes inutilisées) : le rendu Dot
   est entièrement porté par l'UI TypeScript (`apps/desktop/src/lib/dot.ts`,
   `DotAvatar.tsx`) ; workspace Rust à 10 crates (T4.4).
 - Documentation remise à jour : D004 (~1 580 clés i18n par langue),
   `docs/MIGRATION_V20.md` archivé (schéma courant v29), compteurs adaptateurs
   harmonisés (24 déclarés / 12 routables / 7 validés), README (T4.5).
-- Reste à faire pour finaliser la Phase 4 : T4.1 lint ESLint/Prettier,
-  T4.2 audit axe-core étendu aux 8 vues, T4.3 découpage SettingsView/lists/chat.css.
 
 ## [2.11.3] — 2026-12-16
 

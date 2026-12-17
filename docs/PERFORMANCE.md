@@ -62,6 +62,33 @@ glm doctor benchmark
   Chart.js, artifacts) sont chargés à la demande : le bundle initial est passé
   de 234 ko à 99 ko gzip.
 
+## Optimisations frontend (v2.12.0)
+
+- **Réglages découpés et chargés à la demande** : `SettingsView.tsx` ne
+  contient plus que la coque (navigation, recherche, confirmations) ; les 15
+  sections inline sont extraites dans `components/settings/` et rendues via
+  `React.lazy` + `Suspense`, comme `SettingsServer`, `SettingsImport`,
+  `SettingsData` et `ProviderEditor`. La vue Réglages elle-même est lazy dans
+  `App.tsx` ; seul le contexte partagé (`useSettingsState`) reste monté.
+- **Virtualisation des listes à risque (> 100 items)** :
+  - `DocumentsView` : lignes `.document-row` virtualisées au-delà de 100
+    documents (hauteur estimée, défilement du panneau `.documents-view`) ;
+  - `GalleryView` : grille virtuelle par rangées (colonnes recalculées via
+    `ResizeObserver`) au-delà de 100 images ;
+  - `ConnectionsView` : flux d'événements jusqu'à 500 entrées chargées,
+    virtualisé au-delà de 100 événements actifs.
+  - Le helper `lib/virtualList.ts` calcule `scrollMargin` et le seuil commun ;
+    les tests Vitest vérifient que moins de 150 éléments sont montés pour
+    150 entrées.
+- **CSS découpé par vue** : `chat.css` passe de 9 382 à 3 347 lignes pour le
+  boot (sidebar, chat, markdown, composer, mémoire, toasts, sous-agents…) ;
+  les feuilles `bots`, `mcp`, `skills`, `fleet`, `artifacts`, `settings`,
+  `connections`, `mission`, `browser-preview`, `documents`, `gallery`,
+  `conversation` et `automations` sont importées par les composants lazy
+  correspondants (et `studio.css` par `StudioView`). Le build Vite émet des
+  chunks CSS séparés : `index-*.css` 135,35 Ko (36,60 Ko gzip) et chunks de vue
+  de 0,5 à 19 Ko, chargés uniquement à l'ouverture de la vue.
+
 ## Virtualisation des messages (M8)
 
 Session de test réelle : **500 messages** persistés (alternance question/réponse).

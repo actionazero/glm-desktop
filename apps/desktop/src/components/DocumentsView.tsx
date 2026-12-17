@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { DragEvent, FormEvent } from "react";
+import "../styles/documents.css";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, DragEvent, FormEvent } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -27,6 +29,7 @@ import type {
 import { IPC_EVENTS } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { errorMessage, inTauri } from "../lib/tauri";
+import { VIRTUALIZE_THRESHOLD, useScrollMargin } from "../lib/virtualList";
 import { translate, type MessageKey } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
 
@@ -293,9 +296,108 @@ export function DocumentsView() {
     [documents],
   );
 
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const virtualizeList = documents.length > VIRTUALIZE_THRESHOLD;
+  const scrollMargin = useScrollMargin(
+    scrollRef,
+    listRef,
+    virtualizeList,
+    `${documents.length}:${loading}:${results.length}`,
+  );
+  const virtualizer = useVirtualizer({
+    enabled: virtualizeList,
+    count: documents.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 70,
+    overscan: 6,
+    scrollMargin,
+    getItemKey: (index) => documents[index]?.id ?? index,
+    initialRect: { width: 1000, height: 720 },
+  });
+
+  function renderDocumentRow(
+    document: DocumentRecord,
+    virtual?: { index: number; style: CSSProperties },
+  ) {
+    const live = progress[document.id];
+    const status = live?.status ?? document.status;
+    return (
+      <li
+        className="document-row"
+        key={document.id}
+        data-index={virtual?.index}
+        ref={virtual ? virtualizer.measureElement : undefined}
+        style={virtual?.style}
+      >
+        <span className="document-icon" aria-hidden="true">
+          <FileText size={17} strokeWidth={1.5} />
+        </span>
+        <div className="document-main">
+          <button
+            type="button"
+            className="document-name"
+            onClick={() => void openDocument(document.path)}
+            title={document.path}
+          >
+            {document.name}
+          </button>
+          <span className="document-meta">
+            <span className={`document-status is-${status}`}>
+              {t(`documents.status.${status}` as MessageKey)}
+            </span>
+            <span>
+              {t("documents.chunks", {
+                count: live?.chunks ?? document.chunkCount,
+              })}
+            </span>
+            {document.pages != null && (
+              <span>{t("documents.pages", { count: document.pages })}</span>
+            )}
+            <span>{formatBytes(document.size)}</span>
+            {document.title && <span className="document-title">{document.title}</span>}
+          </span>
+          {document.error && <span className="document-error">{document.error}</span>}
+          {live?.warning && <span className="document-warning">{live.warning}</span>}
+        </div>
+        <div className="document-actions">
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => void openDocument(document.path)}
+            title={t("documents.open")}
+            aria-label={t("documents.open")}
+          >
+            <FolderOpen size={15} strokeWidth={1.5} />
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={() => void reindex(document.id)}
+            title={t("documents.reindex")}
+            aria-label={t("documents.reindex")}
+            disabled={busy}
+          >
+            <RefreshCw size={15} strokeWidth={1.5} />
+          </button>
+          <button
+            type="button"
+            className="icon-button documents-delete"
+            onClick={() => setPendingDelete(document)}
+            title={t("documents.delete")}
+            aria-label={t("documents.delete")}
+          >
+            <Trash2 size={15} strokeWidth={1.5} />
+          </button>
+        </div>
+      </li>
+    );
+  }
+
   return (
     <div
       className="documents-view"
+      ref={scrollRef}
       onDragOver={(event) => {
         event.preventDefault();
         setDragActive(true);
@@ -479,76 +581,30 @@ export function DocumentsView() {
                 {t("documents.add")}
               </button>
             </div>
-          ) : (
-            <ul className="document-rows">
-              {documents.map((document) => {
-                const live = progress[document.id];
-                const status = live?.status ?? document.status;
-                return (
-                  <li className="document-row" key={document.id}>
-                    <span className="document-icon" aria-hidden="true">
-                      <FileText size={17} strokeWidth={1.5} />
-                    </span>
-                    <div className="document-main">
-                      <button
-                        type="button"
-                        className="document-name"
-                        onClick={() => void openDocument(document.path)}
-                        title={document.path}
-                      >
-                        {document.name}
-                      </button>
-                      <span className="document-meta">
-                        <span className={`document-status is-${status}`}>
-                          {t(`documents.status.${status}` as MessageKey)}
-                        </span>
-                        <span>
-                          {t("documents.chunks", {
-                            count: live?.chunks ?? document.chunkCount,
-                          })}
-                        </span>
-                        {document.pages != null && (
-                          <span>{t("documents.pages", { count: document.pages })}</span>
-                        )}
-                        <span>{formatBytes(document.size)}</span>
-                        {document.title && <span className="document-title">{document.title}</span>}
-                      </span>
-                      {document.error && <span className="document-error">{document.error}</span>}
-                      {live?.warning && <span className="document-warning">{live.warning}</span>}
-                    </div>
-                    <div className="document-actions">
-                      <button
-                        type="button"
-                        className="icon-button"
-                        onClick={() => void openDocument(document.path)}
-                        title={t("documents.open")}
-                        aria-label={t("documents.open")}
-                      >
-                        <FolderOpen size={15} strokeWidth={1.5} />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-button"
-                        onClick={() => void reindex(document.id)}
-                        title={t("documents.reindex")}
-                        aria-label={t("documents.reindex")}
-                        disabled={busy}
-                      >
-                        <RefreshCw size={15} strokeWidth={1.5} />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-button documents-delete"
-                        onClick={() => setPendingDelete(document)}
-                        title={t("documents.delete")}
-                        aria-label={t("documents.delete")}
-                      >
-                        <Trash2 size={15} strokeWidth={1.5} />
-                      </button>
-                    </div>
-                  </li>
-                );
+          ) : virtualizeList ? (
+            <ul
+              ref={listRef}
+              className="document-rows document-rows--virtual"
+              style={{ height: virtualizer.getTotalSize() }}
+            >
+              {virtualizer.getVirtualItems().map((item) => {
+                const document = documents[item.index];
+                if (!document) return null;
+                return renderDocumentRow(document, {
+                  index: item.index,
+                  style: {
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    width: "100%",
+                    transform: `translateY(${item.start - scrollMargin}px)`,
+                  },
+                });
               })}
+            </ul>
+          ) : (
+            <ul ref={listRef} className="document-rows">
+              {documents.map((document) => renderDocumentRow(document))}
             </ul>
           )}
         </section>

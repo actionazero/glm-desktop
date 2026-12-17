@@ -1,3 +1,4 @@
+import "../styles/skills.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {

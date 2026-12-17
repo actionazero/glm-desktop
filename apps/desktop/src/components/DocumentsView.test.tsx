@@ -183,4 +183,86 @@ describe("Documents — bibliothèque RAG", () => {
     await waitFor(() => expect(screen.getByText("Indexé")).toBeTruthy());
     expect(screen.getByText("4 extrait(s)")).toBeTruthy();
   });
+
+  function installVirtualResizeObserver(): () => void {
+    const original = globalThis.ResizeObserver;
+    const widthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    const heightDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight");
+    const offsetHeightDescriptor = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "offsetHeight",
+    );
+    class VirtualResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    Object.defineProperty(globalThis, "ResizeObserver", {
+      configurable: true,
+      value: VirtualResizeObserver,
+    });
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get: () => 1000,
+    });
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+      configurable: true,
+      get: () => 720,
+    });
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (this.classList.contains("document-row")) return 70;
+        if (this.classList.contains("gallery-row")) return 330;
+        if (this.classList.contains("connection-feed-row")) return 96;
+        return 0;
+      },
+    });
+    return () => {
+      if (original) {
+        Object.defineProperty(globalThis, "ResizeObserver", {
+          configurable: true,
+          value: original,
+        });
+      } else {
+        delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+      }
+      if (widthDescriptor) {
+        Object.defineProperty(HTMLElement.prototype, "clientWidth", widthDescriptor);
+      } else {
+        delete (HTMLElement.prototype as { clientWidth?: unknown }).clientWidth;
+      }
+      if (heightDescriptor) {
+        Object.defineProperty(HTMLElement.prototype, "clientHeight", heightDescriptor);
+      } else {
+        delete (HTMLElement.prototype as { clientHeight?: unknown }).clientHeight;
+      }
+      if (offsetHeightDescriptor) {
+        Object.defineProperty(HTMLElement.prototype, "offsetHeight", offsetHeightDescriptor);
+      } else {
+        delete (HTMLElement.prototype as { offsetHeight?: unknown }).offsetHeight;
+      }
+    };
+  }
+
+  it("virtualise une bibliothèque de plus de 100 documents", async () => {
+    const restore = installVirtualResizeObserver();
+    try {
+      documents = Array.from({ length: 150 }, (_, index) =>
+        documentRecord({
+          id: `doc-${index}`,
+          name: `guide-${index}.pdf`,
+          path: `/tmp/guide-${index}.pdf`,
+          title: `Guide ${index}`,
+        }),
+      );
+      const { container } = render(<DocumentsView />);
+      expect(await screen.findByText("guide-0.pdf")).toBeTruthy();
+      const rows = container.querySelectorAll(".document-row");
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.length).toBeLessThan(150);
+    } finally {
+      restore();
+    }
+  });
 });

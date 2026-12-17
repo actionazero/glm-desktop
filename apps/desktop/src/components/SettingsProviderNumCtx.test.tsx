@@ -68,7 +68,7 @@ describe("Réglages — contexte Ollama", () => {
     render(<SettingsView />);
     fireEvent.click(await screen.findByText("Modifier le provider"));
     expect(await screen.findByText("Taille du contexte (tokens)")).toBeTruthy();
-    const input = screen.getByDisplayValue("65536");
+    const input = await screen.findByDisplayValue("65536");
     fireEvent.change(input, { target: { value: "131072" } });
     fireEvent.click(screen.getByText("Enregistrer"));
     await waitFor(() =>

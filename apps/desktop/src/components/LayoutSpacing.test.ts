@@ -9,7 +9,7 @@ function read(path: string): string {
 }
 
 const app = read("../styles/app.css");
-const chat = read("../styles/chat.css");
+const settings = read("../styles/settings.css");
 const tokens = read("../../../../packages/ui/src/tokens.css");
 
 describe("Grille d'espacement et layouts", () => {
@@ -43,8 +43,8 @@ describe("Grille d'espacement et layouts", () => {
   });
 
   it("panneau droit réductible et adapté aux petits écrans", () => {
-    expect(chat).toContain(".settings-view");
-    expect(chat).toContain("@container (max-width: 760px)");
+    expect(settings).toContain(".settings-view");
+    expect(settings).toContain("@container (max-width: 760px)");
     expect(app).toContain("@container (max-width: 360px)");
   });
 

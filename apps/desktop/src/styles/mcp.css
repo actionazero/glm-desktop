@@ -1,0 +1,299 @@
+/* ---------------- MCP (M3) ---------------- */
+
+.mcp-view,
+.skills-view {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-6) var(--space-6) var(--space-8);
+}
+
+.mcp-column,
+.skills-column {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+}
+
+.mcp-header,
+.skills-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.mcp-title,
+.skills-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-1);
+  font-size: var(--text-2xl);
+}
+
+.mcp-title svg,
+.skills-title svg {
+  color: var(--accent);
+}
+
+.mcp-subtitle,
+.skills-subtitle {
+  max-width: 620px;
+  margin-top: 4px;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.mcp-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.mcp-error,
+.web-error,
+.mcp-card-error {
+  margin: 0 0 var(--space-3);
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 107, 107, 0.28);
+  border-radius: var(--radius-m);
+  background: var(--danger-soft);
+  color: var(--text-1);
+  font-size: var(--text-sm);
+}
+
+.mcp-card-error {
+  margin: 0 0 var(--space-3);
+}
+
+.mcp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  gap: var(--space-4);
+}
+
+.mcp-card {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  background: var(--bg-1);
+}
+
+.mcp-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.mcp-card-head h3 {
+  color: var(--text-1);
+  font-size: var(--text-lg);
+}
+
+.mcp-card-command {
+  display: block;
+  max-width: 300px;
+  overflow: hidden;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mcp-status {
+  flex: 0 0 auto;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-2);
+  color: var(--text-3);
+  font-size: 10px;
+}
+
+.mcp-status.is-online {
+  border-color: rgba(61, 220, 151, 0.35);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.mcp-card-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: var(--space-2) 0;
+}
+
+.mcp-tool {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 7px 8px;
+  border-radius: var(--radius-m);
+}
+
+.mcp-tool:hover {
+  background: var(--hover);
+}
+
+.mcp-tool > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mcp-tool-name {
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.mcp-tool-description {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 300px;
+}
+
+.mcp-tool-call {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  font-size: 11px;
+}
+
+.mcp-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+  padding-top: var(--space-2);
+}
+
+.mcp-card-empty {
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.mcp-add {
+  margin-top: var(--space-6);
+  padding: var(--space-4);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-l);
+  background: color-mix(in srgb, var(--bg-1) 60%, transparent);
+}
+
+.mcp-add h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-1);
+  font-size: var(--text-md);
+}
+
+.mcp-add-hint {
+  margin: 2px 0 var(--space-3);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.mcp-add-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr 2fr auto;
+  gap: var(--space-2);
+  align-items: end;
+}
+
+.mcp-add-fields .cta-button {
+  height: 36px;
+}
+
+.field--wide {
+  min-width: 0;
+}
+
+.modal--tool {
+  width: min(620px, 100%);
+}
+
+.tool-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.tool-server {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.tool-description {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.tool-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 200, 87, 0.3);
+  border-radius: var(--radius-m);
+  background: rgba(255, 200, 87, 0.08);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.tool-warning svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--warning);
+}
+
+.tool-error {
+  padding: 8px 10px;
+  border-radius: var(--radius-m);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+.tool-result {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  overflow: hidden;
+}
+
+.tool-result header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  background: var(--bg-2);
+  color: var(--text-3);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.tool-result pre {
+  max-height: 220px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+}

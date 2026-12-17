@@ -8,7 +8,6 @@ import "@glm/ui/tokens.css";
 import "./styles/global.css";
 import "./styles/app.css";
 import "./styles/chat.css";
-import "./styles/studio.css";
 import { installE2E } from "./lib/e2e";
 import App from "./App";
 

@@ -1,3 +1,4 @@
+import "../styles/artifacts.css";
 import { useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";

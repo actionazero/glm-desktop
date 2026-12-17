@@ -32,7 +32,6 @@ import { UserMemoryPanel } from "./components/UserMemoryPanel";
 import { ApprovalDialog } from "./components/ApprovalDialog";
 import { TaskToasts } from "./components/TaskToasts";
 import { WebDialog } from "./components/WebDialog";
-import { SettingsView } from "./components/SettingsView";
 import { Palette } from "./components/Palette";
 import { applyAppearance } from "./lib/appearance";
 import { startDotAnimation } from "./lib/dotAnimation";
@@ -78,6 +77,9 @@ const ConversationView = lazy(() =>
   import("./components/ConversationView").then((module) => ({
     default: module.ConversationView,
   })),
+);
+const SettingsView = lazy(() =>
+  import("./components/SettingsView").then((module) => ({ default: module.SettingsView })),
 );
 const SubagentPanel = lazy(() =>
   import("./components/SubagentPanel").then((module) => ({

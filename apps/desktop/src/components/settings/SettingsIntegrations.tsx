@@ -1,0 +1,139 @@
+import { Toggle } from "./Toggle";
+import { useSettingsContext } from "./context";
+
+export function SettingsIntegrations() {
+  const {
+    setView,
+    providers,
+    mcpCount,
+    skillCount,
+    integrationKeys,
+    setIntegrationKeys,
+    t,
+    update,
+    get,
+    saveIntegrationKey,
+    clearIntegrationKey,
+  } = useSettingsContext();
+
+  return (
+    <>
+      <h3>{t("settings.section.integrations")}</h3>
+      <div className="setting-row">
+        <div>
+          <strong>{t("settings.integrations.web")}</strong>
+          <p>
+            {providers.some((entry) => entry.provider.id === "deepseek" && entry.hasKey)
+              ? t("settings.integrations.webDeepseekReady")
+              : t("settings.integrations.webHint")}
+          </p>
+        </div>
+      </div>
+      <div className="setting-row">
+        <div>
+          <strong>{t("settings.integrations.webFetchMaxChars")}</strong>
+          <p>{t("settings.integrations.webFetchMaxCharsHint")}</p>
+        </div>
+        <input
+          className="setting-number"
+          type="number"
+          min={500}
+          max={200000}
+          step={500}
+          value={get("integrations.webFetchMaxChars", "20000")}
+          onChange={(event) => update("integrations.webFetchMaxChars", event.target.value)}
+        />
+      </div>
+      <Toggle
+        checked={get("integrations.opencodeWebBridge", "true") !== "false"}
+        onChange={(value) => update("integrations.opencodeWebBridge", value ? "true" : "false")}
+        label={t("settings.integrations.opencodeWebBridge")}
+        hint={t("settings.integrations.opencodeWebBridgeHint")}
+      />
+      <label className="field">
+        <span>{t("settings.integrations.searxng")}</span>
+        <input
+          value={get("integrations.searxngUrl", "")}
+          placeholder="http://127.0.0.1:8888"
+          onChange={(event) => update("integrations.searxngUrl", event.target.value)}
+        />
+      </label>
+      {(["tavily", "brave"] as const).map((name) => (
+        <div className="setting-row" key={name}>
+          <div>
+            <strong>{name === "tavily" ? "Tavily API" : "Brave Search API"}</strong>
+            <p>{t("settings.integrations.keyHint")}</p>
+          </div>
+          <div className="integration-key">
+            <input
+              type="password"
+              value={integrationKeys[name] ?? ""}
+              placeholder="sk-…"
+              onChange={(event) =>
+                setIntegrationKeys((current) => ({ ...current, [name]: event.target.value }))
+              }
+            />
+            <button
+              type="button"
+              className="cta-button"
+              onClick={() => void saveIntegrationKey(name)}
+            >
+              {t("common.save")}
+            </button>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => void clearIntegrationKey(name)}
+            >
+              {t("settings.integrations.clear")}
+            </button>
+          </div>
+        </div>
+      ))}
+      <Toggle
+        checked={get("skills.autoMatch", "true") !== "false"}
+        onChange={(value) => update("skills.autoMatch", value ? "true" : "false")}
+        label={t("settings.integrations.skillsAuto")}
+        hint={t("settings.integrations.skillsAutoHint")}
+      />
+      <Toggle
+        checked={get("notifications.enabled", "false") === "true"}
+        onChange={(value) => update("notifications.enabled", value ? "true" : "false")}
+        label={t("settings.integrations.notifications")}
+        hint={t("settings.integrations.notificationsHint")}
+      />
+      <div className="setting-row">
+        <div>
+          <strong>{t("settings.integrations.mcp")}</strong>
+          <p>{t("settings.integrations.mcpHint", { count: mcpCount })}</p>
+        </div>
+        <button type="button" className="cta-button" onClick={() => setView("mcp")}>
+          {t("settings.integrations.open")}
+        </button>
+      </div>
+      <div className="setting-row">
+        <div>
+          <strong>{t("settings.integrations.mcpTimeout")}</strong>
+          <p>{t("settings.integrations.mcpTimeoutHint")}</p>
+        </div>
+        <input
+          className="setting-number"
+          type="number"
+          min={1}
+          max={600}
+          value={get("integrations.mcpTimeoutSec", "30")}
+          onChange={(event) => update("integrations.mcpTimeoutSec", event.target.value)}
+        />
+      </div>
+      <div className="setting-row">
+        <div>
+          <strong>{t("settings.integrations.skills")}</strong>
+          <p>{t("settings.integrations.skillsHint", { count: skillCount })}</p>
+        </div>
+        <button type="button" className="cta-button" onClick={() => setView("skills")}>
+          {t("settings.integrations.open")}
+        </button>
+      </div>
+    </>
+  );
+}

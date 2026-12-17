@@ -1,0 +1,129 @@
+/* ---------------- Mission Control ---------------- */
+
+.mission-control {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+}
+
+.task-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-2);
+  padding: 8px 10px;
+}
+
+.task-card.is-done {
+  border-color: rgba(90, 220, 140, 0.3);
+}
+
+.task-card.is-failed,
+.task-card.is-stopped {
+  border-color: rgba(255, 107, 107, 0.35);
+}
+
+.task-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.task-icon {
+  flex: 0 0 auto;
+}
+
+.task-icon.is-done {
+  color: var(--success);
+}
+
+.task-icon.is-failed {
+  color: var(--danger);
+}
+
+.task-icon.is-running {
+  color: var(--accent);
+  animation: spin 1.6s linear infinite;
+}
+
+.task-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-1);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.task-status {
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-3);
+  color: var(--text-3);
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.task-status.is-running {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.task-status.is-done {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.task-status.is-failed,
+.task-status.is-stopped {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.task-time {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+
+.task-stop {
+  color: var(--danger);
+}
+
+.task-command {
+  margin: 5px 0 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.task-exit {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+
+.task-logs {
+  max-height: 220px;
+  margin: 6px 0 0;
+  padding: 7px 9px;
+  overflow: auto;
+  border-radius: var(--radius-s);
+  background: var(--code-bg);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  white-space: pre-wrap;
+}

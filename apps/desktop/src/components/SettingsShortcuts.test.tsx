@@ -29,7 +29,7 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("Réglages — Raccourcis", () => {
-  it("liste tous les raccourcis globaux, terminal inclus", () => {
+  it("liste tous les raccourcis globaux, terminal inclus", async () => {
     render(<SettingsView />);
     const expected = [
       ["Ctrl + ,", "Réglages"],
@@ -49,7 +49,7 @@ describe("Réglages — Raccourcis", () => {
       ["Ctrl + Shift + N", "Nouvelle conversation (ou mission en Flotte)"],
       ["Entrée / Maj + Entrée", "Envoyer / nouvelle ligne"],
     ];
-    const table = screen.getByRole("table");
+    const table = await screen.findByRole("table");
     for (const [keys, action] of expected) {
       expect(within(table).getByText(keys)).toBeTruthy();
       expect(within(table).getByText(action)).toBeTruthy();

@@ -1,3 +1,4 @@
+import "../styles/mission.css";
 import { useEffect, useState } from "react";
 import { CheckCircle2, Loader2, Square, Terminal, XCircle } from "lucide-react";
 import { useAppStore } from "../store/app";

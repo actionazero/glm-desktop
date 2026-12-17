@@ -1,3 +1,4 @@
+import "../styles/conversation.css";
 import { useEffect, useMemo } from "react";
 import {
   Activity,
