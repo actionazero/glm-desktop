@@ -11,6 +11,8 @@ optdepends=(
   'bubblewrap: sandbox des outils'
   'wl-clipboard: presse-papiers Wayland (captures collées)'
   'grim: captures d''écran'
+  'wtype: Computer Use — saisie clavier Wayland'
+  'wlrctl: Computer Use — pointeur Wayland (AUR)'
   'slurp: sélection de zone'
   'tesseract: OCR de secours des images'
   'poppler: OCR des PDF scannés (pdftoppm)'

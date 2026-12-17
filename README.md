@@ -69,8 +69,9 @@ chmod +x GLM-Desktop_2.12.0_amd64.AppImage
 
 Prérequis Arch : `base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1 libsoup3`,
 plus `bubblewrap`, `wl-clipboard`, `grim`, `slurp`, `tesseract`, `poppler`,
-`ollama`, `piper`, `pipewire-tools`, `gnome-keyring` (détail dans
-[Prérequis](#développement)).
+`ollama`, `piper`, `pipewire-tools`, `gnome-keyring`, `wtype` et `wlrctl`
+(Computer Use Wayland ; `wlrctl` est dans AUR) — détail dans
+[Prérequis](#développement).
 
 ### Vérifier les téléchargements
 
@@ -155,7 +156,9 @@ publique embarquée avant d’accepter un paquet.
 # Prérequis Arch / Omarchy
 sudo pacman -S --needed base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1 \
   libsoup3 bubblewrap wl-clipboard grim slurp tesseract poppler ollama \
-  piper pipewire-tools gnome-keyring
+  piper pipewire-tools gnome-keyring wtype
+# Computer Use (Wayland uniquement ; X11/XWayland non pris en charge)
+yay -S --needed wlrctl                     # pointeur Wayland (AUR)
 sudo pacman -S --needed tesseract-data-fra   # OCR français (optionnel)
 
 pnpm install

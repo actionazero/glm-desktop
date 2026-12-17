@@ -20,12 +20,18 @@ désactivé, l'exécution est refusée avec un message explicite.
 
 ## Prérequis
 
-- Session Wayland (`WAYLAND_DISPLAY`) ; X11/XWayland n'est pas pris en charge.
-- `wtype` (saisie clavier), `wlrctl` (pointeur), `grim` (capture).
-  Sur Arch : `pacman -S wtype wlrctl grim`.
+- Session Wayland native (`WAYLAND_DISPLAY`) ; X11/XWayland n'est pas pris en
+  charge.
+- `grim` (capture, déjà requis pour les captures), `wtype` (saisie clavier) et
+  `wlrctl` (pointeur). Sur Arch/Omarchy :
+  ```bash
+  pacman -S --needed grim wtype      # dépôts officiels
+  yay -S --needed wlrctl             # AUR (wlrctl n'est pas dans les dépôts officiels)
+  ```
+  Ces paquets figurent dans les `optdepends` du `PKGBUILD`.
 
-Un binaire absent ou une session X11 renvoie une erreur claire indiquant quoi
-installer, sans tenter d'exécution.
+Un binaire absent ou une session X11/XWayland renvoie une erreur claire
+indiquant quoi installer, sans tenter d'exécution.
 
 ## Sécurité
 

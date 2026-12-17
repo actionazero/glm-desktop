@@ -45,6 +45,9 @@ notify-send -a "GLM Desktop" "Agent terminé" "Le diff est prêt à être revu."
 - Presse-papiers : `wl-clipboard` (`wl-paste`, `wl-copy`).
 - Captures : `grim` + `slurp`, avec `xdg-desktop-portal-hyprland` installé pour
   le portail.
+- Computer Use : `grim` (capture), `wtype` (saisie clavier, dépôt `extra`) et
+  `wlrctl` (pointeur, AUR) ; Wayland natif uniquement, X11/XWayland n'est pas
+  pris en charge.
 - Audio : PipeWire.
 
 ## Service Ollama (utilisateur)
@@ -73,6 +76,9 @@ glm-desktop          # lancement
 
 Dépendances runtime : `webkit2gtk-4.1`, `gtk3`, `libsoup3`, `bubblewrap`,
 `wl-clipboard`, `grim`, `slurp`.
+
+Options Computer Use (Wayland natif uniquement) : `wtype` (clavier) et
+`wlrctl` (pointeur, paquet AUR).
 
 ## Diagnostic
 
