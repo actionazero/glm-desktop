@@ -156,6 +156,7 @@ export function McpView() {
   const [call, setCall] = useState<{ server: McpServerView; tool: McpTool } | null>(
     null,
   );
+  const [logsOpen, setLogsOpen] = useState<string | null>(null);
 
   const [name, setName] = useState("");
   const [transport, setTransport] = useState<"stdio" | "http" | "sse">("stdio");
@@ -300,6 +301,28 @@ export function McpView() {
                 <p className="mcp-card-error" role="alert">
                   {view.error}
                 </p>
+              )}
+
+              <div className="mcp-card-logs-toggle">
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() =>
+                    setLogsOpen((current) =>
+                      current === view.server.id ? null : view.server.id,
+                    )
+                  }
+                  aria-expanded={logsOpen === view.server.id}
+                >
+                  <Terminal size={13} strokeWidth={1.5} /> {t("mcp.logs")}
+                </button>
+              </div>
+              {logsOpen === view.server.id && (
+                <pre className="mcp-card-logs" aria-label={t("mcp.logs")}>
+                  {(view.logs ?? []).length > 0
+                    ? (view.logs ?? []).join("\n")
+                    : t("mcp.noLogs")}
+                </pre>
               )}
 
               {view.connected ? (

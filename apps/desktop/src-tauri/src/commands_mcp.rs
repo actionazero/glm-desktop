@@ -20,6 +20,7 @@ pub struct McpServerView {
     pub server_name: Option<String>,
     pub tools: Vec<McpTool>,
     pub error: Option<String>,
+    pub logs: Vec<String>,
 }
 
 fn failure(error: impl std::fmt::Display) -> String {
@@ -34,6 +35,7 @@ fn view(state: &AppState, server: McpServer) -> McpServerView {
             server_name: Some(client.server_name()),
             tools: client.tools(),
             error: None,
+            logs: client.stderr_logs(),
         },
         None => McpServerView {
             server,
@@ -41,6 +43,7 @@ fn view(state: &AppState, server: McpServer) -> McpServerView {
             server_name: None,
             tools: Vec::new(),
             error: None,
+            logs: Vec::new(),
         },
     }
 }
@@ -103,6 +106,44 @@ pub(crate) async fn ensure_connected(
     connect_server(state, &server).await
 }
 
+/// Appelle un outil MCP avec reconnexion automatique et backoff si la
+/// connexion tombe (processus coupé, timeout, EOF).
+pub(crate) async fn call_tool_resilient(
+    state: &AppState,
+    server_id: &str,
+    tool_name: &str,
+    arguments: Value,
+) -> Result<ToolCallResult, String> {
+    const MAX_ATTEMPTS: usize = 3;
+    let mut attempt = 0usize;
+    loop {
+        let client = ensure_connected(state, server_id).await?;
+        match client.call_tool(tool_name, arguments.clone()).await {
+            Ok(result) => return Ok(result),
+            Err(error) => {
+                let retryable = !matches!(error, glm_mcp::McpError::Provider(_))
+                    && crate::resilience::classify_error(&error.to_string()).is_retryable();
+                let should_retry = retryable
+                    || matches!(
+                        error,
+                        glm_mcp::McpError::ConnectionClosed
+                            | glm_mcp::McpError::Timeout
+                            | glm_mcp::McpError::Io(_)
+                    );
+                if let Some(old) = state.mcp.remove(server_id) {
+                    old.close().await;
+                }
+                if !should_retry || attempt + 1 >= MAX_ATTEMPTS {
+                    return Err(format!("Appel MCP échoué : {error}"));
+                }
+                let delay = 200u64.saturating_mul(1u64 << attempt);
+                tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+                attempt += 1;
+            }
+        }
+    }
+}
+
 #[tauri::command(async)]
 pub fn list_mcp_servers(state: State<'_, AppState>) -> Result<Vec<McpServerView>, String> {
     let servers = state.db.list_mcp_servers().map_err(failure)?;
@@ -135,6 +176,7 @@ pub async fn connect_mcp_server(
             server_name: None,
             tools: Vec::new(),
             error: Some(error),
+            logs: Vec::new(),
         }),
     }
 }
@@ -157,11 +199,19 @@ pub async fn call_mcp_tool(
     tool_name: String,
     arguments: Value,
 ) -> Result<ToolCallResult, String> {
-    let client = ensure_connected(&state, &server_id).await?;
-    client
-        .call_tool(&tool_name, arguments)
-        .await
-        .map_err(|error| format!("Appel MCP échoué : {error}"))
+    call_tool_resilient(&state, &server_id, &tool_name, arguments).await
+}
+
+#[tauri::command(async)]
+pub fn mcp_server_logs(
+    state: State<'_, AppState>,
+    server_id: String,
+) -> Result<Vec<String>, String> {
+    Ok(state
+        .mcp
+        .client(&server_id)
+        .map(|client| client.stderr_logs())
+        .unwrap_or_default())
 }
 
 #[tauri::command(async)]
@@ -205,4 +255,74 @@ pub async fn delete_mcp_server(
         client.close().await;
     }
     state.db.delete_mcp_server(&server_id).map_err(failure)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glm_memory::Db;
+
+    #[test]
+    fn resilient_call_reconnects_after_mock_server_drop() {
+        let script = r#"
+import sys, json, os
+state = sys.argv[1]
+for line in sys.stdin:
+    try:
+        msg = json.loads(line)
+    except Exception:
+        continue
+    if "id" not in msg:
+        continue
+    method = msg.get("method")
+    if method == "initialize":
+        result = {"protocolVersion": "2024-11-05", "capabilities": {"tools": {}}, "serverInfo": {"name": "flaky", "version": "0.1"}}
+    elif method == "tools/list":
+        result = {"tools": [{"name": "echo", "description": "echo", "inputSchema": {"type": "object"}}]}
+    elif method == "tools/call":
+        if not os.path.exists(state):
+            open(state, "w").write("dropped")
+            sys.exit(0)
+        result = {"content": [{"type": "text", "text": "recovered"}], "isError": False}
+    else:
+        result = {}
+    print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result}), flush=True)
+"#;
+        let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        else {
+            return;
+        };
+        let directory = tempfile::tempdir().expect("tempdir");
+        let state_file = directory.path().join("dropped.flag");
+        let state = AppState::new(Db::open_in_memory().expect("db"));
+        let server = state
+            .db
+            .save_mcp_server(
+                None,
+                "Flaky",
+                "python3",
+                &[
+                    "-u".to_string(),
+                    "-c".to_string(),
+                    script.to_string(),
+                    state_file.to_string_lossy().into_owned(),
+                ],
+                &std::collections::BTreeMap::new(),
+                "stdio",
+                true,
+            )
+            .expect("serveur");
+        let result = runtime
+            .block_on(call_tool_resilient(
+                &state,
+                &server.id,
+                "echo",
+                serde_json::json!({}),
+            ))
+            .expect("reconnexion");
+        assert_eq!(result.text, "recovered");
+        assert!(state_file.exists(), "le premier processus a bien coupé");
+    }
 }

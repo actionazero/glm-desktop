@@ -37,6 +37,13 @@ impl McpHandle {
         }
     }
 
+    pub fn stderr_logs(&self) -> Vec<String> {
+        match self {
+            McpHandle::Stdio(client) => client.stderr_logs(),
+            McpHandle::Http(_) => Vec::new(),
+        }
+    }
+
     pub async fn close(&self) {
         match self {
             McpHandle::Stdio(client) => client.close().await,

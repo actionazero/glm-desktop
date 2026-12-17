@@ -312,19 +312,25 @@ pub fn start_generation<R: Runtime>(
                 .iter()
                 .map(|spec| spec.definition.clone())
                 .collect();
-            let mut receiver = match provider
-                .chat_with_options(
-                    &model,
-                    conversation.clone(),
-                    definitions,
-                    sampling.clone(),
-                    cancel_task.clone(),
-                )
-                .await
+            let mut receiver = match crate::resilience::retry_llm_chat(
+                provider.as_ref(),
+                &model,
+                conversation.clone(),
+                definitions,
+                sampling.clone(),
+                cancel_task.clone(),
+                &crate::resilience::TokioClock,
+            )
+            .await
             {
                 Ok(receiver) => receiver,
-                Err(error) => {
-                    let message = error.to_string();
+                Err(failure) => {
+                    let message = format!(
+                        "{} [classe : {} · {} essai(s)]",
+                        failure.last_error,
+                        failure.class.as_str(),
+                        failure.attempts
+                    );
                     persist(&db, &assistant_id, &content, &reasoning, None);
                     let _ = app.emit(
                         EVENT_ERROR,
@@ -450,6 +456,7 @@ pub fn start_generation<R: Runtime>(
                 let mut status = "failed";
                 let mut duration = None;
                 let mut auto_approved = false;
+                let mut error_class: Option<String> = None;
                 let verdict = spec.and_then(|spec| tools::classify(&state, spec, &call.arguments));
                 let security = verdict
                     .as_ref()
@@ -547,7 +554,10 @@ pub fn start_generation<R: Runtime>(
                                         iteration_success = true;
                                         text
                                     }
-                                    Err(error) => tool_failure(&call.name, &error),
+                                    Err(failure) => {
+                                        error_class = Some(failure.class.as_str().to_string());
+                                        tool_failure(&call.name, &failure.last_error)
+                                    }
                                 }
                             } else {
                                 status = "denied";
@@ -566,6 +576,7 @@ pub fn start_generation<R: Runtime>(
                     duration,
                     auto_approved,
                     security.as_deref(),
+                    error_class.as_deref(),
                 ) {
                     let _ = app.emit(EVENT_TOOL, record);
                 }
@@ -706,14 +717,13 @@ async fn execute_with_retry(
     state: &AppState,
     spec: &tools::ToolSpec,
     arguments: &Value,
-) -> Result<String, String> {
-    match tools::execute(state, spec, arguments).await {
-        Ok(value) => Ok(value),
-        Err(_) => {
-            tokio::time::sleep(Duration::from_millis(200)).await;
-            tools::execute(state, spec, arguments).await
-        }
-    }
+) -> Result<String, crate::resilience::RetryFailure> {
+    crate::resilience::retry_with_clock(
+        crate::resilience::MAX_ATTEMPTS,
+        &crate::resilience::TokioClock,
+        |_| tools::execute(state, spec, arguments),
+    )
+    .await
 }
 
 /// Injecte les rapports finaux de sous-agents comme observation outillée
@@ -741,7 +751,7 @@ fn inject_subagent_reports(
 
 fn tool_failure(name: &str, error: &str) -> String {
     format!(
-        "L'outil {name} a échoué après 2 tentatives. Erreur : {error}\n\
+        "L'outil {name} a échoué après plusieurs tentatives. Erreur : {error}\n\
          Utilise un plan B (autre outil ou autre approche) et ne répète pas la même commande à l'identique."
     )
 }

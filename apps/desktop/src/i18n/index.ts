@@ -1133,6 +1133,8 @@ const fr = {
   "mcp.url": "URL du serveur MCP",
   "mcp.args": "Arguments",
   "mcp.add": "Ajouter",
+  "mcp.logs": "Logs",
+  "mcp.noLogs": "Aucun log stderr pour l'instant.",
   "skills.title": "Compétences",
   "skills.subtitle":
     "Des méthodes réutilisables (SKILL.md), chargées quand elles correspondent à votre demande.",
@@ -2890,6 +2892,8 @@ const en: Record<MessageKey, string> = {
   "mcp.url": "MCP server URL",
   "mcp.args": "Arguments",
   "mcp.add": "Add",
+  "mcp.logs": "Logs",
+  "mcp.noLogs": "No stderr log yet.",
   "skills.title": "Skills",
   "skills.subtitle":
     "Reusable methods (SKILL.md), loaded when they match your request.",

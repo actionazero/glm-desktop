@@ -1,9 +1,9 @@
 //! Client MCP stdio : un processus enfant par serveur, JSON-RPC 2.0 corrélé.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -67,7 +67,11 @@ struct Inner {
     stdin: Mutex<Option<ChildStdin>>,
     pending: Mutex<HashMap<u64, oneshot::Sender<Result<Value, McpError>>>>,
     next_id: AtomicU64,
+    stderr: Arc<StdMutex<VecDeque<String>>>,
 }
+
+/// Nombre maximal de lignes stderr conservées dans le ring buffer.
+pub const STDERR_RING_LINES: usize = 50;
 
 /// Connexion à un serveur MCP stdio.
 pub struct McpClient {
@@ -89,7 +93,7 @@ impl McpClient {
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .kill_on_drop(true);
         for (key, value) in env {
             process.env(key, value);
@@ -104,13 +108,31 @@ impl McpClient {
             .stdout
             .take()
             .ok_or_else(|| McpError::Provider("stdout indisponible".into()))?;
+        let stderr = child.stderr.take();
+        let stderr_buffer = Arc::new(StdMutex::new(VecDeque::new()));
 
         let inner = Arc::new(Inner {
             child: Mutex::new(child),
             stdin: Mutex::new(Some(stdin)),
             pending: Mutex::new(HashMap::new()),
             next_id: AtomicU64::new(1),
+            stderr: stderr_buffer,
         });
+
+        if let Some(stderr) = stderr {
+            let buffer = inner.stderr.clone();
+            tokio::spawn(async move {
+                let mut lines = BufReader::new(stderr).lines();
+                while let Ok(Some(line)) = lines.next_line().await {
+                    if let Ok(mut ring) = buffer.lock() {
+                        if ring.len() >= STDERR_RING_LINES {
+                            ring.pop_front();
+                        }
+                        ring.push_back(line.chars().take(500).collect());
+                    }
+                }
+            });
+        }
 
         // Tâche de lecture : distribue les réponses aux requêtes en attente.
         let reader_inner = inner.clone();
@@ -183,6 +205,15 @@ impl McpClient {
             serde_json::from_value(tools).map_err(|error| McpError::Provider(error.to_string()))?;
         client.tools = parsed.tools;
         Ok(client)
+    }
+
+    /// Dernières lignes stderr du serveur (ring buffer de 50 lignes).
+    pub fn stderr_logs(&self) -> Vec<String> {
+        self.inner
+            .stderr
+            .lock()
+            .map(|ring| ring.iter().cloned().collect())
+            .unwrap_or_default()
     }
 
     /// Liste à jour des outils.
@@ -330,6 +361,48 @@ for line in sys.stdin:
         assert!(!result.is_error);
         client.close().await;
     }
+    #[tokio::test]
+    async fn captures_stderr_in_a_bounded_ring_buffer() {
+        const NOISY_SERVER: &str = r#"
+import sys, json
+for line in sys.stdin:
+    msg = json.loads(line)
+    if "id" not in msg:
+        continue
+    method = msg.get("method")
+    if method == "initialize":
+        for i in range(60):
+            print(f"stderr-ligne-{i}", file=sys.stderr, flush=True)
+        result = {"protocolVersion": "2024-11-05", "capabilities": {}, "serverInfo": {"name": "noisy", "version": "0.1"}}
+    elif method == "tools/list":
+        result = {"tools": []}
+    else:
+        result = {}
+    print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result}), flush=True)
+"#;
+        let Ok(client) = McpClient::connect(
+            "python3",
+            &["-u".to_string(), "-c".to_string(), NOISY_SERVER.to_string()],
+            &[],
+        )
+        .await
+        else {
+            return;
+        };
+        // Attend que le lecteur stderr ait consommé les lignes.
+        for _ in 0..50 {
+            if client.stderr_logs().len() == STDERR_RING_LINES {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let logs = client.stderr_logs();
+        assert_eq!(logs.len(), STDERR_RING_LINES);
+        assert!(logs.iter().any(|line| line == "stderr-ligne-59"));
+        assert!(!logs.iter().any(|line| line == "stderr-ligne-0"));
+        client.close().await;
+    }
+
     #[tokio::test]
     #[ignore = "nécessite npx et le paquet @modelcontextprotocol/server-filesystem"]
     async fn calls_a_real_filesystem_server() {

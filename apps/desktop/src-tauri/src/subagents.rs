@@ -562,21 +562,25 @@ async fn run<R: Runtime>(
     let mut usage = Usage::default();
     let mut cost_usd = 0f64;
     let budget_total = budget as u32;
+    let mut last_error: Option<String> = None;
+    let mut pass = 0u32;
 
-    for iteration in 0..budget {
-        if cancel.is_cancelled() {
-            stopped = true;
-            break;
-        }
-        budget_used = (iteration + 1) as u32;
-        update(&manager, &app, &state.db, &id, |view| {
-            view.budget_used = budget_used;
-            view.budget_total = budget_total;
-            view.active_tool = None;
-        })
-        .await;
-        let mut receiver = match provider
-            .chat_with_options(
+    'passes: loop {
+        pass += 1;
+        for iteration in 0..budget {
+            if cancel.is_cancelled() {
+                stopped = true;
+                break;
+            }
+            budget_used = (iteration + 1) as u32;
+            update(&manager, &app, &state.db, &id, |view| {
+                view.budget_used = budget_used;
+                view.budget_total = budget_total;
+                view.active_tool = None;
+            })
+            .await;
+            let mut receiver = match crate::resilience::retry_llm_chat(
+                provider.as_ref(),
                 &model,
                 conversation.clone(),
                 definitions
@@ -585,242 +589,274 @@ async fn run<R: Runtime>(
                     .collect(),
                 sampling.clone(),
                 cancel.clone(),
+                &crate::resilience::TokioClock,
             )
             .await
-        {
-            Ok(receiver) => receiver,
-            Err(error) => {
-                failed = true;
-                let message = error.to_string();
-                update(&manager, &app, &state.db, &id, |view| {
-                    view.error = Some(message)
-                })
-                .await;
-                break;
-            }
-        };
-        let mut calls: Vec<ToolCall> = Vec::new();
-        let mut iteration_text = String::new();
-        let mut last_emit = Instant::now();
-        while let Some(event) = receiver.recv().await {
-            match event {
-                ChatEvent::Token { delta } => {
-                    output.push_str(&delta);
-                    iteration_text.push_str(&delta);
-                    crate::output::trim_tail(&mut output, MAX_OUTPUT);
-                    if last_emit.elapsed() >= Duration::from_millis(400) {
-                        let snapshot = output.clone();
-                        update(&manager, &app, &state.db, &id, |view| {
-                            view.output = snapshot
-                        })
-                        .await;
-                        last_emit = Instant::now();
-                    }
-                }
-                ChatEvent::Thinking { delta } => {
-                    reasoning.push_str(&delta);
-                    if last_emit.elapsed() >= Duration::from_millis(400) {
-                        let snapshot = reasoning.clone();
-                        update(&manager, &app, &state.db, &id, |view| {
-                            view.reasoning = snapshot
-                        })
-                        .await;
-                        last_emit = Instant::now();
-                    }
-                }
-                ChatEvent::ToolCall {
-                    id,
-                    name,
-                    arguments,
-                } => calls.push(ToolCall {
-                    id,
-                    name,
-                    arguments,
-                }),
-                ChatEvent::Done {
-                    usage: step_usage,
-                    stopped: was,
-                } => {
-                    usage.prompt_tokens =
-                        usage.prompt_tokens.saturating_add(step_usage.prompt_tokens);
-                    usage.eval_tokens = usage.eval_tokens.saturating_add(step_usage.eval_tokens);
-                    cost_usd = crate::commands_providers::estimate_cost(
-                        &model,
-                        usage.prompt_tokens,
-                        usage.eval_tokens,
-                    );
-                    if was {
-                        stopped = true;
-                    }
-                    break;
-                }
-                ChatEvent::Error { message } => {
+            {
+                Ok(receiver) => receiver,
+                Err(failure) => {
                     failed = true;
+                    let message = format!(
+                        "{} [classe : {} · {} essai(s)]",
+                        failure.last_error,
+                        failure.class.as_str(),
+                        failure.attempts
+                    );
+                    last_error = Some(message.clone());
                     update(&manager, &app, &state.db, &id, |view| {
                         view.error = Some(message)
                     })
                     .await;
                     break;
                 }
-            }
-        }
-        {
-            let output_snapshot = output.clone();
-            let reasoning_snapshot = reasoning.clone();
-            update(&manager, &app, &state.db, &id, |view| {
-                view.output = output_snapshot;
-                view.reasoning = reasoning_snapshot;
-                view.budget_used = budget_used;
-                view.budget_total = budget_total;
-                view.tokens_in = usage.prompt_tokens;
-                view.tokens_out = usage.eval_tokens;
-                view.cost_usd = cost_usd;
-                view.active_tool = None;
-            })
-            .await;
-        }
-        if calls.is_empty() || stopped || failed || cancel.is_cancelled() {
-            break;
-        }
-        if iteration + 1 == budget {
-            budget_exhausted = true;
-            update(&manager, &app, &state.db, &id, |view| {
-                view.budget_exhausted = true
-            })
-            .await;
-        }
-        for call in &mut calls {
-            if call.id.is_empty() {
-                call.id = format!("{}-{}", call.name, uuid::Uuid::new_v4());
-            }
-        }
-        conversation.push(Message::assistant_tool_calls(iteration_text, calls.clone()));
-        for call in calls {
-            let allowed = allowed_tools
-                .as_deref()
-                .map(|list| crate::tools::tool_allowed_for_profile(list, &call.name))
-                .unwrap_or(true);
-            let spec = if allowed {
-                definitions
-                    .iter()
-                    .find(|spec| spec.definition.name == call.name)
-            } else {
-                None
             };
-            update(&manager, &app, &state.db, &id, |view| {
-                view.active_tool = Some(call.name.clone())
-            })
-            .await;
-            let verdict = spec
-                .as_ref()
-                .and_then(|spec| crate::tools::classify(&state, spec, &call.arguments));
-            let security = verdict
-                .as_ref()
-                .map(|value| value.class.as_str().to_string());
-            let mut status = "failed";
-            let result;
-            if !allowed {
-                status = "blocked";
-                result = format!("Outil non autorisé par le rôle : {}.", call.name);
-            } else if let Some(spec) = &spec {
-                let class = verdict.as_ref().map(|value| value.class);
-                let privileged_allowed = class
-                    == Some(glm_tools::security::SecurityClass::Privileged)
-                    && crate::tools::privileged_allowed(&state, spec, &call.arguments);
-                if matches!(class, Some(glm_tools::security::SecurityClass::Blocked))
-                    || (class == Some(glm_tools::security::SecurityClass::Privileged)
-                        && !privileged_allowed)
-                {
-                    status = "blocked";
-                    result = verdict
-                        .as_ref()
-                        .map(|value| format!("Commande bloquée : {}", value.reason))
-                        .unwrap_or_else(|| "Commande bloquée.".into());
-                } else {
-                    let destructive =
-                        class == Some(glm_tools::security::SecurityClass::Destructive);
-                    let escalated = verdict.as_ref().is_some_and(|value| value.escalated);
-                    let needs_approval = match class {
-                        Some(glm_tools::security::SecurityClass::Destructive) => true,
-                        Some(glm_tools::security::SecurityClass::Safe)
-                        | Some(glm_tools::security::SecurityClass::Write) => escalated,
-                        _ => crate::tools::requires_approval(&state, spec, &call.arguments),
-                    };
-                    let approved = if needs_approval {
-                        let scope = if destructive {
-                            None
-                        } else {
-                            crate::approvals::auto_scope(&state, spec)
-                        };
-                        match scope {
-                            Some(_) => {
-                                crate::approvals::mark_used(&state, &call.name);
-                                true
-                            }
-                            None => {
-                                let warning = if destructive || escalated {
-                                    verdict.as_ref().map(|value| {
-                                        (value.class.as_str().to_string(), value.reason.clone())
-                                    })
-                                } else {
-                                    None
-                                };
-                                crate::chat::request_approval(
-                                    &app,
-                                    &state,
-                                    &view_parent(&manager, &id).await,
-                                    &id,
-                                    &call,
-                                    spec,
-                                    warning,
-                                )
-                                .await
-                            }
+            let mut calls: Vec<ToolCall> = Vec::new();
+            let mut iteration_text = String::new();
+            let mut last_emit = Instant::now();
+            while let Some(event) = receiver.recv().await {
+                match event {
+                    ChatEvent::Token { delta } => {
+                        output.push_str(&delta);
+                        iteration_text.push_str(&delta);
+                        crate::output::trim_tail(&mut output, MAX_OUTPUT);
+                        if last_emit.elapsed() >= Duration::from_millis(400) {
+                            let snapshot = output.clone();
+                            update(&manager, &app, &state.db, &id, |view| {
+                                view.output = snapshot
+                            })
+                            .await;
+                            last_emit = Instant::now();
                         }
-                    } else {
-                        true
-                    };
-                    if approved {
-                        match crate::tools::execute(&state, spec, &call.arguments).await {
-                            Ok(text) => {
-                                status = "done";
-                                result = text;
-                            }
-                            Err(error) => result = error,
+                    }
+                    ChatEvent::Thinking { delta } => {
+                        reasoning.push_str(&delta);
+                        if last_emit.elapsed() >= Duration::from_millis(400) {
+                            let snapshot = reasoning.clone();
+                            update(&manager, &app, &state.db, &id, |view| {
+                                view.reasoning = snapshot
+                            })
+                            .await;
+                            last_emit = Instant::now();
                         }
-                    } else {
-                        status = "denied";
-                        result = "Appel refusé par l'utilisateur.".into();
+                    }
+                    ChatEvent::ToolCall {
+                        id,
+                        name,
+                        arguments,
+                    } => calls.push(ToolCall {
+                        id,
+                        name,
+                        arguments,
+                    }),
+                    ChatEvent::Done {
+                        usage: step_usage,
+                        stopped: was,
+                    } => {
+                        usage.prompt_tokens =
+                            usage.prompt_tokens.saturating_add(step_usage.prompt_tokens);
+                        usage.eval_tokens =
+                            usage.eval_tokens.saturating_add(step_usage.eval_tokens);
+                        cost_usd = crate::commands_providers::estimate_cost(
+                            &model,
+                            usage.prompt_tokens,
+                            usage.eval_tokens,
+                        );
+                        if was {
+                            stopped = true;
+                        }
+                        break;
+                    }
+                    ChatEvent::Error { message } => {
+                        failed = true;
+                        last_error = Some(message.clone());
+                        update(&manager, &app, &state.db, &id, |view| {
+                            view.error = Some(message)
+                        })
+                        .await;
+                        break;
                     }
                 }
-            } else {
-                result = format!("Outil inconnu : {}", call.name);
             }
-            let log = SubagentLog {
-                name: call.name.clone(),
-                status: status.into(),
-                security: security.clone(),
-                result: result.chars().take(2000).collect(),
-            };
-            logs.push(log.clone());
-            let _ = state.db.add_tool_call(
-                &id,
-                &call.name,
-                &serde_json::to_string(&call.arguments).unwrap_or_default(),
-                &result,
-                status,
-                None,
-                false,
-                security.as_deref(),
-            );
-            let logs_snapshot = logs.clone();
+            {
+                let output_snapshot = output.clone();
+                let reasoning_snapshot = reasoning.clone();
+                update(&manager, &app, &state.db, &id, |view| {
+                    view.output = output_snapshot;
+                    view.reasoning = reasoning_snapshot;
+                    view.budget_used = budget_used;
+                    view.budget_total = budget_total;
+                    view.tokens_in = usage.prompt_tokens;
+                    view.tokens_out = usage.eval_tokens;
+                    view.cost_usd = cost_usd;
+                    view.active_tool = None;
+                })
+                .await;
+            }
+            if calls.is_empty() || stopped || failed || cancel.is_cancelled() {
+                break;
+            }
+            if iteration + 1 == budget {
+                budget_exhausted = true;
+                update(&manager, &app, &state.db, &id, |view| {
+                    view.budget_exhausted = true
+                })
+                .await;
+            }
+            for call in &mut calls {
+                if call.id.is_empty() {
+                    call.id = format!("{}-{}", call.name, uuid::Uuid::new_v4());
+                }
+            }
+            conversation.push(Message::assistant_tool_calls(iteration_text, calls.clone()));
+            for call in calls {
+                let allowed = allowed_tools
+                    .as_deref()
+                    .map(|list| crate::tools::tool_allowed_for_profile(list, &call.name))
+                    .unwrap_or(true);
+                let spec = if allowed {
+                    definitions
+                        .iter()
+                        .find(|spec| spec.definition.name == call.name)
+                } else {
+                    None
+                };
+                update(&manager, &app, &state.db, &id, |view| {
+                    view.active_tool = Some(call.name.clone())
+                })
+                .await;
+                let verdict = spec
+                    .as_ref()
+                    .and_then(|spec| crate::tools::classify(&state, spec, &call.arguments));
+                let security = verdict
+                    .as_ref()
+                    .map(|value| value.class.as_str().to_string());
+                let mut status = "failed";
+                let result;
+                if !allowed {
+                    status = "blocked";
+                    result = format!("Outil non autorisé par le rôle : {}.", call.name);
+                } else if let Some(spec) = &spec {
+                    let class = verdict.as_ref().map(|value| value.class);
+                    let privileged_allowed = class
+                        == Some(glm_tools::security::SecurityClass::Privileged)
+                        && crate::tools::privileged_allowed(&state, spec, &call.arguments);
+                    if matches!(class, Some(glm_tools::security::SecurityClass::Blocked))
+                        || (class == Some(glm_tools::security::SecurityClass::Privileged)
+                            && !privileged_allowed)
+                    {
+                        status = "blocked";
+                        result = verdict
+                            .as_ref()
+                            .map(|value| format!("Commande bloquée : {}", value.reason))
+                            .unwrap_or_else(|| "Commande bloquée.".into());
+                    } else {
+                        let destructive =
+                            class == Some(glm_tools::security::SecurityClass::Destructive);
+                        let escalated = verdict.as_ref().is_some_and(|value| value.escalated);
+                        let needs_approval = match class {
+                            Some(glm_tools::security::SecurityClass::Destructive) => true,
+                            Some(glm_tools::security::SecurityClass::Safe)
+                            | Some(glm_tools::security::SecurityClass::Write) => escalated,
+                            _ => crate::tools::requires_approval(&state, spec, &call.arguments),
+                        };
+                        let approved = if needs_approval {
+                            let scope = if destructive {
+                                None
+                            } else {
+                                crate::approvals::auto_scope(&state, spec)
+                            };
+                            match scope {
+                                Some(_) => {
+                                    crate::approvals::mark_used(&state, &call.name);
+                                    true
+                                }
+                                None => {
+                                    let warning = if destructive || escalated {
+                                        verdict.as_ref().map(|value| {
+                                            (value.class.as_str().to_string(), value.reason.clone())
+                                        })
+                                    } else {
+                                        None
+                                    };
+                                    crate::chat::request_approval(
+                                        &app,
+                                        &state,
+                                        &view_parent(&manager, &id).await,
+                                        &id,
+                                        &call,
+                                        spec,
+                                        warning,
+                                    )
+                                    .await
+                                }
+                            }
+                        } else {
+                            true
+                        };
+                        if approved {
+                            match crate::tools::execute(&state, spec, &call.arguments).await {
+                                Ok(text) => {
+                                    status = "done";
+                                    result = text;
+                                }
+                                Err(error) => result = error,
+                            }
+                        } else {
+                            status = "denied";
+                            result = "Appel refusé par l'utilisateur.".into();
+                        }
+                    }
+                } else {
+                    result = format!("Outil inconnu : {}", call.name);
+                }
+                let log = SubagentLog {
+                    name: call.name.clone(),
+                    status: status.into(),
+                    security: security.clone(),
+                    result: result.chars().take(2000).collect(),
+                };
+                logs.push(log.clone());
+                let _ = state.db.add_tool_call(
+                    &id,
+                    &call.name,
+                    &serde_json::to_string(&call.arguments).unwrap_or_default(),
+                    &result,
+                    status,
+                    None,
+                    false,
+                    security.as_deref(),
+                    None,
+                );
+                let logs_snapshot = logs.clone();
+                update(&manager, &app, &state.db, &id, |view| {
+                    view.logs = logs_snapshot;
+                    view.active_tool = None;
+                })
+                .await;
+                conversation.push(Message::tool_result(&call, result));
+            }
+        }
+
+        // Un sous-agent en échec bénéficie d'un unique re-prompt correctif
+        // avec le message d'erreur avant d'être marqué failed.
+        if failed && pass == 1 && !stopped && !cancel.is_cancelled() {
+            let message = last_error
+                .clone()
+                .unwrap_or_else(|| "échec inconnu".to_string());
+            failed = false;
+            last_error = None;
             update(&manager, &app, &state.db, &id, |view| {
-                view.logs = logs_snapshot;
+                view.error = None;
                 view.active_tool = None;
             })
             .await;
-            conversation.push(Message::tool_result(&call, result));
+            conversation.push(Message::user(format!(
+                "La tentative précédente a échoué avec l'erreur suivante : {message}. \
+                 Analyse l'erreur, corrige ta démarche et termine la mission."
+            )));
+            continue 'passes;
         }
+        break;
     }
 
     let diff = glm_agents::compute_diff(Path::new(&worktree)).unwrap_or_default();
@@ -1478,6 +1514,145 @@ mod tests {
         assert_eq!(taken.len(), 1);
         assert_eq!(taken[0].report, "rapport final");
         assert!(state.take_subagent_reports("parent-session").is_empty());
+    }
+
+    struct FailThenSucceedProvider {
+        calls: Arc<std::sync::atomic::AtomicUsize>,
+        succeed_at: usize,
+    }
+
+    #[async_trait::async_trait]
+    impl Provider for FailThenSucceedProvider {
+        fn protocol(&self) -> glm_llm::provider::Protocol {
+            glm_llm::provider::Protocol::OpenAiCompat
+        }
+
+        fn base_url(&self) -> String {
+            "http://127.0.0.1:1/v1".into()
+        }
+
+        async fn list_models(
+            &self,
+        ) -> Result<Vec<glm_llm::provider::ModelInfo>, glm_llm::LlmError> {
+            Ok(Vec::new())
+        }
+
+        async fn chat_with_options(
+            &self,
+            _model: &str,
+            _messages: Vec<Message>,
+            _tools: Vec<glm_llm::ToolDefinition>,
+            _options: SamplingOptions,
+            _cancel: CancellationToken,
+        ) -> Result<glm_llm::provider::ChatStream, glm_llm::LlmError> {
+            let call = self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            if call < self.succeed_at {
+                return Err(glm_llm::LlmError::Provider(
+                    "HTTP 400 — model invalid".into(),
+                ));
+            }
+            let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+            let _ = sender.send(ChatEvent::Token {
+                delta: "mission reprise et terminée".into(),
+            });
+            let _ = sender.send(ChatEvent::Done {
+                usage: Usage {
+                    prompt_tokens: 10,
+                    eval_tokens: 5,
+                },
+                stopped: false,
+            });
+            Ok(receiver)
+        }
+
+        async fn test_connection(
+            &self,
+        ) -> Result<glm_llm::provider::ProviderHealth, glm_llm::LlmError> {
+            Ok(glm_llm::provider::ProviderHealth {
+                latency_ms: 0,
+                version: None,
+                models: 0,
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn failed_subagent_gets_one_corrective_reprompt_then_recovers() {
+        let app = tauri::test::mock_app();
+        let handle = app.handle().clone();
+        let state = state();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let manager = Arc::new(SubagentManager::default());
+        manager.entries.lock().await.insert(
+            "sub-retry".into(),
+            pending_view("sub-retry", dir.path().to_string_lossy().as_ref(), 2),
+        );
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let provider = Arc::new(FailThenSucceedProvider {
+            calls: calls.clone(),
+            succeed_at: 2,
+        });
+        run(
+            manager.clone(),
+            handle,
+            state,
+            "sub-retry".into(),
+            "mission".into(),
+            dir.path().to_string_lossy().into_owned(),
+            provider,
+            "model-x".into(),
+            2,
+            None,
+            SamplingOptions::default(),
+            None,
+            Vec::new(),
+            CancellationToken::new(),
+        )
+        .await;
+        let view = manager.get("sub-retry").await.expect("vue");
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+        assert_eq!(view.status, "done");
+        assert!(view.error.is_none());
+        assert!(view.output.contains("mission reprise"));
+    }
+
+    #[tokio::test]
+    async fn failed_subagent_is_marked_failed_after_the_single_reprompt() {
+        let app = tauri::test::mock_app();
+        let handle = app.handle().clone();
+        let state = state();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let manager = Arc::new(SubagentManager::default());
+        manager.entries.lock().await.insert(
+            "sub-fail".into(),
+            pending_view("sub-fail", dir.path().to_string_lossy().as_ref(), 2),
+        );
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let provider = Arc::new(FailThenSucceedProvider {
+            calls: calls.clone(),
+            succeed_at: 99,
+        });
+        run(
+            manager.clone(),
+            handle,
+            state,
+            "sub-fail".into(),
+            "mission".into(),
+            dir.path().to_string_lossy().into_owned(),
+            provider,
+            "model-x".into(),
+            2,
+            None,
+            SamplingOptions::default(),
+            None,
+            Vec::new(),
+            CancellationToken::new(),
+        )
+        .await;
+        let view = manager.get("sub-fail").await.expect("vue");
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+        assert_eq!(view.status, "failed");
+        assert!(view.error.is_some());
     }
 
     #[test]

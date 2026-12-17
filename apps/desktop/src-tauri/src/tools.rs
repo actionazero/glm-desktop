@@ -1262,14 +1262,13 @@ pub async fn execute(
                         "Outil MCP bloqué : référence à un fichier sensible interdite ({secret})."
                     ));
                 }
-                let client = state
-                    .mcp
-                    .client(server_id)
-                    .ok_or_else(|| format!("Serveur MCP {server_id} non connecté"))?;
-                let result = client
-                    .call_tool(tool_name, arguments.clone())
-                    .await
-                    .map_err(|error| error.to_string())?;
+                let result = crate::commands_mcp::call_tool_resilient(
+                    state,
+                    server_id,
+                    tool_name,
+                    arguments.clone(),
+                )
+                .await?;
                 result.text
             } else {
                 return Err(format!("Outil inconnu : {name}"));
@@ -1482,11 +1481,7 @@ async fn call_playwright(
     tool: &str,
     arguments: Value,
 ) -> Result<glm_mcp::client::ToolCallResult, String> {
-    let client = crate::commands_mcp::ensure_connected(state, "playwright")
-        .await
-        .map_err(|error| format!("Navigateur Playwright indisponible : {error}"))?;
-    let result = client
-        .call_tool(tool, arguments)
+    let result = crate::commands_mcp::call_tool_resilient(state, "playwright", tool, arguments)
         .await
         .map_err(|error| format!("Navigateur : {error}"))?;
     if result.is_error {
@@ -2043,6 +2038,7 @@ mod tests {
                 Some(1),
                 true,
                 Some(verdict.class.as_str()),
+                None,
             )
             .expect("journal");
         assert_eq!(record.security.as_deref(), Some("privileged"));

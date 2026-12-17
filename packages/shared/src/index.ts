@@ -190,6 +190,7 @@ export interface McpServerView {
   serverName: string | null;
   tools: McpTool[];
   error: string | null;
+  logs?: string[];
 }
 
 export interface ToolCallResult {
@@ -720,6 +721,7 @@ export interface ToolCallRecord {
   durationMs: number | null;
   autoApproved: boolean;
   security: string | null;
+  errorClass?: string | null;
   createdAt: number;
 }
 

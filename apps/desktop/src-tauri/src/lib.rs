@@ -48,6 +48,7 @@ mod mcp;
 mod memory;
 mod notifications;
 mod output;
+mod resilience;
 mod secrets;
 mod server;
 mod skills;
@@ -119,7 +120,7 @@ use commands_import::{conversations_import, conversations_preview};
 use commands_links::open_external_url;
 use commands_mcp::{
     call_mcp_tool, connect_mcp_server, delete_mcp_server, disconnect_mcp_server, list_mcp_servers,
-    save_mcp_server,
+    mcp_server_logs, save_mcp_server,
 };
 use commands_memory::{
     user_memory_clear, user_memory_delete, user_memory_list, user_memory_set_enabled,
@@ -318,6 +319,7 @@ pub fn run() {
             connect_mcp_server,
             disconnect_mcp_server,
             call_mcp_tool,
+            mcp_server_logs,
             save_mcp_server,
             delete_mcp_server,
             ingest_attachment,

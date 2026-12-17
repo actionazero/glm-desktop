@@ -24,7 +24,7 @@ pub use rag::{
     LOCAL_EMBEDDING_DIM, LOCAL_EMBEDDING_MODEL, RRF_K,
 };
 
-pub const SCHEMA_VERSION: i64 = 27;
+pub const SCHEMA_VERSION: i64 = 28;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -1116,6 +1116,7 @@ pub struct ToolCallRecord {
     pub duration_ms: Option<u64>,
     pub auto_approved: bool,
     pub security: Option<String>,
+    pub error_class: Option<String>,
     pub created_at: i64,
 }
 
@@ -1564,6 +1565,9 @@ impl Db {
         if version < 27 {
             Self::migrate_v27(connection)?;
         }
+        if version < 28 {
+            Self::migrate_v28(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1667,6 +1671,20 @@ impl Db {
     /// Migration v27 idempotente : persistance des sous-agents.
     fn migrate_v27(connection: &Connection) -> Result<(), MemoryError> {
         connection.execute_batch(MIGRATION_V27)?;
+        Ok(())
+    }
+
+    /// Migration v28 idempotente : classe d'erreur des appels d'outils.
+    fn migrate_v28(connection: &Connection) -> Result<(), MemoryError> {
+        let mut statement = connection.prepare("PRAGMA table_info(tool_calls)")?;
+        let exists = statement
+            .query_map([], |row| row.get::<_, String>(1))?
+            .filter_map(Result::ok)
+            .any(|name| name == "error_class");
+        drop(statement);
+        if !exists {
+            connection.execute_batch("ALTER TABLE tool_calls ADD COLUMN error_class TEXT;")?;
+        }
         Ok(())
     }
 
@@ -5876,6 +5894,7 @@ impl Db {
         duration_ms: Option<u64>,
         auto_approved: bool,
         security: Option<&str>,
+        error_class: Option<&str>,
     ) -> Result<ToolCallRecord, MemoryError> {
         let record = ToolCallRecord {
             id: uuid::Uuid::new_v4().to_string(),
@@ -5887,14 +5906,15 @@ impl Db {
             duration_ms,
             auto_approved,
             security: security.map(str::to_string),
+            error_class: error_class.map(str::to_string),
             created_at: now_ms(),
         };
         let connection = self.lock()?;
         connection.execute(
             "INSERT INTO tool_calls
                 (id, message_id, name, arguments, result, status, duration_ms,
-                 auto_approved, security, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                 auto_approved, security, error_class, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 record.id,
                 record.message_id,
@@ -5905,6 +5925,7 @@ impl Db {
                 record.duration_ms.map(|value| value as i64),
                 record.auto_approved as i64,
                 record.security,
+                record.error_class,
                 record.created_at
             ],
         )?;
@@ -5915,7 +5936,7 @@ impl Db {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
             "SELECT t.id, t.message_id, t.name, t.arguments, t.result, t.status,
-                    t.duration_ms, t.auto_approved, t.security, t.created_at
+                    t.duration_ms, t.auto_approved, t.security, t.created_at, t.error_class
              FROM tool_calls t JOIN messages m ON m.id = t.message_id
              WHERE m.session_id = ?1 ORDER BY t.created_at ASC",
         )?;
@@ -5931,6 +5952,7 @@ impl Db {
                 auto_approved: row.get::<_, i64>(7)? != 0,
                 security: row.get(8)?,
                 created_at: row.get(9)?,
+                error_class: row.get(10)?,
             })
         })?;
         let mut calls = Vec::new();
@@ -7863,6 +7885,7 @@ mod user_memory_tests {
                 Some(3),
                 true,
                 Some("safe"),
+                None,
             )
             .expect("appel");
         assert!(call.auto_approved);
