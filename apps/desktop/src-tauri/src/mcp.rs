@@ -1,9 +1,9 @@
 //! Gestion des connexions MCP (stdio ou streamable HTTP).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
-use glm_mcp::{McpClient, McpError, McpHttpClient, McpTool, ToolCallResult};
+use glm_mcp::{McpClient, McpError, McpHttpClient, McpPrompt, McpTool, ToolCallResult};
 
 #[derive(Clone)]
 pub enum McpHandle {
@@ -44,6 +44,27 @@ impl McpHandle {
         }
     }
 
+    pub async fn ping(&self) -> Result<(), McpError> {
+        match self {
+            McpHandle::Stdio(client) => client.ping().await,
+            McpHandle::Http(client) => client.ping().await,
+        }
+    }
+
+    pub async fn read_resource(&self, uri: &str) -> Result<String, McpError> {
+        match self {
+            McpHandle::Stdio(client) => client.read_resource(uri).await,
+            McpHandle::Http(client) => client.read_resource(uri).await,
+        }
+    }
+
+    pub async fn list_prompts(&self) -> Result<Vec<McpPrompt>, McpError> {
+        match self {
+            McpHandle::Stdio(client) => client.list_prompts().await,
+            McpHandle::Http(client) => client.list_prompts().await,
+        }
+    }
+
     pub async fn close(&self) {
         match self {
             McpHandle::Stdio(client) => client.close().await,
@@ -55,6 +76,7 @@ impl McpHandle {
 #[derive(Default)]
 pub struct McpManager {
     clients: Mutex<HashMap<String, Arc<McpHandle>>>,
+    offline: Mutex<HashSet<String>>,
 }
 
 impl McpManager {
@@ -67,7 +89,27 @@ impl McpManager {
 
     pub fn insert(&self, id: String, client: Arc<McpHandle>) {
         if let Ok(mut clients) = self.clients.lock() {
-            clients.insert(id, client);
+            clients.insert(id.clone(), client);
+        }
+        if let Ok(mut offline) = self.offline.lock() {
+            offline.remove(&id);
+        }
+    }
+
+    pub fn is_offline(&self, id: &str) -> bool {
+        self.offline
+            .lock()
+            .map(|offline| offline.contains(id))
+            .unwrap_or(false)
+    }
+
+    pub fn set_offline(&self, id: &str, offline: bool) {
+        if let Ok(mut set) = self.offline.lock() {
+            if offline {
+                set.insert(id.to_string());
+            } else {
+                set.remove(id);
+            }
         }
     }
 
@@ -84,6 +126,9 @@ impl McpManager {
     }
 
     pub fn remove(&self, id: &str) -> Option<Arc<McpHandle>> {
+        if let Ok(mut offline) = self.offline.lock() {
+            offline.remove(id);
+        }
         self.clients
             .lock()
             .ok()

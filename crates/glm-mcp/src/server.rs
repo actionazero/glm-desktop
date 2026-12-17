@@ -137,14 +137,23 @@ pub async fn handle_request(db: &Db, request: &Value) -> Option<Value> {
     let params = request.get("params").cloned().unwrap_or_else(|| json!({}));
 
     let outcome: Result<Value, (i64, String)> = match method {
-        "initialize" => Ok(json!({
-            "protocolVersion": crate::PROTOCOL_VERSION,
-            "capabilities": { "tools": { "listChanged": false } },
-            "serverInfo": { "name": "glm-desktop", "version": glm_core::APP_VERSION },
-            "instructions": "Outils GLM Desktop : web_search (lecture seule) et web_fetch (URL publiques uniquement, anti-SSRF)."
-        })),
+        "initialize" => {
+            let requested = params.get("protocolVersion").and_then(Value::as_str);
+            Ok(json!({
+                "protocolVersion": crate::negotiate_protocol_version(requested),
+                "capabilities": {
+                    "tools": { "listChanged": false },
+                    "resources": { "subscribe": false, "listChanged": false },
+                    "prompts": { "listChanged": false }
+                },
+                "serverInfo": { "name": "glm-desktop", "version": glm_core::APP_VERSION },
+                "instructions": "Outils GLM Desktop : web_search (lecture seule) et web_fetch (URL publiques uniquement, anti-SSRF)."
+            }))
+        }
         "ping" => Ok(json!({})),
         "tools/list" => Ok(json!({ "tools": tool_definitions() })),
+        "resources/list" => Ok(json!({ "resources": [] })),
+        "prompts/list" => Ok(json!({ "prompts": [] })),
         "tools/call" => call_tool(db, &params).await,
         other => Err((-32601, format!("méthode inconnue : {other}"))),
     };
@@ -298,6 +307,20 @@ mod tests {
             .as_str()
             .expect("instructions")
             .contains("web_search"));
+        assert_eq!(
+            response["result"]["protocolVersion"],
+            crate::PROTOCOL_VERSION
+        );
+        let legacy = handle_request(
+            &db,
+            &json!({
+                "jsonrpc": "2.0", "id": 10, "method": "initialize",
+                "params": {"protocolVersion": "2024-11-05"}
+            }),
+        )
+        .await
+        .expect("réponse legacy");
+        assert_eq!(legacy["result"]["protocolVersion"], "2024-11-05");
     }
 
     #[tokio::test]

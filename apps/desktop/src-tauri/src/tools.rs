@@ -521,6 +521,36 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         }
     }
 
+    tools.push(ToolSpec {
+        definition: ToolDefinition {
+            name: "glm_prompt_list".into(),
+            description: "Liste les prompts MCP (prompts/list) exposés par un serveur MCP connecté (approbation requise).".into(),
+            parameters: schema(
+                json!({ "server_id": { "type": "string" } }),
+                vec!["server_id"],
+            ),
+        },
+        requires_approval: true,
+        mcp: None,
+        connection: None,
+    });
+    tools.push(ToolSpec {
+        definition: ToolDefinition {
+            name: "glm_resource_read".into(),
+            description: "Lit une ressource MCP (resources/read) d'un serveur connecté à partir de son URI (approbation requise).".into(),
+            parameters: schema(
+                json!({
+                    "server_id": { "type": "string" },
+                    "uri": { "type": "string" }
+                }),
+                vec!["server_id", "uri"],
+            ),
+        },
+        requires_approval: true,
+        mcp: None,
+        connection: None,
+    });
+
     for (server_id, server_tools) in state.mcp.tools() {
         for tool in server_tools {
             tools.push(ToolSpec {
@@ -1246,6 +1276,39 @@ pub async fn execute(
                 .screenshot(path)
                 .map_err(|error| error.to_string())?;
             format!("Capture enregistrée : {}", written.to_string_lossy())
+        }
+        "glm_prompt_list" => {
+            let server_id = arguments
+                .get("server_id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("server_id manquant")?;
+            let client = crate::commands_mcp::ensure_connected(state, server_id).await?;
+            let prompts = client
+                .list_prompts()
+                .await
+                .map_err(|error| format!("Prompts MCP indisponibles : {error}"))?;
+            serde_json::to_string_pretty(&prompts).map_err(|error| error.to_string())?
+        }
+        "glm_resource_read" => {
+            let server_id = arguments
+                .get("server_id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("server_id manquant")?;
+            let uri = arguments
+                .get("uri")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("uri manquante")?;
+            let client = crate::commands_mcp::ensure_connected(state, server_id).await?;
+            client
+                .read_resource(uri)
+                .await
+                .map_err(|error| format!("Ressource MCP illisible : {error}"))?
         }
         _ => {
             if let Some((connection_id, capability)) = spec.connection {

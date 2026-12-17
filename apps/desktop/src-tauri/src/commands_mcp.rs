@@ -29,14 +29,17 @@ fn failure(error: impl std::fmt::Display) -> String {
 
 fn view(state: &AppState, server: McpServer) -> McpServerView {
     match state.mcp.client(&server.id) {
-        Some(client) => McpServerView {
-            server,
-            connected: true,
-            server_name: Some(client.server_name()),
-            tools: client.tools(),
-            error: None,
-            logs: client.stderr_logs(),
-        },
+        Some(client) => {
+            let offline = state.mcp.is_offline(&server.id);
+            McpServerView {
+                server,
+                connected: !offline,
+                server_name: Some(client.server_name()),
+                tools: client.tools(),
+                error: offline.then(|| "Serveur MCP hors ligne (health-check).".to_string()),
+                logs: client.stderr_logs(),
+            }
+        }
         None => McpServerView {
             server,
             connected: false,
@@ -46,6 +49,27 @@ fn view(state: &AppState, server: McpServer) -> McpServerView {
             logs: Vec::new(),
         },
     }
+}
+
+/// Health-check léger toutes les 30 s : marque le serveur offline sans tuer
+/// le processus ni retirer le client.
+fn spawn_health_check(state: &AppState, server_id: String, handle: Arc<McpHandle>) {
+    let manager = state.mcp.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+            let Some(current) = manager.client(&server_id) else {
+                break;
+            };
+            if !Arc::ptr_eq(&current, &handle) {
+                break;
+            }
+            match current.ping().await {
+                Ok(()) => manager.set_offline(&server_id, false),
+                Err(_) => manager.set_offline(&server_id, true),
+            }
+        }
+    });
 }
 
 pub(crate) async fn connect_server(
@@ -74,6 +98,7 @@ pub(crate) async fn connect_server(
         }
         let handle = Arc::new(McpHandle::Http(Arc::new(client)));
         state.mcp.insert(server.id.clone(), handle.clone());
+        spawn_health_check(state, server.id.clone(), handle.clone());
         return Ok(handle);
     }
 
@@ -85,6 +110,7 @@ pub(crate) async fn connect_server(
     }
     let handle = Arc::new(McpHandle::Stdio(Arc::new(client)));
     state.mcp.insert(server.id.clone(), handle.clone());
+    spawn_health_check(state, server.id.clone(), handle.clone());
     Ok(handle)
 }
 

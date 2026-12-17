@@ -8,7 +8,10 @@ use futures_util::StreamExt;
 use serde_json::{json, Value};
 use tokio::sync::Mutex;
 
-use crate::{McpError, McpTool, ToolCallResult, PROTOCOL_VERSION};
+use crate::{
+    negotiate_protocol_version, McpError, McpPrompt, McpResource, McpTool, ToolCallResult,
+    PROTOCOL_VERSION,
+};
 
 #[derive(Debug, Clone, serde::Deserialize)]
 struct ToolList {
@@ -45,6 +48,7 @@ pub struct McpHttpClient {
     pub tools: Vec<McpTool>,
     pub server_name: String,
     pub server_version: String,
+    pub protocol_version: String,
 }
 
 impl McpHttpClient {
@@ -67,6 +71,7 @@ impl McpHttpClient {
             tools: Vec::new(),
             server_name: String::new(),
             server_version: String::new(),
+            protocol_version: PROTOCOL_VERSION.to_string(),
         };
 
         let init = client
@@ -82,6 +87,9 @@ impl McpHttpClient {
             .ok_or_else(|| McpError::Provider("réponse initialize vide".into()))?;
 
         let mut client = client;
+        client.protocol_version =
+            negotiate_protocol_version(init.get("protocolVersion").and_then(Value::as_str))
+                .to_string();
         if let Some(info) = init.get("serverInfo") {
             client.server_name = info
                 .get("name")
@@ -107,6 +115,10 @@ impl McpHttpClient {
         Ok(client)
     }
 
+    pub async fn ping(&self) -> Result<(), McpError> {
+        self.request("ping", json!({})).await.map(|_| ())
+    }
+
     pub async fn list_tools(&self) -> Result<Vec<McpTool>, McpError> {
         let tools = self
             .request("tools/list", json!({}))
@@ -115,6 +127,45 @@ impl McpHttpClient {
         let parsed: ToolList =
             serde_json::from_value(tools).map_err(|error| McpError::Provider(error.to_string()))?;
         Ok(parsed.tools)
+    }
+
+    pub async fn list_resources(&self) -> Result<Vec<McpResource>, McpError> {
+        let value = self
+            .request("resources/list", json!({}))
+            .await?
+            .ok_or_else(|| McpError::Provider("réponse vide".into()))?;
+        let resources = value.get("resources").cloned().unwrap_or_else(|| json!([]));
+        serde_json::from_value(resources).map_err(|error| McpError::Provider(error.to_string()))
+    }
+
+    pub async fn read_resource(&self, uri: &str) -> Result<String, McpError> {
+        let value = self
+            .request("resources/read", json!({ "uri": uri }))
+            .await?
+            .ok_or_else(|| McpError::Provider("réponse vide".into()))?;
+        let mut text = Vec::new();
+        if let Some(contents) = value.get("contents").and_then(Value::as_array) {
+            for item in contents {
+                if let Some(entry) = item.get("text").and_then(Value::as_str) {
+                    text.push(entry.to_string());
+                } else if let Some(blob) = item.get("blob").and_then(Value::as_str) {
+                    text.push(format!("[blob base64 {} octets]", blob.len()));
+                }
+            }
+        }
+        if text.is_empty() {
+            text.push(value.to_string());
+        }
+        Ok(text.join("\n"))
+    }
+
+    pub async fn list_prompts(&self) -> Result<Vec<McpPrompt>, McpError> {
+        let value = self
+            .request("prompts/list", json!({}))
+            .await?
+            .ok_or_else(|| McpError::Provider("réponse vide".into()))?;
+        let prompts = value.get("prompts").cloned().unwrap_or_else(|| json!([]));
+        serde_json::from_value(prompts).map_err(|error| McpError::Provider(error.to_string()))
     }
 
     pub async fn call_tool(
