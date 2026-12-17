@@ -85,11 +85,29 @@ Desktop : **Phase 1 terminée**, puis **T2.1, T2.2 et T2.3** de la Phase 2.
   - Tests : survie au redémarrage (fichier SQLite rouvert, statut
     `interrupted`), prompt de reprise, file de rapports et injection.
 
+- **T2.4 — Résilience d'exécution** (`ebe00bf`)
+  - Module `resilience.rs` : classification d'erreurs (network, rate_limit,
+    timeout, model, client 4xx, server, unknown), backoff exponentiel
+    200 → 400 → 800 → 1 600 ms, 4 essais max, lecture `Retry-After` pour les
+    429, aucun retry sur les 4xx (hors 429) ni erreurs de modèle.
+  - `retry_with_clock` testé avec horloge fake ; `retry_llm_chat` utilisé pour
+    les appels provider du chat et des sous-agents ; `execute_with_retry`
+    (outils) migré sur le même mécanisme.
+  - Classe d'erreur journalisée dans `tool_calls.error_class` (migration
+    **v28** idempotente) et exposée dans le type partagé `ToolCallRecord`.
+  - Sous-agent en échec : 1 re-prompt correctif automatique avec le message
+    d'erreur avant `failed` (testé : récupération au 2e appel et échec après
+    l'unique re-prompt).
+  - MCP : stderr capturé dans un ring buffer de 50 lignes (`McpClient`,
+    `mcp_server_logs`, bouton « Logs » dans `McpView.tsx`), reconnexion
+    automatique avec backoff (`call_tool_resilient`) testée contre un serveur
+    de test qui coupe puis reprend.
+
 ## Vérifications
 
-- `pnpm check` vert au dernier commit de code `9600a17` :
+- `pnpm check` vert au dernier commit de code `ebe00bf` :
   - Vitest : **255 tests / 57 fichiers** ;
-  - Rust : **497 passés / 23 ignorés**, `cargo fmt --check`, clippy
+  - Rust : **505 passés / 23 ignorés**, `cargo fmt --check`, clippy
     `-D warnings` ;
   - E2E Playwright : **27 tests / 10 fichiers**, axe-core : 0 violation.
 - `glm doctor` exécuté précédemment sur la machine ; la ligne Embeddings est
@@ -97,10 +115,9 @@ Desktop : **Phase 1 terminée**, puis **T2.1, T2.2 et T2.3** de la Phase 2.
 
 ## Non commencé
 
-- Phase 2 : **T2.4** résilience d'exécution (backoff/retry, re-prompt
-  sous-agent, reconnexion MCP + logs stderr), **T2.5** client MCP modernisé
-  (protocole 2025-06-18, resources/prompts, health-check), **T2.6** budget de
-  contexte en tokens + résumé d'historique.
+- Phase 2 : **T2.5** client MCP modernisé (protocole 2025-06-18,
+  resources/prompts, health-check 30 s), **T2.6** budget de contexte en tokens
+  + résumé d'historique.
 - Phase 3 : T3.1 Computer Use, T3.2 recherche hybride câblée UI, T3.3
   commandes Rust mortes.
 - Phase 4 : T4.1 lint réel, T4.2 accessibilité complète, T4.3 performance
