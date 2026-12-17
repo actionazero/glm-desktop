@@ -463,7 +463,7 @@ where
     }
     final_args.push("-i".into());
     final_args.push(audio_mix_path.to_string_lossy().into_owned());
-    let style = "FontName=DejaVu Sans,FontSize=20,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,MarginV=64";
+    let style = "FontName=DejaVu Sans,FontSize=9,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=1.2,Shadow=0.6,MarginV=24,MarginL=60,MarginR=60";
     let mut filter = String::new();
     if scene_count == 1 {
         filter.push_str("[0:v]");

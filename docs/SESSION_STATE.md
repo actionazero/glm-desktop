@@ -1,5 +1,196 @@
 # État de session — 2026-12-17 — Release 2.13.0
 
+## Session v2.14.0 (T8.1–T8.11) — capacités agent YouTube & Studio vidéo, zéro UI
+
+Exécution complète du prompt `v2.14.0` (Phases A à D) sur la base `v2.13.0`,
+sans bump de version, sans aucune modification sous `apps/desktop/src/`
+(vérifié par `git diff v2.13.0 --stat`) et sans nouvelle clé i18n.
+
+### T8.1 — Crate `glm-youtube` (`1cb47fa`)
+
+- Client Data API v3/Analytics v2 : `channels.list(mine=true)`, `videos.list`,
+  `search.list`, `videos.update`, `thumbnails.set`, playlists, commentaires,
+  modération, Analytics `reports.query`, sous-titres.
+- Upload resumable en chunks 8 Mio (`Content-Range`, pause/reprise via URL
+  `location`, `sync_upload_offset`, `resume_video_upload`), retry 429/5xx avec
+  `Retry-After` et rafraîchissement du jeton sur 401.
+- Quota local : coûts officiels, `videos.insert` 1600 u + bucket 100 appels/j,
+  `search.list` 100 u + bucket 100 appels/j, 10 000 u/j, reset à minuit PT
+  (heure d'été Pacifique calculée), avertissement à 80 %, refus au-delà,
+  limites `youtube.quota.*`.
+- Tests wiremock : upload pause/reprise, refresh de jeton, retry 429, quota
+  exact par méthode, dates PT.
+
+### T8.3 — Migration SQLite v31 (`e7628bc`)
+
+- `SCHEMA_VERSION = 31`, migration idempotente avec sauvegarde pré-migration :
+  `youtube_accounts`, `youtube_quota_usage`, `studio_jobs`, `studio_assets`.
+- Méthodes CRUD (comptes non secrets, quota, jobs, assets, marquage
+  `running` → `interrupted`) ; fixture legacy v24 attend désormais v31.
+
+### T8.2 — OAuth2 Desktop et CLI (`29af402`)
+
+- Flux loopback `127.0.0.1:<port>` + PKCE S256, URL d'autorisation avec
+  `access_type=offline` et `prompt=consent`, scopes `youtube.upload`,
+  `youtube.force-ssl`, `yt-analytics.readonly` (aucun scope monétaire).
+- Client OAuth, refresh token et access token stockés uniquement dans le
+  Secret Service (`youtube/oauth-client`, `youtube/refresh-token`,
+  `youtube/access-token`), métadonnées non secrètes seules en SQLite
+  (test : aucun secret dans les octets de la base).
+- `glm youtube login --client <json>|status|logout` ; statut sans connexion
+  → procédure Google Cloud complète ; `glm doctor` ajoute lignes YouTube
+  (credentials/token/expiration) et Studio (ffmpeg/rsvg/TTS).
+
+### T8.4 — Serveur MCP `glm-youtube` (`018850f`)
+
+- `glm mcp serve-youtube`, protocole 2025-06-18, 14 outils : channel info,
+  list videos, search, upload non bloquant (`upload_id` + statut), update,
+  thumbnail, playlists, commentaires + modération, analytics, captions.
+- Garde publication : défaut `private`, `public`/`publish_at` refusés sans
+  `confirmed_by_user=true` (message explicite), `notify_subscribers=false`.
+- Enregistré activé par défaut (`glm-youtube`) dans `mcp_servers` via
+  `seed_mcp_defaults` ; test de conformité avec `glm-mcp::McpClient`.
+
+### T8.5 — Compétence `youtube-manager` (`54f8ce4`)
+
+- SKILL.md builtin (connexion, métadonnées SEO, publication pas-à-pas,
+  planification RFC 3339, playlists, commentaires, rapport hebdo Analytics,
+  tableau des coûts, erreurs `quotaExceeded`/`invalid_grant`) ; test registre
+  + sections obligatoires. Total builtin intermédiaire : 25.
+
+### T8.6 — Crate `glm-studio` (`f310018`)
+
+- Storyboard strict (`deny_unknown_fields`, erreurs listées), slides SVG
+  1920×1080 rendues par `rsvg-convert`, miniature 1280×720, pipeline ffmpeg
+  (zoompan, `xfade`, burn-in SRT, mixage voix + musique fournie avec
+  `sidechaincompress`, H.264/AAC `+faststart`), contrôle `ffprobe`.
+- Jobs tokio persistés dans `studio_jobs`/`studio_assets`, progression,
+  annulation, reprise `interrupted`, relance ; sortie par défaut
+  `~/Videos/glm-studio/<slug>/` ; `docs/STORYBOARD.md` + exemple canonique
+  `docs/examples/storyboard-demo.json` validé par test.
+- Tests : storyboard invalide (liste), rendu réel court (~3 s) vérifié
+  ffprobe, job interrompu relançable, annulation.
+
+### T8.7 — Voix off et sous-titres (`a7058e8`)
+
+- Détection Piper (stack voix locale, export WAV) puis `edge-tts` optionnel,
+  `MockTts` pour tests ; un audio par scène, durée mesurée ffprobe, timeline
+  recalée sur l'audio, SRT global calé sur les durées mesurées ; `glm doctor`
+  affiche le moteur TTS actif.
+- Tests : narration → audio mock → durées ffprobe → offsets SRT ; synthèse
+  réelle Piper conditionnelle (ignorée si absent).
+
+### T8.8 — Serveur MCP `glm-studio` et compétence `video-producer` (`3df69ca`)
+
+- `glm mcp serve-studio`, 5 outils non bloquants : `studio_create_video`,
+  `studio_job_status` (statut + assets + `relaunchable`, images d'outil
+  miniature + 3 frames quand `done`), `studio_list_jobs`,
+  `studio_cancel_job`, `studio_render_thumbnail` ; enregistré activé par
+  défaut (`glm-studio`).
+- Compétence builtin `video-producer` (cadrage groupé, script 8–12 s/scène
+  ≤35 mots, storyboard conforme, visuels, suivi, contrôle qualité, publication
+  privée via `youtube-manager`) ; total builtin : 26. Test de conformité MCP
+  client et test réel MCP Studio conditionnel.
+
+### T8.9 — Plugins de capacité (`ef6ae72`)
+
+- Crate `glm-plugins` : manifeste `plugin.json` strict, permissions connues
+  mappées vers les scopes d'approbation, validation skills/MCP/bin/collisions
+  (nom, skill intégrée ou existante, serveur MCP), aucun code exécuté au
+  chargement, `bin/` injecté dans `PATH` des serveurs MCP, skills enregistrés
+  avec frontmatter `plugin: <nom>` (champ `plugin` ajouté au `Skill` Rust).
+- CLI `glm plugins list|check|install|remove`, chargement au démarrage Tauri,
+  `docs/PLUGIN_GUIDE.md`, exemple fonctionnel `examples/plugin-hello`
+  (compétence + serveur MCP Python `hello_world` testé via `McpClient`).
+- Tests : manifeste invalide, permission inconnue, skill/MCP manquant,
+  collisions, installation/désinstallation, CLI list/check/install/remove.
+
+### T8.10 — Validation réelle de bout en bout
+
+Scénarios exécutés :
+
+1. **Connexion YouTube réelle : bloquée** — aucun client OAuth Desktop
+   Google Cloud n'a été fourni sur la machine. `glm youtube status` affiche
+   la procédure complète :
+   ```text
+   Aucune chaîne YouTube connectée.
+     1. Créez un projet sur https://console.cloud.google.com/
+     2. Activez « YouTube Data API v3 » et « YouTube Analytics API »
+     3. Configurez l'écran de consentement OAuth (type Externe, ajoutez votre compte en testeur)
+     4. Identifiants → Créer des identifiants → ID client OAuth → Application de bureau
+     5. Téléchargez le JSON du client puis lancez :
+          glm youtube login --client /chemin/client_oauth_desktop.json
+   Scopes demandés : youtube.upload, youtube.force-ssl, yt-analytics.readonly.
+   Aucun scope monétaire (YouTube Partner) n'est jamais demandé.
+   ```
+   Les échanges/refresh OAuth et les 14 outils YouTube sont validés contre
+   mocks (wiremock) : upload non bloquant, garde `public`/`publish_at`,
+   quota, playlists, commentaires, analytics, captions.
+2–6. **Publication, miniature/playlist, planification, commentaires,
+   analytics réels : bloqués** par l'absence de connexion OAuth (dépendent du
+   scénario 1) ; les outils correspondants sont couverts par les tests mockés.
+7. **Vidéo de présentation réelle : réalisée** via `glm --db
+   /tmp/opencode/t8-10.db mcp serve-studio` (Piper réel
+   `fr_FR-siwis-medium`, 7 scènes, 174 mots, sujet « GLM Desktop : assistant
+   local pour vos idées »). Job `97dd228d-45d4-40d3-b5cb-28ac99c09fca` :
+   ```text
+   final: done output: /tmp/opencode/t8-10-final/video.mp4 images: 4
+   streams: h264 1920x1080, aac
+   duration: 67.065986 s (cible 60–90 s)
+   video.mp4 5,8 Mo · thumbnail.png 43 Ko · subtitles.srt 7 entrées
+   ```
+   Contrôle visuel des 3 frames + miniature : premier rendu à 57,87 s
+   (légèrement sous 60 s) avec sous-titres libass surdimensionnés masquant
+   les slides et miniature avec sous-titre redondant → correctifs dans cette
+   session : narration étendue (66–67 s), style libass
+   `FontSize=9, Outline=1.2, MarginV=24, MarginL/R=60`, retour à la ligne SRT
+   à 74 caractères, miniature sans sous-titre redondant, cache des frames par
+   job (`frames/<job_id>/`). Re-rendu final contrôlé : sous-titres lisibles en
+   bas sans masquer les slides, footer visible, split image et citation
+   propres, miniature 1280×720 lisible.
+8. **Chaîne complète vidéo → miniature → upload privé → playlist →
+   rapport : partiellement bloquée** (upload/playlist/rapport réels exigent
+   OAuth) ; les maillons locaux vidéo + miniature sont validés en MCP réel et
+   les maillons YouTube en tests mockés.
+9. **Contrôles transverses** :
+   - `git diff v2.13.0 --stat` : aucun fichier sous `apps/desktop/src/`.
+   - Base réelle migrée v30 → v31 avec sauvegarde
+     `glm-pre-migration-v30-1797523278589.db` (`PRAGMA user_version` = 31).
+   - `glm doctor` :
+     ```text
+     YouTube     · non connecté — glm youtube status pour la procédure Google Cloud
+     Studio      ✓ ffmpeg ✓ · rsvg-convert ✓ · TTS Piper (fr_FR-siwis-medium)
+     Diagnostic OK.
+     ```
+   - `glm plugins list` :
+     ```text
+     plugin-hello 1.0.0 [exemple] — Plugin d'exemple GLM Desktop : une compétence et un serveur MCP trivial hello_world.
+       skills      : hello-skill
+       MCP         : plugin-hello (hello-mcp)
+       permissions : skills, mcp -> scopes skill, mcp
+     ```
+
+### Vérifications T8
+
+- Test T6.1 `semantic_recall_merges_fts_and_vectors_with_rrf_order` stabilisé
+  après un échec intermittent révélé par `pnpm check` (vecteur B non colinéaire
+  `[0.8, 0.6, 0]`, tri FTS déterministe `bm25, m.rowid`).
+- `pnpm check` final **vert** (`EXIT=0`, log complet vérifié) : ESLint strict
+  + Prettier 0 erreur, typecheck, **278 tests Vitest / 63 fichiers**,
+  `cargo fmt --all -- --check`, clippy `--workspace --all-targets -D warnings`,
+  **618 tests Rust passés / 24 ignorés**, **37 tests E2E**, axe-core
+  **0 violation** sur les 14 vues.
+- Aucun secret en clair (tests, fixtures, logs, SESSION_STATE) ; tokens
+  OAuth uniquement dans le Secret Service ; SQL paramétré ; thiserror ; aucun
+  `.unwrap()` en production (vérifié par grep sur les nouvelles crates).
+- `grep -rn "TODO\|FIXME"` propre sur les fichiers nouveaux ; migration v31
+  idempotente + fixture legacy v24 → v31 verte ; approbations et liste noire
+  inchangées pour les nouveaux outils MCP ; `git diff v2.13.0 --stat --
+  apps/desktop/src/` vide.
+- Nettoyage final : toolchain temporaire `/tmp/opencode/glm-tools`, base et
+  artefacts de validation temporaires, `target/`, `node_modules/`, caches
+  pnpm/Tauri supprimés après vérification.
+
 ## Session v2.13.0 (T6.1–T6.8) — schéma SQLite v30
 
 Exécution complète du prompt `v2.13.0` (Phase A T6.1–T6.4 puis Phase B

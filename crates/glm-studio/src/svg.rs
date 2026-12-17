@@ -328,7 +328,9 @@ pub fn thumbnail_svg(storyboard: &Storyboard) -> Result<String, StudioError> {
             .first()
             .and_then(|scene| scene.title.clone())
             .filter(|title| {
-                !title.trim().is_empty() && !title.eq_ignore_ascii_case(&storyboard.title)
+                let candidate = title.trim().to_lowercase();
+                let full = storyboard.title.trim().to_lowercase();
+                !candidate.is_empty() && !full.contains(&candidate) && !candidate.contains(&full)
             })
             .map(|title| vec![title]),
         narration: String::new(),

@@ -3318,7 +3318,7 @@ impl Db {
             "SELECT m.id
              FROM user_memories_fts f JOIN user_memories m ON m.rowid = f.rowid
              WHERE user_memories_fts MATCH ?1
-             ORDER BY bm25(user_memories_fts) LIMIT ?2",
+             ORDER BY bm25(user_memories_fts), m.rowid ASC LIMIT ?2",
         )?;
         let rows = statement.query_map(params![fts, limit], |row| row.get::<_, String>(0))?;
         let mut ids = Vec::new();

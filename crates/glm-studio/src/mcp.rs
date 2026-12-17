@@ -175,7 +175,7 @@ fn job_images(job: &StudioJob) -> Vec<Value> {
         let duration = probe_video(output_path)
             .map(|probe| probe.duration_s)
             .unwrap_or(6.0);
-        let frames_dir = directory.join("frames");
+        let frames_dir = directory.join("frames").join(&job.id);
         let _ = std::fs::create_dir_all(&frames_dir);
         for (index, ratio) in [0.2_f64, 0.5, 0.8].into_iter().enumerate() {
             let frame_path = frames_dir.join(format!("frame_{index}.jpg"));

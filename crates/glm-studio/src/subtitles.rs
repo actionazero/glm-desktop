@@ -70,7 +70,7 @@ pub fn build_subtitle_entries(
 pub fn format_srt(entries: &[SubtitleEntry]) -> String {
     let mut out = String::new();
     for entry in entries {
-        let lines = wrap_subtitle(&entry.text, 64);
+        let lines = wrap_subtitle(&entry.text, 74);
         out.push_str(&format!(
             "{}\n{} --> {}\n{}\n\n",
             entry.index,

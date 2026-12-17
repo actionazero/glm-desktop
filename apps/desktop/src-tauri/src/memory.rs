@@ -534,12 +534,12 @@ mod tests {
         for (item, vector) in [
             (&fts_only, vec![0.0f32, 0.1, 0.0]),
             (&both, vec![1.0, 0.0, 0.0]),
-            (&vector_only, vec![0.8, 0.0, 0.0]),
+            (&vector_only, vec![0.8, 0.6, 0.0]),
         ] {
             db.user_memory_set_embedding(&item.id, "fake-embed", &vector)
                 .expect("embedding");
         }
-        // Requête FTS "rongeur" : A puis C ; vecteur : C (cos 1) puis B (cos 0.8).
+        // Requête FTS "rongeur" : A puis C ; vecteur : C (cos 1) puis B (cos 0.8, [0.8,0.6,0]).
         let fts = db.user_memory_search_fts("rongeur", 8).expect("fts");
         assert_eq!(fts.len(), 2);
         assert_eq!(fts[0], fts_only.id);
