@@ -1,9 +1,10 @@
-# État de session — 2026-12-17 — Release 2.12.0
+# État de session — 2026-12-17 — Release 2.13.0
 
-## Session v2.13.0 (T6.1–T6.8) — schéma SQLite v30, sans bump de version
+## Session v2.13.0 (T6.1–T6.8) — schéma SQLite v30
 
 Exécution complète du prompt `v2.13.0` (Phase A T6.1–T6.4 puis Phase B
-T6.5–T6.8). La release 2.13.0 reste hors périmètre (session T7 séparée).
+T6.5–T6.8). La release 2.13.0 et l'installation locale sont décrites en
+session T7 ci-dessous.
 
 ### T6.1 — Mémoire utilisateur vectorielle (`de6799c`)
 
@@ -125,9 +126,34 @@ T6.5–T6.8). La release 2.13.0 reste hors périmètre (session T7 séparée).
 - Migration v30 idempotente avec sauvegarde pré-migration ; test de
   restauration du fixture legacy v24 toujours vert (`schema_version = 30`).
 - Aucun secret en clair dans tests/logs/fixtures ; parité i18n fr/en
-  vérifiée ; aucun bump de version (2.12.2 conservée pour la session T7).
+  vérifiée ; la version 2.13.0 est appliquée en session T7.
 - Nettoyage : toolchain temporaire `/tmp/opencode/glm-tools`, `target/`,
   `node_modules/` et caches supprimés après vérification.
+
+## T7 — Release 2.13.0 et installation locale
+
+- Bump version 2.13.0 : `Cargo.toml`, `Cargo.lock` (11 crates internes),
+  `package.json`, `apps/desktop/package.json`,
+  `apps/desktop/src-tauri/tauri.conf.json`, `PKGBUILD`, `README.md`,
+  `packaging/README.md`, `docs/RELEASE.md`, `docs/CHANGELOG.md`.
+- Audits : `pnpm audit --prod --audit-level=high` OK ; `cargo audit` aucune
+  vulnérabilité (2 avertissements `unmaintained` sans correctif : `chrono`,
+  `ttf-parser`) ; `cargo deny check` vert (advisories, bans, licenses,
+  sources).
+- Assets construits, signés et vérifiés :
+  - `glm-desktop-2.13.0-1-x86_64.pkg.tar.zst` — 19 472 524 o, SHA256
+    `e147ea5292da94c81496ec262065289cd27e430eaa7f6d778518c5a11adde7ef` ;
+    signatures GPG (`46FCE34AF0175C79A90B3D75821961D28AC97C4C`) et Minisign
+    (`7FB346E3F413B8C1`) vérifiées ;
+  - `GLM-Desktop_2.13.0_amd64.AppImage` — 118 446 584 o, SHA256
+    `a21f5f92aa1dd5eee93b85554248274abb1669cbce3d2ddab879b469eb923dc3` ;
+    lancée sur base isolée : `GLM_STARTUP_MS=604` ;
+  - `SHA256SUMS` et signatures `.asc` vérifiées.
+- Installation locale : `pkexec pacman -U glm-desktop-2.13.0-1-x86_64.pkg.tar.zst`
+  OK ; `pacman -Q glm-desktop` = `2.13.0-1` ; `glm --version` = `glm 2.13.0` ;
+  `glm doctor` OK (`GLM Desktop 2.13.0`, schéma SQLite v30, 28/28 souvenirs
+  indexés vectoriellement, embeddings Ollama `nomic-embed-text`) ; démarrage
+  de l'application installée sur base isolée : `GLM_STARTUP_MS=514`.
 
 ## Correctif 2.12.2 — champs de formulaire de la modale de mission
 

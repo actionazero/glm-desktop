@@ -2,7 +2,7 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
-## [Unreleased] — série 2.13.0 (schéma v30)
+## [2.13.0] — 2026-12-17
 
 ### Ajouté
 - **Mémoire vectorielle (T6.1)** : embeddings asynchrones par souvenir
@@ -40,9 +40,24 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   rapide dans le Composer.
 
 ### Vérifications
-- `pnpm check` vert (Vitest, fmt, clippy `-D warnings`, Rust, E2E, axe-core),
-  migration v30 idempotente avec sauvegarde pré-migration, test de restauration
-  legacy v24 toujours vert. Aucun bump de version (release T7 séparée).
+- `pnpm check` vert : **278 tests Vitest / 63 fichiers**, Rust **550 passés /
+  24 ignorés**, **37 tests E2E**, axe-core **0 violation** sur 14 vues, fmt et
+  clippy `-D warnings`.
+- Migration v30 idempotente avec sauvegarde pré-migration, test de restauration
+  legacy v24 toujours vert (`schema_version = 30`).
+- Audits : `pnpm audit --prod --audit-level=high` OK ; `cargo audit` aucune
+  vulnérabilité (2 avertissements `unmaintained` sans correctif : `chrono`,
+  `ttf-parser`) ; `cargo deny check` vert (advisories, bans, licenses,
+  sources).
+- Assets : `glm-desktop-2.13.0-1-x86_64.pkg.tar.zst` (19 472 524 octets,
+  SHA256 `e147ea5292da94c81496ec262065289cd27e430eaa7f6d778518c5a11adde7ef`),
+  `GLM-Desktop_2.13.0_amd64.AppImage` (118 446 584 octets, SHA256
+  `a21f5f92aa1dd5eee93b85554248274abb1669cbce3d2ddab879b469eb923dc3`),
+  `SHA256SUMS`, signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=604`).
+- Installation locale : `pkexec pacman -U` OK, `glm --version` = `glm 2.13.0`,
+  `glm doctor` OK (schéma SQLite v30, 28/28 souvenirs indexés), démarrage
+  installé sur base isolée `GLM_STARTUP_MS=514`.
 
 ## [2.12.2] — 2026-12-17
 

@@ -32,16 +32,21 @@ télémétrie ni compte.
   (protocole 2025-06-18), Computer Use Wayland, automatisations, bibliothèque
   de prompts et Studio Git.
 - **RAG, images et voix** — documents locaux (PDF, Office, EPUB, HTML…),
-  recherche hybride BM25 + embeddings, génération locale ComfyUI/A1111 ou cloud
-  opt-in, OCR, dictée Superwhisper et synthèse Piper.
+  recherche hybride BM25 + embeddings, auto-RAG optionnel en conversation avec
+  sources, génération locale ComfyUI/A1111 ou cloud opt-in, OCR, dictée
+  Superwhisper et synthèse Piper.
+- **Mémoire, coûts et fiabilité** — rappel sémantique des souvenirs (RRF),
+  tableau de bord des coûts 30 jours avec budgets mensuels par provider,
+  fiabilité des adaptateurs et recommandation de mission.
 - **Sécurité et confiance** — approbations révocables, liste noire prioritaire,
-  sandbox `bwrap`, cloud désactivable, aucune télémétrie ; releases signées
-  GPG et Minisign ; secrets au trousseau uniquement.
+  sandbox `bwrap`, défense anti prompt-injection (contenus externes encapsulés,
+  politique `log`/`strict`), cloud désactivable, aucune télémétrie ; releases
+  signées GPG et Minisign ; secrets au trousseau uniquement.
 - **Palette Ctrl+K** — 9 sources groupées (conversations, messages, documents,
   bots, compétences, connecteurs, automatisations, prompts, réglages), sans
   nouvel index, moins de 100 ms.
-- **Qualité mesurée** — `pnpm check` vert : 261 tests Vitest / 58 fichiers,
-  513 tests Rust passés, 36 tests E2E ; axe-core : **0 violation** sur les 13
+- **Qualité mesurée** — `pnpm check` vert : 278 tests Vitest / 63 fichiers,
+  550 tests Rust passés, 37 tests E2E ; axe-core : **0 violation** sur les 14
   vues auditées, ESLint strict + Prettier.
 
 ## Captures
@@ -59,13 +64,13 @@ Seuls le **paquet Arch local** et l'**AppImage** sont pris en charge.
 ```bash
 # Arch / Omarchy — paquet local
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.12.2-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.12.2
+pkexec pacman -U glm-desktop-2.13.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.13.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage
-chmod +x GLM-Desktop_2.12.2_amd64.AppImage
-./GLM-Desktop_2.12.2_amd64.AppImage
+chmod +x GLM-Desktop_2.13.0_amd64.AppImage
+./GLM-Desktop_2.13.0_amd64.AppImage
 ```
 
 Prérequis Arch : `base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1 libsoup3`,
@@ -84,8 +89,8 @@ Clé de signature : `46FCE34AF0175C79A90B3D75821961D28AC97C4C`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.12.2-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.12.2-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.13.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.13.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé

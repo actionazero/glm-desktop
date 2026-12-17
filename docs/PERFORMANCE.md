@@ -126,17 +126,16 @@ Tool-calling vérifié en local avec `qwen3:8b` : `list_directory` exécuté en
 pleine génération (2 itérations, réponse « 10 »), et avec `qwen2.5:1.5b`.
 
 
-## Paquet final installé (v2.12.2)
+## Paquet final installé (v2.13.0)
 
 Paquet Arch local construit avec `makepkg -f --nodeps` et installé avec
-`pkexec pacman -U` (vérifié au début de la session ; build final avec correctif
-Computer Use inclus) :
+`pkexec pacman -U` :
 
 | Métrique | Valeur |
 |---|---|
-| Version | `glm-desktop 2.12.2-1` / `glm 2.12.2` |
-| Archive | `glm-desktop-2.12.2-1-x86_64.pkg.tar.zst` (~19 Mo) |
-| Démarrage interface prête | 584–865 ms (`GLM_STARTUP_MS`, base isolée) |
+| Version | `glm-desktop 2.13.0-1` / `glm 2.13.0` |
+| Archive | `glm-desktop-2.13.0-1-x86_64.pkg.tar.zst` (~19 Mo) |
+| Démarrage interface prête | 514 ms installé / 604 ms AppImage (`GLM_STARTUP_MS`, base isolée) |
 | Optimisations | sections Réglages lazy, listes virtualisées > 100, CSS par vue |
-| Migration SQLite | v24 → v29 automatique avec sauvegarde pré-migration |
+| Migration SQLite | v29 → v30 automatique avec sauvegarde pré-migration |
 
