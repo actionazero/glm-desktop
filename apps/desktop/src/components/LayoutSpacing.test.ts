@@ -11,6 +11,7 @@ function read(path: string): string {
 const app = read("../styles/app.css");
 const settings = read("../styles/settings.css");
 const conversation = read("../styles/conversation.css");
+const bots = read("../styles/bots.css");
 const tokens = read("../../../../packages/ui/src/tokens.css");
 
 describe("Grille d'espacement et layouts", () => {
@@ -41,6 +42,13 @@ describe("Grille d'espacement et layouts", () => {
     expect(app).toContain("padding: var(--space-2) var(--space-3) var(--space-3)");
     expect(app).toContain("text-overflow: ellipsis");
     expect(app).toContain("white-space: nowrap");
+  });
+
+  it("les champs de formulaire (.field) sont stylés dès le boot", () => {
+    expect(app).toContain(".field {");
+    expect(app).toContain(".field textarea {");
+    expect(app).toContain("width: 100%");
+    expect(bots).not.toContain(".field {");
   });
 
   it("le bouton Conversation de la topbar est stylé dès le boot", () => {

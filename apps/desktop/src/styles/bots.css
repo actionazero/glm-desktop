@@ -182,50 +182,6 @@
   align-self: flex-start;
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.field > span:first-child {
-  color: var(--text-3);
-  font-size: var(--text-xs);
-}
-
-.field input,
-.field select,
-.field textarea,
-.memory-form textarea {
-  width: 100%;
-  padding: 9px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
-  outline: none;
-  background: var(--bg-2);
-  color: var(--text-1);
-  font-size: var(--text-md);
-}
-
-.field input:focus,
-.field select:focus,
-.field textarea:focus,
-.memory-form textarea:focus {
-  border-color: rgba(124, 107, 255, 0.5);
-  box-shadow: 0 0 0 3px var(--accent-softer);
-}
-
-.field textarea {
-  line-height: 1.55;
-  resize: vertical;
-}
-
-.field-hint {
-  color: var(--text-3);
-  font-size: 11px;
-}
-
 .modal--editor {
   width: min(680px, 100%);
 }
