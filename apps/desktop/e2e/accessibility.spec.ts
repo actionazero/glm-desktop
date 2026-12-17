@@ -1,5 +1,6 @@
-//! Audit d'accessibilité axe-core sur 4 vues réelles (accueil, chat,
-//! connexions, réglages) : aucun violation critique ou bloquante.
+//! Audit d'accessibilité axe-core sur les vues réelles (accueil, chat,
+//! connexions, réglages et les 9 vues secondaires) : aucune violation
+//! critique ou bloquante.
 
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
@@ -133,6 +134,29 @@ test("axe — réglages", async ({ page }) => {
   await expect(page.locator(".settings-view")).toBeVisible();
   await audit(page, "réglages");
 });
+
+const SECONDARY_VIEWS = [
+  { label: "Botothèque", selector: ".bots-view" },
+  { label: "MCP", selector: ".mcp-view" },
+  { label: "Compétences", selector: ".skills-view" },
+  { label: "Flotte", selector: ".fleet-view" },
+  { label: "Documents", selector: ".documents-view" },
+  { label: "Galerie", selector: ".gallery-view" },
+  { label: "Studio", selector: ".studio-view" },
+  { label: "Automatisations", selector: ".automations-view" },
+  { label: "Conversation", selector: ".conversation-view" },
+] as const;
+
+for (const view of SECONDARY_VIEWS) {
+  test(`axe — ${view.label}`, async ({ page }) => {
+    await openSeeded(page);
+    const item = page.locator(".sidebar-nav").getByRole("button", { name: view.label });
+    await item.scrollIntoViewIfNeeded();
+    await item.click();
+    await expect(page.locator(view.selector)).toBeVisible();
+    await audit(page, view.label);
+  });
+}
 
 test("clavier — les modales se ferment avec Échap et gardent un focus utile", async ({ page }) => {
   await openSeeded(page);

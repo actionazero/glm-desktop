@@ -280,10 +280,10 @@ export function StudioTree() {
 
       <div
         className="studio-tree-scroll"
-        role="tree"
-        aria-label={t("studio.tree")}
+        role={flattened.length > 0 ? "tree" : undefined}
+        aria-label={flattened.length > 0 ? t("studio.tree") : undefined}
         ref={treeRef}
-        tabIndex={0}
+        tabIndex={flattened.length > 0 ? 0 : undefined}
         onKeyDown={onKeyDown}
       >
         {flattened.length === 0 && <p className="studio-tree-note">{t("studio.emptyDir")}</p>}
