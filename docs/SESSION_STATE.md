@@ -25,6 +25,18 @@
   `GLM-Desktop_2.14.1_amd64.AppImage` (118 901 240 o, SHA256
   `1a251668e3c9a6e04678cf08832350d106af0faa68bd36f8e7e4ea61b025b7ec`) ;
   signatures GPG/Minisign et `SHA256SUMS` vérifiées (`GLM_STARTUP_MS=580`).
+- Publication : commit `4ffac49`, tag signé GPG `v2.14.1`, release GitHub
+  `https://github.com/actionazero/glm-desktop/releases/tag/v2.14.1` avec les
+  7 assets.
+- Installation locale : `pkexec pacman -U` OK, `pacman -Q glm-desktop` =
+  `2.14.1-1`, `glm --version` = `glm 2.14.1`, `glm doctor` OK ; configuration
+  réelle basculée sur OpenRouter (`images.provider=openrouter`,
+  `images.providerId=openrouter`, `images.model=google/gemini-nano-banana-3`,
+  `images.cloudEnabled=true`, 1024×1024) ; démarrage installé sur base isolée
+  `GLM_STARTUP_MS=479`.
+- Nettoyage : toolchain temporaire, répertoire de release, artefacts de
+  validation, `target/`, `node_modules/`, `pkg/`, `src/`, caches pnpm/Tauri et
+  fichiers temporaires supprimés ; arbre git propre.
 
 # État de session — 2026-12-17 — Release 2.14.0
 
