@@ -37,7 +37,8 @@ Piloter la chaîne YouTube de l'utilisateur depuis la conversation, avec des gar
 - `youtube_upload_status` : progression et lien final de l'upload.
 - `youtube_update_video`, `youtube_set_thumbnail`.
 - `youtube_playlist_create`, `youtube_playlist_add`.
-- `youtube_list_comments`, `youtube_reply_comment`, `youtube_moderate_comment`.
+- `youtube_list_comments`, `youtube_reply_comment`,
+  `youtube_moderate_comment`, `youtube_delete_comment`.
 - `youtube_analytics_report` : YouTube Analytics v2 (`ids=channel==MINE`).
 - `youtube_upload_captions` : envoi optionnel de sous-titres SRT.
 
@@ -78,7 +79,8 @@ Piloter la chaîne YouTube de l'utilisateur depuis la conversation, avec des gar
 1. Lire les fils avec `youtube_list_comments(video_id, max_results)`.
 2. Répondre avec `youtube_reply_comment(parent_id, text)` ; proposer le texte avant envoi si le ton est sensible.
 3. Modérer avec `youtube_moderate_comment(comment_id, moderation_status)` : `heldForReview`, `published` ou `rejected`.
-4. Ne jamais supprimer un contenu extérieur au périmètre demandé ; documenter chaque action.
+4. L'API YouTube ne permet pas de créer un commentaire racine (seulement des réponses à un commentaire existant, créé dans YouTube Studio) ; utiliser `youtube_delete_comment(comment_id)` pour nettoyer un commentaire de test ou une erreur.
+5. Ne jamais supprimer un contenu extérieur au périmètre demandé ; documenter chaque action.
 
 ## Rapport hebdomadaire de la chaîne
 - Période : 7 derniers jours et fenêtre 28 jours pour les top vidéos.

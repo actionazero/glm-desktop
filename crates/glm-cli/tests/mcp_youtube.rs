@@ -24,15 +24,15 @@ async fn youtube_mcp_server_conforms_to_mcp_client() {
     }
     client.ping().await.expect("ping");
     let result = client
-        .call_tool("youtube_channel_info", serde_json::json!({}))
+        .call_tool("youtube_search", serde_json::json!({}))
         .await
         .expect("tools/call");
     assert!(
         result.is_error,
-        "sans OAuth le tool doit signaler une erreur"
+        "un paramètre manquant doit signaler une erreur"
     );
     assert!(
-        result.text.contains("client OAuth absent") || result.text.contains("absent"),
+        result.text.contains("query"),
         "message inattendu : {}",
         result.text
     );

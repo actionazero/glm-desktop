@@ -25,9 +25,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   pré-migration ajoutant `youtube_accounts`, `youtube_quota_usage`,
   `studio_jobs`, `studio_assets` ; fixture legacy v24 migrée jusqu'à v31.
 - **Serveur MCP `glm-youtube` (T8.4)** : `glm mcp serve-youtube` (stdio,
-  protocole 2025-06-18) avec 14 outils (chaîne, vidéos, recherche, upload
+  protocole 2025-06-18) avec 15 outils (chaîne, vidéos, recherche, upload
   non bloquant + statut, mise à jour, miniature, playlists, commentaires,
-  modération, Analytics, sous-titres), garde de publication
+  modération + suppression, Analytics, sous-titres), garde de publication
   `public`/`publish_at` exigeant `confirmed_by_user=true`, défaut privé,
   enregistré activé par défaut dans `mcp_servers`.
 - **Compétence `youtube-manager` (T8.5)** : workflow métier complet
@@ -58,11 +58,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   plugin, serveurs MCP avec `bin/` dans le `PATH`, aucun code exécuté au
   chargement ; CLI `glm plugins list|check|install|remove`,
   `docs/PLUGIN_GUIDE.md`, exemple fonctionnel `examples/plugin-hello`.
-- **Validation réelle (T8.10)** : `glm doctor` v31 sur la base réelle
-  (sauvegarde pré-migration `glm-pre-migration-v30-*`), rendu réel Piper de
-  67,07 s en 1920×1080 H.264/AAC avec 7 scènes, sous-titres et miniature
-  contrôlés visuellement (correction taille/marges sous-titres et cache
-  frames par job), `glm plugins list` et absence totale de diff UI.
+- **Validation réelle (T8.10)** : connexion OAuth réelle sur la chaîne
+  Action Azero, upload privé réel `RjgXZ0uaKXU` (vidéo Studio 12,14 s),
+  miniature, playlist privée `PLUTjgMeWJmn8`, planification `publishAt`
+  J+1 puis remise en privé, rapport Analytics 28 jours, rendu réel Piper de
+  67,07 s en 1920×1080 H.264/AAC contrôlé visuellement (correction
+  sous-titres/frames), outil `youtube_delete_comment` ajouté, limitation
+  commentaires du compte documentée, `glm doctor` v31 avec sauvegarde
+  pré-migration, `glm plugins list` et absence totale de diff UI.
 - **Documentation (T8.11)** : README (section capacités agent, prérequis,
   compteurs), `docs/ARCHITECTURE.md`, `docs/STORYBOARD.md`,
   `docs/PLUGIN_GUIDE.md`, `docs/SESSION_STATE.md`.

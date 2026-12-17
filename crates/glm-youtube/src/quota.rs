@@ -83,6 +83,10 @@ pub fn quota_spec(method: &str) -> Option<QuotaSpec> {
             units: 50,
             bucket: None,
         },
+        "comments.delete" => QuotaSpec {
+            units: 50,
+            bucket: None,
+        },
         "comments.setModerationStatus" => QuotaSpec {
             units: 50,
             bucket: None,

@@ -277,6 +277,12 @@ impl YoutubeService {
                 let response = client.comment_threads_list(video_id, max_results).await?;
                 Ok(format_response(response.data, response.quota_warning))
             }
+            "youtube_delete_comment" => {
+                let comment_id = required_str(arguments, "comment_id")?;
+                let client = self.build_client()?;
+                let response = client.comments_delete(comment_id).await?;
+                Ok(format_response(response.data, response.quota_warning))
+            }
             "youtube_reply_comment" => {
                 let parent_id = required_str(arguments, "parent_id")?;
                 let text = required_str(arguments, "text")?;
@@ -700,6 +706,15 @@ pub fn tool_definitions() -> Value {
             }
         },
         {
+            "name": "youtube_delete_comment",
+            "description": "Supprime un commentaire ou une réponse (commentaires.delete).",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "comment_id": { "type": "string" } },
+                "required": ["comment_id"]
+            }
+        },
+        {
             "name": "youtube_reply_comment",
             "description": "Répond à un commentaire ou à un fil de commentaires.",
             "inputSchema": {
@@ -938,6 +953,7 @@ mod tests {
             "youtube_playlist_create",
             "youtube_playlist_add",
             "youtube_list_comments",
+            "youtube_delete_comment",
             "youtube_reply_comment",
             "youtube_moderate_comment",
             "youtube_analytics_report",
@@ -1051,6 +1067,12 @@ mod tests {
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({"id":"reply-1"})))
             .mount(&server)
             .await;
+        Mock::given(method("DELETE"))
+            .and(path("/youtube/v3/comments"))
+            .and(query_param("id", "C1"))
+            .respond_with(ResponseTemplate::new(204))
+            .mount(&server)
+            .await;
         Mock::given(method("POST"))
             .and(path("/youtube/v3/comments/setModerationStatus"))
             .and(query_param("moderationStatus", "heldForReview"))
@@ -1101,6 +1123,7 @@ mod tests {
                 "PLI1",
             ),
             ("youtube_list_comments", json!({"video_id":"vid-1"}), "C1"),
+            ("youtube_delete_comment", json!({"comment_id":"C1"}), "{}"),
             (
                 "youtube_reply_comment",
                 json!({"parent_id":"C1","text":"Merci !"}),

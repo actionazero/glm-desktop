@@ -559,6 +559,24 @@ impl YoutubeClient {
         .await
     }
 
+    pub async fn comments_delete(
+        &self,
+        comment_id: &str,
+    ) -> Result<ApiResponse<Value>, YoutubeError> {
+        if comment_id.trim().is_empty() {
+            return Err(YoutubeError::InvalidInput("comment_id requis".to_string()));
+        }
+        let url = format!("{}/comments", self.endpoints.data_api);
+        self.request_json(
+            Method::DELETE,
+            url,
+            &[("id", comment_id.trim())],
+            None,
+            "comments.delete",
+        )
+        .await
+    }
+
     pub async fn comments_update(
         &self,
         comment_id: &str,

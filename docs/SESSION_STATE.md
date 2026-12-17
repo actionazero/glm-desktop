@@ -43,9 +43,10 @@ sans bump de version, sans aucune modification sous `apps/desktop/src/`
 
 ### T8.4 — Serveur MCP `glm-youtube` (`018850f`)
 
-- `glm mcp serve-youtube`, protocole 2025-06-18, 14 outils : channel info,
+- `glm mcp serve-youtube`, protocole 2025-06-18, 15 outils : channel info,
   list videos, search, upload non bloquant (`upload_id` + statut), update,
-  thumbnail, playlists, commentaires + modération, analytics, captions.
+  thumbnail, playlists, commentaires + modération + suppression, analytics,
+  captions.
 - Garde publication : défaut `private`, `public`/`publish_at` refusés sans
   `confirmed_by_user=true` (message explicite), `notify_subscribers=false`.
 - Enregistré activé par défaut (`glm-youtube`) dans `mcp_servers` via
@@ -107,68 +108,96 @@ sans bump de version, sans aucune modification sous `apps/desktop/src/`
 
 ### T8.10 — Validation réelle de bout en bout
 
-Scénarios exécutés :
+Validation réelle exécutée sur la chaîne **Action Azero**
+(`UCB1KwxJRQqfqDFsRk6I75Jg`) avec le client OAuth Desktop fourni par
+l'utilisateur (jamais affiché ; importé dans le Secret Service) :
 
-1. **Connexion YouTube réelle : bloquée** — aucun client OAuth Desktop
-   Google Cloud n'a été fourni sur la machine. `glm youtube status` affiche
-   la procédure complète :
+1. **Connexion réelle : OK**. `glm youtube login --client <fichier.json>` a
+   ouvert le consentement Google (compte Action Azero) puis le callback
+   loopback :
    ```text
-   Aucune chaîne YouTube connectée.
-     1. Créez un projet sur https://console.cloud.google.com/
-     2. Activez « YouTube Data API v3 » et « YouTube Analytics API »
-     3. Configurez l'écran de consentement OAuth (type Externe, ajoutez votre compte en testeur)
-     4. Identifiants → Créer des identifiants → ID client OAuth → Application de bureau
-     5. Téléchargez le JSON du client puis lancez :
-          glm youtube login --client /chemin/client_oauth_desktop.json
-   Scopes demandés : youtube.upload, youtube.force-ssl, yt-analytics.readonly.
-   Aucun scope monétaire (YouTube Partner) n'est jamais demandé.
+   YouTube connecté : Action Azero (UCB1KwxJRQqfqDFsRk6I75Jg)
+   Jeton valide jusqu'au 17/12/2026 18:20.
    ```
-   Les échanges/refresh OAuth et les 14 outils YouTube sont validés contre
-   mocks (wiremock) : upload non bloquant, garde `public`/`publish_at`,
-   quota, playlists, commentaires, analytics, captions.
-2–6. **Publication, miniature/playlist, planification, commentaires,
-   analytics réels : bloqués** par l'absence de connexion OAuth (dépendent du
-   scénario 1) ; les outils correspondants sont couverts par les tests mockés.
-7. **Vidéo de présentation réelle : réalisée** via `glm --db
-   /tmp/opencode/t8-10.db mcp serve-studio` (Piper réel
-   `fr_FR-siwis-medium`, 7 scènes, 174 mots, sujet « GLM Desktop : assistant
-   local pour vos idées »). Job `97dd228d-45d4-40d3-b5cb-28ac99c09fca` :
+   `glm youtube status` : chaîne, scopes `yt-analytics.readonly`,
+   `youtube.force-ssl`, `youtube.upload`, client OAuth ✓, refresh token ✓,
+   jeton valide. `glm doctor` :
+   ```text
+   YouTube     ✓ Action Azero · credentials ✓ · token valide jusqu'au 17/12/2026 18:20
+   Studio      ✓ ffmpeg ✓ · rsvg-convert ✓ · TTS Piper (fr_FR-siwis-medium)
+   Diagnostic OK.
+   ```
+2. **Publication en chat (privée) : OK**. Vidéo de test réelle produite par
+   le Studio via MCP (`studio_create_video`, job
+   `a4f5b7c4-1381-4032-9ef7-e08d5aefb71e`, 2 scènes Piper, 12,14 s, MP4
+   1920×1080 + miniature). Upload via `youtube_upload_video` non bloquant :
+   `upload_id=37aae357-60ba-4604-9697-22312e80021d`, progression 0 → 100 %,
+   puis `status=done`, `videoId=RjgXZ0uaKXU`, `https://youtu.be/RjgXZ0uaKXU`,
+   titre « Test GLM Desktop — Studio vidéo (privé) », description structurée
+   avec chapitres 00:00/00:05, tags et catégorie 28. Vérifié `privacyStatus:
+   private` via `videos.list` et dans YouTube Studio (page Détails de la
+   vidéo). Aucune publication publique.
+3. **Miniature + playlist : OK**. `youtube_set_thumbnail(RjgXZ0uaKXU,
+   thumbnail.png)` → `thumbnailSetResponse` (maxres 1280×720).
+   `youtube_playlist_create` → playlist privée `PLUTjgMeWJmn8` « GLM Desktop —
+   tests privés » ; `youtube_playlist_add` → item
+   `UExVVGpnTWVXSm1uOC41NkI0NEY2RDEwNTU3Q0M2` ; vérifié par `playlistItems` :
+   1 élément `RjgXZ0uaKXU` dans `PLUTjgMeWJmn8`.
+4. **Planification : OK**. `youtube_update_video` avec `publish_at` RFC 3339
+   `2026-12-18T10:00:00Z` et `confirmed_by_user=true` → réponse
+   `privacyStatus=private`, `publishAt=2026-12-18T10:00:00Z`. Remise en privé
+   immédiate via `youtube_update_video(privacy_status=private)` puis
+   vérification `videos.list` : `privacyStatus=private`, `publishAt=None`.
+5. **Commentaires : bloqué par restriction réelle du compte**. Le test
+   `youtube_list_comments(RjgXZ0uaKXU)` renvoie `403 commentsDisabled` sur la
+   vidéo privée ; dans YouTube Studio, la zone de commentaire affiche « Ce
+   compte n'est pas autorisé à créer des commentaires » (vérification du
+   compte/téléphone requise par YouTube). L'API `comments.insert` refuse par
+   ailleurs la création d'un commentaire racine (`400 parentIdMissing`, seules
+   les réponses sont supportées). Correctif livré : ajout de l'outil
+   `youtube_delete_comment` (`comments.delete`, 50 u) et retrait de l'outil
+   top-level non supporté ; `youtube_reply_comment`,
+   `youtube_moderate_comment` et `youtube_delete_comment` restent couverts
+   par les tests mockés. Le nettoyage réel d'un commentaire de test reste à
+   refaire quand le compte sera autorisé à commenter.
+6. **Analytics réel : OK**. `youtube_analytics_report` sur 28 jours
+   (`2026-11-20` → `2026-12-17`, `ids=channel==MINE`,
+   `metrics=views,estimatedMinutesWatched,subscribersGained,subscribersLost`,
+   `dimensions=day`) → HTTP 200, `columnHeaders` conformes, `rows: []`
+   (chaîne récente, vidéo de test privée sans données analysées). La variante
+   `dimensions=video` avec ces métriques renvoie `400 badRequest` (combinaison
+   non supportée par l'API Analytics).
+7. **Vidéo de présentation réelle : OK**. Rendu Piper réel 7 scènes
+   (`fr_FR-siwis-medium`, 174 mots, sujet « GLM Desktop : assistant local
+   pour vos idées »), job `97dd228d-45d4-40d3-b5cb-28ac99c09fca` :
    ```text
    final: done output: /tmp/opencode/t8-10-final/video.mp4 images: 4
    streams: h264 1920x1080, aac
    duration: 67.065986 s (cible 60–90 s)
    video.mp4 5,8 Mo · thumbnail.png 43 Ko · subtitles.srt 7 entrées
    ```
-   Contrôle visuel des 3 frames + miniature : premier rendu à 57,87 s
-   (légèrement sous 60 s) avec sous-titres libass surdimensionnés masquant
-   les slides et miniature avec sous-titre redondant → correctifs dans cette
-   session : narration étendue (66–67 s), style libass
-   `FontSize=9, Outline=1.2, MarginV=24, MarginL/R=60`, retour à la ligne SRT
-   à 74 caractères, miniature sans sous-titre redondant, cache des frames par
+   Contrôle visuel des 3 frames + miniature : premier rendu à 57,87 s avec
+   sous-titres libass surdimensionnés, footer chevauché et miniature avec
+   sous-titre redondant → correctifs : narration étendue (66–67 s), style
+   libass `FontSize=9, Outline=1.2, MarginV=24, MarginL/R=60`, retour SRT à
+   74 caractères, miniature sans sous-titre redondant, cache des frames par
    job (`frames/<job_id>/`). Re-rendu final contrôlé : sous-titres lisibles en
    bas sans masquer les slides, footer visible, split image et citation
    propres, miniature 1280×720 lisible.
 8. **Chaîne complète vidéo → miniature → upload privé → playlist →
-   rapport : partiellement bloquée** (upload/playlist/rapport réels exigent
-   OAuth) ; les maillons locaux vidéo + miniature sont validés en MCP réel et
-   les maillons YouTube en tests mockés.
+   rapport : OK** via les seuls serveurs MCP (aucune UI) — vidéo Studio
+   12,14 s + miniature, upload privé `RjgXZ0uaKXU`, miniature définie,
+   playlist `PLUTjgMeWJmn8`, rapport Analytics 28 jours.
 9. **Contrôles transverses** :
    - `git diff v2.13.0 --stat` : aucun fichier sous `apps/desktop/src/`.
    - Base réelle migrée v30 → v31 avec sauvegarde
      `glm-pre-migration-v30-1797523278589.db` (`PRAGMA user_version` = 31).
-   - `glm doctor` :
-     ```text
-     YouTube     · non connecté — glm youtube status pour la procédure Google Cloud
-     Studio      ✓ ffmpeg ✓ · rsvg-convert ✓ · TTS Piper (fr_FR-siwis-medium)
-     Diagnostic OK.
-     ```
-   - `glm plugins list` :
-     ```text
-     plugin-hello 1.0.0 [exemple] — Plugin d'exemple GLM Desktop : une compétence et un serveur MCP trivial hello_world.
-       skills      : hello-skill
-       MCP         : plugin-hello (hello-mcp)
-       permissions : skills, mcp -> scopes skill, mcp
-     ```
+   - `glm doctor` : `YouTube ✓ Action Azero · credentials ✓ · token valide`,
+     `Studio ✓ ffmpeg ✓ · rsvg-convert ✓ · TTS Piper (fr_FR-siwis-medium)`,
+     `Diagnostic OK.`
+   - `glm plugins list` : `plugin-hello 1.0.0 [exemple]` avec skill
+     `hello-skill`, serveur MCP `hello-mcp`, permissions `skills, mcp -> scopes
+     skill, mcp`.
 
 ### Vérifications T8
 
