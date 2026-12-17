@@ -2,6 +2,7 @@
 //! pipeline ffmpeg et jobs vidéo persistés.
 
 pub mod error;
+pub mod mcp;
 pub mod render;
 pub mod service;
 pub mod storyboard;
@@ -10,6 +11,7 @@ pub mod svg;
 pub mod tts;
 
 pub use error::StudioError;
+pub use mcp::{handle_request, serve_stdio, tool_definitions};
 pub use render::{
     binary_available, measure_audio_duration, output_video_path, probe_video, render_storyboard,
     PipelineOptions, PipelineResult, RenderedAsset, VideoProbe, TRANSITION_S,

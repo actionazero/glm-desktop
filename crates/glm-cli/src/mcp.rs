@@ -28,8 +28,24 @@ pub fn run(global: &Global, args: &[String]) -> ExitCode {
             }
         }
         Some("serve-studio") => {
-            eprintln!("Serveur MCP Studio disponible à partir de la Phase C.");
-            ExitCode::from(2)
+            if args.len() > 1 {
+                eprintln!("{}", unknown(&args[1]));
+                return ExitCode::from(2);
+            }
+            let db = match open_db(global) {
+                Ok(db) => db,
+                Err(error) => {
+                    eprintln!("{error}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            match glm_studio::serve_stdio(db) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("Serveur MCP Studio : {error}");
+                    ExitCode::FAILURE
+                }
+            }
         }
         Some("help" | "--help" | "-h") | None => {
             println!(

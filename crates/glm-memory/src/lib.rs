@@ -3629,7 +3629,15 @@ impl Db {
             "INSERT OR IGNORE INTO mcp_servers
                 (id, name, command, args, env, transport, enabled, created_at)
              VALUES ('glm-youtube', 'YouTube', ?1, ?2, '{}', 'stdio', 1, ?3)",
-            params![cli, youtube_args, now],
+            params![&cli, youtube_args, now],
+        )?;
+        let studio_args =
+            serde_json::to_string(&["mcp", "serve-studio"]).unwrap_or_else(|_| "[]".into());
+        connection.execute(
+            "INSERT OR IGNORE INTO mcp_servers
+                (id, name, command, args, env, transport, enabled, created_at)
+             VALUES ('glm-studio', 'Studio vidéo', ?1, ?2, '{}', 'stdio', 1, ?3)",
+            params![&cli, studio_args, now],
         )?;
         Ok(())
     }
@@ -9942,6 +9950,13 @@ mod user_memory_tests {
                 .count(),
             1
         );
+        let studio = servers
+            .iter()
+            .find(|server| server.id == "glm-studio")
+            .expect("serveur glm-studio");
+        assert!(studio.enabled);
+        assert_eq!(studio.command, cli.to_string_lossy());
+        assert_eq!(studio.args, vec!["mcp", "serve-studio"]);
     }
 
     #[test]

@@ -123,6 +123,10 @@ pub const BUILTIN_SKILLS: &[(&str, &str)] = &[
         "youtube-manager",
         include_str!("../builtin-skills/youtube-manager/SKILL.md"),
     ),
+    (
+        "video-producer",
+        include_str!("../builtin-skills/video-producer/SKILL.md"),
+    ),
 ];
 
 const MATCH_THRESHOLD: f64 = 4.0;
@@ -1065,7 +1069,7 @@ mod tests {
 
     #[test]
     fn builtin_library_is_complete_and_dense() {
-        assert_eq!(BUILTIN_SKILLS.len(), 25);
+        assert_eq!(BUILTIN_SKILLS.len(), 26);
         for (id, document) in BUILTIN_SKILLS {
             let skill = parse_skill(id, document, Path::new(id));
             assert!(!skill.name.is_empty(), "{id}");
@@ -1096,7 +1100,10 @@ mod tests {
             .expect("skill youtube-manager");
         assert!(is_builtin("youtube-manager"));
         let skill = parse_skill(id, document, Path::new("youtube-manager/SKILL.md"));
-        assert!(skill.keywords.iter().any(|keyword| keyword.contains("youtube")));
+        assert!(skill
+            .keywords
+            .iter()
+            .any(|keyword| keyword.contains("youtube")));
         assert_eq!(skill.category, "productivity");
         for marker in [
             "Google Cloud",
@@ -1127,12 +1134,49 @@ mod tests {
     }
 
     #[test]
+    fn video_producer_skill_references_exact_studio_tools() {
+        let (id, document) = BUILTIN_SKILLS
+            .iter()
+            .find(|(id, _)| *id == "video-producer")
+            .expect("skill video-producer");
+        assert!(is_builtin("video-producer"));
+        let skill = parse_skill(id, document, Path::new("video-producer/SKILL.md"));
+        assert!(skill
+            .keywords
+            .iter()
+            .any(|keyword| keyword.contains("vidéo") || keyword.contains("video")));
+        for marker in [
+            "une seule question groupée",
+            "8 à 12 secondes",
+            "35 mots maximum",
+            "Hook en ouverture",
+            "appel à l'action",
+            "docs/STORYBOARD.md",
+            "studio_create_video",
+            "studio_job_status",
+            "studio_list_jobs",
+            "studio_cancel_job",
+            "studio_render_thumbnail",
+            "images d'outil",
+            "ffmpeg",
+            "rsvg-convert",
+            "musique fournie par l'utilisateur",
+            "youtube_upload_video",
+            "youtube_set_thumbnail",
+            "privé",
+            "confirmed_by_user=true",
+        ] {
+            assert!(document.contains(marker), "élément manquant : {marker}");
+        }
+    }
+
+    #[test]
     fn seed_is_idempotent_and_never_overwrites() {
         let _guard = env_lock();
         let directory = tempfile::tempdir().expect("tempdir");
         std::env::set_var("XDG_DATA_HOME", directory.path());
         let first = seed_builtin_skills().expect("seed");
-        assert_eq!(first, 25);
+        assert_eq!(first, 26);
         let second = seed_builtin_skills().expect("seed 2");
         assert_eq!(second, 0);
 
