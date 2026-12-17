@@ -774,7 +774,7 @@ fn spawn_mission_scheduler<R: Runtime>(
                                                     .db
                                                     .list_fleet_tasks(Some(&mission_id))
                                                     .unwrap_or_default();
-                                                let mut next_position = existing
+                                                let start_position = existing
                                                     .iter()
                                                     .map(|task| task.position)
                                                     .max()
@@ -792,9 +792,9 @@ fn spawn_mission_scheduler<R: Runtime>(
                                                         "Replan non persisté pour la mission {mission_id}"
                                                     );
                                                 }
-                                                for planned in new_tasks {
-                                                    let position = next_position;
-                                                    next_position += 1;
+                                                for (planned, position) in
+                                                    new_tasks.into_iter().zip(start_position..)
+                                                {
                                                     match state.db.insert_fleet_task(
                                                         &FleetTaskInput {
                                                             run_id: mission_id.clone(),

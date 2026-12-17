@@ -185,7 +185,7 @@ packaging/        .desktop, clé GPG de signature
 docs/             architecture, providers, adapters, performances, release, changelog
 ```
 
-SQLite **schéma v29** (migrations idempotentes, FTS5, RAG, sauvegarde) ;
+SQLite **schéma v30** (migrations idempotentes, FTS5, RAG, sauvegarde) ;
 secrets dans le Secret Service ; outils sandboxés `bwrap`. Détails :
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

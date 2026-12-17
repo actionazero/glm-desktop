@@ -2,6 +2,48 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [Unreleased] — série 2.13.0 (schéma v30)
+
+### Ajouté
+- **Mémoire vectorielle (T6.1)** : embeddings asynchrones par souvenir
+  utilisateur (v30, cache scopé provider/modèle), rappel hybride cosinus
+  (seuil configurable, défaut 0,35) + FTS5 fusionnés en RRF, réglage
+  `memory.semanticRecall`, chips des souvenirs injectés au-dessus du composer,
+  compteur d'index dans `glm doctor`.
+- **Défense anti prompt-injection (T6.2)** : module `glm-tools::injection`
+  (heuristiques fr/en, sévérité, 23 échantillons + faux positifs), contenus
+  externes encapsulés comme non fiables, marquage des `tool_calls`
+  (`injection_severity`/`injection_excerpt`), bannière repliable, politique
+  `security.injectionPolicy` (`log` par défaut, `strict` avec approbation
+  explicite du prochain outil d'écriture).
+- **Adaptateurs (T6.3)** : 23 adaptateurs intégrés tous routables (nouveaux
+  modes d'injection config 0600 sans secret en clair), Amazon Q retiré au
+  profit de Kiro, sonde réelle `glm doctor agents --deep` avec statut
+  persistant sans secret, badges Routable / Validé (sonde) / Non testé et
+  filtre dans la galerie, `docs/ADAPTERS.md` généré depuis le registre.
+- **Coûts (T6.4)** : agrégats SQL 30 jours jour × provider × modèle, commande
+  `cost_report`, vue Coûts (barres Chart.js, tableau, répartition chat/flotte/
+  sous-agents), budgets mensuels par provider, bannière Topbar et toast à 80 %
+  / dépassement, total du mois dans `glm doctor`.
+- **Replan adaptatif (T6.5)** : après l'échec d'une tâche avec dépendantes, un
+  seul replan du sous-DAG restant (`fleet.autoReplan`, historique persistant
+  `fleet_replans`, badge « Replanifié » et historique dans FleetView).
+- **Revue LLM avant merge (T6.6)** : constats JSON bloquants/non-bloquants
+  persistés sur la proposition, section repliable dans MergeDialog, revue
+  toujours fail-open et jamais bloquante.
+- **Fiabilité par adaptateur (T6.7)** : agrégats 30 jours par agent (succès,
+  durée moyenne, coût), mini-stats sur les cartes, chip « Recommandé » dans la
+  mission si au moins 5 runs d'historique.
+- **Auto-RAG en conversation (T6.8)** : réglage `documents.autoRag` désactivé
+  par défaut, recherche silencieuse top-3 avec seuil de score, bloc contexte
+  non fiable, sources affichées sous la réponse, toggle Réglages et icône
+  rapide dans le Composer.
+
+### Vérifications
+- `pnpm check` vert (Vitest, fmt, clippy `-D warnings`, Rust, E2E, axe-core),
+  migration v30 idempotente avec sauvegarde pré-migration, test de restauration
+  legacy v24 toujours vert. Aucun bump de version (release T7 séparée).
+
 ## [2.12.2] — 2026-12-17
 
 ### Corrigé

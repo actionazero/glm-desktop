@@ -1,8 +1,9 @@
 > **Document historique (archivé)** — ce plan décrit la migration **v19 → v20**
-> livrée avec la v2.5.0. Le schéma courant est **v29** (`SCHEMA_VERSION = 29` :
+> livrée avec la v2.5.0. Le schéma courant est **v30** (`SCHEMA_VERSION = 30` :
 > tâches de flotte DAG v25, cache d'embeddings scopé v26, sous-agents persistés
-> v27, classe d'erreur des outils v28, résumés de sessions v29). Voir
-> `crates/glm-memory/src/lib.rs` pour les migrations v21–v29.
+> v27, classe d'erreur des outils v28, résumés de sessions v29, embeddings et
+> FTS5 des souvenirs, anti-injection, coûts flotte, replans et sources auto-RAG
+> v30). Voir `crates/glm-memory/src/lib.rs` pour les migrations v21–v30.
 
 # Plan de migration unique de la mission Botothèque + sous-agents spécialisés
 

@@ -149,14 +149,37 @@ pub fn probe_spec(spec: &AgentSpec, timeout_secs: u64) -> AgentProbeResult {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    // Sous forte charge parallèle, un exécutable temporaire peut renvoyer
+    // brièvement ETXTBSY (fichier encore ouvert en écriture par un autre test) :
+    // quelques tentatives suffisent.
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(error) => {
-            return failed_result(
-                started,
-                None,
-                format!("lancement impossible ({binary}) : {error}"),
-            )
+            let mut last_error = error;
+            let mut spawned = None;
+            for _ in 0..3 {
+                if last_error.raw_os_error() != Some(26) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(30));
+                match command.spawn() {
+                    Ok(child) => {
+                        spawned = Some(child);
+                        break;
+                    }
+                    Err(retry_error) => last_error = retry_error,
+                }
+            }
+            match spawned {
+                Some(child) => child,
+                None => {
+                    return failed_result(
+                        started,
+                        None,
+                        format!("lancement impossible ({binary}) : {last_error}"),
+                    )
+                }
+            }
         }
     };
 

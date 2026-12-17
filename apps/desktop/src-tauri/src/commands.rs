@@ -2002,7 +2002,7 @@ mod tests {
         db.append_message(NewMessage {
             session_id: &session.id,
             role: "user",
-            content: "Question sur les documents".into(),
+            content: "Question sur les documents",
             reasoning: None,
             model: None,
         })

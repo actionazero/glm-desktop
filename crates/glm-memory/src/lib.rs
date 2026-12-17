@@ -9333,7 +9333,7 @@ mod user_memory_tests {
             .append_message(NewMessage {
                 session_id: &session.id,
                 role: "user",
-                content: "question".into(),
+                content: "question",
                 reasoning: None,
                 model: None,
             })
@@ -9342,7 +9342,7 @@ mod user_memory_tests {
             .append_message(NewMessage {
                 session_id: &session.id,
                 role: "assistant",
-                content: "réponse".into(),
+                content: "réponse",
                 reasoning: None,
                 model: None,
             })

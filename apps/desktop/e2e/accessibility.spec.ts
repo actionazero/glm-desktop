@@ -143,6 +143,7 @@ const SECONDARY_VIEWS = [
   { label: "Flotte", selector: ".fleet-view" },
   { label: "Documents", selector: ".documents-view" },
   { label: "Galerie", selector: ".gallery-view" },
+  { label: "Coûts", selector: ".costs-view" },
   { label: "Studio", selector: ".studio-view" },
   { label: "Automatisations", selector: ".automations-view" },
   { label: "Conversation", selector: ".conversation-view" },
