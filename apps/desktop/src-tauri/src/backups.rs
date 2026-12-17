@@ -926,6 +926,50 @@ mod tests {
             .iter()
             .any(|warning| warning.contains("Secret inconnu ignoré : inconnu")));
     }
+
+    #[test]
+    fn restores_legacy_v24_backup_and_migrates_to_current_schema() {
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/legacy-v24.glmbackup");
+        assert!(fixture.is_file(), "fixture legacy-v24 absente");
+        let dir = tempfile::tempdir().expect("dir");
+        let target_dir = dir.path().join("target");
+        std::fs::create_dir_all(&target_dir).expect("target dir");
+        let db = Db::open(target_dir.join("glm.db")).expect("target");
+
+        let inspected = inspect_for_tests(&db, &fixture).expect("inspect legacy");
+        assert!(inspected.inspection.integrity_ok);
+        assert_eq!(inspected.inspection.schema_version, 24);
+        assert!(inspected.inspection.older_schema);
+        assert_eq!(
+            inspected.inspection.current_schema_version,
+            glm_memory::SCHEMA_VERSION
+        );
+        assert_eq!(inspected.manifest.counts.sessions, 2);
+        assert_eq!(inspected.manifest.counts.messages, 4);
+        assert_eq!(inspected.manifest.counts.bots, 12);
+        assert_eq!(inspected.manifest.counts.documents, 1);
+        assert_eq!(inspected.current_counts.sessions, 0);
+
+        let restored = restore_for_tests(&db, &target_dir, &fixture, RestoreMode::Overwrite, false)
+            .expect("restore legacy overwrite");
+        assert_eq!(restored.counts_match, Some(true));
+        assert_eq!(restored.schema_version, glm_memory::SCHEMA_VERSION);
+        assert_eq!(restored.schema_version, 29);
+        assert_eq!(restored.counts.sessions, 2);
+        assert_eq!(restored.counts.messages, 4);
+        assert_eq!(restored.counts.bots, 12);
+        assert_eq!(restored.counts.documents, 1);
+        assert!(restored
+            .pre_restore_backup
+            .as_ref()
+            .map(|path| Path::new(path).is_file())
+            .unwrap_or(false));
+        assert_eq!(db.schema_version().expect("schema"), 29);
+        assert_eq!(db.list_sessions().expect("sessions").len(), 2);
+        assert!(db.list_fleet_tasks(None).expect("fleet_tasks").is_empty());
+        assert!(db.list_subagent_runs().expect("subagent_runs").is_empty());
+    }
 }
 
 /// Preuve manuelle sur une copie de la base réelle (jamais la base vivante) :
