@@ -67,39 +67,40 @@ function agent(overrides: Partial<AgentInfo> = {}): AgentInfo {
   };
 }
 
+const ALL_PROTOCOLS: AgentInfo["endpoint"] = {
+  protocol: "openai",
+  protocols: ["openai", "anthropic", "gemini"],
+};
+
 const ROUTABLE: Array<[string, string, AgentInfo["endpoint"]]> = [
   ["claude-code", "Claude Code", { protocol: "anthropic", protocols: ["anthropic"] }],
-  ["opencode", "OpenCode", { protocol: "openai", protocols: ["openai", "anthropic", "gemini"] }],
+  ["opencode", "OpenCode", ALL_PROTOCOLS],
   ["codex", "Codex CLI", { protocol: "openai", protocols: ["openai"] }],
   ["gemini", "Gemini CLI", { protocol: "gemini", protocols: ["gemini"] }],
   ["aider", "Aider", { protocol: "openai", protocols: ["openai"] }],
   ["goose", "Goose", { protocol: "openai", protocols: ["openai"] }],
   ["qwen", "Qwen Code", { protocol: "openai", protocols: ["openai"] }],
   ["hermes", "Hermes Agent", { protocol: "openai", protocols: ["openai", "anthropic"] }],
-  [
-    "dsh",
-    "DSH (DeepSeek Harness)",
-    { protocol: "openai", protocols: ["openai", "anthropic", "gemini"] },
-  ],
+  ["dsh", "DSH (DeepSeek Harness)", ALL_PROTOCOLS],
   ["copilot", "GitHub Copilot CLI", { protocol: "openai", protocols: ["openai"] }],
   ["iflow", "iFlow CLI", { protocol: "openai", protocols: ["openai"] }],
   ["kimi", "Kimi Code", { protocol: "openai", protocols: ["openai"] }],
+  ["amp", "Amp", ALL_PROTOCOLS],
+  ["droid", "Droid", ALL_PROTOCOLS],
+  ["crush", "Crush", ALL_PROTOCOLS],
+  ["cursor", "Cursor CLI", { protocol: "openai", protocols: ["openai"] }],
+  ["cline", "Cline CLI", ALL_PROTOCOLS],
+  ["plandex", "Plandex", ALL_PROTOCOLS],
+  ["pi", "Pi Coding Agent", ALL_PROTOCOLS],
+  ["openclaw", "OpenClaw", ALL_PROTOCOLS],
+  ["antigravity", "Antigravity CLI", { protocol: "gemini", protocols: ["gemini"] }],
+  ["kiro", "Kiro CLI", { protocol: "openai", protocols: ["openai"] }],
+  ["vibe", "Mistral Vibe", ALL_PROTOCOLS],
 ];
 
-const NON_ROUTABLE = [
-  ["amp", "Amp"],
-  ["amazon-q", "Amazon Q Developer CLI"],
-  ["droid", "Droid"],
-  ["crush", "Crush"],
-  ["plandex", "Plandex"],
-  ["pi", "Pi Coding Agent"],
-  ["openclaw", "OpenClaw"],
-  ["antigravity", "Antigravity CLI"],
-  ["cursor", "Cursor CLI"],
-  ["kiro", "Kiro CLI"],
-  ["vibe", "Mistral Vibe"],
-  ["cline", "Cline CLI"],
-] as const;
+// Le registre intégré n'a plus d'agent « compte uniquement » (Amazon Q a
+// migré vers Kiro) ; on garde un cas synthétique pour vérifier le badge.
+const NON_ROUTABLE = [["legacy-account", "Agent compte uniquement"]] as const;
 
 function cardOf(name: string): HTMLElement {
   const card = screen.getByText(name).closest(".agent-card");

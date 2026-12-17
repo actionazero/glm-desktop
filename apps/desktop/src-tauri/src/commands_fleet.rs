@@ -37,6 +37,12 @@ fn detect_agents_blocking(app: &AppHandle) -> Vec<AgentInfo> {
             agent.endpoint_provider = Some(config.provider_id);
             agent.endpoint_model = config.model;
         }
+        if let Some(probe) = fleet::agent_probe_status(&state, &agent.id) {
+            if probe.validated {
+                agent.validated = true;
+            }
+            agent.probe = Some(probe);
+        }
     }
     agents
 }

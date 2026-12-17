@@ -27,13 +27,11 @@ fn main() -> ExitCode {
 
 fn dispatch(global: &Global, args: &[String]) -> ExitCode {
     match args.first().map(String::as_str) {
-        Some("doctor") => {
-            if args.get(1).map(String::as_str) == Some("benchmark") {
-                doctor::run_benchmark(&args[2..])
-            } else {
-                doctor::run_doctor()
-            }
-        }
+        Some("doctor") => match args.get(1).map(String::as_str) {
+            Some("benchmark") => doctor::run_benchmark(&args[2..]),
+            Some("agents") => doctor::run_agents(&args[2..], global.db.as_deref()),
+            _ => doctor::run_doctor(),
+        },
         Some("serve") => serve::run(global, &args[1..]),
         Some("models") => chat::models(global, &args[1..]),
         Some("chat") => chat::chat(global, &args[1..]),
@@ -62,6 +60,7 @@ fn help() {
 
 Usage :
   glm doctor                        Diagnostic matériel, Ollama, agents et outils
+  glm doctor agents [--deep]        Liste les adaptateurs ; --deep sonde chaque binaire
   glm doctor benchmark [--model m]  Benchmark réel (latence, tok/s, VRAM/RAM)
   glm serve [--port 8765] [--token <jeton>]
                                     Serveur local compatible OpenAI (127.0.0.1)

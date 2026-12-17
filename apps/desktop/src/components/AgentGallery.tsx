@@ -186,20 +186,35 @@ export function AgentGallery({
 }) {
   const locale = useAppStore((state) => state.locale);
   const [query, setQuery] = useState("");
+  const [probeFilter, setProbeFilter] = useState<"all" | "routable" | "validated" | "untested">(
+    "all",
+  );
   const [copied, setCopied] = useState<string | null>(null);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return agents;
-    return agents.filter(
-      (agent) =>
+    return agents.filter((agent) => {
+      const matchesQuery =
+        !needle ||
         agent.name.toLowerCase().includes(needle) ||
         agent.id.toLowerCase().includes(needle) ||
-        agent.binary.toLowerCase().includes(needle),
-    );
-  }, [agents, query]);
+        agent.binary.toLowerCase().includes(needle);
+      if (!matchesQuery) return false;
+      const probeState = agent.probe?.validated ? "validated" : "untested";
+      switch (probeFilter) {
+        case "routable":
+          return Boolean(agent.endpoint);
+        case "validated":
+          return probeState === "validated";
+        case "untested":
+          return probeState === "untested";
+        default:
+          return true;
+      }
+    });
+  }, [agents, query, probeFilter]);
 
   const enabledCount = useMemo(
     () => agents.filter((agent) => agent.enabled !== false).length,
@@ -244,16 +259,32 @@ export function AgentGallery({
 
   return (
     <div className="agent-gallery">
-      {searchable && (
-        <label className="agent-gallery-search">
-          <Search size={14} strokeWidth={1.7} />
-          <input
-            value={query}
-            placeholder={t("fleet.searchAgent")}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
-      )}
+      <div className="agent-gallery-controls">
+        {searchable && (
+          <label className="agent-gallery-search">
+            <Search size={14} strokeWidth={1.7} />
+            <input
+              value={query}
+              placeholder={t("fleet.searchAgent")}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
+        )}
+        <select
+          className="agent-gallery-filter"
+          aria-label={t("fleet.filter.label")}
+          title={t("fleet.filter.label")}
+          value={probeFilter}
+          onChange={(event) =>
+            setProbeFilter(event.target.value as "all" | "routable" | "validated" | "untested")
+          }
+        >
+          <option value="all">{t("fleet.filter.all")}</option>
+          <option value="routable">{t("fleet.filter.routable")}</option>
+          <option value="validated">{t("fleet.filter.validated")}</option>
+          <option value="untested">{t("fleet.filter.untested")}</option>
+        </select>
+      </div>
 
       {onEnabledChange && (
         <p className="agent-gallery-fleetcount">
@@ -334,6 +365,41 @@ export function AgentGallery({
                           {t("fleet.available")}
                         </span>
                       )}
+                      {agent.endpoint && (
+                        <span
+                          className="agent-badge agent-badge--routable"
+                          title={t("fleet.badge.routableHint")}
+                        >
+                          {t("fleet.badge.routable")}
+                        </span>
+                      )}
+                      {(() => {
+                        const probe = agent.probe;
+                        const label = probe
+                          ? probe.validated
+                            ? t("fleet.badge.validatedProbe")
+                            : t("fleet.badge.probeFailed")
+                          : t("fleet.badge.untested");
+                        const detail = probe
+                          ? `${t("fleet.probeShape", { shape: probe.outputShape })}${
+                              probe.error ? ` — ${probe.error}` : ""
+                            }`
+                          : t("fleet.badge.untestedHint");
+                        return (
+                          <span
+                            className={`agent-badge agent-badge--probe ${
+                              probe?.validated
+                                ? "is-validated"
+                                : probe
+                                  ? "is-failed"
+                                  : "is-untested"
+                            }`}
+                            title={detail}
+                          >
+                            {label}
+                          </span>
+                        );
+                      })()}
                       {onEnabledChange && (
                         <span
                           className={`agent-badge agent-badge--fleet ${

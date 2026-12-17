@@ -568,10 +568,19 @@
   padding-right: 4px;
 }
 
-.agent-gallery-search {
+.agent-gallery-controls {
   position: sticky;
   top: 0;
   z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-1);
+}
+
+.agent-gallery-search {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -579,6 +588,38 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-m);
   background: var(--bg-1);
+  color: var(--text-3);
+}
+
+.agent-gallery-filter {
+  flex: 0 0 auto;
+  padding: 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-1);
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.agent-badge--routable {
+  border-color: color-mix(in srgb, var(--accent-2) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent-2) 12%, transparent);
+  color: var(--accent-2);
+}
+
+.agent-badge--probe.is-validated {
+  border-color: color-mix(in srgb, var(--success) 45%, var(--border));
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+  color: var(--success);
+}
+
+.agent-badge--probe.is-failed {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.agent-badge--probe.is-untested {
   color: var(--text-3);
 }
 

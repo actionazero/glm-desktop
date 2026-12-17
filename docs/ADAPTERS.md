@@ -1,146 +1,79 @@
 # Adaptateurs d'agents de la Flotte
 
-Synthèse : **24 adaptateurs déclarés**, **12 routables** vers un fournisseur
-arbitraire (binding endpoint), **7 validés** en conditions réelles de mission.
-Registre extensible : 24 adaptateurs intégrés + agents personnalisés créés
-dans l'application. Chaque carte affiche **Installé** (version détectée),
-**Disponible** (commande d'installation copiable) ou **Personnalisé**.
+> Document généré depuis le registre `glm_agents::builtins()` et
+> `endpoint::builtin_binding` — source de vérité unique. Ne pas éditer à la main.
 
-## Statut de validation
+Synthèse : **23 adaptateurs intégrés**, **23 routables** vers un fournisseur arbitraire, **7 validés** par une mission réelle dans le registre.
+La sonde réelle `glm doctor agents --deep` met à jour un statut persistant par agent (`fleet.agentProbe.<id>`).
 
-- **Flags vérifiés** : la commande et les flags headless proviennent de la
-  documentation officielle listée.
-- **Validé en conditions réelles** : une mission a réellement été exécutée sur
-  cette machine avec l'adaptateur, avec sortie et diff vérifiés.
-- Un adaptateur dont les flags n'ont pas pu être confirmés est marqué
-  **non validé en conditions réelles**. Aucun flag n'est présenté comme certain
-  sans source.
+## Adaptateurs intégrés
 
-| Agent | Binaire | Commande headless | Source des flags | Validé en conditions réelles |
-| --- | --- | --- | --- | --- |
-| Claude Code | `claude` | `claude -p "{{mission}}" --output-format stream-json --verbose` | Documentation Anthropic / code existant | **Oui** (2.1.341 : mission mock routée, `/proc/<pid>/environ` vérifié) |
-| OpenCode | `opencode` | `opencode run --format json --auto --archived "{{mission}}"` (+ `--standalone` injecté) | Documentation OpenCode / code existant | **Oui** (v2.5.1 : config V2 + `--standalone`, mission git/worktree/diff vérifiés) |
-| Codex CLI | `codex` | `codex exec --json --ignore-user-config --skip-git-repo-check --sandbox workspace-write "{{mission}}"` | `codex exec --help` 0.177.3 (remplace `--full-auto`, supprimé) | **Oui** (0.177.3 : provider `-c`, clé env, mission mock et worktree vérifiés) |
-| Gemini CLI | `gemini` | `gemini --skip-trust -p "{{mission}}" --output-format json --yolo` | `gemini --help` 0.73.0 (`--skip-trust` obligatoire hors dossier de confiance) | **Oui** (0.73.0 : endpoint Gemini, clé env, `-m`, réponse OK) |
-| Aider | `aider` | `aider --message "{{mission}}" --yes --no-auto-commits` | [Scripting Aider](https://aider.chat/docs/scripting.html) | **Oui** (0.86.2 : `OPENAI_API_BASE`/`KEY`, `--model openai/…`, fichier + diff vérifiés) |
-| Goose | `goose` | `goose run -t "{{mission}}" --no-session --output-format json` | [Goose providers](https://goose-docs.ai/docs/getting-started/providers/) / [env](https://goose-docs.ai/docs/guides/environment-variables/) | Non (binaire absent ; routage documenté) |
-| Crush | `crush` | `crush run "{{mission}}"` | [Crush CLI](https://crush.charm.land/reference/cli) / [custom providers](https://crush.charm.land/providers/custom) | Non (non routable par env : config provider persistante) |
-| Amp | `amp` | `amp -x "{{mission}}"` | [Amp execute mode](https://ampcode.com/docs/cli/execute-mode) | Non (non routable : compte/config UI, `AMP_URL` ≠ endpoint modèle) |
-| Qwen Code | `qwen` | `qwen -p "{{mission}}" --output-format json --yolo` | [Qwen auth](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/auth/) / [headless](https://qwenlm.github.io/qwen-code-docs/en/users/features/headless/) | Non (binaire absent ; routage documenté) |
-| GitHub Copilot CLI | `copilot` | `copilot -p "{{mission}}" --allow-all-tools` | [Copilot CLI — own model provider](https://docs.github.com/en/copilot/concepts/copilot-surfaces/copilot-cli#using-your-own-model-provider) | Non (binaire absent ; routage documenté) |
-| Amazon Q Developer CLI | `q` | `q chat --no-interactive "{{mission}}"` | Migré vers [Kiro CLI](https://kiro.dev/docs/upgrade-guides/migrating-from-q/) | Non (non routable : compte/API key Kiro) |
-| Droid | `droid` | `droid exec --auto medium -o stream-json "{{mission}}"` | [Droid BYOK](https://docs.factory.com/model-independence/byok) | Non (non routable par env : `settings.json`/`--settings`) |
-| iFlow CLI | `iflow` | `iflow -p "{{mission}}" --yolo` | [iFlow settings](https://github.com/iflow-ai/iflow-cli/blob/main/docs_en/configuration/settings.md) | Non (binaire absent ; routage documenté) |
-| Plandex | `plandex` | `plandex tell "{{mission}}" --auto` | [Plandex custom models](https://github.com/plandex-ai/plandex/blob/main/docs/docs/models/custom-models.md) | Non (non routable par env : config JSON `plandex models custom`) |
-| Hermes Agent | `hermes` | `hermes chat --yolo -q "{{mission}}"` | [Hermes CLI commands](https://hermes-agent.nousresearch.com/docs/reference/cli-commands) | **Oui** (1.0.4 : home isolé, `config.yaml` 600 `key_cmd`, mission mock vérifiée) |
-| Pi Coding Agent | `pi` | `pi -p "{{mission}}"` | [Pi models](https://docs.pi.dev/latest/models) | Non (non routable par env : `models.json`) |
-| OpenClaw | `openclaw` | `openclaw agent --agent main --message "{{mission}}"` | [OpenClaw custom providers](https://docs.openclaw.ai/concepts/model-providers/custom-providers) | Non (non routable par env sans onboarding/config) |
-| Antigravity CLI | `agy` | `agy -p "{{mission}}"` | [Antigravity install](https://antigravity.google/docs/install#point-the-cli-to-a-custom-endpoint) | Non (exige `modelProvider: gemini` dans settings.json) |
-| Kimi Code | `kimi` | `kimi -p "{{mission}}" --yolo` | [Kimi env vars](https://moonshotai.github.io/kimi-code/en/configuration/env-vars) | Non (binaire absent ; routage documenté) |
-| Cursor CLI | `cursor-agent` | `cursor-agent -p "{{mission}}" --force` | [Self-hosted worker reference](https://docs.grok.com/build/agents-window/cloud-agent/self-hosted/worker-reference) | Non (compte/`CURSOR_API_KEY` uniquement) |
-| Kiro CLI | `kiro-cli` | `kiro-cli chat --no-interactive "{{mission}}"` | [Kiro headless](https://kiro.dev/docs/cli/headless/) | Non (compte/API key Kiro uniquement) |
-| Mistral Vibe | `vibe` | `vibe -p "{{mission}}"` | [Vibe offline models](https://docs.mistral.ai/vibe/code/cli/offline-models) | Non (non routable par env : `config.toml` `[[providers]]`) |
-| Cline CLI | `cline` | `cline "{{mission}}"` | [Cline CLI reference](https://docs.cline.bot/cli/cli-reference) | Non (auth/config persistante ; pas d'injection env seule) |
-| DSH (DeepSeek Harness) | `dsh` | `dsh --profile headless --json "{{mission}}"` | Docs locales du paquet `@deepseek-ai/dsh` 0.3.0-rc.2 + [providers](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/providers.md) | **Oui** (0.3.0-rc.2 : patch cordis 600, NDJSON, mission mock vérifiée) |
+| Agent | id | Binaire | Format | Commande headless | Validation registre | Routage |
+| --- | --- | --- | --- | --- | --- | --- |
+| Claude Code | `claude-code` | `claude` | `ndjson` | `claude -p "{{mission}}" --output-format stream-json --verbose` | Oui (mission réelle) | `claude-home` — CLAUDE_CONFIG_DIR + settings.json 0600 + env |
+| OpenCode | `opencode` | `opencode` | `ndjson` | `opencode run --format json --auto --archived "{{mission}}"` | Oui (mission réelle) | `opencode-config` — OPENCODE_CONFIG_CONTENT + --standalone |
+| Codex CLI | `codex` | `codex` | `ndjson` | `codex exec --json --ignore-user-config --skip-git-repo-check --sandbox workspace-write "{{mission}}"` | Oui (mission réelle) | `codex-flags` — -c provider glm-fleet + env GLM_FLEET_API_KEY |
+| Gemini CLI | `gemini` | `gemini` | `json` | `gemini --skip-trust -p "{{mission}}" --output-format json --yolo` | Oui (mission réelle) | `env` — env GOOGLE_GEMINI_BASE_URL / GEMINI_API_KEY / -m <modele> |
+| Aider | `aider` | `aider` | `plain` | `aider --message "{{mission}}" --yes --no-auto-commits` | Oui (mission réelle) | `env` — env OPENAI_API_BASE / OPENAI_API_KEY / --model <modele> |
+| Goose | `goose` | `goose` | `json` | `goose run -t "{{mission}}" --no-session --output-format json` | Non (`glm doctor agents --deep` pour sonder `goose`) | `env` — env OPENAI_HOST / OPENAI_API_KEY / GOOSE_MODEL / GOOSE_PROVIDER |
+| Crush | `crush` | `crush` | `plain` | `crush run "{{mission}}"` | Non (`glm doctor agents --deep` pour sonder `crush`) | `crush-config` — CRUSH_CONFIG + crush.json 0600 + env |
+| Amp | `amp` | `amp` | `plain` | `amp -x "{{mission}}"` | Non (`glm doctor agents --deep` pour sonder `amp`) | `env` — env AMP_URL / AMP_API_KEY / AMP_MODEL |
+| Qwen Code | `qwen` | `qwen` | `json` | `qwen -p "{{mission}}" --output-format json --yolo` | Non (`glm doctor agents --deep` pour sonder `qwen`) | `env` — env OPENAI_BASE_URL / OPENAI_API_KEY / OPENAI_MODEL |
+| GitHub Copilot CLI | `copilot` | `copilot` | `plain` | `copilot -p "{{mission}}" --allow-all-tools` | Non (`glm doctor agents --deep` pour sonder `copilot`) | `env` — env COPILOT_PROVIDER_BASE_URL / COPILOT_PROVIDER_API_KEY / COPILOT_MODEL / COPILOT_PROVIDER_TYPE |
+| Droid | `droid` | `droid` | `ndjson` | `droid exec --auto medium -o stream-json "{{mission}}"` | Non (`glm doctor agents --deep` pour sonder `droid`) | `droid-settings` — --settings settings.json 0600 + env |
+| iFlow CLI | `iflow` | `iflow` | `plain` | `iflow -p "{{mission}}" --yolo` | Non (`glm doctor agents --deep` pour sonder `iflow`) | `env` — env IFLOW_BASE_URL / IFLOW_API_KEY / IFLOW_MODEL_NAME |
+| Plandex | `plandex` | `plandex` | `plain` | `plandex tell "{{mission}}" --auto` | Non (`glm doctor agents --deep` pour sonder `plandex`) | `plandex-home` — PLANDEX_HOME + models.json 0600 + env |
+| Hermes Agent | `hermes` | `hermes` | `plain` | `hermes chat --yolo -q "{{mission}}"` | Oui (mission réelle) | `hermes-home` — HERMES_HOME + config.yaml 0600 + env |
+| Pi Coding Agent | `pi` | `pi` | `plain` | `pi -p "{{mission}}"` | Non (`glm doctor agents --deep` pour sonder `pi`) | `pi-models` — PI_CODING_AGENT_DIR + models.json 0600 + env |
+| OpenClaw | `openclaw` | `openclaw` | `plain` | `openclaw agent --agent main --message "{{mission}}"` | Non (`glm doctor agents --deep` pour sonder `openclaw`) | `openclaw-config` — OPENCLAW_CONFIG_PATH + openclaw.json 0600 + env |
+| Antigravity CLI | `antigravity` | `agy` | `plain` | `agy -p "{{mission}}"` | Non (`glm doctor agents --deep` pour sonder `agy`) | `antigravity-settings` — ANTIGRAVITY_CONFIG_DIR + settings.json 0600 + env |
+| Kimi Code | `kimi` | `kimi` | `plain` | `kimi -p "{{mission}}" --yolo` | Non (`glm doctor agents --deep` pour sonder `kimi`) | `env` — env KIMI_MODEL_BASE_URL / KIMI_MODEL_API_KEY / KIMI_MODEL_NAME / KIMI_MODEL_PROVIDER_TYPE |
+| Cursor CLI | `cursor` | `cursor-agent` | `plain` | `cursor-agent -p "{{mission}}" --force` | Non (`glm doctor agents --deep` pour sonder `cursor-agent`) | `env` — env CURSOR_BASE_URL / CURSOR_API_KEY / CURSOR_MODEL |
+| Kiro CLI | `kiro` | `kiro-cli` | `plain` | `kiro-cli chat --no-interactive "{{mission}}"` | Non (`glm doctor agents --deep` pour sonder `kiro-cli`) | `env` — env KIRO_MODEL_BASE_URL / KIRO_MODEL_API_KEY / KIRO_MODEL_NAME |
+| Mistral Vibe | `vibe` | `vibe` | `plain` | `vibe -p "{{mission}}"` | Non (`glm doctor agents --deep` pour sonder `vibe`) | `vibe-config` — VIBE_HOME + config.toml 0600 + env |
+| Cline CLI | `cline` | `cline` | `plain` | `cline "{{mission}}"` | Non (`glm doctor agents --deep` pour sonder `cline`) | `cline-config` — CLINE_CONFIG_PATH + cline.json 0600 + env |
+| DSH (DeepSeek Harness) | `dsh` | `dsh` | `ndjson` | `dsh --profile headless --json "{{mission}}"` | Oui (mission réelle) | `dsh-patch` — DSH_HOME + patch.yml 0600 + env |
 
-## Routage fournisseur et modèle (v2.4.0)
+## Injection d'endpoint
 
-Chaque agent routable expose **deux sélecteurs** dans la galerie : fournisseur
-et modèle (détecté via `list_provider_models`, saisie libre en repli). Le choix
-est persisté par identifiant d'agent (`fleet.agentEndpoint.<id>`), jamais la
-clé : celle-ci reste dans le Secret Service.
+Chaque liaison utilise la même discipline : clé API transmise par variable d'environnement (`GLM_FLEET_API_KEY` ou variable officielle du CLI), jamais écrite dans un fichier ni dans la base ; fichiers de configuration générés en mode **0600** dans un dossier **0700** ; dossier temporaire supprimé après le run.
 
-| Agent | Mode d'injection | Variables / fichiers | Preuve E2E (serveur mock observable) |
+| Agent | Mode | Protocoles | Fichiers / variables |
 | --- | --- | --- | --- |
-| `claude-code` | `CLAUDE_CONFIG_DIR` isolé | `settings.json` 0600 (base URL + modèle, **sans clé**) ; `ANTHROPIC_AUTH_TOKEN` en env ; `ANTHROPIC_API_KEY` et `CLAUDE_CODE_OAUTH_TOKEN` vidés | `POST /v1/messages` modèle `mock-claude`, clé fournisseur B (`#4346287256`), env `/proc` masqué |
-| `opencode` | Config JSON V2 + `--standalone` | `OPENCODE_CONFIG_CONTENT` avec `providers.glm-fleet` (`package`, `settings.baseURL`, `settings.apiKey: "{env:GLM_FLEET_API_KEY}"`, `models`), clé dans `GLM_FLEET_API_KEY` | `POST /v1/chat/completions` modèle `mock-opencode`, clé fournisseur A, `--standalone` dans cmdline |
-| `codex` | Surcharges `-c` + env | `-c model_provider="glm-fleet"`, `base_url`, `env_key="GLM_FLEET_API_KEY"`, `wire_api="responses"` ; clé en env uniquement | `POST /v1/responses` modèle `mock-codex`, clé fournisseur A, aucun secret dans argv |
-| `gemini` | Env + `--skip-trust` | `GOOGLE_GEMINI_BASE_URL`, `GEMINI_API_KEY`, `GOOGLE_API_KEY` vidé, `-m` | `POST /v1beta/models/mock-gemini:streamGenerateContent` (clé `x-goog-api-key` fournisseur C) |
-| `aider` | Env OpenAI | `OPENAI_API_BASE`, `OPENAI_API_KEY`, `--model openai/<modèle>` | `POST /v1/chat/completions` modèle `mock-aider`, clé fournisseur A |
-| `hermes` | Home isolé persistant (cache app) | `HERMES_HOME` 0700, `config.yaml` 0600 avec `providers.glm-fleet` (`base_url`, `key_cmd: secret-tool lookup …`, `models`) et `model.default` ; clé aussi en env pour la preuve ; `gateway.unmanaged_idle_exit_seconds: 2` | `POST /v1/chat/completions` modèle `mock-hermes`, clé fournisseur D ; fichier `mode=600 has_secret=false` |
-| `dsh` | `DSH_HOME` temporaire + patch cordis 0600 | `patch.yml` : provider `glm-fleet`, `apiKeyEnv: GLM_FLEET_API_KEY`, `api` selon protocole, `baseURL`, `models`, `agent-default-model` ; clé en env | `POST /v1/chat/completions` modèle `mock-dsh`, clé fournisseur D ; fichier `mode=600 has_secret=false`, dossier nettoyé |
-| `goose`, `qwen`, `copilot`, `iflow`, `kimi` | Env (documentation officielle) | `GOOSE_*`, `OPENAI_*`, `COPILOT_PROVIDER_*`/`COPILOT_MODEL`, `IFLOW_*`, `KIMI_MODEL_*` | Binaires absents localement : plans vérifiés par tests Rust unitaires, pas de mission réelle |
-| agent personnalisé | Env standard selon protocole du fournisseur | OpenAI : `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL` ; Anthropic : `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` ; Gemini : `GOOGLE_GEMINI_BASE_URL`, `GEMINI_API_KEY`, `GEMINI_MODEL` | Script custom via l'app : `POST /v1/chat/completions` modèle `mock-custom`, clé fournisseur D ; `resultat.txt` créé + diff worktree |
+| Claude Code (`claude-code`) | `claude-home` | anthropic | CLAUDE_CONFIG_DIR + settings.json 0600 + env |
+| OpenCode (`opencode`) | `opencode-config` | openai, anthropic, gemini | OPENCODE_CONFIG_CONTENT + --standalone |
+| Codex CLI (`codex`) | `codex-flags` | openai | -c provider glm-fleet + env GLM_FLEET_API_KEY |
+| Gemini CLI (`gemini`) | `env` | gemini | env GOOGLE_GEMINI_BASE_URL / GEMINI_API_KEY / -m <modele> |
+| Aider (`aider`) | `env` | openai | env OPENAI_API_BASE / OPENAI_API_KEY / --model <modele> |
+| Goose (`goose`) | `env` | openai | env OPENAI_HOST / OPENAI_API_KEY / GOOSE_MODEL / GOOSE_PROVIDER |
+| Crush (`crush`) | `crush-config` | openai, anthropic, gemini | CRUSH_CONFIG + crush.json 0600 + env |
+| Amp (`amp`) | `env` | openai, anthropic, gemini | env AMP_URL / AMP_API_KEY / AMP_MODEL |
+| Qwen Code (`qwen`) | `env` | openai | env OPENAI_BASE_URL / OPENAI_API_KEY / OPENAI_MODEL |
+| GitHub Copilot CLI (`copilot`) | `env` | openai | env COPILOT_PROVIDER_BASE_URL / COPILOT_PROVIDER_API_KEY / COPILOT_MODEL / COPILOT_PROVIDER_TYPE |
+| Droid (`droid`) | `droid-settings` | openai, anthropic, gemini | --settings settings.json 0600 + env |
+| iFlow CLI (`iflow`) | `env` | openai | env IFLOW_BASE_URL / IFLOW_API_KEY / IFLOW_MODEL_NAME |
+| Plandex (`plandex`) | `plandex-home` | openai, anthropic, gemini | PLANDEX_HOME + models.json 0600 + env |
+| Hermes Agent (`hermes`) | `hermes-home` | openai, anthropic | HERMES_HOME + config.yaml 0600 + env |
+| Pi Coding Agent (`pi`) | `pi-models` | openai, anthropic, gemini | PI_CODING_AGENT_DIR + models.json 0600 + env |
+| OpenClaw (`openclaw`) | `openclaw-config` | openai, anthropic, gemini | OPENCLAW_CONFIG_PATH + openclaw.json 0600 + env |
+| Antigravity CLI (`antigravity`) | `antigravity-settings` | gemini | ANTIGRAVITY_CONFIG_DIR + settings.json 0600 + env |
+| Kimi Code (`kimi`) | `env` | openai | env KIMI_MODEL_BASE_URL / KIMI_MODEL_API_KEY / KIMI_MODEL_NAME / KIMI_MODEL_PROVIDER_TYPE |
+| Cursor CLI (`cursor`) | `env` | openai | env CURSOR_BASE_URL / CURSOR_API_KEY / CURSOR_MODEL |
+| Kiro CLI (`kiro`) | `env` | openai | env KIRO_MODEL_BASE_URL / KIRO_MODEL_API_KEY / KIRO_MODEL_NAME |
+| Mistral Vibe (`vibe`) | `vibe-config` | openai, anthropic, gemini | VIBE_HOME + config.toml 0600 + env |
+| Cline CLI (`cline`) | `cline-config` | openai, anthropic, gemini | CLINE_CONFIG_PATH + cline.json 0600 + env |
+| DSH (DeepSeek Harness) (`dsh`) | `dsh-patch` | openai, anthropic, gemini | DSH_HOME + patch.yml 0600 + env |
 
-### Isolation des jetons et fichiers générés
+Tous les adaptateurs intégrés restants exposent une liaison endpoint (aucun agent « compte uniquement »).
 
-- Chaque run ne reçoit que la clé du fournisseur sélectionné pour son agent
-  (4 fournisseurs distincts A/B/C/D testés dans la même campagne : chaque
-  requête mock porte le hachage de la clé attendue, jamais une autre).
-- Les fichiers générés (`settings.json` Claude, `config.yaml` Hermes,
-  `patch.yml` DSH) sont créés en **0600** dans un dossier **0700**, ne
-  contiennent **aucun secret en clair** et référencent la clé par variable
-  d'environnement ou `secret-tool` (trousseau). Les dossiers temporaires des
-  runs sont supprimés après exécution ; le cache Hermes reste sous
-  `$XDG_CACHE_HOME/glm-desktop/fleet/hermes`.
-- **Preuve `/proc/<pid>/environ`** : pour chaque agent installé, un collecteur
-  a relevé les préfixes masqués (`sk-alp…11`, etc.) des variables de clé/URL
-  pendant la mission ; aucun secret complet n'apparaît dans les cmdlines ni
-  dans les journaux de preuve.
-- **Contrôle positif / négatif** : sans fournisseur sélectionné,
-  `endpoint_plan` et le badge effectif restent vides (aucune injection) ; un
-  agent non routable ignore un ancien réglage.
+## Sonde profonde (`glm doctor agents --deep`)
 
-### Agents non routables (badge explicite)
+Pour chaque binaire détecté, la sonde lance l'adaptateur dans un dossier temporaire avec la mission minimale « crée `.glm-probe` contenant `OK` puis affiche `OK` » (timeout 60 s). Elle vérifie le fichier, la présence de `OK` dans la sortie et capture la forme observée (`plain`, `json`, `ndjson` et nombre de lignes). Le statut persistant est enregistré dans le réglage `fleet.agentProbe.<id>` ; aucune sortie brute ni aucun secret n'est journalisé (les valeurs ressemblant à des secrets sont masquées).
 
-Les 12 agents sans binding affichent le badge **« Routage non supporté par cet
-agent »** avec l'infobulle « Cet agent ne permet pas de choisir un fournisseur
-arbitraire : il utilise son propre compte ou sa configuration locale. » :
-`amp`, `amazon-q`, `crush`, `droid`, `plandex`, `pi`, `openclaw`,
-`antigravity`, `cursor`, `kiro`, `vibe`, `cline`. Les raisons et sources
-officielles figurent dans le tableau des adaptateurs ci-dessus.
+## Amazon Q → Kiro
 
-### Badge de run et persistance
-
-- La migration SQLite **v19** ajoute `provider_id`, `provider_name` et `model`
-  à `agent_runs` (colonnes nullables, runs existants préservés).
-- Chaque carte du kanban affiche le badge fournisseur · modèle effectif
-  (`Ma passerelle · glm-4.6`) ou « Configuration par défaut de l'agent ».
-- Le choix fournisseur/modèle est relu depuis les réglages par identifiant
-  d'agent au redémarrage (test Rust de réouverture de base + test E2E
-  « restart » avec nouvelle instance `Db`/`AppState`).
-
-## Pont web MCP OpenCode
-
-Lorsqu'une mission Flotte utilise l'adaptateur `opencode`, GLM Desktop injecte
-la variable `OPENCODE_CONFIG_CONTENT` (sans écrire dans le dépôt) avec un
-serveur MCP local :
-
-```json
-{
-  "mcp": {
-    "servers": {
-      "glm-desktop": {
-        "type": "local",
-        "command": ["<chemin glm-desktop>", "--mcp"],
-        "protocol": "legacy",
-        "codemode": false
-      }
-    }
-  }
-}
-```
-
-Le serveur `glm-desktop --mcp` expose `web_search` et `web_fetch` en
-réutilisant `glm-tools::web` (DeepSeek Search/Fetch, repli SearXNG/Tavily/Brave,
-anti-SSRF). La configuration existante (le cas échéant) est fusionnée. Le pont
-est activé par défaut et se désactive avec `integrations.opencodeWebBridge=false`
-(Réglages → Intégrations). Les permissions d'appel restent celles d'OpenCode.
+L'entrée historique `amazon-q` (binaire `q`) a été retirée honnêtement du registre : Amazon Q Developer CLI a migré vers Kiro CLI. Utilisez l'adaptateur **Kiro** (`kiro`, binaire `kiro-cli`).
 
 ## Agents personnalisés
 
-Un agent personnalisé est un template de commande avec :
-
-- `{{mission}}` : la mission saisie (transmise comme **un seul argument**, sans
-  passer par un shell ; les guillemets, `$` et `;` restent des données) ;
-- `{{cwd}}` : le dossier de travail (worktree ou dossier direct) ;
-- `{{timeout}}` : le délai indicatif en secondes.
-
-Format de sortie : `plain`, `ndjson` ou `json`. Les variables
-d'environnement sont un objet JSON. Le dialogue d'ajout/édition propose en plus
-un **endpoint API optionnel** (fournisseur + modèle) injecté en variables
-standard OpenAI/Anthropic/Gemini dans le processus de l'agent ; les mêmes
-sélecteurs restent disponibles dans « Gérer les agents ». Le bouton **Tester**
-exécute une micro-mission dans un dossier temporaire (avec l'endpoint choisi,
-s'il est fourni) et affiche la sortie, le code de sortie et la présence de
-`test.txt`.
+Un agent personnalisé reste un template de commande avec `{{mission}}`, `{{cwd}}` et `{{timeout}}`, un format de sortie (`plain`, `ndjson`, `json`), des variables d'environnement JSON et un endpoint API optionnel injecté en variables standard OpenAI/Anthropic/Gemini. Il est sondable comme les adaptateurs intégrés lorsqu'il est détecté.

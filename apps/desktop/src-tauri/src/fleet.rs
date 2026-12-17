@@ -119,6 +119,16 @@ pub fn endpoint_config_key(agent_id: &str) -> String {
     format!("fleet.agentEndpoint.{agent_id}")
 }
 
+/// Statut persistant de la sonde réelle d'un agent (`glm doctor agents --deep`).
+pub fn agent_probe_status(
+    state: &AppState,
+    agent_id: &str,
+) -> Option<glm_agents::AgentProbeStatus> {
+    let key = format!("{}{agent_id}", glm_agents::AGENT_PROBE_KEY_PREFIX);
+    let raw = state.db.get_setting(&key).ok().flatten()?;
+    serde_json::from_str::<glm_agents::AgentProbeStatus>(&raw).ok()
+}
+
 /// Agents désactivés dans la flotte (persistés en réglage).
 pub fn disabled_agents(state: &AppState) -> Vec<String> {
     state

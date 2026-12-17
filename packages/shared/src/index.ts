@@ -331,6 +331,16 @@ export interface AgentEndpointCapability {
   protocols?: AgentEndpointProtocol[];
 }
 
+export interface AgentProbeStatus {
+  agentId: string;
+  status: "validated" | "failed" | string;
+  validated: boolean;
+  outputShape: string;
+  checkedAt: number;
+  durationMs: number;
+  error: string | null;
+}
+
 /** Adaptateur de CLI d'agent de code. */
 export interface AgentInfo {
   id: string;
@@ -352,6 +362,8 @@ export interface AgentInfo {
   /** Fournisseur associé à l'agent, s'il y en a un. */
   endpointProvider: string | null;
   endpointModel: string | null;
+  /** Dernier statut persistant de la sonde réelle (`glm doctor agents --deep`). */
+  probe?: AgentProbeStatus | null;
 }
 
 export interface CustomAgent {

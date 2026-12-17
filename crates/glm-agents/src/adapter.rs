@@ -6,6 +6,7 @@ use std::process::Command;
 use serde::Serialize;
 
 use crate::endpoint::{builtin_binding, EndpointBinding, EndpointCapability};
+use crate::probe::AgentProbeStatus;
 use crate::AgentError;
 
 pub const DEFAULT_TIMEOUT_SECS: u64 = 1800;
@@ -151,6 +152,7 @@ impl AgentSpec {
             endpoint: self.endpoint.as_ref().map(EndpointBinding::capability),
             endpoint_provider: None,
             endpoint_model: None,
+            probe: None,
         }
     }
 }
@@ -179,6 +181,8 @@ pub struct AgentInfo {
     pub endpoint_provider: Option<String>,
     /// Modèle imposé à l'agent, s'il y en a un.
     pub endpoint_model: Option<String>,
+    /// Dernier statut persistant de la sonde réelle (`glm doctor agents --deep`).
+    pub probe: Option<AgentProbeStatus>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -234,7 +238,8 @@ fn builtin(
     )
 }
 
-/// Les 24 adaptateurs intégrés.
+/// Les 23 adaptateurs intégrés (Amazon Q a migré vers Kiro CLI et n'est plus
+/// déclaré séparément).
 pub fn builtins() -> Vec<AgentSpec> {
     vec![
         builtin(
@@ -335,16 +340,6 @@ pub fn builtins() -> Vec<AgentSpec> {
             OutputFormat::Plain,
             "npm install -g @github/copilot",
             "https://docs.github.com/copilot/concepts/agents/about-copilot-cli",
-            false,
-        ),
-        builtin(
-            "amazon-q",
-            "Amazon Q Developer CLI",
-            "q",
-            r#"q chat --no-interactive "{{mission}}""#,
-            OutputFormat::Plain,
-            "# Amazon Q CLI a migré vers Kiro CLI — voir la documentation",
-            "https://kiro.dev/docs/cli/",
             false,
         ),
         builtin(
@@ -784,18 +779,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn registry_has_twenty_four_unique_builtins() {
+    fn registry_has_twenty_three_unique_builtins() {
         let agents = builtins();
-        assert_eq!(agents.len(), 24);
+        assert_eq!(agents.len(), 23);
         let mut ids: Vec<&str> = agents.iter().map(|agent| agent.id.as_str()).collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 24);
+        assert_eq!(ids.len(), 23);
+        assert!(agents.iter().all(|agent| agent.id != "amazon-q"));
         assert!(agents.iter().all(|agent| !agent.doc_url.is_empty()));
         assert!(agents
             .iter()
             .filter(|agent| agent.kind == AgentKind::Builtin)
             .all(|agent| !agent.install_hint.is_empty()));
+    }
+
+    #[test]
+    fn registry_counters_match_expected_routable_and_validated() {
+        let agents = builtins();
+        let routable = agents
+            .iter()
+            .filter(|agent| agent.endpoint.is_some())
+            .count();
+        let validated = agents.iter().filter(|agent| agent.validated).count();
+        assert_eq!(routable, agents.len());
+        assert_eq!(validated, 7);
     }
 
     fn dsh_spec() -> AgentSpec {
@@ -1009,10 +1017,11 @@ mod tests {
     }
 
     #[test]
-    fn detection_returns_twenty_four_entries() {
+    fn detection_returns_twenty_three_entries() {
         let agents = detect_all();
-        assert_eq!(agents.len(), 24);
+        assert_eq!(agents.len(), 23);
         assert!(agents.iter().all(|agent| !agent.id.is_empty()));
         assert!(agents.iter().all(|agent| agent.kind == AgentKind::Builtin));
+        assert!(agents.iter().all(|agent| agent.probe.is_none()));
     }
 }

@@ -1,0 +1,369 @@
+//! Sonde réelle minimale d'un agent (`glm doctor agents --deep`).
+//!
+//! Chaque binaire détecté est lancé dans un dossier temporaire avec une
+//! mission triviale (créer `.glm-probe` contenant `OK` puis afficher `OK`).
+//! Seule la forme de sortie et des messages d'erreur assainis sont conservés :
+//! aucune sortie brute, aucun secret, n'est journalisé.
+
+use std::io::Read;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+
+use crate::adapter::AgentSpec;
+
+pub const PROBE_MISSION: &str =
+    "Crée le fichier .glm-probe contenant exactement OK, puis affiche OK.";
+pub const PROBE_TIMEOUT_SECS: u64 = 60;
+pub const PROBE_FILE: &str = ".glm-probe";
+pub const AGENT_PROBE_KEY_PREFIX: &str = "fleet.agentProbe.";
+
+/// Statut persistant (SQLite, clé `fleet.agentProbe.<id>`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentProbeStatus {
+    pub agent_id: String,
+    /// `validated` ou `failed`.
+    pub status: String,
+    pub validated: bool,
+    /// Forme observée de la sortie (ex. `ndjson · 2 ligne(s)`).
+    pub output_shape: String,
+    pub checked_at: i64,
+    pub duration_ms: u64,
+    pub error: Option<String>,
+}
+
+impl AgentProbeStatus {
+    pub fn key(&self) -> String {
+        format!("{AGENT_PROBE_KEY_PREFIX}{}", self.agent_id)
+    }
+}
+
+/// Résultat détaillé d'une sonde (utilisé par les tests et le CLI).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentProbeResult {
+    pub success: bool,
+    pub output_format: String,
+    pub line_count: usize,
+    pub file_ok: bool,
+    pub output_contains_ok: bool,
+    pub output_excerpt: String,
+    pub exit_code: Option<i32>,
+    pub timed_out: bool,
+    pub duration_ms: u64,
+    pub error: Option<String>,
+}
+
+impl AgentProbeResult {
+    pub fn status(&self, agent_id: &str, checked_at: i64) -> AgentProbeStatus {
+        AgentProbeStatus {
+            agent_id: agent_id.to_string(),
+            status: if self.success {
+                "validated".to_string()
+            } else {
+                "failed".to_string()
+            },
+            validated: self.success,
+            output_shape: format!("{} · {} ligne(s)", self.output_format, self.line_count),
+            checked_at,
+            duration_ms: self.duration_ms,
+            error: self.error.as_deref().map(sanitize_probe_output),
+        }
+    }
+}
+
+/// Masque les valeurs qui ressemblent à des secrets et tronque la sortie.
+/// Utilisée uniquement pour les messages d'erreur/extraits de diagnostic.
+pub fn sanitize_probe_output(input: &str) -> String {
+    let mut output: Vec<String> = Vec::new();
+    for word in input.split_whitespace() {
+        let lower = word.to_ascii_lowercase();
+        let looks_secret = lower.starts_with("sk-")
+            || lower.contains("api_key")
+            || lower.contains("apikey")
+            || lower.contains("token")
+            || lower.contains("secret")
+            || lower.contains("password")
+            || lower.contains("bearer")
+            || (word.len() > 16
+                && word.chars().any(|value| value.is_ascii_digit())
+                && word.chars().any(|value| value.is_ascii_alphabetic()));
+        if looks_secret {
+            output.push("[masqué]".to_string());
+        } else {
+            output.push(word.to_string());
+        }
+    }
+    let collapsed = output.join(" ");
+    if collapsed.chars().count() <= 200 {
+        collapsed
+    } else {
+        let mut truncated: String = collapsed.chars().take(197).collect();
+        truncated.push('…');
+        truncated
+    }
+}
+
+fn detect_output_format(output: &str) -> (String, usize) {
+    let lines: Vec<&str> = output
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let count = lines.len();
+    if lines.is_empty() {
+        return ("plain".to_string(), 0);
+    }
+    let all_json = lines
+        .iter()
+        .all(|line| serde_json::from_str::<serde_json::Value>(line).is_ok());
+    let format = if all_json && count == 1 {
+        "json"
+    } else if all_json {
+        "ndjson"
+    } else {
+        "plain"
+    };
+    (format.to_string(), count)
+}
+
+/// Lance la sonde réelle dans un dossier temporaire (supprimé ensuite).
+pub fn probe_spec(spec: &AgentSpec, timeout_secs: u64) -> AgentProbeResult {
+    let timeout_secs = timeout_secs.clamp(1, PROBE_TIMEOUT_SECS);
+    let started = Instant::now();
+    let directory = match tempfile::tempdir() {
+        Ok(directory) => directory,
+        Err(error) => return failed_result(started, None, format!("dossier temporaire : {error}")),
+    };
+    let directory_text = directory.path().to_string_lossy().into_owned();
+    let (binary, args) = match spec.build_command(PROBE_MISSION, &directory_text, timeout_secs) {
+        Ok(command) => command,
+        Err(error) => return failed_result(started, None, format!("commande invalide : {error}")),
+    };
+    let mut command = Command::new(&binary);
+    command
+        .args(&args)
+        .envs(spec.env.iter().map(|(key, value)| (key, value)))
+        .current_dir(directory.path())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(error) => {
+            return failed_result(
+                started,
+                None,
+                format!("lancement impossible ({binary}) : {error}"),
+            )
+        }
+    };
+
+    let stdout_handle = child.stdout.take().map(|mut stdout| {
+        std::thread::spawn(move || {
+            let mut buffer = String::new();
+            let _ = stdout.read_to_string(&mut buffer);
+            buffer
+        })
+    });
+    let stderr_handle = child.stderr.take().map(|mut stderr| {
+        std::thread::spawn(move || {
+            let mut buffer = String::new();
+            let _ = stderr.read_to_string(&mut buffer);
+            buffer
+        })
+    });
+
+    let deadline = Instant::now() + Duration::from_secs(timeout_secs);
+    let mut timed_out = false;
+    let exit_status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    timed_out = true;
+                    let _ = child.kill();
+                    break child.wait().ok();
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Err(_) => {
+                let _ = child.kill();
+                break None;
+            }
+        }
+    };
+    let stdout = stdout_handle
+        .and_then(|handle| handle.join().ok())
+        .unwrap_or_default();
+    let stderr = stderr_handle
+        .and_then(|handle| handle.join().ok())
+        .unwrap_or_default();
+    let combined = if stderr.trim().is_empty() {
+        stdout
+    } else if stdout.trim().is_empty() {
+        stderr
+    } else {
+        format!("{stdout}\n{stderr}")
+    };
+    let file_ok = std::fs::read_to_string(directory.path().join(PROBE_FILE))
+        .map(|content| content.trim() == "OK")
+        .unwrap_or(false);
+    let output_contains_ok = combined
+        .split_whitespace()
+        .any(|word| word.trim_matches(|character: char| !character.is_alphanumeric()) == "OK")
+        || combined
+            .lines()
+            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line.trim()).ok())
+            .any(|value| json_contains_ok(&value));
+    let (output_format, line_count) = detect_output_format(&combined);
+    let exit_code = exit_status.as_ref().and_then(|status| status.code());
+    let exit_success = exit_status
+        .as_ref()
+        .map(|status| status.success())
+        .unwrap_or(false);
+    let success = exit_success && !timed_out && file_ok && output_contains_ok;
+    let error = if timed_out {
+        Some(format!("délai de {timeout_secs} s dépassé"))
+    } else if !exit_success {
+        Some(format!("code de sortie {:?}", exit_code))
+    } else if !file_ok {
+        Some(format!("{PROBE_FILE} absent ou ne contient pas OK"))
+    } else if !output_contains_ok {
+        Some("sortie sans OK".to_string())
+    } else {
+        None
+    };
+    AgentProbeResult {
+        success,
+        output_format,
+        line_count,
+        file_ok,
+        output_contains_ok,
+        output_excerpt: sanitize_probe_output(&combined),
+        exit_code,
+        timed_out,
+        duration_ms: started.elapsed().as_millis() as u64,
+        error,
+    }
+}
+
+fn json_contains_ok(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::String(text) => text.trim() == "OK",
+        serde_json::Value::Array(items) => items.iter().any(json_contains_ok),
+        serde_json::Value::Object(map) => map.values().any(json_contains_ok),
+        _ => false,
+    }
+}
+
+fn failed_result(started: Instant, exit_code: Option<i32>, error: String) -> AgentProbeResult {
+    AgentProbeResult {
+        success: false,
+        output_format: "plain".to_string(),
+        line_count: 0,
+        file_ok: false,
+        output_contains_ok: false,
+        output_excerpt: String::new(),
+        exit_code,
+        timed_out: false,
+        duration_ms: started.elapsed().as_millis() as u64,
+        error: Some(sanitize_probe_output(&error)),
+    }
+}
+
+pub fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::adapter::OutputFormat;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::Path;
+
+    fn script_spec(directory: &Path, name: &str, body: &str) -> AgentSpec {
+        let script = directory.join(name);
+        std::fs::write(&script, format!("#!/bin/sh\n{body}")).expect("script");
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
+            .expect("permissions");
+        AgentSpec::custom(
+            name.to_string(),
+            name.to_string(),
+            format!("{} --version", script.display()),
+            format!("{} \"{{{{mission}}}}\"", script.display()),
+            OutputFormat::Ndjson,
+            Vec::new(),
+            name.to_string(),
+            String::new(),
+        )
+    }
+
+    #[test]
+    fn probes_three_ndjson_fake_binaries() {
+        let directory = tempfile::tempdir().expect("répertoire");
+        let scripts = [
+            (
+                "agent-claude",
+                "cat > .glm-probe <<'EOF'\nOK\nEOF\nprintf '%s\\n' '{\"type\":\"session\",\"id\":\"1\"}' '{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"OK\"}]}}'\n",
+            ),
+            (
+                "agent-codex",
+                "cat > .glm-probe <<'EOF'\nOK\nEOF\nprintf '%s\\n' '{\"type\":\"status\",\"phase\":\"start\"}' '{\"type\":\"text\",\"text\":\"OK\"}'\n",
+            ),
+            (
+                "agent-json",
+                "cat > .glm-probe <<'EOF'\nOK\nEOF\nprintf '%s\\n' '{\"type\":\"start\"}' '{\"type\":\"result\",\"result\":\"OK\"}'\n",
+            ),
+        ];
+        for (name, body) in scripts {
+            let spec = script_spec(directory.path(), name, body);
+            let result = probe_spec(&spec, 5);
+            assert!(result.success, "{name} devrait réussir : {result:?}");
+            assert_eq!(result.output_format, "ndjson");
+            assert!(result.line_count >= 2);
+            assert!(result.file_ok);
+            assert!(result.output_contains_ok);
+            assert!(result.error.is_none());
+            let status = result.status(name, 1_700_000_000_000);
+            assert_eq!(status.status, "validated");
+            assert!(status.validated);
+            assert!(status.output_shape.contains("ndjson"));
+        }
+    }
+
+    #[test]
+    fn reports_failure_without_leaking_output_secrets() {
+        let directory = tempfile::tempdir().expect("répertoire");
+        let spec = script_spec(
+            directory.path(),
+            "agent-fail",
+            "printf '%s\\n' '{\"type\":\"error\",\"message\":\"sk-supersecret-1234567\"}'\nexit 3\n",
+        );
+        let result = probe_spec(&spec, 5);
+        assert!(!result.success);
+        assert_eq!(result.exit_code, Some(3));
+        assert!(!result.file_ok);
+        assert!(result.output_excerpt.contains("[masqué]"));
+        assert!(!result.output_excerpt.contains("sk-supersecret-1234567"));
+        let status = result.status("agent-fail", 1_700_000_000_000);
+        assert_eq!(status.status, "failed");
+        assert!(!status.validated);
+        let serialized = serde_json::to_string(&status).expect("json");
+        assert!(!serialized.contains("sk-supersecret-1234567"));
+        assert!(status.key().ends_with("agent-fail"));
+    }
+
+    #[test]
+    fn output_format_detection_distinguishes_plain_json_and_ndjson() {
+        assert_eq!(detect_output_format("OK").0, "plain");
+        assert_eq!(detect_output_format("{\"result\":\"OK\"}").0, "json");
+        assert_eq!(detect_output_format("{\"a\":1}\n{\"b\":2}").0, "ndjson");
+        assert_eq!(detect_output_format("").1, 0);
+    }
+}

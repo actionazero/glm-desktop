@@ -26,8 +26,9 @@ télémétrie ni compte.
   explicitement, restauration avec dry-run **Écraser / Fusionner / Dupliquer**,
   compteurs vérifiés, sauvegardes automatiques avant
   migration et Doctor Données.
-- **Agents et outils** — flotte de 24 adaptateurs headless (12 routables,
-  7 validés), sous-agents spécialisés, worktrees Git isolés, MCP stdio/HTTP/SSE
+- **Agents et outils** — flotte de 23 adaptateurs headless (23 routables,
+  7 validés, sonde réelle `glm doctor agents --deep`), sous-agents spécialisés,
+  worktrees Git isolés, MCP stdio/HTTP/SSE
   (protocole 2025-06-18), Computer Use Wayland, automatisations, bibliothèque
   de prompts et Studio Git.
 - **RAG, images et voix** — documents locaux (PDF, Office, EPUB, HTML…),
@@ -107,7 +108,7 @@ publique embarquée avant d’accepter un paquet.
   hybride, export Markdown/HTML/PDF ; fournisseurs préconfigurés (DeepSeek,
   OpenRouter, Mistral, xAI, Groq, Together, LM Studio, vLLM/llama.cpp,
   Ollama…). Voir [docs/PROVIDERS.md](docs/PROVIDERS.md).
-- **Agents** : 24 adaptateurs de flotte, routage fournisseur/modèle vérifié,
+- **Agents** : 23 adaptateurs de flotte, routage fournisseur/modèle vérifié,
   sous-agents à budget strict, MCP, Computer Use, Mission Control, tâches
   d’arrière-plan. Voir [docs/ADAPTERS.md](docs/ADAPTERS.md).
 - **Documents et recherche** : RAG hybride local (PDF, DOCX, PPTX, XLSX/ODS,
@@ -191,7 +192,7 @@ secrets dans le Secret Service ; outils sandboxés `bwrap`. Détails :
 ## Documentation
 
 - [PROVIDERS](docs/PROVIDERS.md) — providers, tool-calling, 11 connecteurs
-- [ADAPTERS](docs/ADAPTERS.md) — 24 adaptateurs de la flotte
+- [ADAPTERS](docs/ADAPTERS.md) — 23 adaptateurs de la flotte (généré depuis le registre)
 - [ARCHITECTURE](docs/ARCHITECTURE.md) — crates, flux, serveur local, données, palette
 - [PERFORMANCE](docs/PERFORMANCE.md) — mesures réelles et optimisations 2.12
 - [DESIGN](docs/DESIGN.md) — design system Graphite Aurora

@@ -140,6 +140,55 @@ describe("AgentGallery", () => {
     expect(onToggle).toHaveBeenCalledWith("opencode");
   });
 
+  it("affiche les badges Routable / Validé (sonde) / Non testé et filtre par statut", () => {
+    const agents = [
+      agent({
+        id: "opencode",
+        name: "OpenCode",
+        endpoint: { protocol: "openai", protocols: ["openai"] },
+        probe: {
+          agentId: "opencode",
+          status: "validated",
+          validated: true,
+          outputShape: "ndjson · 2 ligne(s)",
+          checkedAt: 1,
+          durationMs: 42,
+          error: null,
+        },
+      }),
+      agent({
+        id: "codex",
+        name: "Codex CLI",
+        validated: false,
+        endpoint: null,
+        probe: null,
+      }),
+    ];
+    render(<AgentGallery agents={agents} />);
+    const opencode = cardOf("OpenCode");
+    expect(within(opencode).getByText("Routable")).toBeTruthy();
+    expect(within(opencode).getByText("Validé (sonde)")).toBeTruthy();
+    const codex = cardOf("Codex CLI");
+    expect(within(codex).getByText("Non testé")).toBeTruthy();
+    expect(within(codex).queryByText("Routable")).toBeNull();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Filtrer par statut" }), {
+      target: { value: "validated" },
+    });
+    expect(screen.getByText("OpenCode")).toBeTruthy();
+    expect(screen.queryByText("Codex CLI")).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "Filtrer par statut" }), {
+      target: { value: "routable" },
+    });
+    expect(screen.getByText("OpenCode")).toBeTruthy();
+    expect(screen.queryByText("Codex CLI")).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "Filtrer par statut" }), {
+      target: { value: "untested" },
+    });
+    expect(screen.queryByText("OpenCode")).toBeNull();
+    expect(screen.getByText("Codex CLI")).toBeTruthy();
+  });
+
   it("expose modification et suppression d'un agent personnalisé", () => {
     const onEdit = vi.fn();
     const onDelete = vi.fn();

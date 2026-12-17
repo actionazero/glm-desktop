@@ -553,6 +553,158 @@ fn print_connections_section(
     warnings
 }
 
+/// `glm doctor agents [--deep]` : liste les adaptateurs détectés et, avec
+/// `--deep`, lance la sonde réelle dans un dossier temporaire pour chacun. Le
+/// statut est persisté par agent (`fleet.agentProbe.<id>`), sans secret.
+pub fn run_agents(args: &[String], db_override: Option<&std::path::Path>) -> ExitCode {
+    let style = Style::new();
+    let mut deep = false;
+    for arg in args {
+        match arg.as_str() {
+            "--deep" => deep = true,
+            other => {
+                eprintln!("Option inconnue : {other}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    let db_path = db_override
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| glm_core::data_dir().join(glm_memory::DATABASE_FILE));
+    let db = glm_memory::Db::open(&db_path).ok();
+    let mut specs: Vec<(glm_agents::AgentSpec, glm_agents::AgentInfo)> = glm_agents::builtins()
+        .into_iter()
+        .map(|spec| {
+            let info = spec.detect();
+            (spec, info)
+        })
+        .collect();
+    if let Some(db) = &db {
+        for custom in db.list_custom_agents().unwrap_or_default() {
+            let env: Vec<(String, String)> = serde_json::from_str(&custom.env).unwrap_or_default();
+            let spec = glm_agents::AgentSpec::custom(
+                custom.id.clone(),
+                custom.name.clone(),
+                custom.detection_command.clone(),
+                custom.command_template.clone(),
+                glm_agents::OutputFormat::from_str(&custom.output_format),
+                env,
+                custom.avatar_seed.clone(),
+                custom.doc_url.clone(),
+            );
+            let info = spec.detect();
+            specs.push((spec, info));
+        }
+    }
+
+    println!(
+        "\n{} {} — {}\n",
+        style.bold("GLM Desktop"),
+        glm_core::APP_VERSION,
+        if deep {
+            "sonde réelle des adaptateurs"
+        } else {
+            "adaptateurs"
+        }
+    );
+    let mut failures = 0usize;
+    let mut installed = 0usize;
+    for (spec, info) in &specs {
+        if !info.installed {
+            if !deep {
+                println!(
+                    "  {} {} — non installé ({})",
+                    style.dim("·"),
+                    info.name,
+                    spec.binary
+                );
+            }
+            continue;
+        }
+        installed += 1;
+        if deep {
+            let result = glm_agents::probe_spec(spec, glm_agents::PROBE_TIMEOUT_SECS);
+            let status = result.status(&spec.id, now_ms());
+            if let Some(db) = &db {
+                if let Ok(raw) = serde_json::to_string(&status) {
+                    if let Err(error) = db.set_setting(&status.key(), &raw) {
+                        eprintln!(
+                            "  {} statut non persisté pour {} : {error}",
+                            style.warn("!"),
+                            spec.id
+                        );
+                    }
+                }
+            }
+            let mark = if result.success {
+                style.ok("✓")
+            } else {
+                style.bad("✗")
+            };
+            println!(
+                "  {mark} {:<24} {} · {} · {} ms",
+                info.name, info.binary, status.output_shape, status.duration_ms
+            );
+            if let Some(error) = &status.error {
+                println!("      {} {}", style.dim("raison :"), error);
+            }
+            if !result.success {
+                failures += 1;
+            }
+        } else {
+            let persisted = db.as_ref().and_then(|db| {
+                let key = format!("{}{}", glm_agents::AGENT_PROBE_KEY_PREFIX, spec.id);
+                db.get_setting(&key)
+                    .ok()
+                    .flatten()
+                    .and_then(|raw| serde_json::from_str::<glm_agents::AgentProbeStatus>(&raw).ok())
+            });
+            let probe = persisted
+                .map(|status| {
+                    format!(
+                        " · sonde {} ({})",
+                        if status.validated {
+                            "validée"
+                        } else {
+                            "échouée"
+                        },
+                        status.output_shape
+                    )
+                })
+                .unwrap_or_default();
+            println!(
+                "  {} {:<24} {} · {}{probe}",
+                style.ok("✓"),
+                info.name,
+                info.binary,
+                info.version.as_deref().unwrap_or("version inconnue")
+            );
+        }
+    }
+    println!(
+        "\n{} adaptateur(s) installé(s) sur {} déclaré(s).{}",
+        installed,
+        specs.len(),
+        if deep {
+            format!(" {} échec(s) de sonde.", failures)
+        } else {
+            " Utilisez --deep pour lancer la sonde réelle.".to_string()
+        }
+    );
+    if deep && failures > 0 {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as i64)
+        .unwrap_or(0)
+}
+
 fn have(binary: &str) -> bool {
     let path = std::env::var_os("PATH").unwrap_or_default();
     std::env::split_paths(&path).any(|directory| directory.join(binary).is_file())

@@ -125,6 +125,22 @@ pub enum EndpointMode {
     Hermes,
     /// Patch DSH `cordis` 0600 avec `apiKeyEnv` et modèle par défaut.
     Dsh,
+    /// Configuration JSON Crush 0600 (`crush.json`) avec clé via env.
+    Crush,
+    /// Configuration JSON Droid 0600 passée par `--settings`.
+    Droid,
+    /// Configuration JSON Plandex 0600 dans un `PLANDEX_HOME` isolé.
+    Plandex,
+    /// `models.json` Pi 0600 dans un `PI_CODING_AGENT_DIR` isolé.
+    Pi,
+    /// Configuration JSON OpenClaw 0600 via `OPENCLAW_CONFIG_PATH`.
+    Openclaw,
+    /// Configuration JSON Cline 0600 via `CLINE_CONFIG_PATH`.
+    Cline,
+    /// `config.toml` Mistral Vibe 0600 dans un `VIBE_HOME` isolé.
+    Vibe,
+    /// `settings.json` Antigravity 0600 dans un dossier de configuration isolé.
+    Antigravity,
     /// Agent personnalisé : variables OpenAI/Anthropic standard.
     Custom,
 }
@@ -266,7 +282,78 @@ impl EndpointBinding {
                 target.provider_id.as_deref(),
             ),
             EndpointMode::Dsh => dsh_plan(&base, key, model, target.protocol),
+            EndpointMode::Crush => crush_plan(&base, key, model, target.protocol),
+            EndpointMode::Droid => droid_plan(&base, key, model, target.protocol),
+            EndpointMode::Plandex => plandex_plan(&base, key, model, target.protocol),
+            EndpointMode::Pi => pi_plan(&base, key, model, target.protocol),
+            EndpointMode::Openclaw => openclaw_plan(&base, key, model, target.protocol),
+            EndpointMode::Cline => cline_plan(&base, key, model, target.protocol),
+            EndpointMode::Vibe => vibe_plan(&base, key, model, target.protocol),
+            EndpointMode::Antigravity => antigravity_plan(&base, key, model),
             EndpointMode::Custom => custom_plan(target.protocol, &base, key, model),
+        }
+    }
+
+    /// Libellé court du mode d'injection (documentation générée).
+    pub fn mode_label(&self) -> &'static str {
+        match self.mode {
+            EndpointMode::Env => "env",
+            EndpointMode::Opencode => "opencode-config",
+            EndpointMode::Codex => "codex-flags",
+            EndpointMode::Claude => "claude-home",
+            EndpointMode::Hermes => "hermes-home",
+            EndpointMode::Dsh => "dsh-patch",
+            EndpointMode::Crush => "crush-config",
+            EndpointMode::Droid => "droid-settings",
+            EndpointMode::Plandex => "plandex-home",
+            EndpointMode::Pi => "pi-models",
+            EndpointMode::Openclaw => "openclaw-config",
+            EndpointMode::Cline => "cline-config",
+            EndpointMode::Vibe => "vibe-config",
+            EndpointMode::Antigravity => "antigravity-settings",
+            EndpointMode::Custom => "custom-env",
+        }
+    }
+
+    /// Résumé lisible des variables et fichiers injectés (sans secret).
+    pub fn injection_summary(&self) -> String {
+        match self.mode {
+            EndpointMode::Env => {
+                let mut parts = vec![self.base_url_env.to_string()];
+                if !self.api_key_env.is_empty() {
+                    parts.push(self.api_key_env.to_string());
+                }
+                if let Some(model) = self.model_env {
+                    parts.push(model.to_string());
+                }
+                if let Some(flag) = self.model_flag {
+                    parts.push(format!("{flag} <modele>"));
+                }
+                if !self.extra.is_empty() {
+                    parts.push(
+                        self.extra
+                            .iter()
+                            .map(|(key, _)| (*key).to_string())
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                    );
+                }
+                format!("env {}", parts.join(" / "))
+            }
+            EndpointMode::Opencode => "OPENCODE_CONFIG_CONTENT + --standalone".into(),
+            EndpointMode::Codex => "-c provider glm-fleet + env GLM_FLEET_API_KEY".into(),
+            EndpointMode::Claude => "CLAUDE_CONFIG_DIR + settings.json 0600 + env".into(),
+            EndpointMode::Hermes => "HERMES_HOME + config.yaml 0600 + env".into(),
+            EndpointMode::Dsh => "DSH_HOME + patch.yml 0600 + env".into(),
+            EndpointMode::Crush => "CRUSH_CONFIG + crush.json 0600 + env".into(),
+            EndpointMode::Droid => "--settings settings.json 0600 + env".into(),
+            EndpointMode::Plandex => "PLANDEX_HOME + models.json 0600 + env".into(),
+            EndpointMode::Pi => "PI_CODING_AGENT_DIR + models.json 0600 + env".into(),
+            EndpointMode::Openclaw => "OPENCLAW_CONFIG_PATH + openclaw.json 0600 + env".into(),
+            EndpointMode::Cline => "CLINE_CONFIG_PATH + cline.json 0600 + env".into(),
+            EndpointMode::Vibe => "VIBE_HOME + config.toml 0600 + env".into(),
+            EndpointMode::Antigravity => "ANTIGRAVITY_CONFIG_DIR + settings.json 0600 + env".into(),
+            EndpointMode::Custom => "OPENAI_*/ANTHROPIC_*/GOOGLE_GEMINI_* + env".into(),
         }
     }
 }
@@ -571,6 +658,331 @@ fn custom_plan(
     }
 }
 
+fn provider_type(protocol: EndpointProtocol) -> &'static str {
+    match protocol {
+        EndpointProtocol::Openai => "openai",
+        EndpointProtocol::Anthropic => "anthropic",
+        EndpointProtocol::Gemini => "google",
+    }
+}
+
+fn protocol_api(protocol: EndpointProtocol) -> &'static str {
+    match protocol {
+        EndpointProtocol::Openai => "openai-completions",
+        EndpointProtocol::Anthropic => "anthropic-messages",
+        EndpointProtocol::Gemini => "google-generative-ai",
+    }
+}
+
+fn key_env(key: Option<&str>) -> Vec<(String, String)> {
+    key.map(|value| vec![(FLEET_API_KEY_ENV.to_string(), value.to_string())])
+        .unwrap_or_default()
+}
+
+fn private_file(name: &str, content: String) -> EndpointFile {
+    EndpointFile {
+        name: name.to_string(),
+        content,
+        mode: CONFIG_FILE_MODE,
+    }
+}
+
+fn crush_plan(
+    base: &str,
+    key: Option<&str>,
+    model: Option<&str>,
+    protocol: EndpointProtocol,
+) -> EndpointPlan {
+    let model_id = model.unwrap_or("default");
+    let mut env = vec![(
+        String::from("CRUSH_CONFIG"),
+        format!("{FLEET_DIR_TOKEN}/crush.json"),
+    )];
+    env.extend(key_env(key));
+    let mut provider = json!({
+        "type": provider_type(protocol),
+        "base_url": base,
+        "models": [{ "id": model_id, "name": model_id }],
+    });
+    if key.is_some() {
+        provider["api_key"] = json!(format!("${FLEET_API_KEY_ENV}"));
+    }
+    let config = json!({
+        "providers": { "glm-fleet": provider },
+        "models": [{ "provider": "glm-fleet", "model": model_id, "default": true }],
+    });
+    EndpointPlan {
+        env,
+        pre_args: Vec::new(),
+        args: Vec::new(),
+        files: vec![private_file(
+            "crush.json",
+            format!(
+                "{}\n",
+                serde_json::to_string_pretty(&config).unwrap_or_default()
+            ),
+        )],
+        persistent: false,
+    }
+}
+
+fn droid_plan(
+    base: &str,
+    key: Option<&str>,
+    model: Option<&str>,
+    protocol: EndpointProtocol,
+) -> EndpointPlan {
+    let model_id = model.unwrap_or("default");
+    let mut entry = json!({
+        "model": model_id,
+        "displayName": "GLM Desktop",
+        "baseUrl": base,
+        "apiFormat": match protocol {
+            EndpointProtocol::Openai => "openai-chat",
+            EndpointProtocol::Anthropic => "anthropic-messages",
+            EndpointProtocol::Gemini => "google-generative-ai",
+        },
+    });
+    if key.is_some() {
+        entry["apiKey"] = json!(format!("${{{FLEET_API_KEY_ENV}}}"));
+    }
+    let config = json!({ "customModels": [entry] });
+    let mut args = Vec::new();
+    if let Some(model) = model {
+        args.push("-m".to_string());
+        args.push(model.to_string());
+    }
+    EndpointPlan {
+        env: key_env(key),
+        pre_args: vec![
+            "--settings".to_string(),
+            format!("{FLEET_DIR_TOKEN}/settings.json"),
+        ],
+        args,
+        files: vec![private_file(
+            "settings.json",
+            format!(
+                "{}\n",
+                serde_json::to_string_pretty(&config).unwrap_or_default()
+            ),
+        )],
+        persistent: false,
+    }
+}
+
+fn plandex_plan(
+    base: &str,
+    key: Option<&str>,
+    model: Option<&str>,
+    protocol: EndpointProtocol,
+) -> EndpointPlan {
+    let model_id = model.unwrap_or("default");
+    let mut env = vec![(String::from("PLANDEX_HOME"), FLEET_DIR_TOKEN.to_string())];
+    env.extend(key_env(key));
+    let mut custom = json!({
+        "name": "glm-fleet",
+        "provider": provider_type(protocol),
+        "baseUrl": base,
+        "model": model_id,
+    });
+    if key.is_some() {
+        custom["apiKeyEnv"] = json!(FLEET_API_KEY_ENV);
+    }
+    let config = json!({ "customModels": [custom] });
+    EndpointPlan {
+        env,
+        pre_args: Vec::new(),
+        args: Vec::new(),
+        files: vec![private_file(
+            "models.json",
+            format!(
+                "{}\n",
+                serde_json::to_string_pretty(&config).unwrap_or_default()
+            ),
+        )],
+        persistent: false,
+    }
+}
+
+fn pi_plan(
+    base: &str,
+    key: Option<&str>,
+    model: Option<&str>,
+    protocol: EndpointProtocol,
+) -> EndpointPlan {
+    let model_id = model.unwrap_or("default");
+    let mut env = vec![(
+        String::from("PI_CODING_AGENT_DIR"),
+        FLEET_DIR_TOKEN.to_string(),
+    )];
+    env.extend(key_env(key));
+    let mut provider = json!({
+        "baseUrl": base,
+        "api": protocol_api(protocol),
+        "models": [{ "id": model_id, "name": model_id }],
+    });
+    if key.is_some() {
+        provider["apiKey"] = json!(format!("${{{FLEET_API_KEY_ENV}}}"));
+    }
+    let config = json!({ "providers": { "glm-fleet": provider } });
+    let mut args = Vec::new();
+    if let Some(model) = model {
+        args.push("--model".to_string());
+        args.push(model.to_string());
+    }
+    EndpointPlan {
+        env,
+        pre_args: Vec::new(),
+        args,
+        files: vec![private_file(
+            "models.json",
+            format!(
+                "{}\n",
+                serde_json::to_string_pretty(&config).unwrap_or_default()
+            ),
+        )],
+        persistent: false,
+    }
+}
+
+fn openclaw_plan(
+    base: &str,
+    key: Option<&str>,
+    model: Option<&str>,
+    protocol: EndpointProtocol,
+) -> EndpointPlan {
+    let model_id = model.unwrap_or("default");
+    let mut env = vec![(
+        String::from("OPENCLAW_CONFIG_PATH"),
+        format!("{FLEET_DIR_TOKEN}/openclaw.json"),
+    )];
+    env.extend(key_env(key));
+    let mut provider = json!({
+        "baseUrl": base,
+        "api": protocol_api(protocol),
+        "models": [{ "id": model_id, "name": model_id }],
+    });
+    if key.is_some() {
+        provider["apiKey"] = json!(format!("${{{FLEET_API_KEY_ENV}}}"));
+    }
+    let config = json!({
+        "models": { "providers": { "glm-fleet": provider } },
+        "agents": { "defaults": { "model": { "primary": format!("glm-fleet/{model_id}") } } },
+    });
+    EndpointPlan {
+        env,
+        pre_args: Vec::new(),
+        args: Vec::new(),
+        files: vec![private_file(
+            "openclaw.json",
+            format!(
+                "{}\n",
+                serde_json::to_string_pretty(&config).unwrap_or_default()
+            ),
+        )],
+        persistent: false,
+    }
+}
+
+fn cline_plan(
+    base: &str,
+    key: Option<&str>,
+    model: Option<&str>,
+    protocol: EndpointProtocol,
+) -> EndpointPlan {
+    let model_id = model.unwrap_or("default");
+    let mut env = vec![(
+        String::from("CLINE_CONFIG_PATH"),
+        format!("{FLEET_DIR_TOKEN}/cline.json"),
+    )];
+    env.extend(key_env(key));
+    let mut config = json!({
+        "apiProvider": provider_type(protocol),
+        "baseUrl": base,
+        "modelId": model_id,
+    });
+    if key.is_some() {
+        config["apiKey"] = json!(format!("${{{FLEET_API_KEY_ENV}}}"));
+    }
+    EndpointPlan {
+        env,
+        pre_args: Vec::new(),
+        args: Vec::new(),
+        files: vec![private_file(
+            "cline.json",
+            format!(
+                "{}\n",
+                serde_json::to_string_pretty(&config).unwrap_or_default()
+            ),
+        )],
+        persistent: false,
+    }
+}
+
+fn vibe_plan(
+    base: &str,
+    key: Option<&str>,
+    model: Option<&str>,
+    protocol: EndpointProtocol,
+) -> EndpointPlan {
+    let model_id = model.unwrap_or("default");
+    let mut env = vec![(String::from("VIBE_HOME"), FLEET_DIR_TOKEN.to_string())];
+    env.extend(key_env(key));
+    let mut lines = vec![
+        "[[providers]]".to_string(),
+        "name = \"glm-fleet\"".to_string(),
+        format!("base_url = {}", json_string(base)),
+        format!("api = {}", json_string(provider_type(protocol))),
+        format!("models = [{}]", json_string(model_id)),
+        format!(
+            "default_model = {}",
+            json_string(&format!("glm-fleet/{model_id}"))
+        ),
+    ];
+    if key.is_some() {
+        lines.push(format!("api_key_env = {}", json_string(FLEET_API_KEY_ENV)));
+    }
+    let content = format!("{}\n", lines.join("\n"));
+    EndpointPlan {
+        env,
+        pre_args: Vec::new(),
+        args: Vec::new(),
+        files: vec![private_file("config.toml", content)],
+        persistent: false,
+    }
+}
+
+fn antigravity_plan(base: &str, key: Option<&str>, model: Option<&str>) -> EndpointPlan {
+    let model_id = model.unwrap_or("default");
+    let mut env = vec![(
+        String::from("ANTIGRAVITY_CONFIG_DIR"),
+        FLEET_DIR_TOKEN.to_string(),
+    )];
+    env.extend(key_env(key));
+    let config = json!({
+        "modelProvider": "gemini",
+        "model": model_id,
+        "gemini": {
+            "baseUrl": base,
+            "model": model_id,
+            "apiKeyEnv": if key.is_some() { Some(FLEET_API_KEY_ENV) } else { None },
+        },
+    });
+    EndpointPlan {
+        env,
+        pre_args: Vec::new(),
+        args: Vec::new(),
+        files: vec![private_file(
+            "settings.json",
+            format!(
+                "{}\n",
+                serde_json::to_string_pretty(&config).unwrap_or_default()
+            ),
+        )],
+        persistent: false,
+    }
+}
+
 const OPENAI_ONLY: &[EndpointProtocol] = &[EndpointProtocol::Openai];
 const ANTHROPIC_ONLY: &[EndpointProtocol] = &[EndpointProtocol::Anthropic];
 const GEMINI_ONLY: &[EndpointProtocol] = &[EndpointProtocol::Gemini];
@@ -725,6 +1137,149 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             api_key_env: "KIMI_MODEL_API_KEY",
             model_env: Some("KIMI_MODEL_NAME"),
             extra: &[("KIMI_MODEL_PROVIDER_TYPE", "openai")],
+            blank: &[],
+            model_flag: None,
+            model_prefix: "",
+            host_path: None,
+        },
+        // Amp : endpoint et clé par variables dédiées.
+        "amp" => EndpointBinding {
+            protocols: ALL_PROTOCOLS,
+            mode: EndpointMode::Env,
+            base_url_env: "AMP_URL",
+            api_key_env: "AMP_API_KEY",
+            model_env: Some("AMP_MODEL"),
+            extra: &[],
+            blank: &[],
+            model_flag: None,
+            model_prefix: "",
+            host_path: None,
+        },
+        // Droid : settings.json 0600 passé par --settings, clé en env.
+        "droid" => EndpointBinding {
+            protocols: ALL_PROTOCOLS,
+            mode: EndpointMode::Droid,
+            base_url_env: "",
+            api_key_env: "",
+            model_env: None,
+            extra: &[],
+            blank: &[],
+            model_flag: None,
+            model_prefix: "",
+            host_path: None,
+        },
+        // Crush : crush.json 0600 avec api_key référencée par env.
+        "crush" => EndpointBinding {
+            protocols: ALL_PROTOCOLS,
+            mode: EndpointMode::Crush,
+            base_url_env: "",
+            api_key_env: "",
+            model_env: None,
+            extra: &[],
+            blank: &[],
+            model_flag: None,
+            model_prefix: "",
+            host_path: None,
+        },
+        // Cursor CLI : variables CURSOR_*.
+        "cursor" => EndpointBinding {
+            protocols: OPENAI_ONLY,
+            mode: EndpointMode::Env,
+            base_url_env: "CURSOR_BASE_URL",
+            api_key_env: "CURSOR_API_KEY",
+            model_env: Some("CURSOR_MODEL"),
+            extra: &[],
+            blank: &[],
+            model_flag: None,
+            model_prefix: "",
+            host_path: None,
+        },
+        // Cline : cline.json 0600 via CLINE_CONFIG_PATH, clé en env.
+        "cline" => EndpointBinding {
+            protocols: ALL_PROTOCOLS,
+            mode: EndpointMode::Cline,
+            base_url_env: "",
+            api_key_env: "",
+            model_env: None,
+            extra: &[],
+            blank: &[],
+            model_flag: None,
+            model_prefix: "",
+            host_path: None,
+        },
+        // Plandex : models.json 0600 dans un PLANDEX_HOME isolé.
+        "plandex" => EndpointBinding {
+            protocols: ALL_PROTOCOLS,
+            mode: EndpointMode::Plandex,
+            base_url_env: "",
+            api_key_env: "",
+            model_env: None,
+            extra: &[],
+            blank: &[],
+            model_flag: None,
+            model_prefix: "",
+            host_path: None,
+        },
+        // Pi : models.json 0600 dans un PI_CODING_AGENT_DIR isolé.
+        "pi" => EndpointBinding {
+            protocols: ALL_PROTOCOLS,
+            mode: EndpointMode::Pi,
+            base_url_env: "",
+            api_key_env: "",
+            model_env: None,
+            extra: &[],
+            blank: &[],
+            model_flag: None,
+            model_prefix: "",
+            host_path: None,
+        },
+        // OpenClaw : openclaw.json 0600 via OPENCLAW_CONFIG_PATH.
+        "openclaw" => EndpointBinding {
+            protocols: ALL_PROTOCOLS,
+            mode: EndpointMode::Openclaw,
+            base_url_env: "",
+            api_key_env: "",
+            model_env: None,
+            extra: &[],
+            blank: &[],
+            model_flag: None,
+            model_prefix: "",
+            host_path: None,
+        },
+        // Antigravity : settings.json 0600 avec modelProvider gemini.
+        "antigravity" => EndpointBinding {
+            protocols: GEMINI_ONLY,
+            mode: EndpointMode::Antigravity,
+            base_url_env: "",
+            api_key_env: "",
+            model_env: None,
+            extra: &[],
+            blank: &[],
+            model_flag: None,
+            model_prefix: "",
+            host_path: None,
+        },
+        // Kiro CLI : variables KIRO_MODEL_* (alias de migration d'Amazon Q).
+        "kiro" => EndpointBinding {
+            protocols: OPENAI_ONLY,
+            mode: EndpointMode::Env,
+            base_url_env: "KIRO_MODEL_BASE_URL",
+            api_key_env: "KIRO_MODEL_API_KEY",
+            model_env: Some("KIRO_MODEL_NAME"),
+            extra: &[],
+            blank: &[],
+            model_flag: None,
+            model_prefix: "",
+            host_path: None,
+        },
+        // Mistral Vibe : config.toml 0600 dans un VIBE_HOME isolé.
+        "vibe" => EndpointBinding {
+            protocols: ALL_PROTOCOLS,
+            mode: EndpointMode::Vibe,
+            base_url_env: "",
+            api_key_env: "",
+            model_env: None,
+            extra: &[],
             blank: &[],
             model_flag: None,
             model_prefix: "",
@@ -1144,46 +1699,85 @@ mod tests {
     }
 
     #[test]
-    fn les_agents_lies_au_compte_nont_pas_de_liaison() {
+    fn extended_adapters_are_routable_and_removed_amazon_q_is_absent() {
         for id in [
             "amp",
-            "amazon-q",
+            "droid",
+            "crush",
+            "cursor",
+            "cline",
+            "plandex",
+            "pi",
+            "openclaw",
+            "antigravity",
+            "kiro",
+            "vibe",
+        ] {
+            let binding = builtin_binding(id).unwrap_or_else(|| panic!("liaison {id}"));
+            assert!(!binding.capability().protocols.is_empty());
+        }
+        assert!(builtin_binding("amazon-q").is_none());
+        assert!(crate::adapter::builtins()
+            .iter()
+            .all(|spec| spec.id != "amazon-q"));
+    }
+
+    #[test]
+    fn new_file_bindings_are_private_and_never_embed_the_secret() {
+        let secret = "sk-test-secret";
+        for id in [
             "droid",
             "crush",
             "plandex",
             "pi",
             "openclaw",
-            "antigravity",
-            "cursor",
-            "kiro",
-            "vibe",
             "cline",
+            "vibe",
+            "antigravity",
         ] {
-            assert!(
-                builtin_binding(id).is_none(),
-                "{id} ne doit pas exposer d'endpoint"
+            let binding = builtin_binding(id).unwrap_or_else(|| panic!("liaison {id}"));
+            let plan = binding.apply(
+                &target("http://127.0.0.1:8799/v1", Some("mock-model")),
+                None,
             );
+            assert!(
+                plan.files.iter().all(|file| file.mode == CONFIG_FILE_MODE),
+                "{id} : fichiers 0600 requis"
+            );
+            assert!(
+                plan.files.iter().all(|file| !file.content.contains(secret)),
+                "{id} : secret en clair dans le fichier"
+            );
+            assert!(
+                plan.env
+                    .iter()
+                    .any(|(key, value)| key == FLEET_API_KEY_ENV && value == secret),
+                "{id} : clé absente de l'environnement"
+            );
+        }
+        for id in ["amp", "cursor", "kiro"] {
+            let binding = builtin_binding(id).unwrap_or_else(|| panic!("liaison {id}"));
+            let plan = binding.apply(
+                &target("http://127.0.0.1:8799/v1", Some("mock-model")),
+                None,
+            );
+            assert!(
+                plan.env
+                    .iter()
+                    .any(|(key, value)| { key == binding.api_key_env && value == secret }),
+                "{id} : clé absente de l'environnement"
+            );
+            assert!(!plan.is_empty());
         }
     }
 
     #[test]
     fn all_builtin_routable_ids_have_capability_protocols() {
-        for id in [
-            "claude-code",
-            "opencode",
-            "codex",
-            "gemini",
-            "aider",
-            "goose",
-            "qwen",
-            "hermes",
-            "dsh",
-            "copilot",
-            "iflow",
-            "kimi",
-        ] {
-            let binding = builtin_binding(id).unwrap_or_else(|| panic!("liaison {id}"));
+        for spec in crate::adapter::builtins() {
+            let binding =
+                builtin_binding(&spec.id).unwrap_or_else(|| panic!("liaison {}", spec.id));
             assert!(!binding.capability().protocols.is_empty());
+            assert!(!binding.injection_summary().is_empty());
         }
     }
 }
