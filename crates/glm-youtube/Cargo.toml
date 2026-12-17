@@ -1,0 +1,26 @@
+[package]
+name = "glm-youtube"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Client YouTube Data API v3, Analytics, OAuth et quota pour GLM Desktop"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+glm-core.workspace = true
+glm-memory.workspace = true
+chrono = "0.4"
+async-trait = "0.1.92"
+base64 = "0.22"
+sha2 = "0.10"
+bytes = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+tokio = { version = "1", features = ["rt-multi-thread", "rt", "macros", "sync", "time", "net", "io-util", "process"] }
+
+[dev-dependencies]
+wiremock = "0.6"
+tempfile = "3"
