@@ -1934,3 +1934,36 @@ body.dots-talk .dot--speaking .dot-mouth {
   .palette { max-height: 82vh; }
   .palette-footer { flex-wrap: wrap; gap: 8px; }
 }
+
+.session-hits {
+  list-style: none;
+  margin: 0 0 6px 28px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.session-hit {
+  width: 100%;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-3);
+  font-size: 10px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.session-hit:hover {
+  background: var(--bg-2);
+  color: var(--text-2);
+}
+
+.session-hit mark {
+  background: rgba(124, 107, 255, 0.25);
+  color: var(--text-1);
+  border-radius: 2px;
+}

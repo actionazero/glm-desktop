@@ -150,10 +150,23 @@ Desktop : **Phase 1 terminée**, puis **T2.1, T2.2 et T2.3** de la Phase 2.
   - Limite : les coordonnées/curseur reposent sur `wlrctl` (pas `wtype` qui ne
     gère que le clavier) ; aucune exécution réelle en CI.
 
+- **T3.2 — Recherche hybride câblée dans la sidebar**
+  - Nouveau store `store/search.ts` : debounce 200 ms, séquence de requêtes
+    pour ignorer les réponses obsolètes, `clear` annule le timer, expose
+    `loading`/`error`.
+  - `Sidebar.tsx` remplace le filtre de titres par
+    `search_messages_hybrid` (BM25 + vecteurs locaux + RRF) : sessions
+    filtrées par titre ou présence de hits, extraits de messages sous chaque
+    session avec surlignage des termes (`<mark>`), snippet centré et
+    indicateur de recherche. La palette Ctrl+K utilisait déjà
+    `search_messages_hybrid` (vérifié).
+  - Tests Vitest : debounce/coalescence, réponse obsolète ignorée, `clear` et
+    remontée d'erreur ; 58 fichiers / 258 tests.
+
 ## Vérifications
 
-- `pnpm check` vert au dernier commit de code de la Phase 2 :
-  - Vitest : **255 tests / 57 fichiers** ;
+- `pnpm check` vert au dernier commit de code :
+  - Vitest : **258 tests / 58 fichiers** ;
   - Rust : **513 passés / 23 ignorés**, `cargo fmt --check`, clippy
     `-D warnings` ;
   - E2E Playwright : **27 tests / 10 fichiers**, axe-core : 0 violation.
@@ -162,8 +175,7 @@ Desktop : **Phase 1 terminée**, puis **T2.1, T2.2 et T2.3** de la Phase 2.
 
 ## Non commencé
 
-- Phase 3 : **T3.2** recherche hybride câblée UI, **T3.3** commandes Rust
-  mortes.
+- Phase 3 : **T3.3** commandes Rust mortes.
 - Phase 4 : T4.1 lint réel, T4.2 accessibilité complète, T4.3 performance
   frontend, T4.4 `glm-avatars`, T4.5 remise à jour des docs + CHANGELOG.
 - Phase 3 : T3.1 Computer Use, T3.2 recherche hybride câblée UI, T3.3

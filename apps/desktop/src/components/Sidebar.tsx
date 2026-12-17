@@ -21,9 +21,10 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import type { Session } from "@glm/shared";
+import type { ChatMessage, Session } from "@glm/shared";
 import { useAppStore, type AppView } from "../store/app";
 import { useChatStore } from "../store/chat";
+import { useMessageSearchStore } from "../store/search";
 import { translate, type MessageKey } from "../i18n";
 import { DotAvatar } from "./DotAvatar";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -196,15 +197,67 @@ export function Sidebar() {
     return () => observer.disconnect();
   }, [collapsed]);
 
+  const search = useMessageSearchStore((state) => state.search);
+  const results = useMessageSearchStore((state) => state.results);
+  const searching = useMessageSearchStore((state) => state.loading);
+  const clearSearch = useMessageSearchStore((state) => state.clear);
+
+  useEffect(() => {
+    search(query);
+  }, [query, search]);
+
+  useEffect(() => () => clearSearch(), [clearSearch]);
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const hitsBySession = useMemo(() => {
+    const map = new Map<string, ChatMessage[]>();
+    if (!normalizedQuery) return map;
+    for (const message of results) {
+      const list = map.get(message.sessionId) ?? [];
+      list.push(message);
+      map.set(message.sessionId, list);
+    }
+    return map;
+  }, [results, normalizedQuery]);
+
   const filtered = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
-    if (!normalized) return sessions;
-    return sessions.filter((session) =>
-      session.title.toLowerCase().includes(normalized),
+    if (!normalizedQuery) return sessions;
+    return sessions.filter(
+      (session) =>
+        session.title.toLowerCase().includes(normalizedQuery) ||
+        hitsBySession.has(session.id),
     );
-  }, [sessions, query]);
+  }, [sessions, normalizedQuery, hitsBySession]);
 
   const groups = useMemo(() => groupSessions(filtered), [filtered]);
+
+  const searchTerms = useMemo(
+    () => normalizedQuery.split(/\s+/).filter(Boolean),
+    [normalizedQuery],
+  );
+
+  function highlighted(text: string) {
+    if (searchTerms.length === 0) return text;
+    const escaped = searchTerms.map((term) =>
+      term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+    );
+    const pattern = new RegExp(`(${escaped.join("|")})`, "gi");
+    const parts = text.split(pattern);
+    return parts.map((part, index) =>
+      index % 2 === 1 ? <mark key={index}>{part}</mark> : part,
+    );
+  }
+
+  function messageSnippet(content: string) {
+    const flat = content.replace(/\s+/g, " ").trim();
+    const index = flat.toLowerCase().indexOf(normalizedQuery);
+    if (index < 0 || flat.length <= 120) {
+      return flat.length > 120 ? `${flat.slice(0, 120)}…` : flat;
+    }
+    const start = Math.max(0, index - 35);
+    const end = Math.min(flat.length, index + normalizedQuery.length + 70);
+    return `${start > 0 ? "…" : ""}${flat.slice(start, end)}${end < flat.length ? "…" : ""}`;
+  }
 
   return (
     <aside className="sidebar" data-collapsed={collapsed || undefined}>
@@ -339,6 +392,24 @@ export function Sidebar() {
                         {formatSessionTime(session)}
                       </span>
                     </button>
+                    {hitsBySession.get(session.id) && (
+                      <ul className="session-hits">
+                        {(hitsBySession.get(session.id) ?? []).slice(0, 3).map((hit) => (
+                          <li key={hit.id}>
+                            <button
+                              type="button"
+                              className="session-hit"
+                              onClick={() => {
+                                void openSession(session.id);
+                                setView("chat");
+                              }}
+                            >
+                              {highlighted(messageSnippet(hit.content))}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     <button
                       type="button"
                       className="session-delete"
@@ -356,7 +427,7 @@ export function Sidebar() {
 
         {!collapsed && groups.length === 0 && (
           <p className="sidebar-empty">
-            {sessions.length === 0 ? t("sidebar.empty") : t("sidebar.noResults")}
+            {searching ? t("sidebar.searching") : sessions.length === 0 ? t("sidebar.empty") : t("sidebar.noResults")}
           </p>
         )}
       </div>
