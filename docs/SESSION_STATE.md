@@ -103,11 +103,26 @@ Desktop : **Phase 1 terminée**, puis **T2.1, T2.2 et T2.3** de la Phase 2.
     automatique avec backoff (`call_tool_resilient`) testée contre un serveur
     de test qui coupe puis reprend.
 
+- **T2.5 — Client MCP modernisé** (`754e46d`)
+  - Négociation protocole `2025-06-18` (nouveau défaut) avec acceptation
+    rétrocompatible de `2024-11-05` côté client stdio, client HTTP, serveur
+    intégré (`negotiate_protocol_version`).
+  - Requêtes serveur gérées : `ping` → résultat `{}`, méthode inconnue →
+    erreur JSON-RPC `-32601` (`server_request_response`), testé.
+  - Méthodes client `ping`, `resources/list`, `resources/read`,
+    `prompts/list` (stdio + HTTP) ; outils `glm_prompt_list` et
+    `glm_resource_read` (approbation standard, jamais auto-approuvés par
+    défaut) ; serveur intégré expose capabilities/resources/prompts.
+  - Health-check léger toutes les 30 s (`spawn_health_check`) qui marque le
+    serveur offline dans `McpManager` sans tuer le processus.
+  - Tests d'intégration MCP contre serveur de test : négociation, ping,
+    ressources, prompts, requêtes serveur ; tests serveur existants verts.
+
 ## Vérifications
 
-- `pnpm check` vert au dernier commit de code `ebe00bf` :
+- `pnpm check` vert au dernier commit de code `754e46d` :
   - Vitest : **255 tests / 57 fichiers** ;
-  - Rust : **505 passés / 23 ignorés**, `cargo fmt --check`, clippy
+  - Rust : **507 passés / 23 ignorés**, `cargo fmt --check`, clippy
     `-D warnings` ;
   - E2E Playwright : **27 tests / 10 fichiers**, axe-core : 0 violation.
 - `glm doctor` exécuté précédemment sur la machine ; la ligne Embeddings est
@@ -115,9 +130,7 @@ Desktop : **Phase 1 terminée**, puis **T2.1, T2.2 et T2.3** de la Phase 2.
 
 ## Non commencé
 
-- Phase 2 : **T2.5** client MCP modernisé (protocole 2025-06-18,
-  resources/prompts, health-check 30 s), **T2.6** budget de contexte en tokens
-  + résumé d'historique.
+- Phase 2 : **T2.6** budget de contexte en tokens + résumé d'historique.
 - Phase 3 : T3.1 Computer Use, T3.2 recherche hybride câblée UI, T3.3
   commandes Rust mortes.
 - Phase 4 : T4.1 lint réel, T4.2 accessibilité complète, T4.3 performance
