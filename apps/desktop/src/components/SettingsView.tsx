@@ -72,6 +72,7 @@ const SECTIONS: Array<{ id: string; key: MessageKey; icon: typeof Settings2 }> =
   { id: "appearance", key: "settings.section.appearance", icon: Palette },
   { id: "providers", key: "settings.section.providers", icon: Cpu },
   { id: "voice", key: "settings.section.voice", icon: Mic },
+  { id: "computer", key: "settings.section.computer", icon: Cpu },
   { id: "memory", key: "settings.section.memory", icon: Database },
   { id: "documents", key: "settings.section.documents", icon: FileText },
   { id: "images", key: "settings.section.images", icon: ImageIcon },
@@ -1204,6 +1205,38 @@ export function SettingsView() {
               {t("settings.voice.ttsTest")}
             </button>
             <p className="settings-footnote">{t("settings.voice.hint")}</p>
+          </>
+        )}
+
+        {section === "computer" && (
+          <>
+            <h3>{t("settings.section.computer")}</h3>
+            <p className="settings-footnote">{t("settings.computer.hint")}</p>
+            <Toggle
+              checked={get("computer.enabled", "false") === "true"}
+              onChange={(value) =>
+                update("computer.enabled", value ? "true" : "false")
+              }
+              label={t("settings.computer.enable")}
+              hint={t("settings.computer.enableHint")}
+            />
+            <div className="setting-row">
+              <div>
+                <strong>{t("settings.computer.scope")}</strong>
+                <p>{t("settings.computer.scopeHint")}</p>
+              </div>
+              <select
+                value={get("computer.scope", "ask")}
+                onChange={(event) =>
+                  update("computer.scope", event.target.value)
+                }
+              >
+                <option value="ask">{t("settings.computer.scopeAsk")}</option>
+                <option value="always">
+                  {t("settings.computer.scopeAlways")}
+                </option>
+              </select>
+            </div>
           </>
         )}
 

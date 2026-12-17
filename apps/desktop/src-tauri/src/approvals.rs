@@ -71,6 +71,9 @@ pub fn default_blacklist_reason(spec: &ToolSpec) -> Option<&'static str> {
     if spec.mcp.is_some() {
         return None;
     }
+    if crate::computer::is_computer_tool(name) {
+        return Some("computer");
+    }
     match name {
         "run_shell" | "run_command" => Some("shell"),
         "write_file" | "delete_file" | "remove_file" | "edit_file" => Some("write"),
@@ -162,6 +165,12 @@ pub fn auto_scope(state: &AppState, spec: &ToolSpec) -> Option<&'static str> {
         .is_some_and(|(_, capability)| capability.requires_approval())
     {
         return None;
+    }
+    if crate::computer::is_computer_tool(&spec.definition.name) {
+        if !crate::computer::enabled(&state.db) {
+            return None;
+        }
+        return (crate::computer::scope(&state.db) == "always").then_some("persistent");
     }
     if trust_mode_enabled(state) {
         return Some("trust");

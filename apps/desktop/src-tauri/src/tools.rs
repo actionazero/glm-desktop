@@ -496,9 +496,48 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "screenshot".into(),
-                description: "Capture l'écran courant dans un fichier (approbation requise)."
+                description: "Computer Use — capture Wayland (grim) dans un fichier (approbation requise, Computer Use activé)."
                     .into(),
                 parameters: schema(json!({ "path": { "type": "string" } }), vec![]),
+            },
+            requires_approval: true,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "cursor_move".into(),
+                description: "Computer Use — déplace le curseur Wayland aux coordonnées x, y (approbation requise).".into(),
+                parameters: schema(
+                    json!({
+                        "x": { "type": "number" },
+                        "y": { "type": "number" }
+                    }),
+                    vec!["x", "y"],
+                ),
+            },
+            requires_approval: true,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "click".into(),
+                description: "Computer Use — clic souris Wayland (button: left|right|middle, approbation requise).".into(),
+                parameters: schema(
+                    json!({ "button": { "type": "string" } }),
+                    vec![],
+                ),
+            },
+            requires_approval: true,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "type_text".into(),
+                description: "Computer Use — saisit du texte via wtype sur Wayland (approbation requise).".into(),
+                parameters: schema(json!({ "text": { "type": "string" } }), vec!["text"]),
             },
             requires_approval: true,
             mcp: None,
@@ -1268,14 +1307,63 @@ pub async fn execute(
             format!("# {}\n\n{}", skill.name, skill.content)
         }
         "screenshot" => {
-            let path = arguments
-                .get("path")
-                .and_then(Value::as_str)
-                .unwrap_or("Captures/capture-glm.png");
-            let written = sandbox_for(state)?
-                .screenshot(path)
+            if !crate::computer::enabled(&state.db) {
+                return Err("Computer Use est désactivé (Réglages → Computer Use).".into());
+            }
+            let default_path;
+            let path = match arguments.get("path").and_then(Value::as_str) {
+                Some(path) => path,
+                None => {
+                    default_path = crate::computer::default_screenshot_path();
+                    &default_path
+                }
+            };
+            let resolved = sandbox_for(state)?
+                .resolve(path)
                 .map_err(|error| error.to_string())?;
-            format!("Capture enregistrée : {}", written.to_string_lossy())
+            if let Some(parent) = resolved.parent() {
+                std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+            }
+            let status = std::process::Command::new("grim")
+                .arg(&resolved)
+                .status()
+                .map_err(|error| format!("grim introuvable : {error}"))?;
+            if !status.success() {
+                return Err(format!("grim a échoué ({status})"));
+            }
+            format!("Capture enregistrée : {}", resolved.to_string_lossy())
+        }
+        "cursor_move" | "click" | "type_text" => {
+            if !crate::computer::enabled(&state.db) {
+                return Err("Computer Use est désactivé (Réglages → Computer Use).".into());
+            }
+            let action = match name {
+                "cursor_move" => crate::computer::ComputerAction::CursorMove {
+                    x: arguments
+                        .get("x")
+                        .and_then(Value::as_i64)
+                        .ok_or("x manquant")?,
+                    y: arguments
+                        .get("y")
+                        .and_then(Value::as_i64)
+                        .ok_or("y manquant")?,
+                },
+                "click" => crate::computer::ComputerAction::Click {
+                    button: arguments
+                        .get("button")
+                        .and_then(Value::as_str)
+                        .unwrap_or("left")
+                        .to_string(),
+                },
+                _ => crate::computer::ComputerAction::TypeText {
+                    text: arguments
+                        .get("text")
+                        .and_then(Value::as_str)
+                        .ok_or("text manquant")?
+                        .to_string(),
+                },
+            };
+            crate::computer::execute(action).await?
         }
         "glm_prompt_list" => {
             let server_id = arguments

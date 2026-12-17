@@ -106,8 +106,9 @@ pub fn set_setting(
     key: String,
     value: String,
 ) -> Result<(), String> {
-    const PREFIXES: [&str; 18] = [
+    const PREFIXES: [&str; 19] = [
         "general.",
+        "computer.",
         "appearance.",
         "voice.",
         "providers.",

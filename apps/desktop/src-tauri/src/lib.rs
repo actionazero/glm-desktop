@@ -37,6 +37,7 @@ mod commands_subagents;
 mod commands_terminal;
 mod commands_voice;
 mod commands_web;
+mod computer;
 mod connections;
 mod conversation;
 mod cron;

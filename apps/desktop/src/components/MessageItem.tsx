@@ -1,5 +1,5 @@
 import { memo, useMemo, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import {
   BookOpen,
   Boxes,
@@ -298,6 +298,20 @@ export const MessageItem = memo(function MessageItem({
                     <summary>{translate(locale, "tools.details")}</summary>
                     <pre>{call.arguments}</pre>
                     <pre>{call.result}</pre>
+                    {call.name === "screenshot" &&
+                      (() => {
+                        const match = call.result.match(
+                          /Capture enregistrée\s*:\s*(.+)$/,
+                        );
+                        const path = match?.[1]?.trim();
+                        return path ? (
+                          <img
+                            className="tool-screenshot"
+                            src={convertFileSrc(path)}
+                            alt="Capture Computer Use"
+                          />
+                        ) : null;
+                      })()}
                   </details>
                 </div>
               ))}

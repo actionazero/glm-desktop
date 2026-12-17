@@ -266,6 +266,17 @@ const fr = {
   "settings.section.appearance": "Apparence",
   "settings.section.providers": "Modèles & Providers",
   "settings.section.voice": "Voix",
+  "settings.section.computer": "Computer Use",
+  "settings.computer.hint":
+    "Pilote le clavier (wtype) et le pointeur (wlrctl) sous Wayland, avec captures grim. Désactivé par défaut ; chaque action passe par l'approbation standard.",
+  "settings.computer.enable": "Activer Computer Use",
+  "settings.computer.enableHint":
+    "Nécessite Wayland, wtype, wlrctl et grim. X11 n'est pas pris en charge.",
+  "settings.computer.scope": "Portée d'approbation",
+  "settings.computer.scopeHint":
+    "Demander à chaque action ou autoriser automatiquement les outils Computer Use activés.",
+  "settings.computer.scopeAsk": "Demander à chaque action",
+  "settings.computer.scopeAlways": "Toujours autoriser (Computer Use)",
   "settings.section.memory": "Mémoire & données",
   "settings.section.privacy": "Confidentialité",
   "settings.section.integrations": "Intégrations",
@@ -2027,6 +2038,17 @@ const en: Record<MessageKey, string> = {
   "settings.section.appearance": "Appearance",
   "settings.section.providers": "Models & Providers",
   "settings.section.voice": "Voice",
+  "settings.section.computer": "Computer Use",
+  "settings.computer.hint":
+    "Controls the keyboard (wtype) and pointer (wlrctl) on Wayland, with grim screenshots. Disabled by default; every action goes through standard approval.",
+  "settings.computer.enable": "Enable Computer Use",
+  "settings.computer.enableHint":
+    "Requires Wayland, wtype, wlrctl and grim. X11 is not supported.",
+  "settings.computer.scope": "Approval scope",
+  "settings.computer.scopeHint":
+    "Ask on every action or automatically allow enabled Computer Use tools.",
+  "settings.computer.scopeAsk": "Ask on every action",
+  "settings.computer.scopeAlways": "Always allow (Computer Use)",
   "settings.section.memory": "Memory & data",
   "settings.section.privacy": "Privacy",
   "settings.section.integrations": "Integrations",

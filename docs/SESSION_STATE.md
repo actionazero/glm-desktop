@@ -132,11 +132,29 @@ Desktop : **Phase 1 terminée**, puis **T2.1, T2.2 et T2.3** de la Phase 2.
   - Tests : estimation fr/en/CJK/code + budget tokens, persistance/mise à jour
     du résumé, déclenchement au seuil avec provider fake et injection en tête.
 
+### Phase 3 — Tenir les promesses de l'UI
+
+- **T3.1 — Computer Use réel (Wayland)** (`HEAD`)
+  - Module `computer.rs` : `screenshot` (grim), `cursor_move` / `click`
+    (wlrctl), `type_text` (wtype `--`), validation claire Wayland/X11 et
+    binaires manquants (`environment_error`), sortie d'erreur explicite.
+  - Outils enregistrés dans le registre avec approbation standard et raison
+    de liste noire `computer` ; portée configurable `computer.scope`
+    (`ask` / `always`) et activation `computer.enabled` (désactivé par
+    défaut, refus d'exécution sinon).
+  - Réglages → Computer Use (activation + portée) et i18n fr/en ;
+    capture affichée inline dans le chat (`tool-screenshot`).
+  - Tests unitaires de construction de commandes, validation
+    d'environnement X11/binaires et reconnaissance des outils ;
+    `docs/COMPUTER_USE.md`.
+  - Limite : les coordonnées/curseur reposent sur `wlrctl` (pas `wtype` qui ne
+    gère que le clavier) ; aucune exécution réelle en CI.
+
 ## Vérifications
 
 - `pnpm check` vert au dernier commit de code de la Phase 2 :
   - Vitest : **255 tests / 57 fichiers** ;
-  - Rust : **510 passés / 23 ignorés**, `cargo fmt --check`, clippy
+  - Rust : **513 passés / 23 ignorés**, `cargo fmt --check`, clippy
     `-D warnings` ;
   - E2E Playwright : **27 tests / 10 fichiers**, axe-core : 0 violation.
 - `glm doctor` exécuté précédemment sur la machine ; la ligne Embeddings est
@@ -144,8 +162,8 @@ Desktop : **Phase 1 terminée**, puis **T2.1, T2.2 et T2.3** de la Phase 2.
 
 ## Non commencé
 
-- Phase 3 : T3.1 Computer Use, T3.2 recherche hybride câblée UI, T3.3
-  commandes Rust mortes.
+- Phase 3 : **T3.2** recherche hybride câblée UI, **T3.3** commandes Rust
+  mortes.
 - Phase 4 : T4.1 lint réel, T4.2 accessibilité complète, T4.3 performance
   frontend, T4.4 `glm-avatars`, T4.5 remise à jour des docs + CHANGELOG.
 - Phase 3 : T3.1 Computer Use, T3.2 recherche hybride câblée UI, T3.3
