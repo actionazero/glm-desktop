@@ -128,6 +128,10 @@ const fr = {
   "composer.webHeader": "Recherche web « {query} » :",
   "composer.webFooter": "Réponds à ma question en citant ces sources.",
   "composer.webEmpty": "Aucun résultat web : vérifiez SearXNG/Tavily/Brave dans Réglages.",
+  "composer.autoRagOn": "Auto-RAG activé (documents)",
+  "composer.autoRagOff": "Auto-RAG désactivé",
+  "composer.autoRagHint":
+    "Auto-RAG : recherche silencieuse top-3 dans les documents à chaque message",
   "composer.injectedMemories": "Souvenirs utilisés",
   "composer.injectedMemoryHint":
     "Souvenirs pertinents injectés dans cette réponse — ouvrir la mémoire",
@@ -733,6 +737,11 @@ const fr = {
   "documents.deleted": "Document supprimé.",
   "documents.reindexed": "Indexation terminée.",
   "documents.searchHint": "Recherche hybride BM25 + vecteurs, fusion RRF.",
+  "documents.autoRag": "Auto-RAG en conversation",
+  "documents.autoRagHint":
+    "Recherche silencieuse des 3 passages les plus pertinents dans les documents à chaque message.",
+  "documents.autoRagThreshold": "Seuil de score auto-RAG",
+  "documents.autoRagThresholdHint": "Score RRF minimal retenu (défaut 0,010).",
   "documents.inject": "Injecter les meilleurs passages dans le prompt",
   "documents.injectHint":
     "Les passages pertinents de la bibliothèque sont ajoutés au prompt système à chaque message (4 extraits).",
@@ -1423,6 +1432,7 @@ const fr = {
   "chat.summary": "Résumé de la conversation",
   "chat.generating": "écrit…",
   "message.copy": "Copier",
+  "message.ragSources": "Sources auto-RAG",
   "message.suspiciousContent": "Contenu suspect",
   "message.suspiciousSeverity": "Sévérité {score}/100",
   "message.suspiciousHint":
@@ -1971,6 +1981,9 @@ const en: Record<MessageKey, string> = {
   "composer.webHeader": "Web search “{query}”:",
   "composer.webFooter": "Answer my question citing these sources.",
   "composer.webEmpty": "No web results: check SearXNG/Tavily/Brave in Settings.",
+  "composer.autoRagOn": "Auto-RAG enabled (documents)",
+  "composer.autoRagOff": "Auto-RAG disabled",
+  "composer.autoRagHint": "Auto-RAG: silent top-3 search across documents on every message",
   "composer.injectedMemories": "Memories used",
   "composer.injectedMemoryHint": "Relevant memories injected into this reply — open memory",
   "composer.skillHeader": "Skill “{name}”:",
@@ -2562,6 +2575,11 @@ const en: Record<MessageKey, string> = {
   "documents.deleted": "Document deleted.",
   "documents.reindexed": "Indexing complete.",
   "documents.searchHint": "Hybrid BM25 + vector search, RRF fusion.",
+  "documents.autoRag": "Auto-RAG in conversations",
+  "documents.autoRagHint":
+    "Silently searches the 3 most relevant document passages on every message.",
+  "documents.autoRagThreshold": "Auto-RAG score threshold",
+  "documents.autoRagThresholdHint": "Minimum RRF score kept (default 0.010).",
   "documents.inject": "Inject best passages into the prompt",
   "documents.injectHint":
     "Relevant library passages are added to the system prompt for each message (4 excerpts).",
@@ -3236,6 +3254,7 @@ const en: Record<MessageKey, string> = {
   "chat.summary": "Conversation summary",
   "chat.generating": "writing…",
   "message.copy": "Copy",
+  "message.ragSources": "Auto-RAG sources",
   "message.suspiciousContent": "Suspicious content",
   "message.suspiciousSeverity": "Severity {score}/100",
   "message.suspiciousHint":

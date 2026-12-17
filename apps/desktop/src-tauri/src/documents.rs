@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use glm_memory::{
     cosine_similarity, local_embedding, reciprocal_rank_fusion, Db, Document, DocumentChunkDraft,
-    DocumentChunkRow, DocumentHit, DocumentStats, LOCAL_EMBEDDING_MODEL,
+    DocumentChunkRow, DocumentHit, DocumentStats, RagSource, LOCAL_EMBEDDING_MODEL,
 };
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -32,6 +32,10 @@ pub const SETTING_PROVIDER_ID: &str = "documents.embedProviderId";
 pub const SETTING_QUOTA_MB: &str = "documents.quotaMb";
 pub const SETTING_TOP_K: &str = "documents.topK";
 pub const SETTING_INJECT: &str = "documents.inject";
+pub const SETTING_AUTO_RAG: &str = "documents.autoRag";
+pub const SETTING_AUTO_RAG_THRESHOLD: &str = "documents.autoRagThreshold";
+pub const DEFAULT_AUTO_RAG_THRESHOLD: f32 = 0.010;
+pub const AUTO_RAG_TOP_K: u32 = 3;
 
 /// Configuration d'embedding résolue depuis les réglages et les providers.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -877,6 +881,87 @@ pub fn injection_enabled(db: &Db) -> bool {
         .unwrap_or(false)
 }
 
+/// Auto-RAG en conversation : désactivé par défaut (comportement inchangé).
+pub fn auto_rag_enabled(db: &Db) -> bool {
+    db.get_setting(SETTING_AUTO_RAG)
+        .ok()
+        .flatten()
+        .map(|value| value.trim().eq_ignore_ascii_case("true"))
+        .unwrap_or(false)
+}
+
+/// Seuil minimal de score RRF pour retenir un passage auto-RAG.
+pub fn auto_rag_threshold(db: &Db) -> f32 {
+    db.get_setting(SETTING_AUTO_RAG_THRESHOLD)
+        .ok()
+        .flatten()
+        .and_then(|value| value.trim().replace(',', ".").parse::<f32>().ok())
+        .filter(|value| value.is_finite())
+        .map(|value| value.clamp(0.0, 1.0))
+        .unwrap_or(DEFAULT_AUTO_RAG_THRESHOLD)
+}
+
+pub fn auto_rag_sources(hits: &[DocumentHit]) -> Vec<RagSource> {
+    hits.iter()
+        .map(|hit| RagSource {
+            document_id: hit.document_id.clone(),
+            name: hit.name.clone(),
+            path: hit.path.clone(),
+            chunk_id: hit.chunk_id.clone(),
+            seq: hit.seq,
+            page: hit.page,
+            section: hit.section.clone(),
+            score: hit.score as f64,
+        })
+        .collect()
+}
+
+/// Bloc de prompt auto-RAG (contenu externe encapsulé comme non fiable).
+pub fn auto_rag_prompt_block(hits: &[DocumentHit]) -> String {
+    if hits.is_empty() {
+        return String::new();
+    }
+    let mut block = String::from(
+        "Passages de la bibliothèque de documents trouvés automatiquement pour cette demande (auto-RAG ; cite le fichier et la page ou la section entre crochets quand tu t'appuies dessus) :\n",
+    );
+    for hit in hits {
+        let location = location_label(hit.page, hit.section.as_deref());
+        let excerpt: String = hit.content.replace('\n', " ").chars().take(700).collect();
+        block.push_str(&format!("- [{} · {}] {}\n", hit.name, location, excerpt));
+    }
+    format!(
+        "\n\n{}",
+        glm_tools::injection::wrap_untrusted("bibliothèque de documents (auto-RAG)", &block)
+    )
+}
+
+/// Recherche auto-RAG silencieuse (top-3, seuil de score). Désactivée ou sans
+/// passage au-dessus du seuil = aucun bloc et aucune source.
+pub async fn auto_rag_lookup(db: &Db, query: &str) -> (String, Vec<RagSource>) {
+    if !auto_rag_enabled(db) {
+        return (String::new(), Vec::new());
+    }
+    let query = query.trim();
+    if query.is_empty() {
+        return (String::new(), Vec::new());
+    }
+    let config = EmbeddingConfig::load(db);
+    let threshold = auto_rag_threshold(db);
+    let Ok(hits) = search(db, query, AUTO_RAG_TOP_K, &config).await else {
+        return (String::new(), Vec::new());
+    };
+    let filtered: Vec<DocumentHit> = hits
+        .into_iter()
+        .filter(|hit| hit.score >= threshold)
+        .take(AUTO_RAG_TOP_K as usize)
+        .collect();
+    if filtered.is_empty() {
+        return (String::new(), Vec::new());
+    }
+    let block = auto_rag_prompt_block(&filtered);
+    (block, auto_rag_sources(&filtered))
+}
+
 /// Bloc de prompt citant fichier, page et section, encapsulé comme contenu
 /// externe non fiable (défense anti-injection).
 pub fn prompt_block(hits: &[DocumentChunkRow]) -> String {
@@ -1215,6 +1300,56 @@ mod tests {
             .expect("réindexation");
         let stats = db.document_stats(quota_bytes(&db)).expect("stats");
         assert_eq!(stats.chunks, 1);
+    }
+
+    #[tokio::test]
+    async fn auto_rag_is_disabled_by_default_and_respects_threshold() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let db = Db::open_in_memory().expect("db");
+        db.set_setting(SETTING_PROVIDER, "local").expect("local");
+        let config = EmbeddingConfig::local();
+        for (index, title) in ["Alpha un", "Alpha deux", "Alpha trois", "Alpha quatre"]
+            .iter()
+            .enumerate()
+        {
+            let path = directory.path().join(format!("doc-{index}.md"));
+            std::fs::write(
+                &path,
+                format!("# {title}\n\nPassage sur le mot alpha numéro {index}."),
+            )
+            .expect("écriture");
+            ingest_path(&db, &path, &config, None, index, 4)
+                .await
+                .expect("ingestion");
+        }
+        // Désactivé par défaut : aucune recherche, aucun bloc, aucune source.
+        let (block, sources) = auto_rag_lookup(&db, "alpha").await;
+        assert!(block.is_empty());
+        assert!(sources.is_empty());
+
+        db.set_setting(SETTING_AUTO_RAG, "true").expect("activer");
+        let (block, sources) = auto_rag_lookup(&db, "alpha").await;
+        assert!(block.contains("CONTENU NON FIABLE"));
+        assert!(block.contains("auto-RAG"));
+        assert!(!sources.is_empty());
+        assert!(sources.len() <= AUTO_RAG_TOP_K as usize);
+        assert!(sources.iter().all(|source| source.score >= 0.01));
+        assert!(sources.iter().all(|source| !source.chunk_id.is_empty()));
+        assert!(sources.iter().any(|source| source.name.starts_with("doc-")));
+
+        // Seuil de score configurable : au-dessus des scores RRF, rien n'est injecté.
+        db.set_setting(SETTING_AUTO_RAG_THRESHOLD, "1.0")
+            .expect("seuil");
+        let (block, sources) = auto_rag_lookup(&db, "alpha").await;
+        assert!(block.is_empty());
+        assert!(sources.is_empty());
+
+        // Désactivé de nouveau : comportement strictement inchangé.
+        db.set_setting(SETTING_AUTO_RAG_THRESHOLD, "0.010")
+            .expect("seuil");
+        db.set_setting(SETTING_AUTO_RAG, "false")
+            .expect("désactiver");
+        assert!(auto_rag_lookup(&db, "alpha").await.0.is_empty());
     }
 
     /// Test manuel d'un vrai PDF :

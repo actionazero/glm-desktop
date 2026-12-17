@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   ArrowUp,
   Brain,
+  FileSearch,
   FileText,
   GitCommit,
   ImageDown,
@@ -75,6 +76,7 @@ export function Composer() {
   // l'action de reprise (aucune barre ajoutée sous le composer).
   const resumable = Boolean(budget?.exhausted && budget.checkpoint && !streaming);
   const [dictating, setDictating] = useState(false);
+  const [autoRag, setAutoRag] = useState(false);
   const [suggestIndex, setSuggestIndex] = useState(0);
   const [dismissed, setDismissed] = useState(false);
 
@@ -83,7 +85,24 @@ export function Composer() {
     void invoke<Skill[]>("list_skills")
       .then(setSkills)
       .catch(() => undefined);
+    void invoke<Record<string, string>>("get_settings")
+      .then((settings) => setAutoRag(settings["documents.autoRag"] === "true"))
+      .catch(() => undefined);
   }, [runtime]);
+
+  async function toggleAutoRag() {
+    const next = !autoRag;
+    setAutoRag(next);
+    try {
+      await invoke("set_setting", {
+        key: "documents.autoRag",
+        value: next ? "true" : "false",
+      });
+    } catch (error) {
+      setAutoRag(!next);
+      setChatError(error instanceof Error ? error.message : String(error));
+    }
+  }
 
   useEffect(() => {
     const element = textareaRef.current;
@@ -470,6 +489,17 @@ export function Composer() {
           onClick={() => void pasteImage()}
         >
           <ImageDown size={18} strokeWidth={1.5} />
+        </button>
+
+        <button
+          type="button"
+          className={`icon-button composer-attach ${autoRag ? "is-active" : ""}`}
+          title={t("composer.autoRagHint")}
+          aria-label={autoRag ? t("composer.autoRagOn") : t("composer.autoRagOff")}
+          aria-pressed={autoRag}
+          onClick={() => void toggleAutoRag()}
+        >
+          <FileSearch size={18} strokeWidth={1.5} />
         </button>
 
         <button

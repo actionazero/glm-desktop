@@ -11,8 +11,8 @@ use glm_llm::provider::ModelInfo;
 use glm_llm::provider::{self, Provider};
 use glm_llm::{Message as LlmMessage, Role};
 use glm_memory::{
-    Bot, BotInput, BotStats, MemoryItem, Message as StoredMessage, MessageSkill, NewMessage,
-    Session, UserMemory, DEFAULT_SESSION_TITLE,
+    Bot, BotInput, BotStats, MemoryItem, Message as StoredMessage, MessageRagSource, MessageSkill,
+    NewMessage, RagSource, Session, UserMemory, DEFAULT_SESSION_TITLE,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
@@ -28,6 +28,7 @@ pub struct SendResult {
     pub user_message: StoredMessage,
     pub assistant_message: StoredMessage,
     pub injected_memories: Vec<UserMemory>,
+    pub rag_sources: Vec<RagSource>,
 }
 
 #[derive(Debug, Serialize)]
@@ -36,6 +37,7 @@ pub struct GenerationOutcome {
     pub session: Session,
     pub messages: Vec<StoredMessage>,
     pub injected_memories: Vec<UserMemory>,
+    pub rag_sources: Vec<RagSource>,
 }
 
 #[derive(Debug, Serialize)]
@@ -62,8 +64,8 @@ fn clean_model(model: &str) -> Result<String, String> {
 async fn conversation_with_summary(
     db: &glm_memory::Db,
     session_id: &str,
-) -> Result<(Vec<LlmMessage>, Vec<UserMemory>), String> {
-    let (prompt, injected) = system_prompt_async(db, session_id).await?;
+) -> Result<(Vec<LlmMessage>, Vec<UserMemory>, Vec<RagSource>), String> {
+    let (prompt, injected, rag_sources) = system_prompt_async(db, session_id).await?;
     let summary = db.get_session_summary(session_id).map_err(failure)?;
     let margin = db
         .get_setting("agent.contextMargin")
@@ -84,6 +86,7 @@ async fn conversation_with_summary(
             budget,
         ),
         injected,
+        rag_sources,
     ))
 }
 
@@ -121,23 +124,30 @@ fn system_prompt(db: &glm_memory::Db, session_id: &str) -> Result<String, String
     } else {
         Vec::new()
     };
-    build_system_prompt(db, session_id, &memories)
+    build_system_prompt(db, session_id, &memories, None)
 }
 
 /// Construit le prompt système de génération et retourne aussi les souvenirs
-/// injectés (pour les chips du composer).
+/// injectés et les sources auto-RAG (pour les chips du composer et le message).
 async fn system_prompt_async(
     db: &glm_memory::Db,
     session_id: &str,
-) -> Result<(String, Vec<UserMemory>), String> {
+) -> Result<(String, Vec<UserMemory>, Vec<RagSource>), String> {
     let memories = if should_inject_user_memory(db) {
         let query = last_user_content(db, session_id);
         crate::memory::recall_user_memories(db, &query, crate::memory::SEMANTIC_RECALL_LIMIT).await
     } else {
         Vec::new()
     };
-    let prompt = build_system_prompt(db, session_id, &memories)?;
-    Ok((prompt, memories))
+    let (auto_rag_block, rag_sources) = if crate::documents::auto_rag_enabled(db) {
+        let query = last_user_content(db, session_id);
+        crate::documents::auto_rag_lookup(db, &query).await
+    } else {
+        (String::new(), Vec::new())
+    };
+    let auto_rag_opt = (!auto_rag_block.is_empty()).then_some(auto_rag_block.as_str());
+    let prompt = build_system_prompt(db, session_id, &memories, auto_rag_opt)?;
+    Ok((prompt, memories, rag_sources))
 }
 
 /// Vrai si la mémoire utilisateur doit être injectée : le réglage
@@ -168,6 +178,7 @@ fn build_system_prompt(
     db: &glm_memory::Db,
     session_id: &str,
     user_memories: &[UserMemory],
+    auto_rag_block: Option<&str>,
 ) -> Result<String, String> {
     let session = db.require_session(session_id).map_err(failure)?;
     let bot = db.get_bot(&session.bot_id).map_err(failure)?;
@@ -257,6 +268,9 @@ fn build_system_prompt(
         if crate::documents::injection_enabled(db) {
             let passages = crate::documents::prompt_passages(db, &last_user.content, 4);
             prompt.push_str(&crate::documents::prompt_block(&passages));
+        }
+        if let Some(block) = auto_rag_block {
+            prompt.push_str(block);
         }
 
         // Compétences : seuls les messages retenus (ou, pour les anciens
@@ -600,6 +614,18 @@ pub fn list_messages(
     state.db.list_messages(&session_id).map_err(failure)
 }
 
+/// Sources auto-RAG associées aux messages d'une session.
+#[tauri::command(async)]
+pub fn message_rag_sources(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> Result<Vec<MessageRagSource>, String> {
+    state
+        .db
+        .list_message_rag_sources(&session_id)
+        .map_err(failure)
+}
+
 #[tauri::command(async)]
 pub fn branch_session(
     state: State<'_, AppState>,
@@ -681,12 +707,17 @@ pub async fn send_message(
         user_message.skills = skill_selection;
     }
 
-    let (mut conversation, injected_memories) =
+    let (mut conversation, injected_memories, rag_sources) =
         conversation_with_summary(&state.db, &session_id).await?;
     attach_images(&state.db, &session_id, &mut conversation)?;
     state.store_injected_memories(&session_id, injected_memories.clone());
 
     let assistant_message = append_assistant(&state.db, &session_id, &target_model)?;
+    if !rag_sources.is_empty() {
+        let _ = state
+            .db
+            .save_message_rag_sources(&assistant_message.id, &rag_sources);
+    }
     start_generation(
         app,
         state.clone(),
@@ -705,6 +736,7 @@ pub async fn send_message(
         user_message,
         assistant_message,
         injected_memories,
+        rag_sources,
     })
 }
 
@@ -750,11 +782,16 @@ pub async fn regenerate(
         .delete_messages_after(&session_id, target.seq - 1)
         .map_err(failure)?;
 
-    let (mut conversation, injected_memories) =
+    let (mut conversation, injected_memories, rag_sources) =
         conversation_with_summary(&state.db, &session_id).await?;
     attach_images(&state.db, &session_id, &mut conversation)?;
     state.store_injected_memories(&session_id, injected_memories.clone());
     let assistant = append_assistant(&state.db, &session_id, &target_model)?;
+    if !rag_sources.is_empty() {
+        let _ = state
+            .db
+            .save_message_rag_sources(&assistant.id, &rag_sources);
+    }
     start_generation(
         app,
         state.clone(),
@@ -772,6 +809,7 @@ pub async fn regenerate(
         session,
         messages: state.db.list_messages(&session_id).map_err(failure)?,
         injected_memories,
+        rag_sources,
     })
 }
 
@@ -806,7 +844,7 @@ pub async fn resume_generation(
     }
 
     cancel_generation(&state, &session_id);
-    let (mut conversation, injected_memories) =
+    let (mut conversation, injected_memories, rag_sources) =
         conversation_with_summary(&state.db, &session_id).await?;
     conversation.push(glm_llm::Message::user(format!(
         "Reprise après checkpoint. Voici le résumé de l'exécution précédente :\n\n{}\n\n\
@@ -817,6 +855,11 @@ pub async fn resume_generation(
     attach_images(&state.db, &session_id, &mut conversation)?;
     state.store_injected_memories(&session_id, injected_memories.clone());
     let assistant = append_assistant(&state.db, &session_id, &target_model)?;
+    if !rag_sources.is_empty() {
+        let _ = state
+            .db
+            .save_message_rag_sources(&assistant.id, &rag_sources);
+    }
     start_generation(
         app,
         state.clone(),
@@ -834,6 +877,7 @@ pub async fn resume_generation(
         session,
         messages: state.db.list_messages(&session_id).map_err(failure)?,
         injected_memories,
+        rag_sources,
     })
 }
 
@@ -893,11 +937,16 @@ pub async fn edit_message(
         .delete_messages_after(&session_id, target.seq)
         .map_err(failure)?;
 
-    let (mut conversation, injected_memories) =
+    let (mut conversation, injected_memories, rag_sources) =
         conversation_with_summary(&state.db, &session_id).await?;
     attach_images(&state.db, &session_id, &mut conversation)?;
     state.store_injected_memories(&session_id, injected_memories.clone());
     let assistant = append_assistant(&state.db, &session_id, &target_model)?;
+    if !rag_sources.is_empty() {
+        let _ = state
+            .db
+            .save_message_rag_sources(&assistant.id, &rag_sources);
+    }
     start_generation(
         app,
         state.clone(),
@@ -915,6 +964,7 @@ pub async fn edit_message(
         session,
         messages: state.db.list_messages(&session_id).map_err(failure)?,
         injected_memories,
+        rag_sources,
     })
 }
 
@@ -1943,6 +1993,29 @@ mod tests {
         assert!(prompt.contains("[rapport.pdf]"));
         assert!(prompt.contains("12 %"));
         assert!(prompt.contains("CONTENU NON FIABLE"));
+    }
+
+    #[test]
+    fn auto_rag_block_is_injected_only_when_present() {
+        let db = glm_memory::Db::open_in_memory().expect("db");
+        let session = db.create_session("auto-rag", None, "glm").expect("session");
+        db.append_message(NewMessage {
+            session_id: &session.id,
+            role: "user",
+            content: "Question sur les documents".into(),
+            reasoning: None,
+            model: None,
+        })
+        .expect("message");
+        let without = build_system_prompt(&db, &session.id, &[], None).expect("prompt");
+        assert!(!without.contains("Passage auto-RAG"));
+        let block = glm_tools::injection::wrap_untrusted(
+            "bibliothèque de documents (auto-RAG)",
+            "Passage auto-RAG sur le sujet",
+        );
+        let with = build_system_prompt(&db, &session.id, &[], Some(&block)).expect("prompt");
+        assert!(with.contains("Passage auto-RAG sur le sujet"));
+        assert!(with.contains("CONTENU NON FIABLE"));
     }
 
     #[test]

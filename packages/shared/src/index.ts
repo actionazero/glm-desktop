@@ -663,17 +663,34 @@ export interface OllamaStatus {
   error: string | null;
 }
 
+export interface RagSource {
+  documentId: string;
+  name: string;
+  path: string;
+  chunkId: string;
+  seq: number;
+  page: number | null;
+  section: string | null;
+  score: number;
+}
+
+export interface MessageRagSource extends RagSource {
+  messageId: string;
+}
+
 export interface SendResult {
   session: Session;
   userMessage: ChatMessage;
   assistantMessage: ChatMessage;
   injectedMemories: UserMemory[];
+  ragSources?: RagSource[];
 }
 
 export interface GenerationOutcome {
   session: Session;
   messages: ChatMessage[];
   injectedMemories: UserMemory[];
+  ragSources?: RagSource[];
 }
 
 export interface Usage {

@@ -16,8 +16,10 @@ import type {
   HardwareInfo,
   OllamaModel,
   OllamaStatus,
+  MessageRagSource,
   ProviderModels,
   ProviderView,
+  RagSource,
   SendResult,
   Session,
   TokenPayload,
@@ -73,6 +75,7 @@ interface ChatState {
   budget: AgentBudget | null;
   checkpoint: AgentCheckpoint | null;
   injectedMemories: UserMemory[];
+  ragSources: Record<string, RagSource[]>;
 
   init: () => Promise<void>;
   refreshSessions: () => Promise<void>;
@@ -116,6 +119,7 @@ interface ChatState {
   refreshBotStats: () => Promise<void>;
   setSessionBot: (botId: string) => Promise<void>;
   loadAttachments: () => Promise<void>;
+  loadRagSources: (sessionId: string) => Promise<void>;
   attachFile: (path: string) => Promise<Attachment | null>;
   removeAttachment: (attachmentId: string) => Promise<void>;
   pasteImage: () => Promise<void>;
@@ -214,6 +218,17 @@ function writeSelection(selection: StoredSelection) {
   }
 }
 
+function withOutcomeRagSources(
+  current: Record<string, RagSource[]>,
+  outcome: GenerationOutcome,
+): Record<string, RagSource[]> {
+  const lastAssistant = [...outcome.messages]
+    .reverse()
+    .find((message) => message.role === "assistant");
+  if (!lastAssistant) return current;
+  return { ...current, [lastAssistant.id]: outcome.ragSources ?? [] };
+}
+
 function streamFromMessages(messages: ChatMessage[]): StreamState | null {
   const last = messages[messages.length - 1];
   if (!last || last.role !== "assistant" || last.content !== "") return null;
@@ -303,6 +318,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   budget: null,
   checkpoint: null,
   injectedMemories: [],
+  ragSources: {},
 
   init: async () => {
     if (!inTauri()) {
@@ -549,19 +565,38 @@ export const useChatStore = create<ChatState>()((set, get) => ({
 
   openSession: async (id) => {
     if (!inTauri()) {
-      set({ activeSessionId: id, status: "idle", error: null, injectedMemories: [] });
+      set({
+        activeSessionId: id,
+        status: "idle",
+        error: null,
+        injectedMemories: [],
+        ragSources: {},
+      });
       return;
     }
     set({ activeSessionId: id, status: "loading", error: null });
     try {
-      const [messages, injectedMemories] = await Promise.all([
+      const [messages, injectedMemories, ragList] = await Promise.all([
         invoke<ChatMessage[]>("list_messages", { sessionId: id }),
         invoke<UserMemory[]>("session_injected_memories", { sessionId: id }).catch(() => []),
+        invoke<MessageRagSource[]>("message_rag_sources", { sessionId: id }).catch(() => []),
       ]);
       if (get().activeSessionId !== id) return;
       const session = get().sessions.find((item) => item.id === id);
       const bot = get().bots.find((item) => item.id === session?.botId) ?? defaultBot(get().bots);
-      set({ messages, stream: null, status: "idle", activeBot: bot, injectedMemories });
+      const ragSources: Record<string, RagSource[]> = {};
+      for (const entry of Array.isArray(ragList) ? ragList : []) {
+        const { messageId, ...source } = entry;
+        ragSources[messageId] = [...(ragSources[messageId] ?? []), source];
+      }
+      set({
+        messages,
+        stream: null,
+        status: "idle",
+        activeBot: bot,
+        injectedMemories,
+        ragSources,
+      });
       const lastAssistant = [...messages]
         .reverse()
         .find((message) => message.role === "assistant" && message.providerId && message.model);
@@ -607,6 +642,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         toolCalls: [],
         approval: null,
         injectedMemories: [],
+        ragSources: {},
       }));
       useAppStore.getState().setView("chat");
     } catch (error) {
@@ -845,6 +881,10 @@ export const useChatStore = create<ChatState>()((set, get) => ({
           active: true,
         },
         injectedMemories: result.injectedMemories ?? [],
+        ragSources: {
+          ...state.ragSources,
+          [result.assistantMessage.id]: result.ragSources ?? [],
+        },
       }));
     } catch (error) {
       set({ status: "idle", error: errorMessage(error) });
@@ -889,6 +929,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         messages: outcome.messages,
         stream: streamFromMessages(outcome.messages),
         injectedMemories: outcome.injectedMemories ?? [],
+        ragSources: withOutcomeRagSources(state.ragSources, outcome),
       }));
     } catch (error) {
       set({ status: "idle", error: errorMessage(error) });
@@ -925,6 +966,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         messages: outcome.messages,
         stream: streamFromMessages(outcome.messages),
         injectedMemories: outcome.injectedMemories ?? [],
+        ragSources: withOutcomeRagSources(state.ragSources, outcome),
       }));
     } catch (error) {
       set({ status: "idle", error: errorMessage(error) });
@@ -1137,6 +1179,21 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     }
   },
 
+  loadRagSources: async (sessionId) => {
+    if (!inTauri()) return;
+    try {
+      const list = await invoke<MessageRagSource[]>("message_rag_sources", { sessionId });
+      const ragSources: Record<string, RagSource[]> = {};
+      for (const entry of Array.isArray(list) ? list : []) {
+        const { messageId, ...source } = entry;
+        ragSources[messageId] = [...(ragSources[messageId] ?? []), source];
+      }
+      set({ ragSources });
+    } catch {
+      // silencieux : les sources sont un enrichissement d'affichage
+    }
+  },
+
   loadAttachments: async () => {
     const sessionId = get().activeSessionId;
     if (!inTauri() || !sessionId) {
@@ -1305,6 +1362,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       set({
         messages: result.messages,
         injectedMemories: result.injectedMemories ?? [],
+        ragSources: withOutcomeRagSources(get().ragSources, result),
         budget: { ...budget, exhausted: false, checkpoint: null },
         stream: lastAssistant
           ? {

@@ -109,6 +109,27 @@ export function SettingsDocuments() {
         label={t("documents.inject")}
         hint={t("documents.injectHint")}
       />
+      <Toggle
+        checked={get("documents.autoRag", "false") === "true"}
+        onChange={(value) => update("documents.autoRag", value ? "true" : "false")}
+        label={t("documents.autoRag")}
+        hint={t("documents.autoRagHint")}
+      />
+      <div className="setting-row">
+        <div>
+          <strong>{t("documents.autoRagThreshold")}</strong>
+          <p>{t("documents.autoRagThresholdHint")}</p>
+        </div>
+        <input
+          type="number"
+          min={0}
+          max={1}
+          step={0.001}
+          disabled={get("documents.autoRag", "false") !== "true"}
+          value={get("documents.autoRagThreshold", "0.010")}
+          onChange={(event) => update("documents.autoRagThreshold", event.target.value)}
+        />
+      </div>
       <div className="setting-row">
         <div>
           <strong>{t("documents.title")}</strong>

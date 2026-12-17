@@ -1481,6 +1481,24 @@
   font-size: 11px;
 }
 
+.message-rag-label {
+  color: var(--text-3);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.message-rag-chunk {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+
+.composer-attach.is-active {
+  color: var(--accent-2);
+  background: var(--accent-softer);
+}
+
 /* ---------------- Contenu suspect (T6.2) ---------------- */
 
 .injection-banner {

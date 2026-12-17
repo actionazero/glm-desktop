@@ -1254,6 +1254,29 @@ pub struct DocumentHit {
     pub origin: String,
 }
 
+/// Source documentaire utilisée par l'auto-RAG pour une réponse.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RagSource {
+    pub document_id: String,
+    pub name: String,
+    pub path: String,
+    pub chunk_id: String,
+    pub seq: i64,
+    pub page: Option<u32>,
+    pub section: Option<String>,
+    pub score: f64,
+}
+
+/// Source RAG associée à l'identifiant du message assistant.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessageRagSource {
+    pub message_id: String,
+    #[serde(flatten)]
+    pub source: RagSource,
+}
+
 /// Statistiques du corpus, comparées au quota configuré.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1794,7 +1817,22 @@ impl Db {
                 created_at     INTEGER NOT NULL
             );
             CREATE INDEX IF NOT EXISTS idx_fleet_replans_run
-                ON fleet_replans(run_id, created_at);",
+                ON fleet_replans(run_id, created_at);
+            CREATE TABLE IF NOT EXISTS message_rag_sources (
+                message_id  TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+                document_id TEXT NOT NULL,
+                name        TEXT NOT NULL,
+                path        TEXT NOT NULL,
+                chunk_id    TEXT NOT NULL,
+                seq         INTEGER NOT NULL DEFAULT 0,
+                page        INTEGER,
+                section     TEXT,
+                score       REAL NOT NULL DEFAULT 0,
+                created_at  INTEGER NOT NULL,
+                PRIMARY KEY (message_id, chunk_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_message_rag_sources_message
+                ON message_rag_sources(message_id);",
         )?;
         Ok(())
     }
@@ -3221,6 +3259,78 @@ impl Db {
             .iter()
             .filter_map(|id| by_id.remove(id))
             .collect::<Vec<_>>())
+    }
+
+    /// Remplace les sources auto-RAG d'un message assistant.
+    pub fn save_message_rag_sources(
+        &self,
+        message_id: &str,
+        sources: &[RagSource],
+    ) -> Result<(), MemoryError> {
+        let now = now_ms();
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction()?;
+        transaction.execute(
+            "DELETE FROM message_rag_sources WHERE message_id = ?1",
+            [message_id],
+        )?;
+        for source in sources {
+            transaction.execute(
+                "INSERT OR REPLACE INTO message_rag_sources
+                    (message_id, document_id, name, path, chunk_id, seq, page, section, score, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                params![
+                    message_id,
+                    source.document_id,
+                    source.name,
+                    source.path,
+                    source.chunk_id,
+                    source.seq,
+                    source.page.map(|value| value as i64),
+                    source.section,
+                    source.score,
+                    now
+                ],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Sources auto-RAG des messages d'une session (ordre chronologique).
+    pub fn list_message_rag_sources(
+        &self,
+        session_id: &str,
+    ) -> Result<Vec<MessageRagSource>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT s.message_id, s.document_id, s.name, s.path, s.chunk_id,
+                    s.seq, s.page, s.section, s.score
+             FROM message_rag_sources s
+             JOIN messages m ON m.id = s.message_id
+             WHERE m.session_id = ?1
+             ORDER BY m.seq ASC, s.seq ASC",
+        )?;
+        let rows = statement.query_map([session_id], |row| {
+            Ok(MessageRagSource {
+                message_id: row.get(0)?,
+                source: RagSource {
+                    document_id: row.get(1)?,
+                    name: row.get(2)?,
+                    path: row.get(3)?,
+                    chunk_id: row.get(4)?,
+                    seq: row.get(5)?,
+                    page: row.get::<_, Option<i64>>(6)?.map(|value| value as u32),
+                    section: row.get(7)?,
+                    score: row.get(8)?,
+                },
+            })
+        })?;
+        let mut sources = Vec::new();
+        for row in rows {
+            sources.push(row?);
+        }
+        Ok(sources)
     }
 
     /// Compteurs de l'index mémoire utilisateur : (total, avec embedding).
@@ -9213,6 +9323,56 @@ mod user_memory_tests {
         assert_eq!(db.list_subagent_runs().expect("list").len(), 1);
         // Une deuxième récupération ne touche plus les statuts terminaux.
         assert_eq!(db.mark_interrupted_subagent_runs().expect("mark2"), 0);
+    }
+
+    #[test]
+    fn message_rag_sources_persist_per_assistant_message() {
+        let db = db();
+        let session = db.create_session("auto-rag", None, "glm").expect("session");
+        let user = db
+            .append_message(NewMessage {
+                session_id: &session.id,
+                role: "user",
+                content: "question".into(),
+                reasoning: None,
+                model: None,
+            })
+            .expect("user");
+        let assistant = db
+            .append_message(NewMessage {
+                session_id: &session.id,
+                role: "assistant",
+                content: "réponse".into(),
+                reasoning: None,
+                model: None,
+            })
+            .expect("assistant");
+        let source = crate::RagSource {
+            document_id: "doc-1".into(),
+            name: "guide.pdf".into(),
+            path: "/tmp/guide.pdf".into(),
+            chunk_id: "chunk-1".into(),
+            seq: 2,
+            page: Some(4),
+            section: Some("Installation".into()),
+            score: 0.016,
+        };
+        db.save_message_rag_sources(&assistant.id, std::slice::from_ref(&source))
+            .expect("save");
+        let listed = db.list_message_rag_sources(&session.id).expect("list");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].message_id, assistant.id);
+        assert_eq!(listed[0].source.name, "guide.pdf");
+        assert_eq!(listed[0].source.page, Some(4));
+        assert_eq!(listed[0].source.section.as_deref(), Some("Installation"));
+        // Remplacement idempotent des sources d'un message.
+        db.save_message_rag_sources(&assistant.id, &[])
+            .expect("clear");
+        assert!(db
+            .list_message_rag_sources(&session.id)
+            .expect("list")
+            .is_empty());
+        let _ = user;
     }
 
     #[test]

@@ -60,6 +60,7 @@ export const MessageItem = memo(function MessageItem({
     () => allToolCalls.filter((call) => call.messageId === message.id),
     [allToolCalls, message.id],
   );
+  const messageRagSources = useChatStore((state) => state.ragSources[message.id]);
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(message.content);
@@ -258,6 +259,34 @@ export const MessageItem = memo(function MessageItem({
         )}
 
         <Markdown content={message.content} />
+
+        {messageRagSources && messageRagSources.length > 0 && (
+          <div className="message-sources message-sources--auto-rag">
+            <span className="message-rag-label">{t("message.ragSources")}</span>
+            {messageRagSources.map((source) => {
+              const location = [
+                source.page != null ? `page ${source.page}` : null,
+                source.section?.trim() || null,
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              return (
+                <button
+                  type="button"
+                  className="message-source message-source--document"
+                  key={source.chunkId}
+                  title={`${source.path} · chunk ${source.seq + 1}`}
+                  onClick={() => void invoke("documents_open_path", { path: source.path })}
+                >
+                  <FileText size={12} strokeWidth={1.8} />
+                  {source.name}
+                  {location ? ` · ${location}` : ""}
+                  <span className="message-rag-chunk">#{source.seq + 1}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {connectionSources.length > 0 && (
           <div className="message-sources">

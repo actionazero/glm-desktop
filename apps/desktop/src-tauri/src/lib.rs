@@ -76,10 +76,10 @@ use commands::{
     bot_memory_clear, bot_memory_toggle_pin, bot_memory_update, bot_stats, bot_stats_list,
     branch_session, create_bot, create_session, delete_bot, delete_memory, delete_session,
     edit_message, export_session, get_session_summary, hardware_info, list_bots, list_memories,
-    list_messages, list_sessions, list_tool_calls, ollama_models, regenerate, rename_session,
-    resolve_tool_approval, restore_builtin_bots, resume_generation, search_memories,
-    search_messages, search_messages_hybrid, send_message, set_session_bot, stop_generation,
-    update_bot,
+    list_messages, list_sessions, list_tool_calls, message_rag_sources, ollama_models, regenerate,
+    rename_session, resolve_tool_approval, restore_builtin_bots, resume_generation,
+    search_memories, search_messages, search_messages_hybrid, send_message, set_session_bot,
+    stop_generation, update_bot,
 };
 use commands_approvals::{
     approvals_list, approvals_revoke, approvals_revoke_all, approvals_set_blacklist,
@@ -280,6 +280,7 @@ pub fn run() {
             rename_session,
             delete_session,
             list_messages,
+            message_rag_sources,
             branch_session,
             send_message,
             stop_generation,
