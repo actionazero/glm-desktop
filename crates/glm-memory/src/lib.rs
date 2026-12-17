@@ -30,7 +30,7 @@ pub use rag::{
     LOCAL_EMBEDDING_DIM, LOCAL_EMBEDDING_MODEL, RRF_K,
 };
 
-pub const SCHEMA_VERSION: i64 = 30;
+pub const SCHEMA_VERSION: i64 = 31;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -949,6 +949,46 @@ pub struct McpServer {
     pub created_at: i64,
 }
 
+/// Compte YouTube connecté (métadonnées non secrètes ; les jetons restent
+/// dans le Secret Service).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YoutubeAccount {
+    pub channel_id: String,
+    pub title: String,
+    pub scopes: Vec<String>,
+    pub connected_at: i64,
+}
+
+/// Job de rendu ou de miniature du Studio vidéo.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StudioJob {
+    pub id: String,
+    pub kind: String,
+    pub status: String,
+    pub title: String,
+    pub storyboard_path: Option<String>,
+    pub output_path: Option<String>,
+    pub progress_pct: f64,
+    pub error: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub finished_at: Option<i64>,
+}
+
+/// Asset produit par un job Studio (voix off, slide, musique, sous-titres).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StudioAsset {
+    pub id: i64,
+    pub job_id: String,
+    pub kind: String,
+    pub scene_index: Option<i64>,
+    pub path: String,
+    pub duration_s: Option<f64>,
+}
+
 /// Pièce jointe ingérée (texte extrait + découpage RAG).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1640,6 +1680,9 @@ impl Db {
         if version < 30 {
             Self::migrate_v30(connection)?;
         }
+        if version < 31 {
+            Self::migrate_v31(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1833,6 +1876,54 @@ impl Db {
             );
             CREATE INDEX IF NOT EXISTS idx_message_rag_sources_message
                 ON message_rag_sources(message_id);",
+        )?;
+        Ok(())
+    }
+
+    /// Migration v31 idempotente : comptes YouTube (métadonnées non secrètes),
+    /// quota YouTube, jobs et assets du Studio vidéo.
+    fn migrate_v31(connection: &Connection) -> Result<(), MemoryError> {
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS youtube_accounts (
+                channel_id   TEXT PRIMARY KEY,
+                title        TEXT NOT NULL,
+                scopes       TEXT NOT NULL DEFAULT '',
+                connected_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS youtube_quota_usage (
+                date    TEXT NOT NULL,
+                method  TEXT NOT NULL,
+                calls   INTEGER NOT NULL DEFAULT 0,
+                units   INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (date, method)
+            );
+            CREATE TABLE IF NOT EXISTS studio_jobs (
+                id              TEXT PRIMARY KEY,
+                kind            TEXT NOT NULL,
+                status          TEXT NOT NULL,
+                title           TEXT NOT NULL DEFAULT '',
+                storyboard_path TEXT,
+                output_path     TEXT,
+                progress_pct    REAL NOT NULL DEFAULT 0,
+                error           TEXT,
+                created_at      INTEGER NOT NULL,
+                updated_at      INTEGER NOT NULL,
+                finished_at     INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_studio_jobs_created
+                ON studio_jobs(created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_studio_jobs_status
+                ON studio_jobs(status);
+            CREATE TABLE IF NOT EXISTS studio_assets (
+                id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                job_id       TEXT NOT NULL REFERENCES studio_jobs(id) ON DELETE CASCADE,
+                kind         TEXT NOT NULL,
+                scene_index  INTEGER,
+                path         TEXT NOT NULL,
+                duration_s   REAL
+            );
+            CREATE INDEX IF NOT EXISTS idx_studio_assets_job
+                ON studio_assets(job_id, scene_index, id);",
         )?;
         Ok(())
     }
@@ -6597,6 +6688,355 @@ impl Db {
         )?;
         Ok(())
     }
+
+    // ---- YouTube (métadonnées et quota) --------------------------------
+
+    pub fn save_youtube_account(
+        &self,
+        channel_id: &str,
+        title: &str,
+        scopes: &[String],
+        connected_at: i64,
+    ) -> Result<YoutubeAccount, MemoryError> {
+        let channel_id = channel_id.trim();
+        if channel_id.is_empty() {
+            return Err(MemoryError::Invalid("channel_id vide".into()));
+        }
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction()?;
+        transaction.execute("DELETE FROM youtube_accounts", [])?;
+        transaction.execute(
+            "INSERT INTO youtube_accounts (channel_id, title, scopes, connected_at)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![channel_id, title.trim(), scopes.join(" "), connected_at],
+        )?;
+        transaction.commit()?;
+        Ok(YoutubeAccount {
+            channel_id: channel_id.to_string(),
+            title: title.trim().to_string(),
+            scopes: scopes.to_vec(),
+            connected_at,
+        })
+    }
+
+    pub fn get_youtube_account(&self) -> Result<Option<YoutubeAccount>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT channel_id, title, scopes, connected_at
+                 FROM youtube_accounts ORDER BY connected_at DESC LIMIT 1",
+                [],
+                map_youtube_account,
+            )
+            .optional()?)
+    }
+
+    pub fn clear_youtube_accounts(&self) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute("DELETE FROM youtube_accounts", [])?;
+        Ok(())
+    }
+
+    pub fn add_youtube_quota_usage(
+        &self,
+        date: &str,
+        method: &str,
+        calls: u64,
+        units: u64,
+    ) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO youtube_quota_usage (date, method, calls, units)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(date, method) DO UPDATE SET
+                calls = calls + excluded.calls,
+                units = units + excluded.units",
+            params![date, method, calls as i64, units as i64],
+        )?;
+        Ok(())
+    }
+
+    pub fn youtube_quota_usage(&self, date: &str, method: &str) -> Result<(u64, u64), MemoryError> {
+        let connection = self.lock()?;
+        let row: Option<(i64, i64)> = connection
+            .query_row(
+                "SELECT calls, units FROM youtube_quota_usage
+                 WHERE date = ?1 AND method = ?2",
+                params![date, method],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        Ok(row
+            .map(|(calls, units)| (calls.max(0) as u64, units.max(0) as u64))
+            .unwrap_or((0, 0)))
+    }
+
+    pub fn youtube_quota_total_units(&self, date: &str) -> Result<u64, MemoryError> {
+        let connection = self.lock()?;
+        let total: i64 = connection.query_row(
+            "SELECT COALESCE(SUM(units), 0) FROM youtube_quota_usage WHERE date = ?1",
+            [date],
+            |row| row.get(0),
+        )?;
+        Ok(total.max(0) as u64)
+    }
+
+    // ---- Studio vidéo (jobs et assets) ---------------------------------
+
+    pub fn create_studio_job(
+        &self,
+        kind: &str,
+        title: &str,
+        storyboard_path: Option<&str>,
+        output_path: Option<&str>,
+    ) -> Result<StudioJob, MemoryError> {
+        let kind = kind.trim();
+        if !matches!(kind, "render" | "thumbnail") {
+            return Err(MemoryError::Invalid(format!(
+                "kind de job inconnu : {kind}"
+            )));
+        }
+        let id = uuid::Uuid::new_v4().to_string();
+        let now = now_ms();
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO studio_jobs
+                (id, kind, status, title, storyboard_path, output_path, progress_pct,
+                 created_at, updated_at)
+             VALUES (?1, ?2, 'queued', ?3, ?4, ?5, 0, ?6, ?6)",
+            params![id, kind, title.trim(), storyboard_path, output_path, now],
+        )?;
+        Ok(StudioJob {
+            id,
+            kind: kind.to_string(),
+            status: "queued".into(),
+            title: title.trim().to_string(),
+            storyboard_path: storyboard_path.map(str::to_string),
+            output_path: output_path.map(str::to_string),
+            progress_pct: 0.0,
+            error: None,
+            created_at: now,
+            updated_at: now,
+            finished_at: None,
+        })
+    }
+
+    pub fn get_studio_job(&self, id: &str) -> Result<Option<StudioJob>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT id, kind, status, title, storyboard_path, output_path,
+                        progress_pct, error, created_at, updated_at, finished_at
+                 FROM studio_jobs WHERE id = ?1",
+                [id],
+                map_studio_job,
+            )
+            .optional()?)
+    }
+
+    pub fn list_studio_jobs(&self) -> Result<Vec<StudioJob>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, kind, status, title, storyboard_path, output_path,
+                    progress_pct, error, created_at, updated_at, finished_at
+             FROM studio_jobs ORDER BY created_at DESC, id DESC",
+        )?;
+        let rows = statement.query_map([], map_studio_job)?;
+        let mut jobs = Vec::new();
+        for row in rows {
+            jobs.push(row?);
+        }
+        Ok(jobs)
+    }
+
+    pub fn set_studio_job_status(
+        &self,
+        id: &str,
+        status: &str,
+        error: Option<&str>,
+    ) -> Result<(), MemoryError> {
+        if !matches!(
+            status,
+            "queued" | "running" | "done" | "failed" | "canceled" | "interrupted"
+        ) {
+            return Err(MemoryError::Invalid(format!(
+                "statut de job inconnu : {status}"
+            )));
+        }
+        let now = now_ms();
+        let finished = matches!(status, "done" | "failed" | "canceled" | "interrupted");
+        let connection = self.lock()?;
+        let progress: Option<f64> = connection
+            .query_row(
+                "SELECT progress_pct FROM studio_jobs WHERE id = ?1",
+                [id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if progress.is_none() {
+            return Err(MemoryError::Invalid("job Studio introuvable".into()));
+        }
+        let progress_value = if status == "done" {
+            100.0
+        } else {
+            progress.unwrap_or(0.0)
+        };
+        connection.execute(
+            "UPDATE studio_jobs
+             SET status = ?2, error = ?3, progress_pct = ?4, updated_at = ?5,
+                 finished_at = CASE WHEN ?6 = 1 THEN ?5 ELSE finished_at END
+             WHERE id = ?1",
+            params![id, status, error, progress_value, now, finished as i64],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_studio_job_progress(&self, id: &str, progress_pct: f64) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        let updated = connection.execute(
+            "UPDATE studio_jobs SET progress_pct = ?2, updated_at = ?3 WHERE id = ?1",
+            params![id, progress_pct.clamp(0.0, 100.0), now_ms()],
+        )?;
+        if updated == 0 {
+            return Err(MemoryError::Invalid("job Studio introuvable".into()));
+        }
+        Ok(())
+    }
+
+    pub fn set_studio_job_paths(
+        &self,
+        id: &str,
+        storyboard_path: Option<&str>,
+        output_path: Option<&str>,
+    ) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        let updated = connection.execute(
+            "UPDATE studio_jobs
+             SET storyboard_path = COALESCE(?2, storyboard_path),
+                 output_path = COALESCE(?3, output_path),
+                 updated_at = ?4
+             WHERE id = ?1",
+            params![id, storyboard_path, output_path, now_ms()],
+        )?;
+        if updated == 0 {
+            return Err(MemoryError::Invalid("job Studio introuvable".into()));
+        }
+        Ok(())
+    }
+
+    pub fn mark_running_studio_jobs_interrupted(&self) -> Result<usize, MemoryError> {
+        let connection = self.lock()?;
+        let now = now_ms();
+        let updated = connection.execute(
+            "UPDATE studio_jobs
+             SET status = 'interrupted', error = 'interrompu au redémarrage',
+                 updated_at = ?1, finished_at = ?1
+             WHERE status = 'running'",
+            [now],
+        )?;
+        Ok(updated)
+    }
+
+    pub fn add_studio_asset(
+        &self,
+        job_id: &str,
+        kind: &str,
+        scene_index: Option<i64>,
+        path: &str,
+        duration_s: Option<f64>,
+    ) -> Result<StudioAsset, MemoryError> {
+        if !matches!(
+            kind,
+            "voiceover" | "slide" | "music" | "subtitle" | "video" | "thumbnail"
+        ) {
+            return Err(MemoryError::Invalid(format!(
+                "kind d'asset inconnu : {kind}"
+            )));
+        }
+        let connection = self.lock()?;
+        let exists: Option<i64> = connection
+            .query_row("SELECT 1 FROM studio_jobs WHERE id = ?1", [job_id], |row| {
+                row.get(0)
+            })
+            .optional()?;
+        if exists.is_none() {
+            return Err(MemoryError::Invalid("job Studio introuvable".into()));
+        }
+        connection.execute(
+            "INSERT INTO studio_assets (job_id, kind, scene_index, path, duration_s)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![job_id, kind, scene_index, path, duration_s],
+        )?;
+        let id = connection.last_insert_rowid();
+        Ok(StudioAsset {
+            id,
+            job_id: job_id.to_string(),
+            kind: kind.to_string(),
+            scene_index,
+            path: path.to_string(),
+            duration_s,
+        })
+    }
+
+    pub fn list_studio_assets(&self, job_id: &str) -> Result<Vec<StudioAsset>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, job_id, kind, scene_index, path, duration_s
+             FROM studio_assets WHERE job_id = ?1 ORDER BY scene_index ASC, id ASC",
+        )?;
+        let rows = statement.query_map([job_id], map_studio_asset)?;
+        let mut assets = Vec::new();
+        for row in rows {
+            assets.push(row?);
+        }
+        Ok(assets)
+    }
+
+    pub fn clear_studio_job_assets(&self, job_id: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute("DELETE FROM studio_assets WHERE job_id = ?1", [job_id])?;
+        Ok(())
+    }
+}
+
+fn map_youtube_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<YoutubeAccount> {
+    let scopes: String = row.get(2)?;
+    Ok(YoutubeAccount {
+        channel_id: row.get(0)?,
+        title: row.get(1)?,
+        scopes: scopes
+            .split_whitespace()
+            .map(str::to_string)
+            .collect::<Vec<_>>(),
+        connected_at: row.get(3)?,
+    })
+}
+
+fn map_studio_job(row: &rusqlite::Row<'_>) -> rusqlite::Result<StudioJob> {
+    Ok(StudioJob {
+        id: row.get(0)?,
+        kind: row.get(1)?,
+        status: row.get(2)?,
+        title: row.get(3)?,
+        storyboard_path: row.get(4)?,
+        output_path: row.get(5)?,
+        progress_pct: row.get(6)?,
+        error: row.get(7)?,
+        created_at: row.get(8)?,
+        updated_at: row.get(9)?,
+        finished_at: row.get(10)?,
+    })
+}
+
+fn map_studio_asset(row: &rusqlite::Row<'_>) -> rusqlite::Result<StudioAsset> {
+    Ok(StudioAsset {
+        id: row.get(0)?,
+        job_id: row.get(1)?,
+        kind: row.get(2)?,
+        scene_index: row.get(3)?,
+        path: row.get(4)?,
+        duration_s: row.get(5)?,
+    })
 }
 
 fn map_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<Session> {
@@ -9459,5 +9899,139 @@ mod user_memory_tests {
             .list_fleet_tasks(Some("mission-1"))
             .expect("liste")
             .is_empty());
+    }
+
+    #[test]
+    fn migration_v31_creates_youtube_and_studio_tables_from_v30() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let path = directory.path().join("glm.db");
+        {
+            let initial = Db::open(&path).expect("base initiale v31");
+            assert_eq!(initial.schema_version().expect("version"), 31);
+        }
+        {
+            let connection = Connection::open(&path).expect("open");
+            connection
+                .execute_batch(
+                    "DROP TABLE studio_assets;
+                     DROP TABLE studio_jobs;
+                     DROP TABLE youtube_quota_usage;
+                     DROP TABLE youtube_accounts;
+                     PRAGMA user_version = 30;",
+                )
+                .expect("retour v30");
+        }
+        let db = Db::open(&path).expect("migration v31");
+        assert_eq!(db.schema_version().expect("version"), 31);
+        let connection = db.lock().expect("lock");
+        for table in [
+            "youtube_accounts",
+            "youtube_quota_usage",
+            "studio_jobs",
+            "studio_assets",
+        ] {
+            let exists: i64 = connection
+                .query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                    [table],
+                    |row| row.get(0),
+                )
+                .expect("table");
+            assert_eq!(exists, 1, "table {table} absente");
+        }
+        drop(connection);
+        let backups = std::fs::read_dir(directory.path().join("backups"))
+            .expect("backups")
+            .flatten()
+            .filter(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("glm-pre-migration-v30-")
+            })
+            .count();
+        assert_eq!(backups, 1, "sauvegarde pré-migration v30 attendue");
+
+        // Idempotence de la migration appliquée deux fois.
+        let connection = Connection::open_in_memory().expect("memory");
+        Db::migrate_v31(&connection).expect("v31");
+        Db::migrate_v31(&connection).expect("v31 rejouée");
+    }
+
+    #[test]
+    fn youtube_accounts_quota_and_studio_jobs_roundtrip() {
+        let db = db();
+        assert!(db.get_youtube_account().expect("account").is_none());
+        let account = db
+            .save_youtube_account(
+                "UC123",
+                "Ma chaîne",
+                &["scope.a".to_string(), "scope.b".to_string()],
+                1_700_000_000_000,
+            )
+            .expect("save account");
+        assert_eq!(account.scopes, vec!["scope.a", "scope.b"]);
+        let loaded = db.get_youtube_account().expect("get").expect("présent");
+        assert_eq!(loaded.channel_id, "UC123");
+        assert_eq!(loaded.scopes, vec!["scope.a", "scope.b"]);
+
+        db.add_youtube_quota_usage("2026-12-17", "videos.list", 1, 1)
+            .expect("quota 1");
+        db.add_youtube_quota_usage("2026-12-17", "videos.list", 2, 2)
+            .expect("quota 2");
+        assert_eq!(
+            db.youtube_quota_usage("2026-12-17", "videos.list")
+                .expect("usage"),
+            (3, 3)
+        );
+        assert_eq!(
+            db.youtube_quota_total_units("2026-12-17").expect("total"),
+            3
+        );
+
+        let job = db
+            .create_studio_job("render", "Présentation", Some("/tmp/sb.json"), None)
+            .expect("job");
+        assert_eq!(job.status, "queued");
+        db.set_studio_job_status(&job.id, "running", None)
+            .expect("running");
+        db.set_studio_job_progress(&job.id, 42.5).expect("progress");
+        let asset = db
+            .add_studio_asset(&job.id, "voiceover", Some(0), "/tmp/voice.wav", Some(3.5))
+            .expect("asset");
+        assert_eq!(asset.scene_index, Some(0));
+        assert_eq!(db.list_studio_assets(&job.id).expect("assets").len(), 1);
+        db.set_studio_job_paths(&job.id, None, Some("/tmp/out.mp4"))
+            .expect("paths");
+        db.set_studio_job_status(&job.id, "done", None)
+            .expect("done");
+        let done = db
+            .get_studio_job(&job.id)
+            .expect("get job")
+            .expect("présent");
+        assert_eq!(done.status, "done");
+        assert_eq!(done.progress_pct, 100.0);
+        assert_eq!(done.output_path.as_deref(), Some("/tmp/out.mp4"));
+        assert!(done.finished_at.is_some());
+
+        let interrupted_job = db
+            .create_studio_job("render", "Interrompu", None, None)
+            .expect("job 2");
+        db.set_studio_job_status(&interrupted_job.id, "running", None)
+            .expect("running");
+        assert_eq!(
+            db.mark_running_studio_jobs_interrupted()
+                .expect("interrupt"),
+            1
+        );
+        let interrupted = db
+            .get_studio_job(&interrupted_job.id)
+            .expect("get")
+            .expect("présent");
+        assert_eq!(interrupted.status, "interrupted");
+        assert_eq!(db.list_studio_jobs().expect("list").len(), 2);
+
+        db.clear_youtube_accounts().expect("clear");
+        assert!(db.get_youtube_account().expect("account").is_none());
     }
 }
