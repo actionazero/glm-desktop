@@ -1603,6 +1603,7 @@ dependencies = [
  "glm-llm",
  "glm-mcp",
  "glm-memory",
+ "glm-plugins",
  "glm-server",
  "glm-studio",
  "glm-youtube",
@@ -1652,6 +1653,7 @@ dependencies = [
  "glm-llm",
  "glm-mcp",
  "glm-memory",
+ "glm-plugins",
  "glm-server",
  "glm-tools",
  "glm-voice",
@@ -1719,6 +1721,20 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "uuid",
+]
+
+[[package]]
+name = "glm-plugins"
+version = "2.13.0"
+dependencies = [
+ "glm-core",
+ "glm-mcp",
+ "glm-memory",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]

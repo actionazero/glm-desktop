@@ -144,6 +144,8 @@ pub struct Skill {
     pub version: String,
     pub requires: Vec<String>,
     pub builtin: bool,
+    /// Plugin d'origine si la compétence a été ajoutée par un plugin.
+    pub plugin: Option<String>,
 }
 
 /// Compétence retenue par le moteur, avec un score normalisé (0–1).
@@ -294,6 +296,7 @@ pub fn parse_skill(id: &str, raw: &str, path: &Path) -> Skill {
         version: field(&fields, "version").unwrap_or_else(|| "1.0".to_string()),
         requires,
         builtin: is_builtin(id),
+        plugin: field(&fields, "plugin").filter(|value| !value.is_empty()),
     }
 }
 
@@ -1168,6 +1171,20 @@ mod tests {
         ] {
             assert!(document.contains(marker), "élément manquant : {marker}");
         }
+    }
+
+    #[test]
+    fn exposes_plugin_origin_from_frontmatter() {
+        let raw = "---\nname: Hello\ndescription: Compétence de plugin\nplugin: plugin-hello\n---\n\n# Hello\n\nContenu.";
+        let skill = parse_skill("hello-skill", raw, Path::new("/tmp/SKILL.md"));
+        assert_eq!(skill.plugin.as_deref(), Some("plugin-hello"));
+        assert!(!skill.builtin);
+        let builtin = parse_skill(
+            "revue-code",
+            "---\nname: Revue\n---\n\n# Revue",
+            Path::new("x"),
+        );
+        assert!(builtin.plugin.is_none());
     }
 
     #[test]

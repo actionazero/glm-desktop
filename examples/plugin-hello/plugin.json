@@ -1,0 +1,19 @@
+{
+  "name": "plugin-hello",
+  "version": "1.0.0",
+  "description": "Plugin d'exemple GLM Desktop : une compétence et un serveur MCP trivial hello_world.",
+  "permissions": ["skills", "mcp"],
+  "skills": ["skills/hello-skill"],
+  "mcp_servers": [
+    {
+      "id": "plugin-hello",
+      "name": "Plugin Hello",
+      "command": "hello-mcp",
+      "args": [],
+      "env": {},
+      "transport": "stdio",
+      "enabled": true
+    }
+  ],
+  "bin": ["bin"]
+}

@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Serveur MCP stdio trivial du plugin-hello (JSON-RPC 2.0 sur stdin/stdout)."""
+import json
+import sys
+
+TOOLS = [
+    {
+        "name": "hello_world",
+        "description": "Renvoie un message de salutation depuis plugin-hello.",
+        "inputSchema": {"type": "object", "properties": {}},
+    }
+]
+
+
+def handle(message):
+    if "id" not in message:
+        return None
+    msg_id = message.get("id")
+    method = message.get("method")
+    if method == "initialize":
+        result = {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {"tools": {"listChanged": False}},
+            "serverInfo": {"name": "plugin-hello", "version": "1.0.0"},
+            "instructions": "Serveur MCP d'exemple du plugin-hello.",
+        }
+    elif method == "ping":
+        result = {}
+    elif method == "tools/list":
+        result = {"tools": TOOLS}
+    elif method == "resources/list":
+        result = {"resources": []}
+    elif method == "prompts/list":
+        result = {"prompts": []}
+    elif method == "tools/call":
+        params = message.get("params") or {}
+        if params.get("name") == "hello_world":
+            result = {
+                "content": [{"type": "text", "text": "Hello from plugin-hello!"}],
+                "isError": False,
+            }
+        else:
+            result = {
+                "content": [{"type": "text", "text": "outil inconnu"}],
+                "isError": True,
+            }
+    else:
+        return {
+            "jsonrpc": "2.0",
+            "id": msg_id,
+            "error": {"code": -32601, "message": f"méthode inconnue : {method}"},
+        }
+    return {"jsonrpc": "2.0", "id": msg_id, "result": result}
+
+
+def main():
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            message = json.loads(line)
+        except Exception:
+            continue
+        response = handle(message)
+        if response is not None:
+            sys.stdout.write(json.dumps(response) + "\n")
+            sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    main()

@@ -236,6 +236,11 @@ pub fn run() {
             let home = std::env::var("HOME").unwrap_or_default();
             db.seed_mcp_defaults(&executable, &home)?;
             let _ = skills::seed_builtin_skills();
+            if let Ok(plugins) =
+                glm_plugins::load_plugins(&data_dir, glm_plugins::default_examples_dir().as_deref())
+            {
+                let _ = glm_plugins::register_plugins(&db, &data_dir, &plugins);
+            }
             app.manage(AppState::new(db));
             let handle = app.handle().clone();
             let state = app.state::<AppState>().inner().clone();

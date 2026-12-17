@@ -1,0 +1,941 @@
+//! Plugins de capacité déclaratifs (zéro UI) : manifeste `plugin.json`,
+//! validation stricte, skills et serveurs MCP, `bin/` exposé via PATH.
+//!
+//! Aucun code arbitraire n'est exécuté au chargement : seuls les fichiers du
+//! manifeste, les SKILL.md et l'existence des binaires sont lus.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Component, Path, PathBuf};
+
+use glm_memory::Db;
+use serde::{Deserialize, Serialize};
+
+/// Permissions connues d'un plugin (mappées vers les scopes d'approbation).
+pub const KNOWN_PERMISSIONS: &[&str] = &[
+    "skills",
+    "mcp",
+    "read",
+    "write",
+    "shell",
+    "network",
+    "outbound",
+    "youtube",
+    "studio",
+    "image-generation",
+    "computer",
+];
+
+/// Identifiants de compétences intégrées réservés (collision refusée).
+pub const RESERVED_SKILL_IDS: &[&str] = &[
+    "revue-code",
+    "debogage-systematique",
+    "refactorisation-sure",
+    "maitre-git",
+    "generateur-tests",
+    "revue-securite",
+    "redaction-pro",
+    "relecture-correction",
+    "traduction-pro",
+    "resume-structure",
+    "recherche-profonde",
+    "analyse-comparative",
+    "matrice-decision",
+    "analyse-donnees",
+    "estimation-calculs",
+    "rapport-html",
+    "diagrammes-mermaid",
+    "plan-presentation",
+    "conversion-documents",
+    "extraction-donnees",
+    "tuteur-feynman",
+    "preparation-entretien",
+    "ecriture-creative",
+    "audit-ui",
+    "youtube-manager",
+    "video-producer",
+];
+
+/// Origine d'un plugin découvert.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PluginSource {
+    User,
+    Example,
+}
+
+impl PluginSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::User => "utilisateur",
+            Self::Example => "exemple",
+        }
+    }
+}
+
+/// Erreurs explicites du chargeur de plugins.
+#[derive(Debug, thiserror::Error)]
+pub enum PluginError {
+    #[error("E/S plugin : {0}")]
+    Io(#[from] std::io::Error),
+    #[error("manifeste JSON invalide : {0}")]
+    Json(String),
+    #[error("manifeste invalide : {0}")]
+    Invalid(String),
+    #[error("collision : {0}")]
+    Collision(String),
+    #[error("plugin introuvable : {0}")]
+    NotFound(String),
+    #[error("base de données : {0}")]
+    Database(String),
+}
+
+impl From<glm_memory::MemoryError> for PluginError {
+    fn from(error: glm_memory::MemoryError) -> Self {
+        Self::Database(error.to_string())
+    }
+}
+
+/// Serveur MCP déclaré par un plugin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpServerManifest {
+    pub id: String,
+    pub name: String,
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+    #[serde(default = "default_transport")]
+    pub transport: String,
+    #[serde(default = "default_enabled")]
+    pub enabled: bool,
+}
+
+fn default_transport() -> String {
+    "stdio".to_string()
+}
+
+fn default_enabled() -> bool {
+    true
+}
+
+/// Manifeste `plugin.json` strict.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginManifest {
+    pub name: String,
+    pub version: String,
+    pub description: String,
+    #[serde(default)]
+    pub permissions: Vec<String>,
+    #[serde(default)]
+    pub skills: Vec<String>,
+    #[serde(default)]
+    pub mcp_servers: Vec<McpServerManifest>,
+    #[serde(default)]
+    pub bin: Vec<String>,
+}
+
+/// Compétence portée par un plugin (document SKILL.md brut).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PluginSkill {
+    pub id: String,
+    pub path: String,
+    pub document: String,
+}
+
+/// Plugin validé et chargé en mémoire.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LoadedPlugin {
+    pub manifest: PluginManifest,
+    pub root: String,
+    pub source: PluginSource,
+    pub skills: Vec<PluginSkill>,
+    pub bin_dirs: Vec<String>,
+    pub approval_scopes: Vec<String>,
+}
+
+impl LoadedPlugin {
+    /// Environnement injecté dans les serveurs MCP du plugin (PATH bin/ +
+    /// origine + permissions/scopes d'approbation).
+    pub fn mcp_env(&self, base: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+        let mut env = base.clone();
+        env.insert("GLM_PLUGIN_NAME".into(), self.manifest.name.clone());
+        env.insert(
+            "GLM_PLUGIN_PERMISSIONS".into(),
+            self.manifest.permissions.join(","),
+        );
+        env.insert(
+            "GLM_PLUGIN_APPROVAL_SCOPES".into(),
+            self.approval_scopes.join(","),
+        );
+        if !self.bin_dirs.is_empty() {
+            let existing = base
+                .get("PATH")
+                .cloned()
+                .or_else(|| std::env::var("PATH").ok())
+                .unwrap_or_default();
+            let mut path_entries = self.bin_dirs.clone();
+            if !existing.is_empty() {
+                path_entries.push(existing);
+            }
+            env.insert("PATH".into(), path_entries.join(":"));
+        }
+        env
+    }
+}
+
+/// Mappe les permissions déclarées vers les scopes d'approbation existants.
+pub fn approval_scopes(permissions: &[String]) -> Vec<String> {
+    let mut scopes = Vec::new();
+    for permission in permissions {
+        let scope = match permission.as_str() {
+            "read" => "read",
+            "write" => "write",
+            "shell" => "shell",
+            "network" | "outbound" => "outbound",
+            "image-generation" => "image-generation",
+            "computer" => "computer",
+            "skills" => "skill",
+            "mcp" | "youtube" | "studio" => "mcp",
+            _ => continue,
+        };
+        if !scopes.iter().any(|existing| existing == scope) {
+            scopes.push(scope.to_string());
+        }
+    }
+    scopes
+}
+
+fn valid_plugin_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 48
+        && name.chars().all(|character| {
+            character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-'
+        })
+        && !name.starts_with('-')
+        && !name.ends_with('-')
+}
+
+fn valid_semver(version: &str) -> bool {
+    let parts: Vec<&str> = version.trim().split('.').collect();
+    parts.len() == 3
+        && parts.iter().all(|part| {
+            !part.is_empty() && part.chars().all(|character| character.is_ascii_digit())
+        })
+}
+
+fn valid_identifier(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'))
+}
+
+fn safe_relative(path: &str) -> bool {
+    let candidate = Path::new(path);
+    !candidate.is_absolute()
+        && candidate
+            .components()
+            .all(|component| matches!(component, Component::Normal(_) | Component::CurDir))
+        && candidate
+            .components()
+            .any(|component| matches!(component, Component::Normal(_)))
+}
+
+fn skill_document_has_origin(document: &str, plugin: &str) -> bool {
+    document.lines().any(|line| {
+        line.trim()
+            .strip_prefix("plugin:")
+            .map(|value| value.trim() == plugin)
+            .unwrap_or(false)
+    })
+}
+
+/// Injecte `plugin: <name>` dans le frontmatter (s'il est absent).
+pub fn inject_skill_origin(document: &str, plugin: &str) -> String {
+    if skill_document_has_origin(document, plugin) {
+        return document.to_string();
+    }
+    if let Some(rest) = document.strip_prefix("---\n") {
+        if let Some(end) = rest.find("\n---") {
+            let (front, after) = rest.split_at(end);
+            return format!("---\n{front}\nplugin: {plugin}{after}");
+        }
+    }
+    format!("---\nplugin: {plugin}\n---\n\n{document}")
+}
+
+/// Valide un dossier de plugin et charge son manifeste, ses skills et son bin.
+pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<LoadedPlugin, PluginError> {
+    let manifest_path = dir.join("plugin.json");
+    let raw = std::fs::read_to_string(&manifest_path).map_err(|error| {
+        PluginError::Invalid(format!(
+            "plugin.json illisible dans {} : {error}",
+            dir.display()
+        ))
+    })?;
+    let manifest: PluginManifest = serde_json::from_str(&raw)
+        .map_err(|error| PluginError::Json(format!("{} : {error}", manifest_path.display())))?;
+    validate_manifest(dir, manifest, source)
+}
+
+fn validate_manifest(
+    dir: &Path,
+    manifest: PluginManifest,
+    source: PluginSource,
+) -> Result<LoadedPlugin, PluginError> {
+    let mut errors: Vec<String> = Vec::new();
+    if !valid_plugin_name(&manifest.name) {
+        errors.push(format!(
+            "name: identifiant invalide « {} » (a-z, 0-9, tirets, 1–48 caractères)",
+            manifest.name
+        ));
+    }
+    if !valid_semver(&manifest.version) {
+        errors.push(format!(
+            "version: « {} » n'est pas une version x.y.z",
+            manifest.version
+        ));
+    }
+    if manifest.description.trim().is_empty() || manifest.description.chars().count() > 500 {
+        errors.push("description: vide ou supérieure à 500 caractères".into());
+    }
+    let mut seen_permissions = HashSet::new();
+    for permission in &manifest.permissions {
+        if !KNOWN_PERMISSIONS.contains(&permission.as_str()) {
+            errors.push(format!("permission inconnue : « {permission} »"));
+        } else if !seen_permissions.insert(permission.clone()) {
+            errors.push(format!("permission dupliquée : « {permission} »"));
+        }
+    }
+    let mut bin_dirs: Vec<String> = Vec::new();
+    for bin in &manifest.bin {
+        if !safe_relative(bin) {
+            errors.push(format!("bin: chemin relatif attendu « {bin} »"));
+            continue;
+        }
+        let bin_path = dir.join(bin);
+        if !bin_path.exists() {
+            errors.push(format!("bin: chemin introuvable « {bin} »"));
+            continue;
+        }
+        let directory = if bin_path.is_dir() {
+            bin_path
+        } else {
+            bin_path
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_else(|| dir.to_path_buf())
+        };
+        let canonical = directory.to_string_lossy().into_owned();
+        if !bin_dirs.contains(&canonical) {
+            bin_dirs.push(canonical);
+        }
+    }
+    let mut skills: Vec<PluginSkill> = Vec::new();
+    let mut seen_skill_ids = HashSet::new();
+    for entry in &manifest.skills {
+        if !safe_relative(entry) {
+            errors.push(format!("skills: chemin relatif attendu « {entry} »"));
+            continue;
+        }
+        let candidate = dir.join(entry);
+        let skill_file = if candidate.is_dir() {
+            candidate.join("SKILL.md")
+        } else {
+            candidate.clone()
+        };
+        if !skill_file.is_file() {
+            errors.push(format!("skills: SKILL.md introuvable pour « {entry} »"));
+            continue;
+        }
+        let Some(parent) = skill_file.parent() else {
+            errors.push(format!("skills: dossier introuvable pour « {entry} »"));
+            continue;
+        };
+        let id = parent
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if !valid_identifier(&id) {
+            errors.push(format!("skills: identifiant invalide « {id} »"));
+            continue;
+        }
+        if RESERVED_SKILL_IDS.contains(&id.as_str()) {
+            errors.push(format!(
+                "skills: collision avec la compétence intégrée « {id} »"
+            ));
+            continue;
+        }
+        if !seen_skill_ids.insert(id.clone()) {
+            errors.push(format!("skills: identifiant dupliqué « {id} »"));
+            continue;
+        }
+        let document = std::fs::read_to_string(&skill_file)?;
+        if document.trim().is_empty() || !document.starts_with("---") {
+            errors.push(format!(
+                "skills: « {entry} » doit contenir un frontmatter YAML et un corps"
+            ));
+            continue;
+        }
+        skills.push(PluginSkill {
+            id,
+            path: skill_file.to_string_lossy().into_owned(),
+            document,
+        });
+    }
+    let mut seen_servers = HashSet::new();
+    for (index, server) in manifest.mcp_servers.iter().enumerate() {
+        let prefix = format!("mcp_servers[{index}]");
+        if !valid_identifier(&server.id) {
+            errors.push(format!("{prefix}.id: identifiant invalide"));
+        } else if !seen_servers.insert(server.id.clone()) {
+            errors.push(format!(
+                "{prefix}.id: identifiant dupliqué « {} »",
+                server.id
+            ));
+        }
+        if server.name.trim().is_empty() {
+            errors.push(format!("{prefix}.name: nom vide"));
+        }
+        if server.command.trim().is_empty() {
+            errors.push(format!("{prefix}.command: commande vide"));
+        } else if !matches!(server.transport.as_str(), "stdio" | "http" | "sse") {
+            errors.push(format!(
+                "{prefix}.transport: « {} » invalide (stdio, http ou sse)",
+                server.transport
+            ));
+        } else if server.transport == "stdio" {
+            let command = Path::new(&server.command);
+            let found_in_bin = command
+                .file_name()
+                .and_then(|name| {
+                    bin_dirs.iter().find_map(|directory| {
+                        let candidate = Path::new(directory).join(name);
+                        candidate.is_file().then(|| candidate.clone())
+                    })
+                })
+                .is_some();
+            let found_in_path = std::env::var_os("PATH")
+                .map(|path| {
+                    std::env::split_paths(&path).any(|directory| directory.join(command).is_file())
+                })
+                .unwrap_or(false);
+            let absolute = command.is_file();
+            if !found_in_bin && !found_in_path && !absolute {
+                errors.push(format!(
+                    "{prefix}.command: commande introuvable « {} » (ni dans bin/ ni dans PATH)",
+                    server.command
+                ));
+            }
+        }
+    }
+    if !errors.is_empty() {
+        return Err(PluginError::Invalid(format!(
+            "{} ({}) :\n - {}",
+            manifest.name,
+            dir.display(),
+            errors.join("\n - ")
+        )));
+    }
+    let scopes = approval_scopes(&manifest.permissions);
+    Ok(LoadedPlugin {
+        manifest,
+        root: dir.to_string_lossy().into_owned(),
+        source,
+        skills,
+        bin_dirs,
+        approval_scopes: scopes,
+    })
+}
+
+/// Répertoire des plugins utilisateur pour un dossier de données donné.
+pub fn user_plugins_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("plugins")
+}
+
+/// Cherche le dossier `examples/` du dépôt (variable, cwd ou chemin de build).
+pub fn default_examples_dir() -> Option<PathBuf> {
+    if let Some(raw) = std::env::var_os("GLM_EXAMPLES_DIR") {
+        let path = PathBuf::from(raw);
+        if path.is_dir() {
+            return Some(path);
+        }
+    }
+    if let Ok(current) = std::env::current_dir() {
+        for candidate in [current.join("examples"), current.join("../../examples")] {
+            if candidate.is_dir() {
+                return Some(candidate);
+            }
+        }
+    }
+    let compile_time = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    compile_time.is_dir().then_some(compile_time)
+}
+
+fn scan_root(
+    root: &Path,
+    source: PluginSource,
+    out: &mut Vec<LoadedPlugin>,
+) -> Result<(), PluginError> {
+    if !root.is_dir() {
+        return Ok(());
+    }
+    let mut directories: Vec<PathBuf> = std::fs::read_dir(root)?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir() && path.join("plugin.json").is_file())
+        .collect();
+    directories.sort();
+    for directory in directories {
+        out.push(load_plugin_dir(&directory, source)?);
+    }
+    Ok(())
+}
+
+/// Charge tous les plugins : utilisateur d'abord (prioritaires), puis
+/// exemples. Refuse les collisions de nom ou de compétence entre plugins.
+pub fn load_plugins(
+    data_dir: &Path,
+    examples_dir: Option<&Path>,
+) -> Result<Vec<LoadedPlugin>, PluginError> {
+    let mut plugins: Vec<LoadedPlugin> = Vec::new();
+    scan_root(
+        &user_plugins_dir(data_dir),
+        PluginSource::User,
+        &mut plugins,
+    )?;
+    let mut names: HashSet<String> = HashSet::new();
+    let mut skill_owners: HashMap<String, String> = HashMap::new();
+    for plugin in &plugins {
+        if !names.insert(plugin.manifest.name.clone()) {
+            return Err(PluginError::Collision(format!(
+                "plusieurs plugins utilisateur portent le nom « {} »",
+                plugin.manifest.name
+            )));
+        }
+        for skill in &plugin.skills {
+            if let Some(owner) = skill_owners.insert(skill.id.clone(), plugin.manifest.name.clone())
+            {
+                return Err(PluginError::Collision(format!(
+                    "compétence « {} » déclarée par « {} » et « {} »",
+                    skill.id, owner, plugin.manifest.name
+                )));
+            }
+        }
+    }
+    let mut examples: Vec<LoadedPlugin> = Vec::new();
+    if let Some(examples_dir) = examples_dir {
+        scan_root(examples_dir, PluginSource::Example, &mut examples)?;
+    }
+    for plugin in examples {
+        if names.contains(&plugin.manifest.name) {
+            // Un plugin utilisateur du même nom masque l'exemple.
+            continue;
+        }
+        for skill in &plugin.skills {
+            if let Some(owner) = skill_owners.get(&skill.id) {
+                return Err(PluginError::Collision(format!(
+                    "compétence « {} » déclarée par « {} » et « {} »",
+                    skill.id, owner, plugin.manifest.name
+                )));
+            }
+        }
+        names.insert(plugin.manifest.name.clone());
+        for skill in &plugin.skills {
+            skill_owners.insert(skill.id.clone(), plugin.manifest.name.clone());
+        }
+        plugins.push(plugin);
+    }
+    Ok(plugins)
+}
+
+/// Enregistre les plugins chargés : skills dans le registre (origin plugin)
+/// et serveurs MCP dans la configuration (activés par défaut).
+pub fn register_plugins(
+    db: &Db,
+    data_dir: &Path,
+    plugins: &[LoadedPlugin],
+) -> Result<(), PluginError> {
+    let skills_root = data_dir.join("skills");
+    std::fs::create_dir_all(&skills_root)?;
+    for plugin in plugins {
+        let plugin_name = &plugin.manifest.name;
+        for skill in &plugin.skills {
+            let directory = skills_root.join(&skill.id);
+            let file = directory.join("SKILL.md");
+            if file.is_file() {
+                let existing = std::fs::read_to_string(&file).unwrap_or_default();
+                if !skill_document_has_origin(&existing, plugin_name) {
+                    return Err(PluginError::Collision(format!(
+                        "la compétence « {} » existe déjà et n'appartient pas au plugin {plugin_name}",
+                        skill.id
+                    )));
+                }
+            } else if directory.exists() {
+                return Err(PluginError::Collision(format!(
+                    "le dossier de compétence « {} » existe déjà",
+                    skill.id
+                )));
+            }
+            std::fs::create_dir_all(&directory)?;
+            let document = inject_skill_origin(&skill.document, plugin_name);
+            std::fs::write(&file, document)?;
+        }
+        for server in &plugin.manifest.mcp_servers {
+            if let Some(existing) = db.get_mcp_server(&server.id)? {
+                let owner = existing.env.get("GLM_PLUGIN_NAME").map(String::as_str);
+                if owner != Some(plugin_name.as_str()) {
+                    return Err(PluginError::Collision(format!(
+                        "le serveur MCP « {} » existe déjà et n'appartient pas au plugin {plugin_name}",
+                        server.id
+                    )));
+                }
+            }
+            let env = plugin.mcp_env(&server.env);
+            db.save_mcp_server(
+                Some(&server.id),
+                &server.name,
+                &server.command,
+                &server.args,
+                &env,
+                &server.transport,
+                server.enabled,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// Désenregistre un plugin (skills marqués par son origin, serveurs MCP
+/// portant `GLM_PLUGIN_NAME`).
+pub fn unregister_plugin(db: &Db, data_dir: &Path, plugin_name: &str) -> Result<(), PluginError> {
+    let skills_root = data_dir.join("skills");
+    if skills_root.is_dir() {
+        for entry in std::fs::read_dir(&skills_root)?.flatten() {
+            let file = entry.path().join("SKILL.md");
+            if !file.is_file() {
+                continue;
+            }
+            let document = std::fs::read_to_string(&file).unwrap_or_default();
+            if skill_document_has_origin(&document, plugin_name) {
+                std::fs::remove_dir_all(entry.path())?;
+            }
+        }
+    }
+    for server in db.list_mcp_servers()? {
+        if server
+            .env
+            .get("GLM_PLUGIN_NAME")
+            .map(|owner| owner == plugin_name)
+            .unwrap_or(false)
+        {
+            db.delete_mcp_server(&server.id)?;
+        }
+    }
+    Ok(())
+}
+
+fn copy_dir(source: &Path, target: &Path) -> Result<(), PluginError> {
+    std::fs::create_dir_all(target)?;
+    for entry in std::fs::read_dir(source)? {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        if file_type.is_symlink() {
+            return Err(PluginError::Invalid(format!(
+                "lien symbolique refusé dans le plugin : {}",
+                entry.path().display()
+            )));
+        }
+        let target_path = target.join(entry.file_name());
+        if file_type.is_dir() {
+            copy_dir(&entry.path(), &target_path)?;
+        } else {
+            std::fs::copy(entry.path(), &target_path)?;
+        }
+    }
+    Ok(())
+}
+
+/// Installe un plugin dans `<data_dir>/plugins/<nom>` et l'enregistre.
+pub fn install_plugin(
+    source: &Path,
+    data_dir: &Path,
+    db: &Db,
+) -> Result<LoadedPlugin, PluginError> {
+    let plugin = load_plugin_dir(source, PluginSource::User)?;
+    let root = user_plugins_dir(data_dir);
+    std::fs::create_dir_all(&root)?;
+    let target = root.join(&plugin.manifest.name);
+    if target.exists() {
+        return Err(PluginError::Collision(format!(
+            "le plugin « {} » est déjà installé",
+            plugin.manifest.name
+        )));
+    }
+    if source.canonicalize().ok() == target.canonicalize().ok() {
+        return Err(PluginError::Invalid(
+            "la source est déjà le dossier d'installation".into(),
+        ));
+    }
+    copy_dir(source, &target)?;
+    let installed = load_plugin_dir(&target, PluginSource::User)?;
+    register_plugins(db, data_dir, std::slice::from_ref(&installed))?;
+    Ok(installed)
+}
+
+/// Désinstalle un plugin utilisateur et nettoie ses skills/serveurs MCP.
+pub fn remove_plugin(name: &str, data_dir: &Path, db: &Db) -> Result<(), PluginError> {
+    if !valid_plugin_name(name) {
+        return Err(PluginError::Invalid(format!(
+            "nom de plugin invalide : {name}"
+        )));
+    }
+    let directory = user_plugins_dir(data_dir).join(name);
+    if !directory.is_dir() {
+        return Err(PluginError::NotFound(name.to_string()));
+    }
+    unregister_plugin(db, data_dir, name)?;
+    std::fs::remove_dir_all(directory)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn examples_dir() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples")
+    }
+
+    fn write_manifest(dir: &Path, value: &serde_json::Value) {
+        fs::create_dir_all(dir).expect("dir");
+        fs::write(
+            dir.join("plugin.json"),
+            serde_json::to_string_pretty(value).expect("json"),
+        )
+        .expect("manifest");
+    }
+
+    fn simple_manifest(name: &str) -> serde_json::Value {
+        serde_json::json!({
+            "name": name,
+            "version": "1.0.0",
+            "description": "Plugin de test déclaratif",
+            "permissions": ["skills", "mcp"],
+            "skills": ["skills/test-skill"],
+            "mcp_servers": [],
+            "bin": []
+        })
+    }
+
+    fn write_skill(dir: &Path, id: &str, content: &str) {
+        let skill_dir = dir.join("skills").join(id);
+        fs::create_dir_all(&skill_dir).expect("skill dir");
+        fs::write(
+            skill_dir.join("SKILL.md"),
+            format!("---\nname: {id}\ndescription: Compétence de test\n---\n\n{content}\n"),
+        )
+        .expect("skill");
+    }
+
+    #[test]
+    fn rejects_invalid_json_manifest_and_unknown_permission() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let bad_json = temp.path().join("bad");
+        fs::create_dir_all(&bad_json).expect("dir");
+        fs::write(bad_json.join("plugin.json"), "{ pas du json").expect("write");
+        let error = load_plugin_dir(&bad_json, PluginSource::User).expect_err("json");
+        assert!(matches!(error, PluginError::Json(_)));
+
+        let bad_perm = temp.path().join("bad-perm");
+        let mut manifest = simple_manifest("bad-perm");
+        manifest["permissions"] = serde_json::json!(["skills", "telepathie"]);
+        write_manifest(&bad_perm, &manifest);
+        write_skill(&bad_perm, "test-skill", "Contenu");
+        let error = load_plugin_dir(&bad_perm, PluginSource::User).expect_err("permission");
+        let text = error.to_string();
+        assert!(text.contains("permission inconnue"));
+        assert!(text.contains("telepathie"));
+    }
+
+    #[test]
+    fn rejects_missing_skill_mcp_command_and_builtin_collision() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let missing_skill = temp.path().join("missing-skill");
+        write_manifest(&missing_skill, &simple_manifest("missing-skill"));
+        let error = load_plugin_dir(&missing_skill, PluginSource::User).expect_err("skill");
+        assert!(error.to_string().contains("SKILL.md introuvable"));
+
+        let missing_cmd = temp.path().join("missing-cmd");
+        let mut manifest = simple_manifest("missing-cmd");
+        manifest["skills"] = serde_json::json!([]);
+        manifest["mcp_servers"] = serde_json::json!([{
+            "id": "plugin-x", "name": "Test", "command": "binaire-inexistant-xyz"
+        }]);
+        write_manifest(&missing_cmd, &manifest);
+        let error = load_plugin_dir(&missing_cmd, PluginSource::User).expect_err("commande");
+        assert!(error.to_string().contains("introuvable"));
+
+        let builtin_collision = temp.path().join("builtin-collision");
+        let mut manifest = simple_manifest("builtin-collision");
+        manifest["skills"] = serde_json::json!(["skills/revue-code"]);
+        write_manifest(&builtin_collision, &manifest);
+        write_skill(&builtin_collision, "revue-code", "Contenu");
+        let error = load_plugin_dir(&builtin_collision, PluginSource::User).expect_err("collision");
+        assert!(error.to_string().contains("collision"));
+    }
+
+    #[test]
+    fn rejects_duplicate_plugin_names_and_cross_plugin_skill_collisions() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let data_dir = temp.path().join("data");
+        let plugins_dir = user_plugins_dir(&data_dir);
+        let first = plugins_dir.join("first");
+        let mut manifest = simple_manifest("first");
+        manifest["skills"] = serde_json::json!(["skills/shared"]);
+        write_manifest(&first, &manifest);
+        write_skill(&first, "shared", "Un");
+        let loaded = load_plugins(&data_dir, None).expect("load");
+        assert_eq!(loaded.len(), 1);
+
+        let second = plugins_dir.join("second");
+        let mut manifest = simple_manifest("second");
+        manifest["skills"] = serde_json::json!(["skills/shared"]);
+        write_manifest(&second, &manifest);
+        write_skill(&second, "shared", "Deux");
+        let error = load_plugins(&data_dir, None).expect_err("collision skills");
+        assert!(error.to_string().contains("shared"));
+
+        // Doublon de nom entre deux plugins utilisateur (dossiers différents).
+        fs::remove_dir_all(&second).expect("remove second");
+        let duplicate = plugins_dir.join("first-copy");
+        let mut manifest = simple_manifest("first");
+        manifest["skills"] = serde_json::json!(["skills/other-skill"]);
+        write_manifest(&duplicate, &manifest);
+        write_skill(&duplicate, "other-skill", "Un");
+        let error = load_plugins(&data_dir, None).expect_err("collision nom");
+        assert!(error.to_string().contains("portent le nom"));
+    }
+
+    #[test]
+    fn example_plugin_hello_loads_and_is_listed() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let plugins = load_plugins(temp.path(), Some(&examples_dir())).expect("load examples");
+        let hello = plugins
+            .iter()
+            .find(|plugin| plugin.manifest.name == "plugin-hello")
+            .expect("plugin-hello");
+        assert_eq!(hello.source, PluginSource::Example);
+        assert!(!hello.skills.is_empty());
+        assert_eq!(hello.skills[0].id, "hello-skill");
+        assert!(!hello.manifest.mcp_servers.is_empty());
+        assert!(!hello.bin_dirs.is_empty());
+        assert!(hello.approval_scopes.contains(&"skill".to_string()));
+        assert!(hello.approval_scopes.contains(&"mcp".to_string()));
+        let env = hello.mcp_env(&BTreeMap::new());
+        assert_eq!(
+            env.get("GLM_PLUGIN_NAME").map(String::as_str),
+            Some("plugin-hello")
+        );
+        assert!(env
+            .get("PATH")
+            .map(|path| path.contains("plugin-hello/bin"))
+            .unwrap_or(false));
+    }
+
+    #[test]
+    fn install_register_and_remove_roundtrip_with_origin_and_mcp_env() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let data_dir = temp.path().join("data");
+        let db = Db::open_in_memory().expect("db");
+        let installed =
+            install_plugin(&examples_dir().join("plugin-hello"), &data_dir, &db).expect("install");
+        assert_eq!(installed.manifest.name, "plugin-hello");
+        let skill_file = data_dir.join("skills/hello-skill/SKILL.md");
+        assert!(skill_file.is_file());
+        let document = fs::read_to_string(&skill_file).expect("skill");
+        assert!(document.contains("plugin: plugin-hello"));
+
+        let servers = db.list_mcp_servers().expect("servers");
+        let server = servers
+            .iter()
+            .find(|server| server.id == "plugin-hello")
+            .expect("serveur MCP plugin");
+        assert_eq!(
+            server.env.get("GLM_PLUGIN_NAME").map(String::as_str),
+            Some("plugin-hello")
+        );
+        assert!(server
+            .env
+            .get("PATH")
+            .map(|path| path.contains("plugin-hello/bin"))
+            .unwrap_or(false));
+
+        let loaded = load_plugins(&data_dir, Some(&examples_dir())).expect("load");
+        let names: Vec<&str> = loaded
+            .iter()
+            .map(|plugin| plugin.manifest.name.as_str())
+            .collect();
+        assert!(names.contains(&"plugin-hello"));
+        assert_eq!(
+            names.iter().filter(|name| **name == "plugin-hello").count(),
+            1,
+            "l'exemple est masqué par l'installation utilisateur"
+        );
+
+        // Réinstallation refusée (collision).
+        let error = install_plugin(&examples_dir().join("plugin-hello"), &data_dir, &db)
+            .expect_err("déjà installé");
+        assert!(error.to_string().contains("déjà installé"));
+
+        remove_plugin("plugin-hello", &data_dir, &db).expect("remove");
+        assert!(!skill_file.exists());
+        assert!(db
+            .list_mcp_servers()
+            .expect("servers")
+            .iter()
+            .all(|server| server.id != "plugin-hello"));
+        assert!(remove_plugin("plugin-hello", &data_dir, &db).is_err());
+    }
+
+    #[test]
+    fn register_refuses_existing_unowned_skill_or_server_collision() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let data_dir = temp.path().join("data");
+        let db = Db::open_in_memory().expect("db");
+        fs::create_dir_all(data_dir.join("skills/hello-skill")).expect("dir");
+        fs::write(
+            data_dir.join("skills/hello-skill/SKILL.md"),
+            "---\nname: Perso\n---\n\nContenu",
+        )
+        .expect("write");
+        let plugins = load_plugins(&data_dir, Some(&examples_dir())).expect("load");
+        let hello: Vec<LoadedPlugin> = plugins
+            .into_iter()
+            .filter(|plugin| plugin.manifest.name == "plugin-hello")
+            .collect();
+        let error = register_plugins(&db, &data_dir, &hello).expect_err("collision skill");
+        assert!(error.to_string().contains("existe déjà"));
+    }
+
+    #[tokio::test]
+    async fn example_plugin_mcp_server_answers_over_stdio() {
+        let server = examples_dir().join("plugin-hello/bin/hello-mcp");
+        let client = glm_mcp::McpClient::connect(&server.to_string_lossy(), &[], &[])
+            .await
+            .expect("connexion hello-mcp");
+        assert_eq!(client.server_name, "plugin-hello");
+        let result = client
+            .call_tool("hello_world", serde_json::json!({}))
+            .await
+            .expect("appel hello_world");
+        assert!(!result.is_error);
+        assert!(result.text.contains("Hello"));
+        client.close().await;
+    }
+}

@@ -1,0 +1,130 @@
+# Guide des plugins de capacité
+
+Les plugins de capacité étendent GLM Desktop **sans interface dédiée** et
+**sans code exécuté au chargement** : un dossier contient un manifeste
+déclaratif `plugin.json`, des compétences `SKILL.md` et éventuellement des
+binaires pour des serveurs MCP. L'utilisateur et l'agent pilotent le tout via
+la conversation, la CLI `glm plugins` et `glm doctor`.
+
+## Répertoires scannés
+
+- `~/.local/share/glm-desktop/plugins/<nom>/` : plugins installés par
+  l'utilisateur (prioritaires).
+- `examples/` du dépôt : plugins d'exemple (un plugin utilisateur de même nom
+  masque l'exemple correspondant).
+
+L'application charge les plugins au démarrage (skills dans le registre et
+serveurs MCP dans la configuration, activés par défaut). La CLI permet de
+valider, installer et désinstaller.
+
+## Format du manifeste
+
+```json
+{
+  "name": "plugin-hello",
+  "version": "1.0.0",
+  "description": "Plugin d'exemple : une compétence et un serveur MCP hello_world.",
+  "permissions": ["skills", "mcp"],
+  "skills": ["skills/hello-skill"],
+  "mcp_servers": [
+    {
+      "id": "plugin-hello",
+      "name": "Plugin Hello",
+      "command": "hello-mcp",
+      "args": [],
+      "env": {},
+      "transport": "stdio",
+      "enabled": true
+    }
+  ],
+  "bin": ["bin"]
+}
+```
+
+- `name` : `a-z`, `0-9`, tirets, 1–48 caractères, unique.
+- `version` : `x.y.z`.
+- `description` : non vide, 500 caractères maximum.
+- `permissions` : sous-ensemble strict de la liste ci-dessous.
+- `skills` : chemins relatifs vers des dossiers contenant `SKILL.md` (ou
+  directement un `SKILL.md`). L'identifiant de compétence est le nom du
+  dossier ; il ne peut pas collisionner avec une compétence intégrée, une
+  compétence utilisateur non marquée par ce plugin, ou une autre compétence
+  du plugin.
+- `mcp_servers` : serveurs MCP (`stdio`, `http` ou `sse`). Les identifiants
+  ne peuvent pas écraser un serveur existant qui n'appartient pas au plugin.
+  Pour `stdio`, la commande doit exister dans `bin/` ou dans le `PATH`.
+- `bin` : chemins relatifs (fichiers ou dossiers) existants. Les dossiers sont
+  ajoutés en tête du `PATH` des serveurs MCP du plugin, et les scripts doivent
+  être exécutables. Les liens symboliques sont refusés à l'installation.
+
+Le manifeste est validé strictement (`deny_unknown_fields`) : toute clé
+inconnue, tout champ manquant ou toute valeur invalide produit une erreur
+explicite listant chaque problème.
+
+## Compétences et origine
+
+Quand un plugin est enregistré, chaque `SKILL.md` est copié dans le registre
+des compétences (`~/.local/share/glm-desktop/skills/<id>/SKILL.md`) avec une
+ligne de frontmatter `plugin: <nom>`. La compétence apparaît dans
+`SkillsView` sans aucune nouvelle ligne d'interface, avec son origine plugin.
+La désinstallation supprime uniquement les compétences marquées par ce plugin.
+
+## Permissions et approbations
+
+Les permissions déclaratives sont validées puis mappées vers les scopes
+d'approbation existants (variables d'environnement `GLM_PLUGIN_NAME`,
+`GLM_PLUGIN_PERMISSIONS`, `GLM_PLUGIN_APPROVAL_SCOPES` transmises aux serveurs
+MCP du plugin) :
+
+| Permission | Scope d'approbation |
+|---|---|
+| `read` | `read` |
+| `write` | `write` |
+| `shell` | `shell` |
+| `network`, `outbound` | `outbound` |
+| `image-generation` | `image-generation` |
+| `computer` | `computer` |
+| `skills` | `skill` |
+| `mcp`, `youtube`, `studio` | `mcp` |
+
+Tout appel d'outil MCP reste soumis à l'approbation standard de GLM Desktop
+et aux listes noires existantes (`glm-server` n'expose jamais `mcp__*`, les
+arguments référençant des secrets restent bloqués). Un plugin ne peut pas
+contourner ces garde-fous.
+
+## Sécurité
+
+- **Aucun code arbitraire au chargement** : seuls `plugin.json`, les `SKILL.md`
+  et l'existence des binaires sont lus. Les serveurs MCP ne sont lancés que
+  par la boucle d'outils normale, sur approbation.
+- Pas de liens symboliques dans un plugin installé.
+- Collisions refusées : nom de plugin, identifiant de compétence, identifiant
+  de serveur MCP, compétence intégrée ou existante non possédée.
+- Aucun secret ne doit figurer dans un manifeste ou une compétence.
+
+## CLI
+
+```bash
+glm plugins list
+glm plugins check examples/plugin-hello
+glm plugins install examples/plugin-hello
+glm plugins remove plugin-hello
+```
+
+- `check` valide le dossier sans rien installer.
+- `install` copie le plugin dans `~/.local/share/glm-desktop/plugins/<nom>`,
+  enregistre ses compétences et ses serveurs MCP dans la base.
+- `remove` supprime le dossier installé et nettoie skills/serveurs MCP du
+  plugin.
+
+## Exemple fourni : `examples/plugin-hello`
+
+- `skills/hello-skill/SKILL.md` : compétence d'exemple.
+- `bin/hello-mcp` : serveur MCP stdio Python trivial exposant `hello_world`
+  (handshake `initialize`, `tools/list`, `tools/call`).
+- `plugin.json` : manifeste déclaratif avec `permissions: ["skills", "mcp"]`.
+
+Après `glm plugins install examples/plugin-hello` et redémarrage de
+l'application, l'outil `mcp__plugin-hello__hello_world` est disponible dans la
+boucle d'outils (avec approbation standard) et la compétence `hello-skill`
+apparaît dans la bibliothèque avec l'origine `plugin-hello`.

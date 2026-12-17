@@ -7,6 +7,7 @@ mod conversations;
 mod doctor;
 mod library;
 mod mcp;
+mod plugins;
 mod provider;
 mod serve;
 mod youtube;
@@ -42,6 +43,7 @@ fn dispatch(global: &Global, args: &[String]) -> ExitCode {
         Some("prompts") => library::run_prompts(global, &args[1..]),
         Some("youtube") => youtube::run(global, &args[1..]),
         Some("mcp") => mcp::run(global, &args[1..]),
+        Some("plugins") => plugins::run(global, &args[1..]),
         Some("--version" | "-v") => {
             println!("glm {}", glm_core::APP_VERSION);
             ExitCode::SUCCESS
@@ -83,6 +85,8 @@ Usage :
   glm youtube logout                Supprime les jetons et la connexion YouTube
   glm mcp serve-youtube             Serveur MCP stdio YouTube (utilisé par l'agent)
   glm mcp serve-studio              Serveur MCP stdio Studio vidéo (utilisé par l'agent)
+  glm plugins list|check|install|remove
+                                    Plugins de capacité déclaratifs
   glm --version                     Version
   glm help                          Cette aide
 
