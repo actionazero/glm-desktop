@@ -497,6 +497,40 @@
   letter-spacing: 0.04em;
 }
 
+.cost-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 360px;
+  margin: 0 var(--space-2);
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--warning) 50%, var(--border));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--warning) 12%, var(--bg-2));
+  color: var(--warning);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cost-banner.is-exceeded {
+  border-color: color-mix(in srgb, var(--danger) 50%, var(--border));
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.cost-banner span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-toast.is-warning > svg,
+.cost-toast.is-warning > svg {
+  color: var(--warning);
+}
+
 .topbar-actions {
   display: flex;
   align-items: center;

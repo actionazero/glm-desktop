@@ -728,6 +728,7 @@ pub fn start_generation<R: Runtime>(
             Some(total_usage.prompt_tokens),
             Some(total_usage.eval_tokens),
         );
+        let _ = app.emit(crate::commands_costs::EVENT_COST_UPDATE, ());
         let _ = db.touch_session(&session_id);
         crate::notifications::notify_if_enabled(
             &db,

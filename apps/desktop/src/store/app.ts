@@ -19,6 +19,7 @@ export type AppView =
   | "fleet"
   | "documents"
   | "images"
+  | "costs"
   | "studio"
   | "automations"
   | "conversation"

@@ -315,6 +315,27 @@
   text-overflow: ellipsis;
 }
 
+.provider-budget {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 8px;
+}
+
+.provider-budget label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.provider-budget-hint {
+  color: var(--text-3);
+  font-size: 10px;
+}
+
 .provider-flags {
   display: flex;
   gap: var(--space-3);

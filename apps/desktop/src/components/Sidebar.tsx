@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   AudioLines,
+  BarChart3,
   BookOpen,
   Cable,
   Bot,
@@ -143,6 +144,12 @@ const NAV_SECTIONS: NavSection[] = [
         labelKey: "nav.images",
         icon: ImageIcon,
         view: "images",
+      },
+      {
+        key: "costs",
+        labelKey: "nav.costs",
+        icon: BarChart3,
+        view: "costs",
       },
     ],
   },

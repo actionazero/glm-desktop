@@ -923,6 +923,7 @@ fn spawn_run<R: Runtime>(
         drop(sender);
 
         let mut output = String::new();
+        let mut run_cost = 0.0f64;
         let mut stopped = false;
         let mut last_flush = Instant::now();
 
@@ -936,6 +937,7 @@ fn spawn_run<R: Runtime>(
                 line = receiver.recv() => {
                     match line {
                         Some(line) => {
+                            run_cost += extract_cost(&line);
                             let text = display_line(&line, spec.output_format);
                             if let Some(text) = text {
                                 output.push_str(&text);
@@ -996,6 +998,7 @@ fn spawn_run<R: Runtime>(
                 diff.files_changed,
                 diff.insertions,
                 diff.deletions,
+                run_cost,
             );
             crate::notifications::notify_if_enabled(
                 &db,
@@ -1010,7 +1013,45 @@ fn spawn_run<R: Runtime>(
         complete_linked_task(&app, &state, link.as_ref(), status, &output, &diff_text);
         state.fleet.remove(&run.id);
         emit_run(&app, &state, &run.id);
+        let _ = app.emit(crate::commands_costs::EVENT_COST_UPDATE, ());
     });
+}
+
+/// Extrait un coût éventuel d'une ligne NDJSON d'agent (`part.cost`,
+/// `cost_usd`, `costUsd`, `total_cost_usd`).
+fn extract_cost(line: &str) -> f64 {
+    fn walk(value: &serde_json::Value, total: &mut f64) {
+        match value {
+            serde_json::Value::Object(map) => {
+                for (key, item) in map {
+                    if matches!(
+                        key.as_str(),
+                        "cost" | "cost_usd" | "costUsd" | "total_cost_usd" | "totalCostUsd"
+                    ) {
+                        if let Some(value) = item.as_f64() {
+                            if value.is_finite() && value > 0.0 {
+                                *total += value;
+                            }
+                        }
+                    } else {
+                        walk(item, total);
+                    }
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    walk(item, total);
+                }
+            }
+            _ => {}
+        }
+    }
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else {
+        return 0.0;
+    };
+    let mut total = 0.0;
+    walk(&value, &mut total);
+    total
 }
 
 /// Configuration OpenCode inline déjà présente dans l'environnement, s'il y en a.
@@ -1052,7 +1093,7 @@ fn finish<R: Runtime>(
 ) {
     let _ = state
         .db
-        .finish_agent_run(&run.id, status, exit_code, output, "", 0, 0, 0);
+        .finish_agent_run(&run.id, status, exit_code, output, "", 0, 0, 0, 0.0);
     state.fleet.remove(&run.id);
     emit_run(app, state, &run.id);
     complete_linked_task(app, state, link, status, output, "");
@@ -1127,8 +1168,18 @@ mod tests {
         assert!(directory.path().join("resultat.txt").exists());
 
         let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-        db.finish_agent_run(&run.id, "done", output.status.code(), &stdout, "", 0, 0, 0)
-            .expect("rapport");
+        db.finish_agent_run(
+            &run.id,
+            "done",
+            output.status.code(),
+            &stdout,
+            "",
+            0,
+            0,
+            0,
+            0.0,
+        )
+        .expect("rapport");
 
         let stored = db
             .get_agent_run(&run.id)
@@ -1197,11 +1248,12 @@ mod tests {
             .expect("codex");
         assert!(endpoint_plan(&state, &codex, None).is_none());
         assert!(effective_endpoint(&state, &codex).is_none());
-        // Un agent non routable reste sans plan même si un ancien réglage traîne.
-        let copilot = builtins()
+        // Un agent sans liaison reste sans plan même si un ancien réglage traîne.
+        let mut non_routable = builtins()
             .into_iter()
             .find(|spec| spec.id == "droid")
             .expect("droid");
+        non_routable.endpoint = None;
         let provider = state
             .db
             .create_provider(
@@ -1213,8 +1265,8 @@ mod tests {
             )
             .expect("provider");
         set_agent_endpoint(&state, "droid", Some(&provider.id), Some("modele")).expect("réglage");
-        assert!(endpoint_plan(&state, &copilot, None).is_none());
-        assert!(effective_endpoint(&state, &copilot).is_none());
+        assert!(endpoint_plan(&state, &non_routable, None).is_none());
+        assert!(effective_endpoint(&state, &non_routable).is_none());
         // Un agent personnalisé expose bien une liaison routable.
         let custom = state
             .db

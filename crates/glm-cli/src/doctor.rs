@@ -421,6 +421,14 @@ fn print_embeddings_section(style: &Style, db_path: &std::path::Path) {
             style.warn("!")
         }
     );
+    if let Ok(report) = db.cost_report(now_ms(), glm_memory::COST_WINDOW_DAYS) {
+        println!(
+            "Coûts       {} mois en cours {:.2} $ · 30 jours {:.2} $",
+            style.ok("✓"),
+            report.month_total_usd,
+            report.total_30d_usd
+        );
+    }
 }
 
 fn print_connections_section(

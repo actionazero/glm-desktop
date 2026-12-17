@@ -16,6 +16,7 @@ mod commands_automations;
 mod commands_background;
 mod commands_checkpoints;
 mod commands_connections;
+mod commands_costs;
 mod commands_documents;
 mod commands_export;
 mod commands_files;
@@ -98,6 +99,7 @@ use commands_connections::{
     connection_set_send_allowed, connection_set_token, connection_test, connection_whatsapp_start,
     connection_whatsapp_stop, connections_list, connections_reevaluate,
 };
+use commands_costs::cost_report;
 use commands_documents::{
     documents_delete, documents_ingest, documents_list, documents_open_path, documents_reindex,
     documents_search, documents_stats,
@@ -458,6 +460,7 @@ pub fn run() {
             user_memory_clear,
             user_memory_set_enabled,
             session_injected_memories,
+            cost_report,
             check_update,
             download_update,
             install_update,

@@ -50,6 +50,7 @@ const NAV_LABELS = [
   "Automatisations",
   "Documents",
   "Galerie",
+  "Coûts",
   "Doctor",
   "Réglages",
 ];
@@ -108,7 +109,7 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("Intégrité du shell — 1024×680 et 1920×1080", () => {
-  it("garde les sessions et les 13 vues dans des zones distinctes", () => {
+  it("garde les sessions et les 14 vues dans des zones distinctes", () => {
     const { container } = render(
       <>
         <Sidebar />
@@ -123,12 +124,12 @@ describe("Intégrité du shell — 1024×680 et 1920×1080", () => {
     expect(within(sessionsZone).getByText("Conversation test")).toBeTruthy();
     expect(within(sessionsZone).getByText("Aujourd'hui")).toBeTruthy();
 
-    // Nav : 5 sections et 13 vues, dans un conteneur défilant dédié.
+    // Nav : 5 sections et 14 vues, dans un conteneur défilant dédié.
     const nav = container.querySelector(".sidebar-nav");
     expect(nav).toBeTruthy();
     const navElement = nav as HTMLElement;
     const navButtons = navElement.querySelectorAll(".sidebar-nav-item");
-    expect(navButtons).toHaveLength(13);
+    expect(navButtons).toHaveLength(14);
     for (const label of NAV_LABELS) {
       expect(within(navElement).getByRole("button", { name: label })).toBeTruthy();
     }

@@ -83,6 +83,25 @@ export function SettingsProviders() {
                     : t("settings.providers.noKey")}
               </span>
             </div>
+            <div className="provider-budget">
+              <label>
+                <span>{t("settings.providers.budgetMonthly")}</span>
+                <input
+                  className="setting-number"
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={get(`providers.${entry.provider.id}.budgetMonthly`, "0")}
+                  title={t("settings.providers.budgetMonthlyHint")}
+                  onChange={(event) =>
+                    update(`providers.${entry.provider.id}.budgetMonthly`, event.target.value)
+                  }
+                />
+              </label>
+              <span className="provider-budget-hint">
+                {t("settings.providers.budgetMonthlyHint")}
+              </span>
+            </div>
             {testing[entry.provider.id] && (
               <p className="provider-test">{testing[entry.provider.id]}</p>
             )}

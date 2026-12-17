@@ -15,6 +15,7 @@ import type {
 } from "@glm/shared";
 import { useAppStore } from "../../store/app";
 import { useChatStore } from "../../store/chat";
+import { useCostStore } from "../../store/costs";
 import { errorMessage, inTauri } from "../../lib/tauri";
 import { applyAppearance } from "../../lib/appearance";
 import { imageProvider } from "../../lib/images";
@@ -171,6 +172,9 @@ export function useSettingsState() {
           }
           if (key === "voice.autoRead") {
             setPreferences({ autoRead: value === "true" });
+          }
+          if (key.endsWith(".budgetMonthly")) {
+            void useCostStore.getState().refresh();
           }
         })
         .catch((error) => setNotice(errorMessage(error)));

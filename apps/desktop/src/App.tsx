@@ -78,6 +78,9 @@ const ConversationView = lazy(() =>
     default: module.ConversationView,
   })),
 );
+const CostsView = lazy(() =>
+  import("./components/CostsView").then((module) => ({ default: module.CostsView })),
+);
 const SettingsView = lazy(() =>
   import("./components/SettingsView").then((module) => ({ default: module.SettingsView })),
 );
@@ -94,6 +97,7 @@ const TerminalPanel = lazy(() =>
 import { normalizeEffort, useAppStore } from "./store/app";
 import { useAutomationsStore } from "./store/automations";
 import { useChatStore } from "./store/chat";
+import { useCostStore } from "./store/costs";
 import { useFleetStore } from "./store/fleet";
 import { useSubagentsStore } from "./store/subagents";
 import { useTasksStore } from "./store/tasks";
@@ -203,6 +207,7 @@ export default function App() {
       listen<VoiceLevelPayload>(IPC_EVENTS.voiceLevel, (event) =>
         useVoiceStore.getState().onLevel(event.payload),
       ),
+      listen(IPC_EVENTS.costUpdate, () => void useCostStore.getState().refresh()),
     ]);
     return () => {
       detachVoiceStreaming();
@@ -270,6 +275,7 @@ export default function App() {
     void useTasksStore.getState().load();
     void usePreviewStore.getState().load();
     void useVoiceStore.getState().refresh();
+    void useCostStore.getState().refresh();
   }, []);
 
   // Ctrl+L : ramène le focus dans le composer (comme la barre d'adresse).
@@ -394,6 +400,8 @@ export default function App() {
             <DocumentsView />
           ) : view === "images" ? (
             <GalleryView />
+          ) : view === "costs" ? (
+            <CostsView />
           ) : view === "studio" ? (
             <StudioView />
           ) : view === "automations" ? (

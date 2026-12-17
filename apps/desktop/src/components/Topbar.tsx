@@ -14,10 +14,12 @@ import {
   PanelRight,
   Sparkles,
   Sun,
+  TriangleAlert,
 } from "lucide-react";
 import type { ThemeName } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
+import { useCostStore } from "../store/costs";
 import { useVoiceStore } from "../store/voice";
 import { translate, type MessageKey } from "../i18n";
 import { ModelPicker } from "./ModelPicker";
@@ -70,6 +72,7 @@ export function Topbar() {
   const panelOpen = useAppStore((state) => state.panelOpen);
   const setWebOpen = useAppStore((state) => state.setWebOpen);
   const view = useAppStore((state) => state.view);
+  const setView = useAppStore((state) => state.setView);
   const togglePanel = useAppStore((state) => state.togglePanel);
 
   const sessions = useChatStore((state) => state.sessions);
@@ -82,6 +85,12 @@ export function Topbar() {
   const exportSession = useChatStore((state) => state.exportSession);
   const voiceActive = useVoiceStore((state) => state.active);
   const voiceMode = useVoiceStore((state) => state.mode);
+  const costReport = useCostStore((state) => state.report);
+  const budgetAlerts = (costReport?.monthByProvider ?? []).filter(
+    (entry) => entry.level === "warning" || entry.level === "exceeded",
+  );
+  const topBudgetAlert =
+    budgetAlerts.find((entry) => entry.level === "exceeded") ?? budgetAlerts[0] ?? null;
 
   const [notice, setNotice] = useState<string | null>(null);
   const [mode, setMode] = useState<TopbarMode>("full");
@@ -116,7 +125,8 @@ export function Topbar() {
     window.setTimeout(() => setNotice(null), 4500);
   }
 
-  const t = (key: MessageKey) => translate(locale, key);
+  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars);
   const ThemeIcon = THEME_ICON[theme];
   const activeSession = sessions.find((session) => session.id === activeSessionId);
   const exportAvailable = view === "chat" && Boolean(activeSession);
@@ -212,14 +222,46 @@ export function Topbar() {
                   ? t("connections.title")
                   : view === "fleet"
                     ? t("fleet.title")
-                    : view === "conversation"
-                      ? t("conversation.title")
-                      : view === "settings"
-                        ? t("settings.title")
-                        : (activeSession?.title ?? t("nav.newChat"))}
+                    : view === "costs"
+                      ? t("costs.title")
+                      : view === "conversation"
+                        ? t("conversation.title")
+                        : view === "settings"
+                          ? t("settings.title")
+                          : (activeSession?.title ?? t("nav.newChat"))}
         </h1>
         <span className="topbar-badge">M11</span>
       </div>
+
+      {topBudgetAlert && (
+        <button
+          type="button"
+          className={`cost-banner is-${topBudgetAlert.level}`}
+          onClick={() => setView("costs")}
+          title={budgetAlerts
+            .map(
+              (entry) =>
+                `${entry.providerName} : $${entry.spentUsd.toFixed(2)} / $${(
+                  entry.budgetUsd ?? 0
+                ).toFixed(2)}`,
+            )
+            .join(" · ")}
+          aria-label={t("costs.title")}
+        >
+          <TriangleAlert size={14} strokeWidth={1.7} />
+          <span>
+            {t(
+              topBudgetAlert.level === "exceeded" ? "cost.banner.exceeded" : "cost.banner.warning",
+              {
+                name: topBudgetAlert.providerName,
+                spent: topBudgetAlert.spentUsd.toFixed(2),
+                budget: (topBudgetAlert.budgetUsd ?? 0).toFixed(2),
+                percent: Math.round(topBudgetAlert.ratio * 100),
+              },
+            )}
+          </span>
+        </button>
+      )}
 
       <div className="topbar-actions">
         <div className="topbar-group">

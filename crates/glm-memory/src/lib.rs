@@ -12,9 +12,13 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 pub mod backup;
+pub mod costs;
 pub mod import;
 pub mod palette;
 mod rag;
+pub use costs::{
+    CostBreakdownRow, CostDayPoint, CostReport, CostTotals, ProviderBudgetStatus, COST_WINDOW_DAYS,
+};
 pub use import::{
     detect_format, parse_export, parse_iso8601_ms, ImportError, ImportFormat, ImportPreview,
     ImportReport, ImportedConversation, ImportedMessage,
@@ -997,7 +1001,7 @@ pub struct CustomAgent {
 }
 
 /// Exécution d'un agent de code sur un worktree isolé.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentRun {
     pub id: String,
@@ -1020,6 +1024,8 @@ pub struct AgentRun {
     pub provider_name: Option<String>,
     /// Modèle effectif du run, s'il a été imposé.
     pub model: Option<String>,
+    /// Coût estimé du run en USD (0 si inconnu).
+    pub cost_usd: f64,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -1076,6 +1082,8 @@ pub struct SubagentRun {
     pub tokens_in: u32,
     pub tokens_out: u32,
     pub cost_usd: f64,
+    pub provider_id: Option<String>,
+    pub model: Option<String>,
     pub error: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
@@ -1712,6 +1720,9 @@ impl Db {
         add_column("user_memories", "embed_model", "TEXT")?;
         add_column("tool_calls", "injection_severity", "INTEGER")?;
         add_column("tool_calls", "injection_excerpt", "TEXT")?;
+        add_column("agent_runs", "cost_usd", "REAL NOT NULL DEFAULT 0")?;
+        add_column("subagent_runs", "provider_id", "TEXT")?;
+        add_column("subagent_runs", "model", "TEXT")?;
         connection.execute_batch(
             "CREATE INDEX IF NOT EXISTS idx_user_memories_embed_model
                 ON user_memories(embed_model);",
@@ -5265,6 +5276,7 @@ impl Db {
             provider_id: None,
             provider_name: None,
             model: None,
+            cost_usd: 0.0,
             created_at: now,
             updated_at: now,
         };
@@ -5293,7 +5305,7 @@ impl Db {
         let mut statement = connection.prepare(
             "SELECT id, repo, agent, task, worktree, branch, mode, status, exit_code, output, diff,
                     files_changed, insertions, deletions, created_at, updated_at,
-                    provider_id, provider_name, model
+                    provider_id, provider_name, model, cost_usd
              FROM agent_runs ORDER BY created_at DESC",
         )?;
         let rows = statement.query_map([], map_agent_run)?;
@@ -5310,7 +5322,7 @@ impl Db {
             .query_row(
                 "SELECT id, repo, agent, task, worktree, branch, mode, status, exit_code, output, diff,
                         files_changed, insertions, deletions, created_at, updated_at,
-                        provider_id, provider_name, model
+                        provider_id, provider_name, model, cost_usd
                  FROM agent_runs WHERE id = ?1",
                 [id],
                 map_agent_run,
@@ -5379,12 +5391,14 @@ impl Db {
         files_changed: u32,
         insertions: u32,
         deletions: u32,
+        cost_usd: f64,
     ) -> Result<(), MemoryError> {
         let connection = self.lock()?;
         connection.execute(
             "UPDATE agent_runs
              SET status = ?2, exit_code = ?3, output = ?4, diff = ?5,
-                 files_changed = ?6, insertions = ?7, deletions = ?8, updated_at = ?9
+                 files_changed = ?6, insertions = ?7, deletions = ?8,
+                 cost_usd = ?9, updated_at = ?10
              WHERE id = ?1",
             params![
                 id,
@@ -5395,6 +5409,7 @@ impl Db {
                 files_changed as i64,
                 insertions as i64,
                 deletions as i64,
+                cost_usd.max(0.0),
                 now_ms()
             ],
         )?;
@@ -5564,9 +5579,11 @@ impl Db {
                  template_name, template_icon, profile_id, profile_name, status, output,
                  reasoning, logs, report, diff, files_changed, insertions, deletions,
                  budget_used, budget_total, budget_exhausted, tokens_in, tokens_out,
-                 cost_usd, error, created_at, updated_at, started_at, finished_at)
+                 cost_usd, provider_id, model, error, created_at, updated_at, started_at,
+                 finished_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
-                     ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30)
+                     ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28,
+                     ?29, ?30, ?31, ?32)
              ON CONFLICT(id) DO UPDATE SET
                 parent_session_id = excluded.parent_session_id,
                 task = excluded.task,
@@ -5592,6 +5609,8 @@ impl Db {
                 tokens_in = excluded.tokens_in,
                 tokens_out = excluded.tokens_out,
                 cost_usd = excluded.cost_usd,
+                provider_id = excluded.provider_id,
+                model = excluded.model,
                 error = excluded.error,
                 updated_at = excluded.updated_at,
                 started_at = excluded.started_at,
@@ -5622,6 +5641,8 @@ impl Db {
                 run.tokens_in as i64,
                 run.tokens_out as i64,
                 run.cost_usd,
+                run.provider_id,
+                run.model,
                 run.error,
                 run.created_at,
                 run.updated_at,
@@ -5638,8 +5659,8 @@ impl Db {
             "SELECT id, parent_session_id, task, worktree, branch, template_id, template_name,
                     template_icon, profile_id, profile_name, status, output, reasoning, logs,
                     report, diff, files_changed, insertions, deletions, budget_used,
-                    budget_total, budget_exhausted, tokens_in, tokens_out, cost_usd, error,
-                    created_at, updated_at, started_at, finished_at
+                    budget_total, budget_exhausted, tokens_in, tokens_out, cost_usd,
+                    provider_id, model, error, created_at, updated_at, started_at, finished_at
              FROM subagent_runs ORDER BY created_at ASC",
         )?;
         let rows = statement.query_map([], map_subagent_run)?;
@@ -5657,8 +5678,9 @@ impl Db {
                 "SELECT id, parent_session_id, task, worktree, branch, template_id, template_name,
                         template_icon, profile_id, profile_name, status, output, reasoning, logs,
                         report, diff, files_changed, insertions, deletions, budget_used,
-                        budget_total, budget_exhausted, tokens_in, tokens_out, cost_usd, error,
-                        created_at, updated_at, started_at, finished_at
+                        budget_total, budget_exhausted, tokens_in, tokens_out, cost_usd,
+                        provider_id, model, error, created_at, updated_at, started_at,
+                        finished_at
                  FROM subagent_runs WHERE id = ?1",
                 [id],
                 map_subagent_run,
@@ -6094,6 +6116,16 @@ impl Db {
             [timestamp],
             |row| row.get(0),
         )?)
+    }
+
+    /// Rapport de coûts agrégé sur une fenêtre glissante (30 jours par défaut).
+    pub fn cost_report(
+        &self,
+        now_ms: i64,
+        window_days: u32,
+    ) -> Result<costs::CostReport, MemoryError> {
+        let connection = self.lock()?;
+        costs::build_cost_report(&connection, now_ms, window_days)
     }
 
     pub fn counts(&self) -> Result<(i64, i64, i64, i64), MemoryError> {
@@ -6625,6 +6657,7 @@ fn map_agent_run(row: &rusqlite::Row<'_>) -> rusqlite::Result<AgentRun> {
         provider_id: row.get(16)?,
         provider_name: row.get(17)?,
         model: row.get(18)?,
+        cost_usd: row.get::<_, Option<f64>>(19)?.unwrap_or(0.0),
     })
 }
 
@@ -6655,11 +6688,13 @@ fn map_subagent_run(row: &rusqlite::Row<'_>) -> rusqlite::Result<SubagentRun> {
         tokens_in: row.get::<_, i64>(22)? as u32,
         tokens_out: row.get::<_, i64>(23)? as u32,
         cost_usd: row.get(24)?,
-        error: row.get(25)?,
-        created_at: row.get(26)?,
-        updated_at: row.get(27)?,
-        started_at: row.get(28)?,
-        finished_at: row.get(29)?,
+        provider_id: row.get(25)?,
+        model: row.get(26)?,
+        error: row.get(27)?,
+        created_at: row.get(28)?,
+        updated_at: row.get(29)?,
+        started_at: row.get(30)?,
+        finished_at: row.get(31)?,
     })
 }
 
@@ -7963,6 +7998,7 @@ mod m4_tests {
             1,
             2,
             0,
+            0.05,
         )
         .expect("fin");
 
@@ -9049,6 +9085,8 @@ mod user_memory_tests {
             tokens_in: 10,
             tokens_out: 5,
             cost_usd: 0.01,
+            provider_id: Some("prov-test".into()),
+            model: Some("test-model".into()),
             error: None,
             created_at: 10,
             updated_at: 10,

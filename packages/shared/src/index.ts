@@ -420,6 +420,7 @@ export interface AgentRun {
   providerId: string | null;
   providerName: string | null;
   model: string | null;
+  costUsd?: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -790,6 +791,8 @@ export interface SubagentView {
   tokensIn: number;
   tokensOut: number;
   costUsd: number;
+  providerId?: string | null;
+  model?: string | null;
   activeTool: string | null;
   error: string | null;
   createdAt: number;
@@ -1225,6 +1228,54 @@ export interface ServerToolEntry {
   allowed: boolean;
 }
 
+export interface CostDayPoint {
+  date: string;
+  chatUsd: number;
+  fleetUsd: number;
+  subagentsUsd: number;
+  totalUsd: number;
+}
+
+export interface CostBreakdownRow {
+  providerId: string;
+  providerName: string;
+  model: string;
+  chatUsd: number;
+  fleetUsd: number;
+  subagentsUsd: number;
+  totalUsd: number;
+  tokensIn: number;
+  tokensOut: number;
+}
+
+export interface CostTotals {
+  chatUsd: number;
+  fleetUsd: number;
+  subagentsUsd: number;
+  totalUsd: number;
+}
+
+export interface ProviderBudgetStatus {
+  providerId: string;
+  providerName: string;
+  spentUsd: number;
+  budgetUsd: number | null;
+  ratio: number;
+  level: "ok" | "warning" | "exceeded" | string;
+}
+
+export interface CostReport {
+  generatedAt: number;
+  windowDays: number;
+  windowStartMs: number;
+  total30dUsd: number;
+  totals: CostTotals;
+  byDay: CostDayPoint[];
+  byProvider: CostBreakdownRow[];
+  monthTotalUsd: number;
+  monthByProvider: ProviderBudgetStatus[];
+}
+
 /** Événements streamés du backend vers l'UI. */
 export const IPC_EVENTS = {
   chatToken: "chat://token",
@@ -1242,6 +1293,7 @@ export const IPC_EVENTS = {
   browserPreview: "browser://preview",
   closeRequested: "app://close-requested",
   agentStatus: "agent://status",
+  costUpdate: "cost://update",
   documentsProgress: "documents://progress",
   imagesGenerated: "images://generated",
   voiceState: "voice://state",

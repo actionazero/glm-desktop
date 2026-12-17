@@ -82,6 +82,8 @@ pub struct SubagentView {
     pub tokens_in: u32,
     pub tokens_out: u32,
     pub cost_usd: f64,
+    pub provider_id: Option<String>,
+    pub model: Option<String>,
     pub active_tool: Option<String>,
     pub error: Option<String>,
     pub created_at: i64,
@@ -176,6 +178,8 @@ fn view_from_run(run: SubagentRun) -> SubagentView {
         tokens_in: run.tokens_in,
         tokens_out: run.tokens_out,
         cost_usd: run.cost_usd,
+        provider_id: run.provider_id,
+        model: run.model,
         active_tool: None,
         error: run.error,
         created_at: run.created_at,
@@ -214,6 +218,8 @@ fn run_from_view(view: &SubagentView) -> SubagentRun {
         tokens_in: view.tokens_in,
         tokens_out: view.tokens_out,
         cost_usd: view.cost_usd,
+        provider_id: view.provider_id.clone(),
+        model: view.model.clone(),
         error: view.error.clone(),
         created_at: view.created_at,
         updated_at: view.updated_at,
@@ -459,6 +465,8 @@ impl SubagentManager {
             tokens_in: 0,
             tokens_out: 0,
             cost_usd: 0.0,
+            provider_id: Some(provider_id.clone()),
+            model: Some(model.clone()),
             active_tool: None,
             error: None,
             created_at: now_ms(),
@@ -493,6 +501,7 @@ impl SubagentManager {
                 task_text,
                 worktree_path,
                 provider,
+                provider_id,
                 model,
                 budget,
                 system_prompt,
@@ -530,6 +539,7 @@ async fn run<R: Runtime>(
     task: String,
     worktree: String,
     provider: Arc<dyn Provider>,
+    provider_id: String,
     model: String,
     budget: usize,
     role_prompt: Option<String>,
@@ -909,8 +919,12 @@ async fn run<R: Runtime>(
         "done"
     };
     let report = output.trim().to_string();
+    let final_provider_id = provider_id;
+    let final_model = model;
     update(&manager, &app, &state.db, &id, |view| {
         view.status = status.into();
+        view.provider_id = Some(final_provider_id);
+        view.model = Some(final_model);
         view.report = report;
         view.diff = diff.text;
         view.files_changed = diff.files_changed;
@@ -927,6 +941,7 @@ async fn run<R: Runtime>(
         view.active_tool = None;
     })
     .await;
+    let _ = app.emit(crate::commands_costs::EVENT_COST_UPDATE, ());
     if status == "done" {
         if let Some(view) = manager.get(&id).await {
             if !view.report.trim().is_empty() {
@@ -1135,6 +1150,8 @@ mod tests {
             tokens_in: 0,
             tokens_out: 0,
             cost_usd: 0.0,
+            provider_id: None,
+            model: None,
             active_tool: None,
             error: None,
             created_at: 1,
@@ -1179,6 +1196,7 @@ mod tests {
             "lis le fichier".into(),
             dir.path().to_string_lossy().into_owned(),
             provider,
+            "prov-test".into(),
             "deepseek-chat".into(),
             3,
             Some("Rôle de test".into()),
@@ -1240,6 +1258,7 @@ mod tests {
             "écris".into(),
             dir.path().to_string_lossy().into_owned(),
             provider,
+            "prov-test".into(),
             "deepseek-chat".into(),
             1,
             None,
@@ -1304,6 +1323,7 @@ mod tests {
                 "écris".into(),
                 dir_path,
                 provider,
+                "prov-test".into(),
                 "deepseek-chat".into(),
                 1,
                 None,
@@ -1641,6 +1661,7 @@ mod tests {
             "mission".into(),
             dir.path().to_string_lossy().into_owned(),
             provider,
+            "prov-test".into(),
             "model-x".into(),
             2,
             None,
@@ -1681,6 +1702,7 @@ mod tests {
             "mission".into(),
             dir.path().to_string_lossy().into_owned(),
             provider,
+            "prov-test".into(),
             "model-x".into(),
             2,
             None,
