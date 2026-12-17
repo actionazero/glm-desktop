@@ -203,15 +203,27 @@ données isolées dans `/tmp/opencode/glm-manual/`. Sorties tronquées :
 ## Vérifications
 
 - `pnpm check` final vert (lint ESLint strict + Prettier 0 erreur, 261 tests
-  Vitest / 58 fichiers, fmt, clippy `-D warnings`, Rust 514 passés / 23
-  ignorés après ajout du test X11, E2E 36 tests / 10 fichiers, axe-core 0
-  violation).
+  Vitest / 58 fichiers, fmt, clippy `-D warnings`, Rust 515 passés / 23
+  ignorés après ajout des tests X11 et backup v24, E2E 36 tests / 10 fichiers,
+  axe-core 0 violation).
 - `glm --version` = `glm 2.12.0` ; `glm doctor` = diagnostic OK avec
   `Embeddings ✓ ollama · nomic-embed-text`.
 - Les 5 scénarios T5.3 sont documentés ci-dessus avec sorties réelles.
 
 ### T5.5 — Publication
 
-- Intégrité git (`git fsck --full`, log conventionnel), push `main`, tag
-  signé `v2.12.0`, assets Arch/AppImage signés GPG/Minisign et release GitHub
-  publiée — détails dans la section publication ci-dessous.
+- Intégrité git : `git fsck --full` sans erreur, 165 commits, historique
+  conventionnel, aucun commit vide ; arbre propre.
+- Assets construits et signés dans un répertoire temporaire :
+  - `glm-desktop-2.12.0-1-x86_64.pkg.tar.zst` — 19 238 429 octets, SHA256
+    `d73c7bf478577ebca429691b4d2c1f74ebbece0dff178735449b08c4a7258d2e` ;
+  - `GLM-Desktop_2.12.0_amd64.AppImage` — 118 295 032 octets, SHA256
+    `9f445fff2cae7e11c4747b734c9c081999b08fbcc4585562e17d98ef3faa637c` ;
+    lancée sur base isolée : `GLM_STARTUP_MS=1219` ;
+  - `SHA256SUMS`, signatures OpenPGP `.asc` (clé
+    `46FCE34AF0175C79A90B3D75821961D28AC97C4C`) et signature Minisign
+    `.minisig` du paquet Arch vérifiées.
+- Push `main`, tag signé GPG `v2.12.0` et release GitHub
+  `https://github.com/actionazero/glm-desktop/releases/tag/v2.12.0` avec les
+  7 assets (notes générées depuis `[2.12.0]` du CHANGELOG, sans
+  `SESSION_STATE.md`).

@@ -85,6 +85,20 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   et test Rust de restauration `Overwrite` → migration v29, compteurs et
   sauvegarde pré-restauration vérifiés (T5.4).
 
+### Vérifications de release
+
+- `pnpm check` vert : **261 tests Vitest / 58 fichiers**, workspace Rust
+  **515 passés / 23 ignorés**, `cargo fmt --check`, clippy `-D warnings`,
+  **36 tests E2E / 10 fichiers**, axe-core **0 violation sur 13 vues**.
+- `glm --version` → `glm 2.12.0` ; `glm doctor` → diagnostic OK avec
+  `Embeddings ✓ ollama · nomic-embed-text`.
+- Assets : `glm-desktop-2.12.0-1-x86_64.pkg.tar.zst` (19 238 429 octets,
+  SHA256 `d73c7bf478577ebca429691b4d2c1f74ebbece0dff178735449b08c4a7258d2e`),
+  `GLM-Desktop_2.12.0_amd64.AppImage` (118 295 032 octets, SHA256
+  `9f445fff2cae7e11c4747b734c9c081999b08fbcc4585562e17d98ef3faa637c`),
+  `SHA256SUMS`, signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  avec `GLM_STARTUP_MS=1219` sur base isolée.
+
 ## [2.11.3] — 2026-12-16
 
 ### Corrigé — parole animée des avatars pendant le travail de l'agent, sans zoom
