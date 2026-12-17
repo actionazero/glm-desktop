@@ -1,4 +1,33 @@
-# État de session — 2026-12-17 — Release 2.13.0
+# État de session — 2026-12-17 — Release 2.14.0
+
+## T9 — Release 2.14.0 et installation locale
+
+- Bump 2.14.0 : `Cargo.toml`, `Cargo.lock` (14 crates internes),
+  `package.json`, `apps/desktop/package.json`,
+  `apps/desktop/src-tauri/tauri.conf.json`, `PKGBUILD` (`depends` ajoute
+  `ffmpeg` et `librsvg`), `README.md`, `packaging/README.md`,
+  `docs/RELEASE.md`, `docs/CHANGELOG.md`.
+- Vérifications : `pnpm check` vert (278 Vitest / 63 fichiers, 618 Rust
+  passés / 24 ignorés, 37 E2E, axe 0, clippy `-D warnings`) ; audits
+  `pnpm audit --prod --audit-level=high` OK, `cargo audit` aucune
+  vulnérabilité (2 avertissements `unmaintained` : `chrono`, `ttf-parser`),
+  `cargo deny check` vert (advisories, bans, licenses, sources).
+- Assets construits, signés et vérifiés :
+  - `glm-desktop-2.14.0-1-x86_64.pkg.tar.zst` — 20 021 476 o, SHA256
+    `ea7a024cc125eac899e73ea2965d4e96e8ff4929b92eed79016f97e9ea50e52a` ;
+    signatures GPG (`46FCE34AF0175C79A90B3D75821961D28AC97C4C`) et Minisign
+    (`7FB346E3F413B8C1`, alg ED/blake2b vérifiée avec la clé embarquée) ;
+  - `GLM-Desktop_2.14.0_amd64.AppImage` — 118 499 832 o, SHA256
+    `377b37907dec2eda9dee10ba3cc30ba90be7cb5732fed18a7dcfe34ab3c6ac2f` ;
+    lancée sur base isolée : `GLM_STARTUP_MS=545` ;
+  - `SHA256SUMS` et signatures `.asc` vérifiées.
+- Installation locale : `pkexec pacman -U glm-desktop-2.14.0-1-x86_64.pkg.tar.zst`
+  OK ; `pacman -Q glm-desktop` = `2.14.0-1` ; `glm --version` = `glm 2.14.0` ;
+  `glm doctor` OK (`GLM Desktop 2.14.0`, YouTube Action Azero connecté
+  credentials ✓, Studio ffmpeg/rsvg/TTS Piper, schéma SQLite v31, diagnostic
+  OK) ; `glm youtube status` OK (jeton expiré renouvelable) ;
+  `glm plugins list` affiche `plugin-hello` ; démarrage installé sur base
+  isolée : `GLM_STARTUP_MS=494`.
 
 ## Session v2.14.0 (T8.1–T8.11) — capacités agent YouTube & Studio vidéo, zéro UI
 

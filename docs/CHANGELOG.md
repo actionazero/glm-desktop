@@ -2,7 +2,7 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
-## [Unreleased]
+## [2.14.0] — 2026-12-17
 
 ### Ajouté
 - **Capacités agent YouTube & Studio vidéo, zéro UI (T8.1–T8.11)** : aucune
@@ -76,8 +76,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - `librsvg` (`rsvg-convert`) : rendu PNG des slides SVG et miniatures.
 - TTS : la voix Piper locale de l'application (`piper` + `.onnx`) est
   réutilisée ; `edge-tts` reste un repli optionnel.
-- L'ajout de ces dépendances au `PKGBUILD` est reporté à la session release
-  T9 (pas de bump de version dans cette série).
+- Ajoutées au `PKGBUILD` (`depends`) pour le paquet Arch 2.14.0.
 
 ### Vérifications
 - `pnpm check` vert : **278 tests Vitest / 63 fichiers**, **618 tests Rust
@@ -85,13 +84,30 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   vues, `cargo fmt --check` et clippy `--workspace --all-targets -D warnings`.
 - Test T6.1 `semantic_recall_merges_fts_and_vectors_with_rrf_order` stabilisé
   (vecteur non colinéaire et tri FTS déterministe `bm25, rowid`).
+- Audits : `pnpm audit --prod --audit-level=high` OK ; `cargo audit` aucune
+  vulnérabilité (2 avertissements `unmaintained` sans correctif : `chrono`,
+  `ttf-parser`) ; `cargo deny check` vert (advisories, bans, licenses,
+  sources).
+- Assets : `glm-desktop-2.14.0-1-x86_64.pkg.tar.zst` (20 021 476 octets,
+  SHA256 `ea7a024cc125eac899e73ea2965d4e96e8ff4929b92eed79016f97e9ea50e52a`),
+  `GLM-Desktop_2.14.0_amd64.AppImage` (118 499 832 octets, SHA256
+  `377b37907dec2eda9dee10ba3cc30ba90be7cb5732fed18a7dcfe34ab3c6ac2f`),
+  `SHA256SUMS`, signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=545`).
+- Installation locale : `pkexec pacman -U` OK, `pacman -Q glm-desktop` =
+  `2.14.0-1`, `glm --version` = `glm 2.14.0`, `glm doctor` OK (YouTube
+  Action Azero connecté, Studio ffmpeg/rsvg/Piper, schéma SQLite v31),
+  `glm plugins list` OK, démarrage installé sur base isolée
+  `GLM_STARTUP_MS=494` ; `PKGBUILD` ajoute `ffmpeg` et `librsvg` aux
+  dépendances.
 
 ### Notes
 - Aucune nouvelle dépendance UI, aucun changement sous `apps/desktop/src/`.
-- Les scénarios YouTube réels (T8.10.1–6 et T8.10.8) restent à exécuter
-  lorsqu'un client OAuth Desktop Google Cloud est fourni ; les outils et
-  garde-fous sont couverts par les tests mockés et la CLI affiche la
-  procédure complète.
+- Validation réelle YouTube exécutée sur la chaîne Action Azero (upload privé,
+  miniature, playlist, planification, Analytics, chaîne complète Studio →
+  YouTube) ; seuls les commentaires réels restent bloqués par la restriction
+  du compte (« Ce compte n'est pas autorisé à créer des commentaires ») et
+  sont couverts par les tests mockés.
 
 ## [2.13.0] — 2026-12-17
 
