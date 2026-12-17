@@ -154,6 +154,15 @@ session T7 ci-dessous.
   `glm doctor` OK (`GLM Desktop 2.13.0`, schéma SQLite v30, 28/28 souvenirs
   indexés vectoriellement, embeddings Ollama `nomic-embed-text`) ; démarrage
   de l'application installée sur base isolée : `GLM_STARTUP_MS=514`.
+- Publication : commit `fa38d7c`, tag signé GPG `v2.13.0`
+  (`81e3964`), release GitHub
+  `https://github.com/actionazero/glm-desktop/releases/tag/v2.13.0` avec les
+  7 assets (notes générées depuis `[2.13.0]` du CHANGELOG, sans
+  `SESSION_STATE.md`).
+- Nettoyage : toolchain temporaire `/tmp/opencode/glm-tools`, répertoire de
+  release temporaire, captures et logs temporaires, caches Tauri/pnpm,
+  `target/`, `node_modules/`, `pkg/`, `src/`, `apps/desktop/dist/` et
+  `apps/desktop/src-tauri/gen/` supprimés ; arbre git propre.
 
 ## Correctif 2.12.2 — champs de formulaire de la modale de mission
 
