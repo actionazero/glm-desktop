@@ -38,6 +38,10 @@ télémétrie ni compte.
 - **Mémoire, coûts et fiabilité** — rappel sémantique des souvenirs (RRF),
   tableau de bord des coûts 30 jours avec budgets mensuels par provider,
   fiabilité des adaptateurs et recommandation de mission.
+- **Capacités agent YouTube et Studio vidéo** — gestion de chaîne et
+  publication YouTube, production de vidéos de présentation avec voix off,
+  sous-titres et miniature, et plugins déclaratifs, sans nouvelle interface :
+  tout se pilote en conversation, en CLI `glm` ou via MCP.
 - **Sécurité et confiance** — approbations révocables, liste noire prioritaire,
   sandbox `bwrap`, défense anti prompt-injection (contenus externes encapsulés,
   politique `log`/`strict`), cloud désactivable, aucune télémétrie ; releases
@@ -46,8 +50,8 @@ télémétrie ni compte.
   bots, compétences, connecteurs, automatisations, prompts, réglages), sans
   nouvel index, moins de 100 ms.
 - **Qualité mesurée** — `pnpm check` vert : 278 tests Vitest / 63 fichiers,
-  550 tests Rust passés, 37 tests E2E ; axe-core : **0 violation** sur les 14
-  vues auditées, ESLint strict + Prettier.
+  618 tests Rust passés (24 ignorés), 37 tests E2E ; axe-core : **0 violation**
+  sur les 14 vues auditées, ESLint strict + Prettier.
 
 ## Captures
 
@@ -76,7 +80,8 @@ chmod +x GLM-Desktop_2.13.0_amd64.AppImage
 Prérequis Arch : `base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1 libsoup3`,
 plus `bubblewrap`, `wl-clipboard`, `grim`, `slurp`, `tesseract`, `poppler`,
 `ollama`, `piper`, `pipewire-tools`, `gnome-keyring`, `wtype` et `wlrctl`
-(Computer Use Wayland ; `wlrctl` est dans AUR) — détail dans
+(Computer Use Wayland ; `wlrctl` est dans AUR), ainsi que `ffmpeg` et
+`librsvg` pour le Studio vidéo (TTS `edge-tts` optionnel) — détail dans
 [Prérequis](#développement).
 
 ### Vérifier les téléchargements
@@ -106,6 +111,37 @@ publique embarquée avant d’accepter un paquet.
    sauvegarde avec dry-run.
 4. **Ctrl+K** : palette globale pour retrouver sessions, messages, documents,
    bots, compétences, connecteurs, automatisations, prompts et réglages.
+
+## Capacités agent : YouTube & Studio vidéo
+
+Une phrase dans la conversation suffit : « gère ma chaîne YouTube », « publie
+cette vidéo en privé avec une bonne description » ou « génère une vidéo de
+présentation professionnelle de 60 à 90 secondes sur … ». L'agent utilise les
+compétences intégrées `youtube-manager` et `video-producer` et les serveurs
+MCP `glm-youtube` / `glm-studio` ; **aucune nouvelle interface** n'est
+ajoutée et les **approbations standard restent inchangées** (publication
+privée par défaut, `public`/`publish_at` exigent une confirmation explicite
+dans le chat).
+
+- **Prérequis Studio vidéo** : `ffmpeg`/`ffprobe`, `librsvg`
+  (`rsvg-convert`) et un moteur TTS — la voix Piper locale de l'application
+  (`piper` + voix `.onnx`) est utilisée en priorité, `edge-tts` reste
+  optionnel. `glm doctor` affiche l'état des lignes `Studio`.
+- **Prérequis YouTube** : créer un projet Google Cloud, activer **YouTube
+  Data API v3** et **YouTube Analytics API**, créer un client OAuth de type
+  **Application de bureau**, puis lancer
+  `glm youtube login --client <chemin/client.json>`. `glm youtube status`
+  affiche la chaîne, les scopes et la validité du jeton ; `glm youtube logout`
+  supprime les jetons. Le client OAuth et les jetons restent dans le Secret
+  Service (jamais en SQLite).
+- **CLI utile** : `glm doctor`, `glm youtube status`,
+  `glm plugins list|check|install|remove`, `glm mcp serve-youtube`,
+  `glm mcp serve-studio`. Formats détaillés :
+  [docs/STORYBOARD.md](docs/STORYBOARD.md) et
+  [docs/PLUGIN_GUIDE.md](docs/PLUGIN_GUIDE.md).
+- **Plugins de capacité** : un dossier `plugin.json` déclaratif ajoute des
+  compétences et des serveurs MCP sans recompiler ni toucher à l'interface ;
+  exemple fonctionnel `examples/plugin-hello`.
 
 ## Fonctionnalités en détail
 
@@ -182,7 +218,8 @@ Build : `pnpm tauri build --bundles appimage` pour l’AppImage ;
 ```
 apps/desktop/     Tauri 2 + React 19 (UI + backend Rust)
 crates/           glm-core, glm-llm, glm-server, glm-connect, glm-agents,
-                  glm-mcp, glm-memory, glm-voice, glm-tools, glm-cli
+                  glm-mcp, glm-memory, glm-voice, glm-tools, glm-cli,
+                  glm-youtube, glm-studio, glm-plugins
                   (le rendu des avatars Dot vit côté UI TypeScript)
 packages/ui       tokens Graphite Aurora
 packages/shared   types IPC
@@ -190,7 +227,7 @@ packaging/        .desktop, clé GPG de signature
 docs/             architecture, providers, adapters, performances, release, changelog
 ```
 
-SQLite **schéma v30** (migrations idempotentes, FTS5, RAG, sauvegarde) ;
+SQLite **schéma v31** (migrations idempotentes, FTS5, RAG, sauvegarde) ;
 secrets dans le Secret Service ; outils sandboxés `bwrap`. Détails :
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -199,6 +236,8 @@ secrets dans le Secret Service ; outils sandboxés `bwrap`. Détails :
 - [PROVIDERS](docs/PROVIDERS.md) — providers, tool-calling, 11 connecteurs
 - [ADAPTERS](docs/ADAPTERS.md) — 23 adaptateurs de la flotte (généré depuis le registre)
 - [ARCHITECTURE](docs/ARCHITECTURE.md) — crates, flux, serveur local, données, palette
+- [STORYBOARD](docs/STORYBOARD.md) — format storyboard, rendu et sortie du Studio vidéo
+- [PLUGIN_GUIDE](docs/PLUGIN_GUIDE.md) — plugins déclaratifs, permissions et exemple
 - [PERFORMANCE](docs/PERFORMANCE.md) — mesures réelles et optimisations 2.12
 - [DESIGN](docs/DESIGN.md) — design system Graphite Aurora
 - [OMARCHY](docs/OMARCHY.md) — intégration Hyprland, raccourcis, notifications

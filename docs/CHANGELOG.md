@@ -2,6 +2,94 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [Unreleased]
+
+### Ajouté
+- **Capacités agent YouTube & Studio vidéo, zéro UI (T8.1–T8.11)** : aucune
+  nouvelle vue, aucun composant, aucun réglage UI, aucune clé i18n dans
+  `apps/desktop/src/` ; pilotage par conversation, CLI `glm` et `glm doctor`.
+- **Crate `glm-youtube` (T8.1)** : client Data API v3 typé (chaîne, vidéos,
+  recherche, playlists, commentaires, sous-titres, Analytics v2), upload
+  resumable par chunks 8 Mio avec pause/reprise via URL `location`, retry
+  429/5xx avec `Retry-After`, compteur de quota local avec coûts officiels
+  (10 000 u/j, buckets séparés 100 appels/j pour `search.list` et
+  `videos.insert`), avertissement à 80 % et refus au-delà, limites
+  configurables sans UI (`youtube.quota.*`).
+- **OAuth2 Desktop et CLI YouTube (T8.2)** : flux loopback + PKCE, scopes
+  `youtube.upload`, `youtube.force-ssl`, `yt-analytics.readonly` (jamais
+  monétaire), client OAuth + refresh/access tokens exclusivement dans le
+  Secret Service, métadonnées non secrètes en SQLite, commandes
+  `glm youtube login --client <json>|status|logout`, lignes YouTube et Studio
+  dans `glm doctor`.
+- **Schéma SQLite v31 (T8.3)** : migration idempotente avec sauvegarde
+  pré-migration ajoutant `youtube_accounts`, `youtube_quota_usage`,
+  `studio_jobs`, `studio_assets` ; fixture legacy v24 migrée jusqu'à v31.
+- **Serveur MCP `glm-youtube` (T8.4)** : `glm mcp serve-youtube` (stdio,
+  protocole 2025-06-18) avec 14 outils (chaîne, vidéos, recherche, upload
+  non bloquant + statut, mise à jour, miniature, playlists, commentaires,
+  modération, Analytics, sous-titres), garde de publication
+  `public`/`publish_at` exigeant `confirmed_by_user=true`, défaut privé,
+  enregistré activé par défaut dans `mcp_servers`.
+- **Compétence `youtube-manager` (T8.5)** : workflow métier complet
+  (connexion Google Cloud, métadonnées SEO, publication pas-à-pas,
+  planification RFC 3339, playlists, commentaires, rapport hebdo Analytics,
+  tableau des coûts de quota, erreurs `quotaExceeded`/`invalid_grant`).
+- **Crate `glm-studio` (T8.6)** : storyboard JSON strict avec liste d'erreurs,
+  slides SVG 1920×1080 rendues par `rsvg-convert`, montage `ffmpeg` (zoompan
+  Ken Burns, transitions `xfade`, sous-titres burn-in, mixage voix + musique
+  fournie avec ducking `sidechaincompress`, H.264/AAC 1080p `+faststart`),
+  miniature 1280×720, contrôle qualité `ffprobe`, jobs persistés en
+  arrière-plan avec progression, annulation, reprise `interrupted` et
+  relance ; exemple canonique `docs/STORYBOARD.md`.
+- **Voix off et sous-titres (T8.7)** : détection Piper (stack voix locale,
+  export WAV) puis `edge-tts` optionnel, un audio par scène, durée mesurée
+  par `ffprobe` qui recalcule la timeline, SRT global calé sur les durées
+  réelles, moteur actif affiché par `glm doctor`.
+- **Serveur MCP `glm-studio` et compétence `video-producer` (T8.8)** :
+  `glm mcp serve-studio` avec `studio_create_video`,
+  `studio_job_status` (images d'outil miniature + 3 frames),
+  `studio_list_jobs`, `studio_cancel_job`, `studio_render_thumbnail`, aucun
+  outil bloquant ; compétence builtin de cadrage, script, storyboard, visuels,
+  suivi de job, contrôle qualité et proposition de publication privée
+  (total 26 compétences intégrées).
+- **Plugins de capacité déclaratifs (T8.9)** : crate `glm-plugins`, manifeste
+  `plugin.json` strict (`permissions`, `skills`, `mcp_servers`, `bin`),
+  validation des collisions et permissions, skills enregistrés avec origine
+  plugin, serveurs MCP avec `bin/` dans le `PATH`, aucun code exécuté au
+  chargement ; CLI `glm plugins list|check|install|remove`,
+  `docs/PLUGIN_GUIDE.md`, exemple fonctionnel `examples/plugin-hello`.
+- **Validation réelle (T8.10)** : `glm doctor` v31 sur la base réelle
+  (sauvegarde pré-migration `glm-pre-migration-v30-*`), rendu réel Piper de
+  67,07 s en 1920×1080 H.264/AAC avec 7 scènes, sous-titres et miniature
+  contrôlés visuellement (correction taille/marges sous-titres et cache
+  frames par job), `glm plugins list` et absence totale de diff UI.
+- **Documentation (T8.11)** : README (section capacités agent, prérequis,
+  compteurs), `docs/ARCHITECTURE.md`, `docs/STORYBOARD.md`,
+  `docs/PLUGIN_GUIDE.md`, `docs/SESSION_STATE.md`.
+
+### Dépendances système
+- `ffmpeg` / `ffprobe` : encodage vidéo, mixage audio, mesure des durées et
+  contrôle qualité du Studio (déjà présent sur la machine de validation).
+- `librsvg` (`rsvg-convert`) : rendu PNG des slides SVG et miniatures.
+- TTS : la voix Piper locale de l'application (`piper` + `.onnx`) est
+  réutilisée ; `edge-tts` reste un repli optionnel.
+- L'ajout de ces dépendances au `PKGBUILD` est reporté à la session release
+  T9 (pas de bump de version dans cette série).
+
+### Vérifications
+- `pnpm check` vert : **278 tests Vitest / 63 fichiers**, **618 tests Rust
+  passés / 24 ignorés**, **37 tests E2E**, axe-core **0 violation** sur 14
+  vues, `cargo fmt --check` et clippy `--workspace --all-targets -D warnings`.
+- Test T6.1 `semantic_recall_merges_fts_and_vectors_with_rrf_order` stabilisé
+  (vecteur non colinéaire et tri FTS déterministe `bm25, rowid`).
+
+### Notes
+- Aucune nouvelle dépendance UI, aucun changement sous `apps/desktop/src/`.
+- Les scénarios YouTube réels (T8.10.1–6 et T8.10.8) restent à exécuter
+  lorsqu'un client OAuth Desktop Google Cloud est fourni ; les outils et
+  garde-fous sont couverts par les tests mockés et la CLI affiche la
+  procédure complète.
+
 ## [2.13.0] — 2026-12-17
 
 ### Ajouté
