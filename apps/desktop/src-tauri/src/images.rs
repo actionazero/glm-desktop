@@ -5,7 +5,7 @@
 //! La base ne conserve que les métadonnées (prompt, provider, modèle, taille) :
 //! aucun secret n'est stocké, les clés restent dans le Secret Service.
 
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -2326,14 +2326,155 @@ pub fn delete(db: &Db, id: &str) -> Result<(), String> {
     db.delete_image(id).map_err(|error| error.to_string())
 }
 
-/// Exporte un PNG de la galerie vers un chemin choisi par l'utilisateur
-/// (répertoire personnel uniquement).
-pub fn export(db: &Db, id: &str, target: &str) -> Result<String, String> {
-    let image = db
-        .get_image(id)
-        .map_err(|error| error.to_string())?
-        .ok_or_else(|| "Image introuvable.".to_string())?;
-    let source = gallery_path(&image.path)?;
+/// Zone sûre déclarée par le catalogue pour un preset donné.
+pub fn safe_area_for_preset(preset_id: &str) -> Option<SafeArea> {
+    social_preset_defs()
+        .iter()
+        .find(|preset| preset.id == preset_id)
+        .and_then(|preset| preset.safe_area.clone())
+}
+
+/// Dessine les guides de zone sûre sur une copie (assombrit l'extérieur et
+/// trace un cadre accentué), sans changer les dimensions.
+pub fn overlay_safe_area(bytes: &[u8], safe: &SafeArea) -> Result<Vec<u8>, String> {
+    if bytes.is_empty() || bytes.len() > 64 * 1024 * 1024 {
+        return Err("Image source invalide.".into());
+    }
+    let source = image::load_from_memory(bytes)
+        .map_err(|error| format!("Image source illisible ({error})"))?;
+    let mut rgba = source.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    if width == 0 || height == 0 || width > 8192 || height > 8192 {
+        return Err(format!("Dimensions d'image invalides ({width}×{height})."));
+    }
+    let x0 = safe.x.min(width);
+    let y0 = safe.y.min(height);
+    let x1 = safe.x.saturating_add(safe.width).min(width);
+    let y1 = safe.y.saturating_add(safe.height).min(height);
+    if safe.width == 0 || safe.height == 0 || x1 <= x0 || y1 <= y0 {
+        return Err("Zone sûre hors de l'image.".into());
+    }
+    let border = 4u32.min((x1 - x0) / 2).min((y1 - y0) / 2).max(1);
+    for y in 0..height {
+        for x in 0..width {
+            let inside = x >= x0 && x < x1 && y >= y0 && y < y1;
+            if inside {
+                let on_border = x < x0 + border
+                    || x >= x1.saturating_sub(border)
+                    || y < y0 + border
+                    || y >= y1.saturating_sub(border);
+                if on_border {
+                    rgba.put_pixel(x, y, image::Rgba([56, 189, 248, 255]));
+                }
+            } else {
+                let pixel = rgba.get_pixel_mut(x, y);
+                pixel.0[0] = (pixel.0[0] as f32 * 0.55) as u8;
+                pixel.0[1] = (pixel.0[1] as f32 * 0.55) as u8;
+                pixel.0[2] = (pixel.0[2] as f32 * 0.55) as u8;
+            }
+        }
+    }
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(rgba)
+        .write_to(&mut cursor, image::ImageFormat::Png)
+        .map_err(|error| format!("Encodage PNG des guides impossible ({error})"))?;
+    Ok(cursor.into_inner())
+}
+
+/// Normalise le format d'export (`png` ou `jpeg`).
+pub fn normalize_export_format(format: Option<&str>) -> Result<&'static str, String> {
+    match format.unwrap_or("png").trim().to_lowercase().as_str() {
+        "" | "png" => Ok("png"),
+        "jpeg" | "jpg" => Ok("jpeg"),
+        other => Err(format!("Format d'export inconnu : {other} (png ou jpeg)")),
+    }
+}
+
+/// Produit les octets exportés : conversion PNG/JPEG avec qualité réglable et
+/// superposition optionnelle des guides de zone sûre.
+pub fn render_export(
+    source: &[u8],
+    preset_id: Option<&str>,
+    format: Option<&str>,
+    quality: Option<u8>,
+    guides: bool,
+) -> Result<Vec<u8>, String> {
+    let format = normalize_export_format(format)?;
+    if !guides && format == "png" {
+        return ensure_png(source, "export");
+    }
+    let working = if guides {
+        let preset_id =
+            preset_id.ok_or_else(|| "Aucun format associé : guides indisponibles.".to_string())?;
+        let safe = safe_area_for_preset(preset_id)
+            .ok_or_else(|| "Ce format n'a pas de zone sûre définie.".to_string())?;
+        overlay_safe_area(source, &safe)?
+    } else {
+        source.to_vec()
+    };
+    if format == "png" {
+        return Ok(working);
+    }
+    let decoded = image::load_from_memory(&working)
+        .map_err(|error| format!("Image source illisible ({error})"))?;
+    let rgb = decoded.to_rgb8();
+    let quality = quality.unwrap_or(90).clamp(1, 100);
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut cursor, quality);
+    encoder
+        .encode_image(&image::DynamicImage::ImageRgb8(rgb))
+        .map_err(|error| format!("Encodage JPEG impossible ({error})"))?;
+    Ok(cursor.into_inner())
+}
+
+fn slug_component(value: &str, fallback: &str) -> String {
+    let mut out = String::new();
+    let mut previous_dash = false;
+    for character in value.chars() {
+        if character.is_ascii_alphanumeric() {
+            out.push(character.to_ascii_lowercase());
+            previous_dash = false;
+        } else if !previous_dash && !out.is_empty() {
+            out.push('-');
+            previous_dash = true;
+        }
+    }
+    let trimmed = out.trim_matches('-').to_string();
+    let limited: String = trimmed.chars().take(48).collect();
+    let limited = limited.trim_end_matches('-').to_string();
+    if limited.is_empty() {
+        fallback.to_string()
+    } else {
+        limited
+    }
+}
+
+/// Slug lisible dérivé du prompt pour les noms de fichiers exportés.
+pub fn export_slug(prompt: &str) -> String {
+    slug_component(prompt, "image")
+}
+
+/// Nom de fichier normalisé `<plateforme>-<preset>-<slug>.<ext>`.
+pub fn default_export_name(
+    image: &GalleryImage,
+    format: Option<&str>,
+    guides: bool,
+) -> Result<String, String> {
+    let format = normalize_export_format(format)?;
+    let extension = if format == "jpeg" { "jpg" } else { "png" };
+    let platform = slug_component(image.platform.as_deref().unwrap_or("generic"), "generic");
+    let preset = slug_component(image.preset_id.as_deref().unwrap_or("generic"), "generic");
+    let slug_source = if image.prompt.trim().is_empty() {
+        image.prompt_used.as_deref().unwrap_or("")
+    } else {
+        image.prompt.as_str()
+    };
+    let slug = export_slug(slug_source);
+    let suffix = if guides { "-guides" } else { "" };
+    Ok(format!("{platform}-{preset}-{slug}{suffix}.{extension}"))
+}
+
+fn export_destination(target: &str, extension: &str) -> Result<PathBuf, String> {
     let requested = PathBuf::from(target);
     let parent = requested
         .parent()
@@ -2350,11 +2491,131 @@ pub fn export(db: &Db, id: &str, target: &str) -> Result<String, String> {
         .file_name()
         .map(|value| value.to_os_string())
         .ok_or_else(|| "Nom de fichier invalide.".to_string())?;
-    if !name.to_string_lossy().to_lowercase().ends_with(".png") {
-        name.push(".png");
+    let suffix = format!(".{extension}");
+    if !name.to_string_lossy().to_lowercase().ends_with(&suffix) {
+        name.push(&suffix);
     }
-    let destination = parent.join(name);
-    std::fs::copy(&source, &destination).map_err(|error| format!("Export impossible : {error}"))?;
+    Ok(parent.join(name))
+}
+
+/// Exporte une image de la galerie en PNG ou JPEG (avec guides optionnels)
+/// vers un chemin choisi par l'utilisateur (répertoire personnel uniquement).
+pub fn export(
+    db: &Db,
+    id: &str,
+    target: &str,
+    format: Option<&str>,
+    quality: Option<u8>,
+    guides: bool,
+) -> Result<String, String> {
+    let image = db
+        .get_image(id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Image introuvable.".to_string())?;
+    let source_path = gallery_path(&image.path)?;
+    let source = std::fs::read(&source_path)
+        .map_err(|error| format!("Lecture de l'image impossible : {error}"))?;
+    let format = normalize_export_format(format)?;
+    let extension = if format == "jpeg" { "jpg" } else { "png" };
+    let destination = export_destination(target, extension)?;
+    let bytes = render_export(
+        &source,
+        image.preset_id.as_deref(),
+        Some(format),
+        quality,
+        guides,
+    )?;
+    std::fs::write(&destination, bytes).map_err(|error| format!("Export impossible : {error}"))?;
+    Ok(destination.to_string_lossy().into_owned())
+}
+
+/// Construit en mémoire le ZIP de toutes les images d'une déclinaison.
+pub fn build_export_zip(
+    db: &Db,
+    group_id: &str,
+    format: Option<&str>,
+    quality: Option<u8>,
+    guides: bool,
+) -> Result<Vec<u8>, String> {
+    let images: Vec<GalleryImage> = db
+        .list_images(None)
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .filter(|image| image.group_id.as_deref() == Some(group_id))
+        .collect();
+    if images.is_empty() {
+        return Err("Aucune image dans cette déclinaison.".into());
+    }
+    let format = normalize_export_format(format)?;
+    let mut buffer = std::io::Cursor::new(Vec::new());
+    {
+        let mut writer = zip::ZipWriter::new(&mut buffer);
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        let mut used_names = std::collections::HashSet::new();
+        for image in &images {
+            let source_path = PathBuf::from(&image.path);
+            if !source_path.is_file() {
+                return Err(format!("Fichier image introuvable : {}", image.path));
+            }
+            let source = std::fs::read(&source_path)
+                .map_err(|error| format!("Lecture de l'image impossible : {error}"))?;
+            let bytes = render_export(
+                &source,
+                image.preset_id.as_deref(),
+                Some(format),
+                quality,
+                guides,
+            )?;
+            let base = default_export_name(image, Some(format), guides)?;
+            let mut name = base.clone();
+            let mut counter = 2;
+            while !used_names.insert(name.clone()) {
+                let (stem, extension) = base.rsplit_once('.').unwrap_or((base.as_str(), "bin"));
+                name = format!("{stem}-{counter}.{extension}");
+                counter += 1;
+            }
+            writer
+                .start_file(name, options)
+                .map_err(|error| format!("Écriture ZIP impossible : {error}"))?;
+            writer
+                .write_all(&bytes)
+                .map_err(|error| format!("Écriture ZIP impossible : {error}"))?;
+        }
+        writer
+            .finish()
+            .map_err(|error| format!("Finalisation ZIP impossible : {error}"))?;
+    }
+    Ok(buffer.into_inner())
+}
+
+/// Exporte toutes les images d'une déclinaison (même `group_id`) dans un ZIP.
+pub fn export_zip(
+    db: &Db,
+    group_id: &str,
+    target: &str,
+    format: Option<&str>,
+    quality: Option<u8>,
+    guides: bool,
+) -> Result<String, String> {
+    let format = normalize_export_format(format)?;
+    let images = db
+        .list_images(None)
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .filter(|image| image.group_id.as_deref() == Some(group_id));
+    let mut found = false;
+    for image in images {
+        found = true;
+        gallery_path(&image.path)?;
+    }
+    if !found {
+        return Err("Aucune image dans cette déclinaison.".into());
+    }
+    let destination = export_destination(target, "zip")?;
+    let bytes = build_export_zip(db, group_id, Some(format), quality, guides)?;
+    std::fs::write(&destination, bytes)
+        .map_err(|error| format!("Export ZIP impossible : {error}"))?;
     Ok(destination.to_string_lossy().into_owned())
 }
 
@@ -3227,5 +3488,137 @@ mod tests {
         for item in db.list_image_job_items(&cancelled_job.id).expect("items") {
             assert_eq!(item.status, "canceled");
         }
+    }
+    #[test]
+    fn exporte_avec_guides_de_zone_sure_et_conserve_les_dimensions() {
+        let source = solid_png(1080, 1920, [200, 80, 40], [40, 80, 200]);
+        let without = render_export(&source, Some("instagram-story"), Some("png"), None, false)
+            .expect("png sans guides");
+        assert_eq!(png_size(&without), Some((1080, 1920)));
+        let guided = render_export(&source, Some("instagram-story"), Some("png"), None, true)
+            .expect("guides");
+        assert_eq!(png_size(&guided), Some((1080, 1920)));
+        let decoded = image::load_from_memory(&guided).expect("image").to_rgb8();
+        // Coin hors zone sûre assombri, bord de zone sûre accentué.
+        let corner = decoded.get_pixel(10, 10).0;
+        assert!(corner[0] < 160, "coin assombri : {corner:?}");
+        let border = decoded.get_pixel(0, 250).0;
+        assert_eq!(border, [56, 189, 248]);
+        // Centre de la zone sûre inchangé (au-dessus du bord supérieur).
+        let inside = decoded.get_pixel(540, 400).0;
+        assert_eq!(inside[0], 200);
+        assert!(render_export(&source, Some("square-1024"), Some("png"), None, true).is_err());
+        assert!(render_export(&source, None, Some("png"), None, true).is_err());
+        assert!(render_export(&source, Some("instagram-story"), Some("bmp"), None, false).is_err());
+
+        let jpeg = render_export(
+            &source,
+            Some("instagram-story"),
+            Some("jpeg"),
+            Some(70),
+            true,
+        )
+        .expect("jpeg");
+        assert_eq!(&jpeg[..2], &[0xff, 0xd8]);
+        let jpeg_image = image::load_from_memory(&jpeg).expect("jpeg image");
+        assert_eq!((jpeg_image.width(), jpeg_image.height()), (1080, 1920));
+    }
+
+    #[test]
+    fn nomme_les_exports_selon_plateforme_preset_slug_et_zst_une_declinaison() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let db = Db::open_in_memory().expect("db");
+        let source = solid_png(300, 300, [10, 20, 30], [40, 50, 60]);
+        let image = GalleryImage {
+            id: "img-export".into(),
+            path: directory
+                .path()
+                .join("source.png")
+                .to_string_lossy()
+                .into_owned(),
+            prompt: "Un Renard dans la neige !".into(),
+            provider: "openrouter".into(),
+            model: "model".into(),
+            width: 300,
+            height: 300,
+            bytes: source.len() as u64,
+            favorite: false,
+            created_at: 1,
+            preset_id: Some("instagram-story".into()),
+            platform: Some("instagram".into()),
+            prompt_used: None,
+            source_image_id: None,
+            group_id: None,
+        };
+        assert_eq!(
+            default_export_name(&image, Some("png"), false).expect("nom"),
+            "instagram-instagram-story-un-renard-dans-la-neige.png"
+        );
+        assert_eq!(
+            default_export_name(&image, Some("jpeg"), true).expect("nom"),
+            "instagram-instagram-story-un-renard-dans-la-neige-guides.jpg"
+        );
+        assert_eq!(export_slug("Été 2026 — Poster !!"), "t-2026-poster");
+        assert_eq!(export_slug("   "), "image");
+
+        let mut ids = Vec::new();
+        for (index, preset_id) in ["instagram-post", "x-post", "instagram-story"]
+            .iter()
+            .enumerate()
+        {
+            let (width, height) = if *preset_id == "x-post" {
+                (1600, 900)
+            } else if *preset_id == "instagram-post" {
+                (1080, 1080)
+            } else {
+                (1080, 1920)
+            };
+            let bytes = solid_png(width, height, [20, 30, 40], [50, 60, 70]);
+            let saved =
+                save_png_in(directory.path(), &bytes, "un renard", "openrouter").expect("save");
+            let group_image = record_with_metadata(
+                &db,
+                &saved,
+                "un renard",
+                "un renard",
+                "openrouter",
+                "model",
+                Some(preset_id),
+                Some(if *preset_id == "x-post" {
+                    "x"
+                } else {
+                    "instagram"
+                }),
+                None,
+                Some("groupe-zip"),
+            )
+            .expect("record");
+            assert_eq!(group_image.width, width);
+            assert_eq!(group_image.height, height);
+            ids.push(group_image.id);
+            if index == 0 {
+                let slashed = std::path::Path::new(&group_image.path);
+                assert!(slashed.is_file(), "fichier image source créé");
+            }
+        }
+        assert_eq!(ids.len(), 3);
+        let zip_bytes =
+            build_export_zip(&db, "groupe-zip", Some("jpeg"), Some(80), false).expect("zip");
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes)).expect("archive");
+        assert_eq!(archive.len(), 3);
+        let mut names = Vec::new();
+        for index in 0..archive.len() {
+            let file = archive.by_index(index).expect("entrée");
+            names.push(file.name().expect("nom").to_string());
+        }
+        names.sort();
+        assert!(names.iter().any(|name| name.ends_with(".jpg")));
+        assert!(names
+            .iter()
+            .any(|name| name.starts_with("instagram-instagram-story-un-renard")));
+        assert!(names
+            .iter()
+            .any(|name| name.starts_with("x-x-post-un-renard")));
+        assert!(build_export_zip(&db, "groupe-inconnu", None, None, false).is_err());
     }
 }

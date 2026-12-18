@@ -122,3 +122,43 @@ export function filterGallery(images: GalleryImage[], provider: string): Gallery
   if (!provider || provider === "all") return images;
   return images.filter((image) => image.provider === provider);
 }
+
+export type ImageExportFormat = "png" | "jpeg";
+
+function slugComponent(value: string, fallback: string): string {
+  let out = "";
+  let previousDash = false;
+  for (const character of value) {
+    if (/^[A-Za-z0-9]$/.test(character)) {
+      out += character.toLowerCase();
+      previousDash = false;
+    } else if (!previousDash && out.length > 0) {
+      out += "-";
+      previousDash = true;
+    }
+  }
+  const trimmed = out
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48)
+    .replace(/-+$/g, "");
+  return trimmed || fallback;
+}
+
+/** Slug ASCII lisible dérivé d'un prompt, aligné sur le backend Rust. */
+export function exportSlug(prompt: string): string {
+  return slugComponent(prompt, "image");
+}
+
+/** Nom de fichier exporté `<plateforme>-<preset>-<slug>.<ext>`. */
+export function exportFileName(
+  image: Pick<GalleryImage, "platform" | "presetId" | "prompt" | "promptUsed">,
+  format: ImageExportFormat,
+  guides = false,
+): string {
+  const extension = format === "jpeg" ? "jpg" : "png";
+  const platform = slugComponent(image.platform ?? "generic", "generic");
+  const preset = slugComponent(image.presetId ?? "generic", "generic");
+  const source = image.prompt.trim() ? image.prompt : (image.promptUsed ?? "");
+  const slug = exportSlug(source);
+  return `${platform}-${preset}-${slug}${guides ? "-guides" : ""}.${extension}`;
+}

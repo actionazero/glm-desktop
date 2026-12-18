@@ -943,3 +943,50 @@
 .decline-option input {
   accent-color: var(--accent);
 }
+
+/* ---------------- Zones sûres + export ---------------- */
+
+.gallery-quality-input {
+  width: 58px;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font: inherit;
+}
+
+.gallery-safe-guide {
+  position: absolute;
+  display: block;
+  border: 1px solid rgba(56, 189, 248, 0.95);
+  background: rgba(56, 189, 248, 0.08);
+  box-shadow: 0 0 0 9999px rgba(2, 6, 12, 0.38);
+  pointer-events: none;
+}
+
+.gallery-safe-guide--preview {
+  border-width: 1px;
+  box-shadow: 0 0 0 9999px rgba(2, 6, 12, 0.32);
+}
+
+.gallery-detail-image-wrap {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  max-height: 56vh;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-2);
+  line-height: 0;
+}
+
+.gallery-detail-image-wrap .gallery-detail-image {
+  border: 0;
+  border-radius: 0;
+  max-height: 56vh;
+}
+
+.gallery-safe-guide--detail {
+  border-width: 2px;
+}

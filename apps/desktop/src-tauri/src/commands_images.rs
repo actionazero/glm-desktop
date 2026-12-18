@@ -378,14 +378,45 @@ pub fn images_favorite(
         .map_err(failure)
 }
 
-/// Exporte un PNG de la galerie vers un chemin choisi (répertoire personnel).
+/// Exporte une image de la galerie en PNG/JPEG (guides optionnels) vers un
+/// chemin choisi (répertoire personnel).
 #[tauri::command(async)]
 pub fn images_export(
     state: State<'_, AppState>,
     image_id: String,
     path: String,
+    format: Option<String>,
+    quality: Option<u8>,
+    guides: Option<bool>,
 ) -> Result<String, String> {
-    images::export(&state.db, &image_id, &path)
+    images::export(
+        &state.db,
+        &image_id,
+        &path,
+        format.as_deref(),
+        quality,
+        guides.unwrap_or(false),
+    )
+}
+
+/// Exporte toutes les images d'une déclinaison dans un ZIP local.
+#[tauri::command(async)]
+pub fn images_export_zip(
+    state: State<'_, AppState>,
+    group_id: String,
+    path: String,
+    format: Option<String>,
+    quality: Option<u8>,
+    guides: Option<bool>,
+) -> Result<String, String> {
+    images::export_zip(
+        &state.db,
+        &group_id,
+        &path,
+        format.as_deref(),
+        quality,
+        guides.unwrap_or(false),
+    )
 }
 
 /// Ouvre une image de la galerie avec la visionneuse du bureau.

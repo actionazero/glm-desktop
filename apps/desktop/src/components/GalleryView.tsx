@@ -24,7 +24,13 @@ import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { errorMessage, inTauri } from "../lib/tauri";
 import { VIRTUALIZE_THRESHOLD, useScrollMargin } from "../lib/virtualList";
-import { filterGallery, formatImageBytes, formatImageDate } from "../lib/images";
+import {
+  exportFileName,
+  exportSlug,
+  filterGallery,
+  formatImageBytes,
+  formatImageDate,
+} from "../lib/images";
 import { requireSocialPreset, resolvePresetDimensions } from "../lib/socialPresets";
 import { useGalleryStore } from "../store/gallery";
 import { isActiveJob, useImageJobStore } from "../store/imageJobs";
@@ -68,6 +74,12 @@ export function GalleryView() {
   const enrichPrompt = useGalleryStore((state) => state.enrichPrompt);
   const setAnchor = useGalleryStore((state) => state.setAnchor);
   const setEnrichPrompt = useGalleryStore((state) => state.setEnrichPrompt);
+  const showGuides = useGalleryStore((state) => state.showGuides);
+  const exportFormat = useGalleryStore((state) => state.exportFormat);
+  const exportQuality = useGalleryStore((state) => state.exportQuality);
+  const setShowGuides = useGalleryStore((state) => state.setShowGuides);
+  const setExportFormat = useGalleryStore((state) => state.setExportFormat);
+  const setExportQuality = useGalleryStore((state) => state.setExportQuality);
   const clearDecline = useGalleryStore((state) => state.clearDecline);
   const jobs = useImageJobStore((state) => state.jobs);
   const setJobs = useImageJobStore((state) => state.setJobs);
@@ -188,22 +200,52 @@ export function GalleryView() {
     }
   }
 
-  async function exportImage(image: GalleryImage) {
+  async function exportImage(image: GalleryImage, guides = false) {
     try {
-      const fileName = image.path.split("/").pop() ?? "image.png";
+      const fileName = exportFileName(image, exportFormat, guides);
+      const extension = exportFormat === "jpeg" ? "jpg" : "png";
       const target = await save({
-        title: t("images.exportDialog"),
+        title: guides ? t("images.exportWithGuides") : t("images.exportDialog"),
         defaultPath: fileName,
-        filters: [{ name: "PNG", extensions: ["png"] }],
+        filters: [
+          {
+            name: exportFormat === "jpeg" ? "JPEG" : "PNG",
+            extensions: [extension],
+          },
+        ],
       });
       if (!target) return;
       const path = await invoke<string>("images_export", {
         imageId: image.id,
         path: target,
+        format: exportFormat,
+        quality: exportQuality,
+        guides,
       });
       setNotice(t("images.exported", { path }));
     } catch (exportError) {
       setError(errorMessage(exportError));
+    }
+  }
+
+  async function exportDeclineZip(groupId: string, prompt: string) {
+    try {
+      const target = await save({
+        title: t("images.exportZipDialog"),
+        defaultPath: `declinaison-${exportSlug(prompt)}.zip`,
+        filters: [{ name: "ZIP", extensions: ["zip"] }],
+      });
+      if (!target) return;
+      const path = await invoke<string>("images_export_zip", {
+        groupId,
+        path: target,
+        format: exportFormat,
+        quality: exportQuality,
+        guides: false,
+      });
+      setNotice(t("images.exportedZip", { path }));
+    } catch (zipError) {
+      setError(errorMessage(zipError));
     }
   }
 
@@ -544,6 +586,18 @@ export function GalleryView() {
             <span>
               {presetDimensions.width} × {presetDimensions.height}
             </span>
+            {showGuides && selectedPreset.safe_area && (
+              <span
+                className="gallery-safe-guide gallery-safe-guide--preview"
+                aria-hidden="true"
+                style={{
+                  left: `${(selectedPreset.safe_area.x / selectedPreset.width) * 100}%`,
+                  top: `${(selectedPreset.safe_area.y / selectedPreset.height) * 100}%`,
+                  width: `${(selectedPreset.safe_area.width / selectedPreset.width) * 100}%`,
+                  height: `${(selectedPreset.safe_area.height / selectedPreset.height) * 100}%`,
+                }}
+              />
+            )}
           </div>
           <div className="gallery-preset-caption">
             <strong>
@@ -581,6 +635,40 @@ export function GalleryView() {
               />
               <span>{t("images.adaptNetwork")}</span>
             </label>
+            <label className="gallery-option" title={t("images.exportFormat")}>
+              <span>{t("images.exportFormat")}</span>
+              <select
+                value={exportFormat}
+                onChange={(event) => setExportFormat(event.target.value as typeof exportFormat)}
+                aria-label={t("images.exportFormat")}
+              >
+                <option value="png">{t("images.exportFormat.png")}</option>
+                <option value="jpeg">{t("images.exportFormat.jpeg")}</option>
+              </select>
+            </label>
+            {exportFormat === "jpeg" && (
+              <label className="gallery-option" title={t("images.exportQuality")}>
+                <span>{t("images.exportQuality")}</span>
+                <input
+                  type="number"
+                  min={10}
+                  max={100}
+                  value={exportQuality}
+                  onChange={(event) => setExportQuality(Number(event.target.value))}
+                  aria-label={t("images.exportQuality")}
+                  className="gallery-quality-input"
+                />
+              </label>
+            )}
+            <label className="gallery-option gallery-option-check" title={t("images.showGuides")}>
+              <input
+                type="checkbox"
+                checked={showGuides}
+                onChange={(event) => setShowGuides(event.target.checked)}
+                disabled={generating}
+              />
+              <span>{t("images.showGuides")}</span>
+            </label>
           </div>
         </div>
 
@@ -604,6 +692,19 @@ export function GalleryView() {
                         total: payload.job.total,
                       })}
                     </span>
+                    {payload.items.some((item) => item.status === "done") && (
+                      <button
+                        type="button"
+                        className="icon-button"
+                        onClick={() =>
+                          void exportDeclineZip(payload.job.groupId, payload.job.prompt)
+                        }
+                        title={t("images.exportZip")}
+                        aria-label={t("images.exportZip")}
+                      >
+                        <Download size={14} strokeWidth={1.6} />
+                      </button>
+                    )}
                     {active && (
                       <button
                         type="button"
@@ -713,11 +814,33 @@ export function GalleryView() {
               </button>
             </header>
             <div className="gallery-detail-body">
-              <img
-                src={convertFileSrc(detailImage.path)}
-                alt={detailImage.prompt || t("images.noPrompt")}
-                className="gallery-detail-image"
-              />
+              <div className="gallery-detail-image-wrap">
+                <img
+                  src={convertFileSrc(detailImage.path)}
+                  alt={detailImage.prompt || t("images.noPrompt")}
+                  className="gallery-detail-image"
+                />
+                {showGuides &&
+                  (() => {
+                    const preset = detailImage.presetId
+                      ? socialPresetById(detailImage.presetId)
+                      : undefined;
+                    const safe = preset?.safe_area;
+                    if (!safe) return null;
+                    return (
+                      <span
+                        className="gallery-safe-guide gallery-safe-guide--detail"
+                        aria-hidden="true"
+                        style={{
+                          left: `${(safe.x / detailImage.width) * 100}%`,
+                          top: `${(safe.y / detailImage.height) * 100}%`,
+                          width: `${(safe.width / detailImage.width) * 100}%`,
+                          height: `${(safe.height / detailImage.height) * 100}%`,
+                        }}
+                      />
+                    );
+                  })()}
+              </div>
               <dl className="gallery-detail-meta">
                 <div>
                   <dt>{t("images.filter")}</dt>
@@ -760,6 +883,26 @@ export function GalleryView() {
               </dl>
             </div>
             <footer className="gallery-detail-actions">
+              <label className="gallery-option gallery-option-check" title={t("images.showGuides")}>
+                <input
+                  type="checkbox"
+                  checked={showGuides}
+                  onChange={(event) => setShowGuides(event.target.checked)}
+                  aria-label={t("images.showGuides")}
+                />
+                <span>{t("images.showGuides")}</span>
+              </label>
+              {detailImage.presetId && socialPresetById(detailImage.presetId)?.safe_area && (
+                <button
+                  type="button"
+                  className="cta-button cta-ghost"
+                  title={t("images.exportGuidesHint")}
+                  onClick={() => void exportImage(detailImage, true)}
+                >
+                  <Download size={14} strokeWidth={1.5} />
+                  {t("images.exportWithGuides")}
+                </button>
+              )}
               <button type="button" className="cta-button" onClick={() => openDecline(detailImage)}>
                 <Layers size={14} strokeWidth={1.5} />
                 {t("images.detailDecline")}

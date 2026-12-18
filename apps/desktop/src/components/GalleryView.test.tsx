@@ -181,9 +181,80 @@ describe("Galerie", () => {
     const card = screen.getByText("un renard dans la neige").closest("article") as HTMLElement;
     fireEvent.click(within(card).getByRole("button", { name: "Exporter" }));
     await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          defaultPath: "generic-generic-un-renard-dans-la-neige.png",
+        }),
+      ),
+    );
+    await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("images_export", {
         imageId: "img-1",
         path: "/home/azero/Images/renard",
+        format: "png",
+        quality: 90,
+        guides: false,
+      }),
+    );
+  });
+
+  it("affiche les guides de zone sûre et exporte en JPEG avec guides", async () => {
+    images = [
+      galleryImage({
+        presetId: "instagram-story",
+        platform: "instagram",
+        width: 1080,
+        height: 1920,
+        prompt: "Un Renard dans la neige !",
+      }),
+    ];
+    render(<GalleryView />);
+    await screen.findByText("Un Renard dans la neige !");
+    fireEvent.click(screen.getByRole("button", { name: "Choisir un format" }));
+    fireEvent.click(screen.getByRole("button", { name: /Story \/ Reel/ }));
+    const guidesCheckbox = screen.getByLabelText("Afficher les guides");
+    fireEvent.click(guidesCheckbox);
+    expect(document.querySelector(".gallery-safe-guide--preview")).not.toBeNull();
+    fireEvent.change(screen.getByLabelText("Format d'export"), {
+      target: { value: "jpeg" },
+    });
+    fireEvent.change(screen.getByLabelText("Qualité JPEG"), {
+      target: { value: "75" },
+    });
+    vi.mocked(save).mockImplementation(async () => "/home/azero/Images/renard");
+    const card = screen.getByText("Un Renard dans la neige !").closest("article") as HTMLElement;
+    fireEvent.click(within(card).getByRole("button", { name: "Exporter" }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("images_export", {
+        imageId: "img-1",
+        path: "/home/azero/Images/renard",
+        format: "jpeg",
+        quality: 75,
+        guides: false,
+      }),
+    );
+    fireEvent.click(within(card).getByRole("button", { name: "Ouvrir" }));
+    const detail = await screen.findByRole("dialog", { name: "Détail de l'image" });
+    expect((within(detail).getByLabelText("Afficher les guides") as HTMLInputElement).checked).toBe(
+      true,
+    );
+    expect(document.querySelector(".gallery-safe-guide--detail")).not.toBeNull();
+    vi.mocked(save).mockImplementationOnce(async () => "/home/azero/Images/guides");
+    fireEvent.click(within(detail).getByRole("button", { name: "Exporter avec guides" }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          defaultPath: "instagram-instagram-story-un-renard-dans-la-neige-guides.jpg",
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("images_export", {
+        imageId: "img-1",
+        path: "/home/azero/Images/guides",
+        format: "jpeg",
+        quality: 75,
+        guides: true,
       }),
     );
   });
