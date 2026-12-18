@@ -2,7 +2,7 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
-## [Unreleased] — Galerie réseaux sociaux (v2.15.0 T9.1→T9.6)
+## [2.15.0] — 2026-12-18
 
 ### Ajouté
 - **Catalogue de presets réseaux sociaux (T9.1)** : source de vérité
@@ -62,8 +62,6 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   enrichissement prompt, détail métadonnées, guides et nommage export.
 - E2E Playwright `gallery.spec.ts` : choix preset, génération mockée,
   déclinaison 2 presets (dériver + régénérer), exports PNG et ZIP.
-- Pas de bump de version : release T10 séparée ; paquet installé toujours
-  `2.14.1-1`.
 
 ## [2.14.1] — 2026-12-17
 

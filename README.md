@@ -36,6 +36,9 @@ télémétrie ni compte.
   sources, génération locale ComfyUI/A1111 ou cloud opt-in (OpenAI, Gemini,
   OpenRouter) avec découverte des modèles, OCR, dictée Superwhisper et synthèse
   Piper.
+- **Galerie réseaux sociaux** — 24 formats officiels avec zones sûres,
+  recadrage exact, déclinaison multi-réseaux en arrière-plan, enrichissement
+  du prompt, guides d'affichage et exports PNG/JPEG/ZIP locaux.
 - **Mémoire, coûts et fiabilité** — rappel sémantique des souvenirs (RRF),
   tableau de bord des coûts 30 jours avec budgets mensuels par provider,
   fiabilité des adaptateurs et recommandation de mission.
@@ -69,13 +72,13 @@ Seuls le **paquet Arch local** et l'**AppImage** sont pris en charge.
 ```bash
 # Arch / Omarchy — paquet local
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.14.1-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.14.1
+pkexec pacman -U glm-desktop-2.15.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.15.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage
-chmod +x GLM-Desktop_2.14.1_amd64.AppImage
-./GLM-Desktop_2.14.1_amd64.AppImage
+chmod +x GLM-Desktop_2.15.0_amd64.AppImage
+./GLM-Desktop_2.15.0_amd64.AppImage
 ```
 
 Prérequis Arch : `base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1 libsoup3`,
@@ -95,8 +98,8 @@ Clé de signature : `46FCE34AF0175C79A90B3D75821961D28AC97C4C`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.14.1-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.14.1-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.15.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.15.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé
