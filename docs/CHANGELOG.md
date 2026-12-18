@@ -26,6 +26,21 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   uniquement, optgroups, choix/enregistrement, effacement par bouton et
   « Non défini », défaut indisponible conservé).
 
+### Assets
+- `glm-desktop-2.15.7-1-x86_64.pkg.tar.zst` (20 667 194 octets, SHA256
+  `cca281925be31d61468e488d222efde8c8df827b798afeb14dec58487660b0e2`) ;
+- `GLM-Desktop_2.15.7_amd64.AppImage` (119 069 176 octets, SHA256
+  `458b8a149ef788942ad74f1fef979422364d918e96310f1af77c80a7dff78f84`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=1162`).
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.15.7-1`,
+  `glm --version` = `glm 2.15.7`, `glm doctor` OK ; démarrage installé sur
+  base isolée `GLM_STARTUP_MS=519` (RSS 607 Mio, PSS 312 Mio).
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.15.7`
+  (commit `281e317`, tag signé GPG `v2.15.7`, 7 assets).
+
 ## [2.15.6] — 2026-12-18
 
 ### Corrigé

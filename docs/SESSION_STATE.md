@@ -1,3 +1,35 @@
+# État de session — 2026-12-18 — Release 2.15.7 (modèles par défaut configurables)
+
+## Correctif 2.15.7
+
+- Demande : la section Modèles par défaut (Chat/Code/Vision) ne proposait que
+  « Utiliser la sélection » et ne permettait ni de choisir un modèle détecté
+  sur les providers actifs, ni de supprimer/laisser vide.
+- Implémentation : `SettingsProviders` lit `list_all_models` (chat store) et
+  affiche pour chaque usage un `<select>` groupé par provider actif (optgroup,
+  marqueur vision), avec rafraîchissement, compteur providers/modèles et
+  erreurs par provider ; option « Non défini » + bouton corbeille dédié pour
+  vider `models.default.<usage>` ; conservation d’un défaut enregistré si son
+  modèle n’est plus détecté. Styles ajoutés dans `settings.css` (tokens de
+  l’application) et i18n fr/en.
+- Vérifications : `pnpm check` vert (**306 Vitest / 70 fichiers**, **634 Rust
+  passés / 24 ignorés**, **38 E2E / 11 fichiers**, axe 0) ;
+  `SettingsDefaults.test.tsx` ajouté.
+- Assets : `glm-desktop-2.15.7-1-x86_64.pkg.tar.zst` (20 667 194 octets,
+  SHA256 `cca281925be31d61468e488d222efde8c8df827b798afeb14dec58487660b0e2`) ;
+  `GLM-Desktop_2.15.7_amd64.AppImage` (119 069 176 octets, SHA256
+  `458b8a149ef788942ad74f1fef979422364d918e96310f1af77c80a7dff78f84`) ;
+  signatures GPG/Minisign vérifiées (`GLM_STARTUP_MS=1162`).
+- Publication : commit `281e317`, tag signé GPG `v2.15.7`, release GitHub
+  `https://github.com/actionazero/glm-desktop/releases/tag/v2.15.7` (7 assets).
+- Installation locale : `pkexec pacman -U` OK, `pacman -Q glm-desktop` =
+  `2.15.7-1`, `glm --version` = `glm 2.15.7`, `glm doctor` OK ; démarrage
+  installé sur base isolée `GLM_STARTUP_MS=519` (RSS 607 Mio, PSS 312 Mio).
+- Nettoyage : toolchain temporaire `/tmp/opencode/glm-tools`, répertoire de
+  release, logs, `target/`, `node_modules/`, `apps/desktop/{dist,node_modules,e2e-artifacts,src-tauri/gen}`,
+  `pkg/`, `src/`, paquet local et fichiers temporaires supprimés ; arbre git
+  propre.
+
 # État de session — 2026-12-18 — Release 2.15.6 (scroll page Compétences)
 
 ## Correctif 2.15.6
