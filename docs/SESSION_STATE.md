@@ -1,3 +1,35 @@
+# État de session — 2026-12-18 — Release 2.15.5 (lecture vocale à bascule)
+
+## Correctif 2.15.5
+
+- Demande : le bouton haut-parleur d’un message lance la lecture mais ne
+  permet pas de l’arrêter ; vouloir activer/désactiver avec le même bouton.
+- Implémentation : le bouton message utilise le moteur vocal annulable
+  (`voice_speak_text`) et devient « Arrêter la lecture » (icône carré,
+  `aria-pressed`, style actif) pendant la lecture ; second clic →
+  `voice_speak_stop`. Nouvelle méthode Rust `VoiceEngine::stop_speaking` +
+  commande `voice_speak_stop` (arrêt Piper/aplay, file vidée, état
+  Idle/Listening sans barge-in), `speak_text` refuse un texte sans contenu
+  lisible, `speakingMessageId` dans le store voix synchronisé par
+  `voice://state` et changement de message géré.
+- Vérifications : `pnpm check` vert (**302 Vitest / 69 fichiers**, **634 Rust
+  passés / 24 ignorés**, **38 E2E / 11 fichiers**, axe 0) ;
+  `MessageSpeech.test.tsx` et test Rust ajoutés.
+- Assets : `glm-desktop-2.15.5-1-x86_64.pkg.tar.zst` (20 657 957 octets,
+  SHA256 `2efa09cfdcc00e617d5dbadbf07f862161f0db4d8a129ea77cf091d887a2bc5c`) ;
+  `GLM-Desktop_2.15.5_amd64.AppImage` (119 073 272 octets, SHA256
+  `2faa307a33866b153604ea3925af4ce43dea53ff63cddcb77dce4e843b8dc277`) ;
+  signatures GPG/Minisign vérifiées (`GLM_STARTUP_MS=1135`).
+- Publication : commit `1cae788`, tag signé GPG `v2.15.5`, release GitHub
+  `https://github.com/actionazero/glm-desktop/releases/tag/v2.15.5` (7 assets).
+- Installation locale : `pkexec pacman -U` OK, `pacman -Q glm-desktop` =
+  `2.15.5-1`, `glm --version` = `glm 2.15.5`, `glm doctor` OK ; démarrage
+  installé sur base isolée `GLM_STARTUP_MS=604` (RSS 626 Mio, PSS 324 Mio).
+- Nettoyage : toolchain temporaire `/tmp/opencode/glm-tools`, répertoire de
+  release, logs, `target/`, `node_modules/`, `apps/desktop/{dist,node_modules,e2e-artifacts,src-tauri/gen}`,
+  `pkg/`, `src/`, paquet local et fichiers temporaires supprimés ; arbre git
+  propre.
+
 # État de session — 2026-12-18 — Release 2.15.4 (bouton souvenirs injectés)
 
 ## Correctif 2.15.4

@@ -26,6 +26,22 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   synchronisation `voice://state`, reset en fin de lecture).
 - Test Rust : refus d’une lecture sans texte lisible et arrêt idempotent.
 
+### Assets
+- `glm-desktop-2.15.5-1-x86_64.pkg.tar.zst` (20 657 957 octets, SHA256
+  `2efa09cfdcc00e617d5dbadbf07f862161f0db4d8a129ea77cf091d887a2bc5c`) ;
+- `GLM-Desktop_2.15.5_amd64.AppImage` (119 073 272 octets, SHA256
+  `2faa307a33866b153604ea3925af4ce43dea53ff63cddcb77dce4e843b8dc277`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=1135`).
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.15.5-1`,
+  `glm --version` = `glm 2.15.5`, `glm doctor` OK ; base réelle en schéma v32 ;
+  démarrage installé sur base isolée `GLM_STARTUP_MS=604` (RSS 626 Mio,
+  PSS 324 Mio).
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.15.5`
+  (commit `1cae788`, tag signé GPG `v2.15.5`, 7 assets).
+
 ## [2.15.4] — 2026-12-18
 
 ### Modifié
