@@ -90,6 +90,8 @@ pub struct AppState {
     pub server: Arc<ServerManager>,
     /// Derniers souvenirs utilisateur injectés par session (chips du composer).
     pub injected_memories: Arc<Mutex<HashMap<String, Vec<UserMemory>>>>,
+    /// Jetons d'annulation des jobs de déclinaison d'images en cours.
+    pub image_jobs: Arc<Mutex<HashMap<String, CancellationToken>>>,
 }
 
 impl AppState {
@@ -124,6 +126,7 @@ impl AppState {
             voice: Arc::new(VoiceEngine::new(db.clone())),
             server: Arc::new(ServerManager::default()),
             injected_memories: Arc::new(Mutex::new(HashMap::new())),
+            image_jobs: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 

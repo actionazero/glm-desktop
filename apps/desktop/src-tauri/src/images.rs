@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use glm_memory::{Db, GalleryImage};
+use glm_memory::{Db, GalleryImage, ImageJob, ImageJobItem};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -41,6 +41,8 @@ pub const SETTING_NEGATIVE: &str = "images.negativePrompt";
 
 /// Événement IPC émis après une génération réussie.
 pub const EVENT_IMAGE_GENERATED: &str = "images://generated";
+/// Événement IPC émis à chaque progression de job de déclinaison.
+pub const EVENT_IMAGE_JOB: &str = "images://job";
 
 /// Configuration de génération résolue depuis les réglages et les providers.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -286,7 +288,7 @@ pub async fn generate_bytes(
     generate_bytes_inner(db, config, prompt, width, height, true).await
 }
 
-async fn generate_bytes_inner(
+pub(crate) async fn generate_bytes_inner(
     db: &Db,
     config: &ImageConfig,
     prompt: &str,
@@ -426,6 +428,16 @@ pub enum CropAnchor {
     Bottom,
 }
 
+impl CropAnchor {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CropAnchor::Center => "center",
+            CropAnchor::Top => "top",
+            CropAnchor::Bottom => "bottom",
+        }
+    }
+}
+
 pub fn parse_crop_anchor(value: Option<&str>) -> Result<CropAnchor, String> {
     match value.unwrap_or("center").trim().to_lowercase().as_str() {
         "" | "center" | "centre" => Ok(CropAnchor::Center),
@@ -510,6 +522,14 @@ fn round_multiple_8(value: u32) -> u32 {
 
 /// Taille demandée au provider : dims bornées/multiples de 8 en local,
 /// dimensions cibles pour les providers cloud qui adaptent eux-mêmes.
+pub(crate) fn preset_provider_size_for(
+    config: &ImageConfig,
+    width: u32,
+    height: u32,
+) -> (u32, u32) {
+    preset_provider_size(config, width, height)
+}
+
 fn preset_provider_size(config: &ImageConfig, width: u32, height: u32) -> (u32, u32) {
     match config.provider.as_str() {
         "comfyui" | "a1111" => {
@@ -1967,6 +1987,255 @@ async fn openrouter_generate(
     fetch_cloud_image(client, image).await
 }
 
+// ---- File de déclinaison multi-réseaux ------------------------------------
+
+/// Résultat d'un appel de génération pour une régénération de job.
+pub struct JobGeneration {
+    pub bytes: Vec<u8>,
+    pub prompt_used: String,
+    pub provider: String,
+    pub model: String,
+}
+
+/// Instantané d'un job et de ses éléments, émis vers l'UI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageJobPayload {
+    pub job: ImageJob,
+    pub items: Vec<ImageJobItem>,
+}
+
+pub fn job_payload(db: &Db, job_id: &str) -> Result<Option<ImageJobPayload>, String> {
+    let job = db
+        .get_image_job(job_id)
+        .map_err(|error| error.to_string())?;
+    let Some(job) = job else {
+        return Ok(None);
+    };
+    let items = db
+        .list_image_job_items(job_id)
+        .map_err(|error| error.to_string())?;
+    Ok(Some(ImageJobPayload { job, items }))
+}
+
+/// Traite un job de déclinaison dans l'ordre des presets : dérivation par
+/// recadrage de l'image source ou régénération via le provider d'images.
+///
+/// Le générateur est injecté pour être testable avec un provider mocké.
+#[allow(clippy::too_many_arguments)]
+pub async fn run_image_job<G, Fut, P, I>(
+    db: &Db,
+    job_id: &str,
+    image_dir: &Path,
+    cancel: tokio_util::sync::CancellationToken,
+    generate: G,
+    on_progress: P,
+    on_image: I,
+) -> Result<ImageJob, String>
+where
+    G: Fn(&str, &str, &str, u32, u32) -> Fut + Send + Sync,
+    Fut: std::future::Future<Output = Result<JobGeneration, String>> + Send,
+    P: Fn(&ImageJob, &[ImageJobItem]) + Send + Sync,
+    I: Fn(&GalleryImage) + Send + Sync,
+{
+    let job = db
+        .get_image_job(job_id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Job d'images introuvable.".to_string())?;
+    if matches!(job.status.as_str(), "done" | "failed" | "canceled") {
+        return Ok(job);
+    }
+    db.set_image_job_status(job_id, "running", None)
+        .map_err(|error| error.to_string())?;
+    let progress = |db: &Db| {
+        if let Ok(Some(payload)) = job_payload(db, job_id) {
+            on_progress(&payload.job, &payload.items);
+        }
+    };
+    progress(db);
+
+    let items = db
+        .list_image_job_items(job_id)
+        .map_err(|error| error.to_string())?;
+    for item in items {
+        if cancel.is_cancelled() {
+            break;
+        }
+        if item.status == "done" {
+            continue;
+        }
+        db.set_image_job_item_status(&item.id, "running", None, None, None)
+            .map_err(|error| error.to_string())?;
+        progress(db);
+
+        let result: Result<GalleryImage, String> = match item.strategy.as_str() {
+            "derive" => run_derive_item(db, image_dir, &job, &item),
+            "regenerate" => {
+                match generate(
+                    &item.preset_id,
+                    &job.prompt,
+                    &item.platform,
+                    item.width,
+                    item.height,
+                )
+                .await
+                {
+                    Ok(generation) => {
+                        if cancel.is_cancelled() {
+                            break;
+                        }
+                        (|| -> Result<GalleryImage, String> {
+                            let anchor = parse_crop_anchor(Some(&item.anchor))?;
+                            let cropped =
+                                crop_cover_png(&generation.bytes, item.width, item.height, anchor)?;
+                            let saved = save_png_in(
+                                image_dir,
+                                &cropped,
+                                &generation.prompt_used,
+                                &generation.provider,
+                            )?;
+                            record_with_metadata(
+                                db,
+                                &saved,
+                                &job.prompt,
+                                &generation.prompt_used,
+                                &generation.provider,
+                                &generation.model,
+                                Some(&item.preset_id),
+                                Some(&item.platform),
+                                job.source_image_id.as_deref(),
+                                Some(&job.group_id),
+                            )
+                        })()
+                    }
+                    Err(error) => Err(error),
+                }
+            }
+            other => Err(format!("Stratégie de déclinaison inconnue : {other}")),
+        };
+
+        if cancel.is_cancelled() {
+            break;
+        }
+        match result {
+            Ok(image) => {
+                db.set_image_job_item_status(
+                    &item.id,
+                    "done",
+                    Some(&image.id),
+                    None,
+                    image.prompt_used.as_deref(),
+                )
+                .map_err(|error| error.to_string())?;
+                on_image(&image);
+            }
+            Err(error) => {
+                db.set_image_job_item_status(&item.id, "failed", None, Some(&error), None)
+                    .map_err(|error| error.to_string())?;
+            }
+        }
+        progress(db);
+    }
+
+    let current = db
+        .get_image_job(job_id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Job d'images introuvable.".to_string())?;
+    if cancel.is_cancelled() || current.status == "canceled" {
+        let _ = db.cancel_image_job(job_id);
+        progress(db);
+        return db
+            .get_image_job(job_id)
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| "Job d'images introuvable.".to_string());
+    }
+    let items = db
+        .list_image_job_items(job_id)
+        .map_err(|error| error.to_string())?;
+    let done = items.iter().filter(|item| item.status == "done").count();
+    let failed = items.iter().filter(|item| item.status == "failed").count();
+    if done == 0 && failed > 0 {
+        let first_error = items
+            .iter()
+            .find_map(|item| item.error.clone())
+            .unwrap_or_else(|| "Tous les éléments du job ont échoué.".to_string());
+        db.set_image_job_status(job_id, "failed", Some(&first_error))
+            .map_err(|error| error.to_string())?;
+    } else {
+        let job_error = if failed > 0 {
+            Some(format!("{failed} élément(s) en échec"))
+        } else {
+            None
+        };
+        db.set_image_job_status(job_id, "done", job_error.as_deref())
+            .map_err(|error| error.to_string())?;
+    }
+    progress(db);
+    db.get_image_job(job_id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Job d'images introuvable.".to_string())
+}
+
+fn run_derive_item(
+    db: &Db,
+    image_dir: &Path,
+    job: &ImageJob,
+    item: &ImageJobItem,
+) -> Result<GalleryImage, String> {
+    let source_id = job
+        .source_image_id
+        .as_deref()
+        .ok_or_else(|| "Dérivation impossible : aucune image source.".to_string())?;
+    let source = db
+        .get_image(source_id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Image source introuvable dans la galerie.".to_string())?;
+    let source_path = PathBuf::from(&source.path);
+    if !source_path.is_file() {
+        return Err(format!("Fichier source introuvable : {}", source.path));
+    }
+    let bytes = std::fs::read(&source_path)
+        .map_err(|error| format!("Lecture de l'image source impossible : {error}"))?;
+    let anchor = parse_crop_anchor(Some(&item.anchor))?;
+    let cropped = crop_cover_png(&bytes, item.width, item.height, anchor)?;
+    let prompt_used = source
+        .prompt_used
+        .clone()
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| (!source.prompt.trim().is_empty()).then(|| source.prompt.clone()))
+        .unwrap_or_else(|| job.prompt.clone());
+    let saved = save_png_in(image_dir, &cropped, &prompt_used, &source.provider)?;
+    let prompt = if job.prompt.trim().is_empty() {
+        source.prompt.as_str()
+    } else {
+        job.prompt.as_str()
+    };
+    record_with_metadata(
+        db,
+        &saved,
+        prompt,
+        &prompt_used,
+        &source.provider,
+        &source.model,
+        Some(&item.preset_id),
+        Some(&item.platform),
+        Some(&source.id),
+        Some(&job.group_id),
+    )
+}
+
+/// Restaure les jobs au démarrage : marque les jobs `running` comme
+/// `interrupted`, puis renvoie les identifiants actifs à reprendre.
+pub fn recover_interrupted_jobs(db: &Db) -> Result<(usize, Vec<String>), String> {
+    let interrupted = db
+        .mark_running_image_jobs_interrupted()
+        .map_err(|error| error.to_string())?;
+    let active = db
+        .list_active_image_job_ids()
+        .map_err(|error| error.to_string())?;
+    Ok((interrupted, active))
+}
+
 // ---- Galerie ---------------------------------------------------------------
 
 /// Liste la galerie, filtre optionnel par provider, et importe les PNG
@@ -2092,6 +2361,7 @@ pub fn export(db: &Db, id: &str, target: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use glm_memory::NewImageJobItem;
     use std::io::Write;
     use std::net::TcpListener;
     use std::thread::JoinHandle;
@@ -2697,5 +2967,265 @@ mod tests {
         let loaded = db.get_image(&image.id).expect("get").expect("présent");
         assert_eq!(loaded.preset_id.as_deref(), Some("instagram-story"));
         assert_eq!(loaded.prompt_used.as_deref(), Some("prompt enrichi"));
+    }
+    #[tokio::test]
+    async fn decline_trois_presets_deux_derives_une_regeneree_avec_provider_mocke() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let db = Db::open_in_memory().expect("db");
+        let source_bytes = solid_png(1600, 1600, [180, 60, 40], [20, 40, 180]);
+        let saved =
+            save_png_in(directory.path(), &source_bytes, "un renard", "openrouter").expect("save");
+        let source = record_with_metadata(
+            &db,
+            &saved,
+            "un renard",
+            "un renard original",
+            "openrouter",
+            "source-model",
+            Some("square-1024"),
+            Some("generic"),
+            None,
+            None,
+        )
+        .expect("source");
+        let items = vec![
+            NewImageJobItem {
+                preset_id: "instagram-post".into(),
+                platform: "instagram".into(),
+                strategy: "derive".into(),
+                width: 1080,
+                height: 1080,
+                anchor: "center".into(),
+            },
+            NewImageJobItem {
+                preset_id: "x-post".into(),
+                platform: "x".into(),
+                strategy: "derive".into(),
+                width: 1600,
+                height: 900,
+                anchor: "center".into(),
+            },
+            NewImageJobItem {
+                preset_id: "instagram-story".into(),
+                platform: "instagram".into(),
+                strategy: "regenerate".into(),
+                width: 1080,
+                height: 1920,
+                anchor: "top".into(),
+            },
+        ];
+        let (job, _) = db
+            .create_image_job(
+                Some(&source.id),
+                "un renard",
+                Some("chat-provider"),
+                Some("chat-model"),
+                &items,
+            )
+            .expect("job");
+        assert_eq!(
+            db.list_image_job_items(&job.id)
+                .expect("items")
+                .iter()
+                .map(|item| item.preset_id.clone())
+                .collect::<Vec<_>>(),
+            vec!["instagram-post", "x-post", "instagram-story"]
+        );
+        let calls = std::sync::Arc::new(std::sync::Mutex::new(
+            Vec::<(String, String, u32, u32)>::new(),
+        ));
+        let calls_clone = calls.clone();
+        let generate =
+            move |preset: &str, prompt: &str, _platform: &str, width: u32, height: u32| {
+                let calls_clone = calls_clone.clone();
+                let preset = preset.to_string();
+                let prompt = prompt.to_string();
+                async move {
+                    calls_clone.lock().expect("calls").push((
+                        preset.clone(),
+                        prompt.clone(),
+                        width,
+                        height,
+                    ));
+                    let bytes = solid_png(width, height, [5, 10, 15], [50, 60, 70]);
+                    Ok(JobGeneration {
+                        bytes,
+                        prompt_used: format!("{prompt} ({preset})"),
+                        provider: "mock".into(),
+                        model: "mock-model".into(),
+                    })
+                }
+            };
+        let finished = run_image_job(
+            &db,
+            &job.id,
+            directory.path(),
+            tokio_util::sync::CancellationToken::new(),
+            generate,
+            |_, _| {},
+            |_| {},
+        )
+        .await
+        .expect("run");
+        assert_eq!(finished.status, "done");
+        assert_eq!(finished.completed, 3);
+        assert_eq!(finished.total, 3);
+        let recorded_calls = calls.lock().expect("calls").clone();
+        assert_eq!(recorded_calls.len(), 1);
+        assert_eq!(recorded_calls[0].0, "instagram-story");
+        assert_eq!(recorded_calls[0].1, "un renard");
+        assert_eq!((recorded_calls[0].2, recorded_calls[0].3), (1080, 1920));
+
+        let images = db.list_images(None).expect("images");
+        assert_eq!(images.len(), 4);
+        let generated: Vec<_> = images
+            .iter()
+            .filter(|image| image.id != source.id)
+            .collect();
+        assert_eq!(generated.len(), 3);
+        for image in &generated {
+            assert_eq!(image.group_id.as_deref(), Some(job.group_id.as_str()));
+            assert_eq!(image.source_image_id.as_deref(), Some(source.id.as_str()));
+        }
+        let post = generated
+            .iter()
+            .find(|image| image.preset_id.as_deref() == Some("instagram-post"))
+            .expect("instagram-post");
+        assert_eq!((post.width, post.height), (1080, 1080));
+        assert_eq!(post.platform.as_deref(), Some("instagram"));
+        assert_eq!(post.provider, "openrouter");
+        assert_eq!(post.model, "source-model");
+        assert_eq!(post.prompt_used.as_deref(), Some("un renard original"));
+
+        let x_post = generated
+            .iter()
+            .find(|image| image.preset_id.as_deref() == Some("x-post"))
+            .expect("x-post");
+        assert_eq!((x_post.width, x_post.height), (1600, 900));
+
+        let story = generated
+            .iter()
+            .find(|image| image.preset_id.as_deref() == Some("instagram-story"))
+            .expect("story");
+        assert_eq!((story.width, story.height), (1080, 1920));
+        assert_eq!(story.provider, "mock");
+        assert_eq!(story.model, "mock-model");
+        assert_eq!(
+            story.prompt_used.as_deref(),
+            Some("un renard (instagram-story)")
+        );
+        assert!(directory
+            .path()
+            .join(std::path::Path::new(&story.path).file_name().expect("nom"))
+            .is_file());
+    }
+
+    #[tokio::test]
+    async fn annule_un_job_globalement_et_reprend_les_jobs_interrompus() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let db = Db::open_in_memory().expect("db");
+        let source_bytes = solid_png(1600, 1600, [40, 80, 120], [120, 80, 40]);
+        let saved =
+            save_png_in(directory.path(), &source_bytes, "paysage", "openrouter").expect("save");
+        let source = record_with_metadata(
+            &db,
+            &saved,
+            "paysage",
+            "paysage",
+            "openrouter",
+            "source-model",
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("source");
+        let items = vec![
+            NewImageJobItem {
+                preset_id: "instagram-post".into(),
+                platform: "instagram".into(),
+                strategy: "derive".into(),
+                width: 1080,
+                height: 1080,
+                anchor: "center".into(),
+            },
+            NewImageJobItem {
+                preset_id: "x-post".into(),
+                platform: "x".into(),
+                strategy: "derive".into(),
+                width: 1600,
+                height: 900,
+                anchor: "center".into(),
+            },
+        ];
+        let (job, _) = db
+            .create_image_job(Some(&source.id), "paysage", None, None, &items)
+            .expect("job");
+        db.set_image_job_status(&job.id, "running", None)
+            .expect("running");
+        let first = db.list_image_job_items(&job.id).expect("items")[0].clone();
+        db.set_image_job_item_status(&first.id, "running", None, None, None)
+            .expect("item running");
+        let (interrupted_count, active) = recover_interrupted_jobs(&db).expect("recover");
+        assert_eq!(interrupted_count, 1);
+        assert_eq!(active, vec![job.id.clone()]);
+        assert_eq!(
+            db.get_image_job(&job.id)
+                .expect("job")
+                .expect("present")
+                .status,
+            "interrupted"
+        );
+        assert_eq!(
+            db.get_image_job_item(&first.id)
+                .expect("item")
+                .expect("present")
+                .status,
+            "interrupted"
+        );
+
+        // Reprise silencieuse : les éléments interrompus sont retraités.
+        let generate =
+            |_preset: &str, _prompt: &str, _platform: &str, _width: u32, _height: u32| async move {
+                Err::<JobGeneration, String>("ne doit pas être appelé".into())
+            };
+        let resumed = run_image_job(
+            &db,
+            &job.id,
+            directory.path(),
+            tokio_util::sync::CancellationToken::new(),
+            generate,
+            |_, _| {},
+            |_| {},
+        )
+        .await
+        .expect("resume");
+        assert_eq!(resumed.status, "done");
+        assert_eq!(resumed.completed, 2);
+
+        // Annulation globale : jeton annulé, éléments restants annulés.
+        let (cancelled_job, _) = db
+            .create_image_job(Some(&source.id), "paysage", None, None, &items)
+            .expect("job 2");
+        let token = tokio_util::sync::CancellationToken::new();
+        token.cancel();
+        let cancelled = run_image_job(
+            &db,
+            &cancelled_job.id,
+            directory.path(),
+            token,
+            |_preset: &str, _prompt: &str, _platform: &str, _width: u32, _height: u32| async move {
+                Err::<JobGeneration, String>("ne doit pas être appelé".into())
+            },
+            |_, _| {},
+            |_| {},
+        )
+        .await
+        .expect("cancel");
+        assert_eq!(cancelled.status, "canceled");
+        assert_eq!(cancelled.completed, 0);
+        for item in db.list_image_job_items(&cancelled_job.id).expect("items") {
+            assert_eq!(item.status, "canceled");
+        }
     }
 }

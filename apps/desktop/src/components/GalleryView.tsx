@@ -7,8 +7,10 @@ import { listen } from "@tauri-apps/api/event";
 import { save } from "@tauri-apps/plugin-dialog";
 import {
   AlertTriangle,
+  Ban,
   Download,
   Image as ImageIcon,
+  Layers,
   MessageSquare,
   RefreshCw,
   Sparkles,
@@ -16,7 +18,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type { GalleryImage } from "@glm/shared";
+import type { GalleryImage, ImageJobPayload } from "@glm/shared";
 import { IPC_EVENTS } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
@@ -25,7 +27,9 @@ import { VIRTUALIZE_THRESHOLD, useScrollMargin } from "../lib/virtualList";
 import { filterGallery, formatImageBytes, formatImageDate } from "../lib/images";
 import { requireSocialPreset, resolvePresetDimensions } from "../lib/socialPresets";
 import { useGalleryStore } from "../store/gallery";
+import { isActiveJob, useImageJobStore } from "../store/imageJobs";
 import { SocialPresetPicker } from "./SocialPresetPicker";
+import { DeclineDialog } from "./DeclineDialog";
 import { socialPresetById } from "../lib/socialPresets";
 import { translate, type MessageKey } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -64,12 +68,19 @@ export function GalleryView() {
   const enrichPrompt = useGalleryStore((state) => state.enrichPrompt);
   const setAnchor = useGalleryStore((state) => state.setAnchor);
   const setEnrichPrompt = useGalleryStore((state) => state.setEnrichPrompt);
+  const clearDecline = useGalleryStore((state) => state.clearDecline);
+  const jobs = useImageJobStore((state) => state.jobs);
+  const setJobs = useImageJobStore((state) => state.setJobs);
+  const upsertJob = useImageJobStore((state) => state.upsertJob);
+  const cancelJob = useImageJobStore((state) => state.cancelJob);
   const selectedProviderId = useChatStore((state) => state.selectedProviderId);
   const selectedModel = useChatStore((state) => state.selectedModel);
   const selectedPreset = requireSocialPreset(selectedPresetId);
   const presetDimensions = resolvePresetDimensions(selectedPresetId, customWidth, customHeight);
   const [pendingDelete, setPendingDelete] = useState<GalleryImage | null>(null);
   const [detailImage, setDetailImage] = useState<GalleryImage | null>(null);
+  const [declineOpen, setDeclineOpen] = useState(false);
+  const [declineSource, setDeclineSource] = useState<GalleryImage | null>(null);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
   const refresh = useCallback(async () => {
@@ -78,12 +89,14 @@ export function GalleryView() {
       return;
     }
     try {
-      const [list, providerList] = await Promise.all([
+      const [list, providerList, jobList] = await Promise.all([
         invoke<GalleryImage[]>("images_list", { provider: null }),
         invoke<string[]>("images_providers"),
+        invoke<ImageJobPayload[]>("images_jobs_list").catch(() => []),
       ]);
       setImages(list);
       setProviders(providerList);
+      if (Array.isArray(jobList)) setJobs(jobList);
       setError(null);
     } catch (loadError) {
       setError(errorMessage(loadError));
@@ -107,10 +120,17 @@ export function GalleryView() {
     const listener = listen<GalleryImage>(IPC_EVENTS.imagesGenerated, () => {
       void refresh();
     });
+    const jobListener = listen<ImageJobPayload>(IPC_EVENTS.imagesJob, (event) => {
+      if (event.payload?.job) upsertJob(event.payload);
+      if (event.payload?.items?.some((item) => item.status === "done")) {
+        void refresh();
+      }
+    });
     return () => {
       void listener.then((unlisten) => unlisten());
+      void jobListener.then((unlisten) => unlisten());
     };
-  }, [refresh]);
+  }, [refresh, upsertJob]);
 
   const visible = useMemo(() => filterGallery(images, filter), [images, filter]);
 
@@ -218,12 +238,32 @@ export function GalleryView() {
     setDetailImage(image);
   }
 
+  function openDecline(source: GalleryImage | null) {
+    setDeclineSource(source);
+    setDetailImage(null);
+    setDeclineOpen(true);
+  }
+
+  async function cancelDeclineJob(jobId: string) {
+    try {
+      cancelJob(jobId);
+      await invoke("images_job_cancel", { jobId });
+    } catch (cancelError) {
+      setError(errorMessage(cancelError));
+    }
+  }
+
   async function openExternal(image: GalleryImage) {
     try {
       await invoke("images_open", { imageId: image.id });
     } catch (openError) {
       setError(errorMessage(openError));
     }
+  }
+
+  function shortSource(value: string): string {
+    const trimmed = value.trim();
+    return trimmed.length > 32 ? `${trimmed.slice(0, 29)}…` : trimmed;
   }
 
   function platformLabelFor(platform: string): string {
@@ -338,6 +378,24 @@ export function GalleryView() {
                   {presetLabelFor(image.presetId) ?? image.presetId}
                 </span>
               )}
+            </div>
+          )}
+          {image.groupId && (
+            <div className="gallery-group-meta">
+              <Layers size={11} strokeWidth={1.6} aria-hidden="true" />
+              <span>{t("images.declineGroup")}</span>
+              {(() => {
+                const source = image.sourceImageId
+                  ? images.find((entry) => entry.id === image.sourceImageId)
+                  : null;
+                if (!source) return null;
+                const label = shortSource(source.prompt || t("images.noPrompt"));
+                return (
+                  <span className="gallery-group-source" title={source.prompt}>
+                    {t("images.declineSourceCommon", { prompt: label })}
+                  </span>
+                );
+              })()}
             </div>
           )}
           {image.model && (
@@ -462,6 +520,15 @@ export function GalleryView() {
             <Sparkles size={15} strokeWidth={1.6} />
             {t("images.generate")}
           </button>
+          <button
+            type="button"
+            className="cta-button cta-ghost"
+            onClick={() => openDecline(null)}
+            disabled={generating}
+          >
+            <Layers size={15} strokeWidth={1.6} />
+            {t("images.declineFor")}
+          </button>
         </form>
 
         <div className="gallery-preset-preview">
@@ -516,6 +583,76 @@ export function GalleryView() {
             </label>
           </div>
         </div>
+
+        {jobs.length > 0 && (
+          <section className="gallery-jobs" aria-label={t("images.jobsTitle")}>
+            <h3 className="gallery-jobs-title">{t("images.jobsTitle")}</h3>
+            {jobs.slice(0, 4).map((payload) => {
+              const active = isActiveJob(payload);
+              return (
+                <div className="gallery-job" key={payload.job.id}>
+                  <div className="gallery-job-head">
+                    <strong title={payload.job.prompt}>
+                      {shortSource(payload.job.prompt || t("images.noPrompt"))}
+                    </strong>
+                    <span className={`gallery-job-status is-${payload.job.status}`}>
+                      {t(`images.jobStatus.${payload.job.status}` as MessageKey)}
+                    </span>
+                    <span className="gallery-job-progress">
+                      {t("images.jobProgress", {
+                        completed: payload.job.completed,
+                        total: payload.job.total,
+                      })}
+                    </span>
+                    {active && (
+                      <button
+                        type="button"
+                        className="icon-button"
+                        onClick={() => void cancelDeclineJob(payload.job.id)}
+                        title={t("images.jobCancel")}
+                        aria-label={t("images.jobCancel")}
+                      >
+                        <Ban size={14} strokeWidth={1.6} />
+                      </button>
+                    )}
+                  </div>
+                  <progress
+                    max={Math.max(1, payload.job.total)}
+                    value={payload.job.completed}
+                    aria-label={t("images.jobsTitle")}
+                  />
+                  <ul className="gallery-job-items">
+                    {payload.items.map((item) => {
+                      const preset = socialPresetById(item.presetId);
+                      const label = preset
+                        ? t("images.jobItemLabel", {
+                            platform: platformLabelFor(item.platform),
+                            preset: presetLabelFor(item.presetId) ?? item.presetId,
+                            width: item.width,
+                            height: item.height,
+                          })
+                        : t("images.jobItemLabel", {
+                            platform: platformLabelFor(item.platform),
+                            preset: item.presetId,
+                            width: item.width,
+                            height: item.height,
+                          });
+                      return (
+                        <li key={item.id} className={`is-${item.status}`}>
+                          <span>{label}</span>
+                          <span>
+                            {t(`images.jobStatus.${item.status}` as MessageKey)}
+                            {item.error ? ` — ${item.error}` : ""}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              );
+            })}
+          </section>
+        )}
 
         <section
           ref={gridRef}
@@ -623,6 +760,10 @@ export function GalleryView() {
               </dl>
             </div>
             <footer className="gallery-detail-actions">
+              <button type="button" className="cta-button" onClick={() => openDecline(detailImage)}>
+                <Layers size={14} strokeWidth={1.5} />
+                {t("images.detailDecline")}
+              </button>
               <button
                 type="button"
                 className="cta-button cta-ghost"
@@ -643,6 +784,25 @@ export function GalleryView() {
           </div>
         </div>
       )}
+
+      <DeclineDialog
+        t={t}
+        open={declineOpen}
+        gallery={images}
+        sourceImage={declineSource}
+        composerPrompt={prompt}
+        onClose={() => setDeclineOpen(false)}
+        onStarted={(payload) => {
+          upsertJob(payload);
+          setNotice(
+            t("images.declineStarted", {
+              count: payload.items.length,
+            }),
+          );
+          clearDecline();
+          void refresh();
+        }}
+      />
 
       <ConfirmDialog
         open={pendingDelete !== null}

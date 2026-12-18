@@ -3,11 +3,12 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { save } from "@tauri-apps/plugin-dialog";
-import type { Attachment, GalleryImage } from "@glm/shared";
+import type { Attachment, GalleryImage, ImageJobPayload } from "@glm/shared";
 import { GalleryView } from "./GalleryView";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { useGalleryStore } from "../store/gallery";
+import { useImageJobStore } from "../store/imageJobs";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -57,6 +58,7 @@ const attachment: Attachment = {
 };
 
 let images: GalleryImage[];
+let jobPayloads: ImageJobPayload[];
 let attachFile: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
@@ -75,6 +77,8 @@ beforeEach(() => {
     declineStrategies: {},
   });
   useChatStore.setState({ selectedProviderId: "ollama-local", selectedModel: "test-model" });
+  useImageJobStore.setState({ jobs: [] });
+  jobPayloads = [];
   useAppStore.setState({ locale: "fr", view: "images" });
   images = [
     galleryImage(),
@@ -111,6 +115,10 @@ beforeEach(() => {
         return images[0];
       case "images_enhance_prompt":
         return "Un cerf majestueux au lever du jour, composition centrée";
+      case "images_jobs_list":
+        return jobPayloads;
+      case "images_job_cancel":
+        return undefined;
       default:
         return undefined;
     }
@@ -327,5 +335,110 @@ describe("Galerie", () => {
     } finally {
       restore();
     }
+  });
+
+  it("décline une image existante sur plusieurs formats, affiche la progression et annule", async () => {
+    const payload: ImageJobPayload = {
+      job: {
+        id: "job-1",
+        kind: "derivation",
+        status: "running",
+        sourceImageId: "img-1",
+        prompt: "un renard dans la neige",
+        groupId: "job-1",
+        total: 2,
+        completed: 0,
+        error: null,
+        chatProviderId: "ollama-local",
+        chatModel: "test-model",
+        createdAt: 1_700_000_200_000,
+        updatedAt: 1_700_000_200_000,
+        finishedAt: null,
+      },
+      items: [
+        {
+          id: "item-1",
+          jobId: "job-1",
+          presetId: "instagram-post",
+          platform: "instagram",
+          strategy: "derive",
+          width: 1080,
+          height: 1080,
+          anchor: "center",
+          promptUsed: null,
+          status: "queued",
+          imageId: null,
+          error: null,
+          position: 0,
+          createdAt: 1_700_000_200_000,
+          updatedAt: 1_700_000_200_000,
+          finishedAt: null,
+        },
+        {
+          id: "item-2",
+          jobId: "job-1",
+          presetId: "youtube-banner",
+          platform: "youtube",
+          strategy: "regenerate",
+          width: 2560,
+          height: 1440,
+          anchor: "center",
+          promptUsed: null,
+          status: "queued",
+          imageId: null,
+          error: null,
+          position: 1,
+          createdAt: 1_700_000_200_000,
+          updatedAt: 1_700_000_200_000,
+          finishedAt: null,
+        },
+      ],
+    };
+    const baseImplementation = vi.mocked(invoke).getMockImplementation();
+    vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "images_decline") {
+        jobPayloads = [payload];
+        return payload;
+      }
+      if (baseImplementation) return baseImplementation(command, args as never);
+      return undefined;
+    });
+    render(<GalleryView />);
+    await screen.findByText("un renard dans la neige");
+    const card = screen.getByText("un renard dans la neige").closest("article") as HTMLElement;
+    fireEvent.click(within(card).getByRole("button", { name: "Ouvrir" }));
+    const detail = await screen.findByRole("dialog", { name: "Détail de l'image" });
+    fireEvent.click(within(detail).getByRole("button", { name: "Décliner pour…" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Décliner l'image sur plusieurs réseaux",
+    });
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /Post carré/ }));
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /Bannière/ }));
+    expect(
+      (within(dialog).getByLabelText("Stratégie Instagram Post carré") as HTMLSelectElement).value,
+    ).toBe("derive");
+    expect(
+      (within(dialog).getByLabelText("Stratégie YouTube Bannière") as HTMLSelectElement).value,
+    ).toBe("regenerate");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Lancer la déclinaison" }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("images_decline", {
+        sourceImageId: "img-1",
+        prompt: "un renard dans la neige",
+        items: [
+          { presetId: "instagram-post", strategy: "derive", anchor: "center" },
+          { presetId: "youtube-banner", strategy: "regenerate", anchor: "center" },
+        ],
+        chatProviderId: "ollama-local",
+        chatModel: "test-model",
+      }),
+    );
+    const jobsSection = await screen.findByRole("region", { name: "Déclinaisons en cours" });
+    expect(within(jobsSection).getByText("0/2 terminé(s)")).toBeTruthy();
+    expect(within(jobsSection).getByText(/Instagram · Post carré · 1080×1080/)).toBeTruthy();
+    fireEvent.click(within(jobsSection).getByRole("button", { name: "Annuler la déclinaison" }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("images_job_cancel", { jobId: "job-1" }),
+    );
   });
 });

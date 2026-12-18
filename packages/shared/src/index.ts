@@ -327,6 +327,49 @@ export interface GalleryImage {
   groupId: string | null;
 }
 
+/** Job de déclinaison multi-réseaux traité en arrière-plan. */
+export interface ImageJob {
+  id: string;
+  kind: string;
+  status: "queued" | "running" | "done" | "failed" | "canceled" | "interrupted";
+  sourceImageId: string | null;
+  prompt: string;
+  groupId: string;
+  total: number;
+  completed: number;
+  error: string | null;
+  chatProviderId: string | null;
+  chatModel: string | null;
+  createdAt: number;
+  updatedAt: number;
+  finishedAt: number | null;
+}
+
+/** Élément d'un job de déclinaison (un preset cible). */
+export interface ImageJobItem {
+  id: string;
+  jobId: string;
+  presetId: string;
+  platform: string;
+  strategy: "derive" | "regenerate";
+  width: number;
+  height: number;
+  anchor: string;
+  promptUsed: string | null;
+  status: "queued" | "running" | "done" | "failed" | "canceled" | "interrupted";
+  imageId: string | null;
+  error: string | null;
+  position: number;
+  createdAt: number;
+  updatedAt: number;
+  finishedAt: number | null;
+}
+
+export interface ImageJobPayload {
+  job: ImageJob;
+  items: ImageJobItem[];
+}
+
 /** Protocole d'API accepté par un agent. */
 export type AgentEndpointProtocol = "openai" | "anthropic" | "gemini";
 
@@ -1357,6 +1400,7 @@ export const IPC_EVENTS = {
   costUpdate: "cost://update",
   documentsProgress: "documents://progress",
   imagesGenerated: "images://generated",
+  imagesJob: "images://job",
   voiceState: "voice://state",
   voiceTranscript: "voice://transcript",
   voiceLevel: "voice://level",

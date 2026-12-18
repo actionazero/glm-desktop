@@ -117,8 +117,9 @@ use commands_fleet::{
     set_agent_enabled, set_agent_endpoint, start_fleet, stop_agent_run, test_custom_agent,
 };
 use commands_images::{
-    images_delete, images_enhance_prompt, images_export, images_favorite, images_generate,
-    images_list, images_models, images_open, images_providers,
+    images_decline, images_delete, images_enhance_prompt, images_export, images_favorite,
+    images_generate, images_job_cancel, images_jobs_list, images_list, images_models, images_open,
+    images_providers,
 };
 use commands_import::{conversations_import, conversations_preview};
 use commands_links::open_external_url;
@@ -247,6 +248,7 @@ pub fn run() {
             if let Ok(mut slot) = state.app_handle.lock() {
                 *slot = Some(handle.clone());
             }
+            commands_images::resume_image_jobs(&handle, &state);
             state.automation.spawn_daemon(state.clone(), handle.clone());
             memory::spawn_backfill(state.db.clone());
             let mcp_state = state.clone();
@@ -503,6 +505,9 @@ pub fn run() {
             server_tool_allowlist_set,
             images_generate,
             images_enhance_prompt,
+            images_decline,
+            images_jobs_list,
+            images_job_cancel,
             images_list,
             images_models,
             images_providers,
