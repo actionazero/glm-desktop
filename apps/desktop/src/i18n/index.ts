@@ -135,6 +135,8 @@ const fr = {
   "composer.injectedMemories": "Souvenirs utilisés",
   "composer.injectedMemoryHint":
     "Souvenirs pertinents injectés dans cette réponse — ouvrir la mémoire",
+  "composer.memoryButton": "Ouvrir les souvenirs",
+  "composer.memoryButtonActive": "Souvenirs utilisés : {count} — ouvrir",
   "composer.skillHeader": "Compétence « {name} » :",
   "composer.skillRequest": "Demande :",
   "composer.skillApply": "Applique la compétence « {name} ».",
@@ -2119,6 +2121,8 @@ const en: Record<MessageKey, string> = {
   "composer.autoRagHint": "Auto-RAG: silent top-3 search across documents on every message",
   "composer.injectedMemories": "Memories used",
   "composer.injectedMemoryHint": "Relevant memories injected into this reply — open memory",
+  "composer.memoryButton": "Open memories",
+  "composer.memoryButtonActive": "{count} memories used — open",
   "composer.skillHeader": "Skill “{name}”:",
   "composer.skillRequest": "Request:",
   "composer.skillApply": "Apply the “{name}” skill.",

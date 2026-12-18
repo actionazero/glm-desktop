@@ -2,6 +2,23 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.15.4] — 2026-12-18
+
+### Modifié
+- **Souvenirs injectés dans le composer** : la ligne de puces « Souvenirs
+  utilisés » au-dessus du texte est supprimée. Les souvenirs injectés sont
+  désormais accessibles via un bouton icône cerveau compact dans la barre
+  d’actions du composer (style icône de l’application), actif avec un badge
+  compteur quand des souvenirs sont utilisés ; le survol affiche leur contenu
+  et le clic ouvre le panneau Mémoire utilisateur.
+
+### Vérifié
+- `pnpm check` vert : **300 tests Vitest / 68 fichiers**, **633 tests Rust
+  passés / 24 ignorés**, **38 tests E2E / 11 fichiers**, axe-core 0 violation,
+  `cargo fmt --check`, clippy `--workspace --all-targets -D warnings`.
+- Tests Vitest : `ComposerMemory.test.tsx` (absence de puces, compteur,
+  tooltip, ouverture du panneau, bouton disponible sans souvenir).
+
 ## [2.15.3] — 2026-12-18
 
 ### Corrigé

@@ -387,25 +387,6 @@ export function Composer() {
           {t("composer.dictatingHint")}
         </div>
       )}
-      {injectedMemories.length > 0 && (
-        <div className="composer-memories" role="group" aria-label={t("composer.injectedMemories")}>
-          <span className="composer-memories-label">
-            <Brain size={13} strokeWidth={1.5} />
-            {t("composer.injectedMemories")}
-          </span>
-          {injectedMemories.map((memory) => (
-            <button
-              key={memory.id}
-              type="button"
-              className="injected-memory-chip"
-              title={`${t("composer.injectedMemoryHint")} — ${memory.content}`}
-              onClick={() => setMemoryOpen(true)}
-            >
-              {memory.content}
-            </button>
-          ))}
-        </div>
-      )}
       {attachments.length > 0 && (
         <div className="composer-attachments">
           {attachments.map((attachment) => (
@@ -500,6 +481,33 @@ export function Composer() {
           onClick={() => void toggleAutoRag()}
         >
           <FileSearch size={18} strokeWidth={1.5} />
+        </button>
+
+        <button
+          type="button"
+          className={`icon-button composer-attach composer-memory-button ${
+            injectedMemories.length > 0 ? "is-active" : ""
+          }`}
+          title={
+            injectedMemories.length > 0
+              ? `${t("composer.injectedMemoryHint")} — ${injectedMemories
+                  .map((memory) => memory.content)
+                  .join(" · ")}`
+              : t("composer.memoryButton")
+          }
+          aria-label={
+            injectedMemories.length > 0
+              ? t("composer.memoryButtonActive", { count: injectedMemories.length })
+              : t("composer.memoryButton")
+          }
+          onClick={() => setMemoryOpen(true)}
+        >
+          <Brain size={18} strokeWidth={1.5} />
+          {injectedMemories.length > 0 && (
+            <span className="composer-memory-count" aria-hidden="true">
+              {injectedMemories.length > 9 ? "9+" : injectedMemories.length}
+            </span>
+          )}
         </button>
 
         <button
