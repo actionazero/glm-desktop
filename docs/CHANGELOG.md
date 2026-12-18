@@ -62,6 +62,26 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   enrichissement prompt, détail métadonnées, guides et nommage export.
 - E2E Playwright `gallery.spec.ts` : choix preset, génération mockée,
   déclinaison 2 presets (dériver + régénérer), exports PNG et ZIP.
+- Audits : `pnpm audit --prod --audit-level=high` OK, `cargo audit` aucune
+  vulnérabilité (2 avertissements `unmaintained` : `chrono`, `ttf-parser`),
+  `cargo deny check` vert.
+
+### Assets
+- `glm-desktop-2.15.0-1-x86_64.pkg.tar.zst` (20 657 837 octets, SHA256
+  `8654d55937241e665f4e9214c0497adfecaa5f0b3c8f71372bf7bac02bc9ec5d`) ;
+- `GLM-Desktop_2.15.0_amd64.AppImage` (119 056 888 octets, SHA256
+  `78b2ad56e4ac480b3bba8f7b04c048243be65ab95abf42e2a24feb9bcd879af2`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=1155`).
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.15.0-1`,
+  `glm --version` = `glm 2.15.0`, `glm doctor` OK ; base réelle migrée
+  v31 → v32 avec sauvegarde pré-migration (`glm-pre-migration-v31-*.db`) ;
+  démarrage installé sur base isolée `GLM_STARTUP_MS=541` (RSS 585 Mio,
+  PSS 298 Mio).
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.15.0`
+  (commit `806f289`, tag signé GPG `v2.15.0`, 7 assets).
 
 ## [2.14.1] — 2026-12-17
 

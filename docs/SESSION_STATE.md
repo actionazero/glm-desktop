@@ -1,3 +1,36 @@
+# État de session — 2026-12-18 — Release 2.15.0
+
+## T10 — Release 2.15.0 et installation locale
+
+- Bump 2.15.0 : `Cargo.toml`, `Cargo.lock` (14 crates internes),
+  `package.json`, `apps/desktop/package.json`,
+  `apps/desktop/src-tauri/tauri.conf.json`, `PKGBUILD`, `README.md`,
+  `packaging/README.md`, `docs/RELEASE.md`, `docs/CHANGELOG.md`,
+  `docs/PERFORMANCE.md`.
+- Vérifications : `pnpm check` vert (**296 Vitest / 67 fichiers**, **633 Rust
+  passés / 24 ignorés**, **38 E2E / 11 fichiers**, axe-core 0, clippy
+  `-D warnings`) ; audits `pnpm audit --prod --audit-level=high` OK,
+  `cargo audit` aucune vulnérabilité (2 avertissements `unmaintained` :
+  `chrono`, `ttf-parser`), `cargo deny check` vert.
+- Assets construits, signés et vérifiés :
+  - `glm-desktop-2.15.0-1-x86_64.pkg.tar.zst` — 20 657 837 octets, SHA256
+    `8654d55937241e665f4e9214c0497adfecaa5f0b3c8f71372bf7bac02bc9ec5d` ;
+    signatures GPG et Minisign (`7FB346E3F413B8C1`) ;
+  - `GLM-Desktop_2.15.0_amd64.AppImage` — 119 056 888 octets, SHA256
+    `78b2ad56e4ac480b3bba8f7b04c048243be65ab95abf42e2a24feb9bcd879af2` ;
+    lancée sur base isolée (`GLM_STARTUP_MS=1155`).
+- Publication : commit `806f289`, tag signé GPG `v2.15.0`, release GitHub
+  `https://github.com/actionazero/glm-desktop/releases/tag/v2.15.0` avec les
+  7 assets.
+- Installation locale : `pkexec pacman -U` OK, `pacman -Q glm-desktop` =
+  `2.15.0-1`, `glm --version` = `glm 2.15.0`, `glm doctor` OK ; base réelle
+  migrée v31 → v32 avec sauvegarde pré-migration ; démarrage installé sur base
+  isolée `GLM_STARTUP_MS=541` (RSS 585 Mio, PSS 298 Mio).
+- Nettoyage : toolchain temporaire `/tmp/opencode/glm-tools`, répertoire de
+  release et notes temporaires, logs, `target/`, `node_modules/`,
+  `apps/desktop/{dist,node_modules,e2e-artifacts,src-tauri/gen}`, `pkg/`,
+  `src/`, paquet local et fichiers temporaires supprimés ; arbre git propre.
+
 # État de session — 2026-12-18 — Galerie réseaux sociaux (v2.15.0 T9.1→T9.6)
 
 ## Série T9 — Galerie → studio réseaux sociaux
