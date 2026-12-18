@@ -46,12 +46,30 @@
   11 serveurs MCP), `builtin_library_is_complete_and_dense` (38 skills),
   `tools::tests` (dont les 6 nouveaux outils).
 
+## Publication et installation
+
+- Assets : `glm-desktop-2.16.0-1-x86_64.pkg.tar.zst` (20 711 080 octets,
+  SHA256 `10bbb20bbd245c225e54b3bc3e3035d2aa6181a7805b32c469b9b06515bd3782`) ;
+  `GLM-Desktop_2.16.0_amd64.AppImage` (119 093 752 octets, SHA256
+  `42d6b67fb880b5987a630dcf92e5a35e41b6fa264bd298f0a2e725d09c234f95`) ;
+  `SHA256SUMS` + signatures `.asc` et `.minisig` vérifiées (GPG et
+  `minisign-verify`), AppImage lancée sur base isolée (`GLM_STARTUP_MS=660`).
+- Audits : `pnpm audit --prod --audit-level=high` OK, `cargo audit` OK
+  (2 warnings unmaintained autorisés), `cargo deny check` OK.
+- Publication : tag signé GPG `v2.16.0` sur `00e68ed`, branche `main` poussée,
+  release GitHub `https://github.com/actionazero/glm-desktop/releases/tag/v2.16.0`
+  (7 assets).
+- Installation locale : `pkexec pacman -U` OK, `pacman -Q glm-desktop` =
+  `2.16.0-1`, `glm --version` = `glm 2.16.0`, `glm doctor` OK ; démarrage
+  installé sur base isolée `GLM_STARTUP_MS=552`.
+
 ## Nettoyage
 
-- Toolchain temporaire `/tmp/opencode/glm-tools`, logs de check,
-  `target/`, `node_modules/`, `apps/desktop/{dist,node_modules,e2e-artifacts,src-tauri/gen}`
-  supprimés ; arbre git propre sur la branche `feature/2.16.0-capacites`,
-  prêt pour la revue/le commit unique de mission.
+- Toolchain temporaire `/tmp/opencode/glm-tools`, répertoire de release,
+  projet de vérification Minisign, logs, `target/`, `node_modules/`,
+  `apps/desktop/{dist,node_modules,e2e-artifacts,src-tauri/gen}`, `pkg/`,
+  `src/`, paquets locaux et caches temporaires supprimés ; arbre git propre
+  sur `main`.
 
 # État de session — 2026-12-18 — Release 2.15.7 (modèles par défaut configurables)
 
