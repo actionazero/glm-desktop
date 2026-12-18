@@ -1,11 +1,13 @@
+import { useEffect, useMemo } from "react";
+import { RefreshCw, Trash2 } from "lucide-react";
+import type { OllamaModel } from "@glm/shared";
 import type { MessageKey } from "../../i18n";
+import { useChatStore } from "../../store/chat";
 import { Toggle } from "./Toggle";
 import { useSettingsContext } from "./context";
 
 export function SettingsProviders() {
   const {
-    selectedModel,
-    selectedProviderId,
     providers,
     setEditor,
     setPendingDelete,
@@ -18,6 +20,57 @@ export function SettingsProviders() {
     loadModels,
     toggleProvider,
   } = useSettingsContext();
+  const modelGroups = useChatStore((state) => state.modelGroups);
+  const modelsLoading = useChatStore((state) => state.modelsLoading);
+  const loadAllModels = useChatStore((state) => state.loadAllModels);
+
+  const activeProviderIds = useMemo(
+    () =>
+      providers
+        .filter((entry) => entry.provider.enabled)
+        .map((entry) => entry.provider.id)
+        .sort()
+        .join("|"),
+    [providers],
+  );
+
+  useEffect(() => {
+    void loadAllModels();
+  }, [activeProviderIds, loadAllModels]);
+
+  const activeGroups = useMemo(() => {
+    const active = new Set(
+      providers.filter((entry) => entry.provider.enabled).map((entry) => entry.provider.id),
+    );
+    if (active.size === 0) return [];
+    return (modelGroups ?? []).filter((group) => active.has(group.providerId));
+  }, [modelGroups, providers]);
+
+  const providerErrors = useMemo(
+    () => (modelGroups ?? []).filter((group) => group.error && group.error.trim().length > 0),
+    [modelGroups],
+  );
+  const defaultsLoading = modelsLoading || modelGroups === null;
+  const optionValue = (providerId: string, model: string) => JSON.stringify([providerId, model]);
+  const parseDefault = (raw: string): { providerId: string; model: string } | null => {
+    if (!raw.trim()) return null;
+    try {
+      const parsed = JSON.parse(raw) as { providerId?: unknown; model?: unknown };
+      if (
+        typeof parsed.providerId === "string" &&
+        parsed.providerId.trim() &&
+        typeof parsed.model === "string" &&
+        parsed.model.trim()
+      ) {
+        return { providerId: parsed.providerId, model: parsed.model };
+      }
+    } catch {
+      // Valeur héritée invalide : traitée comme non définie.
+    }
+    return null;
+  };
+  const providerLabel = (providerId: string) =>
+    providers.find((entry) => entry.provider.id === providerId)?.provider.name ?? providerId;
 
   return (
     <>
@@ -155,38 +208,131 @@ export function SettingsProviders() {
         ))}
       </div>
 
-      <h4 className="settings-subtitle">{t("settings.providers.defaults")}</h4>
+      <div className="settings-defaults-head">
+        <div>
+          <h4 className="settings-subtitle">{t("settings.providers.defaults")}</h4>
+          <p className="settings-footnote settings-defaults-hint">
+            {t("settings.providers.defaultsHint")}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="cta-button cta-ghost"
+          onClick={() => void loadAllModels()}
+          disabled={modelsLoading}
+        >
+          <RefreshCw
+            size={14}
+            strokeWidth={1.7}
+            className={modelsLoading ? "is-spinning" : undefined}
+          />
+          {t("settings.providers.defaultsRefresh")}
+        </button>
+      </div>
+
+      <p
+        className={`settings-defaults-status ${
+          defaultsLoading ? "" : activeGroups.length === 0 ? "is-warning" : ""
+        }`}
+        role="status"
+      >
+        {defaultsLoading
+          ? t("settings.providers.defaultsLoading")
+          : activeGroups.length === 0
+            ? t("settings.providers.defaultsEmpty")
+            : t("settings.providers.defaultsActive", {
+                providers: activeGroups.length,
+                models: activeGroups.reduce((sum, group) => sum + group.models.length, 0),
+              })}
+      </p>
+
+      {providerErrors.map((group) => (
+        <p className="settings-defaults-error" key={group.providerId}>
+          {t("settings.providers.defaultsProviderError", {
+            provider: group.providerName,
+            error: group.error ?? "",
+          })}
+        </p>
+      ))}
+
       {(["chat", "code", "vision"] as const).map((usage) => {
         const raw = get(`models.default.${usage}`, "");
-        let label = t("settings.providers.none");
-        try {
-          const parsed = JSON.parse(raw) as { providerId?: string; model?: string };
-          if (parsed.providerId && parsed.model) label = `${parsed.providerId} / ${parsed.model}`;
-        } catch {
-          // ignore
-        }
+        const current = parseDefault(raw);
+        const currentValue = current ? optionValue(current.providerId, current.model) : "";
+        const currentAvailable =
+          current !== null &&
+          activeGroups.some(
+            (group) =>
+              group.providerId === current.providerId &&
+              group.models.some((model) => model.name === current.model),
+          );
+        const usageLabel = t(`settings.providers.default.${usage}` as MessageKey);
+        const selectId = `default-model-${usage}`;
+        const saveValue = (value: string) => {
+          if (!value) {
+            update(`models.default.${usage}`, "");
+            return;
+          }
+          try {
+            const [providerId, model] = JSON.parse(value) as [string, string];
+            if (providerId && model) {
+              update(`models.default.${usage}`, JSON.stringify({ providerId, model }));
+            }
+          } catch {
+            // Ignorer une valeur illisible.
+          }
+        };
         return (
-          <div className="setting-row" key={usage}>
+          <div className="setting-row settings-default-row" key={usage}>
             <div>
-              <strong>{t(`settings.providers.default.${usage}` as MessageKey)}</strong>
-              <p className="settings-mono">{label}</p>
+              <strong>{usageLabel}</strong>
+              <p className="settings-mono">
+                {current
+                  ? `${providerLabel(current.providerId)} / ${current.model}`
+                  : t("settings.providers.none")}
+              </p>
             </div>
-            <button
-              type="button"
-              className="cta-button"
-              disabled={!selectedModel}
-              onClick={() =>
-                update(
-                  `models.default.${usage}`,
-                  JSON.stringify({
-                    providerId: selectedProviderId,
-                    model: selectedModel,
-                  }),
-                )
-              }
-            >
-              {t("settings.providers.useCurrent")}
-            </button>
+            <div className="settings-default-control">
+              <label className="sr-only" htmlFor={selectId}>
+                {t("settings.providers.defaults")} — {usageLabel}
+              </label>
+              <select
+                id={selectId}
+                value={currentValue}
+                disabled={defaultsLoading && activeGroups.length === 0 && !current}
+                onChange={(event) => saveValue(event.target.value)}
+              >
+                <option value="">{t("settings.providers.none")}</option>
+                {current && !currentAvailable && (
+                  <option value={currentValue}>
+                    {providerLabel(current.providerId)} / {current.model}
+                  </option>
+                )}
+                {activeGroups.map((group) => (
+                  <optgroup key={group.providerId} label={group.providerName}>
+                    {group.models.map((model: OllamaModel) => (
+                      <option
+                        key={`${group.providerId}:${model.name}`}
+                        value={optionValue(group.providerId, model.name)}
+                      >
+                        {model.name}
+                        {model.vision ? " · vision" : ""}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="icon-button settings-default-clear"
+                onClick={() => update(`models.default.${usage}`, "")}
+                disabled={!raw}
+                title={t("settings.providers.defaultClear")}
+                aria-label={`${t("settings.providers.defaultClear")} ${usageLabel}`}
+              >
+                <Trash2 size={14} strokeWidth={1.5} />
+              </button>
+            </div>
           </div>
         );
       })}

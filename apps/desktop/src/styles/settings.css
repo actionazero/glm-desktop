@@ -691,3 +691,109 @@
 .settings-images-models-status.is-error {
   color: var(--danger, #ff6b6b);
 }
+
+/* ---------------- Modèles par défaut (providers) ---------------- */
+
+.settings-defaults-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.settings-defaults-head .settings-subtitle {
+  margin-top: var(--space-5);
+}
+
+.settings-defaults-hint {
+  max-width: 620px;
+  margin-top: 2px;
+}
+
+.settings-defaults-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: var(--space-2) 0 0;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.settings-defaults-status.is-warning,
+.settings-defaults-error {
+  color: var(--warning);
+}
+
+.settings-defaults-error {
+  margin: 4px 0 0;
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.settings-default-control {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 0 1 440px;
+  min-width: 0;
+  width: 440px;
+  max-width: 100%;
+}
+
+.settings-default-control select {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  max-width: 380px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-default-control .icon-button {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-2);
+}
+
+.settings-default-control .icon-button:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--bg-3);
+  color: var(--text-1);
+}
+
+.settings-default-control .icon-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.settings-option-disabled {
+  color: var(--text-3);
+}
+
+@media (max-width: 900px) {
+  .settings-defaults-head {
+    flex-wrap: wrap;
+  }
+
+  .settings-default-control {
+    width: 100%;
+    flex-basis: 100%;
+  }
+
+  .settings-default-control select {
+    max-width: none;
+  }
+}
+
+@keyframes settings-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.settings-defaults-head .cta-button svg.is-spinning {
+  animation: settings-spin 0.9s linear infinite;
+}

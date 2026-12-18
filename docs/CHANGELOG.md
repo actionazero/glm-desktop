@@ -2,6 +2,30 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.15.7] — 2026-12-18
+
+### Modifié
+- **Réglages → Modèles & Providers → Modèles par défaut** : chaque usage
+  (Chat, Code, Vision) dispose désormais d’une liste déroulante des modèles
+  réellement détectés sur les providers actifs (groupés par provider via
+  `list_all_models`, avec rafraîchissement, compteur et erreurs par
+  provider), au lieu du seul bouton « Utiliser la sélection ».
+- **Effacement des défauts** : option « Non défini » dans chaque liste et
+  bouton corbeille dédié pour vider `models.default.<usage>` et laisser
+  l’usage sans modèle par défaut ; un défaut enregistré pointant vers un
+  modèle indisponible reste visible dans le sélecteur.
+- Design aligné sur Graphite Aurora (ligne de réglage, sélecteur natif,
+  bouton icône, état de détection et bouton Actualiser dans l’en-tête de
+  section).
+
+### Vérifié
+- `pnpm check` vert : **306 tests Vitest / 70 fichiers**, **634 tests Rust
+  passés / 24 ignorés**, **38 tests E2E / 11 fichiers**, axe-core 0 violation,
+  `cargo fmt --check`, clippy `--workspace --all-targets -D warnings`.
+- Tests Vitest : `SettingsDefaults.test.tsx` (modèles des providers actifs
+  uniquement, optgroups, choix/enregistrement, effacement par bouton et
+  « Non défini », défaut indisponible conservé).
+
 ## [2.15.6] — 2026-12-18
 
 ### Corrigé

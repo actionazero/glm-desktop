@@ -53,7 +53,7 @@ télémétrie ni compte.
 - **Palette Ctrl+K** — 9 sources groupées (conversations, messages, documents,
   bots, compétences, connecteurs, automatisations, prompts, réglages), sans
   nouvel index, moins de 100 ms.
-- **Qualité mesurée** — `pnpm check` vert : 303 tests Vitest / 69 fichiers,
+- **Qualité mesurée** — `pnpm check` vert : 306 tests Vitest / 70 fichiers,
   633 tests Rust passés (24 ignorés), 38 tests E2E / 11 fichiers ; axe-core : **0 violation**
   sur les 14 vues auditées, ESLint strict + Prettier.
 
@@ -72,13 +72,13 @@ Seuls le **paquet Arch local** et l'**AppImage** sont pris en charge.
 ```bash
 # Arch / Omarchy — paquet local
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.15.6-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.15.6
+pkexec pacman -U glm-desktop-2.15.7-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.15.7
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage
-chmod +x GLM-Desktop_2.15.6_amd64.AppImage
-./GLM-Desktop_2.15.6_amd64.AppImage
+chmod +x GLM-Desktop_2.15.7_amd64.AppImage
+./GLM-Desktop_2.15.7_amd64.AppImage
 ```
 
 Prérequis Arch : `base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1 libsoup3`,
@@ -98,8 +98,8 @@ Clé de signature : `46FCE34AF0175C79A90B3D75821961D28AC97C4C`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.15.6-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.15.6-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.15.7-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.15.7-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé
@@ -184,7 +184,7 @@ La Galerie propose un catalogue unique de 24 presets (Instagram, TikTok, YouTube
 ## Qualité et sécurité
 
 - `pnpm check` : `pnpm lint` (ESLint strict + Prettier), typecheck,
-  **303 Vitest / 69 fichiers**, `cargo fmt --check`, clippy `-D warnings`,
+  **306 Vitest / 70 fichiers**, `cargo fmt --check`, clippy `-D warnings`,
   **634 tests Rust passés / 24 ignorés**, **38 E2E / 11 fichiers** (mocks
   locaux déterministes : streaming SSE, connecteurs, sauvegarde stateful,
   palette, galerie réseaux sociaux, axe-core et clavier).

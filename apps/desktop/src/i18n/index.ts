@@ -454,6 +454,15 @@ const fr = {
   "settings.providers.defaults": "Modèles par défaut",
   "settings.providers.none": "Non défini",
   "settings.providers.useCurrent": "Utiliser la sélection",
+  "settings.providers.defaultsHint":
+    "Choisissez le modèle par défaut de chaque usage parmi les modèles détectés sur les providers actifs. « Non défini » laisse l'usage sans défaut.",
+  "settings.providers.defaultsLoading": "Détection des modèles des providers actifs…",
+  "settings.providers.defaultsEmpty": "Aucun modèle détecté sur les providers actifs.",
+  "settings.providers.defaultsActive":
+    "{providers} provider(s) actif(s) · {models} modèle(s) détecté(s)",
+  "settings.providers.defaultsRefresh": "Actualiser les modèles",
+  "settings.providers.defaultsProviderError": "{provider} : {error}",
+  "settings.providers.defaultClear": "Effacer",
   "settings.providers.default.chat": "Chat",
   "settings.providers.default.code": "Code",
   "settings.providers.default.vision": "Vision",
@@ -2432,6 +2441,15 @@ const en: Record<MessageKey, string> = {
   "settings.providers.defaults": "Default models",
   "settings.providers.none": "Not set",
   "settings.providers.useCurrent": "Use current selection",
+  "settings.providers.defaultsHint":
+    "Pick the default model for each usage from the models detected on active providers. “Not set” leaves the usage without a default.",
+  "settings.providers.defaultsLoading": "Detecting models from active providers…",
+  "settings.providers.defaultsEmpty": "No model detected on active providers.",
+  "settings.providers.defaultsActive":
+    "{providers} active provider(s) · {models} model(s) detected",
+  "settings.providers.defaultsRefresh": "Refresh models",
+  "settings.providers.defaultsProviderError": "{provider}: {error}",
+  "settings.providers.defaultClear": "Clear",
   "settings.providers.default.chat": "Chat",
   "settings.providers.default.code": "Code",
   "settings.providers.default.vision": "Vision",
