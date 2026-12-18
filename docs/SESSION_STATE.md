@@ -1,3 +1,42 @@
+# État de session — 2026-12-18 — Release 2.15.2 (refonte Galerie + provider/modèle)
+
+## Correctif 2.15.2 et refonte de la Galerie
+
+- Cause : la Galerie n'exposait qu'un filtre Provider (sans choix du provider de
+  génération ni du modèle) ; le modèle restait donc `google/gemini-nano-banana-3`
+  et il était impossible de changer de provider depuis la page. Le style des
+  ajouts T9 ne suivait pas les tokens Graphite Aurora de l'application.
+- Correctif fonctionnel : hook `useImageGenerationConfig` (chargement
+  `get_settings` + `list_providers`, détection `images_models` triée avec
+  statut/erreur/actualisation, sélection provider, compte cloud, case « Cloud
+  autorisé », modèle, persistance attendue avant `images_generate`) ; Galerie
+  dotée d'un studio complet Format / Provider / Modèle / Compte cloud ; filtre
+  d'images renommé « Filtrer par provider » et complet ; Réglages Images avec
+  modèles triés, valeur contrôlée et présélection cloud automatique.
+- Refonte visuelle : CSS Galerie réécrit avec les tokens du thème (violet/teal,
+  surfaces, rayons, animations), studio unifié, sélecteur de format avec badge
+  de ratio, cartes/badges/jobs/états vides restylés, modales Détail et Décliner
+  alignées sur les classes de modales communes (thèmes clair/sombre/OLED).
+- Vérifications : `pnpm check` vert (**298 Vitest / 67 fichiers**, **633 Rust
+  passés / 24 ignorés**, **38 E2E / 11 fichiers**, axe 0, clippy
+  `-D warnings`) ; e2e `gallery.spec.ts` couvre le choix OpenRouter → Seedream ;
+  capture visuelle contrôlée.
+- Assets : `glm-desktop-2.15.2-1-x86_64.pkg.tar.zst` (20 667 946 octets,
+  SHA256 `1f5b1fdc2482208db59805b0a1aaea6c3198cb104cd21095a164d83763ba7f90`) ;
+  `GLM-Desktop_2.15.2_amd64.AppImage` (119 069 176 octets, SHA256
+  `7ddb40c4f9dcb3902e21c0a98b3cfb987da4d130efce6a221024a84455c2a08b`) ;
+  signatures GPG/Minisign et `SHA256SUMS` vérifiées (`GLM_STARTUP_MS=1107`).
+- Publication : commit `5249e5e`, tag signé GPG `v2.15.2`, release GitHub
+  `https://github.com/actionazero/glm-desktop/releases/tag/v2.15.2` (7 assets).
+- Installation locale : `pkexec pacman -U` OK, `pacman -Q glm-desktop` =
+  `2.15.2-1`, `glm --version` = `glm 2.15.2`, `glm doctor` OK ; base réelle
+  en schéma v32 ; démarrage installé sur base isolée `GLM_STARTUP_MS=510`
+  (RSS 618 Mio, PSS 324 Mio).
+- Nettoyage : toolchain temporaire `/tmp/opencode/glm-tools`, répertoire de
+  release, logs, `target/`, `node_modules/`, `apps/desktop/{dist,node_modules,e2e-artifacts,src-tauri/gen}`,
+  `pkg/`, `src/`, paquet local et fichiers temporaires supprimés ; arbre git
+  propre.
+
 # État de session — 2026-12-18 — Release 2.15.1 (sélection des modèles)
 
 ## Correctif 2.15.1 et installation

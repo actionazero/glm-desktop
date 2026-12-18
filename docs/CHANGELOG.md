@@ -43,6 +43,22 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - E2E `gallery.spec.ts` : sélection OpenRouter → Seedream, preset, génération
   mockée, déclinaison 2 presets, exports PNG/ZIP et audits axe-core.
 
+### Assets
+- `glm-desktop-2.15.2-1-x86_64.pkg.tar.zst` (20 667 946 octets, SHA256
+  `1f5b1fdc2482208db59805b0a1aaea6c3198cb104cd21095a164d83763ba7f90`) ;
+- `GLM-Desktop_2.15.2_amd64.AppImage` (119 069 176 octets, SHA256
+  `7ddb40c4f9dcb3902e21c0a98b3cfb987da4d130efce6a221024a84455c2a08b`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=1107`).
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.15.2-1`,
+  `glm --version` = `glm 2.15.2`, `glm doctor` OK ; base réelle en schéma v32 ;
+  démarrage installé sur base isolée `GLM_STARTUP_MS=510` (RSS 618 Mio,
+  PSS 324 Mio).
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.15.2`
+  (commit `5249e5e`, tag signé GPG `v2.15.2`, 7 assets).
+
 ## [2.15.1] — 2026-12-18
 
 ### Corrigé
