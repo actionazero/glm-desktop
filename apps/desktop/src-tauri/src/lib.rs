@@ -172,7 +172,7 @@ use commands_terminal::{
 use commands_voice::{
     dictate, list_piper_voices, speak, voice_conversation_start, voice_conversation_status,
     voice_conversation_stop, voice_interrupt, voice_push_transcript, voice_speak_flush,
-    voice_speak_push, voice_speak_text, voice_status,
+    voice_speak_push, voice_speak_stop, voice_speak_text, voice_status,
 };
 use commands_web::{web_fetch, web_search};
 use state::AppState;
@@ -372,6 +372,7 @@ pub fn run() {
             voice_interrupt,
             voice_push_transcript,
             voice_speak_text,
+            voice_speak_stop,
             voice_speak_push,
             voice_speak_flush,
             list_provider_catalog,

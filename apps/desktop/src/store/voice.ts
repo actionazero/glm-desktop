@@ -35,11 +35,14 @@ interface VoiceStore {
    * les tokens suivants ne relancent pas Piper pour ce message.
    */
   speechMutedFor: string | null;
+  /** Message en cours de lecture via le bouton « Lire à voix haute ». */
+  speakingMessageId: string | null;
 
   refresh: () => Promise<void>;
   start: () => Promise<void>;
   stop: () => Promise<void>;
   interrupt: () => Promise<void>;
+  toggleMessageSpeech: (messageId: string, text: string, voiceId?: string | null) => Promise<void>;
   onState: (payload: VoiceStatePayload) => void;
   onTranscript: (payload: VoiceTranscriptPayload) => void;
   onLevel: (payload: VoiceLevelPayload) => void;
@@ -77,12 +80,16 @@ export const useVoiceStore = create<VoiceStore>()((set, get) => ({
   error: null,
   bargeInAt: null,
   speechMutedFor: null,
+  speakingMessageId: null,
 
   refresh: async () => {
     if (!inTauri()) return;
     try {
       const status = await invoke<VoiceSessionStatus>("voice_conversation_status");
-      set(statusPatch(status));
+      set({
+        ...statusPatch(status),
+        speakingMessageId: status.state === "speaking" ? get().speakingMessageId : null,
+      });
     } catch (error) {
       set({ error: errorMessage(error) });
     }
@@ -96,7 +103,12 @@ export const useVoiceStore = create<VoiceStore>()((set, get) => ({
     set({ error: null });
     try {
       const status = await invoke<VoiceSessionStatus>("voice_conversation_start");
-      set({ ...statusPatch(status), bargeInAt: null, speechMutedFor: null });
+      set({
+        ...statusPatch(status),
+        bargeInAt: null,
+        speechMutedFor: null,
+        speakingMessageId: null,
+      });
     } catch (error) {
       set({ error: errorMessage(error), active: false, mode: "idle" });
     }
@@ -106,10 +118,13 @@ export const useVoiceStore = create<VoiceStore>()((set, get) => ({
     if (!inTauri()) return;
     // Ne pas relire la fin du message en cours si la lecture auto est active.
     const stream = useChatStore.getState().stream;
-    set({ speechMutedFor: stream?.messageId ?? get().speechMutedFor });
+    set({
+      speechMutedFor: stream?.messageId ?? get().speechMutedFor,
+      speakingMessageId: null,
+    });
     try {
       const status = await invoke<VoiceSessionStatus>("voice_conversation_stop");
-      set({ ...statusPatch(status), level: 0, bargeInAt: null });
+      set({ ...statusPatch(status), level: 0, bargeInAt: null, speakingMessageId: null });
     } catch (error) {
       set({ error: errorMessage(error) });
     }
@@ -118,12 +133,44 @@ export const useVoiceStore = create<VoiceStore>()((set, get) => ({
   interrupt: async () => {
     if (!inTauri()) return;
     const stream = useChatStore.getState().stream;
-    set({ speechMutedFor: stream?.messageId ?? null, bargeInAt: Date.now() });
+    set({
+      speechMutedFor: stream?.messageId ?? null,
+      bargeInAt: Date.now(),
+      speakingMessageId: null,
+    });
     try {
       const status = await invoke<VoiceSessionStatus>("voice_interrupt");
-      set(statusPatch(status));
+      set({ ...statusPatch(status), speakingMessageId: null });
     } catch (error) {
       set({ error: errorMessage(error) });
+    }
+  },
+
+  toggleMessageSpeech: async (messageId, text, voiceId = null) => {
+    if (!inTauri()) return;
+    const current = get().speakingMessageId;
+    if (current === messageId) {
+      set({ speakingMessageId: null, error: null });
+      try {
+        const status = await invoke<VoiceSessionStatus>("voice_speak_stop");
+        set({ ...statusPatch(status), speakingMessageId: null });
+      } catch (error) {
+        set({ error: errorMessage(error) });
+      }
+      return;
+    }
+    if (current) {
+      try {
+        await invoke("voice_speak_stop");
+      } catch {
+        // La nouvelle lecture remplace l'ancienne même si l'arrêt échoue.
+      }
+    }
+    set({ speakingMessageId: messageId, error: null });
+    try {
+      await invoke("voice_speak_text", { text, voiceId });
+    } catch (error) {
+      set({ speakingMessageId: null, error: errorMessage(error) });
     }
   },
 
@@ -138,11 +185,12 @@ export const useVoiceStore = create<VoiceStore>()((set, get) => ({
         speechMutedFor: chat.stream?.messageId ?? get().speechMutedFor,
       });
     }
-    set({
+    set((state) => ({
       active: payload.active,
       mode: payload.state,
       error: payload.error,
-    });
+      speakingMessageId: payload.state === "speaking" ? state.speakingMessageId : null,
+    }));
   },
 
   onTranscript: (payload) => {

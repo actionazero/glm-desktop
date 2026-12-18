@@ -10,6 +10,7 @@ import {
   Pencil,
   RefreshCw,
   ShieldAlert,
+  Square,
   Volume2,
   Wrench,
   X,
@@ -23,6 +24,7 @@ import { ConnectorIcon } from "../lib/connectorIcons";
 import { documentSourcesFromToolCalls } from "../lib/documents";
 import { useChatStore } from "../store/chat";
 import { useAppStore } from "../store/app";
+import { useVoiceStore } from "../store/voice";
 import { translate, type MessageKey } from "../i18n";
 
 function useT() {
@@ -55,6 +57,8 @@ export const MessageItem = memo(function MessageItem({
   const setArtifact = useAppStore((state) => state.setArtifact);
   const togglePanel = useAppStore((state) => state.togglePanel);
   const voice = useChatStore((state) => state.voice);
+  const speakingMessageId = useVoiceStore((state) => state.speakingMessageId);
+  const toggleMessageSpeech = useVoiceStore((state) => state.toggleMessageSpeech);
   const allToolCalls = useChatStore((state) => state.toolCalls);
   const toolCalls = useMemo(
     () => allToolCalls.filter((call) => call.messageId === message.id),
@@ -402,22 +406,28 @@ export const MessageItem = memo(function MessageItem({
           >
             <GitBranch size={14} />
           </button>
-          {voice?.ttsReady && (
-            <button
-              type="button"
-              className="message-action"
-              onClick={() =>
-                void invoke("speak", {
-                  text: message.content,
-                  voiceId: bot?.voiceId ?? null,
-                })
-              }
-              title={t("message.speak")}
-              aria-label={t("message.speak")}
-            >
-              <Volume2 size={14} />
-            </button>
-          )}
+          {voice?.ttsReady &&
+            (() => {
+              const speaking = speakingMessageId === message.id;
+              return (
+                <button
+                  type="button"
+                  className={`message-action message-action--speak ${speaking ? "is-active" : ""}`}
+                  onClick={() =>
+                    void toggleMessageSpeech(message.id, message.content, bot?.voiceId ?? null)
+                  }
+                  title={speaking ? t("message.stopSpeaking") : t("message.speak")}
+                  aria-label={speaking ? t("message.stopSpeaking") : t("message.speak")}
+                  aria-pressed={speaking}
+                >
+                  {speaking ? (
+                    <Square size={12} strokeWidth={2} fill="currentColor" />
+                  ) : (
+                    <Volume2 size={14} />
+                  )}
+                </button>
+              );
+            })()}
           {artifacts.length > 0 && (
             <button
               type="button"

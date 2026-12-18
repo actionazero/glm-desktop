@@ -2,6 +2,30 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.15.5] — 2026-12-18
+
+### Corrigé
+- **Lecture vocale des messages à bascule** : le bouton haut-parleur d’un
+  message lance désormais la lecture via le moteur vocal annulable
+  (`voice_speak_text`) et devient un bouton **Arrêter la lecture** actif
+  (icône carré, `aria-pressed`) pendant la lecture ; un second clic arrête la
+  lecture (`voice_speak_stop`) sans toucher à l’écoute continue ni déclencher
+  de barge-in. La fin naturelle de lecture réinitialise automatiquement le
+  bouton via `voice://state` ; cliquer sur un autre message bascule la
+  lecture proprement.
+- **Backend voix** : commande `voice_speak_stop` et méthode
+  `VoiceEngine::stop_speaking` (arrêt de Piper/aplay, file vidée, état
+  Idle/Listening émis sans barge-in) ; `speak_text` refuse un texte sans
+  contenu lisible.
+
+### Vérifié
+- `pnpm check` vert : **302 tests Vitest / 69 fichiers**, **634 tests Rust
+  passés / 24 ignorés**, **38 tests E2E / 11 fichiers**, axe-core 0 violation,
+  `cargo fmt --check`, clippy `--workspace --all-targets -D warnings`.
+- Tests Vitest : `MessageSpeech.test.tsx` (bascule lecture/arrêt, état actif,
+  synchronisation `voice://state`, reset en fin de lecture).
+- Test Rust : refus d’une lecture sans texte lisible et arrêt idempotent.
+
 ## [2.15.4] — 2026-12-18
 
 ### Modifié

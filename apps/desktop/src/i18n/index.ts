@@ -991,6 +991,7 @@ const fr = {
   "composer.voiceUnavailable":
     "Dictée indisponible : activez Superwhisper ou configurez whisper-cli dans Réglages → Voix.",
   "message.speak": "Lire à voix haute",
+  "message.stopSpeaking": "Arrêter la lecture",
   "message.artifact": "Ouvrir l'artifact",
   "artifact.empty":
     "Aucun artifact pour l'instant. Demandez à GLM un rapport HTML ou un graphique.",
@@ -2962,6 +2963,7 @@ const en: Record<MessageKey, string> = {
   "composer.voiceUnavailable":
     "Dictation unavailable: enable Superwhisper or configure whisper-cli in Settings → Voice.",
   "message.speak": "Read aloud",
+  "message.stopSpeaking": "Stop reading",
   "message.artifact": "Open artifact",
   "artifact.empty": "No artifact yet. Ask GLM for an HTML report or a chart.",
   "artifact.copy": "Copy code",

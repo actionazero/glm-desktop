@@ -95,6 +95,13 @@ pub fn voice_speak_text(
     state.voice.speak_text(&text, app)
 }
 
+/// Arrête la lecture ponctuelle d'un message (sans barge-in).
+#[tauri::command(async)]
+pub fn voice_speak_stop(state: State<'_, AppState>) -> VoiceSessionStatus {
+    let app = app_handle(&state);
+    state.voice.stop_speaking(app)
+}
+
 /// Lecture au fil de l'eau : reçoit un delta de génération et joue les
 /// phrases complètes dès qu'elles sont disponibles.
 #[tauri::command(async)]

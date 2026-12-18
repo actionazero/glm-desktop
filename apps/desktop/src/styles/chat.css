@@ -359,6 +359,11 @@
   cursor: default;
 }
 
+.message-action.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-2);
+}
+
 /* ---------------- Édition d'un message ---------------- */
 
 .message-edit {

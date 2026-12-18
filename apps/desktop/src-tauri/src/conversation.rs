@@ -302,6 +302,26 @@ impl VoiceEngine {
         self.status()
     }
 
+    /// Arrête la lecture en cours depuis le bouton d'un message, sans
+    /// marquer de barge-in ni toucher à l'écoute continue.
+    pub fn stop_speaking(&self, app: Option<AppHandle>) -> VoiceSessionStatus {
+        let was_speaking = self.interrupt_playback();
+        if was_speaking || lock(&self.state).mode == VoiceModeState::Speaking {
+            let active = self.is_active();
+            self.emit_state(
+                &app,
+                if active {
+                    VoiceModeState::Listening
+                } else {
+                    VoiceModeState::Idle
+                },
+                false,
+                None,
+            );
+        }
+        self.status()
+    }
+
     /// Interrompt la lecture en cours (bouton UI ou barge-in) sans arrêter
     /// l'écoute. Retourne le statut mis à jour.
     pub fn interrupt(&self, app: Option<AppHandle>) -> VoiceSessionStatus {
@@ -604,7 +624,9 @@ impl VoiceEngine {
         if phrases.is_empty() {
             return Err("Texte vide.".into());
         }
-        self.enqueue(app, phrases);
+        if self.enqueue(app, phrases) == 0 {
+            return Err("Aucun texte lisible à voix haute.".into());
+        }
         Ok(())
     }
 
@@ -1132,6 +1154,18 @@ mod tests {
         assert!(!config.settings.barge_in);
         assert_eq!(config.settings.silence_ms, 300);
         assert_eq!(config.settings.vad_sensitivity, 1.0);
+    }
+
+    #[test]
+    fn une_lecture_sans_texte_lisible_est_refusee() {
+        let (engine, _dir) = moteur_de_test();
+        let error = engine
+            .speak_text("https://exemple.fr/seul", None)
+            .expect_err("texte illisible");
+        assert!(error.contains("lisible"), "{error}");
+        let status = engine.stop_speaking(None);
+        assert!(!status.speaking);
+        assert_eq!(status.state, VoiceModeState::Idle);
     }
 
     /// Annulation réelle d'une lecture Piper : le PID d'aplay/Piper est tué
