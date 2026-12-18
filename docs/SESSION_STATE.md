@@ -1,3 +1,33 @@
+# État de session — 2026-12-18 — Release 2.15.4 (bouton souvenirs injectés)
+
+## Correctif 2.15.4
+
+- Demande : remplacer la rangée de puces « Souvenirs utilisés » au-dessus du
+  composer (brain injections) par un bouton compact.
+- Implémentation : suppression du bloc `.composer-memories` et de ses chips ;
+  ajout dans la barre d’actions du composer d’un bouton icône cerveau
+  (`composer-memory-button`, style icône de l’application) toujours disponible,
+  actif avec un badge compteur quand des souvenirs sont injectés, tooltip
+  contenant le contenu des souvenirs et clic ouvrant le panneau Mémoire
+  utilisateur. i18n fr/en et `ComposerMemory.test.tsx` ajoutés.
+- Vérifications : `pnpm check` vert (**300 Vitest / 68 fichiers**, **633 Rust
+  passés / 24 ignorés**, **38 E2E / 11 fichiers**, axe 0) ; tests ciblés
+  Composer/Mémoire verts.
+- Assets : `glm-desktop-2.15.4-1-x86_64.pkg.tar.zst` (20 654 074 octets,
+  SHA256 `a961975cfd4e4fd19988943fa4ec209f5e046874e58723d025c6eaf5a8a44573`) ;
+  `GLM-Desktop_2.15.4_amd64.AppImage` (119 060 984 octets, SHA256
+  `163c9281fdffdf830208cb8ed6f27fd501ff8de7a6fc12728b95c032094f1541`) ;
+  signatures GPG/Minisign vérifiées (`GLM_STARTUP_MS=1148`).
+- Publication : commit `4ecbb54`, tag signé GPG `v2.15.4`, release GitHub
+  `https://github.com/actionazero/glm-desktop/releases/tag/v2.15.4` (7 assets).
+- Installation locale : `pkexec pacman -U` OK, `pacman -Q glm-desktop` =
+  `2.15.4-1`, `glm --version` = `glm 2.15.4`, `glm doctor` OK ; démarrage
+  installé sur base isolée `GLM_STARTUP_MS=553` (RSS 606 Mio, PSS 313 Mio).
+- Nettoyage : toolchain temporaire `/tmp/opencode/glm-tools`, répertoire de
+  release, logs, `target/`, `node_modules/`, `apps/desktop/{dist,node_modules,e2e-artifacts,src-tauri/gen}`,
+  `pkg/`, `src/`, paquet local et fichiers temporaires supprimés ; arbre git
+  propre.
+
 # État de session — 2026-12-18 — Release 2.15.3 (correction mise en page Modèle / checkpoint)
 
 ## Correctif 2.15.3

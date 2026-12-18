@@ -19,6 +19,22 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - Tests Vitest : `ComposerMemory.test.tsx` (absence de puces, compteur,
   tooltip, ouverture du panneau, bouton disponible sans souvenir).
 
+### Assets
+- `glm-desktop-2.15.4-1-x86_64.pkg.tar.zst` (20 654 074 octets, SHA256
+  `a961975cfd4e4fd19988943fa4ec209f5e046874e58723d025c6eaf5a8a44573`) ;
+- `GLM-Desktop_2.15.4_amd64.AppImage` (119 060 984 octets, SHA256
+  `163c9281fdffdf830208cb8ed6f27fd501ff8de7a6fc12728b95c032094f1541`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=1148`).
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.15.4-1`,
+  `glm --version` = `glm 2.15.4`, `glm doctor` OK ; base réelle en schéma v32 ;
+  démarrage installé sur base isolée `GLM_STARTUP_MS=553` (RSS 606 Mio,
+  PSS 313 Mio).
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.15.4`
+  (commit `4ecbb54`, tag signé GPG `v2.15.4`, 7 assets).
+
 ## [2.15.3] — 2026-12-18
 
 ### Corrigé
