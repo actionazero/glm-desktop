@@ -21,12 +21,10 @@ import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { errorMessage, inTauri } from "../lib/tauri";
 import { VIRTUALIZE_THRESHOLD, useScrollMargin } from "../lib/virtualList";
-import {
-  IMAGE_SIZE_PRESETS,
-  filterGallery,
-  formatImageBytes,
-  formatImageDate,
-} from "../lib/images";
+import { filterGallery, formatImageBytes, formatImageDate } from "../lib/images";
+import { requireSocialPreset, resolvePresetDimensions } from "../lib/socialPresets";
+import { useGalleryStore } from "../store/gallery";
+import { SocialPresetPicker } from "./SocialPresetPicker";
 import { translate, type MessageKey } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
 
@@ -57,7 +55,11 @@ export function GalleryView() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [prompt, setPrompt] = useState("");
-  const [size, setSize] = useState(1024);
+  const selectedPresetId = useGalleryStore((state) => state.selectedPresetId);
+  const customWidth = useGalleryStore((state) => state.customWidth);
+  const customHeight = useGalleryStore((state) => state.customHeight);
+  const selectedPreset = requireSocialPreset(selectedPresetId);
+  const presetDimensions = resolvePresetDimensions(selectedPresetId, customWidth, customHeight);
   const [pendingDelete, setPendingDelete] = useState<GalleryImage | null>(null);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
@@ -117,7 +119,7 @@ export function GalleryView() {
     try {
       const image = await invoke<GalleryImage>("images_generate", {
         prompt: prompt.trim(),
-        size,
+        size: presetDimensions.width,
       });
       setNotice(t("images.generated", { path: image.path }));
       setPrompt("");
@@ -405,25 +407,38 @@ export function GalleryView() {
               disabled={generating}
             />
           </div>
-          <label className="gallery-size">
-            <span>{t("images.size")}</span>
-            <select
-              value={size}
-              onChange={(event) => setSize(Number(event.target.value))}
-              disabled={generating}
-            >
-              {IMAGE_SIZE_PRESETS.map((value) => (
-                <option key={value} value={value}>
-                  {value} × {value}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SocialPresetPicker t={t} disabled={generating} />
           <button type="submit" className="cta-button" disabled={generating || !prompt.trim()}>
             <Sparkles size={15} strokeWidth={1.6} />
             {t("images.generate")}
           </button>
         </form>
+
+        <div className="gallery-preset-preview">
+          <div
+            className="gallery-preset-frame"
+            style={{ aspectRatio: `${presetDimensions.width} / ${presetDimensions.height}` }}
+            aria-label={t("images.presetPreview", {
+              width: presetDimensions.width,
+              height: presetDimensions.height,
+            })}
+            role="img"
+          >
+            <span>
+              {presetDimensions.width} × {presetDimensions.height}
+            </span>
+          </div>
+          <div className="gallery-preset-caption">
+            <strong>
+              {t(`social.platform.${selectedPreset.platform}` as MessageKey)} ·{" "}
+              {t(selectedPreset.label_key as MessageKey)}
+            </strong>
+            <span>
+              {presetDimensions.width}×{presetDimensions.height} · {selectedPreset.ratio} ·{" "}
+              {t(selectedPreset.usage_key as MessageKey)}
+            </span>
+          </div>
+        </div>
 
         <section
           ref={gridRef}
