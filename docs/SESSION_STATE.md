@@ -1,3 +1,32 @@
+# État de session — 2026-12-18 — Release 2.15.6 (scroll page Compétences)
+
+## Correctif 2.15.6
+
+- Cause : `.skills-view` et son layout (`.skills-column`, `.skills-header`,
+  `.skills-title`, `.skills-subtitle`) étaient définis dans `mcp.css`, chargé
+  uniquement par `McpView` (lazy). Ouverte directement après démarrage, la
+  page Compétences n’avait donc ni `overflow-y: auto`, ni `flex: 1`, ni
+  `min-height: 0` : contenu coupé et page impossible à défiler.
+- Correctif : déplacement des règles de layout Compétences dans `skills.css`
+  (chargé avec le chunk SkillsView) ; `mcp.css` ne garde que les règles MCP ;
+  test de contrat CSS ajouté dans `LayoutSpacing.test.ts`.
+- Vérifications : `pnpm check` vert (**303 Vitest / 69 fichiers**, **634 Rust
+  passés / 24 ignorés**, **38 E2E / 11 fichiers**, axe 0).
+- Assets : `glm-desktop-2.15.6-1-x86_64.pkg.tar.zst` (20 672 031 octets,
+  SHA256 `d84ab8ab452dd5351f57b5393819d6f0d02b9371a7db47916cf401dfea816d50`) ;
+  `GLM-Desktop_2.15.6_amd64.AppImage` (119 069 176 octets, SHA256
+  `09462e434d66debb211a137889f7ac18fa98965c76e89ed1fd9dc54608e46e57`) ;
+  signatures GPG/Minisign vérifiées (`GLM_STARTUP_MS=1114`).
+- Publication : commit `7c00a62`, tag signé GPG `v2.15.6`, release GitHub
+  `https://github.com/actionazero/glm-desktop/releases/tag/v2.15.6` (7 assets).
+- Installation locale : `pkexec pacman -U` OK, `pacman -Q glm-desktop` =
+  `2.15.6-1`, `glm --version` = `glm 2.15.6`, `glm doctor` OK ; démarrage
+  installé sur base isolée `GLM_STARTUP_MS=520` (RSS 612 Mio, PSS 315 Mio).
+- Nettoyage : toolchain temporaire `/tmp/opencode/glm-tools`, répertoire de
+  release, logs, `target/`, `node_modules/`, `apps/desktop/{dist,node_modules,e2e-artifacts,src-tauri/gen}`,
+  `pkg/`, `src/`, paquet local et fichiers temporaires supprimés ; arbre git
+  propre.
+
 # État de session — 2026-12-18 — Release 2.15.5 (lecture vocale à bascule)
 
 ## Correctif 2.15.5

@@ -19,6 +19,21 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   passés / 24 ignorés**, **38 tests E2E / 11 fichiers**, axe-core 0 violation,
   `cargo fmt --check`, clippy `--workspace --all-targets -D warnings`.
 
+### Assets
+- `glm-desktop-2.15.6-1-x86_64.pkg.tar.zst` (20 672 031 octets, SHA256
+  `d84ab8ab452dd5351f57b5393819d6f0d02b9371a7db47916cf401dfea816d50`) ;
+- `GLM-Desktop_2.15.6_amd64.AppImage` (119 069 176 octets, SHA256
+  `09462e434d66debb211a137889f7ac18fa98965c76e89ed1fd9dc54608e46e57`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=1114`).
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.15.6-1`,
+  `glm --version` = `glm 2.15.6`, `glm doctor` OK ; démarrage installé sur
+  base isolée `GLM_STARTUP_MS=520` (RSS 612 Mio, PSS 315 Mio).
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.15.6`
+  (commit `7c00a62`, tag signé GPG `v2.15.6`, 7 assets).
+
 ## [2.15.5] — 2026-12-18
 
 ### Corrigé
