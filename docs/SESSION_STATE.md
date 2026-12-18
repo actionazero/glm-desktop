@@ -1,3 +1,58 @@
+# État de session — 2026-12-18 — Release 2.16.0 (capacités étendues)
+
+## Ajouté — capacités étendues (branche `feature/2.16.0-capacites`)
+
+- **38 compétences intégrées (26 → 38)** : ajout de `sql-optimisation`,
+  `regex-maitre`, `performance-web`, `api-rest`, `conteneurs-docker`,
+  `seo-audit`, `accessibilite-web`, `veille-concurrentielle`,
+  `plan-formation`, `automatisation-cli`, `maths-resolution`,
+  `veille-technologique` (documents denses ≥ 60 lignes, frontmatter complet,
+  `BUILTIN_SKILLS` à 38, tests et compteur de seed mis à jour) ; i18n
+  fr/en « 38 d'un coup / all 38 at once ».
+- **11 serveurs MCP préconfigurés (5 → 11)** : `context7`
+  (`npx -y @upstash/context7-mcp`), `sequential-thinking`
+  (`npx -y @modelcontextprotocol/server-sequential-thinking`), `memory`
+  (`npx -y @modelcontextprotocol/server-memory`), `fetch`
+  (`uvx mcp-server-fetch`), `git` (`uvx mcp-server-git`), `time`
+  (`uvx mcp-server-time`), tous `INSERT OR IGNORE`/stdio/activés. Paquets
+  vérifiés sur npm (4.9.15, 2.2.2, 2.2.4) et PyPI (2026.12.18) avant
+  inscription ; aucun changement de nom. Test des 6 ids (unicité, enabled,
+  commande, args) ajouté.
+- **18 bots prédéfinis (12 → 18)** : six personas françaises denses
+  (`SQL_PERSONA`, `DESIGNER_PERSONA`, `DATAVIZ_PERSONA`,
+  `NEGOCIATEUR_PERSONA`, `ARCHITECTE_PERSONA`, `CHEF_PROJET_PERSONA`) et
+  bots `sql`, `designer`, `dataviz`, `negociateur`, `architecte`,
+  `chef-projet` avec avatars déterministes ; tests glm-memory et
+  restauration `commands.rs` mis à jour (18/17/18).
+- **6 outils d'agent (39 → 45)** : `directory_tree`, `find_file`,
+  `count_lines`, `list_processes`, `http_request`, `append_file` avec
+  schémas, dispatch, helpers `tree_lines`/`find_files_by_name` (exclusions
+  `.git`/`node_modules`, chemins sensibles, limites), verdicts `classify`
+  Safe pour `http_request`/`list_processes`, `http_request` encapsulé en
+  contenu externe non fiable et tests dédiés (3 tests).
+- **Version 2.16.0** alignée (Cargo.toml/Cargo.lock, manifests npm/Tauri,
+  PKGBUILD, packaging/release, README exemples) et CHANGELOG/README mis à
+  jour. Départ réel du dépôt : **2.15.7** (le prompt indiquait 2.15.6) ;
+  dérive signalée ici, aucun schéma SQLite modifié (v32), aucune nouvelle
+  dépendance.
+
+## Vérifications
+
+- `pnpm check` vert : **306 tests Vitest / 70 fichiers**, **637 tests Rust
+  passés / 24 ignorés** (634 avant + 3 tests d'outils), **38 tests E2E / 11
+  fichiers**, axe-core 0 violation, `cargo fmt --check`, clippy
+  `--workspace --all-targets -D warnings`.
+- Ciblé : `cargo test -p glm-core -p glm-memory` (14 + 89 tests, 18 presets,
+  11 serveurs MCP), `builtin_library_is_complete_and_dense` (38 skills),
+  `tools::tests` (dont les 6 nouveaux outils).
+
+## Nettoyage
+
+- Toolchain temporaire `/tmp/opencode/glm-tools`, logs de check,
+  `target/`, `node_modules/`, `apps/desktop/{dist,node_modules,e2e-artifacts,src-tauri/gen}`
+  supprimés ; arbre git propre sur la branche `feature/2.16.0-capacites`,
+  prêt pour la revue/le commit unique de mission.
+
 # État de session — 2026-12-18 — Release 2.15.7 (modèles par défaut configurables)
 
 ## Correctif 2.15.7

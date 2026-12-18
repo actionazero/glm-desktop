@@ -188,7 +188,7 @@ const fr = {
   "settings.loading": "Chargement de la section…",
   "settings.integrations.skillsAuto": "Chargement automatique des compétences",
   "settings.integrations.skillsAutoHint":
-    "Injecte la méthodologie des compétences pertinentes (nom, description, mots-clés), jamais les 24 d'un coup.",
+    "Injecte la méthodologie des compétences pertinentes (nom, description, mots-clés), jamais les 38 d'un coup.",
   "composer.skillUnknown": "Compétence introuvable : {name}",
 
   "composer.stop": "Arrêter la génération",
@@ -2183,7 +2183,7 @@ const en: Record<MessageKey, string> = {
   "settings.loading": "Loading section…",
   "settings.integrations.skillsAuto": "Automatic skill loading",
   "settings.integrations.skillsAutoHint":
-    "Injects the methodology of relevant skills (name, description, keywords), never all 24 at once.",
+    "Injects the methodology of relevant skills (name, description, keywords), never all 38 at once.",
   "composer.skillUnknown": "Skill not found: {name}",
 
   "composer.stop": "Stop generation",

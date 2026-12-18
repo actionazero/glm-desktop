@@ -3769,6 +3769,53 @@ impl Db {
              VALUES ('glm-studio', 'Studio vidéo', ?1, ?2, '{}', 'stdio', 1, ?3)",
             params![&cli, studio_args, now],
         )?;
+        let context7_args =
+            serde_json::to_string(&["-y", "@upstash/context7-mcp"]).unwrap_or_else(|_| "[]".into());
+        connection.execute(
+            "INSERT OR IGNORE INTO mcp_servers
+                (id, name, command, args, env, transport, enabled, created_at)
+             VALUES ('context7', 'Context7 (docs à jour)', 'npx', ?1, '{}', 'stdio', 1, ?2)",
+            params![context7_args, now],
+        )?;
+        let sequential_thinking_args =
+            serde_json::to_string(&["-y", "@modelcontextprotocol/server-sequential-thinking"])
+                .unwrap_or_else(|_| "[]".into());
+        connection.execute(
+            "INSERT OR IGNORE INTO mcp_servers
+                (id, name, command, args, env, transport, enabled, created_at)
+             VALUES ('sequential-thinking', 'Sequential Thinking', 'npx', ?1, '{}', 'stdio', 1, ?2)",
+            params![sequential_thinking_args, now],
+        )?;
+        let memory_args = serde_json::to_string(&["-y", "@modelcontextprotocol/server-memory"])
+            .unwrap_or_else(|_| "[]".into());
+        connection.execute(
+            "INSERT OR IGNORE INTO mcp_servers
+                (id, name, command, args, env, transport, enabled, created_at)
+             VALUES ('memory', 'Memory (graphe)', 'npx', ?1, '{}', 'stdio', 1, ?2)",
+            params![memory_args, now],
+        )?;
+        let fetch_args =
+            serde_json::to_string(&["mcp-server-fetch"]).unwrap_or_else(|_| "[]".into());
+        connection.execute(
+            "INSERT OR IGNORE INTO mcp_servers
+                (id, name, command, args, env, transport, enabled, created_at)
+             VALUES ('fetch', 'Fetch (lecture web)', 'uvx', ?1, '{}', 'stdio', 1, ?2)",
+            params![fetch_args, now],
+        )?;
+        let git_args = serde_json::to_string(&["mcp-server-git"]).unwrap_or_else(|_| "[]".into());
+        connection.execute(
+            "INSERT OR IGNORE INTO mcp_servers
+                (id, name, command, args, env, transport, enabled, created_at)
+             VALUES ('git', 'Git', 'uvx', ?1, '{}', 'stdio', 1, ?2)",
+            params![git_args, now],
+        )?;
+        let time_args = serde_json::to_string(&["mcp-server-time"]).unwrap_or_else(|_| "[]".into());
+        connection.execute(
+            "INSERT OR IGNORE INTO mcp_servers
+                (id, name, command, args, env, transport, enabled, created_at)
+             VALUES ('time', 'Time (fuseaux)', 'uvx', ?1, '{}', 'stdio', 1, ?2)",
+            params![time_args, now],
+        )?;
         Ok(())
     }
 
@@ -8649,10 +8696,10 @@ mod m2_tests {
     }
 
     #[test]
-    fn seeds_the_twelve_preset_bots() {
+    fn seeds_the_eighteen_preset_bots() {
         let db = db();
         let bots = db.list_bots().expect("bots");
-        assert_eq!(bots.len(), 12);
+        assert_eq!(bots.len(), 18);
         let ids: Vec<&str> = bots.iter().map(|bot| bot.id.as_str()).collect();
         for expected in [
             "glm",
@@ -8667,6 +8714,12 @@ mod m2_tests {
             "brainstorm",
             "devops",
             "chef-produit",
+            "sql",
+            "designer",
+            "dataviz",
+            "negociateur",
+            "architecte",
+            "chef-projet",
         ] {
             assert!(
                 ids.contains(&expected),
@@ -8694,7 +8747,7 @@ mod m2_tests {
             )
             .expect("création");
         assert!(!bot.is_preset);
-        assert_eq!(db.list_bots().expect("bots").len(), 13);
+        assert_eq!(db.list_bots().expect("bots").len(), 19);
 
         let updated = db
             .update_bot(&bot.id, "Mathieu 2", "Nouvelle persona.", "mathieu-2", None)
@@ -8703,7 +8756,7 @@ mod m2_tests {
         assert_eq!(updated.avatar_seed, "mathieu-2");
 
         db.delete_bot(&bot.id).expect("suppression");
-        assert_eq!(db.list_bots().expect("bots").len(), 12);
+        assert_eq!(db.list_bots().expect("bots").len(), 18);
     }
 
     #[test]
@@ -9124,7 +9177,7 @@ mod m2_tests {
 
         let db = Db::open(&path).expect("migration");
         assert_eq!(db.schema_version().expect("version"), SCHEMA_VERSION);
-        assert_eq!(db.list_bots().expect("bots").len(), 12);
+        assert_eq!(db.list_bots().expect("bots").len(), 18);
         let found = db.search_messages("migration", 5).expect("recherche");
         assert_eq!(found.len(), 1);
         assert_eq!(db.require_session("s1").expect("session").bot_id, "glm");
@@ -10445,6 +10498,36 @@ mod user_memory_tests {
         assert!(studio.enabled);
         assert_eq!(studio.command, cli.to_string_lossy());
         assert_eq!(studio.args, vec!["mcp", "serve-studio"]);
+        for (id, command, args) in [
+            ("context7", "npx", vec!["-y", "@upstash/context7-mcp"]),
+            (
+                "sequential-thinking",
+                "npx",
+                vec!["-y", "@modelcontextprotocol/server-sequential-thinking"],
+            ),
+            (
+                "memory",
+                "npx",
+                vec!["-y", "@modelcontextprotocol/server-memory"],
+            ),
+            ("fetch", "uvx", vec!["mcp-server-fetch"]),
+            ("git", "uvx", vec!["mcp-server-git"]),
+            ("time", "uvx", vec!["mcp-server-time"]),
+        ] {
+            let server = servers
+                .iter()
+                .find(|server| server.id == id)
+                .unwrap_or_else(|| panic!("serveur {id} manquant"));
+            assert!(server.enabled, "{id} désactivé");
+            assert_eq!(server.command, command, "{id}");
+            assert_eq!(server.args, args, "{id}");
+            assert!(!server.args.is_empty(), "{id} sans args");
+            assert_eq!(
+                servers.iter().filter(|server| server.id == id).count(),
+                1,
+                "{id} dupliqué"
+            );
+        }
     }
 
     #[test]

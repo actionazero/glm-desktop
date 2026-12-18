@@ -2074,11 +2074,11 @@ mod tests {
             db.schema_version().expect("v"),
             db.list_bots().expect("bots").len()
         );
-        assert_eq!(db.list_bots().expect("bots").len(), 12);
+        assert_eq!(db.list_bots().expect("bots").len(), 18);
 
-        // 12 prédéfinis + restauration non destructive.
+        // 18 prédéfinis + restauration non destructive.
         db.delete_bot("tuteur").expect("suppression prédéfinie");
-        assert_eq!(db.list_bots().expect("bots").len(), 11);
+        assert_eq!(db.list_bots().expect("bots").len(), 17);
         let mut brainstorm = db.require_bot("brainstorm").expect("brainstorm");
         brainstorm.persona = "Persona personnalisée conservée.".into();
         db.save_bot(&glm_memory::BotInput {
@@ -2099,12 +2099,12 @@ mod tests {
         .expect("modif brainstorm");
         let restored = db.restore_builtin_bots().expect("restauration");
         assert_eq!(restored, 1);
-        assert_eq!(db.list_bots().expect("bots").len(), 12);
+        assert_eq!(db.list_bots().expect("bots").len(), 18);
         assert_eq!(
             db.require_bot("brainstorm").expect("brainstorm").persona,
             "Persona personnalisée conservée."
         );
-        eprintln!("PREUVE presets: 12 bots, 1 restauré, modification utilisateur conservée");
+        eprintln!("PREUVE presets: 18 bots, 1 restauré, modification utilisateur conservée");
 
         // Provider local de preuve + clé temporaire au trousseau.
         db.save_provider(

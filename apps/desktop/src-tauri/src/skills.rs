@@ -127,6 +127,54 @@ pub const BUILTIN_SKILLS: &[(&str, &str)] = &[
         "video-producer",
         include_str!("../builtin-skills/video-producer/SKILL.md"),
     ),
+    (
+        "sql-optimisation",
+        include_str!("../builtin-skills/sql-optimisation/SKILL.md"),
+    ),
+    (
+        "regex-maitre",
+        include_str!("../builtin-skills/regex-maitre/SKILL.md"),
+    ),
+    (
+        "performance-web",
+        include_str!("../builtin-skills/performance-web/SKILL.md"),
+    ),
+    (
+        "api-rest",
+        include_str!("../builtin-skills/api-rest/SKILL.md"),
+    ),
+    (
+        "conteneurs-docker",
+        include_str!("../builtin-skills/conteneurs-docker/SKILL.md"),
+    ),
+    (
+        "seo-audit",
+        include_str!("../builtin-skills/seo-audit/SKILL.md"),
+    ),
+    (
+        "accessibilite-web",
+        include_str!("../builtin-skills/accessibilite-web/SKILL.md"),
+    ),
+    (
+        "veille-concurrentielle",
+        include_str!("../builtin-skills/veille-concurrentielle/SKILL.md"),
+    ),
+    (
+        "plan-formation",
+        include_str!("../builtin-skills/plan-formation/SKILL.md"),
+    ),
+    (
+        "automatisation-cli",
+        include_str!("../builtin-skills/automatisation-cli/SKILL.md"),
+    ),
+    (
+        "maths-resolution",
+        include_str!("../builtin-skills/maths-resolution/SKILL.md"),
+    ),
+    (
+        "veille-technologique",
+        include_str!("../builtin-skills/veille-technologique/SKILL.md"),
+    ),
 ];
 
 const MATCH_THRESHOLD: f64 = 4.0;
@@ -1072,7 +1120,7 @@ mod tests {
 
     #[test]
     fn builtin_library_is_complete_and_dense() {
-        assert_eq!(BUILTIN_SKILLS.len(), 26);
+        assert_eq!(BUILTIN_SKILLS.len(), 38);
         for (id, document) in BUILTIN_SKILLS {
             let skill = parse_skill(id, document, Path::new(id));
             assert!(!skill.name.is_empty(), "{id}");
@@ -1193,7 +1241,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("tempdir");
         std::env::set_var("XDG_DATA_HOME", directory.path());
         let first = seed_builtin_skills().expect("seed");
-        assert_eq!(first, 26);
+        assert_eq!(first, 38);
         let second = seed_builtin_skills().expect("seed 2");
         assert_eq!(second, 0);
 

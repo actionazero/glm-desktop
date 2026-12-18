@@ -2,6 +2,50 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.16.0] — 2026-12-18
+
+### Ajouté
+- **Douze nouvelles compétences intégrées (26 → 38)** : `sql-optimisation`,
+  `regex-maitre`, `performance-web`, `api-rest`, `conteneurs-docker`,
+  `seo-audit`, `accessibilite-web`, `veille-concurrentielle`,
+  `plan-formation`, `automatisation-cli`, `maths-resolution`,
+  `veille-technologique`. Chacune fournit un guide dense (méthode, format de
+  sortie, checklist, pièges, critère de sortie) déclenché par correspondance
+  nom/description/mots-clés.
+- **Six serveurs MCP préconfigurés supplémentaires (5 → 11)** : Context7
+  (`npx -y @upstash/context7-mcp`), Sequential Thinking
+  (`npx -y @modelcontextprotocol/server-sequential-thinking`), Memory
+  (`npx -y @modelcontextprotocol/server-memory`) et, via `uvx`, Fetch
+  (`mcp-server-fetch`), Git (`mcp-server-git`) et Time (`mcp-server-time`).
+  Paquets vérifiés sur npm et PyPI ; insertion `INSERT OR IGNORE` idempotente
+  au démarrage sans écraser les serveurs existants.
+- **Six nouveaux bots prédéfinis (12 → 18)** : SQL, Designer, Dataviz,
+  Négociateur, Architecte et Chef de projet, avec personas françaises denses
+  (≥ 8 lignes) et avatars déterministes existants.
+- **Six nouveaux outils d'agent (39 → 45)** : `directory_tree`, `find_file`,
+  `count_lines` (lecture seule), `list_processes` et `http_request` (Safe,
+  lecture seule réseau/processus), `append_file` (ajout sans écrasement,
+  approbation requise). Helpers d'arborescence/recherche respectant les
+  dossiers ignorés et chemins sensibles.
+- **i18n** : mention des 38 compétences intégrées dans l'aide d'injection
+  automatique (fr/en).
+
+### Changé
+- **Version 2.16.0** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD` et la documentation de release
+  (départ réel du dépôt : 2.15.7, dérive signalée dans `SESSION_STATE.md`).
+- **Compatibilité** : aucun changement de schéma SQLite (v32), aucune nouvelle
+  dépendance Cargo/pnpm ; les serveurs MCP sont des commandes externes.
+
+### Vérifié
+- `pnpm check` vert : **306 tests Vitest / 70 fichiers**, **637 tests Rust
+  passés / 24 ignorés**, **38 tests E2E / 11 fichiers**, axe-core 0 violation,
+  `cargo fmt --check`, clippy `--workspace --all-targets -D warnings`.
+- Tests ciblés : `cargo test -p glm-core -p glm-memory` (18 presets, 11
+  serveurs MCP), `builtin_library_is_complete_and_dense` (38 skills denses),
+  outils `directory_tree`/`find_file`/`count_lines`/`append_file`/
+  `list_processes`/`http_request`.
+
 ## [2.15.7] — 2026-12-18
 
 ### Modifié

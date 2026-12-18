@@ -155,6 +155,94 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         },
         ToolSpec {
             definition: ToolDefinition {
+                name: "directory_tree".into(),
+                description: "Affiche l'arborescence d'un dossier (profondeur limitée, .git et node_modules ignorés).".into(),
+                parameters: schema(
+                    json!({
+                        "path": { "type": "string" },
+                        "max_depth": { "type": "number" }
+                    }),
+                    vec![],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "find_file".into(),
+                description: "Cherche des fichiers par nom (insensible à la casse) dans un dossier, avec limite de résultats.".into(),
+                parameters: schema(
+                    json!({
+                        "name": { "type": "string" },
+                        "path": { "type": "string" },
+                        "limit": { "type": "number" }
+                    }),
+                    vec!["name"],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "count_lines".into(),
+                description: "Compte lignes, lignes vides et caractères d'un fichier texte.".into(),
+                parameters: schema(
+                    json!({ "path": { "type": "string" } }),
+                    vec!["path"],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "list_processes".into(),
+                description: "Liste les processus système (nom, PID, CPU, mémoire) triés par CPU (lecture seule).".into(),
+                parameters: schema(json!({ "limit": { "type": "number" } }), vec![]),
+            },
+            requires_approval: true,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "http_request".into(),
+                description: "Requête HTTP GET explicite (JSON/texte) vers une URL, avec corps tronqué ; approbation requise.".into(),
+                parameters: schema(
+                    json!({
+                        "url": { "type": "string" },
+                        "max_chars": { "type": "number" }
+                    }),
+                    vec!["url"],
+                ),
+            },
+            requires_approval: true,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "append_file".into(),
+                description: "Ajoute du texte à la fin d'un fichier sans écraser l'existant (approbation requise).".into(),
+                parameters: schema(
+                    json!({
+                        "path": { "type": "string" },
+                        "content": { "type": "string" }
+                    }),
+                    vec!["path", "content"],
+                ),
+            },
+            requires_approval: true,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
                 name: "run_shell".into(),
                 description: "Exécute une commande shell sandboxée ; SAFE/WRITE direct, DESTRUCTIVE confirmée, PRIVILEGED bloquée.".into(),
                 parameters: schema(json!({ "command": { "type": "string" } }), vec!["command"]),
@@ -737,7 +825,7 @@ pub async fn execute_detailed(
 fn finalize_tool_execution(name: &str, arguments: &Value, raw: String) -> ToolExecution {
     let capped: String = raw.chars().take(MAX_RESULT_CHARS).collect();
     let source = match name {
-        "web_fetch" | "fetch_url" => Some(format!(
+        "web_fetch" | "fetch_url" | "http_request" => Some(format!(
             "page web {}",
             arguments
                 .get("url")
@@ -925,6 +1013,168 @@ async fn execute_raw(
                 .write_text(path, content)
                 .map_err(|error| error.to_string())?;
             format!("Fichier écrit : {}", written.to_string_lossy())
+        }
+        "append_file" => {
+            let path = arguments
+                .get("path")
+                .and_then(Value::as_str)
+                .ok_or("path manquant")?;
+            let content = arguments
+                .get("content")
+                .and_then(Value::as_str)
+                .ok_or("content manquant")?;
+            let sandbox = sandbox_for(state)?;
+            let existing = match sandbox.read_text(path) {
+                Ok(text) => text,
+                Err(glm_tools::ToolError::Io(error))
+                    if error.kind() == std::io::ErrorKind::NotFound =>
+                {
+                    String::new()
+                }
+                Err(error) => return Err(error.to_string()),
+            };
+            let mut updated = existing;
+            if !updated.is_empty() && !updated.ends_with('\n') {
+                updated.push('\n');
+            }
+            updated.push_str(content);
+            if !updated.ends_with('\n') {
+                updated.push('\n');
+            }
+            sandbox
+                .write_text(path, &updated)
+                .map_err(|error| error.to_string())?;
+            let total_lines = updated.lines().count();
+            format!("Ajouté à {path} ({total_lines} lignes au total).")
+        }
+        "directory_tree" => {
+            let path = arguments.get("path").and_then(Value::as_str).unwrap_or(".");
+            let max_depth = arguments
+                .get("max_depth")
+                .and_then(Value::as_u64)
+                .unwrap_or(3)
+                .clamp(1, 8) as usize;
+            let root = sandbox_for(state)?
+                .resolve(path)
+                .map_err(|error| error.to_string())?;
+            let mut lines = Vec::new();
+            tree_lines(&root, "", &mut lines, 0, max_depth);
+            if lines.is_empty() {
+                "Dossier vide ou introuvable.".to_string()
+            } else {
+                lines.join("\n")
+            }
+        }
+        "find_file" => {
+            let target = arguments
+                .get("name")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("name manquant")?;
+            let base = arguments.get("path").and_then(Value::as_str).unwrap_or(".");
+            let limit = arguments
+                .get("limit")
+                .and_then(Value::as_u64)
+                .unwrap_or(30)
+                .clamp(1, 200) as usize;
+            let root = sandbox_for(state)?
+                .resolve(base)
+                .map_err(|error| error.to_string())?;
+            let mut found = Vec::new();
+            find_files_by_name(
+                &root,
+                &root,
+                &target.to_lowercase(),
+                &mut found,
+                limit.min(MAX_LISTED_FILES),
+                0,
+            );
+            if found.is_empty() {
+                format!("Aucun fichier nommé « {target} » trouvé.")
+            } else {
+                found.join("\n")
+            }
+        }
+        "count_lines" => {
+            let path = arguments
+                .get("path")
+                .and_then(Value::as_str)
+                .ok_or("path manquant")?;
+            if glm_tools::security::is_sensitive_path(path) {
+                return Err("Fichier sensible protégé : accès interdit.".into());
+            }
+            let text = sandbox_for(state)?
+                .read_text(path)
+                .map_err(|error| error.to_string())?;
+            let lines = text.lines().count();
+            let empty = text.lines().filter(|line| line.trim().is_empty()).count();
+            let chars = text.chars().count();
+            format!("{path} : {lines} ligne(s), {empty} vide(s), {chars} caractère(s).")
+        }
+        "list_processes" => {
+            let limit = arguments
+                .get("limit")
+                .and_then(Value::as_u64)
+                .unwrap_or(20)
+                .clamp(1, 100) as usize;
+            let output = std::process::Command::new("ps")
+                .args(["-eo", "pid,pcpu,pmem,comm", "--sort=-pcpu"])
+                .output()
+                .map_err(|error| format!("ps : {error}"))?;
+            if !output.status.success() {
+                return Err(format!(
+                    "ps a échoué : {}",
+                    String::from_utf8_lossy(&output.stderr).trim()
+                ));
+            }
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let mut rows = stdout
+                .lines()
+                .skip(1)
+                .filter(|line| !line.trim().is_empty());
+            let mut text = String::from("PID  CPU%  MEM%  COMMANDE");
+            for row in rows.by_ref().take(limit) {
+                let fields: Vec<&str> = row.split_whitespace().collect();
+                if fields.len() >= 4 {
+                    text.push_str(&format!(
+                        "\n{}  {}  {}  {}",
+                        fields[0],
+                        fields[1],
+                        fields[2],
+                        fields[3..].join(" ")
+                    ));
+                } else {
+                    text.push('\n');
+                    text.push_str(row.trim());
+                }
+            }
+            text
+        }
+        "http_request" => {
+            let url = arguments
+                .get("url")
+                .and_then(Value::as_str)
+                .ok_or("url manquante")?;
+            let max_chars = arguments
+                .get("max_chars")
+                .and_then(Value::as_u64)
+                .unwrap_or(4000)
+                .clamp(200, 40_000) as usize;
+            let page = web::fetch_page_with_limit(state, url, Some(max_chars)).await?;
+            let title = if page.title.trim().is_empty() {
+                "(sans titre)"
+            } else {
+                page.title.trim()
+            };
+            let mut report = format!(
+                "URL : {}\nTitre : {title}\nSource : {}{}\n\n",
+                page.url,
+                page.source,
+                if page.truncated { " (tronqué)" } else { "" }
+            );
+            report.extend(page.text.chars().take(max_chars));
+            report
         }
         "run_shell" => {
             let command = arguments
@@ -1650,6 +1900,115 @@ fn grep_files(
     }
 }
 
+fn tree_lines(
+    current: &std::path::Path,
+    prefix: &str,
+    out: &mut Vec<String>,
+    depth: usize,
+    max_depth: usize,
+) {
+    if depth >= max_depth || out.len() >= MAX_LISTED_FILES {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(current) else {
+        return;
+    };
+    let mut items: Vec<(String, std::path::PathBuf, bool)> = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if glm_tools::security::is_sensitive_path(&name) {
+            continue;
+        }
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_dir() {
+            if ignored_dir(&name) {
+                continue;
+            }
+            items.push((name, entry.path(), true));
+        } else if file_type.is_file() {
+            items.push((name, entry.path(), false));
+        }
+    }
+    items.sort_by(|left, right| {
+        right
+            .2
+            .cmp(&left.2)
+            .then_with(|| left.0.to_lowercase().cmp(&right.0.to_lowercase()))
+    });
+    let count = items.len();
+    for (index, (name, path, is_dir)) in items.into_iter().enumerate() {
+        if out.len() >= MAX_LISTED_FILES {
+            return;
+        }
+        let last = index + 1 == count;
+        let connector = if last { "└── " } else { "├── " };
+        out.push(format!("{prefix}{connector}{name}"));
+        if is_dir && depth + 1 < max_depth {
+            let child_prefix = format!("{prefix}{}", if last { "    " } else { "│   " });
+            tree_lines(&path, &child_prefix, out, depth + 1, max_depth);
+        }
+    }
+}
+
+fn find_files_by_name(
+    root: &std::path::Path,
+    current: &std::path::Path,
+    needle_lower: &str,
+    out: &mut Vec<String>,
+    limit: usize,
+    depth: usize,
+) {
+    if depth > 12 || out.len() >= limit {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(current) else {
+        return;
+    };
+    let mut items: Vec<(String, std::path::PathBuf, bool)> = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if glm_tools::security::is_sensitive_path(&name) {
+            continue;
+        }
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_dir() {
+            if ignored_dir(&name) {
+                continue;
+            }
+            items.push((name, entry.path(), true));
+        } else if file_type.is_file() {
+            items.push((name, entry.path(), false));
+        }
+    }
+    items.sort_by(|left, right| {
+        left.0
+            .to_lowercase()
+            .cmp(&right.0.to_lowercase())
+            .then_with(|| left.0.cmp(&right.0))
+    });
+    for (name, path, is_dir) in items {
+        if out.len() >= limit {
+            return;
+        }
+        if is_dir {
+            find_files_by_name(root, &path, needle_lower, out, limit, depth + 1);
+        } else if name.to_lowercase().contains(needle_lower) {
+            let relative = path
+                .strip_prefix(root)
+                .map(|value| value.to_string_lossy().into_owned())
+                .unwrap_or_else(|_| path.to_string_lossy().into_owned());
+            out.push(relative);
+            if out.len() >= limit {
+                return;
+            }
+        }
+    }
+}
+
 /// Classification de sécurité d'un appel d'outil terminal.
 pub fn classify(
     state: &AppState,
@@ -1668,6 +2027,20 @@ pub fn classify(
         return Some(glm_tools::security::SecurityVerdict {
             class: glm_tools::security::SecurityClass::Safe,
             reason: "lecture seule d'une image locale (OCR)".into(),
+            escalated: false,
+        });
+    }
+    if name == "http_request" {
+        return Some(glm_tools::security::SecurityVerdict {
+            class: glm_tools::security::SecurityClass::Safe,
+            reason: "requête HTTP en lecture seule".into(),
+            escalated: false,
+        });
+    }
+    if name == "list_processes" {
+        return Some(glm_tools::security::SecurityVerdict {
+            class: glm_tools::security::SecurityClass::Safe,
+            reason: "lecture seule des processus système".into(),
             escalated: false,
         });
     }
@@ -2394,6 +2767,163 @@ mod tests {
             &["read_file".into()],
             "web_search"
         ));
+    }
+
+    #[tokio::test]
+    async fn directory_tree_et_find_file_respectent_exclusions_et_limites() {
+        let dir = tempfile::tempdir().expect("dossier");
+        std::fs::create_dir_all(dir.path().join("src")).expect("src");
+        std::fs::create_dir_all(dir.path().join("node_modules/pkg")).expect("node_modules");
+        std::fs::create_dir_all(dir.path().join(".git")).expect(".git");
+        std::fs::write(dir.path().join("src/main.rs"), "fn main() {}\n").expect("main");
+        std::fs::write(dir.path().join("src/lib.rs"), "pub fn lib() {}\n").expect("lib");
+        std::fs::write(dir.path().join("README.md"), "# Doc\n").expect("readme");
+        std::fs::write(dir.path().join(".env"), "SECRET=1\n").expect("env");
+        std::fs::write(dir.path().join("src/secret.pem"), "cle").expect("pem");
+        std::fs::write(dir.path().join("node_modules/pkg/index.js"), "x").expect("js");
+        let state = file_state(dir.path());
+
+        let tree = execute(
+            &state,
+            &spec_named(&state, "directory_tree"),
+            &json!({ "path": dir.path().to_string_lossy(), "max_depth": 2 }),
+        )
+        .await
+        .expect("arbre");
+        assert!(tree.contains("├── ") || tree.contains("└── "), "{tree}");
+        assert!(tree.find("src").expect("src") < tree.find("README.md").expect("readme"));
+        assert!(tree.contains("main.rs"), "{tree}");
+        assert!(!tree.contains("node_modules"), "{tree}");
+        assert!(!tree.contains(".git"), "{tree}");
+        assert!(!tree.contains(".env"), "{tree}");
+        assert!(!tree.contains("secret.pem"), "{tree}");
+
+        let shallow = execute(
+            &state,
+            &spec_named(&state, "directory_tree"),
+            &json!({ "path": dir.path().to_string_lossy(), "max_depth": 1 }),
+        )
+        .await
+        .expect("arbre limité");
+        assert!(shallow.contains("src"));
+        assert!(!shallow.contains("main.rs"), "{shallow}");
+
+        let found = execute(
+            &state,
+            &spec_named(&state, "find_file"),
+            &json!({ "name": "MAIN", "path": dir.path().to_string_lossy(), "limit": 10 }),
+        )
+        .await
+        .expect("recherche");
+        assert!(found.contains("src/main.rs"), "{found}");
+        assert!(!found.contains("node_modules"));
+        let none = execute(
+            &state,
+            &spec_named(&state, "find_file"),
+            &json!({ "name": "introuvable", "path": dir.path().to_string_lossy() }),
+        )
+        .await
+        .expect("aucun");
+        assert!(none.contains("Aucun fichier nommé « introuvable » trouvé."));
+    }
+
+    #[tokio::test]
+    async fn count_lines_et_append_file_gèrent_les_fichiers_et_les_secrets() {
+        let dir = tempfile::tempdir().expect("dossier");
+        let file = dir.path().join("notes.txt");
+        std::fs::write(&file, "un\n\ndeux\n").expect("notes");
+        let state = file_state(dir.path());
+        let counts = execute(
+            &state,
+            &spec_named(&state, "count_lines"),
+            &json!({ "path": file.to_string_lossy() }),
+        )
+        .await
+        .expect("comptage");
+        assert!(counts.contains("3 ligne(s)"), "{counts}");
+        assert!(counts.contains("1 vide(s)"), "{counts}");
+        assert!(counts.contains("9 caractère(s)"), "{counts}");
+        let sensitive = execute(
+            &state,
+            &spec_named(&state, "count_lines"),
+            &json!({ "path": dir.path().join(".env").to_string_lossy() }),
+        )
+        .await
+        .expect_err("secret refusé");
+        assert!(sensitive.contains("sensible"));
+
+        std::fs::write(&file, "un\ndeux").expect("sans fin de ligne");
+        let appended = execute(
+            &state,
+            &spec_named(&state, "append_file"),
+            &json!({ "path": file.to_string_lossy(), "content": "trois" }),
+        )
+        .await
+        .expect("ajout");
+        assert!(appended.contains("3 lignes au total"), "{appended}");
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("contenu"),
+            "un\ndeux\ntrois\n"
+        );
+        let second = execute(
+            &state,
+            &spec_named(&state, "append_file"),
+            &json!({ "path": file.to_string_lossy(), "content": "quatre" }),
+        )
+        .await
+        .expect("second ajout");
+        assert!(second.contains("4 lignes au total"), "{second}");
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("contenu"),
+            "un\ndeux\ntrois\nquatre\n"
+        );
+        let created = dir.path().join("nouveau.txt");
+        execute(
+            &state,
+            &spec_named(&state, "append_file"),
+            &json!({ "path": created.to_string_lossy(), "content": "bonjour" }),
+        )
+        .await
+        .expect("création");
+        assert_eq!(
+            std::fs::read_to_string(created).expect("nouveau"),
+            "bonjour\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn list_processes_trie_par_cpu_et_http_request_refuse_le_reseau_prive() {
+        let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
+        let processes = execute(
+            &state,
+            &spec_named(&state, "list_processes"),
+            &json!({ "limit": 5 }),
+        )
+        .await
+        .expect("processus");
+        assert!(
+            processes.starts_with("PID  CPU%  MEM%  COMMANDE"),
+            "{processes}"
+        );
+        assert!(processes.lines().count() <= 6, "{processes}");
+
+        let spec = spec_named(&state, "http_request");
+        assert!(spec.requires_approval);
+        assert!(!spec_named(&state, "directory_tree").requires_approval);
+        assert!(!spec_named(&state, "find_file").requires_approval);
+        assert!(!spec_named(&state, "count_lines").requires_approval);
+        assert!(spec_named(&state, "append_file").requires_approval);
+        assert!(spec_named(&state, "list_processes").requires_approval);
+        let verdict =
+            classify(&state, &spec, &json!({ "url": "https://example.com" })).expect("verdict");
+        assert_eq!(verdict.class, glm_tools::security::SecurityClass::Safe);
+        let processes_spec = spec_named(&state, "list_processes");
+        let verdict = classify(&state, &processes_spec, &json!({})).expect("verdict");
+        assert_eq!(verdict.class, glm_tools::security::SecurityClass::Safe);
+        let error = execute(&state, &spec, &json!({ "url": "http://127.0.0.1:8888/" }))
+            .await
+            .expect_err("SSRF bloqué");
+        assert!(error.contains("anti-SSRF") || error.contains("privée"));
     }
 
     #[tokio::test]
