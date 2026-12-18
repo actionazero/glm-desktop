@@ -44,7 +44,13 @@ export function SettingsImages() {
         baseUrl: baseUrlValue,
         providerId: providerIdValue,
       });
-      setImageModels(Array.isArray(result?.models) ? result.models : []);
+      const models = Array.isArray(result?.models) ? [...result.models] : [];
+      models.sort((left, right) =>
+        (left.name || left.id).localeCompare(right.name || right.id, undefined, {
+          sensitivity: "base",
+        }),
+      );
+      setImageModels(models);
       setModelsError(result?.error ?? null);
     } catch (error) {
       setImageModels([]);
@@ -53,6 +59,15 @@ export function SettingsImages() {
       setModelsLoading(false);
     }
   }, [imageProviderId, baseUrlValue, providerIdValue]);
+
+  useEffect(() => {
+    if (!inTauri()) return;
+    if (!isCloudProvider(imageProviderId)) return;
+    if (providerIdValue.trim()) return;
+    const matches = providersForImageProvider(imageProviderId, providers);
+    const match = matches.find((entry) => entry.provider.enabled && entry.hasKey) ?? matches[0];
+    if (match) update("images.providerId", match.provider.id);
+  }, [imageProviderId, providerIdValue, providers, update]);
 
   useEffect(() => {
     if (!inTauri()) return;

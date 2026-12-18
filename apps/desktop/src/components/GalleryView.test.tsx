@@ -59,6 +59,7 @@ const attachment: Attachment = {
 
 let images: GalleryImage[];
 let jobPayloads: ImageJobPayload[];
+let imageSettings: Record<string, string>;
 let attachFile: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
@@ -79,6 +80,13 @@ beforeEach(() => {
   useChatStore.setState({ selectedProviderId: "ollama-local", selectedModel: "test-model" });
   useImageJobStore.setState({ jobs: [] });
   jobPayloads = [];
+  imageSettings = {
+    "images.provider": "openrouter",
+    "images.providerId": "openrouter",
+    "images.model": "google/gemini-nano-banana-3",
+    "images.baseUrl": "",
+    "images.cloudEnabled": "true",
+  };
   useAppStore.setState({ locale: "fr", view: "images" });
   images = [
     galleryImage(),
@@ -102,6 +110,51 @@ beforeEach(() => {
         return images;
       case "images_providers":
         return ["comfyui", "openai"];
+      case "get_settings":
+        return imageSettings;
+      case "set_setting": {
+        const input = args as { key: string; value: string };
+        imageSettings = { ...imageSettings, [input.key]: input.value };
+        return undefined;
+      }
+      case "list_providers":
+        return [
+          {
+            provider: {
+              id: "openrouter",
+              name: "OpenRouter",
+              protocol: "openai",
+              baseUrl: "https://openrouter.ai/api/v1",
+              enabled: true,
+              isBuiltin: true,
+              createdAt: 0,
+              updatedAt: 0,
+            },
+            hasKey: true,
+            keyHint: "sk-…",
+            local: false,
+          },
+        ];
+      case "images_models": {
+        const input = args as { provider?: string };
+        return {
+          provider: input.provider ?? "",
+          models:
+            input.provider === "comfyui"
+              ? [
+                  {
+                    id: "sd_xl_base_1.0.safetensors",
+                    name: "SDXL Base 1.0",
+                  },
+                ]
+              : [
+                  { id: "google/gemini-nano-banana-3", name: "Nano Banana 3" },
+                  { id: "bytedance-seed/seedream-5-0-flash", name: "Seedream 5 Flash" },
+                ],
+          error: null,
+          defaultModel: "",
+        };
+      }
       case "images_delete": {
         const input = args as { imageId: string };
         images = images.filter((entry) => entry.id !== input.imageId);
@@ -141,7 +194,7 @@ describe("Galerie", () => {
     expect(screen.getByText("un nuage violet")).toBeTruthy();
     expect(screen.getByText("2", { selector: ".gallery-count-badge" })).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("Provider"), {
+    fireEvent.change(screen.getByLabelText("Filtrer par provider"), {
       target: { value: "openai" },
     });
     expect(screen.queryByText("un renard dans la neige")).toBeNull();
@@ -157,7 +210,7 @@ describe("Galerie", () => {
       return undefined;
     });
     render(<GalleryView />);
-    const select = (await screen.findByLabelText("Provider")) as HTMLSelectElement;
+    const select = (await screen.findByLabelText("Filtrer par provider")) as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(select.options).map((option) => option.value)).toEqual([
         "all",
@@ -168,6 +221,43 @@ describe("Galerie", () => {
         "openrouter",
       ]),
     );
+  });
+
+  it("permet de choisir le provider et le modèle de génération depuis la Galerie", async () => {
+    render(<GalleryView />);
+    await screen.findByText("un renard dans la neige");
+    const modelSelect = (await screen.findByLabelText("Modèle / checkpoint")) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(within(modelSelect).getByRole("option", { name: /Seedream 5 Flash/ })).toBeTruthy(),
+    );
+    fireEvent.change(modelSelect, {
+      target: { value: "bytedance-seed/seedream-5-0-flash" },
+    });
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("set_setting", {
+        key: "images.model",
+        value: "bytedance-seed/seedream-5-0-flash",
+      }),
+    );
+    expect(modelSelect.value).toBe("bytedance-seed/seedream-5-0-flash");
+
+    const providerSelect = screen.getByLabelText("Provider de génération") as HTMLSelectElement;
+    fireEvent.change(providerSelect, { target: { value: "comfyui" } });
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("set_setting", {
+        key: "images.provider",
+        value: "comfyui",
+      }),
+    );
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("images_models", {
+        provider: "comfyui",
+        baseUrl: "",
+        providerId: "",
+      }),
+    );
+    await waitFor(() => expect(modelSelect.value).toBe("sd_xl_base_1.0.safetensors"));
+    expect(modelSelect.value).toBe("sd_xl_base_1.0.safetensors");
   });
 
   it("envoie une image dans le chat", async () => {

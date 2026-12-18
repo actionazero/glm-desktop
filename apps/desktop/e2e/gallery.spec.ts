@@ -52,6 +52,13 @@ async function installGalleryMock(page: Page) {
         },
       ];
       let jobs: Array<Record<string, unknown>> = [];
+      const imageSettings: Record<string, string> = {
+        "images.provider": "openrouter",
+        "images.providerId": "openrouter",
+        "images.model": "google/gemini-nano-banana-3",
+        "images.baseUrl": "",
+        "images.cloudEnabled": "true",
+      };
 
       const invoke = async (cmd: string, args: Record<string, unknown> = {}) => {
         calls.push({ cmd, args });
@@ -66,7 +73,45 @@ async function installGalleryMock(page: Page) {
           const options = (args.options ?? {}) as { defaultPath?: string };
           return `/home/e2e/${options.defaultPath ?? "export.bin"}`;
         }
-        if (cmd === "get_settings") return {};
+        if (cmd === "get_settings") return imageSettings;
+        if (cmd === "set_setting") {
+          imageSettings[String(args.key)] = String(args.value);
+          return null;
+        }
+        if (cmd === "list_providers") {
+          return [
+            {
+              provider: {
+                id: "openrouter",
+                name: "OpenRouter",
+                protocol: "openai",
+                baseUrl: "https://openrouter.ai/api/v1",
+                enabled: true,
+                isBuiltin: true,
+                createdAt: 1,
+                updatedAt: 1,
+              },
+              hasKey: true,
+              keyHint: "sk-…",
+              local: false,
+            },
+          ];
+        }
+        if (cmd === "images_models") {
+          const provider = String(args.provider ?? "openrouter");
+          return {
+            provider,
+            models:
+              provider === "openrouter"
+                ? [
+                    { id: "google/gemini-nano-banana-3", name: "Nano Banana 3" },
+                    { id: "bytedance-seed/seedream-5-0-flash", name: "Seedream 5 Flash" },
+                  ]
+                : [{ id: "sd_xl_base_1.0.safetensors", name: "SDXL Base 1.0" }],
+            error: null,
+            defaultModel: "",
+          };
+        }
         if (cmd === "check_update") return { available: false };
         if (cmd === "ollama_models") return { available: false, models: [], error: null };
         if (cmd === "voice_status" || cmd === "voice_conversation_status") return null;
@@ -244,6 +289,26 @@ test("galerie — preset, génération mockée, déclinaison 2 presets et export
   await galleryNav.click();
   await expect(page.locator(".gallery-view")).toBeVisible();
   await expect(page.getByText("Un renard dans la neige")).toBeVisible();
+
+  // Choix du provider et du modèle de génération directement dans la Galerie.
+  const generationProvider = page.getByLabel("Provider de génération");
+  const generationModel = page.getByLabel("Modèle / checkpoint");
+  await expect(generationProvider).toHaveValue("openrouter");
+  await expect(generationModel).toHaveValue("google/gemini-nano-banana-3");
+  await expect(
+    generationModel.locator('option[value="bytedance-seed/seedream-5-0-flash"]'),
+  ).toHaveCount(1);
+  await generationModel.selectOption("bytedance-seed/seedream-5-0-flash");
+  await expect(generationModel).toHaveValue("bytedance-seed/seedream-5-0-flash");
+  await expect
+    .poll(async () =>
+      (await callsFor(page, "set_setting")).some(
+        (call) =>
+          call.args.key === "images.model" &&
+          call.args.value === "bytedance-seed/seedream-5-0-flash",
+      ),
+    )
+    .toBe(true);
 
   // Sélection d'un preset réseau et génération avec provider mocké.
   await page.getByRole("button", { name: /Choisir un format/ }).click();

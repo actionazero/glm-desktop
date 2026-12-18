@@ -74,16 +74,20 @@ export function SocialPresetPicker({ t, disabled = false }: Props) {
         aria-haspopup="dialog"
         aria-expanded={open}
         disabled={disabled}
+        title={`${platformLabel(selected)} · ${presetLabel(selected)} · ${dimensions.width}×${dimensions.height}`}
         onClick={() => setOpen((value) => !value)}
       >
         <span className="sr-only">{t("images.presetChoose")} </span>
+        <span className="preset-trigger-ratio">{selected.ratio}</span>
         <span className="preset-trigger-main">
           {platformLabel(selected)} · {presetLabel(selected)}
         </span>
-        <span className="preset-trigger-meta">
-          {dimensions.width}×{dimensions.height} · {selected.ratio}
-        </span>
-        <ChevronDown size={14} strokeWidth={1.6} aria-hidden="true" />
+        <ChevronDown
+          size={14}
+          strokeWidth={1.8}
+          aria-hidden="true"
+          className="preset-trigger-chevron"
+        />
       </button>
 
       {open && (

@@ -116,16 +116,19 @@ export function DeclineDialog({
 
   return (
     <div
-      className="gallery-detail-backdrop"
+      className="modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-label={t("images.declineTitle")}
     >
-      <div className="gallery-detail-card decline-card">
-        <header className="gallery-detail-head">
-          <h3>
-            <Layers size={16} strokeWidth={1.6} aria-hidden="true" /> {t("images.declineTitle")}
-          </h3>
+      <div className="modal gallery-detail-modal decline-modal">
+        <header className="modal-header">
+          <div className="modal-title">
+            <span className="modal-icon">
+              <Layers size={18} strokeWidth={1.5} />
+            </span>
+            <h2>{t("images.declineTitle")}</h2>
+          </div>
           <button
             type="button"
             className="icon-button"
@@ -135,100 +138,105 @@ export function DeclineDialog({
             <X size={16} strokeWidth={1.6} />
           </button>
         </header>
-        <p className="decline-hint">{t("images.declineHint")}</p>
 
-        <label className="decline-source">
-          <span>{t("images.declineSource")}</span>
-          <select
-            value={sourceId}
-            onChange={(event) => setSourceId(event.target.value)}
-            aria-label={t("images.declineSource")}
-            disabled={busy}
-          >
-            <option value="">{t("images.declineNoSource")}</option>
-            {candidates.map((image) => (
-              <option key={image.id} value={image.id}>
-                {shortPrompt(image.prompt, image.id.slice(0, 8))}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="decline-source-preview">
-          {selectedSource
-            ? shortPrompt(sourcePrompt, t("images.noPrompt"))
-            : composerPrompt.trim() || t("images.declineComposerEmpty")}
-        </p>
+        <div className="modal-body decline-body">
+          <p className="decline-hint">{t("images.declineHint")}</p>
 
-        <div className="decline-groups">
-          {groups.map((group) => (
-            <fieldset className="decline-group" key={group.platform}>
-              <legend>{t(`social.platform.${group.platform}` as MessageKey)}</legend>
-              <div className="decline-grid">
-                {group.presets.map((preset) => {
-                  const checked = declinePresetIds.includes(preset.id);
-                  const strategy = (declineStrategies[preset.id] ??
-                    preset.default_strategy) as PresetStrategy;
-                  return (
-                    <div
-                      key={preset.id}
-                      className={`decline-option ${checked ? "is-checked" : ""}`}
-                    >
-                      <div className="decline-option-label">
-                        <input
-                          id={`decline-${preset.id}`}
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleDeclinePreset(preset.id)}
-                          disabled={busy}
-                          aria-label={`${presetLabel(preset)} ${preset.width}×${preset.height}`}
-                        />
-                        <span>
-                          <strong>{presetLabel(preset)}</strong>
-                          <small>
-                            {preset.width}×{preset.height}
-                          </small>
-                        </span>
+          <label className="field decline-source">
+            <span>{t("images.declineSource")}</span>
+            <select
+              value={sourceId}
+              onChange={(event) => setSourceId(event.target.value)}
+              aria-label={t("images.declineSource")}
+              disabled={busy}
+            >
+              <option value="">{t("images.declineNoSource")}</option>
+              {candidates.map((image) => (
+                <option key={image.id} value={image.id}>
+                  {shortPrompt(image.prompt, image.id.slice(0, 8))}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="decline-source-preview">
+            {selectedSource
+              ? shortPrompt(sourcePrompt, t("images.noPrompt"))
+              : composerPrompt.trim() || t("images.declineComposerEmpty")}
+          </p>
+
+          <div className="decline-groups">
+            {groups.map((group) => (
+              <fieldset className="decline-group" key={group.platform}>
+                <legend>{t(`social.platform.${group.platform}` as MessageKey)}</legend>
+                <div className="decline-grid">
+                  {group.presets.map((preset) => {
+                    const checked = declinePresetIds.includes(preset.id);
+                    const strategy = (declineStrategies[preset.id] ??
+                      preset.default_strategy) as PresetStrategy;
+                    return (
+                      <div
+                        key={preset.id}
+                        className={`decline-option ${checked ? "is-checked" : ""}`}
+                      >
+                        <div className="decline-option-label">
+                          <input
+                            id={`decline-${preset.id}`}
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleDeclinePreset(preset.id)}
+                            disabled={busy}
+                            aria-label={`${presetLabel(preset)} ${preset.width}×${preset.height}`}
+                          />
+                          <span>
+                            <strong>{presetLabel(preset)}</strong>
+                            <small>
+                              {preset.width}×{preset.height}
+                            </small>
+                          </span>
+                        </div>
+                        {checked && (
+                          <select
+                            value={strategy}
+                            onChange={(event) =>
+                              setDeclineStrategy(preset.id, event.target.value as PresetStrategy)
+                            }
+                            aria-label={`${t("images.declineStrategy")} ${platformLabel(preset)} ${presetLabel(preset)}`}
+                            disabled={busy}
+                          >
+                            <option value="derive">{t("images.strategy.derive")}</option>
+                            <option value="regenerate">{t("images.strategy.regenerate")}</option>
+                          </select>
+                        )}
                       </div>
-                      {checked && (
-                        <select
-                          value={strategy}
-                          onChange={(event) =>
-                            setDeclineStrategy(preset.id, event.target.value as PresetStrategy)
-                          }
-                          aria-label={`${t("images.declineStrategy")} ${platformLabel(preset)} ${presetLabel(preset)}`}
-                          disabled={busy}
-                        >
-                          <option value="derive">{t("images.strategy.derive")}</option>
-                          <option value="regenerate">{t("images.strategy.regenerate")}</option>
-                        </select>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </fieldset>
-          ))}
+                    );
+                  })}
+                </div>
+              </fieldset>
+            ))}
+          </div>
+
+          {hasDeriveWithoutSource && (
+            <p className="decline-warning" role="status">
+              {t("images.declineNeedSource")}
+            </p>
+          )}
+          {selectedPresets.length === 0 && (
+            <p className="decline-hint">{t("images.declineEmpty")}</p>
+          )}
+          {error && (
+            <p className="gallery-error" role="alert">
+              {error}
+            </p>
+          )}
         </div>
 
-        {hasDeriveWithoutSource && (
-          <p className="decline-warning" role="status">
-            {t("images.declineNeedSource")}
-          </p>
-        )}
-        {selectedPresets.length === 0 && <p className="decline-hint">{t("images.declineEmpty")}</p>}
-        {error && (
-          <p className="gallery-error" role="alert">
-            {error}
-          </p>
-        )}
-
-        <footer className="gallery-detail-actions">
+        <footer className="modal-body gallery-detail-actions">
           <button type="button" className="cta-button cta-ghost" onClick={onClose} disabled={busy}>
             {t("common.cancel")}
           </button>
           <button
             type="button"
-            className="cta-button"
+            className="cta-button cta-primary"
             onClick={() => void submit()}
             disabled={!canSubmit}
           >

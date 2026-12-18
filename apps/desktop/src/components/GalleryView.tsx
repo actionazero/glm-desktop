@@ -25,12 +25,14 @@ import { useChatStore } from "../store/chat";
 import { errorMessage, inTauri } from "../lib/tauri";
 import { VIRTUALIZE_THRESHOLD, useScrollMargin } from "../lib/virtualList";
 import {
+  IMAGE_PROVIDERS,
   exportFileName,
   exportSlug,
   filterGallery,
   formatImageBytes,
   formatImageDate,
 } from "../lib/images";
+import { useImageGenerationConfig } from "../hooks/useImageGenerationConfig";
 import { requireSocialPreset, resolvePresetDimensions } from "../lib/socialPresets";
 import { useGalleryStore } from "../store/gallery";
 import { isActiveJob, useImageJobStore } from "../store/imageJobs";
@@ -87,6 +89,22 @@ export function GalleryView() {
   const cancelJob = useImageJobStore((state) => state.cancelJob);
   const selectedProviderId = useChatStore((state) => state.selectedProviderId);
   const selectedModel = useChatStore((state) => state.selectedModel);
+  const {
+    config: imageConfig,
+    loaded: imageConfigLoaded,
+    models: imageModels,
+    modelsLoading: imageModelsLoading,
+    modelsError: imageModelsError,
+    configError: imageConfigError,
+    cloudProviders,
+    providerInfo: imageProviderInfo,
+    changeProvider,
+    changeModel,
+    changeCloudProvider,
+    setCloudEnabled,
+    refreshModels,
+    waitForWrites,
+  } = useImageGenerationConfig();
   const selectedPreset = requireSocialPreset(selectedPresetId);
   const presetDimensions = resolvePresetDimensions(selectedPresetId, customWidth, customHeight);
   const [pendingDelete, setPendingDelete] = useState<GalleryImage | null>(null);
@@ -152,6 +170,27 @@ export function GalleryView() {
     const extras = providers.filter((entry) => !(known as readonly string[]).includes(entry));
     return ["all", ...known, ...extras];
   }, [providers]);
+  const galleryModelOptions = useMemo(() => {
+    const options = imageModels.map((model) => ({
+      id: model.id,
+      label: model.name && model.name !== model.id ? `${model.name} — ${model.id}` : model.id,
+    }));
+    if (imageConfig.model && !options.some((option) => option.id === imageConfig.model)) {
+      options.unshift({ id: imageConfig.model, label: imageConfig.model });
+    }
+    return options;
+  }, [imageModels, imageConfig.model]);
+  const cloudProviderOptions = useMemo(() => {
+    const options = cloudProviders.map((entry) => ({
+      id: entry.provider.id,
+      label: `${entry.provider.name}${entry.hasKey ? "" : " (clé absente)"}`,
+    }));
+    if (imageConfig.providerId && !options.some((option) => option.id === imageConfig.providerId)) {
+      options.unshift({ id: imageConfig.providerId, label: imageConfig.providerId });
+    }
+    return options;
+  }, [cloudProviders, imageConfig.providerId]);
+  const displayError = error ?? imageConfigError;
 
   // Si le dernier provider filtré disparaît, on revient à « Tous ».
   useEffect(() => {
@@ -165,6 +204,7 @@ export function GalleryView() {
     setError(null);
     setNotice(t("images.generating"));
     try {
+      if (!(await waitForWrites())) return;
       let promptUsed = prompt.trim();
       if (enrichPrompt) {
         promptUsed = await invoke<string>("images_enhance_prompt", {
@@ -510,7 +550,9 @@ export function GalleryView() {
         <header className="gallery-header">
           <div>
             <h2 className="gallery-title">
-              <ImageIcon size={20} strokeWidth={1.5} />
+              <span className="gallery-title-icon" aria-hidden="true">
+                <ImageIcon size={19} strokeWidth={1.6} />
+              </span>
               {t("images.title")}
               <span className="gallery-count-badge">{images.length}</span>
             </h2>
@@ -518,8 +560,12 @@ export function GalleryView() {
           </div>
           <div className="gallery-header-actions">
             <label className="gallery-filter">
-              <span>{t("images.filter")}</span>
-              <select value={filter} onChange={(event) => setFilter(event.target.value)}>
+              <span>{t("images.filterProvider")}</span>
+              <select
+                value={filter}
+                onChange={(event) => setFilter(event.target.value)}
+                aria-label={t("images.filterProvider")}
+              >
                 {filterProviders.map((entry) => (
                   <option key={entry} value={entry}>
                     {entry === "all" ? t("images.filter.all") : providerLabel(entry)}
@@ -529,20 +575,24 @@ export function GalleryView() {
             </label>
             <button
               type="button"
-              className="cta-button cta-ghost"
+              className="cta-button cta-ghost gallery-refresh-button"
               onClick={() => void refresh()}
               disabled={loading}
             >
-              <RefreshCw size={15} strokeWidth={1.5} />
-              {t("common.retry")}
+              <RefreshCw
+                size={14}
+                strokeWidth={1.7}
+                className={loading ? "is-spinning" : undefined}
+              />
+              {t("images.refresh")}
             </button>
           </div>
         </header>
 
-        {error && (
+        {displayError && (
           <p className="gallery-error" role="alert">
             <AlertTriangle size={15} strokeWidth={1.7} />
-            {error}
+            {displayError}
           </p>
         )}
         {notice && (
@@ -551,131 +601,248 @@ export function GalleryView() {
           </p>
         )}
 
-        <form className="gallery-generator" onSubmit={(event) => void generate(event)}>
-          <div className="gallery-prompt-field">
-            <Sparkles size={16} strokeWidth={1.6} aria-hidden="true" />
-            <input
-              value={prompt}
-              onChange={(event) => setPrompt(event.target.value)}
-              placeholder={t("images.prompt")}
-              aria-label={t("images.promptLabel")}
-              disabled={generating}
-            />
-          </div>
-          <SocialPresetPicker t={t} disabled={generating} />
-          <button type="submit" className="cta-button" disabled={generating || !prompt.trim()}>
-            <Sparkles size={15} strokeWidth={1.6} />
-            {t("images.generate")}
-          </button>
-          <button
-            type="button"
-            className="cta-button cta-ghost"
-            onClick={() => openDecline(null)}
-            disabled={generating}
-          >
-            <Layers size={15} strokeWidth={1.6} />
-            {t("images.declineFor")}
-          </button>
-        </form>
-
-        <div className="gallery-preset-preview">
-          <div
-            className="gallery-preset-frame"
-            style={{ aspectRatio: `${presetDimensions.width} / ${presetDimensions.height}` }}
-            aria-label={t("images.presetPreview", {
-              width: presetDimensions.width,
-              height: presetDimensions.height,
-            })}
-            role="img"
-          >
-            <span>
-              {presetDimensions.width} × {presetDimensions.height}
-            </span>
-            {showGuides && selectedPreset.safe_area && (
-              <span
-                className="gallery-safe-guide gallery-safe-guide--preview"
-                aria-hidden="true"
-                style={{
-                  left: `${(selectedPreset.safe_area.x / selectedPreset.width) * 100}%`,
-                  top: `${(selectedPreset.safe_area.y / selectedPreset.height) * 100}%`,
-                  width: `${(selectedPreset.safe_area.width / selectedPreset.width) * 100}%`,
-                  height: `${(selectedPreset.safe_area.height / selectedPreset.height) * 100}%`,
-                }}
-              />
-            )}
-          </div>
-          <div className="gallery-preset-caption">
-            <strong>
-              {t(`social.platform.${selectedPreset.platform}` as MessageKey)} ·{" "}
-              {t(selectedPreset.label_key as MessageKey)}
-            </strong>
-            <span>
-              {presetDimensions.width}×{presetDimensions.height} · {selectedPreset.ratio} ·{" "}
-              {t(selectedPreset.usage_key as MessageKey)}
-            </span>
-          </div>
-          <div className="gallery-preset-options">
-            <label className="gallery-option" title={t("images.anchor")}>
-              <span>{t("images.anchor")}</span>
-              <select
-                value={anchor}
-                onChange={(event) => setAnchor(event.target.value as typeof anchor)}
-                disabled={generating}
-                aria-label={t("images.anchor")}
-              >
-                <option value="center">{t("images.anchor.center")}</option>
-                <option value="top">{t("images.anchor.top")}</option>
-                <option value="bottom">{t("images.anchor.bottom")}</option>
-              </select>
-            </label>
-            <label
-              className="gallery-option gallery-option-check"
-              title={t("images.adaptNetworkHint")}
-            >
-              <input
-                type="checkbox"
-                checked={enrichPrompt}
-                onChange={(event) => setEnrichPrompt(event.target.checked)}
-                disabled={generating}
-              />
-              <span>{t("images.adaptNetwork")}</span>
-            </label>
-            <label className="gallery-option" title={t("images.exportFormat")}>
-              <span>{t("images.exportFormat")}</span>
-              <select
-                value={exportFormat}
-                onChange={(event) => setExportFormat(event.target.value as typeof exportFormat)}
-                aria-label={t("images.exportFormat")}
-              >
-                <option value="png">{t("images.exportFormat.png")}</option>
-                <option value="jpeg">{t("images.exportFormat.jpeg")}</option>
-              </select>
-            </label>
-            {exportFormat === "jpeg" && (
-              <label className="gallery-option" title={t("images.exportQuality")}>
-                <span>{t("images.exportQuality")}</span>
+        <section className="gallery-studio" aria-label={t("images.studioLabel")}>
+          <form className="gallery-studio-form" onSubmit={(event) => void generate(event)}>
+            <div className="gallery-prompt-row">
+              <div className="gallery-prompt-field">
+                <Sparkles size={17} strokeWidth={1.6} aria-hidden="true" />
                 <input
-                  type="number"
-                  min={10}
-                  max={100}
-                  value={exportQuality}
-                  onChange={(event) => setExportQuality(Number(event.target.value))}
-                  aria-label={t("images.exportQuality")}
-                  className="gallery-quality-input"
+                  value={prompt}
+                  onChange={(event) => setPrompt(event.target.value)}
+                  placeholder={t("images.prompt")}
+                  aria-label={t("images.promptLabel")}
+                  disabled={generating}
                 />
-              </label>
-            )}
-            <label className="gallery-option gallery-option-check" title={t("images.showGuides")}>
-              <input
-                type="checkbox"
-                checked={showGuides}
-                onChange={(event) => setShowGuides(event.target.checked)}
+              </div>
+              <button
+                type="submit"
+                className="gallery-generate-button"
+                disabled={generating || !prompt.trim()}
+              >
+                <Sparkles size={15} strokeWidth={1.8} />
+                {t("images.generate")}
+              </button>
+              <button
+                type="button"
+                className="cta-button cta-ghost gallery-secondary-button"
+                onClick={() => openDecline(null)}
                 disabled={generating}
-              />
-              <span>{t("images.showGuides")}</span>
-            </label>
-          </div>
-        </div>
+              >
+                <Layers size={15} strokeWidth={1.6} />
+                {t("images.declineFor")}
+              </button>
+            </div>
+
+            <div className="gallery-studio-controls">
+              <div className="gallery-control gallery-control--format">
+                <span className="gallery-control-label">{t("images.preset")}</span>
+                <SocialPresetPicker t={t} disabled={generating} />
+              </div>
+              <div className="gallery-control gallery-control--provider">
+                <label className="gallery-control-label" htmlFor="gallery-image-provider">
+                  {t("settings.images.provider")}
+                </label>
+                <select
+                  id="gallery-image-provider"
+                  className="gallery-select"
+                  value={imageConfig.provider}
+                  onChange={(event) => changeProvider(event.target.value)}
+                  disabled={generating || !imageConfigLoaded}
+                >
+                  {IMAGE_PROVIDERS.map((provider) => (
+                    <option key={provider.id} value={provider.id}>
+                      {t(`images.provider.${provider.id}` as MessageKey)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="gallery-control gallery-control--model">
+                <label className="gallery-control-label" htmlFor="gallery-image-model">
+                  {t("settings.images.model")}
+                </label>
+                <div className="gallery-model-field">
+                  <select
+                    id="gallery-image-model"
+                    className="gallery-select"
+                    value={imageConfig.model}
+                    onChange={(event) => changeModel(event.target.value)}
+                    disabled={generating || !imageConfigLoaded || galleryModelOptions.length === 0}
+                  >
+                    {galleryModelOptions.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="icon-button gallery-model-refresh"
+                    onClick={() => void refreshModels()}
+                    disabled={imageModelsLoading}
+                    title={t("settings.images.modelsRefresh")}
+                    aria-label={t("settings.images.modelsRefresh")}
+                  >
+                    <RefreshCw
+                      size={14}
+                      strokeWidth={1.7}
+                      className={imageModelsLoading ? "is-spinning" : undefined}
+                    />
+                  </button>
+                </div>
+                <span
+                  className={`gallery-control-status ${imageModelsError ? "is-error" : ""}`}
+                  role="status"
+                >
+                  {!imageConfigLoaded || imageModelsLoading
+                    ? t("settings.images.modelsLoading")
+                    : imageModelsError
+                      ? t("settings.images.modelsError", { error: imageModelsError })
+                      : imageModels.length > 0
+                        ? t("settings.images.modelsFound", { count: imageModels.length })
+                        : t("images.noModels")}
+                </span>
+              </div>
+              {imageProviderInfo.cloud && (
+                <div className="gallery-control gallery-control--cloud">
+                  <label className="gallery-control-label" htmlFor="gallery-cloud-provider">
+                    {t("images.cloudProvider")}
+                  </label>
+                  <select
+                    id="gallery-cloud-provider"
+                    className="gallery-select"
+                    value={imageConfig.providerId}
+                    onChange={(event) => changeCloudProvider(event.target.value)}
+                    disabled={generating || !imageConfigLoaded}
+                  >
+                    {!cloudProviderOptions.some(
+                      (option) => option.id === imageConfig.providerId,
+                    ) && <option value="">—</option>}
+                    {cloudProviderOptions.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            {imageProviderInfo.cloud && !imageConfig.cloudEnabled && (
+              <p className="gallery-cloud-warning" role="status">
+                <AlertTriangle size={14} strokeWidth={1.7} aria-hidden="true" />
+                {t("images.cloudDisabledWarning")}
+              </p>
+            )}
+
+            <div className="gallery-studio-footer">
+              <div className="gallery-format-summary">
+                <div
+                  className="gallery-preset-frame"
+                  style={{ aspectRatio: `${presetDimensions.width} / ${presetDimensions.height}` }}
+                  aria-label={t("images.presetPreview", {
+                    width: presetDimensions.width,
+                    height: presetDimensions.height,
+                  })}
+                  role="img"
+                >
+                  <span>{selectedPreset.ratio}</span>
+                  {showGuides && selectedPreset.safe_area && (
+                    <span
+                      className="gallery-safe-guide gallery-safe-guide--preview"
+                      aria-hidden="true"
+                      style={{
+                        left: `${(selectedPreset.safe_area.x / selectedPreset.width) * 100}%`,
+                        top: `${(selectedPreset.safe_area.y / selectedPreset.height) * 100}%`,
+                        width: `${(selectedPreset.safe_area.width / selectedPreset.width) * 100}%`,
+                        height: `${(selectedPreset.safe_area.height / selectedPreset.height) * 100}%`,
+                      }}
+                    />
+                  )}
+                </div>
+                <div className="gallery-format-text">
+                  <strong>
+                    {t(`social.platform.${selectedPreset.platform}` as MessageKey)} ·{" "}
+                    {t(selectedPreset.label_key as MessageKey)}
+                  </strong>
+                  <span>
+                    {presetDimensions.width}×{presetDimensions.height} · {selectedPreset.ratio} ·{" "}
+                    {t(selectedPreset.usage_key as MessageKey)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="gallery-studio-options">
+                {imageProviderInfo.cloud && (
+                  <label className="gallery-inline-check" title={t("settings.images.cloudHint")}>
+                    <input
+                      type="checkbox"
+                      checked={imageConfig.cloudEnabled}
+                      onChange={(event) => setCloudEnabled(event.target.checked)}
+                      disabled={generating}
+                    />
+                    <span>{t("images.cloudAuthorized")}</span>
+                  </label>
+                )}
+                <label className="gallery-inline-control" title={t("images.anchor")}>
+                  <span>{t("images.anchor")}</span>
+                  <select
+                    value={anchor}
+                    onChange={(event) => setAnchor(event.target.value as typeof anchor)}
+                    disabled={generating}
+                    aria-label={t("images.anchor")}
+                  >
+                    <option value="center">{t("images.anchor.center")}</option>
+                    <option value="top">{t("images.anchor.top")}</option>
+                    <option value="bottom">{t("images.anchor.bottom")}</option>
+                  </select>
+                </label>
+                <label className="gallery-inline-check" title={t("images.adaptNetworkHint")}>
+                  <input
+                    type="checkbox"
+                    checked={enrichPrompt}
+                    onChange={(event) => setEnrichPrompt(event.target.checked)}
+                    disabled={generating}
+                  />
+                  <span>{t("images.adaptNetwork")}</span>
+                </label>
+                <label className="gallery-inline-check" title={t("images.showGuides")}>
+                  <input
+                    type="checkbox"
+                    checked={showGuides}
+                    onChange={(event) => setShowGuides(event.target.checked)}
+                    disabled={generating}
+                  />
+                  <span>{t("images.showGuides")}</span>
+                </label>
+                <label className="gallery-inline-control" title={t("images.exportFormat")}>
+                  <span>{t("images.exportFormat")}</span>
+                  <select
+                    value={exportFormat}
+                    onChange={(event) => setExportFormat(event.target.value as typeof exportFormat)}
+                    aria-label={t("images.exportFormat")}
+                  >
+                    <option value="png">{t("images.exportFormat.png")}</option>
+                    <option value="jpeg">{t("images.exportFormat.jpeg")}</option>
+                  </select>
+                </label>
+                {exportFormat === "jpeg" && (
+                  <label className="gallery-inline-control" title={t("images.exportQuality")}>
+                    <span>{t("images.exportQuality")}</span>
+                    <input
+                      type="number"
+                      min={10}
+                      max={100}
+                      value={exportQuality}
+                      onChange={(event) => setExportQuality(Number(event.target.value))}
+                      aria-label={t("images.exportQuality")}
+                      className="gallery-quality-input"
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
+          </form>
+        </section>
 
         {jobs.length > 0 && (
           <section className="gallery-jobs" aria-label={t("images.jobsTitle")}>
@@ -801,14 +968,19 @@ export function GalleryView() {
 
       {detailImage && (
         <div
-          className="gallery-detail-backdrop"
+          className="modal-backdrop"
           role="dialog"
           aria-modal="true"
           aria-label={t("images.detailTitle")}
         >
-          <div className="gallery-detail-card">
-            <header className="gallery-detail-head">
-              <h3>{t("images.detailTitle")}</h3>
+          <div className="modal gallery-detail-modal">
+            <header className="modal-header">
+              <div className="modal-title">
+                <span className="modal-icon">
+                  <ImageIcon size={18} strokeWidth={1.5} />
+                </span>
+                <h2>{t("images.detailTitle")}</h2>
+              </div>
               <button
                 type="button"
                 className="icon-button"
@@ -818,7 +990,7 @@ export function GalleryView() {
                 <X size={16} strokeWidth={1.6} />
               </button>
             </header>
-            <div className="gallery-detail-body">
+            <div className="modal-body gallery-detail-body">
               <div className="gallery-detail-image-wrap">
                 <img
                   src={convertFileSrc(detailImage.path)}
@@ -887,8 +1059,8 @@ export function GalleryView() {
                 )}
               </dl>
             </div>
-            <footer className="gallery-detail-actions">
-              <label className="gallery-option gallery-option-check" title={t("images.showGuides")}>
+            <footer className="modal-body gallery-detail-actions">
+              <label className="gallery-inline-check" title={t("images.showGuides")}>
                 <input
                   type="checkbox"
                   checked={showGuides}
@@ -908,7 +1080,11 @@ export function GalleryView() {
                   {t("images.exportWithGuides")}
                 </button>
               )}
-              <button type="button" className="cta-button" onClick={() => openDecline(detailImage)}>
+              <button
+                type="button"
+                className="cta-button cta-primary"
+                onClick={() => openDecline(detailImage)}
+              >
                 <Layers size={14} strokeWidth={1.5} />
                 {t("images.detailDecline")}
               </button>

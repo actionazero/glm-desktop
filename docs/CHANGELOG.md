@@ -2,6 +2,47 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.15.2] — 2026-12-18
+
+### Corrigé
+- **Choix du provider et du modèle de génération dans la Galerie** : le
+  studio de génération propose désormais un sélecteur de provider
+  (ComfyUI, A1111, OpenAI, Gemini, OpenRouter), un sélecteur de compte cloud,
+  la case « Cloud autorisé » et une liste déroulante des modèles détectés par
+  `images_models` (triée, avec compteur, statut d'erreur et bouton
+  Actualiser). Chaque changement est persisté dans `images.*` et attendu
+  avant `images_generate` : le modèle choisi est réellement utilisé.
+- **Détection des modèles fiable** : la Galerie charge `get_settings`,
+  `list_providers` puis `images_models` au démarrage, présélectionne le
+  provider cloud compatible et n'affiche plus « aucun modèle » pendant le
+  chargement.
+- **Filtre de la Galerie** : libellé clarifié en « Filtrer par provider »,
+  liste complète des providers génératifs même sans image.
+- **Réglages → Images** : modèles triés, sélection contrôlée et persistée,
+  présélection automatique du provider cloud compatible lorsqu'il manque.
+
+### Refonte visuelle
+- **Galerie alignée sur Graphite Aurora** : studio de génération unifié
+  (prompt + Générer/Décliner, contrôles Format/Provider/Modèle/Compte cloud,
+  résumé du format avec aperçu et guides, options d'ancrage/adaptation/export),
+  boutons et sélecteurs cohérents avec le reste de l'application, cartes,
+  badges, panneau de déclinaison et états vides restylés avec les tokens du
+  thème (violet/teal, surfaces et rayons communs).
+- **Modales harmonisées** : détail d'image et déclinaison utilisent les
+  classes de modales de l'application (en-tête avec icône, corps, actions) et
+  suivent le thème clair/sombre/OLED.
+
+### Vérifié
+- `pnpm check` vert : **298 tests Vitest / 67 fichiers**, **633 tests Rust
+  passés / 24 ignorés**, **38 tests E2E / 11 fichiers**, axe-core 0 violation
+  sur la Galerie (remplie + modale de déclinaison) et les 14 vues, clippy
+  `--workspace --all-targets -D warnings`.
+- Tests Vitest : choix provider + modèle dans la Galerie (appels
+  `set_setting` et `images_models`, valeur du sélecteur mise à jour), choix
+  modèle dans Réglages, filtre providers complet, i18n fr/en.
+- E2E `gallery.spec.ts` : sélection OpenRouter → Seedream, preset, génération
+  mockée, déclinaison 2 presets, exports PNG/ZIP et audits axe-core.
+
 ## [2.15.1] — 2026-12-18
 
 ### Corrigé

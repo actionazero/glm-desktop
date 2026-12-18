@@ -182,6 +182,7 @@ describe("Réglages — Images", () => {
         value: "bytedance-seed/seedream-5-0-flash",
       }),
     );
+    expect((modelSelect as HTMLSelectElement).value).toBe("bytedance-seed/seedream-5-0-flash");
     expect(await screen.findByText("2 modèle(s) détecté(s) sur le provider.")).toBeTruthy();
   });
 
