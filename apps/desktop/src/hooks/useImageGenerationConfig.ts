@@ -167,9 +167,13 @@ export function useImageGenerationConfig(): ImageGenerationConfigController {
     [],
   );
 
+  const activeProvider = config.provider;
+  const activeBaseUrl = config.baseUrl;
+  const activeProviderId = config.providerId;
+
   useEffect(() => {
     if (!loaded || !inTauri()) return;
-    if (isCloudProvider(config.provider) && !config.providerId.trim()) {
+    if (isCloudProvider(activeProvider) && !activeProviderId.trim()) {
       requestSeq.current += 1;
       setModels([]);
       setModelsError(null);
@@ -178,16 +182,15 @@ export function useImageGenerationConfig(): ImageGenerationConfigController {
     }
     setModelsLoading(true);
     setModelsError(null);
-    const { provider, baseUrl, providerId } = config;
     const timer = window.setTimeout(() => {
-      void fetchModels(provider, baseUrl, providerId);
+      void fetchModels(activeProvider, activeBaseUrl, activeProviderId);
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [loaded, config.provider, config.baseUrl, config.providerId, fetchModels]);
+  }, [loaded, activeProvider, activeBaseUrl, activeProviderId, fetchModels]);
 
   const cloudProviders = useMemo(
-    () => providersForImageProvider(config.provider, providers),
-    [config.provider, providers],
+    () => providersForImageProvider(activeProvider, providers),
+    [activeProvider, providers],
   );
 
   const changeProvider = useCallback(
