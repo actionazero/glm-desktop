@@ -1,0 +1,248 @@
+[
+  {
+    "id": "instagram-post",
+    "platform": "instagram",
+    "label_key": "social.preset.instagramPost",
+    "width": 1080,
+    "height": 1080,
+    "ratio": "1:1",
+    "usage_key": "social.usage.instagramPost",
+    "default_strategy": "derive"
+  },
+  {
+    "id": "instagram-portrait",
+    "platform": "instagram",
+    "label_key": "social.preset.instagramPortrait",
+    "width": 1080,
+    "height": 1350,
+    "ratio": "4:5",
+    "usage_key": "social.usage.instagramPortrait",
+    "default_strategy": "derive"
+  },
+  {
+    "id": "instagram-story",
+    "platform": "instagram",
+    "label_key": "social.preset.instagramStory",
+    "width": 1080,
+    "height": 1920,
+    "ratio": "9:16",
+    "safe_area": { "x": 0, "y": 250, "width": 1080, "height": 1420 },
+    "usage_key": "social.usage.instagramStory",
+    "default_strategy": "regenerate"
+  },
+  {
+    "id": "tiktok-poster",
+    "platform": "tiktok",
+    "label_key": "social.preset.tiktokPoster",
+    "width": 1080,
+    "height": 1920,
+    "ratio": "9:16",
+    "safe_area": { "x": 0, "y": 130, "width": 1080, "height": 1406 },
+    "usage_key": "social.usage.tiktokPoster",
+    "default_strategy": "regenerate"
+  },
+  {
+    "id": "youtube-thumbnail",
+    "platform": "youtube",
+    "label_key": "social.preset.youtubeThumbnail",
+    "width": 1280,
+    "height": 720,
+    "ratio": "16:9",
+    "usage_key": "social.usage.youtubeThumbnail",
+    "default_strategy": "derive"
+  },
+  {
+    "id": "youtube-banner",
+    "platform": "youtube",
+    "label_key": "social.preset.youtubeBanner",
+    "width": 2560,
+    "height": 1440,
+    "ratio": "16:9",
+    "safe_area": { "x": 507, "y": 508, "width": 1546, "height": 423 },
+    "usage_key": "social.usage.youtubeBanner",
+    "default_strategy": "regenerate"
+  },
+  {
+    "id": "youtube-short",
+    "platform": "youtube",
+    "label_key": "social.preset.youtubeShort",
+    "width": 1080,
+    "height": 1920,
+    "ratio": "9:16",
+    "usage_key": "social.usage.youtubeShort",
+    "default_strategy": "regenerate"
+  },
+  {
+    "id": "x-post",
+    "platform": "x",
+    "label_key": "social.preset.xPost",
+    "width": 1600,
+    "height": 900,
+    "ratio": "16:9",
+    "usage_key": "social.usage.xPost",
+    "default_strategy": "derive"
+  },
+  {
+    "id": "x-header",
+    "platform": "x",
+    "label_key": "social.preset.xHeader",
+    "width": 1500,
+    "height": 500,
+    "ratio": "3:1",
+    "safe_area": { "x": 0, "y": 75, "width": 1500, "height": 350 },
+    "usage_key": "social.usage.xHeader",
+    "default_strategy": "regenerate"
+  },
+  {
+    "id": "x-profile",
+    "platform": "x",
+    "label_key": "social.preset.xProfile",
+    "width": 400,
+    "height": 400,
+    "ratio": "1:1",
+    "usage_key": "social.usage.xProfile",
+    "default_strategy": "derive"
+  },
+  {
+    "id": "linkedin-post",
+    "platform": "linkedin",
+    "label_key": "social.preset.linkedinPost",
+    "width": 1200,
+    "height": 1200,
+    "ratio": "1:1",
+    "usage_key": "social.usage.linkedinPost",
+    "default_strategy": "derive"
+  },
+  {
+    "id": "linkedin-link",
+    "platform": "linkedin",
+    "label_key": "social.preset.linkedinLink",
+    "width": 1200,
+    "height": 627,
+    "ratio": "400:209",
+    "usage_key": "social.usage.linkedinLink",
+    "default_strategy": "derive"
+  },
+  {
+    "id": "linkedin-cover",
+    "platform": "linkedin",
+    "label_key": "social.preset.linkedinCover",
+    "width": 1584,
+    "height": 396,
+    "ratio": "4:1",
+    "usage_key": "social.usage.linkedinCover",
+    "default_strategy": "regenerate"
+  },
+  {
+    "id": "facebook-post",
+    "platform": "facebook",
+    "label_key": "social.preset.facebookPost",
+    "width": 1200,
+    "height": 630,
+    "ratio": "40:21",
+    "usage_key": "social.usage.facebookPost",
+    "default_strategy": "derive"
+  },
+  {
+    "id": "facebook-cover",
+    "platform": "facebook",
+    "label_key": "social.preset.facebookCover",
+    "width": 851,
+    "height": 315,
+    "ratio": "851:315",
+    "usage_key": "social.usage.facebookCover",
+    "default_strategy": "regenerate"
+  },
+  {
+    "id": "facebook-story",
+    "platform": "facebook",
+    "label_key": "social.preset.facebookStory",
+    "width": 1080,
+    "height": 1920,
+    "ratio": "9:16",
+    "usage_key": "social.usage.facebookStory",
+    "default_strategy": "regenerate"
+  },
+  {
+    "id": "pinterest-pin",
+    "platform": "pinterest",
+    "label_key": "social.preset.pinterestPin",
+    "width": 1000,
+    "height": 1500,
+    "ratio": "2:3",
+    "usage_key": "social.usage.pinterestPin",
+    "default_strategy": "derive"
+  },
+  {
+    "id": "threads-post",
+    "platform": "threads",
+    "label_key": "social.preset.threadsPost",
+    "width": 1080,
+    "height": 1350,
+    "ratio": "4:5",
+    "usage_key": "social.usage.threadsPost",
+    "default_strategy": "derive"
+  },
+  {
+    "id": "square-512",
+    "platform": "generic",
+    "label_key": "social.preset.square512",
+    "width": 512,
+    "height": 512,
+    "ratio": "1:1",
+    "usage_key": "social.usage.square",
+    "default_strategy": "derive"
+  },
+  {
+    "id": "square-768",
+    "platform": "generic",
+    "label_key": "social.preset.square768",
+    "width": 768,
+    "height": 768,
+    "ratio": "1:1",
+    "usage_key": "social.usage.square",
+    "default_strategy": "derive"
+  },
+  {
+    "id": "square-1024",
+    "platform": "generic",
+    "label_key": "social.preset.square1024",
+    "width": 1024,
+    "height": 1024,
+    "ratio": "1:1",
+    "usage_key": "social.usage.square",
+    "default_strategy": "derive"
+  },
+  {
+    "id": "square-1280",
+    "platform": "generic",
+    "label_key": "social.preset.square1280",
+    "width": 1280,
+    "height": 1280,
+    "ratio": "1:1",
+    "usage_key": "social.usage.square",
+    "default_strategy": "derive"
+  },
+  {
+    "id": "square-1536",
+    "platform": "generic",
+    "label_key": "social.preset.square1536",
+    "width": 1536,
+    "height": 1536,
+    "ratio": "1:1",
+    "usage_key": "social.usage.square",
+    "default_strategy": "derive"
+  },
+  {
+    "id": "custom",
+    "platform": "generic",
+    "label_key": "social.preset.custom",
+    "width": 1024,
+    "height": 1024,
+    "ratio": "1:1",
+    "usage_key": "social.usage.custom",
+    "default_strategy": "derive",
+    "customizable": true,
+    "custom_bounds": { "min": 128, "max": 4096 }
+  }
+]
