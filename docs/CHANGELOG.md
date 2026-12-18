@@ -23,6 +23,23 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   (`images.model` mis à jour), présence de tous les providers génératifs dans
   le filtre Galerie sans image, parité i18n fr/en.
 
+### Assets
+- `glm-desktop-2.15.1-1-x86_64.pkg.tar.zst` (20 656 244 octets, SHA256
+  `084197b100984556e50e30400d15eae39c3da71870b58f0b902e03e17aa50a9a`) ;
+- `GLM-Desktop_2.15.1_amd64.AppImage` (119 060 984 octets, SHA256
+  `c11210990248c4eaa439ff815ca1affc88ef9aeabd353971e71163309e084af7`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=1117`).
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.15.1-1`,
+  `glm --version` = `glm 2.15.1`, `glm doctor` OK ; base réelle déjà en
+  schéma v32 (migration v31 → v32 effectuée en 2.15.0, sauvegardes présentes) ;
+  démarrage installé sur base isolée `GLM_STARTUP_MS=493` (RSS 620 Mio,
+  PSS 325 Mio).
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.15.1`
+  (commit `6e59bca`, tag signé GPG `v2.15.1`, 7 assets).
+
 ## [2.15.0] — 2026-12-18
 
 ### Ajouté

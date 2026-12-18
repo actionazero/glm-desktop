@@ -1,3 +1,36 @@
+# État de session — 2026-12-18 — Release 2.15.1 (sélection des modèles)
+
+## Correctif 2.15.1 et installation
+
+- Cause : le champ « Modèle / checkpoint » utilisait un `<input list>` +
+  `<datalist>`, invisible sous WebKitGTK malgré 69 modèles détectés ; le
+  filtre Provider de la Galerie n'affichait que les providers présents dans
+  les images (donc seulement « Tous » sur une galerie vide).
+- Correctif : liste déroulante native `<select>` des modèles détectés par
+  `images_models` (avec fallback saisie manuelle uniquement si aucun modèle,
+  bouton Actualiser conservé) ; filtre Provider de la Galerie affichant tous
+  les providers génératifs connus même sans image ; tests Vitest et i18n
+  fr/en mis à jour.
+- Vérifications : `pnpm check` vert (**297 Vitest / 67 fichiers**, **633 Rust
+  passés / 24 ignorés**, **38 E2E / 11 fichiers**, axe-core 0, clippy
+  `-D warnings`) ; tests ciblés sélection de modèle et filtre providers
+  verts.
+- Assets : `glm-desktop-2.15.1-1-x86_64.pkg.tar.zst` (20 656 244 octets,
+  SHA256 `084197b100984556e50e30400d15eae39c3da71870b58f0b902e03e17aa50a9a`) ;
+  `GLM-Desktop_2.15.1_amd64.AppImage` (119 060 984 octets, SHA256
+  `c11210990248c4eaa439ff815ca1affc88ef9aeabd353971e71163309e084af7`) ;
+  signatures GPG/Minisign et `SHA256SUMS` vérifiées (`GLM_STARTUP_MS=1117`).
+- Publication : commit `6e59bca`, tag signé GPG `v2.15.1`, release GitHub
+  `https://github.com/actionazero/glm-desktop/releases/tag/v2.15.1` (7 assets).
+- Installation locale : `pkexec pacman -U` OK, `pacman -Q glm-desktop` =
+  `2.15.1-1`, `glm --version` = `glm 2.15.1`, `glm doctor` OK ; base réelle
+  en schéma v32 (sauvegardes pré-migration v31 présentes) ; démarrage installé
+  sur base isolée `GLM_STARTUP_MS=493` (RSS 620 Mio, PSS 325 Mio).
+- Nettoyage : toolchain temporaire `/tmp/opencode/glm-tools`, répertoire de
+  release, logs, `target/`, `node_modules/`, `apps/desktop/{dist,node_modules,e2e-artifacts,src-tauri/gen}`,
+  `pkg/`, `src/`, paquet local et fichiers temporaires supprimés ; arbre git
+  propre.
+
 # État de session — 2026-12-18 — Release 2.15.0
 
 ## T10 — Release 2.15.0 et installation locale
