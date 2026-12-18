@@ -111,6 +111,10 @@
   min-width: 0;
 }
 
+.setting-row > div:first-child {
+  flex: 1 1 0;
+}
+
 .setting-row strong {
   color: var(--text-1);
   font-size: var(--text-sm);
@@ -649,20 +653,35 @@
 
 .settings-images-model-field {
   display: flex;
+  flex: 0 1 420px;
   flex-direction: column;
   align-items: flex-end;
   gap: 4px;
+  width: 420px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.settings-images-model-field .settings-inline-fields {
+  width: 100%;
   min-width: 0;
 }
 
 .settings-images-model-field input,
 .settings-images-model-field select {
-  min-width: 280px;
-  max-width: 420px;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+}
+
+.settings-images-model-field .icon-button {
+  flex: 0 0 auto;
 }
 
 .settings-images-models-status {
-  max-width: 420px;
+  width: 100%;
+  max-width: none;
   margin: 0;
   color: var(--text-3);
   font-size: var(--text-xs);

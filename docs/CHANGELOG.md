@@ -2,6 +2,21 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.15.3] — 2026-12-18
+
+### Corrigé
+- **Réglages → Images — ligne « Modèle / checkpoint »** : le sélecteur et son
+  statut de détection ne débordent plus sur le libellé et l'aide à gauche ;
+  la colonne de texte prend l'espace restant (`flex: 1 1 0`) et le champ modèle
+  est contraint à sa colonne (largeur fluide, `min-width: 0`, sélecteur et
+  bouton Actualiser dans la même largeur), y compris sur fenêtres étroites.
+
+### Vérifié
+- `pnpm check` vert (**298 tests Vitest / 67 fichiers**, **633 tests Rust
+  passés / 24 ignorés**, **38 tests E2E / 11 fichiers**, axe-core 0 violation,
+  `cargo fmt --check`, clippy `--workspace --all-targets -D warnings`).
+- Tests ciblés `SettingsImages.test.tsx` et `GalleryView.test.tsx` verts.
+
 ## [2.15.2] — 2026-12-18
 
 ### Corrigé
