@@ -148,6 +148,28 @@ describe("Galerie", () => {
     expect(screen.getByText("un nuage violet")).toBeTruthy();
   });
 
+  it("liste tous les providers génératifs dans le filtre, même sans image", async () => {
+    images = [];
+    const baseImplementation = vi.mocked(invoke).getMockImplementation();
+    vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "images_providers") return [];
+      if (baseImplementation) return baseImplementation(command, args as never);
+      return undefined;
+    });
+    render(<GalleryView />);
+    const select = (await screen.findByLabelText("Provider")) as HTMLSelectElement;
+    await waitFor(() =>
+      expect(Array.from(select.options).map((option) => option.value)).toEqual([
+        "all",
+        "comfyui",
+        "a1111",
+        "openai",
+        "gemini",
+        "openrouter",
+      ]),
+    );
+  });
+
   it("envoie une image dans le chat", async () => {
     render(<GalleryView />);
     await screen.findByText("un renard dans la neige");

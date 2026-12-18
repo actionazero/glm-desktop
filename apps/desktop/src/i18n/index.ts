@@ -583,7 +583,7 @@ const fr = {
     "Vide = adresse par défaut du provider choisi (ex. http://127.0.0.1:8188).",
   "settings.images.model": "Modèle / checkpoint",
   "settings.images.modelHint":
-    "Choisissez un modèle détecté sur le provider (ou saisissez un identifiant personnalisé). ComfyUI : checkpoint exact ; OpenRouter : modèle d'image (ex. google/gemini-nano-banana-3).",
+    "Choisissez un modèle détecté sur le provider (liste actualisable ; saisie manuelle si aucun modèle n'est détecté). ComfyUI : checkpoint exact ; OpenRouter : modèle d'image (ex. google/gemini-nano-banana-3).",
   "settings.images.providerId": "Provider cloud (clé API)",
   "settings.images.providerIdHint":
     "La clé est lue dans le trousseau ; elle n'est jamais écrite dans la base.",
@@ -2546,7 +2546,7 @@ const en: Record<MessageKey, string> = {
     "Empty = default address for the selected provider (e.g. http://127.0.0.1:8188).",
   "settings.images.model": "Model / checkpoint",
   "settings.images.modelHint":
-    "Pick a model detected on the provider (or type a custom identifier). ComfyUI: exact checkpoint; OpenRouter: image model (e.g. google/gemini-nano-banana-3).",
+    "Pick a model detected on the provider (refreshable list; manual entry when no model is detected). ComfyUI: exact checkpoint; OpenRouter: image model (e.g. google/gemini-nano-banana-3).",
   "settings.images.providerId": "Cloud provider (API key)",
   "settings.images.providerIdHint":
     "The key is read from the keyring; it is never written to the database.",

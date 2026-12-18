@@ -2,6 +2,27 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.15.1] — 2026-12-18
+
+### Corrigé
+- **Sélecteur de modèles d'images** : le champ « Modèle / checkpoint » de
+  Réglages → Images utilise désormais une liste déroulante native des modèles
+  détectés par `images_models` (OpenRouter, ComfyUI, A1111, OpenAI, Gemini)
+  au lieu d'un `datalist` peu visible sous WebKit ; le modèle courant reste
+  sélectionnable, le bouton Actualiser relance la détection et la saisie
+  manuelle n'est conservée que si aucun modèle n'est détecté.
+- **Filtre Provider de la Galerie** : le sélecteur affiche tous les providers
+  génératifs connus (ComfyUI, A1111, OpenAI, Gemini, OpenRouter, Importées)
+  même lorsque la galerie est vide, au lieu du seul « Tous ».
+
+### Vérifié
+- `pnpm check` vert : **297 tests Vitest / 67 fichiers**, **633 tests Rust
+  passés / 24 ignorés**, **38 tests E2E / 11 fichiers**, axe-core 0 violation,
+  `cargo fmt --check`, clippy `--workspace --all-targets -D warnings`.
+- Tests Vitest : sélection d'un modèle dans la liste détectée
+  (`images.model` mis à jour), présence de tous les providers génératifs dans
+  le filtre Galerie sans image, parité i18n fr/en.
+
 ## [2.15.0] — 2026-12-18
 
 ### Ajouté

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ProviderView } from "@glm/shared";
 import { SettingsView } from "./SettingsView";
@@ -165,10 +165,22 @@ describe("Réglages — Images", () => {
       value: "google/gemini-nano-banana-3",
     });
     expect(await screen.findByText("Autoriser la génération cloud")).toBeTruthy();
+    const modelSelect = await screen.findByRole("combobox", {
+      name: "Modèle / checkpoint",
+    });
     await waitFor(() =>
-      expect(
-        document.querySelector('#images-model-options option[value="google/gemini-nano-banana-3"]'),
-      ).toBeTruthy(),
+      expect((modelSelect as HTMLSelectElement).value).toBe("google/gemini-nano-banana-3"),
+    );
+    expect(within(modelSelect).getByRole("option", { name: /Gemini Nano Banana 3/ })).toBeTruthy();
+    expect(within(modelSelect).getByRole("option", { name: /Seedream 5 Flash/ })).toBeTruthy();
+    fireEvent.change(modelSelect, {
+      target: { value: "bytedance-seed/seedream-5-0-flash" },
+    });
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("set_setting", {
+        key: "images.model",
+        value: "bytedance-seed/seedream-5-0-flash",
+      }),
     );
     expect(await screen.findByText("2 modèle(s) détecté(s) sur le provider.")).toBeTruthy();
   });

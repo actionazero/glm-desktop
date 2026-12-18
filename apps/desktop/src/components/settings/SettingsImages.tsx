@@ -153,15 +153,38 @@ export function SettingsImages() {
         </div>
         <div className="settings-images-model-field">
           <div className="settings-inline-fields">
-            <input
-              type="text"
-              list="images-model-options"
-              autoComplete="off"
-              aria-label={t("settings.images.model")}
-              value={get("images.model", providerInfo.model)}
-              placeholder={providerInfo.model}
-              onChange={(event) => update("images.model", event.target.value)}
-            />
+            {imageModels.length > 0 ? (
+              <select
+                aria-label={t("settings.images.model")}
+                value={get("images.model", providerInfo.model)}
+                onChange={(event) => update("images.model", event.target.value)}
+              >
+                {!imageModels.some(
+                  (model) => model.id === get("images.model", providerInfo.model),
+                ) &&
+                  get("images.model", providerInfo.model) && (
+                    <option value={get("images.model", providerInfo.model)}>
+                      {get("images.model", providerInfo.model)}
+                    </option>
+                  )}
+                {imageModels.map((model) => (
+                  <option key={model.id} value={model.id}>
+                    {model.name && model.name !== model.id
+                      ? `${model.name} — ${model.id}`
+                      : model.id}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="text"
+                autoComplete="off"
+                aria-label={t("settings.images.model")}
+                value={get("images.model", providerInfo.model)}
+                placeholder={providerInfo.model}
+                onChange={(event) => update("images.model", event.target.value)}
+              />
+            )}
             <button
               type="button"
               className="icon-button"
@@ -173,13 +196,6 @@ export function SettingsImages() {
               <RefreshCw size={14} strokeWidth={1.6} />
             </button>
           </div>
-          <datalist id="images-model-options">
-            {imageModels.map((model) => (
-              <option key={model.id} value={model.id}>
-                {model.name !== model.id ? model.name : undefined}
-              </option>
-            ))}
-          </datalist>
           {(modelsLoading || modelsError || imageModels.length > 0) && (
             <p
               className={`settings-images-models-status ${modelsError ? "is-error" : ""}`}

@@ -655,8 +655,10 @@
   min-width: 0;
 }
 
-.settings-images-model-field input {
+.settings-images-model-field input,
+.settings-images-model-field select {
   min-width: 280px;
+  max-width: 420px;
 }
 
 .settings-images-models-status {

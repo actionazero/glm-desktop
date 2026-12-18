@@ -145,6 +145,13 @@ export function GalleryView() {
   }, [refresh, upsertJob]);
 
   const visible = useMemo(() => filterGallery(images, filter), [images, filter]);
+  const filterProviders = useMemo(() => {
+    const known = PROVIDER_FILTERS.filter((entry) => entry !== "all").filter(
+      (entry) => entry !== "imported" || providers.includes("imported"),
+    );
+    const extras = providers.filter((entry) => !(known as readonly string[]).includes(entry));
+    return ["all", ...known, ...extras];
+  }, [providers]);
 
   // Si le dernier provider filtré disparaît, on revient à « Tous ».
   useEffect(() => {
@@ -513,9 +520,7 @@ export function GalleryView() {
             <label className="gallery-filter">
               <span>{t("images.filter")}</span>
               <select value={filter} onChange={(event) => setFilter(event.target.value)}>
-                {PROVIDER_FILTERS.filter(
-                  (entry) => entry === "all" || providers.includes(entry),
-                ).map((entry) => (
+                {filterProviders.map((entry) => (
                   <option key={entry} value={entry}>
                     {entry === "all" ? t("images.filter.all") : providerLabel(entry)}
                   </option>
