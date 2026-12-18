@@ -320,6 +320,11 @@ export interface GalleryImage {
   bytes: number;
   favorite: boolean;
   createdAt: number;
+  presetId: string | null;
+  platform: string | null;
+  promptUsed: string | null;
+  sourceImageId: string | null;
+  groupId: string | null;
 }
 
 /** Protocole d'API accepté par un agent. */

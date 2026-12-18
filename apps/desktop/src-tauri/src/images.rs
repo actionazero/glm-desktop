@@ -7,10 +7,11 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use glm_memory::{Db, GalleryImage};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -282,6 +283,17 @@ pub async fn generate_bytes(
     width: u32,
     height: u32,
 ) -> Result<Vec<u8>, String> {
+    generate_bytes_inner(db, config, prompt, width, height, true).await
+}
+
+async fn generate_bytes_inner(
+    db: &Db,
+    config: &ImageConfig,
+    prompt: &str,
+    width: u32,
+    height: u32,
+    normalize_dimensions: bool,
+) -> Result<Vec<u8>, String> {
     let prompt = prompt.trim();
     if prompt.is_empty() {
         return Err("Prompt vide : décrivez l'image à générer.".into());
@@ -292,7 +304,11 @@ pub async fn generate_bytes(
             MAX_PROMPT_CHARS
         ));
     }
-    let (width, height) = (normalize_size(width), normalize_size(height));
+    let (width, height) = if normalize_dimensions {
+        (normalize_size(width), normalize_size(height))
+    } else {
+        (width.max(1), height.max(1))
+    };
 
     if is_cloud(&config.provider) {
         if !config.cloud_enabled {
@@ -325,6 +341,302 @@ pub async fn generate_bytes(
         _ => comfyui_generate(config, &client, prompt, width, height).await?,
     };
     ensure_png(&bytes, &config.provider)
+}
+
+// ---- Presets réseaux sociaux, recadrage et adaptation ---------------------
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SafeArea {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct CustomBounds {
+    min: u32,
+    max: u32,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct SocialPresetDef {
+    id: String,
+    platform: String,
+    width: u32,
+    height: u32,
+    #[serde(default)]
+    safe_area: Option<SafeArea>,
+    #[serde(default)]
+    customizable: bool,
+    #[serde(default)]
+    custom_bounds: Option<CustomBounds>,
+}
+
+fn social_preset_defs() -> &'static [SocialPresetDef] {
+    static PRESETS: OnceLock<Vec<SocialPresetDef>> = OnceLock::new();
+    PRESETS.get_or_init(|| {
+        serde_json::from_str(include_str!("../../src/lib/socialPresets.json")).unwrap_or_default()
+    })
+}
+
+/// Résout les dimensions cibles d'un preset (ou les bornes Personnalisé).
+pub fn resolve_preset_target(
+    preset_id: &str,
+    custom_width: Option<u32>,
+    custom_height: Option<u32>,
+) -> Result<(u32, u32, String, Option<SafeArea>), String> {
+    let preset = social_preset_defs()
+        .iter()
+        .find(|preset| preset.id == preset_id)
+        .ok_or_else(|| format!("Preset inconnu : {preset_id}"))?;
+    let (width, height) = if preset.customizable {
+        let bounds = preset
+            .custom_bounds
+            .as_ref()
+            .map(|bounds| (bounds.min, bounds.max))
+            .unwrap_or((128, 4096));
+        let width = custom_width.unwrap_or(preset.width);
+        let height = custom_height.unwrap_or(preset.height);
+        if width < bounds.0 || width > bounds.1 || height < bounds.0 || height > bounds.1 {
+            return Err(format!(
+                "Dimensions personnalisées hors bornes ({}–{} px) : {width}×{height}",
+                bounds.0, bounds.1
+            ));
+        }
+        (width, height)
+    } else {
+        (preset.width, preset.height)
+    };
+    Ok((
+        width,
+        height,
+        preset.platform.clone(),
+        preset.safe_area.clone(),
+    ))
+}
+
+/// Ancrage vertical du recadrage couverture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum CropAnchor {
+    #[default]
+    Center,
+    Top,
+    Bottom,
+}
+
+pub fn parse_crop_anchor(value: Option<&str>) -> Result<CropAnchor, String> {
+    match value.unwrap_or("center").trim().to_lowercase().as_str() {
+        "" | "center" | "centre" => Ok(CropAnchor::Center),
+        "top" | "haut" => Ok(CropAnchor::Top),
+        "bottom" | "bas" => Ok(CropAnchor::Bottom),
+        other => Err(format!(
+            "Ancrage de recadrage inconnu : {other} (center, top ou bottom)"
+        )),
+    }
+}
+
+/// Upscale maximal autorisé par le recadrage (110 %).
+pub const MAX_CROP_UPSCALE: f64 = 1.10;
+
+/// Recadre l'image en couverture aux dimensions exactes, sans déformation ni
+/// upscale au-delà de 110 %.
+pub fn crop_cover_png(
+    bytes: &[u8],
+    target_width: u32,
+    target_height: u32,
+    anchor: CropAnchor,
+) -> Result<Vec<u8>, String> {
+    if target_width == 0 || target_height == 0 || target_width > 8192 || target_height > 8192 {
+        return Err(format!(
+            "Dimensions cibles invalides : {target_width}×{target_height}"
+        ));
+    }
+    if bytes.is_empty() || bytes.len() > 64 * 1024 * 1024 {
+        return Err("Image source invalide.".into());
+    }
+    let source = image::load_from_memory(bytes)
+        .map_err(|error| format!("Image source illisible ({error})"))?;
+    let (source_width, source_height) = (source.width(), source.height());
+    if source_width == 0 || source_height == 0 {
+        return Err("Image source vide.".into());
+    }
+    if source_width == target_width && source_height == target_height {
+        return ensure_png(bytes, "preset");
+    }
+    let scale = f64::max(
+        target_width as f64 / source_width as f64,
+        target_height as f64 / source_height as f64,
+    );
+    if scale > MAX_CROP_UPSCALE + 1e-6 {
+        return Err(format!(
+            "Recadrage impossible : upscale {:.0} % dépasse 110 % (source {}×{} → cible {}×{}) — régénérez dans un format plus grand.",
+            (scale - 1.0) * 100.0,
+            source_width,
+            source_height,
+            target_width,
+            target_height
+        ));
+    }
+    let resized_width = ((source_width as f64 * scale).ceil() as u32).max(target_width);
+    let resized_height = ((source_height as f64 * scale).ceil() as u32).max(target_height);
+    let resized = image::imageops::resize(
+        &source,
+        resized_width,
+        resized_height,
+        image::imageops::FilterType::Lanczos3,
+    );
+    let offset_x = (resized.width().saturating_sub(target_width)) / 2;
+    let offset_y = match anchor {
+        CropAnchor::Top => 0,
+        CropAnchor::Bottom => resized.height().saturating_sub(target_height),
+        CropAnchor::Center => resized.height().saturating_sub(target_height) / 2,
+    };
+    let cropped =
+        image::imageops::crop_imm(&resized, offset_x, offset_y, target_width, target_height)
+            .to_image();
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    cropped
+        .write_to(&mut cursor, image::ImageFormat::Png)
+        .map_err(|error| format!("Encodage PNG du recadrage impossible ({error})"))?;
+    ensure_png(&cursor.into_inner(), "preset")
+}
+
+fn round_multiple_8(value: u32) -> u32 {
+    let rounded = ((value + 4) / 8) * 8;
+    rounded.clamp(64, 4096)
+}
+
+/// Taille demandée au provider : dims bornées/multiples de 8 en local,
+/// dimensions cibles pour les providers cloud qui adaptent eux-mêmes.
+fn preset_provider_size(config: &ImageConfig, width: u32, height: u32) -> (u32, u32) {
+    match config.provider.as_str() {
+        "comfyui" | "a1111" => {
+            let max_side = 2048u32;
+            let max_dim = width.max(height);
+            let (width, height) = if max_dim > max_side {
+                let scale = max_side as f64 / max_dim as f64;
+                (
+                    (width as f64 * scale).round() as u32,
+                    (height as f64 * scale).round() as u32,
+                )
+            } else {
+                (width, height)
+            };
+            (round_multiple_8(width), round_multiple_8(height))
+        }
+        _ => (width.max(1), height.max(1)),
+    }
+}
+
+/// Génère une image pour un preset puis la recadre aux dimensions exactes et
+/// enregistre toutes les métadonnées sociales.
+#[allow(clippy::too_many_arguments)]
+pub async fn generate_and_record_preset(
+    db: &Db,
+    config: &ImageConfig,
+    prompt: &str,
+    prompt_used: Option<&str>,
+    preset_id: &str,
+    custom_width: Option<u32>,
+    custom_height: Option<u32>,
+    anchor: CropAnchor,
+    source_image_id: Option<&str>,
+    group_id: Option<&str>,
+) -> Result<GalleryImage, String> {
+    let prompt = prompt.trim();
+    let used = prompt_used
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(prompt);
+    let (target_width, target_height, platform, _safe_area) =
+        resolve_preset_target(preset_id, custom_width, custom_height)?;
+    let (request_width, request_height) = preset_provider_size(config, target_width, target_height);
+    let bytes =
+        generate_bytes_inner(db, config, used, request_width, request_height, false).await?;
+    let cropped = crop_cover_png(&bytes, target_width, target_height, anchor)?;
+    let saved = save_png_in(&image_dir(), &cropped, used, &config.provider)?;
+    record_with_metadata(
+        db,
+        &saved,
+        prompt,
+        used,
+        &config.provider,
+        &config.model,
+        Some(preset_id),
+        Some(&platform),
+        source_image_id,
+        group_id,
+    )
+}
+
+/// Enrichit un prompt via le provider LLM courant pour l'adapter au format.
+#[allow(clippy::too_many_arguments)]
+pub async fn enhance_prompt_with_provider(
+    db: &Db,
+    prompt: &str,
+    preset_id: &str,
+    custom_width: Option<u32>,
+    custom_height: Option<u32>,
+    provider_id: &str,
+    model: &str,
+) -> Result<String, String> {
+    let prompt = prompt.trim();
+    if prompt.is_empty() {
+        return Err("Prompt vide : décrivez l'image à générer.".into());
+    }
+    let model = model.trim();
+    if model.is_empty() {
+        return Err("Aucun modèle de chat sélectionné pour adapter le prompt.".into());
+    }
+    let (width, height, platform, safe_area) =
+        resolve_preset_target(preset_id, custom_width, custom_height)?;
+    let safe_hint = safe_area
+        .map(|area| {
+            format!(
+                " Zone sûre importante : {}×{} centrée en ({}, {}).",
+                area.width, area.height, area.x, area.y
+            )
+        })
+        .unwrap_or_default();
+    let system = format!(
+        "Tu es directeur artistique. Reformule le prompt de l'utilisateur en un prompt d'image professionnel adapté au réseau {platform}, format {width}×{height} ({preset_id}).{safe_hint} Précise cadrage, composition, éclairage et style si utile, sans inventer de marque ni de texte illisible. Réponds uniquement par le prompt reformulé, en une seule phrase ou un court paragraphe, sans guillemets ni explication."
+    );
+    let provider = crate::commands::resolve_provider(db, provider_id)?;
+    let mut receiver = provider
+        .chat(
+            model,
+            vec![
+                glm_llm::Message::system(system),
+                glm_llm::Message::user(prompt),
+            ],
+            Vec::new(),
+            tokio_util::sync::CancellationToken::new(),
+        )
+        .await
+        .map_err(|error| format!("Enrichissement du prompt impossible : {error}"))?;
+    let collect = async {
+        let mut text = String::new();
+        while let Some(event) = receiver.recv().await {
+            match event {
+                glm_llm::ChatEvent::Token { delta } => text.push_str(&delta),
+                glm_llm::ChatEvent::Done { .. } => break,
+                glm_llm::ChatEvent::Error { message } => return Err(message),
+                _ => {}
+            }
+        }
+        Ok::<String, String>(text)
+    };
+    let text = tokio::time::timeout(Duration::from_secs(45), collect)
+        .await
+        .map_err(|_| "Enrichissement du prompt : délai dépassé.".to_string())?
+        .map_err(|error| format!("Enrichissement du prompt impossible : {error}"))?;
+    let trimmed = text.trim().trim_matches('"').trim().to_string();
+    if trimmed.is_empty() {
+        return Err("Le modèle n'a renvoyé aucun prompt enrichi.".into());
+    }
+    Ok(trimmed)
 }
 
 /// Décode l'image reçue (PNG, JPEG, WebP ou GIF) et la convertit en PNG si
@@ -466,6 +778,36 @@ pub fn record(
         saved.width,
         saved.height,
         saved.bytes,
+    )
+    .map_err(|error| error.to_string())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn record_with_metadata(
+    db: &Db,
+    saved: &SavedImage,
+    prompt: &str,
+    prompt_used: &str,
+    provider: &str,
+    model: &str,
+    preset_id: Option<&str>,
+    platform: Option<&str>,
+    source_image_id: Option<&str>,
+    group_id: Option<&str>,
+) -> Result<GalleryImage, String> {
+    db.insert_image_with_metadata(
+        &saved.path,
+        prompt.trim(),
+        provider,
+        model,
+        saved.width,
+        saved.height,
+        saved.bytes,
+        preset_id,
+        platform,
+        Some(prompt_used.trim()),
+        source_image_id,
+        group_id,
     )
     .map_err(|error| error.to_string())
 }
@@ -1536,7 +1878,10 @@ fn choose_openrouter_resolution(
     if values.is_empty() {
         return None;
     }
-    let preferred = if width.max(height) >= 1536 {
+    let max_dim = width.max(height);
+    let preferred = if max_dim > 2048 {
+        "4K"
+    } else if max_dim > 1126 {
         "2K"
     } else {
         "1K"
@@ -1544,9 +1889,16 @@ fn choose_openrouter_resolution(
     if values.iter().any(|value| value == preferred) {
         return Some(preferred.to_string());
     }
-    for candidate in ["1K", "2K", "1.5K", "768", "512", "4K"] {
-        if values.iter().any(|value| value == candidate) {
-            return Some(candidate.to_string());
+    let order: &[&str] = if preferred == "4K" {
+        &["4K", "2K", "1K", "1.5K", "768", "512"]
+    } else if preferred == "2K" {
+        &["2K", "1K", "4K", "1.5K", "768", "512"]
+    } else {
+        &["1K", "2K", "1.5K", "768", "512", "4K"]
+    };
+    for candidate in order {
+        if values.iter().any(|value| value == *candidate) {
+            return Some((*candidate).to_string());
         }
     }
     values.first().cloned()
@@ -2249,5 +2601,101 @@ mod tests {
             .await
             .expect("génération openrouter");
         assert_eq!(png_size(&bytes), Some((3, 2)));
+    }
+    fn solid_png(width: u32, height: u32, top: [u8; 3], bottom: [u8; 3]) -> Vec<u8> {
+        let image = image::RgbImage::from_fn(width, height, |_, y| {
+            image::Rgb(if y < height / 2 { top } else { bottom })
+        });
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgb8(image)
+            .write_to(&mut cursor, image::ImageFormat::Png)
+            .expect("png");
+        cursor.into_inner()
+    }
+
+    #[test]
+    fn resout_les_presets_et_valide_les_bornes_personnalisees() {
+        let (w, h, platform, safe) =
+            resolve_preset_target("youtube-banner", None, None).expect("banner");
+        assert_eq!((w, h), (2560, 1440));
+        assert_eq!(platform, "youtube");
+        assert_eq!(safe.map(|area| area.width), Some(1546));
+        let (w, h, _, _) = resolve_preset_target("custom", Some(1500), Some(500)).expect("custom");
+        assert_eq!((w, h), (1500, 500));
+        assert!(resolve_preset_target("custom", Some(64), Some(500)).is_err());
+        assert!(resolve_preset_target("custom", Some(1500), Some(5000)).is_err());
+        assert!(resolve_preset_target("inconnu", None, None).is_err());
+        assert_eq!(
+            parse_crop_anchor(Some("top")).expect("top"),
+            CropAnchor::Top
+        );
+        assert_eq!(
+            parse_crop_anchor(Some("bas")).expect("bas"),
+            CropAnchor::Bottom
+        );
+        assert!(parse_crop_anchor(Some("diagonal")).is_err());
+    }
+
+    #[test]
+    fn recadre_en_couverture_sans_deformation_avec_ancrages() {
+        let source = solid_png(400, 400, [255, 0, 0], [0, 0, 255]);
+        let top = crop_cover_png(&source, 400, 200, CropAnchor::Top).expect("top");
+        let top_img = image::load_from_memory(&top).expect("img");
+        assert_eq!((top_img.width(), top_img.height()), (400, 200));
+        assert_eq!(top_img.to_rgb8().get_pixel(10, 10).0, [255, 0, 0]);
+        assert_eq!(top_img.to_rgb8().get_pixel(10, 190).0, [255, 0, 0]);
+
+        let bottom = crop_cover_png(&source, 400, 200, CropAnchor::Bottom).expect("bottom");
+        let bottom_img = image::load_from_memory(&bottom).expect("img");
+        assert_eq!(bottom_img.to_rgb8().get_pixel(10, 10).0, [0, 0, 255]);
+
+        let center = crop_cover_png(&source, 400, 200, CropAnchor::Center).expect("center");
+        let center_img = image::load_from_memory(&center).expect("img");
+        assert_eq!(center_img.to_rgb8().get_pixel(10, 10).0, [255, 0, 0]);
+        assert_eq!(center_img.to_rgb8().get_pixel(10, 190).0, [0, 0, 255]);
+
+        let wide_source = solid_png(1600, 1600, [10, 20, 30], [10, 20, 30]);
+        let cropped = crop_cover_png(&wide_source, 1280, 720, CropAnchor::Center).expect("16:9");
+        assert_eq!(png_size(&cropped), Some((1280, 720)));
+    }
+
+    #[test]
+    fn refuse_un_upscale_superieur_a_110_pourcent() {
+        let source = solid_png(400, 400, [1, 2, 3], [1, 2, 3]);
+        let error =
+            crop_cover_png(&source, 800, 450, CropAnchor::Center).expect_err("upscale refusé");
+        assert!(error.contains("110"), "{error}");
+        let allowed = crop_cover_png(&source, 416, 416, CropAnchor::Center).expect("104 %");
+        assert_eq!(png_size(&allowed), Some((416, 416)));
+    }
+
+    #[test]
+    fn enregistre_les_metadonnees_sociales_en_base() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let db = Db::open_in_memory().expect("db");
+        let source = solid_png(120, 120, [200, 100, 50], [20, 30, 40]);
+        let saved = save_png_in(directory.path(), &source, "prompt original", "openrouter")
+            .expect("sauvegarde");
+        let image = record_with_metadata(
+            &db,
+            &saved,
+            "prompt original",
+            "prompt enrichi",
+            "openrouter",
+            "google/gemini-nano-banana-3",
+            Some("instagram-story"),
+            Some("instagram"),
+            Some("source-id"),
+            Some("group-id"),
+        )
+        .expect("record");
+        assert_eq!(image.preset_id.as_deref(), Some("instagram-story"));
+        assert_eq!(image.platform.as_deref(), Some("instagram"));
+        assert_eq!(image.prompt_used.as_deref(), Some("prompt enrichi"));
+        assert_eq!(image.source_image_id.as_deref(), Some("source-id"));
+        assert_eq!(image.group_id.as_deref(), Some("group-id"));
+        let loaded = db.get_image(&image.id).expect("get").expect("présent");
+        assert_eq!(loaded.preset_id.as_deref(), Some("instagram-story"));
+        assert_eq!(loaded.prompt_used.as_deref(), Some("prompt enrichi"));
     }
 }

@@ -14,6 +14,7 @@ import {
   Sparkles,
   Star,
   Trash2,
+  X,
 } from "lucide-react";
 import type { GalleryImage } from "@glm/shared";
 import { IPC_EVENTS } from "@glm/shared";
@@ -25,6 +26,7 @@ import { filterGallery, formatImageBytes, formatImageDate } from "../lib/images"
 import { requireSocialPreset, resolvePresetDimensions } from "../lib/socialPresets";
 import { useGalleryStore } from "../store/gallery";
 import { SocialPresetPicker } from "./SocialPresetPicker";
+import { socialPresetById } from "../lib/socialPresets";
 import { translate, type MessageKey } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
 
@@ -58,9 +60,16 @@ export function GalleryView() {
   const selectedPresetId = useGalleryStore((state) => state.selectedPresetId);
   const customWidth = useGalleryStore((state) => state.customWidth);
   const customHeight = useGalleryStore((state) => state.customHeight);
+  const anchor = useGalleryStore((state) => state.anchor);
+  const enrichPrompt = useGalleryStore((state) => state.enrichPrompt);
+  const setAnchor = useGalleryStore((state) => state.setAnchor);
+  const setEnrichPrompt = useGalleryStore((state) => state.setEnrichPrompt);
+  const selectedProviderId = useChatStore((state) => state.selectedProviderId);
+  const selectedModel = useChatStore((state) => state.selectedModel);
   const selectedPreset = requireSocialPreset(selectedPresetId);
   const presetDimensions = resolvePresetDimensions(selectedPresetId, customWidth, customHeight);
   const [pendingDelete, setPendingDelete] = useState<GalleryImage | null>(null);
+  const [detailImage, setDetailImage] = useState<GalleryImage | null>(null);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
   const refresh = useCallback(async () => {
@@ -117,8 +126,24 @@ export function GalleryView() {
     setError(null);
     setNotice(t("images.generating"));
     try {
+      let promptUsed = prompt.trim();
+      if (enrichPrompt) {
+        promptUsed = await invoke<string>("images_enhance_prompt", {
+          prompt: promptUsed,
+          presetId: selectedPresetId,
+          customWidth,
+          customHeight,
+          providerId: selectedProviderId ?? "ollama-local",
+          model: selectedModel ?? "",
+        });
+      }
       const image = await invoke<GalleryImage>("images_generate", {
         prompt: prompt.trim(),
+        promptUsed,
+        presetId: selectedPresetId,
+        customWidth,
+        customHeight,
+        anchor,
         size: presetDimensions.width,
       });
       setNotice(t("images.generated", { path: image.path }));
@@ -190,11 +215,24 @@ export function GalleryView() {
   }
 
   async function openImage(image: GalleryImage) {
+    setDetailImage(image);
+  }
+
+  async function openExternal(image: GalleryImage) {
     try {
       await invoke("images_open", { imageId: image.id });
     } catch (openError) {
       setError(errorMessage(openError));
     }
+  }
+
+  function platformLabelFor(platform: string): string {
+    return t(`social.platform.${platform}` as MessageKey) ?? platform;
+  }
+
+  function presetLabelFor(presetId: string): string | null {
+    const preset = socialPresetById(presetId);
+    return preset ? t(preset.label_key as MessageKey) : null;
   }
 
   function providerLabel(provider: string): string {
@@ -290,6 +328,18 @@ export function GalleryView() {
             <span>{formatImageBytes(image.bytes)}</span>
             <span>{formatImageDate(image.createdAt, locale)}</span>
           </div>
+          {image.platform && (
+            <div className="gallery-social-meta">
+              <span className={`gallery-provider is-${image.platform}`}>
+                {platformLabelFor(image.platform)}
+              </span>
+              {image.presetId && (
+                <span className="gallery-model">
+                  {presetLabelFor(image.presetId) ?? image.presetId}
+                </span>
+              )}
+            </div>
+          )}
           {image.model && (
             <span className="gallery-model" title={image.model}>
               {t("images.model", { model: image.model })}
@@ -438,6 +488,33 @@ export function GalleryView() {
               {t(selectedPreset.usage_key as MessageKey)}
             </span>
           </div>
+          <div className="gallery-preset-options">
+            <label className="gallery-option" title={t("images.anchor")}>
+              <span>{t("images.anchor")}</span>
+              <select
+                value={anchor}
+                onChange={(event) => setAnchor(event.target.value as typeof anchor)}
+                disabled={generating}
+                aria-label={t("images.anchor")}
+              >
+                <option value="center">{t("images.anchor.center")}</option>
+                <option value="top">{t("images.anchor.top")}</option>
+                <option value="bottom">{t("images.anchor.bottom")}</option>
+              </select>
+            </label>
+            <label
+              className="gallery-option gallery-option-check"
+              title={t("images.adaptNetworkHint")}
+            >
+              <input
+                type="checkbox"
+                checked={enrichPrompt}
+                onChange={(event) => setEnrichPrompt(event.target.checked)}
+                disabled={generating}
+              />
+              <span>{t("images.adaptNetwork")}</span>
+            </label>
+          </div>
         </div>
 
         <section
@@ -478,6 +555,94 @@ export function GalleryView() {
           )}
         </section>
       </div>
+
+      {detailImage && (
+        <div
+          className="gallery-detail-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("images.detailTitle")}
+        >
+          <div className="gallery-detail-card">
+            <header className="gallery-detail-head">
+              <h3>{t("images.detailTitle")}</h3>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setDetailImage(null)}
+                aria-label={t("common.close")}
+              >
+                <X size={16} strokeWidth={1.6} />
+              </button>
+            </header>
+            <div className="gallery-detail-body">
+              <img
+                src={convertFileSrc(detailImage.path)}
+                alt={detailImage.prompt || t("images.noPrompt")}
+                className="gallery-detail-image"
+              />
+              <dl className="gallery-detail-meta">
+                <div>
+                  <dt>{t("images.filter")}</dt>
+                  <dd>{providerLabel(detailImage.provider)}</dd>
+                </div>
+                {detailImage.model && (
+                  <div>
+                    <dt>{t("settings.images.model")}</dt>
+                    <dd>{detailImage.model}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt>{t("images.size")}</dt>
+                  <dd>
+                    {detailImage.width} × {detailImage.height}
+                  </dd>
+                </div>
+                {detailImage.platform && (
+                  <div>
+                    <dt>{t("images.detailPlatform")}</dt>
+                    <dd>{platformLabelFor(detailImage.platform)}</dd>
+                  </div>
+                )}
+                {detailImage.presetId && (
+                  <div>
+                    <dt>{t("images.detailPreset")}</dt>
+                    <dd>{presetLabelFor(detailImage.presetId) ?? detailImage.presetId}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt>{t("images.detailPrompt")}</dt>
+                  <dd>{detailImage.prompt || t("images.noPrompt")}</dd>
+                </div>
+                {detailImage.promptUsed && detailImage.promptUsed !== detailImage.prompt && (
+                  <div>
+                    <dt>{t("images.detailPromptUsed")}</dt>
+                    <dd>{detailImage.promptUsed}</dd>
+                  </div>
+                )}
+              </dl>
+            </div>
+            <footer className="gallery-detail-actions">
+              <button
+                type="button"
+                className="cta-button cta-ghost"
+                onClick={() => void openExternal(detailImage)}
+              >
+                <ImageIcon size={14} strokeWidth={1.5} />
+                {t("images.openExternal")}
+              </button>
+              <button
+                type="button"
+                className="cta-button cta-ghost"
+                onClick={() => void sendToChat(detailImage)}
+              >
+                <MessageSquare size={14} strokeWidth={1.5} />
+                {t("images.sendToChat")}
+              </button>
+            </footer>
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog
         open={pendingDelete !== null}

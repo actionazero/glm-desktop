@@ -117,8 +117,8 @@ use commands_fleet::{
     set_agent_enabled, set_agent_endpoint, start_fleet, stop_agent_run, test_custom_agent,
 };
 use commands_images::{
-    images_delete, images_export, images_favorite, images_generate, images_list, images_models,
-    images_open, images_providers,
+    images_delete, images_enhance_prompt, images_export, images_favorite, images_generate,
+    images_list, images_models, images_open, images_providers,
 };
 use commands_import::{conversations_import, conversations_preview};
 use commands_links::open_external_url;
@@ -502,6 +502,7 @@ pub fn run() {
             server_tool_allowlist_get,
             server_tool_allowlist_set,
             images_generate,
+            images_enhance_prompt,
             images_list,
             images_models,
             images_providers,

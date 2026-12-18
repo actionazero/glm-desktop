@@ -18,24 +18,71 @@ fn emit_generated(app: Option<&AppHandle>, image: &GalleryImage) {
 
 /// Génère une image avec le provider configuré et l'enregistre dans la galerie.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn images_generate(
     app: AppHandle,
     state: State<'_, AppState>,
     prompt: String,
     size: Option<u32>,
+    preset_id: Option<String>,
+    custom_width: Option<u32>,
+    custom_height: Option<u32>,
+    anchor: Option<String>,
+    prompt_used: Option<String>,
 ) -> Result<GalleryImage, String> {
     let prompt = prompt.trim().to_string();
     if prompt.is_empty() {
         return Err("Prompt vide : décrivez l'image à générer.".into());
     }
     let config = ImageConfig::load(&state.db);
-    let (width, height) = match size {
-        Some(size) => (size, size),
-        None => (config.width, config.height),
+    let image = if let Some(preset_id) = preset_id.filter(|value| !value.trim().is_empty()) {
+        let anchor = images::parse_crop_anchor(anchor.as_deref())?;
+        images::generate_and_record_preset(
+            &state.db,
+            &config,
+            &prompt,
+            prompt_used.as_deref(),
+            preset_id.trim(),
+            custom_width,
+            custom_height,
+            anchor,
+            None,
+            None,
+        )
+        .await?
+    } else {
+        let (width, height) = match size {
+            Some(size) => (size, size),
+            None => (config.width, config.height),
+        };
+        images::generate_and_record(&state.db, &config, &prompt, width, height).await?
     };
-    let image = images::generate_and_record(&state.db, &config, &prompt, width, height).await?;
     emit_generated(Some(&app), &image);
     Ok(image)
+}
+
+/// Enrichit un prompt d'image via le provider LLM courant pour l'adapter au
+/// format social cible (option « Adapter au réseau »).
+#[tauri::command]
+pub async fn images_enhance_prompt(
+    state: State<'_, AppState>,
+    prompt: String,
+    preset_id: String,
+    custom_width: Option<u32>,
+    custom_height: Option<u32>,
+    provider_id: String,
+    model: String,
+) -> Result<String, String> {
+    images::enhance_prompt_with_provider(
+        &state.db,
+        &prompt,
+        &preset_id,
+        custom_width,
+        custom_height,
+        &provider_id,
+        &model,
+    )
+    .await
 }
 
 /// Découvre les modèles/checkpoints réels du provider configuré (ou des

@@ -7,6 +7,7 @@ import type { Attachment, GalleryImage } from "@glm/shared";
 import { GalleryView } from "./GalleryView";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
+import { useGalleryStore } from "../store/gallery";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -35,6 +36,11 @@ function galleryImage(overrides: Partial<GalleryImage> = {}): GalleryImage {
     bytes: 1_500_000,
     favorite: false,
     createdAt: 1_700_000_000_000,
+    presetId: null,
+    platform: null,
+    promptUsed: null,
+    sourceImageId: null,
+    groupId: null,
     ...overrides,
   };
 }
@@ -54,6 +60,21 @@ let images: GalleryImage[];
 let attachFile: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  localStorage.clear();
+  useGalleryStore.setState({
+    selectedPresetId: "square-1024",
+    recentPresetIds: [],
+    customWidth: 1024,
+    customHeight: 1024,
+    anchor: "center",
+    enrichPrompt: false,
+    showGuides: false,
+    exportFormat: "png",
+    exportQuality: 90,
+    declinePresetIds: [],
+    declineStrategies: {},
+  });
+  useChatStore.setState({ selectedProviderId: "ollama-local", selectedModel: "test-model" });
   useAppStore.setState({ locale: "fr", view: "images" });
   images = [
     galleryImage(),
@@ -86,6 +107,10 @@ beforeEach(() => {
         return undefined;
       case "images_export":
         return "/home/azero/Images/export.png";
+      case "images_generate":
+        return images[0];
+      case "images_enhance_prompt":
+        return "Un cerf majestueux au lever du jour, composition centrée";
       default:
         return undefined;
     }
@@ -165,9 +190,62 @@ describe("Galerie", () => {
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("images_generate", {
         prompt: "un cerf au lever du jour",
+        promptUsed: "un cerf au lever du jour",
+        presetId: "square-1024",
+        customWidth: 1024,
+        customHeight: 1024,
+        anchor: "center",
         size: 1024,
       }),
     );
+  });
+
+  it("adapte le prompt au réseau quand l'option est activée", async () => {
+    render(<GalleryView />);
+    await screen.findByText("un renard dans la neige");
+    fireEvent.click(screen.getByLabelText("Adapter au réseau"));
+    fireEvent.change(screen.getByLabelText("Prompt de génération"), {
+      target: { value: "un cerf" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Générer/ }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("images_enhance_prompt", {
+        prompt: "un cerf",
+        presetId: "square-1024",
+        customWidth: 1024,
+        customHeight: 1024,
+        providerId: "ollama-local",
+        model: "test-model",
+      }),
+    );
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(
+        "images_generate",
+        expect.objectContaining({
+          prompt: "un cerf",
+          promptUsed: "Un cerf majestueux au lever du jour, composition centrée",
+        }),
+      ),
+    );
+  });
+
+  it("affiche les métadonnées sociales dans le détail d'image", async () => {
+    images = [
+      galleryImage({
+        presetId: "instagram-story",
+        platform: "instagram",
+        promptUsed: "Prompt enrichi pour story",
+      }),
+    ];
+    render(<GalleryView />);
+    await screen.findByText("un renard dans la neige");
+    const card = screen.getByText("un renard dans la neige").closest("article") as HTMLElement;
+    fireEvent.click(within(card).getByRole("button", { name: "Ouvrir" }));
+    const dialog = await screen.findByRole("dialog", { name: "Détail de l'image" });
+    expect(within(dialog).getByText("Instagram")).toBeTruthy();
+    expect(within(dialog).getByText("Story / Reel")).toBeTruthy();
+    expect(within(dialog).getByText("Prompt utilisé")).toBeTruthy();
+    expect(within(dialog).getByText("Prompt enrichi pour story")).toBeTruthy();
   });
 
   function installVirtualResizeObserver(): () => void {

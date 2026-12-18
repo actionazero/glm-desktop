@@ -30,7 +30,7 @@ pub use rag::{
     LOCAL_EMBEDDING_DIM, LOCAL_EMBEDDING_MODEL, RRF_K,
 };
 
-pub const SCHEMA_VERSION: i64 = 31;
+pub const SCHEMA_VERSION: i64 = 32;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
@@ -1344,6 +1344,11 @@ pub struct GalleryImage {
     pub bytes: u64,
     pub favorite: bool,
     pub created_at: i64,
+    pub preset_id: Option<String>,
+    pub platform: Option<String>,
+    pub prompt_used: Option<String>,
+    pub source_image_id: Option<String>,
+    pub group_id: Option<String>,
 }
 
 /// Profil de sous-agent : modèle, prompt système et sous-ensemble d'outils.
@@ -1683,6 +1688,9 @@ impl Db {
         if version < 31 {
             Self::migrate_v31(connection)?;
         }
+        if version < 32 {
+            Self::migrate_v32(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1876,6 +1884,35 @@ impl Db {
             );
             CREATE INDEX IF NOT EXISTS idx_message_rag_sources_message
                 ON message_rag_sources(message_id);",
+        )?;
+        Ok(())
+    }
+
+    /// Migration v32 idempotente : métadonnées sociales de la galerie
+    /// (preset, plateforme, prompt utilisé, source/groupes de déclinaison).
+    fn migrate_v32(connection: &Connection) -> Result<(), MemoryError> {
+        let add_column = |table: &str, column: &str, definition: &str| -> Result<(), MemoryError> {
+            let mut statement = connection.prepare(&format!("PRAGMA table_info({table})"))?;
+            let exists = statement
+                .query_map([], |row| row.get::<_, String>(1))?
+                .filter_map(Result::ok)
+                .any(|name| name == column);
+            drop(statement);
+            if !exists {
+                connection.execute_batch(&format!(
+                    "ALTER TABLE {table} ADD COLUMN {column} {definition};"
+                ))?;
+            }
+            Ok(())
+        };
+        add_column("images", "preset_id", "TEXT")?;
+        add_column("images", "platform", "TEXT")?;
+        add_column("images", "prompt_used", "TEXT")?;
+        add_column("images", "source_image_id", "TEXT")?;
+        add_column("images", "group_id", "TEXT")?;
+        connection.execute_batch(
+            "CREATE INDEX IF NOT EXISTS idx_images_group ON images(group_id);
+             CREATE INDEX IF NOT EXISTS idx_images_platform ON images(platform);",
         )?;
         Ok(())
     }
@@ -4157,20 +4194,47 @@ impl Db {
         height: u32,
         bytes: u64,
     ) -> Result<GalleryImage, MemoryError> {
+        self.insert_image_with_metadata(
+            path, prompt, provider, model, width, height, bytes, None, None, None, None, None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn insert_image_with_metadata(
+        &self,
+        path: &str,
+        prompt: &str,
+        provider: &str,
+        model: &str,
+        width: u32,
+        height: u32,
+        bytes: u64,
+        preset_id: Option<&str>,
+        platform: Option<&str>,
+        prompt_used: Option<&str>,
+        source_image_id: Option<&str>,
+        group_id: Option<&str>,
+    ) -> Result<GalleryImage, MemoryError> {
         let id = uuid::Uuid::new_v4().to_string();
         let now = now_ms();
         let connection = self.lock()?;
         connection.execute(
             "INSERT INTO images
-                (id, path, prompt, provider, model, width, height, bytes, favorite, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9)
+                (id, path, prompt, provider, model, width, height, bytes, favorite, created_at,
+                 preset_id, platform, prompt_used, source_image_id, group_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10, ?11, ?12, ?13, ?14)
              ON CONFLICT(path) DO UPDATE SET
                 prompt = excluded.prompt,
                 provider = excluded.provider,
                 model = excluded.model,
                 width = excluded.width,
                 height = excluded.height,
-                bytes = excluded.bytes",
+                bytes = excluded.bytes,
+                preset_id = excluded.preset_id,
+                platform = excluded.platform,
+                prompt_used = excluded.prompt_used,
+                source_image_id = excluded.source_image_id,
+                group_id = excluded.group_id",
             params![
                 id,
                 path,
@@ -4180,7 +4244,12 @@ impl Db {
                 width as i64,
                 height as i64,
                 bytes as i64,
-                now
+                now,
+                preset_id,
+                platform,
+                prompt_used,
+                source_image_id,
+                group_id
             ],
         )?;
         connection
@@ -7261,8 +7330,7 @@ fn map_document(row: &rusqlite::Row<'_>) -> rusqlite::Result<Document> {
     })
 }
 
-const IMAGE_COLUMNS: &str =
-    "id, path, prompt, provider, model, width, height, bytes, favorite, created_at";
+const IMAGE_COLUMNS: &str = "id, path, prompt, provider, model, width, height, bytes, favorite, created_at, preset_id, platform, prompt_used, source_image_id, group_id";
 
 fn map_image(row: &rusqlite::Row<'_>) -> rusqlite::Result<GalleryImage> {
     Ok(GalleryImage {
@@ -7276,6 +7344,11 @@ fn map_image(row: &rusqlite::Row<'_>) -> rusqlite::Result<GalleryImage> {
         bytes: row.get::<_, i64>(7)? as u64,
         favorite: row.get::<_, i64>(8)? != 0,
         created_at: row.get(9)?,
+        preset_id: row.get(10)?,
+        platform: row.get(11)?,
+        prompt_used: row.get(12)?,
+        source_image_id: row.get(13)?,
+        group_id: row.get(14)?,
     })
 }
 
@@ -9964,8 +10037,8 @@ mod user_memory_tests {
         let directory = tempfile::tempdir().expect("tempdir");
         let path = directory.path().join("glm.db");
         {
-            let initial = Db::open(&path).expect("base initiale v31");
-            assert_eq!(initial.schema_version().expect("version"), 31);
+            let initial = Db::open(&path).expect("base initiale");
+            assert_eq!(initial.schema_version().expect("version"), SCHEMA_VERSION);
         }
         {
             let connection = Connection::open(&path).expect("open");
@@ -9980,7 +10053,7 @@ mod user_memory_tests {
                 .expect("retour v30");
         }
         let db = Db::open(&path).expect("migration v31");
-        assert_eq!(db.schema_version().expect("version"), 31);
+        assert_eq!(db.schema_version().expect("version"), SCHEMA_VERSION);
         let connection = db.lock().expect("lock");
         for table in [
             "youtube_accounts",
@@ -10091,5 +10164,47 @@ mod user_memory_tests {
 
         db.clear_youtube_accounts().expect("clear");
         assert!(db.get_youtube_account().expect("account").is_none());
+    }
+    #[test]
+    fn migration_v32_ajoute_les_metadonnees_sociales_et_est_idempotente() {
+        let connection = Connection::open_in_memory().expect("db");
+        connection
+            .execute_batch(
+                "CREATE TABLE images (
+                    id TEXT PRIMARY KEY,
+                    path TEXT NOT NULL UNIQUE,
+                    prompt TEXT NOT NULL DEFAULT '',
+                    provider TEXT NOT NULL DEFAULT '',
+                    model TEXT NOT NULL DEFAULT '',
+                    width INTEGER NOT NULL DEFAULT 0,
+                    height INTEGER NOT NULL DEFAULT 0,
+                    bytes INTEGER NOT NULL DEFAULT 0,
+                    favorite INTEGER NOT NULL DEFAULT 0,
+                    created_at INTEGER NOT NULL
+                );",
+            )
+            .expect("images v31");
+        Db::migrate_v32(&connection).expect("v32");
+        Db::migrate_v32(&connection).expect("v32 rejouée");
+        let mut statement = connection
+            .prepare("PRAGMA table_info(images)")
+            .expect("pragma");
+        let columns: Vec<String> = statement
+            .query_map([], |row| row.get::<_, String>(1))
+            .expect("rows")
+            .filter_map(Result::ok)
+            .collect();
+        for column in [
+            "preset_id",
+            "platform",
+            "prompt_used",
+            "source_image_id",
+            "group_id",
+        ] {
+            assert!(
+                columns.contains(&column.to_string()),
+                "colonne {column} absente"
+            );
+        }
     }
 }
