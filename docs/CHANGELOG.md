@@ -17,6 +17,22 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   `cargo fmt --check`, clippy `--workspace --all-targets -D warnings`).
 - Tests ciblés `SettingsImages.test.tsx` et `GalleryView.test.tsx` verts.
 
+### Assets
+- `glm-desktop-2.15.3-1-x86_64.pkg.tar.zst` (20 660 579 octets, SHA256
+  `3f52351a47a51cd3754e7803e21072296ce9e7d819d3cc99e666bc9baebcad0a`) ;
+- `GLM-Desktop_2.15.3_amd64.AppImage` (119 065 080 octets, SHA256
+  `d8517c981f94e15204da0aaf149bbc6a27f3679de72fcd816860df6039c1ec1a`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=1099`).
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.15.3-1`,
+  `glm --version` = `glm 2.15.3`, `glm doctor` OK ; base réelle en schéma v32 ;
+  démarrage installé sur base isolée `GLM_STARTUP_MS=506` (RSS 619 Mio,
+  PSS 325 Mio).
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.15.3`
+  (commit `91f92f4`, tag signé GPG `v2.15.3`, 7 assets).
+
 ## [2.15.2] — 2026-12-18
 
 ### Corrigé

@@ -1,3 +1,32 @@
+# État de session — 2026-12-18 — Release 2.15.3 (correction mise en page Modèle / checkpoint)
+
+## Correctif 2.15.3
+
+- Cause : dans Réglages → Images, la colonne droite `.settings-images-model-field`
+  pouvait déborder sur le libellé/aide de gauche car la zone gauche n'avait pas
+  de `flex: 1 1 0` et le `<select>` gardait une largeur minimale fixe.
+- Correctif CSS : colonne texte `flex: 1 1 0`, champ modèle contraint à
+  `flex: 0 1 420px` avec largeur fluide, `.settings-inline-fields` et
+  `<select>`/`<input>` en `width: 100%; min-width: 0`, statut aligné dans la
+  largeur du champ ; testé aux largeurs bureau et fenêtre étroite.
+- Vérifications : `pnpm check` vert (**298 Vitest / 67 fichiers**, **633 Rust
+  passés / 24 ignorés**, **38 E2E / 11 fichiers**, axe 0) ; tests ciblés
+  `SettingsImages` et `GalleryView` verts.
+- Assets : `glm-desktop-2.15.3-1-x86_64.pkg.tar.zst` (20 660 579 octets,
+  SHA256 `3f52351a47a51cd3754e7803e21072296ce9e7d819d3cc99e666bc9baebcad0a`) ;
+  `GLM-Desktop_2.15.3_amd64.AppImage` (119 065 080 octets, SHA256
+  `d8517c981f94e15204da0aaf149bbc6a27f3679de72fcd816860df6039c1ec1a`) ;
+  signatures GPG/Minisign vérifiées (`GLM_STARTUP_MS=1099`).
+- Publication : commit `91f92f4`, tag signé GPG `v2.15.3`, release GitHub
+  `https://github.com/actionazero/glm-desktop/releases/tag/v2.15.3` (7 assets).
+- Installation locale : `pkexec pacman -U` OK, `pacman -Q glm-desktop` =
+  `2.15.3-1`, `glm --version` = `glm 2.15.3`, `glm doctor` OK ; démarrage
+  installé sur base isolée `GLM_STARTUP_MS=506` (RSS 619 Mio, PSS 325 Mio).
+- Nettoyage : toolchain temporaire `/tmp/opencode/glm-tools`, répertoire de
+  release, logs, `target/`, `node_modules/`, `apps/desktop/{dist,node_modules,e2e-artifacts,src-tauri/gen}`,
+  `pkg/`, `src/`, paquet local et fichiers temporaires supprimés ; arbre git
+  propre.
+
 # État de session — 2026-12-18 — Release 2.15.2 (refonte Galerie + provider/modèle)
 
 ## Correctif 2.15.2 et refonte de la Galerie
