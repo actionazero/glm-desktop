@@ -382,6 +382,14 @@ fn social_preset_defs() -> &'static [SocialPresetDef] {
     })
 }
 
+/// Identifiants du catalogue unique de presets (exposés au schéma de l'outil).
+pub fn preset_ids() -> Vec<String> {
+    social_preset_defs()
+        .iter()
+        .map(|preset| preset.id.clone())
+        .collect()
+}
+
 /// Résout les dimensions cibles d'un preset (ou les bornes Personnalisé).
 pub fn resolve_preset_target(
     preset_id: &str,
@@ -565,6 +573,36 @@ pub async fn generate_and_record_preset(
     source_image_id: Option<&str>,
     group_id: Option<&str>,
 ) -> Result<GalleryImage, String> {
+    generate_and_record_preset_in(
+        &image_dir(),
+        db,
+        config,
+        prompt,
+        prompt_used,
+        preset_id,
+        custom_width,
+        custom_height,
+        anchor,
+        source_image_id,
+        group_id,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn generate_and_record_preset_in(
+    directory: &Path,
+    db: &Db,
+    config: &ImageConfig,
+    prompt: &str,
+    prompt_used: Option<&str>,
+    preset_id: &str,
+    custom_width: Option<u32>,
+    custom_height: Option<u32>,
+    anchor: CropAnchor,
+    source_image_id: Option<&str>,
+    group_id: Option<&str>,
+) -> Result<GalleryImage, String> {
     let prompt = prompt.trim();
     let used = prompt_used
         .map(str::trim)
@@ -576,7 +614,7 @@ pub async fn generate_and_record_preset(
     let bytes =
         generate_bytes_inner(db, config, used, request_width, request_height, false).await?;
     let cropped = crop_cover_png(&bytes, target_width, target_height, anchor)?;
-    let saved = save_png_in(&image_dir(), &cropped, used, &config.provider)?;
+    let saved = save_png_in(directory, &cropped, used, &config.provider)?;
     record_with_metadata(
         db,
         &saved,
@@ -2427,12 +2465,27 @@ pub fn render_export(
     Ok(cursor.into_inner())
 }
 
+fn fold_latin(character: char) -> char {
+    match character.to_lowercase().next().unwrap_or(character) {
+        'à' | 'â' | 'ä' | 'á' | 'ã' | 'å' => 'a',
+        'é' | 'è' | 'ê' | 'ë' => 'e',
+        'î' | 'ï' | 'í' | 'ì' => 'i',
+        'ô' | 'ö' | 'ó' | 'ò' | 'õ' => 'o',
+        'ù' | 'û' | 'ü' | 'ú' => 'u',
+        'ç' => 'c',
+        'ñ' => 'n',
+        'ÿ' => 'y',
+        other => other,
+    }
+}
+
 fn slug_component(value: &str, fallback: &str) -> String {
     let mut out = String::new();
     let mut previous_dash = false;
     for character in value.chars() {
-        if character.is_ascii_alphanumeric() {
-            out.push(character.to_ascii_lowercase());
+        let folded = fold_latin(character);
+        if folded.is_ascii_alphanumeric() {
+            out.push(folded.to_ascii_lowercase());
             previous_dash = false;
         } else if !previous_dash && !out.is_empty() {
             out.push('-');
@@ -3558,7 +3611,7 @@ mod tests {
             default_export_name(&image, Some("jpeg"), true).expect("nom"),
             "instagram-instagram-story-un-renard-dans-la-neige-guides.jpg"
         );
-        assert_eq!(export_slug("Été 2026 — Poster !!"), "t-2026-poster");
+        assert_eq!(export_slug("Été 2026 — Poster !!"), "ete-2026-poster");
         assert_eq!(export_slug("   "), "image");
 
         let mut ids = Vec::new();

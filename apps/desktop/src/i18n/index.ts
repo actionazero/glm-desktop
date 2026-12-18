@@ -633,7 +633,8 @@ const fr = {
   "images.filter.all": "Tous",
   "images.loading": "Chargement…",
   "images.empty": "Aucune image pour l'instant.",
-  "images.emptyHint": "Générez une image ici ou demandez à l'agent d'utiliser generate_image.",
+  "images.emptyHint":
+    "Générez une image ici, choisissez un format réseau social ou demandez à l'agent « génère une miniature YouTube » (generate_image avec preset).",
   "images.promptLabel": "Prompt de génération",
   "images.prompt": "Décrivez l'image à générer…",
   "images.size": "Taille",
@@ -2595,7 +2596,8 @@ const en: Record<MessageKey, string> = {
   "images.filter.all": "All",
   "images.loading": "Loading…",
   "images.empty": "No images yet.",
-  "images.emptyHint": "Generate an image here or ask the agent to use generate_image.",
+  "images.emptyHint":
+    "Generate an image here, pick a social format, or ask the agent to generate a YouTube thumbnail (generate_image with preset).",
   "images.promptLabel": "Generation prompt",
   "images.prompt": "Describe the image to generate…",
   "images.size": "Size",

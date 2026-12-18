@@ -128,7 +128,8 @@ export type ImageExportFormat = "png" | "jpeg";
 function slugComponent(value: string, fallback: string): string {
   let out = "";
   let previousDash = false;
-  for (const character of value) {
+  const normalized = value.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  for (const character of normalized) {
     if (/^[A-Za-z0-9]$/.test(character)) {
       out += character.toLowerCase();
       previousDash = false;

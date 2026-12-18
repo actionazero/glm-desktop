@@ -1,3 +1,47 @@
+# État de session — 2026-12-18 — Galerie réseaux sociaux (v2.15.0 T9.1→T9.6)
+
+## Série T9 — Galerie → studio réseaux sociaux
+
+- **T9.1** (`ac11caa`) : catalogue unique 24 presets
+  (`apps/desktop/src/lib/socialPresets.json`) + helpers TS et i18n fr/en,
+  zones sûres, stratégies par défaut, bornes Personnalisé 128–4096 px.
+- **T9.2** (`2049575`) : store Zustand Galerie persisté (preset, 3 favoris
+  récents, dimensions personnalisées, ancrage, enrichissement, guides,
+  export, déclinaison), sélecteur groupé/recherchable avec aperçu au ratio,
+  tests store et accessibilité corrigée (`label-content-name-mismatch`,
+  contraste de l'aperçu).
+- **T9.3** (`f70bbba`) : schéma SQLite **v32** (métadonnées sociales images +
+  tables jobs), recadrage couverture exact avec ancrage et garde-fou
+  upscale 110 %, enrichissement prompt via provider courant, commande
+  `images_generate` enrichie, métadonnées affichées dans le détail.
+- **T9.4** (`c296c87`) : file de déclinaison multi-réseaux en arrière-plan
+  (`image_jobs`/`image_job_items`), progression, annulation globale, reprise
+  silencieuse des jobs `interrupted`, stratégies dérivation/régénération,
+  UI de sélection, panneau de progression, résultats groupés, Vitest file
+  client + Rust provider mocké (2 dérivées + 1 régénérée).
+- **T9.5** (`cb70d7a`) : overlay zones sûres aperçu/visionneuse, export
+  PNG/JPEG qualité réglable, guides optionnels, nommage
+  `<plateforme>-<preset>-<slug>.<ext>`, export ZIP d'une déclinaison, tests
+  Rust overlay/ZIP et Vitest nommage.
+- **T9.6** : outil `generate_image` avec `preset` (dimensions exactes,
+  métadonnées), note `youtube-thumbnail` → `youtube_set_thumbnail` dans
+  `video-producer`, e2e Playwright `gallery.spec.ts` (preset, génération
+  mockée, déclinaison 2 presets, exports PNG/ZIP, axe), README + CHANGELOG
+  `[Unreleased]`. Aucun bump de version, aucune release, aucune nouvelle
+  dépendance (crates `image` et `zip` déjà présentes).
+
+## Vérifications
+
+- `pnpm check` vert : **296 tests Vitest / 67 fichiers**, **633 tests Rust
+  passés / 24 ignorés**, **38 tests E2E / 11 fichiers**, axe-core
+  **0 violation** (Galerie remplie + modale de déclinaison + 14 vues),
+  `cargo fmt --check`, clippy `--workspace --all-targets -D warnings`.
+- Nettoyage : toolchain temporaire `/tmp/opencode/glm-tools`, logs de check,
+  `target/`, `node_modules/`, `apps/desktop/{dist,node_modules,e2e-artifacts,src-tauri/gen}`,
+  `pkg/`, `src/`, caches pnpm/Tauri et fichiers temporaires supprimés ;
+  arbre git propre. Base réelle migrée en v32 au prochain lancement (sauvegarde
+  pré-migration automatique) ; paquet installé toujours `2.14.1-1`.
+
 # État de session — 2026-12-17 — Release 2.14.1
 
 ## T10 — Correction complète du système d'images (providers, modèles, OpenRouter)

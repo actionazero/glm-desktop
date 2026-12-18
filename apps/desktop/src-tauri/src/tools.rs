@@ -464,11 +464,20 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "generate_image".into(),
-                description: "Génère une image avec le provider configuré (ComfyUI/A1111 en local, OpenAI/Gemini/OpenRouter en cloud opt-in), l'enregistre dans la galerie et renvoie le chemin du PNG.".into(),
+                description: "Génère une image avec le provider configuré (ComfyUI/A1111 en local, OpenAI/Gemini/OpenRouter en cloud opt-in), l'enregistre dans la galerie et renvoie le chemin du PNG. Un preset réseaux sociaux (catalogue Galerie) impose les dimensions exactes et les métadonnées de plateforme.".into(),
                 parameters: schema(
                     json!({
                         "prompt": { "type": "string" },
-                        "size": { "type": "number" }
+                        "size": { "type": "number" },
+                        "preset": {
+                            "type": "string",
+                            "description": "Identifiant du catalogue de formats réseaux sociaux (prioritaire sur size).",
+                            "enum": crate::images::preset_ids()
+                        },
+                        "anchor": {
+                            "type": "string",
+                            "enum": ["center", "top", "bottom"]
+                        }
                     }),
                     vec!["prompt"],
                 ),
@@ -1324,35 +1333,7 @@ async fn execute_raw(
                 text.chars().take(MAX_RESULT_CHARS).collect::<String>()
             )
         }
-        "generate_image" => {
-            let prompt = arguments
-                .get("prompt")
-                .and_then(Value::as_str)
-                .ok_or("prompt manquant")?
-                .trim();
-            if prompt.is_empty() {
-                return Err("Prompt vide : décrivez l'image à générer.".into());
-            }
-            let size = arguments
-                .get("size")
-                .and_then(Value::as_u64)
-                .map(|value| value as u32);
-            let config = crate::images::ImageConfig::load(&state.db);
-            let (width, height) = match size {
-                Some(size) => (size, size),
-                None => (config.width, config.height),
-            };
-            let image =
-                crate::images::generate_and_record(&state.db, &config, prompt, width, height)
-                    .await?;
-            if let Some(app) = state.app_handle.lock().ok().and_then(|value| value.clone()) {
-                let _ = app.emit(crate::images::EVENT_IMAGE_GENERATED, image.clone());
-            }
-            format!(
-                "Image générée avec {} ({}) en {}×{}.\nFichier : {}\nGalerie : enregistrée sous l'id {}. Utilise la vue Galerie pour l'envoyer dans le chat.",
-                image.provider, image.model, image.width, image.height, image.path, image.id
-            )
-        }
+        "generate_image" => generate_image_tool(state, arguments, None).await?,
         "web_fetch" | "fetch_url" => {
             let url = arguments
                 .get("url")
@@ -1496,6 +1477,67 @@ async fn execute_raw(
     };
 
     Ok(text)
+}
+
+async fn generate_image_tool(
+    state: &AppState,
+    arguments: &Value,
+    directory_override: Option<&std::path::Path>,
+) -> Result<String, String> {
+    let prompt = arguments
+        .get("prompt")
+        .and_then(Value::as_str)
+        .ok_or("prompt manquant")?
+        .trim();
+    if prompt.is_empty() {
+        return Err("Prompt vide : décrivez l'image à générer.".into());
+    }
+    let config = crate::images::ImageConfig::load(&state.db);
+    let preset = arguments
+        .get("preset")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let image = if let Some(preset) = preset {
+        let anchor =
+            crate::images::parse_crop_anchor(arguments.get("anchor").and_then(Value::as_str))?;
+        match directory_override {
+            Some(directory) => {
+                crate::images::generate_and_record_preset_in(
+                    directory, &state.db, &config, prompt, None, preset, None, None, anchor, None,
+                    None,
+                )
+                .await?
+            }
+            None => {
+                crate::images::generate_and_record_preset(
+                    &state.db, &config, prompt, None, preset, None, None, anchor, None, None,
+                )
+                .await?
+            }
+        }
+    } else {
+        let size = arguments
+            .get("size")
+            .and_then(Value::as_u64)
+            .map(|value| value as u32);
+        let (width, height) = match size {
+            Some(size) => (size, size),
+            None => (config.width, config.height),
+        };
+        crate::images::generate_and_record(&state.db, &config, prompt, width, height).await?
+    };
+    if let Some(app) = state.app_handle.lock().ok().and_then(|value| value.clone()) {
+        let _ = app.emit(crate::images::EVENT_IMAGE_GENERATED, image.clone());
+    }
+    let format_line = match (image.platform.as_deref(), image.preset_id.as_deref()) {
+        (Some(platform), Some(preset)) => format!("Format réseau : {platform} / {preset}.\n"),
+        _ => String::new(),
+    };
+    Ok(format!(
+        "Image générée avec {} ({}) en {}×{}.\n{format_line}Fichier : {}\nGalerie : enregistrée sous l'id {}. Utilise la vue Galerie pour l'envoyer dans le chat.",
+        image.provider, image.model, image.width, image.height, image.path, image.id
+    ))
 }
 
 pub fn requires_approval(state: &AppState, spec: &ToolSpec, _arguments: &Value) -> bool {
@@ -2387,5 +2429,88 @@ mod tests {
         let local = finalize_tool_execution("read_file", &json!({ "path": "a.txt" }), "ok".into());
         assert_eq!(local.text, "ok");
         assert!(local.injection.is_none());
+    }
+    fn png_1600x904() -> Vec<u8> {
+        let image = image::RgbImage::from_fn(1600, 904, |x, y| {
+            image::Rgb([(x % 255) as u8, (y % 255) as u8, 120])
+        });
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgb8(image)
+            .write_to(&mut cursor, image::ImageFormat::Png)
+            .expect("png");
+        cursor.into_inner()
+    }
+
+    fn mock_a1111_server(body: Vec<u8>) -> (String, std::thread::JoinHandle<()>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("listener");
+        let address = listener.local_addr().expect("adresse");
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("connexion");
+            let mut buffer = [0u8; 8192];
+            let _ = stream.read(&mut buffer);
+            let header = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            stream.write_all(header.as_bytes()).expect("entête");
+            stream.write_all(&body).expect("corps");
+        });
+        (format!("http://{address}"), handle)
+    }
+
+    #[tokio::test]
+    async fn generate_image_avec_preset_produit_les_dimensions_exactes() {
+        use base64::Engine as _;
+        let encoded = base64::engine::general_purpose::STANDARD.encode(png_1600x904());
+        let response = format!(r#"{{"images":["{encoded}"]}}"#).into_bytes();
+        let (base_url, server) = mock_a1111_server(response);
+        let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
+        state
+            .db
+            .set_setting("images.provider", "a1111")
+            .expect("provider");
+        state
+            .db
+            .set_setting("images.baseUrl", &base_url)
+            .expect("url");
+        state
+            .db
+            .set_setting("images.model", "modele-test")
+            .expect("modèle");
+        let directory = tempfile::tempdir().expect("dossier");
+        let result = generate_image_tool(
+            &state,
+            &json!({ "prompt": "un renard pour X", "preset": "x-post" }),
+            Some(directory.path()),
+        )
+        .await
+        .expect("outil generate_image avec preset");
+        server.join().expect("serveur");
+        assert!(result.contains("1600×900"), "{result}");
+        assert!(result.contains("x / x-post"), "{result}");
+        let images = state.db.list_images(None).expect("galerie");
+        assert_eq!(images.len(), 1);
+        let image = &images[0];
+        assert_eq!(image.preset_id.as_deref(), Some("x-post"));
+        assert_eq!(image.platform.as_deref(), Some("x"));
+        assert_eq!((image.width, image.height), (1600, 900));
+        assert_eq!(
+            crate::images::png_size_from_file(std::path::Path::new(&image.path)),
+            Some((1600, 900))
+        );
+        assert!(directory
+            .path()
+            .join(std::path::Path::new(&image.path).file_name().expect("nom"))
+            .is_file());
+
+        let error = generate_image_tool(
+            &state,
+            &json!({ "prompt": "un renard", "preset": "preset-inconnu" }),
+            Some(directory.path()),
+        )
+        .await
+        .expect_err("preset inconnu");
+        assert!(error.contains("Preset inconnu"), "{error}");
     }
 }

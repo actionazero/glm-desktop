@@ -173,12 +173,14 @@ export function DeclineDialog({
                       key={preset.id}
                       className={`decline-option ${checked ? "is-checked" : ""}`}
                     >
-                      <label className="decline-option-label">
+                      <div className="decline-option-label">
                         <input
+                          id={`decline-${preset.id}`}
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleDeclinePreset(preset.id)}
                           disabled={busy}
+                          aria-label={`${presetLabel(preset)} ${preset.width}×${preset.height}`}
                         />
                         <span>
                           <strong>{presetLabel(preset)}</strong>
@@ -186,7 +188,7 @@ export function DeclineDialog({
                             {preset.width}×{preset.height}
                           </small>
                         </span>
-                      </label>
+                      </div>
                       {checked && (
                         <select
                           value={strategy}

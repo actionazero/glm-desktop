@@ -98,8 +98,9 @@ export const useGalleryStore = create<GalleryState>()(
         if (!preset || preset.customizable) return;
         set((state) => {
           if (state.declinePresetIds.includes(id)) {
-            const strategies = { ...state.declineStrategies };
-            delete strategies[id];
+            const strategies = Object.fromEntries(
+              Object.entries(state.declineStrategies).filter(([key]) => key !== id),
+            );
             return {
               declinePresetIds: state.declinePresetIds.filter((entry) => entry !== id),
               declineStrategies: strategies,

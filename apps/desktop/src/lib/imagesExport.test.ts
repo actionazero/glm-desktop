@@ -4,7 +4,7 @@ import { exportFileName, exportSlug } from "./images";
 describe("export d'images", () => {
   it("produit un slug lisible aligné sur le backend", () => {
     expect(exportSlug("Un Renard dans la neige !")).toBe("un-renard-dans-la-neige");
-    expect(exportSlug("Été 2026 — Poster !!")).toBe("t-2026-poster");
+    expect(exportSlug("Été 2026 — Poster !!")).toBe("ete-2026-poster");
     expect(exportSlug("   ")).toBe("image");
   });
 
@@ -26,6 +26,6 @@ describe("export d'images", () => {
         { platform: null, presetId: null, prompt: "", promptUsed: "Prompt utilisé" },
         "png",
       ),
-    ).toBe("generic-generic-prompt-utilis.png");
+    ).toBe("generic-generic-prompt-utilise.png");
   });
 });

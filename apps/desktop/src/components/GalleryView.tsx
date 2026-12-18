@@ -115,7 +115,7 @@ export function GalleryView() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setJobs]);
 
   useEffect(() => {
     void refresh();

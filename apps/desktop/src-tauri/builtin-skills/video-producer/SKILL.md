@@ -84,7 +84,7 @@ Respecter strictement le schéma de `docs/STORYBOARD.md` (exemple canonique : `d
 1. Une fois le rendu validé, proposer à l'utilisateur de publier la vidéo via `youtube-manager` (compétence dédiée) et les outils `youtube_upload_video`, `youtube_set_thumbnail`, `youtube_playlist_add`.
 2. Rédiger titre, description, tags et chapitres cohérents avec le script.
 3. Toujours commencer en **privé** (`privacy_status=private`) ; ne jamais publier en public ni planifier sans confirmation explicite dans le chat (`confirmed_by_user=true` seulement après cette confirmation).
-4. Utiliser la miniature `thumbnail.png` générée par le Studio avec `youtube_set_thumbnail` ou `youtube_upload_video` (si l'API accepte une miniature à l'upload, sinon après upload).
+4. Utiliser la miniature `thumbnail.png` générée par le Studio avec `youtube_set_thumbnail` ou `youtube_upload_video` (si l'API accepte une miniature à l'upload, sinon après upload). Le preset Galerie `youtube-thumbnail` (1280×720) peut aussi alimenter directement `youtube_set_thumbnail`.
 5. Lier le MP4 final, la miniature et le lien YouTube dans le compte rendu final.
 
 ## Garde-fous

@@ -73,10 +73,10 @@ export function SocialPresetPicker({ t, disabled = false }: Props) {
         className="preset-trigger"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={t("images.presetChoose")}
         disabled={disabled}
         onClick={() => setOpen((value) => !value)}
       >
+        <span className="sr-only">{t("images.presetChoose")} </span>
         <span className="preset-trigger-main">
           {platformLabel(selected)} · {presetLabel(selected)}
         </span>

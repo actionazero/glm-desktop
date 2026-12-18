@@ -210,7 +210,7 @@ describe("Galerie", () => {
     ];
     render(<GalleryView />);
     await screen.findByText("Un Renard dans la neige !");
-    fireEvent.click(screen.getByRole("button", { name: "Choisir un format" }));
+    fireEvent.click(screen.getByRole("button", { name: /Choisir un format/ }));
     fireEvent.click(screen.getByRole("button", { name: /Story \/ Reel/ }));
     const guidesCheckbox = screen.getByLabelText("Afficher les guides");
     fireEvent.click(guidesCheckbox);

@@ -50,8 +50,8 @@ télémétrie ni compte.
 - **Palette Ctrl+K** — 9 sources groupées (conversations, messages, documents,
   bots, compétences, connecteurs, automatisations, prompts, réglages), sans
   nouvel index, moins de 100 ms.
-- **Qualité mesurée** — `pnpm check` vert : 279 tests Vitest / 63 fichiers,
-  623 tests Rust passés (24 ignorés), 37 tests E2E ; axe-core : **0 violation**
+- **Qualité mesurée** — `pnpm check` vert : 296 tests Vitest / 67 fichiers,
+  633 tests Rust passés (24 ignorés), 38 tests E2E / 11 fichiers ; axe-core : **0 violation**
   sur les 14 vues auditées, ESLint strict + Prettier.
 
 ## Captures
@@ -156,8 +156,7 @@ dans le chat).
 - **Documents et recherche** : RAG hybride local (PDF, DOCX, PPTX, XLSX/ODS,
   EPUB, HTML, TXT, Markdown, CSV, code), `rag_search`, `web_search` DeepSeek
   et `web_fetch` avec anti-SSRF et approbation réseau.
-- **Images et voix** : ComfyUI/A1111 local ou cloud opt-in (OpenAI, Gemini, OpenRouter) avec détection des modèles disponibles, galerie, OCR
-  tesseract ; dictée Superwhisper, Piper, VAD et conversation continue.
+- **Images et voix** : ComfyUI/A1111 local ou cloud opt-in (OpenAI, Gemini, OpenRouter) avec détection des modèles disponibles, galerie et studio réseaux sociaux, OCR tesseract ; dictée Superwhisper, Piper, VAD et conversation continue.
 - **Données** : bundle `.glmbackup`, Doctor Données, sauvegardes
   pré-migration avec rotation 3, restauration sécurisée. Voir
   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -175,13 +174,17 @@ dans le chat).
 - **Studio Git** : explorateur, CodeMirror 6, diff unifié/côte à côte,
   branches, blame et stash ; secrets et dossiers de build exclus.
 
+### Galerie — réseaux sociaux
+
+La Galerie propose un catalogue unique de 24 presets (Instagram, TikTok, YouTube, X, LinkedIn, Facebook, Pinterest, Threads, carrés génériques et Personnalisé) avec recherche, favoris persistés et aperçu au bon ratio. La génération adapte le prompt au réseau (« Adapter au réseau »), applique un recadrage couverture exact avec ancrage et garde-fou d'upscale à 110 %, puis conserve les métadonnées (plateforme, preset, prompt utilisé) par image. Les déclinaisons multi-réseaux passent par une file en arrière-plan (dérivation ou régénération, progression, annulation, reprise silencieuse), avec zones sûres superposables, export PNG/JPEG/ZIP nommé `<plateforme>-<preset>-<slug>` et outil agent `generate_image` acceptant un `preset`.
+
 ## Qualité et sécurité
 
 - `pnpm check` : `pnpm lint` (ESLint strict + Prettier), typecheck,
-  **261 Vitest / 58 fichiers**, `cargo fmt --check`, clippy `-D warnings`,
-  **513 tests Rust passés / 23 ignorés**, **36 E2E / 10 fichiers** (mocks
+  **296 Vitest / 67 fichiers**, `cargo fmt --check`, clippy `-D warnings`,
+  **633 tests Rust passés / 24 ignorés**, **38 E2E / 11 fichiers** (mocks
   locaux déterministes : streaming SSE, connecteurs, sauvegarde stateful,
-  palette, axe-core et clavier).
+  palette, galerie réseaux sociaux, axe-core et clavier).
 - **Acceptation** : axe-core WCAG 2/2.1 A/AA sur accueil, chat, connexions et
   réglages → **0 violation** ; piège de focus Tab/Shift+Tab dans les modales et
   la palette avec retour au déclencheur.

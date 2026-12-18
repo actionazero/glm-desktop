@@ -2,6 +2,69 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [Unreleased] — Galerie réseaux sociaux (v2.15.0 T9.1→T9.6)
+
+### Ajouté
+- **Catalogue de presets réseaux sociaux (T9.1)** : source de vérité
+  unique `apps/desktop/src/lib/socialPresets.json` (24 presets : Instagram,
+  TikTok, YouTube, X, LinkedIn, Facebook, Pinterest, Threads, 5 carrés
+  génériques et Personnalisé 128–4096 px) avec zones sûres, stratégies par
+  défaut, helpers TS et lecture Rust via `include_str!` ; tests de cohérence
+  (ratios, doublons, zones sûres bornées).
+- **Sélecteur de format et store Galerie (T9.2)** : sélecteur groupé
+  recherche/favoris (3 derniers formats persistés), option Personnalisé
+  validée, aperçu au bon ratio, i18n fr/en et accessibilité axe-core.
+- **Génération adaptée et recadrage exact (T9.3)** : taille provider
+  approchée puis recadrage couverture `crate image` aux dimensions exactes
+  avec ancrage centre/haut/bas, refus d'upscale > 110 %, enrichissement du
+  prompt par le provider LLM courant (« Adapter au réseau »), métadonnées
+  sociales persistées et affichées dans le détail.
+- **Déclinaison multi-réseaux (T9.4)** : file de jobs en arrière-plan
+  (`image_jobs`/`image_job_items`, progression par preset, annulation
+  globale, reprise silencieuse `interrupted` au démarrage), stratégies
+  dérivation/régénération par défaut issues du catalogue, résultats groupés
+  dans la Galerie (badge réseau + source commune), UI de sélection/stratégie.
+- **Zones sûres et export (T9.5)** : overlay des guides en aperçu et dans la
+  visionneuse, copie marquée « Exporter avec guides » (jamais par défaut),
+  export PNG/JPEG à qualité réglable, nommage
+  `<plateforme>-<preset>-<slug>.<ext>` et export ZIP d'une déclinaison.
+- **Intégration agent et documentation (T9.6)** : outil `generate_image`
+  acceptant un `preset` (dimensions exactes, métadonnées plateforme) et note
+  `youtube-thumbnail` → `youtube_set_thumbnail` dans la compétence
+  `video-producer` ; README, CHANGELOG et compteurs mis à jour.
+
+### Modifié
+- **Schéma SQLite v32** : migration idempotente avec sauvegarde
+  pré-migration ajoutant `preset_id`, `platform`, `prompt_used`,
+  `source_image_id`, `group_id` aux images et les tables
+  `image_jobs`/`image_job_items` (stratégie, statut, progression, erreurs) ;
+  métadonnées exposées dans `GalleryImage`.
+- **Commande `images_generate`** enrichie (`preset_id`, dimensions
+  personnalisées, ancrage, prompt utilisé), nouvelles commandes
+  `images_enhance_prompt`, `images_decline`, `images_jobs_list`,
+  `images_job_cancel`, `images_export` (format/qualité/guides),
+  `images_export_zip` ; événement `images://job`.
+- **Aucune nouvelle dépendance** : réutilisation de la crate `image` et de
+  `zip` déjà présentes dans le workspace/Tauri.
+
+### Vérifié
+- `pnpm check` vert : **296 tests Vitest / 67 fichiers**, **633 tests Rust
+  passés / 24 ignorés**, **38 tests E2E / 11 fichiers**, axe-core
+  **0 violation** sur la Galerie (remplie + modale de déclinaison) et les
+  14 vues auditées, `cargo fmt --check`, clippy
+  `--workspace --all-targets -D warnings`.
+- Tests Rust : recadrage couverture/ancrages/garde-fou 110 %, migration v32
+  idempotente, file de déclinaison 3 presets (2 dérivées + 1 régénérée avec
+  provider mocké), annulation globale, reprise `interrupted`, overlay zones
+  sûres PNG/JPEG, ZIP multi-fichiers, outil `generate_image` avec preset.
+- Tests Vitest : catalogue, store Galerie (sélection, favoris, persistance,
+  personnalisé), file client (ordre, annulation, interrupted),
+  enrichissement prompt, détail métadonnées, guides et nommage export.
+- E2E Playwright `gallery.spec.ts` : choix preset, génération mockée,
+  déclinaison 2 presets (dériver + régénérer), exports PNG et ZIP.
+- Pas de bump de version : release T10 séparée ; paquet installé toujours
+  `2.14.1-1`.
+
 ## [2.14.1] — 2026-12-17
 
 ### Ajouté
