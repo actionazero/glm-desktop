@@ -1,5 +1,44 @@
 /* ---------------- Compétences (M3) ---------------- */
 
+.skills-view {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-6) var(--space-6) var(--space-8);
+}
+
+.skills-column {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+}
+
+.skills-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.skills-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-1);
+  font-size: var(--text-2xl);
+}
+
+.skills-title svg {
+  color: var(--accent);
+}
+
+.skills-subtitle {
+  max-width: 620px;
+  margin-top: 4px;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
 .skills-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));

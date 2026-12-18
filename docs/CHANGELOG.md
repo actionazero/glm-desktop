@@ -2,6 +2,23 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.15.6] — 2026-12-18
+
+### Corrigé
+- **Page Compétences figée / non défilante** : les règles de layout
+  `.skills-view`, `.skills-column`, `.skills-header`, `.skills-title` et
+  `.skills-subtitle` étaient définies dans `mcp.css`, chargé uniquement avec
+  la vue MCP (lazy). En ouvrant Compétences directement, la page n’avait plus
+  `overflow-y: auto`, `flex: 1` ni `min-height: 0`, restait coupée sous le
+  viewport sans pouvoir défiler. Ces règles sont déplacées dans `skills.css`
+  (chargé avec le chunk Compétences) ; `mcp.css` conserve uniquement les
+  règles MCP. Test de contrat CSS ajouté dans `LayoutSpacing.test.ts`.
+
+### Vérifié
+- `pnpm check` vert : **303 tests Vitest / 69 fichiers**, **634 tests Rust
+  passés / 24 ignorés**, **38 tests E2E / 11 fichiers**, axe-core 0 violation,
+  `cargo fmt --check`, clippy `--workspace --all-targets -D warnings`.
+
 ## [2.15.5] — 2026-12-18
 
 ### Corrigé

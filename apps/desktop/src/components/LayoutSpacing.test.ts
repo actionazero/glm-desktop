@@ -12,6 +12,8 @@ const app = read("../styles/app.css");
 const settings = read("../styles/settings.css");
 const conversation = read("../styles/conversation.css");
 const bots = read("../styles/bots.css");
+const skills = read("../styles/skills.css");
+const mcp = read("../styles/mcp.css");
 const tokens = read("../../../../packages/ui/src/tokens.css");
 
 describe("Grille d'espacement et layouts", () => {
@@ -56,6 +58,16 @@ describe("Grille d'espacement et layouts", () => {
     expect(app).toContain("gap: 6px");
     expect(app).toContain("@keyframes voice-pulse");
     expect(conversation).not.toContain(".voice-badge {");
+  });
+
+  it("la vue Compétences possède son propre layout défilant dès son chunk", () => {
+    const skillsView = skills.match(/\.skills-view\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(skillsView).toContain("flex: 1");
+    expect(skillsView).toContain("min-height: 0");
+    expect(skillsView).toContain("overflow-y: auto");
+    expect(skills).toContain(".skills-column");
+    expect(skills).toContain(".skills-header");
+    expect(mcp).not.toContain(".skills-view");
   });
 
   it("panneau droit réductible et adapté aux petits écrans", () => {
