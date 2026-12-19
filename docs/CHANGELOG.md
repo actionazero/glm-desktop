@@ -40,6 +40,25 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - Audits `pnpm audit --prod --audit-level=high`, `cargo audit`, `cargo deny`
   OK (2 avertissements `unmaintained` autorisés).
 
+### Assets
+- `glm-desktop-2.16.3-1-x86_64.pkg.tar.zst` (20 727 234 octets, SHA256
+  `49b0b550a0ae276996756c9ce7998e7acbfb590d8e02fb165f92f56f027d1609`) ;
+- `GLM-Desktop_2.16.3_amd64.AppImage` (119 118 328 octets, SHA256
+  `681af3531ad3eca1d8356bf7f28297b478c88b1fecd14e958088866754e8f412`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=1234`).
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.16.3-1`,
+  `glm --version` = `glm 2.16.3`, `glm doctor` OK ; démarrage installé sur
+  base isolée `GLM_STARTUP_MS=516`.
+- **Vérification sur l'application installée** (base isolée, serveur OpenAI
+  mocké, plafond actif à 0 $) : bandeau « Budget quotidien atteint », envoi
+  refusé avec message explicite « Budget quotidien à 0 $ : aucun envoi
+  autorisé… », 0 message créé et 0 requête au provider.
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.16.3`
+  (commit `187a079`, tag signé GPG `v2.16.3`, 7 assets).
+
 ## [2.16.2] — 2026-12-19
 
 ### Corrigé

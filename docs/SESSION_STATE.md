@@ -49,6 +49,33 @@
   (seuil 80 % inclus), 1 test store coûts, 1 test Réglages budget.
   Aucun changement de schéma SQLite (v32), aucune nouvelle dépendance.
 
+## Publication et installation
+
+- Assets : `glm-desktop-2.16.3-1-x86_64.pkg.tar.zst` (20 727 234 octets,
+  SHA256 `49b0b550a0ae276996756c9ce7998e7acbfb590d8e02fb165f92f56f027d1609`) ;
+  `GLM-Desktop_2.16.3_amd64.AppImage` (119 118 328 octets, SHA256
+  `681af3531ad3eca1d8356bf7f28297b478c88b1fecd14e958088866754e8f412`) ;
+  `SHA256SUMS` + signatures `.asc` et `.minisig` vérifiées (GPG et
+  `minisign-verify`), AppImage lancée sur base isolée (`GLM_STARTUP_MS=1234`).
+- Publication : tag signé GPG `v2.16.3` sur `187a079`, branche `main` poussée,
+  release GitHub `https://github.com/actionazero/glm-desktop/releases/tag/v2.16.3`
+  (7 assets).
+- Installation locale : `pkexec pacman -U` OK, `pacman -Q glm-desktop` =
+  `2.16.3-1`, `glm --version` = `glm 2.16.3`, `glm doctor` OK ; démarrage
+  installé sur base isolée `GLM_STARTUP_MS=516`.
+- Vérification sur l'application **installée** (base isolée, serveur OpenAI
+  mocké, plafond actif à 0 $) : bandeau « Budget quotidien atteint », envoi
+  refusé avec message explicite, 0 message créé et 0 requête au provider.
+
+## Nettoyage
+
+- Toolchain temporaire `/tmp/opencode/glm-tools`, test applicatif
+  `/tmp/opencode/app-test`, répertoire de release
+  `/tmp/opencode/glm-release-2.16.3`, vérification Minisign, notes, logs,
+  `target/`, `node_modules/`, `apps/desktop/{dist,node_modules,e2e-artifacts,src-tauri/gen}`,
+  `pkg/`, `src/`, paquets locaux et caches temporaires supprimés ; arbre git
+  propre sur `main`.
+
 # État de session — 2026-12-19 — Release 2.16.2 (délégation Dots fiable et témoin visible)
 
 ## Correctif 2.16.2 — délégation Dots fiable et témoin visible
