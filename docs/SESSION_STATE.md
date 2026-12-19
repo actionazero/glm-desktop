@@ -36,7 +36,39 @@
   24 ignorés**, **38 tests E2E / 11 fichiers**, axe 0, `cargo fmt --check`,
   clippy `--workspace --all-targets -D warnings` verts (Prettier global
   signale uniquement `.video-v2/`, dossier utilisateur non suivi laissé
-  intact).
+  intact). Audits : `cargo audit` 0 vulnérabilité (2 avertissements
+  `unmaintained` autorisés : chrono, ttf-parser), `cargo deny check` OK,
+  `pnpm audit --prod --audit-level=high` sans vulnérabilité connue.
+
+## Publication et installation
+
+- Assets : `glm-desktop-2.16.6-1-x86_64.pkg.tar.zst` (20 728 651 octets,
+  SHA256 `5fdcea3a79fffd309b503e050b550e38e042ac0b45bba516255a4efb70eefb83`) ;
+  `GLM-Desktop_2.16.6_amd64.AppImage` (119 126 520 octets, SHA256
+  `20eaf90a4831fc04464bae94ba23de2660fbf7b2eb5ad33f552235521d58a886`) ;
+  `SHA256SUMS` + signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=3865`).
+- Publication : tag signé GPG `v2.16.6` sur `2a0e811`, branche `main` poussée,
+  release GitHub `https://github.com/actionazero/glm-desktop/releases/tag/v2.16.6`
+  (7 assets).
+- Installation locale : `pkexec pacman -U` OK, `pacman -Q glm-desktop` =
+  `2.16.6-1`, `glm --version` = `glm 2.16.6`, `glm doctor` OK,
+  `pacman -Qkk` = 22 fichiers / 0 fichier modifié ; démarrage installé sur
+  base isolée `GLM_STARTUP_MS=601`.
+- Vérification sur l'application **installée** (base isolée copiée de la base
+  réelle avec 10 missions terminées) : rail compact « Terminés (10) » +
+  « Lancer », aucune pastille terminée affichée.
+
+## Nettoyage
+
+- Toolchain temporaire `/tmp/opencode/glm-tools` (pnpm, cargo-audit,
+  cargo-deny), répertoires de test `/tmp/opencode/{rc-test,app-test,appimage-test}`,
+  répertoire de release `/tmp/opencode/glm-release-2.16.6`, captures et
+  diagnostics temporaires supprimés ; `target/`, `node_modules/`,
+  `apps/desktop/{dist,node_modules,e2e-artifacts,src-tauri/gen}`, `pkg/`,
+  `src/`, paquets locaux et caches temporaires supprimés ; dossier
+  utilisateur non suivi `.video-v2/` laissé intact ; arbre git propre sur
+  `main`.
 
 # État de session — 2026-12-19 — Release 2.16.5 (gel WebKitGTK au streaming)
 
