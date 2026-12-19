@@ -126,17 +126,17 @@ Tool-calling vérifié en local avec `qwen3:8b` : `list_directory` exécuté en
 pleine génération (2 itérations, réponse « 10 »), et avec `qwen2.5:1.5b`.
 
 
-## Paquet final installé (v2.16.6)
+## Paquet final installé (v2.16.7)
 
 Paquet Arch local construit avec `makepkg -f --nodeps` et installé avec
 `pkexec pacman -U` :
 
 | Métrique | Valeur |
 |---|---|
-| Version | `glm-desktop 2.16.6-1` / `glm 2.16.6` |
-| Archive | `glm-desktop-2.16.6-1-x86_64.pkg.tar.zst` (~20 Mo) |
-| Démarrage interface prête | 601 ms installé / 3865 ms AppImage (`GLM_STARTUP_MS`, base isolée) |
-| Rail des sous-agents | seules les missions actives en pastilles ; « Terminés (N) » repliable pour l'historique |
+| Version | `glm-desktop 2.16.7-1` / `glm 2.16.7` |
+| Archive | `glm-desktop-2.16.7-1-x86_64.pkg.tar.zst` (~20 Mo) |
+| Démarrage interface prête | 515 ms installé / 3864 ms AppImage (`GLM_STARTUP_MS`, base isolée) |
+| Rail des sous-agents | limité à la session de chat active (remise à zéro à chaque nouveau chat) ; missions actives en pastilles, « Terminés (N) » repliable par session |
 | Streaming plein écran (~10 800 car., tableaux) | `WebKitWebProcess` 45–69 % CPU (contre 100–135 % en 2.16.4), 1–2 % au repos |
 | Sous-agent Rédacteur en cours (plein écran) | 26–39 % CPU `WebKitWebProcess` |
 | Optimisations | streaming coalescé (100 ms, 250 ms > 4 000 car.), Markdown mémoïsé, sans animation CSS infinie dans le chat |

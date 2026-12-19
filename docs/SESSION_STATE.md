@@ -41,6 +41,38 @@
   `unmaintained` autorisés : chrono, ttf-parser), `cargo deny check` OK,
   `pnpm audit --prod --audit-level=high` sans vulnérabilité connue.
 
+## Publication et installation
+
+- Assets : `glm-desktop-2.16.7-1-x86_64.pkg.tar.zst` (20 740 987 octets,
+  SHA256 `9e378d682da8f4b69690c1258c6ac2dc92bd9f17c3c24684f9442821ccc11df5`) ;
+  `GLM-Desktop_2.16.7_amd64.AppImage` (119 126 520 octets, SHA256
+  `a08bd88af5d2402075c6bb891413e81baa992b20bfb134fe65f73cf1298fb973`) ;
+  `SHA256SUMS` + signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=3864`).
+- Publication : tag signé GPG `v2.16.7` sur `30c5ae6`, branche `main` poussée,
+  release GitHub `https://github.com/actionazero/glm-desktop/releases/tag/v2.16.7`
+  (7 assets).
+- Installation locale : `pkexec pacman -U` OK, `pacman -Q glm-desktop` =
+  `2.16.7-1`, `glm --version` = `glm 2.16.7`, `glm doctor` OK,
+  `pacman -Qkk` = 22 fichiers / 0 fichier modifié ; démarrage installé sur
+  base isolée `GLM_STARTUP_MS=515`.
+- Vérification sur l'application **installée** (base isolée avec session
+  « Ancienne conversation » rattachée à 3 missions terminées) : l'ancienne
+  conversation affiche « Terminés (3) » + « Lancer » ; « Nouveau chat »
+  (Ctrl+Shift+N) masque totalement le rail (aucun « Terminés », aucun
+  « Lancer »).
+
+## Nettoyage
+
+- Toolchain temporaire `/tmp/opencode/glm-tools` (pnpm, cargo-audit,
+  cargo-deny), répertoires de test `/tmp/opencode/{rc-test,app-test,appimage-test}`,
+  répertoire de release `/tmp/opencode/glm-release-2.16.7`, captures et
+  diagnostics temporaires supprimés ; `target/`, `node_modules/`,
+  `apps/desktop/{dist,node_modules,e2e-artifacts,src-tauri/gen}`, `pkg/`,
+  `src/`, paquets locaux et caches temporaires supprimés ; dossier
+  utilisateur non suivi `.video-v2/` laissé intact ; arbre git propre sur
+  `main`.
+
 # État de session — 2026-12-19 — Release 2.16.6 (rail des sous-agents sans missions terminées)
 
 ## Correctif 2.16.6 — la barre des sous-agents n'accumule plus les missions finies

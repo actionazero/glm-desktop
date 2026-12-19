@@ -43,6 +43,27 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   vulnérabilité, 2 avertissements `unmaintained` autorisés : `chrono`,
   `ttf-parser`) et `cargo deny check` OK.
 
+### Assets
+- `glm-desktop-2.16.7-1-x86_64.pkg.tar.zst` (20 740 987 octets, SHA256
+  `9e378d682da8f4b69690c1258c6ac2dc92bd9f17c3c24684f9442821ccc11df5`) ;
+- `GLM-Desktop_2.16.7_amd64.AppImage` (119 126 520 octets, SHA256
+  `a08bd88af5d2402075c6bb891413e81baa992b20bfb134fe65f73cf1298fb973`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=3864`).
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.16.7-1`,
+  `glm --version` = `glm 2.16.7`, `glm doctor` OK, `pacman -Qkk` =
+  22 fichiers / 0 fichier modifié ; démarrage installé sur base isolée
+  `GLM_STARTUP_MS=515`.
+- **Vérification sur l'application installée** (base isolée avec session
+  « Ancienne conversation » rattachée à 3 missions terminées) : l'ancienne
+  conversation affiche « Terminés (3) » + « Lancer » ; « Nouveau chat »
+  (Ctrl+Shift+N) masque totalement le rail (aucun « Terminés », aucun
+  « Lancer »).
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.16.7`
+  (commit `30c5ae6`, tag signé GPG `v2.16.7`, 7 assets).
+
 ## [2.16.6] — 2026-12-19
 
 ### Corrigé
