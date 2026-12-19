@@ -5,6 +5,7 @@ import type { AgentRun, SubagentView } from "@glm/shared";
 import { FleetView } from "./FleetView";
 import { SubagentPanel } from "./SubagentPanel";
 import { useAppStore } from "../store/app";
+import { useChatStore } from "../store/chat";
 import { useFleetStore } from "../store/fleet";
 import { useStudioStore } from "../store/studio";
 import { useSubagentsStore } from "../store/subagents";
@@ -74,6 +75,7 @@ const SUBAGENT: SubagentView = {
 
 beforeEach(() => {
   useAppStore.setState({ locale: "fr", view: "fleet" });
+  useChatStore.setState({ activeSessionId: "session" });
   useFleetStore.setState({ agents: [], runs: [], error: null, loading: false });
   useSubagentsStore.setState({ views: [], error: null });
   useStudioStore.setState({ diff: null, tab: "files" });

@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { SubagentView } from "@glm/shared";
 import { SubagentPanel } from "./SubagentPanel";
 import { useAppStore } from "../store/app";
+import { useChatStore } from "../store/chat";
 import { useSubagentsStore } from "../store/subagents";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -55,6 +56,7 @@ function view(overrides: Partial<SubagentView> = {}): SubagentView {
 
 beforeEach(() => {
   useAppStore.setState({ locale: "fr" });
+  useChatStore.setState({ activeSessionId: "s1" });
   useSubagentsStore.setState({ views: [view()], error: null });
   vi.mocked(invoke).mockClear();
 });
@@ -193,6 +195,64 @@ describe("SubagentPanel", () => {
     });
     expect(screen.queryByRole("button", { name: /Approche A/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Terminés (1)" })).toBeTruthy();
+  });
+
+  it("limite le bandeau à la session active et repart à zéro sur un nouveau chat", () => {
+    useSubagentsStore.setState({
+      views: [
+        view({ id: "a1", parentSession: "s1", task: "Mission session 1" }),
+        view({
+          id: "a2",
+          parentSession: "s2",
+          task: "Mission session 2",
+          status: "done",
+        }),
+      ],
+      error: null,
+    });
+    render(<SubagentPanel />);
+    expect(screen.getByRole("button", { name: /Mission session 1/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Mission session 2/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Terminés/ })).toBeNull();
+
+    act(() => {
+      useChatStore.setState({ activeSessionId: "s2" });
+    });
+    expect(screen.queryByRole("button", { name: /Mission session 1/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Terminés (1)" })).toBeTruthy();
+
+    act(() => {
+      useChatStore.setState({ activeSessionId: "s3" });
+    });
+    expect(screen.queryByRole("button", { name: /Mission session/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Terminés/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Lancer/ })).toBeNull();
+  });
+
+  it("replie l'historique et ferme le détail au changement de chat", () => {
+    useSubagentsStore.setState({
+      views: [
+        view({ id: "done-1", parentSession: "s1", task: "Terminée S1", status: "done" }),
+        view({ id: "done-2", parentSession: "s2", task: "Terminée S2", status: "done" }),
+      ],
+      error: null,
+    });
+    useChatStore.setState({ activeSessionId: "s1" });
+    render(<SubagentPanel />);
+    const history = screen.getByRole("button", { name: "Terminés (1)" });
+    fireEvent.click(history);
+    fireEvent.click(screen.getByRole("button", { name: /Terminée S1/ }));
+    expect(screen.getByRole("dialog", { name: "Terminée S1" })).toBeTruthy();
+    expect(history.getAttribute("aria-expanded")).toBe("true");
+
+    act(() => {
+      useChatStore.setState({ activeSessionId: "s2" });
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const nextHistory = screen.getByRole("button", { name: "Terminés (1)" });
+    expect(nextHistory.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("button", { name: /Terminée S1/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Terminée S2/ })).toBeNull();
   });
 
   it("arrête un sous-agent depuis le détail sans toucher au reste", async () => {

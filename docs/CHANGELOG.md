@@ -2,6 +2,47 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.16.7] — 2026-12-19
+
+### Corrigé
+- **Rail des sous-agents remis à zéro à chaque nouveau chat** :
+  - le bandeau ne considère plus que les missions rattachées à la
+    **session de chat active** (`parentSession`) : changer de conversation ou
+    cliquer sur « Nouveau chat » masque immédiatement les missions et
+    l'historique « Terminés (N) » des autres conversations, et le rail
+    disparaît complètement quand la nouvelle conversation n'a encore aucune
+    mission ;
+  - l'état local du bandeau (historique déplié, popover de détail ouvert) est
+    réinitialisé à chaque changement de session ;
+  - les missions, rapports et diffs des anciennes conversations restent
+    consultables en rouvrant leur session ; aucune donnée n'est supprimée de
+    la base ;
+  - les cartes de délégation Dots et le lancement manuel restent inchangés.
+- **Version 2.16.7** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD` et la documentation de release. Aucun
+  changement de schéma SQLite (v32), aucune nouvelle dépendance.
+
+### Vérifié
+- Tests ciblés : rail limité à la session active, disparition des missions et
+  de l'historique d'une autre session, remise à zéro (historique replié +
+  popover fermé) au changement de chat, retour à zéro sur une session vide.
+- **Tests sur l'application réelle** (candidat paquet 2.16.7, UI Wayland
+  plein écran, base isolée copiée de la base réelle avec une session
+  « Ancienne conversation » rattachée à 3 missions terminées) :
+  - ouverture de l'ancienne conversation : rail « Terminés (3) » + « Lancer » ;
+  - « Nouveau chat » (Ctrl+Shift+N) : le rail disparaît complètement (aucun
+    « Terminés », aucun « Lancer »), la nouvelle session est créée vide ;
+  - réouverture de l'ancienne conversation : « Terminés (3) » + « Lancer »
+    réapparaissent (historique conservé par session, rien supprimé en base).
+- Lint, typecheck, **320 tests Vitest / 72 fichiers**, **650 tests Rust
+  passés / 24 ignorés**, **38 tests E2E / 11 fichiers**, axe-core 0 violation,
+  `cargo fmt --check`, clippy `--workspace --all-targets -D warnings` verts
+  (le contrôle Prettier global ignore le dossier utilisateur non suivi
+  `.video-v2/`, laissé intact).
+- Audits `pnpm audit --prod --audit-level=high`, `cargo audit` (0
+  vulnérabilité, 2 avertissements `unmaintained` autorisés : `chrono`,
+  `ttf-parser`) et `cargo deny check` OK.
+
 ## [2.16.6] — 2026-12-19
 
 ### Corrigé

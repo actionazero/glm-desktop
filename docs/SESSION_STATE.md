@@ -1,3 +1,46 @@
+# État de session — 2026-12-19 — Release 2.16.7 (rail des sous-agents limité au chat actif)
+
+## Correctif 2.16.7 — remise à zéro du rail à chaque nouveau chat
+
+- Demande : même après 2.16.6, le bouton « Terminés (N) » restait affiché
+  lorsqu'on commençait un nouveau chat ; l'utilisateur veut une remise à zéro
+  complète du rail pour chaque nouveau chat, pour éviter l'accumulation sans
+  fin.
+- Diagnostic : `SubagentPanel` filtrait les statuts actifs/terminés mais
+  travaillait toujours sur `useSubagentsStore.views` global (toutes les
+  sessions persistées), sans tenir compte de la session de chat active ni
+  réinitialiser son état local au changement de session.
+- Correctif (`SubagentPanel.tsx`) :
+  - filtrage préalable sur `parentSession === activeSessionId` ; le rail
+    n'affiche/ne compte que les missions de la conversation active et
+    disparaît si la session n'en a aucune (nouveau chat = zéro) ;
+  - réinitialisation de `openId` et `showFinished` à chaque changement de
+    session (historique replié, popover fermé) ;
+  - popover fermé automatiquement si la mission n'appartient plus à la
+    session active ;
+  - aucune suppression en base : les anciennes sessions conservent leurs
+    missions/rapports/diffs quand on les rouvre ; cartes de délégation et
+    lancement manuel inchangés.
+- Tests : `SubagentPanel.test.tsx` (11 tests : session active seule, session
+  vide = aucun rail, reset historique/popover au changement de chat),
+  `FleetDiff.test.tsx` (session active positionnée), e2e
+  `subagents.spec.ts` (changement de session → rail absent).
+- Validation application réelle (candidat paquet 2.16.7, UI Wayland plein
+  écran, base isolée copiée de la base réelle avec session « Ancienne
+  conversation » rattachée à 3 missions terminées) :
+  - ouverture de l'ancienne conversation : rail « Terminés (3) » + « Lancer » ;
+  - « Nouveau chat » (Ctrl+Shift+N) : rail totalement absent (aucun
+    « Terminés », aucun « Lancer »), nouvelle session vide créée ;
+  - réouverture de l'ancienne conversation : « Terminés (3) » + « Lancer »
+    réapparaissent (historique conservé par session, base intacte).
+- Vérifications : **320 tests Vitest / 72 fichiers**, **650 tests Rust /
+  24 ignorés**, **38 tests E2E / 11 fichiers**, axe 0, `cargo fmt --check`,
+  clippy `--workspace --all-targets -D warnings` verts (Prettier global
+  signale uniquement `.video-v2/`, dossier utilisateur non suivi laissé
+  intact). Audits : `cargo audit` 0 vulnérabilité (2 avertissements
+  `unmaintained` autorisés : chrono, ttf-parser), `cargo deny check` OK,
+  `pnpm audit --prod --audit-level=high` sans vulnérabilité connue.
+
 # État de session — 2026-12-19 — Release 2.16.6 (rail des sous-agents sans missions terminées)
 
 ## Correctif 2.16.6 — la barre des sous-agents n'accumule plus les missions finies

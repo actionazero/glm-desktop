@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FolderTree, GitBranch, History, Plus, RefreshCw, Square, Users, X } from "lucide-react";
 import { useAppStore } from "../store/app";
+import { useChatStore } from "../store/chat";
 import { useStudioStore } from "../store/studio";
 import { useSubagentsStore } from "../store/subagents";
 import { filterSensitiveDiff } from "../lib/diff";
@@ -46,15 +47,17 @@ function isActive(status: string): boolean {
 
 /**
  * Bandeau des sous-agents : une seule ligne, collée au composer.
- * Seules les missions actives (en attente ou en cours) y figurent : les
- * missions terminées/arrêtées ne s'accumulent plus dans la barre et restent
- * accessibles à la demande via le bouton « Terminés (N) » (rapport, diff,
- * reprise) ainsi que dans les cartes de délégation du chat. Le détail d'une
- * mission s'ouvre dans un popover flottant au-dessus du bandeau, sans jamais
- * pousser le chat.
+ * Le bandeau est strictement limité à la session de chat active : un nouveau
+ * chat repart de zéro (aucune mission ni historique hérité des autres
+ * conversations). Seules les missions actives (en attente ou en cours) y
+ * figurent ; les missions terminées/arrêtées restent accessibles à la demande
+ * via le bouton « Terminés (N) » (rapport, diff, reprise) ainsi que dans les
+ * cartes de délégation du chat. Le détail d'une mission s'ouvre dans un
+ * popover flottant au-dessus du bandeau, sans jamais pousser le chat.
  */
 export function SubagentPanel() {
   const locale = useAppStore((state) => state.locale);
+  const activeSessionId = useChatStore((state) => state.activeSessionId);
   const views = useSubagentsStore((state) => state.views);
   const cancel = useSubagentsStore((state) => state.cancel);
   const resume = useSubagentsStore((state) => state.resume);
@@ -65,21 +68,36 @@ export function SubagentPanel() {
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
 
-  const activeViews = views.filter((view) => isActive(view.status));
-  const finishedViews = views.filter((view) => !isActive(view.status));
+  const sessionViews = activeSessionId
+    ? views.filter((view) => view.parentSession === activeSessionId)
+    : [];
+  const activeViews = sessionViews.filter((view) => isActive(view.status));
+  const finishedViews = sessionViews.filter((view) => !isActive(view.status));
   const displayedViews = showFinished ? [...activeViews, ...finishedViews] : activeViews;
   const selected = displayedViews.find((view) => view.id === openId) ?? null;
 
-  // Ferme le popover si le sous-agent n'est plus visible (terminé masqué,
-  // ou supprimé).
+  // Nouveau chat / changement de conversation : remise à zéro de l'état local
+  // du bandeau (popover fermé, historique replié).
+  useEffect(() => {
+    setOpenId(null);
+    setShowFinished(false);
+  }, [activeSessionId]);
+
+  // Ferme le popover si le sous-agent n'est plus visible dans la session
+  // active (terminé masqué, autre session, ou supprimé).
   useEffect(() => {
     if (
       openId &&
-      !views.some((view) => view.id === openId && (showFinished || isActive(view.status)))
+      !views.some(
+        (view) =>
+          view.id === openId &&
+          view.parentSession === activeSessionId &&
+          (showFinished || isActive(view.status)),
+      )
     ) {
       setOpenId(null);
     }
-  }, [openId, showFinished, views]);
+  }, [activeSessionId, openId, showFinished, views]);
 
   // Ferme le popover au clic extérieur et sur Échap.
   useEffect(() => {
@@ -101,8 +119,9 @@ export function SubagentPanel() {
     };
   }, [openId]);
 
-  // Aucun sous-agent : le bandeau ne prend aucune place.
-  if (views.length === 0) return null;
+  // Aucun sous-agent dans la session active (dont nouveau chat) : le bandeau
+  // ne prend aucune place.
+  if (sessionViews.length === 0) return null;
 
   return (
     <div className="subagent-rail" ref={railRef}>

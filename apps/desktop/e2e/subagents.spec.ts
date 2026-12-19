@@ -227,5 +227,16 @@ for (const width of [1024, 720]) {
     await page.locator(".subagent-chip").nth(1).click();
     await expect(page.locator(".subagent-popover")).toContainText("Budget atteint");
     await expect(page.locator(".subagent-popover")).toContainText("12/12");
+
+    // Changer de conversation (nouveau chat) remet le rail à zéro : les
+    // missions de l'ancienne session ne doivent plus être affichées.
+    await page.evaluate(() => {
+      (
+        window as unknown as {
+          __glmE2E?: { chat: { setState: (state: unknown) => void } };
+        }
+      ).__glmE2E?.chat.setState({ activeSessionId: "e2e-session-1" });
+    });
+    await expect(page.locator(".subagent-rail")).toHaveCount(0);
   });
 }
