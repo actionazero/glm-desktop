@@ -109,6 +109,7 @@ describe("ouverture des diffs de sous-agents", () => {
   it("ouvre le diff d'un sous-agent dans le Studio", async () => {
     useSubagentsStore.setState({ views: [SUBAGENT], error: null });
     render(<SubagentPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "Terminés (1)" }));
     fireEvent.click(screen.getByRole("button", { name: /Refactorise le diff/ }));
     fireEvent.click(await screen.findByRole("button", { name: /Ouvrir dans le Studio/ }));
     await waitFor(() => expect(useAppStore.getState().view).toBe("studio"));

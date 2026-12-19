@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FolderTree, GitBranch, Plus, RefreshCw, Square, Users, X } from "lucide-react";
+import { FolderTree, GitBranch, History, Plus, RefreshCw, Square, Users, X } from "lucide-react";
 import { useAppStore } from "../store/app";
 import { useStudioStore } from "../store/studio";
 import { useSubagentsStore } from "../store/subagents";
@@ -46,8 +46,12 @@ function isActive(status: string): boolean {
 
 /**
  * Bandeau des sous-agents : une seule ligne, collée au composer.
- * Les pastilles résument chaque mission ; le détail s'ouvre dans un
- * popover flottant au-dessus du bandeau, sans jamais pousser le chat.
+ * Seules les missions actives (en attente ou en cours) y figurent : les
+ * missions terminées/arrêtées ne s'accumulent plus dans la barre et restent
+ * accessibles à la demande via le bouton « Terminés (N) » (rapport, diff,
+ * reprise) ainsi que dans les cartes de délégation du chat. Le détail d'une
+ * mission s'ouvre dans un popover flottant au-dessus du bandeau, sans jamais
+ * pousser le chat.
  */
 export function SubagentPanel() {
   const locale = useAppStore((state) => state.locale);
@@ -55,17 +59,27 @@ export function SubagentPanel() {
   const cancel = useSubagentsStore((state) => state.cancel);
   const resume = useSubagentsStore((state) => state.resume);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [showFinished, setShowFinished] = useState(false);
   const [launchOpen, setLaunchOpen] = useState(false);
   const railRef = useRef<HTMLDivElement | null>(null);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
 
-  const selected = views.find((view) => view.id === openId) ?? null;
+  const activeViews = views.filter((view) => isActive(view.status));
+  const finishedViews = views.filter((view) => !isActive(view.status));
+  const displayedViews = showFinished ? [...activeViews, ...finishedViews] : activeViews;
+  const selected = displayedViews.find((view) => view.id === openId) ?? null;
 
-  // Ferme le popover si le sous-agent n'existe plus.
+  // Ferme le popover si le sous-agent n'est plus visible (terminé masqué,
+  // ou supprimé).
   useEffect(() => {
-    if (openId && !views.some((view) => view.id === openId)) setOpenId(null);
-  }, [openId, views]);
+    if (
+      openId &&
+      !views.some((view) => view.id === openId && (showFinished || isActive(view.status)))
+    ) {
+      setOpenId(null);
+    }
+  }, [openId, showFinished, views]);
 
   // Ferme le popover au clic extérieur et sur Échap.
   useEffect(() => {
@@ -90,68 +104,84 @@ export function SubagentPanel() {
   // Aucun sous-agent : le bandeau ne prend aucune place.
   if (views.length === 0) return null;
 
-  const activeCount = views.filter((view) => isActive(view.status)).length;
-
   return (
     <div className="subagent-rail" ref={railRef}>
       <div className="subagent-rail-bar">
         <span className="subagent-rail-summary">
           <Users size={13} strokeWidth={1.7} />
-          <span className="subagent-count">{views.length}</span>
-          {activeCount > 0 && (
-            <span
-              className="subagent-rail-running"
-              title={t("subagent.running", { count: activeCount })}
-            >
-              <span className="subagent-dot is-running" />
-              {t("subagent.running", { count: activeCount })}
-            </span>
+          {activeViews.length > 0 && (
+            <>
+              <span className="subagent-count">{activeViews.length}</span>
+              <span
+                className="subagent-rail-running"
+                title={t("subagent.running", { count: activeViews.length })}
+              >
+                <span className="subagent-dot is-running" />
+                {t("subagent.running", { count: activeViews.length })}
+              </span>
+            </>
           )}
         </span>
 
-        <div className="subagent-rail-chips">
-          {views.map((view) => {
-            const open = openId === view.id;
-            const status = t(statusKey(view.status));
-            const roleName = view.templateName ?? view.profileName;
-            const budget = `${view.budgetUsed ?? 0}/${view.budgetTotal ?? 0}`;
-            const toolLabel = view.activeTool
-              ? t("subagent.toolActive", { name: view.activeTool })
-              : t("subagent.toolsCount", { count: (view.logs ?? []).length });
-            const cost = `$${(view.costUsd ?? 0).toFixed(4)}`;
-            return (
-              <button
-                key={view.id}
-                type="button"
-                className={`subagent-chip is-${view.status}${open ? " is-open" : ""}`}
-                onClick={() => setOpenId(open ? null : view.id)}
-                aria-expanded={open}
-                aria-label={`${view.task} — ${status}`}
-                title={`${view.task}\n${roleName ?? t("subagent.noRole")} · ${status} · ${t("subagent.budget")} ${budget} · ${toolLabel} · ${cost}\n${shortWorktree(view.worktree)}`}
-              >
-                <span className={`subagent-dot is-${view.status}`} />
-                {isBotView(view) ? (
-                  <span className="subagent-chip-bot" aria-hidden="true">
-                    <DotAvatar
-                      seed={view.templateIcon || view.templateName || "bot"}
-                      size={14}
-                      name={view.templateName ?? "Bot"}
-                    />
-                  </span>
-                ) : (
-                  roleName && (
-                    <span className="subagent-chip-role" aria-hidden="true">
-                      <SubagentRoleIcon icon={view.templateIcon} size={11} />
+        {displayedViews.length > 0 && (
+          <div className="subagent-rail-chips">
+            {displayedViews.map((view) => {
+              const open = openId === view.id;
+              const status = t(statusKey(view.status));
+              const roleName = view.templateName ?? view.profileName;
+              const budget = `${view.budgetUsed ?? 0}/${view.budgetTotal ?? 0}`;
+              const toolLabel = view.activeTool
+                ? t("subagent.toolActive", { name: view.activeTool })
+                : t("subagent.toolsCount", { count: (view.logs ?? []).length });
+              const cost = `$${(view.costUsd ?? 0).toFixed(4)}`;
+              return (
+                <button
+                  key={view.id}
+                  type="button"
+                  className={`subagent-chip is-${view.status}${open ? " is-open" : ""}`}
+                  onClick={() => setOpenId(open ? null : view.id)}
+                  aria-expanded={open}
+                  aria-label={`${view.task} — ${status}`}
+                  title={`${view.task}\n${roleName ?? t("subagent.noRole")} · ${status} · ${t("subagent.budget")} ${budget} · ${toolLabel} · ${cost}\n${shortWorktree(view.worktree)}`}
+                >
+                  <span className={`subagent-dot is-${view.status}`} />
+                  {isBotView(view) ? (
+                    <span className="subagent-chip-bot" aria-hidden="true">
+                      <DotAvatar
+                        seed={view.templateIcon || view.templateName || "bot"}
+                        size={14}
+                        name={view.templateName ?? "Bot"}
+                      />
                     </span>
-                  )
-                )}
-                <span className="subagent-chip-task">
-                  {isBotView(view) ? (roleName ?? view.task) : view.task}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  ) : (
+                    roleName && (
+                      <span className="subagent-chip-role" aria-hidden="true">
+                        <SubagentRoleIcon icon={view.templateIcon} size={11} />
+                      </span>
+                    )
+                  )}
+                  <span className="subagent-chip-task">
+                    {isBotView(view) ? (roleName ?? view.task) : view.task}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {finishedViews.length > 0 && (
+          <button
+            type="button"
+            className={`subagent-history-toggle${showFinished ? " is-open" : ""}`}
+            onClick={() => setShowFinished((value) => !value)}
+            aria-expanded={showFinished}
+            aria-label={t("subagent.history", { count: finishedViews.length })}
+            title={t("subagent.historyTitle")}
+          >
+            <History size={12} strokeWidth={1.7} />
+            {t("subagent.history", { count: finishedViews.length })}
+          </button>
+        )}
 
         <button
           type="button"

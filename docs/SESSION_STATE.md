@@ -1,3 +1,43 @@
+# État de session — 2026-12-19 — Release 2.16.6 (rail des sous-agents sans missions terminées)
+
+## Correctif 2.16.6 — la barre des sous-agents n'accumule plus les missions finies
+
+- Demande : la barre des sous-agents restait chargée de toutes les missions
+  déjà terminées (10 pastilles affichées pour 2 missions en cours), ce qui
+  surchargeait le bandeau au-dessus du composer ; corriger sans rien casser,
+  avec tests avant release et installation.
+- Diagnostic : `SubagentPanel` rendait `views` complet (tous les
+  `subagent_runs` persistés, y compris `done`, `failed`, `stopped`,
+  `interrupted`) et le compteur global additionnait tout l'historique.
+- Correctif (`SubagentPanel.tsx`, `chat.css`, i18n) :
+  - filtrage par défaut sur les seules missions actives (`running`,
+    `queued`) ; le compteur et « N en cours » ne reflètent que les actives ;
+  - bouton compact repliable « Terminés (N) » pour déplier à la demande les
+    pastilles terminées et conserver l'accès au détail/rapport/logs/diff et
+    à la reprise d'une mission interrompue ;
+  - fermeture automatique du popover quand la mission n'est plus affichée ;
+  - aucune modification du backend, du schéma SQLite ni des cartes de
+    délégation du chat.
+- Tests : `SubagentPanel.test.tsx` (actifs seuls, historique replié/déplié,
+  disparition à la fin, aucune pastille si tout est terminé),
+  `FleetDiff.test.tsx` (diff d'un sous-agent terminé via l'historique),
+  e2e `subagents.spec.ts` (2 actifs affichés sur 4 missions seedées).
+- Validation application réelle (candidat paquet 2.16.6, UI Wayland plein
+  écran, base isolée copiée de la base réelle avec 10 missions terminées) :
+  - au démarrage : rail compact « Terminés (10) » + « Lancer », aucune
+    pastille terminée affichée ;
+  - clic sur « Terminés (10) » : les 10 pastilles se déplient et le détail
+    d'une mission s'ouvre (rapport/logs) ;
+  - délégation réelle Rédacteur : pendant l'exécution, rail
+    `1 · 1 EN COURS · Rédacteur · Terminés (10) · Lancer` (aucune mission
+    terminée dans la barre) ; à la fin, la pastille active disparaît et le
+    rail revient à « Terminés (11) ».
+- Vérifications : **318 tests Vitest / 72 fichiers**, **650 tests Rust /
+  24 ignorés**, **38 tests E2E / 11 fichiers**, axe 0, `cargo fmt --check`,
+  clippy `--workspace --all-targets -D warnings` verts (Prettier global
+  signale uniquement `.video-v2/`, dossier utilisateur non suivi laissé
+  intact).
+
 # État de session — 2026-12-19 — Release 2.16.5 (gel WebKitGTK au streaming)
 
 ## Correctif 2.16.5 — interface figée pendant les longues réponses et sous-agents

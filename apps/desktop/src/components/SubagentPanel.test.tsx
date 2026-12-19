@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import type { SubagentView } from "@glm/shared";
 import { SubagentPanel } from "./SubagentPanel";
@@ -142,20 +142,57 @@ describe("SubagentPanel", () => {
     ).toBeTruthy();
   });
 
-  it("affiche une pastille par sous-agent et un compteur global", () => {
+  it("n'affiche que les sous-agents actifs et masque les missions terminées", () => {
     useSubagentsStore.setState({
       views: [
         view(),
         view({ id: "a2", task: "Approche B", status: "done" }),
         view({ id: "a3", task: "Approche C", status: "failed" }),
+        view({ id: "a4", task: "Approche D", status: "queued" }),
       ],
       error: null,
     });
     render(<SubagentPanel />);
-    expect(screen.getByText("3")).toBeTruthy();
-    expect(screen.getByText("1 en cours")).toBeTruthy();
+    expect(screen.getByText("2")).toBeTruthy();
+    expect(screen.getByText("2 en cours")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Approche A/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Approche D/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Approche B/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Approche C/ })).toBeNull();
+
+    const history = screen.getByRole("button", { name: "Terminés (2)" });
+    expect(history.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(history);
+    expect(history.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByRole("button", { name: /Approche B/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Approche C/ })).toBeTruthy();
+    fireEvent.click(history);
+    expect(screen.queryByRole("button", { name: /Approche B/ })).toBeNull();
+  });
+
+  it("n'affiche aucune pastille quand toutes les missions sont terminées", () => {
+    useSubagentsStore.setState({
+      views: [
+        view({ status: "done" }),
+        view({ id: "a2", task: "Approche B", status: "failed" }),
+        view({ id: "a3", task: "Approche C", status: "stopped" }),
+      ],
+      error: null,
+    });
+    const { container } = render(<SubagentPanel />);
+    expect(container.querySelectorAll(".subagent-chip")).toHaveLength(0);
+    expect(screen.queryByText(/en cours/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Terminés (3)" })).toBeTruthy();
+  });
+
+  it("retire une pastille dès que sa mission passe à terminé", () => {
+    render(<SubagentPanel />);
+    expect(screen.getByRole("button", { name: /Approche A/ })).toBeTruthy();
+    act(() => {
+      useSubagentsStore.setState({ views: [view({ status: "done" })], error: null });
+    });
+    expect(screen.queryByRole("button", { name: /Approche A/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Terminés (1)" })).toBeTruthy();
   });
 
   it("arrête un sous-agent depuis le détail sans toucher au reste", async () => {

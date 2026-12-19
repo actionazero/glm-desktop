@@ -2955,6 +2955,37 @@ body.grain-on::before {
   white-space: nowrap;
 }
 
+.subagent-history-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-2);
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background var(--dur-2) var(--ease),
+    border-color var(--dur-2) var(--ease),
+    color var(--dur-2) var(--ease);
+}
+
+.subagent-history-toggle:hover {
+  border-color: var(--border-strong);
+  color: var(--text-1);
+}
+
+.subagent-history-toggle.is-open {
+  border-color: rgba(124, 107, 255, 0.45);
+  background: var(--accent-soft);
+  color: var(--text-1);
+}
+
 .subagent-rail-launch {
   display: inline-flex;
   align-items: center;

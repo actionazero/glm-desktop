@@ -23,7 +23,7 @@ const VIEWS = [
     tokensOut: 30,
     costUsd: 0.01,
     activeTool: null,
-    status: "failed",
+    status: "running",
     reasoning: "",
     output: "",
     logs: [],
@@ -32,7 +32,7 @@ const VIEWS = [
     filesChanged: 0,
     insertions: 0,
     deletions: 0,
-    error: "échec",
+    error: null,
     createdAt: 1,
     updatedAt: 1,
   },
@@ -54,7 +54,7 @@ const VIEWS = [
     tokensOut: 90,
     costUsd: 0.02,
     activeTool: null,
-    status: "done",
+    status: "queued",
     reasoning: "",
     output: "",
     logs: [],
@@ -66,6 +66,68 @@ const VIEWS = [
     error: null,
     createdAt: 2,
     updatedAt: 2,
+  },
+  {
+    id: "sub-3",
+    parentSession: "e2e-session-0",
+    task: "Mission terminée à masquer",
+    worktree: "/tmp/wt/fini",
+    branch: "glm/fini",
+    profileId: null,
+    profileName: null,
+    templateId: "dev-senior",
+    templateName: "Développeur senior",
+    templateIcon: "code",
+    budgetUsed: 5,
+    budgetTotal: 20,
+    budgetExhausted: false,
+    tokensIn: 100,
+    tokensOut: 20,
+    costUsd: 0.01,
+    activeTool: null,
+    status: "done",
+    reasoning: "",
+    output: "",
+    logs: [],
+    report: "Terminé",
+    diff: "",
+    filesChanged: 0,
+    insertions: 0,
+    deletions: 0,
+    error: null,
+    createdAt: 3,
+    updatedAt: 3,
+  },
+  {
+    id: "sub-4",
+    parentSession: "e2e-session-0",
+    task: "Mission en échec à masquer",
+    worktree: "/tmp/wt/echec",
+    branch: "glm/echec",
+    profileId: null,
+    profileName: null,
+    templateId: "relecteur-code",
+    templateName: "Relecteur de code",
+    templateIcon: "eye",
+    budgetUsed: 2,
+    budgetTotal: 20,
+    budgetExhausted: false,
+    tokensIn: 50,
+    tokensOut: 10,
+    costUsd: 0.01,
+    activeTool: null,
+    status: "failed",
+    reasoning: "",
+    output: "",
+    logs: [],
+    report: "",
+    diff: "",
+    filesChanged: 0,
+    insertions: 0,
+    deletions: 0,
+    error: "échec",
+    createdAt: 4,
+    updatedAt: 4,
   },
 ];
 
@@ -129,7 +191,8 @@ for (const width of [1024, 720]) {
     const alpha = parts.length === 4 ? Number(parts[3]) : 1;
     expect(alpha).toBeGreaterThanOrEqual(0.99);
 
-    // Les deux pastilles restent entièrement dans le rail ; aucune n'est
+    // Seules les deux missions actives restent dans le rail ; les missions
+    // terminées/en échec ne s'y accumulent plus et aucune pastille n'est
     // coupée au milieu par un overflow caché.
     expect(report.chipRects).toHaveLength(2);
     expect(report.chipOverflow).toBeLessThanOrEqual(1);
@@ -141,13 +204,13 @@ for (const width of [1024, 720]) {
     expect(report.rail.right).toBeLessThanOrEqual(width + 0.5);
     expect(report.docOverflow).toBeLessThanOrEqual(0);
 
-    // Les témoins de statut ont une couleur distincte : terminé = vert,
-    // échec = rouge (avant, « done » gardait le point gris par défaut).
+    // Les témoins de statut actif ont une couleur distincte : en cours = vert,
+    // en attente = avertissement.
     const rgb = (value: string) => value.match(/\d+/g)!.slice(0, 3).map(Number);
-    const failed = rgb(report.dotColors[0]);
-    const done = rgb(report.dotColors[1]);
-    expect(failed[0]).toBeGreaterThan(failed[1]);
-    expect(done[1]).toBeGreaterThan(done[0]);
+    const running = rgb(report.dotColors[0]);
+    const queued = rgb(report.dotColors[1]);
+    expect(running[1]).toBeGreaterThan(running[0]);
+    expect(queued[0]).toBeGreaterThan(queued[2]);
 
     // Badge rôle, budget n/N, outils live et coût dans le détail, sans débordement.
     await page.locator(".subagent-chip").first().click();

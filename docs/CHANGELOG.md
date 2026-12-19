@@ -2,6 +2,46 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.16.6] — 2026-12-19
+
+### Corrigé
+- **Barre des sous-agents saturée par les missions terminées** :
+  - le rail n'affiche plus par défaut que les sous-agents **actifs**
+    (`running` / `queued`) ; les missions `done`, `failed`, `stopped` et
+    `interrupted` ne s'accumulent plus en pastilles dans la barre et le
+    compteur ne compte que les missions actives ;
+  - les missions terminées restent accessibles à la demande via un bouton
+    compact repliable **« Terminés (N) »** dans le rail : un clic déplie
+    leurs pastilles pour consulter le rapport, les logs, le diff ou reprendre
+    une mission interrompue, sans encombrer la barre par défaut ;
+  - le popover de détail se ferme automatiquement dès que la mission
+    correspondante n'est plus affichée (fin de mission ou historique replié) ;
+  - les cartes de délégation Dots dans le chat et le lancement manuel restent
+    inchangés.
+- **Version 2.16.6** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD` et la documentation de release. Aucun
+  changement de schéma SQLite (v32), aucune nouvelle dépendance.
+
+### Vérifié
+- Tests ciblés : rail limité aux missions actives, compteur actif, historique
+  replié/déplié à la demande, disparition immédiate d'une pastille à la fin
+  d'une mission, accès conservé au diff d'un sous-agent terminé.
+- **Tests sur l'application réelle** (candidat paquet 2.16.6, UI Wayland
+  plein écran, base isolée copiée de la base réelle avec 10 missions
+  terminées) :
+  - au démarrage, aucune pastille terminée n'est affichée : rail compact
+    « Terminés (10) » + « Lancer » ;
+  - un clic sur « Terminés (10) » déplie les 10 pastilles et ouvre le détail
+    d'une mission (rapport/logs) ;
+  - délégation réelle Rédacteur : pendant l'exécution, le rail affiche
+    uniquement `1 · 1 EN COURS · Rédacteur · Terminés (10) · Lancer` ; à la
+    fin, la pastille active disparaît et le rail revient à « Terminés (11) ».
+- Lint, typecheck, **318 tests Vitest / 72 fichiers**, **650 tests Rust
+  passés / 24 ignorés**, **38 tests E2E / 11 fichiers**, axe-core 0 violation,
+  `cargo fmt --check`, clippy `--workspace --all-targets -D warnings` verts
+  (le contrôle Prettier global ignore le dossier utilisateur non suivi
+  `.video-v2/`, laissé intact).
+
 ## [2.16.5] — 2026-12-19
 
 ### Corrigé
