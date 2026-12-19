@@ -40,8 +40,11 @@ est donc réutilisée automatiquement.
 - Les prix (indicatifs, éditables via le catalogue local et les métadonnées
   OpenRouter) sont affichés par million de tokens.
 - Chaque message assistant persiste `provider_id`, tokens et `cost_usd`.
-- Budget quotidien en USD (défaut 5, 0 = désactivé) : au-delà du plafond,
-  l'envoi est bloqué avec un message explicite.
+- Plafond quotidien en USD (défaut 5, actif ; 0 $ bloque tous les envois) :
+  alerte à 80 %, blocage à 100 % avec message explicite. L'interrupteur
+  « Plafond quotidien actif » désactive le plafond pour des dépenses
+  illimitées (les coûts restent suivis). La dépense du jour inclut chat,
+  flotte et sous-agents (bots Dots).
 - Les modèles Ollama locaux ont un coût nul.
 
 ## Vérifications réelles

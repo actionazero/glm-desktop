@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
-import type { CostReport, ProviderBudgetStatus } from "@glm/shared";
+import type { CostReport, DailyBudgetStatus, ProviderBudgetStatus } from "@glm/shared";
 import { errorMessage, inTauri } from "../lib/tauri";
 
 export interface CostToast {
@@ -15,13 +15,14 @@ export interface CostToast {
 
 interface CostsState {
   report: CostReport | null;
+  dailyBudget: DailyBudgetStatus | null;
   loading: boolean;
   error: string | null;
   toasts: CostToast[];
   /** Dernier niveau notifié par provider (évite les toasts répétés). */
   notified: Record<string, string>;
   refresh: () => Promise<void>;
-  applyReport: (report: CostReport) => void;
+  applyReport: (report: CostReport, dailyBudget?: DailyBudgetStatus | null) => void;
   dismissToast: (id: string) => void;
 }
 
@@ -34,6 +35,7 @@ function isAlert(entry: ProviderBudgetStatus): entry is ProviderBudgetStatus & {
 
 export const useCostStore = create<CostsState>()((set, get) => ({
   report: null,
+  dailyBudget: null,
   loading: false,
   error: null,
   toasts: [],
@@ -43,18 +45,28 @@ export const useCostStore = create<CostsState>()((set, get) => ({
     if (!inTauri()) return;
     set({ loading: true });
     try {
-      const report = await invoke<CostReport>("cost_report");
+      const [report, daily] = await Promise.all([
+        invoke<CostReport>("cost_report"),
+        invoke<DailyBudgetStatus>("daily_budget_status").catch(() => null),
+      ]);
       if (!report) {
         set({ loading: false });
         return;
       }
-      get().applyReport(report);
+      const dailyBudget =
+        daily &&
+        typeof daily === "object" &&
+        !Array.isArray(daily) &&
+        typeof (daily as DailyBudgetStatus).level === "string"
+          ? (daily as DailyBudgetStatus)
+          : null;
+      get().applyReport(report, dailyBudget);
     } catch (error) {
       set({ loading: false, error: errorMessage(error) });
     }
   },
 
-  applyReport: (report) =>
+  applyReport: (report, dailyBudget) =>
     set((state) => {
       const okProviders = new Set(
         report.monthByProvider
@@ -80,7 +92,14 @@ export const useCostStore = create<CostsState>()((set, get) => ({
         };
         if (!toasts.some((item) => item.id === toast.id)) toasts.push(toast);
       }
-      return { report, loading: false, error: null, notified, toasts };
+      return {
+        report,
+        dailyBudget: dailyBudget === undefined ? state.dailyBudget : dailyBudget,
+        loading: false,
+        error: null,
+        notified,
+        toasts,
+      };
     }),
 
   dismissToast: (id) =>

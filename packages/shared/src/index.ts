@@ -1360,6 +1360,14 @@ export interface ProviderBudgetStatus {
   level: "ok" | "warning" | "exceeded" | string;
 }
 
+export interface DailyBudgetStatus {
+  enabled: boolean;
+  budgetUsd: number | null;
+  spentTodayUsd: number;
+  ratio: number;
+  level: "disabled" | "ok" | "warning" | "exceeded" | string;
+}
+
 export interface AgentReliability {
   agentId: string;
   runs: number;

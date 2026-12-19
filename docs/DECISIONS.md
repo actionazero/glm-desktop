@@ -288,8 +288,13 @@ stables pour réutiliser une clé déjà enregistrée.
 Les métadonnées OpenRouter fournissent les prix réels ; les autres providers
 utilisent un catalogue d'estimations. Le coût est calculé dans le backend à
 partir des tokens du `Done` et des prix transmis par l'UI, puis persisté sur le
-message. Le budget quotidien (USD) est vérifié avant chaque envoi ; 0 le
-désactive.
+message. Le plafond quotidien (USD) est vérifié avant chaque envoi
+(chat, régénération, édition, reprise, flotte et sous-agents) ; il agrège
+chat + flotte + sous-agents, alerte à 80 % et bloque à 100 %. Un plafond
+actif à 0 $ bloque tous les envois ; seul l'interrupteur
+`providers.budgetDailyEnabled` désactive le plafond (dépenses illimitées,
+coûts toujours suivis). Si l'UI ne fournit pas de prix, le backend se replie
+sur le catalogue indicatif du modèle pour ne jamais laisser `cost_usd` nul.
 
 ## D039 — Réglages génériques en clé/valeur
 

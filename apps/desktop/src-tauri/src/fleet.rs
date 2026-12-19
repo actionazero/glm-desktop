@@ -375,6 +375,7 @@ pub async fn start_fleet<R: Runtime>(
     if task.is_empty() {
         return Err("La mission est vide.".into());
     }
+    crate::commands::ensure_budget(&state.db, false)?;
 
     let mut specs = Vec::new();
     for agent in agents {

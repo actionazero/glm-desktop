@@ -86,11 +86,48 @@ export function Topbar() {
   const voiceActive = useVoiceStore((state) => state.active);
   const voiceMode = useVoiceStore((state) => state.mode);
   const costReport = useCostStore((state) => state.report);
+  const dailyBudget = useCostStore((state) => state.dailyBudget);
   const budgetAlerts = (costReport?.monthByProvider ?? []).filter(
     (entry) => entry.level === "warning" || entry.level === "exceeded",
   );
   const topBudgetAlert =
     budgetAlerts.find((entry) => entry.level === "exceeded") ?? budgetAlerts[0] ?? null;
+  const dailyAlert =
+    dailyBudget?.enabled && (dailyBudget.level === "warning" || dailyBudget.level === "exceeded")
+      ? dailyBudget
+      : null;
+  const showDailyAlert =
+    dailyAlert !== null &&
+    (!topBudgetAlert || dailyAlert.level === "exceeded" || topBudgetAlert.level !== "exceeded");
+  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars);
+  const activeAlert = (() => {
+    if (dailyAlert && showDailyAlert) {
+      return {
+        level: dailyAlert.level,
+        title: t(dailyAlert.level === "exceeded" ? "cost.daily.exceeded" : "cost.daily.warning", {
+          spent: dailyAlert.spentTodayUsd.toFixed(2),
+          budget: (dailyAlert.budgetUsd ?? 0).toFixed(2),
+          percent: Math.round(dailyAlert.ratio * 100),
+        }),
+      };
+    }
+    if (topBudgetAlert) {
+      return {
+        level: topBudgetAlert.level,
+        title: t(
+          topBudgetAlert.level === "exceeded" ? "cost.banner.exceeded" : "cost.banner.warning",
+          {
+            name: topBudgetAlert.providerName,
+            spent: topBudgetAlert.spentUsd.toFixed(2),
+            budget: (topBudgetAlert.budgetUsd ?? 0).toFixed(2),
+            percent: Math.round(topBudgetAlert.ratio * 100),
+          },
+        ),
+      };
+    }
+    return null;
+  })();
 
   const [notice, setNotice] = useState<string | null>(null);
   const [mode, setMode] = useState<TopbarMode>("full");
@@ -125,8 +162,6 @@ export function Topbar() {
     window.setTimeout(() => setNotice(null), 4500);
   }
 
-  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
-    translate(locale, key, vars);
   const ThemeIcon = THEME_ICON[theme];
   const activeSession = sessions.find((session) => session.id === activeSessionId);
   const exportAvailable = view === "chat" && Boolean(activeSession);
@@ -233,33 +268,27 @@ export function Topbar() {
         <span className="topbar-badge">M11</span>
       </div>
 
-      {topBudgetAlert && (
+      {activeAlert && (
         <button
           type="button"
-          className={`cost-banner is-${topBudgetAlert.level}`}
+          className={`cost-banner is-${activeAlert.level}`}
           onClick={() => setView("costs")}
-          title={budgetAlerts
-            .map(
-              (entry) =>
-                `${entry.providerName} : $${entry.spentUsd.toFixed(2)} / $${(
-                  entry.budgetUsd ?? 0
-                ).toFixed(2)}`,
-            )
-            .join(" · ")}
+          title={
+            dailyAlert
+              ? activeAlert.title
+              : budgetAlerts
+                  .map(
+                    (entry) =>
+                      `${entry.providerName} : $${entry.spentUsd.toFixed(2)} / $${(
+                        entry.budgetUsd ?? 0
+                      ).toFixed(2)}`,
+                  )
+                  .join(" · ")
+          }
           aria-label={t("costs.title")}
         >
           <TriangleAlert size={14} strokeWidth={1.7} />
-          <span>
-            {t(
-              topBudgetAlert.level === "exceeded" ? "cost.banner.exceeded" : "cost.banner.warning",
-              {
-                name: topBudgetAlert.providerName,
-                spent: topBudgetAlert.spentUsd.toFixed(2),
-                budget: (topBudgetAlert.budgetUsd ?? 0).toFixed(2),
-                percent: Math.round(topBudgetAlert.ratio * 100),
-              },
-            )}
-          </span>
+          <span>{activeAlert.title}</span>
         </button>
       )}
 

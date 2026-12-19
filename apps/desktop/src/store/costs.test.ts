@@ -82,6 +82,27 @@ describe("useCostStore", () => {
     expect(useCostStore.getState().loading).toBe(false);
   });
 
+  it("charge aussi l'état du plafond quotidien", async () => {
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === "cost_report") return report([]);
+      if (command === "daily_budget_status") {
+        return {
+          enabled: true,
+          budgetUsd: 0,
+          spentTodayUsd: 0,
+          ratio: 1,
+          level: "exceeded",
+        };
+      }
+      return null;
+    });
+    await useCostStore.getState().refresh();
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("daily_budget_status");
+    const daily = useCostStore.getState().dailyBudget;
+    expect(daily?.level).toBe("exceeded");
+    expect(daily?.budgetUsd).toBe(0);
+  });
+
   it("émet un toast unique à >80 % puis le réinitialise sous le seuil", () => {
     const store = useCostStore.getState();
     store.applyReport(report([budget()], 100));

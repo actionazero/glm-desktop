@@ -16,6 +16,7 @@ export function CostsView() {
   const locale = useAppStore((state) => state.locale);
   const theme = useAppStore((state) => state.theme);
   const report = useCostStore((state) => state.report);
+  const dailyBudget = useCostStore((state) => state.dailyBudget);
   const loading = useCostStore((state) => state.loading);
   const error = useCostStore((state) => state.error);
   const refresh = useCostStore((state) => state.refresh);
@@ -185,6 +186,36 @@ export function CostsView() {
                   </tbody>
                 </table>
               </div>
+            )}
+          </section>
+
+          <section className="costs-panel">
+            <h3>{t("costs.daily.title")}</h3>
+            {dailyBudget?.enabled ? (
+              <ul className="costs-budgets">
+                <li className={`is-${dailyBudget.level}`}>
+                  <span className="costs-budget-name">{t("costs.daily.today")}</span>
+                  <span className="costs-budget-bar" aria-hidden="true">
+                    <span
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.round(
+                            (dailyBudget.budgetUsd ?? 0) <= 0 ? 100 : dailyBudget.ratio * 100,
+                          ),
+                        )}%`,
+                      }}
+                    />
+                  </span>
+                  <span className="costs-mono">
+                    {formatUsd(dailyBudget.spentTodayUsd)} / {formatUsd(dailyBudget.budgetUsd ?? 0)}{" "}
+                    ({Math.round((dailyBudget.budgetUsd ?? 0) <= 0 ? 100 : dailyBudget.ratio * 100)}{" "}
+                    %)
+                  </span>
+                </li>
+              </ul>
+            ) : (
+              <p className="costs-footnote">{t("costs.daily.disabled")}</p>
             )}
           </section>
 

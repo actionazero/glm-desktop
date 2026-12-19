@@ -714,14 +714,12 @@ pub fn start_generation<R: Runtime>(
         }
 
         persist(&db, &assistant_id, &content, &reasoning, Some(total_usage));
-        let cost = match (price_in, price_out) {
-            (Some(input), Some(output)) => Some(
-                (total_usage.prompt_tokens as f64 * input
-                    + total_usage.eval_tokens as f64 * output)
-                    / 1_000_000.0,
-            ),
-            _ => None,
-        };
+        let cost = crate::commands_providers::effective_prices(&model, price_in, price_out).map(
+            |(input, output)| {
+                (total_usage.prompt_tokens as f64 * input + total_usage.eval_tokens as f64 * output)
+                    / 1_000_000.0
+            },
+        );
         let _ = db.set_message_usage(
             &assistant_id,
             Some(&provider_id),

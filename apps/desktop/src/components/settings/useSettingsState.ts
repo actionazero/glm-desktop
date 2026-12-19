@@ -173,7 +173,11 @@ export function useSettingsState() {
           if (key === "voice.autoRead") {
             setPreferences({ autoRead: value === "true" });
           }
-          if (key.endsWith(".budgetMonthly")) {
+          if (
+            key.endsWith(".budgetMonthly") ||
+            key === "providers.budgetDaily" ||
+            key === "providers.budgetDailyEnabled"
+          ) {
             void useCostStore.getState().refresh();
           }
         })
@@ -356,6 +360,7 @@ export function useSettingsState() {
       "appearance.grain": "false",
       "appearance.animations": "true",
       "providers.budgetDaily": "5",
+      "providers.budgetDailyEnabled": "true",
       "providers.cloudEnabled": "true",
       "voice.autoRead": "false",
       "voice.vadSensitivity": "0.5",

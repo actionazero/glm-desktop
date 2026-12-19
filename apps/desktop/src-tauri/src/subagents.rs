@@ -475,6 +475,7 @@ impl SubagentManager {
         if !Path::new(&worktree).is_dir() {
             return Err(format!("Worktree introuvable : {worktree}"));
         }
+        crate::commands::ensure_budget(&state.db, false)?;
         let template_id = template_id.filter(|value| !value.trim().is_empty());
         let mut delegated_bot: Option<glm_memory::Bot> = None;
         let template = match template_id.as_deref() {

@@ -5,6 +5,7 @@ import type { OllamaModel, ProviderModels, ProviderView } from "@glm/shared";
 import { SettingsView } from "./SettingsView";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
+import { useCostStore } from "../store/costs";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -225,5 +226,87 @@ describe("Réglages — Modèles par défaut", () => {
       expect(codeSelect.value).toBe(JSON.stringify(["openrouter", "modele-absent"])),
     );
     expect(screen.getByText("OpenRouter / modele-absent", { selector: "p" })).toBeTruthy();
+  });
+});
+
+describe("Réglages — Budget quotidien", () => {
+  it("affiche le statut du plafond, bloque à 0 $ et permet de désactiver le plafond", async () => {
+    settings["providers.budgetDaily"] = "0";
+    useCostStore.setState({
+      dailyBudget: {
+        enabled: true,
+        budgetUsd: 0,
+        spentTodayUsd: 0,
+        ratio: 1,
+        level: "exceeded",
+      },
+    });
+    vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "get_settings") return { ...settings };
+      if (command === "set_setting") {
+        const input = args as { key: string; value: string };
+        settings = { ...settings, [input.key]: input.value };
+        return undefined;
+      }
+      if (command === "list_providers" || command === "list_provider_catalog") return [];
+      if (command === "list_all_models") return [];
+      if (
+        command === "list_model_pins" ||
+        command === "list_skills" ||
+        command === "list_mcp_servers" ||
+        command === "connections_list"
+      ) {
+        return [];
+      }
+      if (command === "voice_status") {
+        return { stt: null, tts: null, recorder: null, sttReady: false, ttsReady: false };
+      }
+      if (command === "db_stats") {
+        return {
+          databaseBytes: 0,
+          sessions: 0,
+          messages: 0,
+          attachments: 0,
+          memories: 0,
+          dataDir: "",
+        };
+      }
+      if (command === "documents_stats") {
+        return {
+          documents: 0,
+          chunks: 0,
+          embeddedChunks: 0,
+          corpusBytes: 0,
+          quotaBytes: 0,
+          databaseBytes: 0,
+        };
+      }
+      return undefined;
+    });
+
+    render(<SettingsView />);
+    const budgetInput = (await screen.findByLabelText(
+      "Budget quotidien (USD)",
+    )) as HTMLInputElement;
+    expect(budgetInput.value).toBe("0");
+    expect(screen.getByText(/Budget à 0 \$ — aucun envoi autorisé/)).toBeTruthy();
+
+    fireEvent.change(budgetInput, { target: { value: "5" } });
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("set_setting", {
+        key: "providers.budgetDaily",
+        value: "5",
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("switch", { name: /Plafond quotidien actif/ }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("set_setting", {
+        key: "providers.budgetDailyEnabled",
+        value: "false",
+      }),
+    );
+    expect(await screen.findByText(/Plafond désactivé/)).toBeTruthy();
+    expect(budgetInput.disabled).toBe(true);
   });
 });

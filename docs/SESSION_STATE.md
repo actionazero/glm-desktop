@@ -1,3 +1,54 @@
+# État de session — 2026-12-19 — Release 2.16.3 (plafond quotidien fiable)
+
+## Correctif 2.16.3 — plafond quotidien fiable, visible et cohérent
+
+- Demande : le système de budget semblait ne pas fonctionner, réglé sur 0 il
+  continuait à calculer/laisser passer ; contrôler, tester sur l'application
+  avant release et installer.
+- Causes constatées :
+  - `0` désactivait le plafond (contraire à l'attente « 0 = rien autorisé »)
+    et aucun état visible n'indiquait si le plafond était actif ;
+  - `cost_since` ne sommait que les messages du chat, ignorant flotte et
+    sous-agents ; l'alerte à 80 % promise n'existait que pour le mensuel
+    (avec un seuil `> 0.8` au lieu de `>= 0.8`) ;
+  - le contrôle n'était fait que dans `send_message` (pas régénération,
+    édition, reprise, sous-agents, flotte) ;
+  - si l'UI n'envoyait pas de prix, `cost_usd` restait NULL et le budget ne
+    se déclenchait jamais (constaté sur un message réel de la base).
+- Implémentation :
+  - `DailyBudgetStatus` (`daily_budget_status`) : `enabled`, `budgetUsd`,
+    `spentTodayUsd`, `ratio`, `level` (`disabled`/`ok`/`warning`/`exceeded`) ;
+    clés `providers.budgetDaily` et `providers.budgetDailyEnabled`
+    (défaut actif, `false` désactive le plafond) ; plafond 0 $ actif ⇒
+    `exceeded` immédiat et blocage de tous les envois ;
+  - `cost_since_all` agrège `messages`, `agent_runs` et `subagent_runs` ;
+    `ensure_budget` appelé dans `send_message`, `regenerate`, `edit_message`,
+    `resume_generation`, `SubagentManager::spawn` et `fleet::start_fleet` ;
+  - `effective_prices` (backend) : repli sur `estimate_prices(model)` si les
+    prix UI sont absents/invalides, utilisé dans `chat.rs` pour persister
+    `cost_usd` ;
+  - UI : interrupteur « Plafond quotidien actif », statut détaillé dans
+    Réglages → Modèles & Providers (dépensé aujourd'hui / plafond / %,
+    message spécial à 0 $), bandeau d'alerte quotidien dans la Topbar,
+    section « Budget quotidien » dans Coûts ; rafraîchissement du store de
+    coûts à chaque changement de budget et sur `cost://update` ;
+  - seuil mensuel `>= 0.8` ; i18n fr/en, docs PROVIDERS/DECISIONS.
+- Tests sur l'application réelle (binaire debug du checkout, UI Wayland,
+  base isolée, mock OpenAI, modèle `deepseek-chat` avec prix UI nuls) :
+  - plafond actif 0 $ : bandeau « Budget quotidien atteint », envoi refusé
+    avec toast explicite « Budget quotidien à 0 $ : aucun envoi autorisé… »,
+    0 message créé et 0 requête mock ;
+  - plafond 5 $ : envoi autorisé, réponse mock, `cost_usd = 0.0000654`
+    persisté (120→30 tokens, repli backend) et affiché `$0.000065` ;
+  - plafond 0,00001 $ après dépense : bandeau d'alerte et envoi suivant
+    bloqué (0 requête mock, base inchangée) ;
+  - plafond désactivé (`budgetDailyEnabled=false`) avec 0 $ : envoi autorisé
+    et coût enregistré.
+- Tests automatisés : 3 tests Rust dans `commands.rs` (plafond 0/toggle,
+  agrégation + alerte 80 %, repli de prix), 1 test dans `glm-memory`
+  (seuil 80 % inclus), 1 test store coûts, 1 test Réglages budget.
+  Aucun changement de schéma SQLite (v32), aucune nouvelle dépendance.
+
 # État de session — 2026-12-19 — Release 2.16.2 (délégation Dots fiable et témoin visible)
 
 ## Correctif 2.16.2 — délégation Dots fiable et témoin visible

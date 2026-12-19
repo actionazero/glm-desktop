@@ -59,8 +59,8 @@ télémétrie ni compte.
 - **Palette Ctrl+K** — 9 sources groupées (conversations, messages, documents,
   bots, compétences, connecteurs, automatisations, prompts, réglages), sans
   nouvel index, moins de 100 ms.
-- **Qualité mesurée** — `pnpm check` vert : 310 tests Vitest / 71 fichiers,
-  644 tests Rust passés (24 ignorés), 38 tests E2E / 11 fichiers ; axe-core : **0 violation**
+- **Qualité mesurée** — `pnpm check` vert : 312 tests Vitest / 71 fichiers,
+  648 tests Rust passés (24 ignorés), 38 tests E2E / 11 fichiers ; axe-core : **0 violation**
   sur les 14 vues auditées, ESLint strict + Prettier.
 
 ## Captures
@@ -78,13 +78,13 @@ Seuls le **paquet Arch local** et l'**AppImage** sont pris en charge.
 ```bash
 # Arch / Omarchy — paquet local
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.16.2-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.16.2
+pkexec pacman -U glm-desktop-2.16.3-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.16.3
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage
-chmod +x GLM-Desktop_2.16.2_amd64.AppImage
-./GLM-Desktop_2.16.2_amd64.AppImage
+chmod +x GLM-Desktop_2.16.3_amd64.AppImage
+./GLM-Desktop_2.16.3_amd64.AppImage
 ```
 
 Prérequis Arch : `base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1 libsoup3`,
@@ -104,8 +104,8 @@ Clé de signature : `46FCE34AF0175C79A90B3D75821961D28AC97C4C`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.16.2-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.16.2-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.16.3-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.16.3-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé

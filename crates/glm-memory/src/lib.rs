@@ -6981,6 +6981,26 @@ impl Db {
         )?)
     }
 
+    /// Dépenses depuis `timestamp` toutes sources confondues : chat, flotte
+    /// et sous-agents (bots Dots délégués). Sert au plafond quotidien.
+    pub fn cost_since_all(&self, timestamp: i64) -> Result<f64, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection.query_row(
+            "SELECT COALESCE(SUM(cost), 0) FROM (
+                SELECT cost_usd AS cost FROM messages
+                WHERE created_at >= ?1 AND cost_usd IS NOT NULL AND cost_usd > 0
+                UNION ALL
+                SELECT cost_usd AS cost FROM agent_runs
+                WHERE created_at >= ?1 AND cost_usd IS NOT NULL AND cost_usd > 0
+                UNION ALL
+                SELECT cost_usd AS cost FROM subagent_runs
+                WHERE created_at >= ?1 AND cost_usd IS NOT NULL AND cost_usd > 0
+             )",
+            [timestamp],
+            |row| row.get(0),
+        )?)
+    }
+
     /// Rapport de coûts agrégé sur une fenêtre glissante (30 jours par défaut).
     pub fn cost_report(
         &self,

@@ -510,21 +510,25 @@ pub(crate) fn resolve_provider(
     Ok(provider::build(&config))
 }
 
-/// Vérifie le budget quotidien (0 = désactivé).
-fn ensure_budget(db: &glm_memory::Db, force: bool) -> Result<(), String> {
-    if force {
-        return Ok(());
-    }
-    let budget: f64 = db
-        .get_setting("providers.budgetDaily")
-        .ok()
-        .flatten()
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(5.0);
-    if budget <= 0.0 {
-        return Ok(());
-    }
-    let midnight = chrono::Local::now()
+/// Clés SQLite du plafond quotidien (montant en USD et interrupteur).
+pub const BUDGET_DAILY_KEY: &str = "providers.budgetDaily";
+pub const BUDGET_DAILY_ENABLED_KEY: &str = "providers.budgetDailyEnabled";
+
+/// État du plafond quotidien : montant, dépense du jour (chat + flotte +
+/// sous-agents) et niveau `disabled` / `ok` / `warning` (≥ 80 %) /
+/// `exceeded` (≥ 100 %, y compris budget 0 = aucun envoi autorisé).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DailyBudgetStatus {
+    pub enabled: bool,
+    pub budget_usd: Option<f64>,
+    pub spent_today_usd: f64,
+    pub ratio: f64,
+    pub level: String,
+}
+
+fn local_midnight_ms() -> i64 {
+    chrono::Local::now()
         .date_naive()
         .and_hms_opt(0, 0, 0)
         .map(|naive| {
@@ -534,11 +538,94 @@ fn ensure_budget(db: &glm_memory::Db, force: bool) -> Result<(), String> {
                 .map(|datetime| datetime.timestamp_millis())
                 .unwrap_or(0)
         })
-        .unwrap_or(0);
-    let spent = db.cost_since(midnight).unwrap_or(0.0);
-    if spent >= budget {
+        .unwrap_or(0)
+}
+
+pub(crate) fn daily_budget_enabled(db: &glm_memory::Db) -> bool {
+    db.get_setting(BUDGET_DAILY_ENABLED_KEY)
+        .ok()
+        .flatten()
+        .map(|value| {
+            !matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "false" | "0" | "off"
+            )
+        })
+        .unwrap_or(true)
+}
+
+/// Montant du plafond quotidien en USD. Valeur absente/invalide : 5 $.
+/// Un montant de 0 $ est valide et bloque tous les envois.
+pub(crate) fn daily_budget_limit(db: &glm_memory::Db) -> f64 {
+    db.get_setting(BUDGET_DAILY_KEY)
+        .ok()
+        .flatten()
+        .and_then(|value| {
+            value
+                .trim()
+                .replace(',', ".")
+                .parse::<f64>()
+                .ok()
+                .filter(|amount| amount.is_finite() && *amount >= 0.0)
+        })
+        .unwrap_or(5.0)
+}
+
+/// Calcule l'état courant du plafond quotidien. Si l'interrupteur est
+/// désactivé, le plafond est inactif (`level = "disabled"`) et les dépenses
+/// restent suivies pour les coûts.
+pub fn daily_budget_status(db: &glm_memory::Db) -> Result<DailyBudgetStatus, String> {
+    let spent_today_usd = db
+        .cost_since_all(local_midnight_ms())
+        .map_err(|error| error.to_string())?;
+    if !daily_budget_enabled(db) {
+        return Ok(DailyBudgetStatus {
+            enabled: false,
+            budget_usd: None,
+            spent_today_usd,
+            ratio: 0.0,
+            level: "disabled".into(),
+        });
+    }
+    let budget = daily_budget_limit(db);
+    let (ratio, level) = if budget <= 0.0 {
+        (1.0, "exceeded")
+    } else {
+        let ratio = spent_today_usd / budget;
+        let level = if ratio >= 1.0 {
+            "exceeded"
+        } else if ratio >= 0.8 {
+            "warning"
+        } else {
+            "ok"
+        };
+        (ratio, level)
+    };
+    Ok(DailyBudgetStatus {
+        enabled: true,
+        budget_usd: Some(budget),
+        spent_today_usd,
+        ratio,
+        level: level.into(),
+    })
+}
+
+/// Vérifie le plafond quotidien avant une dépense. `force = true` le contourne.
+pub(crate) fn ensure_budget(db: &glm_memory::Db, force: bool) -> Result<(), String> {
+    if force {
+        return Ok(());
+    }
+    let status = daily_budget_status(db)?;
+    if status.level == "exceeded" {
+        let budget = status.budget_usd.unwrap_or(0.0);
+        let hint = if budget <= 0.0 {
+            "Budget quotidien à 0 $ : aucun envoi autorisé. Augmentez le budget ou désactivez le plafond dans Réglages → Modèles & Providers."
+        } else {
+            "Ajustez le budget ou désactivez le plafond dans Réglages → Modèles & Providers."
+        };
         return Err(format!(
-            "Budget quotidien atteint ({spent:.2} $ / {budget:.2} $). Ajustez le budget dans Réglages → Modèles & Providers."
+            "Budget quotidien atteint ({:.2} $ / {:.2} $). {}",
+            status.spent_today_usd, budget, hint
         ));
     }
     Ok(())
@@ -821,6 +908,7 @@ pub async fn regenerate(
 ) -> Result<GenerationOutcome, String> {
     let state = state.inner().clone();
     let model = clean_model(&model)?;
+    ensure_budget(&state.db, false)?;
     let provider_id = provider_id
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| "ollama-local".to_string());
@@ -888,6 +976,7 @@ pub async fn resume_generation(
 ) -> Result<GenerationOutcome, String> {
     let state = state.inner().clone();
     let model = clean_model(&model)?;
+    ensure_budget(&state.db, false)?;
     let provider_id = provider_id
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| "ollama-local".to_string());
@@ -964,6 +1053,7 @@ pub async fn edit_message(
         return Err("Message trop long (32 000 caractères maximum).".into());
     }
     let model = clean_model(&model)?;
+    ensure_budget(&state.db, false)?;
     let provider_id = provider_id
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| "ollama-local".to_string());
@@ -2625,6 +2715,150 @@ mod tests {
             reopened.schema_version().expect("v"),
             persisted.provider_id.unwrap_or_default(),
             persisted.model.unwrap_or_default()
+        );
+    }
+
+    #[test]
+    fn daily_budget_zero_blocks_and_toggle_disables_the_cap() {
+        let db = glm_memory::Db::open_in_memory().expect("db");
+        let status = daily_budget_status(&db).expect("statut par défaut");
+        assert!(status.enabled);
+        assert_eq!(status.budget_usd, Some(5.0));
+        assert_eq!(status.level, "ok");
+        assert!(ensure_budget(&db, false).is_ok());
+
+        db.set_setting(BUDGET_DAILY_KEY, "0").expect("budget 0");
+        let status = daily_budget_status(&db).expect("statut 0");
+        assert_eq!(status.budget_usd, Some(0.0));
+        assert_eq!(status.level, "exceeded");
+        assert_eq!(status.ratio, 1.0);
+        let error = ensure_budget(&db, false).expect_err("0 bloque");
+        assert!(error.contains("Budget quotidien atteint"), "{error}");
+        assert!(error.contains("aucun envoi autorisé"), "{error}");
+        assert!(ensure_budget(&db, true).is_ok(), "force contourne");
+
+        // Désactiver le plafond autorise les dépenses illimitées.
+        db.set_setting(BUDGET_DAILY_ENABLED_KEY, "false")
+            .expect("toggle");
+        let status = daily_budget_status(&db).expect("statut désactivé");
+        assert!(!status.enabled);
+        assert_eq!(status.budget_usd, None);
+        assert_eq!(status.level, "disabled");
+        assert!(ensure_budget(&db, false).is_ok());
+    }
+
+    #[test]
+    fn daily_budget_counts_chat_fleet_and_subagent_spend_with_80_percent_warning() {
+        let db = glm_memory::Db::open_in_memory().expect("db");
+        db.set_setting(BUDGET_DAILY_KEY, "1").expect("budget 1 $");
+        let session = db.create_session("Budget", None, "glm").expect("session");
+        let now = chrono::Local::now().timestamp_millis();
+
+        let seed_message = |cost: f64| {
+            let message = db
+                .append_message(NewMessage {
+                    session_id: &session.id,
+                    role: "assistant",
+                    content: "réponse",
+                    reasoning: None,
+                    model: Some("deepseek-chat"),
+                })
+                .expect("message");
+            db.set_message_usage(
+                &message.id,
+                Some("deepseek"),
+                Some(cost),
+                Some(100),
+                Some(20),
+            )
+            .expect("usage");
+        };
+        seed_message(0.50);
+
+        let subagent = glm_memory::SubagentRun {
+            id: "sub-budget-daily".into(),
+            parent_session_id: session.id.clone(),
+            task: "mission".into(),
+            worktree: "/tmp".into(),
+            branch: "test".into(),
+            template_id: None,
+            template_name: None,
+            template_icon: None,
+            profile_id: None,
+            profile_name: None,
+            status: "done".into(),
+            output: String::new(),
+            reasoning: String::new(),
+            logs: "[]".into(),
+            report: String::new(),
+            diff: String::new(),
+            files_changed: 0,
+            insertions: 0,
+            deletions: 0,
+            budget_used: 1,
+            budget_total: 20,
+            budget_exhausted: false,
+            tokens_in: 100,
+            tokens_out: 20,
+            cost_usd: 0.20,
+            provider_id: Some("deepseek".into()),
+            model: Some("deepseek-chat".into()),
+            error: None,
+            created_at: now,
+            updated_at: now,
+            started_at: None,
+            finished_at: None,
+        };
+        db.save_subagent_run(&subagent).expect("sous-agent");
+
+        let fleet = db
+            .create_agent_run("/tmp/repo", "opencode", "mission", "", "", "direct")
+            .expect("flotte");
+        db.finish_agent_run(&fleet.id, "done", Some(0), "ok", "", 0, 0, 0, 0.10)
+            .expect("fin coût flotte");
+        assert!((db.cost_since_all(now - 60_000).expect("somme") - 0.80).abs() < 1e-9);
+
+        let status = daily_budget_status(&db).expect("statut 80 %");
+        assert_eq!(status.level, "warning");
+        assert!((status.spent_today_usd - 0.80).abs() < 1e-9);
+        assert!((status.ratio - 0.8).abs() < 1e-9);
+        assert!(
+            ensure_budget(&db, false).is_ok(),
+            "alerte à 80 % non bloquante"
+        );
+
+        seed_message(0.20);
+        let status = daily_budget_status(&db).expect("statut 100 %");
+        assert_eq!(status.level, "exceeded");
+        let error = ensure_budget(&db, false).expect_err("plafond atteint");
+        assert!(error.contains("1.00 $ / 1.00 $"), "{error}");
+    }
+
+    #[test]
+    fn effective_prices_falls_back_to_model_catalog_and_rejects_invalid_prices() {
+        assert_eq!(
+            crate::commands_providers::effective_prices(
+                "deepseek-ai/deepseek-v4.1-flash-1214",
+                None,
+                None
+            ),
+            Some((0.27, 1.10))
+        );
+        assert_eq!(
+            crate::commands_providers::effective_prices(
+                "deepseek-ai/deepseek-v4.1-flash-1214",
+                Some(1.0),
+                Some(2.0)
+            ),
+            Some((1.0, 2.0))
+        );
+        assert_eq!(
+            crate::commands_providers::effective_prices("modele-inconnu", None, None),
+            None
+        );
+        assert_eq!(
+            crate::commands_providers::effective_prices("modele-inconnu", Some(-1.0), Some(2.0)),
+            None
         );
     }
 }

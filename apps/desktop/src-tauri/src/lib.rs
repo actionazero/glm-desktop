@@ -100,7 +100,7 @@ use commands_connections::{
     connection_set_send_allowed, connection_set_token, connection_test, connection_whatsapp_start,
     connection_whatsapp_stop, connections_list, connections_reevaluate,
 };
-use commands_costs::{agent_reliability, cost_report};
+use commands_costs::{agent_reliability, cost_report, daily_budget_status};
 use commands_documents::{
     documents_delete, documents_ingest, documents_list, documents_open_path, documents_reindex,
     documents_search, documents_stats,
@@ -472,6 +472,7 @@ pub fn run() {
             user_memory_set_enabled,
             session_injected_memories,
             cost_report,
+            daily_budget_status,
             agent_reliability,
             check_update,
             download_update,

@@ -3,6 +3,7 @@ import { RefreshCw, Trash2 } from "lucide-react";
 import type { OllamaModel } from "@glm/shared";
 import type { MessageKey } from "../../i18n";
 import { useChatStore } from "../../store/chat";
+import { useCostStore } from "../../store/costs";
 import { Toggle } from "./Toggle";
 import { useSettingsContext } from "./context";
 
@@ -23,6 +24,31 @@ export function SettingsProviders() {
   const modelGroups = useChatStore((state) => state.modelGroups);
   const modelsLoading = useChatStore((state) => state.modelsLoading);
   const loadAllModels = useChatStore((state) => state.loadAllModels);
+  const dailyBudget = useCostStore((state) => state.dailyBudget);
+
+  const budgetEnabled = get("providers.budgetDailyEnabled", "true") !== "false";
+  const budgetInput = get("providers.budgetDaily", "5");
+  const budgetStatusLevel = !budgetEnabled ? "disabled" : (dailyBudget?.level ?? "ok");
+  const budgetStatus = (() => {
+    if (!budgetEnabled) return t("settings.providers.budgetDisabled");
+    if (!dailyBudget) return null;
+    const parsedInput = Number(budgetInput.replace(",", "."));
+    const budget = dailyBudget.budgetUsd ?? (Number.isFinite(parsedInput) ? parsedInput : 0);
+    const detail = t("settings.providers.budgetSpent", {
+      spent: dailyBudget.spentTodayUsd.toFixed(2),
+      budget: budget.toFixed(2),
+      percent: Math.round(dailyBudget.ratio * 100),
+    });
+    if (dailyBudget.level === "exceeded") {
+      return `${detail} — ${
+        budget <= 0 ? t("settings.providers.budgetZero") : t("settings.providers.budgetExceeded")
+      }`;
+    }
+    if (dailyBudget.level === "warning") {
+      return `${detail} — ${t("settings.providers.budgetWarning")}`;
+    }
+    return `${detail} — ${t("settings.providers.budgetOk")}`;
+  })();
 
   const activeProviderIds = useMemo(
     () =>
@@ -81,6 +107,12 @@ export function SettingsProviders() {
         label={t("settings.providers.cloudEnabled")}
         hint={t("settings.providers.cloudHint")}
       />
+      <Toggle
+        checked={budgetEnabled}
+        onChange={(value) => update("providers.budgetDailyEnabled", value ? "true" : "false")}
+        label={t("settings.providers.budgetEnabled")}
+        hint={t("settings.providers.budgetEnabledHint")}
+      />
       <div className="setting-row">
         <div>
           <strong>{t("settings.providers.budget")}</strong>
@@ -91,10 +123,17 @@ export function SettingsProviders() {
           type="number"
           min={0}
           step={1}
-          value={get("providers.budgetDaily", "5")}
+          disabled={!budgetEnabled}
+          aria-label={t("settings.providers.budget")}
+          value={budgetInput}
           onChange={(event) => update("providers.budgetDaily", event.target.value)}
         />
       </div>
+      {budgetStatus && (
+        <p className={`setting-budget-status is-${budgetStatusLevel}`} role="status">
+          {budgetStatus}
+        </p>
+      )}
 
       <div className="settings-provider-head">
         <div className="settings-provider-title">

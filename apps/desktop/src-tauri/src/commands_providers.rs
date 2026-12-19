@@ -499,6 +499,25 @@ pub(crate) fn estimate_cost(model: &str, prompt_tokens: u32, eval_tokens: u32) -
     }
 }
 
+/// Prix effectifs pour un message : ceux transmis par l'UI s'ils sont valides,
+/// sinon repli backend sur le catalogue indicatif du modèle (deepseek, etc.)
+/// pour que le coût et le budget quotidien ne restent jamais à zéro quand
+/// l'interface n'a pas fourni de prix.
+pub(crate) fn effective_prices(
+    model: &str,
+    price_in: Option<f64>,
+    price_out: Option<f64>,
+) -> Option<(f64, f64)> {
+    match (price_in, price_out) {
+        (Some(input), Some(output))
+            if input.is_finite() && output.is_finite() && input >= 0.0 && output >= 0.0 =>
+        {
+            Some((input, output))
+        }
+        _ => estimate_prices(model),
+    }
+}
+
 /// Enrichit les modèles avec des capacités/prix indicatifs du catalogue local.
 fn enrich(provider_name: &str, model: &mut ModelInfo) {
     let id = model.name.to_lowercase();

@@ -280,7 +280,7 @@ fn budget_level(spent: f64, budget: Option<f64>) -> (f64, String) {
             let ratio = spent / budget;
             let level = if ratio >= 1.0 {
                 "exceeded"
-            } else if ratio > 0.8 {
+            } else if ratio >= 0.8 {
                 "warning"
             } else {
                 "ok"
@@ -808,5 +808,14 @@ mod tests {
         assert!((codex.success_rate - 1.0).abs() < 1e-9);
         assert_eq!(codex.avg_duration_ms, 2_000);
         assert!((codex.cost_usd - 0.02).abs() < 1e-9);
+    }
+
+    #[test]
+    fn budget_level_warns_at_exactly_80_percent() {
+        assert_eq!(budget_level(0.79, Some(1.0)).1, "ok");
+        assert_eq!(budget_level(0.80, Some(1.0)).1, "warning");
+        assert_eq!(budget_level(0.99, Some(1.0)).1, "warning");
+        assert_eq!(budget_level(1.00, Some(1.0)).1, "exceeded");
+        assert_eq!(budget_level(5.0, None).1, "ok");
     }
 }

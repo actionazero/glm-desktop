@@ -25,6 +25,14 @@ pub fn cost_report(state: State<'_, AppState>) -> Result<CostReport, String> {
         .map_err(|error| error.to_string())
 }
 
+/// État du plafond quotidien pour l'interface (réglages, topbar, coûts).
+#[tauri::command(async)]
+pub fn daily_budget_status(
+    state: State<'_, AppState>,
+) -> Result<crate::commands::DailyBudgetStatus, String> {
+    crate::commands::daily_budget_status(&state.db)
+}
+
 #[tauri::command(async)]
 pub fn agent_reliability(state: State<'_, AppState>) -> Result<Vec<AgentReliability>, String> {
     state

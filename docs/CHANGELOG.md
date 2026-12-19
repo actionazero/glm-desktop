@@ -2,6 +2,44 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.16.3] — 2026-12-19
+
+### Corrigé
+- **Plafond quotidien fiable et visible** :
+  - un plafond actif à **0 $ bloque désormais tous les envois** (au lieu de
+    désactiver le plafond) avec un message explicite ; nouvel interrupteur
+    « **Plafond quotidien actif** » pour autoriser des dépenses illimitées
+    (les coûts restent suivis dans Coûts) ;
+  - **alerte à 80 %** (et plus seulement blocage à 100 %) affichée dans la
+    barre supérieure, la page Coûts et Réglages → Modèles & Providers, avec
+    dépense du jour, plafond et pourcentage ;
+  - la dépense quotidienne agrège **chat + flotte + sous-agents** (bots Dots)
+    via `cost_since_all`, et le contrôle s'applique aussi à la régénération,
+    l'édition, la reprise, les sous-agents et la flotte ;
+  - coût calculé côté backend avec **repli sur le catalogue de prix du modèle**
+    quand l'UI n'envoie pas de prix (évite `cost_usd` NULL et un budget qui ne
+    se déclenche jamais) ;
+  - seuil d'alerte des budgets mensuels corrigé à 80 % inclus.
+- **Version 2.16.3** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD` et la documentation de release. Aucun
+  changement de schéma SQLite (v32), aucune nouvelle dépendance.
+
+### Vérifié
+- Tests ciblés : plafond 0 bloquant, interrupteur désactivant le plafond,
+  alerte à 80 % exacte, agrégation chat + flotte + sous-agents, repli de prix
+  backend, statut du plafond dans les Réglages et le store de coûts.
+- **Tests sur l'application réelle** (UI Wayland, base isolée, serveur OpenAI
+  mocké) : plafond actif à 0 $ → bandeau d'alerte, envoi refusé avec message
+  explicite et **0 requête** au provider ; plafond à 5 $ → envoi autorisé et
+  coût `0,0000654 $` enregistré même avec prix UI nuls (repli backend) ;
+  plafond à 0,00001 $ après dépense → blocage avec bandeau ; plafond désactivé
+  à 0 $ → envoi autorisé et coût enregistré.
+- `pnpm check` vert : **312 tests Vitest / 71 fichiers**, **648 tests Rust
+  passés / 24 ignorés**, **38 tests E2E / 11 fichiers**, axe-core 0 violation,
+  `cargo fmt --check`, clippy `--workspace --all-targets -D warnings`.
+- Audits `pnpm audit --prod --audit-level=high`, `cargo audit`, `cargo deny`
+  OK (2 avertissements `unmaintained` autorisés).
+
 ## [2.16.2] — 2026-12-19
 
 ### Corrigé

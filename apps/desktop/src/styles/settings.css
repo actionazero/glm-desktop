@@ -216,6 +216,38 @@
   text-align: right;
 }
 
+.setting-number:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.setting-budget-status {
+  margin: -6px 0 14px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--success);
+  border-radius: var(--radius-m);
+  background: var(--bg-2);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.setting-budget-status.is-warning {
+  border-left-color: var(--warning);
+  color: var(--text-1);
+}
+
+.setting-budget-status.is-exceeded {
+  border-left-color: var(--danger);
+  color: var(--text-1);
+}
+
+.setting-budget-status.is-disabled {
+  border-left-color: var(--text-3);
+  color: var(--text-3);
+}
+
 .settings-content select {
   padding: 6px 10px;
   border: 1px solid var(--border);
