@@ -16,7 +16,7 @@ export function ChatView() {
   const messages = useChatStore((state) => state.messages);
   const activeSessionId = useChatStore((state) => state.activeSessionId);
   const activeBot = useChatStore((state) => state.activeBot);
-  const stream = useChatStore((state) => state.stream);
+  const hasStream = useChatStore((state) => state.stream !== null);
   const ready = useChatStore((state) => state.ready);
   const modelsError = useChatStore((state) => state.modelsError);
   const refreshModels = useChatStore((state) => state.refreshModels);
@@ -47,7 +47,7 @@ export function ChatView() {
     };
   }, [activeSessionId]);
 
-  const empty = messages.length === 0 && !stream;
+  const empty = messages.length === 0 && !hasStream;
 
   return (
     <div className="chat-scroll" ref={scrollRef}>

@@ -1,3 +1,4 @@
+import { memo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -38,16 +39,30 @@ const components: Components = {
   },
 };
 
-export function Markdown({ content, className }: { content: string; className?: string }) {
+/**
+ * Rendu Markdown mémoïsé : les mises à jour de sous-agents ou de statut qui
+ * re-rendent un message sans changer son texte ne relancent pas le parsing
+ * remark/KaTeX complet (coûteux sous WebKitGTK).
+ */
+export const Markdown = memo(function Markdown({
+  content,
+  className,
+}: {
+  content: string;
+  className?: string;
+}) {
+  // Les plugins mathématiques ne servent que si le texte contient un
+  // délimiteur `$` ; les charger inutilement ralentit chaque rendu Markdown.
+  const hasMath = content.includes("$");
   return (
     <div className={`markdown ${className ?? ""}`}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[rehypeKatex]}
+        remarkPlugins={hasMath ? [remarkGfm, remarkMath] : [remarkGfm]}
+        rehypePlugins={hasMath ? [rehypeKatex] : []}
         components={components}
       >
         {content}
       </ReactMarkdown>
     </div>
   );
-}
+});

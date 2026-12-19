@@ -1,3 +1,47 @@
+# État de session — 2026-12-19 — Release 2.16.5 (gel WebKitGTK au streaming)
+
+## Correctif 2.16.5 — interface figée pendant les longues réponses et sous-agents
+
+- Demande : GLM Desktop venait de figer après la recherche immobilière
+  Kénitra (« corrige car c'est figé et je ne peux plus rien faire… sans rien
+  casser d'autre, réactif et rapide, regarde pourquoi ça fige »).
+- Diagnostic :
+  - `coredumpctl info 237067` : `WebKitWebProcess` SIGABRT, thread
+    `WatchDogQueue`, message GLib « WebProcess didn't exit as expected after
+    the UI process connection was closed » (conséquence de la fermeture du
+    processus UI à 11:48:55, pas la cause du gel) ;
+  - portée `app-Hyprland-gtk-…-6c6296fd.scope` : 2 min 51 s CPU en 4 min 56 s
+    (pic 555 Mo), aucun OOM/erreur GPU/DRM dans le journal ;
+  - capture réelle du 11:48:44 : l'UI affichait encore « GLM écrit… », le
+    bouton d'arrêt et « 1 EN COURS » alors que le sous-agent Researcher était
+    `done` depuis 11:48:20 et la réponse finale enregistrée à 11:48:33 — la
+    boucle d'événements/rendu WebKitGTK était saturée ;
+  - reproduction plein écran sur 2.16.4 avec une réponse Markdown de ~9 000
+    caractères/tableaux : `WebKitWebProcess` 100–135 % CPU en continu ; en
+    sous-agent seul : 50–65 %. Causes : Markdown (remark-gfm/math + KaTeX)
+    reparsé à chaque frame, `MessageItem` ré-rendu à chaque événement
+    sous-agent (Markdown non mémoïsé), animations CSS infinies
+    (`subagent-pulse`, `caret-pulse`, `shimmer`).
+- Correctif (frontend uniquement) :
+  - `store/chat.ts` : buffer de tokens coalescé adaptatif (100 ms jusqu'à
+    4 000 caractères, 250 ms au-delà) + flush immédiat sur `onDone`/`onError` ;
+  - `styles/chat.css` : suppression des animations infinies du chat
+    (`subagent-pulse`, `caret-pulse`, `shimmer`) remplacées par des
+    indicateurs statiques ;
+  - `Markdown.tsx` : composant `memo`, plugins mathématiques chargés seulement
+    si le contenu contient `$` ;
+  - `ChatView.tsx` : abonnement à la présence du stream au lieu de l'objet
+    complet ;
+  - tests : `store/chatStream.test.ts` (coalescence, seuil long, flush
+    immédiat) et garde-fou dans `LayoutSpacing.test.ts`.
+- Vérifié sur l'application réelle (UI Wayland plein écran, base isolée) :
+  - avant (2.16.4) : streaming ~9 000 caractères → 100–135 % CPU ;
+  - après (2.16.5) : streaming ~12 000 caractères → 30–60 % CPU, repos 1–2 % ;
+    délégation réelle Rédacteur → 27–34 % pendant l'exécution, rapport et
+    carte « Terminé » affichés, UI réactive.
+- `pnpm check` vert : 316 Vitest / 72 fichiers, 650 Rust / 24 ignorés,
+  38 E2E / 11 fichiers, axe 0, fmt/clippy OK.
+
 # État de session — 2026-12-19 — Release 2.16.4 (rapports des bots Dots toujours livrés)
 
 ## Correctif 2.16.4 — rapports Dots vides / budget d'outils épuisé

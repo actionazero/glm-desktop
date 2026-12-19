@@ -152,9 +152,7 @@
 .skeleton-line {
   height: 12px;
   border-radius: var(--radius-s);
-  background: linear-gradient(90deg, var(--bg-2), var(--bg-3), var(--bg-2));
-  background-size: 200% 100%;
-  animation: shimmer 1.4s linear infinite;
+  background: var(--bg-2);
 }
 
 .skeleton-line:nth-child(1) {
@@ -731,7 +729,6 @@
   vertical-align: -2px;
   border-radius: 1px;
   background: var(--accent);
-  animation: caret-pulse 1s steps(2, start) infinite;
 }
 
 .stream-skeleton {
@@ -744,9 +741,7 @@
 .stream-skeleton span {
   height: 11px;
   border-radius: var(--radius-s);
-  background: linear-gradient(90deg, var(--bg-2), var(--bg-3), var(--bg-2));
-  background-size: 200% 100%;
-  animation: shimmer 1.4s linear infinite;
+  background: var(--bg-2);
 }
 
 .stream-skeleton span:nth-child(1) {
@@ -759,22 +754,6 @@
 
 .stream-skeleton span:nth-child(3) {
   width: 44%;
-}
-
-@keyframes caret-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.12;
-  }
-}
-
-@keyframes shimmer {
-  to {
-    background-position: -200% 0;
-  }
 }
 
 /* ---------------- Composer ---------------- */
@@ -3019,7 +2998,6 @@ body.grain-on::before {
 .subagent-dot.is-running {
   background: var(--success);
   box-shadow: 0 0 6px var(--success);
-  animation: subagent-pulse 1.6s var(--ease) infinite;
 }
 
 .subagent-dot.is-done {
@@ -3033,16 +3011,6 @@ body.grain-on::before {
 .subagent-dot.is-failed,
 .subagent-dot.is-stopped {
   background: var(--danger);
-}
-
-@keyframes subagent-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.45;
-  }
 }
 
 .subagent-popover {

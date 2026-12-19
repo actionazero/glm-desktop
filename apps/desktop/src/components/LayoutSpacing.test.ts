@@ -9,6 +9,7 @@ function read(path: string): string {
 }
 
 const app = read("../styles/app.css");
+const chat = read("../styles/chat.css");
 const settings = read("../styles/settings.css");
 const conversation = read("../styles/conversation.css");
 const bots = read("../styles/bots.css");
@@ -74,6 +75,18 @@ describe("Grille d'espacement et layouts", () => {
     expect(settings).toContain(".settings-view");
     expect(settings).toContain("@container (max-width: 760px)");
     expect(app).toContain("@container (max-width: 360px)");
+  });
+
+  it("aucune animation CSS infinie dans le chat (gel WebKitGTK au streaming)", () => {
+    // Les animations infinies (pulsation sous-agent, caret, shimmer) forçaient
+    // un repaint continu de WebKitGTK pendant le streaming et figeaient l'app.
+    expect(chat).not.toContain("subagent-pulse");
+    expect(chat).not.toContain("caret-pulse");
+    expect(chat).not.toContain("shimmer");
+    expect(chat).not.toMatch(/\.stream-caret\s*\{[^}]*animation:/s);
+    expect(chat).not.toMatch(/\.stream-skeleton span\s*\{[^}]*animation:/s);
+    expect(chat).not.toMatch(/\.skeleton-line\s*\{[^}]*animation:/s);
+    expect(chat).not.toMatch(/\.subagent-dot\.is-running\s*\{[^}]*animation:/s);
   });
 
   it("les avatars parlent sans zoom actif, par transitions, jamais par animation SVG interne", () => {

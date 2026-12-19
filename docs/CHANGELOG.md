@@ -2,6 +2,55 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.16.5] — 2026-12-19
+
+### Corrigé
+- **Gel de l'interface pendant les longues réponses / sous-agents** :
+  - diagnostic sur la base et les journaux réels : `coredumpctl` montrait
+    `WebKitWebProcess` en SIGABRT (`WatchDogQueue`) avec « WebProcess didn't
+    exit as expected after the UI process connection was closed » — conséquence
+    de la fermeture du processus UI, pas la cause ; la portée applicative avait
+    consommé 2 min 51 s de CPU en 4 min 56 s (pic 555 Mo), sans OOM ni erreur
+    GPU ; la capture du 11:48:44 montrait encore « GLM écrit… », le bouton
+    d'arrêt et « 1 EN COURS » alors que le sous-agent était terminé à 11:48:20
+    et la réponse enregistrée à 11:48:33 : le rendu WebKitGTK était saturé et
+    ne traitait plus les événements ;
+  - reproduction en plein écran sur 2.16.4 : le streaming d'une réponse
+    Markdown avec tableaux consommait **100 à 135 % CPU** dans
+    `WebKitWebProcess` en continu, un sous-agent en cours 50 à 65 % ; causes
+    cumulées : Markdown (remark-gfm/math + KaTeX) reparsé à chaque frame,
+    `MessageItem` ré-rendu à chaque mise à jour de sous-agent (Markdown non
+    mémoïsé), et animations CSS infinies (`subagent-pulse`, `caret-pulse`,
+    `shimmer`) entretenant un repaint continu sous WebKitGTK ;
+  - **buffer de streaming coalescé** : deltas regroupés à ~10 mises à jour/s
+    jusqu'à 4 000 caractères puis ~4/s au-delà (longs rapports/tableaux),
+    avec flush immédiat en fin de génération ou d'erreur — aucun texte perdu,
+    rendu Markdown conservé ;
+  - **animations CSS infinies du chat supprimées** (pulsation sous-agent,
+    caret et shimmer remplacés par des indicateurs statiques) ;
+  - `Markdown` mémoïsé, plugins mathématiques (`remark-math`/`rehype-katex`)
+    chargés uniquement si le texte contient `$`, et `ChatView` ne s'abonne
+    plus à l'objet `stream` complet.
+- **Version 2.16.5** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD` et la documentation de release. Aucun
+  changement de schéma SQLite (v32), aucune nouvelle dépendance.
+
+### Vérifié
+- Tests ciblés : coalescence des tokens à 100 ms, ralentissement à 250 ms
+  au-delà de 4 000 caractères, flush immédiat en cas d'erreur, garde-fou CSS
+  interdisant les animations infinies du chat.
+- **Mesures sur l'application réelle** (UI Wayland plein écran, base isolée) :
+  - 2.16.4 : streaming plein écran ~9 000 caractères/tableaux →
+    `WebKitWebProcess` **100–135 % CPU** ; sous-agent en cours **50–65 %** ;
+  - 2.16.5 : streaming plein écran ~12 000 caractères/tableaux →
+    `WebKitWebProcess` **30–60 % CPU** (4 mises à jour/s sur la partie longue),
+    retour à **1–2 %** au repos ; délégation réelle Rédacteur → **27–34 %**
+    pendant l'exécution, carte « Délégation à Rédacteur · Terminé » et rapport
+    affichés, interface réactive.
+- `pnpm check` vert : **316 tests Vitest / 72 fichiers**, **650 tests Rust
+  passés / 24 ignorés**, **38 tests E2E / 11 fichiers**, axe-core 0 violation,
+  `cargo fmt --check`, clippy `--workspace --all-targets -D warnings`.
+
 ## [2.16.4] — 2026-12-19
 
 ### Corrigé

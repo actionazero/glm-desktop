@@ -241,12 +241,22 @@ function streamFromMessages(messages: ChatMessage[]): StreamState | null {
   };
 }
 
-// ---- Buffer de tokens (mise à jour au plus une fois par frame) -----------
+// ---- Buffer de tokens (coalescé, adaptatif selon la longueur) ------------
+//
+// Re-rendre tout le Markdown (remark-gfm/math + KaTeX) à chaque frame saturait
+// WebKitGTK (~100-135 % CPU en plein écran) et figeait l'interface pendant les
+// longues réponses. On coalesce les deltas à ~10 mises à jour/s, et à ~4/s
+// au-delà de 4 000 caractères (tableaux/rapports longs) ; la fin de génération
+// force un flush immédiat pour ne rien perdre.
+
+const STREAM_FLUSH_MS = 100;
+const STREAM_FLUSH_LONG_MS = 250;
+const STREAM_LONG_CHARS = 4_000;
 
 let pendingContent = "";
 let pendingThinking = "";
 let pendingMessageId: string | null = null;
-let frameId: number | null = null;
+let flushTimer: number | null = null;
 
 function applyPending() {
   if (!pendingContent && !pendingThinking) return;
@@ -269,17 +279,24 @@ function applyPending() {
 }
 
 function scheduleFlush() {
-  if (frameId !== null) return;
-  frameId = requestAnimationFrame(() => {
-    frameId = null;
+  if (flushTimer !== null) return;
+  const stream = useChatStore.getState().stream;
+  const length =
+    (stream?.content.length ?? 0) +
+    (stream?.reasoning.length ?? 0) +
+    pendingContent.length +
+    pendingThinking.length;
+  const delay = length > STREAM_LONG_CHARS ? STREAM_FLUSH_LONG_MS : STREAM_FLUSH_MS;
+  flushTimer = globalThis.setTimeout(() => {
+    flushTimer = null;
     applyPending();
-  });
+  }, delay);
 }
 
 export function flushStreamBuffer() {
-  if (frameId !== null) {
-    cancelAnimationFrame(frameId);
-    frameId = null;
+  if (flushTimer !== null) {
+    globalThis.clearTimeout(flushTimer);
+    flushTimer = null;
   }
   applyPending();
 }
