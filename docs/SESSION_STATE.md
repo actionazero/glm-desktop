@@ -1,3 +1,57 @@
+# État de session — 2026-12-19 — Release 2.16.8 (ArtCraft auto-connecté + agentique renforcée)
+
+## Correctif 2.16.8 — suite ArtCraft utilisable immédiatement, sans configuration
+
+- Demande : GLM n'arrivait pas à « connecter ArtCraft » simplement pour
+  utiliser les outils de la suite, et la session a duré plus de 9 min en
+  exploration/config/scripts ; l'utilisateur veut plus d'intelligence,
+  d'outils et de connaissances sans boutons ni configuration manuelle.
+- Diagnostic dans la base réelle et la session du 16:22–16:31 :
+  - aucun serveur MCP `artcraft` n'était configuré ; GLM a passé ~200 appels
+    d'outils (run_command/web_search/scripts) à chercher le gateway, le
+    registre `apps.json` et le flag `flags.toml` ;
+  - le sandbox shell a `HOME` = dossier de travail, d'où des fichiers créés
+    dans `/home/azero/Work/.config/ArtCraft` au lieu du vrai `$HOME` et
+    l'impossibilité d'écrire `glm.db` par shell ;
+  - l'auto-match de compétences a attaché « Écriture créative » et
+    « Rédaction professionnelle » (keyword générique `ton`) à la demande
+    ArtCraft, injectant ~8 000 caractères inutiles.
+- Implémentation :
+  - `artcraft_bridge.rs` : détection de `craft-ai-mcp` + 19 CLI `*-cli`,
+    génération idempotente de `<data>/artcraft/mcp/apps.json` avec les args
+    MCP par app (headless/automation roots/allow-path), création de
+    `ArtCraftAgents/{read,write}` dans le dossier de travail, upsert du
+    serveur MCP `artcraft` (`--stdio`, env `CRAFT_MCP_DIR`) ; appelé au
+    démarrage avant la boucle de connexion MCP ;
+  - `tools.rs` : 4 outils `mcp__artcraft__*` statiques exposés dès que le
+    serveur est actif (connexion à la demande, pas de course au démarrage),
+    skip des doublons dynamiques, approbation désactivée pour les outils MCP
+    `readOnlyHint` ; descriptions `run_command`/`run_shell` précisent le
+    `HOME` sandbox ;
+  - `skills.rs` + `builtin-skills/artcraft-suite/SKILL.md` : nouvelle
+    compétence intégrée (19 apps, méthode 4 appels, racines, pièges), 39
+    compétences intégrées ; stopwords FR/EN élargis et keywords génériques
+    ignorés ;
+  - `commands.rs` : section « Efficacité agentique » dans le prompt système
+    (priorité outils intégrés/MCP, appels groupés, pas de reverse engineering
+    ni de reconfiguration) et section « Suite ArtCraft déjà connectée » avec
+    les noms exacts des 4 outils et la consigne de ne rien configurer ;
+  - `glm-mcp` : conservation des annotations MCP (`annotations`) pour
+    distinguer les outils en lecture seule.
+- Vérifié :
+  - **656 tests Rust / 24 ignorés** (6 nouveaux tests), **320 Vitest /
+    72 fichiers**, **38 E2E / 11 fichiers**, axe 0, fmt/clippy OK, audits OK ;
+  - gateway réel : 19/19 apps répondent avec les args générés ;
+  - binaire candidat paquet 2.16.8 (base isolée, sans entrée `artcraft`) :
+    provisioning auto (serveur MCP, registre 19 apps, dossiers, skill) ;
+    prompt « Connecte ArtCraft… » → réponse en ~7 s avec 1 appel
+    `mcp__artcraft__craft_list_apps` et les 19 apps listées ;
+  - scénario complet (binaire debug + frontend prod, base isolée) : logo
+    VectorCraft (cercle bleu + texte GLM) exporté en SVG via 17 appels
+    `mcp__artcraft__*` + lecture, **~31 s** (vs > 9 min en échec), skill
+    `artcraft-suite` chargée à 100 % seule, fichier SVG 2 097 octets vérifié.
+- Publication / installation : à compléter après release et installation.
+
 # État de session — 2026-12-19 — Release 2.16.7 (rail des sous-agents limité au chat actif)
 
 ## Correctif 2.16.7 — remise à zéro du rail à chaque nouveau chat

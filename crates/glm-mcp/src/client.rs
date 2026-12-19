@@ -25,6 +25,9 @@ pub struct McpTool {
     pub description: String,
     #[serde(default, rename = "inputSchema")]
     pub input_schema: Value,
+    /// Annotations MCP optionnelles (ex. `readOnlyHint`, `destructiveHint`).
+    #[serde(default)]
+    pub annotations: Option<Value>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

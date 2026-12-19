@@ -40,6 +40,10 @@ pub const BUILTIN_SKILLS: &[(&str, &str)] = &[
         include_str!("../builtin-skills/maitre-git/SKILL.md"),
     ),
     (
+        "artcraft-suite",
+        include_str!("../builtin-skills/artcraft-suite/SKILL.md"),
+    ),
+    (
         "generateur-tests",
         include_str!("../builtin-skills/generateur-tests/SKILL.md"),
     ),
@@ -864,11 +868,31 @@ pub fn normalize(input: &str) -> String {
     output.trim().to_string()
 }
 
-const STOPWORDS: [&str; 32] = [
+const STOPWORDS: &[&str] = &[
     "les", "des", "une", "que", "qui", "pour", "avec", "dans", "sur", "par", "pas", "plus", "est",
     "sont", "the", "and", "for", "with", "from", "this", "that", "are", "was", "not", "but", "you",
-    "your", "can", "will", "aux", "du", "au",
+    "your", "can", "will", "aux", "du", "au", "le", "la", "un", "et", "ou", "en", "de", "ce",
+    "cet", "cette", "ces", "mon", "ma", "mes", "ton", "ta", "tes", "son", "sa", "ses", "notre",
+    "nos", "votre", "vos", "leur", "leurs", "je", "tu", "il", "elle", "on", "nous", "vous", "ils",
+    "elles", "me", "te", "se", "moi", "toi", "lui", "eux", "tout", "tous", "toute", "toutes",
+    "autre", "autres", "meme", "aussi", "bien", "peu", "beaucoup", "trop", "assez", "ne", "ni",
+    "car", "donc", "mais", "si", "quand", "comment", "pourquoi", "quoi", "dont", "sans", "sous",
+    "chez", "vers", "entre", "comme", "faire", "fait", "fais", "veux", "veut", "peux", "peut",
+    "suis", "sommes", "etes", "etre", "avoir", "avons", "avez", "ont", "cela", "ca", "ceci",
+    "celui", "celle", "ceux", "celles", "ici", "alors", "apres", "avant", "deja", "encore",
+    "jamais", "toujours", "rien", "chose", "choses", "an", "of", "to", "in", "on", "at", "by",
+    "it", "is", "be", "as", "or", "if", "we", "they", "he", "she", "his", "her", "its", "our",
+    "their", "my", "me", "do", "does", "did", "have", "has", "had", "into", "about", "over",
+    "under", "after", "before", "just", "like", "need", "want", "please", "using", "used", "use",
+    "make", "made", "get", "got", "all", "any", "some", "more", "most", "than", "then", "there",
+    "here", "what", "when", "where", "which", "who", "why", "how", "also", "very", "too", "so",
+    "up", "down", "out", "off", "only", "own", "same", "such", "both", "each", "few", "others",
 ];
+
+fn is_generic_keyword(normalized: &str) -> bool {
+    let parts: Vec<&str> = normalized.split_whitespace().collect();
+    parts.is_empty() || parts.iter().all(|part| STOPWORDS.contains(part))
+}
 
 fn tokens(input: &str) -> BTreeSet<String> {
     normalize(input)
@@ -894,7 +918,7 @@ pub fn score_skill(skill: &Skill, query: &str) -> f64 {
     }
     for keyword in &skill.keywords {
         let keyword_norm = normalize(keyword);
-        if keyword_norm.is_empty() {
+        if keyword_norm.is_empty() || is_generic_keyword(&keyword_norm) {
             continue;
         }
         if query_norm.contains(&format!(" {keyword_norm} ")) {
@@ -1119,8 +1143,54 @@ mod tests {
     }
 
     #[test]
+    fn artcraft_skill_matches_without_generic_false_positives() {
+        let _guard = env_lock();
+        let directory = tempfile::tempdir().expect("tempdir");
+        let previous = std::env::var_os("XDG_DATA_HOME");
+        std::env::set_var("XDG_DATA_HOME", directory.path());
+        seed_builtin_skills().expect("seed");
+        let query = "j'ai installé la suite ArtCraft sur mon système je veux que tu connectes tous les outils que possède la suite pour ton usage";
+        let matches = match_skills_allowed(query, 2, None);
+        assert_eq!(
+            matches.first().map(|entry| entry.skill.id.as_str()),
+            Some("artcraft-suite"),
+            "matches: {matches:?}"
+        );
+        assert!(matches
+            .iter()
+            .all(|entry| entry.skill.id == "artcraft-suite"));
+        let generic = demo(
+            "redaction-pro",
+            "Rédaction professionnelle",
+            "Produit rapports, emails, notes et lettres structurés, au bon ton, prêts à envoyer.",
+            "ton, rapport",
+        );
+        assert!(
+            score_skill(&generic, "je veux que tu fasses cela pour ton usage") < MATCH_THRESHOLD
+        );
+        let (_, document) = BUILTIN_SKILLS
+            .iter()
+            .find(|(id, _)| *id == "artcraft-suite")
+            .expect("skill artcraft-suite");
+        for marker in [
+            "mcp__artcraft__craft_list_apps",
+            "mcp__artcraft__craft_find_tools",
+            "mcp__artcraft__craft_describe_tool",
+            "mcp__artcraft__craft_call_tool",
+            "pas de `craft-ai-mcp` en shell",
+            "VectorCraft",
+        ] {
+            assert!(document.contains(marker), "marqueur manquant : {marker}");
+        }
+        match previous {
+            Some(value) => std::env::set_var("XDG_DATA_HOME", value),
+            None => std::env::remove_var("XDG_DATA_HOME"),
+        }
+    }
+
+    #[test]
     fn builtin_library_is_complete_and_dense() {
-        assert_eq!(BUILTIN_SKILLS.len(), 38);
+        assert_eq!(BUILTIN_SKILLS.len(), 39);
         for (id, document) in BUILTIN_SKILLS {
             let skill = parse_skill(id, document, Path::new(id));
             assert!(!skill.name.is_empty(), "{id}");
@@ -1241,7 +1311,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("tempdir");
         std::env::set_var("XDG_DATA_HOME", directory.path());
         let first = seed_builtin_skills().expect("seed");
-        assert_eq!(first, 38);
+        assert_eq!(first, 39);
         let second = seed_builtin_skills().expect("seed 2");
         assert_eq!(second, 0);
 

@@ -2,6 +2,83 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.16.8] — 2026-12-19
+
+### Ajouté / Corrigé
+- **Suite ArtCraft connectée automatiquement, sans configuration ni bouton** :
+  - au démarrage, détection du gateway unifié `craft-ai-mcp` et des CLI
+    `*-cli` installés (19 applications : VectorCraft, WordCraft, PDFCraft,
+    PhotoCraft, FilmCraft, SoundCraft, EffectCraft, AniCraft, DesignCraft,
+    DeckCraft, GridCraft, FigCraft, CADCraft, LightCraft, MaterialCraft,
+    TextureCraft, SolidCraft, NoteCraft, Craft Anything) ;
+  - génération automatique du registre `artcraft/mcp/apps.json` dans les
+    données GLM avec les arguments MCP propres à chaque app et des racines
+    `ArtCraftAgents/read` + `ArtCraftAgents/write` dans le dossier de travail ;
+    enregistrement/mise à jour du serveur MCP `artcraft` (`craft-ai-mcp
+    --stdio`, `CRAFT_MCP_DIR`) dans `mcp_servers` ; aucune config utilisateur
+    ni clé ne sont nécessaires ;
+  - méta-outils `mcp__artcraft__craft_list_apps`, `craft_find_tools`,
+    `craft_describe_tool`, `craft_call_tool` exposés dès le démarrage
+    (connexion MCP à la demande), sans attendre la fin des autres connexions ;
+  - les outils MCP annotés `readOnlyHint` (dont `craft_list_apps`,
+    `craft_find_tools`, `craft_describe_tool`) ne demandent plus
+    d'approbation ; le gateway reste lancé à la demande par app.
+- **Compétence intégrée `artcraft-suite`** : catalogue des 19 apps, méthode
+  directe en 4 appels (`list_apps` → `find_tools` → `describe_tool` →
+  `call_tool`), dossiers de travail et pièges à éviter (pas de shell, pas de
+  registre, pas de paramètres inventés). Elle est auto-chargée sur les
+  demandes ArtCraft/créatives (logo, SVG, PDF, document, montage, etc.).
+- **Moteur de compétences plus précis** : stopwords français/anglais élargis
+  (`ton`, `mon`, `pour`, `usage`, etc.) et rejet des keywords génériques ;
+  une demande ArtCraft ne déclenche plus « Écriture créative » ou « Rédaction
+  professionnelle ».
+- **Prompt agentique renforcé (core)** : priorité aux outils intégrés et MCP
+  déjà connectés avant le shell/le web, appels indépendants regroupés,
+  interdiction de reconfigurer ou reverse-engineer une intégration existante,
+  rappel que le sandbox shell a son `HOME` dans le dossier de travail et ne
+  voit pas le vrai dossier personnel ; section dédiée « Suite ArtCraft déjà
+  connectée » quand le serveur est actif.
+- **Descriptions shell clarifiées** : `run_command`/`run_shell` indiquent
+  explicitement que `HOME` = dossier de travail dans le sandbox.
+- **Version 2.16.8** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD` et la documentation de release. Aucun
+  changement de schéma SQLite (v32), aucune nouvelle dépendance.
+
+### Vérifié
+- Tests Rust ajoutés : provisioning automatique (registre, args par app,
+  racines, ligne `mcp_servers`, idempotence, absence de suite), exposition
+  automatique des 4 outils ArtCraft, approbation des seuls outils MCP non
+  read-only, prompt agentique ArtCraft, correspondance de la compétence
+  `artcraft-suite` sans faux positifs. Total **656 tests Rust passés /
+  24 ignorés**.
+- **Gateway réel** : les 19 applications ArtCraft répondent via
+  `craft-ai-mcp --stdio` avec les arguments générés (19/19, outils listés).
+- **Application réelle (binaire candidat extrait du paquet 2.16.8, base
+  isolée copiée de la base réelle, sans entrée `artcraft`)** :
+  - au démarrage : `mcp_servers.artcraft` créé et actif, registre 19 apps et
+    dossiers `ArtCraftAgents/{read,write}` créés, skill `artcraft-suite`
+    installée ;
+  - prompt « Connecte ArtCraft et dis-moi quelles applications de la suite
+    sont disponibles… » : réponse en **~7 s**, **1 seul appel outil**
+    (`mcp__artcraft__craft_list_apps`), les 19 apps listées, aucune
+    configuration manuelle.
+- **Scénario complet sur l'application réelle** (binaire debug + frontend de
+  production, base isolée) : « Connecte la suite ArtCraft et crée dans
+  VectorCraft un logo simple (cercle bleu + texte GLM) puis exporte-le en SVG
+  dans ArtCraftAgents/write » :
+  - compétence `artcraft-suite` chargée à 100 % (seule, sans faux positifs) ;
+  - **17 appels MCP ArtCraft** + 1 lecture du SVG, tous via
+    `mcp__artcraft__*`, aucune commande de configuration/recherche ;
+  - **~31 s** au total (contre > 9 min et échec sur 2.16.7), SVG de
+    2 097 octets créé et vérifié, réponse finale correcte avec le chemin.
+- Frontend : **320 tests Vitest / 72 fichiers**, **38 tests E2E / 11 fichiers**,
+  axe-core 0 violation, `cargo fmt --check`, clippy
+  `--workspace --all-targets -D warnings` verts (Prettier global ignore
+  `.video-v2/`, dossier utilisateur non suivi laissé intact).
+- Audits `pnpm audit --prod --audit-level=high`, `cargo audit` (0
+  vulnérabilité, 2 avertissements `unmaintained` autorisés : `chrono`,
+  `ttf-parser`), `cargo deny check` OK.
+
 ## [2.16.7] — 2026-12-19
 
 ### Corrigé

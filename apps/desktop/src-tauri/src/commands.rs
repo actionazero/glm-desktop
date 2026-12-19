@@ -304,10 +304,34 @@ fn build_system_prompt(
             }
         }
     }
+    // Efficacité agentique et suites déjà connectées : consignes récentes
+    // pour éviter l'exploration inutile et les contournements manuels.
+    append_agentic_prompt(db, &mut prompt);
     // Collaboration entre bots (Dots) : placée en fin de prompt pour rester
     // la consigne la plus récente avant la génération.
     append_bot_delegation_prompt(db, &session, bot.as_ref(), &mut prompt);
     Ok(prompt)
+}
+
+/// Consignes d'efficacité agentique : utiliser directement les outils et
+/// intégrations déjà disponibles, sans recherche ni configuration inutiles.
+fn append_agentic_prompt(db: &glm_memory::Db, prompt: &mut String) {
+    prompt.push_str(
+        "\n\n## Efficacité agentique — agir vite et juste\n\
+- Va droit au but : agis dès que tu as l'information nécessaire, sans narration intermédiaire ni recherche tant qu'un outil dédié peut répondre.\n\
+- Priorité aux outils déjà disponibles : outils intégrés et outils MCP `mcp__<serveur>__<outil>` connectés (dont la suite ArtCraft) avant le shell ou le web. N'essaie jamais de reconfigurer, réinstaller ou contourner un outil MCP déjà présent.\n\
+- Regroupe dans un même tour les appels d'outils indépendants (recherches, lectures, plusieurs outils) pour gagner du temps ; décris un outil inconnu une seule fois via son schéma avant de l'appeler et ne devine jamais un nom de paramètre.\n\
+- Ne perds pas des dizaines de commandes à explorer des binaires, registres ou fichiers de configuration : si une intégration est prise en charge, elle est déjà prête ; sinon, utilise le chemin standard ou signale la limite.\n\
+- Le shell sandbox a son HOME dans le dossier de travail et ne voit pas le vrai dossier personnel : ne cherche pas à modifier les configs utilisateur ni glm.db par shell. Pour les fichiers utilisateur, utilise read_file/write_file ou les outils dédiés.\n",
+    );
+    if !crate::artcraft_bridge::enabled(db) {
+        return;
+    }
+    prompt.push_str(
+        "\n### Suite ArtCraft déjà connectée\n\
+Les applications ArtCraft (VectorCraft, WordCraft, PDFCraft, PhotoCraft, FilmCraft, SoundCraft, DeckCraft, GridCraft, DesignCraft, FigCraft, CADCraft, AniCraft, EffectCraft, LightCraft, MaterialCraft, TextureCraft, SolidCraft, NoteCraft, Craft Anything) sont accessibles directement via les outils `mcp__artcraft__craft_list_apps`, `mcp__artcraft__craft_find_tools`, `mcp__artcraft__craft_describe_tool` et `mcp__artcraft__craft_call_tool`.\n\
+Si l'utilisateur demande de « connecter ArtCraft » ou d'utiliser ses outils : ne configure rien, ne lance pas `craft-ai-mcp` en shell, ne crée pas de scripts ni de registre `apps.json` et ne cherche pas les binaires. Appelle directement `mcp__artcraft__craft_find_tools` (app + query), puis `mcp__artcraft__craft_describe_tool` pour le schéma exact, puis `mcp__artcraft__craft_call_tool` avec des arguments conformes. Les fichiers produits sont dans le dossier `ArtCraftAgents/write` du dossier de travail et les fichiers à ouvrir dans `ArtCraftAgents/read`.\n",
+    );
 }
 
 /// Première ligne lisible de la persona d'un bot, tronquée pour le catalogue.
@@ -2005,6 +2029,32 @@ mod tests {
         assert_eq!(parsed.skills, vec!["revue-code"]);
         assert_eq!(parsed.temperature, Some(0.2));
         assert!(parse_bot_export("{\"format\":\"autre\"}").is_err());
+    }
+
+    #[test]
+    fn prompt_agentique_annonce_artcraft_sans_configuration() {
+        let db = glm_memory::Db::open_in_memory().expect("db");
+        let session = db.create_session("Test", None, "glm").expect("session");
+        let prompt = system_prompt(&db, &session.id).expect("prompt");
+        assert!(prompt.contains("Efficacité agentique"));
+        assert!(prompt.contains("HOME dans le dossier de travail"));
+        assert!(!prompt.contains("Suite ArtCraft déjà connectée"));
+
+        let env = std::collections::BTreeMap::new();
+        db.save_mcp_server(
+            Some(crate::artcraft_bridge::SERVER_ID),
+            crate::artcraft_bridge::SERVER_NAME,
+            "/usr/bin/craft-ai-mcp",
+            &["--stdio".to_string()],
+            &env,
+            "stdio",
+            true,
+        )
+        .expect("serveur artcraft");
+        let prompt = system_prompt(&db, &session.id).expect("prompt");
+        assert!(prompt.contains("Suite ArtCraft déjà connectée"));
+        assert!(prompt.contains("mcp__artcraft__craft_find_tools"));
+        assert!(prompt.contains("ne configure rien"));
     }
 
     #[test]

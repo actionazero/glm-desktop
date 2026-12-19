@@ -4,6 +4,7 @@
 //! régénération. Les bots et la flotte arrivent aux jalons suivants.
 
 mod approvals;
+mod artcraft_bridge;
 mod attachments;
 mod automations;
 mod background;
@@ -236,6 +237,7 @@ pub fn run() {
                 .unwrap_or_else(|_| "glm-desktop".to_string());
             let home = std::env::var("HOME").unwrap_or_default();
             db.seed_mcp_defaults(&executable, &home)?;
+            let _ = artcraft_bridge::provision(&db, &data_dir);
             let _ = skills::seed_builtin_skills();
             if let Ok(plugins) =
                 glm_plugins::load_plugins(&data_dir, glm_plugins::default_examples_dir().as_deref())
