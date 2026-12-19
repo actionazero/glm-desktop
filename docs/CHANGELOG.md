@@ -40,6 +40,26 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   pub sur le Maroc » : délégation automatique Designer + Rédacteur et témoin
   affiché dans l'interface.
 
+### Assets
+- `glm-desktop-2.16.2-1-x86_64.pkg.tar.zst` (20 725 151 octets, SHA256
+  `76a19b09cd871ac04588c0d033f1068da1761927c8e3cf4c0fc32300ce2ea938`) ;
+- `GLM-Desktop_2.16.2_amd64.AppImage` (119 110 136 octets, SHA256
+  `020b2b1e26dd30bbb184ddf8009d89579ab8314cc184b2f114cd9196c5ff329b`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=1333`).
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.16.2-1`,
+  `glm --version` = `glm 2.16.2`, `glm doctor` OK ; démarrage installé sur
+  base isolée `GLM_STARTUP_MS=501`.
+- **Vérification sur l'application installée** (base isolée, serveur OpenAI
+  mocké) : le payload parent contient `delegate_to_bot`, la règle Dots et le
+  catalogue ; les sous-agents ne reçoivent pas `delegate_to_bot` ; les cartes
+  « Bots Dots mobilisés · 2 » (Designer et Rédacteur, statut Terminé, rapports)
+  et le rail « 2 · Designer · Rédacteur » au-dessus du composer sont visibles.
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.16.2`
+  (commit `872a727`, tag signé GPG `v2.16.2`, 7 assets).
+
 ## [2.16.1] — 2026-12-19
 
 ### Corrigé
