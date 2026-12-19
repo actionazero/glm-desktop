@@ -1,3 +1,47 @@
+# État de session — 2026-12-19 — Release 2.16.4 (rapports des bots Dots toujours livrés)
+
+## Correctif 2.16.4 — rapports Dots vides / budget d'outils épuisé
+
+- Demande : GLM n'arrivait pas à obtenir de rapport exploitable des bots Dots
+  (« toujours vide »), avec 3 sous-agents Researcher relancés ; contrôler,
+  tester sur l'application avant release et installation.
+- Diagnostic dans la base réelle : trois exécutions `bot:researcher` à
+  20/20 itérations (1,42 M / 1,31 M / 0,79 M tokens d'entrée, ~0,40 $ chacune) ;
+  la 2e et la 3e avaient `output`/`report` vides (uniquement du raisonnement
+  et des appels d'outils), la 1re ne contenait qu'un récit de démarche. Le
+  sous-agent n'avait ni compaction du contexte ni appel de synthèse finale
+  après épuisement du budget.
+- Implémentation (`subagents.rs`, `commands.rs`) :
+  - appel final **sans outils** (`synthesize_subagent_report`) quand
+    `budget_exhausted` ou sortie vide : consigne de rédiger le rapport complet
+    à partir des informations déjà obtenues ; usage/tokens/coût cumulés ;
+  - repli déterministe `fallback_subagent_report` sur les 4 derniers
+    résultats d'outils utiles si la synthèse échoue (jamais de rapport vide) ;
+  - compaction du contexte : résultat d'outil plafonné à 6 000 caractères dans
+    la conversation, 5 résultats récents complets, anciens tronqués à
+    600 caractères (`compact_subagent_observations`) ;
+  - prompts sous-agents renforcés (outils parcimonieux, rapport final
+    obligatoire) ; prompt parent : attendre `wait_subagent`, ne relancer que
+    sur échec ou rapport inutilisable.
+- Tests sur l'application réelle (binaire debug du checkout, UI Wayland, base
+  isolée) :
+  - serveur OpenAI mocké : `delegate_to_bot` Researcher forcé à 20 itérations
+    `list_directory` puis appel de synthèse finale `tools_count=0` (43
+    messages, 1 662 caractères) → `subagent_runs.status=done`,
+    `budget_exhausted=1`, rapport final de 111 caractères non vide ; UI :
+    carte « Délégation à Researcher · Terminé » + « Rapport final du bot » et
+    rail Researcher ;
+  - provider réel `deepseek-v4.1-flash-1214` : « Demande au bot Rédacteur
+    d'écrire un slogan court pour GLM Desktop, puis attends son rapport. » →
+    `delegate_to_bot` puis `wait_subagent` : rapport Rédacteur de 1 627
+    caractères en 1 itération (13 795 → 1 118 tokens, 0,00495 $), synthèse GLM
+    avec le rapport.
+- Tests automatisés : 2 tests Rust ajoutés (`budget_epuise_force_une_synthese_finale_sans_outils`,
+  `compacte_les_anciens_resultats_outils_sans_toucher_aux_recents`), budget
+  test mis à jour. Total 650 Rust / 24 ignorés, 312 Vitest / 71 fichiers,
+  38 E2E, axe 0. Aucun changement de schéma SQLite (v32), aucune nouvelle
+  dépendance.
+
 # État de session — 2026-12-19 — Release 2.16.3 (plafond quotidien fiable)
 
 ## Correctif 2.16.3 — plafond quotidien fiable, visible et cohérent

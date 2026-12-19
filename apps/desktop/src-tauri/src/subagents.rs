@@ -22,6 +22,14 @@ pub const MAX_SUBAGENTS: usize = glm_memory::SUBAGENT_PARALLEL_MAX as usize;
 pub const BOT_TEMPLATE_PREFIX: &str = glm_memory::SUBAGENT_BOT_PREFIX;
 const SUBAGENT_BUDGET: usize = 20;
 const MAX_OUTPUT: usize = 60_000;
+/// Taille maximale d'un résultat d'outil réinjecté dans la conversation d'un
+/// sous-agent (les logs complets restent stockés séparément).
+const SUBAGENT_TOOL_RESULT_CHARS: usize = 6_000;
+/// Nombre de résultats d'outils récents conservés intégralement dans le
+/// contexte ; les plus anciens sont compactés pour éviter l'explosion des
+/// tokens d'entrée (1,4 M observés sur les bots Researcher).
+const SUBAGENT_KEEP_RECENT_RESULTS: usize = 5;
+const SUBAGENT_OLD_RESULT_CHARS: usize = 600;
 
 /// Identifiant de rôle synthétique pour un bot compagnon délégué.
 pub fn bot_template_id(bot_id: &str) -> String {
@@ -740,15 +748,20 @@ async fn run<R: Runtime>(
         Some(name) => format!(
             "Tu es le bot compagnon « {name} » de GLM Desktop. Tu collabores avec GLM comme \
              sous-agent sur la mission demandée, dans le dossier de travail {worktree}. \
-             Utilise tes outils si nécessaire, reste fidèle à ta persona et termine par un \
-             rapport clair, structuré et directement exploitable par GLM : ce que tu as fait, \
-             les résultats vérifiés et les éventuels points restants. Ne prétends jamais avoir \
-             fait une action que tu n'as pas réellement exécutée."
+             Utilise tes outils avec parcimonie : quelques appels ciblés suffisent, et si un \
+             outil échoue ou ne donne rien, change d'approche ou signale la limite. Ne consomme \
+             pas tout ton budget en recherches ou essais successifs. Tu dois TOUJOURS terminer \
+             par un rapport final complet rédigé directement dans ton message (réponse explicite \
+             à la mission, faits, chiffres, sources, limites et points restants), directement \
+             exploitable par GLM. Ne t'arrête jamais sans rapport final et ne prétends jamais \
+             avoir fait une action que tu n'as pas réellement exécutée."
         ),
         None => format!(
             "Tu es un sous-agent de code isolé. Tu travailles uniquement dans le worktree {worktree}. \
-             Accomplis la mission demandée, utilise les outils disponibles, et termine par un rapport \
-             concis : ce que tu as fait, les résultats, les fichiers modifiés. Ne touche pas au dépôt principal."
+             Accomplis la mission demandée avec les outils disponibles, sans multiplier les essais \
+             inutiles, et termine TOUJOURS par un rapport final concis : ce que tu as fait, les \
+             résultats vérifiés, les fichiers modifiés et les points restants. Ne touche pas au \
+             dépôt principal et ne t'arrête jamais sans rapport final."
         ),
     };
     let system_prompt = match role_prompt.as_deref() {
@@ -1078,7 +1091,14 @@ async fn run<R: Runtime>(
                     view.active_tool = None;
                 })
                 .await;
-                conversation.push(Message::tool_result(&call, result));
+                let context_result: String =
+                    result.chars().take(SUBAGENT_TOOL_RESULT_CHARS).collect();
+                conversation.push(Message::tool_result(&call, context_result));
+                compact_subagent_observations(
+                    &mut conversation,
+                    SUBAGENT_KEEP_RECENT_RESULTS,
+                    SUBAGENT_OLD_RESULT_CHARS,
+                );
             }
         }
 
@@ -1104,6 +1124,58 @@ async fn run<R: Runtime>(
         break;
     }
 
+    // Garantit un rapport final exploitable : si le budget d'outils est épuisé
+    // ou si le modèle n'a produit aucun texte (uniquement raisonnement/appels),
+    // on effectue un dernier appel SANS outils pour forcer la synthèse.
+    let mut synthesized: Option<String> = None;
+    if !stopped
+        && !cancel.is_cancelled()
+        && !failed
+        && (budget_exhausted || output.trim().is_empty())
+    {
+        let reason = if budget_exhausted {
+            "Le budget d'itérations d'outils est épuisé."
+        } else {
+            "Tu n'as pas encore produit de réponse finale."
+        };
+        let prompt = format!(
+            "{reason} Tu ne dois plus appeler d'outils. Rédige MAINTENANT dans ta réponse \
+             finale un rapport complet, structuré et directement exploitable par GLM à partir \
+             des informations déjà obtenues : réponds explicitement à la mission, donne les \
+             faits, chiffres et sources disponibles, signale les limites ou informations \
+             manquantes et ne raconte pas seulement ta démarche. Ne renvoie pas de réponse vide."
+        );
+        if let Some((text, thinking, final_usage)) = synthesize_subagent_report(
+            provider.as_ref(),
+            &model,
+            &conversation,
+            &prompt,
+            &sampling,
+            &cancel,
+        )
+        .await
+        {
+            usage.prompt_tokens = usage
+                .prompt_tokens
+                .saturating_add(final_usage.prompt_tokens);
+            usage.eval_tokens = usage.eval_tokens.saturating_add(final_usage.eval_tokens);
+            cost_usd = crate::commands_providers::estimate_cost(
+                &model,
+                usage.prompt_tokens,
+                usage.eval_tokens,
+            );
+            if !thinking.trim().is_empty() {
+                if !reasoning.is_empty() {
+                    reasoning.push_str("\n\n");
+                }
+                reasoning.push_str(&thinking);
+            }
+            if !text.trim().is_empty() {
+                synthesized = Some(text.trim().to_string());
+            }
+        }
+    }
+
     let diff = glm_agents::compute_diff(Path::new(&worktree)).unwrap_or_default();
     let status = if stopped || cancel.is_cancelled() {
         "stopped"
@@ -1112,7 +1184,12 @@ async fn run<R: Runtime>(
     } else {
         "done"
     };
-    let report = output.trim().to_string();
+    let report = match synthesized {
+        Some(text) => text,
+        None if budget_exhausted => fallback_subagent_report(&logs, ""),
+        None if output.trim().is_empty() => fallback_subagent_report(&logs, &output),
+        None => output.trim().to_string(),
+    };
     let final_provider_id = provider_id;
     let final_model = model;
     update(&manager, &app, &state.db, &id, |view| {
@@ -1120,6 +1197,7 @@ async fn run<R: Runtime>(
         view.provider_id = Some(final_provider_id);
         view.model = Some(final_model);
         view.report = report;
+        view.reasoning = reasoning.clone();
         view.diff = diff.text;
         view.files_changed = diff.files_changed;
         view.insertions = diff.insertions;
@@ -1152,6 +1230,111 @@ async fn run<R: Runtime>(
     }
     if let Ok(mut cancels) = manager.cancels.lock() {
         cancels.remove(&id);
+    }
+}
+
+/// Compacte les anciens résultats d'outils dans la conversation d'un
+/// sous-agent pour contenir la fenêtre de contexte et le coût en tokens.
+fn compact_subagent_observations(
+    conversation: &mut [Message],
+    keep_recent: usize,
+    max_chars: usize,
+) {
+    let indices: Vec<usize> = conversation
+        .iter()
+        .enumerate()
+        .filter(|(_, message)| message.role == glm_llm::Role::Tool)
+        .map(|(index, _)| index)
+        .collect();
+    if indices.len() <= keep_recent {
+        return;
+    }
+    let cutoff = indices.len() - keep_recent;
+    for index in indices.into_iter().take(cutoff) {
+        let length = conversation[index].content.chars().count();
+        if length > max_chars {
+            let kept: String = conversation[index]
+                .content
+                .chars()
+                .take(max_chars)
+                .collect();
+            conversation[index].content =
+                format!("{kept}\n[… résultat d'outil antérieur tronqué · {length} caractères ]");
+        }
+    }
+}
+
+/// Dernier appel au modèle sans outils pour obtenir un rapport final lorsque
+/// le budget d'itérations est épuisé ou que la sortie texte est vide.
+async fn synthesize_subagent_report(
+    provider: &dyn Provider,
+    model: &str,
+    conversation: &[Message],
+    instruction: &str,
+    sampling: &SamplingOptions,
+    cancel: &CancellationToken,
+) -> Option<(String, String, Usage)> {
+    let mut final_conversation = conversation.to_vec();
+    final_conversation.push(Message::user(instruction.to_string()));
+    let mut receiver = crate::resilience::retry_llm_chat(
+        provider,
+        model,
+        final_conversation,
+        Vec::new(),
+        sampling.clone(),
+        cancel.clone(),
+        &crate::resilience::TokioClock,
+    )
+    .await
+    .ok()?;
+    let mut text = String::new();
+    let mut thinking = String::new();
+    let mut usage = Usage::default();
+    while let Some(event) = receiver.recv().await {
+        match event {
+            ChatEvent::Token { delta } => text.push_str(&delta),
+            ChatEvent::Thinking { delta } => thinking.push_str(&delta),
+            ChatEvent::Done { usage: step, .. } => {
+                usage.prompt_tokens = usage.prompt_tokens.saturating_add(step.prompt_tokens);
+                usage.eval_tokens = usage.eval_tokens.saturating_add(step.eval_tokens);
+                break;
+            }
+            ChatEvent::Error { .. } => return None,
+            ChatEvent::ToolCall { .. } => {}
+        }
+    }
+    Some((text, thinking, usage))
+}
+
+/// Rapport de secours déterministe si la synthèse finale du modèle échoue :
+/// reprend les derniers résultats d'outils utiles pour ne jamais livrer vide.
+fn fallback_subagent_report(logs: &[SubagentLog], output: &str) -> String {
+    let output = output.trim();
+    if !output.is_empty() {
+        return output.to_string();
+    }
+    let mut lines = vec![
+        "Rapport automatique (synthèse du modèle indisponible). Derniers résultats d'outils :"
+            .to_string(),
+    ];
+    let mut recent: Vec<&SubagentLog> = logs
+        .iter()
+        .rev()
+        .filter(|log| log.status == "done" && !log.result.trim().is_empty())
+        .take(4)
+        .collect();
+    recent.reverse();
+    for log in recent {
+        lines.push(format!(
+            "- {} : {}",
+            log.name,
+            log.result.chars().take(1_200).collect::<String>()
+        ));
+    }
+    if lines.len() == 1 {
+        "Aucun résultat exploitable n'a pu être produit dans le budget imparti.".to_string()
+    } else {
+        lines.join("\n")
     }
 }
 
@@ -1404,18 +1587,185 @@ mod tests {
         let view = manager.get(id).await.expect("vue");
         assert_eq!(
             calls.load(std::sync::atomic::Ordering::SeqCst),
-            3,
-            "budget strict : 3 appels pile"
+            4,
+            "budget strict : 3 itérations + 1 appel de synthèse finale sans outil"
         );
         assert_eq!(view.budget_used, 3);
         assert_eq!(view.budget_total, 3);
         assert!(view.budget_exhausted);
         assert_eq!(view.logs.len(), 3);
-        assert_eq!(view.tokens_in, 30);
-        assert_eq!(view.tokens_out, 15);
+        assert_eq!(view.tokens_in, 40);
+        assert_eq!(view.tokens_out, 20);
         assert!(view.cost_usd > 0.0, "coût estimé non nul");
         assert_eq!(view.status, "done");
+        assert!(
+            view.report.contains("Rapport automatique") && view.report.contains("read_file"),
+            "rapport de secours non vide attendu : {}",
+            view.report
+        );
         assert!(view.active_tool.is_none());
+    }
+
+    struct FinalReportProvider {
+        calls: Arc<std::sync::atomic::AtomicUsize>,
+        path: String,
+    }
+
+    #[async_trait::async_trait]
+    impl Provider for FinalReportProvider {
+        fn protocol(&self) -> glm_llm::provider::Protocol {
+            glm_llm::provider::Protocol::OpenAiCompat
+        }
+
+        fn base_url(&self) -> String {
+            "http://127.0.0.1:1/v1".into()
+        }
+
+        async fn list_models(
+            &self,
+        ) -> Result<Vec<glm_llm::provider::ModelInfo>, glm_llm::LlmError> {
+            Ok(Vec::new())
+        }
+
+        async fn chat_with_options(
+            &self,
+            _model: &str,
+            _messages: Vec<Message>,
+            tools: Vec<glm_llm::ToolDefinition>,
+            _options: SamplingOptions,
+            _cancel: CancellationToken,
+        ) -> Result<glm_llm::provider::ChatStream, glm_llm::LlmError> {
+            let iteration = self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+            if tools.is_empty() {
+                let _ = sender.send(ChatEvent::Token {
+                    delta: "Rapport final : Casablanca-Settat domine le PIB national.".into(),
+                });
+                let _ = sender.send(ChatEvent::Done {
+                    usage: Usage {
+                        prompt_tokens: 7,
+                        eval_tokens: 3,
+                    },
+                    stopped: false,
+                });
+            } else {
+                let _ = sender.send(ChatEvent::ToolCall {
+                    id: format!("call-{iteration}"),
+                    name: "read_file".into(),
+                    arguments: serde_json::json!({ "path": self.path }),
+                });
+                let _ = sender.send(ChatEvent::Done {
+                    usage: Usage {
+                        prompt_tokens: 10,
+                        eval_tokens: 5,
+                    },
+                    stopped: false,
+                });
+            }
+            Ok(receiver)
+        }
+
+        async fn test_connection(
+            &self,
+        ) -> Result<glm_llm::provider::ProviderHealth, glm_llm::LlmError> {
+            Ok(glm_llm::provider::ProviderHealth {
+                latency_ms: 0,
+                version: None,
+                models: 0,
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn budget_epuise_force_une_synthese_finale_sans_outils() {
+        let app = tauri::test::mock_app();
+        let handle = app.handle().clone();
+        let state = state();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("donnees.txt");
+        std::fs::write(&file, "Casablanca-Settat 32,2 % du PIB").expect("fichier");
+        state
+            .db
+            .set_setting(
+                crate::commands_settings::WORKING_DIR_KEY,
+                dir.path().to_string_lossy().as_ref(),
+            )
+            .expect("working dir");
+        let manager = Arc::new(SubagentManager::default());
+        let id = "sub-final";
+        manager.entries.lock().await.insert(
+            id.into(),
+            pending_view(id, dir.path().to_string_lossy().as_ref(), 2),
+        );
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let provider = Arc::new(FinalReportProvider {
+            calls: calls.clone(),
+            path: file.to_string_lossy().into_owned(),
+        });
+        let allowed = vec!["read_file".to_string()];
+        let definitions = allowed_definitions(&state, Some(&allowed));
+        run(
+            manager.clone(),
+            handle,
+            state,
+            id.into(),
+            "Quelle région est la plus riche ?".into(),
+            dir.path().to_string_lossy().into_owned(),
+            provider,
+            "prov-test".into(),
+            "deepseek-chat".into(),
+            2,
+            Some("Rôle de test".into()),
+            Some("Researcher".into()),
+            SamplingOptions::default(),
+            Some(allowed),
+            definitions,
+            CancellationToken::new(),
+        )
+        .await;
+        let view = manager.get(id).await.expect("vue");
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 3);
+        assert_eq!(view.budget_used, 2);
+        assert!(view.budget_exhausted);
+        assert_eq!(view.status, "done");
+        assert_eq!(
+            view.report,
+            "Rapport final : Casablanca-Settat domine le PIB national."
+        );
+        assert_eq!(view.tokens_in, 27);
+        assert_eq!(view.tokens_out, 13);
+        assert!(view.cost_usd > 0.0);
+    }
+
+    #[test]
+    fn compacte_les_anciens_resultats_outils_sans_toucher_aux_recents() {
+        let mut conversation = vec![Message::system("s"), Message::user("u")];
+        for index in 0..8 {
+            let call = ToolCall {
+                id: format!("call-{index}"),
+                name: "read_file".into(),
+                arguments: serde_json::json!({}),
+            };
+            conversation.push(Message::tool_result(
+                &call,
+                format!("résultat-{index}-{}", "x".repeat(900)),
+            ));
+        }
+        compact_subagent_observations(&mut conversation, 3, 100);
+        let results: Vec<&Message> = conversation
+            .iter()
+            .filter(|message| message.role == glm_llm::Role::Tool)
+            .collect();
+        assert_eq!(results.len(), 8);
+        for (index, message) in results.iter().enumerate() {
+            if index < 5 {
+                assert!(message.content.contains("tronqué"), "ancien résultat");
+                assert!(message.content.chars().count() < 250);
+            } else {
+                assert!(!message.content.contains("tronqué"), "résultat récent");
+                assert!(message.content.chars().count() > 900);
+            }
+        }
     }
 
     #[tokio::test]

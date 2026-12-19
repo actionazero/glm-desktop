@@ -2,6 +2,50 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.16.4] — 2026-12-19
+
+### Corrigé
+- **Rapports des bots Dots toujours livrés** :
+  - **synthèse finale forcée sans outils** quand le budget d'itérations est
+    épuisé ou que le modèle n'a produit aucun texte : les bots Researcher
+    consommaient leurs 20 itérations en recherches et rendaient un rapport
+    vide ou un simple récit de démarche ; ils rédigent désormais un rapport
+    final exploitable transmis à GLM et affiché dans la carte de délégation ;
+  - **repli déterministe** sur les derniers résultats d'outils si la synthèse
+    finale échoue (jamais de rapport vide) ;
+  - **compaction du contexte des sous-agents** : résultats d'outils limités à
+    6 000 caractères dans la conversation et anciens résultats tronqués
+    (seuls les 5 plus récents restent complets), évitant l'explosion à
+    1,4 M tokens d'entrée par bot ;
+  - prompts sous-agents renforcés : usage parcimonieux des outils et rapport
+    final obligatoire ; prompt parent : attendre `wait_subagent` et ne relancer
+    un bot que sur échec ou rapport réellement inutilisable, jamais pendant
+    qu'il travaille.
+- **Version 2.16.4** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD` et la documentation de release. Aucun
+  changement de schéma SQLite (v32), aucune nouvelle dépendance.
+
+### Vérifié
+- Tests ciblés : synthèse finale sans outils après épuisement du budget
+  (rapport non vide, tokens/coût cumulés), repli sur résultats d'outils,
+  compaction des anciens résultats sans toucher aux récents, délégation réelle
+  d'un bot sur serveur Ollama factice.
+- **Tests sur l'application réelle** (UI Wayland, base isolée) :
+  - serveur OpenAI mocké : bot forcé à 20 itérations d'outils puis appel de
+    synthèse finale avec 0 outil → statut `done`, `budget_exhausted`,
+    rapport final non vide affiché (carte « Délégation à Researcher ·
+    Terminé » + « Rapport final du bot », rail Researcher) ; 21 requêtes bot
+    dont la synthèse finale (43 messages, 1 662 caractères, contexte contenu) ;
+  - provider réel `deepseek-v4.1-flash-1214` : « Demande au bot Rédacteur
+    d'écrire un slogan court pour GLM Desktop, puis attends son rapport » →
+    `delegate_to_bot` + `wait_subagent`, rapport Rédacteur de 1 627 caractères
+    en 1 itération, synthèse GLM correcte.
+- `pnpm check` vert : **312 tests Vitest / 71 fichiers**, **650 tests Rust
+  passés / 24 ignorés**, **38 tests E2E / 11 fichiers**, axe-core 0 violation,
+  `cargo fmt --check`, clippy `--workspace --all-targets -D warnings`.
+- Audits `pnpm audit --prod --audit-level=high`, `cargo audit`, `cargo deny`
+  OK (2 avertissements `unmaintained` autorisés).
+
 ## [2.16.3] — 2026-12-19
 
 ### Corrigé
