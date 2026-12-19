@@ -11,11 +11,12 @@ import {
   RefreshCw,
   ShieldAlert,
   Square,
+  Users,
   Volume2,
   Wrench,
   X,
 } from "lucide-react";
-import type { Bot, ChatMessage } from "@glm/shared";
+import type { Bot, ChatMessage, DotState } from "@glm/shared";
 import { DotAvatar } from "./DotAvatar";
 import { Markdown } from "./Markdown";
 import { extractArtifacts } from "../lib/artifacts";
@@ -24,8 +25,59 @@ import { ConnectorIcon } from "../lib/connectorIcons";
 import { documentSourcesFromToolCalls } from "../lib/documents";
 import { useChatStore } from "../store/chat";
 import { useAppStore } from "../store/app";
+import { useSubagentsStore } from "../store/subagents";
 import { useVoiceStore } from "../store/voice";
 import { translate, type MessageKey } from "../i18n";
+
+/** Extrait le bot, la mission et l'id du sous-agent d'un appel délégué. */
+function parseDelegation(call: { arguments: string; result: string }): {
+  botRef: string;
+  task: string;
+  subagentId: string | null;
+} {
+  let botRef = "bot";
+  let task = "";
+  try {
+    const parsed = JSON.parse(call.arguments) as { bot?: unknown; task?: unknown };
+    if (typeof parsed.bot === "string" && parsed.bot.trim()) botRef = parsed.bot.trim();
+    if (typeof parsed.task === "string") task = parsed.task.trim();
+  } catch {
+    // arguments non JSON : on garde le texte brut dans la carte
+  }
+  const match = /sous-agent\s+([A-Za-z0-9-]+)/.exec(call.result);
+  return { botRef, task, subagentId: match?.[1] ?? null };
+}
+
+function resolveBot(bots: Bot[], reference: string): Bot | null {
+  const needle = reference.toLowerCase();
+  return (
+    bots.find((bot) => bot.id.toLowerCase() === needle || bot.name.toLowerCase() === needle) ?? null
+  );
+}
+
+function delegationStatusKey(status: string): MessageKey {
+  switch (status) {
+    case "running":
+      return "subagent.status.running";
+    case "done":
+      return "subagent.status.done";
+    case "failed":
+      return "subagent.status.failed";
+    case "stopped":
+      return "subagent.status.stopped";
+    case "interrupted":
+      return "subagent.status.interrupted";
+    default:
+      return "subagent.status.queued";
+  }
+}
+
+function delegationDotState(status: string): DotState {
+  if (status === "running" || status === "queued") return "thinking";
+  if (status === "failed") return "error";
+  if (status === "done") return "happy";
+  return "idle";
+}
 
 function useT() {
   const locale = useAppStore((state) => state.locale);
@@ -60,9 +112,15 @@ export const MessageItem = memo(function MessageItem({
   const speakingMessageId = useVoiceStore((state) => state.speakingMessageId);
   const toggleMessageSpeech = useVoiceStore((state) => state.toggleMessageSpeech);
   const allToolCalls = useChatStore((state) => state.toolCalls);
+  const bots = useChatStore((state) => state.bots);
+  const subagentViews = useSubagentsStore((state) => state.views);
   const toolCalls = useMemo(
     () => allToolCalls.filter((call) => call.messageId === message.id),
     [allToolCalls, message.id],
+  );
+  const delegationCalls = useMemo(
+    () => toolCalls.filter((call) => call.name === "delegate_to_bot"),
+    [toolCalls],
   );
   const messageRagSources = useChatStore((state) => state.ragSources[message.id]);
   const [copied, setCopied] = useState(false);
@@ -263,6 +321,56 @@ export const MessageItem = memo(function MessageItem({
         )}
 
         <Markdown content={message.content} />
+
+        {delegationCalls.length > 0 && (
+          <section className="message-delegations" aria-label={t("delegation.title")}>
+            <header className="message-delegations-head">
+              <Users size={13} strokeWidth={1.8} aria-hidden="true" />
+              <span>
+                {t("delegation.title")} · {delegationCalls.length}
+              </span>
+            </header>
+            <div className="message-delegations-list">
+              {delegationCalls.map((call) => {
+                const info = parseDelegation(call);
+                const bot = resolveBot(bots, info.botRef);
+                const name = bot?.name ?? info.botRef;
+                const seed = bot?.avatarSeed ?? info.botRef.toLowerCase();
+                const view = info.subagentId
+                  ? subagentViews.find((item) => item.id === info.subagentId)
+                  : undefined;
+                const status = view?.status ?? (call.status === "done" ? "queued" : call.status);
+                const statusKey = delegationStatusKey(status);
+                return (
+                  <article key={call.id} className={`message-delegation is-${status}`}>
+                    <DotAvatar
+                      seed={seed}
+                      size={26}
+                      state={delegationDotState(status)}
+                      name={name}
+                    />
+                    <div className="message-delegation-body">
+                      <div className="message-delegation-head">
+                        <strong>{t("delegation.toBot", { name })}</strong>
+                        <span className={`message-delegation-status is-${status}`}>
+                          {t(statusKey)}
+                        </span>
+                      </div>
+                      <p className="message-delegation-task">{info.task || call.arguments}</p>
+                      {view?.error && <p className="message-delegation-error">{view.error}</p>}
+                      {view?.report && (
+                        <details className="message-delegation-report">
+                          <summary>{t("delegation.report")}</summary>
+                          <pre>{view.report.slice(0, 4000)}</pre>
+                        </details>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {messageRagSources && messageRagSources.length > 0 && (
           <div className="message-sources message-sources--auto-rag">

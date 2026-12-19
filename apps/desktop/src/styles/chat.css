@@ -2729,20 +2729,156 @@ body.grain-on::before {
   white-space: pre-wrap;
 }
 
+/* ---------------- Délégation aux bots Dots ---------------- */
+
+.message-delegations {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: var(--space-3);
+}
+
+.message-delegations-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.message-delegations-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.message-delegation {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--accent);
+  border-radius: var(--radius-m);
+  background: var(--bg-2);
+}
+
+.message-delegation.is-running,
+.message-delegation.is-queued {
+  border-left-color: var(--success);
+}
+
+.message-delegation.is-done {
+  border-left-color: var(--success);
+}
+
+.message-delegation.is-failed,
+.message-delegation.is-stopped,
+.message-delegation.is-interrupted {
+  border-left-color: var(--danger);
+}
+
+.message-delegation-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.message-delegation-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.message-delegation-head strong {
+  color: var(--text-1);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.message-delegation-status {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-3);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.message-delegation-status.is-running,
+.message-delegation-status.is-queued {
+  color: var(--success);
+}
+
+.message-delegation-status.is-failed,
+.message-delegation-status.is-stopped,
+.message-delegation-status.is-interrupted {
+  color: var(--danger);
+}
+
+.message-delegation-task {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.message-delegation-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 11px;
+}
+
+.message-delegation-report summary {
+  color: var(--accent);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.message-delegation-report pre {
+  max-height: 220px;
+  margin: 6px 0 0;
+  padding: 8px;
+  overflow: auto;
+  border-radius: var(--radius-s);
+  background: var(--bg-1);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* ---------------- Sous-agents ---------------- */
 
-/* Capsule flottante ancrée en haut à droite de la conversation : les
-   pastilles résument chaque mission, le détail s'ouvre dans un popover
-   flottant. Hors flux (position absolue) : aucune hauteur consommée,
-   et le composant ne rend rien (0 px) sans sous-agent. */
+/* Bandeau des sous-agents : témoin visible juste au-dessus du composer, dans
+   le flux pour ne jamais recouvrir les messages. Le détail s'ouvre dans un
+   popover flottant au-dessus du bandeau. Rien n'est rendu (0 px) sans
+   sous-agent. */
 .subagent-rail {
-  position: absolute;
-  top: var(--space-3);
-  right: var(--window-gutter);
+  position: relative;
   z-index: 6;
   display: flex;
-  justify-content: flex-end;
-  max-width: min(560px, calc(100% - var(--window-gutter) * 2));
+  flex: 0 0 auto;
+  justify-content: center;
+  width: 100%;
+  padding: 0 var(--window-gutter) var(--space-2);
   pointer-events: none;
 }
 
@@ -2752,7 +2888,7 @@ body.grain-on::before {
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
-  max-width: 100%;
+  max-width: min(560px, 100%);
   padding: 3px 3px 3px 9px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
@@ -2912,7 +3048,7 @@ body.grain-on::before {
 .subagent-popover {
   position: absolute;
   right: 0;
-  top: calc(100% + var(--space-2));
+  bottom: calc(100% + var(--space-2));
   z-index: 40;
   width: min(420px, 78vw);
   max-height: min(58vh, 440px);

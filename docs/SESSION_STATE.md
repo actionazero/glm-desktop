@@ -1,3 +1,47 @@
+# État de session — 2026-12-19 — Release 2.16.2 (délégation Dots fiable et témoin visible)
+
+## Correctif 2.16.2 — délégation Dots fiable et témoin visible
+
+- Demande : la délégation aux bots compagnons semblait ne pas fonctionner et
+  aucun témoin ne la montrait ; contrôler, tester sur l'application avant
+  release et installer.
+- Constat : la 2.16.1 exposait bien `delegate_to_bot` et le catalogue, et une
+  demande explicite déclenchait la délégation, mais (1) la consigne placée au
+  milieu du prompt n'était pas suivie sur les demandes naturelles comme
+  « crée une page web… », (2) le seul témoin était le rail flottant en haut à
+  droite qui recouvrait le message utilisateur, (3) les appels d'outil étaient
+  repliés dans « N outils utilisés ».
+- Implémentation :
+  - `append_bot_delegation_prompt` déplacé en **fin de prompt système** avec
+    une règle prioritaire (« tu DOIS lancer comme sous-agent »), des exemples
+    de routage par bot et le catalogue des bots actifs ; description de
+    `delegate_to_bot` alignée ;
+  - nouvelles cartes de témoin dans `MessageItem` : section « Bots Dots
+    mobilisés » avec avatar Dot, « Délégation à <bot> », mission, statut en
+    direct depuis `useSubagentsStore`, erreur et rapport final repliable ;
+    cartes affichées dès l'appel `delegate_to_bot` ; i18n fr/en ; styles
+    Graphite Aurora ;
+  - `SubagentPanel` : rail dans le flux juste au-dessus du composer (plus de
+    recouvrement des messages), pastilles avec nom du bot et avatar Dot,
+    popover ouvert vers le haut ; tests Vitest dédiés
+    (`MessageDelegation.test.tsx`, `SubagentPanel.test.tsx`).
+- Tests réels sur l'application (UI Wayland, base isolée, binaire debug
+  construit depuis le checkout) :
+  - serveur OpenAI local mocké : les requêtes capturées confirment que le
+    parent reçoit la règle Dots, le catalogue et `delegate_to_bot` (132 outils)
+    tandis que les sous-agents (130 outils) ne reçoivent pas `delegate_to_bot` ;
+    captures UI : cartes Designer + Rédacteur « Terminé » avec rapports et rail
+    « 2 · Designer · Rédacteur » au-dessus du composer ;
+  - provider réel configuré (`deepseek-v4.1-flash-1214`) sur « tu peux me
+    créer une page web pour une pub sur le Maroc » : `delegate_to_bot` appelé
+    automatiquement pour Designer et Rédacteur, rail « 2 en cours » visible
+    dans l'interface (application arrêtée après constat pour limiter les
+    coûts).
+- Tests automatisés : `pnpm check` vert, **310 tests Vitest / 71 fichiers**,
+  **644 tests Rust passés / 24 ignorés**, **38 tests E2E / 11 fichiers**,
+  axe-core 0 violation ; audits `pnpm audit`, `cargo audit`, `cargo deny` OK.
+  Aucun changement de schéma SQLite (v32), aucune nouvelle dépendance.
+
 # État de session — 2026-12-19 — Release 2.16.1 (collaboration des bots Dots)
 
 ## Correctif 2.16.1 — bots compagnons utilisables comme sous-agents

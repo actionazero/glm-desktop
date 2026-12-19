@@ -189,10 +189,6 @@ fn build_system_prompt(
         .map(str::to_string)
         .unwrap_or_else(|| DEFAULT_SYSTEM_PROMPT.to_string());
 
-    // Collaboration entre bots (Dots) : GLM et les autres bots compagnons
-    // peuvent déléguer des volets spécialisés à un bot via l'outil dédié.
-    append_bot_delegation_prompt(db, &session, bot.as_ref(), &mut prompt);
-
     // Mémoire persistante de l'utilisateur (tous providers) : souvenirs
     // pertinents issus du rappel sémantique + FTS5 (RRF), ou repli prioritaire.
     if !user_memories.is_empty() {
@@ -308,6 +304,9 @@ fn build_system_prompt(
             }
         }
     }
+    // Collaboration entre bots (Dots) : placée en fin de prompt pour rester
+    // la consigne la plus récente avant la génération.
+    append_bot_delegation_prompt(db, &session, bot.as_ref(), &mut prompt);
     Ok(prompt)
 }
 
@@ -354,8 +353,9 @@ fn append_bot_delegation_prompt(
         return;
     }
     prompt.push_str(
-        "\n\n## Bots compagnons (sous-agents disponibles)\n\
-Tu travailles avec une équipe de bots compagnons (Dots). Quand l'utilisateur te confie une tâche ou une mission, décompose-la et délègue les volets spécialisés aux bots les plus adaptés avec l'outil `delegate_to_bot` (paramètres : `bot` = identifiant ou nom, `task` = mission précise et autonome). Chaque bot lancé travaille comme sous-agent en arrière-plan avec sa persona, son modèle, ses outils et son budget. Tu peux lancer plusieurs bots en parallèle, puis récupérer leurs rapports avec `wait_subagent` (subagent_id fourni par delegate_to_bot) avant de vérifier, synthétiser et répondre. Ne te délègue jamais à toi-même et ne prétends pas qu'un bot a travaillé sans avoir récupéré son rapport. Pour une demande simple, réponds directement.\n\
+        "\n\n## Collaboration Dots — règle prioritaire\n\
+Tu travailles avec une équipe de bots compagnons (Dots) spécialisés. AVANT d'exécuter une demande toi-même, vérifie si un bot compagnon correspond à un volet de la tâche : si oui, tu DOIS le lancer comme sous-agent avec l'outil `delegate_to_bot` (paramètres : `bot` = identifiant ou nom exact, `task` = mission précise et autonome), puis récupérer son rapport avec `wait_subagent` (subagent_id fourni par delegate_to_bot) avant de poursuivre. Ne fais pas toi-même le travail spécialisé quand un bot adapté existe.\n\
+Décompose les demandes en volets et lance plusieurs bots en parallèle quand c'est utile. Exemples : page web ou application → Designer (design), Rédacteur (textes), Coder (code) ; recherche ou veille → Researcher ; données ou SQL → Analyste de données / SQL ; sécurité → Sécurité ; infrastructure → DevOps ; pédagogie → Tuteur ; traduction → Traducteur ; planning → Chef de projet ; cadrage produit → Chef de produit. Pour une simple salutation, une question triviale ou une demande de conversation, réponds directement. Ne te délègue jamais à toi-même et ne prétends jamais qu'un bot a travaillé sans avoir récupéré son rapport.\n\
 Bots disponibles :\n",
     );
     for bot in targets {
@@ -1922,7 +1922,8 @@ mod tests {
         let db = glm_memory::Db::open_in_memory().expect("db");
         let session = db.create_session("Test", None, "glm").expect("session");
         let prompt = system_prompt(&db, &session.id).expect("prompt");
-        assert!(prompt.contains("Bots compagnons (sous-agents disponibles)"));
+        assert!(prompt.contains("Collaboration Dots — règle prioritaire"));
+        assert!(prompt.contains("tu DOIS le lancer comme sous-agent"));
         assert!(prompt.contains("delegate_to_bot"));
         assert!(prompt.contains("`sql` — SQL"));
         assert!(prompt.contains("`analyste-donnees` — Analyste de données"));
@@ -1931,7 +1932,7 @@ mod tests {
         // Effort faible : délégation masquée comme les sous-agents.
         db.set_setting("agent.effort", "low").expect("effort");
         let prompt = system_prompt(&db, &session.id).expect("prompt");
-        assert!(!prompt.contains("Bots compagnons (sous-agents disponibles)"));
+        assert!(!prompt.contains("Collaboration Dots — règle prioritaire"));
         assert!(!prompt.contains("delegate_to_bot"));
         db.set_setting("agent.effort", "medium").expect("effort");
 
@@ -1957,7 +1958,7 @@ mod tests {
             .create_session("Test restreint", None, &restricted.id)
             .expect("session");
         let prompt = system_prompt(&db, &restricted_session.id).expect("prompt");
-        assert!(!prompt.contains("Bots compagnons (sous-agents disponibles)"));
+        assert!(!prompt.contains("Collaboration Dots — règle prioritaire"));
     }
 
     #[test]

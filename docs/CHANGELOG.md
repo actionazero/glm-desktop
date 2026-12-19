@@ -2,6 +2,44 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.16.2] — 2026-12-19
+
+### Corrigé
+- **Délégation Dots fiable** : la règle de collaboration est déplacée en fin de
+  prompt système (consigne prioritaire, exemples de routage vers Designer,
+  Rédacteur, Coder, Researcher, Analyste de données, SQL, Sécurité, DevOps,
+  Tuteur, Traducteur, Chef de projet, Chef de produit, et catalogue des bots
+  actifs) et la description de `delegate_to_bot` est renforcée. Une demande
+  naturelle sans nommer les bots déclenche désormais la délégation.
+- **Témoin visible dans la conversation** : chaque appel `delegate_to_bot`
+  affiche une carte « Bots Dots mobilisés » avec avatar Dot, nom du bot,
+  mission, statut en direct (en attente / en cours / terminé / échec), erreur
+  éventuelle et rapport final repliable.
+- **Rail des sous-agents repositionné** : il quitte le flottant en haut à
+  droite (qui recouvrait les messages) pour s'afficher dans le flux juste
+  au-dessus du composer ; les pastilles de bots affichent le nom du bot et le
+  popover s'ouvre vers le haut.
+- **Version 2.16.2** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD` et la documentation de release. Aucun
+  changement de schéma SQLite (v32), aucune nouvelle dépendance.
+
+### Vérifié
+- `pnpm check` vert : **310 tests Vitest / 71 fichiers**, **644 tests Rust
+  passés / 24 ignorés**, **38 tests E2E / 11 fichiers**, axe-core 0 violation,
+  `cargo fmt --check`, clippy `--workspace --all-targets -D warnings`.
+- Tests ciblés : carte de délégation (statut en direct, rapport, absence sans
+  appel), rail Dot avec nom du bot, prompt de délégation, auto-délégation
+  refusée, mission réelle d'un bot délégué.
+- **Test sur l'application réelle** (UI Wayland, base isolée) : avec un
+  serveur OpenAI local mocké, le payload envoyé au modèle contient la règle
+  Dots, le catalogue et l'outil `delegate_to_bot` ; les sous-agents ne
+  reçoivent pas l'outil de délégation ; les cartes « Bots Dots mobilisés »
+  (Designer, Rédacteur) et le rail au-dessus du composer affichent les statuts
+  en direct puis les rapports. Test réel avec le provider configuré
+  (`deepseek-v4.1-flash-1214`) sur « tu peux me créer une page web pour une
+  pub sur le Maroc » : délégation automatique Designer + Rédacteur et témoin
+  affiché dans l'interface.
+
 ## [2.16.1] — 2026-12-19
 
 ### Corrigé

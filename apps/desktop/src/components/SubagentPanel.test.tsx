@@ -133,8 +133,10 @@ describe("SubagentPanel", () => {
     });
     const { container } = render(<SubagentPanel />);
     expect(container.querySelector('.subagent-chip-bot .dot[data-seed="sql"]')).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Optimiser la requête/ }));
-    expect(screen.getByText("SQL")).toBeTruthy();
+    const chip = screen.getByRole("button", { name: /Optimiser la requête/ });
+    expect(chip.textContent).toContain("SQL");
+    fireEvent.click(chip);
+    expect(screen.getByRole("dialog").textContent).toContain("SQL");
     expect(
       container.querySelector('.subagent-role-badge .subagent-chip-bot .dot[data-seed="sql"]'),
     ).toBeTruthy();

@@ -318,7 +318,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "delegate_to_bot".into(),
-                description: "Délègue une mission à un bot compagnon (Dot) de la Botothèque et le lance comme sous-agent en arrière-plan avec sa persona, son modèle, ses outils et son budget. Accepte l'identifiant ou le nom du bot et une mission claire et autonome. Retourne un identifiant à suivre avec wait_subagent ; plusieurs bots peuvent travailler en parallèle. N'utilise jamais ce bot pour te déléguer à toi-même.".into(),
+                description: "RÈGLE PRIORITAIRE : dès qu'une tâche comporte un volet spécialisé couvert par un bot compagnon (Dot), tu DOIS le déléguer avec cet outil au lieu de le faire toi-même. Lance le bot comme sous-agent en arrière-plan avec sa persona, son modèle, ses outils et son budget. Accepte l'identifiant ou le nom exact du bot et une mission claire et autonome. Retourne un identifiant à suivre avec wait_subagent ; plusieurs bots peuvent travailler en parallèle. N'utilise jamais ce bot pour te déléguer à toi-même.".into(),
                 parameters: schema(
                     json!({
                         "bot": {

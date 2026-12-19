@@ -145,7 +145,9 @@ export function SubagentPanel() {
                     </span>
                   )
                 )}
-                <span className="subagent-chip-task">{view.task}</span>
+                <span className="subagent-chip-task">
+                  {isBotView(view) ? (roleName ?? view.task) : view.task}
+                </span>
               </button>
             );
           })}
