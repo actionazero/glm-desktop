@@ -41,6 +41,43 @@
     carte « Terminé » affichés, UI réactive.
 - `pnpm check` vert : 316 Vitest / 72 fichiers, 650 Rust / 24 ignorés,
   38 E2E / 11 fichiers, axe 0, fmt/clippy OK.
+- Audits : `cargo audit` 0 vulnérabilité (2 avertissements unmaintained
+  autorisés : chrono, ttf-parser), `cargo deny check` OK, `pnpm audit --prod
+  --audit-level=high` sans vulnérabilité connue.
+
+## Publication et installation
+
+- Assets : `glm-desktop-2.16.5-1-x86_64.pkg.tar.zst` (20 740 271 octets,
+  SHA256 `c680e2a04383c8b1d5f782b53b8d3904b157e98bef9a4660d4edded7bb490e16`) ;
+  `GLM-Desktop_2.16.5_amd64.AppImage` (119 126 520 octets, SHA256
+  `0ec16fa4d860678cff63638c3dc66b42e0d3ebb5eb13aaaecac68ac929014164`) ;
+  `SHA256SUMS` + signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=1139`).
+- Publication : tag signé GPG `v2.16.5` sur `9e7b296`, branche `main` poussée,
+  release GitHub `https://github.com/actionazero/glm-desktop/releases/tag/v2.16.5`
+  (7 assets).
+- Installation locale : `pkexec pacman -U` OK, `pacman -Q glm-desktop` =
+  `2.16.5-1`, `glm --version` = `glm 2.16.5`, `glm doctor` OK,
+  `pacman -Qkk` = 22 fichiers / 0 modifié ; démarrage installé sur base
+  isolée `GLM_STARTUP_MS=701`.
+- Vérification sur l'application **installée** (base isolée, UI Wayland plein
+  écran, provider réel `deepseek-v4.1-flash-1214`) :
+  - délégation Rédacteur : `WebKitWebProcess` 26–39 % CPU pendant
+    l'exécution, rapport de 1 706 caractères, carte « Délégation à Rédacteur ·
+    Terminé » et rapport affichés ;
+  - streaming d'une réponse Markdown de ~10 800 caractères avec tableaux :
+    `WebKitWebProcess` 45–69 % CPU (contre 100–135 % en 2.16.4), retour à
+    1–2 % au repos, aucun nouveau coredump.
+
+## Nettoyage
+
+- Toolchain temporaire `/tmp/opencode/glm-tools` (pnpm, cargo-audit,
+  cargo-deny), répertoires de test `/tmp/opencode/{freeze-test,fix-test,app-test,appimage-test}`,
+  répertoire de release `/tmp/opencode/glm-release-2.16.5`, captures et
+  diagnostics temporaires supprimés ; `target/`, `node_modules/`,
+  `apps/desktop/{dist,node_modules,e2e-artifacts,src-tauri/gen}`, `pkg/`,
+  `src/`, paquets locaux et caches temporaires supprimés ; arbre git propre
+  sur `main`.
 
 # État de session — 2026-12-19 — Release 2.16.4 (rapports des bots Dots toujours livrés)
 

@@ -126,16 +126,18 @@ Tool-calling vérifié en local avec `qwen3:8b` : `list_directory` exécuté en
 pleine génération (2 itérations, réponse « 10 »), et avec `qwen2.5:1.5b`.
 
 
-## Paquet final installé (v2.16.4)
+## Paquet final installé (v2.16.5)
 
 Paquet Arch local construit avec `makepkg -f --nodeps` et installé avec
 `pkexec pacman -U` :
 
 | Métrique | Valeur |
 |---|---|
-| Version | `glm-desktop 2.16.4-1` / `glm 2.16.4` |
-| Archive | `glm-desktop-2.16.4-1-x86_64.pkg.tar.zst` (~20 Mo) |
-| Démarrage interface prête | 543 ms installé / 1293 ms AppImage (`GLM_STARTUP_MS`, base isolée) |
-| Optimisations | sections Réglages lazy, listes virtualisées > 100, CSS par vue |
+| Version | `glm-desktop 2.16.5-1` / `glm 2.16.5` |
+| Archive | `glm-desktop-2.16.5-1-x86_64.pkg.tar.zst` (~20 Mo) |
+| Démarrage interface prête | 701 ms installé / 1139 ms AppImage (`GLM_STARTUP_MS`, base isolée) |
+| Streaming plein écran (~10 800 car., tableaux) | `WebKitWebProcess` 45–69 % CPU (contre 100–135 % en 2.16.4), 1–2 % au repos |
+| Sous-agent Rédacteur en cours (plein écran) | 26–39 % CPU `WebKitWebProcess` |
+| Optimisations | streaming coalescé (100 ms, 250 ms > 4 000 car.), Markdown mémoïsé, sans animation CSS infinie dans le chat |
 | Migration SQLite | aucune (schéma v32 inchangé) |
 

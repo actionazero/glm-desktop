@@ -50,6 +50,32 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - `pnpm check` vert : **316 tests Vitest / 72 fichiers**, **650 tests Rust
   passés / 24 ignorés**, **38 tests E2E / 11 fichiers**, axe-core 0 violation,
   `cargo fmt --check`, clippy `--workspace --all-targets -D warnings`.
+- Audits `pnpm audit --prod --audit-level=high`, `cargo audit`, `cargo deny`
+  OK (2 avertissements `unmaintained` autorisés).
+
+### Assets
+- `glm-desktop-2.16.5-1-x86_64.pkg.tar.zst` (20 740 271 octets, SHA256
+  `c680e2a04383c8b1d5f782b53b8d3904b157e98bef9a4660d4edded7bb490e16`) ;
+- `GLM-Desktop_2.16.5_amd64.AppImage` (119 126 520 octets, SHA256
+  `0ec16fa4d860678cff63638c3dc66b42e0d3ebb5eb13aaaecac68ac929014164`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=1139`).
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.16.5-1`,
+  `glm --version` = `glm 2.16.5`, `glm doctor` OK, `pacman -Qkk` =
+  22 fichiers / 0 fichier modifié ; démarrage installé sur base isolée
+  `GLM_STARTUP_MS=701`.
+- **Vérification sur l'application installée** (base isolée, UI Wayland
+  plein écran, provider réel `deepseek-v4.1-flash-1214`) :
+  - délégation Rédacteur : `WebKitWebProcess` **26–39 % CPU** pendant
+    l'exécution, rapport de 1 706 caractères, carte « Délégation à Rédacteur ·
+    Terminé » et rapport affichés ;
+  - streaming d'une réponse Markdown de ~10 800 caractères avec tableaux :
+    `WebKitWebProcess` **45–69 % CPU** (contre **100–135 %** mesurés en
+    2.16.4), retour à **1–2 %** au repos, aucun nouveau coredump.
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.16.5`
+  (commit `9e7b296`, tag signé GPG `v2.16.5`, 7 assets).
 
 ## [2.16.4] — 2026-12-19
 
