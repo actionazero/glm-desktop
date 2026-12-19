@@ -37,6 +37,21 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   réelle d'un bot délégué via serveur Ollama factice (rapport et statistiques),
   rendu Dot dans le rail des sous-agents.
 
+### Assets
+- `glm-desktop-2.16.1-1-x86_64.pkg.tar.zst` (20 723 804 octets, SHA256
+  `20cf1670992a3c05dbda539a5a3e3bdd92b582582bfda387b1ba8c5a53af7098`) ;
+- `GLM-Desktop_2.16.1_amd64.AppImage` (119 122 424 octets, SHA256
+  `900bc56557f900fbf7294e7b9ed39a3315adbe2959bb51829fff2dc151c3b45e`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=1268`).
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.16.1-1`,
+  `glm --version` = `glm 2.16.1`, `glm doctor` OK ; démarrage installé sur
+  base isolée `GLM_STARTUP_MS=556`.
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.16.1`
+  (commit `c2d8ee3`, tag signé GPG `v2.16.1`, 7 assets).
+
 ## [2.16.0] — 2026-12-18
 
 ### Ajouté
