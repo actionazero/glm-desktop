@@ -46,6 +46,25 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - Audits `pnpm audit --prod --audit-level=high`, `cargo audit`, `cargo deny`
   OK (2 avertissements `unmaintained` autorisés).
 
+### Assets
+- `glm-desktop-2.16.4-1-x86_64.pkg.tar.zst` (20 738 109 octets, SHA256
+  `e3e2ff16b4ff3a5cda57f394e46d3bebe4fc1a4a03c1b4c857c6a795d67d05b9`) ;
+- `GLM-Desktop_2.16.4_amd64.AppImage` (119 126 520 octets, SHA256
+  `8dd1b3c4dce7ab272c20b70838496bf2379080540617f4c1ac1491ebce295cfe`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=1293`).
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.16.4-1`,
+  `glm --version` = `glm 2.16.4`, `glm doctor` OK ; démarrage installé sur
+  base isolée `GLM_STARTUP_MS=543`.
+- **Vérification sur l'application installée** (base isolée, serveur OpenAI
+  mocké) : bot Researcher poussé à 20 itérations d'outils puis synthèse finale
+  sans outil → statut `done`, rapport final non vide de 111 caractères
+  (43 messages, 1 662 caractères dans le contexte), transmis à GLM.
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.16.4`
+  (commit `a0486e8`, tag signé GPG `v2.16.4`, 7 assets).
+
 ## [2.16.3] — 2026-12-19
 
 ### Corrigé

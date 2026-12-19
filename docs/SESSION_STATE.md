@@ -42,6 +42,36 @@
   38 E2E, axe 0. Aucun changement de schéma SQLite (v32), aucune nouvelle
   dépendance.
 
+## Publication et installation
+
+- Assets : `glm-desktop-2.16.4-1-x86_64.pkg.tar.zst` (20 738 109 octets,
+  SHA256 `e3e2ff16b4ff3a5cda57f394e46d3bebe4fc1a4a03c1b4c857c6a795d67d05b9`) ;
+  `GLM-Desktop_2.16.4_amd64.AppImage` (119 126 520 octets, SHA256
+  `8dd1b3c4dce7ab272c20b70838496bf2379080540617f4c1ac1491ebce295cfe`) ;
+  `SHA256SUMS` + signatures `.asc` et `.minisig` vérifiées (GPG et
+  `minisign-verify`), AppImage lancée sur base isolée (`GLM_STARTUP_MS=1293`).
+- Publication : tag signé GPG `v2.16.4` sur `a0486e8`, branche `main` poussée,
+  release GitHub `https://github.com/actionazero/glm-desktop/releases/tag/v2.16.4`
+  (7 assets).
+- Installation locale : `pkexec pacman -U` OK, `pacman -Q glm-desktop` =
+  `2.16.4-1`, `glm --version` = `glm 2.16.4`, `glm doctor` OK ; démarrage
+  installé sur base isolée `GLM_STARTUP_MS=543`.
+- Vérification sur l'application **installée** (base isolée, serveur OpenAI
+  mocké) : Researcher poussé à 20 itérations d'outils puis synthèse finale
+  `tools_count=0` (43 messages, 1 662 caractères) → statut `done`,
+  `budget_exhausted=1`, rapport final non vide de 111 caractères transmis à
+  GLM.
+
+## Nettoyage
+
+- Toolchain temporaire `/tmp/opencode/glm-tools`, test applicatif
+  `/tmp/opencode/app-test`, diagnostic `/tmp/opencode/diag`, répertoire de
+  release `/tmp/opencode/glm-release-2.16.4`, vérification Minisign, notes,
+  logs, `target/`, `node_modules/`,
+  `apps/desktop/{dist,node_modules,e2e-artifacts,src-tauri/gen}`, `pkg/`,
+  `src/`, paquets locaux et caches temporaires supprimés ; arbre git propre
+  sur `main`.
+
 # État de session — 2026-12-19 — Release 2.16.3 (plafond quotidien fiable)
 
 ## Correctif 2.16.3 — plafond quotidien fiable, visible et cohérent
