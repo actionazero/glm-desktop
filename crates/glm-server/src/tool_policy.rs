@@ -35,6 +35,7 @@ pub const BLOCKED_TOOLS: &[&str] = &[
     "run_in_background",
     "browser_evaluate",
     "spawn_subagent",
+    "delegate_to_bot",
     // Écriture / Git
     "write_file",
     "edit_file",
@@ -130,6 +131,7 @@ mod tests {
             "mcp__filesystem__write",
             "save_memory",
             "browser_click",
+            "delegate_to_bot",
         ] {
             assert!(is_tool_blocked(name), "{name} doit être bloqué");
         }

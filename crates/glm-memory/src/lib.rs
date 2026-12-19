@@ -32,6 +32,8 @@ pub use rag::{
 
 pub const SCHEMA_VERSION: i64 = 32;
 pub const DATABASE_FILE: &str = "glm.db";
+/// Préfixe de `template_id` identifiant un bot compagnon délégué comme sous-agent.
+pub const SUBAGENT_BOT_PREFIX: &str = "bot:";
 /// Longueur maximale d'un souvenir utilisateur (extrait ou manuel).
 pub const USER_MEMORY_MAX_CHARS: usize = 300;
 pub const DEFAULT_SESSION_TITLE: &str = "Nouveau chat";
@@ -2917,45 +2919,97 @@ impl Db {
         Ok(())
     }
 
-    /// Statistiques agrégées d'un bot (messages, tokens, coût, providers).
+    /// Statistiques agrégées d'un bot (messages, tokens, coût, providers),
+    /// incluant les missions exécutées comme sous-agent (`delegate_to_bot`).
     pub fn bot_stats(&self, bot_id: &str) -> Result<BotStats, MemoryError> {
         let connection = self.lock()?;
+        let mut stats = {
+            let mut statement = connection.prepare(
+                "SELECT COUNT(m.id),
+                        COALESCE(SUM(m.tokens_in), 0),
+                        COALESCE(SUM(m.tokens_out), 0),
+                        COALESCE(SUM(m.cost_usd), 0.0),
+                        MAX(m.created_at),
+                        GROUP_CONCAT(DISTINCT COALESCE(p.name, m.provider_id))
+                 FROM sessions s
+                 LEFT JOIN messages m ON m.session_id = s.id
+                 LEFT JOIN providers p ON p.id = m.provider_id
+                 WHERE s.bot_id = ?1",
+            )?;
+            statement.query_row([bot_id], |row| {
+                let providers: Option<String> = row.get(5)?;
+                Ok(BotStats {
+                    bot_id: bot_id.to_string(),
+                    messages: row.get(0)?,
+                    tokens_in: row.get(1)?,
+                    tokens_out: row.get(2)?,
+                    cost_usd: row.get(3)?,
+                    last_used_at: row.get(4)?,
+                    providers: providers
+                        .map(|value| {
+                            let mut list: Vec<String> = value
+                                .split(',')
+                                .map(str::trim)
+                                .filter(|entry| !entry.is_empty())
+                                .map(str::to_string)
+                                .collect();
+                            list.sort();
+                            list.dedup();
+                            list
+                        })
+                        .unwrap_or_default(),
+                })
+            })?
+        };
+        let template_id = format!("{}{bot_id}", crate::SUBAGENT_BOT_PREFIX);
         let mut statement = connection.prepare(
-            "SELECT COUNT(m.id),
-                    COALESCE(SUM(m.tokens_in), 0),
-                    COALESCE(SUM(m.tokens_out), 0),
-                    COALESCE(SUM(m.cost_usd), 0.0),
-                    MAX(m.created_at),
-                    GROUP_CONCAT(DISTINCT COALESCE(p.name, m.provider_id))
-             FROM sessions s
-             LEFT JOIN messages m ON m.session_id = s.id
-             LEFT JOIN providers p ON p.id = m.provider_id
-             WHERE s.bot_id = ?1",
+            "SELECT COUNT(*),
+                    COALESCE(SUM(r.tokens_in), 0),
+                    COALESCE(SUM(r.tokens_out), 0),
+                    COALESCE(SUM(r.cost_usd), 0.0),
+                    MAX(r.created_at),
+                    GROUP_CONCAT(DISTINCT COALESCE(p.name, r.provider_id))
+             FROM subagent_runs r
+             LEFT JOIN providers p ON p.id = r.provider_id
+             WHERE r.template_id = ?1",
         )?;
-        let stats = statement.query_row([bot_id], |row| {
-            let providers: Option<String> = row.get(5)?;
-            Ok(BotStats {
-                bot_id: bot_id.to_string(),
-                messages: row.get(0)?,
-                tokens_in: row.get(1)?,
-                tokens_out: row.get(2)?,
-                cost_usd: row.get(3)?,
-                last_used_at: row.get(4)?,
-                providers: providers
-                    .map(|value| {
-                        let mut list: Vec<String> = value
-                            .split(',')
-                            .map(str::trim)
-                            .filter(|entry| !entry.is_empty())
-                            .map(str::to_string)
-                            .collect();
-                        list.sort();
-                        list.dedup();
-                        list
-                    })
-                    .unwrap_or_default(),
-            })
+        let (runs, tokens_in, tokens_out, cost_usd, last_used_at, providers): (
+            i64,
+            i64,
+            i64,
+            f64,
+            Option<i64>,
+            Option<String>,
+        ) = statement.query_row([template_id], |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+                row.get(5)?,
+            ))
         })?;
+        stats.messages += runs;
+        stats.tokens_in += tokens_in;
+        stats.tokens_out += tokens_out;
+        stats.cost_usd += cost_usd;
+        stats.last_used_at = match (stats.last_used_at, last_used_at) {
+            (Some(left), Some(right)) => Some(left.max(right)),
+            (left, right) => left.or(right),
+        };
+        if let Some(joined) = providers {
+            for provider in joined
+                .split(',')
+                .map(str::trim)
+                .filter(|entry| !entry.is_empty())
+            {
+                if !stats.providers.iter().any(|existing| existing == provider) {
+                    stats.providers.push(provider.to_string());
+                }
+            }
+            stats.providers.sort();
+        }
         Ok(stats)
     }
 
@@ -9026,6 +9080,56 @@ mod m2_tests {
         );
         assert!(db.delete_memory(&other.id).is_ok());
         let _ = db.delete_bot(&bot.id);
+    }
+
+    #[test]
+    fn bot_stats_include_delegated_subagent_runs() {
+        let db = db();
+        let run = SubagentRun {
+            id: "sub-bot-stat".into(),
+            parent_session_id: "parent".into(),
+            task: "Optimiser une requête".into(),
+            worktree: "/tmp".into(),
+            branch: "espace de travail".into(),
+            template_id: Some("bot:sql".into()),
+            template_name: Some("SQL".into()),
+            template_icon: Some("sql".into()),
+            profile_id: None,
+            profile_name: None,
+            status: "done".into(),
+            output: String::new(),
+            reasoning: String::new(),
+            logs: "[]".into(),
+            report: "rapport".into(),
+            diff: String::new(),
+            files_changed: 0,
+            insertions: 0,
+            deletions: 0,
+            budget_used: 1,
+            budget_total: 20,
+            budget_exhausted: false,
+            tokens_in: 80,
+            tokens_out: 30,
+            cost_usd: 0.025,
+            provider_id: Some("ollama-local".into()),
+            model: Some("qwen".into()),
+            error: None,
+            created_at: 4_242,
+            updated_at: 4_242,
+            started_at: Some(4_242),
+            finished_at: Some(4_242),
+        };
+        db.save_subagent_run(&run).expect("save");
+        let stats = db.bot_stats("sql").expect("stats");
+        assert_eq!(stats.messages, 1);
+        assert_eq!(stats.tokens_in, 80);
+        assert_eq!(stats.tokens_out, 30);
+        assert!((stats.cost_usd - 0.025).abs() < 1e-9);
+        assert_eq!(stats.last_used_at, Some(4_242));
+        assert_eq!(stats.providers, vec!["Ollama (local)"]);
+        // Un autre bot n'est pas affecté par cette mission.
+        let other = db.bot_stats("designer").expect("stats designer");
+        assert_eq!(other.messages, 0);
     }
 
     #[test]

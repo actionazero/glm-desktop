@@ -3174,6 +3174,22 @@ body.grain-on::before {
   color: var(--accent);
 }
 
+.subagent-chip-bot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.subagent-role-badge .subagent-chip-bot {
+  width: 12px;
+  height: 12px;
+}
+
 .subagent-role-badge {
   display: inline-flex;
   align-items: center;

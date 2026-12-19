@@ -1,3 +1,51 @@
+# État de session — 2026-12-19 — Release 2.16.1 (collaboration des bots Dots)
+
+## Correctif 2.16.1 — bots compagnons utilisables comme sous-agents
+
+- Demande : GLM ne communiquait plus avec les autres bots compagnons (Dots) et
+  ne les faisait plus travailler comme sous-agents lorsqu'on lui confiait une
+  tâche ; rétablir ce comportement, publier la release et installer.
+- Implémentation :
+  - prompt système enrichi (`append_bot_delegation_prompt` dans `commands.rs`)
+    avec consigne de décomposition/délégation et catalogue des bots actifs
+    (identifiant, nom, résumé de persona, bot courant exclu), masqué en effort
+    faible ou si l'allowlist du bot courant exclut `delegate_to_bot` ;
+  - nouvel outil natif `delegate_to_bot(bot, task)` (sans approbation) :
+    résolution par identifiant ou nom (casse/accents via id), refus de
+    l'auto-délégation, lancement en arrière-plan via
+    `SubagentManager::spawn_bot` ; suivi standard (`wait_subagent`,
+    `subagent_status`, `cancel_subagent`), reprise après interruption ;
+  - rôle de bot : persona, provider/modèle du bot (sinon hérités), température,
+    top_p, max_tokens, allowlist d'outils/compétences, mémoires FTS du bot
+    pertinentes pour la mission, budget de 20 itérations ; identité portée par
+    `template_id = "bot:<id>"` (template_name = nom, template_icon = avatar
+    seed), sans changement de schéma SQLite (v32) ;
+  - interface : avatar Dot dans les pastilles et le détail du rail des
+    sous-agents (`SubagentPanel`) pour les bots délégués ;
+  - statistiques : `bot_stats` agrège aussi les missions exécutées comme
+    sous-agent (messages, tokens, coût, providers, dernière utilisation) ;
+  - garde-fous : `delegate_to_bot` et `spawn_subagent` retirés des outils des
+    sous-agents (anti-récursion), `delegate_to_bot` masqué en effort faible,
+    ajouté à la liste noire de l'API locale (`glm-server`) et aux marqueurs
+    d'injection ; outil exclu du serveur MCP intégré comme les autres outils
+    internes.
+- Tests ajoutés : résolution id/nom/erreur, rôle bot + allowlist + mémoires,
+  prompt de délégation (effort faible, bot restreint), auto-délégation et bot
+  inconnu refusés, mission réelle d'un bot délégué sur serveur Ollama factice
+  (rapport, usage, injection parente), statistiques de bot déléguées, rendu Dot
+  dans `SubagentPanel`.
+
+### Vérifications
+
+- `pnpm check` vert : **307 tests Vitest / 70 fichiers**, **644 tests Rust
+  passés / 24 ignorés** (637 avant + 7 nouveaux tests), **38 tests E2E / 11
+  fichiers**, axe-core 0 violation, `cargo fmt --check`, clippy
+  `--workspace --all-targets -D warnings`.
+- Audits : `pnpm audit --prod --audit-level=high` OK, `cargo audit` OK
+  (2 avertissements `unmaintained` autorisés), `cargo deny check` OK.
+- Départ réel du dépôt : **2.16.0** ; aucun changement de schéma SQLite (v32),
+  aucune nouvelle dépendance Cargo/pnpm.
+
 # État de session — 2026-12-18 — Release 2.16.0 (capacités étendues)
 
 ## Ajouté — capacités étendues (branche `feature/2.16.0-capacites`)

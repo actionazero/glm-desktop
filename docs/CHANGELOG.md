@@ -2,6 +2,41 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.16.1] — 2026-12-19
+
+### Corrigé
+- **Collaboration des bots compagnons (Dots) rétablie** : le prompt système
+  liste désormais les bots actifs (identifiant, nom, résumé de persona) et
+  invite GLM à décomposer chaque tâche pour déléguer les volets spécialisés.
+- **Nouvel outil `delegate_to_bot(bot, task)`** : résout un bot par identifiant
+  ou par nom, refuse l'auto-délégation et le lance comme sous-agent en
+  arrière-plan avec sa persona, son modèle/provider, ses paramètres
+  d'échantillonnage, son allowlist d'outils/compétences, ses mémoires
+  pertinentes et son budget propre (20 itérations par défaut). Le suivi passe
+  par les outils existants (`wait_subagent`, `subagent_status`,
+  `cancel_subagent`), le rail des sous-agents (avatar Dot), l'injection des
+  rapports dans la boucle parente et la reprise après interruption. Les
+  statistiques du bot incluent désormais ses missions déléguées.
+- **Garde-fous** : un sous-agent ne peut jamais relancer `delegate_to_bot` ni
+  `spawn_subagent` ; en effort faible, la délégation est masquée comme
+  `spawn_subagent` ; `delegate_to_bot` est ajouté à la liste noire de l'API
+  locale et aux marqueurs d'injection.
+- **Version 2.16.1** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD` et la documentation de release. Aucun
+  changement de schéma SQLite (v32), aucune nouvelle dépendance.
+
+### Vérifié
+- `pnpm check` vert : **307 tests Vitest / 70 fichiers**, **644 tests Rust
+  passés / 24 ignorés** (637 avant + 7 nouveaux tests), **38 tests E2E / 11
+  fichiers**, axe-core 0 violation, `cargo fmt --check`, clippy
+  `--workspace --all-targets -D warnings`.
+- Audits : `pnpm audit --prod --audit-level=high` OK, `cargo audit` OK
+  (2 avertissements `unmaintained` autorisés), `cargo deny check` OK.
+- Tests ciblés : bots résolus par id/nom, allowlist de bot filtrée, prompt de
+  délégation (effort faible et bot restreint), auto-délégation refusée, mission
+  réelle d'un bot délégué via serveur Ollama factice (rapport et statistiques),
+  rendu Dot dans le rail des sous-agents.
+
 ## [2.16.0] — 2026-12-18
 
 ### Ajouté

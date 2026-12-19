@@ -119,6 +119,27 @@ describe("SubagentPanel", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("affiche un avatar Dot pour un bot compagnon délégué", () => {
+    useSubagentsStore.setState({
+      views: [
+        view({
+          templateId: "bot:sql",
+          templateName: "SQL",
+          templateIcon: "sql",
+          task: "Optimiser la requête",
+        }),
+      ],
+      error: null,
+    });
+    const { container } = render(<SubagentPanel />);
+    expect(container.querySelector('.subagent-chip-bot .dot[data-seed="sql"]')).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Optimiser la requête/ }));
+    expect(screen.getByText("SQL")).toBeTruthy();
+    expect(
+      container.querySelector('.subagent-role-badge .subagent-chip-bot .dot[data-seed="sql"]'),
+    ).toBeTruthy();
+  });
+
   it("affiche une pastille par sous-agent et un compteur global", () => {
     useSubagentsStore.setState({
       views: [

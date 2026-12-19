@@ -28,6 +28,7 @@ télémétrie ni compte.
   migration et Doctor Données.
 - **Agents et outils** — flotte de 23 adaptateurs headless (23 routables,
   7 validés, sonde réelle `glm doctor agents --deep`), sous-agents spécialisés,
+  bots compagnons (Dots) délégables comme sous-agents (`delegate_to_bot`),
   worktrees Git isolés, 11 serveurs MCP préconfigurés dont Context7,
   Sequential Thinking, Memory, Fetch, Git et Time, MCP stdio/HTTP/SSE
   (protocole 2025-06-18), Computer Use Wayland, automatisations, bibliothèque
@@ -59,7 +60,7 @@ télémétrie ni compte.
   bots, compétences, connecteurs, automatisations, prompts, réglages), sans
   nouvel index, moins de 100 ms.
 - **Qualité mesurée** — `pnpm check` vert : 306 tests Vitest / 70 fichiers,
-  637 tests Rust passés (24 ignorés), 38 tests E2E / 11 fichiers ; axe-core : **0 violation**
+  644 tests Rust passés (24 ignorés), 38 tests E2E / 11 fichiers ; axe-core : **0 violation**
   sur les 14 vues auditées, ESLint strict + Prettier.
 
 ## Captures
@@ -77,13 +78,13 @@ Seuls le **paquet Arch local** et l'**AppImage** sont pris en charge.
 ```bash
 # Arch / Omarchy — paquet local
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.16.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.16.0
+pkexec pacman -U glm-desktop-2.16.1-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.16.1
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage
-chmod +x GLM-Desktop_2.16.0_amd64.AppImage
-./GLM-Desktop_2.16.0_amd64.AppImage
+chmod +x GLM-Desktop_2.16.1_amd64.AppImage
+./GLM-Desktop_2.16.1_amd64.AppImage
 ```
 
 Prérequis Arch : `base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1 libsoup3`,
@@ -103,8 +104,8 @@ Clé de signature : `46FCE34AF0175C79A90B3D75821961D28AC97C4C`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.16.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.16.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.16.1-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.16.1-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé

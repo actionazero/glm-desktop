@@ -189,6 +189,10 @@ fn build_system_prompt(
         .map(str::to_string)
         .unwrap_or_else(|| DEFAULT_SYSTEM_PROMPT.to_string());
 
+    // Collaboration entre bots (Dots) : GLM et les autres bots compagnons
+    // peuvent déléguer des volets spécialisés à un bot via l'outil dédié.
+    append_bot_delegation_prompt(db, &session, bot.as_ref(), &mut prompt);
+
     // Mémoire persistante de l'utilisateur (tous providers) : souvenirs
     // pertinents issus du rappel sémantique + FTS5 (RRF), ou repli prioritaire.
     if !user_memories.is_empty() {
@@ -305,6 +309,63 @@ fn build_system_prompt(
         }
     }
     Ok(prompt)
+}
+
+/// Première ligne lisible de la persona d'un bot, tronquée pour le catalogue.
+fn bot_persona_summary(persona: &str) -> String {
+    let line = persona
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default();
+    let compact = line.split_whitespace().collect::<Vec<_>>().join(" ");
+    if compact.chars().count() > 130 {
+        format!("{}…", compact.chars().take(129).collect::<String>())
+    } else {
+        compact
+    }
+}
+
+/// Ajoute au prompt système le catalogue des bots compagnons utilisables
+/// comme sous-agents, avec la consigne de leur déléguer les volets adaptés.
+fn append_bot_delegation_prompt(
+    db: &glm_memory::Db,
+    session: &glm_memory::Session,
+    current_bot: Option<&glm_memory::Bot>,
+    prompt: &mut String,
+) {
+    if !crate::chat::Effort::load(db).allows_tool("delegate_to_bot") {
+        return;
+    }
+    let allowed_for_bot = current_bot
+        .map(|bot| crate::tools::tool_allowed_for_bot(bot, "delegate_to_bot"))
+        .unwrap_or(true);
+    if !allowed_for_bot {
+        return;
+    }
+    let Ok(bots) = db.list_bots() else {
+        return;
+    };
+    let targets: Vec<glm_memory::Bot> = bots
+        .into_iter()
+        .filter(|bot| bot.id != session.bot_id && bot.status == "active")
+        .collect();
+    if targets.is_empty() {
+        return;
+    }
+    prompt.push_str(
+        "\n\n## Bots compagnons (sous-agents disponibles)\n\
+Tu travailles avec une équipe de bots compagnons (Dots). Quand l'utilisateur te confie une tâche ou une mission, décompose-la et délègue les volets spécialisés aux bots les plus adaptés avec l'outil `delegate_to_bot` (paramètres : `bot` = identifiant ou nom, `task` = mission précise et autonome). Chaque bot lancé travaille comme sous-agent en arrière-plan avec sa persona, son modèle, ses outils et son budget. Tu peux lancer plusieurs bots en parallèle, puis récupérer leurs rapports avec `wait_subagent` (subagent_id fourni par delegate_to_bot) avant de vérifier, synthétiser et répondre. Ne te délègue jamais à toi-même et ne prétends pas qu'un bot a travaillé sans avoir récupéré son rapport. Pour une demande simple, réponds directement.\n\
+Bots disponibles :\n",
+    );
+    for bot in targets {
+        prompt.push_str(&format!(
+            "- `{}` — {} : {}\n",
+            bot.id,
+            bot.name,
+            bot_persona_summary(&bot.persona)
+        ));
+    }
 }
 
 /// Ajoute les images jointes (base64) au dernier message utilisateur.
@@ -1854,6 +1915,49 @@ mod tests {
         assert_eq!(parsed.skills, vec!["revue-code"]);
         assert_eq!(parsed.temperature, Some(0.2));
         assert!(parse_bot_export("{\"format\":\"autre\"}").is_err());
+    }
+
+    #[test]
+    fn prompt_liste_les_bots_compagnons_pour_delegation() {
+        let db = glm_memory::Db::open_in_memory().expect("db");
+        let session = db.create_session("Test", None, "glm").expect("session");
+        let prompt = system_prompt(&db, &session.id).expect("prompt");
+        assert!(prompt.contains("Bots compagnons (sous-agents disponibles)"));
+        assert!(prompt.contains("delegate_to_bot"));
+        assert!(prompt.contains("`sql` — SQL"));
+        assert!(prompt.contains("`analyste-donnees` — Analyste de données"));
+        assert!(!prompt.contains("`glm` — GLM"));
+
+        // Effort faible : délégation masquée comme les sous-agents.
+        db.set_setting("agent.effort", "low").expect("effort");
+        let prompt = system_prompt(&db, &session.id).expect("prompt");
+        assert!(!prompt.contains("Bots compagnons (sous-agents disponibles)"));
+        assert!(!prompt.contains("delegate_to_bot"));
+        db.set_setting("agent.effort", "medium").expect("effort");
+
+        // Un bot dont l'allowlist exclut l'outil ne reçoit pas la consigne.
+        let restricted = db
+            .save_bot(&glm_memory::BotInput {
+                id: None,
+                name: "Restreint".into(),
+                persona: "Bot restreint.".into(),
+                avatar_seed: None,
+                model: None,
+                provider_id: None,
+                tools: vec!["read_file".into()],
+                skills: vec![],
+                memory_enabled: true,
+                temperature: None,
+                max_tokens: None,
+                top_p: None,
+                voice_id: None,
+            })
+            .expect("bot");
+        let restricted_session = db
+            .create_session("Test restreint", None, &restricted.id)
+            .expect("session");
+        let prompt = system_prompt(&db, &restricted_session.id).expect("prompt");
+        assert!(!prompt.contains("Bots compagnons (sous-agents disponibles)"));
     }
 
     #[test]

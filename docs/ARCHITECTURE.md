@@ -479,6 +479,21 @@ déclencheur typé en JSON, curseur, prochaine exécution), `automation_runs`
 persistée, unicité `(automation_id, scheduled_for)`). Aucun secret n'y est
 stocké.
 
+### Délégation aux bots compagnons (Dots)
+
+Le prompt système de chaque conversation liste les bots compagnons actifs
+(identifiant, nom, résumé de persona) et invite le modèle à déléguer les
+volets spécialisés via l'outil `delegate_to_bot(bot, task)`. L'outil résout le
+bot par identifiant ou nom, refuse l'auto-délégation et lance le bot comme
+sous-agent via `subagents::spawn_bot` : persona, modèle/provider éventuel,
+paramètres d'échantillonnage, allowlist d'outils/compétences, mémoires du bot
+et budget propre sont appliqués. Le bot suit ensuite le cycle standard des
+sous-agents (`wait_subagent`, `subagent_status`, `cancel_subagent`, rail et
+rapport), avec un avatar Dot dans l'interface ; son identité est portée par le
+`template_id` synthétique `bot:<id>` (aucun schéma SQLite supplémentaire). Les
+missions terminées alimentent aussi les statistiques du bot. Un sous-agent ne
+peut jamais relancer `delegate_to_bot` ni `spawn_subagent`.
+
 ### Profils de sous-agents
 
 ```

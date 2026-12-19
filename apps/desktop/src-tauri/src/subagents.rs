@@ -18,8 +18,72 @@ use crate::state::AppState;
 pub const EVENT_SUBAGENT: &str = "subagent://update";
 /// Parallélisme maximal absolu (réglable de 1 à 8, défaut 4).
 pub const MAX_SUBAGENTS: usize = glm_memory::SUBAGENT_PARALLEL_MAX as usize;
+/// Préfixe de `template_id` identifiant un bot compagnon (Dot) délégué.
+pub const BOT_TEMPLATE_PREFIX: &str = glm_memory::SUBAGENT_BOT_PREFIX;
 const SUBAGENT_BUDGET: usize = 20;
 const MAX_OUTPUT: usize = 60_000;
+
+/// Identifiant de rôle synthétique pour un bot compagnon délégué.
+pub fn bot_template_id(bot_id: &str) -> String {
+    format!("{BOT_TEMPLATE_PREFIX}{bot_id}")
+}
+
+/// Vrai si l'identifiant de rôle désigne un bot compagnon.
+pub fn is_bot_template_id(id: &str) -> bool {
+    id.starts_with(BOT_TEMPLATE_PREFIX)
+}
+
+/// Extrait l'identifiant du bot depuis un `template_id` synthétique.
+pub fn bot_id_from_template_id(id: &str) -> Option<&str> {
+    id.strip_prefix(BOT_TEMPLATE_PREFIX)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+}
+
+/// Résout un bot compagnon par identifiant ou par nom (insensible à la casse).
+pub fn resolve_bot(db: &Db, reference: &str) -> Result<glm_memory::Bot, String> {
+    let reference = reference.trim();
+    if reference.is_empty() {
+        return Err("Bot compagnon manquant.".into());
+    }
+    let normalized = reference.to_lowercase();
+    let bots = db.list_bots().map_err(|error| error.to_string())?;
+    let found = bots.iter().find(|bot| {
+        bot.id.eq_ignore_ascii_case(&normalized)
+            || bot.name.eq_ignore_ascii_case(reference)
+            || bot.name.to_lowercase().replace(' ', "-") == normalized
+    });
+    let Some(bot) = found.cloned() else {
+        let available: Vec<String> = bots
+            .iter()
+            .filter(|bot| bot.status == "active")
+            .map(|bot| format!("{} ({})", bot.id, bot.name))
+            .collect();
+        return Err(format!(
+            "Bot compagnon introuvable : « {reference} ». Bots disponibles : {}",
+            if available.is_empty() {
+                "aucun".to_string()
+            } else {
+                available.join(", ")
+            }
+        ));
+    };
+    if bot.status != "active" {
+        return Err(format!("Le bot compagnon « {} » est désactivé.", bot.name));
+    }
+    Ok(bot)
+}
+
+/// Dossier de travail effectif (réglage utilisateur, sinon HOME).
+fn working_directory(state: &AppState) -> Option<String> {
+    state
+        .db
+        .get_setting(crate::commands_settings::WORKING_DIR_KEY)
+        .ok()
+        .flatten()
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| std::env::var("HOME").ok())
+}
 
 /// Parallélisme effectif des sous-agents, borné 1–8.
 pub fn max_parallel(db: &Db) -> usize {
@@ -103,6 +167,10 @@ struct RoleConfig {
     model: Option<String>,
     max_iterations: Option<u32>,
     temperature: Option<f64>,
+    max_tokens: Option<u32>,
+    top_p: Option<f64>,
+    /// Bot compagnon ciblé : allowlist d'outils et invitations par bot.
+    bot: Option<glm_memory::Bot>,
 }
 
 impl RoleConfig {
@@ -131,6 +199,38 @@ impl RoleConfig {
             temperature: profile.temperature,
             ..Self::default()
         }
+    }
+
+    /// Rôle issu d'un bot compagnon : persona, modèle, outils et paramètres du
+    /// bot, avec ses mémoires pertinentes pour la mission.
+    fn from_bot(bot: glm_memory::Bot, memories: &[glm_memory::MemoryItem]) -> Self {
+        let mut prompt = bot.persona.trim().to_string();
+        if bot.memory_enabled && !memories.is_empty() {
+            prompt.push_str(
+                "\n\nMémoires de ce bot pertinentes pour la mission (utilise-les si elles sont utiles) :\n",
+            );
+            for memory in memories {
+                prompt.push_str(&format!("- {}\n", memory.content.trim()));
+            }
+        }
+        Self {
+            template_id: Some(bot_template_id(&bot.id)),
+            template_name: Some(bot.name.clone()),
+            template_icon: Some(bot.avatar_seed.clone()),
+            prompt: Some(prompt),
+            tools: Some(bot.tools.clone()),
+            provider_id: bot.provider_id.clone(),
+            model: bot.model.clone(),
+            temperature: bot.temperature,
+            max_tokens: bot.max_tokens,
+            top_p: bot.top_p,
+            bot: Some(bot),
+            ..Self::default()
+        }
+    }
+
+    fn is_bot(&self) -> bool {
+        self.bot.is_some()
     }
 }
 
@@ -252,6 +352,11 @@ async fn update<R: Runtime, F: FnOnce(&mut SubagentView)>(
     emit(app, &view);
 }
 
+/// Un sous-agent ne peut pas relancer d'autres sous-agents (pas de récursion).
+fn nested_delegation_tool(name: &str) -> bool {
+    matches!(name, "spawn_subagent" | "delegate_to_bot")
+}
+
 /// Définitions réellement exposées au modèle selon l'allowlist du rôle.
 /// `None` = aucun rôle (tous les outils) ; `Some([])` ou `__none__` = aucun.
 pub(crate) fn allowed_definitions(
@@ -260,10 +365,24 @@ pub(crate) fn allowed_definitions(
 ) -> Vec<crate::tools::ToolSpec> {
     crate::tools::definitions(state)
         .into_iter()
+        .filter(|spec| !nested_delegation_tool(&spec.definition.name))
         .filter(|spec| match tools {
             Some(list) => crate::tools::tool_allowed_for_profile(list, &spec.definition.name),
             None => true,
         })
+        .collect()
+}
+
+/// Définitions exposées à un bot compagnon délégué : allowlist du bot
+/// (outils + compétences) et interdiction de relancer un autre sous-agent.
+pub(crate) fn allowed_definitions_for_bot(
+    state: &AppState,
+    bot: &glm_memory::Bot,
+) -> Vec<crate::tools::ToolSpec> {
+    crate::tools::definitions(state)
+        .into_iter()
+        .filter(|spec| !nested_delegation_tool(&spec.definition.name))
+        .filter(|spec| crate::tools::tool_allowed_for_bot(bot, &spec.definition.name))
         .collect()
 }
 
@@ -356,18 +475,31 @@ impl SubagentManager {
         if !Path::new(&worktree).is_dir() {
             return Err(format!("Worktree introuvable : {worktree}"));
         }
-        let template = match template_id.filter(|value| !value.trim().is_empty()) {
+        let template_id = template_id.filter(|value| !value.trim().is_empty());
+        let mut delegated_bot: Option<glm_memory::Bot> = None;
+        let template = match template_id.as_deref() {
+            Some(id) if is_bot_template_id(id) => {
+                let bot_id = bot_id_from_template_id(id)
+                    .ok_or_else(|| "Identifiant de bot compagnon invalide.".to_string())?;
+                let bot = state
+                    .db
+                    .get_bot(bot_id)
+                    .map_err(|error| error.to_string())?
+                    .ok_or_else(|| format!("Bot compagnon introuvable : {bot_id}"))?;
+                delegated_bot = Some(bot);
+                None
+            }
             Some(id) => {
                 let template = state
                     .db
-                    .get_subagent_template(&id)
+                    .get_subagent_template(id)
                     .map_err(|error| error.to_string())?
                     .ok_or_else(|| format!("Rôle de sous-agent introuvable : {id}"))?;
                 Some(template)
             }
             None => None,
         };
-        let profile = if template.is_none() {
+        let profile = if template.is_none() && delegated_bot.is_none() {
             match profile_id.filter(|value| !value.trim().is_empty()) {
                 Some(id) => {
                     let profile = state
@@ -385,9 +517,20 @@ impl SubagentManager {
         } else {
             None
         };
-        let role = match (template, profile) {
-            (Some(template), _) => RoleConfig::from_template(template),
-            (_, Some(profile)) => RoleConfig::from_profile(profile),
+        let role = match (template, profile, delegated_bot) {
+            (Some(template), _, _) => RoleConfig::from_template(template),
+            (_, Some(profile), _) => RoleConfig::from_profile(profile),
+            (_, _, Some(bot)) => {
+                let memories = if bot.memory_enabled {
+                    state
+                        .db
+                        .search_memories(task, Some(&bot.id), 5)
+                        .unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
+                RoleConfig::from_bot(bot, &memories)
+            }
             _ => RoleConfig::default(),
         };
         let limit = max_parallel(&state.db);
@@ -417,7 +560,10 @@ impl SubagentManager {
                 glm_memory::SUBAGENT_ITERATIONS_MIN as usize,
                 glm_memory::SUBAGENT_ITERATIONS_MAX as usize,
             );
-        let definitions = allowed_definitions(&state, role.tools.as_deref());
+        let definitions = match &role.bot {
+            Some(bot) => allowed_definitions_for_bot(&state, bot),
+            None => allowed_definitions(&state, role.tools.as_deref()),
+        };
         let system_prompt = role
             .prompt
             .as_deref()
@@ -426,6 +572,8 @@ impl SubagentManager {
             .map(str::to_string);
         let sampling = SamplingOptions {
             temperature: role.temperature,
+            max_tokens: role.max_tokens,
+            top_p: role.top_p,
             ..SamplingOptions::default()
         };
         let branch = std::process::Command::new("git")
@@ -491,7 +639,14 @@ impl SubagentManager {
         let id_task = id.clone();
         let task_text = task.to_string();
         let worktree_path = view.worktree.clone();
-        let allowed_tools = role.tools.clone();
+        // Pour un bot compagnon, les définitions sont déjà filtrées par son
+        // allowlist ; `None` évite d'appliquer en plus la sémantique des profils.
+        let allowed_tools = if role.is_bot() {
+            None
+        } else {
+            role.tools.clone()
+        };
+        let bot_name = role.bot.as_ref().map(|bot| bot.name.clone());
         tauri::async_runtime::spawn(async move {
             run(
                 manager_task,
@@ -505,6 +660,7 @@ impl SubagentManager {
                 model,
                 budget,
                 system_prompt,
+                bot_name,
                 sampling,
                 allowed_tools,
                 definitions,
@@ -513,6 +669,32 @@ impl SubagentManager {
             .await;
         });
         Ok(view)
+    }
+
+    /// Lance un bot compagnon (Dot) comme sous-agent dans le dossier de
+    /// travail courant, avec sa persona, son modèle, ses outils et son budget.
+    pub fn spawn_bot<R: Runtime>(
+        self: &Arc<Self>,
+        app: AppHandle<R>,
+        state: AppState,
+        parent_session: String,
+        bot: glm_memory::Bot,
+        task: String,
+    ) -> Result<SubagentView, String> {
+        let workspace = working_directory(&state)
+            .ok_or_else(|| "Dossier de travail introuvable pour le bot.".to_string())?;
+        if !Path::new(&workspace).is_dir() {
+            return Err(format!("Dossier de travail introuvable : {workspace}"));
+        }
+        self.spawn(
+            app,
+            state,
+            parent_session,
+            task,
+            workspace,
+            Some(bot_template_id(&bot.id)),
+            None,
+        )
     }
 
     pub async fn wait(&self, id: &str, timeout_secs: u64) -> Option<SubagentView> {
@@ -543,6 +725,7 @@ async fn run<R: Runtime>(
     model: String,
     budget: usize,
     role_prompt: Option<String>,
+    bot_name: Option<String>,
     sampling: SamplingOptions,
     allowed_tools: Option<Vec<String>>,
     definitions: Vec<crate::tools::ToolSpec>,
@@ -552,11 +735,21 @@ async fn run<R: Runtime>(
         view.status = "running".into()
     })
     .await;
-    let base_prompt = format!(
-        "Tu es un sous-agent de code isolé. Tu travailles uniquement dans le worktree {worktree}. \
-         Accomplis la mission demandée, utilise les outils disponibles, et termine par un rapport \
-         concis : ce que tu as fait, les résultats, les fichiers modifiés. Ne touche pas au dépôt principal."
-    );
+    let base_prompt = match bot_name.as_deref() {
+        Some(name) => format!(
+            "Tu es le bot compagnon « {name} » de GLM Desktop. Tu collabores avec GLM comme \
+             sous-agent sur la mission demandée, dans le dossier de travail {worktree}. \
+             Utilise tes outils si nécessaire, reste fidèle à ta persona et termine par un \
+             rapport clair, structuré et directement exploitable par GLM : ce que tu as fait, \
+             les résultats vérifiés et les éventuels points restants. Ne prétends jamais avoir \
+             fait une action que tu n'as pas réellement exécutée."
+        ),
+        None => format!(
+            "Tu es un sous-agent de code isolé. Tu travailles uniquement dans le worktree {worktree}. \
+             Accomplis la mission demandée, utilise les outils disponibles, et termine par un rapport \
+             concis : ce que tu as fait, les résultats, les fichiers modifiés. Ne touche pas au dépôt principal."
+        ),
+    };
     let system_prompt = match role_prompt.as_deref() {
         Some(profile) => format!("{profile}\n\n{base_prompt}"),
         None => base_prompt,
@@ -1200,6 +1393,7 @@ mod tests {
             "deepseek-chat".into(),
             3,
             Some("Rôle de test".into()),
+            None,
             SamplingOptions::default(),
             Some(allowed),
             definitions,
@@ -1261,6 +1455,7 @@ mod tests {
             "prov-test".into(),
             "deepseek-chat".into(),
             1,
+            None,
             None,
             SamplingOptions::default(),
             Some(allowed),
@@ -1326,6 +1521,7 @@ mod tests {
                 "prov-test".into(),
                 "deepseek-chat".into(),
                 1,
+                None,
                 None,
                 SamplingOptions::default(),
                 Some(allowed),
@@ -1665,6 +1861,7 @@ mod tests {
             "model-x".into(),
             2,
             None,
+            None,
             SamplingOptions::default(),
             None,
             Vec::new(),
@@ -1706,6 +1903,7 @@ mod tests {
             "model-x".into(),
             2,
             None,
+            None,
             SamplingOptions::default(),
             None,
             Vec::new(),
@@ -1737,5 +1935,194 @@ mod tests {
             .as_ref()
             .expect("outils")
             .contains(&"run_command".to_string()));
+    }
+
+    #[test]
+    fn bots_compagnons_resolus_par_id_ou_nom_et_filtres_en_sous_agent() {
+        let state = state();
+        let sql = resolve_bot(&state.db, "sql").expect("id");
+        assert_eq!(sql.id, "sql");
+        let named = resolve_bot(&state.db, "Analyste de données").expect("nom");
+        assert_eq!(named.id, "analyste-donnees");
+        let slug = resolve_bot(&state.db, "analyste-donnees").expect("slug");
+        assert_eq!(slug.id, "analyste-donnees");
+        let error = resolve_bot(&state.db, "inexistant").expect_err("inconnu");
+        assert!(error.contains("Bot compagnon introuvable"));
+        assert!(error.contains("sql"));
+
+        let role = RoleConfig::from_bot(sql.clone(), &[]);
+        assert!(role.is_bot());
+        assert_eq!(role.template_id.as_deref(), Some("bot:sql"));
+        assert_eq!(role.template_name.as_deref(), Some("SQL"));
+        assert_eq!(role.template_icon.as_deref(), Some("sql"));
+        assert!(role.prompt.as_deref().unwrap_or_default().contains("SQL"));
+
+        let definitions = allowed_definitions_for_bot(&state, &sql);
+        let names: Vec<&str> = definitions
+            .iter()
+            .map(|spec| spec.definition.name.as_str())
+            .collect();
+        assert!(names.contains(&"read_file"));
+        assert!(!names.contains(&"delegate_to_bot"));
+        assert!(!names.contains(&"spawn_subagent"));
+
+        let mut limited = sql.clone();
+        limited.id = "limite".into();
+        limited.tools = vec!["web_search".into()];
+        limited.skills = vec![glm_core::NONE_ALLOWLIST.into()];
+        let definitions = allowed_definitions_for_bot(&state, &limited);
+        let names: Vec<&str> = definitions
+            .iter()
+            .map(|spec| spec.definition.name.as_str())
+            .collect();
+        assert_eq!(names, vec!["web_search"]);
+    }
+
+    /// Petit serveur Ollama factice : répond un texte NDJSON à une requête.
+    fn fake_ollama_server(reply: &'static str) -> (String, std::thread::JoinHandle<String>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("port libre");
+        let address = listener.local_addr().expect("adresse");
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("connexion");
+            let mut buffer = Vec::new();
+            let mut chunk = [0u8; 4096];
+            let mut parsed: Option<(usize, usize)> = None;
+            loop {
+                let read = stream.read(&mut chunk).expect("lecture");
+                if read == 0 {
+                    break;
+                }
+                buffer.extend_from_slice(&chunk[..read]);
+                if parsed.is_none() {
+                    if let Some(position) =
+                        buffer.windows(4).position(|window| window == b"\r\n\r\n")
+                    {
+                        let headers = String::from_utf8_lossy(&buffer[..position]);
+                        let length = headers
+                            .lines()
+                            .find_map(|line| {
+                                let (name, value) = line.split_once(':')?;
+                                name.eq_ignore_ascii_case("content-length")
+                                    .then(|| value.trim().parse::<usize>().ok())
+                                    .flatten()
+                            })
+                            .unwrap_or(0);
+                        parsed = Some((position + 4, length));
+                    }
+                }
+                if let Some((start, length)) = parsed {
+                    if buffer.len() >= start + length {
+                        break;
+                    }
+                }
+            }
+            let body = parsed
+                .map(|(start, _)| String::from_utf8_lossy(&buffer[start..]).to_string())
+                .unwrap_or_default();
+            let payload = format!(
+                "{{\"message\":{{\"role\":\"assistant\",\"content\":\"{reply}\"}},\"done\":false}}\n{{\"done\":true,\"prompt_eval_count\":12,\"eval_count\":4}}\n"
+            );
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                payload.len(),
+                payload
+            );
+            stream.write_all(response.as_bytes()).expect("réponse");
+            body
+        });
+        (format!("http://{address}"), handle)
+    }
+
+    #[tokio::test]
+    async fn bot_delegue_devient_sous_agent_et_remonte_son_rapport() {
+        let app = tauri::test::mock_app();
+        let handle = app.handle().clone();
+        let state = state();
+        let dir = tempfile::tempdir().expect("tempdir");
+        state
+            .db
+            .set_setting(
+                crate::commands_settings::WORKING_DIR_KEY,
+                dir.path().to_string_lossy().as_ref(),
+            )
+            .expect("working dir");
+        let (base_url, server) = fake_ollama_server("Slogan prêt.");
+        let provider = state
+            .db
+            .create_provider(
+                Some("mock-ollama"),
+                "Mock Ollama",
+                "ollama",
+                &base_url,
+                true,
+            )
+            .expect("provider");
+        let preset = state.db.require_bot("redacteur").expect("redacteur");
+        let bot = state
+            .db
+            .save_bot(&glm_memory::BotInput {
+                id: Some(preset.id.clone()),
+                name: preset.name.clone(),
+                persona: preset.persona.clone(),
+                avatar_seed: Some(preset.avatar_seed.clone()),
+                model: Some("mock-model".into()),
+                provider_id: Some(provider.id.clone()),
+                tools: preset.tools.clone(),
+                skills: preset.skills.clone(),
+                memory_enabled: preset.memory_enabled,
+                temperature: None,
+                max_tokens: None,
+                top_p: None,
+                voice_id: None,
+            })
+            .expect("bot");
+        let view = state
+            .subagents
+            .spawn_bot(
+                handle,
+                state.clone(),
+                "parent-session".into(),
+                bot,
+                "Rédige un slogan pour GLM Desktop.".into(),
+            )
+            .expect("lancement bot");
+        assert_eq!(view.template_id.as_deref(), Some("bot:redacteur"));
+        assert_eq!(view.template_name.as_deref(), Some("Rédacteur"));
+        assert_eq!(view.template_icon.as_deref(), Some("redacteur"));
+        let done = state.subagents.wait(&view.id, 10).await.expect("wait");
+        assert_eq!(done.status, "done", "erreur : {:?}", done.error);
+        assert!(done.report.contains("Slogan prêt."), "{}", done.report);
+        assert!(done.tokens_in >= 12 && done.tokens_out >= 4);
+        let reports = state.take_subagent_reports("parent-session");
+        assert_eq!(reports.len(), 1);
+        assert!(reports[0].report.contains("Slogan prêt."));
+        let body = server.join().expect("serveur");
+        assert!(
+            body.contains("Rédacteur"),
+            "prompt persona attendu : {body}"
+        );
+        assert!(
+            body.contains("Rédige un slogan pour GLM Desktop."),
+            "mission attendue : {body}"
+        );
+    }
+
+    #[test]
+    fn role_bot_injecte_les_memoires_pertinentes() {
+        let state = state();
+        let bot = state.db.require_bot("sql").expect("sql");
+        state
+            .db
+            .add_memory("Privilégier SQLite pour ce projet.", "global", None, None)
+            .expect("mémoire");
+        let memories = state
+            .db
+            .search_memories("SQLite", Some(&bot.id), 5)
+            .expect("recherche");
+        let role = RoleConfig::from_bot(bot, &memories);
+        let prompt = role.prompt.unwrap_or_default();
+        assert!(prompt.contains("SQLite"));
+        assert!(prompt.contains("Mémoires de ce bot"));
     }
 }

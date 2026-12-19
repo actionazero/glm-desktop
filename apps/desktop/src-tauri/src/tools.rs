@@ -317,8 +317,30 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         },
         ToolSpec {
             definition: ToolDefinition {
+                name: "delegate_to_bot".into(),
+                description: "Délègue une mission à un bot compagnon (Dot) de la Botothèque et le lance comme sous-agent en arrière-plan avec sa persona, son modèle, ses outils et son budget. Accepte l'identifiant ou le nom du bot et une mission claire et autonome. Retourne un identifiant à suivre avec wait_subagent ; plusieurs bots peuvent travailler en parallèle. N'utilise jamais ce bot pour te déléguer à toi-même.".into(),
+                parameters: schema(
+                    json!({
+                        "bot": {
+                            "type": "string",
+                            "description": "Identifiant ou nom du bot compagnon (ex. sql, designer, securite, redacteur, devops, researcher, coder)."
+                        },
+                        "task": {
+                            "type": "string",
+                            "description": "Mission précise et autonome confiée au bot."
+                        }
+                    }),
+                    vec!["bot", "task"],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
                 name: "wait_subagent".into(),
-                description: "Attend un sous-agent et renvoie son rapport final avec son diff Git.".into(),
+                description: "Attend un sous-agent ou un bot délégué et renvoie son rapport final avec son diff Git.".into(),
                 parameters: schema(
                     json!({
                         "subagent_id": { "type": "string" },
@@ -1254,6 +1276,57 @@ async fn execute_raw(
                 view.id, view.status, view.branch
             )
         }
+        "delegate_to_bot" => {
+            let bot_ref = arguments
+                .get("bot")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("bot manquant")?;
+            let task = arguments
+                .get("task")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("task manquante")?;
+            if task.chars().count() > 8_000 {
+                return Err("Mission limitée à 8000 caractères.".into());
+            }
+            let bot = crate::subagents::resolve_bot(&state.db, bot_ref)?;
+            let parent = state
+                .active_session
+                .lock()
+                .ok()
+                .and_then(|value| value.clone())
+                .unwrap_or_default();
+            if !parent.trim().is_empty() {
+                if let Ok(session) = state.db.require_session(&parent) {
+                    if session.bot_id == bot.id {
+                        return Err(format!(
+                            "Le bot compagnon « {} » ne peut pas se déléguer la mission à lui-même.",
+                            bot.name
+                        ));
+                    }
+                }
+            }
+            let app = state
+                .app_handle
+                .lock()
+                .ok()
+                .and_then(|value| value.clone())
+                .ok_or("Application indisponible.")?;
+            let view = state.subagents.spawn_bot(
+                app,
+                state.clone(),
+                parent,
+                bot.clone(),
+                task.to_string(),
+            )?;
+            format!(
+                "Bot compagnon « {} » ({}) lancé comme sous-agent {} (statut {}). Appelle wait_subagent avec subagent_id=\"{}\" pour récupérer son rapport final avant de synthétiser.",
+                bot.name, bot.id, view.id, view.status, view.id
+            )
+        }
         "wait_subagent" => {
             let id = arguments
                 .get("subagent_id")
@@ -1268,9 +1341,16 @@ async fn execute_raw(
                 .wait(id, timeout)
                 .await
                 .ok_or("Sous-agent introuvable.")?;
+            let label = match view.template_id.as_deref() {
+                Some(template) if crate::subagents::is_bot_template_id(template) => format!(
+                    "Bot compagnon {} ({})",
+                    view.template_name.as_deref().unwrap_or("compagnon"),
+                    id
+                ),
+                _ => format!("Sous-agent {id}"),
+            };
             format!(
-                "Sous-agent {} — {}\nBranche : {}\nFichiers : {} (+{} −{})\nRapport :\n{}\nDiff :\n{}",
-                id,
+                "{label} — {}\nBranche : {}\nFichiers : {} (+{} −{})\nRapport :\n{}\nDiff :\n{}",
                 view.status,
                 view.branch,
                 view.files_changed,
@@ -2767,6 +2847,47 @@ mod tests {
             &["read_file".into()],
             "web_search"
         ));
+    }
+
+    #[test]
+    fn delegate_to_bot_est_expose_sans_approbation_et_refuse_un_bot_inconnu() {
+        let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
+        let spec = spec_named(&state, "delegate_to_bot");
+        assert!(!spec.requires_approval);
+        assert!(spec.definition.description.contains("bot compagnon"));
+        assert!(spec.definition.parameters["required"]
+            .as_array()
+            .expect("required")
+            .iter()
+            .any(|value| value.as_str() == Some("bot")));
+    }
+
+    #[tokio::test]
+    async fn delegate_to_bot_refuse_un_bot_inconnu_ou_soi_meme() {
+        let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
+        let spec = spec_named(&state, "delegate_to_bot");
+        let error = execute(
+            &state,
+            &spec,
+            &json!({ "bot": "inexistant", "task": "analyse ce fichier" }),
+        )
+        .await
+        .expect_err("bot inconnu");
+        assert!(error.contains("Bot compagnon introuvable"), "{error}");
+
+        let session = state
+            .db
+            .create_session("Test", None, "glm")
+            .expect("session");
+        *state.active_session.lock().expect("session active") = Some(session.id.clone());
+        let error = execute(
+            &state,
+            &spec,
+            &json!({ "bot": "glm", "task": "fais le travail toi-même" }),
+        )
+        .await
+        .expect_err("auto-délégation");
+        assert!(error.contains("lui-même"), "{error}");
     }
 
     #[tokio::test]
