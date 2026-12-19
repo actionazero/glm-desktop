@@ -50,7 +50,43 @@
     VectorCraft (cercle bleu + texte GLM) exporté en SVG via 17 appels
     `mcp__artcraft__*` + lecture, **~31 s** (vs > 9 min en échec), skill
     `artcraft-suite` chargée à 100 % seule, fichier SVG 2 097 octets vérifié.
-- Publication / installation : à compléter après release et installation.
+## Publication et installation
+
+- Assets : `glm-desktop-2.16.8-1-x86_64.pkg.tar.zst` (20 757 737 octets,
+  SHA256 `51ef56acdf3a8161bdb78938c6498f69fddbfc1cea924e18a88bf8b68b82f774`) ;
+  `GLM-Desktop_2.16.8_amd64.AppImage` (119 138 808 octets, SHA256
+  `97b463a48c8053ec0afe15888be3a4dd00c49986ad949e646c6a9791b649a517`) ;
+  `SHA256SUMS` + signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=2078`, serveur `artcraft` provisionné).
+- Publication : tag signé GPG `v2.16.8` sur `a63cd8e`, branche `main` poussée,
+  release GitHub `https://github.com/actionazero/glm-desktop/releases/tag/v2.16.8`
+  (7 assets).
+- Installation locale : `pkexec pacman -U` OK, `pacman -Q glm-desktop` =
+  `2.16.8-1`, `glm --version` = `glm 2.16.8`, `glm doctor` OK,
+  `pacman -Qkk` = 22 fichiers / 0 fichier modifié ; démarrage installé sur
+  base isolée `GLM_STARTUP_MS=591`.
+- Vérification sur l'application **installée** (base isolée copiée de la base
+  réelle, entrée `artcraft` supprimée avant lancement) : provisioning
+  automatique au démarrage (serveur MCP, registre 19 apps, skill, dossiers) ;
+  prompt « Connecte ArtCraft et liste les applications de la suite
+  disponibles » → réponse en **9 s**, **1 appel** `craft_list_apps`, 19 apps
+  listées, aucune configuration manuelle.
+- Audits : `cargo audit` 0 vulnérabilité (2 avertissements `unmaintained`
+  autorisés : chrono, ttf-parser), `cargo deny check` OK, `pnpm audit --prod
+  --audit-level=high` sans vulnérabilité connue.
+
+## Nettoyage
+
+- Toolchain temporaire `/tmp/opencode/glm-tools` (pnpm, cargo-audit,
+  cargo-deny), répertoires de test `/tmp/opencode/{art-test,rc-test,app-test,appimage-test}`,
+  répertoire de release `/tmp/opencode/glm-release-2.16.8`, captures et
+  diagnostics temporaires supprimés ; `target/`, `node_modules/`,
+  `apps/desktop/{dist,node_modules,e2e-artifacts,src-tauri/gen}`, `pkg/`,
+  `src/`, paquets locaux et caches temporaires supprimés ; artefacts de la
+  tentative manuelle ArtCraft de GLM dans le dossier de travail supprimés
+  (`ArtCraftAgents` de sondage, `.config/ArtCraft`, `.config/craft`,
+  `mcpin.jsonl`) ; dossier utilisateur non suivi `.video-v2/` laissé intact ;
+  arbre git propre sur `main`.
 
 # État de session — 2026-12-19 — Release 2.16.7 (rail des sous-agents limité au chat actif)
 

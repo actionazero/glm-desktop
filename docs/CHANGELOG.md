@@ -79,6 +79,29 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   vulnérabilité, 2 avertissements `unmaintained` autorisés : `chrono`,
   `ttf-parser`), `cargo deny check` OK.
 
+### Assets
+- `glm-desktop-2.16.8-1-x86_64.pkg.tar.zst` (20 757 737 octets, SHA256
+  `51ef56acdf3a8161bdb78938c6498f69fddbfc1cea924e18a88bf8b68b82f774`) ;
+- `GLM-Desktop_2.16.8_amd64.AppImage` (119 138 808 octets, SHA256
+  `97b463a48c8053ec0afe15888be3a4dd00c49986ad949e646c6a9791b649a517`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig` vérifiées ; AppImage lancée
+  sur base isolée (`GLM_STARTUP_MS=2078`), serveur `artcraft` provisionné
+  automatiquement.
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.16.8-1`,
+  `glm --version` = `glm 2.16.8`, `glm doctor` OK, `pacman -Qkk` =
+  22 fichiers / 0 fichier modifié ; démarrage installé sur base isolée
+  `GLM_STARTUP_MS=591`.
+- **Vérification sur l'application installée** (base isolée copiée de la base
+  réelle, entrée `artcraft` supprimée avant lancement) : le démarrage recrée
+  `mcp_servers.artcraft`, le registre 19 apps et la skill ; le prompt
+  « Connecte ArtCraft et liste les applications de la suite disponibles »
+  répond en **9 s** avec **1 appel** `mcp__artcraft__craft_list_apps` et les
+  19 apps listées, sans aucune configuration manuelle.
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.16.8`
+  (commit `a63cd8e`, tag signé GPG `v2.16.8`, 7 assets).
+
 ## [2.16.7] — 2026-12-19
 
 ### Corrigé
