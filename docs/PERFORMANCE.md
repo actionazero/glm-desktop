@@ -136,11 +136,8 @@ Paquet Arch local construit avec `makepkg -f --nodeps` et installé avec
 | Version | `glm-desktop 2.16.8-1` / `glm 2.16.8` |
 | Archive | `glm-desktop-2.16.8-1-x86_64.pkg.tar.zst` (~20 Mo) |
 | Démarrage interface prête | 591 ms installé / 2078 ms AppImage (`GLM_STARTUP_MS`, base isolée) |
-| Suite ArtCraft | gateway MCP + registre 19 apps auto-provisionnés au démarrage ; 4 outils `mcp__artcraft__*` prêts, zéro configuration |
-| Tâche ArtCraft réelle | « connecte + logo VectorCraft SVG » : ~31 s et 17 appels MCP (vs > 9 min en échec sur 2.16.7) ; vérification « connecte + liste apps » : 7–9 s, 1 appel |
 | Rail des sous-agents | limité à la session de chat active (remise à zéro à chaque nouveau chat) ; missions actives en pastilles, « Terminés (N) » repliable par session |
 | Streaming plein écran (~10 800 car., tableaux) | `WebKitWebProcess` 45–69 % CPU (contre 100–135 % en 2.16.4), 1–2 % au repos |
 | Sous-agent Rédacteur en cours (plein écran) | 26–39 % CPU `WebKitWebProcess` |
 | Optimisations | streaming coalescé (100 ms, 250 ms > 4 000 car.), Markdown mémoïsé, sans animation CSS infinie dans le chat |
 | Migration SQLite | aucune (schéma v32 inchangé) |
-

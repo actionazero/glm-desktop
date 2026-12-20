@@ -82,81 +82,6 @@ fn mcp_tool_is_read_only(tool: &glm_mcp::McpTool) -> bool {
         .unwrap_or(false)
 }
 
-/// Outils fixes du gateway ArtCraft (`craft-ai-mcp --stdio`). Les schémas
-/// correspondent exactement aux méta-outils annoncés par le gateway ; le
-/// serveur MCP est connecté à la demande par `ensure_connected`.
-fn artcraft_tool_specs() -> Vec<ToolSpec> {
-    let mcp = |tool: &str| {
-        Some((
-            crate::artcraft_bridge::SERVER_ID.to_string(),
-            tool.to_string(),
-        ))
-    };
-    vec![
-        ToolSpec {
-            definition: ToolDefinition {
-                name: "mcp__artcraft__craft_list_apps".into(),
-                description: "ArtCraft (déjà connecté) : liste les applications de la suite utilisables immédiatement (VectorCraft, WordCraft, PDFCraft, PhotoCraft, FilmCraft, etc.). Lecture seule, aucun réglage requis.".into(),
-                parameters: schema(json!({}), vec![]),
-            },
-            requires_approval: false,
-            mcp: mcp("craft_list_apps"),
-            connection: None,
-        },
-        ToolSpec {
-            definition: ToolDefinition {
-                name: "mcp__artcraft__craft_find_tools".into(),
-                description: "ArtCraft (déjà connecté) : trouve les outils d'une application par mots-clés (ex. app=\"vectorcraft\", query=\"document\"). Retourne noms et résumés ; utilise ensuite craft_describe_tool pour les paramètres exacts. Lecture seule.".into(),
-                parameters: schema(
-                    json!({
-                        "app": { "type": "string", "description": "Identifiant d'app ArtCraft (ex. vectorcraft, wordcraft, pdfcraft)." },
-                        "query": { "type": "string", "description": "Mots-clés ; vide liste tous les outils de l'app." },
-                        "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 }
-                    }),
-                    vec!["query"],
-                ),
-            },
-            requires_approval: false,
-            mcp: mcp("craft_find_tools"),
-            connection: None,
-        },
-        ToolSpec {
-            definition: ToolDefinition {
-                name: "mcp__artcraft__craft_describe_tool".into(),
-                description: "ArtCraft (déjà connecté) : renvoie la définition complète et le schéma d'entrée exact d'un outil d'application. À appeler une seule fois avant craft_call_tool pour ne pas inventer de paramètre. Lecture seule.".into(),
-                parameters: schema(
-                    json!({
-                        "app": { "type": "string" },
-                        "tool": { "type": "string" }
-                    }),
-                    vec!["app", "tool"],
-                ),
-            },
-            requires_approval: false,
-            mcp: mcp("craft_describe_tool"),
-            connection: None,
-        },
-        ToolSpec {
-            definition: ToolDefinition {
-                name: "mcp__artcraft__craft_call_tool".into(),
-                description: "ArtCraft (déjà connecté) : exécute un outil d'application avec des arguments conformes à son schéma. Les fichiers produits vont dans le dossier write d'ArtCraftAgents et sont lisibles par l'utilisateur. N'ajoute jamais de champ inconnu au schéma.".into(),
-                parameters: schema(
-                    json!({
-                        "app": { "type": "string" },
-                        "tool": { "type": "string" },
-                        "arguments": { "type": "object", "description": "Arguments exacts du schéma de l'outil." },
-                        "timeoutSeconds": { "type": "integer", "minimum": 1, "maximum": 3600 }
-                    }),
-                    vec!["app", "tool"],
-                ),
-            },
-            requires_approval: true,
-            mcp: mcp("craft_call_tool"),
-            connection: None,
-        },
-    ]
-}
-
 pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
     let mut tools = vec![
         ToolSpec {
@@ -996,17 +921,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         connection: None,
     });
 
-    // Suite ArtCraft : outils du gateway unifié exposés dès le démarrage
-    // (connexion MCP à la demande) pour ne jamais dépendre d'une configuration
-    // manuelle ni d'une course avec le démarrage des serveurs MCP.
-    if crate::artcraft_bridge::enabled(&state.db) {
-        tools.extend(artcraft_tool_specs());
-    }
-
     for (server_id, server_tools) in state.mcp.tools() {
-        if server_id == crate::artcraft_bridge::SERVER_ID {
-            continue;
-        }
         for tool in server_tools {
             let read_only = mcp_tool_is_read_only(&tool);
             tools.push(ToolSpec {
@@ -3039,49 +2954,6 @@ mod tests {
             .into_iter()
             .find(|spec| spec.definition.name == name)
             .expect("outil")
-    }
-
-    #[test]
-    fn artcraft_tools_are_exposed_automatically_when_server_is_enabled() {
-        let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
-        let before = definitions(&state);
-        assert!(!before
-            .iter()
-            .any(|spec| spec.definition.name.starts_with("mcp__artcraft__")));
-        let env = std::collections::BTreeMap::new();
-        let server = state
-            .db
-            .save_mcp_server(
-                Some(crate::artcraft_bridge::SERVER_ID),
-                crate::artcraft_bridge::SERVER_NAME,
-                "/usr/bin/craft-ai-mcp",
-                &["--stdio".to_string()],
-                &env,
-                "stdio",
-                true,
-            )
-            .expect("serveur artcraft");
-        assert!(server.enabled);
-        let specs = definitions(&state);
-        let names: Vec<&str> = specs
-            .iter()
-            .filter(|spec| spec.definition.name.starts_with("mcp__artcraft__"))
-            .map(|spec| spec.definition.name.as_str())
-            .collect();
-        assert_eq!(
-            names,
-            vec![
-                "mcp__artcraft__craft_list_apps",
-                "mcp__artcraft__craft_find_tools",
-                "mcp__artcraft__craft_describe_tool",
-                "mcp__artcraft__craft_call_tool"
-            ]
-        );
-        let list = spec_named(&state, "mcp__artcraft__craft_list_apps");
-        assert!(!list.requires_approval);
-        assert!(list.mcp.is_some());
-        let call = spec_named(&state, "mcp__artcraft__craft_call_tool");
-        assert!(call.requires_approval);
     }
 
     #[test]

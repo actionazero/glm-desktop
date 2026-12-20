@@ -30,9 +30,7 @@ sessions, traces, coûts, tokens, diffs.
 | `glm-tools` | Outils sandboxés via `bwrap` (primitives) | M2 |
 | `glm-connect` | Connecteurs applicatifs (11 services), OAuth2/PKCE, capacités, sync et approbations | 2.7 |
 | `glm-server` | Serveur HTTP local compatible OpenAI (auth, SSE, échantillonnage, embeddings, function calling relayé), partagé app/CLI | M14–2.2 |
-| `glm-cli` | Binaire `glm` : diagnostic, benchmark, serveur, chat, import, prompts, YouTube, plugins, serveurs MCP | M6 / M14 / T8 |
-| `glm-youtube` | Client YouTube Data API v3 + Analytics v2, upload resumable, OAuth Desktop PKCE, quota local, serveur MCP stdio `glm-youtube` | T8 |
-| `glm-studio` | Studio vidéo : storyboard strict, SVG/rsvg, TTS, ffmpeg, jobs SQLite, serveur MCP stdio `glm-studio` | T8 |
+| `glm-cli` | Binaire `glm` : diagnostic, benchmark, serveur, chat, import, prompts, plugins | M6 / M14 / T8 |
 | `glm-plugins` | Chargeur déclaratif de plugins de capacité (skills, MCP, bin, permissions) | T8 |
 
 `apps/desktop/src-tauri` est le seul binaire graphique. Il expose les commandes
@@ -114,49 +112,17 @@ Aucun secret dans SQLite : keyring Secret Service, sinon vault `age` chiffré.
 - Streaming : channels Tauri, append-only côté UI (pas de re-render global).
 
 
-## Capacités agent YouTube, Studio vidéo et plugins (T8, zéro UI)
+## Plugins déclaratifs (T8.9)
 
-Ces capacités n'ajoutent aucun élément d'interface : l'utilisateur les pilote
-en conversation via les compétences builtin et les outils MCP, ou en CLI. Les
-nouveaux serveurs MCP sont des sous-commandes de `glm` (`glm mcp
-serve-youtube`, `glm mcp serve-studio`), enregistrées activées par défaut dans
-`mcp_servers` (`seed_mcp_defaults`), et leurs outils restent soumis aux
-approbations standard et à la liste noire du serveur local (`mcp__*` jamais
-exposé).
+`glm-plugins` charge des plugins de capacité sans exécuter de code au
+chargement : manifeste strict `plugin.json`, permissions mappées vers les
+scopes d'approbation existants, skills avec frontmatter `plugin: <nom>`,
+serveurs MCP avec `bin/` injecté dans `PATH`. CLI `glm plugins
+list|check|install|remove` ; guide dans `docs/PLUGIN_GUIDE.md`.
 
-```
-Conversation → skills youtube-manager / video-producer
-  → boucle d'outils (approbations) → serveurs MCP stdio glm-youtube / glm-studio
-  → glm-youtube : Data API v3 + Analytics + OAuth PKCE (Secret Service)
-                  + quota local youtube_quota_usage (reset minuit PT)
-  → glm-studio  : storyboard JSON → SVG/rsvg → Piper/edge-tts → ffmpeg
-                  → studio_jobs / studio_assets (SQLite v31)
-  → glm-plugins : ~/.local/share/glm-desktop/plugins/ + examples/
-                  → skills (origin plugin) + serveurs MCP (bin/ dans PATH)
-```
-
-- **YouTube** : client OAuth de type Desktop fourni via `glm youtube login
-  --client <json>` ; le client OAuth et les jetons (refresh/access) restent
-  dans le Secret Service, SQLite ne stocke que `youtube_accounts`
-  (channel_id, title, scopes, connected_at). Upload resumable non bloquant
-  (`youtube_upload_video` → `upload_id` → `youtube_upload_status`), quota
-  officiel avec buckets séparés `search.list` et `videos.insert` (100
-  appels/j), avertissement à 80 %, refus au-delà, `public`/`publish_at`
-  exigent `confirmed_by_user=true`.
-- **Studio vidéo** : la voix off mesurée par `ffprobe` recalcule la timeline ;
-  SRT global incrusté par libass ; montage H.264/AAC 1920×1080 `+faststart`
-  avec zoompan, `xfade`, ducking musique fournie (`sidechaincompress`) ;
-  contrôle qualité `ffprobe` avant `done` ; miniature 1280×720 ; jobs
-  persistés `queued/running/done/failed/canceled/interrupted`, relançables ;
-  sortie par défaut `~/Videos/glm-studio/<slug>/`. Schéma documenté dans
-  `docs/STORYBOARD.md`.
-- **Plugins** : manifeste strict `plugin.json`, aucune exécution au chargement,
-  permissions mappées vers les scopes d'approbation existants, skills avec
-  frontmatter `plugin: <nom>`, serveurs MCP avec `bin/` injecté dans `PATH` ;
-  CLI `glm plugins list|check|install|remove` ; guide dans
-  `docs/PLUGIN_GUIDE.md`. Migration SQLite **v31** (idempotente, sauvegarde
-  pré-migration) ajoute `youtube_accounts`, `youtube_quota_usage`,
-  `studio_jobs` et `studio_assets`.
+Les capacités YouTube et Studio vidéo introduites en 2.14.0, ainsi que
+l'intégration ArtCraft, ont été retirées de l'application. La migration SQLite
+**v35** supprime leurs tables, leurs serveurs MCP et leurs réglages résiduels.
 
 ## Connecteurs applicatifs (2.7)
 
@@ -474,7 +440,7 @@ Tous les outils de mission (`run_mission`, `mission_status`, `wait_mission`,
 (pas de récursion) ; l'effort faible les masque aussi.
 
 Le registre d'outils applique un socle toujours exposé (fichiers, shell, web,
-RAG, mémoire, sous-agents, missions, worktrees, ArtCraft) et charge le reste à
+RAG, mémoire, sous-agents, missions, worktrees) et charge le reste à
 la demande via `search_tools` (recherche lexicale nom/description/synonyms,
 schémas retournés, outils ajoutés aux tours suivants). Le filtrage par rôle et
 par effort reste appliqué avant la recherche ; `agent.toolRouting` et

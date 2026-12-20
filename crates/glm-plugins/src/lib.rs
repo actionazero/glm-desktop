@@ -51,8 +51,6 @@ pub const RESERVED_SKILL_IDS: &[&str] = &[
     "preparation-entretien",
     "ecriture-creative",
     "audit-ui",
-    "youtube-manager",
-    "video-producer",
 ];
 
 /// Origine d'un plugin découvert.

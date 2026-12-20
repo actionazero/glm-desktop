@@ -4,7 +4,6 @@
 //! régénération. Les bots et la flotte arrivent aux jalons suivants.
 
 mod approvals;
-mod artcraft_bridge;
 mod attachments;
 mod automations;
 mod background;
@@ -247,8 +246,18 @@ pub fn run() {
                 .unwrap_or_else(|_| "glm-desktop".to_string());
             let home = std::env::var("HOME").unwrap_or_default();
             db.seed_mcp_defaults(&executable, &home)?;
-            let _ = artcraft_bridge::provision(&db, &data_dir);
+            // Nettoyage des intégrations retirées (YouTube/Studio vidéo et
+            // ArtCraft) : registre généré et jetons OAuth résiduels.
+            let _ = std::fs::remove_dir_all(data_dir.join("artcraft"));
+            for account in [
+                "youtube/oauth-client",
+                "youtube/refresh-token",
+                "youtube/access-token",
+            ] {
+                let _ = glm_core::secrets::delete(account);
+            }
             let _ = skills::seed_builtin_skills();
+            let _ = skills::remove_obsolete_builtin_skills();
             if let Ok(plugins) =
                 glm_plugins::load_plugins(&data_dir, glm_plugins::default_examples_dir().as_deref())
             {

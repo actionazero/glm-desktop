@@ -97,7 +97,7 @@ Paquets utiles :
 
 ```bash
 sudo pacman -S --needed spectacle xdg-desktop-portal-kde wl-clipboard \
-  tesseract poppler ffmpeg librsvg ydotool
+  tesseract poppler ydotool
 ```
 
 ## Voix et dictée
@@ -166,7 +166,7 @@ L'updater intégré vérifie la signature Minisign puis installe le paquet via
 
 ```bash
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.18.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.18.1-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor       # Système : BigLinux · Wayland (KDE Plasma), captures via Spectacle
 ```

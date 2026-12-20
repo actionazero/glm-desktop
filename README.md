@@ -23,8 +23,8 @@
 
 > **Local-first, privé par défaut.** Rien ne quitte la machine sans un provider
 > activé ou une action approuvée. Les clés API et les jetons restent dans le
-> trousseau système (Secret Service), jamais dans la base. **38 compétences**,
-> **11 serveurs MCP**, **18 bots prédéfinis**, **52 outils d'agent** et **23
+> trousseau système (Secret Service), jamais dans la base. **36 compétences**,
+> **9 serveurs MCP**, **18 bots prédéfinis**, **52 outils d'agent** et **23
 > adaptateurs de flotte**.
 
 ## ✨ L'essentiel
@@ -33,16 +33,16 @@
 |---|---|
 | **💬 Chat multi-providers** | Ollama local, OpenAI-compatible, Anthropic, Google Gemini : streaming, raisonnement, Markdown/GFM, code Shiki, Mermaid, pièces jointes, budgets, contexte Ollama réglable et modes d'effort. |
 | **🤖 Agents & sous-agents** | Flotte de 23 adaptateurs headless, scheduler de missions internes (`run_mission`) avec worktrees, intégration des dépendances, reprise après redémarrage, vérification déterministe et replanification, vue Missions (tâches, durées, coûts, vérification, rapport), planificateur DAG (`plan_mission`) et vérification explicite (`verify_mission`), routage provider/modèle vérifié, sous-agents à budget strict, bots compagnons (Dots) délégables (`delegate_to_bot`), worktrees Git isolés, Mission Control. |
-| **🔌 MCP & outils** | 11 serveurs MCP préconfigurés (Context7, Sequential Thinking, Memory, Fetch, Git, Time…), MCP stdio/HTTP/SSE, routage d'outils sécurisé (socle + `search_tools`), Computer Use Wayland (wlroots et KDE via ydotool), appels soumis à approbation. |
-| **📚 38 compétences intégrées** | SQL, regex, performance web, API REST, Docker, SEO, accessibilité, veille, formation, automatisation CLI, maths, veille technologique… déclenchées par nom, description ou mots-clés. |
+| **🔌 MCP & outils** | 9 serveurs MCP préconfigurés (Context7, Sequential Thinking, Memory, Fetch, Git, Time…), MCP stdio/HTTP/SSE, routage d'outils sécurisé (socle + `search_tools`), Computer Use Wayland (wlroots et KDE via ydotool), appels soumis à approbation. |
+| **📚 36 compétences intégrées** | SQL, regex, performance web, API REST, Docker, SEO, accessibilité, veille, formation, automatisation CLI, maths, veille technologique… déclenchées par nom, description ou mots-clés. |
 | **📄 Documents & RAG local** | PDF, DOCX, PPTX, XLSX/ODS, EPUB, HTML, Markdown, CSV et code : recherche hybride BM25 + embeddings, auto-RAG avec sources, OCR Tesseract, glisser-déposer. |
 | **🎙️ Voix & images** | Synthèse Piper locale, dictée Whisper / Superwhisper, conversation continue (VAD), génération ComfyUI/A1111 ou cloud opt-in (OpenAI, Gemini, OpenRouter) avec découverte des modèles. |
 | **🖼️ Galerie réseaux sociaux** | 24 formats officiels avec zones sûres, recadrage exact, déclinaisons multi-réseaux en file d'arrière-plan, enrichissement du prompt, guides et exports PNG/JPEG/ZIP. |
 | **🧠 Mémoire, coûts & fiabilité** | Rappel sémantique des souvenirs (RRF), tableau de bord des coûts 30 jours (chat, flotte, sous-agents, orchestration), budgets mensuels par provider, fiabilité des adaptateurs et recommandation de mission. |
-| **🧩 Studio, YouTube & vidéo** | Studio Git (CodeMirror 6, diffs, branches, blame, stash), agents YouTube et Studio vidéo (voix off, sous-titres, miniature), plugins déclaratifs. |
+| **🧩 Studio Git & plugins déclaratifs** | Studio Git (CodeMirror 6, diffs, branches, blame, stash), plugins déclaratifs. |
 | **🛡️ Sécurité & confiance** | Approbations révocables, liste noire prioritaire, sandbox `bwrap`, défense anti prompt-injection (`log`/`strict`), cloud désactivable, aucune télémétrie, releases signées GPG et Minisign. |
 | **⚡ Palette Ctrl+K** | 9 sources groupées (conversations, messages, documents, bots, compétences, connecteurs, automatisations, prompts, réglages), moins de 100 ms. |
-| **🌐 Serveur local & CLI `glm`** | API compatible OpenAI sur `127.0.0.1` (`/health`, `/v1/models`, `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`) et CLI `glm doctor`, `models`, `chat`, `serve`, `youtube`, `plugins`, `mcp`. |
+| **🌐 Serveur local & CLI `glm`** | API compatible OpenAI sur `127.0.0.1` (`/health`, `/v1/models`, `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`) et CLI `glm doctor`, `models`, `chat`, `serve`, `plugins`. |
 
 ## 📸 Captures
 
@@ -64,7 +64,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 - Découvrir GLM Desktop et l'interface en un coup d'œil
 - Converser efficacement, palette Ctrl+K et raccourcis clavier
-- Bots compagnons (Dots), 38 compétences intégrées, serveurs MCP
+- Bots compagnons (Dots), 36 compétences intégrées, serveurs MCP
 - Connexions aux services, Studio Git, flotte d'agents et sous-agents
 - Automatisations, bibliothèque de prompts, documents et RAG
 - Images et Galerie, conversation vocale et voix, mémoire, coûts
@@ -87,20 +87,20 @@ Plasma) et **AppImage** universelle. Les releases sont signées GPG et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.18.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.18.0
+pkexec pacman -U glm-desktop-2.18.1-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.18.1
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.18.0_amd64.AppImage
-./GLM-Desktop_2.18.0_amd64.AppImage
+chmod +x GLM-Desktop_2.18.1_amd64.AppImage
+./GLM-Desktop_2.18.1_amd64.AppImage
 ```
 
 ### Prérequis
 
 - **Arch / BigLinux** : `base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1 libsoup3`,
   `bubblewrap`, `wl-clipboard`, `tesseract`, `poppler`, `ollama`, `whisper-cpp`,
-  `gnome-keyring`, `ffmpeg`, `librsvg`.
+  `gnome-keyring`.
 - **Captures d'écran** : `spectacle` + `xdg-desktop-portal-kde` sur
   **BigLinux/KDE Plasma** ; `grim` + `slurp` + `xdg-desktop-portal-hyprland`
   sur **Omarchy/Hyprland**.
@@ -121,8 +121,8 @@ Clé de signature : `166A0B192E8AD055CAFF87104E658590796DC912`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.18.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.18.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.18.1-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.18.1-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé
@@ -158,7 +158,6 @@ publique embarquée avant d’accepter un paquet.
 - [ADAPTERS](docs/ADAPTERS.md) — 23 adaptateurs de la flotte
 - [COMPUTER_USE](docs/COMPUTER_USE.md) — captures et contrôle Wayland
 - [BENCHMARK](docs/BENCHMARK.md) — tâches, métriques et runner du benchmark agentique
-- [STORYBOARD](docs/STORYBOARD.md) — format storyboard, rendu et sortie du Studio vidéo
 - [PLUGIN_GUIDE](docs/PLUGIN_GUIDE.md) — plugins déclaratifs, permissions et exemple
 - [PERFORMANCE](docs/PERFORMANCE.md) — mesures réelles et optimisations
 - [DESIGN](docs/DESIGN.md) — design system Graphite Aurora
@@ -208,14 +207,14 @@ Build : `pnpm tauri build --bundles appimage` pour l’AppImage ;
 apps/desktop/     Tauri 2 + React 19 (UI + backend Rust)
 crates/           glm-core, glm-llm, glm-server, glm-connect, glm-agents,
                   glm-mcp, glm-memory, glm-voice, glm-tools, glm-cli,
-                  glm-youtube, glm-studio, glm-plugins
+                  glm-plugins
 packages/ui       tokens Graphite Aurora
 packages/shared   types IPC
 packaging/        .desktop, clé GPG de signature
 docs/             guides, architecture, captures, mode d'emploi PDF, page HTML
 ```
 
-SQLite **schéma v32** (migrations idempotentes, FTS5, RAG, sauvegarde) ;
+SQLite **schéma v35** (migrations idempotentes, FTS5, RAG, sauvegarde) ;
 secrets dans le Secret Service ; outils sandboxés `bwrap`. Détails :
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

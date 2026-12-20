@@ -3,7 +3,7 @@
 //!
 //! Contrairement à un filtrage par mots-clés silencieux, le modèle voit
 //! toujours les outils essentiels (fichiers, shell, web, RAG, mémoire,
-//! sous-agents, missions, worktrees, ArtCraft) et peut demander explicitement
+//! sous-agents, missions, worktrees) et peut demander explicitement
 //! n'importe quel autre outil. Le registre complet reste utilisé pour
 //! l'exécution, les approbations et la découverte.
 
@@ -53,10 +53,6 @@ pub const CORE_TOOLS: &[&str] = &[
     "create_worktree",
     "merge_worktree",
     "remove_worktree",
-    "mcp__artcraft__craft_list_apps",
-    "mcp__artcraft__craft_find_tools",
-    "mcp__artcraft__craft_describe_tool",
-    "mcp__artcraft__craft_call_tool",
 ];
 
 const STOPWORDS: &[&str] = &[
@@ -319,9 +315,6 @@ fn catalog(registry: &[ToolSpec]) -> String {
         }
         if let Some(server_tool) = name.strip_prefix("mcp__") {
             let server = server_tool.split("__").next().unwrap_or("mcp");
-            if server == "artcraft" {
-                continue;
-            }
             *mcp.entry(server.to_string()).or_default() += 1;
         } else if name.starts_with("skill__") {
             skills.push(name.to_string());
@@ -400,7 +393,7 @@ pub fn search_result(registry: &[ToolSpec], arguments: &Value) -> String {
     if matches.is_empty() {
         return format!(
             "Aucun outil ne correspond à « {query} ». Essaie un mot-clé plus large \
-             (ex. browser, navigateur, image, ocr, memory, gmail, skill, mission, artcraft) \
+             (ex. browser, navigateur, image, ocr, memory, gmail, skill, mission) \
              ou une requête vide pour afficher le catalogue."
         );
     }
@@ -505,7 +498,6 @@ mod tests {
             tool("screenshot", "Capture d'écran Computer Use"),
             mcp_tool("memory", "search", "Recherche dans la mémoire MCP"),
             mcp_tool("git", "status", "Statut Git"),
-            mcp_tool("artcraft", "craft_find_tools", "Trouve les outils ArtCraft"),
             tool("skill__sql", "Compétence SQL : optimisation de requêtes"),
             tool(
                 "connection_gmail_search",
@@ -559,7 +551,6 @@ mod tests {
         assert!(names(&registry, "ocr", 4).contains("ocr"));
         assert!(names(&registry, "sous-agent", 4).contains("spawn_subagent"));
         assert!(names(&registry, "skill", 8).contains("skill__sql"));
-        assert!(names(&registry, "artcraft", 4).contains("mcp__artcraft__craft_find_tools"));
     }
 
     #[test]

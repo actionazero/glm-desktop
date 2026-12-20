@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 /// Taille maximale d'une compétence téléchargée (512 Kio).
 pub const SKILL_URL_MAX_BYTES: usize = 512 * 1024;
@@ -38,10 +39,6 @@ pub const BUILTIN_SKILLS: &[(&str, &str)] = &[
     (
         "maitre-git",
         include_str!("../builtin-skills/maitre-git/SKILL.md"),
-    ),
-    (
-        "artcraft-suite",
-        include_str!("../builtin-skills/artcraft-suite/SKILL.md"),
     ),
     (
         "generateur-tests",
@@ -122,14 +119,6 @@ pub const BUILTIN_SKILLS: &[(&str, &str)] = &[
     (
         "audit-ui",
         include_str!("../builtin-skills/audit-ui/SKILL.md"),
-    ),
-    (
-        "youtube-manager",
-        include_str!("../builtin-skills/youtube-manager/SKILL.md"),
-    ),
-    (
-        "video-producer",
-        include_str!("../builtin-skills/video-producer/SKILL.md"),
     ),
     (
         "sql-optimisation",
@@ -235,6 +224,52 @@ pub fn seed_builtin_skills() -> Result<usize, String> {
         restored += 1;
     }
     Ok(restored)
+}
+
+/// Copies non modifiées des compétences intégrées retirées (YouTube, Studio
+/// vidéo, ArtCraft). Seules les copies dont le contenu correspond exactement
+/// au dernier builtin connu sont supprimées ; une version personnalisée est
+/// conservée.
+const OBSOLETE_BUILTIN_SKILLS: &[(&str, &str)] = &[
+    (
+        "artcraft-suite",
+        "88d1a3c5f2dbe970ebb2c5651b683b087b26612143ff07e4581667dc76c973c6",
+    ),
+    (
+        "youtube-manager",
+        "4b6d503882679f9c6d8b54fbaf42822c98a2eb0fb251c4d5bbc1e51c6ef19504",
+    ),
+    (
+        "video-producer",
+        "b13d08953abf8136ae557fa167376f0cbe54ceaa050d124132418364853e1326",
+    ),
+];
+
+/// Supprime les copies utilisateur non modifiées des compétences intégrées
+/// retirées.
+pub fn remove_obsolete_builtin_skills() -> Result<usize, String> {
+    let root = skills_root();
+    if !root.exists() {
+        return Ok(0);
+    }
+    let mut removed = 0;
+    for (id, expected) in OBSOLETE_BUILTIN_SKILLS {
+        let directory = root.join(id);
+        let file = directory.join("SKILL.md");
+        let Ok(content) = std::fs::read(&file) else {
+            continue;
+        };
+        let digest = Sha256::digest(&content);
+        let actual = digest
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        if actual == *expected {
+            std::fs::remove_dir_all(&directory).map_err(|error| error.to_string())?;
+            removed += 1;
+        }
+    }
+    Ok(removed)
 }
 
 pub fn list_skills() -> Result<Vec<Skill>, String> {
@@ -1143,54 +1178,8 @@ mod tests {
     }
 
     #[test]
-    fn artcraft_skill_matches_without_generic_false_positives() {
-        let _guard = env_lock();
-        let directory = tempfile::tempdir().expect("tempdir");
-        let previous = std::env::var_os("XDG_DATA_HOME");
-        std::env::set_var("XDG_DATA_HOME", directory.path());
-        seed_builtin_skills().expect("seed");
-        let query = "j'ai installé la suite ArtCraft sur mon système je veux que tu connectes tous les outils que possède la suite pour ton usage";
-        let matches = match_skills_allowed(query, 2, None);
-        assert_eq!(
-            matches.first().map(|entry| entry.skill.id.as_str()),
-            Some("artcraft-suite"),
-            "matches: {matches:?}"
-        );
-        assert!(matches
-            .iter()
-            .all(|entry| entry.skill.id == "artcraft-suite"));
-        let generic = demo(
-            "redaction-pro",
-            "Rédaction professionnelle",
-            "Produit rapports, emails, notes et lettres structurés, au bon ton, prêts à envoyer.",
-            "ton, rapport",
-        );
-        assert!(
-            score_skill(&generic, "je veux que tu fasses cela pour ton usage") < MATCH_THRESHOLD
-        );
-        let (_, document) = BUILTIN_SKILLS
-            .iter()
-            .find(|(id, _)| *id == "artcraft-suite")
-            .expect("skill artcraft-suite");
-        for marker in [
-            "mcp__artcraft__craft_list_apps",
-            "mcp__artcraft__craft_find_tools",
-            "mcp__artcraft__craft_describe_tool",
-            "mcp__artcraft__craft_call_tool",
-            "pas de `craft-ai-mcp` en shell",
-            "VectorCraft",
-        ] {
-            assert!(document.contains(marker), "marqueur manquant : {marker}");
-        }
-        match previous {
-            Some(value) => std::env::set_var("XDG_DATA_HOME", value),
-            None => std::env::remove_var("XDG_DATA_HOME"),
-        }
-    }
-
-    #[test]
     fn builtin_library_is_complete_and_dense() {
-        assert_eq!(BUILTIN_SKILLS.len(), 39);
+        assert_eq!(BUILTIN_SKILLS.len(), 36);
         for (id, document) in BUILTIN_SKILLS {
             let skill = parse_skill(id, document, Path::new(id));
             assert!(!skill.name.is_empty(), "{id}");
@@ -1214,84 +1203,6 @@ mod tests {
     }
 
     #[test]
-    fn youtube_manager_skill_documents_required_workflow() {
-        let (id, document) = BUILTIN_SKILLS
-            .iter()
-            .find(|(id, _)| *id == "youtube-manager")
-            .expect("skill youtube-manager");
-        assert!(is_builtin("youtube-manager"));
-        let skill = parse_skill(id, document, Path::new("youtube-manager/SKILL.md"));
-        assert!(skill
-            .keywords
-            .iter()
-            .any(|keyword| keyword.contains("youtube")));
-        assert_eq!(skill.category, "productivity");
-        for marker in [
-            "Google Cloud",
-            "YouTube Data API v3",
-            "YouTube Analytics API",
-            "glm youtube login --client",
-            "glm youtube status",
-            "100 caractères",
-            "chapitres horodatés",
-            "privé",
-            "confirmed_by_user=true",
-            "publish_at",
-            "RFC 3339",
-            "youtube_playlist_create",
-            "youtube_list_comments",
-            "youtube_reply_comment",
-            "youtube_moderate_comment",
-            "youtube_analytics_report",
-            "subscribersGained",
-            "search.list",
-            "10 000 unités",
-            "80 %",
-            "quotaExceeded",
-            "invalid_grant",
-        ] {
-            assert!(document.contains(marker), "section manquante : {marker}");
-        }
-    }
-
-    #[test]
-    fn video_producer_skill_references_exact_studio_tools() {
-        let (id, document) = BUILTIN_SKILLS
-            .iter()
-            .find(|(id, _)| *id == "video-producer")
-            .expect("skill video-producer");
-        assert!(is_builtin("video-producer"));
-        let skill = parse_skill(id, document, Path::new("video-producer/SKILL.md"));
-        assert!(skill
-            .keywords
-            .iter()
-            .any(|keyword| keyword.contains("vidéo") || keyword.contains("video")));
-        for marker in [
-            "une seule question groupée",
-            "8 à 12 secondes",
-            "35 mots maximum",
-            "Hook en ouverture",
-            "appel à l'action",
-            "docs/STORYBOARD.md",
-            "studio_create_video",
-            "studio_job_status",
-            "studio_list_jobs",
-            "studio_cancel_job",
-            "studio_render_thumbnail",
-            "images d'outil",
-            "ffmpeg",
-            "rsvg-convert",
-            "musique fournie par l'utilisateur",
-            "youtube_upload_video",
-            "youtube_set_thumbnail",
-            "privé",
-            "confirmed_by_user=true",
-        ] {
-            assert!(document.contains(marker), "élément manquant : {marker}");
-        }
-    }
-
-    #[test]
     fn exposes_plugin_origin_from_frontmatter() {
         let raw = "---\nname: Hello\ndescription: Compétence de plugin\nplugin: plugin-hello\n---\n\n# Hello\n\nContenu.";
         let skill = parse_skill("hello-skill", raw, Path::new("/tmp/SKILL.md"));
@@ -1311,7 +1222,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("tempdir");
         std::env::set_var("XDG_DATA_HOME", directory.path());
         let first = seed_builtin_skills().expect("seed");
-        assert_eq!(first, 39);
+        assert_eq!(first, 36);
         let second = seed_builtin_skills().expect("seed 2");
         assert_eq!(second, 0);
 
@@ -1322,6 +1233,34 @@ mod tests {
         let content = std::fs::read_to_string(&target).expect("read");
         assert!(content.contains("Contenu personnel"));
         std::env::remove_var("XDG_DATA_HOME");
+    }
+
+    #[test]
+    fn obsolete_builtin_cleanup_keeps_customized_skills() {
+        let _guard = env_lock();
+        let directory = tempfile::tempdir().expect("tempdir");
+        let previous = std::env::var_os("XDG_DATA_HOME");
+        std::env::set_var("XDG_DATA_HOME", directory.path());
+        write_skill(
+            "artcraft-suite",
+            "ArtCraft personnalisé",
+            "Compétence personnelle à conserver",
+            "# Perso",
+            "artcraft",
+            "system",
+            "",
+            "1.0",
+        )
+        .expect("skill");
+        assert_eq!(remove_obsolete_builtin_skills().expect("cleanup"), 0);
+        assert!(skills_root()
+            .join("artcraft-suite")
+            .join("SKILL.md")
+            .is_file());
+        match previous {
+            Some(value) => std::env::set_var("XDG_DATA_HOME", value),
+            None => std::env::remove_var("XDG_DATA_HOME"),
+        }
     }
 
     #[test]

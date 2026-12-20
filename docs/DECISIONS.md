@@ -543,6 +543,25 @@ protégés. Le rapport JSON contient succès, durée, coût, jetons, replans,
 approbations et mission associée. Limites : fixtures courtes, recherche web
 dépendante du réseau et variance normale des modèles.
 
+## D061 — Retrait de YouTube/Studio vidéo et d'ArtCraft
+
+Les capacités YouTube et Studio vidéo introduites en 2.14.0 et l'intégration
+ArtCraft réintroduite en 2.16.8 sont retirées pour resserrer le produit autour
+du chat, des agents, des missions, du Studio Git et des plugins. Le Studio
+Git/fichiers (M12) est conservé : il n'a aucun lien avec l'API YouTube. Les
+presets d'images de la galerie restent disponibles, y compris les formats
+YouTube, car ils ne dépendent pas de l'intégration YouTube.
+
+Sont supprimés : crates `glm-youtube`/`glm-studio`, commandes CLI et serveurs
+MCP dédiés, compétences `youtube-manager`, `video-producer` et
+`artcraft-suite`, bridge et outils ArtCraft, tables `youtube_*`/`studio_*`,
+serveurs MCP par défaut, réglages associés et dépendances système
+`ffmpeg`/`librsvg`. La migration SQLite v35 nettoie la base ; les copies non
+modifiées des compétences retirées sont supprimées, les personnalisées
+conservées. Les jetons OAuth YouTube résiduels sont effacés du Secret Service
+au démarrage. Les fichiers `ArtCraftAgents/` du dossier de travail et les
+binaires de la suite ArtCraft ne sont pas supprimés automatiquement.
+
 ## Signature et chaîne d'approvisionnement (2.8.0)
 
 - **GPG** : clé dédiée `166A0B192E8AD055CAFF87104E658590796DC912` (rotation

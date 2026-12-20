@@ -6,7 +6,7 @@
     <title>GLM Desktop — Assistant IA local pour Linux (Omarchy &amp; BigLinux)</title>
     <meta
       name="description"
-      content="GLM Desktop : assistant IA local-first pour Linux, pensé pour Omarchy et BigLinux/KDE Plasma. Chat multi-providers, 23 agents, 38 compétences, MCP, RAG, voix, images, Computer Use, sauvegarde et palette Ctrl+K."
+      content="GLM Desktop : assistant IA local-first pour Linux, pensé pour Omarchy et BigLinux/KDE Plasma. Chat multi-providers, 23 agents, 36 compétences, MCP, RAG, voix, images, Computer Use, sauvegarde et palette Ctrl+K."
     />
     <meta name="theme-color" content="#07090c" />
     <meta property="og:title" content="GLM Desktop — Assistant IA local pour Linux" />
@@ -957,8 +957,8 @@
           <p class="hero-note">Paquet Arch / BigLinux &amp; Omarchy · AppImage — releases signées GPG et Minisign</p>
 
           <div class="stats" aria-label="Chiffres clés">
-            <div class="stat"><strong>38</strong><span>compétences intégrées</span></div>
-            <div class="stat"><strong>11</strong><span>serveurs MCP</span></div>
+            <div class="stat"><strong>36</strong><span>compétences intégrées</span></div>
+            <div class="stat"><strong>9</strong><span>serveurs MCP</span></div>
             <div class="stat"><strong>18</strong><span>bots prédéfinis</span></div>
             <div class="stat"><strong>52</strong><span>outils d'agent</span></div>
             <div class="stat"><strong>23</strong><span>adaptateurs d'agents</span></div>
@@ -1016,7 +1016,7 @@
               </span>
               <h3>MCP &amp; outils</h3>
               <p>
-                11 serveurs MCP préconfigurés (Context7, Sequential Thinking, Memory, Fetch, Git,
+                9 serveurs MCP préconfigurés (Context7, Sequential Thinking, Memory, Fetch, Git,
                 Time…), stdio/HTTP/SSE, Computer Use Wayland et appels toujours approuvés.
               </p>
             </article>
@@ -1024,7 +1024,7 @@
               <span class="feature-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" /><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" /></svg>
               </span>
-              <h3>38 compétences intégrées</h3>
+              <h3>36 compétences intégrées</h3>
               <p>
                 SQL, regex, performance web, API REST, Docker, SEO, accessibilité, veille,
                 formation, maths, automatisation CLI… déclenchées automatiquement selon la demande.
@@ -1084,10 +1084,9 @@
               <span class="feature-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18" /><path d="m19 9-5 5-4-4-3 3" /></svg>
               </span>
-              <h3>Studio Git, YouTube, vidéo &amp; palette Ctrl+K</h3>
+              <h3>Studio Git &amp; palette Ctrl+K</h3>
               <p>
-                Explorateur et éditeur CodeMirror 6, diffs, branches, blame et stash ; agents
-                YouTube et Studio vidéo (voix off, sous-titres, miniatures) ; palette globale
+                Explorateur et éditeur CodeMirror 6, diffs, branches, blame et stash ; palette globale
                 Ctrl+K en moins de 100 ms ; serveur local compatible OpenAI et CLI <code>glm</code>.
               </p>
             </article>
@@ -1164,7 +1163,7 @@
               <ul class="chapters">
                 <li>Découvrir GLM Desktop &amp; interface</li>
                 <li>Converser, palette Ctrl+K, raccourcis</li>
-                <li>Bots compagnons (Dots) &amp; 38 compétences</li>
+                <li>Bots compagnons (Dots) &amp; 36 compétences</li>
                 <li>MCP, connexions, Studio Git</li>
                 <li>Flotte d'agents &amp; sous-agents</li>
                 <li>Automatisations &amp; bibliothèque de prompts</li>
@@ -1203,12 +1202,12 @@
               <pre><button class="copy-btn" type="button">Copier</button><code>git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.18.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.18.0
+pkexec pacman -U glm-desktop-2.18.1-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.18.1
 glm doctor           # diagnostic matériel, Ollama, agents, outils</code></pre>
               <p class="install-note">
-                Prérequis : <code>gtk3</code>, <code>webkit2gtk-4.1</code>, <code>libsoup3</code>,
-                <code>ffmpeg</code>, <code>librsvg</code> ; options : <code>ollama</code>,
+                Prérequis : <code>gtk3</code>, <code>webkit2gtk-4.1</code>, <code>libsoup3</code> ;
+                options : <code>ollama</code>,
                 <code>whisper-cpp</code>, <code>bubblewrap</code>, <code>wl-clipboard</code>,
                 <code>tesseract</code>, <code>poppler</code>, <code>spectacle</code> (BigLinux/KDE)
                 ou <code>grim</code> + <code>slurp</code> (Omarchy/Hyprland).
@@ -1217,8 +1216,8 @@ glm doctor           # diagnostic matériel, Ollama, agents, outils</code></pre>
             <article class="install-card">
               <h3><span class="tag teal">AppImage</span> Universelle</h3>
               <p>À télécharger depuis la dernière release GitHub, puis lancer directement.</p>
-              <pre><button class="copy-btn" type="button">Copier</button><code>chmod +x GLM-Desktop_2.18.0_amd64.AppImage
-./GLM-Desktop_2.18.0_amd64.AppImage</code></pre>
+              <pre><button class="copy-btn" type="button">Copier</button><code>chmod +x GLM-Desktop_2.18.1_amd64.AppImage
+./GLM-Desktop_2.18.1_amd64.AppImage</code></pre>
               <p class="install-note">
                 Compatible Omarchy/Hyprland et BigLinux/KDE Plasma (Wayland natif). Aucune
                 installation système requise ; les données restent dans
@@ -1250,8 +1249,8 @@ glm doctor           # diagnostic matériel, Ollama, agents, outils</code></pre>
               <pre><button class="copy-btn" type="button">Copier</button><code>gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.18.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.18.0-1-x86_64.pkg.tar.zst</code></pre>
+gpg --verify glm-desktop-2.18.1-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.18.1-1-x86_64.pkg.tar.zst</code></pre>
               <p class="install-note">
                 L'updater intégré vérifie en plus une signature Minisign avec la clé publique
                 embarquée avant d'accepter un paquet.
@@ -1277,7 +1276,6 @@ gpg --verify glm-desktop-2.18.0-1-x86_64.pkg.tar.zst.asc \
             <a class="doc-link" href="https://github.com/actionazero/glm-desktop/blob/main/docs/COMPUTER_USE.md" rel="noopener"><strong>Computer Use</strong><span>Wayland, captures, clavier/pointeur</span></a>
             <a class="doc-link" href="https://github.com/actionazero/glm-desktop/blob/main/docs/PLUGIN_GUIDE.md" rel="noopener"><strong>Plugins</strong><span>Compétences et MCP déclaratifs</span></a>
             <a class="doc-link" href="https://github.com/actionazero/glm-desktop/blob/main/SECURITY.md" rel="noopener"><strong>Sécurité</strong><span>Signalement privé, périmètre, délais</span></a>
-            <a class="doc-link" href="https://github.com/actionazero/glm-desktop/blob/main/docs/STORYBOARD.md" rel="noopener"><strong>Studio vidéo</strong><span>Format storyboard, rendu, voix off</span></a>
             <a class="doc-link" href="https://github.com/actionazero/glm-desktop/blob/main/docs/DESIGN.md" rel="noopener"><strong>Design system</strong><span>Graphite Aurora, tokens, accessibilité</span></a>
             <a class="doc-link" href="https://github.com/actionazero/glm-desktop/blob/main/docs/CHANGELOG.md" rel="noopener"><strong>Changelog</strong><span>Toutes les versions et preuves</span></a>
             <a class="doc-link" href="https://github.com/actionazero/glm-desktop/blob/main/docs/RELEASE.md" rel="noopener"><strong>Release</strong><span>Clés, signatures, publication</span></a>

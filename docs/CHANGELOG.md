@@ -2,7 +2,56 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
-## [Unreleased]
+## [2.18.1] — 2026-12-21
+
+### Retiré
+- **YouTube et Studio vidéo** (introduits en 2.14.0) : crates `glm-youtube` et
+  `glm-studio`, commandes `glm youtube`, `glm mcp serve-youtube` et
+  `glm mcp serve-studio`, serveurs MCP par défaut `glm-youtube`/`glm-studio`,
+  compétences `youtube-manager` et `video-producer`, tables SQLite
+  `youtube_accounts`, `youtube_quota_usage`, `studio_jobs` et `studio_assets`,
+  réglages `youtube.*`, jetons OAuth résiduels du Secret Service,
+  dépendances système `ffmpeg`/`librsvg` et `docs/STORYBOARD.md`.
+- **Suite ArtCraft** (réintroduite en 2.16.8, déjà retirée en 2.11.2) :
+  bridge `artcraft_bridge`, compétence `artcraft-suite`, outils
+  `mcp__artcraft__*`, serveur MCP `artcraft`, consignes de prompt, réglages
+  `artcraft.*`, registre `~/.local/share/glm-desktop/artcraft` et copies non
+  modifiées de la compétence.
+- Le **Studio Git/fichiers** (M12) et les plugins déclaratifs sont conservés :
+  le Studio Git n'a aucun lien avec l'API YouTube. Les presets d'images de la
+  galerie, y compris les formats YouTube, sont également conservés car ils ne
+  dépendent pas de l'intégration YouTube.
+
+### Modifié
+- **Migration SQLite v35** (sauvegarde pré-migration automatique) : suppression
+  des tables, serveurs MCP et réglages YouTube/Studio/ArtCraft.
+- `glm doctor` ne présente plus les sections YouTube et Studio.
+- Bibliothèque builtin : **36 compétences** réelles (le README en annonçait 38)
+  et **9 serveurs MCP** par défaut (au lieu de 11).
+- **Fallback de sélection de modèle** : le repli Ollama ignore désormais les
+  modèles non conversationnels (`mmproj`, embeddings, etc.) et privilégie
+  ceux qui supportent les outils.
+- Le démarrage supprime les copies non modifiées des compétences retirées ;
+  une version personnalisée est conservée.
+
+### Vérifié
+- `cargo fmt --all -- --check` et
+  `cargo clippy --workspace --all-targets -- -D warnings` OK.
+- `cargo test --workspace` : **643 passés / 24 ignorés**.
+- `pnpm lint`, `pnpm typecheck` et `pnpm test` : **327 tests Vitest /
+  73 fichiers**.
+- **39 tests E2E / 11 fichiers**, axe-core **0 violation** (Studio Git
+  conservé).
+- Audits : `cargo audit` sans vulnérabilité (2 avertissements `unmaintained`
+  autorisés : chrono 0.4.46 et ttf-parser 0.25.1) ; `cargo deny check` OK ;
+  `pnpm audit --prod --audit-level=high` sans vulnérabilité.
+
+### Limites
+- Le retrait ne supprime pas les binaires de la suite ArtCraft installés sur
+  le système ni les éventuels fichiers `ArtCraftAgents/` du dossier de travail ;
+  ils restent sous la responsabilité de l'utilisateur.
+- Les presets d'images de la galerie, y compris les formats YouTube, restent
+  disponibles : ils ne dépendent pas de l'API YouTube.
 
 ## [2.18.0] — 2026-12-20
 

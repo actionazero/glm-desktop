@@ -6,11 +6,9 @@ mod chat;
 mod conversations;
 mod doctor;
 mod library;
-mod mcp;
 mod plugins;
 mod provider;
 mod serve;
-mod youtube;
 
 use std::process::ExitCode;
 
@@ -41,8 +39,6 @@ fn dispatch(global: &Global, args: &[String]) -> ExitCode {
         Some("conversations") => conversations::run(global, &args[1..]),
         Some("automations") => library::run_automations(global, &args[1..]),
         Some("prompts") => library::run_prompts(global, &args[1..]),
-        Some("youtube") => youtube::run(global, &args[1..]),
-        Some("mcp") => mcp::run(global, &args[1..]),
         Some("plugins") => plugins::run(global, &args[1..]),
         Some("--version" | "-v") => {
             println!("glm {}", glm_core::APP_VERSION);
@@ -80,11 +76,6 @@ Usage :
   glm automations run <id> [--json] Exécute une automatisation (sans outils)
   glm prompts list [--json]         Bibliothèque de prompts
   glm prompts export [--output f]   Exporte les prompts en JSON
-  glm youtube login --client <json> Connecte une chaîne YouTube (OAuth Desktop)
-  glm youtube status                Chaîne, scopes et validité du jeton YouTube
-  glm youtube logout                Supprime les jetons et la connexion YouTube
-  glm mcp serve-youtube             Serveur MCP stdio YouTube (utilisé par l'agent)
-  glm mcp serve-studio              Serveur MCP stdio Studio vidéo (utilisé par l'agent)
   glm plugins list|check|install|remove
                                     Plugins de capacité déclaratifs
   glm --version                     Version

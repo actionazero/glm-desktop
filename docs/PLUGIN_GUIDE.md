@@ -85,7 +85,7 @@ MCP du plugin) :
 | `image-generation` | `image-generation` |
 | `computer` | `computer` |
 | `skills` | `skill` |
-| `mcp`, `youtube`, `studio` | `mcp` |
+| `mcp` | `mcp` |
 
 Tout appel d'outil MCP reste soumis à l'approbation standard de GLM Desktop
 et aux listes noires existantes (`glm-server` n'expose jamais `mcp__*`, les

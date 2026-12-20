@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use glm_agents::FleetMode;
-use glm_llm::provider::Provider;
+use glm_llm::provider::{ModelInfo, Provider};
 use glm_llm::{ChatEvent, Message, SamplingOptions};
 use glm_memory::FleetTask;
 use serde::{Deserialize, Serialize};
@@ -438,16 +438,46 @@ pub async fn resolve_planner_target(
         .or_else(|| stored_model.filter(|value| !value.trim().is_empty()));
     let provider = crate::commands::resolve_provider(&state.db, &provider_id).ok()?;
     if model.is_none() {
-        model = provider
-            .list_models()
-            .await
-            .ok()?
-            .into_iter()
-            .next()
-            .map(|entry| entry.name);
+        model = pick_default_chat_model(&provider.list_models().await.ok()?);
     }
     let model = model?;
     Some((provider, provider_id, model))
+}
+
+/// Choisit un modèle de repli exploitable pour un agent : ignore les modèles
+/// d'embeddings, les projections multimodales (`mmproj`) et les autres
+/// modèles non conversationnels, puis privilégie ceux qui supportent les
+/// outils. Si aucun modèle conversationnel n'est identifiable, retourne le
+/// premier de la liste pour ne pas masquer une configuration incomplète.
+fn pick_default_chat_model(models: &[ModelInfo]) -> Option<String> {
+    let is_non_chat = |name: &str| {
+        let name = name.to_ascii_lowercase();
+        [
+            "mmproj",
+            "embed",
+            "bge-",
+            "bge_",
+            "clip",
+            "whisper",
+            "tts",
+            "rerank",
+            "classifier",
+            "sentence-transformers",
+        ]
+        .iter()
+        .any(|marker| name.contains(marker))
+    };
+    let chat: Vec<&ModelInfo> = models
+        .iter()
+        .filter(|model| !is_non_chat(&model.name))
+        .collect();
+    if chat.is_empty() {
+        return models.first().map(|model| model.name.clone());
+    }
+    chat.iter()
+        .find(|model| model.tools)
+        .or_else(|| chat.first())
+        .map(|model| model.name.clone())
 }
 
 /// Fallback broadcast : une tâche identique par agent sélectionné.
@@ -1166,5 +1196,27 @@ mod tests {
         assert!(prompt.contains("+ok"));
         assert!(!prompt.contains("Créer le module\n"));
         assert!(retry_prompt_from_stored(&stored, "absente").is_err());
+    }
+
+    #[test]
+    fn fallback_skips_non_chat_models_and_prefers_tool_capable_ones() {
+        let mmproj = ModelInfo::simple("mmproj-bf16:latest");
+        let embedding = ModelInfo::simple("nomic-embed-text:latest");
+        let tool_chat = ModelInfo {
+            tools: true,
+            ..ModelInfo::simple("qwen3.5-9b:latest")
+        };
+        assert_eq!(
+            pick_default_chat_model(&[mmproj, embedding, tool_chat]),
+            Some("qwen3.5-9b:latest".into())
+        );
+
+        let chat_without_tools = ModelInfo::simple("nanbeige4.3-3b:latest");
+        assert_eq!(
+            pick_default_chat_model(
+                &[ModelInfo::simple("mmproj-bf16:latest"), chat_without_tools,]
+            ),
+            Some("nanbeige4.3-3b:latest".into())
+        );
     }
 }
