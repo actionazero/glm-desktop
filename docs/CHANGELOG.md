@@ -65,6 +65,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   `c5aca28693d82fdf60657dfb3d274359e2b766020c6cd3de1e0069a2caffd87f`) ;
 - `SHA256SUMS`, signatures `.asc` et `.minisig`.
 
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.16.9-1`,
+  `glm --version` = `glm 2.16.9`, `glm doctor` OK (`BigLinux · Wayland
+  (KDE Plasma)`, captures ✓), `pacman -Qkk` = 23 fichiers / 0 fichier
+  modifié, démarrage installé `GLM_STARTUP_MS=702` ; le binaire installé
+  embarque la nouvelle clé Minisign `DAE756E4A10391AB`.
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.16.9`
+  (commit `c91713f`, tag signé GPG `v2.16.9`, 7 assets).
+
 ## [2.16.8] — 2026-12-19
 
 ### Ajouté / Corrigé
