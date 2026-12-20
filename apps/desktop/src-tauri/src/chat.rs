@@ -476,59 +476,122 @@ pub fn start_generation<R: Runtime>(
             ));
 
             let mut iteration_success = false;
-            for call in calls {
-                let spec = registry
-                    .iter()
-                    .find(|spec| spec.definition.name == call.name);
-                let mut status = "failed";
-                let mut duration = None;
-                let mut auto_approved = false;
-                let mut error_class: Option<String> = None;
-                let mut injection_severity: Option<u8> = None;
-                let mut injection_excerpt: Option<String> = None;
-                let verdict = spec.and_then(|spec| tools::classify(&state, spec, &call.arguments));
-                let security = verdict
-                    .as_ref()
-                    .map(|value| value.class.as_str().to_string());
-                let result = match spec {
-                    None => format!("Outil inconnu : {}", call.name),
-                    Some(spec) => {
-                        let class = verdict.as_ref().map(|value| value.class);
-                        let privileged_allowed = class == Some(SecurityClass::Privileged)
-                            && tools::privileged_allowed(&state, spec, &call.arguments);
-                        if matches!(class, Some(SecurityClass::Blocked))
-                            || (class == Some(SecurityClass::Privileged) && !privileged_allowed)
-                        {
-                            status = "blocked";
-                            let reason = verdict
-                                .as_ref()
-                                .map(|value| value.reason.as_str())
-                                .unwrap_or("politique de sécurité");
-                            format!(
-                                "Commande bloquée par la politique de sécurité ({reason}). \
-                                 Utilise une autre approche sans privilèges ni accès aux secrets."
-                            )
-                        } else {
-                            let destructive = class == Some(SecurityClass::Destructive);
-                            let escalated = verdict.as_ref().is_some_and(|value| value.escalated);
-                            let strict_injection = crate::approvals::injection_forces_approval(
-                                &state,
-                                injection_pending,
-                                &call.name,
-                                security.as_deref(),
-                            );
-                            let needs_approval = strict_injection
-                                || match class {
-                                    Some(SecurityClass::Destructive) => true,
-                                    Some(SecurityClass::Safe) | Some(SecurityClass::Write) => {
-                                        escalated
+            if can_parallelize_tools(&state, &registry, &calls) {
+                let mut outcomes = execute_parallel_tools(&state, &registry, &calls).await;
+                for (index, call) in calls.iter().enumerate() {
+                    let spec = registry
+                        .iter()
+                        .find(|spec| spec.definition.name == call.name);
+                    let verdict =
+                        spec.and_then(|spec| tools::classify(&state, spec, &call.arguments));
+                    let security = verdict
+                        .as_ref()
+                        .map(|value| value.class.as_str().to_string());
+                    let mut status = "failed";
+                    let mut error_class: Option<String> = None;
+                    let mut injection_severity: Option<u8> = None;
+                    let mut injection_excerpt: Option<String> = None;
+                    let (result, duration) =
+                        match outcomes.get_mut(index).and_then(|slot| slot.take()) {
+                            Some((Ok(execution), duration)) => {
+                                if let Some(verdict) = execution.injection {
+                                    injection_severity = Some(verdict.severity);
+                                    injection_excerpt = verdict.excerpt;
+                                    if crate::approvals::injection_strict(&state) {
+                                        injection_pending = true;
                                     }
-                                    _ => tools::requires_approval(&state, spec, &call.arguments),
-                                };
-                            let approved = if needs_approval {
-                                if strict_injection {
-                                    injection_pending = false;
-                                    request_approval(
+                                }
+                                status = "done";
+                                iteration_success = true;
+                                (execution.text, Some(duration))
+                            }
+                            Some((Err(failure), duration)) => {
+                                error_class = Some(failure.class.as_str().to_string());
+                                (
+                                    tool_failure(&call.name, &failure.last_error),
+                                    Some(duration),
+                                )
+                            }
+                            None => {
+                                error_class = Some("parallel".to_string());
+                                (
+                                    "Échec interne de l'exécution parallèle de l'outil."
+                                        .to_string(),
+                                    None,
+                                )
+                            }
+                        };
+                    record_tool_call(
+                        &app,
+                        &db,
+                        &assistant_id,
+                        call,
+                        &result,
+                        status,
+                        duration,
+                        false,
+                        security.as_deref(),
+                        error_class.as_deref(),
+                        injection_severity,
+                        injection_excerpt.as_deref(),
+                        &mut conversation,
+                    );
+                }
+            } else {
+                for call in calls {
+                    let spec = registry
+                        .iter()
+                        .find(|spec| spec.definition.name == call.name);
+                    let mut status = "failed";
+                    let mut duration = None;
+                    let mut auto_approved = false;
+                    let mut error_class: Option<String> = None;
+                    let mut injection_severity: Option<u8> = None;
+                    let mut injection_excerpt: Option<String> = None;
+                    let verdict =
+                        spec.and_then(|spec| tools::classify(&state, spec, &call.arguments));
+                    let security = verdict
+                        .as_ref()
+                        .map(|value| value.class.as_str().to_string());
+                    let result = match spec {
+                        None => format!("Outil inconnu : {}", call.name),
+                        Some(spec) => {
+                            let class = verdict.as_ref().map(|value| value.class);
+                            let privileged_allowed = class == Some(SecurityClass::Privileged)
+                                && tools::privileged_allowed(&state, spec, &call.arguments);
+                            if matches!(class, Some(SecurityClass::Blocked))
+                                || (class == Some(SecurityClass::Privileged) && !privileged_allowed)
+                            {
+                                status = "blocked";
+                                let reason = verdict
+                                    .as_ref()
+                                    .map(|value| value.reason.as_str())
+                                    .unwrap_or("politique de sécurité");
+                                format!(
+                                    "Commande bloquée par la politique de sécurité ({reason}). \
+                                 Utilise une autre approche sans privilèges ni accès aux secrets."
+                                )
+                            } else {
+                                let destructive = class == Some(SecurityClass::Destructive);
+                                let escalated =
+                                    verdict.as_ref().is_some_and(|value| value.escalated);
+                                let strict_injection = crate::approvals::injection_forces_approval(
+                                    &state,
+                                    injection_pending,
+                                    &call.name,
+                                    security.as_deref(),
+                                );
+                                let needs_approval = strict_injection
+                                    || tools::approval_required(
+                                        &state,
+                                        spec,
+                                        &call.arguments,
+                                        verdict.as_ref(),
+                                    );
+                                let approved = if needs_approval {
+                                    if strict_injection {
+                                        injection_pending = false;
+                                        request_approval(
                                         &app,
                                         &state,
                                         &session_id,
@@ -541,110 +604,109 @@ pub fn start_generation<R: Runtime>(
                                         )),
                                     )
                                     .await
-                                } else {
-                                    let scope = if destructive {
-                                        None
                                     } else {
-                                        crate::approvals::auto_scope(&state, spec)
-                                    };
-                                    match scope {
-                                        Some(_) => {
-                                            auto_approved = true;
-                                            crate::approvals::mark_used(&state, &call.name);
-                                            true
+                                        let scope = if destructive {
+                                            None
+                                        } else {
+                                            crate::approvals::auto_scope(&state, spec)
+                                        };
+                                        match scope {
+                                            Some(_) => {
+                                                auto_approved = true;
+                                                crate::approvals::mark_used(&state, &call.name);
+                                                true
+                                            }
+                                            None => {
+                                                let warning = if destructive || escalated {
+                                                    verdict.as_ref().map(|value| {
+                                                        (
+                                                            value.class.as_str().to_string(),
+                                                            value.reason.clone(),
+                                                        )
+                                                    })
+                                                } else {
+                                                    None
+                                                };
+                                                request_approval(
+                                                    &app,
+                                                    &state,
+                                                    &session_id,
+                                                    &assistant_id,
+                                                    &call,
+                                                    spec,
+                                                    warning,
+                                                )
+                                                .await
+                                            }
                                         }
-                                        None => {
-                                            let warning = if destructive || escalated {
-                                                verdict.as_ref().map(|value| {
-                                                    (
-                                                        value.class.as_str().to_string(),
-                                                        value.reason.clone(),
-                                                    )
-                                                })
-                                            } else {
-                                                None
-                                            };
-                                            request_approval(
+                                    }
+                                } else {
+                                    true
+                                };
+                                if approved {
+                                    if crate::checkpoints::is_write_tool(
+                                        &call.name,
+                                        security.as_deref(),
+                                    ) {
+                                        if let Some(cwd) = crate::checkpoints::tool_cwd(
+                                            &state,
+                                            &call.name,
+                                            &call.arguments,
+                                        ) {
+                                            let _ = crate::checkpoints::ensure_checkpoint(
                                                 &app,
                                                 &state,
                                                 &session_id,
                                                 &assistant_id,
-                                                &call,
-                                                spec,
-                                                warning,
-                                            )
-                                            .await
+                                                &cwd,
+                                            );
                                         }
                                     }
-                                }
-                            } else {
-                                true
-                            };
-                            if approved {
-                                if crate::checkpoints::is_write_tool(
-                                    &call.name,
-                                    security.as_deref(),
-                                ) {
-                                    if let Some(cwd) = crate::checkpoints::tool_cwd(
-                                        &state,
-                                        &call.name,
-                                        &call.arguments,
-                                    ) {
-                                        let _ = crate::checkpoints::ensure_checkpoint(
-                                            &app,
-                                            &state,
-                                            &session_id,
-                                            &assistant_id,
-                                            &cwd,
-                                        );
-                                    }
-                                }
-                                let started = Instant::now();
-                                let result =
-                                    execute_with_retry(&state, spec, &call.arguments).await;
-                                duration = Some(tools::elapsed_ms(started));
-                                match result {
-                                    Ok(execution) => {
-                                        if let Some(verdict) = execution.injection {
-                                            injection_severity = Some(verdict.severity);
-                                            injection_excerpt = verdict.excerpt;
-                                            if crate::approvals::injection_strict(&state) {
-                                                injection_pending = true;
+                                    let started = Instant::now();
+                                    let result =
+                                        execute_with_retry(&state, spec, &call.arguments).await;
+                                    duration = Some(tools::elapsed_ms(started));
+                                    match result {
+                                        Ok(execution) => {
+                                            if let Some(verdict) = execution.injection {
+                                                injection_severity = Some(verdict.severity);
+                                                injection_excerpt = verdict.excerpt;
+                                                if crate::approvals::injection_strict(&state) {
+                                                    injection_pending = true;
+                                                }
                                             }
+                                            status = "done";
+                                            iteration_success = true;
+                                            execution.text
                                         }
-                                        status = "done";
-                                        iteration_success = true;
-                                        execution.text
+                                        Err(failure) => {
+                                            error_class = Some(failure.class.as_str().to_string());
+                                            tool_failure(&call.name, &failure.last_error)
+                                        }
                                     }
-                                    Err(failure) => {
-                                        error_class = Some(failure.class.as_str().to_string());
-                                        tool_failure(&call.name, &failure.last_error)
-                                    }
+                                } else {
+                                    status = "denied";
+                                    "Appel refusé par l'utilisateur.".to_string()
                                 }
-                            } else {
-                                status = "denied";
-                                "Appel refusé par l'utilisateur.".to_string()
                             }
                         }
-                    }
-                };
-                let arguments = serde_json::to_string(&call.arguments).unwrap_or_default();
-                if let Ok(record) = db.add_tool_call(
-                    &assistant_id,
-                    &call.name,
-                    &arguments,
-                    &result,
-                    status,
-                    duration,
-                    auto_approved,
-                    security.as_deref(),
-                    error_class.as_deref(),
-                    injection_severity,
-                    injection_excerpt.as_deref(),
-                ) {
-                    let _ = app.emit(EVENT_TOOL, record);
+                    };
+                    record_tool_call(
+                        &app,
+                        &db,
+                        &assistant_id,
+                        &call,
+                        &result,
+                        status,
+                        duration,
+                        auto_approved,
+                        security.as_deref(),
+                        error_class.as_deref(),
+                        injection_severity,
+                        injection_excerpt.as_deref(),
+                        &mut conversation,
+                    );
                 }
-                conversation.push(Message::tool_result(&call, result));
             }
 
             // Un échec technique ne coûte pas une itération du budget.
@@ -890,6 +952,113 @@ async fn execute_with_retry(
         |_| tools::execute_detailed(state, spec, arguments),
     )
     .await
+}
+
+/// Vrai si tous les appels d'un tour sont des lectures sans état, sans
+/// approbation ni liste noire. Dans ce cas seulement, ils peuvent partir en
+/// parallèle sans modifier l'ordre des résultats ni la politique d'approbation.
+fn can_parallelize_tools(
+    state: &AppState,
+    registry: &[tools::ToolSpec],
+    calls: &[ToolCall],
+) -> bool {
+    calls.len() > 1
+        && calls.iter().all(|call| {
+            let Some(spec) = registry
+                .iter()
+                .find(|spec| spec.definition.name == call.name)
+            else {
+                return false;
+            };
+            if !tools::parallel_safe(&call.name) || crate::approvals::is_blacklisted(state, spec) {
+                return false;
+            }
+            let verdict = tools::classify(state, spec, &call.arguments);
+            let safe_class = matches!(
+                verdict.as_ref().map(|value| value.class),
+                None | Some(SecurityClass::Safe)
+            );
+            safe_class && !tools::approval_required(state, spec, &call.arguments, verdict.as_ref())
+        })
+}
+
+/// Exécute un lot de lectures sûres en parallèle et renvoie les résultats dans
+/// l'ordre des appels. Une tâche qui panique laisse son emplacement vide ; le
+/// tour la transforme alors en échec interne plutôt que de perdre le lot.
+type ParallelToolOutcome = Option<(
+    Result<tools::ToolExecution, crate::resilience::RetryFailure>,
+    u64,
+)>;
+
+async fn execute_parallel_tools(
+    state: &AppState,
+    registry: &[tools::ToolSpec],
+    calls: &[ToolCall],
+) -> Vec<ParallelToolOutcome> {
+    let mut set = tokio::task::JoinSet::new();
+    for (index, call) in calls.iter().enumerate() {
+        let Some(spec) = registry
+            .iter()
+            .find(|spec| spec.definition.name == call.name)
+            .cloned()
+        else {
+            continue;
+        };
+        let state = state.clone();
+        let arguments = call.arguments.clone();
+        set.spawn(async move {
+            let started = Instant::now();
+            let result = execute_with_retry(&state, &spec, &arguments).await;
+            (index, result, tools::elapsed_ms(started))
+        });
+    }
+    let mut results = (0..calls.len()).map(|_| None).collect::<Vec<_>>();
+    while let Some(joined) = set.join_next().await {
+        match joined {
+            Ok((index, result, duration)) => {
+                if let Some(slot) = results.get_mut(index) {
+                    *slot = Some((result, duration));
+                }
+            }
+            Err(error) => eprintln!("PARALLEL_TOOL_JOIN_ERROR: {error}"),
+        }
+    }
+    results
+}
+
+#[allow(clippy::too_many_arguments)]
+fn record_tool_call<R: Runtime>(
+    app: &AppHandle<R>,
+    db: &Db,
+    assistant_id: &str,
+    call: &ToolCall,
+    result: &str,
+    status: &str,
+    duration: Option<u64>,
+    auto_approved: bool,
+    security: Option<&str>,
+    error_class: Option<&str>,
+    injection_severity: Option<u8>,
+    injection_excerpt: Option<&str>,
+    conversation: &mut Vec<Message>,
+) {
+    let arguments = serde_json::to_string(&call.arguments).unwrap_or_default();
+    if let Ok(record) = db.add_tool_call(
+        assistant_id,
+        &call.name,
+        &arguments,
+        result,
+        status,
+        duration,
+        auto_approved,
+        security,
+        error_class,
+        injection_severity,
+        injection_excerpt,
+    ) {
+        let _ = app.emit(EVENT_TOOL, record);
+    }
+    conversation.push(Message::tool_result(call, result.to_string()));
 }
 
 /// Injecte les rapports finaux de sous-agents comme observation outillée
@@ -1334,5 +1503,100 @@ mod tests {
         compact_observations(&mut conversation, 3);
         assert!(conversation[0].content.contains("compressée"));
         assert!(!conversation[9].content.contains("compressée"));
+    }
+
+    fn state_with_workdir(dir: &std::path::Path) -> AppState {
+        let state = AppState::new(Db::open_in_memory().expect("base"));
+        state
+            .db
+            .set_setting(
+                crate::commands_settings::WORKING_DIR_KEY,
+                &dir.to_string_lossy(),
+            )
+            .expect("dossier de travail");
+        state
+    }
+
+    #[test]
+    fn parallel_batch_is_limited_to_stateless_reads_without_approval() {
+        let dir = tempfile::tempdir().expect("dossier");
+        let state = state_with_workdir(dir.path());
+        let registry = tools::definitions(&state);
+        let read = |id: &str, path: &str| ToolCall {
+            id: id.into(),
+            name: "read_file".into(),
+            arguments: serde_json::json!({ "path": path }),
+        };
+
+        assert!(can_parallelize_tools(
+            &state,
+            &registry,
+            &[
+                read("a", &dir.path().join("a.txt").to_string_lossy()),
+                read("b", &dir.path().join("b.txt").to_string_lossy()),
+            ]
+        ));
+
+        let with_write = ToolCall {
+            id: "write".into(),
+            name: "write_file".into(),
+            arguments: serde_json::json!({ "path": "a.txt", "content": "x" }),
+        };
+        assert!(!can_parallelize_tools(
+            &state,
+            &registry,
+            &[read("a", "a.txt"), with_write]
+        ));
+
+        let with_fetch = ToolCall {
+            id: "fetch".into(),
+            name: "web_fetch".into(),
+            arguments: serde_json::json!({ "url": "https://example.com" }),
+        };
+        assert!(!can_parallelize_tools(
+            &state,
+            &registry,
+            &[read("a", "a.txt"), with_fetch]
+        ));
+
+        let with_browser = ToolCall {
+            id: "browser".into(),
+            name: "browser_navigate".into(),
+            arguments: serde_json::json!({ "url": "https://example.com" }),
+        };
+        assert!(!can_parallelize_tools(
+            &state,
+            &registry,
+            &[read("a", "a.txt"), with_browser]
+        ));
+    }
+
+    #[tokio::test]
+    async fn parallel_reads_keep_their_call_order() {
+        let dir = tempfile::tempdir().expect("dossier");
+        std::fs::write(dir.path().join("a.txt"), "ALPHA").expect("fichier a");
+        std::fs::write(dir.path().join("b.txt"), "BETA").expect("fichier b");
+        let state = state_with_workdir(dir.path());
+        let registry = tools::definitions(&state);
+        let calls = vec![
+            ToolCall {
+                id: "a".into(),
+                name: "read_file".into(),
+                arguments: serde_json::json!({ "path": dir.path().join("a.txt").to_string_lossy() }),
+            },
+            ToolCall {
+                id: "b".into(),
+                name: "read_file".into(),
+                arguments: serde_json::json!({ "path": dir.path().join("b.txt").to_string_lossy() }),
+            },
+        ];
+
+        let mut results = execute_parallel_tools(&state, &registry, &calls).await;
+        assert_eq!(results.len(), 2);
+        for (index, expected) in ["ALPHA", "BETA"].iter().enumerate() {
+            let (result, _duration) = results[index].take().expect("résultat du lot");
+            let execution = result.expect("lecture réussie");
+            assert!(execution.text.contains(expected));
+        }
     }
 }

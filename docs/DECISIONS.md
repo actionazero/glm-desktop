@@ -313,10 +313,11 @@ n'est affiché pour ces éléments.
 ## D041 — Boucle d'outils bornée, approbations explicites
 
 Le registre d'outils est commun aux quatre protocoles et aux serveurs MCP. La
-boucle est bornée à 8 itérations ; chaque appel destructif (shell, web, écriture,
-MCP) passe par `chat://approval` et un `oneshot` côté backend, avec refus par
-défaut au bout de 300 s. Les appels exécutés sont persistés (`tool_calls`) et
-affichés dans un accordéon par message. Aucun outil « silencieux ».
+boucle est bornée (8 itérations à l'origine ; aujourd'hui 5, 15 ou 50 selon
+l'effort, voir D052) ; chaque appel destructif (shell, web, écriture, MCP) passe
+par `chat://approval` et un `oneshot` côté backend, avec refus par défaut au bout
+de 300 s. Les appels exécutés sont persistés (`tool_calls`) et affichés dans un
+accordéon par message. Aucun outil « silencieux ».
 
 ## D042 — MCP HTTP streamable avec délai réglable
 
@@ -410,6 +411,19 @@ bureau courant et affiche `BigLinux · Wayland (KDE Plasma)`. KWin
 n'implémentant pas les protocoles wlroots, `wtype` et `wlrctl` renvoient un
 message explicite sous KDE Plasma au lieu d'échouer silencieusement. La
 documentation dédiée est dans `docs/BIGLINUX.md`.
+
+## D052 — Lots de lectures sans état exécutés en parallèle
+
+Le chat principal et les sous-agents partagent désormais la même décision
+d'approbation (`tools::approval_required`), qui conserve la priorité de la
+classification SAFE/WRITE/DESTRUCTIVE sur le drapeau générique de l'outil. Un
+lot de plusieurs appels n'est exécuté en parallèle que s'il ne contient que des
+lectures sans état (`read_file`, listages, recherche, RAG, `web_search`, statut
+de tâche ou de sous-agent), sans approbation ni liste noire. Le lot passe par
+`JoinSet`, les résultats sont réassemblés dans l'ordre des appels et tout lot
+mixte, stateful ou soumis à approbation reste séquentiel. Le budget d'itérations
+et les budgets de tokens ne changent pas ; le parallélisme ne réduit que la
+latence des lectures indépendantes.
 
 ## Signature et chaîne d'approvisionnement (2.8.0)
 

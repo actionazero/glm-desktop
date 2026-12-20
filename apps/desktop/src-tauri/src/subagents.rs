@@ -980,12 +980,12 @@ async fn run<R: Runtime>(
                             security.as_deref(),
                         );
                         let needs_approval = strict_injection
-                            || match class {
-                                Some(glm_tools::security::SecurityClass::Destructive) => true,
-                                Some(glm_tools::security::SecurityClass::Safe)
-                                | Some(glm_tools::security::SecurityClass::Write) => escalated,
-                                _ => crate::tools::requires_approval(&state, spec, &call.arguments),
-                            };
+                            || crate::tools::approval_required(
+                                &state,
+                                spec,
+                                &call.arguments,
+                                verdict.as_ref(),
+                            );
                         let approved = if needs_approval {
                             if strict_injection {
                                 injection_pending = false;

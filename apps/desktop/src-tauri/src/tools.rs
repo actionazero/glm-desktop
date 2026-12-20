@@ -1975,6 +1975,50 @@ pub fn requires_approval(state: &AppState, spec: &ToolSpec, _arguments: &Value) 
     spec.requires_approval
 }
 
+/// Décision d'approbation commune au chat et aux sous-agents. La classification
+/// de sécurité garde la main sur la politique des outils classifiés :
+/// SAFE/WRITE s'exécutent directement, DESTRUCTIVE demande une confirmation et
+/// une escalade ajoute une approbation. Les outils non classifiés suivent leur
+/// drapeau `requires_approval`.
+pub fn approval_required(
+    state: &AppState,
+    spec: &ToolSpec,
+    arguments: &Value,
+    verdict: Option<&glm_tools::security::SecurityVerdict>,
+) -> bool {
+    match verdict.map(|value| value.class) {
+        Some(glm_tools::security::SecurityClass::Destructive) => true,
+        Some(glm_tools::security::SecurityClass::Safe)
+        | Some(glm_tools::security::SecurityClass::Write) => {
+            verdict.is_some_and(|value| value.escalated)
+        }
+        _ => requires_approval(state, spec, arguments),
+    }
+}
+
+/// Outils de lecture sans état, sûrs à exécuter en parallèle dans une même
+/// réponse du modèle. Volontairement limité : les navigateurs, MCP, captures,
+/// sous-agents et tout ce qui peut écrire ou dépendre d'une exécution
+/// précédente restent séquentiels.
+pub fn parallel_safe(name: &str) -> bool {
+    matches!(
+        name,
+        "read_file"
+            | "read_file_range"
+            | "list"
+            | "list_files"
+            | "list_directory"
+            | "directory_tree"
+            | "find_file"
+            | "grep_search"
+            | "count_lines"
+            | "web_search"
+            | "rag_search"
+            | "check_background_task"
+            | "subagent_status"
+    )
+}
+
 /// Petit utilitaire pour mesurer une durée d'outil.
 pub fn elapsed_ms(started: Instant) -> u64 {
     started.elapsed().as_millis() as u64
@@ -2677,6 +2721,72 @@ mod tests {
                 &json!({ "url": "https://example.com" })
             ));
             assert!(crate::approvals::is_blacklisted(&state, &spec));
+        }
+    }
+
+    #[test]
+    fn approval_required_preserves_the_security_class_policy() {
+        let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
+
+        for (name, arguments) in [
+            ("read_file", json!({ "path": "a.txt" })),
+            ("web_search", json!({ "query": "rust" })),
+            ("rag_search", json!({ "query": "rust" })),
+            ("http_request", json!({ "url": "https://example.com" })),
+            ("list_processes", json!({})),
+            ("run_command", json!({ "command": "ls" })),
+        ] {
+            let spec = spec_named(&state, name);
+            let verdict = classify(&state, &spec, &arguments);
+            assert!(
+                !approval_required(&state, &spec, &arguments, verdict.as_ref()),
+                "{name} est SAFE et doit rester direct"
+            );
+        }
+
+        for (name, arguments) in [
+            ("web_fetch", json!({ "url": "https://example.com" })),
+            ("write_file", json!({ "path": "a.txt", "content": "x" })),
+            ("run_command", json!({ "command": "rm -rf ./build" })),
+        ] {
+            let spec = spec_named(&state, name);
+            let verdict = classify(&state, &spec, &arguments);
+            assert!(
+                approval_required(&state, &spec, &arguments, verdict.as_ref()),
+                "{name} doit demander une approbation"
+            );
+        }
+    }
+
+    #[test]
+    fn parallel_safe_is_limited_to_stateless_reads() {
+        for name in [
+            "read_file",
+            "read_file_range",
+            "list",
+            "list_files",
+            "list_directory",
+            "directory_tree",
+            "find_file",
+            "grep_search",
+            "count_lines",
+            "web_search",
+            "rag_search",
+            "check_background_task",
+            "subagent_status",
+        ] {
+            assert!(parallel_safe(name), "{name}");
+        }
+        for name in [
+            "write_file",
+            "edit_file",
+            "run_command",
+            "browser_navigate",
+            "mcp__glm-builtin__web_search",
+            "spawn_subagent",
+            "connection_github_create_issue",
+        ] {
+            assert!(!parallel_safe(name), "{name}");
         }
     }
 

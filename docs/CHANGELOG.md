@@ -2,6 +2,33 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [Unreleased]
+
+### Modifié
+- **Lectures sûres exécutées en parallèle dans le chat principal** : lorsqu'un
+  tour ne contient que des lectures sans état, sans approbation ni liste noire
+  (`read_file`, listages, recherche, RAG, `web_search`, statut de tâche ou de
+  sous-agent), elles partent via `JoinSet` au lieu d'être exécutées l'une après
+  l'autre. Les résultats sont réassemblés dans l'ordre des appels ; tout lot
+  mixte, stateful ou soumis à approbation reste séquentiel. Le budget
+  d'itérations, les checkpoints et les règles d'approbation ne changent pas.
+- **Décision d'approbation partagée** entre le chat et les sous-agents
+  (`tools::approval_required`), sans modifier la politique
+  SAFE/WRITE/DESTRUCTIVE existante.
+- Documentation d'architecture et décision D052 mises à jour.
+
+### Vérifié
+- `cargo fmt --all -- --check` OK ;
+- `cargo check -p glm-desktop --lib` OK ;
+- `cargo clippy -p glm-desktop --lib -- -D warnings` OK ;
+- `cargo test -p glm-desktop --lib` : **291 passés, 0 échec, 19 ignorés**.
+
+### Limites
+- Le parallélisme est couvert par tests unitaires (exécution `JoinSet` et ordre
+  des résultats), pas encore par un test E2E avec un provider réel.
+- Aucun changement de schéma SQLite, aucune nouvelle dépendance, aucune
+  modification d'interface.
+
 ## [2.16.19] — 2026-12-20
 
 ### Corrigé

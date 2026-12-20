@@ -378,16 +378,24 @@ outils des serveurs MCP connectés (`mcp__<serveur>__<outil>`) et compétences
 locales (`skill__<id>`). Les quatre protocoles traduisent ce schéma dans leur
 format natif et normalisent les appels en `ChatEvent::ToolCall`.
 
-`chat::start_generation` boucle au maximum 8 fois :
+`chat::start_generation` boucle selon le niveau d'effort (5, 15 ou 50
+itérations d'outils réussies ; plafond technique `4 × budget + 20`
+tentatives) :
 
 1. stream du tour (tokens/thinking affichés, usage cumulé) ;
 2. si le modèle demande des outils, chaque appel passe par
-   `tools::requires_approval` ; shell, web, écriture et outils MCP émettent
-   `chat://approval` et attendent la décision (`resolve_tool_approval`, timeout
-   300 s, refus par défaut) ;
+   `tools::approval_required`, décision partagée avec les sous-agents et
+   prioritaire sur le drapeau générique de l'outil selon la classe de sécurité ;
+   shell, web, écriture et outils MCP émettent `chat://approval` et attendent
+   la décision (`resolve_tool_approval`, timeout 300 s, refus par défaut) ;
 3. exécution, persistance dans `tool_calls`, événement `chat://tool`, puis ajout
    d'un message `assistant` (tool_calls) + `tool` (résultat) dans la conversation ;
-4. nouvel appel au provider. Le coût et les tokens sont cumulés sur tous les
+4. lorsque tous les appels d'un tour sont des lectures sans état, sans
+   approbation ni liste noire (`read_file`, recherche, RAG, `web_search`,
+   statut de tâche ou de sous-agent…), ils partent en parallèle via `JoinSet`,
+   puis leurs résultats sont réassemblés dans l'ordre des appels. Tout lot
+   mixte, stateful ou soumis à approbation reste séquentiel ;
+5. nouvel appel au provider. Le coût et les tokens sont cumulés sur tous les
    tours et persistés sur le message assistant.
 
 ## Virtualisation (M8)
