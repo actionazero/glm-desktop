@@ -434,6 +434,11 @@ fn ollama_message(message: &Message) -> serde_json::Value {
 }
 
 /// Détecte les erreurs de fenêtre de contexte renvoyées par Ollama.
+///
+/// Lorsqu'un prompt dépasse `num_ctx`, Ollama tronque la liste des messages
+/// avant de rendre le template de chat. Le template Qwen3.5 lève alors
+/// « No user query found in messages » : c'est aussi un dépassement de
+/// contexte, qui doit déclencher l'agrandissement automatique de `num_ctx`.
 pub fn is_context_overflow(detail: &str) -> bool {
     let detail = detail.to_lowercase();
     detail.contains("exceeds the available context size")
@@ -441,6 +446,7 @@ pub fn is_context_overflow(detail: &str) -> bool {
         || detail.contains("input length exceeds the context")
         || detail.contains("context length exceeded")
         || (detail.contains("context") && detail.contains("exceed"))
+        || detail.contains("no user query found in messages")
 }
 
 /// Limite de contexte annoncée par Ollama pour ce modèle, si disponible.
@@ -795,6 +801,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn doubles_num_ctx_when_qwen_template_loses_the_user_query() {
+        let truncated = "{\"error\":\"While executing CallExpression at line 79, column 24 in source:\\n...\\nError: Jinja Exception: No user query found in messages.\"}";
+        let ok = "{\"message\":{\"role\":\"assistant\",\"content\":\"OK\"},\"done\":false}\n{\"done\":true}\n";
+        let (base, server) = mock_ollama(vec![(500, truncated), (200, ok)]);
+        let client = Arc::new(OllamaClient::with_num_ctx(Some(base), Some(32768)));
+        let (text, error) = collect(client, "qwen3.5:9b").await;
+        let bodies = server.join().expect("serveur");
+        assert!(error.is_none(), "erreur : {error:?}");
+        assert_eq!(text, "OK");
+        assert_eq!(bodies.len(), 2);
+        assert!(
+            bodies[0].contains("\"num_ctx\":32768"),
+            "corps 1 : {}",
+            bodies[0]
+        );
+        assert!(
+            bodies[1].contains("\"num_ctx\":65536"),
+            "corps 2 : {}",
+            bodies[1]
+        );
+    }
+
+    #[tokio::test]
     async fn doubles_num_ctx_when_context_is_exceeded() {
         let overflow = "{\"error\":\"the input length exceeds the available context size\"}";
         let ok = "{\"message\":{\"role\":\"assistant\",\"content\":\"OK\"},\"done\":false}\n{\"done\":true}\n";
@@ -835,6 +864,9 @@ mod tests {
             "{\"error\":\"the input length exceeds the available context size\"}"
         ));
         assert!(is_context_overflow("context length exceeded"));
+        assert!(is_context_overflow(
+            "Error: Jinja Exception: No user query found in messages."
+        ));
         assert!(!is_context_overflow("model not found"));
         let message = context_overflow_message("qwen3:8b", 32768, Some(32768), "détail");
         assert!(message.contains("Taille du contexte"));
