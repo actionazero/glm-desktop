@@ -80,6 +80,12 @@ describe("Grille d'espacement et layouts", () => {
     expect(app).toMatch(/\.sidebar-sessions\s*\{[^}]*min-height: 120px;/s);
   });
 
+  it("le contour du composer forme une pilule continue et lisible", () => {
+    const composer = app.match(/\.composer\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(composer).toContain("border-radius: 28px");
+    expect(composer).toContain("border: 1px solid rgba(255, 255, 255, 0.16)");
+  });
+
   it("le fond de modale reste cliquable dans un conteneur pointer-events none", () => {
     const backdrop = app.match(/\.modal-backdrop\s*\{[^}]*\}/)?.[0] ?? "";
     expect(backdrop).toContain("pointer-events: auto");

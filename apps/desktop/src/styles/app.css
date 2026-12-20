@@ -843,8 +843,8 @@
   max-width: var(--chat-max);
   margin: 0 auto;
   padding: 7px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-xl);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 28px;
   background: var(--bg-2);
   box-shadow: var(--shadow-1);
   transition:
