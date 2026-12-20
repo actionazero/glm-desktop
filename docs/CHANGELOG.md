@@ -2,6 +2,45 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.16.19] — 2026-12-20
+
+### Corrigé
+- **Revert complet du routage intelligent des outils introduit en 2.16.18**
+  (`828f998`, `tool_router.rs` supprimé, `chat.rs` et `lib.rs` restaurés à
+  l'identique de 2.16.17). Ce filtrage masquait les outils de délégation
+  (`spawn_subagent`, `delegate_to_bot`, `wait_subagent`), la mémoire
+  (`save_memory`, outils MCP `memory`), les sous-agents, les serveurs MCP et
+  les compétences dès que la requête ne contenait pas les bons mots-clés,
+  ce qui cassait ces fonctionnalités.
+- Tous les outils du registre sont de nouveau envoyés au modèle à chaque
+  tour, comme avant 2.16.18 : délégation, mémoire, agents et sous-agents,
+  MCP, connecteurs, compétences, ArtCraft, Computer Use. Rien d'autre n'a été
+  retiré ou modifié.
+- **Version 2.16.19** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD` et la documentation. Aucun changement de
+  schéma SQLite, aucune nouvelle dépendance.
+
+### Vérifié
+- Rust : `cargo fmt --check`, `cargo clippy -p glm-desktop --lib -D warnings`,
+  tests `tools` / `commands` (dont délégation, mémoire, compétences, outils
+  MCP et ArtCraft) et non-régression.
+- Application installée sur BigLinux/KDE Plasma : lancement et `glm doctor` OK.
+
+### Assets
+- `glm-desktop-2.16.19-1-x86_64.pkg.tar.zst` (20 784 283 octets, SHA256
+  `f17f015e37225e7e5d9102e5a78b4423577be750732382c49043d5beba4b3c38`) ;
+- `GLM-Desktop_2.16.19_amd64.AppImage` (122 726 904 octets, SHA256
+  `50fcfef1aaa0276e3632cb40f0b6225d41f72971d6be2392ed71cf62ccfc7e34`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig`.
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.16.19-1`,
+  `glm --version` = `glm 2.16.19`, `glm doctor` OK (`BigLinux · Wayland
+  (KDE Plasma)`), `pacman -Qkk` = 23 fichiers / 0 fichier modifié, démarrage
+  installé `GLM_STARTUP_MS=1239`.
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.16.19`
+  (7 assets).
+
 ## [2.16.18] — 2026-12-20
 
 ### Ajouté / Modifié
