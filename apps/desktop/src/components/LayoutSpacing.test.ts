@@ -24,7 +24,7 @@ describe("Grille d'espacement et layouts", () => {
     expect(tokens).toContain("--window-gutter: var(--space-3)");
     expect(tokens).toContain("--topbar-padding: var(--space-2)");
     expect(tokens).toContain("--control-size: 32px");
-    expect(tokens).toContain("--panel-w: clamp(300px, 30vw, 420px)");
+    expect(tokens).toContain("--panel-w: clamp(340px, 34vw, 560px)");
   });
 
   it("topbar groupée avec séparateurs et marges de fenêtre", () => {

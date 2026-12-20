@@ -64,7 +64,7 @@
   --sidebar-w: 272px;
   --sidebar-w-collapsed: 64px;
   --topbar-h: 56px;
-  --panel-w: clamp(300px, 30vw, 420px);
+  --panel-w: clamp(340px, 34vw, 560px);
   --chat-max: 760px;
   --composer-min: 56px;
   --composer-max: 240px;
