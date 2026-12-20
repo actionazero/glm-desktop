@@ -2,6 +2,8 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [Unreleased]
+
 ## [2.18.0] — 2026-12-20
 
 ### Ajouté
@@ -105,6 +107,28 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - Audits : `cargo audit` sans vulnérabilité (2 avertissements `unmaintained`
   autorisés : chrono 0.4.46 et ttf-parser 0.25.1) ; `cargo deny check` OK ;
   `pnpm audit --prod --audit-level=high` sans vulnérabilité.
+
+### Assets
+- `glm-desktop-2.18.0-1-x86_64.pkg.tar.zst` (20 990 344 octets, SHA256
+  `afed2d274a87c18f2662f27d5bbc48b3ffd70c992517b491945dec0a9139788f`) ;
+- `GLM-Desktop_2.18.0_amd64.AppImage` (122 960 376 octets, SHA256
+  `a66e75e2635e863d7bd91bdc42950f3f4de9f1d945e93c382ee000183e0dc70a`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig`.
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.18.0-1`,
+  `glm --version` = `glm 2.18.0`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié.
+- Base migrée de v32 à v34 (`missions`, `orchestration_calls`) avec sauvegarde
+  pré-migration automatique (`glm-pre-migration-v32-1797806347598.db`).
+- `glm doctor` OK (exit 0) : `BigLinux · Wayland (KDE Plasma)`,
+  `Outils … ✓ clavier/souris KDE ✓ daemon input` ; seul avertissement
+  `zram 0.0 Go` (système, non bloquant).
+- Prérequis KDE : `ydotool 1.0.4-3` installé, `ydotool.service` utilisateur
+  actif et activé, socket `/run/user/1000/.ydotool_socket`, `ydotoold` avec
+  `/dev/uinput` ouvert (ACL `uaccess`, sans ajout au groupe `input`).
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.18.0`
+  (commit `e48e81e`, tag signé GPG `v2.18.0`, 7 assets).
 
 ### Limites
 - Les tâches d'une même mission s'exécutent séquentiellement ; le parallélisme
