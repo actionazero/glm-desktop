@@ -51,6 +51,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   `glm --version` = `glm 2.16.18`, `glm doctor` OK (`BigLinux · Wayland
   (KDE Plasma)`), `pacman -Qkk` = 23 fichiers / 0 fichier modifié, démarrage
   installé `GLM_STARTUP_MS=1109`.
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.16.18`
+  (commit `406f34a`, tag signé GPG `v2.16.18`, 7 assets).
 
 ## [2.16.17] — 2026-12-20
 
