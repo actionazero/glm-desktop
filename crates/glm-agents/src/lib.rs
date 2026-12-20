@@ -31,7 +31,9 @@ pub use probe::{
     probe_spec, sanitize_probe_output, AgentProbeResult, AgentProbeStatus, AGENT_PROBE_KEY_PREFIX,
     PROBE_FILE, PROBE_MISSION, PROBE_TIMEOUT_SECS,
 };
-pub use worktree::{compute_diff, prepare_worktree, remove_worktree, Diff, Worktree};
+pub use worktree::{
+    compute_diff, prepare_worktree, prepare_worktree_from, remove_worktree, Diff, Worktree,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum AgentError {

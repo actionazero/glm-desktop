@@ -322,9 +322,9 @@ fn append_agentic_prompt(db: &glm_memory::Db, prompt: &mut String) {
 - Ne perds pas des dizaines de commandes à explorer des binaires, registres ou fichiers de configuration : si une intégration est prise en charge, elle est déjà prête ; sinon, utilise le chemin standard ou signale la limite.\n\
 - Le shell sandbox a son HOME dans le dossier de travail et ne voit pas le vrai dossier personnel : ne cherche pas à modifier les configs utilisateur ni glm.db par shell. Pour les fichiers utilisateur, utilise read_file/write_file ou les outils dédiés.\n",
     );
-    if crate::chat::Effort::load(db).allows_tool("plan_mission") {
+    if crate::chat::Effort::load(db).allows_tool("run_mission") {
         prompt.push_str(
-            "- Mission complexe (plusieurs étapes, rôles ou dépendances) : utilise `plan_mission` pour obtenir un DAG, exécute chaque tâche avec `spawn_subagent` (template = agent_id) dans un worktree de mission en respectant `depends_on`, puis vérifie le résultat avec `verify_mission` (mission, acceptance, subagent_ids). Si le verdict échoue, corrige les points bloquants et revérifie.\n",
+            "- Mission complexe (plusieurs étapes, rôles ou dépendances) : utilise d'abord `run_mission` (mission + acceptance, et `verify_command` si un test/build/lint déterministe existe) : le scheduler interne planifie, exécute chaque tâche dans des worktrees, intègre les dépendances, reprend après redémarrage et vérifie. Suis la mission avec `mission_status` ou `wait_mission` ; si l'utilisateur attend le résultat, attends jusqu'au verdict final. Pour un contrôle manuel étape par étape, `plan_mission` + `spawn_subagent` (template = agent_id) + `verify_mission` restent disponibles.\n",
         );
     }
     if !crate::artcraft_bridge::enabled(db) {
@@ -2144,10 +2144,16 @@ mod tests {
         assert!(prompt.contains("HOME dans le dossier de travail"));
         assert!(prompt.contains("plan_mission"));
         assert!(prompt.contains("verify_mission"));
+        assert!(prompt.contains("run_mission"));
+        assert!(prompt.contains("mission_status"));
+        assert!(prompt.contains("wait_mission"));
         db.set_setting("agent.effort", "low").expect("effort");
         let prompt = system_prompt(&db, &session.id).expect("prompt");
         assert!(!prompt.contains("plan_mission"));
         assert!(!prompt.contains("verify_mission"));
+        assert!(!prompt.contains("run_mission"));
+        assert!(!prompt.contains("mission_status"));
+        assert!(!prompt.contains("wait_mission"));
         assert!(!prompt.contains("Suite ArtCraft déjà connectée"));
 
         let env = std::collections::BTreeMap::new();

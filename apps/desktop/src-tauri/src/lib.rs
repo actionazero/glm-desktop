@@ -50,6 +50,7 @@ mod images;
 mod mcp;
 mod memory;
 mod merge_review;
+mod mission_runtime;
 mod missions;
 mod notifications;
 mod output;
@@ -252,6 +253,7 @@ pub fn run() {
             if let Ok(mut slot) = state.app_handle.lock() {
                 *slot = Some(handle.clone());
             }
+            state.missions.resume_pending(handle.clone(), &state);
             commands_images::resume_image_jobs(&handle, &state);
             state.automation.spawn_daemon(state.clone(), handle.clone());
             memory::spawn_backfill(state.db.clone());

@@ -30,7 +30,7 @@ pub use rag::{
     LOCAL_EMBEDDING_DIM, LOCAL_EMBEDDING_MODEL, RRF_K,
 };
 
-pub const SCHEMA_VERSION: i64 = 32;
+pub const SCHEMA_VERSION: i64 = 33;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Préfixe de `template_id` identifiant un bot compagnon délégué comme sous-agent.
 pub const SUBAGENT_BOT_PREFIX: &str = "bot:";
@@ -1746,6 +1746,9 @@ impl Db {
         if version < 32 {
             Self::migrate_v32(connection)?;
         }
+        if version < 33 {
+            Self::migrate_v33(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -2008,6 +2011,20 @@ impl Db {
              );
              CREATE INDEX IF NOT EXISTS idx_image_job_items_job
                 ON image_job_items(job_id, position, id);",
+        )?;
+        Ok(())
+    }
+
+    /// Migration v33 idempotente : état JSON des missions internes du chat.
+    fn migrate_v33(connection: &Connection) -> Result<(), MemoryError> {
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS missions (
+                id         TEXT PRIMARY KEY,
+                state      TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_missions_updated
+                ON missions(updated_at DESC);",
         )?;
         Ok(())
     }
@@ -6562,6 +6579,45 @@ impl Db {
             [now],
         )?;
         Ok(updated)
+    }
+
+    // ---- Missions internes (scheduler du chat) --------------------------
+
+    pub fn save_mission_state(&self, id: &str, state: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO missions (id, state, updated_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT(id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at",
+            params![id, state, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_mission_state(&self, id: &str) -> Result<Option<String>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row("SELECT state FROM missions WHERE id = ?1", [id], |row| {
+                row.get(0)
+            })
+            .optional()?)
+    }
+
+    pub fn list_mission_states(&self) -> Result<Vec<String>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement =
+            connection.prepare("SELECT state FROM missions ORDER BY updated_at DESC")?;
+        let rows = statement.query_map([], |row| row.get(0))?;
+        let mut states = Vec::new();
+        for row in rows {
+            states.push(row?);
+        }
+        Ok(states)
+    }
+
+    pub fn delete_mission_state(&self, id: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute("DELETE FROM missions WHERE id = ?1", [id])?;
+        Ok(())
     }
 
     // ---- Agents personnalisés -------------------------------------------

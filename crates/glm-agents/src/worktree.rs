@@ -27,6 +27,16 @@ pub struct Diff {
 
 /// Crée un worktree dédié à une exécution d'agent, sur une branche `glm/<id>`.
 pub fn prepare_worktree(repo: &Path, run_id: &str) -> Result<Worktree, AgentError> {
+    prepare_worktree_from(repo, run_id, "HEAD")
+}
+
+/// Crée un worktree dédié sur une branche `glm/<id>`, à partir d'une référence
+/// Git donnée (HEAD, branche d'intégration, tag…).
+pub fn prepare_worktree_from(
+    repo: &Path,
+    run_id: &str,
+    base_ref: &str,
+) -> Result<Worktree, AgentError> {
     let root = repository_root(repo)?;
     let parent = glm_core::data_dir().join("worktrees");
     std::fs::create_dir_all(&parent)?;
@@ -42,7 +52,11 @@ pub fn prepare_worktree(repo: &Path, run_id: &str) -> Result<Worktree, AgentErro
         .arg("-b")
         .arg(&branch)
         .arg(&path)
-        .arg("HEAD")
+        .arg(if base_ref.trim().is_empty() {
+            "HEAD"
+        } else {
+            base_ref.trim()
+        })
         .output()?;
     if !output.status.success() {
         return Err(AgentError::Git(
@@ -192,5 +206,24 @@ mod tests {
         let directory = tempfile::tempdir().expect("tempdir");
         let error = prepare_worktree(directory.path(), "run").expect_err("refus");
         assert!(matches!(error, AgentError::NotARepository(_)));
+    }
+
+    #[test]
+    fn worktree_can_start_from_a_requested_ref() {
+        let directory = repository();
+        let repo = directory.path();
+        git(repo, &["switch", "-q", "-c", "integration"]);
+        std::fs::write(repo.join("feature.txt"), "branche\n").expect("feature");
+        git(repo, &["add", "."]);
+        git(repo, &["commit", "-qm", "feature"]);
+
+        let worktree =
+            prepare_worktree_from(repo, &unique_id("branch"), "integration").expect("worktree");
+        assert_eq!(
+            std::fs::read_to_string(worktree.path.join("feature.txt")).expect("feature"),
+            "branche\n"
+        );
+        remove_worktree(repo, &worktree.path, &worktree.branch);
+        assert!(!worktree.path.exists());
     }
 }

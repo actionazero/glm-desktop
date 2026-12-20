@@ -15,6 +15,7 @@ use crate::connections::ConnectionManager;
 use crate::conversation::VoiceEngine;
 use crate::fleet::FleetManager;
 use crate::mcp::McpManager;
+use crate::mission_runtime::MissionManager;
 use crate::server::ServerManager;
 use crate::subagents::SubagentManager;
 use crate::terminal::TerminalManager;
@@ -62,6 +63,8 @@ pub struct AppState {
     pub active_model: Arc<Mutex<Option<(String, String)>>>,
     /// Sous-agents en cours ou terminés.
     pub subagents: Arc<SubagentManager>,
+    /// Missions multi-étapes du chat (scheduler persistant).
+    pub missions: Arc<MissionManager>,
     /// Automatisations planifiées et démon de planification.
     pub automation: Arc<AutomationManager>,
     /// Tâches shell en arrière-plan.
@@ -113,6 +116,7 @@ impl AppState {
             active_session: Arc::new(Mutex::new(None)),
             active_model: Arc::new(Mutex::new(None)),
             subagents: Arc::new(SubagentManager::restore(&db)),
+            missions: Arc::new(MissionManager::restore(db.clone())),
             automation: Arc::new(AutomationManager::default()),
             background: Arc::new(BackgroundManager::default()),
             browser_url: Arc::new(std::sync::Mutex::new(String::new())),

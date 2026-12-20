@@ -365,7 +365,14 @@ async fn update<R: Runtime, F: FnOnce(&mut SubagentView)>(
 fn nested_delegation_tool(name: &str) -> bool {
     matches!(
         name,
-        "spawn_subagent" | "delegate_to_bot" | "plan_mission" | "verify_mission"
+        "spawn_subagent"
+            | "delegate_to_bot"
+            | "plan_mission"
+            | "verify_mission"
+            | "run_mission"
+            | "mission_status"
+            | "wait_mission"
+            | "list_missions"
     )
 }
 
@@ -398,12 +405,18 @@ pub(crate) fn allowed_definitions_for_bot(
         .collect()
 }
 
-fn resolve_target(state: &AppState, role: &RoleConfig) -> Result<(String, String), String> {
-    let inherited = state
-        .active_model
-        .lock()
-        .ok()
-        .and_then(|value| value.clone());
+fn resolve_target(
+    state: &AppState,
+    role: &RoleConfig,
+    fallback: Option<&(String, String)>,
+) -> Result<(String, String), String> {
+    let inherited = fallback.cloned().or_else(|| {
+        state
+            .active_model
+            .lock()
+            .ok()
+            .and_then(|value| value.clone())
+    });
     let inherited_model = inherited.as_ref().map(|(_, model)| model.clone());
     let inherited_provider = inherited.as_ref().map(|(provider, _)| provider.clone());
     match (role.provider_id.clone(), role.model.clone()) {
@@ -479,6 +492,33 @@ impl SubagentManager {
         worktree: String,
         template_id: Option<String>,
         profile_id: Option<String>,
+    ) -> Result<SubagentView, String> {
+        self.spawn_with_target(
+            app,
+            state,
+            parent_session,
+            task,
+            worktree,
+            template_id,
+            profile_id,
+            None,
+        )
+    }
+
+    /// Variante de `spawn` avec une cible provider/modèle explicite. Utilisée
+    /// par le scheduler de missions pour que la reprise après redémarrage ne
+    /// dépende pas du modèle actif du chat.
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn_with_target<R: Runtime>(
+        self: &Arc<Self>,
+        app: AppHandle<R>,
+        state: AppState,
+        parent_session: String,
+        task: String,
+        worktree: String,
+        template_id: Option<String>,
+        profile_id: Option<String>,
+        target: Option<(String, String)>,
     ) -> Result<SubagentView, String> {
         let task = task.trim();
         if task.is_empty() {
@@ -563,7 +603,7 @@ impl SubagentManager {
             ));
         }
 
-        let (provider_id, model) = resolve_target(&state, &role)?;
+        let (provider_id, model) = resolve_target(&state, &role, target.as_ref())?;
         let provider = crate::commands::resolve_provider(&state.db, &provider_id)?;
         let budget = role
             .max_iterations
@@ -1395,11 +1435,43 @@ mod tests {
             "delegate_to_bot",
             "plan_mission",
             "verify_mission",
+            "run_mission",
+            "mission_status",
+            "wait_mission",
+            "list_missions",
         ] {
             assert!(nested_delegation_tool(tool), "{tool}");
         }
         assert!(!nested_delegation_tool("read_file"));
         assert!(!nested_delegation_tool("run_command"));
+    }
+
+    #[test]
+    fn resolve_target_uses_explicit_fallback_and_role_override() {
+        let state = state();
+        let fallback = ("provider-mission".to_string(), "modele-mission".to_string());
+        let target = resolve_target(&state, &RoleConfig::default(), Some(&fallback))
+            .expect("fallback explicite");
+        assert_eq!(target, fallback);
+
+        let role = RoleConfig {
+            provider_id: Some("provider-role".to_string()),
+            model: Some("modele-role".to_string()),
+            ..RoleConfig::default()
+        };
+        let target = resolve_target(&state, &role, Some(&fallback)).expect("rôle prioritaire");
+        assert_eq!(
+            target,
+            ("provider-role".to_string(), "modele-role".to_string())
+        );
+
+        *state.active_model.lock().expect("verrou") =
+            Some(("provider-actif".to_string(), "modele-actif".to_string()));
+        let target = resolve_target(&state, &RoleConfig::default(), None).expect("modèle actif");
+        assert_eq!(
+            target,
+            ("provider-actif".to_string(), "modele-actif".to_string())
+        );
     }
 
     #[test]

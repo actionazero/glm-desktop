@@ -91,7 +91,14 @@ impl Effort {
         !(self == Self::Low
             && matches!(
                 name,
-                "spawn_subagent" | "delegate_to_bot" | "plan_mission" | "verify_mission"
+                "spawn_subagent"
+                    | "delegate_to_bot"
+                    | "plan_mission"
+                    | "verify_mission"
+                    | "run_mission"
+                    | "mission_status"
+                    | "wait_mission"
+                    | "list_missions"
             ))
     }
 
@@ -1299,11 +1306,19 @@ mod tests {
         assert!(!Effort::Low.allows_tool("delegate_to_bot"));
         assert!(!Effort::Low.allows_tool("plan_mission"));
         assert!(!Effort::Low.allows_tool("verify_mission"));
+        assert!(!Effort::Low.allows_tool("run_mission"));
+        assert!(!Effort::Low.allows_tool("mission_status"));
+        assert!(!Effort::Low.allows_tool("wait_mission"));
+        assert!(!Effort::Low.allows_tool("list_missions"));
         assert!(Effort::Low.allows_tool("read_file"));
         assert!(Effort::Medium.allows_tool("spawn_subagent"));
         assert!(Effort::Medium.allows_tool("delegate_to_bot"));
         assert!(Effort::Medium.allows_tool("plan_mission"));
         assert!(Effort::Medium.allows_tool("verify_mission"));
+        assert!(Effort::Medium.allows_tool("run_mission"));
+        assert!(Effort::Medium.allows_tool("mission_status"));
+        assert!(Effort::Medium.allows_tool("wait_mission"));
+        assert!(Effort::Medium.allows_tool("list_missions"));
         assert!(Effort::Max.forces_memory());
         assert!(Effort::Max.forces_checkpoint());
         assert!(!Effort::Medium.forces_checkpoint());

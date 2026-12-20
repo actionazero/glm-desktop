@@ -448,6 +448,7 @@ const MERGE_TABLES: &[&str] = &[
     "tool_approval_blacklist",
     "agent_checkpoints",
     "imported_conversations",
+    "missions",
 ];
 
 const DUPLICATE_ENTITY_TABLES: &[&str] = &[

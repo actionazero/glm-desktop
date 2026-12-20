@@ -461,6 +461,86 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         },
         ToolSpec {
             definition: ToolDefinition {
+                name: "run_mission".into(),
+                description: "Planifie et exécute une mission multi-étapes en arrière-plan avec le scheduler interne : DAG, rôles de sous-agents, un worktree par tâche, intégration des dépendances sur une branche de mission, persistance et reprise après redémarrage. Retourne immédiatement un mission_id ; suis-la avec mission_status ou wait_mission. La vérification est fail-closed : une commande de test déterministe (verify_command ou le réglage fleet.testCommand) est exécutée dans le worktree d'intégration avant le verdict LLM. Préfère cet outil à plan_mission + spawn_subagent pour une exécution automatique.".into(),
+                parameters: schema(
+                    json!({
+                        "mission": {
+                            "type": "string",
+                            "description": "Objectif complet et vérifiable de la mission."
+                        },
+                        "acceptance": {
+                            "type": "string",
+                            "description": "Critères d'acceptation vérifiables du résultat final."
+                        },
+                        "constraints": {
+                            "type": "string",
+                            "description": "Contraintes utiles au planificateur : périmètre, technologies, fichiers à ne pas modifier."
+                        },
+                        "verify_command": {
+                            "type": "string",
+                            "description": "Commande de test/build/lint déterministe exécutée dans le worktree d'intégration. Si absente, le réglage fleet.testCommand est utilisé."
+                        }
+                    }),
+                    vec!["mission", "acceptance"],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "mission_status".into(),
+                description: "Retourne l'état d'une mission interne : progression des tâches, worktree/branche d'intégration, vérification déterministe, verdict et rapport final.".into(),
+                parameters: schema(
+                    json!({
+                        "mission_id": {
+                            "type": "string",
+                            "description": "Identifiant retourné par run_mission."
+                        }
+                    }),
+                    vec!["mission_id"],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "wait_mission".into(),
+                description: "Attend la fin d'une mission interne (ou le délai demandé) et retourne son état et son rapport. À appeler après run_mission si l'utilisateur attend le résultat ; peut être rappelé tant que la mission n'est pas terminée.".into(),
+                parameters: schema(
+                    json!({
+                        "mission_id": {
+                            "type": "string",
+                            "description": "Identifiant retourné par run_mission."
+                        },
+                        "timeout": {
+                            "type": "number",
+                            "description": "Délai d'attente en secondes (1 à 600, défaut 300)."
+                        }
+                    }),
+                    vec!["mission_id"],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "list_missions".into(),
+                description: "Liste les missions internes récentes, y compris celles qui sont en cours ou reprises après un redémarrage, avec leur statut et leur progression.".into(),
+                parameters: schema(json!({}), vec![]),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
                 name: "delegate_to_bot".into(),
                 description: "RÈGLE PRIORITAIRE : dès qu'une tâche comporte un volet spécialisé couvert par un bot compagnon (Dot), tu DOIS le déléguer avec cet outil au lieu de le faire toi-même. Lance le bot comme sous-agent en arrière-plan avec sa persona, son modèle, ses outils et son budget. Accepte l'identifiant ou le nom exact du bot et une mission claire et autonome. Retourne un identifiant à suivre avec wait_subagent ; plusieurs bots peuvent travailler en parallèle. N'utilise jamais ce bot pour te déléguer à toi-même.".into(),
                 parameters: schema(
@@ -1505,6 +1585,123 @@ async fn execute_raw(
             let verification =
                 crate::missions::verify(state, mission, acceptance, &evidence).await?;
             crate::missions::format_verification(&verification)
+        }
+        "run_mission" => {
+            let mission = arguments
+                .get("mission")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("mission manquante")?;
+            if mission.chars().count() > 8_000 {
+                return Err("Mission trop longue (8000 caractères maximum).".into());
+            }
+            let acceptance = arguments
+                .get("acceptance")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("acceptance manquante")?;
+            if acceptance.chars().count() > 4_000 {
+                return Err("Critères d'acceptation trop longs (4000 caractères maximum).".into());
+            }
+            let constraints = arguments
+                .get("constraints")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty());
+            let mut objective = mission.to_string();
+            if let Some(constraints) = constraints {
+                if constraints.chars().count() > 4_000 {
+                    return Err("Contraintes trop longues (4000 caractères maximum).".into());
+                }
+                objective.push_str("\n\nContraintes :\n");
+                objective.push_str(constraints);
+            }
+            let verify_command = arguments
+                .get("verify_command")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty());
+            if let Some(command) = verify_command {
+                if command.chars().count() > 2_000 {
+                    return Err("Commande de vérification trop longue (2000 caractères).".into());
+                }
+            }
+            let app = state
+                .app_handle
+                .lock()
+                .ok()
+                .and_then(|value| value.clone())
+                .ok_or("Application indisponible.")?;
+            let repo = working_directory(state).ok_or("Dossier de travail introuvable.")?;
+            let manager = state.missions.clone();
+            let started = manager
+                .start(
+                    app,
+                    state.clone(),
+                    objective,
+                    acceptance.to_string(),
+                    verify_command.map(str::to_string),
+                    repo,
+                )
+                .await?;
+            let mut roles: Vec<String> = started
+                .tasks
+                .iter()
+                .map(|task| task.agent_id.clone())
+                .collect();
+            roles.sort();
+            roles.dedup();
+            format!(
+                "Mission {} lancée en arrière-plan.\nTâches : {} | rôles : {}\nWorktree d'intégration : {} (branche {})\nVérification déterministe : {}\nSuis la mission avec mission_status ou wait_mission (mission_id = {}).",
+                started.id,
+                started.tasks.len(),
+                roles.join(", "),
+                started.integration_worktree,
+                started.integration_branch,
+                started
+                    .verify_command
+                    .as_deref()
+                    .unwrap_or("aucune commande configurée"),
+                started.id
+            )
+        }
+        "mission_status" => {
+            let mission_id = arguments
+                .get("mission_id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("mission_id manquant")?;
+            let mission = state
+                .missions
+                .get(mission_id)
+                .ok_or("Mission introuvable.")?;
+            crate::mission_runtime::format_mission(&mission)
+        }
+        "wait_mission" => {
+            let mission_id = arguments
+                .get("mission_id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("mission_id manquant")?;
+            let timeout = arguments
+                .get("timeout")
+                .and_then(Value::as_u64)
+                .unwrap_or(300)
+                .clamp(1, 600);
+            let mission = state
+                .missions
+                .wait(mission_id, timeout)
+                .await
+                .ok_or("Mission introuvable.")?;
+            crate::mission_runtime::format_mission(&mission)
+        }
+        "list_missions" => {
+            let missions = state.missions.list();
+            crate::mission_runtime::format_mission_list(&missions)
         }
         "delegate_to_bot" => {
             let bot_ref = arguments
@@ -2813,6 +3010,36 @@ mod tests {
             .expect("properties");
         assert!(properties.contains_key("template"));
         assert!(properties.contains_key("profile"));
+
+        let run = specs
+            .iter()
+            .find(|spec| spec.definition.name == "run_mission")
+            .expect("run_mission");
+        assert!(!run.requires_approval);
+        assert_eq!(
+            run.definition
+                .parameters
+                .get("required")
+                .and_then(Value::as_array)
+                .map(|items| items.iter().filter_map(Value::as_str).collect::<Vec<_>>()),
+            Some(vec!["mission", "acceptance"])
+        );
+        let run_properties = run
+            .definition
+            .parameters
+            .get("properties")
+            .and_then(Value::as_object)
+            .expect("run properties");
+        assert!(run_properties.contains_key("verify_command"));
+        assert!(run_properties.contains_key("constraints"));
+
+        for name in ["mission_status", "wait_mission", "list_missions"] {
+            let spec = specs
+                .iter()
+                .find(|spec| spec.definition.name == name)
+                .unwrap_or_else(|| panic!("{name}"));
+            assert!(!spec.requires_approval);
+        }
     }
 
     #[test]
