@@ -2,6 +2,43 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.16.13] — 2026-12-20
+
+### Corrigé
+- **Place de la liste des sessions dans la barre latérale (fenêtre non
+  plein écran 1280×840)** : la navigation compactée en 2.16.10 occupait
+  presque toute la hauteur et la zone des sessions était réduite à ~55 px
+  (titre « Aujourd'hui » et session à peine visible). La navigation est
+  resserrée (entrées 27 px, en-têtes 9 px, marges réduites), les blocs
+  supérieurs/inférieurs sont plus compacts, et `.sidebar-sessions` garantit
+  désormais `min-height: 120px` (≈185 px dans la fenêtre 1280×840) tout en
+  gardant les 14 entrées de navigation visibles ; la liste des sessions
+  défile si elle dépasse. Tests `LayoutSpacing` et `ShellIntegrity` alignés.
+- **Version 2.16.13** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD` et la documentation. Aucun changement de
+  schéma SQLite, aucune nouvelle dépendance.
+
+### Vérifié
+- Frontend : `pnpm lint`, `pnpm typecheck`, **321 tests Vitest**.
+- Application installée sur BigLinux/KDE Plasma : capture d'écran confirmant
+  la session de chat pleinement visible sous « Aujourd'hui » avec toutes les
+  sections de navigation.
+
+### Assets
+- `glm-desktop-2.16.13-1-x86_64.pkg.tar.zst` (20 787 738 octets, SHA256
+  `7ffc575068438588acbd596d835fe7db08c1b06ac30c1d2345f299da9009faca`) ;
+- `GLM-Desktop_2.16.13_amd64.AppImage` (122 726 904 octets, SHA256
+  `d1a13769413dd0b8956ad817fd5b586b8c43ec223829aef2ab65a506d54c7fa0`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig`.
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.16.13-1`,
+  `glm --version` = `glm 2.16.13`, `glm doctor` OK (`BigLinux · Wayland
+  (KDE Plasma)`), `pacman -Qkk` = 23 fichiers / 0 fichier modifié ; capture
+  d'écran de l'application installée (1280×840) confirmant la session de chat
+  entièrement visible sous « AUJOURD'HUI » et les 14 entrées de navigation
+  affichées.
+
 ## [2.16.12] — 2026-12-20
 
 ### Corrigé
