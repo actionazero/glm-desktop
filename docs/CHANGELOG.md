@@ -47,6 +47,21 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   chrono 0.4.46 et ttf-parser 0.25.1) ; `cargo deny check` OK ;
   `pnpm audit --prod --audit-level=high` sans vulnérabilité.
 
+### Assets
+- `glm-desktop-2.17.0-1-x86_64.pkg.tar.zst` (20 822 176 octets, SHA256
+  `83576b0dd2fd129250e739432b5fa3628257667ce1b96c29e398962c75abf8b1`) ;
+- `GLM-Desktop_2.17.0_amd64.AppImage` (122 776 056 octets, SHA256
+  `47f01071fb2d69c9c2a1e205515e1cf5cd30760938e37123f42d7009a4119231`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig`.
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.17.0-1`,
+  `glm --version` = `glm 2.17.0`, `glm doctor` OK
+  (`BigLinux · Wayland (KDE Plasma)`), `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié.
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.17.0`
+  (commit `ae12a94`, tag signé GPG `v2.17.0`, 7 assets).
+
 ### Limites
 - Le parallélisme est couvert par tests unitaires (exécution `JoinSet` et ordre
   des résultats), pas encore par un test E2E avec un provider réel.
