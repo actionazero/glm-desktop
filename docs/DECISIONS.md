@@ -413,13 +413,15 @@ documentation dédiée est dans `docs/BIGLINUX.md`.
 
 ## Signature et chaîne d'approvisionnement (2.8.0)
 
-- **GPG** : clé dédiée `46FCE34AF0175C79A90B3D75821961D28AC97C4C` (rotation
-  du 16/12/2026, l'ancienne clé `ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92`
-  reste dans `packaging/glm-desktop-signing.asc` pour vérifier les releases
-  ≤ 2.11.2) pour les tags signés et les signatures détachées `.asc` des
-  assets ; clés publiques versionnées dans `packaging/glm-desktop-signing.asc`.
-- **Updater** : signature Minisign (clé `7FB346E3F413B8C1`, rotation du
-  16/12/2026) vérifiée dans Rust via `minisign-verify` avec la clé publique
+- **GPG** : clé dédiée `166A0B192E8AD055CAFF87104E658590796DC912` (rotation
+  du 20/12/2026 ; les anciennes clés `46FCE34AF0175C79A90B3D75821961D28AC97C4C`
+  pour les releases 2.11.3–2.16.8 et `ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92`
+  pour les releases ≤ 2.11.2 restent dans `packaging/glm-desktop-signing.asc`)
+  pour les tags signés et les signatures détachées `.asc` des assets ; clés
+  publiques versionnées dans `packaging/glm-desktop-signing.asc`.
+- **Updater** : signature Minisign (clé `DAE756E4A10391AB`, rotation du
+  20/12/2026 ; l'ancienne clé `7FB346E3F413B8C1` reste celle des releases
+  ≤ 2.16.8) vérifiée dans Rust via `minisign-verify` avec la clé publique
   embarquée avant le SHA256 et l'installation ; la clé privée reste dans le
   Secret Service.
 - **Dépendances** : Dependabot (groupes patch/mineur, pas d'automerge, pas de

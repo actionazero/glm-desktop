@@ -2,6 +2,69 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.16.9] — 2026-12-20
+
+### Ajouté
+- **Adaptation BigLinux / KDE Plasma (KWin)** :
+  - détection du bureau et de la distribution dans `glm-core::platform`
+    (`XDG_CURRENT_DESKTOP`, `KDE_FULL_SESSION`,
+    `HYPRLAND_INSTANCE_SIGNATURE`, `/etc/os-release`) ;
+  - affichage : Wayland natif conservé sur Hyprland/Omarchy comme sur KDE
+    Plasma/BigLinux, identifiant `glm-desktop` aligné sur le `.desktop`
+    (icône et nom corrects dans KWin), `glm doctor` affiche désormais
+    `BigLinux · Wayland (KDE Plasma)` ;
+  - captures d'écran : l'outil est choisi automatiquement selon le
+    compositeur — `spectacle -b -n -f -o` sous KDE Plasma, `grim` sous
+    Hyprland/wlroots — pour `screenshot` (Computer Use) et `glm doctor` ;
+  - clavier et pointeur Computer Use : message explicite sous KDE Plasma
+    (`wtype` et `wlrctl` nécessitent un compositeur wlroots), la capture
+    Spectacle restant disponible ;
+  - documentation dédiée `docs/BIGLINUX.md` (règles de fenêtre KWin, raccourci
+    `Meta+G`, fallback NVIDIA `WEBKIT_DISABLE_DMABUF_RENDERER=1`, Spectacle,
+    Ollama en service utilisateur, dictée Whisper/Piper) ; README,
+    `COMPUTER_USE`, `OMARCHY`, `ARCHITECTURE`, `DECISIONS` et textes UI fr/en
+    mis à jour ; `PKGBUILD` : `spectacle` et `xdg-desktop-portal-kde` ajoutés
+    aux `optdepends`, `BIGLINUX.md` installé dans `/usr/share/doc`.
+- **Rotation des clés de signature** (les clés privées précédentes étaient
+  absentes de l'installation BigLinux) :
+  - nouvelle clé OpenPGP `166A0B192E8AD055CAFF87104E658590796DC912`
+    (`Action Azero <actionazero@gmail.com>`, expiration 2028-12-19), ajoutée
+    en tête de `packaging/glm-desktop-signing.asc` avec les anciennes clés
+    conservées pour vérifier les releases passées ; `scripts/sign-release.sh`,
+    README et SECURITY mis à jour ;
+  - nouvelle clé Minisign `DAE756E4A10391AB` : clé privée stockée dans le
+    Secret Service (`service=glm-desktop`, `account=signing/updater-key`),
+    clé publique embarquée dans `apps/desktop/src-tauri/src/updater.rs` et
+    fixture de test re-signée ; les installations 2.16.8 doivent être mises
+    à jour manuellement une fois (leur binaire embarque l'ancienne clé
+    `7FB346E3F413B8C1`), puis l'updater intégré fonctionne avec la nouvelle
+    clé ;
+  - `docs/RELEASE.md` et `docs/DECISIONS.md` mis à jour.
+- **Version 2.16.9** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD` et la documentation. Aucun changement de
+  schéma SQLite, aucune nouvelle dépendance.
+
+### Vérifié
+- Rust : `cargo fmt --check`, tests `glm-core::platform` (4), `glm-cli` doctor
+  (3), `glm-desktop` Computer Use (5) et `updater` (4, fixture Minisign
+  re-signée avec la nouvelle clé) ; le binaire release embarque la nouvelle
+  clé publique Minisign `DAE756E4A10391AB`.
+- Frontend : `pnpm lint`, `pnpm typecheck`, **320 tests Vitest / 72 fichiers**.
+- BigLinux réel (KDE Plasma 6 Wayland, GTX 1660 Ti) : lancement de
+  l'application et `glm doctor` avec `BigLinux · Wayland (KDE Plasma)` ;
+  captures `spectacle` fonctionnelles ; `grim` et `wtype` confirmés
+  incompatibles avec KWin (« compositor doesn't support... ») et remplacés
+  par un message clair.
+- Signatures : `SHA256SUMS` et assets vérifiés GPG avec la nouvelle clé
+  (`Bonne signature`), paquet signé Minisign pour l'updater.
+
+### Assets
+- `glm-desktop-2.16.9-1-x86_64.pkg.tar.zst` (20 792 446 octets, SHA256
+  `cf949df018afed0e2f6aed1fd60671132ad6a6165cfc5d3927c0ce47eb4cf0db`) ;
+- `GLM-Desktop_2.16.9_amd64.AppImage` (122 731 000 octets, SHA256
+  `c5aca28693d82fdf60657dfb3d274359e2b766020c6cd3de1e0069a2caffd87f`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig`.
+
 ## [2.16.8] — 2026-12-19
 
 ### Ajouté / Corrigé
