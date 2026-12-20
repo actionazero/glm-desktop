@@ -44,6 +44,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   confirmant la barre latérale complète (Botothèque, Mémoire, Conversation,
   MCP, Compétences, Connexions, Studio, Flotte, Automatisations, Documents,
   Galerie, Coûts, Doctor, Réglages) avec leurs icônes.
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.16.10`
+  (commit `5dcd25f`, tag signé GPG `v2.16.10`, 7 assets).
 
 ## [2.16.9] — 2026-12-20
 
