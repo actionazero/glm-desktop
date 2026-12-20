@@ -70,6 +70,7 @@ test("Ctrl+K ouvre la palette avec 9 groupes et navigue au clavier", async ({ pa
   // Échap ferme la palette sans naviguer.
   await page.keyboard.press("Control+k");
   await expect(page.locator(".palette")).toBeVisible();
+  await expect(page.locator("#palette-input")).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Escape");
