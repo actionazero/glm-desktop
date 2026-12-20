@@ -185,6 +185,17 @@ function applyBotSelection(
   }
 }
 
+/** Fenêtre du modèle réellement ciblé, pour dimensionner l'historique côté backend. */
+function targetContextLength(
+  state: Pick<ChatState, "selectedModel" | "selectedProviderId" | "modelGroups" | "activeBot">,
+): number | null {
+  const providerId = state.activeBot?.providerId ?? state.selectedProviderId ?? "ollama-local";
+  const model = state.activeBot?.model ?? state.selectedModel;
+  if (!model) return null;
+  const group = state.modelGroups?.find((entry) => entry.providerId === providerId);
+  return group?.models.find((entry) => entry.name === model)?.contextLength ?? null;
+}
+
 function readStoredModel(): string | null {
   try {
     return localStorage.getItem(MODEL_STORAGE_KEY);
@@ -880,6 +891,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         providerId: get().selectedProviderId ?? "ollama-local",
         priceIn: get().selectedPriceIn,
         priceOut: get().selectedPriceOut,
+        contextLength: targetContextLength(get()),
         force: false,
         skillIds: skillIds ?? [],
       });
@@ -937,6 +949,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         providerId: get().selectedProviderId ?? "ollama-local",
         priceIn: get().selectedPriceIn,
         priceOut: get().selectedPriceOut,
+        contextLength: targetContextLength(get()),
       });
       set((state) => ({
         sessions: [
@@ -974,6 +987,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         providerId: get().selectedProviderId ?? "ollama-local",
         priceIn: get().selectedPriceIn,
         priceOut: get().selectedPriceOut,
+        contextLength: targetContextLength(get()),
       });
       set((state) => ({
         sessions: [
@@ -1372,6 +1386,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         providerId: get().selectedProviderId ?? "ollama-local",
         priceIn: get().selectedPriceIn,
         priceOut: get().selectedPriceOut,
+        contextLength: targetContextLength(get()),
       });
       const lastAssistant = [...result.messages]
         .reverse()

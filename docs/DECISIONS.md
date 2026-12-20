@@ -425,6 +425,20 @@ mixte, stateful ou soumis à approbation reste séquentiel. Le budget d'itérati
 et les budgets de tokens ne changent pas ; le parallélisme ne réduit que la
 latence des lectures indépendantes.
 
+## D053 — Budget d'historique adaptatif au modèle
+
+Le budget d'historique ne reste plus fixe à 6 000 tokens/40 messages lorsque la
+fenêtre du modèle ciblé est connue. L'UI transmet `contextLength` du modèle
+effectivement sélectionné (bot compris) à `send_message`, `regenerate`,
+`resume_generation` et `edit_message`. `PromptBudget::for_context_window`
+réserve 24 000 tokens au prompt système, aux définitions d'outils et à la
+génération, puis alloue le reste à l'historique, plafonné à 32 000 tokens (128
+messages au maximum avec le ratio retenu), avec un plancher de 2 000 tokens. Pour
+Ollama, la fenêtre native annoncée par le modèle est plafonnée par le `num_ctx`
+configuré (32 768 par défaut) et les autres providers locaux sont plafonnés à
+32 768 ; sans information de fenêtre, le comportement historique 6 000/40 est
+conservé. Aucun schéma SQLite ni réglage n'est ajouté.
+
 ## Signature et chaîne d'approvisionnement (2.8.0)
 
 - **GPG** : clé dédiée `166A0B192E8AD055CAFF87104E658590796DC912` (rotation

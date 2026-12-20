@@ -28,6 +28,7 @@ function groups(): ProviderModels[] {
           family: "",
           priceIn: null,
           priceOut: null,
+          contextLength: 64_000,
         },
       ],
     },
@@ -46,6 +47,7 @@ function groups(): ProviderModels[] {
           family: "",
           priceIn: 0.27,
           priceOut: 1.1,
+          contextLength: 128_000,
         },
         {
           name: "deepseek-v4-pro",
@@ -53,6 +55,7 @@ function groups(): ProviderModels[] {
           parameterSize: "",
           quantization: "",
           family: "",
+          contextLength: 128_000,
         },
       ],
     },
@@ -202,6 +205,64 @@ describe("sélection modèle/provider cohérente", () => {
         model: "deepseek-flash",
         providerId: DEEPSEEK,
       }),
+    );
+  });
+
+  it("send transmet la fenêtre de contexte du modèle ciblé", async () => {
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === "send_message") {
+        return {
+          session: {
+            id: "s1",
+            title: "salut",
+            model: "deepseek-flash",
+            botId: "glm",
+            createdAt: 1,
+            updatedAt: 1,
+          },
+          userMessage: {
+            id: "m1",
+            sessionId: "s1",
+            role: "user",
+            content: "salut",
+            reasoning: null,
+            model: "deepseek-flash",
+            providerId: null,
+            costUsd: null,
+            createdAt: 1,
+            seq: 1,
+            skills: [],
+          },
+          assistantMessage: {
+            id: "m2",
+            sessionId: "s1",
+            role: "assistant",
+            content: "",
+            reasoning: null,
+            model: "deepseek-flash",
+            providerId: null,
+            costUsd: null,
+            createdAt: 2,
+            seq: 2,
+            skills: [],
+          },
+        };
+      }
+      return undefined;
+    });
+    useChatStore.setState({
+      selectedProviderId: DEEPSEEK,
+      selectedModel: "deepseek-flash",
+      modelGroups: groups(),
+      activeSessionId: "s1",
+      activeBot: null,
+      status: "idle",
+    });
+
+    await useChatStore.getState().send("salut");
+    expect(invoke).toHaveBeenCalledWith(
+      "send_message",
+      expect.objectContaining({ contextLength: 128_000 }),
     );
   });
 

@@ -474,6 +474,33 @@ impl PromptBudget {
         let margin = self.max_tokens.saturating_mul(self.margin_percent as usize) / 100;
         self.max_tokens.saturating_sub(margin).max(256)
     }
+
+    /// Budget d'historique dérivé de la fenêtre annoncée par le modèle.
+    ///
+    /// Une réserve fixe de 24 000 tokens couvre le prompt système, les
+    /// définitions d'outils et la génération. Le plafond de 32 000 tokens et le
+    /// plancher de 2 000 évitent qu'un modèle local ou un modèle très large ne
+    /// fasse exploser le coût ou la latence. Sans information de contexte, le
+    /// comportement historique (6 000 / 40 messages) est conservé.
+    pub fn for_context_window(context_tokens: Option<u32>, margin_percent: u8) -> Self {
+        match context_tokens.filter(|value| *value > 0) {
+            Some(tokens) => {
+                let max_tokens = (tokens as usize)
+                    .saturating_sub(24_000)
+                    .clamp(2_000, 32_000);
+                let max_messages = (max_tokens / 250).clamp(40, 200);
+                Self {
+                    max_messages,
+                    max_tokens,
+                    margin_percent,
+                }
+            }
+            None => Self {
+                margin_percent,
+                ..Self::default()
+            },
+        }
+    }
 }
 
 fn is_cjk(character: char) -> bool {
@@ -663,6 +690,34 @@ mod tests {
         let conversation = build_conversation("persona", &history, budget);
         assert_eq!(conversation.len(), 2);
         assert_eq!(conversation[1].content.len(), 500);
+    }
+
+    #[test]
+    fn context_window_scales_history_and_preserves_the_legacy_default() {
+        let legacy = PromptBudget::for_context_window(None, 15);
+        assert_eq!(legacy.max_tokens, 6_000);
+        assert_eq!(legacy.max_messages, 40);
+
+        let zero = PromptBudget::for_context_window(Some(0), 20);
+        assert_eq!(zero.max_tokens, 6_000);
+        assert_eq!(zero.margin_percent, 20);
+
+        let small = PromptBudget::for_context_window(Some(8_192), 15);
+        assert_eq!(small.max_tokens, 2_000);
+        assert_eq!(small.max_messages, 40);
+
+        let mid = PromptBudget::for_context_window(Some(32_000), 15);
+        assert_eq!(mid.max_tokens, 8_000);
+        assert_eq!(mid.max_messages, 40);
+
+        let xl = PromptBudget::for_context_window(Some(64_000), 15);
+        assert_eq!(xl.max_tokens, 32_000);
+        assert_eq!(xl.max_messages, 128);
+
+        let large = PromptBudget::for_context_window(Some(128_000), 15);
+        assert_eq!(large.max_tokens, 32_000);
+        assert_eq!(large.max_messages, 128);
+        assert_eq!(large.effective_tokens(), 27_200);
     }
 
     #[test]

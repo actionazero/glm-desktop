@@ -2260,6 +2260,7 @@ mod tests {
             model,
             None,
             None,
+            None,
             conversation,
         );
         let mut approved_once = false;

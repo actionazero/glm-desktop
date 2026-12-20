@@ -15,19 +15,33 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - **Décision d'approbation partagée** entre le chat et les sous-agents
   (`tools::approval_required`), sans modifier la politique
   SAFE/WRITE/DESTRUCTIVE existante.
-- Documentation d'architecture et décision D052 mises à jour.
+- **Budget d'historique adaptatif** : l'UI transmet la fenêtre du modèle ciblé
+  (bot compris) et `PromptBudget::for_context_window` réserve 24 000 tokens au
+  prompt système, aux outils et à la génération, puis alloue le reste plafonné
+  à 32 000 tokens (128 messages), avec repli historique sur 6 000 tokens/40
+  messages si la fenêtre est inconnue. Pour Ollama, la fenêtre native est
+  plafonnée par le `num_ctx` configuré afin de ne pas annoncer plus que ce que
+  le client envoie réellement ; les autres providers locaux sont plafonnés à
+  32 768 tokens.
+- Documentation d'architecture et décisions D052/D053 mises à jour.
 
 ### Vérifié
 - `cargo fmt --all -- --check` OK ;
 - `cargo check -p glm-desktop --lib` OK ;
 - `cargo clippy -p glm-desktop --lib -- -D warnings` OK ;
-- `cargo test -p glm-desktop --lib` : **291 passés, 0 échec, 19 ignorés**.
+- `cargo test -p glm-core` : **19 passés** ;
+- `cargo test -p glm-desktop --lib` : **292 passés, 0 échec, 19 ignorés** ;
+- `pnpm --filter @glm/desktop typecheck` OK ;
+- `pnpm --filter @glm/desktop test` : **325 tests passés / 72 fichiers** ;
+- `pnpm lint` OK.
 
 ### Limites
 - Le parallélisme est couvert par tests unitaires (exécution `JoinSet` et ordre
   des résultats), pas encore par un test E2E avec un provider réel.
+- Le budget adaptatif est couvert par les tests `glm-core`, commandes et
+  frontend, mais pas encore mesuré sur des modèles réels de 8k/32k/128k.
 - Aucun changement de schéma SQLite, aucune nouvelle dépendance, aucune
-  modification d'interface.
+  modification visuelle de l'interface (seul le payload Tauri change).
 
 ## [2.16.19] — 2026-12-20
 

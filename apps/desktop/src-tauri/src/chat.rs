@@ -216,6 +216,7 @@ pub fn start_generation<R: Runtime>(
     model: String,
     price_in: Option<f64>,
     price_out: Option<f64>,
+    context_length: Option<u32>,
     mut conversation: Vec<Message>,
 ) -> CancellationToken {
     let cancel = CancellationToken::new();
@@ -298,11 +299,7 @@ pub fn start_generation<R: Runtime>(
             .and_then(|value| value.trim().parse::<u8>().ok())
             .unwrap_or(15)
             .min(50);
-        let budget = PromptBudget {
-            max_messages: 40,
-            max_tokens: 6_000,
-            margin_percent: margin,
-        };
+        let budget = PromptBudget::for_context_window(context_length, margin);
         maybe_summarize_history(
             &db,
             &provider,

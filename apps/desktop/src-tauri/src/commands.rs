@@ -64,6 +64,7 @@ fn clean_model(model: &str) -> Result<String, String> {
 async fn conversation_with_summary(
     db: &glm_memory::Db,
     session_id: &str,
+    context_length: Option<u32>,
 ) -> Result<(Vec<LlmMessage>, Vec<UserMemory>, Vec<RagSource>), String> {
     let (prompt, injected, rag_sources) = system_prompt_async(db, session_id).await?;
     let summary = db.get_session_summary(session_id).map_err(failure)?;
@@ -74,10 +75,7 @@ async fn conversation_with_summary(
         .and_then(|value| value.trim().parse::<u8>().ok())
         .unwrap_or(15)
         .min(50);
-    let budget = PromptBudget {
-        margin_percent: margin,
-        ..PromptBudget::default()
-    };
+    let budget = PromptBudget::for_context_window(context_length, margin);
     Ok((
         build_conversation_with_summary(
             &prompt,
@@ -506,6 +504,38 @@ fn bot_target(
     Ok(target_for_session(db, session_id, &provider, &model))
 }
 
+/// Fenêtre réellement disponible pour le provider ciblé. Pour Ollama, la
+/// fenêtre native du modèle est plafonnée par le `num_ctx` configuré (défaut
+/// 32 768) : annoncer 131 072 tokens alors que le client en envoie 32 768
+/// ferait déborder le prompt. Les autres providers locaux sont plafonnés à
+/// 32 768, faute de réglage de fenêtre dédié et parce que leur contexte est
+/// souvent estimé par l'UI.
+fn effective_context_length(
+    db: &glm_memory::Db,
+    provider_id: &str,
+    context_length: Option<u32>,
+) -> Option<u32> {
+    let provider = db.get_provider(provider_id).ok().flatten();
+    let is_ollama = provider
+        .as_ref()
+        .is_some_and(|provider| provider.protocol.eq_ignore_ascii_case("ollama"));
+    if is_ollama {
+        let configured = crate::commands_providers::ollama_num_ctx(db, provider_id)
+            .unwrap_or(glm_llm::ollama::DEFAULT_NUM_CTX);
+        return Some(context_length.map_or(configured, |native| native.min(configured)));
+    }
+    let is_local = provider
+        .as_ref()
+        .is_some_and(crate::commands_providers::is_local);
+    if is_local {
+        const LOCAL_CONTEXT_CAP: u32 = 32_768;
+        return Some(
+            context_length.map_or(LOCAL_CONTEXT_CAP, |native| native.min(LOCAL_CONTEXT_CAP)),
+        );
+    }
+    context_length
+}
+
 /// Construit le provider demandé (clé lue dans Secret Service).
 pub(crate) fn resolve_provider(
     db: &glm_memory::Db,
@@ -825,6 +855,7 @@ pub async fn send_message(
     price_out: Option<f64>,
     force: Option<bool>,
     skill_ids: Option<Vec<String>>,
+    context_length: Option<u32>,
 ) -> Result<SendResult, String> {
     let state = state.inner().clone();
     let content = content.trim().to_string();
@@ -842,6 +873,7 @@ pub async fn send_message(
     let mut session = state.db.require_session(&session_id).map_err(failure)?;
     let (target_provider_id, target_model) =
         bot_target(&state.db, &session_id, &provider_id, &model)?;
+    let context_length = effective_context_length(&state.db, &target_provider_id, context_length);
     let provider = resolve_provider(&state.db, &target_provider_id)?;
 
     if session.title == DEFAULT_SESSION_TITLE {
@@ -880,7 +912,7 @@ pub async fn send_message(
     }
 
     let (mut conversation, injected_memories, rag_sources) =
-        conversation_with_summary(&state.db, &session_id).await?;
+        conversation_with_summary(&state.db, &session_id, context_length).await?;
     attach_images(&state.db, &session_id, &mut conversation)?;
     state.store_injected_memories(&session_id, injected_memories.clone());
 
@@ -900,6 +932,7 @@ pub async fn send_message(
         target_model,
         price_in,
         price_out,
+        context_length,
         conversation,
     );
 
@@ -929,6 +962,7 @@ pub async fn regenerate(
     provider_id: Option<String>,
     price_in: Option<f64>,
     price_out: Option<f64>,
+    context_length: Option<u32>,
 ) -> Result<GenerationOutcome, String> {
     let state = state.inner().clone();
     let model = clean_model(&model)?;
@@ -938,6 +972,7 @@ pub async fn regenerate(
         .unwrap_or_else(|| "ollama-local".to_string());
     let (target_provider_id, target_model) =
         bot_target(&state.db, &session_id, &provider_id, &model)?;
+    let context_length = effective_context_length(&state.db, &target_provider_id, context_length);
     let provider = resolve_provider(&state.db, &target_provider_id)?;
     let session = state.db.require_session(&session_id).map_err(failure)?;
     let target = state
@@ -956,7 +991,7 @@ pub async fn regenerate(
         .map_err(failure)?;
 
     let (mut conversation, injected_memories, rag_sources) =
-        conversation_with_summary(&state.db, &session_id).await?;
+        conversation_with_summary(&state.db, &session_id, context_length).await?;
     attach_images(&state.db, &session_id, &mut conversation)?;
     state.store_injected_memories(&session_id, injected_memories.clone());
     let assistant = append_assistant(&state.db, &session_id, &target_model)?;
@@ -975,6 +1010,7 @@ pub async fn regenerate(
         target_model,
         price_in,
         price_out,
+        context_length,
         conversation,
     );
 
@@ -997,6 +1033,7 @@ pub async fn resume_generation(
     provider_id: Option<String>,
     price_in: Option<f64>,
     price_out: Option<f64>,
+    context_length: Option<u32>,
 ) -> Result<GenerationOutcome, String> {
     let state = state.inner().clone();
     let model = clean_model(&model)?;
@@ -1006,6 +1043,7 @@ pub async fn resume_generation(
         .unwrap_or_else(|| "ollama-local".to_string());
     let (target_provider_id, target_model) =
         bot_target(&state.db, &session_id, &provider_id, &model)?;
+    let context_length = effective_context_length(&state.db, &target_provider_id, context_length);
     let provider = resolve_provider(&state.db, &target_provider_id)?;
     let session = state.db.require_session(&session_id).map_err(failure)?;
     let target = state
@@ -1019,7 +1057,7 @@ pub async fn resume_generation(
 
     cancel_generation(&state, &session_id);
     let (mut conversation, injected_memories, rag_sources) =
-        conversation_with_summary(&state.db, &session_id).await?;
+        conversation_with_summary(&state.db, &session_id, context_length).await?;
     conversation.push(glm_llm::Message::user(format!(
         "Reprise après checkpoint. Voici le résumé de l'exécution précédente :\n\n{}\n\n\
          Tu disposes d'un nouveau budget d'itérations. Continue la tâche à partir de la \
@@ -1044,6 +1082,7 @@ pub async fn resume_generation(
         target_model,
         price_in,
         price_out,
+        context_length,
         conversation,
     );
 
@@ -1067,6 +1106,7 @@ pub async fn edit_message(
     provider_id: Option<String>,
     price_in: Option<f64>,
     price_out: Option<f64>,
+    context_length: Option<u32>,
 ) -> Result<GenerationOutcome, String> {
     let state = state.inner().clone();
     let content = content.trim().to_string();
@@ -1083,6 +1123,7 @@ pub async fn edit_message(
         .unwrap_or_else(|| "ollama-local".to_string());
     let (target_provider_id, target_model) =
         bot_target(&state.db, &session_id, &provider_id, &model)?;
+    let context_length = effective_context_length(&state.db, &target_provider_id, context_length);
     let provider = resolve_provider(&state.db, &target_provider_id)?;
     let session = state.db.require_session(&session_id).map_err(failure)?;
     let target = state
@@ -1113,7 +1154,7 @@ pub async fn edit_message(
         .map_err(failure)?;
 
     let (mut conversation, injected_memories, rag_sources) =
-        conversation_with_summary(&state.db, &session_id).await?;
+        conversation_with_summary(&state.db, &session_id, context_length).await?;
     attach_images(&state.db, &session_id, &mut conversation)?;
     state.store_injected_memories(&session_id, injected_memories.clone());
     let assistant = append_assistant(&state.db, &session_id, &target_model)?;
@@ -1132,6 +1173,7 @@ pub async fn edit_message(
         target_model,
         price_in,
         price_out,
+        context_length,
         conversation,
     );
 
@@ -1902,6 +1944,63 @@ mod tests {
     fn parses_meminfo() {
         let content = "MemTotal:       16000000 kB\nMemAvailable:    8000000 kB\n";
         assert_eq!(parse_meminfo(content), (15625, 7812));
+    }
+
+    #[test]
+    fn effective_context_length_caps_ollama_by_num_ctx_and_keeps_cloud_windows() {
+        let db = Db::open_in_memory().expect("db");
+        db.save_provider(
+            Some("prov-ollama"),
+            "Ollama",
+            "ollama",
+            "http://127.0.0.1:11434",
+            true,
+        )
+        .expect("provider ollama");
+        db.save_provider(
+            Some("prov-cloud"),
+            "Cloud",
+            "openai",
+            "https://api.example.com/v1",
+            true,
+        )
+        .expect("provider cloud");
+        db.save_provider(
+            Some("prov-local"),
+            "Local",
+            "openai",
+            "http://127.0.0.1:8080/v1",
+            true,
+        )
+        .expect("provider local");
+
+        assert_eq!(
+            effective_context_length(&db, "prov-ollama", Some(131_072)),
+            Some(glm_llm::ollama::DEFAULT_NUM_CTX)
+        );
+        assert_eq!(
+            effective_context_length(&db, "prov-ollama", Some(8_192)),
+            Some(8_192)
+        );
+        db.set_setting("ollama.numCtx.prov-ollama", "65536")
+            .expect("num_ctx");
+        assert_eq!(
+            effective_context_length(&db, "prov-ollama", Some(131_072)),
+            Some(65_536)
+        );
+        assert_eq!(
+            effective_context_length(&db, "prov-cloud", Some(128_000)),
+            Some(128_000)
+        );
+        assert_eq!(
+            effective_context_length(&db, "prov-local", Some(128_000)),
+            Some(32_768)
+        );
+        assert_eq!(
+            effective_context_length(&db, "prov-local", None),
+            Some(32_768)
+        );
+        assert_eq!(effective_context_length(&db, "prov-cloud", None), None);
     }
 
     #[test]

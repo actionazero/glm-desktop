@@ -398,6 +398,15 @@ tentatives) :
 5. nouvel appel au provider. Le coût et les tokens sont cumulés sur tous les
    tours et persistés sur le message assistant.
 
+Le budget d'historique est dérivé de la fenêtre du modèle réellement ciblé
+(`contextLength` transmis par l'UI, bot compris) par
+`PromptBudget::for_context_window` : une réserve de 24 000 tokens couvre le
+prompt système, les définitions d'outils et la génération, le reste est alloué à
+l'historique dans la limite de 32 000 tokens et 128 messages, avec repli sur
+6 000 tokens et 40 messages lorsque la fenêtre est inconnue. Pour Ollama, la
+fenêtre native est plafonnée par le `num_ctx` configuré (défaut 32 768) ; les
+autres providers locaux sont plafonnés à 32 768.
+
 ## Virtualisation (M8)
 
 La liste utilise `@tanstack/react-virtual` avec des hauteurs dynamiques
