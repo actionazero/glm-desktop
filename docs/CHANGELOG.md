@@ -2,6 +2,39 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.16.16] — 2026-12-20
+
+### Corrigé
+- **Composer rectangulaire aux angles arrondis** : abandon de la pilule
+  `28px` — le composer utilise `border-radius: var(--radius-m)` (10 px),
+  gardant le contour lisible `rgba(255, 255, 255, 0.16)`.
+- **Bouton d'envoi recentré** : il était 2 px trop bas (écart haut 12 px /
+  bas 8 px) et à 8 px du bord droit. Marge `margin: 0 2px 2px 0` → bouton
+  centré verticalement (10 px haut/bas) et à 10 px du bord droit ; les
+  boutons d'attache sont aussi recentrés (`margin-bottom: 4px`).
+- Test `LayoutSpacing` aligné, aucun autre style modifié.
+- **Version 2.16.16** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD` et la documentation. Aucun changement de
+  schéma SQLite, aucune nouvelle dépendance.
+
+### Vérifié
+- Frontend : `pnpm lint`, `pnpm typecheck`, **324 tests Vitest / 72 fichiers**.
+- Application installée sur BigLinux/KDE Plasma : capture d'écran vérifiée
+  (angles 10 px, bouton centré).
+
+### Assets
+- `glm-desktop-2.16.16-1-x86_64.pkg.tar.zst` (20 770 035 octets, SHA256
+  `12d91cbe0933414b37ccf12efa0a53b13bcf8fa66fab53326483c26acdc8780d`) ;
+- `GLM-Desktop_2.16.16_amd64.AppImage` (122 722 808 octets, SHA256
+  `35f8f35962baa6e7be358759f0653b1d71759b18aaa498f4556ced53af16d548`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig`.
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.16.16-1`,
+  `glm --version` = `glm 2.16.16`, `glm doctor` OK (`BigLinux · Wayland
+  (KDE Plasma)`), `pacman -Qkk` = 23 fichiers / 0 fichier modifié ; capture
+  d'écran du composer confirmant les angles 10 px et le bouton centré.
+
 ## [2.16.15] — 2026-12-20
 
 ### Corrigé
