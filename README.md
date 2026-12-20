@@ -87,13 +87,13 @@ Plasma) et **AppImage** universelle. Les releases sont signées GPG et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.17.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.17.0
+pkexec pacman -U glm-desktop-2.18.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.18.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.17.0_amd64.AppImage
-./GLM-Desktop_2.17.0_amd64.AppImage
+chmod +x GLM-Desktop_2.18.0_amd64.AppImage
+./GLM-Desktop_2.18.0_amd64.AppImage
 ```
 
 ### Prérequis
@@ -104,8 +104,8 @@ chmod +x GLM-Desktop_2.17.0_amd64.AppImage
 - **Captures d'écran** : `spectacle` + `xdg-desktop-portal-kde` sur
   **BigLinux/KDE Plasma** ; `grim` + `slurp` + `xdg-desktop-portal-hyprland`
   sur **Omarchy/Hyprland**.
-- **Computer Use** : `wtype` + `wlrctl` (AUR) sous Wayland wlroots/Hyprland
-  uniquement (non pris en charge par KWin).
+- **Computer Use** : `wtype` + `wlrctl` (AUR) sous Wayland wlroots/Hyprland,
+  ou `ydotool` + `ydotoold` sous KDE Plasma/BigLinux.
 - **TTS Piper** : `uv tool install piper-tts` (installe `~/.local/bin/piper`)
   ou paquet BigLinux `piper-tts-bin`.
 - Guides dédiés : [docs/BIGLINUX.md](docs/BIGLINUX.md) et
@@ -121,8 +121,8 @@ Clé de signature : `166A0B192E8AD055CAFF87104E658590796DC912`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.17.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.17.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.18.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.18.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé

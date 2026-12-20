@@ -2,7 +2,7 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
-## [Unreleased]
+## [2.18.0] — 2026-12-20
 
 ### Ajouté
 - **Scheduler de missions internes persistant** : `run_mission` planifie la
@@ -83,8 +83,17 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   d'application de patches binaires et garder des diffs exploitables.
 - Le tableau de bord des coûts distingue les dépenses de chat, flotte,
   sous-agents et orchestration.
+- **Version 2.18.0** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD`, `packaging/` et la documentation.
+  Schéma SQLite v34, aucune nouvelle dépendance Rust ou npm.
 - Stabilisation du test E2E de la palette : le focus de l'entrée est attendu
   avant le scénario `Échap`.
+
+### Benchmark
+- Passe complète sur `deepseek-chat` : avant corrections 3/5 (284,9 s,
+  0,2838 $, 56 approbations, 3 replans), après corrections 5/5 (182,5 s,
+  0,1624 $, 37 approbations, 0 replan). Détails, tâches et JSON dans
+  [BENCHMARK.md](BENCHMARK.md) et `benchmarks/results/`.
 
 ### Vérifié
 - Validation finale (composants de `pnpm check` + feature benchmark) : lint,
@@ -93,6 +102,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`
   et `cargo clippy -p glm-desktop --features benchmark --all-targets -- -D
   warnings` OK, **3 tests `benchmark::tests`** avec la feature `benchmark`.
+- Audits : `cargo audit` sans vulnérabilité (2 avertissements `unmaintained`
+  autorisés : chrono 0.4.46 et ttf-parser 0.25.1) ; `cargo deny check` OK ;
+  `pnpm audit --prod --audit-level=high` sans vulnérabilité.
 
 ### Limites
 - Les tâches d'une même mission s'exécutent séquentiellement ; le parallélisme
