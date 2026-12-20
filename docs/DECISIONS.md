@@ -439,6 +439,21 @@ configuré (32 768 par défaut) et les autres providers locaux sont plafonnés �
 32 768 ; sans information de fenêtre, le comportement historique 6 000/40 est
 conservé. Aucun schéma SQLite ni réglage n'est ajouté.
 
+## D054 — Planificateur DAG et vérification explicite dans le chat
+
+Le chat principal expose deux outils du cycle de mission :
+`plan_mission` réutilise le planificateur DAG de la flotte avec les rôles de
+sous-agents disponibles (`subagent_templates`, repli sur les presets), sans
+exécuter le plan lui-même. Le modèle exécute les tâches avec
+`spawn_subagent(template = agent_id)` et `wait_subagent`, puis appelle
+`verify_mission`. Le vérificateur est un appel LLM séparé, sur les rapports et
+diffs des sous-agents, un éventuel diff de worktree et des notes de tests. Les
+preuves sont enveloppées comme contenu non fiable et le verdict est fail-closed :
+un constat bloquant ou un élément manquant force l'échec. Les outils de mission
+sont retirés des sous-agents pour éviter la récursion et masqués en effort
+faible. Aucun nouveau schéma SQLite ; l'exécution reste celle du chat et des
+sous-agents existants.
+
 ## Signature et chaîne d'approvisionnement (2.8.0)
 
 - **GPG** : clé dédiée `166A0B192E8AD055CAFF87104E658590796DC912` (rotation

@@ -52,7 +52,14 @@ fn now_ms() -> i64 {
 fn is_read_only(name: &str) -> bool {
     matches!(
         name,
-        "read_file" | "list_directory" | "web_search" | "screenshot" | "rag_search" | "ocr"
+        "read_file"
+            | "list_directory"
+            | "web_search"
+            | "screenshot"
+            | "rag_search"
+            | "ocr"
+            | "plan_mission"
+            | "verify_mission"
     ) || name.starts_with("skill__")
 }
 
@@ -460,6 +467,11 @@ mod tests {
         );
         assert_eq!(
             default_blacklist_reason(&spec("skill__review", false)),
+            None
+        );
+        assert_eq!(default_blacklist_reason(&spec("plan_mission", false)), None);
+        assert_eq!(
+            default_blacklist_reason(&spec("verify_mission", false)),
             None
         );
     }

@@ -4,6 +4,17 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
 ## [Unreleased]
 
+### Ajouté
+- **Planification et vérification explicite des missions dans le chat** :
+  `plan_mission` rend le planificateur DAG de la flotte disponible dans la
+  conversation (rôles de sous-agents, dépendances, périmètre, critères
+  d'acceptation) ; `spawn_subagent` accepte désormais `template` pour choisir un
+  rôle prédéfini ou personnalisé ; `verify_mission` rassemble les rapports,
+  diffs et notes, puis produit un verdict PASS/FAIL fail-closed. Le prompt
+  agentique impose le cycle planifier → exécuter → vérifier pour les missions
+  complexes. Les outils de mission sont masqués aux sous-agents et en effort
+  faible.
+
 ### Modifié
 - **Lectures sûres exécutées en parallèle dans le chat principal** : lorsqu'un
   tour ne contient que des lectures sans état, sans approbation ni liste noire
@@ -23,14 +34,14 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   plafonnée par le `num_ctx` configuré afin de ne pas annoncer plus que ce que
   le client envoie réellement ; les autres providers locaux sont plafonnés à
   32 768 tokens.
-- Documentation d'architecture et décisions D052/D053 mises à jour.
+- Documentation d'architecture et décisions D052/D053/D054 mises à jour.
 
 ### Vérifié
 - `cargo fmt --all -- --check` OK ;
 - `cargo check -p glm-desktop --lib` OK ;
 - `cargo clippy -p glm-desktop --lib -- -D warnings` OK ;
 - `cargo test -p glm-core` : **19 passés** ;
-- `cargo test -p glm-desktop --lib` : **292 passés, 0 échec, 19 ignorés** ;
+- `cargo test -p glm-desktop --lib` : **299 passés, 0 échec, 19 ignorés** ;
 - `pnpm --filter @glm/desktop typecheck` OK ;
 - `pnpm --filter @glm/desktop test` : **325 tests passés / 72 fichiers** ;
 - `pnpm lint` OK.
@@ -40,6 +51,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   des résultats), pas encore par un test E2E avec un provider réel.
 - Le budget adaptatif est couvert par les tests `glm-core`, commandes et
   frontend, mais pas encore mesuré sur des modèles réels de 8k/32k/128k.
+- Le plan est exécuté par le modèle avec les outils de sous-agents existants :
+  il n'y a pas encore de scheduler de mission autonome côté backend. Les appels
+  du planificateur et du vérificateur contrôlent le plafond avant l'appel, mais
+  leurs tokens ne sont pas encore ajoutés au coût par message.
 - Aucun changement de schéma SQLite, aucune nouvelle dépendance, aucune
   modification visuelle de l'interface (seul le payload Tauri change).
 

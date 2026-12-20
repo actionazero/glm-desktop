@@ -384,14 +384,75 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "spawn_subagent".into(),
-                description: "Lance un sous-agent isolé (max 3 en parallèle) sur un worktree avec sa propre mission, un profil optionnel (prompt, modèle, outils) et un budget propre.".into(),
+                description: "Lance un sous-agent isolé sur un worktree avec sa propre mission, un rôle optionnel (template), un profil optionnel (prompt, modèle, outils) et un budget propre. Rôles prédéfinis : dev-senior, qa-tests, relecteur-code, securite-app, refactorisation, devops, doc-tech, data-analyst, veille-web, architecte. Le template est prioritaire sur le profil.".into(),
                 parameters: schema(
                     json!({
                         "task_description": { "type": "string" },
                         "worktree_path": { "type": "string" },
-                        "profile": { "type": "string" }
+                        "profile": { "type": "string" },
+                        "template": {
+                            "type": "string",
+                            "description": "Identifiant d'un rôle de sous-agent (ex. dev-senior, qa-tests, relecteur-code)."
+                        }
                     }),
                     vec!["task_description", "worktree_path"],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "plan_mission".into(),
+                description: "Décompose une mission complexe en DAG de tâches avec le planificateur de la flotte : rôles de sous-agents, dépendances, périmètre et critères d'acceptation. À appeler avant une mission multi-étapes. Le plan renvoyé doit ensuite être exécuté avec un worktree de mission, `spawn_subagent` (template = agent_id) et `wait_subagent`, puis vérifié avec `verify_mission`.".into(),
+                parameters: schema(
+                    json!({
+                        "mission": {
+                            "type": "string",
+                            "description": "Objectif complet et vérifiable de la mission."
+                        },
+                        "constraints": {
+                            "type": "string",
+                            "description": "Contraintes utiles au planificateur : périmètre, technologies, budget de tâches, surtout ne pas toucher à certains fichiers."
+                        }
+                    }),
+                    vec!["mission"],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "verify_mission".into(),
+                description: "Vérifie explicitement qu'une mission et ses critères d'acceptation sont satisfaits à partir des rapports/diffs des sous-agents, d'un diff de worktree et/ou de notes de tests. À appeler après l'exécution. Retourne un verdict structuré PASS/FAIL avec constats bloquants et éléments manquants ; ne suppose jamais qu'une action non prouvée a réussi.".into(),
+                parameters: schema(
+                    json!({
+                        "mission": {
+                            "type": "string",
+                            "description": "Objectif de la mission."
+                        },
+                        "acceptance": {
+                            "type": "string",
+                            "description": "Critères d'acceptation vérifiables."
+                        },
+                        "subagent_ids": {
+                            "type": "array",
+                            "items": { "type": "string" },
+                            "description": "Identifiants des sous-agents à prendre en compte ; leurs rapports et diffs sont lus automatiquement."
+                        },
+                        "worktree_path": {
+                            "type": "string",
+                            "description": "Worktree de mission dont le diff consolidé doit être vérifié."
+                        },
+                        "notes": {
+                            "type": "string",
+                            "description": "Notes complémentaires, par exemple des résultats de tests réellement exécutés."
+                        }
+                    }),
+                    vec!["mission", "acceptance"],
                 ),
             },
             requires_approval: false,
@@ -1359,7 +1420,10 @@ async fn execute_raw(
                 parent,
                 task.to_string(),
                 worktree.to_string(),
-                None,
+                arguments
+                    .get("template")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
                 arguments
                     .get("profile")
                     .and_then(Value::as_str)
@@ -1369,6 +1433,78 @@ async fn execute_raw(
                 "Sous-agent {} lancé (statut {}, branche {}). Utilise wait_subagent avec cet id pour récupérer son rapport.",
                 view.id, view.status, view.branch
             )
+        }
+        "plan_mission" => {
+            let mission = arguments
+                .get("mission")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("mission manquante")?;
+            if mission.chars().count() > 8_000 {
+                return Err("Mission trop longue (8000 caractères maximum).".into());
+            }
+            let constraints = arguments
+                .get("constraints")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty());
+            let mut objective = mission.to_string();
+            if let Some(constraints) = constraints {
+                if constraints.chars().count() > 4_000 {
+                    return Err("Contraintes trop longues (4000 caractères maximum).".into());
+                }
+                objective.push_str("\n\nContraintes :\n");
+                objective.push_str(constraints);
+            }
+            let repo = working_directory(state).ok_or("Dossier de travail introuvable.")?;
+            let plan = crate::missions::plan(state, &objective, &repo).await?;
+            crate::missions::format_plan(state, &plan)
+        }
+        "verify_mission" => {
+            let mission = arguments
+                .get("mission")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("mission manquante")?;
+            if mission.chars().count() > 8_000 {
+                return Err("Mission trop longue (8000 caractères maximum).".into());
+            }
+            let acceptance = arguments
+                .get("acceptance")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("acceptance manquante")?;
+            if acceptance.chars().count() > 4_000 {
+                return Err("Critères d'acceptation trop longs (4000 caractères maximum).".into());
+            }
+            let subagent_ids: Vec<String> = arguments
+                .get("subagent_ids")
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::trim)
+                        .filter(|value| !value.is_empty())
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let worktree_path = arguments
+                .get("worktree_path")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty());
+            let notes = arguments.get("notes").and_then(Value::as_str);
+            let evidence =
+                crate::missions::collect_evidence(state, &subagent_ids, worktree_path, notes)
+                    .await?;
+            let verification =
+                crate::missions::verify(state, mission, acceptance, &evidence).await?;
+            crate::missions::format_verification(&verification)
         }
         "delegate_to_bot" => {
             let bot_ref = arguments
@@ -2629,6 +2765,54 @@ mod tests {
         assert!(list.mcp.is_some());
         let call = spec_named(&state, "mcp__artcraft__craft_call_tool");
         assert!(call.requires_approval);
+    }
+
+    #[test]
+    fn mission_tools_are_exposed_and_spawn_subagent_accepts_templates() {
+        let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
+        let specs = definitions(&state);
+
+        let plan = specs
+            .iter()
+            .find(|spec| spec.definition.name == "plan_mission")
+            .expect("plan_mission");
+        assert!(!plan.requires_approval);
+        assert_eq!(
+            plan.definition
+                .parameters
+                .get("required")
+                .and_then(Value::as_array)
+                .map(|items| items.iter().filter_map(Value::as_str).collect::<Vec<_>>()),
+            Some(vec!["mission"])
+        );
+
+        let verify = specs
+            .iter()
+            .find(|spec| spec.definition.name == "verify_mission")
+            .expect("verify_mission");
+        assert!(!verify.requires_approval);
+        assert_eq!(
+            verify
+                .definition
+                .parameters
+                .get("required")
+                .and_then(Value::as_array)
+                .map(|items| items.iter().filter_map(Value::as_str).collect::<Vec<_>>()),
+            Some(vec!["mission", "acceptance"])
+        );
+
+        let spawn = specs
+            .iter()
+            .find(|spec| spec.definition.name == "spawn_subagent")
+            .expect("spawn_subagent");
+        let properties = spawn
+            .definition
+            .parameters
+            .get("properties")
+            .and_then(Value::as_object)
+            .expect("properties");
+        assert!(properties.contains_key("template"));
+        assert!(properties.contains_key("profile"));
     }
 
     #[test]

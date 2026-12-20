@@ -407,6 +407,24 @@ l'historique dans la limite de 32 000 tokens et 128 messages, avec repli sur
 fenêtre native est plafonnée par le `num_ctx` configuré (défaut 32 768) ; les
 autres providers locaux sont plafonnés à 32 768.
 
+## Missions multi-étapes dans le chat
+
+Le planificateur DAG de la flotte est rendu accessible au chat principal :
+
+- `plan_mission(mission, constraints)` appelle
+  `fleet_planner::plan_mission_with_provider` avec les rôles de sous-agents
+  disponibles (`subagent_templates`, repli sur `SUBAGENT_ROLE_PRESETS`) et
+  renvoie le plan JSON, les rôles utilisés et l'ordre topologique ;
+- le modèle exécute les tâches avec `spawn_subagent` (`template = agent_id`)
+  et `wait_subagent` dans un worktree de mission, en respectant `depends_on` ;
+- `verify_mission(mission, acceptance, subagent_ids, worktree_path, notes)`
+  rassemble les rapports/diffs des sous-agents, le diff Git du worktree et les
+  notes de tests, puis appelle un vérificateur LLM distinct. Le verdict est
+  fail-closed : un constat bloquant ou un élément manquant force `passed=false`.
+
+Les sous-agents ne reçoivent ni `plan_mission` ni `verify_mission` (pas de
+récursion) ; l'effort faible les masque aussi.
+
 ## Virtualisation (M8)
 
 La liste utilise `@tanstack/react-virtual` avec des hauteurs dynamiques

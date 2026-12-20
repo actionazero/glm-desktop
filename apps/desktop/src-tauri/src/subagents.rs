@@ -360,9 +360,13 @@ async fn update<R: Runtime, F: FnOnce(&mut SubagentView)>(
     emit(app, &view);
 }
 
-/// Un sous-agent ne peut pas relancer d'autres sous-agents (pas de récursion).
+/// Un sous-agent ne peut pas relancer d'autres sous-agents ni ouvrir une
+/// nouvelle mission (pas de récursion).
 fn nested_delegation_tool(name: &str) -> bool {
-    matches!(name, "spawn_subagent" | "delegate_to_bot")
+    matches!(
+        name,
+        "spawn_subagent" | "delegate_to_bot" | "plan_mission" | "verify_mission"
+    )
 }
 
 /// Définitions réellement exposées au modèle selon l'allowlist du rôle.
@@ -1382,6 +1386,20 @@ mod tests {
 
     fn state() -> AppState {
         AppState::new(Db::open_in_memory().expect("base"))
+    }
+
+    #[test]
+    fn mission_tools_are_not_exposed_to_subagents() {
+        for tool in [
+            "spawn_subagent",
+            "delegate_to_bot",
+            "plan_mission",
+            "verify_mission",
+        ] {
+            assert!(nested_delegation_tool(tool), "{tool}");
+        }
+        assert!(!nested_delegation_tool("read_file"));
+        assert!(!nested_delegation_tool("run_command"));
     }
 
     #[test]

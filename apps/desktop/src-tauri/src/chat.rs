@@ -88,7 +88,11 @@ impl Effort {
     /// En effort faible, les sous-agents et la délégation aux bots sont
     /// désactivés (outils non exposés).
     pub(crate) fn allows_tool(self, name: &str) -> bool {
-        !(self == Self::Low && matches!(name, "spawn_subagent" | "delegate_to_bot"))
+        !(self == Self::Low
+            && matches!(
+                name,
+                "spawn_subagent" | "delegate_to_bot" | "plan_mission" | "verify_mission"
+            ))
     }
 
     /// En effort max, la mémoire persistante est injectée même si le réglage
@@ -1293,9 +1297,13 @@ mod tests {
         assert_eq!(Effort::Max.budget(), 50);
         assert!(!Effort::Low.allows_tool("spawn_subagent"));
         assert!(!Effort::Low.allows_tool("delegate_to_bot"));
+        assert!(!Effort::Low.allows_tool("plan_mission"));
+        assert!(!Effort::Low.allows_tool("verify_mission"));
         assert!(Effort::Low.allows_tool("read_file"));
         assert!(Effort::Medium.allows_tool("spawn_subagent"));
         assert!(Effort::Medium.allows_tool("delegate_to_bot"));
+        assert!(Effort::Medium.allows_tool("plan_mission"));
+        assert!(Effort::Medium.allows_tool("verify_mission"));
         assert!(Effort::Max.forces_memory());
         assert!(Effort::Max.forces_checkpoint());
         assert!(!Effort::Medium.forces_checkpoint());

@@ -50,6 +50,7 @@ mod images;
 mod mcp;
 mod memory;
 mod merge_review;
+mod missions;
 mod notifications;
 mod output;
 mod resilience;
