@@ -90,7 +90,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-1) var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-1) var(--space-2);
   min-height: 40px;
 }
 
@@ -146,7 +146,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-control);
-  padding-bottom: var(--space-group);
+  padding-bottom: var(--space-2);
 }
 
 .new-chat-button {
@@ -154,7 +154,7 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 9px 12px;
+  padding: 7px 12px;
   border-radius: var(--radius-m);
   background: var(--gradient);
   color: #ffffff;
@@ -184,7 +184,7 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 8px 12px;
+  padding: 6px 12px;
   border-radius: var(--radius-m);
   color: var(--text-2);
   font-size: var(--text-md);
@@ -217,7 +217,7 @@
 
 .sidebar-sessions {
   flex: 1 1 0;
-  min-height: 0;
+  min-height: 120px;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--space-2) var(--space-1);
@@ -269,7 +269,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: var(--space-1);
+  padding: 2px var(--space-1);
   border-top: 1px solid var(--border);
   scrollbar-width: thin;
 }
@@ -281,28 +281,29 @@
 .sidebar-nav-section {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0;
 }
 
 .sidebar-nav-section + .sidebar-nav-section {
-  margin-top: 2px;
+  margin-top: 1px;
 }
 
 .sidebar-nav-heading {
-  margin: 4px 8px 1px;
+  margin: 2px 8px 0;
   color: var(--text-3);
-  font-size: 10px;
+  font-size: 9px;
+  line-height: 1.2;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .sidebar-nav-item {
-  min-height: 30px;
-  padding: 4px 10px;
+  min-height: 27px;
+  padding: 3px 9px;
   border-radius: var(--radius-s);
-  font-size: var(--text-sm);
-  gap: 8px;
+  font-size: 12px;
+  gap: 7px;
 }
 
 .sidebar-nav-item.is-active {
@@ -316,7 +317,7 @@
 
 .sidebar-heading {
   padding: 0 8px;
-  margin: var(--space-3) 0 var(--space-2);
+  margin: 6px 0 4px;
   color: var(--text-3);
   font-size: 11px;
   font-weight: 600;
@@ -339,15 +340,15 @@
   flex-direction: column;
   gap: var(--space-control);
   flex: 0 0 auto;
-  padding-top: var(--space-1);
+  padding-top: 2px;
 }
 
 .sidebar-presence {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: var(--space-2);
-  padding: 8px 10px;
+  margin-top: 4px;
+  padding: 6px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-l);
   background: var(--bg-2);

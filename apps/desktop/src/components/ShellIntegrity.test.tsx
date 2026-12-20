@@ -162,7 +162,7 @@ describe("Intégrité du shell — 1024×680 et 1920×1080", () => {
     const css = read("../styles/app.css");
     const sessionsRule = css.match(/\.sidebar-sessions\s*\{[^}]*\}/)?.[0] ?? "";
     expect(sessionsRule).toContain("flex: 1");
-    expect(sessionsRule).toMatch(/min-height:\s*0;/);
+    expect(sessionsRule).toMatch(/min-height:\s*120px;/);
 
     const navRule = css.match(/\.sidebar-nav\s*\{[^}]*\}/)?.[0] ?? "";
     expect(navRule).toContain("overflow-y: auto");

@@ -77,7 +77,7 @@ describe("Grille d'espacement et layouts", () => {
     expect(nav).toContain("flex: 0 1 auto");
     expect(nav).toContain("min-height: 0");
     expect(app).not.toContain("@media (min-height: 900px)");
-    expect(app).toMatch(/\.sidebar-sessions\s*\{[^}]*min-height: 0;/s);
+    expect(app).toMatch(/\.sidebar-sessions\s*\{[^}]*min-height: 120px;/s);
   });
 
   it("panneau droit réductible et adapté aux petits écrans", () => {
