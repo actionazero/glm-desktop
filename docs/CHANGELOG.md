@@ -2,6 +2,58 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [Unreleased]
+
+### Ajouté
+- **Scheduler de missions internes persistant** : `run_mission` planifie la
+  mission avec le DAG de la flotte, crée un worktree d'intégration, persiste
+  l'état JSON dans la table `missions` (schéma SQLite v33) et exécute les
+  tâches dans l'ordre topologique. Chaque tâche dispose de son propre worktree
+  créé depuis le HEAD de la branche d'intégration ; son diff complet est
+  appliqué puis commité sur la branche de mission, ce qui intègre
+  automatiquement les dépendances pour les tâches suivantes.
+- **Reprise après redémarrage** : les missions actives sont rechargées au
+  démarrage, les sous-agents interrompus sont repris dans leur worktree avec
+  leur journal, et les marqueurs de commit rendent l'intégration idempotente
+  après un crash. Le scheduler tolère jusqu'à deux reprises par tâche. La cible
+  provider/modèle du lancement est persistée pour que sous-agents et
+  vérificateur reprennent avec le même modèle.
+- **Vérification déterministe** : `run_mission` accepte `verify_command` (ou
+  reprend le réglage `fleet.testCommand`) et exécute la commande dans le
+  worktree d'intégration. Un échec force le verdict FAIL sans appel LLM ;
+  sinon les rapports, le diff intégré et la sortie des tests alimentent le
+  vérificateur fail-closed.
+- **Suivi des missions** : `mission_status`, `wait_mission` et `list_missions`
+  exposent progression, worktree/branche, vérification et rapport final. La
+  fin d'une mission émet `mission://update` et utilise la notification opt-in
+  existante. La branche d'intégration n'est jamais fusionnée automatiquement.
+- La table `missions` est incluse dans les sauvegardes et les fusions de
+  restauration.
+
+### Modifié
+- Le prompt agentique privilégie `run_mission` pour les missions complexes et
+  réserve `plan_mission` + `spawn_subagent` + `verify_mission` au contrôle
+  manuel étape par étape.
+- Les outils de mission sont masqués aux sous-agents et en effort faible ;
+  `mission_status`, `wait_mission` et `list_missions` sont reconnus en lecture
+  seule.
+- Le README annonce 51 outils d'agent.
+- Stabilisation du test E2E de la palette : le focus de l'entrée est attendu
+  avant le scénario `Échap`.
+
+### Vérifié
+- `pnpm check` complet vert : lint, typecheck, **686 tests Rust passés /
+  24 ignorés**, **325 tests Vitest / 72 fichiers**, **38 tests E2E /
+  11 fichiers**, axe 0 violation, `cargo fmt --check` et
+  `cargo clippy --workspace --all-targets -- -D warnings` OK.
+
+### Limites
+- Les tâches d'une même mission s'exécutent séquentiellement ; le parallélisme
+  intra-mission des tâches indépendantes n'est pas encore activé.
+- Les coûts des appels de planification et de vérification ne sont pas encore
+  imputés au registre par message (limite existante de `plan_mission` /
+  `verify_mission`).
+
 ## [2.17.0] — 2026-12-20
 
 ### Ajouté

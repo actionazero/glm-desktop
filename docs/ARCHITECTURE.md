@@ -422,8 +422,47 @@ Le planificateur DAG de la flotte est rendu accessible au chat principal :
   notes de tests, puis appelle un vérificateur LLM distinct. Le verdict est
   fail-closed : un constat bloquant ou un élément manquant force `passed=false`.
 
-Les sous-agents ne reçoivent ni `plan_mission` ni `verify_mission` (pas de
-récursion) ; l'effort faible les masque aussi.
+Le mode automatique et persistant est fourni par `mission_runtime` :
+
+- `run_mission(mission, acceptance, verify_command?, constraints?)` lance le
+  même planificateur DAG, crée un worktree d'intégration et enregistre l'état
+  JSON de la mission dans la table `missions` (schéma SQLite v33). Le scheduler
+  exécute les tâches séquentiellement dans l'ordre topologique ;
+- chaque tâche reçoit son propre worktree, créé depuis le HEAD courant de la
+  branche d'intégration. Le sous-agent travaille dans ce worktree avec le rôle
+  du plan. À la fin, le diff complet est appliqué au worktree d'intégration
+  (`git apply --3way`) puis commité avec un marqueur mission/tâche stable ; les
+  tâches dépendantes voient donc les changements des tâches précédentes. Le
+  worktree de tâche reste disponible pour inspection ;
+- l'état est persisté à chaque transition. Au démarrage,
+  `MissionManager::restore` recharge `missions` puis `resume_pending` relance
+  les missions actives. Un sous-agent `queued`/`running` est restauré comme
+  `interrupted` par `SubagentManager` et repris dans son worktree avec
+  `resume_task_text` (deux reprises au maximum). L'intégration est idempotente
+  grâce aux marqueurs de commit : un crash entre l'application du diff et la
+  sauvegarde de l'état ne duplique pas le commit ;
+- la cible provider/modèle active au lancement est enregistrée avec la mission.
+  Les sous-agents et le vérificateur la réutilisent après redémarrage, sauf
+  lorsqu'un rôle impose sa propre cible provider/modèle ;
+- après la dernière tâche, le HEAD et le diff consolidé de la branche
+  d'intégration sont enregistrés. Si `verify_command` ou le réglage
+  `fleet.testCommand` est défini, la commande est exécutée dans le worktree
+  d'intégration ; un échec force `failed` sans verdict LLM. Sinon, ou en cas de
+  succès, les rapports des tâches, le diff intégré et la sortie déterministe
+  alimentent le vérificateur LLM fail-closed ;
+- `mission_status`, `wait_mission` et `list_missions` exposent la progression,
+  le rapport final et les missions reprises. La fin d'une mission émet
+  `mission://update` et utilise la notification opt-in existante. La branche
+  d'intégration n'est jamais fusionnée automatiquement dans la branche de
+  l'utilisateur : le rapport indique le worktree et la branche à inspecter ;
+- la persistance `missions` est incluse dans les sauvegardes et les fusions de
+  restauration. Le scheduler est volontairement séquentiel pour cette première
+  version : l'exécution parallèle intra-mission des tâches indépendantes reste
+  une extension possible.
+
+Tous les outils de mission (`run_mission`, `mission_status`, `wait_mission`,
+`list_missions`, `plan_mission`, `verify_mission`) sont retirés des sous-agents
+(pas de récursion) ; l'effort faible les masque aussi.
 
 ## Virtualisation (M8)
 

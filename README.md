@@ -24,7 +24,7 @@
 > **Local-first, privé par défaut.** Rien ne quitte la machine sans un provider
 > activé ou une action approuvée. Les clés API et les jetons restent dans le
 > trousseau système (Secret Service), jamais dans la base. **38 compétences**,
-> **11 serveurs MCP**, **18 bots prédéfinis**, **47 outils d'agent** et **23
+> **11 serveurs MCP**, **18 bots prédéfinis**, **51 outils d'agent** et **23
 > adaptateurs de flotte**.
 
 ## ✨ L'essentiel
@@ -32,7 +32,7 @@
 | | |
 |---|---|
 | **💬 Chat multi-providers** | Ollama local, OpenAI-compatible, Anthropic, Google Gemini : streaming, raisonnement, Markdown/GFM, code Shiki, Mermaid, pièces jointes, budgets, contexte Ollama réglable et modes d'effort. |
-| **🤖 Agents & sous-agents** | Flotte de 23 adaptateurs headless, planificateur DAG (`plan_mission`) et vérification explicite (`verify_mission`) dans le chat, routage provider/modèle vérifié, sous-agents à budget strict, bots compagnons (Dots) délégables (`delegate_to_bot`), worktrees Git isolés, Mission Control. |
+| **🤖 Agents & sous-agents** | Flotte de 23 adaptateurs headless, scheduler de missions internes (`run_mission`) avec worktrees, intégration des dépendances, reprise après redémarrage et vérification déterministe, planificateur DAG (`plan_mission`) et vérification explicite (`verify_mission`), routage provider/modèle vérifié, sous-agents à budget strict, bots compagnons (Dots) délégables (`delegate_to_bot`), worktrees Git isolés, Mission Control. |
 | **🔌 MCP & outils** | 11 serveurs MCP préconfigurés (Context7, Sequential Thinking, Memory, Fetch, Git, Time…), MCP stdio/HTTP/SSE, Computer Use Wayland, appels soumis à approbation. |
 | **📚 38 compétences intégrées** | SQL, regex, performance web, API REST, Docker, SEO, accessibilité, veille, formation, automatisation CLI, maths, veille technologique… déclenchées par nom, description ou mots-clés. |
 | **📄 Documents & RAG local** | PDF, DOCX, PPTX, XLSX/ODS, EPUB, HTML, Markdown, CSV et code : recherche hybride BM25 + embeddings, auto-RAG avec sources, OCR Tesseract, glisser-déposer. |

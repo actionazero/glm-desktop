@@ -454,6 +454,33 @@ sont retirés des sous-agents pour éviter la récursion et masqués en effort
 faible. Aucun nouveau schéma SQLite ; l'exécution reste celle du chat et des
 sous-agents existants.
 
+## D055 — Scheduler de missions internes persistant
+
+`run_mission` transforme le plan DAG en exécution suivie par le backend :
+planification, worktree d'intégration, un worktree par tâche créé depuis le
+HEAD de la branche d'intégration, intégration `git apply --3way` avec commit
+marqué par mission/tâche, puis vérification. L'état JSON est conservé dans la
+table `missions` (schéma v33, incluse dans les sauvegardes) et sauvegardé à
+chaque transition.
+
+Les tâches s'exécutent séquentiellement dans l'ordre topologique ; les
+dépendances sont donc naturellement intégrées dans le worktree suivant. Un
+crash est repris au démarrage : `MissionManager::restore` recharge les missions
+actives, `resume_pending` relance le scheduler, et les sous-agents interrompus
+sont repris dans leur worktree avec `resume_task_text` (deux essais). Les
+marqueurs de commit rendent l'intégration idempotente. La cible
+provider/modèle du lancement est persistée et réutilisée par les sous-agents et
+le vérificateur après redémarrage, sauf cible explicite d'un rôle.
+
+La vérification déterministe exécute `verify_command` ou le réglage
+`fleet.testCommand` dans le worktree d'intégration. Un échec force le verdict
+FAIL sans appel LLM ; sinon le vérificateur fail-closed reçoit les rapports, le
+diff consolidé et la sortie des tests. `mission_status`, `wait_mission` et
+`list_missions` suivent les missions ; la branche d'intégration n'est jamais
+fusionnée automatiquement. Les outils de mission restent masqués aux
+sous-agents et en effort faible. Limite assumée : pas de parallélisme
+intra-mission dans cette version.
+
 ## Signature et chaîne d'approvisionnement (2.8.0)
 
 - **GPG** : clé dédiée `166A0B192E8AD055CAFF87104E658590796DC912` (rotation
