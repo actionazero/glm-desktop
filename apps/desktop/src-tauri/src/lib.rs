@@ -60,6 +60,7 @@ mod state;
 mod studio;
 mod subagents;
 mod terminal;
+mod tool_router;
 mod tools;
 mod updater;
 mod voice;
