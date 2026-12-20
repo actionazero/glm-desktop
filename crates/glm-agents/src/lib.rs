@@ -32,7 +32,8 @@ pub use probe::{
     PROBE_FILE, PROBE_MISSION, PROBE_TIMEOUT_SECS,
 };
 pub use worktree::{
-    compute_diff, prepare_worktree, prepare_worktree_from, remove_worktree, Diff, Worktree,
+    compute_diff, prepare_worktree, prepare_worktree_from, remove_worktree, stage_changes, Diff,
+    Worktree,
 };
 
 #[derive(Debug, thiserror::Error)]

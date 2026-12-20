@@ -481,6 +481,68 @@ fusionnée automatiquement. Les outils de mission restent masqués aux
 sous-agents et en effort faible. Limite assumée : pas de parallélisme
 intra-mission dans cette version.
 
+## D056 — Vue Missions, replanification et coûts orchestrés
+
+La vue Missions est adossée à `mission_summary`/`mission_detail` et à deux
+commandes Tauri en lecture seule. Elle montre les tâches, timestamps, coût et
+jetons, worktree/branche, vérification déterministe, relecture LLM et rapport.
+La replanification est limitée à un appel par mission ; elle refuse les échecs
+dus à un refus d'approbation, remplace les tâches échouées/en attente et
+enveloppe le contexte d'échec comme contenu non fiable. Le schéma v34 ajoute
+`orchestration_calls` : un provider métré enveloppe les appels de
+planification, vérification, replan, revue de merge, résumé, extraction,
+reformulation d'image, automatisation, serveur local et vision. Les coûts par
+mission deviennent observables et sont inclus dans les sauvegardes. Le
+vérificateur traite la preuve déterministe comme autorité pour les critères
+qu'elle couvre et ne bloque pas pour un diff complet ou des logs exhaustifs
+qui ne sont pas demandés lorsque les preuves disponibles suffisent.
+
+## D057 — Routage d'outils par socle et découverte lexicale
+
+Un filtrage silencieux par mots-clés avait masqué des capacités essentielles.
+Le socle est donc toujours exposé (fichiers, shell, web, RAG, mémoire,
+sous-agents, missions, worktrees, ArtCraft) et le modèle charge le reste via
+`search_tools`. La recherche reste lexicale (nom, description, synonyms) et
+retourne les schémas ; les outils trouvés sont ajoutés aux tours suivants. Le
+registre reste la source unique d'exécution, d'approbation et de filtrage par
+rôle. `agent.toolRouting` et `GLM_DISABLE_TOOL_ROUTER` permettent de revenir
+au catalogue complet ; `search_tools` est retiré des sous-agents pour éviter
+un contournement d'allowlist.
+
+## D058 — Preuve déterministe obligatoire et diffs propres
+
+Une mission qui modifie des fichiers doit fournir `verify_command` (ou
+`fleet.testCommand`) avant de démarrer : sans preuve reproductible, le moteur
+refuse l'exécution. Le rapport de test expose le code de sortie, utilisé dans
+les preuves, le rapport et les fusions. Les diffs de sous-agents excluent les
+caches reconstruisibles (`__pycache__`, `node_modules`, `target`, `dist`…) :
+les binaires tronqués rendaient `git apply` inutilisable et polluaient
+l'intégration. Le même filtrage est appliqué au diff complet recomposé par le
+scheduler avant l'intégration. Les tests/checkers des fixtures de benchmark
+restent protégés et une modification est un échec mesuré.
+
+## D059 — Computer Use KDE via ydotool
+
+KWin n'expose pas les protocoles wlroots de `wtype` et `wlrctl`. Sous KDE
+Plasma, le clavier et le pointeur passent donc par `ydotool`/`ydotoold`, avec
+des messages explicites si le paquet, le daemon ou `/dev/uinput` manquent.
+`press_key` ajoute les combinaisons (`ctrl+l`, `ctrl+shift+t`, `f5`…). La
+détection reste par bureau, la validation d'environnement est pure et testable,
+et `glm doctor` signale les binaires manquants. L'application ne modifie pas
+elle-même les groupes utilisateurs ni les règles udev.
+
+## D060 — Benchmark agentique
+
+Le benchmark est un binaire séparé (`--features benchmark`) qui appelle le vrai
+scheduler de missions, le vrai planificateur et les vrais sous-agents sur cinq
+dépôts fixtures. La base utilisateur est copiée en lecture seule, `XDG_DATA_HOME`
+est redirigé et les approbations sont accordées puis comptées : la mesure ne
+bloque pas et ne pollue pas les données réelles. Le succès exige la
+vérification déterministe et l'absence de modification des tests/checkers
+protégés. Le rapport JSON contient succès, durée, coût, jetons, replans,
+approbations et mission associée. Limites : fixtures courtes, recherche web
+dépendante du réseau et variance normale des modèles.
+
 ## Signature et chaîne d'approvisionnement (2.8.0)
 
 - **GPG** : clé dédiée `166A0B192E8AD055CAFF87104E658590796DC912` (rotation

@@ -426,7 +426,7 @@ Le mode automatique et persistant est fourni par `mission_runtime` :
 
 - `run_mission(mission, acceptance, verify_command?, constraints?)` lance le
   même planificateur DAG, crée un worktree d'intégration et enregistre l'état
-  JSON de la mission dans la table `missions` (schéma SQLite v33). Le scheduler
+  JSON de la mission dans la table `missions` (schéma SQLite v34). Le scheduler
   exécute les tâches séquentiellement dans l'ordre topologique ;
 - chaque tâche reçoit son propre worktree, créé depuis le HEAD courant de la
   branche d'intégration. Le sous-agent travaille dans ce worktree avec le rôle
@@ -445,11 +445,13 @@ Le mode automatique et persistant est fourni par `mission_runtime` :
   Les sous-agents et le vérificateur la réutilisent après redémarrage, sauf
   lorsqu'un rôle impose sa propre cible provider/modèle ;
 - après la dernière tâche, le HEAD et le diff consolidé de la branche
-  d'intégration sont enregistrés. Si `verify_command` ou le réglage
-  `fleet.testCommand` est défini, la commande est exécutée dans le worktree
-  d'intégration ; un échec force `failed` sans verdict LLM. Sinon, ou en cas de
-  succès, les rapports des tâches, le diff intégré et la sortie déterministe
-  alimentent le vérificateur LLM fail-closed ;
+  d'intégration sont enregistrés. Une mission qui modifie des fichiers doit
+  fournir `verify_command` ou `fleet.testCommand` avant de démarrer. La
+  commande est exécutée dans le worktree d'intégration et son code de sortie
+  est conservé. Un échec déclenche un replan unique (refusé si l'échec vient
+  d'une approbation refusée) ; s'il reste en échec, la mission passe `failed`
+  sans verdict LLM. En cas de succès, les rapports, le diff intégré, la sortie
+  et le code alimentent le vérificateur LLM fail-closed ;
 - `mission_status`, `wait_mission` et `list_missions` exposent la progression,
   le rapport final et les missions reprises. La fin d'une mission émet
   `mission://update` et utilise la notification opt-in existante. La branche
@@ -459,10 +461,24 @@ Le mode automatique et persistant est fourni par `mission_runtime` :
   restauration. Le scheduler est volontairement séquentiel pour cette première
   version : l'exécution parallèle intra-mission des tâches indépendantes reste
   une extension possible.
+- les appels du planificateur, du vérificateur et du replan sont enregistrés
+  dans `orchestration_calls` (schéma v34) et les coûts par mission sont
+  exposés dans `mission_cost`, la vue Missions et le tableau de bord ;
+- la vue Missions (`commands_missions`) lit `missions_list` et
+  `mission_detail` : objectif, progression, tâches, timestamps, worktree,
+  coût/jetons, vérification déterministe, relecture LLM, replans et rapport.
+  Elle se rafraîchit sur `mission://update`.
 
 Tous les outils de mission (`run_mission`, `mission_status`, `wait_mission`,
 `list_missions`, `plan_mission`, `verify_mission`) sont retirés des sous-agents
 (pas de récursion) ; l'effort faible les masque aussi.
+
+Le registre d'outils applique un socle toujours exposé (fichiers, shell, web,
+RAG, mémoire, sous-agents, missions, worktrees, ArtCraft) et charge le reste à
+la demande via `search_tools` (recherche lexicale nom/description/synonyms,
+schémas retournés, outils ajoutés aux tours suivants). Le filtrage par rôle et
+par effort reste appliqué avant la recherche ; `agent.toolRouting` et
+`GLM_DISABLE_TOOL_ROUTER` permettent de revenir au catalogue complet.
 
 ## Virtualisation (M8)
 

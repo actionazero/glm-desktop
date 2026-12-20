@@ -162,6 +162,7 @@ export function Palette() {
         "skills",
         "connections",
         "fleet",
+        "missions",
         "documents",
         "images",
         "studio",

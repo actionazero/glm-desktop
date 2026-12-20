@@ -7,7 +7,7 @@
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use glm_memory::{Db, GalleryImage, ImageJob, ImageJobItem};
@@ -632,7 +632,7 @@ pub async fn generate_and_record_preset_in(
 /// Enrichit un prompt via le provider LLM courant pour l'adapter au format.
 #[allow(clippy::too_many_arguments)]
 pub async fn enhance_prompt_with_provider(
-    db: &Db,
+    db: Arc<Db>,
     prompt: &str,
     preset_id: &str,
     custom_width: Option<u32>,
@@ -661,7 +661,15 @@ pub async fn enhance_prompt_with_provider(
     let system = format!(
         "Tu es directeur artistique. Reformule le prompt de l'utilisateur en un prompt d'image professionnel adapté au réseau {platform}, format {width}×{height} ({preset_id}).{safe_hint} Précise cadrage, composition, éclairage et style si utile, sans inventer de marque ni de texte illisible. Réponds uniquement par le prompt reformulé, en une seule phrase ou un court paragraphe, sans guillemets ni explication."
     );
-    let provider = crate::commands::resolve_provider(db, provider_id)?;
+    let provider = crate::commands::resolve_provider(&db, provider_id)?;
+    let provider = crate::llm_meter::metered_provider(
+        provider,
+        db.clone(),
+        "image_prompt",
+        None,
+        None,
+        provider_id.to_string(),
+    );
     let mut receiver = provider
         .chat(
             model,

@@ -12,6 +12,7 @@ optdepends=(
   'wl-clipboard: presse-papiers Wayland (captures collées)'
   'grim: captures d''écran (Omarchy/Hyprland, wlroots)'
   'spectacle: captures d''écran (BigLinux/KDE Plasma)'
+  'ydotool: Computer Use — clavier/pointeur KDE Plasma/BigLinux'
   'wtype: Computer Use — saisie clavier Wayland (wlroots/Hyprland uniquement)'
   'wlrctl: Computer Use — pointeur Wayland (AUR, wlroots/Hyprland uniquement)'
   'slurp: sélection de zone (Omarchy/Hyprland)'

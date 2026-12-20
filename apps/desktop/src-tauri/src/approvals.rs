@@ -63,6 +63,7 @@ fn is_read_only(name: &str) -> bool {
             | "mission_status"
             | "wait_mission"
             | "list_missions"
+            | "search_tools"
     ) || name.starts_with("skill__")
 }
 

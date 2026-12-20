@@ -373,6 +373,7 @@ fn nested_delegation_tool(name: &str) -> bool {
             | "mission_status"
             | "wait_mission"
             | "list_missions"
+            | "search_tools"
     )
 }
 
@@ -700,24 +701,28 @@ impl SubagentManager {
             role.tools.clone()
         };
         let bot_name = role.bot.as_ref().map(|bot| bot.name.clone());
+        let scope_worktree = worktree_path.clone();
         tauri::async_runtime::spawn(async move {
-            run(
-                manager_task,
-                app_task,
-                state_task,
-                id_task,
-                task_text,
-                worktree_path,
-                provider,
-                provider_id,
-                model,
-                budget,
-                system_prompt,
-                bot_name,
-                sampling,
-                allowed_tools,
-                definitions,
-                token,
+            crate::tools::with_subagent_worktree(
+                scope_worktree,
+                run(
+                    manager_task,
+                    app_task,
+                    state_task,
+                    id_task,
+                    task_text,
+                    worktree_path,
+                    provider,
+                    provider_id,
+                    model,
+                    budget,
+                    system_prompt,
+                    bot_name,
+                    sampling,
+                    allowed_tools,
+                    definitions,
+                    token,
+                ),
             )
             .await;
         });
@@ -1439,6 +1444,7 @@ mod tests {
             "mission_status",
             "wait_mission",
             "list_missions",
+            "search_tools",
         ] {
             assert!(nested_delegation_tool(tool), "{tool}");
         }

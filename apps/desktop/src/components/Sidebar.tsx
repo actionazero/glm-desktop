@@ -19,6 +19,7 @@ import {
   Settings,
   Stethoscope,
   Trash2,
+  Workflow,
   X,
   Zap,
 } from "lucide-react";
@@ -120,6 +121,7 @@ const NAV_SECTIONS: NavSection[] = [
     key: "work",
     labelKey: "nav.section.work",
     items: [
+      { key: "missions", labelKey: "nav.missions", icon: Workflow, view: "missions" },
       { key: "fleet", labelKey: "nav.fleet", icon: Rocket, view: "fleet" },
       {
         key: "automations",

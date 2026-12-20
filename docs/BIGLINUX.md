@@ -69,20 +69,35 @@ KWin n'implémente pas les protocoles wlroots utilisés par Omarchy
 |---|---|---|
 | Capture d'écran (`screenshot`) | `grim` | `spectacle -b -n -f -o <fichier>` |
 | Portail de capture | `xdg-desktop-portal-hyprland` | `xdg-desktop-portal-kde` (déjà présent sur BigLinux) |
-| `type_text` | `wtype` | non pris en charge par KWin (erreur explicite) |
-| `cursor_move`, `click` | `wlrctl` | non pris en charge par KWin (erreur explicite) |
+| `type_text` | `wtype` | `ydotool type -f -` (stdin) |
+| `press_key` | `wtype -M/-k/-m` | `ydotool key <code>:1/:0` |
+| `cursor_move`, `click` | `wlrctl` | `ydotool mousemove` / `ydotool click` |
 
-Les captures Computer Use restent donc disponibles via **Spectacle** ; le
-clavier et le pointeur Wayland nécessitent un compositeur wlroots
-(Hyprland/Omarchy) ou une session X11, et renvoient un message clair sous KDE
-Plasma. `glm doctor` vérifie l'outil de capture du bureau courant
-(`spectacle` sous KDE, `grim` ailleurs).
+Les captures Computer Use passent par **Spectacle** ; le clavier et le pointeur
+passent par **ydotool** sous KDE Plasma. KWin ne fournit pas les protocoles
+wlroots de `wtype`/`wlrctl`, d'où ce basculement automatique. `glm doctor`
+vérifie l'outil de capture (`spectacle` sous KDE, `grim` ailleurs) et les
+binaires d'entrée (`ydotool`/`ydotoold` sous KDE, `wtype`/`wlrctl` ailleurs).
+
+`ydotool` a besoin du démon `ydotoold` et d'un accès à `/dev/uinput` :
+
+```bash
+sudo pacman -S --needed ydotool
+# Le paquet fournit /usr/lib/udev/rules.d/80-uinput.rules (groupe input).
+sudo usermod -aG input "$USER"
+systemctl --user enable --now ydotool.service
+# Se déconnecter puis se reconnecter pour appliquer le groupe input.
+```
+
+Vérifier ensuite `ls -l /dev/uinput` (groupe `input`) et
+`systemctl --user status ydotool.service`. Sans cet accès, Computer Use
+renvoie une erreur explicite et ne tente aucune injection.
 
 Paquets utiles :
 
 ```bash
 sudo pacman -S --needed spectacle xdg-desktop-portal-kde wl-clipboard \
-  tesseract poppler ffmpeg librsvg
+  tesseract poppler ffmpeg librsvg ydotool
 ```
 
 ## Voix et dictée

@@ -9,6 +9,9 @@ mod attachments;
 mod automations;
 mod background;
 mod backups;
+#[cfg(feature = "benchmark")]
+pub mod benchmark;
+mod benchmark_support;
 mod chat;
 mod checkpoints;
 mod commands;
@@ -27,6 +30,7 @@ mod commands_import;
 mod commands_links;
 mod commands_mcp;
 mod commands_memory;
+mod commands_missions;
 mod commands_palette;
 mod commands_profiles;
 mod commands_prompts;
@@ -47,6 +51,7 @@ mod documents;
 mod fleet;
 mod fleet_planner;
 mod images;
+mod llm_meter;
 mod mcp;
 mod memory;
 mod merge_review;
@@ -62,6 +67,7 @@ mod state;
 mod studio;
 mod subagents;
 mod terminal;
+mod tool_router;
 mod tools;
 mod updater;
 mod voice;
@@ -134,6 +140,7 @@ use commands_memory::{
     session_injected_memories, user_memory_clear, user_memory_delete, user_memory_list,
     user_memory_set_enabled, user_memory_toggle_pin, user_memory_upsert,
 };
+use commands_missions::{mission_detail, missions_list};
 use commands_palette::palette_search;
 use commands_profiles::{
     subagent_profile_delete, subagent_profile_save, subagent_profiles_list, tools_catalog,
@@ -358,6 +365,8 @@ pub fn run() {
             test_custom_agent,
             is_git_repo,
             start_fleet,
+            missions_list,
+            mission_detail,
             list_agent_runs,
             list_fleet_tasks,
             list_fleet_replans,

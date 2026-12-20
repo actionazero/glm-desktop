@@ -219,6 +219,18 @@ pub fn backup_connection(source: &Connection, target: &Path) -> Result<(), Memor
     Ok(())
 }
 
+/// Copie cohérente d'un fichier SQLite sans ouvrir la base source en écriture.
+/// Utilisée par le benchmark : le fichier source peut rester ouvert par
+/// l'application (WAL compris), seule la copie est migrée/ouverte ensuite.
+pub fn snapshot_database_file(source: &Path, target: &Path) -> Result<(), MemoryError> {
+    let connection = Connection::open_with_flags(
+        source,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    connection.busy_timeout(Duration::from_secs(5))?;
+    backup_connection(&connection, target)
+}
+
 /// Vérifie l'intégrité SQLite d'un fichier sans le modifier (lecture seule).
 pub fn sqlite_integrity_ok(path: &Path) -> Result<bool, MemoryError> {
     let connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
@@ -449,6 +461,7 @@ const MERGE_TABLES: &[&str] = &[
     "agent_checkpoints",
     "imported_conversations",
     "missions",
+    "orchestration_calls",
 ];
 
 const DUPLICATE_ENTITY_TABLES: &[&str] = &[
@@ -690,6 +703,18 @@ fn duplicate_entities(source: &Connection, destination: &Connection) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snapshot_database_file_copies_a_live_database() {
+        let directory = tempfile::tempdir().expect("dir");
+        let source = directory.path().join("source.db");
+        let target = directory.path().join("snapshot.db");
+        let db = Db::open(&source).expect("source");
+        db.create_session("snapshot", None, "glm").expect("session");
+        snapshot_database_file(&source, &target).expect("snapshot");
+        let copy = Db::open(&target).expect("copie");
+        assert_eq!(copy.list_sessions().expect("sessions").len(), 1);
+    }
 
     #[test]
     fn backs_up_and_rotates_three_before_migration() {

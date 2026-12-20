@@ -14,6 +14,27 @@ use crate::web;
 
 const MAX_RESULT_CHARS: usize = 20_000;
 
+tokio::task_local! {
+    /// Worktree du sous-agent courant : les chemins relatifs et le sandbox
+    /// shell sont résolus depuis ce dossier, pas depuis le dossier principal.
+    static SUBAGENT_WORKTREE: String;
+}
+
+/// Exécute une future de sous-agent avec son worktree comme dossier courant.
+pub fn with_subagent_worktree<F: std::future::Future>(
+    worktree: String,
+    future: F,
+) -> impl std::future::Future<Output = F::Output> {
+    SUBAGENT_WORKTREE.scope(worktree, future)
+}
+
+fn task_worktree() -> Option<String> {
+    SUBAGENT_WORKTREE
+        .try_with(|worktree| worktree.clone())
+        .ok()
+        .filter(|worktree| !worktree.trim().is_empty())
+}
+
 #[derive(Debug, Clone)]
 pub struct ToolSpec {
     pub definition: ToolDefinition,
@@ -144,6 +165,30 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
                 description:
                     "Lit un fichier texte du répertoire personnel ou du dossier de travail.".into(),
                 parameters: schema(json!({ "path": { "type": "string" } }), vec!["path"]),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "search_tools".into(),
+                description: "Recherche et charge un outil au-delà du socle toujours exposé (fichiers, shell, web, RAG, mémoire, sous-agents, missions, worktrees). Utilise-le pour navigateur/Playwright, Computer Use, images, OCR, MCP, connecteurs, compétences et outils intégrés optionnels. Les outils trouvés sont ajoutés aux tours suivants ; query vide affiche le catalogue compact complet.".into(),
+                parameters: schema(
+                    json!({
+                        "query": {
+                            "type": "string",
+                            "description": "Mots-clés ou nom exact de l'outil recherché. Vide pour le catalogue."
+                        },
+                        "limit": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 12,
+                            "description": "Nombre maximum d'outils retournés (défaut 6)."
+                        }
+                    }),
+                    vec![],
+                ),
             },
             requires_approval: false,
             mcp: None,
@@ -850,7 +895,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "cursor_move".into(),
-                description: "Computer Use — déplace le curseur Wayland (wlrctl, Hyprland/wlroots uniquement) aux coordonnées x, y (approbation requise).".into(),
+                description: "Computer Use — déplace le curseur Wayland aux coordonnées x, y (wlrctl sous wlroots, ydotool sous KDE Plasma ; approbation requise).".into(),
                 parameters: schema(
                     json!({
                         "x": { "type": "number" },
@@ -866,7 +911,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "click".into(),
-                description: "Computer Use — clic souris Wayland (wlrctl, Hyprland/wlroots uniquement ; button: left|right|middle, approbation requise).".into(),
+                description: "Computer Use — clic souris Wayland (wlrctl sous wlroots, ydotool sous KDE Plasma ; button: left|right|middle, approbation requise).".into(),
                 parameters: schema(
                     json!({ "button": { "type": "string" } }),
                     vec![],
@@ -879,8 +924,26 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "type_text".into(),
-                description: "Computer Use — saisit du texte via wtype sur Wayland (Hyprland/wlroots uniquement, approbation requise).".into(),
+                description: "Computer Use — saisit du texte sur Wayland (wtype sous wlroots, ydotool sous KDE Plasma ; approbation requise).".into(),
                 parameters: schema(json!({ "text": { "type": "string" } }), vec!["text"]),
+            },
+            requires_approval: true,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "press_key".into(),
+                description: "Computer Use — envoie une combinaison de touches sur Wayland (ydotool sous KDE Plasma, wtype sous wlroots), par exemple `enter`, `tab`, `escape`, `ctrl+l`, `ctrl+shift+t` ou `f5` (approbation requise).".into(),
+                parameters: schema(
+                    json!({
+                        "key": {
+                            "type": "string",
+                            "description": "Touche ou combinaison séparée par +, ex. enter, tab, ctrl+l, ctrl+shift+t."
+                        }
+                    }),
+                    vec!["key"],
+                ),
             },
             requires_approval: true,
             mcp: None,
@@ -1040,6 +1103,11 @@ fn shell_sandbox_for(state: &AppState) -> Result<Sandbox, String> {
 }
 
 pub(crate) fn sandbox_for(state: &AppState) -> Result<Sandbox, String> {
+    if let Some(worktree) = task_worktree() {
+        let home = std::env::var_os("HOME").ok_or("HOME introuvable")?;
+        return Sandbox::with_extra_roots(PathBuf::from(worktree), [PathBuf::from(home)])
+            .map_err(|error| error.to_string());
+    }
     let home = std::env::var_os("HOME").ok_or("HOME introuvable")?;
     let working_dir: Vec<PathBuf> = state
         .db
@@ -1128,6 +1196,10 @@ async fn execute_raw(
     let name = spec.definition.name.as_str();
     let text = match name {
         "run_command" => return run_command(state, arguments).await,
+        "search_tools" => {
+            let registry = definitions(state);
+            crate::tool_router::search_result(&registry, arguments)
+        }
         "read_file" => {
             let path = arguments
                 .get("path")
@@ -1678,7 +1750,7 @@ async fn execute_raw(
                 .missions
                 .get(mission_id)
                 .ok_or("Mission introuvable.")?;
-            crate::mission_runtime::format_mission(&mission)
+            crate::mission_runtime::format_mission_with_cost(&state.db, &mission)
         }
         "wait_mission" => {
             let mission_id = arguments
@@ -1697,7 +1769,7 @@ async fn execute_raw(
                 .wait(mission_id, timeout)
                 .await
                 .ok_or("Mission introuvable.")?;
-            crate::mission_runtime::format_mission(&mission)
+            crate::mission_runtime::format_mission_with_cost(&state.db, &mission)
         }
         "list_missions" => {
             let missions = state.missions.list();
@@ -2142,7 +2214,7 @@ async fn execute_raw(
             }
             format!("Capture enregistrée : {resolved_text}")
         }
-        "cursor_move" | "click" | "type_text" => {
+        "cursor_move" | "click" | "type_text" | "press_key" => {
             if !crate::computer::enabled(&state.db) {
                 return Err("Computer Use est désactivé (Réglages → Computer Use).".into());
             }
@@ -2162,6 +2234,13 @@ async fn execute_raw(
                         .get("button")
                         .and_then(Value::as_str)
                         .unwrap_or("left")
+                        .to_string(),
+                },
+                "press_key" => crate::computer::ComputerAction::PressKey {
+                    keys: arguments
+                        .get("key")
+                        .and_then(Value::as_str)
+                        .ok_or("key manquant")?
                         .to_string(),
                 },
                 _ => crate::computer::ComputerAction::TypeText {
@@ -2729,6 +2808,18 @@ async fn describe_screenshot(state: &AppState, bytes: &[u8]) -> Option<String> {
     use base64::Engine;
     let (provider_id, model) = vision_target(state)?;
     let provider = crate::commands::resolve_provider(&state.db, &provider_id).ok()?;
+    let provider = crate::llm_meter::metered_provider(
+        provider,
+        state.db.clone(),
+        "vision",
+        None,
+        state
+            .active_session
+            .lock()
+            .ok()
+            .and_then(|session| session.clone()),
+        provider_id.clone(),
+    );
     let image = base64::engine::general_purpose::STANDARD.encode(bytes);
     let mut message = glm_llm::Message::new(
         glm_llm::Role::User,
@@ -2759,6 +2850,9 @@ async fn describe_screenshot(state: &AppState, bytes: &[u8]) -> Option<String> {
 }
 
 fn working_directory(state: &AppState) -> Option<String> {
+    if let Some(worktree) = task_worktree() {
+        return Some(worktree);
+    }
     state
         .db
         .get_setting(crate::commands_settings::WORKING_DIR_KEY)
@@ -2914,6 +3008,32 @@ mod tests {
         state
     }
 
+    #[tokio::test]
+    async fn subagent_worktree_scope_drives_relative_paths() {
+        let main = tempfile::tempdir().expect("main");
+        let worktree = tempfile::tempdir().expect("worktree");
+        std::fs::write(main.path().join("marqueur.txt"), "principal").expect("main file");
+        std::fs::write(worktree.path().join("marqueur.txt"), "worktree").expect("wt file");
+        let state = file_state(main.path());
+        let output =
+            with_subagent_worktree(worktree.path().to_string_lossy().into_owned(), async {
+                let spec = definitions(&state)
+                    .into_iter()
+                    .find(|spec| spec.definition.name == "read_file")
+                    .expect("read_file");
+                execute_detailed(&state, &spec, &json!({ "path": "marqueur.txt" }))
+                    .await
+                    .expect("lecture relative")
+                    .text
+            })
+            .await;
+        assert_eq!(output, "worktree");
+        assert_eq!(
+            working_directory(&state),
+            Some(main.path().to_string_lossy().into_owned())
+        );
+    }
+
     fn spec_named(state: &AppState, name: &str) -> ToolSpec {
         definitions(state)
             .into_iter()
@@ -3040,6 +3160,20 @@ mod tests {
                 .unwrap_or_else(|| panic!("{name}"));
             assert!(!spec.requires_approval);
         }
+
+        let search = specs
+            .iter()
+            .find(|spec| spec.definition.name == "search_tools")
+            .expect("search_tools");
+        assert!(!search.requires_approval);
+        let search_properties = search
+            .definition
+            .parameters
+            .get("properties")
+            .and_then(Value::as_object)
+            .expect("search properties");
+        assert!(search_properties.contains_key("query"));
+        assert!(search_properties.contains_key("limit"));
     }
 
     #[test]

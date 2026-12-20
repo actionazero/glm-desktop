@@ -53,6 +53,9 @@ const ConnectionsView = lazy(() =>
 const FleetView = lazy(() =>
   import("./components/FleetView").then((module) => ({ default: module.FleetView })),
 );
+const MissionsView = lazy(() =>
+  import("./components/MissionsView").then((module) => ({ default: module.MissionsView })),
+);
 const DocumentsView = lazy(() =>
   import("./components/DocumentsView").then((module) => ({
     default: module.DocumentsView,
@@ -396,6 +399,8 @@ export default function App() {
             <ConnectionsView />
           ) : view === "fleet" ? (
             <FleetView />
+          ) : view === "missions" ? (
+            <MissionsView />
           ) : view === "documents" ? (
             <DocumentsView />
           ) : view === "images" ? (

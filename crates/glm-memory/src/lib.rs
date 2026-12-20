@@ -17,8 +17,8 @@ pub mod import;
 pub mod palette;
 mod rag;
 pub use costs::{
-    AgentReliability, CostBreakdownRow, CostDayPoint, CostReport, CostTotals, ProviderBudgetStatus,
-    COST_WINDOW_DAYS,
+    AgentReliability, CostBreakdownRow, CostDayPoint, CostReport, CostTotals, OrchestrationTotals,
+    ProviderBudgetStatus, SubagentUsage, COST_WINDOW_DAYS,
 };
 pub use import::{
     detect_format, parse_export, parse_iso8601_ms, ImportError, ImportFormat, ImportPreview,
@@ -30,7 +30,7 @@ pub use rag::{
     LOCAL_EMBEDDING_DIM, LOCAL_EMBEDDING_MODEL, RRF_K,
 };
 
-pub const SCHEMA_VERSION: i64 = 33;
+pub const SCHEMA_VERSION: i64 = 34;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Préfixe de `template_id` identifiant un bot compagnon délégué comme sous-agent.
 pub const SUBAGENT_BOT_PREFIX: &str = "bot:";
@@ -1749,6 +1749,9 @@ impl Db {
         if version < 33 {
             Self::migrate_v33(connection)?;
         }
+        if version < 34 {
+            Self::migrate_v34(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -2025,6 +2028,31 @@ impl Db {
              );
              CREATE INDEX IF NOT EXISTS idx_missions_updated
                 ON missions(updated_at DESC);",
+        )?;
+        Ok(())
+    }
+
+    /// Migration v34 idempotente : registre des appels LLM d'orchestration
+    /// (planificateur, vérificateur, replan, revue de merge).
+    fn migrate_v34(connection: &Connection) -> Result<(), MemoryError> {
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS orchestration_calls (
+                id            TEXT PRIMARY KEY,
+                kind          TEXT NOT NULL,
+                mission_id    TEXT,
+                session_id    TEXT,
+                provider_id   TEXT NOT NULL DEFAULT '',
+                model         TEXT NOT NULL DEFAULT '',
+                prompt_tokens INTEGER NOT NULL DEFAULT 0,
+                eval_tokens   INTEGER NOT NULL DEFAULT 0,
+                cost_usd      REAL NOT NULL DEFAULT 0,
+                duration_ms   INTEGER,
+                created_at    INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_orchestration_calls_created
+                ON orchestration_calls(created_at);
+             CREATE INDEX IF NOT EXISTS idx_orchestration_calls_mission
+                ON orchestration_calls(mission_id);",
         )?;
         Ok(())
     }
@@ -7037,8 +7065,8 @@ impl Db {
         )?)
     }
 
-    /// Dépenses depuis `timestamp` toutes sources confondues : chat, flotte
-    /// et sous-agents (bots Dots délégués). Sert au plafond quotidien.
+    /// Dépenses depuis `timestamp` toutes sources confondues : chat, flotte,
+    /// sous-agents et orchestration LLM. Sert au plafond quotidien.
     pub fn cost_since_all(&self, timestamp: i64) -> Result<f64, MemoryError> {
         let connection = self.lock()?;
         Ok(connection.query_row(
@@ -7051,10 +7079,113 @@ impl Db {
                 UNION ALL
                 SELECT cost_usd AS cost FROM subagent_runs
                 WHERE created_at >= ?1 AND cost_usd IS NOT NULL AND cost_usd > 0
+                UNION ALL
+                SELECT cost_usd AS cost FROM orchestration_calls
+                WHERE created_at >= ?1 AND cost_usd IS NOT NULL AND cost_usd > 0
              )",
             [timestamp],
             |row| row.get(0),
         )?)
+    }
+
+    /// Enregistre un appel LLM d'orchestration (planificateur, vérificateur,
+    /// replan, revue de merge) dans le registre unifié.
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_orchestration_call(
+        &self,
+        kind: &str,
+        mission_id: Option<&str>,
+        session_id: Option<&str>,
+        provider_id: &str,
+        model: &str,
+        prompt_tokens: u32,
+        eval_tokens: u32,
+        cost_usd: f64,
+        duration_ms: Option<u64>,
+    ) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO orchestration_calls
+                (id, kind, mission_id, session_id, provider_id, model,
+                 prompt_tokens, eval_tokens, cost_usd, duration_ms, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            params![
+                uuid::Uuid::new_v4().to_string(),
+                kind,
+                mission_id,
+                session_id,
+                provider_id,
+                model,
+                prompt_tokens as i64,
+                eval_tokens as i64,
+                cost_usd,
+                duration_ms.map(|value| value as i64),
+                now_ms()
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Consommation d'orchestration agrégée pour une mission.
+    pub fn orchestration_totals_for_mission(
+        &self,
+        mission_id: &str,
+    ) -> Result<OrchestrationTotals, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection.query_row(
+            "SELECT
+                COALESCE(SUM(cost_usd), 0.0),
+                COALESCE(SUM(CASE WHEN kind = 'planner' THEN cost_usd ELSE 0.0 END), 0.0),
+                COALESCE(SUM(CASE WHEN kind = 'verifier' THEN cost_usd ELSE 0.0 END), 0.0),
+                COALESCE(SUM(CASE WHEN kind = 'replan' THEN cost_usd ELSE 0.0 END), 0.0),
+                COALESCE(SUM(prompt_tokens), 0),
+                COALESCE(SUM(eval_tokens), 0),
+                COUNT(*)
+             FROM orchestration_calls WHERE mission_id = ?1",
+            [mission_id],
+            |row| {
+                let total: f64 = row.get(0)?;
+                let planner: f64 = row.get(1)?;
+                let verifier: f64 = row.get(2)?;
+                let replan: f64 = row.get(3)?;
+                Ok(OrchestrationTotals {
+                    total_usd: total,
+                    planner_usd: planner,
+                    verifier_usd: verifier,
+                    replan_usd: replan,
+                    other_usd: (total - planner - verifier - replan).max(0.0),
+                    prompt_tokens: row.get::<_, i64>(4)?.max(0) as u64,
+                    eval_tokens: row.get::<_, i64>(5)?.max(0) as u64,
+                    calls: row.get::<_, i64>(6)?.max(0) as u64,
+                })
+            },
+        )?)
+    }
+
+    /// Consommation agrégée des sous-agents d'une mission.
+    pub fn subagent_usage_for_ids(&self, ids: &[String]) -> Result<SubagentUsage, MemoryError> {
+        if ids.is_empty() {
+            return Ok(SubagentUsage::default());
+        }
+        let connection = self.lock()?;
+        let placeholders = vec!["?"; ids.len()].join(", ");
+        let sql = format!(
+            "SELECT COALESCE(SUM(cost_usd), 0.0),
+                    COALESCE(SUM(tokens_in), 0),
+                    COALESCE(SUM(tokens_out), 0),
+                    COUNT(*)
+             FROM subagent_runs WHERE id IN ({placeholders})"
+        );
+        Ok(
+            connection.query_row(&sql, rusqlite::params_from_iter(ids.iter()), |row| {
+                Ok(SubagentUsage {
+                    total_usd: row.get(0)?,
+                    prompt_tokens: row.get::<_, i64>(1)?.max(0) as u64,
+                    eval_tokens: row.get::<_, i64>(2)?.max(0) as u64,
+                    runs: row.get::<_, i64>(3)?.max(0) as u64,
+                })
+            })?,
+        )
     }
 
     /// Rapport de coûts agrégé sur une fenêtre glissante (30 jours par défaut).

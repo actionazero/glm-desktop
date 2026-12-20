@@ -17,6 +17,7 @@ export type AppView =
   | "skills"
   | "connections"
   | "fleet"
+  | "missions"
   | "documents"
   | "images"
   | "costs"

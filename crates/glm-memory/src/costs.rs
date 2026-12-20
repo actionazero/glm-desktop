@@ -18,6 +18,7 @@ pub struct CostDayPoint {
     pub chat_usd: f64,
     pub fleet_usd: f64,
     pub subagents_usd: f64,
+    pub orchestration_usd: f64,
     pub total_usd: f64,
 }
 
@@ -30,6 +31,7 @@ pub struct CostBreakdownRow {
     pub chat_usd: f64,
     pub fleet_usd: f64,
     pub subagents_usd: f64,
+    pub orchestration_usd: f64,
     pub total_usd: f64,
     pub tokens_in: u64,
     pub tokens_out: u64,
@@ -41,7 +43,32 @@ pub struct CostTotals {
     pub chat_usd: f64,
     pub fleet_usd: f64,
     pub subagents_usd: f64,
+    pub orchestration_usd: f64,
     pub total_usd: f64,
+}
+
+/// Consommation agrégée d'un appel d'orchestration LLM (planificateur,
+/// vérificateur, replan, revue de merge).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OrchestrationTotals {
+    pub total_usd: f64,
+    pub planner_usd: f64,
+    pub verifier_usd: f64,
+    pub replan_usd: f64,
+    pub other_usd: f64,
+    pub prompt_tokens: u64,
+    pub eval_tokens: u64,
+    pub calls: u64,
+}
+
+/// Consommation agrégée des exécutions de sous-agents d'une mission.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SubagentUsage {
+    pub total_usd: f64,
+    pub prompt_tokens: u64,
+    pub eval_tokens: u64,
+    pub runs: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -234,6 +261,39 @@ fn subagent_rows(connection: &Connection, since_ms: i64) -> Result<Vec<RawCostRo
     Ok(output)
 }
 
+fn orchestration_rows(
+    connection: &Connection,
+    since_ms: i64,
+) -> Result<Vec<RawCostRow>, MemoryError> {
+    let mut statement = connection.prepare(
+        "SELECT strftime('%Y-%m-%d', created_at / 1000, 'unixepoch') AS day,
+                COALESCE(NULLIF(provider_id, ''), 'local') AS provider_id,
+                COALESCE(NULLIF(model, ''), '—') AS model,
+                COALESCE(SUM(cost_usd), 0.0) AS usd,
+                COALESCE(SUM(prompt_tokens), 0) AS tokens_in,
+                COALESCE(SUM(eval_tokens), 0) AS tokens_out
+         FROM orchestration_calls
+         WHERE created_at >= ?1 AND cost_usd IS NOT NULL AND cost_usd > 0
+         GROUP BY day, provider_id, model",
+    )?;
+    let rows = statement.query_map([since_ms], |row| {
+        Ok(RawCostRow {
+            day: row.get(0)?,
+            provider_id: row.get(1)?,
+            provider_name: None,
+            model: row.get(2)?,
+            cost_usd: row.get(3)?,
+            tokens_in: row.get::<_, i64>(4)?.max(0) as u64,
+            tokens_out: row.get::<_, i64>(5)?.max(0) as u64,
+        })
+    })?;
+    let mut output = Vec::new();
+    for row in rows {
+        output.push(row?);
+    }
+    Ok(output)
+}
+
 fn month_spend_by_provider(
     connection: &Connection,
     since_ms: i64,
@@ -249,6 +309,9 @@ fn month_spend_by_provider(
             UNION ALL
             SELECT COALESCE(NULLIF(provider_id, ''), 'local') AS provider_id, cost_usd AS cost
             FROM subagent_runs WHERE created_at >= ?1 AND cost_usd IS NOT NULL AND cost_usd > 0
+            UNION ALL
+            SELECT COALESCE(NULLIF(provider_id, ''), 'local') AS provider_id, cost_usd AS cost
+            FROM orchestration_calls WHERE created_at >= ?1 AND cost_usd IS NOT NULL AND cost_usd > 0
          ) GROUP BY provider_id",
     )?;
     let rows = statement.query_map([since_ms], |row| {
@@ -362,6 +425,7 @@ pub(crate) fn build_cost_report(
             chat_usd: 0.0,
             fleet_usd: 0.0,
             subagents_usd: 0.0,
+            orchestration_usd: 0.0,
             total_usd: 0.0,
         })
         .collect();
@@ -376,6 +440,7 @@ pub(crate) fn build_cost_report(
         chat_usd: 0.0,
         fleet_usd: 0.0,
         subagents_usd: 0.0,
+        orchestration_usd: 0.0,
         total_usd: 0.0,
     };
 
@@ -391,14 +456,19 @@ pub(crate) fn build_cost_report(
                 match kind {
                     "chat" => point.chat_usd += row.cost_usd,
                     "fleet" => point.fleet_usd += row.cost_usd,
-                    _ => point.subagents_usd += row.cost_usd,
+                    "subagents" => point.subagents_usd += row.cost_usd,
+                    _ => point.orchestration_usd += row.cost_usd,
                 }
-                point.total_usd = point.chat_usd + point.fleet_usd + point.subagents_usd;
+                point.total_usd = point.chat_usd
+                    + point.fleet_usd
+                    + point.subagents_usd
+                    + point.orchestration_usd;
             }
             match kind {
                 "chat" => totals.chat_usd += row.cost_usd,
                 "fleet" => totals.fleet_usd += row.cost_usd,
-                _ => totals.subagents_usd += row.cost_usd,
+                "subagents" => totals.subagents_usd += row.cost_usd,
+                _ => totals.orchestration_usd += row.cost_usd,
             }
             let provider_name = names
                 .get(&row.provider_id)
@@ -414,6 +484,7 @@ pub(crate) fn build_cost_report(
                     chat_usd: 0.0,
                     fleet_usd: 0.0,
                     subagents_usd: 0.0,
+                    orchestration_usd: 0.0,
                     total_usd: 0.0,
                     tokens_in: 0,
                     tokens_out: 0,
@@ -421,9 +492,11 @@ pub(crate) fn build_cost_report(
             match kind {
                 "chat" => entry.chat_usd += row.cost_usd,
                 "fleet" => entry.fleet_usd += row.cost_usd,
-                _ => entry.subagents_usd += row.cost_usd,
+                "subagents" => entry.subagents_usd += row.cost_usd,
+                _ => entry.orchestration_usd += row.cost_usd,
             }
-            entry.total_usd = entry.chat_usd + entry.fleet_usd + entry.subagents_usd;
+            entry.total_usd =
+                entry.chat_usd + entry.fleet_usd + entry.subagents_usd + entry.orchestration_usd;
             entry.tokens_in += row.tokens_in;
             entry.tokens_out += row.tokens_out;
         }
@@ -451,7 +524,15 @@ pub(crate) fn build_cost_report(
         &mut breakdown,
         &mut totals,
     )?;
-    totals.total_usd = totals.chat_usd + totals.fleet_usd + totals.subagents_usd;
+    apply(
+        orchestration_rows(connection, window_start_ms)?,
+        "orchestration",
+        &mut days,
+        &mut breakdown,
+        &mut totals,
+    )?;
+    totals.total_usd =
+        totals.chat_usd + totals.fleet_usd + totals.subagents_usd + totals.orchestration_usd;
     let mut by_provider: Vec<CostBreakdownRow> = breakdown.into_values().collect();
     by_provider.sort_by(|left, right| {
         right

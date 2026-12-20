@@ -1,0 +1,417 @@
+.missions-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  height: 100%;
+  padding: var(--space-4) var(--window-gutter);
+  overflow-y: auto;
+}
+
+.missions-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.missions-head h2 {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--text-lg);
+}
+
+.missions-head p {
+  margin: 4px 0 0;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.missions-error {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border));
+  border-radius: var(--radius-m);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--text-xs);
+}
+
+.missions-footnote {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.missions-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .missions-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.missions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mission-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-1);
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.mission-card:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-2);
+}
+
+.mission-card.is-active {
+  border-color: color-mix(in srgb, var(--accent-2) 55%, var(--border));
+  background: color-mix(in srgb, var(--accent-2) 8%, var(--bg-1));
+}
+
+.mission-card strong {
+  color: var(--text-1);
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.mission-card-top,
+.mission-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mission-card-time,
+.mission-card-meta,
+.mission-card-verdict {
+  color: var(--text-3);
+  font-size: 10px;
+}
+
+.mission-card-meta {
+  font-family: var(--font-mono);
+}
+
+.mission-status {
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-2);
+  color: var(--text-2);
+  font-size: 10px;
+  line-height: 1.4;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.mission-status.is-running,
+.mission-status.is-verifying {
+  border-color: color-mix(in srgb, var(--accent-2) 45%, var(--border));
+  background: var(--accent-2-soft);
+  color: var(--accent-2);
+}
+
+.mission-status.is-done {
+  border-color: color-mix(in srgb, var(--success) 45%, var(--border));
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.mission-status.is-failed {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.mission-status.is-replaced {
+  color: var(--warning);
+}
+
+.mission-detail {
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-1);
+}
+
+.mission-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.mission-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.mission-detail-head h3 {
+  margin: 6px 0 0;
+  color: var(--text-1);
+  font-size: var(--text-md);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.mission-detail-id {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.mission-acceptance {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.mission-error,
+.mission-task-error {
+  margin: 0;
+  padding: 7px 9px;
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border));
+  border-radius: var(--radius-s);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.mission-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+}
+
+.mission-metrics > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-2);
+  min-width: 0;
+}
+
+.mission-metrics span {
+  color: var(--text-3);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.mission-metrics strong {
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.mission-meta {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 5px 12px;
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.mission-meta dt {
+  color: var(--text-3);
+}
+
+.mission-meta dd {
+  margin: 0;
+  color: var(--text-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mission-meta code,
+.mission-task-commit code {
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.mission-detail-body section {
+  min-width: 0;
+}
+
+.mission-detail-body h4 {
+  margin: 0 0 8px;
+  color: var(--text-1);
+  font-size: var(--text-sm);
+}
+
+.mission-tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mission-task {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-2);
+}
+
+.mission-task.is-done {
+  border-color: color-mix(in srgb, var(--success) 35%, var(--border));
+}
+
+.mission-task.is-failed {
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+}
+
+.mission-task-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+}
+
+.mission-task-head strong {
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.mission-task-role,
+.mission-task-time {
+  color: var(--text-3);
+  font-size: 10px;
+}
+
+.mission-task-time {
+  margin-left: auto;
+  font-family: var(--font-mono);
+}
+
+.mission-task details {
+  margin-top: 7px;
+  min-width: 0;
+}
+
+.mission-task summary,
+.mission-detail-body details summary {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.mission-task pre,
+.mission-test pre,
+.mission-report,
+.mission-detail-body details pre {
+  margin: 7px 0 0;
+  padding: 9px;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-0);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mission-task-commit {
+  margin: 7px 0 0;
+  color: var(--text-3);
+  font-size: 10px;
+}
+
+.mission-test p,
+.mission-verification p {
+  margin: 0 0 6px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.mission-test code {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.mission-test-meta {
+  color: var(--text-3);
+}
+
+.mission-verdict {
+  display: inline-flex;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.mission-verdict.is-pass {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.mission-verdict.is-fail {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.mission-verification ul {
+  margin: 6px 0;
+  padding-left: 18px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.mission-report {
+  max-height: 420px;
+  white-space: pre-wrap;
+}

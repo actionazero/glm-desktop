@@ -395,29 +395,44 @@ pub async fn start_fleet<R: Runtime>(
     let (root, mode) = resolve_fleet_target(Path::new(repo)).map_err(|error| error.to_string())?;
     let root_text = root.to_string_lossy().into_owned();
     let agent_ids: Vec<String> = specs.iter().map(|spec| spec.id.clone()).collect();
+    let mission_id = uuid::Uuid::new_v4().to_string();
+    let session_id = state
+        .active_session
+        .lock()
+        .ok()
+        .and_then(|session| session.clone());
 
     // Planificateur LLM : provider courant de la session (ou paramètres UI).
-    let plan = match crate::fleet_planner::resolve_planner_provider(
+    let plan = match crate::fleet_planner::resolve_planner_target(
         state,
         planner_provider_id,
         planner_model,
     )
     .await
     {
-        Some((provider, model)) => crate::fleet_planner::plan_mission_with_provider(
-            provider.as_ref(),
-            &model,
-            task,
-            &root_text,
-            &agent_ids,
-        )
-        .await
-        .ok(),
+        Some((provider, provider_id, model)) => {
+            let provider = crate::llm_meter::metered_provider(
+                provider,
+                state.db.clone(),
+                "planner",
+                Some(mission_id.clone()),
+                session_id.clone(),
+                provider_id,
+            );
+            crate::fleet_planner::plan_mission_with_provider(
+                provider.as_ref(),
+                &model,
+                task,
+                &root_text,
+                &agent_ids,
+            )
+            .await
+            .ok()
+        }
         None => None,
     };
 
     if let Some(plan) = plan {
-        let mission_id = uuid::Uuid::new_v4().to_string();
         for (position, planned) in plan.tasks.iter().enumerate() {
             state
                 .db
@@ -717,28 +732,26 @@ fn spawn_mission_scheduler<R: Runtime>(
                             if auto_replan && !replanned && has_dependents {
                                 // Un seul replan par mission, même si l'appel échoue.
                                 replanned = true;
-                                if let Some((provider, model)) =
-                                    crate::fleet_planner::resolve_planner_provider(
+                                let request = dag.replan_request(
+                                    &mission,
+                                    &root_text,
+                                    &agent_ids,
+                                    &completion.task_id,
+                                    &completion.summary,
+                                );
+                                if let Some((_provider, provider_id, model)) =
+                                    crate::fleet_planner::resolve_planner_target(
                                         &state,
                                         planner_provider_id.as_deref(),
                                         planner_model.as_deref(),
                                     )
                                     .await
                                 {
-                                    let request = dag.replan_request(
-                                        &mission,
-                                        &root_text,
-                                        &agent_ids,
-                                        &completion.task_id,
-                                        &completion.summary,
-                                    );
-                                    if let Some(new_plan) = crate::fleet_planner::maybe_replan(
-                                        true,
-                                        false,
-                                        true,
-                                        Some(provider.as_ref()),
-                                        &model,
-                                        request,
+                                    if let Ok(new_plan) = crate::missions::replan_for_mission(
+                                        &state,
+                                        &request,
+                                        Some((provider_id.as_str(), model.as_str())),
+                                        Some(&mission_id),
                                     )
                                     .await
                                     {

@@ -666,7 +666,7 @@ impl AutomationManager {
             None => None,
         };
         let resolved = resolve_model(&state, profile.as_ref());
-        let Some((provider, model)) = resolved else {
+        let Some((provider, provider_id, model)) = resolved else {
             let message = "Aucun provider/modèle disponible pour l'automatisation.".to_string();
             finish(
                 &state,
@@ -679,6 +679,14 @@ impl AutomationManager {
             );
             return;
         };
+        let provider = crate::llm_meter::metered_provider(
+            provider,
+            state.db.clone(),
+            "automation",
+            None,
+            None,
+            provider_id,
+        );
         let definitions: Vec<_> = crate::tools::definitions(&state)
             .into_iter()
             .filter(|spec| match profile.as_ref() {
@@ -943,7 +951,7 @@ fn finish(
 fn resolve_model(
     state: &AppState,
     profile: Option<&glm_memory::SubagentProfile>,
-) -> Option<(Arc<dyn Provider>, String)> {
+) -> Option<(Arc<dyn Provider>, String, String)> {
     let inherited = state
         .active_model
         .lock()
@@ -962,7 +970,7 @@ fn resolve_model(
         None => inherited?,
     };
     let provider = crate::commands::resolve_provider(&state.db, &provider_id).ok()?;
-    Some((provider, model))
+    Some((provider, provider_id, model))
 }
 
 #[cfg(test)]

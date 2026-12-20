@@ -24,7 +24,7 @@
 > **Local-first, privé par défaut.** Rien ne quitte la machine sans un provider
 > activé ou une action approuvée. Les clés API et les jetons restent dans le
 > trousseau système (Secret Service), jamais dans la base. **38 compétences**,
-> **11 serveurs MCP**, **18 bots prédéfinis**, **51 outils d'agent** et **23
+> **11 serveurs MCP**, **18 bots prédéfinis**, **52 outils d'agent** et **23
 > adaptateurs de flotte**.
 
 ## ✨ L'essentiel
@@ -32,13 +32,13 @@
 | | |
 |---|---|
 | **💬 Chat multi-providers** | Ollama local, OpenAI-compatible, Anthropic, Google Gemini : streaming, raisonnement, Markdown/GFM, code Shiki, Mermaid, pièces jointes, budgets, contexte Ollama réglable et modes d'effort. |
-| **🤖 Agents & sous-agents** | Flotte de 23 adaptateurs headless, scheduler de missions internes (`run_mission`) avec worktrees, intégration des dépendances, reprise après redémarrage et vérification déterministe, planificateur DAG (`plan_mission`) et vérification explicite (`verify_mission`), routage provider/modèle vérifié, sous-agents à budget strict, bots compagnons (Dots) délégables (`delegate_to_bot`), worktrees Git isolés, Mission Control. |
-| **🔌 MCP & outils** | 11 serveurs MCP préconfigurés (Context7, Sequential Thinking, Memory, Fetch, Git, Time…), MCP stdio/HTTP/SSE, Computer Use Wayland, appels soumis à approbation. |
+| **🤖 Agents & sous-agents** | Flotte de 23 adaptateurs headless, scheduler de missions internes (`run_mission`) avec worktrees, intégration des dépendances, reprise après redémarrage, vérification déterministe et replanification, vue Missions (tâches, durées, coûts, vérification, rapport), planificateur DAG (`plan_mission`) et vérification explicite (`verify_mission`), routage provider/modèle vérifié, sous-agents à budget strict, bots compagnons (Dots) délégables (`delegate_to_bot`), worktrees Git isolés, Mission Control. |
+| **🔌 MCP & outils** | 11 serveurs MCP préconfigurés (Context7, Sequential Thinking, Memory, Fetch, Git, Time…), MCP stdio/HTTP/SSE, routage d'outils sécurisé (socle + `search_tools`), Computer Use Wayland (wlroots et KDE via ydotool), appels soumis à approbation. |
 | **📚 38 compétences intégrées** | SQL, regex, performance web, API REST, Docker, SEO, accessibilité, veille, formation, automatisation CLI, maths, veille technologique… déclenchées par nom, description ou mots-clés. |
 | **📄 Documents & RAG local** | PDF, DOCX, PPTX, XLSX/ODS, EPUB, HTML, Markdown, CSV et code : recherche hybride BM25 + embeddings, auto-RAG avec sources, OCR Tesseract, glisser-déposer. |
 | **🎙️ Voix & images** | Synthèse Piper locale, dictée Whisper / Superwhisper, conversation continue (VAD), génération ComfyUI/A1111 ou cloud opt-in (OpenAI, Gemini, OpenRouter) avec découverte des modèles. |
 | **🖼️ Galerie réseaux sociaux** | 24 formats officiels avec zones sûres, recadrage exact, déclinaisons multi-réseaux en file d'arrière-plan, enrichissement du prompt, guides et exports PNG/JPEG/ZIP. |
-| **🧠 Mémoire, coûts & fiabilité** | Rappel sémantique des souvenirs (RRF), tableau de bord des coûts 30 jours, budgets mensuels par provider, fiabilité des adaptateurs et recommandation de mission. |
+| **🧠 Mémoire, coûts & fiabilité** | Rappel sémantique des souvenirs (RRF), tableau de bord des coûts 30 jours (chat, flotte, sous-agents, orchestration), budgets mensuels par provider, fiabilité des adaptateurs et recommandation de mission. |
 | **🧩 Studio, YouTube & vidéo** | Studio Git (CodeMirror 6, diffs, branches, blame, stash), agents YouTube et Studio vidéo (voix off, sous-titres, miniature), plugins déclaratifs. |
 | **🛡️ Sécurité & confiance** | Approbations révocables, liste noire prioritaire, sandbox `bwrap`, défense anti prompt-injection (`log`/`strict`), cloud désactivable, aucune télémétrie, releases signées GPG et Minisign. |
 | **⚡ Palette Ctrl+K** | 9 sources groupées (conversations, messages, documents, bots, compétences, connecteurs, automatisations, prompts, réglages), moins de 100 ms. |
@@ -157,6 +157,7 @@ publique embarquée avant d’accepter un paquet.
 - [PROVIDERS](docs/PROVIDERS.md) — providers, tool-calling, 11 connecteurs
 - [ADAPTERS](docs/ADAPTERS.md) — 23 adaptateurs de la flotte
 - [COMPUTER_USE](docs/COMPUTER_USE.md) — captures et contrôle Wayland
+- [BENCHMARK](docs/BENCHMARK.md) — tâches, métriques et runner du benchmark agentique
 - [STORYBOARD](docs/STORYBOARD.md) — format storyboard, rendu et sortie du Studio vidéo
 - [PLUGIN_GUIDE](docs/PLUGIN_GUIDE.md) — plugins déclaratifs, permissions et exemple
 - [PERFORMANCE](docs/PERFORMANCE.md) — mesures réelles et optimisations

@@ -260,6 +260,15 @@ pub fn start_generation<R: Runtime>(
                     .unwrap_or(true)
         })
         .collect();
+    let routing_enabled = crate::tool_router::routing_enabled(&db);
+    let mut selected_names = crate::tool_router::initial_names(&registry, routing_enabled);
+    eprintln!(
+        "GLM_TOOLS_EXPOSED {} sur {} (routing={} {})",
+        selected_names.len(),
+        registry.len(),
+        if routing_enabled { "on" } else { "off" },
+        crate::tool_router::selection_summary(&selected_names)
+    );
     // Paramètres de génération propres au bot (défauts neutres si absents).
     let sampling = sampling_for_bot(session_bot.as_ref());
     // Texte utilisateur le plus récent, pour l'extraction de mémoire à la fin.
@@ -270,6 +279,7 @@ pub fn start_generation<R: Runtime>(
         .map(|message| message.content.clone())
         .unwrap_or_default();
     let memory_provider = provider.clone();
+    let memory_provider_id = provider_id.clone();
     let memory_model = model.clone();
     let memory_db = db.clone();
     let memory_app = app.clone();
@@ -311,9 +321,17 @@ pub fn start_generation<R: Runtime>(
             .unwrap_or(15)
             .min(50);
         let budget = PromptBudget::for_context_window(context_length, margin);
+        let summary_provider = crate::llm_meter::metered_provider(
+            provider.clone(),
+            state.db.clone(),
+            "summary",
+            None,
+            Some(session_id.clone()),
+            provider_id.clone(),
+        );
         maybe_summarize_history(
             &db,
-            &provider,
+            &summary_provider,
             &model,
             &session_id,
             &mut conversation,
@@ -345,6 +363,7 @@ pub fn start_generation<R: Runtime>(
             inject_subagent_reports(&mut conversation, state.take_subagent_reports(&session_id));
             let definitions: Vec<_> = registry
                 .iter()
+                .filter(|spec| selected_names.contains(&spec.definition.name))
                 .map(|spec| spec.definition.clone())
                 .collect();
             let mut receiver = match crate::resilience::retry_llm_chat(
@@ -483,6 +502,7 @@ pub fn start_generation<R: Runtime>(
                 calls.clone(),
             ));
 
+            let discovered = crate::tool_router::discovered_from_calls(&registry, &calls);
             let mut iteration_success = false;
             if can_parallelize_tools(&state, &registry, &calls) {
                 let mut outcomes = execute_parallel_tools(&state, &registry, &calls).await;
@@ -671,8 +691,17 @@ pub fn start_generation<R: Runtime>(
                                         }
                                     }
                                     let started = Instant::now();
-                                    let result =
-                                        execute_with_retry(&state, spec, &call.arguments).await;
+                                    let result = if call.name == "search_tools" {
+                                        Ok(crate::tools::ToolExecution {
+                                            text: crate::tool_router::search_result(
+                                                &registry,
+                                                &call.arguments,
+                                            ),
+                                            injection: None,
+                                        })
+                                    } else {
+                                        execute_with_retry(&state, spec, &call.arguments).await
+                                    };
                                     duration = Some(tools::elapsed_ms(started));
                                     match result {
                                         Ok(execution) => {
@@ -715,6 +744,18 @@ pub fn start_generation<R: Runtime>(
                         &mut conversation,
                     );
                 }
+            }
+
+            if !discovered.is_empty() {
+                let added = discovered.len();
+                for name in discovered {
+                    selected_names.insert(name);
+                }
+                eprintln!(
+                    "GLM_TOOLS_EXPOSED {} sur {} (+{added} découverts)",
+                    selected_names.len(),
+                    registry.len()
+                );
             }
 
             // Un échec technique ne coûte pas une itération du budget.
@@ -828,6 +869,14 @@ pub fn start_generation<R: Runtime>(
         );
 
         if !stopped {
+            let memory_provider = crate::llm_meter::metered_provider(
+                memory_provider,
+                memory_db.clone(),
+                "memory_extraction",
+                None,
+                Some(session_id.clone()),
+                memory_provider_id,
+            );
             crate::memory::spawn_extraction(
                 memory_app,
                 memory_db,
@@ -1206,6 +1255,10 @@ pub(crate) async fn request_approval<R: Runtime>(
     spec: &tools::ToolSpec,
     security: Option<(String, String)>,
 ) -> bool {
+    if crate::benchmark_support::auto_approve(&state.db) {
+        crate::benchmark_support::record_approval();
+        return true;
+    }
     let (sender, receiver) = oneshot::channel();
     {
         let Ok(mut approvals) = state.approvals.lock() else {

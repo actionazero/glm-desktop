@@ -59,6 +59,11 @@ export function CostsView() {
                 data: report.byDay.map((day) => day.subagentsUsd),
                 backgroundColor: "#f59e0b",
               },
+              {
+                label: t("costs.chart.orchestration"),
+                data: report.byDay.map((day) => day.orchestrationUsd),
+                backgroundColor: "#ef4444",
+              },
             ],
           },
           options: {
@@ -136,6 +141,10 @@ export function CostsView() {
               <strong>{formatUsd(report.totals.subagentsUsd)}</strong>
             </article>
             <article className="costs-card">
+              <span>{t("costs.orchestration")}</span>
+              <strong>{formatUsd(report.totals.orchestrationUsd)}</strong>
+            </article>
+            <article className="costs-card">
               <span>{t("costs.monthTotal")}</span>
               <strong>{formatUsd(report.monthTotalUsd)}</strong>
             </article>
@@ -162,6 +171,7 @@ export function CostsView() {
                       <th>{t("costs.chat")}</th>
                       <th>{t("costs.fleet")}</th>
                       <th>{t("costs.subagents")}</th>
+                      <th>{t("costs.orchestration")}</th>
                       <th>{t("costs.table.total")}</th>
                       <th>{t("costs.table.tokens")}</th>
                     </tr>
@@ -174,6 +184,7 @@ export function CostsView() {
                         <td>{formatUsd(row.chatUsd)}</td>
                         <td>{formatUsd(row.fleetUsd)}</td>
                         <td>{formatUsd(row.subagentsUsd)}</td>
+                        <td>{formatUsd(row.orchestrationUsd)}</td>
                         <td>
                           <strong>{formatUsd(row.totalUsd)}</strong>
                         </td>

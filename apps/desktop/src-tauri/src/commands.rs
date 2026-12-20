@@ -322,6 +322,11 @@ fn append_agentic_prompt(db: &glm_memory::Db, prompt: &mut String) {
 - Ne perds pas des dizaines de commandes à explorer des binaires, registres ou fichiers de configuration : si une intégration est prise en charge, elle est déjà prête ; sinon, utilise le chemin standard ou signale la limite.\n\
 - Le shell sandbox a son HOME dans le dossier de travail et ne voit pas le vrai dossier personnel : ne cherche pas à modifier les configs utilisateur ni glm.db par shell. Pour les fichiers utilisateur, utilise read_file/write_file ou les outils dédiés.\n",
     );
+    if crate::tool_router::routing_enabled(db) {
+        prompt.push_str(
+            "- Tous les outils ne sont pas envoyés à chaque tour : le socle (fichiers, shell, web, RAG, mémoire, sous-agents, missions, worktrees) reste toujours exposé. Pour les autres capacités (navigateur/Playwright, Computer Use, images, OCR, MCP, connecteurs, compétences), appelle `search_tools` avec des mots-clés ou un nom exact ; les outils trouvés sont ajoutés au tour suivant. Ne conclus jamais qu'une capacité manque avant d'avoir cherché.\n",
+        );
+    }
     if crate::chat::Effort::load(db).allows_tool("run_mission") {
         prompt.push_str(
             "- Mission complexe (plusieurs étapes, rôles ou dépendances) : utilise d'abord `run_mission` (mission + acceptance, et `verify_command` si un test/build/lint déterministe existe) : le scheduler interne planifie, exécute chaque tâche dans des worktrees, intègre les dépendances, reprend après redémarrage et vérifie. Suis la mission avec `mission_status` ou `wait_mission` ; si l'utilisateur attend le résultat, attends jusqu'au verdict final. Pour un contrôle manuel étape par étape, `plan_mission` + `spawn_subagent` (template = agent_id) + `verify_mission` restent disponibles.\n",
@@ -2147,6 +2152,13 @@ mod tests {
         assert!(prompt.contains("run_mission"));
         assert!(prompt.contains("mission_status"));
         assert!(prompt.contains("wait_mission"));
+        assert!(prompt.contains("search_tools"));
+        db.set_setting("agent.toolRouting", "false")
+            .expect("routage désactivé");
+        let prompt = system_prompt(&db, &session.id).expect("prompt sans routage");
+        assert!(!prompt.contains("search_tools"));
+        db.set_setting("agent.toolRouting", "true")
+            .expect("routage réactivé");
         db.set_setting("agent.effort", "low").expect("effort");
         let prompt = system_prompt(&db, &session.id).expect("prompt");
         assert!(!prompt.contains("plan_mission"));

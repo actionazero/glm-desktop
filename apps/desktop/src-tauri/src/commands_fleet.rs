@@ -269,7 +269,24 @@ pub async fn propose_fleet_merge(
     .await
     .map_err(|error| error.to_string())?
     .map_err(|error| error.to_string())?;
-    let target = crate::fleet_planner::resolve_planner_provider(&state, None, None).await;
+    let target = crate::fleet_planner::resolve_planner_target(&state, None, None)
+        .await
+        .map(|(provider, provider_id, model)| {
+            let session_id = state
+                .active_session
+                .lock()
+                .ok()
+                .and_then(|session| session.clone());
+            let provider = crate::llm_meter::metered_provider(
+                provider,
+                state.db.clone(),
+                "merge_review",
+                None,
+                session_id,
+                provider_id,
+            );
+            (provider, model)
+        });
     proposal.review = Some(
         crate::merge_review::review_merge_fail_open(
             target,

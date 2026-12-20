@@ -30,6 +30,8 @@ pub struct MergeConflict {
 pub struct TestReport {
     pub command: String,
     pub success: bool,
+    #[serde(default)]
+    pub exit_code: Option<i32>,
     pub output: String,
     pub duration_ms: u64,
 }
@@ -379,10 +381,13 @@ pub fn run_tests(worktree: &Path, command: &str) -> Result<TestReport, AgentErro
     let text = std::fs::read_to_string(&log_path).unwrap_or_default();
     let _ = std::fs::remove_file(&log_path);
     let text = text.chars().take(12_000).collect::<String>();
+    let exit_code = status.and_then(|status| status.code());
+    let success = status.map(|status| status.success()).unwrap_or(false) && !timed_out;
 
     Ok(TestReport {
         command: command.to_string(),
-        success: status.map(|status| status.success()).unwrap_or(false) && !timed_out,
+        success,
+        exit_code,
         output: if timed_out {
             format!("Délai de 600 s dépassé.\n{text}")
         } else {
@@ -416,13 +421,17 @@ fn mission_report(
     }
     if let Some(report_tests) = tests {
         report.push_str(&format!(
-            "\n## Tests\n\n`{}` — {} en {} ms\n\n```\n{}\n```\n",
+            "\n## Tests\n\n`{}` — {}{} en {} ms\n\n```\n{}\n```\n",
             report_tests.command,
             if report_tests.success {
                 "succès"
             } else {
                 "échec"
             },
+            report_tests
+                .exit_code
+                .map(|code| format!(" (code {code})"))
+                .unwrap_or_default(),
             report_tests.duration_ms,
             report_tests.output.chars().take(4000).collect::<String>()
         ));
@@ -544,5 +553,6 @@ mod tests {
         let report = run_tests(directory.path(), "exit 3").expect("tests");
         assert!(!report.success);
         assert_eq!(report.command, "exit 3");
+        assert_eq!(report.exit_code, Some(3));
     }
 }

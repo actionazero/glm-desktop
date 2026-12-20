@@ -7,7 +7,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 ### Ajouté
 - **Scheduler de missions internes persistant** : `run_mission` planifie la
   mission avec le DAG de la flotte, crée un worktree d'intégration, persiste
-  l'état JSON dans la table `missions` (schéma SQLite v33) et exécute les
+  l'état JSON dans la table `missions` (schéma SQLite v34) et exécute les
   tâches dans l'ordre topologique. Chaque tâche dispose de son propre worktree
   créé depuis le HEAD de la branche d'intégration ; son diff complet est
   appliqué puis commité sur la branche de mission, ce qui intègre
@@ -27,6 +27,44 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   exposent progression, worktree/branche, vérification et rapport final. La
   fin d'une mission émet `mission://update` et utilise la notification opt-in
   existante. La branche d'intégration n'est jamais fusionnée automatiquement.
+- **Vue Missions** : nouvel onglet Travail listant les missions avec statut,
+  progression, durée, coût, jetons, tâches, worktree/branche, vérification
+  déterministe, relecture LLM, replans et rapport final. La vue se met à jour
+  sur `mission://update`.
+- **Replanification automatique** : un échec de tâche ou de vérification
+  déterministe déclenche au plus un replan, avec refus des échecs dus à un
+  refus d'approbation. Les tâches échouées/en attente sont remplacées, le
+  contexte d'échec est enveloppé comme contenu non fiable, et les tâches et
+  missions portent désormais timestamps, `subagent_ids`, coût et compteur de
+  replans.
+- **Coûts et observabilité** : registre `orchestration_calls` (schéma v34)
+  alimenté par un provider métré pour le planificateur, le vérificateur, le
+  replan, la revue de merge, les résumés de chat, l'extraction de mémoire, la
+  reformulation d'image, les automatisations, le serveur local et la vision
+  des captures. Le coût et les jetons par mission sont affichés dans la vue,
+  le rapport et le tableau de bord des coûts (catégorie Orchestration).
+- **Preuve déterministe obligatoire** : une mission qui modifie des fichiers
+  sans `verify_command` ni `fleet.testCommand` échoue avant exécution. Le
+  rapport de test expose le code de sortie, repris dans les preuves, le
+  rapport de mission et la fusion. Le vérificateur traite cette preuve comme
+  autorité pour les critères couverts et ne bloque pas pour des logs ou diffs
+  supplémentaires non demandés.
+- **Routage d'outils sécurisé** : le socle (fichiers, shell, web, RAG, mémoire,
+  sous-agents, missions, worktrees, ArtCraft) reste toujours exposé ; les
+  autres outils (navigateur/Playwright, Computer Use, images, OCR, MCP,
+  connecteurs, compétences) sont chargés à la demande via `search_tools`.
+  Réglage `agent.toolRouting` (actif par défaut), kill switch
+  `GLM_DISABLE_TOOL_ROUTER`, exclusion de la découverte dans les sous-agents.
+- **Computer Use KDE** : clavier/pointeur via `ydotool` et `ydotoold` sous KDE
+  Plasma, `press_key` pour les combinaisons (`ctrl+l`, `ctrl+shift+t`, `f5`…),
+  erreurs explicites si `ydotoold` ou `/dev/uinput` manquent, avertissement
+  `glm doctor`, `optdepends` et documentation BigLinux.
+- **Benchmark agentique** : binaire
+  `glm-agent-benchmark --features benchmark`, cinq tâches fixtures (bug,
+  document, audit, recherche web, mission longue), copie isolée de la base,
+  comptage des approbations nécessaires, détection des tests/checkers
+  modifiés et rapport JSON (succès, durée, coût, jetons, replans). Voir
+  [BENCHMARK.md](BENCHMARK.md).
 - La table `missions` est incluse dans les sauvegardes et les fusions de
   restauration.
 
@@ -37,22 +75,35 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - Les outils de mission sont masqués aux sous-agents et en effort faible ;
   `mission_status`, `wait_mission` et `list_missions` sont reconnus en lecture
   seule.
-- Le README annonce 51 outils d'agent.
+- Le prompt agentique oriente les capacités hors socle vers `search_tools` et
+  interdit de conclure qu'un outil manque sans avoir cherché.
+- Le README annonce 52 outils d'agent.
+- Les diffs des sous-agents excluent les caches et dépendances reconstruisibles
+  (`__pycache__`, `node_modules`, `target`, `dist`…), pour éviter les échecs
+  d'application de patches binaires et garder des diffs exploitables.
+- Le tableau de bord des coûts distingue les dépenses de chat, flotte,
+  sous-agents et orchestration.
 - Stabilisation du test E2E de la palette : le focus de l'entrée est attendu
   avant le scénario `Échap`.
 
 ### Vérifié
-- `pnpm check` complet vert : lint, typecheck, **686 tests Rust passés /
-  24 ignorés**, **325 tests Vitest / 72 fichiers**, **38 tests E2E /
-  11 fichiers**, axe 0 violation, `cargo fmt --check` et
-  `cargo clippy --workspace --all-targets -- -D warnings` OK.
+- Validation finale (composants de `pnpm check` + feature benchmark) : lint,
+  typecheck, **700 tests Rust passés / 24 ignorés**, **327 tests Vitest /
+  73 fichiers**, **39 tests E2E / 11 fichiers**, axe 0 violation,
+  `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo clippy -p glm-desktop --features benchmark --all-targets -- -D
+  warnings` OK, **3 tests `benchmark::tests`** avec la feature `benchmark`.
 
 ### Limites
 - Les tâches d'une même mission s'exécutent séquentiellement ; le parallélisme
   intra-mission des tâches indépendantes n'est pas encore activé.
-- Les coûts des appels de planification et de vérification ne sont pas encore
-  imputés au registre par message (limite existante de `plan_mission` /
-  `verify_mission`).
+- La découverte d'outils du routeur est lexicale (nom, description, synonyms) ;
+  une sélection sémantique par embeddings n'est pas encore branchée.
+- Le benchmark repose sur des fixtures courtes et synthétiques ; la tâche
+  `research` dépend du réseau et des fournisseurs de recherche web.
+- Computer Use sous KDE exige une configuration système explicite (`ydotool`,
+  `ydotoold`, `/dev/uinput`) ; l'application la détecte et l'explique, mais ne
+  modifie pas les groupes utilisateurs à la place de l'utilisateur.
 
 ## [2.17.0] — 2026-12-20
 

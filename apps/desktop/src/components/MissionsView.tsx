@@ -1,0 +1,382 @@
+import "../styles/missions.css";
+import { useEffect } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { RefreshCw } from "lucide-react";
+import type { MissionDetail, MissionTaskView } from "@glm/shared";
+import { useAppStore } from "../store/app";
+import { useMissionsStore } from "../store/missions";
+import { inTauri } from "../lib/tauri";
+import { translate, type MessageKey } from "../i18n";
+
+function formatUsd(value: number): string {
+  if (value === 0) return "$0.00";
+  if (Math.abs(value) < 0.01) return `$${value.toFixed(4)}`;
+  return `$${value.toFixed(2)}`;
+}
+
+function formatDuration(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+}
+
+function formatTokens(value: number): string {
+  return new Intl.NumberFormat().format(value);
+}
+
+function statusKey(status: string): MessageKey {
+  switch (status) {
+    case "running":
+      return "missions.status.running";
+    case "verifying":
+      return "missions.status.verifying";
+    case "done":
+      return "missions.status.done";
+    case "failed":
+      return "missions.status.failed";
+    case "replaced":
+      return "missions.status.replaced";
+    default:
+      return "missions.status.pending";
+  }
+}
+
+function taskDuration(task: MissionTaskView): string {
+  if (task.startedAt == null) return "—";
+  return formatDuration((task.finishedAt ?? Date.now()) - task.startedAt);
+}
+
+function DetailView({ detail }: { detail: MissionDetail }) {
+  const locale = useAppStore((state) => state.locale);
+  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars);
+  const date = new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+
+  return (
+    <div className="mission-detail-body">
+      <header className="mission-detail-head">
+        <div>
+          <span className={`mission-status is-${detail.status}`}>
+            {t(statusKey(detail.status))}
+          </span>
+          <h3>{detail.goal}</h3>
+        </div>
+        <span className="mission-detail-id">{detail.id}</span>
+      </header>
+      {detail.acceptance && (
+        <p className="mission-acceptance">
+          <strong>{t("missions.acceptance")} :</strong> {detail.acceptance}
+        </p>
+      )}
+      {detail.error && (
+        <p className="mission-error" role="alert">
+          {detail.error}
+        </p>
+      )}
+
+      <div className="mission-metrics">
+        <div>
+          <span>{t("missions.cost")}</span>
+          <strong>{formatUsd(detail.cost.totalUsd)}</strong>
+        </div>
+        <div>
+          <span>{t("missions.tokens")}</span>
+          <strong>
+            {formatTokens(detail.cost.promptTokens)} → {formatTokens(detail.cost.evalTokens)}
+          </strong>
+        </div>
+        <div>
+          <span>{t("missions.duration")}</span>
+          <strong>{formatDuration(detail.durationMs)}</strong>
+        </div>
+        <div>
+          <span>{t("missions.replans")}</span>
+          <strong>{detail.replans}</strong>
+        </div>
+        <div>
+          <span>{t("missions.agentCost")}</span>
+          <strong>{formatUsd(detail.cost.workerUsd)}</strong>
+        </div>
+        <div>
+          <span>{t("missions.orchestrationCost")}</span>
+          <strong>
+            {formatUsd(
+              detail.cost.plannerUsd +
+                detail.cost.verifierUsd +
+                detail.cost.replanUsd +
+                detail.cost.otherUsd,
+            )}
+          </strong>
+        </div>
+      </div>
+
+      <dl className="mission-meta">
+        {detail.providerId && (
+          <>
+            <dt>{t("missions.provider")}</dt>
+            <dd>{detail.providerId}</dd>
+          </>
+        )}
+        {detail.model && (
+          <>
+            <dt>{t("missions.model")}</dt>
+            <dd>{detail.model}</dd>
+          </>
+        )}
+        <dt>{t("missions.branch")}</dt>
+        <dd>
+          <code>{detail.integrationBranch}</code>
+        </dd>
+        <dt>{t("missions.worktree")}</dt>
+        <dd>
+          <code>{detail.integrationWorktree}</code>
+        </dd>
+        {detail.integrationCommit && (
+          <>
+            <dt>{t("missions.commit")}</dt>
+            <dd>
+              <code>{detail.integrationCommit.slice(0, 12)}</code>
+            </dd>
+          </>
+        )}
+        <dt>{t("missions.created")}</dt>
+        <dd>{date.format(new Date(detail.createdAt))}</dd>
+        {detail.finishedAt && (
+          <>
+            <dt>{t("missions.finished")}</dt>
+            <dd>{date.format(new Date(detail.finishedAt))}</dd>
+          </>
+        )}
+      </dl>
+
+      <section>
+        <h4>{t("missions.tasks")}</h4>
+        {detail.tasks.length === 0 ? (
+          <p className="missions-footnote">{t("missions.noTasks")}</p>
+        ) : (
+          <div className="mission-tasks">
+            {detail.tasks.map((task) => (
+              <article className={`mission-task is-${task.status}`} key={task.id}>
+                <header className="mission-task-head">
+                  <span className={`mission-status is-${task.status}`}>
+                    {t(statusKey(task.status))}
+                  </span>
+                  <strong>{task.id}</strong>
+                  <span className="mission-task-role">{task.agentId}</span>
+                  <span className="mission-task-time">{taskDuration(task)}</span>
+                </header>
+                {task.error && <p className="mission-task-error">{task.error}</p>}
+                <details>
+                  <summary>{t("missions.prompt")}</summary>
+                  <pre>{task.prompt}</pre>
+                </details>
+                {task.report && (
+                  <details>
+                    <summary>{t("missions.taskReport")}</summary>
+                    <pre>{task.report}</pre>
+                  </details>
+                )}
+                {task.commit && (
+                  <p className="mission-task-commit">
+                    {t("missions.commit")} <code>{task.commit.slice(0, 12)}</code>
+                  </p>
+                )}
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h4>{t("missions.deterministic")}</h4>
+        {detail.testReport ? (
+          <div className="mission-test">
+            <p>
+              <span
+                className={`mission-verdict ${detail.testReport.success ? "is-pass" : "is-fail"}`}
+              >
+                {detail.testReport.success ? t("missions.testPassed") : t("missions.testFailed")}
+              </span>{" "}
+              <code>{detail.testReport.command}</code>
+            </p>
+            <p className="mission-test-meta">
+              {t("missions.exitCode")} : <code>{detail.testReport.exitCode ?? "—"}</code> ·{" "}
+              {formatDuration(detail.testReport.durationMs)}
+            </p>
+            {detail.testReport.output && <pre>{detail.testReport.output}</pre>}
+          </div>
+        ) : (
+          <p className="missions-footnote">{t("missions.noTest")}</p>
+        )}
+      </section>
+
+      {detail.verification && (
+        <section>
+          <h4>{t("missions.verification")}</h4>
+          <div className="mission-verification">
+            <span
+              className={`mission-verdict ${detail.verification.passed ? "is-pass" : "is-fail"}`}
+            >
+              {detail.verification.passed ? "PASS" : "FAIL"}
+            </span>
+            <p>{detail.verification.summary}</p>
+            {detail.verification.findings.length > 0 && (
+              <ul>
+                {detail.verification.findings.map((finding, index) => (
+                  <li key={`${finding.justification}-${index}`}>
+                    <strong>{finding.severity}</strong> — {finding.justification}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {detail.verification.missing.length > 0 && (
+              <p>
+                <strong>{t("missions.missing")} :</strong> {detail.verification.missing.join(", ")}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+
+      {detail.report && (
+        <section>
+          <h4>{t("missions.report")}</h4>
+          <pre className="mission-report">{detail.report}</pre>
+        </section>
+      )}
+
+      {detail.integrationDiff && (
+        <details>
+          <summary>{t("missions.integrationDiff")}</summary>
+          <pre>{detail.integrationDiff}</pre>
+        </details>
+      )}
+    </div>
+  );
+}
+
+export function MissionsView() {
+  const locale = useAppStore((state) => state.locale);
+  const missions = useMissionsStore((state) => state.missions);
+  const selectedId = useMissionsStore((state) => state.selectedId);
+  const detail = useMissionsStore((state) => state.detail);
+  const loading = useMissionsStore((state) => state.loading);
+  const detailLoading = useMissionsStore((state) => state.detailLoading);
+  const error = useMissionsStore((state) => state.error);
+  const load = useMissionsStore((state) => state.load);
+  const select = useMissionsStore((state) => state.select);
+  const refresh = useMissionsStore((state) => state.refresh);
+  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars);
+  const date = new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-US", {
+    dateStyle: "short",
+    timeStyle: "short",
+  });
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!inTauri()) return;
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void listen("mission://update", () => {
+      if (!cancelled) void refresh();
+    }).then((dispose) => {
+      if (cancelled) dispose();
+      else unlisten = dispose;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [refresh]);
+
+  return (
+    <div className="missions-view">
+      <header className="missions-head">
+        <div>
+          <h2>{t("missions.title")}</h2>
+          <p>{t("missions.subtitle")}</p>
+        </div>
+        <button
+          type="button"
+          className="cta-button"
+          disabled={loading}
+          onClick={() => void refresh()}
+        >
+          <RefreshCw size={14} strokeWidth={1.6} />
+          {t("missions.refresh")}
+        </button>
+      </header>
+
+      {error && (
+        <p className="missions-error" role="alert">
+          {error}
+        </p>
+      )}
+      {loading && missions.length === 0 && (
+        <p className="missions-footnote">{t("missions.loading")}</p>
+      )}
+      {!loading && missions.length === 0 && (
+        <p className="missions-footnote">{t("missions.empty")}</p>
+      )}
+
+      {missions.length > 0 && (
+        <div className="missions-layout">
+          <aside className="missions-list" aria-label={t("missions.title")}>
+            {missions.map((mission) => (
+              <button
+                type="button"
+                key={mission.id}
+                className={`mission-card ${
+                  selectedId === mission.id ? "is-active" : ""
+                } is-${mission.status}`}
+                onClick={() => void select(mission.id)}
+                aria-current={selectedId === mission.id ? "true" : undefined}
+              >
+                <span className="mission-card-top">
+                  <span className={`mission-status is-${mission.status}`}>
+                    {t(statusKey(mission.status))}
+                  </span>
+                  <span className="mission-card-time">
+                    {date.format(new Date(mission.updatedAt))}
+                  </span>
+                </span>
+                <strong>{mission.goal}</strong>
+                <span className="mission-card-meta">
+                  <span>
+                    {t("missions.tasksProgress", {
+                      done: mission.tasksDone,
+                      total: mission.tasksTotal,
+                    })}
+                  </span>
+                  <span>{formatUsd(mission.cost.totalUsd)}</span>
+                </span>
+                {mission.verificationPassed !== null && (
+                  <span className="mission-card-verdict">
+                    {t("missions.verdict")} : {mission.verificationPassed ? "PASS" : "FAIL"}
+                  </span>
+                )}
+              </button>
+            ))}
+          </aside>
+
+          <section className="mission-detail" aria-live="polite">
+            {detailLoading && !detail ? (
+              <p className="missions-footnote">{t("missions.loading")}</p>
+            ) : detail ? (
+              <DetailView detail={detail} />
+            ) : (
+              <p className="missions-footnote">{t("missions.noSelection")}</p>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}

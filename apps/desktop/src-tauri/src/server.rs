@@ -174,6 +174,14 @@ impl Backend for DesktopBackend {
         cancel: CancellationToken,
     ) -> Result<ChatStream, ChatError> {
         let (client, provider_id, provider_name, model_name) = self.resolve(model).await?;
+        let client = crate::llm_meter::metered_provider(
+            client,
+            self.db.clone(),
+            "server",
+            None,
+            None,
+            provider_id.clone(),
+        );
         let capabilities = client.sampling_capabilities();
         if let Some(param) = options.first_unsupported(&capabilities) {
             return Err(ChatError::UnsupportedParameter {

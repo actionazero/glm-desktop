@@ -772,8 +772,99 @@ export interface MergeConflict {
 export interface TestReport {
   command: string;
   success: boolean;
+  exitCode: number | null;
   output: string;
   durationMs: number;
+}
+
+export interface MissionCost {
+  totalUsd: number;
+  workerUsd: number;
+  plannerUsd: number;
+  verifierUsd: number;
+  replanUsd: number;
+  otherUsd: number;
+  promptTokens: number;
+  evalTokens: number;
+  subagentRuns: number;
+  orchestrationCalls: number;
+}
+
+export interface MissionSummary {
+  id: string;
+  goal: string;
+  status: string;
+  createdAt: number;
+  updatedAt: number;
+  finishedAt: number | null;
+  tasksDone: number;
+  tasksTotal: number;
+  tasksFailed: number;
+  tasksReplaced: number;
+  verificationPassed: boolean | null;
+  cost: MissionCost;
+  error: string | null;
+}
+
+export interface MissionTaskView {
+  id: string;
+  agentId: string;
+  prompt: string;
+  dependsOn: string[];
+  filesScope: string[];
+  acceptance: string;
+  status: string;
+  worktree: string | null;
+  branch: string | null;
+  subagentId: string | null;
+  startedAt: number | null;
+  finishedAt: number | null;
+  report: string | null;
+  commit: string | null;
+  error: string | null;
+  resumes: number;
+}
+
+export interface MissionVerificationFinding {
+  severity: string;
+  file: string | null;
+  line: number | null;
+  justification: string;
+}
+
+export interface MissionVerification {
+  passed: boolean;
+  summary: string;
+  findings: MissionVerificationFinding[];
+  missing: string[];
+}
+
+export interface MissionDetail {
+  id: string;
+  parentSession: string;
+  repo: string;
+  providerId: string | null;
+  model: string | null;
+  goal: string;
+  acceptance: string;
+  verifyCommand: string | null;
+  status: string;
+  createdAt: number;
+  updatedAt: number;
+  finishedAt: number | null;
+  durationMs: number;
+  baseCommit: string;
+  integrationWorktree: string;
+  integrationBranch: string;
+  integrationCommit: string | null;
+  integrationDiff: string | null;
+  tasks: MissionTaskView[];
+  testReport: TestReport | null;
+  verification: MissionVerification | null;
+  report: string | null;
+  error: string | null;
+  replans: number;
+  cost: MissionCost;
 }
 
 export interface MergeReviewFinding {
@@ -1329,6 +1420,7 @@ export interface CostDayPoint {
   chatUsd: number;
   fleetUsd: number;
   subagentsUsd: number;
+  orchestrationUsd: number;
   totalUsd: number;
 }
 
@@ -1339,6 +1431,7 @@ export interface CostBreakdownRow {
   chatUsd: number;
   fleetUsd: number;
   subagentsUsd: number;
+  orchestrationUsd: number;
   totalUsd: number;
   tokensIn: number;
   tokensOut: number;
@@ -1348,6 +1441,7 @@ export interface CostTotals {
   chatUsd: number;
   fleetUsd: number;
   subagentsUsd: number;
+  orchestrationUsd: number;
   totalUsd: number;
 }
 

@@ -35,6 +35,12 @@ export function SettingsGeneral() {
         label={t("settings.general.enterToSend")}
         hint={t("settings.general.enterToSendHint")}
       />
+      <Toggle
+        checked={get("agent.toolRouting", "true") !== "false"}
+        onChange={(value) => update("agent.toolRouting", value ? "true" : "false")}
+        label={t("settings.general.toolRouting")}
+        hint={t("settings.general.toolRoutingHint")}
+      />
       <div className="settings-subsection">
         <h4>{t("settings.general.budgetTitle")}</h4>
         <p className="settings-footnote">{t("settings.general.budgetHint")}</p>

@@ -79,7 +79,7 @@ pub async fn images_enhance_prompt(
     model: String,
 ) -> Result<String, String> {
     images::enhance_prompt_with_provider(
-        &state.db,
+        state.db.clone(),
         &prompt,
         &preset_id,
         custom_width,
@@ -254,7 +254,7 @@ pub fn spawn_image_job(app: &AppHandle, state: &AppState, job_id: &str) {
                             if !provider_id.trim().is_empty() && !model.trim().is_empty() =>
                         {
                             images::enhance_prompt_with_provider(
-                                &db,
+                                db.clone(),
                                 &prompt,
                                 &preset,
                                 None,

@@ -10,6 +10,44 @@ use crate::AgentError;
 
 const MAX_DIFF_CHARS: usize = 200_000;
 
+/// Artefacts générés qui ne doivent pas voyager dans le diff d'un sous-agent
+/// (et qui rendraient `git apply` inutilisable, notamment pour les binaires
+/// tronqués). Les vrais fichiers source restent suivis normalement ; ces
+/// motifs écartent les caches et dépendances reconstruisibles.
+const GENERATED_EXCLUDES: &[&str] = &[
+    ":(exclude)__pycache__",
+    ":(exclude)**/__pycache__/**",
+    ":(exclude)*.pyc",
+    ":(exclude)*.pyo",
+    ":(exclude).pytest_cache",
+    ":(exclude)**/.pytest_cache/**",
+    ":(exclude).mypy_cache",
+    ":(exclude)**/.mypy_cache/**",
+    ":(exclude).ruff_cache",
+    ":(exclude)**/.ruff_cache/**",
+    ":(exclude).venv",
+    ":(exclude)**/.venv/**",
+    ":(exclude)venv",
+    ":(exclude)**/venv/**",
+    ":(exclude)node_modules",
+    ":(exclude)**/node_modules/**",
+    ":(exclude)target",
+    ":(exclude)**/target/**",
+    ":(exclude)dist",
+    ":(exclude)**/dist/**",
+    ":(exclude)build",
+    ":(exclude)**/build/**",
+    ":(exclude).next",
+    ":(exclude)**/.next/**",
+    ":(exclude).cache",
+    ":(exclude)**/.cache/**",
+    ":(exclude)coverage",
+    ":(exclude)**/coverage/**",
+    ":(exclude)*.tsbuildinfo",
+    ":(exclude).DS_Store",
+    ":(exclude)Thumbs.db",
+];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Worktree {
     pub path: PathBuf,
@@ -67,19 +105,31 @@ pub fn prepare_worktree_from(
     Ok(Worktree { path, branch })
 }
 
-/// Stage tout le contenu du worktree puis calcule le diff contre HEAD.
-pub fn compute_diff(worktree: &Path) -> Result<Diff, AgentError> {
+/// Stage les changements du worktree en écartant les caches reconstruisibles.
+pub fn stage_changes(worktree: &Path) -> Result<(), AgentError> {
+    let mut add_args = vec![
+        "add".to_string(),
+        "-A".to_string(),
+        "--".to_string(),
+        ".".to_string(),
+    ];
+    add_args.extend(GENERATED_EXCLUDES.iter().map(|value| (*value).to_string()));
     let add = Command::new("git")
         .arg("-C")
         .arg(worktree)
-        .args(["add", "-A"])
+        .args(&add_args)
         .output()?;
     if !add.status.success() {
         return Err(AgentError::Git(
             String::from_utf8_lossy(&add.stderr).trim().to_string(),
         ));
     }
+    Ok(())
+}
 
+/// Stage tout le contenu utile du worktree puis calcule le diff contre HEAD.
+pub fn compute_diff(worktree: &Path) -> Result<Diff, AgentError> {
+    stage_changes(worktree)?;
     let numstat = Command::new("git")
         .arg("-C")
         .arg(worktree)
@@ -206,6 +256,33 @@ mod tests {
         let directory = tempfile::tempdir().expect("tempdir");
         let error = prepare_worktree(directory.path(), "run").expect_err("refus");
         assert!(matches!(error, AgentError::NotARepository(_)));
+    }
+
+    #[test]
+    fn generated_caches_do_not_pollute_the_diff() {
+        let directory = repository();
+        let repo = directory.path();
+        let worktree = prepare_worktree(repo, &unique_id("cache")).expect("worktree");
+        std::fs::create_dir_all(worktree.path.join("src")).expect("src");
+        std::fs::create_dir_all(worktree.path.join("__pycache__")).expect("cache");
+        std::fs::create_dir_all(worktree.path.join("node_modules/pkg")).expect("modules");
+        std::fs::write(worktree.path.join("src/app.py"), "print('bonjour')\n").expect("source");
+        std::fs::write(
+            worktree.path.join("__pycache__/app.cpython-314.pyc"),
+            b"\x00\x01binaire",
+        )
+        .expect("pyc");
+        std::fs::write(
+            worktree.path.join("node_modules/pkg/index.js"),
+            "module.exports = 1;\n",
+        )
+        .expect("module");
+        let diff = compute_diff(&worktree.path).expect("diff");
+        assert_eq!(diff.files_changed, 1);
+        assert!(diff.text.contains("src/app.py"), "{}", diff.text);
+        assert!(!diff.text.contains("__pycache__"));
+        assert!(!diff.text.contains("node_modules"));
+        remove_worktree(repo, &worktree.path, &worktree.branch);
     }
 
     #[test]

@@ -955,7 +955,7 @@ mod tests {
             .expect("restore legacy overwrite");
         assert_eq!(restored.counts_match, Some(true));
         assert_eq!(restored.schema_version, glm_memory::SCHEMA_VERSION);
-        assert_eq!(restored.schema_version, 33);
+        assert_eq!(restored.schema_version, 34);
         assert_eq!(restored.counts.sessions, 2);
         assert_eq!(restored.counts.messages, 4);
         assert_eq!(restored.counts.bots, 12);
@@ -965,7 +965,7 @@ mod tests {
             .as_ref()
             .map(|path| Path::new(path).is_file())
             .unwrap_or(false));
-        assert_eq!(db.schema_version().expect("schema"), 33);
+        assert_eq!(db.schema_version().expect("schema"), 34);
         assert_eq!(db.list_sessions().expect("sessions").len(), 2);
         assert!(db.list_fleet_tasks(None).expect("fleet_tasks").is_empty());
         assert!(db.list_subagent_runs().expect("subagent_runs").is_empty());

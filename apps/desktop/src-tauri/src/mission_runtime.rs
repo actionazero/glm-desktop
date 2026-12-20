@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Runtime};
 use uuid::Uuid;
 
-use crate::fleet_planner::FleetPlan;
+use crate::fleet_planner::{FleetPlan, PlannedTask, ReplanRequest};
 use crate::missions::{self, MissionVerification, VerificationFinding};
 use crate::state::AppState;
 use crate::subagents::SubagentView;
@@ -32,6 +32,7 @@ const TASK_DIFF_CHARS: usize = 16_000;
 const INTEGRATION_DIFF_CHARS: usize = 24_000;
 const TEST_OUTPUT_CHARS: usize = 4_000;
 const MAX_TASK_RESUMES: u32 = 2;
+const MAX_REPLANS: u32 = 1;
 const TASK_TIMEOUT: Duration = Duration::from_secs(1_800);
 const WAIT_SLICE_SECS: u64 = 30;
 const SPAWN_RETRY_TIMEOUT: Duration = Duration::from_secs(180);
@@ -55,7 +56,7 @@ fn is_active_status(status: &str) -> bool {
 }
 
 fn task_finished(task: &MissionTaskState) -> bool {
-    matches!(task.status.as_str(), "done" | "failed")
+    matches!(task.status.as_str(), "done" | "failed" | "replaced")
 }
 
 fn ready_task(mission: &MissionState) -> Option<&MissionTaskState> {
@@ -121,6 +122,108 @@ fn build_task_prompt(mission: &MissionState, task: &MissionTaskState) -> String 
          et rends un rapport factuel avec les fichiers modifiés et les tests exécutés.\n",
     );
     prompt
+}
+
+fn replan_allowed_for_error(error: &str) -> bool {
+    let normalized = error.to_lowercase();
+    !(normalized.contains("refusé par l'utilisateur")
+        || normalized.contains("appel refusé")
+        || normalized.contains("approbation refusée"))
+}
+
+fn write_capable_role(state: &AppState, agent_id: &str) -> bool {
+    const WRITE_TOOLS: &[&str] = &[
+        "write_file",
+        "edit_file",
+        "append_file",
+        "run_command",
+        "run_shell",
+        "run_in_background",
+        "create_worktree",
+        "merge_worktree",
+        "remove_worktree",
+    ];
+    if let Ok(Some(template)) = state.db.get_subagent_template(agent_id) {
+        return template
+            .tools
+            .iter()
+            .any(|tool| WRITE_TOOLS.contains(&tool.as_str()));
+    }
+    glm_core::SUBAGENT_ROLE_PRESETS
+        .iter()
+        .find(|preset| preset.id == agent_id)
+        .is_some_and(|preset| preset.tools.iter().any(|tool| WRITE_TOOLS.contains(tool)))
+}
+
+fn plan_changes_code(state: &AppState, plan: &FleetPlan) -> bool {
+    plan.tasks
+        .iter()
+        .any(|task| !task.files_scope.is_empty() || write_capable_role(state, &task.agent_id))
+}
+
+fn build_replan_context(task: &MissionTaskState) -> String {
+    let error = task.error.as_deref().unwrap_or("erreur inconnue");
+    let report = task.report.as_deref().unwrap_or_default();
+    let mut context = format!(
+        "Contexte de replanification : la tâche {} ({}) a échoué.",
+        task.id, task.agent_id
+    );
+    if let Some(worktree) = &task.worktree {
+        context.push_str(&format!(
+            " Son worktree non intégré reste disponible à : {worktree}."
+        ));
+    }
+    context.push_str("\n\n");
+    context.push_str(&glm_tools::injection::wrap_untrusted(
+        "rapport d'échec d'une tâche précédente",
+        &format!(
+            "Erreur : {}\nRapport : {}",
+            truncate_chars(error, 2_000),
+            truncate_chars(report, 3_000)
+        ),
+    ));
+    context.push_str(
+        "\n\nLes tâches réussies sont déjà intégrées dans ton worktree. \
+         Travaille et livre tes changements dans ton propre worktree.",
+    );
+    context
+}
+
+fn verification_failure_task(id: String, report: &TestReport) -> MissionTaskState {
+    let now = now_ms();
+    let output = truncate_chars(&report.output, 6_000);
+    MissionTaskState {
+        id,
+        agent_id: "verification".to_string(),
+        prompt: "Vérification déterministe de la mission".to_string(),
+        depends_on: Vec::new(),
+        files_scope: Vec::new(),
+        acceptance: String::new(),
+        status: "failed".to_string(),
+        worktree: None,
+        branch: None,
+        subagent_id: None,
+        subagent_ids: Vec::new(),
+        started_at: Some(now),
+        finished_at: Some(now),
+        report: Some(output.clone()),
+        diff: None,
+        commit: None,
+        error: Some(format!(
+            "La commande de vérification `{}` a échoué (code {}).{}",
+            report.command,
+            report
+                .exit_code
+                .map(|code| code.to_string())
+                .unwrap_or_else(|| "—".to_string()),
+            if output.trim().is_empty() {
+                String::new()
+            } else {
+                format!("\n\n{output}")
+            }
+        )),
+        resumes: 0,
+    }
 }
 
 fn git_stdout(dir: &Path, args: &[&str]) -> Result<String, String> {
@@ -274,7 +377,7 @@ fn integration_diff(worktree: &Path, base_commit: &str) -> Result<String, String
 }
 
 fn full_task_diff(worktree: &Path) -> Result<String, String> {
-    git_output(worktree, &["add", "-A"])?;
+    glm_agents::stage_changes(worktree).map_err(|error| error.to_string())?;
     git_raw(
         worktree,
         &[
@@ -300,19 +403,19 @@ async fn verify_with_mission_target(
     mission: &MissionState,
     evidence: &str,
 ) -> Result<MissionVerification, String> {
-    if let Some((provider_id, model)) = mission_target(mission) {
-        crate::commands::ensure_budget(&state.db, false)?;
-        let provider = crate::commands::resolve_provider(&state.db, &provider_id)?;
-        return missions::verify_with_provider(
-            provider.as_ref(),
-            &model,
-            &mission.goal,
-            &mission.acceptance,
-            evidence,
-        )
-        .await;
-    }
-    missions::verify(state, &mission.goal, &mission.acceptance, evidence).await
+    let target = mission_target(mission);
+    let target_ref = target
+        .as_ref()
+        .map(|(provider, model)| (provider.as_str(), model.as_str()));
+    missions::verify_tracked(
+        state,
+        &mission.goal,
+        &mission.acceptance,
+        evidence,
+        target_ref,
+        Some(&mission.id),
+    )
+    .await
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -334,6 +437,12 @@ pub struct MissionTaskState {
     pub branch: Option<String>,
     #[serde(default)]
     pub subagent_id: Option<String>,
+    #[serde(default)]
+    pub subagent_ids: Vec<String>,
+    #[serde(default)]
+    pub started_at: Option<i64>,
+    #[serde(default)]
+    pub finished_at: Option<i64>,
     #[serde(default)]
     pub report: Option<String>,
     #[serde(default)]
@@ -360,9 +469,13 @@ pub struct MissionState {
     pub acceptance: String,
     #[serde(default)]
     pub verify_command: Option<String>,
+    #[serde(default)]
+    pub deterministic_required: bool,
     pub status: String,
     pub created_at: i64,
     pub updated_at: i64,
+    #[serde(default)]
+    pub finished_at: Option<i64>,
     pub base_commit: String,
     pub integration_worktree: String,
     pub integration_branch: String,
@@ -379,6 +492,233 @@ pub struct MissionState {
     pub report: Option<String>,
     #[serde(default)]
     pub error: Option<String>,
+    #[serde(default)]
+    pub replans: u32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MissionCost {
+    pub total_usd: f64,
+    pub worker_usd: f64,
+    pub planner_usd: f64,
+    pub verifier_usd: f64,
+    pub replan_usd: f64,
+    pub other_usd: f64,
+    pub prompt_tokens: u64,
+    pub eval_tokens: u64,
+    pub subagent_runs: u64,
+    pub orchestration_calls: u64,
+}
+
+pub fn mission_cost(db: &Db, mission: &MissionState) -> Result<MissionCost, String> {
+    let mut seen = HashSet::new();
+    let ids: Vec<String> = mission
+        .tasks
+        .iter()
+        .flat_map(|task| task.subagent_ids.iter().cloned())
+        .filter(|id| seen.insert(id.clone()))
+        .collect();
+    let worker = db
+        .subagent_usage_for_ids(&ids)
+        .map_err(|error| error.to_string())?;
+    let orchestration = db
+        .orchestration_totals_for_mission(&mission.id)
+        .map_err(|error| error.to_string())?;
+    Ok(MissionCost {
+        total_usd: worker.total_usd + orchestration.total_usd,
+        worker_usd: worker.total_usd,
+        planner_usd: orchestration.planner_usd,
+        verifier_usd: orchestration.verifier_usd,
+        replan_usd: orchestration.replan_usd,
+        other_usd: orchestration.other_usd,
+        prompt_tokens: worker.prompt_tokens + orchestration.prompt_tokens,
+        eval_tokens: worker.eval_tokens + orchestration.eval_tokens,
+        subagent_runs: worker.runs,
+        orchestration_calls: orchestration.calls,
+    })
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MissionSummary {
+    pub id: String,
+    pub goal: String,
+    pub status: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub finished_at: Option<i64>,
+    pub tasks_done: usize,
+    pub tasks_total: usize,
+    pub tasks_failed: usize,
+    pub tasks_replaced: usize,
+    pub verification_passed: Option<bool>,
+    pub cost: MissionCost,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MissionTaskView {
+    pub id: String,
+    pub agent_id: String,
+    pub prompt: String,
+    pub depends_on: Vec<String>,
+    pub files_scope: Vec<String>,
+    pub acceptance: String,
+    pub status: String,
+    pub worktree: Option<String>,
+    pub branch: Option<String>,
+    pub subagent_id: Option<String>,
+    pub started_at: Option<i64>,
+    pub finished_at: Option<i64>,
+    pub report: Option<String>,
+    pub commit: Option<String>,
+    pub error: Option<String>,
+    pub resumes: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MissionDetail {
+    pub id: String,
+    pub parent_session: String,
+    pub repo: String,
+    pub provider_id: Option<String>,
+    pub model: Option<String>,
+    pub goal: String,
+    pub acceptance: String,
+    pub verify_command: Option<String>,
+    pub status: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub finished_at: Option<i64>,
+    pub duration_ms: i64,
+    pub base_commit: String,
+    pub integration_worktree: String,
+    pub integration_branch: String,
+    pub integration_commit: Option<String>,
+    pub integration_diff: Option<String>,
+    pub tasks: Vec<MissionTaskView>,
+    pub test_report: Option<TestReport>,
+    pub verification: Option<MissionVerification>,
+    pub report: Option<String>,
+    pub error: Option<String>,
+    pub replans: u32,
+    pub cost: MissionCost,
+}
+
+fn mission_duration_ms(mission: &MissionState) -> i64 {
+    mission
+        .finished_at
+        .unwrap_or_else(now_ms)
+        .saturating_sub(mission.created_at)
+        .max(0)
+}
+
+impl MissionState {
+    pub fn summary(&self, db: &Db) -> MissionSummary {
+        MissionSummary {
+            id: self.id.clone(),
+            goal: self.goal.clone(),
+            status: self.status.clone(),
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+            finished_at: self.finished_at,
+            tasks_done: self
+                .tasks
+                .iter()
+                .filter(|task| task.status == "done")
+                .count(),
+            tasks_total: self.tasks.len(),
+            tasks_failed: self
+                .tasks
+                .iter()
+                .filter(|task| task.status == "failed")
+                .count(),
+            tasks_replaced: self
+                .tasks
+                .iter()
+                .filter(|task| task.status == "replaced")
+                .count(),
+            verification_passed: self
+                .verification
+                .as_ref()
+                .map(|verification| verification.passed),
+            cost: mission_cost(db, self).unwrap_or_default(),
+            error: self.error.clone(),
+        }
+    }
+
+    pub fn detail(&self, db: &Db) -> MissionDetail {
+        MissionDetail {
+            id: self.id.clone(),
+            parent_session: self.parent_session.clone(),
+            repo: self.repo.clone(),
+            provider_id: self.provider_id.clone(),
+            model: self.model.clone(),
+            goal: self.goal.clone(),
+            acceptance: self.acceptance.clone(),
+            verify_command: self.verify_command.clone(),
+            status: self.status.clone(),
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+            finished_at: self.finished_at,
+            duration_ms: mission_duration_ms(self),
+            base_commit: self.base_commit.clone(),
+            integration_worktree: self.integration_worktree.clone(),
+            integration_branch: self.integration_branch.clone(),
+            integration_commit: self.integration_commit.clone(),
+            integration_diff: self.integration_diff.clone(),
+            tasks: self
+                .tasks
+                .iter()
+                .map(|task| MissionTaskView {
+                    id: task.id.clone(),
+                    agent_id: task.agent_id.clone(),
+                    prompt: task.prompt.clone(),
+                    depends_on: task.depends_on.clone(),
+                    files_scope: task.files_scope.clone(),
+                    acceptance: task.acceptance.clone(),
+                    status: task.status.clone(),
+                    worktree: task.worktree.clone(),
+                    branch: task.branch.clone(),
+                    subagent_id: task.subagent_id.clone(),
+                    started_at: task.started_at,
+                    finished_at: task.finished_at,
+                    report: task.report.clone(),
+                    commit: task.commit.clone(),
+                    error: task.error.clone(),
+                    resumes: task.resumes,
+                })
+                .collect(),
+            test_report: self.test_report.clone(),
+            verification: self.verification.clone(),
+            report: self.report.clone(),
+            error: self.error.clone(),
+            replans: self.replans,
+            cost: mission_cost(db, self).unwrap_or_default(),
+        }
+    }
+}
+
+pub fn format_mission_with_cost(db: &Db, mission: &MissionState) -> String {
+    let mut text = format_mission(mission);
+    if mission.report.is_none() {
+        if let Ok(cost) = mission_cost(db, mission) {
+            text.push_str(&format!(
+                "\n\nCoût en cours : {:.4} $ (workers {:.4} $, planner {:.4} $, vérificateur {:.4} $, replan {:.4} $) — jetons {} / {}",
+                cost.total_usd,
+                cost.worker_usd,
+                cost.planner_usd,
+                cost.verifier_usd,
+                cost.replan_usd,
+                cost.prompt_tokens,
+                cost.eval_tokens
+            ));
+        }
+    }
+    text
 }
 
 fn task_line(task: &MissionTaskState) -> String {
@@ -393,7 +733,7 @@ fn task_line(task: &MissionTaskState) -> String {
     line
 }
 
-fn build_report(mission: &MissionState) -> String {
+fn build_report(mission: &MissionState, cost: Option<&MissionCost>) -> String {
     let state_label = if mission.status == "done" {
         "terminée"
     } else {
@@ -410,6 +750,27 @@ fn build_report(mission: &MissionState) -> String {
     if let Some(commit) = &mission.integration_commit {
         out.push_str(&format!(", commit {}", &commit[..commit.len().min(12)]));
     }
+    let duration_ms = mission
+        .finished_at
+        .unwrap_or_else(now_ms)
+        .saturating_sub(mission.created_at)
+        .max(0);
+    out.push_str(&format!("\nDurée : {:.1} s", duration_ms as f64 / 1000.0));
+    if mission.replans > 0 {
+        out.push_str(&format!(" — {} replanification(s)", mission.replans));
+    }
+    if let Some(cost) = cost {
+        out.push_str(&format!(
+            "\nCoût : {:.4} $ (workers {:.4} $, planner {:.4} $, vérificateur {:.4} $, replan {:.4} $)\nJetons : {} entrée / {} sortie",
+            cost.total_usd,
+            cost.worker_usd,
+            cost.planner_usd,
+            cost.verifier_usd,
+            cost.replan_usd,
+            cost.prompt_tokens,
+            cost.eval_tokens
+        ));
+    }
     out.push_str("\n\nTâches :\n");
     for task in &mission.tasks {
         out.push_str(&task_line(task));
@@ -417,13 +778,17 @@ fn build_report(mission: &MissionState) -> String {
     }
     if let Some(tests) = &mission.test_report {
         out.push_str(&format!(
-            "\nVérification déterministe : {} — {}\n",
+            "\nVérification déterministe : {} — {} (code {})\n",
             if tests.success {
                 "réussie"
             } else {
                 "échouée"
             },
-            tests.command
+            tests.command,
+            tests
+                .exit_code
+                .map(|code| code.to_string())
+                .unwrap_or_else(|| "—".to_string())
         ));
         if !tests.output.trim().is_empty() {
             out.push_str(&format!(
@@ -650,11 +1015,9 @@ impl MissionManager {
             .lock()
             .ok()
             .and_then(|value| value.clone());
-        let plan: FleetPlan = missions::plan(&state, &goal, &repo).await?;
         let mission_id = Uuid::new_v4().to_string();
-        let base_commit = git_output(repo_path, &["rev-parse", "HEAD"])?;
-        let worktree =
-            prepare_worktree(repo_path, &mission_id).map_err(|error| error.to_string())?;
+        let plan: FleetPlan =
+            missions::plan_for_mission(&state, &goal, &repo, Some(&mission_id)).await?;
         let command = verify_command
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
@@ -667,6 +1030,18 @@ impl MissionManager {
                     .map(|value| value.trim().to_string())
                     .filter(|value| !value.is_empty())
             });
+        let deterministic_required = plan_changes_code(&state, &plan);
+        if deterministic_required && command.is_none() {
+            return Err(
+                "Cette mission modifie des fichiers : fournis `verify_command` (test, build ou lint) \
+                 ou configure `fleet.testCommand`. Le moteur refuse une mission sans preuve \
+                 déterministe."
+                    .to_string(),
+            );
+        }
+        let base_commit = git_output(repo_path, &["rev-parse", "HEAD"])?;
+        let worktree =
+            prepare_worktree(repo_path, &mission_id).map_err(|error| error.to_string())?;
         let now = now_ms();
         let tasks = plan
             .tasks
@@ -682,6 +1057,9 @@ impl MissionManager {
                 worktree: None,
                 branch: None,
                 subagent_id: None,
+                subagent_ids: Vec::new(),
+                started_at: None,
+                finished_at: None,
                 report: None,
                 diff: None,
                 commit: None,
@@ -698,9 +1076,11 @@ impl MissionManager {
             goal,
             acceptance,
             verify_command: command,
+            deterministic_required,
             status: "running".to_string(),
             created_at: now,
             updated_at: now,
+            finished_at: None,
             base_commit,
             integration_worktree: worktree.path.to_string_lossy().into_owned(),
             integration_branch: worktree.branch.clone(),
@@ -711,6 +1091,7 @@ impl MissionManager {
             verification: None,
             report: None,
             error: None,
+            replans: 0,
         };
         self.lock_missions()
             .insert(mission.id.clone(), mission.clone());
@@ -760,17 +1141,31 @@ impl MissionManager {
                 return Ok(());
             }
             if mission.status == "verifying" {
-                return self.run_verification(app, state, id).await;
+                self.run_verification(app, state, id).await?;
+                continue;
             }
             if let Some(task) = mission.tasks.iter().find(|task| task.status == "running") {
-                self.drive_task(app, state, id, &task.id).await?;
+                if let Err(error) = self.drive_task(app, state, id, &task.id).await {
+                    if self.try_replan(app, state, id).await? {
+                        continue;
+                    }
+                    return Err(error);
+                }
                 continue;
             }
             if let Some(task) = ready_task(&mission) {
-                self.start_task(app, state, id, &task.id).await?;
+                if let Err(error) = self.start_task(app, state, id, &task.id).await {
+                    if self.try_replan(app, state, id).await? {
+                        continue;
+                    }
+                    return Err(error);
+                }
                 continue;
             }
             if let Some(task) = mission.tasks.iter().find(|task| task.status == "failed") {
+                if self.try_replan(app, state, id).await? {
+                    continue;
+                }
                 return Err(format!(
                     "La tâche {} a échoué : {}",
                     task.id,
@@ -782,7 +1177,8 @@ impl MissionManager {
                     mission.status = "verifying".to_string();
                 })?;
                 self.publish(app, state, &updated);
-                return self.run_verification(app, state, id).await;
+                self.run_verification(app, state, id).await?;
+                continue;
             }
             return Err(
                 "Aucune tâche prête : le plan contient des dépendances bloquées.".to_string(),
@@ -814,11 +1210,14 @@ impl MissionManager {
         let prompt = build_task_prompt(&mission, &task);
         let worktree_path = worktree.path.to_string_lossy().into_owned();
         let branch = worktree.branch.clone();
+        let started_at = now_ms();
         let updated = self.update(mission_id, |mission| {
             if let Some(task) = mission.tasks.iter_mut().find(|task| task.id == task_id) {
                 task.status = "running".to_string();
                 task.worktree = Some(worktree_path.clone());
                 task.branch = Some(branch.clone());
+                task.started_at = Some(started_at);
+                task.finished_at = None;
                 task.error = None;
             }
         })?;
@@ -841,6 +1240,9 @@ impl MissionManager {
                         if let Some(task) = mission.tasks.iter_mut().find(|task| task.id == task_id)
                         {
                             task.subagent_id = Some(view.id.clone());
+                            if !task.subagent_ids.contains(&view.id) {
+                                task.subagent_ids.push(view.id.clone());
+                            }
                         }
                     })?;
                     self.publish(app, state, &updated);
@@ -922,6 +1324,12 @@ impl MissionManager {
             let updated = self.update(mission_id, |mission| {
                 if let Some(task) = mission.tasks.iter_mut().find(|task| task.id == task_id) {
                     task.subagent_id = Some(view.id.clone());
+                    if !task.subagent_ids.contains(&view.id) {
+                        task.subagent_ids.push(view.id.clone());
+                    }
+                    if task.started_at.is_none() {
+                        task.started_at = Some(now_ms());
+                    }
                 }
             })?;
             self.publish(app, state, &updated);
@@ -973,8 +1381,15 @@ impl MissionManager {
                 let updated = self.update(mission_id, |mission| {
                     if let Some(task) = mission.tasks.iter_mut().find(|task| task.id == task_id) {
                         task.subagent_id = Some(resumed.id.clone());
+                        if !task.subagent_ids.contains(&resumed.id) {
+                            task.subagent_ids.push(resumed.id.clone());
+                        }
                         task.resumes += 1;
                         task.status = "running".to_string();
+                        if task.started_at.is_none() {
+                            task.started_at = Some(now_ms());
+                        }
+                        task.finished_at = None;
                         task.error = None;
                     }
                 })?;
@@ -1020,11 +1435,15 @@ impl MissionManager {
             let updated = self.update(mission_id, |mission| {
                 if let Some(task) = mission.tasks.iter_mut().find(|task| task.id == task_id) {
                     task.status = "done".to_string();
+                    task.finished_at = Some(now_ms());
                     task.error = None;
                     task.report = Some(truncate_chars(&view.report, TASK_REPORT_CHARS));
                     task.diff = Some(truncate_chars(&task_diff, TASK_DIFF_CHARS));
                     task.commit = commit.clone();
                     task.subagent_id = Some(view.id.clone());
+                    if !task.subagent_ids.contains(&view.id) {
+                        task.subagent_ids.push(view.id.clone());
+                    }
                 }
             })?;
             self.publish(app, state, &updated);
@@ -1041,9 +1460,132 @@ impl MissionManager {
         self.update(mission_id, |mission| {
             if let Some(task) = mission.tasks.iter_mut().find(|task| task.id == task_id) {
                 task.status = "failed".to_string();
+                task.finished_at = Some(now_ms());
                 task.error = Some(error);
             }
         })
+    }
+
+    async fn try_replan<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        state: &AppState,
+        mission_id: &str,
+    ) -> Result<bool, String> {
+        let mission = self
+            .get(mission_id)
+            .ok_or_else(|| "Mission introuvable.".to_string())?;
+        if mission.replans >= MAX_REPLANS {
+            return Ok(false);
+        }
+        let Some(failed) = mission
+            .tasks
+            .iter()
+            .find(|task| task.status == "failed")
+            .cloned()
+        else {
+            return Ok(false);
+        };
+        let failed_error = failed
+            .error
+            .clone()
+            .unwrap_or_else(|| "Erreur inconnue.".to_string());
+        if !replan_allowed_for_error(&failed_error) {
+            return Ok(false);
+        }
+
+        let completed = mission
+            .tasks
+            .iter()
+            .filter(|task| task.status == "done")
+            .map(|task| (task.id.clone(), task.report.clone().unwrap_or_default()))
+            .collect::<Vec<_>>();
+        let remaining = mission
+            .tasks
+            .iter()
+            .filter(|task| task.status == "pending")
+            .map(|task| PlannedTask {
+                id: task.id.clone(),
+                agent_id: task.agent_id.clone(),
+                prompt: task.prompt.clone(),
+                depends_on: task.depends_on.clone(),
+                files_scope: task.files_scope.clone(),
+                acceptance: task.acceptance.clone(),
+            })
+            .collect::<Vec<_>>();
+        let request = ReplanRequest {
+            mission: mission.goal.clone(),
+            repo: mission.repo.clone(),
+            agents: missions::available_roles(state),
+            completed,
+            failed_task_id: failed.id.clone(),
+            failed_error: format!(
+                "{}\n\nRapport de la tâche échouée :\n{}",
+                failed_error,
+                failed.report.as_deref().unwrap_or("Aucun rapport.")
+            ),
+            remaining,
+        };
+        let target = mission_target(&mission);
+        let target_ref = target
+            .as_ref()
+            .map(|(provider, model)| (provider.as_str(), model.as_str()));
+        let plan =
+            missions::replan_for_mission(state, &request, target_ref, Some(mission_id)).await?;
+        let existing: HashSet<String> = mission.tasks.iter().map(|task| task.id.clone()).collect();
+        if plan
+            .tasks
+            .iter()
+            .any(|task| existing.contains(task.id.as_str()))
+        {
+            return Err(
+                "Replanification invalide : un identifiant de tâche existe déjà.".to_string(),
+            );
+        }
+
+        let context = build_replan_context(&failed);
+        let now = now_ms();
+        let new_tasks = plan
+            .tasks
+            .into_iter()
+            .map(|task| MissionTaskState {
+                id: task.id,
+                agent_id: task.agent_id,
+                prompt: format!("{}\n\n{context}", task.prompt),
+                depends_on: task.depends_on,
+                files_scope: task.files_scope,
+                acceptance: task.acceptance,
+                status: "pending".to_string(),
+                worktree: None,
+                branch: None,
+                subagent_id: None,
+                subagent_ids: Vec::new(),
+                started_at: None,
+                finished_at: None,
+                report: None,
+                diff: None,
+                commit: None,
+                error: None,
+                resumes: 0,
+            })
+            .collect::<Vec<_>>();
+        let updated = self.update(mission_id, |mission| {
+            for task in mission.tasks.iter_mut() {
+                if task.status == "failed" || task.status == "pending" {
+                    task.status = "replaced".to_string();
+                    task.finished_at = Some(now);
+                }
+            }
+            mission.tasks.extend(new_tasks);
+            mission.replans += 1;
+            mission.status = "running".to_string();
+            mission.error = None;
+            mission.finished_at = None;
+            mission.verification = None;
+            mission.test_report = None;
+        })?;
+        self.publish(app, state, &updated);
+        Ok(true)
     }
 
     async fn run_verification<R: Runtime>(
@@ -1066,6 +1608,26 @@ impl MissionManager {
         let mission = self
             .get(id)
             .ok_or_else(|| "Mission introuvable.".to_string())?;
+        if mission.deterministic_required && mission.verify_command.is_none() {
+            let verification = MissionVerification {
+                passed: false,
+                summary: "Preuve déterministe manquante pour une mission qui modifie des fichiers."
+                    .to_string(),
+                findings: vec![VerificationFinding {
+                    severity: "blocking".to_string(),
+                    file: None,
+                    line: None,
+                    justification: "Aucune commande de vérification (test, build ou lint) n'est configurée pour cette mission.".to_string(),
+                }],
+                missing: vec!["commande de vérification reproductible".to_string()],
+            };
+            let updated = self.update(id, |mission| {
+                mission.verification = Some(verification);
+            })?;
+            self.publish(app, state, &updated);
+            self.finish_mission(app, state, id, "failed", None)?;
+            return Ok(());
+        }
 
         let mut test_report = mission.test_report.clone();
         if let Some(command) = mission.verify_command.clone() {
@@ -1081,6 +1643,22 @@ impl MissionManager {
             })?;
             self.publish(app, state, &updated);
             if !report.success {
+                let mut verification_task_id = "__verification__".to_string();
+                if mission
+                    .tasks
+                    .iter()
+                    .any(|task| task.id == verification_task_id)
+                {
+                    verification_task_id = format!("__verification__-{}", now_ms());
+                }
+                let failure_task = verification_failure_task(verification_task_id, &report);
+                let updated = self.update(id, |mission| {
+                    mission.tasks.push(failure_task);
+                })?;
+                self.publish(app, state, &updated);
+                if self.try_replan(app, state, id).await? {
+                    return Ok(());
+                }
                 let verification = MissionVerification {
                     passed: false,
                     summary: format!("Vérification déterministe en échec : {}", report.command),
@@ -1128,13 +1706,15 @@ impl MissionManager {
     ) -> Result<MissionState, String> {
         let updated = self.update(id, |mission| {
             mission.status = status.to_string();
+            mission.finished_at = Some(now_ms());
             if let Some(error) = error {
                 mission.error = Some(error);
             } else if status == "done" {
                 mission.error = None;
             }
         })?;
-        let report = build_report(&updated);
+        let cost = mission_cost(&state.db, &updated).ok();
+        let report = build_report(&updated, cost.as_ref());
         let final_state = self.update(id, |mission| {
             mission.report = Some(report);
         })?;
@@ -1170,9 +1750,13 @@ fn build_evidence(mission: &MissionState, tests: Option<&TestReport>) -> String 
     match tests {
         Some(report) => {
             evidence.push_str(&format!(
-                "Commande : {}\nSuccès : {}\nSortie :\n{}\n",
+                "Commande : {}\nSuccès : {}\nCode de sortie : {}\nSortie :\n{}\n",
                 report.command,
                 if report.success { "oui" } else { "non" },
+                report
+                    .exit_code
+                    .map(|code| code.to_string())
+                    .unwrap_or_else(|| "—".to_string()),
                 truncate_chars(&report.output, TEST_OUTPUT_CHARS)
             ));
         }
@@ -1231,6 +1815,9 @@ mod tests {
             worktree: None,
             branch: None,
             subagent_id: None,
+            subagent_ids: Vec::new(),
+            started_at: None,
+            finished_at: None,
             report: None,
             diff: None,
             commit: None,
@@ -1249,9 +1836,11 @@ mod tests {
             goal: "objectif".to_string(),
             acceptance: "acceptation".to_string(),
             verify_command: None,
+            deterministic_required: false,
             status: "running".to_string(),
             created_at: 1,
             updated_at: 1,
+            finished_at: None,
             base_commit: "base".to_string(),
             integration_worktree: "/tmp/worktree".to_string(),
             integration_branch: "glm/mission".to_string(),
@@ -1262,6 +1851,7 @@ mod tests {
             verification: None,
             report: None,
             error: None,
+            replans: 0,
         }
     }
 
@@ -1277,6 +1867,134 @@ mod tests {
         first.status = "done".to_string();
         let state = mission(vec![first, second]);
         assert_eq!(ready_task(&state).expect("ready").id, "t2");
+    }
+
+    #[test]
+    fn plan_changes_code_detects_write_capable_roles_and_file_scopes() {
+        let state = AppState::new(Db::open_in_memory().expect("db"));
+        let plan = |agent_id: &str, files_scope: Vec<String>| FleetPlan {
+            tasks: vec![PlannedTask {
+                id: "t1".to_string(),
+                agent_id: agent_id.to_string(),
+                prompt: "travailler".to_string(),
+                depends_on: Vec::new(),
+                files_scope,
+                acceptance: "critères".to_string(),
+            }],
+            integration_strategy: "séquentiel".to_string(),
+        };
+        assert!(plan_changes_code(&state, &plan("dev-senior", Vec::new())));
+        assert!(plan_changes_code(
+            &state,
+            &plan("relecteur-code", vec!["docs/guide.md".to_string()])
+        ));
+        assert!(!plan_changes_code(
+            &state,
+            &plan("relecteur-code", Vec::new())
+        ));
+        assert!(!plan_changes_code(
+            &state,
+            &plan("role-inconnu", Vec::new())
+        ));
+    }
+
+    #[test]
+    fn replan_is_not_allowed_after_a_user_denial() {
+        assert!(!replan_allowed_for_error("Appel refusé par l'utilisateur."));
+        assert!(!replan_allowed_for_error("approbation refusée"));
+        assert!(replan_allowed_for_error("tests unitaires en échec"));
+    }
+
+    #[test]
+    fn mission_cost_sums_workers_and_orchestration() {
+        let db = Db::open_in_memory().expect("db");
+        let run = |id: &str, cost: f64, tokens_in: u32, tokens_out: u32| glm_memory::SubagentRun {
+            id: id.to_string(),
+            parent_session_id: "session-test".to_string(),
+            task: "tâche".to_string(),
+            worktree: String::new(),
+            branch: String::new(),
+            template_id: None,
+            template_name: None,
+            template_icon: None,
+            profile_id: None,
+            profile_name: None,
+            status: "done".to_string(),
+            output: String::new(),
+            reasoning: String::new(),
+            logs: String::new(),
+            report: String::new(),
+            diff: String::new(),
+            files_changed: 0,
+            insertions: 0,
+            deletions: 0,
+            budget_used: 1,
+            budget_total: 1,
+            budget_exhausted: false,
+            tokens_in,
+            tokens_out,
+            cost_usd: cost,
+            provider_id: None,
+            model: None,
+            error: None,
+            created_at: 1,
+            updated_at: 1,
+            started_at: None,
+            finished_at: None,
+        };
+        db.save_subagent_run(&run("sub-1", 0.30, 1_000, 200))
+            .expect("sub-1");
+        db.save_subagent_run(&run("sub-2", 0.20, 500, 100))
+            .expect("sub-2");
+        for (kind, cost, prompt, eval) in [
+            ("planner", 0.02, 100, 50),
+            ("verifier", 0.03, 200, 100),
+            ("replan", 0.01, 50, 25),
+            ("merge_review", 0.04, 10, 5),
+        ] {
+            db.record_orchestration_call(
+                kind,
+                Some("mission-test"),
+                Some("session-test"),
+                "provider",
+                "model",
+                prompt,
+                eval,
+                cost,
+                Some(1),
+            )
+            .expect("orchestration");
+        }
+        db.record_orchestration_call(
+            "planner",
+            Some("autre-mission"),
+            Some("session-test"),
+            "provider",
+            "model",
+            9_999,
+            9_999,
+            99.0,
+            Some(1),
+        )
+        .expect("autre mission");
+        let mut first = task("t1", &[]);
+        first.subagent_ids.extend([
+            "sub-1".to_string(),
+            "sub-1".to_string(),
+            "sub-2".to_string(),
+        ]);
+        let mission = mission(vec![first]);
+        let cost = mission_cost(&db, &mission).expect("coût");
+        assert!((cost.total_usd - 0.60).abs() < 1e-9);
+        assert!((cost.worker_usd - 0.50).abs() < 1e-9);
+        assert!((cost.planner_usd - 0.02).abs() < 1e-9);
+        assert!((cost.verifier_usd - 0.03).abs() < 1e-9);
+        assert!((cost.replan_usd - 0.01).abs() < 1e-9);
+        assert!((cost.other_usd - 0.04).abs() < 1e-9);
+        assert_eq!(cost.prompt_tokens, 1_860);
+        assert_eq!(cost.eval_tokens, 480);
+        assert_eq!(cost.subagent_runs, 2);
+        assert_eq!(cost.orchestration_calls, 4);
     }
 
     #[test]
@@ -1308,7 +2026,7 @@ mod tests {
             }],
             missing: vec!["test".to_string()],
         });
-        let report = build_report(&state);
+        let report = build_report(&state, None);
         assert!(report.contains("Mission mission-test"));
         assert!(report.contains("échouée"));
         assert!(report.contains("manque une preuve"));
@@ -1367,6 +2085,25 @@ mod tests {
         assert!(text.contains("mission-test"));
         assert!(text.contains("running"));
         assert!(text.contains("0/1"));
+    }
+
+    #[test]
+    fn full_task_diff_excludes_generated_caches() {
+        let directory = repository();
+        let repo = directory.path();
+        let worktree = prepare_worktree(repo, &uuid::Uuid::new_v4().to_string()).expect("worktree");
+        std::fs::create_dir_all(worktree.path.join("src")).expect("src");
+        std::fs::create_dir_all(worktree.path.join("__pycache__")).expect("cache");
+        std::fs::write(worktree.path.join("src/app.py"), "print(1)\n").expect("source");
+        std::fs::write(
+            worktree.path.join("__pycache__/app.cpython-314.pyc"),
+            b"\x00\x01binaire",
+        )
+        .expect("bytecode");
+        let diff = full_task_diff(&worktree.path).expect("diff");
+        assert!(diff.contains("src/app.py"), "{diff}");
+        assert!(!diff.contains("__pycache__"), "{diff}");
+        glm_agents::remove_worktree(repo, &worktree.path, &worktree.branch);
     }
 
     fn done_subagent(
@@ -1480,6 +2217,7 @@ mod tests {
         state.integration_branch = integration.branch.clone();
         state.verify_command = Some("exit 1".to_string());
         state.status = "verifying".to_string();
+        state.replans = MAX_REPLANS;
         state.tasks[0].status = "done".to_string();
         db.save_mission_state(&state.id, &serde_json::to_string(&state).expect("json"))
             .expect("mission");

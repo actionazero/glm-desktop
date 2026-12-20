@@ -140,6 +140,7 @@ const SECONDARY_VIEWS = [
   { label: "Botothèque", selector: ".bots-view" },
   { label: "MCP", selector: ".mcp-view" },
   { label: "Compétences", selector: ".skills-view" },
+  { label: "Missions", selector: ".missions-view" },
   { label: "Flotte", selector: ".fleet-view" },
   { label: "Documents", selector: ".documents-view" },
   { label: "Galerie", selector: ".gallery-view" },

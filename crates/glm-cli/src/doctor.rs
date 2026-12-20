@@ -178,7 +178,7 @@ pub fn run_doctor() -> ExitCode {
     }
 
     let capture_tool = glm_core::platform::screenshot_tool();
-    let tools: [(&str, &str); 6] = [
+    let mut tools: Vec<(&str, &str)> = vec![
         ("bwrap", "sandbox"),
         ("wl-paste", "presse-papiers"),
         (capture_tool, "captures"),
@@ -186,6 +186,13 @@ pub fn run_doctor() -> ExitCode {
         ("notify-send", "notifications"),
         ("piper", "TTS"),
     ];
+    if glm_core::platform::is_kde_plasma() {
+        tools.push(("ydotool", "clavier/souris KDE"));
+        tools.push(("ydotoold", "daemon input"));
+    } else {
+        tools.push(("wtype", "clavier wlroots"));
+        tools.push(("wlrctl", "pointeur wlroots"));
+    }
     let tools_line = tools
         .iter()
         .map(|(tool, label)| {
@@ -204,6 +211,21 @@ pub fn run_doctor() -> ExitCode {
     println!("Outils      {tools_line}");
     if !have("bwrap") {
         warnings.push("bubblewrap absent : les outils sandboxés ne fonctionneront pas.".into());
+    }
+    if glm_core::platform::is_kde_plasma() {
+        if !have("ydotool") || !have("ydotoold") {
+            warnings.push(
+                "Computer Use KDE : installez ydotool (pacman -S ydotool), autorisez \
+                 /dev/uinput (groupe input ou règle udev) et activez `systemctl --user \
+                 enable --now ydotool.service`."
+                    .into(),
+            );
+        }
+    } else if !have("wtype") || !have("wlrctl") {
+        warnings.push(
+            "Computer Use wlroots : installez wtype et wlrctl pour le clavier et le pointeur."
+                .into(),
+        );
     }
     let voices_dir = glm_core::data_dir().join("tts").join("voices");
     let has_voice = std::fs::read_dir(&voices_dir)

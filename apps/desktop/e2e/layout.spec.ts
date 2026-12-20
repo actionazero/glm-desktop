@@ -1,6 +1,6 @@
 //! Suite E2E de mise en page : Chrome réel, jamais jsdom.
 //!
-//! Quatre résolutions de référence vérifient la sidebar (sessions + 14 vues),
+//! Quatre résolutions de référence vérifient la sidebar (sessions + 15 vues),
 //! l'absence de débordement horizontal, les onglets du panneau et la pill
 //! modèle. Les captures d'échec sont archivées dans `e2e-artifacts/`.
 
@@ -22,6 +22,7 @@ const NAV_VIEWS = [
   "Compétences",
   "Connexions",
   "Studio",
+  "Missions",
   "Flotte",
   "Automatisations",
   "Documents",
@@ -72,11 +73,11 @@ for (const resolution of RESOLUTIONS) {
     await expect(page.locator(".session-button").first()).toBeVisible();
     await expect(page.locator(".sidebar-empty")).toHaveCount(0);
 
-    // 2. Les 14 vues sont présentes, atteignables et non rognées.
+    // 2. Les 15 vues sont présentes, atteignables et non rognées.
     const nav = page.locator(".sidebar-nav");
     await expect(nav).toBeVisible();
     const navItems = nav.locator(".sidebar-nav-item");
-    await expect(navItems).toHaveCount(14);
+    await expect(navItems).toHaveCount(15);
     expect(await navItems.allInnerTexts()).toEqual([
       "Botothèque",
       "Mémoire",
@@ -85,6 +86,7 @@ for (const resolution of RESOLUTIONS) {
       "Compétences",
       "Connexions",
       "Studio",
+      "Missions",
       "Flotte",
       "Automatisations",
       "Documents",
