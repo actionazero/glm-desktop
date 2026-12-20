@@ -2,6 +2,50 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.16.12] — 2026-12-20
+
+### Corrigé
+- **Réglages de la galerie, de la vision et d'Ollama refusés** : la liste
+  blanche `SETTING_PREFIXES` de `set_setting` n'incluait pas `images.`,
+  `vision.` ni `ollama.`, d'où le bandeau rouge « Clé de réglage inconnue :
+  images.provider » dans la Galerie et l'échec silencieux de l'enregistrement
+  du provider/modèle/cloud de la galerie, des réglages vision et du contexte
+  Ollama par provider. Les trois préfixes sont ajoutés (23 préfixes) ainsi
+  qu'un test Rust `accepts_settings_keys_used_by_gallery_vision_and_ollama`.
+- **Clés API disparues sur BigLinux/KDE** : les clés OpenRouter, DeepSeek,
+  Nvidia et Deploy Portal étaient stockées dans KWallet alors que
+  gnome-keyring avait pris la main sur `org.freedesktop.secrets`, d'où
+  « OpenRouter (clé absente) » et l'erreur de liste des modèles. Les secrets
+  ont été migrés dans le Secret Service actif et la clé Minisign de l'updater
+  conservée/vérifiée ; `docs/BIGLINUX.md` documente le choix d'un seul
+  fournisseur Secret Service.
+- **Version 2.16.12** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD` et la documentation. Aucun changement de
+  schéma SQLite, aucune nouvelle dépendance.
+
+### Vérifié
+- Rust : `cargo fmt --check`, test `accepts_settings_keys_used_by_gallery_vision_and_ollama`
+  et tests `commands_settings` ; frontend : `pnpm lint`, `pnpm typecheck`,
+  **321 tests Vitest**.
+- Secret Service : `secret-tool lookup` renvoie les 4 clés provider
+  (longueurs 73/35/70/24) et la clé Minisign (348 octets) ; `secret-tool
+  search --all service glm-desktop` liste les 5 entrées.
+- Application installée sur BigLinux/KDE Plasma : `glm doctor` OK, lancement
+  et vérification de la Galerie après installation.
+
+### Assets
+- `glm-desktop-2.16.12-1-x86_64.pkg.tar.zst` (20 783 382 octets, SHA256
+  `9c6f885469d35eec9137fca836d5c72231473d22db731c352252e99abd7a5826`) ;
+- `GLM-Desktop_2.16.12_amd64.AppImage` (122 726 904 octets, SHA256
+  `90669c4588b7d06a57d701f4488366416b8b896cb579a8c43d641f7cc55eecd7`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig`.
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.16.12-1`,
+  `glm --version` = `glm 2.16.12`, `glm doctor` OK (`BigLinux · Wayland
+  (KDE Plasma)`), `pacman -Qkk` = 23 fichiers / 0 fichier modifié,
+  lancement de l'application installée OK.
+
 ## [2.16.11] — 2026-12-20
 
 ### Modifié

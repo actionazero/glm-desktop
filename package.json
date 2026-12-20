@@ -1,7 +1,7 @@
 {
   "name": "glm-desktop",
   "private": true,
-  "version": "2.16.11",
+  "version": "2.16.12",
   "type": "module",
   "packageManager": "pnpm@12.26.0",
   "engines": {
