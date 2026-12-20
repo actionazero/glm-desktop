@@ -38,6 +38,8 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   d'écran de l'application installée (1280×840) confirmant la session de chat
   entièrement visible sous « AUJOURD'HUI » et les 14 entrées de navigation
   affichées.
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.16.13`
+  (commit `48f3437`, tag signé GPG `v2.16.13`, 7 assets).
 
 ## [2.16.12] — 2026-12-20
 
