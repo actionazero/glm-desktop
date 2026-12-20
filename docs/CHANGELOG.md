@@ -2,6 +2,36 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.16.15] — 2026-12-20
+
+### Corrigé
+- **Contour du composer** : le rayon de 20 px laissait deux petits segments
+  droits aux extrémités et le contour sombre s'estompait aux courbes. Le
+  composer utilise désormais une pilule complète (`border-radius: 28px`, soit
+  la demi-hauteur) et un contour légèrement plus lisible
+  (`rgba(255, 255, 255, 0.16)`) ; test `LayoutSpacing` ajouté. Aucun autre
+  style modifié.
+- **Version 2.16.15** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD` et la documentation. Aucun changement de
+  schéma SQLite, aucune nouvelle dépendance.
+
+### Vérifié
+- Frontend : `pnpm lint`, `pnpm typecheck`, **324 tests Vitest / 72 fichiers**.
+- Application installée sur BigLinux/KDE Plasma : lancement et `glm doctor` OK.
+
+### Assets
+- `glm-desktop-2.16.15-1-x86_64.pkg.tar.zst` (20 777 309 octets, SHA256
+  `8743d2a458d5b0dbf764dfd173d63de71c50ed674750e4d3c84eb8fdb06b3fd7`) ;
+- `GLM-Desktop_2.16.15_amd64.AppImage` (122 726 904 octets, SHA256
+  `5498df37cdea9069514939259bc7c1cb59bc38917e66d818c556462e0245af89`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig`.
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.16.15-1`,
+  `glm --version` = `glm 2.16.15`, `glm doctor` OK (`BigLinux · Wayland
+  (KDE Plasma)`), `pacman -Qkk` = 23 fichiers / 0 fichier modifié ; capture
+  d'écran du composer confirmant la pilule complète et le contour continu.
+
 ## [2.16.14] — 2026-12-20
 
 ### Corrigé
