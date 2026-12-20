@@ -98,6 +98,21 @@ sudo pacman -S --needed spectacle xdg-desktop-portal-kde wl-clipboard \
   `~/.local/share/glm-desktop/tts/voices/` ou renseigner
   `GLM_PIPER_VOICE=/chemin/voix.onnx`.
 
+## Secret Service (clés API)
+
+BigLinux/KDE fournit KWallet (`ksecretd`) comme Secret Service, tandis que
+`gnome-keyring` fournit aussi `org.freedesktop.secrets`. Les deux ne doivent
+pas se disputer le nom D-Bus : sinon les clés enregistrées dans l'un
+n'apparaissent plus dans l'autre (par exemple « OpenRouter (clé absente) »).
+Garder **un seul** fournisseur actif et y stocker toutes les clés
+(`service=glm-desktop`, `account=<provider>` et
+`account=signing/updater-key`) ; après un changement de fournisseur,
+revérifier avec :
+
+```bash
+secret-tool search --all service glm-desktop
+```
+
 ## Service Ollama
 
 Le service système `ollama.service` tourne sous l'utilisateur `ollama` et ne
@@ -136,7 +151,7 @@ L'updater intégré vérifie la signature Minisign puis installe le paquet via
 
 ```bash
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.16.11-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.16.12-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor       # Système : BigLinux · Wayland (KDE Plasma), captures via Spectacle
 ```

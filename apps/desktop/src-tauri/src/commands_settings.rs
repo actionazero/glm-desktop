@@ -99,6 +99,41 @@ pub fn get_settings(state: State<'_, AppState>) -> Result<BTreeMap<String, Strin
     state.db.all_settings().map_err(failure)
 }
 
+/// Préfixes des clés de réglage modifiables depuis l'interface.
+/// Doit couvrir toutes les clés envoyées par `set_setting` (réglages,
+/// galerie d'images, vision, contexte Ollama par provider, etc.).
+const SETTING_PREFIXES: [&str; 23] = [
+    "general.",
+    "security.",
+    "computer.",
+    "appearance.",
+    "voice.",
+    "providers.",
+    "privacy.",
+    "integrations.",
+    "fleet.",
+    "shortcuts.",
+    "models.",
+    "notifications.",
+    "memory.",
+    "update.",
+    "skills.",
+    "connections.",
+    "tools.",
+    "agent.",
+    "documents.",
+    "server.",
+    "images.",
+    "vision.",
+    "ollama.",
+];
+
+pub fn setting_key_allowed(key: &str) -> bool {
+    SETTING_PREFIXES
+        .iter()
+        .any(|prefix| key.starts_with(prefix))
+}
+
 #[tauri::command(async)]
 pub fn set_setting(
     app: tauri::AppHandle,
@@ -106,29 +141,7 @@ pub fn set_setting(
     key: String,
     value: String,
 ) -> Result<(), String> {
-    const PREFIXES: [&str; 20] = [
-        "general.",
-        "security.",
-        "computer.",
-        "appearance.",
-        "voice.",
-        "providers.",
-        "privacy.",
-        "integrations.",
-        "fleet.",
-        "shortcuts.",
-        "models.",
-        "notifications.",
-        "memory.",
-        "update.",
-        "skills.",
-        "connections.",
-        "tools.",
-        "agent.",
-        "documents.",
-        "server.",
-    ];
-    if !PREFIXES.iter().any(|prefix| key.starts_with(prefix)) {
+    if !setting_key_allowed(&key) {
         return Err(format!("Clé de réglage inconnue : {key}"));
     }
     let embedding_change = key.starts_with("documents.embed");
@@ -275,6 +288,29 @@ pub fn clear_integration_key(name: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accepts_settings_keys_used_by_gallery_vision_and_ollama() {
+        for key in [
+            "images.provider",
+            "images.providerId",
+            "images.cloudEnabled",
+            "images.model",
+            "images.width",
+            "vision.provider",
+            "vision.model",
+            "ollama.numCtx",
+            "ollama.numCtx.ollama-local",
+            "documents.autoRag",
+            "providers.budgetDaily",
+            "update.lastAutoCheck",
+        ] {
+            assert!(setting_key_allowed(key), "clé refusée : {key}");
+        }
+        for key in ["inconnu.cle", "images", "image.provider", ""] {
+            assert!(!setting_key_allowed(key), "clé acceptée à tort : {key}");
+        }
+    }
 
     #[test]
     fn rejects_missing_or_file_paths() {
