@@ -87,13 +87,13 @@ Plasma) et **AppImage** universelle. Les releases sont signées GPG et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.16.19-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.16.19
+pkexec pacman -U glm-desktop-2.17.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.17.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.16.19_amd64.AppImage
-./GLM-Desktop_2.16.19_amd64.AppImage
+chmod +x GLM-Desktop_2.17.0_amd64.AppImage
+./GLM-Desktop_2.17.0_amd64.AppImage
 ```
 
 ### Prérequis
@@ -121,8 +121,8 @@ Clé de signature : `166A0B192E8AD055CAFF87104E658590796DC912`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.16.19-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.16.19-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.17.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.17.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé

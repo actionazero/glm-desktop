@@ -2,7 +2,7 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
-## [Unreleased]
+## [2.17.0] — 2026-12-20
 
 ### Ajouté
 - **Planification et vérification explicite des missions dans le chat** :
@@ -34,17 +34,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   plafonnée par le `num_ctx` configuré afin de ne pas annoncer plus que ce que
   le client envoie réellement ; les autres providers locaux sont plafonnés à
   32 768 tokens.
+- **Version 2.17.0** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD` et la documentation. Aucun changement de
+  schéma SQLite, aucune nouvelle dépendance.
 - Documentation d'architecture et décisions D052/D053/D054 mises à jour.
 
 ### Vérifié
-- `cargo fmt --all -- --check` OK ;
-- `cargo check -p glm-desktop --lib` OK ;
-- `cargo clippy -p glm-desktop --lib -- -D warnings` OK ;
-- `cargo test -p glm-core` : **19 passés** ;
-- `cargo test -p glm-desktop --lib` : **299 passés, 0 échec, 19 ignorés** ;
-- `pnpm --filter @glm/desktop typecheck` OK ;
-- `pnpm --filter @glm/desktop test` : **325 tests passés / 72 fichiers** ;
-- `pnpm lint` OK.
+- `pnpm check` vert : lint, typecheck, **325 tests Vitest / 72 fichiers**,
+  **38 tests E2E / 11 fichiers**, `cargo fmt --all -- --check`, clippy workspace
+  `-D warnings`, **676 tests Rust passés / 24 ignorés**, axe 0 violation.
+- Audits : `cargo audit` sans vulnérabilité (2 avertissements `unmaintained` :
+  chrono 0.4.46 et ttf-parser 0.25.1) ; `cargo deny check` OK ;
+  `pnpm audit --prod --audit-level=high` sans vulnérabilité.
 
 ### Limites
 - Le parallélisme est couvert par tests unitaires (exécution `JoinSet` et ordre
