@@ -2,6 +2,40 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.16.14] — 2026-12-20
+
+### Corrigé
+- **Dialogue « Nouveau sous-agent » inutilisable depuis la discussion** : il
+  était rendu à l'intérieur de `.subagent-rail`, qui porte
+  `pointer-events: none`, donc le fond de modale héritait de
+  `pointer-events: none` et tous les clics passaient à travers (champs,
+  boutons Annuler/Fermer, X et clic extérieur inactifs, modale impossible à
+  fermer). Le dialogue est désormais monté dans `document.body` via
+  `createPortal`, `.modal-backdrop` force `pointer-events: auto`, et la touche
+  Échap ferme la modale. Tests ajoutés : portail hors du bandeau, fermeture
+  par X / Annuler / clic extérieur / Échap, et contrat CSS.
+- **Version 2.16.14** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD` et la documentation. Aucun changement de
+  schéma SQLite, aucune nouvelle dépendance.
+
+### Vérifié
+- Frontend : `pnpm lint`, `pnpm typecheck`, **323 tests Vitest / 72 fichiers**
+  (dont les nouveaux tests du dialogue sous-agent et du contrat CSS `.modal-backdrop`).
+- Application installée sur BigLinux/KDE Plasma : lancement et `glm doctor` OK.
+
+### Assets
+- `glm-desktop-2.16.14-1-x86_64.pkg.tar.zst` (20 781 452 octets, SHA256
+  `0a6b8c52a52b1b3e31565ad4acb466000b79cba57cae6876478dc42f945f9ebf`) ;
+- `GLM-Desktop_2.16.14_amd64.AppImage` (122 726 904 octets, SHA256
+  `6beab1eaeae37ad8df066f59f33fa3a6839255a25707efbff7019e7c1188488c`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig`.
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.16.14-1`,
+  `glm --version` = `glm 2.16.14`, `glm doctor` OK (`BigLinux · Wayland
+  (KDE Plasma)`), `pacman -Qkk` = 23 fichiers / 0 fichier modifié, démarrage
+  installé `GLM_STARTUP_MS=555`.
+
 ## [2.16.13] — 2026-12-20
 
 ### Corrigé
