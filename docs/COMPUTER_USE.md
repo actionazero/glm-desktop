@@ -6,12 +6,17 @@ sous **Wayland** uniquement. Désactivé par défaut dans
 
 ## Outils
 
-| Outil | Implémentation | Paramètres |
-|---|---|---|
-| `screenshot` | `grim` (capture PNG) | `path` optionnel |
-| `cursor_move` | `wlrctl pointer move` | `x`, `y` |
-| `click` | `wlrctl pointer click` | `button` (`left`/`right`/`middle`) |
-| `type_text` | `wtype -- <texte>` | `text` |
+| Outil | Omarchy / Hyprland (wlroots) | BigLinux / KDE Plasma (KWin) | Paramètres |
+|---|---|---|---|
+| `screenshot` | `grim` (capture PNG) | `spectacle -b -n -f -o` (capture PNG) | `path` optionnel |
+| `cursor_move` | `wlrctl pointer move` | non pris en charge (erreur explicite) | `x`, `y` |
+| `click` | `wlrctl pointer click` | non pris en charge (erreur explicite) | `button` (`left`/`right`/`middle`) |
+| `type_text` | `wtype -- <texte>` | non pris en charge (erreur explicite) | `text` |
+
+L'outil de capture est choisi automatiquement selon le bureau
+(`glm_core::platform::screenshot_tool`) : `spectacle` sous KDE Plasma,
+`grim` sinon. KWin n'implémente pas les protocoles wlroots de `wtype` et
+`wlrctl` ; ces actions renvoient un message clair sous BigLinux/KDE Plasma.
 
 Tous les outils sont soumis à la portée d'approbation standard et marqués
 `computer` dans la liste noire par défaut (confirmation explicite à chaque
@@ -22,16 +27,22 @@ désactivé, l'exécution est refusée avec un message explicite.
 
 - Session Wayland native (`WAYLAND_DISPLAY`) ; X11/XWayland n'est pas pris en
   charge.
-- `grim` (capture, déjà requis pour les captures), `wtype` (saisie clavier) et
-  `wlrctl` (pointeur). Sur Arch/Omarchy :
+- **Omarchy / Hyprland (wlroots)** : `grim` (capture), `wtype` (saisie clavier)
+  et `wlrctl` (pointeur) :
   ```bash
   pacman -S --needed grim wtype      # dépôts officiels
   yay -S --needed wlrctl             # AUR (wlrctl n'est pas dans les dépôts officiels)
   ```
-  Ces paquets figurent dans les `optdepends` du `PKGBUILD`.
+- **BigLinux / KDE Plasma (KWin)** : `spectacle` pour les captures
+  (`pacman -S --needed spectacle`, déjà présent sur BigLinux) et
+  `xdg-desktop-portal-kde` pour le portail ; `wtype` et `wlrctl` ne sont pas
+  utilisés.
+- Ces paquets figurent dans les `optdepends` du `PKGBUILD` (voir aussi
+  [BIGLINUX.md](BIGLINUX.md)).
 
-Un binaire absent ou une session X11/XWayland renvoie une erreur claire
-indiquant quoi installer, sans tenter d'exécution.
+Un binaire absent, une session X11/XWayland ou une action clavier/pointeur
+sous KDE Plasma renvoie une erreur claire indiquant quoi installer, sans
+tenter d'exécution.
 
 ## Sécurité
 

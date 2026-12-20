@@ -1,5 +1,9 @@
 # Intégration Omarchy / Hyprland
 
+> Pour BigLinux / KDE Plasma (KWin), voir [BIGLINUX.md](BIGLINUX.md) :
+> règles de fenêtre KWin, raccourci KDE, captures via Spectacle et limites
+> de wtype/wlrctl sur KWin.
+
 ## Wayland natif
 
 Tauri 2 utilise WebKitGTK, qui fonctionne nativement sous Wayland. Au démarrage,

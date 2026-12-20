@@ -1,4 +1,5 @@
-//! Notifications proactives opt-in via notify-send (dunst/mako d'Omarchy).
+//! Notifications proactives opt-in via notify-send (Plasma/KDE sur BigLinux,
+//! dunst/mako sur Omarchy).
 
 use std::process::Command;
 

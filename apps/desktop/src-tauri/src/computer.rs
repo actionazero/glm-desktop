@@ -1,4 +1,5 @@
-//! Computer Use Wayland : capture grim, clavier wtype, pointeur wlrctl.
+//! Computer Use Wayland : capture Spectacle (KDE Plasma/BigLinux) ou grim
+//! (Hyprland/wlroots), clavier wtype et pointeur wlrctl (wlroots uniquement).
 //! Désactivé par défaut ; chaque outil reste soumis à approbation.
 
 use std::time::Duration;
@@ -79,10 +80,49 @@ pub fn build_command(action: &ComputerAction) -> Result<(String, Vec<String>), S
     }
 }
 
-/// Validation d'environnement testable (Wayland + binaires requis).
-pub fn environment_error(wayland: bool, wtype: bool, wlrctl: bool, grim: bool) -> Option<String> {
+/// Validation d'environnement pour la capture d'écran (pure, testable).
+/// Sous KDE Plasma (BigLinux), la capture passe par Spectacle ; sous
+/// Hyprland/wlroots, par grim.
+pub fn screenshot_environment_error(
+    wayland: bool,
+    kde: bool,
+    spectacle: bool,
+    grim: bool,
+) -> Option<String> {
     if !wayland {
         return Some("Computer Use nécessite une session Wayland (X11 non pris en charge).".into());
+    }
+    if kde {
+        if !spectacle {
+            return Some(
+                "spectacle introuvable : installez-le (pacman -S spectacle) pour les captures sous KDE Plasma."
+                    .into(),
+            );
+        }
+        return None;
+    }
+    if !grim {
+        return Some("grim introuvable : installez-le (pacman -S grim).".into());
+    }
+    None
+}
+
+/// Validation d'environnement pour le clavier et le pointeur (pure, testable).
+/// wtype et wlrctl reposent sur des protocoles wlroots absents de KWin.
+pub fn input_environment_error(
+    wayland: bool,
+    kde: bool,
+    wtype: bool,
+    wlrctl: bool,
+) -> Option<String> {
+    if !wayland {
+        return Some("Computer Use nécessite une session Wayland (X11 non pris en charge).".into());
+    }
+    if kde {
+        return Some(
+            "Clavier et pointeur Computer Use indisponibles sous KDE Plasma (BigLinux) : wtype et wlrctl nécessitent un compositeur wlroots (Hyprland/Omarchy). La capture d'écran via Spectacle reste disponible."
+                .into(),
+        );
     }
     if !wtype {
         return Some("wtype introuvable : installez-le (pacman -S wtype).".into());
@@ -92,27 +132,38 @@ pub fn environment_error(wayland: bool, wtype: bool, wlrctl: bool, grim: bool) -
             "wlrctl introuvable pour le pointeur : installez-le (pacman -S wlrctl).".into(),
         );
     }
-    if !grim {
-        return Some("grim introuvable : installez-le (pacman -S grim).".into());
-    }
     None
 }
 
-fn validate_environment() -> Result<(), String> {
+/// Commande de capture plein écran adaptée au compositeur courant.
+pub fn screenshot_command(output: &str) -> (String, Vec<String>) {
+    glm_core::platform::screenshot_command(output)
+}
+
+pub fn validate_screenshot_environment() -> Result<(), String> {
     let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
-    if let Some(error) = environment_error(
-        wayland,
-        has_binary("wtype"),
-        has_binary("wlrctl"),
-        has_binary("grim"),
-    ) {
+    let kde = glm_core::platform::is_kde_plasma();
+    if let Some(error) =
+        screenshot_environment_error(wayland, kde, has_binary("spectacle"), has_binary("grim"))
+    {
+        return Err(error);
+    }
+    Ok(())
+}
+
+fn validate_input_environment() -> Result<(), String> {
+    let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
+    let kde = glm_core::platform::is_kde_plasma();
+    if let Some(error) =
+        input_environment_error(wayland, kde, has_binary("wtype"), has_binary("wlrctl"))
+    {
         return Err(error);
     }
     Ok(())
 }
 
 pub async fn execute(action: ComputerAction) -> Result<String, String> {
-    validate_environment()?;
+    validate_input_environment()?;
     let (program, args) = build_command(&action)?;
     let mut process = tokio::process::Command::new(&program);
     process
@@ -244,19 +295,49 @@ mod tests {
 
     #[test]
     fn reports_x11_and_missing_tools_clearly() {
-        assert!(environment_error(true, true, true, true).is_none());
-        assert!(environment_error(false, true, true, true)
+        assert!(input_environment_error(true, false, true, true).is_none());
+        assert!(input_environment_error(false, false, true, true)
             .expect("x11")
             .contains("Wayland"));
-        assert!(environment_error(true, false, true, true)
+        assert!(input_environment_error(true, false, false, true)
             .expect("wtype")
             .contains("wtype"));
-        assert!(environment_error(true, true, false, true)
+        assert!(input_environment_error(true, false, true, false)
             .expect("wlrctl")
             .contains("wlrctl"));
-        assert!(environment_error(true, true, true, false)
+        assert!(screenshot_environment_error(true, false, false, true).is_none());
+        assert!(screenshot_environment_error(true, false, false, false)
             .expect("grim")
             .contains("grim"));
+    }
+
+    #[test]
+    fn adapts_kde_plasma_capture_and_limits_input() {
+        // KDE Plasma / BigLinux : capture Spectacle, clavier/pointeur non pris en charge.
+        assert!(screenshot_environment_error(true, true, true, false).is_none());
+        assert!(screenshot_environment_error(true, true, false, true)
+            .expect("spectacle")
+            .contains("spectacle"));
+        let error = input_environment_error(true, true, true, true).expect("kde input");
+        assert!(error.contains("KDE Plasma"));
+        assert!(error.contains("Spectacle"));
+        assert_eq!(
+            screenshot_command_for_test(true, "/tmp/out.png"),
+            (
+                "spectacle".to_string(),
+                vec![
+                    "-b".to_string(),
+                    "-n".to_string(),
+                    "-f".to_string(),
+                    "-o".to_string(),
+                    "/tmp/out.png".to_string()
+                ]
+            )
+        );
+    }
+
+    fn screenshot_command_for_test(kde: bool, output: &str) -> (String, Vec<String>) {
+        glm_core::platform::screenshot_command_for(kde, output)
     }
 
     #[test]

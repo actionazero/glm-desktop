@@ -286,10 +286,10 @@ const fr = {
   "settings.section.voice": "Voix",
   "settings.section.computer": "Computer Use",
   "settings.computer.hint":
-    "Pilote le clavier (wtype) et le pointeur (wlrctl) sous Wayland, avec captures grim. Désactivé par défaut ; chaque action passe par l'approbation standard.",
+    "Pilote le clavier (wtype) et le pointeur (wlrctl) sous Wayland wlroots (Hyprland/Omarchy), avec captures grim ; sous BigLinux/KDE Plasma, la capture passe par Spectacle. Désactivé par défaut ; chaque action passe par l'approbation standard.",
   "settings.computer.enable": "Activer Computer Use",
   "settings.computer.enableHint":
-    "Nécessite Wayland, wtype, wlrctl et grim. X11 n'est pas pris en charge.",
+    "Nécessite Wayland. Clavier/pointeur : wtype, wlrctl et grim (Hyprland/wlroots uniquement). Capture : grim ou Spectacle (KDE Plasma/BigLinux). X11 n'est pas pris en charge.",
   "settings.computer.scope": "Portée d'approbation",
   "settings.computer.scopeHint":
     "Demander à chaque action ou autoriser automatiquement les outils Computer Use activés.",
@@ -318,7 +318,7 @@ const fr = {
     "Mise à jour installée. Redémarrez pour utiliser la nouvelle version.",
   "settings.updates.restart": "Redémarrer GLM Desktop",
   "settings.updates.noAgent":
-    "Aucun agent d'authentification polkit actif sous Hyprland. Copiez la commande ci-dessous dans un terminal :",
+    "Aucun agent d'authentification polkit actif sur la session. Copiez la commande ci-dessous dans un terminal :",
   "settings.updates.copy": "Copier la commande",
   "settings.updates.copied": "Commande copiée.",
   "settings.updates.failed": "L'installation a échoué.",
@@ -500,7 +500,7 @@ const fr = {
   "settings.voice.engineWhisper": "Whisper local (whisper-cli)",
   "settings.voice.engineCustom": "Commande personnalisée",
   "settings.voice.superwhisperHint":
-    "Superwhisper utilise le service Omarchy et ses modèles configurés (cloud ou hors ligne). Sinon, whisper-cli + pw-record prennent le relais.",
+    "Superwhisper utilise le service Omarchy et ses modèles configurés (cloud ou hors ligne). Sur BigLinux/KDE, whisper-cli + pw-record prennent le relais.",
   "settings.voice.whisperModel": "Modèle Whisper (ggml)",
   "settings.voice.sttCommand": "Commande STT personnalisée",
   "settings.voice.piperVoice": "Voix Piper (.onnx)",
@@ -2300,9 +2300,10 @@ const en: Record<MessageKey, string> = {
   "settings.section.voice": "Voice",
   "settings.section.computer": "Computer Use",
   "settings.computer.hint":
-    "Controls the keyboard (wtype) and pointer (wlrctl) on Wayland, with grim screenshots. Disabled by default; every action goes through standard approval.",
+    "Controls the keyboard (wtype) and pointer (wlrctl) on Wayland wlroots (Hyprland/Omarchy), with grim screenshots; on BigLinux/KDE Plasma, screenshots use Spectacle. Disabled by default; every action goes through standard approval.",
   "settings.computer.enable": "Enable Computer Use",
-  "settings.computer.enableHint": "Requires Wayland, wtype, wlrctl and grim. X11 is not supported.",
+  "settings.computer.enableHint":
+    "Requires Wayland. Keyboard/pointer: wtype, wlrctl and grim (Hyprland/wlroots only). Screenshot: grim or Spectacle (KDE Plasma/BigLinux). X11 is not supported.",
   "settings.computer.scope": "Approval scope",
   "settings.computer.scopeHint":
     "Ask on every action or automatically allow enabled Computer Use tools.",
@@ -2329,7 +2330,7 @@ const en: Record<MessageKey, string> = {
   "settings.updates.installed": "Update installed. Restart to use the new version.",
   "settings.updates.restart": "Restart GLM Desktop",
   "settings.updates.noAgent":
-    "No polkit authentication agent is running under Hyprland. Copy the command below into a terminal:",
+    "No polkit authentication agent is running on this session. Copy the command below into a terminal:",
   "settings.updates.copy": "Copy command",
   "settings.updates.copied": "Command copied.",
   "settings.updates.failed": "Installation failed.",
@@ -2508,7 +2509,7 @@ const en: Record<MessageKey, string> = {
   "settings.voice.engineWhisper": "Local Whisper (whisper-cli)",
   "settings.voice.engineCustom": "Custom command",
   "settings.voice.superwhisperHint":
-    "Superwhisper uses the Omarchy service and its configured models (cloud or offline). Otherwise whisper-cli + pw-record are used.",
+    "Superwhisper uses the Omarchy service and its configured models (cloud or offline). On BigLinux/KDE, whisper-cli + pw-record take over.",
   "settings.voice.whisperModel": "Whisper model (ggml)",
   "settings.voice.sttCommand": "Custom STT command",
   "settings.voice.piperVoice": "Piper voice (.onnx)",

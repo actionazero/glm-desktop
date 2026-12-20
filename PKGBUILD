@@ -10,14 +10,16 @@ depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3' 'ffmpeg' 'librsvg')
 optdepends=(
   'bubblewrap: sandbox des outils'
   'wl-clipboard: presse-papiers Wayland (captures collées)'
-  'grim: captures d''écran'
-  'wtype: Computer Use — saisie clavier Wayland'
-  'wlrctl: Computer Use — pointeur Wayland (AUR)'
-  'slurp: sélection de zone'
+  'grim: captures d''écran (Omarchy/Hyprland, wlroots)'
+  'spectacle: captures d''écran (BigLinux/KDE Plasma)'
+  'wtype: Computer Use — saisie clavier Wayland (wlroots/Hyprland uniquement)'
+  'wlrctl: Computer Use — pointeur Wayland (AUR, wlroots/Hyprland uniquement)'
+  'slurp: sélection de zone (Omarchy/Hyprland)'
   'tesseract: OCR de secours des images'
   'poppler: OCR des PDF scannés (pdftoppm)'
   'ollama: modèles locaux'
-  'xdg-desktop-portal-hyprland: portail de capture'
+  'xdg-desktop-portal-hyprland: portail de capture (Omarchy/Hyprland)'
+  'xdg-desktop-portal-kde: portail de capture (BigLinux/KDE Plasma)'
   'whisper-cpp: dictée locale'
   'piper: synthèse vocale'
   'pipewire-tools: enregistrement du microphone (pw-record)'
@@ -62,4 +64,6 @@ package() {
     "$pkgdir/usr/share/doc/$pkgname/README.md"
   install -Dm644 "$startdir/docs/OMARCHY.md" \
     "$pkgdir/usr/share/doc/$pkgname/OMARCHY.md"
+  install -Dm644 "$startdir/docs/BIGLINUX.md" \
+    "$pkgdir/usr/share/doc/$pkgname/BIGLINUX.md"
 }

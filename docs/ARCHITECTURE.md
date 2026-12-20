@@ -451,7 +451,7 @@ usage. Aucun service distant n'intervient.
 
 1. `main.rs` → `glm_desktop_lib::run()`.
 2. Tauri force `GDK_BACKEND=wayland` si `WAYLAND_DISPLAY` est présent et que
-   l'utilisateur n'a rien imposé.
+   l'utilisateur n'a rien imposé (Hyprland/Omarchy et KDE Plasma/BigLinux).
 3. La fenêtre charge l'UI Vite (dev) ou `dist/` (production).
 4. L'UI applique le thème persistant, appelle `app_info`, affiche le shell.
 

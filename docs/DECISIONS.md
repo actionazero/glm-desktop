@@ -397,6 +397,20 @@ OCRisé ; si poppler est absent, l'ingestion renvoie une erreur explicite au lie
 d'indexer un document vide.
 
 
+## D051 — Adaptation BigLinux / KDE Plasma
+
+Le support d'Omarchy/Hyprland ne doit pas casser sur BigLinux/KDE Plasma.
+`glm-core::platform` détecte le bureau (`XDG_CURRENT_DESKTOP`,
+`KDE_FULL_SESSION`, `HYPRLAND_INSTANCE_SIGNATURE`) et la distribution
+(`/etc/os-release`). Le backend conserve Wayland natif et l'identifiant
+`glm-desktop` (aligné sur le `.desktop`, donc icône et nom corrects dans KWin).
+Pour les captures, `screenshot_tool()` choisit `spectacle -b -n -f -o` sous
+KDE Plasma et `grim` sous Hyprland/wlroots ; `glm doctor` vérifie l'outil du
+bureau courant et affiche `BigLinux · Wayland (KDE Plasma)`. KWin
+n'implémentant pas les protocoles wlroots, `wtype` et `wlrctl` renvoient un
+message explicite sous KDE Plasma au lieu d'échouer silencieusement. La
+documentation dédiée est dans `docs/BIGLINUX.md`.
+
 ## Signature et chaîne d'approvisionnement (2.8.0)
 
 - **GPG** : clé dédiée `46FCE34AF0175C79A90B3D75821961D28AC97C4C` (rotation

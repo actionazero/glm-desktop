@@ -196,7 +196,8 @@ fn app_info(_state: State<'_, AppState>) -> AppInfo {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     STARTED.get_or_init(Instant::now);
-    // Wayland natif par défaut sur Hyprland, sans écraser un choix explicite.
+    // Wayland natif par défaut (Hyprland/Omarchy et KDE Plasma/BigLinux), sans
+    // écraser un choix explicite.
     if std::env::var_os("GDK_BACKEND").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_some() {
         std::env::set_var("GDK_BACKEND", "wayland");
     }

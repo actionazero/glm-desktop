@@ -58,11 +58,23 @@ pub fn run_doctor() -> ExitCode {
     let (ram_total, ram_available) = meminfo();
     let zram = zram_gib();
     let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
+    let desktop = glm_core::platform::desktop_label();
+    let distro = if glm_core::platform::is_biglinux() {
+        "BigLinux · "
+    } else {
+        ""
+    };
+    let session = if wayland {
+        format!("Wayland ({desktop})")
+    } else {
+        format!("X11/XWayland ({desktop})")
+    };
     let line = format!(
-        "Système     {} {} · {} · RAM {:.1} Go ({:.1} dispo) · zram {}",
+        "Système     {} {} · {}{} · RAM {:.1} Go ({:.1} dispo) · zram {}",
         std::env::consts::OS,
         std::env::consts::ARCH,
-        if wayland { "Wayland" } else { "X11/XWayland" },
+        distro,
+        session,
         ram_total as f64 / 1024.0,
         ram_available as f64 / 1024.0,
         zram.map(|gib| format!("{gib:.1} Go"))
@@ -72,7 +84,7 @@ pub fn run_doctor() -> ExitCode {
     if let Some(zram) = zram {
         if zram < 8.0 {
             warnings.push(format!(
-                "zram de {zram:.1} Go : 8 Go recommandés (voir docs/OMARCHY.md)."
+                "zram de {zram:.1} Go : 8 Go recommandés (voir docs/OMARCHY.md ou docs/BIGLINUX.md)."
             ));
         }
     }
@@ -165,10 +177,11 @@ pub fn run_doctor() -> ExitCode {
         println!("Agents      {} {summary}", style.ok("✓"));
     }
 
+    let capture_tool = glm_core::platform::screenshot_tool();
     let tools: [(&str, &str); 6] = [
         ("bwrap", "sandbox"),
         ("wl-paste", "presse-papiers"),
-        ("grim", "captures"),
+        (capture_tool, "captures"),
         ("tesseract", "OCR"),
         ("notify-send", "notifications"),
         ("piper", "TTS"),

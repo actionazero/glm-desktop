@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/actionazero/glm-desktop)](https://github.com/actionazero/glm-desktop/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Assistant IA local pour Linux, pensé pour Omarchy.** Chat multi-providers,
+**Assistant IA local pour Linux, pensé pour Omarchy et BigLinux (KDE Plasma).** Chat multi-providers,
 bots compagnons, flotte d'agents de code, MCP, Computer Use, voix, RAG, images,
 automatisations, serveur local compatible OpenAI, CLI `glm`, sauvegarde
 complète et palette **Ctrl+K**. Interface **Tauri 2 + React 19**, sans
@@ -76,7 +76,7 @@ télémétrie ni compte.
 Seuls le **paquet Arch local** et l'**AppImage** sont pris en charge.
 
 ```bash
-# Arch / Omarchy — paquet local
+# Arch / Omarchy / BigLinux — paquet local
 makepkg -f --nodeps
 pkexec pacman -U glm-desktop-2.16.8-1-x86_64.pkg.tar.zst
 glm --version        # glm 2.16.8
@@ -87,11 +87,16 @@ chmod +x GLM-Desktop_2.16.8_amd64.AppImage
 ./GLM-Desktop_2.16.8_amd64.AppImage
 ```
 
-Prérequis Arch : `base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1 libsoup3`,
-plus `bubblewrap`, `wl-clipboard`, `grim`, `slurp`, `tesseract`, `poppler`,
-`ollama`, `piper`, `pipewire-tools`, `gnome-keyring`, `wtype` et `wlrctl`
-(Computer Use Wayland ; `wlrctl` est dans AUR), ainsi que `ffmpeg` et
-`librsvg` pour le Studio vidéo (TTS `edge-tts` optionnel) — détail dans
+Prérequis Arch / BigLinux : `base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1
+libsoup3`, plus `bubblewrap`, `wl-clipboard`, `tesseract`, `poppler`, `ollama`,
+`whisper-cpp`, `gnome-keyring`, ainsi que `ffmpeg` et `librsvg` pour le Studio
+vidéo (TTS Piper via `uv tool install piper-tts` ou le paquet BigLinux
+`piper-tts-bin`, `edge-tts` optionnel). Captures d'écran : `spectacle` +
+`xdg-desktop-portal-kde` sur BigLinux/KDE Plasma ; `grim` + `slurp` +
+`xdg-desktop-portal-hyprland` sur Omarchy/Hyprland. Computer Use clavier et
+pointeur : `wtype` + `wlrctl` (AUR) sous Hyprland/wlroots uniquement (non pris
+en charge par KWin). Détails : [docs/BIGLINUX.md](docs/BIGLINUX.md) et
+[docs/OMARCHY.md](docs/OMARCHY.md) — voir aussi
 [Prérequis](#développement).
 
 ### Vérifier les téléchargements
@@ -208,13 +213,15 @@ La Galerie propose un catalogue unique de 24 presets (Instagram, TikTok, YouTube
 ## Développement
 
 ```bash
-# Prérequis Arch / Omarchy
+# Prérequis Arch / Omarchy (remplacer grim/slurp par spectacle sous BigLinux/KDE Plasma)
 sudo pacman -S --needed base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1 \
   libsoup3 bubblewrap wl-clipboard grim slurp tesseract poppler ollama \
-  piper pipewire-tools gnome-keyring wtype
-# Computer Use (Wayland uniquement ; X11/XWayland non pris en charge)
+  whisper-cpp gnome-keyring wtype
+sudo pacman -S --needed spectacle xdg-desktop-portal-kde   # BigLinux / KDE Plasma
+# Computer Use clavier/pointeur (Wayland wlroots/Hyprland uniquement ; X11 et KWin non pris en charge)
 yay -S --needed wlrctl                     # pointeur Wayland (AUR)
 sudo pacman -S --needed tesseract-data-fra   # OCR français (optionnel)
+# TTS Piper : uv tool install piper-tts     # installe ~/.local/bin/piper
 
 pnpm install
 pnpm dev           # UI seule dans le navigateur
@@ -254,6 +261,7 @@ secrets dans le Secret Service ; outils sandboxés `bwrap`. Détails :
 - [PERFORMANCE](docs/PERFORMANCE.md) — mesures réelles et optimisations 2.12
 - [DESIGN](docs/DESIGN.md) — design system Graphite Aurora
 - [OMARCHY](docs/OMARCHY.md) — intégration Hyprland, raccourcis, notifications
+- [BIGLINUX](docs/BIGLINUX.md) — intégration KDE Plasma (BigLinux), fenêtres KWin, captures Spectacle, limites KWin
 - [PACKAGING](packaging/README.md) — paquet Arch local et AppImage
 - [RELEASE](docs/RELEASE.md) — clés, signatures, publication et vérification
 - [DECISIONS](docs/DECISIONS.md) — choix techniques

@@ -698,7 +698,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "screenshot".into(),
-                description: "Computer Use — capture Wayland (grim) dans un fichier (approbation requise, Computer Use activé)."
+                description: "Computer Use — capture d'écran Wayland (Spectacle sous KDE Plasma/BigLinux, grim sous Hyprland/wlroots) dans un fichier (approbation requise, Computer Use activé)."
                     .into(),
                 parameters: schema(json!({ "path": { "type": "string" } }), vec![]),
             },
@@ -709,7 +709,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "cursor_move".into(),
-                description: "Computer Use — déplace le curseur Wayland aux coordonnées x, y (approbation requise).".into(),
+                description: "Computer Use — déplace le curseur Wayland (wlrctl, Hyprland/wlroots uniquement) aux coordonnées x, y (approbation requise).".into(),
                 parameters: schema(
                     json!({
                         "x": { "type": "number" },
@@ -725,7 +725,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "click".into(),
-                description: "Computer Use — clic souris Wayland (button: left|right|middle, approbation requise).".into(),
+                description: "Computer Use — clic souris Wayland (wlrctl, Hyprland/wlroots uniquement ; button: left|right|middle, approbation requise).".into(),
                 parameters: schema(
                     json!({ "button": { "type": "string" } }),
                     vec![],
@@ -738,7 +738,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "type_text".into(),
-                description: "Computer Use — saisit du texte via wtype sur Wayland (approbation requise).".into(),
+                description: "Computer Use — saisit du texte via wtype sur Wayland (Hyprland/wlroots uniquement, approbation requise).".into(),
                 parameters: schema(json!({ "text": { "type": "string" } }), vec!["text"]),
             },
             requires_approval: true,
@@ -1797,14 +1797,17 @@ async fn execute_raw(
             if let Some(parent) = resolved.parent() {
                 std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
             }
-            let status = std::process::Command::new("grim")
-                .arg(&resolved)
+            crate::computer::validate_screenshot_environment()?;
+            let resolved_text = resolved.to_string_lossy().into_owned();
+            let (program, args) = crate::computer::screenshot_command(&resolved_text);
+            let status = std::process::Command::new(&program)
+                .args(&args)
                 .status()
-                .map_err(|error| format!("grim introuvable : {error}"))?;
+                .map_err(|error| format!("{program} introuvable : {error}"))?;
             if !status.success() {
-                return Err(format!("grim a échoué ({status})"));
+                return Err(format!("{program} a échoué ({status})"));
             }
-            format!("Capture enregistrée : {}", resolved.to_string_lossy())
+            format!("Capture enregistrée : {resolved_text}")
         }
         "cursor_move" | "click" | "type_text" => {
             if !crate::computer::enabled(&state.db) {

@@ -52,7 +52,7 @@
     ],
     "category": "Productivity",
     "shortDescription": "Assistant IA local, privé par défaut",
-    "longDescription": "GLM Desktop réunit un assistant IA local, des bots compagnons animés (Dots) et une flotte d'agents de code supervisée, sur Omarchy / Arch Linux.",
+    "longDescription": "GLM Desktop réunit un assistant IA local, des bots compagnons animés (Dots) et une flotte d'agents de code supervisée, sur Omarchy / Arch Linux et BigLinux / KDE Plasma.",
     "linux": {
       "deb": {
         "depends": []
