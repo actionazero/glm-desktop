@@ -2,6 +2,40 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.16.17] — 2026-12-20
+
+### Corrigé
+- **Erreur Ollama 500 « No user query found in messages » avec Qwen3.5 local** :
+  quand le prompt dépasse `num_ctx` (par exemple 29 799 tokens dès « salut »
+  avec les outils et serveurs MCP connectés), Ollama tronque les messages et
+  le template Qwen3.5 perd la requête utilisateur. `is_context_overflow`
+  reconnaît désormais cette erreur et l'agrandissement automatique de
+  `num_ctx` (32768 → 65536 → … jusqu'à 262144) s'applique, au lieu
+  d'afficher un 500 définitif. Tests unitaires ajoutés : détection de
+  l'erreur et doublement de `num_ctx` (32768 → 65536) sur réponse 500 simulée.
+- **Version 2.16.17** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD` et la documentation. Aucun changement de
+  schéma SQLite, aucune nouvelle dépendance.
+
+### Vérifié
+- Rust : `cargo fmt --check`, tests `glm-llm` (nouveaux tests
+  `doubles_num_ctx_when_qwen_template_loses_the_user_query` et
+  `detects_context_overflow_errors`) ; frontend : lint, typecheck, 324 tests.
+- Application installée sur BigLinux/KDE Plasma : lancement et `glm doctor` OK.
+
+### Assets
+- `glm-desktop-2.16.17-1-x86_64.pkg.tar.zst` (20 773 619 octets, SHA256
+  `2581445b4be760277ea3855289988f97d12f85ea83dc1f9e6e3b950d9b28b87a`) ;
+- `GLM-Desktop_2.16.17_amd64.AppImage` (122 726 904 octets, SHA256
+  `324cb5760d8ee18806307c2265724d0926f5446c6e875a4b94096a438fcde953`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig`.
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.16.17-1`,
+  `glm --version` = `glm 2.16.17`, `glm doctor` OK (`BigLinux · Wayland
+  (KDE Plasma)`), `pacman -Qkk` = 23 fichiers / 0 fichier modifié, démarrage
+  installé `GLM_STARTUP_MS=1137`.
+
 ## [2.16.16] — 2026-12-20
 
 ### Corrigé
