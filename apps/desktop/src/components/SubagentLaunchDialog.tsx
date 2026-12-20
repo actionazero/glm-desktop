@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { Rocket, Search, Settings2, Users, X } from "lucide-react";
 import { useAppStore } from "../store/app";
 import { useSubagentsStore } from "../store/subagents";
@@ -38,6 +39,15 @@ export function SubagentLaunchDialog({ open, onClose }: { open: boolean; onClose
     setManageOpen(false);
     void loadTemplates();
   }, [open, workingDir, loadTemplates]);
+
+  useEffect(() => {
+    if (!open) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape" && !manageOpen) onClose();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open, manageOpen, onClose]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -89,7 +99,7 @@ export function SubagentLaunchDialog({ open, onClose }: { open: boolean; onClose
     }
   }
 
-  return (
+  return createPortal(
     <>
       <div
         className="modal-backdrop"
@@ -265,6 +275,7 @@ export function SubagentLaunchDialog({ open, onClose }: { open: boolean; onClose
         </div>
       </div>
       {manageOpen && <SubagentTemplatesDialog onClose={() => setManageOpen(false)} />}
-    </>
+    </>,
+    document.body,
   );
 }

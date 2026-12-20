@@ -80,6 +80,12 @@ describe("Grille d'espacement et layouts", () => {
     expect(app).toMatch(/\.sidebar-sessions\s*\{[^}]*min-height: 120px;/s);
   });
 
+  it("le fond de modale reste cliquable dans un conteneur pointer-events none", () => {
+    const backdrop = app.match(/\.modal-backdrop\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(backdrop).toContain("pointer-events: auto");
+    expect(backdrop).toContain("z-index: 80");
+  });
+
   it("panneau droit réductible et adapté aux petits écrans", () => {
     expect(settings).toContain(".settings-view");
     expect(settings).toContain("@container (max-width: 760px)");

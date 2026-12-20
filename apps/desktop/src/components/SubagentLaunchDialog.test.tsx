@@ -132,6 +132,27 @@ describe("SubagentLaunchDialog", () => {
     );
   });
 
+  it("rend la modale dans un portail cliquable et permet de la fermer", async () => {
+    const onClose = vi.fn();
+    const { container } = render(
+      <div className="subagent-rail">
+        <SubagentLaunchDialog open onClose={onClose} />
+      </div>,
+    );
+    const backdrop = document.querySelector(".modal-backdrop") as HTMLElement;
+    expect(backdrop).toBeTruthy();
+    expect(backdrop.parentElement).toBe(document.body);
+    expect(container.querySelector(".modal-backdrop")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Fermer" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+    fireEvent.click(backdrop);
+    expect(onClose).toHaveBeenCalledTimes(3);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(4);
+  });
+
   it("règle le parallélisme de 1 à 8", async () => {
     render(<SubagentLaunchDialog open onClose={() => undefined} />);
     fireEvent.change(screen.getByLabelText("Parallélisme maximal (1–8)"), {
