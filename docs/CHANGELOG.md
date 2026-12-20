@@ -2,6 +2,49 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.16.10] — 2026-12-20
+
+### Corrigé
+- **Barre latérale : toutes les sections et icônes de navigation sont
+  affichées dans la fenêtre par défaut (1280×840)** — la zone
+  `.sidebar-nav` était plafonnée à `max-height: 40%` et `.sidebar-sessions`
+  imposait `min-height: 96px`, ce qui coupait sous « Flotte » les entrées
+  « Automatisations », « Documents », « Images », « Coûts », « Doctor » et
+  « Réglages » (et leurs icônes). La navigation prend désormais sa hauteur
+  naturelle tant qu'elle tient dans la fenêtre (elle reste défilable sur les
+  fenêtres plus petites), avec des espacements d'entrées légèrement
+  resserrés ; la session liste se comprime au profit de la navigation.
+- Test de non-régression CSS ajouté dans `LayoutSpacing.test.ts`.
+- **Version 2.16.10** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD` et la documentation. Aucun changement de
+  schéma SQLite, aucune nouvelle dépendance.
+
+### Vérifié
+- Frontend : `pnpm lint`, `pnpm typecheck`, tests Vitest (dont le nouveau test
+  de navigation).
+- Rust : `cargo fmt --check` ; binaire construit avec la clé Minisign
+  `DAE756E4A10391AB`.
+- Application réelle sur BigLinux/KDE Plasma : capture d'écran après
+  installation confirmant l'affichage de « Documents », « Galerie », « Coûts »,
+  « Doctor », « Réglages » et leurs icônes dans la fenêtre par défaut
+  1280×840 — voir section Installation.
+
+### Assets
+- `glm-desktop-2.16.10-1-x86_64.pkg.tar.zst` (20 778 895 octets, SHA256
+  `f0ae7adb88c48321da9e223c934643df056ace704ffc8eba9a05e87e1e4c6307`) ;
+- `GLM-Desktop_2.16.10_amd64.AppImage` (122 731 000 octets, SHA256
+  `cf1373b4addc7e534859f7db12c034f5ed9fbab74e7179689add0e5429f1c9ff`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig`.
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.16.10-1`,
+  `glm --version` = `glm 2.16.10`, `glm doctor` OK (`BigLinux · Wayland
+  (KDE Plasma)`), `pacman -Qkk` = 23 fichiers / 0 fichier modifié, démarrage
+  installé `GLM_STARTUP_MS=552` ; capture d'écran de l'application installée
+  confirmant la barre latérale complète (Botothèque, Mémoire, Conversation,
+  MCP, Compétences, Connexions, Studio, Flotte, Automatisations, Documents,
+  Galerie, Coûts, Doctor, Réglages) avec leurs icônes.
+
 ## [2.16.9] — 2026-12-20
 
 ### Ajouté

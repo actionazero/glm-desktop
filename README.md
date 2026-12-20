@@ -78,13 +78,13 @@ Seuls le **paquet Arch local** et l'**AppImage** sont pris en charge.
 ```bash
 # Arch / Omarchy / BigLinux — paquet local
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.16.9-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.16.9
+pkexec pacman -U glm-desktop-2.16.10-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.16.10
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage
-chmod +x GLM-Desktop_2.16.9_amd64.AppImage
-./GLM-Desktop_2.16.9_amd64.AppImage
+chmod +x GLM-Desktop_2.16.10_amd64.AppImage
+./GLM-Desktop_2.16.10_amd64.AppImage
 ```
 
 Prérequis Arch / BigLinux : `base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1
@@ -109,8 +109,8 @@ Clé de signature : `166A0B192E8AD055CAFF87104E658590796DC912`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.16.9-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.16.9-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.16.10-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.16.10-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé
