@@ -71,6 +71,15 @@ describe("Grille d'espacement et layouts", () => {
     expect(mcp).not.toContain(".skills-view");
   });
 
+  it("la navigation latérale affiche toutes les sections dans la fenêtre par défaut", () => {
+    const nav = app.match(/\.sidebar-nav\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(nav).not.toContain("max-height: 40%");
+    expect(nav).toContain("flex: 0 1 auto");
+    expect(nav).toContain("min-height: 0");
+    expect(app).not.toContain("@media (min-height: 900px)");
+    expect(app).toMatch(/\.sidebar-sessions\s*\{[^}]*min-height: 0;/s);
+  });
+
   it("panneau droit réductible et adapté aux petits écrans", () => {
     expect(settings).toContain(".settings-view");
     expect(settings).toContain("@container (max-width: 760px)");

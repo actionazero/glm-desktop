@@ -217,7 +217,7 @@
 
 .sidebar-sessions {
   flex: 1 1 0;
-  min-height: 96px;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--space-2) var(--space-1);
@@ -266,7 +266,6 @@
 
 .sidebar-nav {
   flex: 0 1 auto;
-  max-height: 40%;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -286,11 +285,11 @@
 }
 
 .sidebar-nav-section + .sidebar-nav-section {
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .sidebar-nav-heading {
-  margin: 6px 8px 2px;
+  margin: 4px 8px 1px;
   color: var(--text-3);
   font-size: 10px;
   font-weight: 600;
@@ -299,8 +298,8 @@
 }
 
 .sidebar-nav-item {
-  min-height: 32px;
-  padding: 5px 10px;
+  min-height: 30px;
+  padding: 4px 10px;
   border-radius: var(--radius-s);
   font-size: var(--text-sm);
   gap: 8px;
@@ -313,13 +312,6 @@
 
 .sidebar-nav-item.is-active svg {
   color: var(--accent-2);
-}
-
-@media (min-height: 900px) {
-  .sidebar-nav {
-    flex: 0 0 auto;
-    max-height: none;
-  }
 }
 
 .sidebar-heading {

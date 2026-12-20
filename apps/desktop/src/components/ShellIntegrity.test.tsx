@@ -162,15 +162,12 @@ describe("Intégrité du shell — 1024×680 et 1920×1080", () => {
     const css = read("../styles/app.css");
     const sessionsRule = css.match(/\.sidebar-sessions\s*\{[^}]*\}/)?.[0] ?? "";
     expect(sessionsRule).toContain("flex: 1");
-    expect(sessionsRule).toMatch(/min-height:\s*(9[6-9]|[1-9]\d{2,})px/);
+    expect(sessionsRule).toMatch(/min-height:\s*0;/);
 
     const navRule = css.match(/\.sidebar-nav\s*\{[^}]*\}/)?.[0] ?? "";
     expect(navRule).toContain("overflow-y: auto");
-    expect(navRule).toMatch(/max-height:\s*40%/);
-
-    expect(css).toMatch(
-      /@media \(min-height: 900px\)[\s\S]*?\.sidebar-nav\s*\{[\s\S]*?max-height:\s*none/,
-    );
+    expect(navRule).toContain("min-height: 0");
+    expect(navRule).not.toMatch(/max-height:\s*40%/);
 
     const pillRule = css.match(/\.model-pill\s*\{[^}]*\}/)?.[0] ?? "";
     const maxWidth = Number(pillRule.match(/max-width:\s*(\d+)px/)?.[1] ?? 0);
