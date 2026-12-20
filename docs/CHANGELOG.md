@@ -2,6 +2,36 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.16.11] — 2026-12-20
+
+### Modifié
+- **Panneau latéral droit plus large** : `--panel-w` passe de
+  `clamp(300px, 30vw, 420px)` à `clamp(340px, 34vw, 560px)` — soit ~435 px
+  dans la fenêtre par défaut 1280×840 et jusqu'à 560 px en plein écran, au
+  lieu de 384/420 px. Les onglets Artifacts, Flotte, Tâches et Aperçu et leur
+  contenu disposent de plus d'espace ; le test `LayoutSpacing` est aligné.
+- **Version 2.16.11** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD` et la documentation. Aucun changement de
+  schéma SQLite, aucune nouvelle dépendance.
+
+### Vérifié
+- Frontend : `pnpm lint`, `pnpm typecheck`, tests Vitest (321).
+- Application installée sur BigLinux/KDE Plasma : capture d'écran confirmant
+  l'élargissement du panneau droit.
+
+### Assets
+- `glm-desktop-2.16.11-1-x86_64.pkg.tar.zst` (20 796 772 octets, SHA256
+  `f435d94f274e5716590ab3a3622d4bfc10f75f410aa21060b7b3078642b5a368`) ;
+- `GLM-Desktop_2.16.11_amd64.AppImage` (122 726 904 octets, SHA256
+  `8c57b0077ed7ce730e90a62bb20bb79edd148618ccffc51d22e4f9fb49406a87`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig`.
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.16.11-1`,
+  `glm --version` = `glm 2.16.11`, `glm doctor` OK (`BigLinux · Wayland
+  (KDE Plasma)`), `pacman -Qkk` = 23 fichiers / 0 fichier modifié, démarrage
+  installé `GLM_STARTUP_MS=707`.
+
 ## [2.16.10] — 2026-12-20
 
 ### Corrigé
