@@ -1,103 +1,115 @@
+<div align="center">
+
+<img src="apps/desktop/src-tauri/icons/128x128.png" width="96" alt="GLM Desktop" />
+
 # GLM Desktop
 
+**Ton assistant IA local, privé par défaut — pour Linux, Omarchy et BigLinux (KDE Plasma).**
+
 [![CI](https://github.com/actionazero/glm-desktop/actions/workflows/ci.yml/badge.svg)](https://github.com/actionazero/glm-desktop/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/actionazero/glm-desktop)](https://github.com/actionazero/glm-desktop/releases/latest)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/actionazero/glm-desktop?color=7c6bff)](https://github.com/actionazero/glm-desktop/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-34d3c8.svg)](LICENSE)
+[![Tauri 2](https://img.shields.io/badge/Tauri-2-24c8db.svg)](https://tauri.app/)
+[![React 19](https://img.shields.io/badge/React-19-61dafb.svg)](https://react.dev/)
 
-**Assistant IA local pour Linux, pensé pour Omarchy et BigLinux (KDE Plasma).** Chat multi-providers,
-bots compagnons, flotte d'agents de code, MCP, Computer Use, voix, RAG, images,
-automatisations, serveur local compatible OpenAI, CLI `glm`, sauvegarde
-complète et palette **Ctrl+K**. Interface **Tauri 2 + React 19**, sans
-télémétrie ni compte.
+[**⬇️ Télécharger**](https://github.com/actionazero/glm-desktop/releases/latest) ·
+[**📘 Mode d'emploi complet (PDF)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf) ·
+[**🌐 Page de l'application**](https://actionazero.github.io/glm-desktop/) ·
+[**📚 Documentation**](#-documentation)
 
-> **Local-first, privé par défaut.** Rien ne quitte la machine sans un provider
-> activé ou une action approuvée. Les clés API et les jetons restent dans le
-> trousseau système (Secret Service), jamais dans la base.
+</div>
 
 ![Accueil de GLM Desktop](docs/screenshots/hero.png)
 
-## L'essentiel
+> **Local-first, privé par défaut.** Rien ne quitte la machine sans un provider
+> activé ou une action approuvée. Les clés API et les jetons restent dans le
+> trousseau système (Secret Service), jamais dans la base. **38 compétences**,
+> **11 serveurs MCP**, **18 bots prédéfinis**, **45 outils d'agent** et **23
+> adaptateurs de flotte**.
 
-- **Chat multi-providers** — Ollama local, OpenAI-compatible, Anthropic et
-  Google Gemini : streaming, raisonnement, Markdown/GFM, code Shiki, Mermaid,
-  pièces jointes, budgets, contexte Ollama réglable et modes d'effort.
-- **Données maîtrisées** — bundle `.glmbackup` unique (snapshot SQLite par API
-  backup, manifeste + SHA256), secrets exclus par défaut et confirmés
-  explicitement, restauration avec dry-run **Écraser / Fusionner / Dupliquer**,
-  compteurs vérifiés, sauvegardes automatiques avant
-  migration et Doctor Données.
-- **Agents et outils** — flotte de 23 adaptateurs headless (23 routables,
-  7 validés, sonde réelle `glm doctor agents --deep`), sous-agents spécialisés,
-  bots compagnons (Dots) délégables comme sous-agents (`delegate_to_bot`),
-  worktrees Git isolés, 11 serveurs MCP préconfigurés dont Context7,
-  Sequential Thinking, Memory, Fetch, Git et Time, MCP stdio/HTTP/SSE
-  (protocole 2025-06-18), Computer Use Wayland, automatisations, bibliothèque
-  de prompts et Studio Git.
-- **38 compétences intégrées** — développement, analyse, rédaction/pédagogie,
-  déclenchées par correspondance nom/description/mots-clés (SQL, regex,
-  performance web, API REST, Docker, SEO, accessibilité, veille, formation,
-  automatisation CLI, résolution mathématique, veille technologique, etc.).
-- **RAG, images et voix** — documents locaux (PDF, Office, EPUB, HTML…),
-  recherche hybride BM25 + embeddings, auto-RAG optionnel en conversation avec
-  sources, génération locale ComfyUI/A1111 ou cloud opt-in (OpenAI, Gemini,
-  OpenRouter) avec découverte des modèles, OCR, dictée Superwhisper et synthèse
-  Piper.
-- **Galerie réseaux sociaux** — 24 formats officiels avec zones sûres,
-  recadrage exact, déclinaison multi-réseaux en arrière-plan, enrichissement
-  du prompt, guides d'affichage et exports PNG/JPEG/ZIP locaux.
-- **Mémoire, coûts et fiabilité** — rappel sémantique des souvenirs (RRF),
-  tableau de bord des coûts 30 jours avec budgets mensuels par provider,
-  fiabilité des adaptateurs et recommandation de mission.
-- **Capacités agent YouTube et Studio vidéo** — gestion de chaîne et
-  publication YouTube, production de vidéos de présentation avec voix off,
-  sous-titres et miniature, et plugins déclaratifs, sans nouvelle interface :
-  tout se pilote en conversation, en CLI `glm` ou via MCP.
-- **Sécurité et confiance** — approbations révocables, liste noire prioritaire,
-  sandbox `bwrap`, défense anti prompt-injection (contenus externes encapsulés,
-  politique `log`/`strict`), cloud désactivable, aucune télémétrie ; releases
-  signées GPG et Minisign ; secrets au trousseau uniquement.
-- **Palette Ctrl+K** — 9 sources groupées (conversations, messages, documents,
-  bots, compétences, connecteurs, automatisations, prompts, réglages), sans
-  nouvel index, moins de 100 ms.
-- **Qualité mesurée** — `pnpm check` vert : 312 tests Vitest / 71 fichiers,
-  650 tests Rust passés (24 ignorés), 38 tests E2E / 11 fichiers ; axe-core : **0 violation**
-  sur les 14 vues auditées, ESLint strict + Prettier.
+## ✨ L'essentiel
 
-## Captures
+| | |
+|---|---|
+| **💬 Chat multi-providers** | Ollama local, OpenAI-compatible, Anthropic, Google Gemini : streaming, raisonnement, Markdown/GFM, code Shiki, Mermaid, pièces jointes, budgets, contexte Ollama réglable et modes d'effort. |
+| **🤖 Agents & sous-agents** | Flotte de 23 adaptateurs headless, routage provider/modèle vérifié, sous-agents à budget strict, bots compagnons (Dots) délégables (`delegate_to_bot`), worktrees Git isolés, Mission Control. |
+| **🔌 MCP & outils** | 11 serveurs MCP préconfigurés (Context7, Sequential Thinking, Memory, Fetch, Git, Time…), MCP stdio/HTTP/SSE, Computer Use Wayland, appels soumis à approbation. |
+| **📚 38 compétences intégrées** | SQL, regex, performance web, API REST, Docker, SEO, accessibilité, veille, formation, automatisation CLI, maths, veille technologique… déclenchées par nom, description ou mots-clés. |
+| **📄 Documents & RAG local** | PDF, DOCX, PPTX, XLSX/ODS, EPUB, HTML, Markdown, CSV et code : recherche hybride BM25 + embeddings, auto-RAG avec sources, OCR Tesseract, glisser-déposer. |
+| **🎙️ Voix & images** | Synthèse Piper locale, dictée Whisper / Superwhisper, conversation continue (VAD), génération ComfyUI/A1111 ou cloud opt-in (OpenAI, Gemini, OpenRouter) avec découverte des modèles. |
+| **🖼️ Galerie réseaux sociaux** | 24 formats officiels avec zones sûres, recadrage exact, déclinaisons multi-réseaux en file d'arrière-plan, enrichissement du prompt, guides et exports PNG/JPEG/ZIP. |
+| **🧠 Mémoire, coûts & fiabilité** | Rappel sémantique des souvenirs (RRF), tableau de bord des coûts 30 jours, budgets mensuels par provider, fiabilité des adaptateurs et recommandation de mission. |
+| **🧩 Studio, YouTube & vidéo** | Studio Git (CodeMirror 6, diffs, branches, blame, stash), agents YouTube et Studio vidéo (voix off, sous-titres, miniature), plugins déclaratifs. |
+| **🛡️ Sécurité & confiance** | Approbations révocables, liste noire prioritaire, sandbox `bwrap`, défense anti prompt-injection (`log`/`strict`), cloud désactivable, aucune télémétrie, releases signées GPG et Minisign. |
+| **⚡ Palette Ctrl+K** | 9 sources groupées (conversations, messages, documents, bots, compétences, connecteurs, automatisations, prompts, réglages), moins de 100 ms. |
+| **🌐 Serveur local & CLI `glm`** | API compatible OpenAI sur `127.0.0.1` (`/health`, `/v1/models`, `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`) et CLI `glm doctor`, `models`, `chat`, `serve`, `youtube`, `plugins`, `mcp`. |
+
+## 📸 Captures
 
 | | |
 |---|---|
 | ![Accueil](docs/screenshots/hero.png) | ![Conversation](docs/screenshots/chat.png) |
+| **Accueil — Graphite Aurora** | **Conversation & streaming** |
 | ![Palette Ctrl+K](docs/screenshots/palette.png) | ![Botothèque](docs/screenshots/bots.png) |
+| **Palette Ctrl+K** | **Botothèque & Dots** |
 | ![Connexions](docs/screenshots/connections.png) | ![Réglages](docs/screenshots/settings.png) |
+| **Connexions aux services** | **Réglages** |
 
-## Installation
+## 📘 Mode d'emploi complet
 
-Seuls le **paquet Arch local** et l'**AppImage** sont pris en charge.
+<img src="docs/assets/manuel-cover.png" width="170" align="right" alt="Couverture du mode d'emploi GLM Desktop" />
+
+Le guide utilisateur illustré de **37 pages** couvre toutes les capacités de
+l'application, du premier lancement aux missions d'agents et à la sauvegarde :
+
+- Découvrir GLM Desktop et l'interface en un coup d'œil
+- Converser efficacement, palette Ctrl+K et raccourcis clavier
+- Bots compagnons (Dots), 38 compétences intégrées, serveurs MCP
+- Connexions aux services, Studio Git, flotte d'agents et sous-agents
+- Automatisations, bibliothèque de prompts, documents et RAG
+- Images et Galerie, conversation vocale et voix, mémoire, coûts
+- Réglages, sécurité, confidentialité, sauvegardes `.glmbackup`
+- Import/export, CLI `glm`, dépannage et diagnostic
+
+[**📥 Télécharger le mode d'emploi complet (PDF — 5,6 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
+
+<sub>Édition décembre 2026 · version du guide 2.16.0 · 37 pages illustrées.</sub>
+
+<br clear="right" />
+
+## 🚀 Installation
+
+Deux canaux officiels : **paquet Arch local** (Arch, Omarchy, BigLinux/KDE
+Plasma) et **AppImage** universelle. Les releases sont signées GPG et Minisign.
 
 ```bash
 # Arch / Omarchy / BigLinux — paquet local
+git clone https://github.com/actionazero/glm-desktop.git
+cd glm-desktop
 makepkg -f --nodeps
 pkexec pacman -U glm-desktop-2.16.13-1-x86_64.pkg.tar.zst
 glm --version        # glm 2.16.13
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
-# AppImage
+# AppImage (depuis la dernière release)
 chmod +x GLM-Desktop_2.16.13_amd64.AppImage
 ./GLM-Desktop_2.16.13_amd64.AppImage
 ```
 
-Prérequis Arch / BigLinux : `base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1
-libsoup3`, plus `bubblewrap`, `wl-clipboard`, `tesseract`, `poppler`, `ollama`,
-`whisper-cpp`, `gnome-keyring`, ainsi que `ffmpeg` et `librsvg` pour le Studio
-vidéo (TTS Piper via `uv tool install piper-tts` ou le paquet BigLinux
-`piper-tts-bin`, `edge-tts` optionnel). Captures d'écran : `spectacle` +
-`xdg-desktop-portal-kde` sur BigLinux/KDE Plasma ; `grim` + `slurp` +
-`xdg-desktop-portal-hyprland` sur Omarchy/Hyprland. Computer Use clavier et
-pointeur : `wtype` + `wlrctl` (AUR) sous Hyprland/wlroots uniquement (non pris
-en charge par KWin). Détails : [docs/BIGLINUX.md](docs/BIGLINUX.md) et
-[docs/OMARCHY.md](docs/OMARCHY.md) — voir aussi
-[Prérequis](#développement).
+### Prérequis
+
+- **Arch / BigLinux** : `base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1 libsoup3`,
+  `bubblewrap`, `wl-clipboard`, `tesseract`, `poppler`, `ollama`, `whisper-cpp`,
+  `gnome-keyring`, `ffmpeg`, `librsvg`.
+- **Captures d'écran** : `spectacle` + `xdg-desktop-portal-kde` sur
+  **BigLinux/KDE Plasma** ; `grim` + `slurp` + `xdg-desktop-portal-hyprland`
+  sur **Omarchy/Hyprland**.
+- **Computer Use** : `wtype` + `wlrctl` (AUR) sous Wayland wlroots/Hyprland
+  uniquement (non pris en charge par KWin).
+- **TTS Piper** : `uv tool install piper-tts` (installe `~/.local/bin/piper`)
+  ou paquet BigLinux `piper-tts-bin`.
+- Guides dédiés : [docs/BIGLINUX.md](docs/BIGLINUX.md) et
+  [docs/OMARCHY.md](docs/OMARCHY.md).
 
 ### Vérifier les téléchargements
 
@@ -116,7 +128,7 @@ gpg --verify glm-desktop-2.16.13-1-x86_64.pkg.tar.zst.asc \
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé
 publique embarquée avant d’accepter un paquet.
 
-## Démarrage rapide
+## ⚡ Démarrage rapide
 
 1. Lancez GLM Desktop et choisissez un modèle dans la pastille en haut
    (`ollama pull qwen3:8b` pour un modèle local).
@@ -127,90 +139,46 @@ publique embarquée avant d’accepter un paquet.
 4. **Ctrl+K** : palette globale pour retrouver sessions, messages, documents,
    bots, compétences, connecteurs, automatisations, prompts et réglages.
 
-## Capacités agent : YouTube & Studio vidéo
+### BigLinux / KDE Plasma
 
-Une phrase dans la conversation suffit : « gère ma chaîne YouTube », « publie
-cette vidéo en privé avec une bonne description » ou « génère une vidéo de
-présentation professionnelle de 60 à 90 secondes sur … ». L'agent utilise les
-compétences intégrées `youtube-manager` et `video-producer` et les serveurs
-MCP `glm-youtube` / `glm-studio` ; **aucune nouvelle interface** n'est
-ajoutée et les **approbations standard restent inchangées** (publication
-privée par défaut, `public`/`publish_at` exigent une confirmation explicite
-dans le chat).
+- Wayland natif et identifiant `glm-desktop` aligné sur le `.desktop` (icône et
+  nom corrects dans KWin).
+- Captures d'écran via **Spectacle** ; `grim`/`wtype`/`wlrctl` (wlroots) ne
+  sont pas pris en charge par KWin et renvoient un message explicite.
+- Règles de fenêtre KWin, raccourci `Meta+G`, fallback NVIDIA
+  `WEBKIT_DISABLE_DMABUF_RENDERER=1` et service Ollama utilisateur : voir
+  [docs/BIGLINUX.md](docs/BIGLINUX.md).
 
-- **Prérequis Studio vidéo** : `ffmpeg`/`ffprobe`, `librsvg`
-  (`rsvg-convert`) et un moteur TTS — la voix Piper locale de l'application
-  (`piper` + voix `.onnx`) est utilisée en priorité, `edge-tts` reste
-  optionnel. `glm doctor` affiche l'état des lignes `Studio`.
-- **Prérequis YouTube** : créer un projet Google Cloud, activer **YouTube
-  Data API v3** et **YouTube Analytics API**, créer un client OAuth de type
-  **Application de bureau**, puis lancer
-  `glm youtube login --client <chemin/client.json>`. `glm youtube status`
-  affiche la chaîne, les scopes et la validité du jeton ; `glm youtube logout`
-  supprime les jetons. Le client OAuth et les jetons restent dans le Secret
-  Service (jamais en SQLite).
-- **CLI utile** : `glm doctor`, `glm youtube status`,
-  `glm plugins list|check|install|remove`, `glm mcp serve-youtube`,
-  `glm mcp serve-studio`. Formats détaillés :
-  [docs/STORYBOARD.md](docs/STORYBOARD.md) et
-  [docs/PLUGIN_GUIDE.md](docs/PLUGIN_GUIDE.md).
-- **Plugins de capacité** : un dossier `plugin.json` déclaratif ajoute des
-  compétences et des serveurs MCP sans recompiler ni toucher à l'interface ;
-  exemple fonctionnel `examples/plugin-hello`.
+## 🗂️ Documentation
 
-## Fonctionnalités en détail
+- [BIGLINUX](docs/BIGLINUX.md) — intégration KDE Plasma (BigLinux), KWin, Spectacle, Secret Service
+- [OMARCHY](docs/OMARCHY.md) — intégration Hyprland, raccourcis, notifications
+- [ARCHITECTURE](docs/ARCHITECTURE.md) — crates, flux, serveur local, données, palette
+- [PROVIDERS](docs/PROVIDERS.md) — providers, tool-calling, 11 connecteurs
+- [ADAPTERS](docs/ADAPTERS.md) — 23 adaptateurs de la flotte
+- [COMPUTER_USE](docs/COMPUTER_USE.md) — captures et contrôle Wayland
+- [STORYBOARD](docs/STORYBOARD.md) — format storyboard, rendu et sortie du Studio vidéo
+- [PLUGIN_GUIDE](docs/PLUGIN_GUIDE.md) — plugins déclaratifs, permissions et exemple
+- [PERFORMANCE](docs/PERFORMANCE.md) — mesures réelles et optimisations
+- [DESIGN](docs/DESIGN.md) — design system Graphite Aurora
+- [PACKAGING](packaging/README.md) — paquet Arch local et AppImage
+- [RELEASE](docs/RELEASE.md) — clés, signatures, publication et vérification
+- [DECISIONS](docs/DECISIONS.md) — choix techniques
+- [CHANGELOG](docs/CHANGELOG.md) — historique des versions et preuves
+- [SÉCURITÉ](SECURITY.md) · [CONTRIBUER](CONTRIBUTING.md)
 
-- **Chat** : sessions SQLite, édition, régénération, branchement, recherche
-  hybride, export Markdown/HTML/PDF ; fournisseurs préconfigurés (DeepSeek,
-  OpenRouter, Mistral, xAI, Groq, Together, LM Studio, vLLM/llama.cpp,
-  Ollama…). Voir [docs/PROVIDERS.md](docs/PROVIDERS.md).
-- **Agents** : 23 adaptateurs de flotte, routage fournisseur/modèle vérifié,
-  sous-agents à budget strict, MCP, Computer Use, Mission Control, tâches
-  d’arrière-plan. Voir [docs/ADAPTERS.md](docs/ADAPTERS.md).
-- **Documents et recherche** : RAG hybride local (PDF, DOCX, PPTX, XLSX/ODS,
-  EPUB, HTML, TXT, Markdown, CSV, code), `rag_search`, `web_search` DeepSeek
-  et `web_fetch` avec anti-SSRF et approbation réseau.
-- **Images et voix** : ComfyUI/A1111 local ou cloud opt-in (OpenAI, Gemini, OpenRouter) avec détection des modèles disponibles, galerie et studio réseaux sociaux, OCR tesseract ; dictée Superwhisper, Piper, VAD et conversation continue.
-- **Données** : bundle `.glmbackup`, Doctor Données, sauvegardes
-  pré-migration avec rotation 3, restauration sécurisée. Voir
-  [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-- **Serveur local compatible OpenAI** : `GET /health`, `GET /v1/models`,
-  `POST /v1/chat/completions` (JSON/SSE), `POST /v1/completions`,
-  `POST /v1/embeddings` (256 dimensions, repli local lexical) ; écoute
-  `127.0.0.1`, jeton Bearer optionnel, paramètres d’échantillonnage validés,
-  `tools`/`tool_choice` relayés au provider sans jamais exécuter d’outil
-  (allowlist explicite, liste noire prioritaire).
-- **CLI `glm`** : `doctor`, `doctor benchmark`, `models`, `chat`, `serve`,
-  `conversations import|list`, `automations list|run`, `prompts list|export`.
-  Voir `glm help`.
-- **Import** : ChatGPT (`conversations.json`), Claude (`chat_messages`) et GLM
-  Desktop ; aperçu, doublons ignorés, métadonnées source conservées.
-- **Studio Git** : explorateur, CodeMirror 6, diff unifié/côte à côte,
-  branches, blame et stash ; secrets et dossiers de build exclus.
+## 🧪 Qualité et sécurité
 
-### Galerie — réseaux sociaux
-
-La Galerie propose un catalogue unique de 24 presets (Instagram, TikTok, YouTube, X, LinkedIn, Facebook, Pinterest, Threads, carrés génériques et Personnalisé) avec recherche, favoris persistés et aperçu au bon ratio. La génération adapte le prompt au réseau (« Adapter au réseau »), applique un recadrage couverture exact avec ancrage et garde-fou d'upscale à 110 %, puis conserve les métadonnées (plateforme, preset, prompt utilisé) par image. Les déclinaisons multi-réseaux passent par une file en arrière-plan (dérivation ou régénération, progression, annulation, reprise silencieuse), avec zones sûres superposables, export PNG/JPEG/ZIP nommé `<plateforme>-<preset>-<slug>` et outil agent `generate_image` acceptant un `preset`.
-
-## Qualité et sécurité
-
-- `pnpm check` : `pnpm lint` (ESLint strict + Prettier), typecheck,
-  **306 Vitest / 70 fichiers**, `cargo fmt --check`, clippy `-D warnings`,
-  **637 tests Rust passés / 24 ignorés**, **38 E2E / 11 fichiers** (mocks
-  locaux déterministes : streaming SSE, connecteurs, sauvegarde stateful,
-  palette, galerie réseaux sociaux, axe-core et clavier).
-- **Acceptation** : axe-core WCAG 2/2.1 A/AA sur accueil, chat, connexions et
-  réglages → **0 violation** ; piège de focus Tab/Shift+Tab dans les modales et
-  la palette avec retour au déclencheur.
-- **Audits** : `cargo audit` 0 vulnérabilité (2 avertissements « unmaintained »
-  tolérés : `chrono`, `ttf-parser`), `cargo deny check` OK,
-  `pnpm audit --prod` sans vulnérabilité connue.
+- **Frontend** : ESLint strict + Prettier, typecheck TypeScript, **321 tests Vitest / 72 fichiers**,
+  E2E Playwright déterministes, axe-core WCAG 2/2.1 A/AA (**0 violation** sur les vues auditées).
+- **Rust** : `cargo fmt --check`, clippy `-D warnings`, tests unitaires et d'intégration
+  (plateforme, Computer Use, updater Minisign, réglages, images, backup…).
 - **Sécurité** : politique complète dans [SECURITY.md](SECURITY.md)
-  (signalement privé GitHub Security Advisories, délais 72 h / 7 jours,
-  périmètre et hors périmètre). Conventions et process de release :
-  [CONTRIBUTING.md](CONTRIBUTING.md).
+  (signalement privé GitHub Security Advisories, délais 72 h / 7 jours) ;
+  sandbox `bwrap`, approbations révocables, secrets au Secret Service, zéro télémétrie.
+- **Releases** : paquets signés GPG et Minisign, SHA256SUMS vérifiable.
 
-## Développement
+## 🛠️ Développement
 
 ```bash
 # Prérequis Arch / Omarchy (remplacer grim/slurp par spectacle sous BigLinux/KDE Plasma)
@@ -233,41 +201,31 @@ pnpm e2e           # Playwright (Chrome système ou Chromium)
 Build : `pnpm tauri build --bundles appimage` pour l’AppImage ;
 `makepkg -f --nodeps` pour le paquet Arch local.
 
-## Architecture
+## 🏗️ Architecture
 
 ```
 apps/desktop/     Tauri 2 + React 19 (UI + backend Rust)
 crates/           glm-core, glm-llm, glm-server, glm-connect, glm-agents,
                   glm-mcp, glm-memory, glm-voice, glm-tools, glm-cli,
                   glm-youtube, glm-studio, glm-plugins
-                  (le rendu des avatars Dot vit côté UI TypeScript)
 packages/ui       tokens Graphite Aurora
 packages/shared   types IPC
 packaging/        .desktop, clé GPG de signature
-docs/             architecture, providers, adapters, performances, release, changelog
+docs/             guides, architecture, captures, mode d'emploi PDF, page HTML
 ```
 
-SQLite **schéma v31** (migrations idempotentes, FTS5, RAG, sauvegarde) ;
+SQLite **schéma v32** (migrations idempotentes, FTS5, RAG, sauvegarde) ;
 secrets dans le Secret Service ; outils sandboxés `bwrap`. Détails :
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Documentation
+## 🌐 Page HTML de l'application
 
-- [PROVIDERS](docs/PROVIDERS.md) — providers, tool-calling, 11 connecteurs
-- [ADAPTERS](docs/ADAPTERS.md) — 23 adaptateurs de la flotte (généré depuis le registre)
-- [ARCHITECTURE](docs/ARCHITECTURE.md) — crates, flux, serveur local, données, palette
-- [STORYBOARD](docs/STORYBOARD.md) — format storyboard, rendu et sortie du Studio vidéo
-- [PLUGIN_GUIDE](docs/PLUGIN_GUIDE.md) — plugins déclaratifs, permissions et exemple
-- [PERFORMANCE](docs/PERFORMANCE.md) — mesures réelles et optimisations 2.12
-- [DESIGN](docs/DESIGN.md) — design system Graphite Aurora
-- [OMARCHY](docs/OMARCHY.md) — intégration Hyprland, raccourcis, notifications
-- [BIGLINUX](docs/BIGLINUX.md) — intégration KDE Plasma (BigLinux), fenêtres KWin, captures Spectacle, limites KWin
-- [PACKAGING](packaging/README.md) — paquet Arch local et AppImage
-- [RELEASE](docs/RELEASE.md) — clés, signatures, publication et vérification
-- [DECISIONS](docs/DECISIONS.md) — choix techniques
-- [SÉCURITÉ](SECURITY.md) · [CONTRIBUER](CONTRIBUTING.md) · [CHANGELOG](docs/CHANGELOG.md)
+La page vitrine statique se trouve dans [`docs/index.html`](docs/index.html)
+(assets dans `docs/assets/` et `docs/screenshots/`) et est publiée via GitHub
+Pages à l'adresse **https://actionazero.github.io/glm-desktop/** lorsque
+Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
 
-## Limites connues
+## 📌 Limites connues
 
 - **Canaux pris en charge** : paquet Arch local et AppImage uniquement.
 - **Secrets des bundles** : inclus uniquement sur demande explicite, stockés en
@@ -282,13 +240,13 @@ secrets dans le Secret Service ; outils sandboxés `bwrap`. Détails :
 - **Import** : seuls les trois formats documentés sont reconnus ; pièces
   jointes, images et tool calls des exports ne sont pas réimportés.
 
-## Contribuer
+## 🤝 Contribuer
 
 Issues et suggestions via les modèles GitHub ; lire
 [CONTRIBUTING.md](CONTRIBUTING.md), créer une branche, lancer `pnpm check`
 puis ouvrir une pull request. Vulnérabilités : signalement privé via
 [SECURITY.md](SECURITY.md). Aucun secret ne doit être commité.
 
-## Licence
+## 📄 Licence
 
-[MIT](LICENSE).
+[MIT](LICENSE) — Action Azero.
