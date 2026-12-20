@@ -2,6 +2,56 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.16.18] — 2026-12-20
+
+### Ajouté / Modifié
+- **Routage intelligent des outils** (`apps/desktop/src-tauri/src/tool_router.rs`) :
+  le registre complet (outils intégrés, compétences, MCP, connecteurs) reste
+  chargé pour l'exécution et les approbations, mais seuls les outils
+  pertinents pour la demande courante et le contexte immédiat sont exposés au
+  modèle — fini l'envoi des ~180 définitions MCP/integrations à chaque tour.
+  - socle `CORE_TOOLS` (13 outils : fichiers, shell, web, RAG, mémoire,
+    délégation) toujours disponible ;
+  - groupes intégrés activés par déclencheurs bilingues (fichiers, tâches
+    d'arrière-plan, sous-agents/worktrees, navigateur Playwright, images,
+    OCR, Computer Use, prompts/ressources MCP) ;
+  - serveurs MCP activés uniquement si pertinents (docs Context7, Git, Time,
+    Memory, Fetch, YouTube, Studio, ArtCraft, plugin…) ; les doublons
+    `mcp__glm-builtin__web_search/web_fetch`, `mcp__playwright__*` et
+    `mcp__filesystem__*` restent masqués par défaut (les outils intégrés les
+    couvrent) ;
+  - connecteurs sélectionnés par service (Gmail, Slack, GitHub, Notion…), et
+    au maximum 3 outils `skill__*` dont la description correspond à la
+    demande (les corps des compétences pertinentes sont déjà injectés dans
+    le prompt système) ;
+  - journal diagnostic `GLM_TOOLS_SELECTED n sur N (...)`.
+  - Exemple : une recherche simple n'expose plus qu'une quinzaine d'outils au
+    lieu de tout le catalogue, ce qui divise fortement les tokens de prompt
+    et évite les dépassements `num_ctx` avec Qwen3.5 local.
+- Tests `tool_router` ajoutés (sélection simple, MCP ciblés, compétences
+  plafonnées, réduction réelle du catalogue) ; clippy `-D warnings` OK.
+- **Version 2.16.18** alignée dans le workspace Cargo, `Cargo.lock`, les
+  manifests npm/Tauri, le `PKGBUILD` et la documentation. Aucun changement de
+  schéma SQLite, aucune nouvelle dépendance.
+
+### Vérifié
+- Rust : `cargo fmt --check`, `cargo clippy -p glm-desktop --lib -D warnings`,
+  tests `tool_router::tests` (4).
+- Application installée sur BigLinux/KDE Plasma : lancement et `glm doctor` OK.
+
+### Assets
+- `glm-desktop-2.16.18-1-x86_64.pkg.tar.zst` (20 805 044 octets, SHA256
+  `46b34cda0dae3874b60f8f68cc58eedf3f782243fe0c05e92f06f70c8a735dbf`) ;
+- `GLM-Desktop_2.16.18_amd64.AppImage` (122 755 576 octets, SHA256
+  `6e4d9574e423c75371c11da13c24f1439311f80c81135d4d63473aaf07163731`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig`.
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.16.18-1`,
+  `glm --version` = `glm 2.16.18`, `glm doctor` OK (`BigLinux · Wayland
+  (KDE Plasma)`), `pacman -Qkk` = 23 fichiers / 0 fichier modifié, démarrage
+  installé `GLM_STARTUP_MS=1109`.
+
 ## [2.16.17] — 2026-12-20
 
 ### Corrigé
