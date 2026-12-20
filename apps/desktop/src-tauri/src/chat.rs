@@ -248,34 +248,6 @@ pub fn start_generation<R: Runtime>(
                     .unwrap_or(true)
         })
         .collect();
-    // Routage intelligent : n'exposer au modèle que les outils pertinents pour
-    // la demande courante (et le contexte immédiat), tout en gardant le
-    // registre complet pour l'exécution et les approbations.
-    let selection_query = {
-        let mut parts: Vec<String> = Vec::new();
-        if let Some(last_user) = conversation
-            .iter()
-            .rev()
-            .find(|message| message.role == Role::User)
-        {
-            parts.push(last_user.content.chars().take(2_000).collect());
-        }
-        if let Some(last_assistant) = conversation
-            .iter()
-            .rev()
-            .find(|message| message.role == Role::Assistant)
-        {
-            parts.push(last_assistant.content.chars().take(400).collect());
-        }
-        parts.join("\n")
-    };
-    let selected_tools = crate::tool_router::select_for_query(&registry, &selection_query);
-    eprintln!(
-        "GLM_TOOLS_SELECTED {} sur {} ({})",
-        selected_tools.len(),
-        registry.len(),
-        crate::tool_router::selection_summary(&selected_tools)
-    );
     // Paramètres de génération propres au bot (défauts neutres si absents).
     let sampling = sampling_for_bot(session_bot.as_ref());
     // Texte utilisateur le plus récent, pour l'extraction de mémoire à la fin.
@@ -363,7 +335,7 @@ pub fn start_generation<R: Runtime>(
                 break;
             }
             inject_subagent_reports(&mut conversation, state.take_subagent_reports(&session_id));
-            let definitions: Vec<_> = selected_tools
+            let definitions: Vec<_> = registry
                 .iter()
                 .map(|spec| spec.definition.clone())
                 .collect();
