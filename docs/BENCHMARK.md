@@ -270,6 +270,41 @@ Le poste actuel contient `qwen3.5:4b`, `qwen3.5-0.8b-bf16`,
 `mmproj-bf16` et `nomic-embed-text` ; `minicpm5-2b` n'est plus retenu. Les 9B
 et 3B restent retirés.
 
+## Capacité planificateur (2.22.0)
+
+`glm-agent-benchmark --planner-only --provider <id> --model <modèle>` exécute
+le planificateur sur les cinq objectifs du benchmark, valide le JSON et écrit
+le résultat dans la base (`fleet.plannerCapability`). Le seuil d'admission est
+**3/5**. L'interface propose la même validation dans Réglages → Flotte →
+Planificateur.
+
+Résultats réels sur le poste de validation :
+
+| Planificateur | Génération max | Validés | Commentaire |
+|---|---:|---:|---|
+| `qwen3.5-0.8b-bf16:latest`, non-thinking | 4 096 | **2/5** | document/audit valides ; bug-fix, research et long-mission échouent |
+| `qwen3.5-0.8b-bf16:latest`, non-thinking | 8 192 | **2/5** | bug-fix/research valides ; document, audit et long-mission échouent ; plans très longs |
+| Qwen3.5-0.8B HF du POC (40 exemples, 5 holdout) | 4 096 | **3/5** | modèle de base ; le LoRA compact tombe à 1/5 |
+
+Le 0,8B reste donc refusé par le garde-fou ; le plafond de génération du
+planificateur est fixé à 4 096 tokens. Le 4B reste le planificateur local de
+référence, avec la suite complète **5/5** mesurée en 2.21.0.
+
+Le benchmark accepte un planificateur distinct du worker :
+
+```bash
+glm-agent-benchmark --provider ollama-local --model qwen3.5:4b \
+  --planner-provider deepseek --planner-model deepseek-flash \
+  --task bug-fix
+```
+
+Mesure : planificateur `deepseek-flash` + worker local `qwen3.5:4b`, tâche
+`bug-fix`, **1/1** en 141,8 s, vérification déterministe réussie, coût
+planificateur 0,0006 $. Le POC complet (`glm-planner-forge`) est conservé
+hors du dépôt : 40 missions, 5 holdout, LoRA r=16, 13,3 M paramètres,
+975 s sur la GTX 1660 Ti (FP16, fallback PyTorch car sm_75 ne supporte pas
+les kernels BF16 FLA).
+
 ## Limites connues
 
 - Les tâches intégrées sont synthétiques et courtes ; `--repo` permet un dépôt
@@ -283,6 +318,6 @@ et 3B restent retirés.
 - Le local 4B prend 348–509 s sur `bug-fix` et 2 443,7 s pour la suite
   complète ; le 0,8B est plus rapide en chat mais échoue au planificateur.
   Pour une latence inférieure, un provider cloud reste préférable.
-- Le 0,8B est utilisable en chat simple mais échoue à la planification des
-  missions ; il ne remplace pas le 2,5B. Le projet `mmproj` seul n'est pas un
-  modèle de chat.
+- Le 0,8B est utilisable en chat simple ; sa capacité planificateur réelle est
+  de 2/5 et il reste refusé pour les missions. Le projet `mmproj` seul n'est
+  pas un modèle de chat.

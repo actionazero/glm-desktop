@@ -10,6 +10,7 @@ if [ "$#" -ne 1 ]; then
   exit 2
 fi
 FILE="$1"
+FILE="$(realpath "$FILE")"
 if [ ! -f "$FILE" ]; then
   echo "fichier introuvable : $FILE" >&2
   exit 1

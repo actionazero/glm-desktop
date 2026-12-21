@@ -65,7 +65,12 @@
   de VRAM. Le doctor et le repli de chat choisissent le plus grand modèle qui
   tient dans ~60 % de la VRAM (6 Go → 4B, 12 Go → 9B, 24 Go → 14B,
   32 Go → 32B). Les modèles < 2B (dont le 0,8B) sont signalés « chat seul »
-  et refusés pour les missions.
+  et refusés pour les missions, sauf capacité planificateur validée sur les
+  cinq objectifs du benchmark (seuil 3/5). Le 0,8B obtient 2/5 sur le poste
+  de validation et reste refusé ; le 4B reste le planificateur local.
+  Le planificateur peut être séparé du worker (Réglages → Flotte →
+  Planificateur) : un planner cloud rapide avec le worker local 4B est validé
+  sur `bug-fix` en 141,8 s.
 
 Détail et critères : [docs/MODULES.md](docs/MODULES.md).
 
@@ -112,13 +117,13 @@ Plasma) et **AppImage** universelle. Les releases sont signées GPG et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.21.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.21.0
+pkexec pacman -U glm-desktop-2.22.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.22.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.21.0_amd64.AppImage
-./GLM-Desktop_2.21.0_amd64.AppImage
+chmod +x GLM-Desktop_2.22.0_amd64.AppImage
+./GLM-Desktop_2.22.0_amd64.AppImage
 ```
 
 ### Prérequis

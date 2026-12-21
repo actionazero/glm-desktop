@@ -2,6 +2,65 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.0] — 2026-12-21
+
+### Ajouté
+- **Planificateur distinct du worker** : Réglages → Flotte → Planificateur
+  expose `fleet.plannerProvider`, `fleet.plannerModel` et un modèle séparé du
+  worker actif. La résolution donne la priorité aux réglages explicites, puis
+  au planificateur stocké, puis au modèle actif. La vérification et la revue
+  de merge restent sur le worker.
+- **Mode non-thinking du planificateur** : réglage
+  `fleet.plannerDisableThinking` ; Ollama transmet `think: false` au chat de
+  planification. La génération est bornée à 4 096 tokens pour éviter les plans
+  interminables des petits modèles locaux.
+- **Capacité planificateur validée** : les cinq objectifs du benchmark sont
+  exécutés par le planificateur depuis Réglages → Flotte, ou avec
+  `glm-agent-benchmark --planner-only`. Le résultat est enregistré dans
+  `fleet.plannerCapability` (seuil 3/5) et un modèle local de moins de 2B n'est
+  accepté que s'il a réussi cette validation.
+- **Benchmark à planificateur séparé** :
+  `--planner-provider`/`--planner-model` pour un run complet avec un worker
+  distinct.
+
+### Modifié
+- Le garde-fou ne repose plus uniquement sur la taille pour les petits
+  modèles locaux ; le message renvoie vers l'interface ou le benchmark.
+- Le résolveur du planificateur ne laisse plus le modèle actif écraser les
+  réglages `fleet.planner*` ; les tâches `verify` et `merge_review` utilisent
+  le worker actif.
+
+### Vérifié
+- `qwen3.5:4b` reste **5/5** sur la suite locale (mesure 2.21.0) ; la
+  vérification et la revue utilisent désormais explicitement ce worker.
+- `qwen3.5-0.8b-bf16` : le mode non-thinking produit des plans, mais la
+  validation réelle donne **2/5** (seuil 3/5) à 4 096 et 8 192 tokens. Le
+  garde-fou le refuse donc pour la planification ; il reste utilisable en chat.
+- Planificateur DeepSeek `deepseek-flash` + worker local `qwen3.5:4b`,
+  tâche `bug-fix` : **1/1** en 141,8 s, vérification déterministe réussie,
+  coût planificateur 0,0006 $.
+- `cargo test -p glm-llm` **34 passés / 2 ignorés** ;
+  `cargo test -p glm-desktop --lib` **322 passés / 19 ignorés** ;
+  `pnpm lint`, `pnpm --filter @glm/desktop typecheck` et
+  `pnpm --filter @glm/desktop test` : **344 tests Vitest / 76 fichiers** ;
+  `cargo clippy` workspace et feature `benchmark` OK.
+
+### Limites
+- Le 0,8B n'atteint pas 3 objectifs sur 5 : le POC fine-tuné (1/5) et le
+  modèle de base (2/5 en local) ne justifient pas son admission comme
+  planificateur. Le 4B reste le planificateur local de référence.
+- La validation 0,8B est lente (plusieurs minutes par plan) et produit des
+  plans très longs. Le plafond de 4 096 tokens est conservé.
+- Le forfait cloud reste nécessaire pour un planificateur rapide ; le worker
+  peut rester local.
+
+### Assets
+- `glm-desktop-2.22.0-1-x86_64.pkg.tar.zst` (17 748 638 octets, SHA256
+  `6b2906bf4e3d5024ad111070b355d1da41d061f7e7ecbf1e966fbb71c0a9cfc2`) ;
+- `GLM-Desktop_2.22.0_amd64.AppImage` (122 964 472 octets, SHA256
+  `bbd9d89a87ab03be33f131bc122eb08689c8eb6c322b8a32cb2cf586e7e5fd21`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig`.
+
 ## [2.21.0] — 2026-12-21
 
 ### Ajouté
