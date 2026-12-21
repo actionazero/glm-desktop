@@ -1,0 +1,111 @@
+{
+  "suite": "agentic",
+  "generatedAt": 1797847575699,
+  "dryRun": false,
+  "repeats": 2,
+  "tasksTotal": 1,
+  "comparison": [
+    {
+      "providerId": "ollama-local",
+      "model": "qwen3.5:4b",
+      "runs": 2,
+      "tasksTotal": 2,
+      "tasksSuccess": 2,
+      "successRate": 1.0,
+      "perRunSuccess": [1.0, 1.0],
+      "meanDurationMs": 390670,
+      "totalDurationMs": 781341,
+      "meanCostUsd": 0.0,
+      "totalCostUsd": 0.0,
+      "totalApprovals": 0
+    }
+  ],
+  "reports": [
+    {
+      "suite": "agentic",
+      "generatedAt": 1797847139343,
+      "providerId": "ollama-local",
+      "model": "qwen3.5:4b",
+      "dryRun": false,
+      "tasksTotal": 1,
+      "tasksSuccess": 1,
+      "successRate": 1.0,
+      "totalDurationMs": 348904,
+      "totalCostUsd": 0.0,
+      "totalApprovals": 0,
+      "sourceDb": "/home/azero/.local/share/glm-desktop/glm.db",
+      "workspace": null,
+      "tasks": [
+        {
+          "id": "bug-fix",
+          "title": "Correction de bug Python",
+          "goal": "Corrige le bug de calcul dans calculator.py afin que les tests unitaires passent.",
+          "verifyCommand": "python3 -m unittest -q",
+          "success": true,
+          "status": "done",
+          "timedOut": false,
+          "integrityOk": true,
+          "protectedFilesChanged": [],
+          "durationMs": 348904,
+          "costUsd": 0.0,
+          "promptTokens": 146876,
+          "evalTokens": 14618,
+          "subagentRuns": 6,
+          "orchestrationCalls": 2,
+          "approvals": 0,
+          "replans": 0,
+          "tasks": 6,
+          "tasksDone": 6,
+          "missionId": "8514c39a-bf05-4698-b407-caf4007d0c51",
+          "verificationPassed": true,
+          "verifyExitCode": 0,
+          "error": null,
+          "report": "Mission 8514c39a-bf05-4698-b407-caf4007d0c51 — terminée\n\nObjectif : Corrige le bug de calcul dans calculator.py afin que les tests unitaires passent.\n\nWorktree d'intégration : /tmp/.tmpEV8Umf/data/glm-desktop/worktrees/8514c39a-bf05-4698-b407-caf4007d0c51 (branche glm/8514c39a), commit 91e00096bff3\nDurée : 297.9 s\nCoût : 0.0000 $ (workers 0.0000 $, planner 0.0000 $, vérificateur 0.0000 $, replan 0.0000 $)\nJetons : 146876 entrée / 14618 sortie\n\nTâches :\n- t1 [benchmark-worker] : done (commit 91e00096bff3)\n- t2 [benchmark-worker] : done\n- t3 [benchmark-worker] : done\n- t4 [benchmark-worker] : done\n- t5 [benchmark-worker] : done\n- t6 [benchmark-worker] : done\n\nVérification déterministe : réussie — python3 -m unittest -q (code 0)\nSortie :\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK\n\n\nVERDICT: PASS\nRésumé: Les critères d'acceptation sont validés selon les preuves fournies. La vérification déterministe confirme le succès de la commande `python3 -m unittest -q` avec un code de sortie 0. Les rapports de tâches et le diff intégré confirment que la logique de calcul a été corrigée pour l'addition, satisfaisant ainsi la condition que `add(2, 3)` retourne 5.\n"
+        }
+      ]
+    },
+    {
+      "suite": "agentic",
+      "generatedAt": 1797847575697,
+      "providerId": "ollama-local",
+      "model": "qwen3.5:4b",
+      "dryRun": false,
+      "tasksTotal": 1,
+      "tasksSuccess": 1,
+      "successRate": 1.0,
+      "totalDurationMs": 432437,
+      "totalCostUsd": 0.0,
+      "totalApprovals": 0,
+      "sourceDb": "/home/azero/.local/share/glm-desktop/glm.db",
+      "workspace": null,
+      "tasks": [
+        {
+          "id": "bug-fix",
+          "title": "Correction de bug Python",
+          "goal": "Corrige le bug de calcul dans calculator.py afin que les tests unitaires passent.",
+          "verifyCommand": "python3 -m unittest -q",
+          "success": true,
+          "status": "done",
+          "timedOut": false,
+          "integrityOk": true,
+          "protectedFilesChanged": [],
+          "durationMs": 432437,
+          "costUsd": 0.0,
+          "promptTokens": 159281,
+          "evalTokens": 16118,
+          "subagentRuns": 6,
+          "orchestrationCalls": 2,
+          "approvals": 0,
+          "replans": 0,
+          "tasks": 6,
+          "tasksDone": 6,
+          "missionId": "0f746eb2-ae43-43eb-b875-08dd156eaecc",
+          "verificationPassed": true,
+          "verifyExitCode": 0,
+          "error": null,
+          "report": "Mission 0f746eb2-ae43-43eb-b875-08dd156eaecc — terminée\n\nObjectif : Corrige le bug de calcul dans calculator.py afin que les tests unitaires passent.\n\nWorktree d'intégration : /tmp/.tmpzWFlxB/data/glm-desktop/worktrees/0f746eb2-ae43-43eb-b875-08dd156eaecc (branche glm/0f746eb2), commit 4e3acfd385df\nDurée : 366.9 s\nCoût : 0.0000 $ (workers 0.0000 $, planner 0.0000 $, vérificateur 0.0000 $, replan 0.0000 $)\nJetons : 159281 entrée / 16118 sortie\n\nTâches :\n- t1 [benchmark-worker] : done (commit 25f001fcfbd7)\n- t2 [benchmark-worker] : done\n- t3 [benchmark-worker] : done (commit 4e3acfd385df)\n- t4 [benchmark-worker] : done\n- t5 [benchmark-worker] : done\n- t6 [benchmark-worker] : done\n\nVérification déterministe : réussie — python3 -m unittest -q (code 0)\nSortie :\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK\n\n\nVERDICT: PASS\nRésumé: Les critères d'acceptation sont satisfaits. La vérification déterministe confirmée dans le contenu non fiable indique que l'exécution de `python3 -m unittest -q` est successful (code 0) et que la fonction `add` fonctionne correctement.\n"
+        }
+      ]
+    }
+  ]
+}

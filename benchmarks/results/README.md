@@ -24,6 +24,12 @@ clé API n'est incluse.
   « réponse vide du planificateur », 0 sous-agent. Un appel `glm chat` simple
   a répondu `OK` (353 tokens de prompt, 69 d'évaluation) : le 0,8B est
   utilisable en chat, pas pour les missions.
+- `qwen3.5-4b-bug-fix-repeat.json` : deux runs de `qwen3.5:4b` sur `bug-fix`
+  à 900 s, **2/2** (348,9 s puis 432,4 s, moyenne 390,7 s). C'est le modèle
+  retenu pour les missions sur la configuration 16 Go RAM / 6 Go VRAM.
+- `qwen3.5-4b-full.json` : suite complète de `qwen3.5:4b` à 900 s, **5/5**
+  en 2 443,7 s (bug-fix 509,4 s, document 380,7 s, audit 595,1 s, research
+  355,2 s, long-mission 603,2 s).
 
 La base réelle n'est jamais modifiée : le runner en copie une lecture seule et
 redirige `XDG_DATA_HOME`.

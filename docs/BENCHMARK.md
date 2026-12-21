@@ -234,9 +234,10 @@ moment du timeout.
 ## Modèles locaux
 
 Mesures complémentaires sur `bug-fix`, sur le poste de validation. Le 9B et le
-4B ont été testés à 300 s, puis retirés ; le 2,5B a été le modèle local retenu
-pour la 2.20.0. Un test complémentaire avec `qwen3.5-0.8b-bf16` a été fait
-après la release.
+4B Qwen ont été testés à 300 s ; le 9B a été retiré, le 4B est retenu après un
+test à 900 s. Le 2,5B a été le modèle local retenu pour la 2.20.0. Pour la
+configuration 16 Go RAM / 6 Go VRAM, `qwen3.5:4b` est retenu pour les
+missions ; `qwen3.5-0.8b-bf16` a été testé en complément comme modèle de chat.
 
 | Modèle | Timeout | Runs | Succès | Durées | Commentaire |
 |---|---:|---:|---:|---:|---|
@@ -244,20 +245,26 @@ après la release.
 | `qwen3.5:4b` | 300 s | 1 | 0/1 | 381,1 s | timeout, retiré |
 | `minicpm5-2b-q4_k_m:latest` | 300 s | 2 | 1/2 | 240,1 s ; 423,2 s | un OK, un timeout |
 | `minicpm5-2b-q4_k_m:latest` | 900 s | 2 | 2/2 | 820,1 s ; 335,4 s | `minicpm5-2b-repeat.json`, moyenne 577,7 s |
+| `qwen3.5:4b` | 900 s | 2 | 2/2 | 348,9 s ; 432,4 s | `qwen3.5-4b-bug-fix-repeat.json`, moyenne 390,7 s |
 | `qwen3.5-0.8b-bf16:latest` | 300 s | 1 | 0/1 | 470,9 s | réponse vide du planificateur ; chat simple OK |
 
 Le run à 300 s en échec est conservé dans
 `benchmarks/results/minicpm5-2b-bug-fix.json` ; le run répété à 900 s est dans
 `benchmarks/results/minicpm5-2b-repeat.json`. Le 2,5B est donc fonctionnel mais
 lent et variable : il faut un timeout long (900 s) pour une mission locale. Le
-9B et le 4B ne sont pas retenus. Le test `qwen3.5-0.8b-bf16` est conservé dans
+9B n'est pas retenu pour 6 Go de VRAM. `qwen3.5:4b` passe **2/2 à 900 s**
+(348,9 s puis 432,4 s, moyenne 390,7 s) : il est retenu pour les missions sur
+cette configuration ; à 300 s, ce modèle avait dépassé le timeout. La suite
+complète **5/5** passe en **2 443,7 s** (bug-fix 509,4 s, document 380,7 s,
+audit 595,1 s, research 355,2 s, long-mission 603,2 s) dans
+`benchmarks/results/qwen3.5-4b-full.json`. Le test
+`qwen3.5-0.8b-bf16` est conservé dans
 `benchmarks/results/qwen3.5-0.8b-bug-fix.json` : le chat simple fonctionne
 (`glm chat` a répondu `OK`), mais le planificateur rend une réponse vide. Le
 0,8B est donc utilisable en conversation, pas pour les missions agentiques.
-Lors de la validation 2.20.0, le poste conservait `minicpm5-2b-q4_k_m:latest`
-et `nomic-embed-text:latest` ; il a ensuite été reconfiguré avec
-`qwen3.5-0.8b-bf16:latest` et son projecteur `mmproj` (207 Mo). Les 9B, 4B et
-3B restent retirés.
+Le poste actuel contient `qwen3.5:4b`, `qwen3.5-0.8b-bf16`,
+`mmproj-bf16` et `nomic-embed-text` ; `minicpm5-2b` n'est plus retenu. Les 9B
+et 3B restent retirés.
 
 ## Limites connues
 
@@ -269,8 +276,9 @@ et `nomic-embed-text:latest` ; il a ensuite été reconfiguré avec
   ses vérifications déterministes.
 - Le runner exécute une mission à la fois, les tâches d'une mission restent
   séquentielles, et les runs d'une cible `--repeat` sont séquentiels.
-- Le local 2,5B reste lent et variable (335–820 s sur `bug-fix`) ; pour la
-  latence, un provider cloud reste préférable.
+- Le local 4B prend 348–509 s sur `bug-fix` et 2 443,7 s pour la suite
+  complète ; le 0,8B est plus rapide en chat mais échoue au planificateur.
+  Pour une latence inférieure, un provider cloud reste préférable.
 - Le 0,8B est utilisable en chat simple mais échoue à la planification des
   missions ; il ne remplace pas le 2,5B. Le projet `mmproj` seul n'est pas un
   modèle de chat.

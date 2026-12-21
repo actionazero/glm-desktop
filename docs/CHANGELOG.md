@@ -2,6 +2,17 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [Unreleased]
+
+### Modifié
+- Recommandation locale pour la configuration 16 Go RAM / 6 Go VRAM :
+  `qwen3.5:4b` (4,2B, Q4_K_M, vision + outils) pour les missions,
+  `qwen3.5-0.8b-bf16` pour le chat rapide et `nomic-embed-text` pour les
+  embeddings. `minicpm5-2b` n'est plus retenu.
+- `qwen3.5:4b` passe `bug-fix` 2/2 à 900 s (348,9 s puis 432,4 s, moyenne
+  390,7 s) et la suite complète **5/5** (2 443,7 s) ; le 0,8B échoue au
+  planificateur mais répond en chat simple.
+
 ## [2.20.0] — 2026-12-21
 
 ### Ajouté

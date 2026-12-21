@@ -58,9 +58,11 @@
 - **Retiré** : YouTube/Studio vidéo et ArtCraft depuis la 2.18.1.
 - **Mode d'interface** : Réglages → Apparence → Interface (Essentiel/Avancé) ;
   Essentiel masque les vues étendues, Avancé les affiche avec un badge.
-- **Modèle local conseillé** : `minicpm5-2b-q4_k_m:latest` (2,5B, outils) ;
-  les 4B/9B testés dépassent le timeout à 300 s et le 2,5B reste lent (voir
-  `docs/BENCHMARK.md`).
+- **Modèle local conseillé (16 Go RAM / 6 Go VRAM)** : `qwen3.5:4b` (4,2B,
+  Q4_K_M, vision + outils) pour les missions ; `qwen3.5-0.8b-bf16` pour le
+  chat rapide ; `nomic-embed-text` pour les embeddings. Le 4B passe `bug-fix`
+  2/2 et la suite complète **5/5** à 900 s ; le 9B n'est pas retenu pour 6 Go
+  de VRAM.
 
 Détail et critères : [docs/MODULES.md](docs/MODULES.md).
 

@@ -59,9 +59,12 @@ sans centre de gravité.
   Connexions, Automatisations, Galerie) et les groupes correspondants de la
   palette ; Avancé les affiche avec le badge « Étendu ». Le choix est persisté
   localement.
-- **Modèle local** : `minicpm5-2b-q4_k_m:latest` (2,5B, outils) est le modèle
-  conseillé ; les modèles 4B/9B testés peuvent dépasser 300 s sur `bug-fix`.
-  Le 2,5B reste variable (335–820 s à 900 s). Le sélecteur masque
+- **Modèle local (16 Go RAM / 6 Go VRAM)** : `qwen3.5:4b` (4,2B, Q4_K_M,
+  vision + outils) est conseillé pour les missions ; `qwen3.5-0.8b-bf16`
+  pour le chat rapide ; `nomic-embed-text` pour les embeddings. Le 4B passe
+  `bug-fix` 2/2 à 900 s (moyenne 390,7 s) et la suite complète **5/5**
+  (2 443,7 s) ; le 0,8B échoue au planificateur et le 9B n'est pas retenu pour
+  6 Go de VRAM. Le sélecteur masque
   embeddings/projections et signale les modèles locaux au-delà de 3 Go ;
   l'onboarding avertit ; le repli de chat ignore les non-chat.
 
