@@ -62,6 +62,13 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - `SHA256SUMS`, signatures `.asc` et `.minisig`.
 
 ### Installation
+- **Installation en une commande (ajout post-release)** :
+  `curl -fsSL https://raw.githubusercontent.com/actionazero/glm-desktop/main/scripts/install.sh | bash`.
+  Le script installe les dépendances, Ollama, GLM Desktop, l'agent OpenCode,
+  les modèles `qwen3.5:4b`, `gemma4:e2b`, `lfm3:1.7b`, `nomic-embed-text`,
+  Whisper/Piper et configure l'application (planner et worker 4B, embeddings,
+  voix). Le `qwen3.5-0.8b-bf16` n'est plus installé ; `mmproj-bf16` est un
+  projecteur orphelin non requis.
 - `pkexec pacman -U` du paquet 2.22.0 OK :
   `pacman -Q glm-desktop` = `2.22.0-1`, `glm --version` = `glm 2.22.0`,
   `pacman -Qkk` = 23 fichiers / 0 fichier modifié.

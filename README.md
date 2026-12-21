@@ -59,15 +59,17 @@
 - **Mode d'interface** : Réglages → Apparence → Interface (Essentiel/Avancé) ;
   Essentiel masque les vues étendues, Avancé les affiche avec un badge.
 - **Modèle local conseillé (16 Go RAM / 6 Go VRAM)** : `qwen3.5:4b` (4,2B,
-  Q4_K_M, vision + outils) pour les missions ; `qwen3.5-0.8b-bf16` pour le
-  chat rapide ; `nomic-embed-text` pour les embeddings. Le 4B passe `bug-fix`
+  Q4_K_M, vision + outils) pour les missions, le planificateur et le worker ;
+  `gemma4:e2b` (vision, audio, outils) et `lfm3:1.7b` (chat/outils) en
+  complément ; `nomic-embed-text` pour les embeddings. Le 4B passe `bug-fix`
   2/2 et la suite complète **5/5** à 900 s ; le 9B n'est pas retenu pour 6 Go
-  de VRAM. Le doctor et le repli de chat choisissent le plus grand modèle qui
+  de VRAM. Le 0,8B a été retiré des modèles par défaut (capacité 2/5) ; le
+  `mmproj-bf16` restant est un projecteur orphelin, non requis. Le doctor et
+  le repli de chat choisissent le plus grand modèle qui
   tient dans ~60 % de la VRAM (6 Go → 4B, 12 Go → 9B, 24 Go → 14B,
-  32 Go → 32B). Les modèles < 2B (dont le 0,8B) sont signalés « chat seul »
-  et refusés pour les missions, sauf capacité planificateur validée sur les
-  cinq objectifs du benchmark (seuil 3/5). Le 0,8B obtient 2/5 sur le poste
-  de validation et reste refusé ; le 4B reste le planificateur local.
+  32 Go → 32B). Les modèles < 2B (dont `lfm3:1.7b`) sont signalés « chat
+  seul » et refusés pour les missions, sauf capacité planificateur validée
+  sur les cinq objectifs du benchmark (seuil 3/5).
   Le planificateur peut être séparé du worker (Réglages → Flotte →
   Planificateur) : un planner cloud rapide avec le worker local 4B est validé
   sur `bug-fix` en 141,8 s.
@@ -109,8 +111,35 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 ## 🚀 Installation
 
+### ⚡ Installation en une commande
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/actionazero/glm-desktop/main/scripts/install.sh | bash
+```
+
+Le script installe automatiquement :
+
+- les dépendances système et les outils de l'application (`git`, `python`,
+  capteurs d'écran, OCR, voix, Computer Use…) ;
+- **Ollama** et les modèles locaux actuels : `qwen3.5:4b` (missions, planner
+  et worker), `gemma4:e2b`, `lfm3:1.7b` et `nomic-embed-text` ;
+- **GLM Desktop** (paquet Arch sur Arch/BigLinux/Omarchy, AppImage ailleurs) ;
+- l'agent **OpenCode** utilisé par la Flotte ;
+- les modèles **Whisper** et **Piper** (dictée et synthèse vocale) ;
+- la configuration de l'application : planner `qwen3.5:4b`, embeddings
+  `nomic-embed-text`, voix Whisper/Piper, 4B sélectionné par défaut.
+
+Options utiles : `--dry-run`, `--skip-models`, `--skip-voice`, `--skip-agent`,
+`--configure-only`, `--version x.y.z`. Les opérations système passent par
+`pkexec` (ou `sudo` si `GLM_USE_SUDO=1`). L'AppImage et le paquet actuel
+demandent **glibc ≥ 2.39** (Arch, Ubuntu 24.04+, Debian 13+, Fedora 40+) ;
+le paquet Arch est le canal recommandé sur BigLinux/Omarchy.
+
+### Installation manuelle
+
 Deux canaux officiels : **paquet Arch local** (Arch, Omarchy, BigLinux/KDE
-Plasma) et **AppImage** universelle. Les releases sont signées GPG et Minisign.
+Plasma) et **AppImage x86_64** (glibc ≥ 2.39). Les releases sont signées GPG
+et Minisign.
 
 ```bash
 # Arch / Omarchy / BigLinux — paquet local
@@ -151,8 +180,8 @@ Clé de signature : `166A0B192E8AD055CAFF87104E658590796DC912`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.21.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.21.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.22.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.22.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé

@@ -572,6 +572,28 @@
         background: var(--bg-1);
       }
 
+      .install-command {
+        margin-bottom: 16px;
+        padding: 22px;
+        border: 1px solid var(--accent-2);
+        border-radius: var(--radius-l);
+        background: var(--bg-1);
+      }
+
+      .install-command h3 {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        margin: 0 0 10px;
+        font-size: 18px;
+      }
+
+      .install-command > p {
+        margin: 0;
+        color: var(--text-2);
+        font-size: 14px;
+      }
+
       .install-card h3 {
         display: flex;
         align-items: center;
@@ -1192,8 +1214,20 @@
             <span class="kicker">Installation</span>
             <h2>Installer GLM Desktop</h2>
             <p>
-              Deux canaux officiels : paquet Arch local (Omarchy, BigLinux, Arch) et AppImage
-              universelle. Releases signées GPG et Minisign.
+              Une commande installe l'application, les dépendances, Ollama et les modèles
+              locaux. Releases signées GPG et Minisign.
+            </p>
+          </div>
+          <div class="install-command">
+            <h3><span class="tag teal">1 commande</span> Installation complète</h3>
+            <pre><button class="copy-btn" type="button">Copier</button><code>curl -fsSL https://raw.githubusercontent.com/actionazero/glm-desktop/main/scripts/install.sh | bash</code></pre>
+            <p class="install-note">
+              Installe les dépendances système, Ollama, <code>qwen3.5:4b</code> (missions,
+              planner, worker), <code>gemma4:e2b</code>, <code>lfm3:1.7b</code>,
+              <code>nomic-embed-text</code>, l'agent OpenCode, Whisper/Piper et configure
+              l'application. Le 4B est le modèle par défaut ; le 0,8B n'est plus installé.
+              Options : <code>--dry-run</code>, <code>--skip-models</code>,
+              <code>--configure-only</code>.
             </p>
           </div>
           <div class="install-grid">
@@ -1215,13 +1249,14 @@ glm doctor           # diagnostic matériel, Ollama, agents, outils</code></pre>
               </p>
             </article>
             <article class="install-card">
-              <h3><span class="tag teal">AppImage</span> Universelle</h3>
+              <h3><span class="tag teal">AppImage</span> x86_64</h3>
               <p>À télécharger depuis la dernière release GitHub, puis lancer directement.</p>
               <pre><button class="copy-btn" type="button">Copier</button><code>chmod +x GLM-Desktop_2.22.0_amd64.AppImage
 ./GLM-Desktop_2.22.0_amd64.AppImage</code></pre>
               <p class="install-note">
-                Compatible Omarchy/Hyprland et BigLinux/KDE Plasma (Wayland natif). Aucune
-                installation système requise ; les données restent dans
+                Compatible Omarchy/Hyprland et BigLinux/KDE Plasma (Wayland natif). Nécessite
+                glibc ≥ 2.39 (Ubuntu 24.04+, Debian 13+, Fedora 40+) et les dépendances
+                graphiques de base ; les données restent dans
                 <code>~/.local/share/glm-desktop</code>.
               </p>
               <div class="compat">
