@@ -64,6 +64,32 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   fourni pour protéger des tests. Les runs d'une cible et les cibles restent
   séquentiels.
 
+### Assets
+- `glm-desktop-2.20.0-1-x86_64.pkg.tar.zst` (20 543 332 octets, SHA256
+  `a5f230a95db1bde4f4ce7b3745d960e1b61acbdcc125cc8b16f695262d364e58`) ;
+- `GLM-Desktop_2.20.0_amd64.AppImage` (122 927 608 octets, SHA256
+  `877329ece4198060d48891686bb3459ead77046dedae9cfd2770a98db6e61de0`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig`.
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.20.0-1`,
+  `glm --version` = `glm 2.20.0`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié.
+- Schéma SQLite inchangé à **v35** ; tables `youtube_*`/`studio_*` absentes,
+  enregistrements MCP `glm-youtube`/`glm-studio`/`artcraft` absents, répertoire
+  de données ArtCraft absent, **37 skills**.
+- `glm doctor` OK (exit 0) : `BigLinux · Wayland (KDE Plasma)`, Ollama
+  **1 modèle de chat** (`minicpm5-2b-q4_k_m:latest`, conseillé), embeddings
+  `ollama · nomic-embed-text`, sans sections YouTube ni Studio ; seul
+  avertissement `zram 0.0 Go` (système, non bloquant).
+- Modèles locaux : `minicpm5-2b-q4_k_m:latest` et
+  `nomic-embed-text:latest` conservés ; `qwen3.5-9b-ud-iq3_xxs`,
+  `qwen3.5:4b`, `nanbeige4.3-3b-q4_k_m` et `mmproj-bf16` supprimés.
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.20.0`
+  (commit `013820c`, tag signé GPG `v2.20.0`, 7 assets). AppImage produite et
+  signée, non lancée pour éviter l'intégration AppImageLauncher ; le paquet
+  Arch est le canal installé et vérifié.
+
 ## [2.19.0] — 2026-12-21
 
 ### Ajouté

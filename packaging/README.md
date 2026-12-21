@@ -21,7 +21,8 @@ produit par `makepkg`, pas par Tauri.
 ## Vérifications réellement effectuées
 
 - `makepkg -f --nodeps` construit le paquet Arch local ; installation via
-  `pkexec pacman -U`.
+  `pkexec pacman -U` vérifiée pour 2.20.0 : `2.20.0-1`, 23 fichiers /
+  0 fichier modifié, base v35 (aucune migration).
 - `pnpm tauri build --bundles appimage` produit l'AppImage 2.20.0, signée GPG
   et Minisign. Elle n'a pas été lancée pour cette release afin d'éviter
   l'intégration automatique AppImageLauncher ; le paquet Arch est le canal
