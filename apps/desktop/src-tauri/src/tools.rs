@@ -2898,8 +2898,25 @@ async fn run_command(state: &AppState, arguments: &Value) -> Result<String, Stri
 mod tests {
     use super::*;
 
+    fn bubblewrap_is_available() -> bool {
+        let Ok(directory) = tempfile::tempdir() else {
+            return false;
+        };
+        let Ok(sandbox) = Sandbox::new(directory.path()) else {
+            return false;
+        };
+        sandbox
+            .sandboxed_shell("exit 0", false)
+            .output()
+            .is_ok_and(|output| output.status.success())
+    }
+
     #[tokio::test]
     async fn run_command_reports_output_and_exit_code() {
+        if !bubblewrap_is_available() {
+            eprintln!("test ignoré : bubblewrap ne peut pas créer le bac à sable sur ce runner");
+            return;
+        }
         let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
         let out = run_command(
             &state,
@@ -3358,6 +3375,10 @@ mod tests {
 
     #[tokio::test]
     async fn run_command_sandboxed_cannot_read_ssh_outside_working_dir() {
+        if !bubblewrap_is_available() {
+            eprintln!("test ignoré : bubblewrap ne peut pas créer le bac à sable sur ce runner");
+            return;
+        }
         let workdir = tempfile::tempdir().expect("dossier");
         let outside = tempfile::tempdir().expect("hors périmètre");
         std::fs::create_dir_all(outside.path().join(".ssh")).expect("ssh");
@@ -3450,6 +3471,10 @@ mod tests {
 
     #[tokio::test]
     async fn run_command_strips_host_secrets_from_environment() {
+        if !bubblewrap_is_available() {
+            eprintln!("test ignoré : bubblewrap ne peut pas créer le bac à sable sur ce runner");
+            return;
+        }
         std::env::set_var("GLM_SECRET_TEST", "do-not-leak");
         let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
         let out = run_command(
@@ -3734,6 +3759,10 @@ mod tests {
 
     #[tokio::test]
     async fn run_command_times_out() {
+        if !bubblewrap_is_available() {
+            eprintln!("test ignoré : bubblewrap ne peut pas créer le bac à sable sur ce runner");
+            return;
+        }
         let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
         let error = run_command(&state, &json!({ "command": "sleep 3", "timeout": 1 }))
             .await
