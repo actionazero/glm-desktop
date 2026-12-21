@@ -79,6 +79,7 @@ type NavItem = {
   icon: typeof Bot;
   view?: AppView;
   modal?: "memory" | "doctor";
+  tier?: "extended";
 };
 
 type NavSection = {
@@ -92,13 +93,14 @@ const NAV_SECTIONS: NavSection[] = [
     key: "assistant",
     labelKey: "nav.section.assistant",
     items: [
-      { key: "bots", labelKey: "nav.bots", icon: Bot, view: "bots" },
+      { key: "bots", labelKey: "nav.bots", icon: Bot, view: "bots", tier: "extended" },
       { key: "memory", labelKey: "nav.memory", icon: Brain, modal: "memory" },
       {
         key: "conversation",
         labelKey: "nav.conversation",
         icon: AudioLines,
         view: "conversation",
+        tier: "extended",
       },
     ],
   },
@@ -113,6 +115,7 @@ const NAV_SECTIONS: NavSection[] = [
         labelKey: "nav.connections",
         icon: Cable,
         view: "connections",
+        tier: "extended",
       },
       { key: "studio", labelKey: "nav.studio", icon: FolderTree, view: "studio" },
     ],
@@ -128,6 +131,7 @@ const NAV_SECTIONS: NavSection[] = [
         labelKey: "nav.automations",
         icon: Zap,
         view: "automations",
+        tier: "extended",
       },
     ],
   },
@@ -146,6 +150,7 @@ const NAV_SECTIONS: NavSection[] = [
         labelKey: "nav.images",
         icon: ImageIcon,
         view: "images",
+        tier: "extended",
       },
       {
         key: "costs",
@@ -171,6 +176,7 @@ export function Sidebar() {
   const locale = useAppStore((state) => state.locale);
   const runtime = useAppStore((state) => state.runtime);
   const view = useAppStore((state) => state.view);
+  const interfaceMode = useAppStore((state) => state.interfaceMode);
   const doctorOpen = useAppStore((state) => state.doctorOpen);
   const memoryOpen = useAppStore((state) => state.memoryOpen);
   const setDoctorOpen = useAppStore((state) => state.setDoctorOpen);
@@ -192,6 +198,16 @@ export function Sidebar() {
   const navRef = useRef<HTMLElement>(null);
 
   const t = (key: MessageKey) => translate(locale, key);
+  const visibleSections = useMemo(
+    () =>
+      NAV_SECTIONS.map((section) => ({
+        ...section,
+        items: section.items.filter(
+          (item) => interfaceMode === "advanced" || item.tier !== "extended",
+        ),
+      })).filter((section) => section.items.length > 0),
+    [interfaceMode],
+  );
 
   useEffect(() => {
     const element = navRef.current;
@@ -438,7 +454,7 @@ export function Sidebar() {
         data-overflow={navOverflow || undefined}
         aria-label={t("nav.sections")}
       >
-        {NAV_SECTIONS.map((section) => (
+        {visibleSections.map((section) => (
           <section
             key={section.key}
             className="sidebar-nav-section"
@@ -456,23 +472,33 @@ export function Sidebar() {
                 : item.modal === "doctor"
                   ? doctorOpen
                   : memoryOpen;
+              const showTier = !collapsed && item.tier === "extended";
               return (
-                <button
-                  key={item.key}
-                  type="button"
-                  className={`sidebar-action sidebar-nav-item ${active ? "is-active" : ""}`}
-                  title={t(item.labelKey)}
-                  aria-current={active ? "page" : undefined}
-                  onClick={() => {
-                    if (item.view) setView(item.view);
-                    else if (item.modal === "memory") setMemoryOpen(true);
-                    else setDoctorOpen(true);
-                    setSearchOpen(false);
-                  }}
-                >
-                  <Icon size={collapsed ? 18 : 16} strokeWidth={1.5} />
-                  {!collapsed && <span>{t(item.labelKey)}</span>}
-                </button>
+                <div className="sidebar-nav-entry" key={item.key}>
+                  <button
+                    type="button"
+                    className={`sidebar-action sidebar-nav-item ${active ? "is-active" : ""} ${
+                      showTier ? "has-tier" : ""
+                    }`}
+                    title={t(item.labelKey)}
+                    aria-label={t(item.labelKey)}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => {
+                      if (item.view) setView(item.view);
+                      else if (item.modal === "memory") setMemoryOpen(true);
+                      else setDoctorOpen(true);
+                      setSearchOpen(false);
+                    }}
+                  >
+                    <Icon size={collapsed ? 18 : 16} strokeWidth={1.5} />
+                    {!collapsed && <span>{t(item.labelKey)}</span>}
+                  </button>
+                  {showTier && (
+                    <span className="sidebar-nav-tier" aria-hidden="true">
+                      {t("nav.tier.extended")}
+                    </span>
+                  )}
+                </div>
               );
             })}
           </section>

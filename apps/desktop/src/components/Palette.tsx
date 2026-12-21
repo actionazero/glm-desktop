@@ -13,7 +13,7 @@ import {
   CornerDownLeft,
 } from "lucide-react";
 import type { PaletteItem, PaletteGroupKind, PaletteResponse } from "@glm/shared";
-import { useAppStore, type AppView } from "../store/app";
+import { EXTENDED_VIEWS, useAppStore, type AppView } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { translate, type MessageKey } from "../i18n";
 import { searchPalette, PALETTE_GROUPS } from "../lib/palette";
@@ -44,6 +44,8 @@ const GROUP_ICON: Record<PaletteGroupKind, typeof Search> = {
   settings: Settings,
 };
 
+const EXTENDED_PALETTE_GROUPS = new Set<PaletteGroupKind>(["bots", "connections", "automations"]);
+
 type FlatItem = { item: PaletteItem; index: number };
 
 export function Palette() {
@@ -52,6 +54,7 @@ export function Palette() {
   const locale = useAppStore((state) => state.locale);
   const setView = useAppStore((state) => state.setView);
   const setSettingsSection = useAppStore((state) => state.setSettingsSection);
+  const interfaceMode = useAppStore((state) => state.interfaceMode);
   const openSession = useChatStore((state) => state.openSession);
   const [query, setQuery] = useState("");
   const [response, setResponse] = useState<PaletteResponse | null>(null);
@@ -111,8 +114,13 @@ export function Palette() {
   }, [open, query, locale]);
 
   const visibleGroups = useMemo(
-    () => (response?.groups ?? []).filter((group) => group.items.length > 0),
-    [response],
+    () =>
+      (response?.groups ?? []).filter(
+        (group) =>
+          group.items.length > 0 &&
+          (interfaceMode === "advanced" || !EXTENDED_PALETTE_GROUPS.has(group.kind)),
+      ),
+    [response, interfaceMode],
   );
 
   const flat = useMemo<FlatItem[]>(() => {
@@ -169,10 +177,13 @@ export function Palette() {
         "automations",
       ];
       if ((views as string[]).includes(target)) {
+        if (interfaceMode === "essential" && EXTENDED_VIEWS.includes(target as AppView)) {
+          return;
+        }
         setView(target as AppView);
       }
     },
-    [openSession, setOpen, setSettingsSection, setView],
+    [openSession, setOpen, setSettingsSection, setView, interfaceMode],
   );
 
   useEffect(() => {

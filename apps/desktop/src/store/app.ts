@@ -6,6 +6,16 @@ import type { Artifact } from "../lib/artifacts";
 
 export type PanelTab = "artifacts" | "fleet" | "tasks" | "preview";
 export type EffortLevel = "low" | "medium" | "max";
+export type InterfaceMode = "essential" | "advanced";
+
+/** Vues hors du cœur : masquées en mode Essentiel. */
+export const EXTENDED_VIEWS: AppView[] = [
+  "bots",
+  "conversation",
+  "connections",
+  "automations",
+  "images",
+];
 
 export function normalizeEffort(value: string | undefined): EffortLevel {
   return value === "low" || value === "max" ? value : "medium";
@@ -50,6 +60,7 @@ interface AppState {
   pendingUpdate: UpdateInfo | null;
   pendingComposerDraft: string | null;
   firstMissionGuideDismissed: boolean;
+  interfaceMode: InterfaceMode;
 
   setTheme: (theme: ThemeName) => void;
   cycleTheme: () => void;
@@ -77,6 +88,7 @@ interface AppState {
   queueComposerDraft: (draft: string) => void;
   clearPendingComposerDraft: () => void;
   dismissFirstMissionGuide: () => void;
+  setInterfaceMode: (mode: InterfaceMode) => void;
 }
 
 const THEME_ORDER: ThemeName[] = ["dark", "light", "oled"];
@@ -107,6 +119,7 @@ export const useAppStore = create<AppState>()(
       pendingUpdate: null,
       pendingComposerDraft: null,
       firstMissionGuideDismissed: false,
+      interfaceMode: "advanced",
 
       setTheme: (theme) =>
         set((state) => {
@@ -224,6 +237,13 @@ export const useAppStore = create<AppState>()(
         set((state) => {
           state.firstMissionGuideDismissed = true;
         }),
+      setInterfaceMode: (mode) =>
+        set((state) => {
+          state.interfaceMode = mode;
+          if (mode === "essential" && EXTENDED_VIEWS.includes(state.view)) {
+            state.view = "chat";
+          }
+        }),
     })),
     {
       name: "glm-desktop/preferences",
@@ -233,6 +253,7 @@ export const useAppStore = create<AppState>()(
         locale: state.locale,
         sidebarCollapsed: state.sidebarCollapsed,
         firstMissionGuideDismissed: state.firstMissionGuideDismissed,
+        interfaceMode: state.interfaceMode,
       }),
     },
   ),

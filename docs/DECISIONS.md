@@ -579,6 +579,37 @@ Un module cœur qui perd sa couverture de tests ou de benchmark redescend de
 niveau. Une nouvelle fonctionnalité qui n'entre pas dans une catégorie claire
 reste à revérifier et n'est pas présentée comme cœur.
 
+## D063 — Mode d'interface Essentiel/Avancé et modèle local conseillé
+
+Le périmètre n'est pas seulement documenté : la barre latérale et la palette
+respectent un mode **Essentiel** (les cinq vues étendues Botothèque,
+Conversation, Connexions, Automatisations et Galerie sont masquées) et un mode
+**Avancé** (toutes les vues, les étendues portant un badge). Le choix vit dans
+les préférences locales de l'application, pas dans la base métier. Le défaut
+reste Avancé pour ne pas retirer de vues à un utilisateur existant.
+
+Le modèle local conseillé est `minicpm5-2b-q4_k_m:latest` (2,5B, outils). Le
+9B et le 4B testés dépassent 300 s sur `bug-fix` ; le 2,5B a terminé une
+première fois en 240 s mais reste variable. Le sélecteur masque embeddings et
+projections, signale les modèles locaux au-delà de 3 Go, et l'onboarding
+avertit. Le repli de chat ignore les noms non-chat (`mmproj`, embeddings,
+audio) au lieu de prendre le premier modèle disponible. Ces choix privilégient
+un local lent mais réellement utilisable, avec un timeout plus long et un
+fallback cloud explicite laissé à l'utilisateur.
+
+## D064 — Benchmark multi-runs et dépôts réels
+
+`--repeat N` exécute plusieurs runs par cible et agrège les résultats par
+cible (runs, succès par run, durée moyenne, coût et approbations totaux). Le
+JSON garde les rapports complets ; le code de sortie n'est `0` que si tous les
+runs réussissent toutes les tâches.
+
+`--repo <chemin>` exécute une mission sur un clone temporaire du HEAD d'un
+dépôt réel, avec `--goal`, `--verify`, `--acceptance` et `--protect`. La
+vérification initiale doit échouer et les fichiers protégés sont contrôlés
+comme pour les fixtures. Les modifications non commitées du dépôt source ne
+sont pas copiées. Les deux modes sont combinables avec `--target`.
+
 ## Signature et chaîne d'approvisionnement (2.8.0)
 
 - **GPG** : clé dédiée `166A0B192E8AD055CAFF87104E658590796DC912` (rotation

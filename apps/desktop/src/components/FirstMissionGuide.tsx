@@ -9,8 +9,15 @@ export function FirstMissionGuide({ onDismiss }: { onDismiss: () => void }) {
   const setView = useAppStore((state) => state.setView);
   const queueComposerDraft = useAppStore((state) => state.queueComposerDraft);
   const selectedModel = useChatStore((state) => state.selectedModel);
+  const selectedProviderId = useChatStore((state) => state.selectedProviderId);
+  const models = useChatStore((state) => state.models);
   const workingDir = useWorkspaceStore((state) => state.workingDir);
   const t = (key: MessageKey) => translate(locale, key);
+  const selectedModelInfo = models.find((model) => model.name === selectedModel);
+  const localModelLarge =
+    selectedProviderId === "ollama-local" &&
+    selectedModelInfo !== undefined &&
+    selectedModelInfo.size > 3_000_000_000;
 
   function prepare(prompt: string) {
     queueComposerDraft(prompt);
@@ -57,6 +64,12 @@ export function FirstMissionGuide({ onDismiss }: { onDismiss: () => void }) {
           <span>{t("onboarding.firstMission.step.verify")}</span>
         </li>
       </ol>
+
+      {localModelLarge && (
+        <p className="first-mission-warning" role="note">
+          {t("onboarding.firstMission.localWarning")}
+        </p>
+      )}
 
       <div className="first-mission-examples">
         <p>{t("onboarding.firstMission.examples")}</p>

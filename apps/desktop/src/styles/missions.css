@@ -194,6 +194,17 @@
   line-height: 1.5;
 }
 
+.first-mission-warning {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--warning) 40%, var(--border));
+  border-radius: var(--radius-m);
+  background: var(--warning-soft, var(--bg-2));
+  color: var(--warning);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
 @media (max-width: 720px) {
   .first-mission-head {
     flex-direction: column-reverse;

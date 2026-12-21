@@ -33,6 +33,12 @@ pub struct BenchmarkOptions {
     pub provider_id: Option<String>,
     pub model: Option<String>,
     pub targets: Vec<BenchmarkTarget>,
+    pub repo: Option<PathBuf>,
+    pub goal: Option<String>,
+    pub acceptance: Option<String>,
+    pub verify: Option<String>,
+    pub protected: Vec<String>,
+    pub repeat: usize,
     pub task_ids: Vec<String>,
     pub source_db: Option<PathBuf>,
     pub output: Option<PathBuf>,
@@ -48,6 +54,12 @@ impl Default for BenchmarkOptions {
             provider_id: None,
             model: None,
             targets: Vec::new(),
+            repo: None,
+            goal: None,
+            acceptance: None,
+            verify: None,
+            protected: Vec::new(),
+            repeat: 1,
             task_ids: Vec::new(),
             source_db: None,
             output: None,
@@ -121,10 +133,14 @@ pub struct BenchmarkReport {
 pub struct BenchmarkComparison {
     pub provider_id: String,
     pub model: String,
+    pub runs: usize,
     pub tasks_total: usize,
     pub tasks_success: usize,
     pub success_rate: f64,
+    pub per_run_success: Vec<f64>,
+    pub mean_duration_ms: u64,
     pub total_duration_ms: u64,
+    pub mean_cost_usd: f64,
     pub total_cost_usd: f64,
     pub total_approvals: u64,
 }
@@ -135,6 +151,7 @@ pub struct BenchmarkMatrix {
     pub suite: String,
     pub generated_at: i64,
     pub dry_run: bool,
+    pub repeats: usize,
     pub tasks_total: usize,
     pub comparison: Vec<BenchmarkComparison>,
     pub reports: Vec<BenchmarkReport>,
@@ -148,6 +165,38 @@ struct BenchmarkTask {
     verify_command: &'static str,
     setup: fn(&Path) -> Result<(), String>,
     protected_files: &'static [&'static str],
+}
+
+type FixtureSetup = fn(&Path) -> Result<(), String>;
+
+struct BenchmarkSpec {
+    id: String,
+    title: String,
+    goal: String,
+    acceptance: String,
+    verify_command: String,
+    setup: Option<FixtureSetup>,
+    protected_files: Vec<String>,
+    source_repo: Option<PathBuf>,
+}
+
+impl BenchmarkTask {
+    fn spec(&self) -> BenchmarkSpec {
+        BenchmarkSpec {
+            id: self.id.to_string(),
+            title: self.title.to_string(),
+            goal: self.goal.to_string(),
+            acceptance: self.acceptance.to_string(),
+            verify_command: self.verify_command.to_string(),
+            setup: Some(self.setup),
+            protected_files: self
+                .protected_files
+                .iter()
+                .map(|file| (*file).to_string())
+                .collect(),
+            source_repo: None,
+        }
+    }
 }
 
 fn tasks() -> Vec<BenchmarkTask> {
@@ -218,6 +267,21 @@ pub async fn run_cli(args: Vec<String>) -> Result<i32, String> {
         print_task_list();
         return Ok(0);
     }
+    if options.repeat > 1 && options.targets.is_empty() {
+        match (&options.provider_id, &options.model) {
+            (Some(provider_id), Some(model)) => {
+                options.targets.push(BenchmarkTarget {
+                    provider_id: provider_id.clone(),
+                    model: model.clone(),
+                });
+                options.provider_id = None;
+                options.model = None;
+            }
+            _ => {
+                return Err("--repeat > 1 exige --target ou --provider/--model.".to_string());
+            }
+        }
+    }
     if options.targets.is_empty() {
         let report = run(options.clone()).await?;
         if let Some(output) = &options.output {
@@ -236,22 +300,28 @@ pub async fn run_cli(args: Vec<String>) -> Result<i32, String> {
         options.source_db = Some(glm_core::data_dir().join(glm_memory::DATABASE_FILE));
     }
     let targets = options.targets.clone();
+    let repeats = options.repeat.max(1);
     let mut reports = Vec::new();
     for (index, target) in targets.iter().enumerate() {
-        eprintln!(
-            "[benchmark] cible {}/{} : {} / {}",
-            index + 1,
-            targets.len(),
-            target.provider_id,
-            target.model
-        );
-        let mut target_options = options.clone();
-        target_options.targets.clear();
-        target_options.provider_id = Some(target.provider_id.clone());
-        target_options.model = Some(target.model.clone());
-        reports.push(run(target_options).await?);
+        for run_index in 0..repeats {
+            eprintln!(
+                "[benchmark] cible {}/{} · run {}/{} : {} / {}",
+                index + 1,
+                targets.len(),
+                run_index + 1,
+                repeats,
+                target.provider_id,
+                target.model
+            );
+            let mut target_options = options.clone();
+            target_options.targets.clear();
+            target_options.repeat = 1;
+            target_options.provider_id = Some(target.provider_id.clone());
+            target_options.model = Some(target.model.clone());
+            reports.push(run(target_options).await?);
+        }
     }
-    let matrix = matrix_from_reports(reports, options.dry_run);
+    let matrix = matrix_from_reports(reports, options.dry_run, repeats);
     if let Some(output) = &options.output {
         write_json(output, &matrix)?;
     }
@@ -300,28 +370,73 @@ fn matrix_exit_code(matrix: &BenchmarkMatrix) -> i32 {
     }
 }
 
-fn matrix_from_reports(reports: Vec<BenchmarkReport>, dry_run: bool) -> BenchmarkMatrix {
+fn matrix_from_reports(
+    reports: Vec<BenchmarkReport>,
+    dry_run: bool,
+    repeats: usize,
+) -> BenchmarkMatrix {
+    let suite = reports
+        .first()
+        .map(|report| report.suite.clone())
+        .unwrap_or_else(|| "agentic".to_string());
     let tasks_total = reports
         .first()
         .map(|report| report.tasks_total)
         .unwrap_or(0);
-    let comparison = reports
-        .iter()
-        .map(|report| BenchmarkComparison {
-            provider_id: report.provider_id.clone(),
-            model: report.model.clone(),
-            tasks_total: report.tasks_total,
-            tasks_success: report.tasks_success,
-            success_rate: report.success_rate,
-            total_duration_ms: report.total_duration_ms,
-            total_cost_usd: report.total_cost_usd,
-            total_approvals: report.total_approvals,
+    let mut groups: Vec<(String, String, Vec<&BenchmarkReport>)> = Vec::new();
+    for report in &reports {
+        if let Some((_, _, reports)) = groups.iter_mut().find(|(provider_id, model, _)| {
+            provider_id == &report.provider_id && model == &report.model
+        }) {
+            reports.push(report);
+        } else {
+            groups.push((
+                report.provider_id.clone(),
+                report.model.clone(),
+                vec![report],
+            ));
+        }
+    }
+    let comparison = groups
+        .into_iter()
+        .map(|(provider_id, model, reports)| {
+            let runs = reports.len();
+            let tasks_total: usize = reports.iter().map(|report| report.tasks_total).sum();
+            let tasks_success: usize = reports.iter().map(|report| report.tasks_success).sum();
+            let success_rate = if tasks_total == 0 {
+                0.0
+            } else {
+                tasks_success as f64 / tasks_total as f64
+            };
+            let total_duration_ms: u64 =
+                reports.iter().map(|report| report.total_duration_ms).sum();
+            let total_cost_usd: f64 = reports.iter().map(|report| report.total_cost_usd).sum();
+            let total_approvals: u64 = reports.iter().map(|report| report.total_approvals).sum();
+            let per_run_success = reports
+                .iter()
+                .map(|report| report.success_rate)
+                .collect::<Vec<_>>();
+            BenchmarkComparison {
+                provider_id,
+                model,
+                runs,
+                tasks_total,
+                tasks_success,
+                success_rate,
+                per_run_success,
+                mean_duration_ms: total_duration_ms / runs.max(1) as u64,
+                total_duration_ms,
+                mean_cost_usd: total_cost_usd / runs.max(1) as f64,
+                total_cost_usd,
+                total_approvals,
+            }
         })
         .collect();
     BenchmarkMatrix {
-        suite: "agentic".to_string(),
+        suite,
         generated_at: glm_memory::now_ms(),
         dry_run,
+        repeats,
         tasks_total,
         comparison,
         reports,
@@ -360,6 +475,31 @@ fn parse_args(args: Vec<String>) -> Result<BenchmarkOptions, String> {
                     model,
                 });
             }
+            "--repo" => {
+                options.repo = Some(PathBuf::from(next_value(&mut iterator, "--repo")?));
+            }
+            "--goal" => {
+                options.goal = Some(next_value(&mut iterator, "--goal")?);
+            }
+            "--acceptance" => {
+                options.acceptance = Some(next_value(&mut iterator, "--acceptance")?);
+            }
+            "--verify" => {
+                options.verify = Some(next_value(&mut iterator, "--verify")?);
+            }
+            "--protect" => {
+                options
+                    .protected
+                    .push(next_value(&mut iterator, "--protect")?);
+            }
+            "--repeat" => {
+                let value = next_value(&mut iterator, "--repeat")?;
+                options.repeat = value
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|count| *count > 0)
+                    .ok_or_else(|| format!("--repeat invalide : {value} (entier ≥ 1 attendu)"))?;
+            }
             "--task" => {
                 options.task_ids.push(next_value(&mut iterator, "--task")?);
             }
@@ -382,6 +522,23 @@ fn parse_args(args: Vec<String>) -> Result<BenchmarkOptions, String> {
         return Err(
             "Utilise soit --target (répétable), soit --provider/--model, pas les deux.".to_string(),
         );
+    }
+    if options.repo.is_some() {
+        if !options.task_ids.is_empty() {
+            return Err("Avec --repo, n'utilise pas --task.".to_string());
+        }
+        if options.goal.as_deref().is_none_or(str::is_empty) {
+            return Err("--repo exige --goal.".to_string());
+        }
+        if options.verify.as_deref().is_none_or(str::is_empty) {
+            return Err("--repo exige --verify.".to_string());
+        }
+    } else if options.goal.is_some()
+        || options.acceptance.is_some()
+        || options.verify.is_some()
+        || !options.protected.is_empty()
+    {
+        return Err("--goal/--acceptance/--verify/--protect exigent --repo.".to_string());
     }
     let mut seen = std::collections::BTreeSet::new();
     options
@@ -406,12 +563,19 @@ fn print_help() {
     println!(
         "glm-agent-benchmark — banc d'essai agentique réel\n\n\
 Usage : glm-agent-benchmark --provider <id> --model <modèle> [options]\n\
-        glm-agent-benchmark --target <provider> <modèle> [--target …] [options]\n\n\
+        glm-agent-benchmark --target <provider> <modèle> [--target …] [options]\n\
+        glm-agent-benchmark --repo <chemin> --goal <texte> --verify <commande> [options]\n\n\
 Options :\n\
   --provider <id>     Provider configuré dans l'application\n\
   --model <modèle>    Modèle à évaluer (avec outils)\n\
   --target <provider> <modèle>\n\
                       Cible supplémentaire (répétable ; rapport matriciel)\n\
+  --repo <chemin>     Dépôt Git réel à évaluer (clone temporaire)\n\
+  --goal <texte>      Objectif de la mission sur le dépôt réel\n\
+  --acceptance <texte> Critères d'acceptation (dépôt réel)\n\
+  --verify <commande> Commande de vérification déterministe (dépôt réel)\n\
+  --protect <fichier> Fichier protégé (répétable, dépôt réel)\n\
+  --repeat <n>        Nombre de runs par cible (défaut : 1)\n\
   --task <id>         Tâche à exécuter (répétable ; défaut : toutes)\n\
   --list              Liste les tâches sans exécuter\n\
   --dry-run           Valide les fixtures (vérification initiale en échec)\n\
@@ -485,47 +649,83 @@ fn clip(value: &str, max: usize) -> String {
 
 fn print_matrix_summary(matrix: &BenchmarkMatrix) {
     println!(
-        "Benchmark agentique multi-modèles — {} cible(s), {} tâche(s)",
+        "Benchmark agentique multi-modèles — {} cible(s), {} tâche(s) par run, {} run(s)",
         matrix.comparison.len(),
-        matrix.tasks_total
+        matrix.tasks_total,
+        matrix.repeats
     );
     if matrix.dry_run {
         println!("Mode dry-run : fixtures validées, aucun LLM appelé.");
     }
     println!();
     println!(
-        "{:<34} {:>8} {:>10} {:>10} {:>8}",
-        "Cible", "Succès", "Durée", "Coût", "Appr."
+        "{:<34} {:>8} {:>7} {:>10} {:>10} {:>8}",
+        "Cible", "Succès", "Runs", "Durée moy.", "Coût total", "Appr."
     );
     for entry in &matrix.comparison {
         let target = format!("{}/{}", entry.provider_id, entry.model);
         println!(
-            "{:<34} {:>4}/{:<3} {:>9.1}s {:>10.4} {:>8}",
+            "{:<34} {:>4}/{:<3} {:>7} {:>9.1}s {:>10.4} {:>8}",
             clip(&target, 34),
             entry.tasks_success,
             entry.tasks_total,
-            entry.total_duration_ms as f64 / 1000.0,
+            entry.runs,
+            entry.mean_duration_ms as f64 / 1000.0,
             entry.total_cost_usd,
             entry.total_approvals
         );
     }
+    if matrix.repeats > 1 {
+        println!("\nSuccès par run :");
+        for entry in &matrix.comparison {
+            let target = format!("{}/{}", entry.provider_id, entry.model);
+            let runs = entry
+                .per_run_success
+                .iter()
+                .map(|rate| format!("{:.0}%", rate * 100.0))
+                .collect::<Vec<_>>()
+                .join(", ");
+            println!("- {} : {runs}", clip(&target, 48));
+        }
+    }
     if let Some(first) = matrix.reports.first() {
         println!("\nDétail par tâche :");
         print!("{:<18}", "Tâche");
-        for report in &matrix.reports {
-            print!(" {:>12}", clip(&report.model, 12));
+        for entry in &matrix.comparison {
+            let target = format!("{}/{}", entry.provider_id, entry.model);
+            print!(" {:>14}", clip(&target, 14));
         }
         println!();
         for task in &first.tasks {
             print!("{:<18}", task.id);
-            for report in &matrix.reports {
-                let verdict = report
-                    .tasks
+            for entry in &matrix.comparison {
+                let reports = matrix
+                    .reports
                     .iter()
-                    .find(|candidate| candidate.id == task.id)
-                    .map(|candidate| if candidate.success { "OK" } else { "ÉCHEC" })
-                    .unwrap_or("—");
-                print!(" {:>12}", verdict);
+                    .filter(|report| {
+                        report.provider_id == entry.provider_id && report.model == entry.model
+                    })
+                    .collect::<Vec<_>>();
+                let successes = reports
+                    .iter()
+                    .filter(|report| {
+                        report
+                            .tasks
+                            .iter()
+                            .find(|candidate| candidate.id == task.id)
+                            .is_some_and(|candidate| candidate.success)
+                    })
+                    .count();
+                let verdict = if matrix.repeats == 1 {
+                    if successes == 1 {
+                        "OK".to_string()
+                    } else {
+                        "ÉCHEC".to_string()
+                    }
+                } else {
+                    format!("{successes}/{}", reports.len())
+                };
+                print!(" {:>14}", verdict);
             }
             println!();
         }
@@ -682,9 +882,36 @@ fn git(repo: &Path, args: &[&str]) -> Result<(), String> {
     ))
 }
 
-fn prepare_repository(repo: &Path, task: &BenchmarkTask) -> Result<(), String> {
+fn prepare_repository(repo: &Path, spec: &BenchmarkSpec) -> Result<(), String> {
+    if let Some(source) = &spec.source_repo {
+        if let Some(parent) = repo.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        }
+        let output = Command::new("git")
+            .arg("clone")
+            .arg("--quiet")
+            .arg("--no-hardlinks")
+            .arg(source)
+            .arg(repo)
+            .output()
+            .map_err(|error| format!("git clone impossible : {error}"))?;
+        if !output.status.success() {
+            return Err(format!(
+                "git clone {} : {}",
+                source.display(),
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
+        }
+        git(repo, &["config", "user.email", "benchmark@example.invalid"])?;
+        git(repo, &["config", "user.name", "GLM Benchmark"])?;
+        git(repo, &["config", "commit.gpgsign", "false"])?;
+        return Ok(());
+    }
     std::fs::create_dir_all(repo).map_err(|error| error.to_string())?;
-    (task.setup)(repo)?;
+    let setup = spec
+        .setup
+        .ok_or_else(|| format!("fixture {} sans fonction de préparation", spec.id))?;
+    setup(repo)?;
     git(repo, &["init", "-q"])?;
     git(repo, &["config", "user.email", "benchmark@example.invalid"])?;
     git(repo, &["config", "user.name", "GLM Benchmark"])?;
@@ -704,12 +931,12 @@ fn run_verification(repo: &Path, command: &str) -> Result<std::process::Output, 
         .map_err(|error| format!("vérification initiale impossible : {error}"))
 }
 
-fn validate_initial_failure(repo: &Path, task: &BenchmarkTask) -> Result<(), String> {
-    let output = run_verification(repo, task.verify_command)?;
+fn validate_initial_failure(repo: &Path, spec: &BenchmarkSpec) -> Result<(), String> {
+    let output = run_verification(repo, &spec.verify_command)?;
     if output.status.success() {
         return Err(format!(
             "fixture {} déjà satisfaite avant la mission ({}).",
-            task.id, task.verify_command
+            spec.id, spec.verify_command
         ));
     }
     Ok(())
@@ -801,14 +1028,15 @@ async fn resolve_target(
     Ok((provider, model))
 }
 
-fn protected_changes(diff: &str, protected: &[&str]) -> Vec<String> {
+fn protected_changes<S: AsRef<str>>(diff: &str, protected: &[S]) -> Vec<String> {
     let mut changed = Vec::new();
     for file in protected {
+        let file = file.as_ref();
         let header = format!("diff --git a/{file} ");
         let old = format!("--- a/{file}");
         let new = format!("+++ b/{file}");
         if diff.contains(&header) || diff.contains(&old) || diff.contains(&new) {
-            changed.push((*file).to_string());
+            changed.push(file.to_string());
         }
     }
     changed
@@ -818,7 +1046,7 @@ fn mission_summary(
     result: &mut BenchmarkTaskResult,
     mission: &MissionState,
     cost: &crate::mission_runtime::MissionCost,
-    protected: &[&str],
+    protected: &[String],
 ) {
     result.mission_id = Some(mission.id.clone());
     result.status = mission.status.clone();
@@ -911,6 +1139,39 @@ fn selected_tasks(options: &BenchmarkOptions) -> Result<Vec<BenchmarkTask>, Stri
     Ok(selected)
 }
 
+fn selected_specs(options: &BenchmarkOptions) -> Result<Vec<BenchmarkSpec>, String> {
+    if let Some(repo) = &options.repo {
+        if !repo.is_dir() {
+            return Err(format!(
+                "Dépôt introuvable pour --repo : {}",
+                repo.display()
+            ));
+        }
+        let name = repo
+            .file_name()
+            .and_then(|value| value.to_str())
+            .filter(|value| !value.is_empty())
+            .unwrap_or("dépôt");
+        return Ok(vec![BenchmarkSpec {
+            id: "real-repo".to_string(),
+            title: format!("Dépôt réel : {name}"),
+            goal: options.goal.clone().unwrap_or_default(),
+            acceptance: options
+                .acceptance
+                .clone()
+                .unwrap_or_else(|| "La commande de vérification réussit.".to_string()),
+            verify_command: options.verify.clone().unwrap_or_default(),
+            setup: None,
+            protected_files: options.protected.clone(),
+            source_repo: Some(repo.clone()),
+        }]);
+    }
+    Ok(selected_tasks(options)?
+        .into_iter()
+        .map(|task| task.spec())
+        .collect())
+}
+
 fn finish_report(
     mut report: BenchmarkReport,
     temp: Option<tempfile::TempDir>,
@@ -937,13 +1198,13 @@ fn finish_report(
 
 fn dry_run_report(
     options: &BenchmarkOptions,
-    selected: &[BenchmarkTask],
+    selected: &[BenchmarkSpec],
     root: &Path,
 ) -> Result<BenchmarkReport, String> {
     let mut results = Vec::new();
     for task in selected {
         let started = Instant::now();
-        let repo = root.join("repos").join(task.id);
+        let repo = root.join("repos").join(&task.id);
         prepare_repository(&repo, task)?;
         validate_initial_failure(&repo, task)?;
         results.push(BenchmarkTaskResult {
@@ -974,7 +1235,11 @@ fn dry_run_report(
         });
     }
     Ok(BenchmarkReport {
-        suite: "agentic".to_string(),
+        suite: if options.repo.is_some() {
+            "real-repo".to_string()
+        } else {
+            "agentic".to_string()
+        },
         generated_at: 0,
         provider_id: options.provider_id.clone().unwrap_or_default(),
         model: options.model.clone().unwrap_or_default(),
@@ -995,7 +1260,7 @@ pub async fn run(options: BenchmarkOptions) -> Result<BenchmarkReport, String> {
     require_binary("git")?;
     require_binary("python3")?;
     require_binary("sh")?;
-    let selected = selected_tasks(&options)?;
+    let selected = selected_specs(&options)?;
     if options.dry_run {
         let temp = tempfile::tempdir().map_err(|error| error.to_string())?;
         let report = dry_run_report(&options, &selected, temp.path())?;
@@ -1044,7 +1309,7 @@ pub async fn run(options: BenchmarkOptions) -> Result<BenchmarkReport, String> {
     let handle = app.handle().clone();
     let mut results = Vec::new();
     for task in &selected {
-        let repo = temp.path().join("repos").join(task.id);
+        let repo = temp.path().join("repos").join(&task.id);
         prepare_repository(&repo, task)?;
         validate_initial_failure(&repo, task)?;
         let started = Instant::now();
@@ -1111,7 +1376,7 @@ pub async fn run(options: BenchmarkOptions) -> Result<BenchmarkReport, String> {
                     tokio::time::sleep(Duration::from_millis(500)).await;
                 }
                 let cost = mission_cost(&state.db, &mission).unwrap_or_default();
-                mission_summary(&mut result, &mission, &cost, task.protected_files);
+                mission_summary(&mut result, &mission, &cost, &task.protected_files);
                 result.approvals = benchmark_support::approvals();
                 result.duration_ms = started.elapsed().as_millis() as u64;
                 if result.timed_out {
@@ -1133,7 +1398,11 @@ pub async fn run(options: BenchmarkOptions) -> Result<BenchmarkReport, String> {
         results.push(result);
     }
     let report = BenchmarkReport {
-        suite: "agentic".to_string(),
+        suite: if options.repo.is_some() {
+            "real-repo".to_string()
+        } else {
+            "agentic".to_string()
+        },
         generated_at: 0,
         provider_id,
         model,
@@ -1160,8 +1429,9 @@ mod tests {
         let temp = tempfile::tempdir().expect("tempdir");
         for task in tasks() {
             let repo = temp.path().join(task.id);
-            prepare_repository(&repo, &task).expect("fixture");
-            validate_initial_failure(&repo, &task).expect("échec initial");
+            let spec = task.spec();
+            prepare_repository(&repo, &spec).expect("fixture");
+            validate_initial_failure(&repo, &spec).expect("échec initial");
         }
         let repo = temp.path().join("bug-fix");
         write_fixture(
@@ -1255,13 +1525,111 @@ mod tests {
                 report("ollama-local", "qwen3.5:9b", 5),
             ],
             false,
+            1,
         );
         assert_eq!(matrix.tasks_total, 5);
         assert_eq!(matrix.comparison.len(), 2);
         assert_eq!(matrix.comparison[0].success_rate, 0.8);
         assert_eq!(matrix.reports.len(), 2);
         assert_eq!(matrix_exit_code(&matrix), 1);
-        let complete = matrix_from_reports(vec![report("ollama-local", "qwen3.5:9b", 5)], false);
+        let complete = matrix_from_reports(vec![report("ollama-local", "qwen3.5:9b", 5)], false, 1);
         assert_eq!(matrix_exit_code(&complete), 0);
+    }
+
+    #[test]
+    fn matrix_aggregates_repeated_runs_per_target() {
+        let report = |provider: &str, model: &str, success: usize| BenchmarkReport {
+            suite: "agentic".into(),
+            generated_at: 0,
+            provider_id: provider.into(),
+            model: model.into(),
+            dry_run: false,
+            tasks_total: 5,
+            tasks_success: success,
+            success_rate: success as f64 / 5.0,
+            total_duration_ms: 10_000,
+            total_cost_usd: 0.1,
+            total_approvals: 3,
+            source_db: None,
+            workspace: None,
+            tasks: Vec::new(),
+        };
+        let matrix = matrix_from_reports(
+            vec![
+                report("ollama-local", "qwen3.5:4b", 4),
+                report("ollama-local", "qwen3.5:4b", 5),
+            ],
+            false,
+            2,
+        );
+        assert_eq!(matrix.repeats, 2);
+        assert_eq!(matrix.reports.len(), 2);
+        assert_eq!(matrix.comparison.len(), 1);
+        let comparison = &matrix.comparison[0];
+        assert_eq!(comparison.runs, 2);
+        assert_eq!(comparison.tasks_total, 10);
+        assert_eq!(comparison.tasks_success, 9);
+        assert_eq!(comparison.per_run_success, vec![0.8, 1.0]);
+        assert_eq!(comparison.mean_duration_ms, 10_000);
+        assert_eq!(comparison.total_cost_usd, 0.2);
+        assert_eq!(matrix_exit_code(&matrix), 1);
+    }
+
+    #[test]
+    fn cli_parses_real_repo_and_repeat_options() {
+        let options = parse_args(vec![
+            "--repo".into(),
+            "/tmp/repo".into(),
+            "--goal".into(),
+            "Corrige le bug".into(),
+            "--verify".into(),
+            "python3 -m unittest -q".into(),
+            "--protect".into(),
+            "tests/test_app.py".into(),
+            "--repeat".into(),
+            "3".into(),
+        ])
+        .expect("repo options");
+        assert_eq!(options.repo.as_deref(), Some(Path::new("/tmp/repo")));
+        assert_eq!(options.goal.as_deref(), Some("Corrige le bug"));
+        assert_eq!(options.repeat, 3);
+        assert_eq!(options.protected, vec!["tests/test_app.py".to_string()]);
+        assert!(parse_args(vec![
+            "--repo".into(),
+            "/tmp/repo".into(),
+            "--goal".into(),
+            "Corrige le bug".into()
+        ])
+        .is_err());
+        assert!(parse_args(vec!["--goal".into(), "Corrige le bug".into()]).is_err());
+    }
+
+    #[test]
+    fn real_repo_is_cloned_and_initial_failure_checked() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let source = temp.path().join("source");
+        std::fs::create_dir_all(&source).expect("source");
+        write_fixture(&source.join("app.py"), "print('ok')\n").expect("app");
+        write_fixture(&source.join("check.py"), "raise SystemExit(1)\n").expect("check");
+        git(&source, &["init", "-q"]).expect("init");
+        git(&source, &["config", "user.email", "test@example.invalid"]).expect("email");
+        git(&source, &["config", "user.name", "Test"]).expect("name");
+        git(&source, &["config", "commit.gpgsign", "false"]).expect("gpg");
+        git(&source, &["add", "."]).expect("add");
+        git(&source, &["commit", "-qm", "initial"]).expect("commit");
+        let spec = BenchmarkSpec {
+            id: "real-repo".into(),
+            title: "Dépôt réel : source".into(),
+            goal: "Corrige le comportement.".into(),
+            acceptance: "check.py échoue d'abord.".into(),
+            verify_command: "python3 check.py".into(),
+            setup: None,
+            protected_files: Vec::new(),
+            source_repo: Some(source),
+        };
+        let target = temp.path().join("target");
+        prepare_repository(&target, &spec).expect("clone");
+        assert!(target.join("app.py").is_file());
+        validate_initial_failure(&target, &spec).expect("échec initial");
     }
 }

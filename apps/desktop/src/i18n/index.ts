@@ -76,6 +76,7 @@ const fr = {
   "sidebar.loadError": "Impossible de charger les conversations : {cause}",
   "sidebar.openDoctor": "Ouvrir Doctor",
   "nav.sections": "Sections de navigation",
+  "nav.tier.extended": "Étendu",
   "nav.section.assistant": "Assistant",
   "nav.section.tools": "Outils",
   "nav.section.work": "Travail",
@@ -430,6 +431,11 @@ const fr = {
   "settings.appearance.compact": "Compacte",
   "settings.appearance.grain": "Grain subtil",
   "settings.appearance.animations": "Animations",
+  "settings.appearance.interface": "Interface",
+  "settings.appearance.interfaceHint":
+    "Le mode Essentiel masque les modules étendus (bots, connexions, automatisations, galerie, conversation).",
+  "settings.appearance.essential": "Essentiel",
+  "settings.appearance.advanced": "Avancé",
   "settings.providers.cloudEnabled": "Autoriser le cloud",
   "settings.providers.cloudHint": "Désactivé, seuls les endpoints locaux peuvent répondre.",
   "settings.providers.budgetEnabled": "Plafond quotidien actif",
@@ -899,6 +905,8 @@ const fr = {
   "onboarding.firstMission.model.missing": "aucun — sélectionne-le dans le composeur",
   "onboarding.firstMission.step.verify":
     "Décris un objectif vérifiable ; l'agent utilisera `run_mission` avec une commande de vérification.",
+  "onboarding.firstMission.localWarning":
+    "Ce modèle local est volumineux : les missions longues peuvent dépasser le timeout. Préfère un modèle local plus petit (ex. 2,5B) ou augmente le timeout.",
   "onboarding.firstMission.examples": "Ou prépare un exemple :",
   "onboarding.firstMission.example.bug": "Corriger un bug",
   "onboarding.firstMission.example.test": "Ajouter des tests",
@@ -1686,6 +1694,9 @@ const fr = {
   "model.empty": "Aucun modèle installé. Utilisez « ollama pull <modèle> ».",
   "model.unreachable": "Serveur Ollama injoignable ({url}).",
   "model.local": "Local",
+  "model.localSlow": "lent",
+  "model.localLargeHint":
+    "Modèle local volumineux : les missions longues peuvent dépasser le timeout ; préfère un modèle plus petit (ex. 2,5B).",
   "session.delete.title": "Supprimer la conversation ?",
   "session.delete.message":
     "« {title} » et tous ses messages seront définitivement supprimés. Cette action est irréversible.",
@@ -2166,6 +2177,7 @@ const en: Record<MessageKey, string> = {
   "sidebar.loadError": "Could not load conversations: {cause}",
   "sidebar.openDoctor": "Open Doctor",
   "nav.sections": "Navigation sections",
+  "nav.tier.extended": "Extended",
   "nav.section.assistant": "Assistant",
   "nav.section.tools": "Tools",
   "nav.section.work": "Work",
@@ -2510,6 +2522,11 @@ const en: Record<MessageKey, string> = {
   "settings.appearance.compact": "Compact",
   "settings.appearance.grain": "Subtle grain",
   "settings.appearance.animations": "Animations",
+  "settings.appearance.interface": "Interface",
+  "settings.appearance.interfaceHint":
+    "Essential mode hides extended modules (bots, connections, automations, gallery, conversation).",
+  "settings.appearance.essential": "Essential",
+  "settings.appearance.advanced": "Advanced",
   "settings.providers.cloudEnabled": "Allow cloud",
   "settings.providers.cloudHint": "Disabled, only local endpoints can answer.",
   "settings.providers.budgetEnabled": "Daily cap enabled",
@@ -2975,6 +2992,8 @@ const en: Record<MessageKey, string> = {
   "onboarding.firstMission.model.missing": "none — select it in the composer",
   "onboarding.firstMission.step.verify":
     "Describe a verifiable goal; the agent will use `run_mission` with a verification command.",
+  "onboarding.firstMission.localWarning":
+    "This local model is large: long missions may hit the timeout. Prefer a smaller local model (e.g. 2.5B) or increase the timeout.",
   "onboarding.firstMission.examples": "Or prepare an example:",
   "onboarding.firstMission.example.bug": "Fix a bug",
   "onboarding.firstMission.example.test": "Add tests",
@@ -3745,6 +3764,9 @@ const en: Record<MessageKey, string> = {
   "model.empty": "No model installed. Use “ollama pull <model>”.",
   "model.unreachable": "Ollama server unreachable ({url}).",
   "model.local": "Local",
+  "model.localSlow": "slow",
+  "model.localLargeHint":
+    "Large local model: long missions may hit the timeout; prefer a smaller model (e.g. 2.5B).",
   "session.delete.title": "Delete conversation?",
   "session.delete.message":
     "“{title}” and all its messages will be permanently deleted. This cannot be undone.",

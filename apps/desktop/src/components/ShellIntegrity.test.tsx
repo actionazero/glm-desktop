@@ -68,6 +68,7 @@ beforeEach(() => {
     doctorOpen: false,
     memoryOpen: false,
     sidebarCollapsed: false,
+    interfaceMode: "advanced",
   });
   useChatStore.setState({
     sessions: [
@@ -177,5 +178,35 @@ describe("Intégrité du shell — 1024×680 et 1920×1080", () => {
     expect(css).not.toMatch(
       /@container \(max-width: 360px\)\s*\{[\s\S]*?\.panel-tab-label\s*\{\s*display:\s*none/,
     );
+  });
+
+  it("masque les modules étendus en mode Essentiel", () => {
+    useAppStore.setState({ interfaceMode: "essential" });
+    const { container } = render(<Sidebar />);
+    const nav = container.querySelector(".sidebar-nav") as HTMLElement;
+    expect(nav.querySelectorAll(".sidebar-nav-item")).toHaveLength(10);
+    for (const label of [
+      "Botothèque",
+      "Conversation",
+      "Connexions",
+      "Automatisations",
+      "Galerie",
+    ]) {
+      expect(within(nav).queryByRole("button", { name: label })).toBeNull();
+    }
+    for (const label of [
+      "Mémoire",
+      "MCP",
+      "Compétences",
+      "Studio",
+      "Missions",
+      "Flotte",
+      "Documents",
+      "Coûts",
+      "Doctor",
+      "Réglages",
+    ]) {
+      expect(within(nav).getByRole("button", { name: label })).toBeTruthy();
+    }
   });
 });

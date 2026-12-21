@@ -111,21 +111,30 @@ pub fn run_doctor() -> ExitCode {
     match &models {
         Some(models) if !models.is_empty() => {
             let processor = ollama_processor();
+            let chat_models = models
+                .iter()
+                .filter(|model| is_chat_model_name(model))
+                .count();
             println!(
-                "Ollama      {} {} · {} modèle(s){}",
+                "Ollama      {} {} · {} modèle(s) de chat{}",
                 style.ok("✓"),
                 OLLAMA_URL,
-                models.len(),
+                chat_models,
                 processor
                     .as_ref()
                     .map(|value| format!(" · backend {value}"))
                     .unwrap_or_default()
             );
-            for model in models {
+            for model in models.iter().filter(|model| is_chat_model_name(model)) {
                 println!("            {}", style.dim(model));
             }
-            if !models.iter().any(|model| model.starts_with("qwen3")) {
-                warnings.push("Modèle de chat conseillé absent : `ollama pull qwen3:8b`.".into());
+            if let Some(recommended) = preferred_local_model(models) {
+                println!("            {} conseillé : {recommended}", style.ok("→"));
+            } else {
+                warnings.push(
+                    "Modèle local conseillé absent : `ollama pull minicpm5-2b-q4_k_m:latest`."
+                        .into(),
+                );
             }
             if let (Some(_), Some(processor)) = (&gpu, &processor) {
                 if processor.contains("CPU") {
@@ -785,6 +794,43 @@ fn ollama_models() -> Option<Vec<String>> {
     Some(models)
 }
 
+const PREFERRED_LOCAL_MODELS: &[&str] = &[
+    "minicpm5-2b-q4_k_m:latest",
+    "qwen3.5:4b",
+    "qwen3.5:2b",
+    "qwen3:8b",
+    "qwen3:4b",
+    "gemma3:4b",
+    "llama3.2:3b",
+];
+
+fn is_chat_model_name(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    ![
+        "mmproj",
+        "embed",
+        "bge-",
+        "bge_",
+        "clip",
+        "whisper",
+        "tts",
+        "rerank",
+        "classifier",
+        "sentence-transformers",
+    ]
+    .iter()
+    .any(|marker| name.contains(marker))
+}
+
+fn preferred_local_model(models: &[String]) -> Option<&str> {
+    PREFERRED_LOCAL_MODELS.iter().find_map(|preferred| {
+        models
+            .iter()
+            .find(|model| model.as_str() == *preferred)
+            .map(String::as_str)
+    })
+}
+
 // ---- Benchmark -----------------------------------------------------------
 
 #[derive(Serialize)]
@@ -1021,6 +1067,24 @@ mod tests {
         assert_eq!(
             embedding_summary(Some("ollama"), Some("  mxbai-embed-large ")),
             ("ollama".to_string(), "mxbai-embed-large".to_string())
+        );
+    }
+
+    #[test]
+    fn recommends_a_small_chat_model_and_ignores_embeddings() {
+        let models = vec![
+            "nomic-embed-text:latest".to_string(),
+            "mmproj-bf16:latest".to_string(),
+            "qwen3.5:4b".to_string(),
+            "qwen3.5-9b-ud-iq3_xxs:latest".to_string(),
+        ];
+        assert!(!is_chat_model_name("nomic-embed-text:latest"));
+        assert!(!is_chat_model_name("mmproj-bf16:latest"));
+        assert!(is_chat_model_name("qwen3.5:4b"));
+        assert_eq!(preferred_local_model(&models), Some("qwen3.5:4b"));
+        assert_eq!(
+            preferred_local_model(&["qwen3.5-9b-ud-iq3_xxs:latest".to_string()]),
+            None
         );
     }
 }

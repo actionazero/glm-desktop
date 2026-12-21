@@ -76,3 +76,33 @@ test("Ctrl+K ouvre la palette avec 9 groupes et navigue au clavier", async ({ pa
   await page.keyboard.press("Escape");
   await expect(page.locator(".palette")).toHaveCount(0);
 });
+
+test("le mode Essentiel masque les vues étendues et leurs groupes de palette", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await openSeededApp(page);
+  await page.evaluate(() => {
+    const e2e = (
+      window as unknown as {
+        __glmE2E?: { app: { setState: (state: unknown) => void } };
+      }
+    ).__glmE2E;
+    if (!e2e) throw new Error("Point d'entrée E2E absent");
+    e2e.app.setState({ interfaceMode: "essential" });
+  });
+
+  await expect(page.locator(".sidebar-nav-item")).toHaveCount(10);
+  await expect(page.locator(".sidebar-nav-tier")).toHaveCount(0);
+  const nav = page.locator(".sidebar-nav");
+  for (const label of ["Botothèque", "Conversation", "Connexions", "Automatisations", "Galerie"]) {
+    await expect(nav.getByRole("button", { name: label })).toHaveCount(0);
+  }
+
+  await page.keyboard.press("Control+k");
+  await expect(page.locator(".palette")).toBeVisible();
+  await expect(page.locator(".palette-group")).toHaveCount(6);
+  expect(
+    await page
+      .locator(".palette-group")
+      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-group"))),
+  ).toEqual(["sessions", "messages", "documents", "skills", "prompts", "settings"]);
+});

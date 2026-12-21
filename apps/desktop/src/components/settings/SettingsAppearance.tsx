@@ -1,10 +1,13 @@
 import type { ThemeName } from "@glm/shared";
 import { applyAppearance } from "../../lib/appearance";
+import { useAppStore, type InterfaceMode } from "../../store/app";
 import { Toggle } from "./Toggle";
 import { useSettingsContext } from "./context";
 
 export function SettingsAppearance() {
   const { theme, setTheme, settings, t, update, get } = useSettingsContext();
+  const interfaceMode = useAppStore((state) => state.interfaceMode);
+  const setInterfaceMode = useAppStore((state) => state.setInterfaceMode);
 
   return (
     <>
@@ -44,6 +47,26 @@ export function SettingsAppearance() {
           ))}
         </select>
       </div>
+      <div className="setting-row">
+        <div>
+          <strong>{t("settings.appearance.interface")}</strong>
+        </div>
+        <div className="segmented">
+          {(["essential", "advanced"] as InterfaceMode[]).map((value) => (
+            <button
+              key={value}
+              type="button"
+              className={interfaceMode === value ? "is-active" : ""}
+              onClick={() => setInterfaceMode(value)}
+            >
+              {value === "essential"
+                ? t("settings.appearance.essential")
+                : t("settings.appearance.advanced")}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="settings-footnote">{t("settings.appearance.interfaceHint")}</p>
       <div className="setting-row">
         <div>
           <strong>{t("settings.appearance.density")}</strong>

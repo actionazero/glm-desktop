@@ -31,6 +31,7 @@ import type {
 import { errorMessage, inTauri } from "../lib/tauri";
 import { extractArtifacts } from "../lib/artifacts";
 import { useAppStore } from "./app";
+import { isChatModelName, pickChatModel } from "../lib/models";
 
 export interface StreamState {
   sessionId: string;
@@ -139,23 +140,8 @@ interface ChatState {
 const MODEL_STORAGE_KEY = "glm-desktop/selected-model";
 const SELECTION_KEY = "glm-desktop/selection";
 
-const PREFERRED_MODELS = [
-  "qwen3:8b",
-  "qwen2.5-coder:7b",
-  "qwen2.5:7b",
-  "gemma3:4b",
-  "qwen2.5:1.5b",
-];
-
 function pickModel(models: OllamaModel[], stored: string | null): string | null {
-  if (stored && models.some((model) => model.name === stored)) return stored;
-  for (const preferred of PREFERRED_MODELS) {
-    const match = models.find(
-      (model) => model.name === preferred || model.name.startsWith(`${preferred.split(":")[0]}:`),
-    );
-    if (match) return match.name;
-  }
-  return models[0]?.name ?? stored;
+  return pickChatModel(models, stored);
 }
 
 function visionModel(models: OllamaModel[]): string | null {
@@ -439,25 +425,32 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         let selectedModel = get().selectedModel;
         let selectedProvider = get().selectedProviderId;
         if (!selectedModel && flat.length > 0) {
-          const firstGroup = groups.find((group) => group.models.length > 0);
-          selectedModel = firstGroup?.models[0]?.name ?? flat[0].name;
+          const firstGroup =
+            groups.find((group) => group.models.some((model) => isChatModelName(model.name))) ??
+            groups.find((group) => group.models.length > 0);
+          selectedModel =
+            (firstGroup && pickModel(firstGroup.models, null)) ?? flat[0]?.name ?? null;
           selectedProvider = firstGroup?.providerId ?? selectedProvider;
         } else if (selectedModel && selectedProvider) {
           // Le modèle restauré doit appartenir au provider courant. S'il
           // appartient à un autre provider, on répare le couple
           // modèle/provider au lieu d'envoyer un modèle inconnu.
           const group = groups.find((entry) => entry.providerId === selectedProvider);
-          const valid = group?.models.some((model) => model.name === selectedModel);
+          const valid = group?.models.some(
+            (model) => model.name === selectedModel && isChatModelName(model.name),
+          );
           if (group && group.models.length > 0 && !valid) {
             const owner = groups.find(
               (entry) =>
                 entry.providerId !== selectedProvider &&
-                entry.models.some((model) => model.name === selectedModel),
+                entry.models.some(
+                  (model) => model.name === selectedModel && isChatModelName(model.name),
+                ),
             );
             if (owner) {
               selectedProvider = owner.providerId;
             } else {
-              selectedModel = group.models[0].name;
+              selectedModel = pickModel(group.models, null) ?? group.models[0].name;
             }
           }
         }
@@ -532,18 +525,22 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       }
     }
     if (!group || group.models.length === 0) return null;
-    if (!group.models.some((entry) => entry.name === model)) {
+    if (!group.models.some((entry) => entry.name === model && isChatModelName(entry.name))) {
       const owner = groups?.find(
         (entry) =>
           entry.providerId !== providerId &&
-          entry.models.some((candidate) => candidate.name === model),
+          entry.models.some(
+            (candidate) => candidate.name === model && isChatModelName(candidate.name),
+          ),
       );
       if (owner) {
         const target = owner.models.find((candidate) => candidate.name === model);
         get().setModel(model, owner.providerId, target?.priceIn ?? null, target?.priceOut ?? null);
         providerId = owner.providerId;
       } else {
-        const replacement = group.models[0];
+        const replacementName = pickModel(group.models, null);
+        const replacement =
+          group.models.find((candidate) => candidate.name === replacementName) ?? group.models[0];
         get().setModel(
           replacement.name,
           providerId,
@@ -560,7 +557,9 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     if (
       finalGroup &&
       finalGroup.models.length > 0 &&
-      !finalGroup.models.some((entry) => entry.name === final.selectedModel)
+      !finalGroup.models.some(
+        (entry) => entry.name === final.selectedModel && isChatModelName(entry.name),
+      )
     ) {
       return `Modèle « ${final.selectedModel ?? model} » indisponible sur ${finalGroup.providerName}. Choisissez un modèle dans son menu.`;
     }

@@ -62,24 +62,35 @@ cargo run -p glm-desktop --features benchmark --bin glm-agent-benchmark -- --dry
 
 # une tâche réelle
 cargo run -p glm-desktop --features benchmark --bin glm-agent-benchmark -- \
-  --provider deepseek --model deepseek-chat --task bug-fix
+  --provider deepseek --model deepseek-flash --task bug-fix
 
 # suite complète, rapport JSON
 cargo run -p glm-desktop --features benchmark --bin glm-agent-benchmark -- \
-  --provider deepseek --model deepseek-chat --output benchmarks/results/deepseek-chat.json
+  --provider deepseek --model deepseek-flash --output benchmarks/results/deepseek-flash.json
 
 # matrice multi-modèles (chaque cible est une exécution isolée)
 cargo run -p glm-desktop --features benchmark --bin glm-agent-benchmark -- \
   --target deepseek deepseek-flash \
-  --target ollama-local qwen3.5-9b-ud-iq3_xxs:latest \
+  --target ollama-local minicpm5-2b-q4_k_m:latest \
   --task bug-fix --output benchmarks/results/matrix-bug-fix.json
+
+# plusieurs runs par cible (matrice agrégée, succès par run)
+cargo run -p glm-desktop --features benchmark --bin glm-agent-benchmark -- \
+  --target ollama-local minicpm5-2b-q4_k_m:latest --task bug-fix --repeat 2 --timeout 900
+
+# dépôt réel : clone temporaire du HEAD, goal/verify explicites
+cargo run -p glm-desktop --features benchmark --bin glm-agent-benchmark -- \
+  --repo /chemin/vers/depot --goal "Corrige le bug de pagination." \
+  --verify "cargo test" --protect tests/pagination.rs --target deepseek deepseek-flash
 ```
 
 Options principales : `--provider`, `--model` (cible unique), `--target` (deux
-arguments `provider modèle`, répétable), `--task` (répétable), `--timeout`,
-`--db` (base source alternative), `--output`, `--keep`, `--json`. Si le planner
-de la Flotte a déjà un provider/modèle stocké, `--provider`/`--model` peuvent
-être omis ; sinon le runner refuse de deviner un modèle.
+arguments `provider modèle`, répétable), `--repeat` (nombre de runs par cible),
+`--repo`/`--goal`/`--acceptance`/`--verify`/`--protect` (dépôt réel), `--task`
+(répétable), `--timeout`, `--db` (base source alternative), `--output`,
+`--keep`, `--json`. Si le planner de la Flotte a déjà un provider/modèle stocké,
+`--provider`/`--model` peuvent être omis ; sinon le runner refuse de deviner un
+modèle.
 
 ## Multi-modèles
 
@@ -97,15 +108,20 @@ Exemple de structure :
 {
   "suite": "agentic",
   "dryRun": false,
+  "repeats": 1,
   "tasksTotal": 5,
   "comparison": [
     {
       "providerId": "deepseek",
       "model": "deepseek-flash",
+      "runs": 1,
       "tasksTotal": 5,
       "tasksSuccess": 5,
       "successRate": 1.0,
+      "perRunSuccess": [1.0],
+      "meanDurationMs": 182500,
       "totalDurationMs": 182500,
+      "meanCostUsd": 0.1624,
       "totalCostUsd": 0.1624,
       "totalApprovals": 37
     }
@@ -119,6 +135,33 @@ explicite. Une cible qui échoue aux tâches (outils indisponibles, délai
 dépassé, vérification en échec) produit des résultats mesurés et n'empêche
 pas les autres cibles de s'exécuter. Le mode `--dry-run --target … --target …`
 valide les fixtures pour chaque cible sans aucun appel LLM.
+
+## Runs répétés
+
+`--repeat N` exécute N fois chaque cible, séquentiellement et avec la même
+isolation. Le JSON conserve les N rapports complets (`reports`) et agrège par
+cible : `runs`, `perRunSuccess`, taux de succès global, durée moyenne, coût
+total et approbations totales. La sortie texte affiche les succès par run et,
+dans le détail par tâche, `n/N` sur les runs de la cible. Le code de sortie
+reste `0` seulement si toutes les exécutions réussissent toutes les tâches.
+
+## Dépôt réel
+
+`--repo <chemin>` remplace les fixtures par un **clone temporaire du HEAD** du
+dépôt indiqué. Le runner exige `--goal` et `--verify` ; `--acceptance` et
+`--protect` (répétable) sont optionnels. La commande de vérification doit
+échouer sur le clone initial, comme pour les fixtures. Le travail se fait dans
+les worktrees du scheduler, pas dans le dépôt source ; les modifications non
+commitées du dépôt source ne sont pas copiées. `--target` et `--repeat`
+fonctionnent avec ce mode.
+
+Le dépôt réel n'est pas protégé par défaut : indiquer les tests/checkers
+sensibles avec `--protect` pour que leur modification soit comptée en échec
+d'intégrité.
+
+Smoke test du 21 décembre 2026 : dépôt temporaire avec un `check.py` en échec
+initial, objectif « Crée `result.txt` contenant OK », `--protect check.py` ;
+DeepSeek `deepseek-flash` 1/1 en 28,4 s (0,0147 $).
 
 ## Interprétation
 
@@ -170,8 +213,8 @@ La première passe a servi à corriger le moteur, pas seulement le harness :
 
 Gain de la passe finale par rapport à la première : +40 points de pourcentage,
 -36 % de durée, -43 % de coût et -34 % d'approbations nécessaires. Ces chiffres
-sont une mesure unique par modèle ; la variance entre exécutions n'est pas
-quantifiée.
+sont une mesure unique par modèle ; le runner permet désormais `--repeat` pour
+quantifier la variance, et le modèle local est mesuré ci-dessous.
 
 ## Matrice multi-modèles
 
@@ -186,16 +229,37 @@ mission, cibles exécutées séquentiellement.
 
 Le timeout de la cible locale est un résultat mesuré : le runner a continué,
 produit le rapport matriciel et laissé le statut de la mission en `running` au
-moment du timeout. Le modèle local 9B n'est donc pas encore concluant pour
-cette tâche dans ce contexte ; il faudra un timeout plus long ou un modèle
-local plus petit avant d'en tirer une conclusion de qualité.
+moment du timeout.
+
+## Modèles locaux
+
+Mesures complémentaires sur `bug-fix`, sur le poste de validation. Le 9B et le
+4B ont été testés à 300 s, puis retirés ; le 2,5B est le modèle local conservé.
+
+| Modèle | Timeout | Runs | Succès | Durées | Commentaire |
+|---|---:|---:|---:|---:|---|
+| `qwen3.5-9b-ud-iq3_xxs:latest` | 300 s | 1 | 0/1 | 433,4 s | timeout, retiré |
+| `qwen3.5:4b` | 300 s | 1 | 0/1 | 381,1 s | timeout, retiré |
+| `minicpm5-2b-q4_k_m:latest` | 300 s | 2 | 1/2 | 240,1 s ; 423,2 s | un OK, un timeout |
+| `minicpm5-2b-q4_k_m:latest` | 900 s | 2 | 2/2 | 820,1 s ; 335,4 s | `minicpm5-2b-repeat.json`, moyenne 577,7 s |
+
+Le run à 300 s en échec est conservé dans
+`benchmarks/results/minicpm5-2b-bug-fix.json` ; le run répété à 900 s est dans
+`benchmarks/results/minicpm5-2b-repeat.json`. Le 2,5B est donc fonctionnel mais
+lent et variable : il faut un timeout long (900 s) pour une mission locale. Le
+9B et le 4B ne sont pas retenus. Le poste de validation conserve
+`minicpm5-2b-q4_k_m:latest` et `nomic-embed-text:latest` ; les 9B, 4B, 3B et le
+projecteur `mmproj` ont été supprimés.
 
 ## Limites connues
 
-- Les tâches sont synthétiques et courtes ; elles ne remplacent pas une
-  évaluation sur des dépôts réels volumineux.
+- Les tâches intégrées sont synthétiques et courtes ; `--repo` permet un dépôt
+  réel, mais le clone ne prend que le HEAD (les modifications non commitées ne
+  sont pas copiées) et la vérification initiale doit échouer.
 - Un modèle qui modifie un test ou un checker est détecté et compté en échec,
   mais le benchmark ne juge pas la qualité sémantique d'un rapport au-delà de
   ses vérifications déterministes.
-- Le runner exécute une mission à la fois et les tâches d'une mission restent
-  séquentielles.
+- Le runner exécute une mission à la fois, les tâches d'une mission restent
+  séquentielles, et les runs d'une cible `--repeat` sont séquentiels.
+- Le local 2,5B reste lent et variable (335–820 s sur `bug-fix`) ; pour la
+  latence, un provider cloud reste préférable.

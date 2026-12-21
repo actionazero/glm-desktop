@@ -90,7 +90,11 @@ beforeEach(() => {
       error: null,
     },
   ];
-  useAppStore.setState({ locale: "fr", settingsSection: "providers" });
+  useAppStore.setState({
+    locale: "fr",
+    settingsSection: "providers",
+    interfaceMode: "advanced",
+  });
   useChatStore.setState({
     modelGroups: null,
     modelsLoading: false,
@@ -148,6 +152,18 @@ beforeEach(() => {
 });
 
 afterEach(() => cleanup());
+
+describe("Réglages — Interface", () => {
+  it("bascule entre le mode Essentiel et le mode Avancé", async () => {
+    useAppStore.setState({ settingsSection: "appearance", interfaceMode: "advanced" });
+    render(<SettingsView />);
+    expect(await screen.findByText("Interface")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Essentiel" }));
+    expect(useAppStore.getState().interfaceMode).toBe("essential");
+    fireEvent.click(screen.getByRole("button", { name: "Avancé" }));
+    expect(useAppStore.getState().interfaceMode).toBe("advanced");
+  });
+});
 
 describe("Réglages — Modèles par défaut", () => {
   it("propose les modèles détectés des providers actifs et le choix Non défini", async () => {

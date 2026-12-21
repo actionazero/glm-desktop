@@ -2,7 +2,67 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
-## [Unreleased]
+## [2.20.0] — 2026-12-21
+
+### Ajouté
+- **Mode d'interface Essentiel/Avancé** : Réglages → Apparence → Interface.
+  Essentiel masque les cinq vues étendues (Botothèque, Conversation,
+  Connexions, Automatisations, Galerie) et les groupes correspondants de la
+  palette ; Avancé les affiche avec le badge « Étendu ». Le choix est persisté
+  localement.
+- **Modèle local plus utilisable** : `minicpm5-2b-q4_k_m:latest` (2,5B, outils)
+  est le modèle conseillé ; `glm doctor` compte les modèles de chat, recommande
+  ce modèle et sépare les embeddings. Le sélecteur masque les projections et
+  embeddings, signale les modèles locaux au-delà de 3 Go et l'onboarding
+  avertit ; le repli de chat ne choisit plus un modèle non-chat
+  (`mmproj`/embedding/audio).
+- **Benchmark multi-runs et dépôts réels** : `--repeat N` agrège plusieurs
+  runs par cible (succès par run, durée moyenne, coût/approbations totaux) et
+  `--repo <chemin> --goal … --verify … --protect …` exécute un clone temporaire
+  d'un dépôt Git réel. Ces modes se combinent avec `--target`.
+
+### Modifié
+- `glm doctor` distingue les modèles de chat des embeddings/projections et
+  affiche le modèle local conseillé.
+- Le sélecteur de modèles et le repli de chat préfèrent les modèles de chat
+  connus (`minicpm5-2b`, `qwen3.5:4b`, etc.) ; les embeddings et projections
+  ne polluent plus la sélection.
+- `docs/BENCHMARK.md`, `benchmarks/results/README.md`, `docs/MODULES.md`,
+  `README.md` et les décisions D063/D064 documentent le mode, le modèle local,
+  les runs répétés et le mode dépôt réel.
+
+### Vérifié
+- `cargo fmt --all -- --check` et `cargo clippy` (workspace et feature
+  `benchmark`) OK.
+- `cargo test --workspace` : **644 passés / 24 ignorés** ;
+  `cargo test -p glm-desktop --features benchmark benchmark::tests` :
+  **8 passés**.
+- `pnpm lint`, `pnpm typecheck` et `pnpm test` : **341 tests Vitest /
+  76 fichiers**.
+- **40 tests E2E / 11 fichiers**, axe-core **0 violation**, y compris le mode
+  Essentiel et le badge « Étendu ».
+- Modèle local `minicpm5-2b-q4_k_m:latest` sur `bug-fix` : à 300 s, 1 run OK
+  en 240,1 s et 1 timeout en 423,2 s ; avec `--repeat 2 --timeout 900`,
+  2/2 (820,1 s puis 335,4 s, moyenne 577,7 s). Les modèles
+  `qwen3.5-9b-ud-iq3_xxs` et `qwen3.5:4b` ont dépassé 300 s (433,4 s et
+  381,1 s) et ne sont pas retenus.
+- Mode `--repo` validé de bout en bout sur un dépôt temporaire (clone,
+  vérification initiale en échec, `--protect check.py`, objectif de création
+  de `result.txt`) : DeepSeek `deepseek-flash` 1/1 en 28,4 s (0,0147 $).
+- Audits : `cargo audit` sans vulnérabilité (2 avertissements `unmaintained`
+  autorisés : chrono 0.4.46 et ttf-parser 0.25.1) ; `cargo deny check` OK ;
+  `pnpm audit --prod --audit-level=high` sans vulnérabilité.
+
+### Limites
+- Le modèle local 2,5B reste lent et variable (335–820 s sur `bug-fix`) ; le
+  timeout de 300 s est trop court pour lui. Pour la latence, un provider cloud
+  reste préférable. Les 4B/9B testés dépassent 300 s.
+- Le mode d'interface est une préférence locale de l'application, pas un rôle
+  ou une permission.
+- `--repo` clone le HEAD du dépôt : les modifications non commitées ne sont
+  pas copiées, la vérification initiale doit échouer, et `--protect` doit être
+  fourni pour protéger des tests. Les runs d'une cible et les cibles restent
+  séquentiels.
 
 ## [2.19.0] — 2026-12-21
 

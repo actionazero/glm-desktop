@@ -18,7 +18,7 @@ sans centre de gravité.
 | Module | Niveau | Preuve / statut | Notes |
 |---|---|---|---|
 | Chat multi-provider | Cœur validé | Tests Rust/Vitest, streaming, tool-calling, budgets | Ollama, OpenAI-compatible, Anthropic, Gemini |
-| Missions internes | Cœur validé | Suite Rust complète, benchmark 5/5 sur DeepSeek (mono-modèle) et runner multi-modèles, reprise, worktrees, vérification | Le différenciateur principal |
+| Missions internes | Cœur validé | Suite Rust complète, benchmark 5/5 sur DeepSeek (mono-modèle), runner multi-modèles, runs répétés et dépôts réels, reprise, worktrees, vérification | Le différenciateur principal |
 | Flotte d'agents | Cœur validé | 23 adaptateurs, 7 validés par une mission réelle | Les 16 autres sont « à revérifier » (voir ci-dessous) |
 | Studio Git/fichiers | Cœur validé | Tests Rust, E2E, axe 0 | Éditeur, diffs, branches, blame, stash |
 | MCP | Cœur validé | 9 serveurs par défaut, stdio/HTTP/SSE | Client générique conservé |
@@ -54,6 +54,16 @@ sans centre de gravité.
   agent (`fleet.agentProbe.<id>`).
 - **Benchmark** : le rapport JSON indique précisément ce qui est mesuré. Un
   module absent du benchmark est « étendu » ou « à revérifier », pas « validé ».
+- **Mode d'interface** : Réglages → Apparence → Interface (Essentiel/Avancé).
+  Essentiel masque les cinq vues étendues (Botothèque, Conversation,
+  Connexions, Automatisations, Galerie) et les groupes correspondants de la
+  palette ; Avancé les affiche avec le badge « Étendu ». Le choix est persisté
+  localement.
+- **Modèle local** : `minicpm5-2b-q4_k_m:latest` (2,5B, outils) est le modèle
+  conseillé ; les modèles 4B/9B testés peuvent dépasser 300 s sur `bug-fix`.
+  Le 2,5B reste variable (335–820 s à 900 s). Le sélecteur masque
+  embeddings/projections et signale les modèles locaux au-delà de 3 Go ;
+  l'onboarding avertit ; le repli de chat ignore les non-chat.
 
 ## Règle de produit
 

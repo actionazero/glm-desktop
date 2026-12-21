@@ -1,0 +1,43 @@
+{
+  "suite": "agentic",
+  "generatedAt": 1797818812394,
+  "providerId": "ollama-local",
+  "model": "minicpm5-2b-q4_k_m:latest",
+  "dryRun": false,
+  "tasksTotal": 1,
+  "tasksSuccess": 0,
+  "successRate": 0.0,
+  "totalDurationMs": 423183,
+  "totalCostUsd": 0.0,
+  "totalApprovals": 0,
+  "sourceDb": "/home/azero/.local/share/glm-desktop/glm.db",
+  "workspace": null,
+  "tasks": [
+    {
+      "id": "bug-fix",
+      "title": "Correction de bug Python",
+      "goal": "Corrige le bug de calcul dans calculator.py afin que les tests unitaires passent.",
+      "verifyCommand": "python3 -m unittest -q",
+      "success": false,
+      "status": "running",
+      "timedOut": true,
+      "integrityOk": true,
+      "protectedFilesChanged": [],
+      "durationMs": 423183,
+      "costUsd": 0.0,
+      "promptTokens": 36803,
+      "evalTokens": 3529,
+      "subagentRuns": 3,
+      "orchestrationCalls": 1,
+      "approvals": 0,
+      "replans": 0,
+      "tasks": 5,
+      "tasksDone": 2,
+      "missionId": "fc80cf3b-f6e3-4011-9865-5618d73bc5a0",
+      "verificationPassed": null,
+      "verifyExitCode": null,
+      "error": "délai dépassé après 300 s",
+      "report": null
+    }
+  ]
+}

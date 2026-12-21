@@ -4,6 +4,7 @@ import { Check, Gauge, Pin, RefreshCw, Search, Settings2, Sparkles } from "lucid
 import { useAppStore, type EffortLevel } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { translate, type MessageKey } from "../i18n";
+import { isChatModelName } from "../lib/models";
 
 function formatSize(bytes: number, locale: string): string {
   if (!bytes) return "";
@@ -65,9 +66,10 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
     return (groups ?? [])
       .map((group) => ({
         ...group,
-        models: needle
-          ? group.models.filter((model) => model.name.toLowerCase().includes(needle))
-          : group.models,
+        models: group.models.filter(
+          (model) =>
+            isChatModelName(model.name) && (!needle || model.name.toLowerCase().includes(needle)),
+        ),
       }))
       .filter((group) => group.models.length > 0);
   }, [groups, query]);
@@ -95,8 +97,12 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
   const pinnedModels = useMemo(() => {
     return (groups ?? []).flatMap((group) =>
       group.models
-        .filter((model) =>
-          pins.some(([providerId, name]) => providerId === group.providerId && name === model.name),
+        .filter(
+          (model) =>
+            isChatModelName(model.name) &&
+            pins.some(
+              ([providerId, name]) => providerId === group.providerId && name === model.name,
+            ),
         )
         .map((model) => ({ group, model })),
     );
@@ -238,6 +244,11 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
                         {model.tools && (
                           <span className="model-cap" title="Outils">
                             tools
+                          </span>
+                        )}
+                        {group.local && model.size > 3_000_000_000 && (
+                          <span className="model-cap is-warning" title={t("model.localLargeHint")}>
+                            {t("model.localSlow")}
                           </span>
                         )}
                       </span>

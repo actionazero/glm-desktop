@@ -32,7 +32,7 @@
 | | |
 |---|---|
 | **💬 Chat multi-providers** | Ollama local, OpenAI-compatible, Anthropic, Google Gemini : streaming, raisonnement, Markdown/GFM, code Shiki, Mermaid, pièces jointes, budgets, contexte Ollama réglable et modes d'effort. |
-| **🤖 Agents & sous-agents** | Flotte de 23 adaptateurs headless, scheduler de missions internes (`run_mission`) avec worktrees, intégration des dépendances, reprise après redémarrage, vérification déterministe et replanification, vue Missions (tâches, durées, coûts, vérification, rapport) avec guide de première mission, planificateur DAG (`plan_mission`) et vérification explicite (`verify_mission`), routage provider/modèle vérifié, sous-agents à budget strict, bots compagnons (Dots) délégables (`delegate_to_bot`), worktrees Git isolés, Mission Control, benchmark agentique multi-modèles (`--target`). |
+| **🤖 Agents & sous-agents** | Flotte de 23 adaptateurs headless, scheduler de missions internes (`run_mission`) avec worktrees, intégration des dépendances, reprise après redémarrage, vérification déterministe et replanification, vue Missions (tâches, durées, coûts, vérification, rapport) avec guide de première mission, planificateur DAG (`plan_mission`) et vérification explicite (`verify_mission`), routage provider/modèle vérifié, sous-agents à budget strict, bots compagnons (Dots) délégables (`delegate_to_bot`), worktrees Git isolés, Mission Control, benchmark agentique multi-modèles (`--target`), runs répétés (`--repeat`) et dépôts réels (`--repo`). |
 | **🔌 MCP & outils** | 9 serveurs MCP préconfigurés (Context7, Sequential Thinking, Memory, Fetch, Git, Time…), MCP stdio/HTTP/SSE, routage d'outils sécurisé (socle + `search_tools`), Computer Use Wayland (wlroots et KDE via ydotool), appels soumis à approbation. |
 | **📚 36 compétences intégrées** | SQL, regex, performance web, API REST, Docker, SEO, accessibilité, veille, formation, automatisation CLI, maths, veille technologique… déclenchées par nom, description ou mots-clés. |
 | **📄 Documents & RAG local** | PDF, DOCX, PPTX, XLSX/ODS, EPUB, HTML, Markdown, CSV et code : recherche hybride BM25 + embeddings, auto-RAG avec sources, OCR Tesseract, glisser-déposer. |
@@ -56,6 +56,11 @@
   `glm doctor agents --deep`), les connecteurs dont une dépendance manque et
   les plugins d'exemple.
 - **Retiré** : YouTube/Studio vidéo et ArtCraft depuis la 2.18.1.
+- **Mode d'interface** : Réglages → Apparence → Interface (Essentiel/Avancé) ;
+  Essentiel masque les vues étendues, Avancé les affiche avec un badge.
+- **Modèle local conseillé** : `minicpm5-2b-q4_k_m:latest` (2,5B, outils) ;
+  les 4B/9B testés dépassent le timeout à 300 s et le 2,5B reste lent (voir
+  `docs/BENCHMARK.md`).
 
 Détail et critères : [docs/MODULES.md](docs/MODULES.md).
 
@@ -102,13 +107,13 @@ Plasma) et **AppImage** universelle. Les releases sont signées GPG et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.19.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.19.0
+pkexec pacman -U glm-desktop-2.20.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.20.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.19.0_amd64.AppImage
-./GLM-Desktop_2.19.0_amd64.AppImage
+chmod +x GLM-Desktop_2.20.0_amd64.AppImage
+./GLM-Desktop_2.20.0_amd64.AppImage
 ```
 
 ### Prérequis
@@ -136,8 +141,8 @@ Clé de signature : `166A0B192E8AD055CAFF87104E658590796DC912`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.19.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.19.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.20.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.20.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé

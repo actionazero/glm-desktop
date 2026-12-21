@@ -11,6 +11,7 @@ beforeEach(() => {
     doctorOpen: false,
     pendingComposerDraft: null,
     firstMissionGuideDismissed: false,
+    interfaceMode: "advanced",
   });
 });
 
@@ -54,5 +55,12 @@ describe("useAppStore", () => {
   it("masque le guide de première mission", () => {
     useAppStore.getState().dismissFirstMissionGuide();
     expect(useAppStore.getState().firstMissionGuideDismissed).toBe(true);
+  });
+
+  it("bascule en mode Essentiel et ramène les vues étendues vers le chat", () => {
+    useAppStore.setState({ view: "images" });
+    useAppStore.getState().setInterfaceMode("essential");
+    expect(useAppStore.getState().interfaceMode).toBe("essential");
+    expect(useAppStore.getState().view).toBe("chat");
   });
 });

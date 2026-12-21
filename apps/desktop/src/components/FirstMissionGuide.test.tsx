@@ -12,7 +12,11 @@ beforeEach(() => {
     pendingComposerDraft: null,
     firstMissionGuideDismissed: false,
   });
-  useChatStore.setState({ selectedModel: "qwen3.5:9b" });
+  useChatStore.setState({
+    selectedModel: "qwen3.5:9b",
+    selectedProviderId: "ollama-local",
+    models: [],
+  });
   useWorkspaceStore.setState({ workingDir: "/home/azero/Work" });
 });
 
@@ -38,5 +42,24 @@ describe("FirstMissionGuide", () => {
     render(<FirstMissionGuide onDismiss={onDismiss} />);
     fireEvent.click(screen.getByRole("button", { name: /Masquer/ }));
     expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("signale un modèle local volumineux", () => {
+    useChatStore.setState({
+      selectedProviderId: "ollama-local",
+      selectedModel: "qwen3.5-9b",
+      models: [
+        {
+          name: "qwen3.5-9b",
+          size: 4_000_000_000,
+          parameterSize: "9.0B",
+          quantization: "IQ3_XXS",
+          family: "qwen35",
+          tools: true,
+        },
+      ],
+    });
+    render(<FirstMissionGuide onDismiss={vi.fn()} />);
+    expect(screen.getByRole("note").textContent).toContain("volumineux");
   });
 });

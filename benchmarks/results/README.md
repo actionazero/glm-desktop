@@ -12,12 +12,20 @@ clé API n'est incluse.
   0,1624 $, 37 approbations).
 - `matrix-bug-fix.json` : première matrice réelle à deux cibles sur `bug-fix`
   (DeepSeek `deepseek-flash` 1/1 en 19,0 s ; Ollama local
-  `qwen3.5-9b-ud-iq3_xxs:latest` 0/1, timeout de 300 s).
+  `qwen3.5-9b-ud-iq3_xxs:latest` 0/1, timeout de 300 s). Le modèle 9B a été
+  retiré depuis.
+- `minicpm5-2b-bug-fix.json` : run local `minicpm5-2b-q4_k_m:latest` sur
+  `bug-fix` à 300 s, en échec (423,2 s, timeout). Un premier run à 300 s avait
+  réussi en 240,1 s (non sauvegardé) : la variance est réelle.
+- `minicpm5-2b-repeat.json` : deux runs du même modèle à 900 s, 2/2 (820,1 s
+  puis 335,4 s, moyenne 577,7 s), produit avec `--repeat 2`.
 
 La base réelle n'est jamais modifiée : le runner en copie une lecture seule et
 redirige `XDG_DATA_HOME`.
 
 Une **matrice multi-modèles** se produit avec `--target <provider> <modèle>`
 (répétable) ; le JSON contient alors `comparison` et les rapports complets par
-cible. Les exécutions sont séquentielles et isolées (une copie de base par
-cible). Voir [`docs/BENCHMARK.md`](../../docs/BENCHMARK.md#multi-modèles).
+cible. `--repeat N` agrège plusieurs runs par cible (succès par run, moyenne,
+total) et `--repo` exécute un dépôt réel avec `--goal`/`--verify`/`--protect`.
+Les exécutions sont séquentielles et isolées (une copie de base par cible ou
+par run). Voir [`docs/BENCHMARK.md`](../../docs/BENCHMARK.md#multi-modèles).

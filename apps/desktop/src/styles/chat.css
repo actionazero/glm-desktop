@@ -1777,6 +1777,11 @@
   text-transform: uppercase;
 }
 
+.model-cap.is-warning {
+  background: var(--warning-soft, var(--bg-2));
+  color: var(--warning);
+}
+
 .model-group-error {
   padding: 4px 8px;
   color: var(--warning);
