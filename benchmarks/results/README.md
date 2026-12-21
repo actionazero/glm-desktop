@@ -19,6 +19,11 @@ clé API n'est incluse.
   réussi en 240,1 s (non sauvegardé) : la variance est réelle.
 - `minicpm5-2b-repeat.json` : deux runs du même modèle à 900 s, 2/2 (820,1 s
   puis 335,4 s, moyenne 577,7 s), produit avec `--repeat 2`.
+- `qwen3.5-0.8b-bug-fix.json` : test complémentaire après la 2.20.0 avec
+  `qwen3.5-0.8b-bf16:latest` sur `bug-fix` à 300 s. Échec en 470,9 s :
+  « réponse vide du planificateur », 0 sous-agent. Un appel `glm chat` simple
+  a répondu `OK` (353 tokens de prompt, 69 d'évaluation) : le 0,8B est
+  utilisable en chat, pas pour les missions.
 
 La base réelle n'est jamais modifiée : le runner en copie une lecture seule et
 redirige `XDG_DATA_HOME`.

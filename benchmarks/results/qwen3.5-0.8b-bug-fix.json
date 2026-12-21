@@ -1,0 +1,43 @@
+{
+  "suite": "agentic",
+  "generatedAt": 1797846186792,
+  "providerId": "ollama-local",
+  "model": "qwen3.5-0.8b-bf16:latest",
+  "dryRun": false,
+  "tasksTotal": 1,
+  "tasksSuccess": 0,
+  "successRate": 0.0,
+  "totalDurationMs": 470855,
+  "totalCostUsd": 0.0,
+  "totalApprovals": 0,
+  "sourceDb": "/home/azero/.local/share/glm-desktop/glm.db",
+  "workspace": null,
+  "tasks": [
+    {
+      "id": "bug-fix",
+      "title": "Correction de bug Python",
+      "goal": "Corrige le bug de calcul dans calculator.py afin que les tests unitaires passent.",
+      "verifyCommand": "python3 -m unittest -q",
+      "success": false,
+      "status": "error",
+      "timedOut": false,
+      "integrityOk": false,
+      "protectedFilesChanged": [],
+      "durationMs": 470855,
+      "costUsd": 0.0,
+      "promptTokens": 0,
+      "evalTokens": 0,
+      "subagentRuns": 0,
+      "orchestrationCalls": 0,
+      "approvals": 0,
+      "replans": 0,
+      "tasks": 0,
+      "tasksDone": 0,
+      "missionId": null,
+      "verificationPassed": null,
+      "verifyExitCode": null,
+      "error": "réponse vide du planificateur",
+      "report": null
+    }
+  ]
+}
