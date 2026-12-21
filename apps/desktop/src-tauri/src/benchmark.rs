@@ -32,6 +32,9 @@ pub struct BenchmarkTarget {
 pub struct BenchmarkOptions {
     pub provider_id: Option<String>,
     pub model: Option<String>,
+    pub planner_provider_id: Option<String>,
+    pub planner_model: Option<String>,
+    pub planner_only: bool,
     pub targets: Vec<BenchmarkTarget>,
     pub repo: Option<PathBuf>,
     pub goal: Option<String>,
@@ -53,6 +56,9 @@ impl Default for BenchmarkOptions {
         Self {
             provider_id: None,
             model: None,
+            planner_provider_id: None,
+            planner_model: None,
+            planner_only: false,
             targets: Vec::new(),
             repo: None,
             goal: None,
@@ -267,6 +273,33 @@ pub async fn run_cli(args: Vec<String>) -> Result<i32, String> {
         print_task_list();
         return Ok(0);
     }
+    if options.planner_only {
+        let source_db = options
+            .source_db
+            .clone()
+            .unwrap_or_else(|| glm_core::data_dir().join(glm_memory::DATABASE_FILE));
+        let db = Db::open(&source_db).map_err(|error| error.to_string())?;
+        let state = AppState::new(db);
+        let report = crate::planner_capability::validate_planner_capability(
+            &state,
+            options.provider_id.as_deref(),
+            options.model.as_deref(),
+        )
+        .await?;
+        if let Some(output) = &options.output {
+            write_json(output, &report)?;
+        }
+        if options.json {
+            print_json(&report)?;
+        } else {
+            print_planner_capability(&report);
+        }
+        return Ok(if report.passed >= report.required {
+            0
+        } else {
+            1
+        });
+    }
     if options.repeat > 1 && options.targets.is_empty() {
         match (&options.provider_id, &options.model) {
             (Some(provider_id), Some(model)) => {
@@ -464,6 +497,14 @@ fn parse_args(args: Vec<String>) -> Result<BenchmarkOptions, String> {
             "--model" => {
                 options.model = Some(next_value(&mut iterator, "--model")?);
             }
+            "--planner-provider" => {
+                options.planner_provider_id =
+                    Some(next_value(&mut iterator, "--planner-provider")?);
+            }
+            "--planner-model" => {
+                options.planner_model = Some(next_value(&mut iterator, "--planner-model")?);
+            }
+            "--planner-only" => options.planner_only = true,
             "--target" => {
                 let provider = next_value(&mut iterator, "--target <provider>")?;
                 let model = next_value(&mut iterator, "--target <modèle>")?;
@@ -523,6 +564,23 @@ fn parse_args(args: Vec<String>) -> Result<BenchmarkOptions, String> {
             "Utilise soit --target (répétable), soit --provider/--model, pas les deux.".to_string(),
         );
     }
+    if options.planner_provider_id.is_some() != options.planner_model.is_some() {
+        return Err(
+            "--planner-provider et --planner-model doivent être fournis ensemble.".to_string(),
+        );
+    }
+    if options.planner_only
+        && (options.dry_run
+            || options.repo.is_some()
+            || !options.targets.is_empty()
+            || options.repeat > 1
+            || options.task_ids.iter().any(|id| id != "--list"))
+    {
+        return Err(
+            "--planner-only ne se combine ni avec --target, --repo, --task, --repeat, ni --dry-run."
+                .to_string(),
+        );
+    }
     if options.repo.is_some() {
         if !options.task_ids.is_empty() {
             return Err("Avec --repo, n'utilise pas --task.".to_string());
@@ -568,6 +626,10 @@ Usage : glm-agent-benchmark --provider <id> --model <modèle> [options]\n\
 Options :\n\
   --provider <id>     Provider configuré dans l'application\n\
   --model <modèle>    Modèle à évaluer (avec outils)\n\
+  --planner-only      Valide le planificateur sur les 5 objectifs et enregistre sa capacité\n\
+  --planner-provider <id>\n\
+  --planner-model <modèle>\n\
+                      Planificateur distinct du worker pour un benchmark complet\n\
   --target <provider> <modèle>\n\
                       Cible supplémentaire (répétable ; rapport matriciel)\n\
   --repo <chemin>     Dépôt Git réel à évaluer (clone temporaire)\n\
@@ -585,6 +647,25 @@ Options :\n\
   --keep              Conserve le répertoire de travail et les fixtures\n\
   --json              Affiche uniquement le rapport JSON\n"
     );
+}
+
+fn print_planner_capability(report: &crate::planner_capability::PlannerCapabilityReport) {
+    println!(
+        "Capacité planificateur — {} / {} : {}/{} (seuil {}/5)",
+        report.provider_id, report.model, report.passed, report.total, report.required
+    );
+    for case in &report.cases {
+        println!(
+            "  {:<13} {} ({} ms){}",
+            case.id,
+            if case.passed { "OK" } else { "ÉCHEC" },
+            case.duration_ms,
+            case.error
+                .as_deref()
+                .map(|error| format!(" — {error}"))
+                .unwrap_or_default()
+        );
+    }
 }
 
 fn print_summary(report: &BenchmarkReport) {
@@ -1291,13 +1372,27 @@ pub async fn run(options: BenchmarkOptions) -> Result<BenchmarkReport, String> {
     finalize_database(&db)?;
     let state = AppState::new(db);
     let (provider_id, model) = resolve_target(&state, &options).await?;
+    let (planner_provider_id, planner_model) =
+        match (&options.planner_provider_id, &options.planner_model) {
+            (Some(provider), Some(model)) => (provider.clone(), model.clone()),
+            (None, None) => (provider_id.clone(), model.clone()),
+            _ => {
+                return Err(
+                    "--planner-provider et --planner-model doivent être fournis ensemble."
+                        .to_string(),
+                )
+            }
+        };
+    let _ = resolve_planner_target(&state, Some(&planner_provider_id), Some(&planner_model))
+        .await
+        .ok_or_else(|| "Provider ou modèle de planificateur introuvable.".to_string())?;
     state
         .db
-        .set_setting("fleet.plannerProvider", &provider_id)
+        .set_setting("fleet.plannerProvider", &planner_provider_id)
         .map_err(|error| error.to_string())?;
     state
         .db
-        .set_setting("fleet.plannerModel", &model)
+        .set_setting("fleet.plannerModel", &planner_model)
         .map_err(|error| error.to_string())?;
     if let Ok(mut active) = state.active_model.lock() {
         *active = Some((provider_id.clone(), model.clone()));

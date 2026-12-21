@@ -269,7 +269,7 @@ pub async fn propose_fleet_merge(
     .await
     .map_err(|error| error.to_string())?
     .map_err(|error| error.to_string())?;
-    let target = crate::fleet_planner::resolve_planner_target(&state, None, None)
+    let target = crate::fleet_planner::resolve_active_target(&state)
         .await
         .map(|(provider, provider_id, model)| {
             let session_id = state
@@ -332,6 +332,15 @@ pub async fn apply_fleet_merge(
         merges.remove(&branch);
     }
     Ok(result)
+}
+
+/// Valide le planificateur configuré sur les cinq objectifs du benchmark et
+/// enregistre sa capacité. Le résultat débloque un modèle local sous 2B.
+#[tauri::command]
+pub async fn validate_planner_capability(
+    state: State<'_, AppState>,
+) -> Result<crate::planner_capability::PlannerCapabilityReport, String> {
+    crate::planner_capability::validate_planner_capability(&state, None, None).await
 }
 
 #[tauri::command(async)]

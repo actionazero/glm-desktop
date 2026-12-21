@@ -59,6 +59,8 @@ struct ChatRequestBody<'a> {
     stream: bool,
     options: ChatOptions,
     #[serde(skip_serializing_if = "Option::is_none")]
+    think: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     tools: Option<Vec<serde_json::Value>>,
 }
 
@@ -290,6 +292,7 @@ impl OllamaClient {
                 messages: &converted,
                 stream: true,
                 options: ChatOptions::from_sampling(sampling, num_ctx),
+                think: sampling.think,
                 tools: tool_payload.clone(),
             };
             eprintln!("OLLAMA_CHAT model={model} num_ctx={num_ctx}");
@@ -773,6 +776,7 @@ mod tests {
             seed: Some(123),
             presence_penalty: Some(0.5),
             frequency_penalty: Some(-0.25),
+            think: Some(false),
         };
         let mut receiver = client.spawn_chat_with_options(
             "qwen2.5:1.5b".into(),
@@ -798,6 +802,7 @@ mod tests {
             body.contains("\"frequency_penalty\":-0.25"),
             "corps : {body}"
         );
+        assert!(body.contains("\"think\":false"), "corps : {body}");
     }
 
     #[tokio::test]

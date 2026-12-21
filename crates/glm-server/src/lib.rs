@@ -692,6 +692,7 @@ fn sampling_from_body(body: &Value) -> Result<SamplingOptions, ApiError> {
         seed: seed_parameter(body)?,
         presence_penalty: number_parameter(body, "presence_penalty", -2.0, 2.0)?,
         frequency_penalty: number_parameter(body, "frequency_penalty", -2.0, 2.0)?,
+        think: None,
     })
 }
 

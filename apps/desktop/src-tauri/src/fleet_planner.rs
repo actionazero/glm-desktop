@@ -5,13 +5,18 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use glm_agents::FleetMode;
-use glm_llm::provider::{ModelInfo, Provider};
+use glm_llm::provider::{ModelInfo, Protocol, Provider};
 use glm_llm::{ChatEvent, Message, SamplingOptions};
 use glm_memory::FleetTask;
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
 use crate::state::AppState;
+
+/// Plafond de génération du planificateur : un plan DAG utile tient largement
+/// dans cette limite, et un petit modèle local ne peut plus partir en boucle
+/// jusqu'à saturer son contexte.
+pub const PLANNER_MAX_TOKENS: u32 = 4096;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlannedTask {
@@ -196,13 +201,14 @@ async fn collect_provider_text(
     provider: &dyn Provider,
     model: &str,
     messages: Vec<Message>,
+    options: SamplingOptions,
 ) -> Result<String, String> {
     let mut receiver = provider
         .chat_with_options(
             model,
             messages,
             Vec::new(),
-            SamplingOptions::default(),
+            options,
             CancellationToken::new(),
         )
         .await
@@ -226,6 +232,7 @@ async fn collect_provider_text(
 
 /// Demande un plan au provider : 1 retry avec le message d'erreur si le JSON
 /// est invalide, puis échec (l'appelant retombe sur le broadcast).
+#[cfg(test)]
 pub async fn plan_mission_with_provider(
     provider: &dyn Provider,
     model: &str,
@@ -233,13 +240,34 @@ pub async fn plan_mission_with_provider(
     repo: &str,
     agents: &[String],
 ) -> Result<FleetPlan, String> {
+    plan_mission_with_provider_options(
+        provider,
+        model,
+        mission,
+        repo,
+        agents,
+        SamplingOptions::default(),
+    )
+    .await
+}
+
+/// Variante qui transmet les options du planificateur (par exemple
+/// `think: false` pour un petit modèle local).
+pub async fn plan_mission_with_provider_options(
+    provider: &dyn Provider,
+    model: &str,
+    mission: &str,
+    repo: &str,
+    agents: &[String],
+    options: SamplingOptions,
+) -> Result<FleetPlan, String> {
     let mut messages = vec![
         Message::system(planner_system_prompt(agents)),
         Message::user(planner_user_prompt(mission, repo, agents)),
     ];
     let mut last_error = String::new();
     for attempt in 0..2 {
-        let raw = collect_provider_text(provider, model, messages.clone()).await?;
+        let raw = collect_provider_text(provider, model, messages.clone(), options.clone()).await?;
         match parse_plan_response(&raw, agents) {
             Ok(plan) => return Ok(plan),
             Err(error) => {
@@ -368,16 +396,27 @@ pub fn validate_replan_plan(plan: &FleetPlan, request: &ReplanRequest) -> Result
 
 /// Un seul appel de replan auprès du provider courant ; échoue proprement si
 /// la réponse est invalide (l'appelant propage alors l'échec initial).
+#[cfg(test)]
 pub async fn replan_mission_with_provider(
     provider: &dyn Provider,
     model: &str,
     request: &ReplanRequest,
 ) -> Result<FleetPlan, String> {
+    replan_mission_with_provider_options(provider, model, request, SamplingOptions::default()).await
+}
+
+/// Variante de replan avec options du planificateur.
+pub async fn replan_mission_with_provider_options(
+    provider: &dyn Provider,
+    model: &str,
+    request: &ReplanRequest,
+    options: SamplingOptions,
+) -> Result<FleetPlan, String> {
     let messages = vec![
         Message::system(replan_system_prompt(&request.agents)),
         Message::user(replan_user_prompt(request)),
     ];
-    let raw = collect_provider_text(provider, model, messages).await?;
+    let raw = collect_provider_text(provider, model, messages, options).await?;
     let plan = parse_plan_response(&raw, &request.agents)?;
     validate_replan_plan(&plan, request)?;
     Ok(plan)
@@ -404,8 +443,28 @@ pub async fn maybe_replan(
         .ok()
 }
 
-/// Résout le provider/modèle du planificateur : arguments UI, sinon modèle
-/// actif de la session, sinon réglages `fleet.planner*`, sinon Ollama local.
+/// Options de sampling du planificateur : par défaut celles du provider, avec
+/// le mode non-thinking activable pour un modèle local (Ollama).
+pub fn planner_sampling_options(provider: &dyn Provider, db: &glm_memory::Db) -> SamplingOptions {
+    let disabled = db
+        .get_setting("fleet.plannerDisableThinking")
+        .ok()
+        .flatten()
+        .is_some_and(|value| {
+            matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "true" | "1" | "yes"
+            )
+        });
+    SamplingOptions {
+        max_tokens: Some(PLANNER_MAX_TOKENS),
+        think: (disabled && provider.protocol() == Protocol::Ollama).then_some(false),
+        ..SamplingOptions::default()
+    }
+}
+
+/// Résout le provider/modèle du planificateur : arguments explicites, sinon
+/// réglages `fleet.planner*`, sinon modèle actif de la session, sinon Ollama.
 pub async fn resolve_planner_target(
     state: &AppState,
     provider_id: Option<&str>,
@@ -416,31 +475,61 @@ pub async fn resolve_planner_target(
         .lock()
         .ok()
         .and_then(|value| value.clone());
-    let stored_provider = state.db.get_setting("fleet.plannerProvider").ok().flatten();
-    let stored_model = state.db.get_setting("fleet.plannerModel").ok().flatten();
-    let provider_id = provider_id
+    let explicit_provider = provider_id
         .map(str::trim)
         .filter(|value| !value.is_empty())
-        .map(str::to_string)
+        .map(str::to_string);
+    let explicit_model = model
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    let stored_provider = state
+        .db
+        .get_setting("fleet.plannerProvider")
+        .ok()
+        .flatten()
+        .filter(|value| !value.trim().is_empty());
+    let stored_model = state
+        .db
+        .get_setting("fleet.plannerModel")
+        .ok()
+        .flatten()
+        .filter(|value| !value.trim().is_empty());
+    let stored = stored_provider.zip(stored_model);
+    let provider_id = explicit_provider
+        .clone()
+        .or_else(|| stored.as_ref().map(|(provider, _)| provider.clone()))
         .or_else(|| active.as_ref().map(|(provider, _)| provider.clone()))
-        .or_else(|| stored_provider.filter(|value| !value.trim().is_empty()))
         .unwrap_or_else(|| "ollama-local".into());
-    let mut model = model
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string)
-        .or_else(|| {
-            active
-                .as_ref()
-                .filter(|(provider, _)| provider == &provider_id)
-                .map(|(_, model)| model.clone())
-        })
-        .or_else(|| stored_model.filter(|value| !value.trim().is_empty()));
+    let mut model = explicit_model.or_else(|| {
+        if let Some((stored_provider, stored_model)) = stored.as_ref() {
+            if explicit_provider.is_none() || stored_provider == &provider_id {
+                return Some(stored_model.clone());
+            }
+        }
+        active
+            .as_ref()
+            .filter(|(provider, _)| provider == &provider_id)
+            .map(|(_, model)| model.clone())
+    });
     let provider = crate::commands::resolve_provider(&state.db, &provider_id).ok()?;
     if model.is_none() {
         model = pick_default_chat_model(&provider.list_models().await.ok()?);
     }
     let model = model?;
+    Some((provider, provider_id, model))
+}
+
+/// Provider et modèle actifs du worker, sans le planificateur stocké.
+pub async fn resolve_active_target(
+    state: &AppState,
+) -> Option<(Arc<dyn Provider>, String, String)> {
+    let (provider_id, model) = state
+        .active_model
+        .lock()
+        .ok()
+        .and_then(|value| value.clone())?;
+    let provider = crate::commands::resolve_provider(&state.db, &provider_id).ok()?;
     Some((provider, provider_id, model))
 }
 
@@ -476,10 +565,11 @@ pub fn planner_model_too_small(
         return None;
     }
     Some(format!(
-        "Le modèle local « {model} » ({billions:.2} milliard(s) de paramètres) est trop petit \
-         pour planifier une mission fiable. Le chat simple reste disponible. Choisis un modèle \
-         local d'au moins 2B (par exemple qwen3.5:4b) ou configure un planner cloud \
-         (`fleet.plannerProvider`/`fleet.plannerModel`)."
+        "Le modèle local « {model} » ({billions:.2} milliard(s) de paramètres) n'a pas de \
+         capacité planificateur validée. Le chat simple reste disponible. Valide-le sur les \
+         5 objectifs du benchmark dans Réglages > Flotte > Planificateur, ou avec \
+         `glm-agent-benchmark --planner-only`. Un modèle local d'au moins 2B reste accepté \
+         sans validation."
     ))
 }
 
@@ -488,10 +578,14 @@ pub fn planner_model_too_small(
 /// explicitement trop petit est refusé.
 pub async fn ensure_planner_model_capable(
     provider: &dyn Provider,
+    db: &glm_memory::Db,
     provider_id: &str,
     model: &str,
 ) -> Result<(), String> {
     if provider_id != "ollama-local" {
+        return Ok(());
+    }
+    if crate::planner_capability::is_validated(db, provider_id, model) {
         return Ok(());
     }
     let Ok(models) = provider.list_models().await else {
@@ -815,6 +909,7 @@ mod tests {
     struct FakeProvider {
         responses: Mutex<VecDeque<String>>,
         calls: Mutex<usize>,
+        protocol: Protocol,
     }
 
     impl FakeProvider {
@@ -822,7 +917,13 @@ mod tests {
             Self {
                 responses: Mutex::new(responses.iter().map(|value| value.to_string()).collect()),
                 calls: Mutex::new(0),
+                protocol: Protocol::OpenAiCompat,
             }
+        }
+
+        fn with_protocol(mut self, protocol: Protocol) -> Self {
+            self.protocol = protocol;
+            self
         }
 
         fn calls(&self) -> usize {
@@ -833,7 +934,7 @@ mod tests {
     #[async_trait::async_trait]
     impl Provider for FakeProvider {
         fn protocol(&self) -> Protocol {
-            Protocol::OpenAiCompat
+            self.protocol
         }
 
         fn base_url(&self) -> String {
@@ -932,6 +1033,33 @@ mod tests {
             .all(|task| task.prompt == "Mission identique"));
         assert_eq!(fallback[0].agent_id, "opencode");
         assert_eq!(fallback[1].agent_id, "codex");
+    }
+
+    #[tokio::test]
+    async fn stored_planner_model_wins_over_the_active_worker() {
+        let db = glm_memory::Db::open_in_memory().expect("base");
+        db.create_provider(
+            Some("test-planner-provider"),
+            "Test Ollama",
+            "ollama",
+            "http://127.0.0.1:11434",
+            true,
+        )
+        .expect("provider");
+        db.set_setting("fleet.plannerProvider", "test-planner-provider")
+            .expect("provider réglage");
+        db.set_setting("fleet.plannerModel", "qwen3.5-0.8b-bf16")
+            .expect("modèle réglage");
+        let state = AppState::new(db);
+        *state.active_model.lock().expect("active") = Some((
+            "test-planner-provider".to_string(),
+            "qwen3.5:4b".to_string(),
+        ));
+        let (_, provider_id, model) = resolve_planner_target(&state, None, None)
+            .await
+            .expect("cible");
+        assert_eq!(provider_id, "test-planner-provider");
+        assert_eq!(model, "qwen3.5-0.8b-bf16");
     }
 
     #[test]
@@ -1289,5 +1417,74 @@ mod tests {
         assert!(planner_model_too_small("ollama-local", "qwen3.5-0.8b-bf16", "752.39M").is_some());
         assert!(planner_model_too_small("ollama-local", "qwen3.5:4b", "4.2B").is_none());
         assert!(planner_model_too_small("deepseek", "deepseek-chat", "0.5B").is_none());
+    }
+
+    #[test]
+    fn planner_non_thinking_is_ollama_only_and_setting_driven() {
+        let db = glm_memory::Db::open_in_memory().expect("base");
+        let ollama = FakeProvider::new(&[]).with_protocol(Protocol::Ollama);
+        assert!(planner_sampling_options(&ollama, &db).think.is_none());
+        db.set_setting("fleet.plannerDisableThinking", "true")
+            .expect("réglage");
+        assert_eq!(planner_sampling_options(&ollama, &db).think, Some(false));
+        let cloud = FakeProvider::new(&[]).with_protocol(Protocol::OpenAiCompat);
+        assert!(planner_sampling_options(&cloud, &db).think.is_none());
+    }
+
+    struct SmallModelProvider;
+
+    #[async_trait::async_trait]
+    impl Provider for SmallModelProvider {
+        fn protocol(&self) -> Protocol {
+            Protocol::Ollama
+        }
+
+        fn base_url(&self) -> String {
+            "http://127.0.0.1:11434".into()
+        }
+
+        async fn list_models(&self) -> Result<Vec<ModelInfo>, LlmError> {
+            Ok(vec![ModelInfo {
+                name: "qwen3.5-0.8b-bf16".into(),
+                parameter_size: "752.39M".into(),
+                ..ModelInfo::default()
+            }])
+        }
+
+        async fn chat_with_options(
+            &self,
+            _model: &str,
+            _messages: Vec<Message>,
+            _tools: Vec<ToolDefinition>,
+            _options: SamplingOptions,
+            _cancel: CancellationToken,
+        ) -> Result<glm_llm::provider::ChatStream, LlmError> {
+            unimplemented!("liste de modèles uniquement")
+        }
+
+        async fn test_connection(&self) -> Result<glm_llm::provider::ProviderHealth, LlmError> {
+            unimplemented!("liste de modèles uniquement")
+        }
+    }
+
+    #[tokio::test]
+    async fn capability_validation_unlocks_a_small_local_planner() {
+        let db = glm_memory::Db::open_in_memory().expect("base");
+        let provider = SmallModelProvider;
+        assert!(
+            ensure_planner_model_capable(&provider, &db, "ollama-local", "qwen3.5-0.8b-bf16")
+                .await
+                .is_err()
+        );
+        db.set_setting(
+            crate::planner_capability::CAPABILITY_SETTING,
+            r#"{"ollama-local/qwen3.5-0.8b-bf16":{"providerId":"ollama-local","model":"qwen3.5-0.8b-bf16","passed":3,"total":5,"required":3,"checkedAt":1,"suite":"planner-capability-v1"}}"#,
+        )
+        .expect("capacité");
+        assert!(
+            ensure_planner_model_capable(&provider, &db, "ollama-local", "qwen3.5-0.8b-bf16")
+                .await
+                .is_ok()
+        );
     }
 }

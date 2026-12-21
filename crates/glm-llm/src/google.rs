@@ -385,6 +385,7 @@ mod tests {
             seed: Some(11),
             presence_penalty: Some(0.25),
             frequency_penalty: Some(-0.125),
+            think: None,
         };
         let body = google_chat_body(&[Message::user("Salut")], &[], &options);
         assert_eq!(body["generationConfig"]["temperature"], 0.25);

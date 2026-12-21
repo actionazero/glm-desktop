@@ -130,7 +130,13 @@ pub async fn plan_for_mission(
     let (provider, provider_id, model) = fleet_planner::resolve_planner_target(state, None, None)
         .await
         .ok_or_else(|| "Aucun modèle disponible pour planifier la mission.".to_string())?;
-    fleet_planner::ensure_planner_model_capable(provider.as_ref(), &provider_id, &model).await?;
+    fleet_planner::ensure_planner_model_capable(
+        provider.as_ref(),
+        state.db.as_ref(),
+        &provider_id,
+        &model,
+    )
+    .await?;
     let provider = crate::llm_meter::metered_provider(
         provider,
         state.db.clone(),
@@ -158,7 +164,11 @@ pub async fn plan_with_provider(
     repo: &str,
 ) -> Result<FleetPlan, String> {
     let roles = available_roles(state);
-    fleet_planner::plan_mission_with_provider(provider, model, mission, repo, &roles).await
+    let options = fleet_planner::planner_sampling_options(provider, &state.db);
+    fleet_planner::plan_mission_with_provider_options(
+        provider, model, mission, repo, &roles, options,
+    )
+    .await
 }
 
 pub fn format_plan(state: &AppState, plan: &FleetPlan) -> String {
@@ -219,9 +229,12 @@ pub async fn verify_tracked(
             provider_id.to_string(),
             model.trim().to_string(),
         ),
-        None => fleet_planner::resolve_planner_target(state, None, None)
-            .await
-            .ok_or_else(|| "Aucun modèle disponible pour vérifier la mission.".to_string())?,
+        None => match fleet_planner::resolve_active_target(state).await {
+            Some(target) => target,
+            None => fleet_planner::resolve_planner_target(state, None, None)
+                .await
+                .ok_or_else(|| "Aucun modèle disponible pour vérifier la mission.".to_string())?,
+        },
     };
     let provider = crate::llm_meter::metered_provider(
         provider,
@@ -252,6 +265,13 @@ pub async fn replan_for_mission(
             .await
             .ok_or_else(|| "Aucun modèle disponible pour replanifier la mission.".to_string())?,
     };
+    fleet_planner::ensure_planner_model_capable(
+        provider.as_ref(),
+        state.db.as_ref(),
+        &provider_id,
+        &model,
+    )
+    .await?;
     let provider = crate::llm_meter::metered_provider(
         provider,
         state.db.clone(),
@@ -260,7 +280,9 @@ pub async fn replan_for_mission(
         current_session(state),
         provider_id,
     );
-    fleet_planner::replan_mission_with_provider(provider.as_ref(), &model, request).await
+    let options = fleet_planner::planner_sampling_options(provider.as_ref(), &state.db);
+    fleet_planner::replan_mission_with_provider_options(provider.as_ref(), &model, request, options)
+        .await
 }
 
 pub async fn verify_with_provider(

@@ -26,6 +26,12 @@ pub struct SamplingOptions {
     pub presence_penalty: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frequency_penalty: Option<f64>,
+    /// Demande explicite du mode de raisonnement du modèle (Ollama).
+    ///
+    /// `Some(false)` désactive le *thinking* ; `None` conserve le défaut du
+    /// provider. Le champ suit le même chemin que les options d'échantillonnage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub think: Option<bool>,
 }
 
 impl SamplingOptions {
@@ -38,6 +44,7 @@ impl SamplingOptions {
             && self.seed.is_none()
             && self.presence_penalty.is_none()
             && self.frequency_penalty.is_none()
+            && self.think.is_none()
     }
 
     /// Premier paramètre demandé mais non pris en charge par `capabilities`.
@@ -63,6 +70,9 @@ impl SamplingOptions {
         if self.frequency_penalty.is_some() && !capabilities.frequency_penalty {
             return Some("frequency_penalty");
         }
+        if self.think.is_some() && !capabilities.think {
+            return Some("think");
+        }
         None
     }
 }
@@ -78,6 +88,7 @@ pub struct SamplingCapabilities {
     pub seed: bool,
     pub presence_penalty: bool,
     pub frequency_penalty: bool,
+    pub think: bool,
 }
 
 impl SamplingCapabilities {
@@ -91,6 +102,7 @@ impl SamplingCapabilities {
             seed: true,
             presence_penalty: true,
             frequency_penalty: true,
+            think: true,
         }
     }
 
@@ -106,7 +118,10 @@ impl SamplingCapabilities {
     ///   `stopSequences`, `seed`, `presencePenalty`, `frequencyPenalty`.
     pub const fn for_protocol(protocol: Protocol) -> Self {
         match protocol {
-            Protocol::OpenAiCompat => Self::all(),
+            Protocol::OpenAiCompat => Self {
+                think: false,
+                ..Self::all()
+            },
             Protocol::Ollama => Self {
                 temperature: true,
                 top_p: true,
@@ -115,6 +130,7 @@ impl SamplingCapabilities {
                 seed: true,
                 presence_penalty: true,
                 frequency_penalty: true,
+                think: true,
             },
             Protocol::Anthropic => Self {
                 temperature: true,
@@ -124,8 +140,12 @@ impl SamplingCapabilities {
                 seed: false,
                 presence_penalty: false,
                 frequency_penalty: false,
+                think: false,
             },
-            Protocol::Google => Self::all(),
+            Protocol::Google => Self {
+                think: false,
+                ..Self::all()
+            },
         }
     }
 }
@@ -173,6 +193,30 @@ mod tests {
         assert_eq!(
             options.first_unsupported(&SamplingCapabilities::for_protocol(Protocol::Google)),
             None
+        );
+    }
+
+    #[test]
+    fn think_is_only_offered_by_ollama() {
+        let options = SamplingOptions {
+            think: Some(false),
+            ..SamplingOptions::default()
+        };
+        assert!(!options.is_empty());
+        assert!(options
+            .first_unsupported(&SamplingCapabilities::for_protocol(Protocol::Ollama))
+            .is_none());
+        assert_eq!(
+            options.first_unsupported(&SamplingCapabilities::for_protocol(Protocol::OpenAiCompat)),
+            Some("think")
+        );
+        assert_eq!(
+            options.first_unsupported(&SamplingCapabilities::for_protocol(Protocol::Anthropic)),
+            Some("think")
+        );
+        assert_eq!(
+            options.first_unsupported(&SamplingCapabilities::for_protocol(Protocol::Google)),
+            Some("think")
         );
     }
 }

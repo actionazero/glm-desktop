@@ -1075,6 +1075,30 @@ const fr = {
   "settings.fleet.autoReplanHint":
     "Après l'échec d'une tâche avec dépendantes, un seul replan adapte le sous-DAG restant.",
   "settings.fleet.budgetHint": "Le budget cloud se règle dans Modèles & Providers.",
+  "settings.fleet.planner": "Planificateur de missions",
+  "settings.fleet.plannerHint":
+    "Les agents et le worker utilisent le modèle actif du chat. Choisis ici un planificateur distinct, par exemple qwen3.5-0.8b-bf16 avec un worker qwen3.5:4b.",
+  "settings.fleet.plannerProvider": "Provider du planificateur",
+  "settings.fleet.plannerProviderHint": "Laisser vide utilise le modèle actif du chat (worker).",
+  "settings.fleet.plannerProviderAuto": "Utiliser le modèle actif (worker)",
+  "settings.fleet.plannerModel": "Modèle du planificateur",
+  "settings.fleet.plannerModelHint": "Modèle chargé de décomposer les missions en tâches DAG.",
+  "settings.fleet.plannerModelChoose": "Choisir un modèle…",
+  "settings.fleet.plannerDisableThinking": "Désactiver le thinking du planificateur",
+  "settings.fleet.plannerDisableThinkingHint":
+    "Recommandé pour les petits modèles locaux : le JSON est produit plus vite et le garde-fou peut être validé.",
+  "settings.fleet.plannerCapability": "Capacité planificateur",
+  "settings.fleet.plannerCapabilityNoTarget":
+    "Choisis un provider et un modèle pour voir ou valider sa capacité.",
+  "settings.fleet.plannerCapabilityUnknown": "Aucune validation enregistrée pour ce modèle.",
+  "settings.fleet.plannerCapabilityPassed": "Validé : {passed}/{total} (seuil {required}/{total}).",
+  "settings.fleet.plannerCapabilityFailed": "Échec : {passed}/{total} (seuil {required}/{total}).",
+  "settings.fleet.plannerCapabilityHint":
+    "La validation exécute le planificateur sur les cinq objectifs du benchmark et enregistre le résultat.",
+  "settings.fleet.plannerCapabilityDone":
+    "Validation terminée : {passed}/{total} objectifs planifiés.",
+  "settings.fleet.plannerValidate": "Valider sur les 5 objectifs",
+  "settings.fleet.plannerValidating": "Validation en cours…",
   "settings.shortcuts.intro": "Raccourcis actifs dans l'application.",
   "settings.shortcuts.composer": "Composer",
   "settings.shortcuts.newChat": "Nouvelle conversation (ou mission en Flotte)",
@@ -3164,6 +3188,31 @@ const en: Record<MessageKey, string> = {
   "settings.fleet.autoReplanHint":
     "When a task with dependents fails, a single replan adapts the remaining sub-DAG.",
   "settings.fleet.budgetHint": "The cloud budget is set in Models & Providers.",
+  "settings.fleet.planner": "Mission planner",
+  "settings.fleet.plannerHint":
+    "Agents and the worker use the active chat model. Choose a separate planner here, for example qwen3.5-0.8b-bf16 with a qwen3.5:4b worker.",
+  "settings.fleet.plannerProvider": "Planner provider",
+  "settings.fleet.plannerProviderHint": "Leave empty to use the active chat model (worker).",
+  "settings.fleet.plannerProviderAuto": "Use the active model (worker)",
+  "settings.fleet.plannerModel": "Planner model",
+  "settings.fleet.plannerModelHint": "Model responsible for breaking missions into DAG tasks.",
+  "settings.fleet.plannerModelChoose": "Choose a model…",
+  "settings.fleet.plannerDisableThinking": "Disable planner thinking",
+  "settings.fleet.plannerDisableThinkingHint":
+    "Recommended for small local models: JSON is produced faster and the guard can be validated.",
+  "settings.fleet.plannerCapability": "Planner capability",
+  "settings.fleet.plannerCapabilityNoTarget":
+    "Choose a provider and a model to see or validate its capability.",
+  "settings.fleet.plannerCapabilityUnknown": "No validation recorded for this model.",
+  "settings.fleet.plannerCapabilityPassed":
+    "Validated: {passed}/{total} (threshold {required}/{total}).",
+  "settings.fleet.plannerCapabilityFailed":
+    "Failed: {passed}/{total} (threshold {required}/{total}).",
+  "settings.fleet.plannerCapabilityHint":
+    "Validation runs the planner on the five benchmark goals and records the result.",
+  "settings.fleet.plannerCapabilityDone": "Validation finished: {passed}/{total} goals planned.",
+  "settings.fleet.plannerValidate": "Validate on 5 goals",
+  "settings.fleet.plannerValidating": "Validating…",
   "settings.shortcuts.intro": "Active shortcuts in the application.",
   "settings.shortcuts.composer": "Composer",
   "settings.shortcuts.newChat": "New conversation (or mission in Fleet)",

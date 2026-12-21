@@ -419,12 +419,15 @@ pub async fn start_fleet<R: Runtime>(
                 session_id.clone(),
                 provider_id,
             );
-            crate::fleet_planner::plan_mission_with_provider(
+            let options =
+                crate::fleet_planner::planner_sampling_options(provider.as_ref(), &state.db);
+            crate::fleet_planner::plan_mission_with_provider_options(
                 provider.as_ref(),
                 &model,
                 task,
                 &root_text,
                 &agent_ids,
+                options,
             )
             .await
             .ok()

@@ -58,6 +58,7 @@ mod mission_runtime;
 mod missions;
 mod notifications;
 mod output;
+mod planner_capability;
 mod resilience;
 mod secrets;
 mod server;
@@ -123,6 +124,7 @@ use commands_fleet::{
     custom_agents_list, delete_agent_run, detect_agents, get_agent_run, is_git_repo,
     list_agent_runs, list_fleet_replans, list_fleet_tasks, propose_fleet_merge, retry_fleet_task,
     set_agent_enabled, set_agent_endpoint, start_fleet, stop_agent_run, test_custom_agent,
+    validate_planner_capability,
 };
 use commands_images::{
     images_decline, images_delete, images_enhance_prompt, images_export, images_export_zip,
@@ -409,6 +411,7 @@ pub fn run() {
             list_all_models,
             toggle_model_pin,
             list_model_pins,
+            validate_planner_capability,
             get_settings,
             set_setting,
             get_working_dir,
