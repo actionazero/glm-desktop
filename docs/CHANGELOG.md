@@ -2,6 +2,8 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [Unreleased]
+
 ## [2.19.0] — 2026-12-21
 
 ### Ajouté
@@ -48,6 +50,28 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - Audits : `cargo audit` sans vulnérabilité (2 avertissements `unmaintained`
   autorisés : chrono 0.4.46 et ttf-parser 0.25.1) ; `cargo deny check` OK ;
   `pnpm audit --prod --audit-level=high` sans vulnérabilité.
+
+### Assets
+- `glm-desktop-2.19.0-1-x86_64.pkg.tar.zst` (20 546 245 octets, SHA256
+  `8a27aa4abd3e26f4781dd2eeb57da83fa509876d1687edf762aed63ec034e19e`) ;
+- `GLM-Desktop_2.19.0_amd64.AppImage` (122 931 704 octets, SHA256
+  `08a111a26c4ad15ef0cff800184d28adc61c274bd0b574ddb3b7fcdba48ac33e`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig`.
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.19.0-1`,
+  `glm --version` = `glm 2.19.0`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié.
+- Schéma SQLite inchangé à **v35** ; tables `youtube_*`/`studio_*` absentes,
+  serveurs MCP `glm-youtube`/`glm-studio`/`artcraft` absents.
+- `glm doctor` OK (exit 0) : `BigLinux · Wayland (KDE Plasma)`,
+  `Outils … ✓ clavier/souris KDE ✓ daemon input`, sans sections YouTube ni
+  Studio ; seul avertissement `zram 0.0 Go` (système, non bloquant).
+- `ffmpeg` et `librsvg` restent hors dépendances explicites du paquet.
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.19.0`
+  (commit `17393cd`, tag signé GPG `v2.19.0`, 7 assets). AppImage produite et
+  signée, non lancée pour éviter l'intégration AppImageLauncher ; le paquet
+  Arch est le canal installé et vérifié.
 
 ### Limites
 - La matrice multi-modèles exécute les cibles séquentiellement ; elle ne

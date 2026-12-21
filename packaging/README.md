@@ -20,8 +20,9 @@ produit par `makepkg`, pas par Tauri.
 
 ## Vérifications réellement effectuées
 
-- `makepkg -f --nodeps` construit le paquet Arch local ; installation via
-  `pkexec pacman -U`.
+- `makepkg -f --nodeps` construit le paquet Arch local ; l'installation via
+  `pkexec pacman -U` est vérifiée pour 2.19.0 : `2.19.0-1`, 23 fichiers /
+  0 fichier modifié, base v35 (aucune migration).
 - `pnpm tauri build --bundles appimage` produit l'AppImage 2.19.0, signée GPG
   et Minisign. Elle n'a pas été lancée pour cette release afin d'éviter
   l'intégration automatique AppImageLauncher ; le paquet Arch est le canal
