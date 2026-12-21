@@ -67,12 +67,58 @@ cargo run -p glm-desktop --features benchmark --bin glm-agent-benchmark -- \
 # suite complète, rapport JSON
 cargo run -p glm-desktop --features benchmark --bin glm-agent-benchmark -- \
   --provider deepseek --model deepseek-chat --output benchmarks/results/deepseek-chat.json
+
+# matrice multi-modèles (chaque cible est une exécution isolée)
+cargo run -p glm-desktop --features benchmark --bin glm-agent-benchmark -- \
+  --target deepseek deepseek-flash \
+  --target ollama-local qwen3.5-9b-ud-iq3_xxs:latest \
+  --task bug-fix --output benchmarks/results/matrix-bug-fix.json
 ```
 
-Options principales : `--provider`, `--model`, `--task` (répétable), `--timeout`,
+Options principales : `--provider`, `--model` (cible unique), `--target` (deux
+arguments `provider modèle`, répétable), `--task` (répétable), `--timeout`,
 `--db` (base source alternative), `--output`, `--keep`, `--json`. Si le planner
-de la Flotte a déjà un provider/modèle stocké, les deux options peuvent être
-omises ; sinon le runner refuse de deviner un modèle.
+de la Flotte a déjà un provider/modèle stocké, `--provider`/`--model` peuvent
+être omis ; sinon le runner refuse de deviner un modèle.
+
+## Multi-modèles
+
+`--target` remplace `--provider`/`--model` et produit un **rapport matriciel**
+au lieu d'un rapport unique. Chaque cible est exécutée séquentiellement avec
+sa propre copie de la base et son propre `XDG_DATA_HOME` ; les mesures ne se
+contaminent pas. Le JSON contient les rapports complets par cible et un bloc
+`comparison` (succès, durée, coût, approbations). La sortie texte affiche un
+tableau par cible et le détail par tâche. Le code de sortie vaut `0` si toutes
+les cibles réussissent toutes les tâches, `1` sinon.
+
+Exemple de structure :
+
+```json
+{
+  "suite": "agentic",
+  "dryRun": false,
+  "tasksTotal": 5,
+  "comparison": [
+    {
+      "providerId": "deepseek",
+      "model": "deepseek-flash",
+      "tasksTotal": 5,
+      "tasksSuccess": 5,
+      "successRate": 1.0,
+      "totalDurationMs": 182500,
+      "totalCostUsd": 0.1624,
+      "totalApprovals": 37
+    }
+  ],
+  "reports": ["…rapports complets par cible…"]
+}
+```
+
+Un provider ou modèle introuvable interrompt la matrice avec une erreur
+explicite. Une cible qui échoue aux tâches (outils indisponibles, délai
+dépassé, vérification en échec) produit des résultats mesurés et n'empêche
+pas les autres cibles de s'exécuter. Le mode `--dry-run --target … --target …`
+valide les fixtures pour chaque cible sans aucun appel LLM.
 
 ## Interprétation
 
@@ -126,6 +172,23 @@ Gain de la passe finale par rapport à la première : +40 points de pourcentage,
 -36 % de durée, -43 % de coût et -34 % d'approbations nécessaires. Ces chiffres
 sont une mesure unique par modèle ; la variance entre exécutions n'est pas
 quantifiée.
+
+## Matrice multi-modèles
+
+Première exécution réelle de la matrice, le 21 décembre 2026 :
+`benchmarks/results/matrix-bug-fix.json`, tâche `bug-fix`, timeout de 300 s par
+mission, cibles exécutées séquentiellement.
+
+| Cible | Succès | Durée | Coût | Résultat |
+|---|---:|---:|---:|---|
+| DeepSeek `deepseek-flash` | 1/1 | 19,0 s | 0,0136 $ | OK |
+| Ollama `qwen3.5-9b-ud-iq3_xxs:latest` | 0/1 | 433,4 s | 0 $ | délai dépassé après 300 s |
+
+Le timeout de la cible locale est un résultat mesuré : le runner a continué,
+produit le rapport matriciel et laissé le statut de la mission en `running` au
+moment du timeout. Le modèle local 9B n'est donc pas encore concluant pour
+cette tâche dans ce contexte ; il faudra un timeout plus long ou un modèle
+local plus petit avant d'en tirer une conclusion de qualité.
 
 ## Limites connues
 

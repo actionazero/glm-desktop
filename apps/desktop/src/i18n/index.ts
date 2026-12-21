@@ -888,6 +888,29 @@ const fr = {
   "missions.missing": "Manquant",
   "missions.report": "Rapport final",
   "missions.integrationDiff": "Diff intégré",
+  "onboarding.firstMission.kicker": "Première mission",
+  "onboarding.firstMission.title": "Lance ta première mission interne",
+  "onboarding.firstMission.subtitle":
+    "L'agent planifie, exécute dans des worktrees isolés et vérifie le résultat. Tu suis l'avancement ici.",
+  "onboarding.firstMission.dismiss": "Masquer",
+  "onboarding.firstMission.step.workspace": "Vérifie le dossier de travail :",
+  "onboarding.firstMission.workspace.missing": "aucun — choisis-le dans la barre supérieure",
+  "onboarding.firstMission.step.model": "Choisis un modèle avec outils :",
+  "onboarding.firstMission.model.missing": "aucun — sélectionne-le dans le composeur",
+  "onboarding.firstMission.step.verify":
+    "Décris un objectif vérifiable ; l'agent utilisera `run_mission` avec une commande de vérification.",
+  "onboarding.firstMission.examples": "Ou prépare un exemple :",
+  "onboarding.firstMission.example.bug": "Corriger un bug",
+  "onboarding.firstMission.example.test": "Ajouter des tests",
+  "onboarding.firstMission.example.audit": "Auditer le dépôt",
+  "onboarding.firstMission.note":
+    "Le brouillon est préparé dans le chat ; relis-le et envoie-le pour démarrer.",
+  "onboarding.firstMission.prompt.bug":
+    "Lance une mission interne pour corriger un bug dans ce dépôt. Identifie le bug, corrige-le, ajoute ou mets à jour un test, puis vérifie avec la commande de test du projet. Appelle run_mission avec une acceptance et une verify_command.",
+  "onboarding.firstMission.prompt.test":
+    "Lance une mission interne pour ajouter des tests sur un module prioritaire du dépôt. Écris des tests utiles, puis vérifie avec la commande de test du projet via run_mission.",
+  "onboarding.firstMission.prompt.audit":
+    "Lance une mission interne d'audit du dépôt : identifie un risque de sécurité ou une dette technique, corrige-le ou documente-le, puis vérifie le résultat via run_mission.",
   "costs.table.title": "Par provider et modèle",
   "costs.table.provider": "Provider",
   "costs.table.model": "Modèle",
@@ -2941,6 +2964,28 @@ const en: Record<MessageKey, string> = {
   "missions.missing": "Missing",
   "missions.report": "Final report",
   "missions.integrationDiff": "Integrated diff",
+  "onboarding.firstMission.kicker": "First mission",
+  "onboarding.firstMission.title": "Start your first internal mission",
+  "onboarding.firstMission.subtitle":
+    "The agent plans, runs in isolated worktrees and verifies the result. Track progress here.",
+  "onboarding.firstMission.dismiss": "Hide",
+  "onboarding.firstMission.step.workspace": "Check the working folder:",
+  "onboarding.firstMission.workspace.missing": "none — choose it in the top bar",
+  "onboarding.firstMission.step.model": "Choose a model with tools:",
+  "onboarding.firstMission.model.missing": "none — select it in the composer",
+  "onboarding.firstMission.step.verify":
+    "Describe a verifiable goal; the agent will use `run_mission` with a verification command.",
+  "onboarding.firstMission.examples": "Or prepare an example:",
+  "onboarding.firstMission.example.bug": "Fix a bug",
+  "onboarding.firstMission.example.test": "Add tests",
+  "onboarding.firstMission.example.audit": "Audit the repository",
+  "onboarding.firstMission.note": "The draft is ready in chat; review it and send it to start.",
+  "onboarding.firstMission.prompt.bug":
+    "Start an internal mission to fix a bug in this repository. Identify the bug, fix it, add or update a test, then verify with the project's test command. Call run_mission with an acceptance and a verify_command.",
+  "onboarding.firstMission.prompt.test":
+    "Start an internal mission to add tests to a priority module of this repository. Write useful tests, then verify with the project's test command via run_mission.",
+  "onboarding.firstMission.prompt.audit":
+    "Start an internal audit mission on this repository: identify a security risk or technical debt, fix or document it, then verify the result via run_mission.",
   "costs.table.title": "By provider and model",
   "costs.table.provider": "Provider",
   "costs.table.model": "Model",

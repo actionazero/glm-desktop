@@ -32,7 +32,7 @@
 | | |
 |---|---|
 | **💬 Chat multi-providers** | Ollama local, OpenAI-compatible, Anthropic, Google Gemini : streaming, raisonnement, Markdown/GFM, code Shiki, Mermaid, pièces jointes, budgets, contexte Ollama réglable et modes d'effort. |
-| **🤖 Agents & sous-agents** | Flotte de 23 adaptateurs headless, scheduler de missions internes (`run_mission`) avec worktrees, intégration des dépendances, reprise après redémarrage, vérification déterministe et replanification, vue Missions (tâches, durées, coûts, vérification, rapport), planificateur DAG (`plan_mission`) et vérification explicite (`verify_mission`), routage provider/modèle vérifié, sous-agents à budget strict, bots compagnons (Dots) délégables (`delegate_to_bot`), worktrees Git isolés, Mission Control. |
+| **🤖 Agents & sous-agents** | Flotte de 23 adaptateurs headless, scheduler de missions internes (`run_mission`) avec worktrees, intégration des dépendances, reprise après redémarrage, vérification déterministe et replanification, vue Missions (tâches, durées, coûts, vérification, rapport) avec guide de première mission, planificateur DAG (`plan_mission`) et vérification explicite (`verify_mission`), routage provider/modèle vérifié, sous-agents à budget strict, bots compagnons (Dots) délégables (`delegate_to_bot`), worktrees Git isolés, Mission Control, benchmark agentique multi-modèles (`--target`). |
 | **🔌 MCP & outils** | 9 serveurs MCP préconfigurés (Context7, Sequential Thinking, Memory, Fetch, Git, Time…), MCP stdio/HTTP/SSE, routage d'outils sécurisé (socle + `search_tools`), Computer Use Wayland (wlroots et KDE via ydotool), appels soumis à approbation. |
 | **📚 36 compétences intégrées** | SQL, regex, performance web, API REST, Docker, SEO, accessibilité, veille, formation, automatisation CLI, maths, veille technologique… déclenchées par nom, description ou mots-clés. |
 | **📄 Documents & RAG local** | PDF, DOCX, PPTX, XLSX/ODS, EPUB, HTML, Markdown, CSV et code : recherche hybride BM25 + embeddings, auto-RAG avec sources, OCR Tesseract, glisser-déposer. |
@@ -43,6 +43,21 @@
 | **🛡️ Sécurité & confiance** | Approbations révocables, liste noire prioritaire, sandbox `bwrap`, défense anti prompt-injection (`log`/`strict`), cloud désactivable, aucune télémétrie, releases signées GPG et Minisign. |
 | **⚡ Palette Ctrl+K** | 9 sources groupées (conversations, messages, documents, bots, compétences, connecteurs, automatisations, prompts, réglages), moins de 100 ms. |
 | **🌐 Serveur local & CLI `glm`** | API compatible OpenAI sur `127.0.0.1` (`/health`, `/v1/models`, `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`) et CLI `glm doctor`, `models`, `chat`, `serve`, `plugins`. |
+
+## 🎯 Périmètre et niveaux de support
+
+- **Cœur validé** : chat multi-provider, missions internes, flotte, Studio Git,
+  MCP, compétences, documents/RAG, mémoire, coûts, approbations, sauvegardes,
+  Computer Use, CLI et plugins.
+- **Étendu** : bots compagnons, connecteurs, automatisations, voix, galerie,
+  import/export de conversations et serveur local compatible OpenAI.
+- **À revérifier** : les 16 adaptateurs non validés par le registre
+  (7/23 validés ; filtre Flotte « Validés (sonde) » et
+  `glm doctor agents --deep`), les connecteurs dont une dépendance manque et
+  les plugins d'exemple.
+- **Retiré** : YouTube/Studio vidéo et ArtCraft depuis la 2.18.1.
+
+Détail et critères : [docs/MODULES.md](docs/MODULES.md).
 
 ## 📸 Captures
 
@@ -87,13 +102,13 @@ Plasma) et **AppImage** universelle. Les releases sont signées GPG et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.18.1-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.18.1
+pkexec pacman -U glm-desktop-2.19.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.19.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.18.1_amd64.AppImage
-./GLM-Desktop_2.18.1_amd64.AppImage
+chmod +x GLM-Desktop_2.19.0_amd64.AppImage
+./GLM-Desktop_2.19.0_amd64.AppImage
 ```
 
 ### Prérequis
@@ -121,8 +136,8 @@ Clé de signature : `166A0B192E8AD055CAFF87104E658590796DC912`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.18.1-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.18.1-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.19.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.19.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé
@@ -154,6 +169,7 @@ publique embarquée avant d’accepter un paquet.
 - [BIGLINUX](docs/BIGLINUX.md) — intégration KDE Plasma (BigLinux), KWin, Spectacle, Secret Service
 - [OMARCHY](docs/OMARCHY.md) — intégration Hyprland, raccourcis, notifications
 - [ARCHITECTURE](docs/ARCHITECTURE.md) — crates, flux, serveur local, données, palette
+- [MODULES](docs/MODULES.md) — périmètre, niveaux de support et modules retirés
 - [PROVIDERS](docs/PROVIDERS.md) — providers, tool-calling, 11 connecteurs
 - [ADAPTERS](docs/ADAPTERS.md) — 23 adaptateurs de la flotte
 - [COMPUTER_USE](docs/COMPUTER_USE.md) — captures et contrôle Wayland

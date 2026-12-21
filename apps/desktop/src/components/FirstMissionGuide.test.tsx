@@ -1,0 +1,42 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { FirstMissionGuide } from "./FirstMissionGuide";
+import { useAppStore } from "../store/app";
+import { useChatStore } from "../store/chat";
+import { useWorkspaceStore } from "../store/workspace";
+
+beforeEach(() => {
+  useAppStore.setState({
+    locale: "fr",
+    view: "missions",
+    pendingComposerDraft: null,
+    firstMissionGuideDismissed: false,
+  });
+  useChatStore.setState({ selectedModel: "qwen3.5:9b" });
+  useWorkspaceStore.setState({ workingDir: "/home/azero/Work" });
+});
+
+afterEach(cleanup);
+
+describe("FirstMissionGuide", () => {
+  it("affiche le dossier de travail et le modèle sélectionné", () => {
+    render(<FirstMissionGuide onDismiss={vi.fn()} />);
+    expect(screen.getByText("Lance ta première mission interne")).toBeTruthy();
+    expect(screen.getByText("/home/azero/Work")).toBeTruthy();
+    expect(screen.getByText("qwen3.5:9b")).toBeTruthy();
+  });
+
+  it("prépare une mission dans le composeur et bascule sur le chat", () => {
+    render(<FirstMissionGuide onDismiss={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Corriger un bug/ }));
+    expect(useAppStore.getState().view).toBe("chat");
+    expect(useAppStore.getState().pendingComposerDraft).toContain("run_mission");
+  });
+
+  it("appelle le masquage du guide", () => {
+    const onDismiss = vi.fn();
+    render(<FirstMissionGuide onDismiss={onDismiss} />);
+    fireEvent.click(screen.getByRole("button", { name: /Masquer/ }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+});

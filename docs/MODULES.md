@@ -1,0 +1,71 @@
+# Périmètre et niveaux de support
+
+GLM Desktop n'est pas une collection de modules équivalents. Ce document fixe
+une hiérarchie explicite pour éviter que le produit redevienne un « tout-en-un »
+sans centre de gravité.
+
+## Niveaux
+
+| Niveau | Définition | Conséquence |
+|---|---|---|
+| **Cœur validé** | Chemin central du produit, couvert par les tests et/ou le benchmark agentique | Une régression est bloquante pour la release |
+| **Étendu** | Fonctionnalité stable et testée, mais périphérique au cœur ; dépend d'un provider, du matériel ou d'un service externe | Supportée, mais pas un argument de vente principal |
+| **À revérifier** | Dépendance ou validation manquante ; l'état réel est visible dans l'UI ou `glm doctor` | Ne pas la présenter comme une capacité garantie |
+| **Retiré** | Supprimé du code et des interfaces ; conservé seulement dans l'historique et les migrations | Aucun engagement de support |
+
+## Matrice
+
+| Module | Niveau | Preuve / statut | Notes |
+|---|---|---|---|
+| Chat multi-provider | Cœur validé | Tests Rust/Vitest, streaming, tool-calling, budgets | Ollama, OpenAI-compatible, Anthropic, Gemini |
+| Missions internes | Cœur validé | Suite Rust complète, benchmark 5/5 sur DeepSeek (mono-modèle) et runner multi-modèles, reprise, worktrees, vérification | Le différenciateur principal |
+| Flotte d'agents | Cœur validé | 23 adaptateurs, 7 validés par une mission réelle | Les 16 autres sont « à revérifier » (voir ci-dessous) |
+| Studio Git/fichiers | Cœur validé | Tests Rust, E2E, axe 0 | Éditeur, diffs, branches, blame, stash |
+| MCP | Cœur validé | 9 serveurs par défaut, stdio/HTTP/SSE | Client générique conservé |
+| Compétences | Cœur validé | 36 compétences builtin, import, plugins | Correspondance lexicale |
+| Documents & RAG | Cœur validé | Tests Rust, FTS5 + vecteurs, RRF | Ingestion multi-formats |
+| Mémoire | Cœur validé | Tests Rust, embeddings, rappel hybride | — |
+| Coûts & budgets | Cœur validé | Registre d'orchestration, tests, `glm doctor` | Budgets quotidiens et coûts par mission |
+| Approbations & sécurité | Cœur validé | Sandbox, approbations, détection d'injection | Fail-closed |
+| Sauvegardes & restauration | Cœur validé | `.glmbackup`, vérification, round-trip | — |
+| Computer Use | Cœur validé | Wayland/KDE, ydotool, `glm doctor` | Surface à haut risque, appels approuvés |
+| CLI `glm` & doctor | Cœur validé | Tests CLI, `glm doctor` | Diagnostic, benchmark, plugins, conversations |
+| Plugins déclaratifs | Cœur validé | Tests, guide, exemple | Le moteur est cœur ; les exemples sont à revérifier |
+| Bots compagnons (18) | Étendu | Tests, presets | Couche persona/spécialisation ; hors benchmark agentique |
+| Connecteurs (11) | Étendu | État par service, tests existants | OAuth/dépendances ; ex. WhatsApp demande une dépendance |
+| Automatisations | Étendu | Tests, planification | Pas de benchmark |
+| Voix (Piper, dictée) | Étendu | Tests, `glm doctor` | Dépend du matériel et des modèles locaux |
+| Galerie d'images | Étendu | Tests, génération locale/cloud | Dépend du matériel ou du provider |
+| Import/export de conversations | Étendu | Tests, formats ChatGPT/Claude/GLM | — |
+| Serveur local compatible OpenAI | Étendu | Tests, `/health`, `/v1/*` | Surface d'intégration, pas le cœur agentique |
+| Adaptateurs non validés | À revérifier | 16/23 non validés par le registre ; filtre Flotte « Validés (sonde) » | `glm doctor agents --deep` met à jour le statut par agent |
+| Connecteurs avec dépendance manquante | À revérifier | État visible dans Connexions et `glm doctor` | Ne pas promettre « prêt à l'emploi » |
+| Plugins d'exemple | À revérifier | `examples/plugin-hello` | Démonstration du format, pas un module produit |
+| YouTube & Studio vidéo | Retiré | Retiré en 2.18.1 (introduit en 2.14.0) | Conservé dans l'historique Git et les migrations |
+| Suite ArtCraft | Retiré | Retirée en 2.18.1 (réintroduite en 2.16.8) | Le client MCP générique reste disponible |
+
+## Comment lire les statuts
+
+- **Flotte** : la fiche d'un adaptateur affiche `Validé (sonde)` ou `Non testé` ;
+  le filtre « Validés (sonde) » isole les adaptateurs réellement sondés.
+- **`glm doctor`** : montre les binaires, les connecteurs, les serveurs MCP, les
+  outils et les avertissements de l'environnement.
+- **`glm doctor agents --deep`** : sonde chaque binaire et persiste le statut par
+  agent (`fleet.agentProbe.<id>`).
+- **Benchmark** : le rapport JSON indique précisément ce qui est mesuré. Un
+  module absent du benchmark est « étendu » ou « à revérifier », pas « validé ».
+
+## Règle de produit
+
+Une nouvelle fonctionnalité qui n'entre pas dans une catégorie claire reste
+**à revérifier** et ne doit pas être présentée comme cœur. Une fonctionnalité
+du cœur qui perd sa couverture de tests ou de benchmark redescend de niveau.
+Le retrait de YouTube/Studio vidéo et d'ArtCraft (2.18.1) a servi de première
+application de cette règle : on retire avant de diluer.
+
+## Références
+
+- [ADAPTERS.md](ADAPTERS.md) : registre généré des 23 adaptateurs et de leurs
+  7 validations réelles.
+- [BENCHMARK.md](BENCHMARK.md) : protocole, tâches et résultats.
+- [DECISIONS.md](DECISIONS.md) : décisions D061 (retrait) et D062 (périmètre).

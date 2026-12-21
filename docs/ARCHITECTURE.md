@@ -36,6 +36,9 @@ sessions, traces, coûts, tokens, diffs.
 `apps/desktop/src-tauri` est le seul binaire graphique. Il expose les commandes
 Tauri et délègue au domaine.
 
+Le périmètre produit (cœur validé, étendu, à revérifier, retiré) est défini
+dans [MODULES.md](MODULES.md).
+
 ## Données
 
 Tout vit dans `~/.local/share/glm-desktop/` (respect de `XDG_DATA_HOME`) :

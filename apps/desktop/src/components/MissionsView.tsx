@@ -7,6 +7,7 @@ import { useAppStore } from "../store/app";
 import { useMissionsStore } from "../store/missions";
 import { inTauri } from "../lib/tauri";
 import { translate, type MessageKey } from "../i18n";
+import { FirstMissionGuide } from "./FirstMissionGuide";
 
 function formatUsd(value: number): string {
   if (value === 0) return "$0.00";
@@ -269,6 +270,8 @@ export function MissionsView() {
   const load = useMissionsStore((state) => state.load);
   const select = useMissionsStore((state) => state.select);
   const refresh = useMissionsStore((state) => state.refresh);
+  const firstMissionGuideDismissed = useAppStore((state) => state.firstMissionGuideDismissed);
+  const dismissFirstMissionGuide = useAppStore((state) => state.dismissFirstMissionGuide);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
   const date = new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-US", {
@@ -322,7 +325,10 @@ export function MissionsView() {
       {loading && missions.length === 0 && (
         <p className="missions-footnote">{t("missions.loading")}</p>
       )}
-      {!loading && missions.length === 0 && (
+      {!loading && missions.length === 0 && !error && !firstMissionGuideDismissed && (
+        <FirstMissionGuide onDismiss={dismissFirstMissionGuide} />
+      )}
+      {!loading && missions.length === 0 && (error || firstMissionGuideDismissed) && (
         <p className="missions-footnote">{t("missions.empty")}</p>
       )}
 

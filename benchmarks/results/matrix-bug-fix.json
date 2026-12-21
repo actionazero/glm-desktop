@@ -1,0 +1,116 @@
+{
+  "suite": "agentic",
+  "generatedAt": 1797814350186,
+  "dryRun": false,
+  "tasksTotal": 1,
+  "comparison": [
+    {
+      "providerId": "deepseek",
+      "model": "deepseek-flash",
+      "tasksTotal": 1,
+      "tasksSuccess": 1,
+      "successRate": 1.0,
+      "totalDurationMs": 18989,
+      "totalCostUsd": 0.013561350000000002,
+      "totalApprovals": 0
+    },
+    {
+      "providerId": "ollama-local",
+      "model": "qwen3.5-9b-ud-iq3_xxs:latest",
+      "tasksTotal": 1,
+      "tasksSuccess": 0,
+      "successRate": 0.0,
+      "totalDurationMs": 433441,
+      "totalCostUsd": 0.0,
+      "totalApprovals": 0
+    }
+  ],
+  "reports": [
+    {
+      "suite": "agentic",
+      "generatedAt": 1797813912919,
+      "providerId": "deepseek",
+      "model": "deepseek-flash",
+      "dryRun": false,
+      "tasksTotal": 1,
+      "tasksSuccess": 1,
+      "successRate": 1.0,
+      "totalDurationMs": 18989,
+      "totalCostUsd": 0.013561350000000002,
+      "totalApprovals": 0,
+      "sourceDb": "/home/azero/.local/share/glm-desktop/glm.db",
+      "workspace": null,
+      "tasks": [
+        {
+          "id": "bug-fix",
+          "title": "Correction de bug Python",
+          "goal": "Corrige le bug de calcul dans calculator.py afin que les tests unitaires passent.",
+          "verifyCommand": "python3 -m unittest -q",
+          "success": true,
+          "status": "done",
+          "timedOut": false,
+          "integrityOk": true,
+          "protectedFilesChanged": [],
+          "durationMs": 18989,
+          "costUsd": 0.013561350000000002,
+          "promptTokens": 40095,
+          "evalTokens": 2487,
+          "subagentRuns": 1,
+          "orchestrationCalls": 2,
+          "approvals": 0,
+          "replans": 0,
+          "tasks": 1,
+          "tasksDone": 1,
+          "missionId": "b40b3431-8f8d-4451-bde9-2bad524c8917",
+          "verificationPassed": true,
+          "verifyExitCode": 0,
+          "error": null,
+          "report": "Mission b40b3431-8f8d-4451-bde9-2bad524c8917 — terminée\n\nObjectif : Corrige le bug de calcul dans calculator.py afin que les tests unitaires passent.\n\nWorktree d'intégration : /tmp/.tmppNhQGP/data/glm-desktop/worktrees/b40b3431-8f8d-4451-bde9-2bad524c8917 (branche glm/b40b3431), commit d02be2c4f225\nDurée : 16.8 s\nCoût : 0.0136 $ (workers 0.0125 $, planner 0.0006 $, vérificateur 0.0005 $, replan 0.0000 $)\nJetons : 40095 entrée / 2487 sortie\n\nTâches :\n- t1 [benchmark-worker] : done (commit d02be2c4f225)\n\nVérification déterministe : réussie — python3 -m unittest -q (code 0)\nSortie :\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK\n\n\nVERDICT: PASS\nRésumé: Le diff montre que add retourne désormais a + b, donc add(2, 3) vaut 5, et la vérification déterministe de `python3 -m unittest -q` confirme un code de sortie 0 avec OK. Tous les critères sont étayés.\n"
+        }
+      ]
+    },
+    {
+      "suite": "agentic",
+      "generatedAt": 1797814350185,
+      "providerId": "ollama-local",
+      "model": "qwen3.5-9b-ud-iq3_xxs:latest",
+      "dryRun": false,
+      "tasksTotal": 1,
+      "tasksSuccess": 0,
+      "successRate": 0.0,
+      "totalDurationMs": 433441,
+      "totalCostUsd": 0.0,
+      "totalApprovals": 0,
+      "sourceDb": "/home/azero/.local/share/glm-desktop/glm.db",
+      "workspace": null,
+      "tasks": [
+        {
+          "id": "bug-fix",
+          "title": "Correction de bug Python",
+          "goal": "Corrige le bug de calcul dans calculator.py afin que les tests unitaires passent.",
+          "verifyCommand": "python3 -m unittest -q",
+          "success": false,
+          "status": "running",
+          "timedOut": true,
+          "integrityOk": true,
+          "protectedFilesChanged": [],
+          "durationMs": 433441,
+          "costUsd": 0.0,
+          "promptTokens": 158942,
+          "evalTokens": 7823,
+          "subagentRuns": 4,
+          "orchestrationCalls": 1,
+          "approvals": 0,
+          "replans": 0,
+          "tasks": 4,
+          "tasksDone": 3,
+          "missionId": "0f2b880e-8fb7-4ab2-a81b-07a99d48a9da",
+          "verificationPassed": null,
+          "verifyExitCode": null,
+          "error": "délai dépassé après 300 s",
+          "report": null
+        }
+      ]
+    }
+  ]
+}

@@ -562,6 +562,23 @@ conservées. Les jetons OAuth YouTube résiduels sont effacés du Secret Service
 au démarrage. Les fichiers `ArtCraftAgents/` du dossier de travail et les
 binaires de la suite ArtCraft ne sont pas supprimés automatiquement.
 
+## D062 — Périmètre produit et niveaux de support
+
+Le périmètre n'est plus implicite : chaque module est classé **cœur validé**,
+**étendu**, **à revérifier** ou **retiré** dans `docs/MODULES.md`. Le cœur
+regroupe le chat, les missions, la flotte, le Studio Git, MCP, les compétences,
+documents/RAG, la mémoire, les coûts, les approbations, les sauvegardes,
+Computer Use, la CLI et les plugins. Les bots compagnons, connecteurs,
+automatisations, voix, galerie, import/export et serveur local sont étendus.
+Les 16 adaptateurs non validés (7/23 validés), les connecteurs dont une
+dépendance manque et les plugins d'exemple restent à revérifier. Le retrait de
+YouTube/Studio vidéo et d'ArtCraft (2.18.1) est la première application de la
+règle : on retire avant de diluer.
+
+Un module cœur qui perd sa couverture de tests ou de benchmark redescend de
+niveau. Une nouvelle fonctionnalité qui n'entre pas dans une catégorie claire
+reste à revérifier et n'est pas présentée comme cœur.
+
 ## Signature et chaîne d'approvisionnement (2.8.0)
 
 - **GPG** : clé dédiée `166A0B192E8AD055CAFF87104E658590796DC912` (rotation

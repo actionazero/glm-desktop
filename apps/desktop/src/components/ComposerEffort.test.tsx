@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { Composer } from "./Composer";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
@@ -21,6 +21,7 @@ beforeEach(() => {
     runtime: "tauri",
     enterToSend: true,
     effort: "medium",
+    pendingComposerDraft: null,
   });
   useChatStore.setState({
     status: "idle",
@@ -53,5 +54,14 @@ describe("Composer et effort", () => {
     useAppStore.setState({ effort: "max" });
     const { container } = render(<Composer />);
     expect(container.querySelector(".composer-effort-mention")?.textContent).toContain("Max");
+  });
+
+  it("consomme le brouillon poussé par l'onboarding", async () => {
+    useAppStore.setState({ pendingComposerDraft: "Lance une mission" });
+    const { container } = render(<Composer />);
+    const input = container.querySelector<HTMLTextAreaElement>("#composer-input");
+    expect(input).toBeTruthy();
+    await waitFor(() => expect(input?.value).toBe("Lance une mission"));
+    expect(useAppStore.getState().pendingComposerDraft).toBeNull();
   });
 });

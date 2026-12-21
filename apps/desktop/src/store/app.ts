@@ -48,6 +48,8 @@ interface AppState {
   modelPickerOpen: boolean;
   paletteOpen: boolean;
   pendingUpdate: UpdateInfo | null;
+  pendingComposerDraft: string | null;
+  firstMissionGuideDismissed: boolean;
 
   setTheme: (theme: ThemeName) => void;
   cycleTheme: () => void;
@@ -72,6 +74,9 @@ interface AppState {
   setPaletteOpen: (open: boolean) => void;
   setPendingUpdate: (info: UpdateInfo | null) => void;
   setEffort: (effort: EffortLevel) => void;
+  queueComposerDraft: (draft: string) => void;
+  clearPendingComposerDraft: () => void;
+  dismissFirstMissionGuide: () => void;
 }
 
 const THEME_ORDER: ThemeName[] = ["dark", "light", "oled"];
@@ -100,6 +105,8 @@ export const useAppStore = create<AppState>()(
       modelPickerOpen: false,
       paletteOpen: false,
       pendingUpdate: null,
+      pendingComposerDraft: null,
+      firstMissionGuideDismissed: false,
 
       setTheme: (theme) =>
         set((state) => {
@@ -205,6 +212,18 @@ export const useAppStore = create<AppState>()(
         set((state) => {
           state.pendingUpdate = info;
         }),
+      queueComposerDraft: (draft) =>
+        set((state) => {
+          state.pendingComposerDraft = draft;
+        }),
+      clearPendingComposerDraft: () =>
+        set((state) => {
+          state.pendingComposerDraft = null;
+        }),
+      dismissFirstMissionGuide: () =>
+        set((state) => {
+          state.firstMissionGuideDismissed = true;
+        }),
     })),
     {
       name: "glm-desktop/preferences",
@@ -213,6 +232,7 @@ export const useAppStore = create<AppState>()(
         theme: state.theme,
         locale: state.locale,
         sidebarCollapsed: state.sidebarCollapsed,
+        firstMissionGuideDismissed: state.firstMissionGuideDismissed,
       }),
     },
   ),

@@ -10,6 +10,14 @@ clé API n'est incluse.
   vérificateur et de consigne de création de fichiers.
 - `deepseek-chat.json` : passe complète après ces corrections (5/5, 182,5 s,
   0,1624 $, 37 approbations).
+- `matrix-bug-fix.json` : première matrice réelle à deux cibles sur `bug-fix`
+  (DeepSeek `deepseek-flash` 1/1 en 19,0 s ; Ollama local
+  `qwen3.5-9b-ud-iq3_xxs:latest` 0/1, timeout de 300 s).
 
 La base réelle n'est jamais modifiée : le runner en copie une lecture seule et
 redirige `XDG_DATA_HOME`.
+
+Une **matrice multi-modèles** se produit avec `--target <provider> <modèle>`
+(répétable) ; le JSON contient alors `comparison` et les rapports complets par
+cible. Les exécutions sont séquentielles et isolées (une copie de base par
+cible). Voir [`docs/BENCHMARK.md`](../../docs/BENCHMARK.md#multi-modèles).

@@ -2,7 +2,65 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
-## [Unreleased]
+## [2.19.0] — 2026-12-21
+
+### Ajouté
+- **Benchmark agentique multi-modèles** : `--target <provider> <modèle>`
+  répétable, exécution séquentielle isolée par cible (une copie de base et un
+  `XDG_DATA_HOME` par cible), rapport matriciel JSON (`comparison` + `reports`)
+  et synthèse texte par cible et par tâche. Le mode `--dry-run` accepte aussi
+  la matrice.
+- **Onboarding de la première mission** : guide affiché dans la vue Missions
+  vide (dossier de travail, modèle, vérification), trois exemples pré-remplis
+  (corriger un bug, ajouter des tests, auditer le dépôt), brouillon poussé
+  dans le composeur et masquage persistant.
+- **Périmètre produit explicite** : `docs/MODULES.md` classe les modules en
+  cœur validé, étendu, à revérifier et retiré ; section dédiée dans le README,
+  lien sur la page publique et décision D062.
+- **File de brouillon du composeur** : `pendingComposerDraft` dans le store,
+  consommée au montage du composeur, pour qu'un brouillon préparé depuis une
+  autre vue (Missions, etc.) ne soit pas perdu.
+
+### Modifié
+- La vue Missions remplace son message vide par le guide de première mission ;
+  le message minimal réapparaît après masquage ou en cas d'erreur.
+- `docs/BENCHMARK.md`, `benchmarks/results/README.md`, `docs/ARCHITECTURE.md`
+  et `docs/index.html` documentent la matrice et le périmètre.
+- Les tests de la bibliothèque benchmark passent de 3 à 5 ; la suite Vitest
+  passe à 335 tests / 75 fichiers.
+
+### Vérifié
+- `cargo fmt --all -- --check` et
+  `cargo clippy --workspace --all-targets -- -D warnings` OK ;
+  `cargo clippy -p glm-desktop --features benchmark --all-targets -- -D warnings`
+  OK.
+- `cargo test --workspace` : **643 passés / 24 ignorés** ;
+  `cargo test -p glm-desktop --features benchmark benchmark::tests` :
+  **5 passés**.
+- `pnpm lint`, `pnpm typecheck` et `pnpm test` : **335 tests Vitest /
+  75 fichiers**.
+- **39 tests E2E / 11 fichiers**, axe-core **0 violation** (vue Missions avec
+  le guide incluse).
+- Matrice réelle `bug-fix` sur deux cibles : DeepSeek `deepseek-flash` 1/1
+  en 19,0 s (0,0136 $) ; Ollama local `qwen3.5-9b-ud-iq3_xxs:latest` 0/1
+  avec délai dépassé après 300 s (433,4 s au total). Le timeout est mesuré,
+  pas un crash.
+- Audits : `cargo audit` sans vulnérabilité (2 avertissements `unmaintained`
+  autorisés : chrono 0.4.46 et ttf-parser 0.25.1) ; `cargo deny check` OK ;
+  `pnpm audit --prod --audit-level=high` sans vulnérabilité.
+
+### Limites
+- La matrice multi-modèles exécute les cibles séquentiellement ; elle ne
+  parallélise pas les modèles.
+- Un provider ou modèle introuvable interrompt la matrice avec une erreur
+  explicite ; les échecs de tâches (outils, timeout, vérification) sont
+  mesurés et n'empêchent pas les autres cibles.
+- Le classement des modules est une règle de produit documentée ; l'UI expose
+  déjà le statut des adaptateurs via la sonde, mais les autres modules n'ont
+  pas de badge par vue.
+- La première matrice réelle montre qu'un modèle local 9B peut dépasser
+  300 s sur `bug-fix` ; il faudra augmenter le timeout ou utiliser un modèle
+  local plus petit avant de conclure sur ce modèle.
 
 ## [2.18.1] — 2026-12-21
 

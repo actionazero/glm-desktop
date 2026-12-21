@@ -9,6 +9,8 @@ beforeEach(() => {
     panelOpen: false,
     panelTab: "artifacts",
     doctorOpen: false,
+    pendingComposerDraft: null,
+    firstMissionGuideDismissed: false,
   });
 });
 
@@ -40,5 +42,17 @@ describe("useAppStore", () => {
   it("replie la barre latérale", () => {
     useAppStore.getState().toggleSidebar();
     expect(useAppStore.getState().sidebarCollapsed).toBe(true);
+  });
+
+  it("met en file puis consomme un brouillon de composeur", () => {
+    useAppStore.getState().queueComposerDraft("Prépare une mission");
+    expect(useAppStore.getState().pendingComposerDraft).toBe("Prépare une mission");
+    useAppStore.getState().clearPendingComposerDraft();
+    expect(useAppStore.getState().pendingComposerDraft).toBeNull();
+  });
+
+  it("masque le guide de première mission", () => {
+    useAppStore.getState().dismissFirstMissionGuide();
+    expect(useAppStore.getState().firstMissionGuideDismissed).toBe(true);
   });
 });

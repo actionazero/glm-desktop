@@ -22,10 +22,17 @@ use glm_memory::{Db, SubagentTemplateInput};
 const BENCHMARK_SESSION: &str = "glm-benchmark";
 const WORKER_ID: &str = "benchmark-worker";
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BenchmarkTarget {
+    pub provider_id: String,
+    pub model: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct BenchmarkOptions {
     pub provider_id: Option<String>,
     pub model: Option<String>,
+    pub targets: Vec<BenchmarkTarget>,
     pub task_ids: Vec<String>,
     pub source_db: Option<PathBuf>,
     pub output: Option<PathBuf>,
@@ -40,6 +47,7 @@ impl Default for BenchmarkOptions {
         Self {
             provider_id: None,
             model: None,
+            targets: Vec::new(),
             task_ids: Vec::new(),
             source_db: None,
             output: None,
@@ -106,6 +114,30 @@ pub struct BenchmarkReport {
     pub source_db: Option<String>,
     pub workspace: Option<String>,
     pub tasks: Vec<BenchmarkTaskResult>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BenchmarkComparison {
+    pub provider_id: String,
+    pub model: String,
+    pub tasks_total: usize,
+    pub tasks_success: usize,
+    pub success_rate: f64,
+    pub total_duration_ms: u64,
+    pub total_cost_usd: f64,
+    pub total_approvals: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BenchmarkMatrix {
+    pub suite: String,
+    pub generated_at: i64,
+    pub dry_run: bool,
+    pub tasks_total: usize,
+    pub comparison: Vec<BenchmarkComparison>,
+    pub reports: Vec<BenchmarkReport>,
 }
 
 struct BenchmarkTask {
@@ -181,32 +213,119 @@ pub fn task_infos() -> Vec<BenchmarkTaskInfo> {
 }
 
 pub async fn run_cli(args: Vec<String>) -> Result<i32, String> {
-    let options = parse_args(args)?;
+    let mut options = parse_args(args)?;
     if options.task_ids.contains(&"--list".to_string()) {
         print_task_list();
         return Ok(0);
     }
-    let report = run(options.clone()).await?;
-    if let Some(output) = &options.output {
-        let json = serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?;
-        if let Some(parent) = output.parent() {
-            std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    if options.targets.is_empty() {
+        let report = run(options.clone()).await?;
+        if let Some(output) = &options.output {
+            write_json(output, &report)?;
         }
-        std::fs::write(output, json).map_err(|error| error.to_string())?;
+        if options.json {
+            print_json(&report)?;
+        } else {
+            print_summary(&report);
+        }
+        return Ok(report_exit_code(&report));
+    }
+    // La base source est résolue avant la première cible : chaque exécution
+    // redirige XDG_DATA_HOME vers sa propre copie temporaire.
+    if !options.dry_run && options.source_db.is_none() {
+        options.source_db = Some(glm_core::data_dir().join(glm_memory::DATABASE_FILE));
+    }
+    let targets = options.targets.clone();
+    let mut reports = Vec::new();
+    for (index, target) in targets.iter().enumerate() {
+        eprintln!(
+            "[benchmark] cible {}/{} : {} / {}",
+            index + 1,
+            targets.len(),
+            target.provider_id,
+            target.model
+        );
+        let mut target_options = options.clone();
+        target_options.targets.clear();
+        target_options.provider_id = Some(target.provider_id.clone());
+        target_options.model = Some(target.model.clone());
+        reports.push(run(target_options).await?);
+    }
+    let matrix = matrix_from_reports(reports, options.dry_run);
+    if let Some(output) = &options.output {
+        write_json(output, &matrix)?;
     }
     if options.json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?
-        );
+        print_json(&matrix)?;
     } else {
-        print_summary(&report);
+        print_matrix_summary(&matrix);
     }
-    Ok(if report.tasks_success == report.tasks_total {
+    Ok(matrix_exit_code(&matrix))
+}
+
+fn write_json<T: Serialize>(output: &Path, value: &T) -> Result<(), String> {
+    let json = serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
+    if let Some(parent) = output.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    std::fs::write(output, json).map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+fn print_json<T: Serialize>(value: &T) -> Result<(), String> {
+    println!(
+        "{}",
+        serde_json::to_string_pretty(value).map_err(|error| error.to_string())?
+    );
+    Ok(())
+}
+
+fn report_exit_code(report: &BenchmarkReport) -> i32 {
+    if report.tasks_success == report.tasks_total {
         0
     } else {
         1
-    })
+    }
+}
+
+fn matrix_exit_code(matrix: &BenchmarkMatrix) -> i32 {
+    if matrix
+        .comparison
+        .iter()
+        .all(|entry| entry.tasks_success == entry.tasks_total)
+    {
+        0
+    } else {
+        1
+    }
+}
+
+fn matrix_from_reports(reports: Vec<BenchmarkReport>, dry_run: bool) -> BenchmarkMatrix {
+    let tasks_total = reports
+        .first()
+        .map(|report| report.tasks_total)
+        .unwrap_or(0);
+    let comparison = reports
+        .iter()
+        .map(|report| BenchmarkComparison {
+            provider_id: report.provider_id.clone(),
+            model: report.model.clone(),
+            tasks_total: report.tasks_total,
+            tasks_success: report.tasks_success,
+            success_rate: report.success_rate,
+            total_duration_ms: report.total_duration_ms,
+            total_cost_usd: report.total_cost_usd,
+            total_approvals: report.total_approvals,
+        })
+        .collect();
+    BenchmarkMatrix {
+        suite: "agentic".to_string(),
+        generated_at: glm_memory::now_ms(),
+        dry_run,
+        tasks_total,
+        comparison,
+        reports,
+    }
 }
 
 fn parse_args(args: Vec<String>) -> Result<BenchmarkOptions, String> {
@@ -230,6 +349,17 @@ fn parse_args(args: Vec<String>) -> Result<BenchmarkOptions, String> {
             "--model" => {
                 options.model = Some(next_value(&mut iterator, "--model")?);
             }
+            "--target" => {
+                let provider = next_value(&mut iterator, "--target <provider>")?;
+                let model = next_value(&mut iterator, "--target <modèle>")?;
+                if provider.trim().is_empty() || model.trim().is_empty() {
+                    return Err("--target attend un provider et un modèle non vides.".to_string());
+                }
+                options.targets.push(BenchmarkTarget {
+                    provider_id: provider,
+                    model,
+                });
+            }
             "--task" => {
                 options.task_ids.push(next_value(&mut iterator, "--task")?);
             }
@@ -248,6 +378,15 @@ fn parse_args(args: Vec<String>) -> Result<BenchmarkOptions, String> {
             other => return Err(format!("Option inconnue : {other} (utilise --help).")),
         }
     }
+    if !options.targets.is_empty() && (options.provider_id.is_some() || options.model.is_some()) {
+        return Err(
+            "Utilise soit --target (répétable), soit --provider/--model, pas les deux.".to_string(),
+        );
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    options
+        .targets
+        .retain(|target| seen.insert((target.provider_id.clone(), target.model.clone())));
     Ok(options)
 }
 
@@ -266,10 +405,13 @@ fn print_task_list() {
 fn print_help() {
     println!(
         "glm-agent-benchmark — banc d'essai agentique réel\n\n\
-Usage : glm-agent-benchmark --provider <id> --model <modèle> [options]\n\n\
+Usage : glm-agent-benchmark --provider <id> --model <modèle> [options]\n\
+        glm-agent-benchmark --target <provider> <modèle> [--target …] [options]\n\n\
 Options :\n\
   --provider <id>     Provider configuré dans l'application\n\
   --model <modèle>    Modèle à évaluer (avec outils)\n\
+  --target <provider> <modèle>\n\
+                      Cible supplémentaire (répétable ; rapport matriciel)\n\
   --task <id>         Tâche à exécuter (répétable ; défaut : toutes)\n\
   --list              Liste les tâches sans exécuter\n\
   --dry-run           Valide les fixtures (vérification initiale en échec)\n\
@@ -328,6 +470,73 @@ fn print_summary(report: &BenchmarkReport) {
     }
     if let Some(workspace) = &report.workspace {
         println!("Répertoire conservé : {workspace}");
+    }
+}
+
+fn clip(value: &str, max: usize) -> String {
+    if value.chars().count() <= max {
+        value.to_string()
+    } else {
+        let mut clipped: String = value.chars().take(max.saturating_sub(1)).collect();
+        clipped.push('…');
+        clipped
+    }
+}
+
+fn print_matrix_summary(matrix: &BenchmarkMatrix) {
+    println!(
+        "Benchmark agentique multi-modèles — {} cible(s), {} tâche(s)",
+        matrix.comparison.len(),
+        matrix.tasks_total
+    );
+    if matrix.dry_run {
+        println!("Mode dry-run : fixtures validées, aucun LLM appelé.");
+    }
+    println!();
+    println!(
+        "{:<34} {:>8} {:>10} {:>10} {:>8}",
+        "Cible", "Succès", "Durée", "Coût", "Appr."
+    );
+    for entry in &matrix.comparison {
+        let target = format!("{}/{}", entry.provider_id, entry.model);
+        println!(
+            "{:<34} {:>4}/{:<3} {:>9.1}s {:>10.4} {:>8}",
+            clip(&target, 34),
+            entry.tasks_success,
+            entry.tasks_total,
+            entry.total_duration_ms as f64 / 1000.0,
+            entry.total_cost_usd,
+            entry.total_approvals
+        );
+    }
+    if let Some(first) = matrix.reports.first() {
+        println!("\nDétail par tâche :");
+        print!("{:<18}", "Tâche");
+        for report in &matrix.reports {
+            print!(" {:>12}", clip(&report.model, 12));
+        }
+        println!();
+        for task in &first.tasks {
+            print!("{:<18}", task.id);
+            for report in &matrix.reports {
+                let verdict = report
+                    .tasks
+                    .iter()
+                    .find(|candidate| candidate.id == task.id)
+                    .map(|candidate| if candidate.success { "OK" } else { "ÉCHEC" })
+                    .unwrap_or("—");
+                print!(" {:>12}", verdict);
+            }
+            println!();
+        }
+    }
+    for report in &matrix.reports {
+        if let Some(workspace) = &report.workspace {
+            println!(
+                "Répertoire conservé ({}/{}): {workspace}",
+                report.provider_id, report.model
+            );
+        }
     }
 }
 
@@ -993,5 +1202,66 @@ mod tests {
         assert_eq!(options.provider_id.as_deref(), Some("deepseek"));
         assert_eq!(options.model.as_deref(), Some("deepseek-chat"));
         assert_eq!(options.task_ids, vec!["bug-fix".to_string()]);
+    }
+
+    #[test]
+    fn cli_parses_multiple_targets_and_rejects_mixed_single_target_options() {
+        let options = parse_args(vec![
+            "--target".into(),
+            "deepseek".into(),
+            "deepseek-chat".into(),
+            "--target".into(),
+            "ollama-local".into(),
+            "qwen3.5:9b".into(),
+            "--target".into(),
+            "deepseek".into(),
+            "deepseek-chat".into(),
+        ])
+        .expect("targets");
+        assert_eq!(options.targets.len(), 2);
+        assert_eq!(options.targets[1].provider_id, "ollama-local");
+        assert_eq!(options.targets[1].model, "qwen3.5:9b");
+        assert!(parse_args(vec![
+            "--provider".into(),
+            "deepseek".into(),
+            "--target".into(),
+            "ollama-local".into(),
+            "qwen3.5:9b".into(),
+        ])
+        .is_err());
+    }
+
+    #[test]
+    fn matrix_summarizes_success_rate_per_target() {
+        let report = |provider: &str, model: &str, success: usize| BenchmarkReport {
+            suite: "agentic".into(),
+            generated_at: 0,
+            provider_id: provider.into(),
+            model: model.into(),
+            dry_run: false,
+            tasks_total: 5,
+            tasks_success: success,
+            success_rate: success as f64 / 5.0,
+            total_duration_ms: 10_000,
+            total_cost_usd: 0.1,
+            total_approvals: 3,
+            source_db: None,
+            workspace: None,
+            tasks: Vec::new(),
+        };
+        let matrix = matrix_from_reports(
+            vec![
+                report("deepseek", "deepseek-chat", 4),
+                report("ollama-local", "qwen3.5:9b", 5),
+            ],
+            false,
+        );
+        assert_eq!(matrix.tasks_total, 5);
+        assert_eq!(matrix.comparison.len(), 2);
+        assert_eq!(matrix.comparison[0].success_rate, 0.8);
+        assert_eq!(matrix.reports.len(), 2);
+        assert_eq!(matrix_exit_code(&matrix), 1);
+        let complete = matrix_from_reports(vec![report("ollama-local", "qwen3.5:9b", 5)], false);
+        assert_eq!(matrix_exit_code(&complete), 0);
     }
 }

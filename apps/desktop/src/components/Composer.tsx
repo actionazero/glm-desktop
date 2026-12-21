@@ -66,6 +66,8 @@ export function Composer() {
   const setMemoryOpen = useAppStore((state) => state.setMemoryOpen);
   const [skills, setSkills] = useState<Skill[]>([]);
   const effort = useAppStore((state) => state.effort);
+  const pendingComposerDraft = useAppStore((state) => state.pendingComposerDraft);
+  const clearPendingComposerDraft = useAppStore((state) => state.clearPendingComposerDraft);
 
   const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
@@ -122,6 +124,15 @@ export function Composer() {
     window.addEventListener("glm:composer-draft", onDraft);
     return () => window.removeEventListener("glm:composer-draft", onDraft);
   }, []);
+
+  useEffect(() => {
+    if (!pendingComposerDraft) return;
+    setValue((current) =>
+      current ? `${current}\n\n${pendingComposerDraft}` : pendingComposerDraft,
+    );
+    clearPendingComposerDraft();
+    textareaRef.current?.focus();
+  }, [pendingComposerDraft, clearPendingComposerDraft]);
 
   const disabled = runtime !== "tauri" || !selectedModel;
   const placeholder =
