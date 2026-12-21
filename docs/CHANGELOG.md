@@ -54,6 +54,31 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   télécharge pas.
 - Les tâches et cibles du benchmark restent séquentielles.
 
+### Assets
+- `glm-desktop-2.21.0-1-x86_64.pkg.tar.zst` (20 549 755 octets, SHA256
+  `57527f4a5fa9a52746240380ee9cdd593cee82253919f93481e4ccf1fad45d00`) ;
+- `GLM-Desktop_2.21.0_amd64.AppImage` (122 931 704 octets, SHA256
+  `23a74638cda36997a5ee2d128bfe12f59af872328d23d367078b484deaa08fbe`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig`.
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.21.0-1`,
+  `glm --version` = `glm 2.21.0`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié.
+- Schéma SQLite inchangé à **v35** ; tables `youtube_*`/`studio_*` absentes,
+  enregistrements MCP `glm-youtube`/`glm-studio`/`artcraft` absents,
+  répertoire de données ArtCraft absent, **37 skills**.
+- `glm doctor` OK (exit 0) : `BigLinux · Wayland (KDE Plasma)`, Ollama
+  **2 modèles de chat** (`qwen3.5:4b` conseillé pour 6 Go de VRAM,
+  `qwen3.5-0.8b-bf16`), embeddings `ollama · nomic-embed-text`, mémoire
+  11/11 ; seul avertissement `zram 0.0 Go` (système, non bloquant).
+- Modèles locaux : `qwen3.5:4b`, `qwen3.5-0.8b-bf16`, `nomic-embed-text` et
+  `mmproj-bf16` ; `minicpm5-2b` absent.
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.21.0`
+  (commit `60ab849`, tag signé GPG `v2.21.0`, 7 assets). AppImage produite et
+  signée, non lancée pour éviter l'intégration AppImageLauncher ; le paquet
+  Arch est le canal installé et vérifié.
+
 ## [2.20.0] — 2026-12-21
 
 ### Ajouté
