@@ -3,6 +3,7 @@ import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { useWorkspaceStore } from "../store/workspace";
 import { translate, type MessageKey } from "../i18n";
+import { parameterSizeBillions } from "../lib/models";
 
 export function FirstMissionGuide({ onDismiss }: { onDismiss: () => void }) {
   const locale = useAppStore((state) => state.locale);
@@ -18,6 +19,9 @@ export function FirstMissionGuide({ onDismiss }: { onDismiss: () => void }) {
     selectedProviderId === "ollama-local" &&
     selectedModelInfo !== undefined &&
     selectedModelInfo.size > 3_000_000_000;
+  const localModelBillions = parameterSizeBillions(selectedModelInfo?.parameterSize);
+  const localModelTooSmall =
+    selectedProviderId === "ollama-local" && localModelBillions !== null && localModelBillions < 2;
 
   function prepare(prompt: string) {
     queueComposerDraft(prompt);
@@ -68,6 +72,11 @@ export function FirstMissionGuide({ onDismiss }: { onDismiss: () => void }) {
       {localModelLarge && (
         <p className="first-mission-warning" role="note">
           {t("onboarding.firstMission.localWarning")}
+        </p>
+      )}
+      {localModelTooSmall && (
+        <p className="first-mission-warning" role="note">
+          {t("onboarding.firstMission.localTooSmall")}
         </p>
       )}
 

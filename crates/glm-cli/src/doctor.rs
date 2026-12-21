@@ -107,13 +107,13 @@ pub fn run_doctor() -> ExitCode {
         }
     }
 
-    let models = ollama_models();
+    let models = ollama_model_infos();
     match &models {
         Some(models) if !models.is_empty() => {
             let processor = ollama_processor();
             let chat_models = models
                 .iter()
-                .filter(|model| is_chat_model_name(model))
+                .filter(|model| is_chat_model_name(&model.name))
                 .count();
             println!(
                 "Ollama      {} {} · {} modèle(s) de chat{}",
@@ -125,14 +125,37 @@ pub fn run_doctor() -> ExitCode {
                     .map(|value| format!(" · backend {value}"))
                     .unwrap_or_default()
             );
-            for model in models.iter().filter(|model| is_chat_model_name(model)) {
-                println!("            {}", style.dim(model));
+            for model in models
+                .iter()
+                .filter(|model| is_chat_model_name(&model.name))
+            {
+                println!("            {}", style.dim(&model.name));
             }
-            if let Some(recommended) = preferred_local_model(models) {
-                println!("            {} conseillé : {recommended}", style.ok("→"));
+            if let Some(recommended) = recommended_local_model(models, gpu.as_ref()) {
+                let vram = gpu
+                    .as_ref()
+                    .map(|value| format!("{:.1} Go", value.total_mib as f64 / 1024.0))
+                    .unwrap_or_else(|| "sans GPU".into());
+                println!(
+                    "            {} conseillé : {} (VRAM {vram})",
+                    style.ok("→"),
+                    recommended.name
+                );
+                if let Some(gpu) = gpu.as_ref() {
+                    let (tier, tier_min_mib) = vram_tier(gpu.total_mib);
+                    if recommended.size_mib < tier_min_mib {
+                        warnings.push(format!(
+                            "VRAM {:.1} Go : le plus grand modèle installé est {} ; un modèle de \
+                             palier {tier} pourrait tenir.",
+                            gpu.total_mib as f64 / 1024.0,
+                            recommended.name
+                        ));
+                    }
+                }
             } else {
                 warnings.push(
-                    "Modèle local conseillé absent : `ollama pull minicpm5-2b-q4_k_m:latest`."
+                    "Aucun modèle local adapté à la VRAM détectée : installe un modèle de chat \
+                     plus petit ou libère de la VRAM."
                         .into(),
                 );
             }
@@ -794,8 +817,51 @@ fn ollama_models() -> Option<Vec<String>> {
     Some(models)
 }
 
+#[derive(Debug, Clone)]
+struct OllamaModelInfo {
+    name: String,
+    size_mib: u64,
+}
+
+fn ollama_model_infos() -> Option<Vec<OllamaModelInfo>> {
+    let output = Command::new("ollama").arg("list").output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut models = Vec::new();
+    for line in text.lines().skip(1) {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        if parts.len() < 4 {
+            continue;
+        }
+        let name = parts[0].trim();
+        if name.is_empty() {
+            continue;
+        }
+        let size_mib = parse_ollama_size(parts[2], parts[3]).unwrap_or(0);
+        models.push(OllamaModelInfo {
+            name: name.to_string(),
+            size_mib,
+        });
+    }
+    Some(models)
+}
+
+fn parse_ollama_size(value: &str, unit: &str) -> Option<u64> {
+    let value: f64 = value.parse().ok()?;
+    let mib = match unit.to_ascii_uppercase().as_str() {
+        "B" => value / (1024.0 * 1024.0),
+        "KB" => value / 1024.0,
+        "MB" => value,
+        "GB" => value * 1024.0,
+        "TB" => value * 1024.0 * 1024.0,
+        _ => return None,
+    };
+    Some(mib.round() as u64)
+}
+
 const PREFERRED_LOCAL_MODELS: &[&str] = &[
-    "minicpm5-2b-q4_k_m:latest",
     "qwen3.5:4b",
     "qwen3.5:2b",
     "qwen3:8b",
@@ -822,6 +888,7 @@ fn is_chat_model_name(name: &str) -> bool {
     .any(|marker| name.contains(marker))
 }
 
+#[cfg(test)]
 fn preferred_local_model(models: &[String]) -> Option<&str> {
     PREFERRED_LOCAL_MODELS.iter().find_map(|preferred| {
         models
@@ -829,6 +896,44 @@ fn preferred_local_model(models: &[String]) -> Option<&str> {
             .find(|model| model.as_str() == *preferred)
             .map(String::as_str)
     })
+}
+
+/// Choisit le plus grand modèle de chat installé qui tient dans une marge de
+/// 60 % de la VRAM totale. Sans GPU, on retombe sur la liste de préférence.
+fn recommended_local_model<'a>(
+    models: &'a [OllamaModelInfo],
+    gpu: Option<&Gpu>,
+) -> Option<&'a OllamaModelInfo> {
+    if let Some(gpu) = gpu {
+        let budget_mib = gpu.total_mib * 6 / 10;
+        return models
+            .iter()
+            .filter(|model| {
+                is_chat_model_name(&model.name)
+                    && model.size_mib > 0
+                    && model.size_mib <= budget_mib
+            })
+            .max_by_key(|model| model.size_mib);
+    }
+    PREFERRED_LOCAL_MODELS.iter().find_map(|preferred| {
+        models
+            .iter()
+            .find(|model| model.name == *preferred && is_chat_model_name(&model.name))
+    })
+}
+
+/// Palier indicatif de taille de modèle pour une VRAM donnée, avec la taille
+/// minimale (Mio) qu'un modèle de ce palier occupe généralement.
+fn vram_tier(total_mib: u64) -> (&'static str, u64) {
+    if total_mib < 8192 {
+        ("4B", 3000)
+    } else if total_mib < 14336 {
+        ("9B", 3500)
+    } else if total_mib < 32768 {
+        ("14B", 8000)
+    } else {
+        ("32B", 16000)
+    }
 }
 
 // ---- Benchmark -----------------------------------------------------------
@@ -1086,5 +1191,57 @@ mod tests {
             preferred_local_model(&["qwen3.5-9b-ud-iq3_xxs:latest".to_string()]),
             None
         );
+    }
+
+    #[test]
+    fn recommends_the_largest_chat_model_that_fits_vram() {
+        let models = vec![
+            OllamaModelInfo {
+                name: "qwen3.5-0.8b-bf16:latest".into(),
+                size_mib: 1444,
+            },
+            OllamaModelInfo {
+                name: "qwen3.5:4b".into(),
+                size_mib: 3170,
+            },
+            OllamaModelInfo {
+                name: "qwen3.5-9b-ud-iq3_xxs:latest".into(),
+                size_mib: 3815,
+            },
+            OllamaModelInfo {
+                name: "qwen3.5:14b".into(),
+                size_mib: 8583,
+            },
+        ];
+        let gpu = |total_mib| Gpu {
+            name: "test".into(),
+            total_mib,
+            free_mib: total_mib,
+            driver: "test".into(),
+        };
+        assert_eq!(
+            recommended_local_model(&models, Some(&gpu(6144)))
+                .expect("6 Go")
+                .name,
+            "qwen3.5:4b"
+        );
+        assert_eq!(
+            recommended_local_model(&models, Some(&gpu(12288)))
+                .expect("12 Go")
+                .name,
+            "qwen3.5-9b-ud-iq3_xxs:latest"
+        );
+        assert_eq!(
+            recommended_local_model(&models, Some(&gpu(24576)))
+                .expect("24 Go")
+                .name,
+            "qwen3.5:14b"
+        );
+        assert_eq!(parse_ollama_size("3.3", "GB"), Some(3379));
+        assert_eq!(parse_ollama_size("274", "MB"), Some(274));
+        assert_eq!(vram_tier(6144), ("4B", 3000));
+        assert_eq!(vram_tier(12288), ("9B", 3500));
+        assert_eq!(vram_tier(24576), ("14B", 8000));
+        assert_eq!(vram_tier(32768), ("32B", 16000));
     }
 }

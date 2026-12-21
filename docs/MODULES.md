@@ -64,9 +64,12 @@ sans centre de gravité.
   pour le chat rapide ; `nomic-embed-text` pour les embeddings. Le 4B passe
   `bug-fix` 2/2 à 900 s (moyenne 390,7 s) et la suite complète **5/5**
   (2 443,7 s) ; le 0,8B échoue au planificateur et le 9B n'est pas retenu pour
-  6 Go de VRAM. Le sélecteur masque
-  embeddings/projections et signale les modèles locaux au-delà de 3 Go ;
-  l'onboarding avertit ; le repli de chat ignore les non-chat.
+  6 Go de VRAM. Le doctor et le repli de chat choisissent le plus grand modèle
+  qui tient dans ~60 % de la VRAM (6 Go → 4B, 12 Go → 9B, 24 Go → 14B,
+  32 Go → 32B) ; les modèles < 2B sont signalés « chat seul » et refusés pour
+  les missions. Le sélecteur masque embeddings/projections et signale les
+  modèles locaux au-delà de 3 Go ; l'onboarding avertit ; le repli de chat
+  ignore les non-chat.
 
 ## Règle de produit
 

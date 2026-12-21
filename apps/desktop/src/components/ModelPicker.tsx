@@ -4,7 +4,7 @@ import { Check, Gauge, Pin, RefreshCw, Search, Settings2, Sparkles } from "lucid
 import { useAppStore, type EffortLevel } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { translate, type MessageKey } from "../i18n";
-import { isChatModelName } from "../lib/models";
+import { isChatModelName, parameterSizeBillions } from "../lib/models";
 
 function formatSize(bytes: number, locale: string): string {
   if (!bytes) return "";
@@ -251,6 +251,13 @@ export function ModelPicker({ onClose }: { onClose: () => void }) {
                             {t("model.localSlow")}
                           </span>
                         )}
+                        {group.local &&
+                          (parameterSizeBillions(model.parameterSize) ?? 0) > 0 &&
+                          (parameterSizeBillions(model.parameterSize) ?? 0) < 2 && (
+                            <span className="model-cap is-warning" title={t("model.chatOnlyHint")}>
+                              {t("model.chatOnly")}
+                            </span>
+                          )}
                       </span>
                       <span className="model-option-meta">
                         {[

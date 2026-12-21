@@ -62,7 +62,10 @@
   Q4_K_M, vision + outils) pour les missions ; `qwen3.5-0.8b-bf16` pour le
   chat rapide ; `nomic-embed-text` pour les embeddings. Le 4B passe `bug-fix`
   2/2 et la suite complète **5/5** à 900 s ; le 9B n'est pas retenu pour 6 Go
-  de VRAM.
+  de VRAM. Le doctor et le repli de chat choisissent le plus grand modèle qui
+  tient dans ~60 % de la VRAM (6 Go → 4B, 12 Go → 9B, 24 Go → 14B,
+  32 Go → 32B). Les modèles < 2B (dont le 0,8B) sont signalés « chat seul »
+  et refusés pour les missions.
 
 Détail et critères : [docs/MODULES.md](docs/MODULES.md).
 
@@ -109,13 +112,13 @@ Plasma) et **AppImage** universelle. Les releases sont signées GPG et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.20.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.20.0
+pkexec pacman -U glm-desktop-2.21.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.21.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.20.0_amd64.AppImage
-./GLM-Desktop_2.20.0_amd64.AppImage
+chmod +x GLM-Desktop_2.21.0_amd64.AppImage
+./GLM-Desktop_2.21.0_amd64.AppImage
 ```
 
 ### Prérequis
@@ -143,8 +146,8 @@ Clé de signature : `166A0B192E8AD055CAFF87104E658590796DC912`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.20.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.20.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.21.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.21.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé

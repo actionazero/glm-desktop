@@ -140,8 +140,12 @@ interface ChatState {
 const MODEL_STORAGE_KEY = "glm-desktop/selected-model";
 const SELECTION_KEY = "glm-desktop/selection";
 
-function pickModel(models: OllamaModel[], stored: string | null): string | null {
-  return pickChatModel(models, stored);
+function pickModel(
+  models: OllamaModel[],
+  stored: string | null,
+  vramMib: number | null = null,
+): string | null {
+  return pickChatModel(models, stored, vramMib);
 }
 
 function visionModel(models: OllamaModel[]): string | null {
@@ -340,15 +344,23 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       return;
     }
 
-    const [sessionsResult, modelsResult, botsResult, voiceResult, providersResult, statsResult] =
-      await Promise.allSettled([
-        invoke<Session[]>("list_sessions"),
-        invoke<OllamaStatus>("ollama_models"),
-        invoke<Bot[]>("list_bots"),
-        invoke<VoiceStatus>("voice_status"),
-        invoke<ProviderView[]>("list_providers"),
-        invoke<BotStats[]>("bot_stats_list"),
-      ]);
+    const [
+      sessionsResult,
+      modelsResult,
+      botsResult,
+      voiceResult,
+      providersResult,
+      statsResult,
+      hardwareResult,
+    ] = await Promise.allSettled([
+      invoke<Session[]>("list_sessions"),
+      invoke<OllamaStatus>("ollama_models"),
+      invoke<Bot[]>("list_bots"),
+      invoke<VoiceStatus>("voice_status"),
+      invoke<ProviderView[]>("list_providers"),
+      invoke<BotStats[]>("bot_stats_list"),
+      invoke<HardwareInfo>("hardware_info"),
+    ]);
 
     const sessions = sessionsResult.status === "fulfilled" ? sessionsResult.value : [];
     const bots = botsResult.status === "fulfilled" ? botsResult.value : [];
@@ -368,9 +380,10 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       botStats[stats.botId] = stats;
     }
     const storedProvider = get().selectedProviderId ?? "ollama-local";
+    const hardware = hardwareResult.status === "fulfilled" ? hardwareResult.value : get().hardware;
     const selected =
       storedProvider === "ollama-local"
-        ? pickModel(models, get().selectedModel)
+        ? pickModel(models, get().selectedModel, hardware?.gpu?.totalMib ?? null)
         : (get().selectedModel ?? models[0]?.name ?? null);
     set({
       sessions,
@@ -381,6 +394,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       providers,
       bots,
       botStats,
+      hardware,
       voice: voiceResult.status === "fulfilled" ? voiceResult.value : null,
       activeBot: defaultBot(bots),
       ready: true,
@@ -429,7 +443,10 @@ export const useChatStore = create<ChatState>()((set, get) => ({
             groups.find((group) => group.models.some((model) => isChatModelName(model.name))) ??
             groups.find((group) => group.models.length > 0);
           selectedModel =
-            (firstGroup && pickModel(firstGroup.models, null)) ?? flat[0]?.name ?? null;
+            (firstGroup &&
+              pickModel(firstGroup.models, null, get().hardware?.gpu?.totalMib ?? null)) ??
+            flat[0]?.name ??
+            null;
           selectedProvider = firstGroup?.providerId ?? selectedProvider;
         } else if (selectedModel && selectedProvider) {
           // Le modèle restauré doit appartenir au provider courant. S'il
@@ -450,7 +467,9 @@ export const useChatStore = create<ChatState>()((set, get) => ({
             if (owner) {
               selectedProvider = owner.providerId;
             } else {
-              selectedModel = pickModel(group.models, null) ?? group.models[0].name;
+              selectedModel =
+                pickModel(group.models, null, get().hardware?.gpu?.totalMib ?? null) ??
+                group.models[0].name;
             }
           }
         }
@@ -538,7 +557,11 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         get().setModel(model, owner.providerId, target?.priceIn ?? null, target?.priceOut ?? null);
         providerId = owner.providerId;
       } else {
-        const replacementName = pickModel(group.models, null);
+        const replacementName = pickModel(
+          group.models,
+          null,
+          get().hardware?.gpu?.totalMib ?? null,
+        );
         const replacement =
           group.models.find((candidate) => candidate.name === replacementName) ?? group.models[0];
         get().setModel(

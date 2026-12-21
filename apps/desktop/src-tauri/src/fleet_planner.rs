@@ -444,6 +444,68 @@ pub async fn resolve_planner_target(
     Some((provider, provider_id, model))
 }
 
+/// Convertit `752.39M`, `4.2B` ou `9B` en milliards de paramètres.
+pub fn parameter_size_billions(value: &str) -> Option<f64> {
+    let value = value.trim().to_ascii_uppercase();
+    let index = value.find(|character: char| character.is_ascii_alphabetic())?;
+    let (number, unit) = value.split_at(index);
+    let number: f64 = number.trim().parse().ok()?;
+    if !number.is_finite() {
+        return None;
+    }
+    match unit.trim() {
+        "B" => Some(number),
+        "M" => Some(number / 1000.0),
+        "K" => Some(number / 1_000_000.0),
+        _ => None,
+    }
+}
+
+/// Refuse un modèle local trop petit pour produire un plan DAG fiable. Le
+/// chat simple reste disponible ; seuls les missions/planificateur sont visés.
+pub fn planner_model_too_small(
+    provider_id: &str,
+    model: &str,
+    parameter_size: &str,
+) -> Option<String> {
+    if provider_id != "ollama-local" {
+        return None;
+    }
+    let billions = parameter_size_billions(parameter_size)?;
+    if billions >= 2.0 {
+        return None;
+    }
+    Some(format!(
+        "Le modèle local « {model} » ({billions:.2} milliard(s) de paramètres) est trop petit \
+         pour planifier une mission fiable. Le chat simple reste disponible. Choisis un modèle \
+         local d'au moins 2B (par exemple qwen3.5:4b) ou configure un planner cloud \
+         (`fleet.plannerProvider`/`fleet.plannerModel`)."
+    ))
+}
+
+/// Vérifie le modèle résolu juste avant de lancer le planificateur. Une
+/// erreur de listing ne bloque pas le flux existant ; seul un modèle local
+/// explicitement trop petit est refusé.
+pub async fn ensure_planner_model_capable(
+    provider: &dyn Provider,
+    provider_id: &str,
+    model: &str,
+) -> Result<(), String> {
+    if provider_id != "ollama-local" {
+        return Ok(());
+    }
+    let Ok(models) = provider.list_models().await else {
+        return Ok(());
+    };
+    let Some(info) = models.iter().find(|candidate| candidate.name == model) else {
+        return Ok(());
+    };
+    if let Some(error) = planner_model_too_small(provider_id, model, &info.parameter_size) {
+        return Err(error);
+    }
+    Ok(())
+}
+
 /// Choisit un modèle de repli exploitable pour un agent : ignore les modèles
 /// d'embeddings, les projections multimodales (`mmproj`) et les autres
 /// modèles non conversationnels, puis privilégie ceux qui supportent les
@@ -1218,5 +1280,14 @@ mod tests {
             ),
             Some("nanbeige4.3-3b:latest".into())
         );
+    }
+
+    #[test]
+    fn rejects_small_local_models_for_planning_only() {
+        assert_eq!(parameter_size_billions("752.39M"), Some(0.75239));
+        assert_eq!(parameter_size_billions("4.2B"), Some(4.2));
+        assert!(planner_model_too_small("ollama-local", "qwen3.5-0.8b-bf16", "752.39M").is_some());
+        assert!(planner_model_too_small("ollama-local", "qwen3.5:4b", "4.2B").is_none());
+        assert!(planner_model_too_small("deepseek", "deepseek-chat", "0.5B").is_none());
     }
 }

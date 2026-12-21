@@ -906,7 +906,9 @@ const fr = {
   "onboarding.firstMission.step.verify":
     "Décris un objectif vérifiable ; l'agent utilisera `run_mission` avec une commande de vérification.",
   "onboarding.firstMission.localWarning":
-    "Ce modèle local est volumineux : les missions longues peuvent dépasser le timeout. Préfère un modèle local plus petit (ex. 2,5B) ou augmente le timeout.",
+    "Ce modèle local est volumineux : les missions peuvent être lentes. Utilise le timeout 900 s ou un provider cloud pour la latence.",
+  "onboarding.firstMission.localTooSmall":
+    "Ce modèle est adapté au chat mais trop petit pour planifier une mission. Choisis un modèle local d'au moins 2B ou configure un planner cloud.",
   "onboarding.firstMission.examples": "Ou prépare un exemple :",
   "onboarding.firstMission.example.bug": "Corriger un bug",
   "onboarding.firstMission.example.test": "Ajouter des tests",
@@ -1696,7 +1698,9 @@ const fr = {
   "model.local": "Local",
   "model.localSlow": "lent",
   "model.localLargeHint":
-    "Modèle local volumineux : les missions longues peuvent dépasser le timeout ; préfère un modèle plus petit (ex. 2,5B).",
+    "Modèle local volumineux : les missions peuvent être lentes ; le timeout 900 s est recommandé.",
+  "model.chatOnly": "chat seul",
+  "model.chatOnlyHint": "Ce modèle est adapté au chat mais trop petit pour planifier une mission.",
   "session.delete.title": "Supprimer la conversation ?",
   "session.delete.message":
     "« {title} » et tous ses messages seront définitivement supprimés. Cette action est irréversible.",
@@ -2993,7 +2997,9 @@ const en: Record<MessageKey, string> = {
   "onboarding.firstMission.step.verify":
     "Describe a verifiable goal; the agent will use `run_mission` with a verification command.",
   "onboarding.firstMission.localWarning":
-    "This local model is large: long missions may hit the timeout. Prefer a smaller local model (e.g. 2.5B) or increase the timeout.",
+    "This local model is large: missions may be slow. Use the 900 s timeout or a cloud provider for latency.",
+  "onboarding.firstMission.localTooSmall":
+    "This model is suitable for chat but too small to plan a mission. Choose a local model of at least 2B or configure a cloud planner.",
   "onboarding.firstMission.examples": "Or prepare an example:",
   "onboarding.firstMission.example.bug": "Fix a bug",
   "onboarding.firstMission.example.test": "Add tests",
@@ -3766,7 +3772,9 @@ const en: Record<MessageKey, string> = {
   "model.local": "Local",
   "model.localSlow": "slow",
   "model.localLargeHint":
-    "Large local model: long missions may hit the timeout; prefer a smaller model (e.g. 2.5B).",
+    "Large local model: missions may be slow; the 900 s timeout is recommended.",
+  "model.chatOnly": "chat only",
+  "model.chatOnlyHint": "This model is suitable for chat but too small to plan a mission.",
   "session.delete.title": "Delete conversation?",
   "session.delete.message":
     "“{title}” and all its messages will be permanently deleted. This cannot be undone.",

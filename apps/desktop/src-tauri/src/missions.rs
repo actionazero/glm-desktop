@@ -130,6 +130,7 @@ pub async fn plan_for_mission(
     let (provider, provider_id, model) = fleet_planner::resolve_planner_target(state, None, None)
         .await
         .ok_or_else(|| "Aucun modèle disponible pour planifier la mission.".to_string())?;
+    fleet_planner::ensure_planner_model_capable(provider.as_ref(), &provider_id, &model).await?;
     let provider = crate::llm_meter::metered_provider(
         provider,
         state.db.clone(),

@@ -2,16 +2,57 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
-## [Unreleased]
+## [2.21.0] — 2026-12-21
+
+### Ajouté
+- **Recommandation locale pilotée par la VRAM** : `glm doctor` et le repli de
+  chat choisissent le plus grand modèle de chat installé qui tient dans ~60 %
+  de la VRAM (6 Go → 4B, 12 Go → 9B, 24 Go → 14B, 32 Go → 32B). Le doctor
+  signale le palier supérieur quand le plus grand modèle installé est plus
+  petit. L'application charge le matériel au démarrage pour ce repli.
+- **Garde-fou planificateur** : les modèles locaux de moins de 2B sont refusés
+  avant l'appel au planificateur, avec un message explicite. Le chat simple
+  reste disponible ; le `0,8B` n'attend plus 470 s pour échouer (0,0 s).
+- **Signalement « chat seul »** : le sélecteur marque les modèles locaux de
+  moins de 2B, et le guide de première mission avertit avant une mission.
+  L'avertissement « modèle volumineux » ne recommande plus un modèle plus
+  petit : il oriente vers 900 s ou le cloud.
 
 ### Modifié
 - Recommandation locale pour la configuration 16 Go RAM / 6 Go VRAM :
   `qwen3.5:4b` (4,2B, Q4_K_M, vision + outils) pour les missions,
   `qwen3.5-0.8b-bf16` pour le chat rapide et `nomic-embed-text` pour les
-  embeddings. `minicpm5-2b` n'est plus retenu.
+  embeddings. `minicpm5-2b` n'est plus retenu dans les préférences.
 - `qwen3.5:4b` passe `bug-fix` 2/2 à 900 s (348,9 s puis 432,4 s, moyenne
   390,7 s) et la suite complète **5/5** (2 443,7 s) ; le 0,8B échoue au
   planificateur mais répond en chat simple.
+- `docs/BENCHMARK.md`, `benchmarks/results/README.md`, `README.md` et
+  `docs/MODULES.md` documentent les paliers VRAM et le garde-fou.
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy` (workspace et feature
+  `benchmark`) OK.
+- `cargo test --workspace` : **646 passés / 24 ignorés** ;
+  `cargo test -p glm-desktop --features benchmark benchmark::tests` :
+  **8 passés**.
+- `pnpm lint`, `pnpm typecheck` et `pnpm test` : **344 tests Vitest /
+  76 fichiers**.
+- **40 tests E2E / 11 fichiers**, axe-core **0 violation**.
+- Garde-fou `qwen3.5-0.8b-bf16` : échec en **0,0 s** avec le message
+  « trop petit pour planifier une mission fiable »
+  (`benchmarks/results/qwen3.5-0.8b-guard.json`).
+- Suite locale `qwen3.5:4b` : **5/5** en 2 443,7 s ; `bug-fix` répété 2/2.
+- Audits : `cargo audit` sans vulnérabilité (2 avertissements `unmaintained`
+  autorisés : chrono 0.4.46 et ttf-parser 0.25.1) ; `cargo deny check` OK ;
+  `pnpm audit --prod --audit-level=high` sans vulnérabilité.
+
+### Limites
+- Le `0,8B` reste un modèle de chat, pas un planificateur ; le `2,5B` n'est
+  plus préféré. Le `4B` prend 6 à 10 minutes par tâche sur 6 Go de VRAM.
+- Le repli VRAM choisit le plus grand modèle **installé** ; si seulement un
+  petit modèle est présent, le doctor signale le palier supérieur mais ne le
+  télécharge pas.
+- Les tâches et cibles du benchmark restent séquentielles.
 
 ## [2.20.0] — 2026-12-21
 

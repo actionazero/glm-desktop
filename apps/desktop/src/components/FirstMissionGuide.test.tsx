@@ -62,4 +62,23 @@ describe("FirstMissionGuide", () => {
     render(<FirstMissionGuide onDismiss={vi.fn()} />);
     expect(screen.getByRole("note").textContent).toContain("volumineux");
   });
+
+  it("signale un modèle local trop petit pour planifier", () => {
+    useChatStore.setState({
+      selectedProviderId: "ollama-local",
+      selectedModel: "qwen3.5-0.8b-bf16:latest",
+      models: [
+        {
+          name: "qwen3.5-0.8b-bf16:latest",
+          size: 1_500_000_000,
+          parameterSize: "752.39M",
+          quantization: "BF16",
+          family: "qwen35",
+          tools: true,
+        },
+      ],
+    });
+    render(<FirstMissionGuide onDismiss={vi.fn()} />);
+    expect(screen.getByRole("note").textContent).toContain("trop petit");
+  });
 });

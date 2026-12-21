@@ -262,6 +262,10 @@ audit 595,1 s, research 355,2 s, long-mission 603,2 s) dans
 `benchmarks/results/qwen3.5-0.8b-bug-fix.json` : le chat simple fonctionne
 (`glm chat` a répondu `OK`), mais le planificateur rend une réponse vide. Le
 0,8B est donc utilisable en conversation, pas pour les missions agentiques.
+Depuis la 2.21.0, le planificateur refuse les modèles locaux de moins de 2B
+avant l'appel : le test 0,8B échoue désormais immédiatement avec un message
+explicite au lieu d'attendre 470 s. Le résultat est
+`benchmarks/results/qwen3.5-0.8b-guard.json` (0/1 en 0,0 s).
 Le poste actuel contient `qwen3.5:4b`, `qwen3.5-0.8b-bf16`,
 `mmproj-bf16` et `nomic-embed-text` ; `minicpm5-2b` n'est plus retenu. Les 9B
 et 3B restent retirés.

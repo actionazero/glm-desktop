@@ -30,6 +30,9 @@ clé API n'est incluse.
 - `qwen3.5-4b-full.json` : suite complète de `qwen3.5:4b` à 900 s, **5/5**
   en 2 443,7 s (bug-fix 509,4 s, document 380,7 s, audit 595,1 s, research
   355,2 s, long-mission 603,2 s).
+- `qwen3.5-0.8b-guard.json` : vérification du garde-fou 2.21.0 sur
+  `qwen3.5-0.8b-bf16` : échec en 0,0 s avec le message « trop petit pour
+  planifier une mission fiable », sans appel au planificateur.
 
 La base réelle n'est jamais modifiée : le runner en copie une lecture seule et
 redirige `XDG_DATA_HOME`.
