@@ -61,6 +61,17 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   `bbd9d89a87ab03be33f131bc122eb08689c8eb6c322b8a32cb2cf586e7e5fd21`) ;
 - `SHA256SUMS`, signatures `.asc` et `.minisig`.
 
+### Installation
+- `pkexec pacman -U` du paquet 2.22.0 OK :
+  `pacman -Q glm-desktop` = `2.22.0-1`, `glm --version` = `glm 2.22.0`,
+  `pacman -Qkk` = 23 fichiers / 0 fichier modifié.
+- `glm doctor` OK (exit 0) : BigLinux · Wayland (KDE Plasma),
+  `qwen3.5:4b` conseillé pour 6 Go de VRAM, `qwen3.5-0.8b-bf16:latest`
+  présent, Ollama 2 modèles de chat, mémoire 11/11, seul avertissement
+  `zram 0.0 Go` (système, non bloquant).
+- Le paquet a été installé depuis `release/` ; l'AppImage a été produite et
+  signée mais non lancée pour éviter l'intégration AppImageLauncher.
+
 ## [2.21.0] — 2026-12-21
 
 ### Ajouté
