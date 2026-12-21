@@ -2,6 +2,8 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [Unreleased]
+
 ## [2.18.1] — 2026-12-21
 
 ### Retiré
@@ -45,6 +47,36 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - Audits : `cargo audit` sans vulnérabilité (2 avertissements `unmaintained`
   autorisés : chrono 0.4.46 et ttf-parser 0.25.1) ; `cargo deny check` OK ;
   `pnpm audit --prod --audit-level=high` sans vulnérabilité.
+
+### Assets
+- `glm-desktop-2.18.1-1-x86_64.pkg.tar.zst` (20 539 695 octets, SHA256
+  `ce39fcef94c4a2772344e616d8d78fc7bb24b16d2f58b80b79956a2edfb8b9e9`) ;
+- `GLM-Desktop_2.18.1_amd64.AppImage` (122 923 512 octets, SHA256
+  `c89781d1169a37880adf861fbead7924b0b0864861cbadee645fe30bbc89dd1f`) ;
+- `SHA256SUMS`, signatures `.asc` et `.minisig`.
+
+### Installation
+- `pkexec pacman -U` OK : `pacman -Q glm-desktop` = `2.18.1-1`,
+  `glm --version` = `glm 2.18.1`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié.
+- Base migrée de v34 à v35 avec sauvegarde pré-migration automatique
+  `glm-pre-migration-v34-1797812417019.db` ; tables `youtube_*`/`studio_*`
+  absentes, serveurs MCP `glm-youtube`/`glm-studio`/`artcraft` et réglages
+  associés supprimés.
+- `glm doctor` OK (exit 0) : `BigLinux · Wayland (KDE Plasma)`,
+  `Outils … ✓ clavier/souris KDE ✓ daemon input`, sans sections YouTube ni
+  Studio ; seul avertissement `zram 0.0 Go` (système, non bloquant).
+- Nettoyage des données locales : registre `artcraft` supprimé, copies non
+  modifiées des compétences `artcraft-suite`, `youtube-manager` et
+  `video-producer` supprimées (36 builtin + 1 personnalisée restantes), jetons
+  OAuth YouTube absents. Le Studio Git/fichiers et les presets d'images de la
+  galerie restent disponibles.
+- `ffmpeg` et `librsvg` ne figurent plus dans les dépendances explicites du
+  paquet.
+- Release GitHub : `https://github.com/actionazero/glm-desktop/releases/tag/v2.18.1`
+  (commit `2f25df2`, tag signé GPG `v2.18.1`, 7 assets). AppImage produite et
+  signée, non lancée lors de cette release pour éviter l'intégration
+  AppImageLauncher ; le paquet Arch est le canal installé et vérifié.
 
 ### Limites
 - Le retrait ne supprime pas les binaires de la suite ArtCraft installés sur

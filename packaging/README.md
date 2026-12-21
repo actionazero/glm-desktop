@@ -20,11 +20,16 @@ produit par `makepkg`, pas par Tauri.
 
 ## Vérifications réellement effectuées
 
-- `makepkg -f --nodeps` construit le paquet Arch local ; installation via
-  `pkexec pacman -U`.
-- `pnpm tauri build --bundles appimage` produit l'AppImage, lancée et vérifiée.
-- `pnpm check` vert, audits Rust/npm sans vulnérabilité, release signée GPG et
-  Minisign.
+- `makepkg -f --nodeps` construit le paquet Arch local ; l'installation via
+  `pkexec pacman -U` est vérifiée pour 2.18.1 : `2.18.1-1`, 23 fichiers /
+  0 fichier modifié, base migrée en v35 avec sauvegarde v34.
+- `pnpm tauri build --bundles appimage` produit l'AppImage 2.18.1, signée GPG
+  et Minisign. Elle n'a pas été lancée pour cette release afin d'éviter
+  l'intégration automatique AppImageLauncher ; le paquet Arch est le canal
+  installé et vérifié.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (327/73), `cargo fmt`,
+  `cargo clippy`, `cargo test --workspace` (643/24), `pnpm e2e` (39/11,
+  axe 0) et audits Rust/npm sans vulnérabilité.
 
 ## Identifiant d'application
 
