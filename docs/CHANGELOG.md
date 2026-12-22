@@ -2,6 +2,67 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.3] — 2026-12-22
+
+### Ajouté
+- **Validation complète de la flotte** : les 23 adaptateurs intégrés sont
+  installés/détectés ; 20/23 sont validés par la sonde réelle (Claude Code,
+  OpenCode, Codex CLI, Gemini CLI, Aider, Goose, Crush, Amp, Qwen Code,
+  GitHub Copilot CLI, Droid, iFlow CLI, Hermes Agent, Pi Coding Agent,
+  OpenClaw, Antigravity CLI, Kimi Code, Mistral Vibe, Cline CLI, DSH).
+
+### Corrigé
+- **Gemini CLI** : `GEMINI_CLI_AUTH_OVERRIDE=gemini-api-key` pour l'auth par
+  clé API en mode headless.
+- **Crush** : schéma `crush.json` (`models.large`/`models.small`) et mode
+  `-y`.
+- **Droid** : `provider: generic-chat-completion-api`, settings valides et
+  routage OpenRouter (`deepseek/deepseek-v4.1-flash-1214`).
+- **iFlow CLI** : home isolé et `.iflow/settings.json` 0600 (auth
+  `openai-compatible`, clé référencée par variable d'environnement).
+- **Cline CLI** : `--data-dir` isolé, `data/settings/providers.json` 0600,
+  `OPENAI_API_KEY`/`OPENAI_BASE_URL` et `CLINE_TRUST_WORKSPACE=1`.
+- **Mistral Vibe** : `config.toml` conforme au schéma (`api_base`,
+  `api_key_env_var`, `api_style`, `models.<alias>`, `active_model`,
+  approbation automatique).
+- **Kimi Code** : template `kimi -p "{{mission}}"` sans `--yolo` incompatible.
+- **OpenClaw** : `--local`, workspace et `HOME` isolés par run.
+- **Plandex** : template aligné sur les flags actuels de `plandex tell`.
+- **Matérialisation** : prise en charge des fichiers de configuration
+  imbriqués sûrs (dossiers 0700, fichiers 0600).
+- **Routage honnête** : Amp, Cursor CLI et Kiro CLI ne sont plus déclarés
+  routables (comptes éditeurs uniquement) ; l'UI affiche « Routage non
+  supporté ». Amp passe la sonde via son service natif ; Plandex, Cursor et
+  Kiro restent non validés faute de compte/onboarding.
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo test --workspace` : `**660 passés / 0 échec / 24 ignorés**`.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (`345 tests / 76 fichiers`), `pnpm build` et
+  `pnpm e2e` : OK.
+- Sonde réelle finale `glm doctor agents --deep` (binaire installé) :
+  **20/23 validés**, 3 échecs liés à des comptes/onboarding non fournis
+  (Plandex, Cursor CLI, Kiro CLI).
+
+### Assets
+- `glm-desktop-2.22.3-1-x86_64.pkg.tar.zst` (`20 648 396` octets, SHA256
+  `20eb97ee49acb4545bd02ad206017055f5a38d43b4c2f32a93524634f493bd39`) ;
+- `GLM-Desktop_2.22.3_amd64.AppImage` (`122 952 184` octets, SHA256
+  `e388afe8a3971a77d1213490ab616413aaaa9dec6a3094e0960fc0f70c5f9daf`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.3-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.22.3 OK : `pacman -Q glm-desktop` =
+  `2.22.3-1`, `glm --version` = `glm 2.22.3`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0), les 23 adaptateurs
+  sont détectés. Sonde finale installée `glm doctor agents --deep` :
+  **20/23 validés** (durées de 2,7 à 42,3 s ; Hermes 33,5 s, Amp 42,3 s) ;
+  3 échecs faute de compte/onboarding : Plandex, Cursor CLI, Kiro CLI.
+  AppImage produite et signée (bundling final via `linuxdeploy` avec
+  `APPIMAGE_EXTRACT_AND_RUN=1` et `umask 022`), non lancée pour éviter
+  l'intégration automatique AppImageLauncher.`
+
 ## [2.22.2] — 2026-12-22
 
 ### Corrigé

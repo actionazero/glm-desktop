@@ -160,13 +160,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.22.2-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.22.2
+pkexec pacman -U glm-desktop-2.22.3-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.22.3
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.22.2_amd64.AppImage
-./GLM-Desktop_2.22.2_amd64.AppImage
+chmod +x GLM-Desktop_2.22.3_amd64.AppImage
+./GLM-Desktop_2.22.3_amd64.AppImage
 ```
 
 ### Prérequis
@@ -195,8 +195,8 @@ Clé de signature : `1FD5F719C223D0FCA930786D876CA28A37D4704A`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.22.2-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.22.2-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.22.3-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.22.3-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé

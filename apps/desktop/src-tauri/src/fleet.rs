@@ -298,16 +298,26 @@ fn materialize_endpoint_plan(
     let _ = std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700));
     let text_dir = directory.to_string_lossy().into_owned();
     for file in &plan.files {
-        if file.name.is_empty()
-            || file.name.contains('/')
-            || file.name.contains('\\')
-            || file.name == "."
-            || file.name == ".."
-        {
+        let relative = Path::new(&file.name);
+        let valid = !file.name.is_empty()
+            && !relative.is_absolute()
+            && relative
+                .components()
+                .all(|component| matches!(component, std::path::Component::Normal(_)));
+        if !valid {
             cleanup(&directory);
             return Err(format!("nom de fichier invalide : {}", file.name));
         }
-        let path = directory.join(&file.name);
+        let path = directory.join(relative);
+        if let Some(parent) = path.parent() {
+            if parent != directory {
+                if let Err(error) = std::fs::create_dir_all(parent) {
+                    cleanup(&directory);
+                    return Err(format!("dossier de configuration : {error}"));
+                }
+                let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
+            }
+        }
         let content = file.content.replace(glm_agents::FLEET_DIR_TOKEN, &text_dir);
         let mut handle = match OpenOptions::new()
             .write(true)

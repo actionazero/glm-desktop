@@ -306,7 +306,7 @@ pub fn builtins() -> Vec<AgentSpec> {
             "crush",
             "Crush",
             "crush",
-            r#"crush run "{{mission}}""#,
+            r#"crush -y run "{{mission}}""#,
             OutputFormat::Plain,
             "npm install -g @charmland/crush",
             "https://crush.charm.land/reference/cli",
@@ -366,7 +366,7 @@ pub fn builtins() -> Vec<AgentSpec> {
             "plandex",
             "Plandex",
             "plandex",
-            r#"plandex tell "{{mission}}" --auto"#,
+            r#"plandex tell "{{mission}}" --apply --auto-exec --auto-load-context --auto-update-context --skip-menu"#,
             OutputFormat::Plain,
             "curl -sL https://plandex.ai/install.sh | bash",
             "https://docs.plandex.ai/",
@@ -396,7 +396,7 @@ pub fn builtins() -> Vec<AgentSpec> {
             "openclaw",
             "OpenClaw",
             "openclaw",
-            r#"openclaw agent --agent main --message "{{mission}}""#,
+            r#"openclaw agent --local --agent main --message "{{mission}}""#,
             OutputFormat::Plain,
             "curl -fsSL https://openclaw.ai/install.sh | bash",
             "https://clawdocs.org/reference/cli",
@@ -416,7 +416,7 @@ pub fn builtins() -> Vec<AgentSpec> {
             "kimi",
             "Kimi Code",
             "kimi",
-            r#"kimi -p "{{mission}}" --yolo"#,
+            r#"kimi -p "{{mission}}""#,
             OutputFormat::Plain,
             "curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash",
             "https://www.kimi.ai/academy/kimi-code-cheat-sheet",
@@ -802,8 +802,15 @@ mod tests {
             .filter(|agent| agent.endpoint.is_some())
             .count();
         let validated = agents.iter().filter(|agent| agent.validated).count();
-        assert_eq!(routable, agents.len());
+        assert_eq!(routable, agents.len() - 3);
         assert_eq!(validated, 7);
+        for id in ["amp", "cursor", "kiro"] {
+            let spec = agents
+                .iter()
+                .find(|agent| agent.id == id)
+                .unwrap_or_else(|| panic!("agent {id}"));
+            assert!(spec.endpoint.is_none(), "{id} n'est pas routable");
+        }
     }
 
     fn dsh_spec() -> AgentSpec {

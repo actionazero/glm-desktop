@@ -6,6 +6,7 @@
 //! aucune sortie brute, aucun secret, n'est journalisé.
 
 use std::io::Read;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -162,19 +163,39 @@ pub fn probe_spec_with_plan(
     let mut post_args: Vec<String> = Vec::new();
     if let Some(plan) = plan {
         for file in &plan.files {
-            if file.name.is_empty()
-                || file.name.contains('/')
-                || file.name.contains('\\')
-                || file.name == "."
-                || file.name == ".."
-            {
+            let relative = Path::new(&file.name);
+            let valid = !file.name.is_empty()
+                && !relative.is_absolute()
+                && relative
+                    .components()
+                    .all(|component| matches!(component, std::path::Component::Normal(_)));
+            if !valid {
                 return failed_result(
                     started,
                     None,
                     format!("nom de fichier de configuration invalide : {}", file.name),
                 );
             }
-            let path = directory.path().join(&file.name);
+            let path = directory.path().join(relative);
+            if let Some(parent) = path.parent() {
+                if parent != directory.path() {
+                    if let Err(error) = std::fs::create_dir_all(parent) {
+                        return failed_result(
+                            started,
+                            None,
+                            format!("dossier de configuration : {error}"),
+                        );
+                    }
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        let _ = std::fs::set_permissions(
+                            parent,
+                            std::fs::Permissions::from_mode(0o700),
+                        );
+                    }
+                }
+            }
             let content = file.content.replace(FLEET_DIR_TOKEN, &directory_text);
             if let Err(error) = std::fs::write(&path, content) {
                 return failed_result(started, None, format!("écriture {} : {error}", file.name));

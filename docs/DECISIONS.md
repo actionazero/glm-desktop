@@ -672,3 +672,33 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
   `openrouter-gemini` même base) permettent à Claude Code et Antigravity
   d'utiliser la clé OpenRouter via les API Anthropic Messages et Gemini
   natives exposées par OpenRouter.
+
+## D067 — Validation réelle des 23 adaptateurs et corrections d'injection
+
+- **Installation** : 23/23 adaptateurs intégrés installés et détectés sur le
+  poste (Claude Code, OpenCode, Codex CLI, Gemini CLI, Aider, Goose, Crush,
+  Amp, Qwen Code, GitHub Copilot CLI, Droid, iFlow CLI, Plandex, Hermes Agent,
+  Pi Coding Agent, OpenClaw, Antigravity CLI, Kimi Code, Cursor CLI, Kiro CLI,
+  Mistral Vibe, Cline CLI, DSH).
+- **Sonde réelle** : 20/23 validés par `glm doctor agents --deep` (Claude Code,
+  OpenCode, Codex CLI, Gemini CLI, Aider, Goose, Crush, Amp via son service
+  natif, Qwen Code, GitHub Copilot CLI, Droid, iFlow CLI, Hermes Agent, Pi
+  Coding Agent, OpenClaw, Antigravity CLI, Kimi Code, Mistral Vibe, Cline CLI,
+  DSH). Les 3 échecs restants dépendent d'un compte ou d'un onboarding non
+  fourni : Plandex (compte/onboarding Plandex), Cursor CLI (clé Cursor) et
+  Kiro CLI (clé Kiro).
+- **Corrections d'injection** : Gemini CLI (`GEMINI_CLI_AUTH_OVERRIDE`),
+  Crush (`models.large`/`models.small`, `-y`), Droid (`provider`
+  `generic-chat-completion-api`, routé via OpenRouter), iFlow (HOME isolé +
+  `.iflow/settings.json` 0600 avec clé par variable d'environnement), Cline
+  (`--data-dir`, `data/settings/providers.json`, `OPENAI_API_KEY`,
+  `CLINE_TRUST_WORKSPACE=1`), Mistral Vibe (schéma `api_base` /
+  `api_key_env_var` / `models.*` / `active_model`), Kimi (`-p` sans `--yolo`),
+  OpenClaw (`--local`, workspace et HOME isolés), Plandex (flags actuels).
+- **Fichiers imbriqués** : la matérialisation des plans d'endpoint accepte les
+  chemins relatifs sûrs (ex. `data/settings/providers.json`) dans un dossier
+  0700, fichiers 0600.
+- **Routage honnête** : Amp, Cursor CLI et Kiro CLI sont déclarés non
+  routables (authentification service éditeur uniquement) ; Amp reste
+  fonctionnel via son service natif, l'UI ne propose plus de fournisseur
+  arbitraire pour ces trois agents.
