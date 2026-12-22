@@ -1554,11 +1554,11 @@
             <h3><span class="tag teal">1 commande</span> Installation complète</h3>
             <pre><button class="copy-btn" type="button">Copier</button><code>curl -fsSL https://raw.githubusercontent.com/actionazero/glm-desktop/main/scripts/install.sh | bash</code></pre>
             <p class="install-note">
-              Installe les dépendances système, Ollama, <code>qwen3.5:4b</code> (missions,
-              planner, worker), <code>gemma4:e2b</code>, <code>lfm3:1.7b</code>,
+              Installe les dépendances système, Ollama, <code>gemma4:e2b</code> (planner et
+              worker par défaut), <code>lfm3:1.7b</code>, <code>qwen3.5:4b</code>,
               <code>nomic-embed-text</code>, l'agent OpenCode, Whisper/Piper et configure
-              l'application (planner et worker 4B, embeddings, voix). Le 4B est le modèle par
-              défaut ; les modèles &lt; 2B sont réservés au chat. Options : <code>--dry-run</code>,
+              l'application (planner gemma4:e2b, embeddings, voix). Les modèles &lt; 2B
+              sont réservés au chat sauf validation ; options : <code>--dry-run</code>,
               <code>--skip-models</code>, <code>--skip-voice</code>, <code>--skip-agent</code>,
               <code>--configure-only</code>, <code>--force-config</code>, <code>--appimage</code>.
             </p>

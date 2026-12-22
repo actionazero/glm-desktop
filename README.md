@@ -70,8 +70,8 @@
   Git/fichiers, les presets d'images de la galerie et le client MCP générique
   restent disponibles.
 
-**Modèles locaux (16 Go RAM / 6 Go VRAM)** : `gemma4:e2b` (4,6B, vision/audio/outils)
-valide le planificateur **5/5 en 62,8 s** et corrige `bug-fix` avec tests
+**Modèles locaux (16 Go RAM / 6 Go VRAM)** : `gemma4:e2b` (4,6B, vision/audio/outils),
+planificateur par défaut, valide le planificateur **5/5 en 62,8 s** et corrige `bug-fix` avec tests
 déterministes OK en 218,4 s (243,2 s au total ; le benchmark le compte en échec
 à cause d'un JSON de vérificateur invalide). `lfm3:1.7b` (1,7B, chat/outils)
 passe le planificateur **4/5 en 204,6 s** mais dépasse 600 s en mission
@@ -139,13 +139,13 @@ Le script installe automatiquement :
 
 - les dépendances système et les outils de l'application (`git`, `python`,
   capteurs d'écran, OCR, voix, Computer Use…) ;
-- **Ollama** et les modèles locaux actuels : `qwen3.5:4b` (missions, planner
-  et worker), `gemma4:e2b`, `lfm3:1.7b` et `nomic-embed-text` ;
+- **Ollama** et les modèles locaux actuels : `gemma4:e2b` (planner et worker
+  par défaut), `lfm3:1.7b`, `qwen3.5:4b` et `nomic-embed-text` ;
 - **GLM Desktop** (paquet Arch sur Arch/BigLinux/Omarchy, AppImage ailleurs) ;
 - l'agent **OpenCode** utilisé par la Flotte ;
 - les modèles **Whisper** et **Piper** (dictée et synthèse vocale) ;
-- la configuration de l'application : planner `qwen3.5:4b`, embeddings
-  `nomic-embed-text`, voix Whisper/Piper, 4B sélectionné par défaut.
+- la configuration de l'application : planner `gemma4:e2b` (5/5 au benchmark
+  planificateur), embeddings `nomic-embed-text`, voix Whisper/Piper.
 
 Options utiles : `--dry-run`, `--skip-models`, `--skip-voice`, `--skip-agent`,
 `--skip-system`, `--skip-app`, `--skip-config`, `--configure-only`,
@@ -211,8 +211,8 @@ publique embarquée avant d’accepter un paquet.
 ## ⚡ Démarrage rapide
 
 1. Lancez GLM Desktop et vérifiez le modèle dans la pastille en haut
-   (`ollama pull qwen3.5:4b` pour un modèle local recommandé ; le doctor
-   suggère le modèle adapté à votre VRAM).
+   (`ollama pull gemma4:e2b` pour le planificateur local recommandé, ou
+   `lfm3:1.7b` pour le chat ; le doctor suggère le modèle adapté à votre VRAM).
 2. **Réglages → Modèles & Providers** : ajoutez un provider cloud (clé dans le
    trousseau), ajustez le contexte Ollama (`num_ctx`) ou les modèles par défaut
    Chat / Code / Vision.

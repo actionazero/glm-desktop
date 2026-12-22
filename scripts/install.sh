@@ -25,12 +25,12 @@ SKIP_AGENT=0
 OS=""
 
 MODELS=(
-  "qwen3.5:4b"
   "gemma4:e2b"
   "lfm3:1.7b"
+  "qwen3.5:4b"
   "nomic-embed-text:latest"
 )
-DEFAULT_MODEL="qwen3.5:4b"
+DEFAULT_MODEL="gemma4:e2b"
 WHISPER_URL="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin"
 PIPER_BASE="https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/siwis/medium/fr_FR-siwis-medium"
 
