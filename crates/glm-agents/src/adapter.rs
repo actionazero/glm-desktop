@@ -238,8 +238,8 @@ fn builtin(
     )
 }
 
-/// Les 19 adaptateurs intégrés (les agents exigeant un compte éditeur —
-/// Amp, Cursor CLI, Kiro CLI et Plandex — ont été retirés du registre).
+/// Les 18 adaptateurs intégrés (Amp, Cursor CLI, Kiro CLI et Plandex,
+/// agents à compte éditeur, ainsi qu'Aider ont été retirés du registre).
 pub fn builtins() -> Vec<AgentSpec> {
     vec![
         builtin(
@@ -280,16 +280,6 @@ pub fn builtins() -> Vec<AgentSpec> {
             OutputFormat::Json,
             "npm install -g @google/gemini-cli",
             "https://github.com/google-gemini/gemini-cli",
-            true,
-        ),
-        builtin(
-            "aider",
-            "Aider",
-            "aider",
-            r#"aider --message "{{mission}}" --yes --no-auto-commits"#,
-            OutputFormat::Plain,
-            "python -m pip install aider-chat",
-            "https://aider.chat/docs/scripting.html",
             true,
         ),
         builtin(
@@ -739,14 +729,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn registry_has_nineteen_unique_builtins() {
+    fn registry_has_eighteen_unique_builtins() {
         let agents = builtins();
-        assert_eq!(agents.len(), 19);
+        assert_eq!(agents.len(), 18);
         let mut ids: Vec<&str> = agents.iter().map(|agent| agent.id.as_str()).collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 19);
-        for removed in ["amazon-q", "amp", "cursor", "kiro", "plandex"] {
+        assert_eq!(ids.len(), 18);
+        for removed in ["amazon-q", "aider", "amp", "cursor", "kiro", "plandex"] {
             assert!(
                 agents.iter().all(|agent| agent.id != removed),
                 "{removed} retiré"
@@ -982,9 +972,9 @@ mod tests {
     }
 
     #[test]
-    fn detection_returns_nineteen_entries() {
+    fn detection_returns_eighteen_entries() {
         let agents = detect_all();
-        assert_eq!(agents.len(), 19);
+        assert_eq!(agents.len(), 18);
         assert!(agents.iter().all(|agent| !agent.id.is_empty()));
         assert!(agents.iter().all(|agent| agent.kind == AgentKind::Builtin));
         assert!(agents.iter().all(|agent| agent.probe.is_none()));

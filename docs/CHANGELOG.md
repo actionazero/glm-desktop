@@ -2,6 +2,43 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.5] — 2026-12-22
+
+### Modifié
+- **Retrait d'Aider** : Aider (`aider`) est retiré de la Flotte (registre,
+  endpoint, UI, documentation) en 2.22.5 ; les réglages
+  `fleet.agentEndpoint.aider` et `fleet.agentProbe.aider` sont nettoyés.
+- **Flotte** : 18 adaptateurs intégrés restants, tous routables et validés par
+  la sonde réelle.
+- **Documentation** : `docs/ADAPTERS.md` régénéré (18 adaptateurs), README et
+  page de l'application alignés.
+
+### Vérifié
+- Sonde réelle finale `glm doctor agents --deep` sur le binaire installé :
+  **18/18 validés**, 0 échec (exit 0 ; durées de 2,8 à 29,9 s).
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo test --workspace` : **661 passés / 0 échec / 24 ignorés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (345 tests / 76 fichiers),
+  `pnpm build` et `pnpm e2e` (40/40, axe 0) : OK.
+
+### Assets
+- `glm-desktop-2.22.5-1-x86_64.pkg.tar.zst` (`20 635 037` octets, SHA256
+  `0a315d4080a5e9f90f2b79ebcd37495d967a31cef4e4a44668cc0c6f3521df8e`) ;
+- `GLM-Desktop_2.22.5_amd64.AppImage` (`122 948 088` octets, SHA256
+  `a07c61c2f849d941903c626577f7bd341eac60603ea4b36893654d9195bf5cf8`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.5-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.22.5 OK : `pacman -Q glm-desktop` =
+  `2.22.5-1`, `glm --version` = `glm 2.22.5`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0), 18 adaptateurs
+  détectés (Aider absent). Sonde réelle finale `glm doctor agents --deep` sur
+  le binaire installé : **18/18 validés**, 0 échec (exit 0 ; durées de 2,8 à
+  29,9 s). AppImage produite et signée (bundling final via `linuxdeploy` avec
+  `APPIMAGE_EXTRACT_AND_RUN=1` et `umask 022`), non lancée pour éviter
+  l'intégration automatique AppImageLauncher.
+
 ## [2.22.4] — 2026-12-22
 
 ### Modifié

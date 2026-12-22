@@ -77,7 +77,6 @@ const ROUTABLE: Array<[string, string, AgentInfo["endpoint"]]> = [
   ["opencode", "OpenCode", ALL_PROTOCOLS],
   ["codex", "Codex CLI", { protocol: "openai", protocols: ["openai"] }],
   ["gemini", "Gemini CLI", { protocol: "gemini", protocols: ["gemini"] }],
-  ["aider", "Aider", { protocol: "openai", protocols: ["openai"] }],
   ["goose", "Goose", { protocol: "openai", protocols: ["openai"] }],
   ["qwen", "Qwen Code", { protocol: "openai", protocols: ["openai"] }],
   ["hermes", "Hermes Agent", { protocol: "openai", protocols: ["openai", "anthropic"] }],
@@ -331,7 +330,7 @@ describe("routage provider/modèle de la Flotte", () => {
     const defaultRun: AgentRun = {
       ...baseRun,
       id: "run-default",
-      agent: "aider",
+      agent: "goose",
       task: "Mission par défaut",
       providerId: null,
       providerName: null,
@@ -339,7 +338,7 @@ describe("routage provider/modèle de la Flotte", () => {
     };
     vi.mocked(invoke).mockImplementation(async (command: string) => {
       if (command === "detect_agents") {
-        return [agent({ id: "codex", name: "Codex CLI" }), agent({ id: "aider", name: "Aider" })];
+        return [agent({ id: "codex", name: "Codex CLI" }), agent({ id: "goose", name: "Goose" })];
       }
       if (command === "list_agent_runs") return [baseRun, defaultRun];
       if (command === "list_providers") return PROVIDERS;

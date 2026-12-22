@@ -3,7 +3,7 @@
 > Document généré depuis le registre `glm_agents::builtins()` et
 > `endpoint::builtin_binding` — source de vérité unique. Ne pas éditer à la main.
 
-Synthèse : **19 adaptateurs intégrés**, **19 routables** vers un fournisseur arbitraire, **19 validés** par une mission réelle dans le registre.
+Synthèse : **18 adaptateurs intégrés**, **18 routables** vers un fournisseur arbitraire, **18 validés** par une mission réelle dans le registre.
 La sonde réelle `glm doctor agents --deep` met à jour un statut persistant par agent (`fleet.agentProbe.<id>`).
 
 ## Adaptateurs intégrés
@@ -14,7 +14,6 @@ La sonde réelle `glm doctor agents --deep` met à jour un statut persistant par
 | OpenCode | `opencode` | `opencode` | `ndjson` | `opencode run --format json --auto --archived "{{mission}}"` | Oui (mission réelle) | `opencode-config` — OPENCODE_CONFIG_CONTENT + --standalone |
 | Codex CLI | `codex` | `codex` | `ndjson` | `codex exec --json --ignore-user-config --skip-git-repo-check --sandbox workspace-write "{{mission}}"` | Oui (mission réelle) | `codex-flags` — -c provider glm-fleet + env GLM_FLEET_API_KEY |
 | Gemini CLI | `gemini` | `gemini` | `json` | `gemini --skip-trust -p "{{mission}}" --output-format json --yolo` | Oui (mission réelle) | `env` — env GOOGLE_GEMINI_BASE_URL / GEMINI_API_KEY / -m <modele> / GEMINI_CLI_AUTH_OVERRIDE |
-| Aider | `aider` | `aider` | `plain` | `aider --message "{{mission}}" --yes --no-auto-commits` | Oui (mission réelle) | `env` — env OPENAI_API_BASE / OPENAI_API_KEY / --model <modele> |
 | Goose | `goose` | `goose` | `json` | `goose run -t "{{mission}}" --no-session --output-format json` | Oui (mission réelle) | `env` — env OPENAI_HOST / OPENAI_API_KEY / GOOSE_MODEL / GOOSE_PROVIDER |
 | Crush | `crush` | `crush` | `plain` | `crush -y run "{{mission}}"` | Oui (mission réelle) | `crush-config` — CRUSH_CONFIG + crush.json 0600 + env |
 | Qwen Code | `qwen` | `qwen` | `json` | `qwen -p "{{mission}}" --output-format json --yolo` | Oui (mission réelle) | `env` — env OPENAI_BASE_URL / OPENAI_API_KEY / OPENAI_MODEL |
@@ -40,7 +39,6 @@ Chaque liaison utilise la même discipline : clé API transmise par variable d'e
 | OpenCode (`opencode`) | `opencode-config` | openai, anthropic, gemini | OPENCODE_CONFIG_CONTENT + --standalone |
 | Codex CLI (`codex`) | `codex-flags` | openai | -c provider glm-fleet + env GLM_FLEET_API_KEY |
 | Gemini CLI (`gemini`) | `env` | gemini | env GOOGLE_GEMINI_BASE_URL / GEMINI_API_KEY / -m <modele> / GEMINI_CLI_AUTH_OVERRIDE |
-| Aider (`aider`) | `env` | openai | env OPENAI_API_BASE / OPENAI_API_KEY / --model <modele> |
 | Goose (`goose`) | `env` | openai | env OPENAI_HOST / OPENAI_API_KEY / GOOSE_MODEL / GOOSE_PROVIDER |
 | Crush (`crush`) | `crush-config` | openai, anthropic, gemini | CRUSH_CONFIG + crush.json 0600 + env |
 | Qwen Code (`qwen`) | `env` | openai | env OPENAI_BASE_URL / OPENAI_API_KEY / OPENAI_MODEL |
@@ -64,7 +62,7 @@ Pour chaque binaire détecté, la sonde lance l'adaptateur dans un dossier tempo
 
 ## Adaptateurs retirés
 
-Amp, Cursor CLI, Kiro CLI et Plandex ont été retirés du registre en 2.22.4 : ils exigent une authentification ou un compte éditeur et ne peuvent pas être routés de façon fiable. L'ancienne entrée `amazon-q` reste retirée.
+Amp, Cursor CLI, Kiro CLI et Plandex ont été retirés du registre en 2.22.4 : ils exigent une authentification ou un compte éditeur et ne peuvent pas être routés de façon fiable. Aider a été retiré en 2.22.5. L'ancienne entrée `amazon-q` reste retirée.
 
 ## Agents personnalisés
 

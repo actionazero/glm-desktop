@@ -1748,7 +1748,6 @@ mod tests {
         set_agent_endpoint(&state, "codex", Some(&prov_a.id), Some("mock-codex")).unwrap();
         set_agent_endpoint(&state, "claude-code", Some(&prov_b.id), Some("mock-claude")).unwrap();
         set_agent_endpoint(&state, "gemini", Some(&prov_c.id), Some("mock-gemini")).unwrap();
-        set_agent_endpoint(&state, "aider", Some(&prov_a.id), Some("mock-aider")).unwrap();
         set_agent_endpoint(&state, "hermes", Some(&prov_d.id), Some("mock-hermes")).unwrap();
         set_agent_endpoint(&state, "dsh", Some(&prov_d.id), Some("mock-dsh")).unwrap();
         set_agent_endpoint(&state, "opencode", Some(&prov_a.id), Some("mock-opencode")).unwrap();
@@ -1824,13 +1823,6 @@ mod tests {
                 "GEMINI_API_KEY",
             ),
             (
-                "aider",
-                "mock-aider",
-                prov_a.id.as_str(),
-                key_a,
-                "OPENAI_API_KEY",
-            ),
-            (
                 "hermes",
                 "mock-hermes",
                 prov_d.id.as_str(),
@@ -1878,17 +1870,15 @@ mod tests {
             assert_eq!(run.status, "done", "{agent_id} doit réussir");
             assert_eq!(
                 run.provider_name.as_deref(),
-                Some(
-                    if agent_id == "codex" || agent_id == "aider" || agent_id == "opencode" {
-                        "Passerelle A"
-                    } else if agent_id == "claude-code" {
-                        "Passerelle B"
-                    } else if agent_id == "gemini" {
-                        "Passerelle C"
-                    } else {
-                        "Passerelle D"
-                    }
-                )
+                Some(if agent_id == "codex" || agent_id == "opencode" {
+                    "Passerelle A"
+                } else if agent_id == "claude-code" {
+                    "Passerelle B"
+                } else if agent_id == "gemini" {
+                    "Passerelle C"
+                } else {
+                    "Passerelle D"
+                })
             );
             assert_eq!(run.model.as_deref(), Some(model));
             let records = read_mock();

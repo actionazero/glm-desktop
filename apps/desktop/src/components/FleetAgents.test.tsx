@@ -54,14 +54,14 @@ beforeEach(() => {
       avatar: "claude-code",
     }),
     agent({
-      id: "aider",
-      name: "Aider",
-      binary: "aider",
+      id: "crush",
+      name: "Crush",
+      binary: "crush",
       installed: false,
       version: null,
       outputFormat: "plain",
-      avatar: "aider",
-      error: "Commande introuvable : aider",
+      avatar: "crush",
+      error: "Commande introuvable : crush",
       validated: false,
     }),
     agent({
@@ -137,9 +137,9 @@ describe("AgentGallery", () => {
   it("filtre instantanément par nom", () => {
     render(<AgentGallery agents={catalogue} searchable />);
     fireEvent.change(screen.getByPlaceholderText("Rechercher un agent…"), {
-      target: { value: "aider" },
+      target: { value: "crush" },
     });
-    expect(screen.getByText("Aider")).toBeTruthy();
+    expect(screen.getByText("Crush")).toBeTruthy();
     expect(screen.queryByText("Claude Code")).toBeNull();
   });
 

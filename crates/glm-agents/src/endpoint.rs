@@ -164,8 +164,6 @@ pub struct EndpointBinding {
     pub blank: &'static [&'static str],
     /// Drapeau recevant le modèle (`--model`, `-m`).
     pub model_flag: Option<&'static str>,
-    /// Préfixe du modèle passé en argument (`openai/` pour Aider).
-    pub model_prefix: &'static str,
     /// Découpe l'URL de base en hôte + chemin (`OPENAI_HOST` / `OPENAI_BASE_PATH`).
     pub host_path: Option<(&'static str, &'static str)>,
 }
@@ -182,7 +180,6 @@ impl EndpointBinding {
             extra: &[],
             blank: &[],
             model_flag: None,
-            model_prefix: "",
             host_path: None,
         }
     }
@@ -202,7 +199,6 @@ impl EndpointBinding {
             extra: &[],
             blank: &[],
             model_flag: None,
-            model_prefix: "",
             host_path: None,
         }
     }
@@ -263,7 +259,7 @@ impl EndpointBinding {
                     }
                     if let Some(flag) = self.model_flag {
                         plan.args.push(flag.to_string());
-                        plan.args.push(format!("{}{model}", self.model_prefix));
+                        plan.args.push(model.to_string());
                     }
                 }
                 for (name, value) in self.extra {
@@ -1048,7 +1044,6 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             extra: &[],
             blank: &[],
             model_flag: None,
-            model_prefix: "",
             host_path: None,
         },
         // Configuration OpenCode V2 fusionnée dans OPENCODE_CONFIG_CONTENT.
@@ -1063,7 +1058,6 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             extra: &[],
             blank: &[],
             model_flag: None,
-            model_prefix: "",
             host_path: None,
         },
         "gemini" => EndpointBinding {
@@ -1075,19 +1069,6 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             extra: &[("GEMINI_CLI_AUTH_OVERRIDE", "gemini-api-key")],
             blank: &["GOOGLE_API_KEY"],
             model_flag: Some("-m"),
-            model_prefix: "",
-            host_path: None,
-        },
-        "aider" => EndpointBinding {
-            protocols: OPENAI_ONLY,
-            mode: EndpointMode::Env,
-            base_url_env: "OPENAI_API_BASE",
-            api_key_env: "OPENAI_API_KEY",
-            model_env: None,
-            extra: &[],
-            blank: &[],
-            model_flag: Some("--model"),
-            model_prefix: "openai/",
             host_path: None,
         },
         "goose" => EndpointBinding {
@@ -1099,7 +1080,6 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             extra: &[("GOOSE_PROVIDER", "openai")],
             blank: &[],
             model_flag: None,
-            model_prefix: "",
             host_path: Some(("OPENAI_HOST", "OPENAI_BASE_PATH")),
         },
         "qwen" => EndpointBinding {
@@ -1111,7 +1091,6 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             extra: &[],
             blank: &[],
             model_flag: None,
-            model_prefix: "",
             host_path: None,
         },
         // Hermes Agent : home isolé généré (config 0600, key_env) pour que
@@ -1126,7 +1105,6 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             extra: &[],
             blank: &[],
             model_flag: None,
-            model_prefix: "",
             host_path: None,
         },
         // DSH : patch cordis 0600 dans un DSH_HOME isolé, apiKeyEnv.
@@ -1139,7 +1117,6 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             extra: &[],
             blank: &[],
             model_flag: None,
-            model_prefix: "",
             host_path: None,
         },
         // GitHub Copilot CLI : fournisseur personnalisé documenté par variables.
@@ -1152,7 +1129,6 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             extra: &[("COPILOT_PROVIDER_TYPE", "openai")],
             blank: &[],
             model_flag: None,
-            model_prefix: "",
             host_path: None,
         },
         // iFlow CLI : variables officielles de configuration (auth
@@ -1166,7 +1142,6 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             extra: &[],
             blank: &[],
             model_flag: None,
-            model_prefix: "",
             host_path: None,
         },
         // Kimi Code : variables KIMI_MODEL_* documentées.
@@ -1179,7 +1154,6 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             extra: &[("KIMI_MODEL_PROVIDER_TYPE", "openai")],
             blank: &[],
             model_flag: None,
-            model_prefix: "",
             host_path: None,
         },
         // Droid : settings.json 0600 passé par --settings, clé en env.
@@ -1192,7 +1166,6 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             extra: &[],
             blank: &[],
             model_flag: None,
-            model_prefix: "",
             host_path: None,
         },
         // Crush : crush.json 0600 avec api_key référencée par env.
@@ -1205,7 +1178,6 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             extra: &[],
             blank: &[],
             model_flag: None,
-            model_prefix: "",
             host_path: None,
         },
         // Cline : cline.json 0600 via CLINE_CONFIG_PATH, clé en env.
@@ -1218,7 +1190,6 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             extra: &[],
             blank: &[],
             model_flag: None,
-            model_prefix: "",
             host_path: None,
         },
         // Pi : models.json 0600 dans un PI_CODING_AGENT_DIR isolé.
@@ -1231,7 +1202,6 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             extra: &[],
             blank: &[],
             model_flag: None,
-            model_prefix: "",
             host_path: None,
         },
         // OpenClaw : openclaw.json 0600 via OPENCLAW_CONFIG_PATH.
@@ -1244,7 +1214,6 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             extra: &[],
             blank: &[],
             model_flag: None,
-            model_prefix: "",
             host_path: None,
         },
         // Antigravity : variables Gemini officielles + `--settings` éphémère.
@@ -1257,7 +1226,6 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             extra: &[],
             blank: &[],
             model_flag: None,
-            model_prefix: "",
             host_path: None,
         },
         // Mistral Vibe : config.toml 0600 dans un VIBE_HOME isolé.
@@ -1270,7 +1238,6 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             extra: &[],
             blank: &[],
             model_flag: None,
-            model_prefix: "",
             host_path: None,
         },
         _ => return None,
@@ -1385,19 +1352,6 @@ mod tests {
             .env
             .contains(&("GOOSE_PROVIDER".into(), "openai".into())));
         assert!(plan.env.contains(&("GOOSE_MODEL".into(), "qwen3".into())));
-    }
-
-    #[test]
-    fn prefixe_le_modele_pour_aider() {
-        let binding = builtin_binding("aider").expect("liaison aider");
-        let plan = binding.apply(&target("https://api.exemple.fr/v1", Some("glm-4.6")), None);
-        assert!(plan
-            .env
-            .contains(&("OPENAI_API_BASE".into(), "https://api.exemple.fr/v1".into())));
-        assert_eq!(
-            plan.args,
-            vec!["--model".to_string(), "openai/glm-4.6".to_string()]
-        );
     }
 
     #[test]

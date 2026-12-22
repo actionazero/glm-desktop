@@ -722,3 +722,14 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
   `test_calc.py`, 4 tests `unittest`) exécutée avec les 19 agents configurés et
   vérifiée de façon déterministe (import/API + `python3 -m unittest -q`) :
   **19/19 réussis**, de 2,8 s (Pi) à 32,2 s (Hermes), 176,6 s au total.
+
+## D069 — Retrait d'Aider
+
+- **Retrait du registre** : Aider (`aider`) est retiré de `glm_agents::builtins()`
+  et de `builtin_binding` en 2.22.5, à la demande de l'utilisateur.
+- **Nettoyage** : les réglages `fleet.agentEndpoint.aider` et
+  `fleet.agentProbe.aider` sont supprimés de la base ; le champ `model_prefix`
+  de `EndpointBinding` (utilisé uniquement par Aider pour `openai/`) est retiré.
+- **Périmètre** : 18 adaptateurs intégrés restants, **18 routables** et
+  **18 validés** par la sonde réelle ; `docs/ADAPTERS.md` est régénéré et
+  l'UI/les tests n'exposent plus Aider.
