@@ -18,7 +18,7 @@ Use the repository's private GitHub Security Advisories form:
 The report and the discussion stay private until a fix is published. If you
 cannot use GitHub, you may contact the maintainer through the PGP key listed in
 the README (`Action Azero <actionazero@gmail.com>`, fingerprint
-`166A0B192E8AD055CAFF87104E658590796DC912`) and encrypt sensitive details with
+`1FD5F719C223D0FCA930786D876CA28A37D4704A`) and encrypt sensitive details with
 that key.
 
 Please include when possible:

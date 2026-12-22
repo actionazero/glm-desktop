@@ -2,6 +2,65 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.1] — 2026-12-22
+
+### Sécurité
+- **Sandbox et Studio** : fermeture des évasions par liens symboliques
+  (descendants inexistants sous un lien sortant, liens pendants) dans
+  `glm_tools::Sandbox::resolve` et `Studio::Workspace::resolve` ; contrôle
+  récursif des ancêtres et des cibles avec limite de profondeur.
+- **Fichiers sensibles** : le contrôle `is_sensitive_path` s'applique aussi
+  aux cibles canoniques et aux liens symboliques pour `read_file`,
+  `read_file_range`, `count_lines`, `edit_file`, `append_file`, `write_file`
+  et `ocr`.
+- **Approbations shell** : les commandes classées `WRITE` demandent désormais
+  une approbation explicite, comme `write_file`/`edit_file` ; seules les
+  commandes `SAFE` en lecture seule restent directes.
+- **CSP Tauri** : `script-src 'self'` sans `'unsafe-inline'`.
+
+### Modifié
+- **Découpage interne** : `glm-memory` réparti en modules par domaine
+  (`db_*.rs`, `migrations.rs`, `models.rs`), `tools.rs` en
+  `tools/{definitions,execute,tests}.rs`, `images.rs` en
+  `images/{providers,tests}.rs`, tests de `commands.rs` extraits et
+  dictionnaires i18n séparés (`fr.ts`, `en.ts`).
+- **Rotation des clés de signature** : nouvelle clé OpenPGP
+  `1FD5F719C223D0FCA930786D876CA28A37D4704A` et nouvelle clé Minisign
+  `54160B0A4907BB1F` pour l'updater ; les anciennes clés restent dans
+  `packaging/glm-desktop-signing.asc`.
+
+### Vérifié
+- `cargo fmt --all -- --check` et
+  `cargo clippy --workspace --all-targets -- -D warnings` : OK.
+- `cargo test --workspace` : **657 passés / 0 échec / 24 ignorés**.
+- `cargo audit` : aucune vulnérabilité (2 avertissements `unmaintained`
+  autorisés) ; `cargo deny check` : `advisories ok, bans ok, licenses ok,
+  sources ok`.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` : **344 tests / 76 fichiers** ;
+  `pnpm build` OK ; `pnpm audit --prod --audit-level=high` : aucune
+  vulnérabilité connue.
+- `pnpm e2e` : **40/40 passés**, axe-core 0 violation.
+- Application installée lancée sous Wayland : `GLM_STARTUP_MS=630`, interface
+  rendue avec la CSP durcie.
+
+### Assets
+- `glm-desktop-2.22.1-1-x86_64.pkg.tar.zst` (20 582 342 octets, SHA256
+  `6c26d54175ecf545ed237edf9d33e83009ee6baed3ec8b5fd25ffd91fe23f4e6`) ;
+- `GLM-Desktop_2.22.1_amd64.AppImage` (122 943 992 octets, SHA256
+  `4b86bf991d8d2a81418ad4135162a3d3837f0ffd9fbe54e7b024966e9c41da26`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et `glm-desktop-2.22.1-1-x86_64.pkg.tar.zst.minisig`
+  vérifiées avec la nouvelle clé.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.22.1 OK : `pacman -Q glm-desktop` =
+  `2.22.1-1`, `glm --version` = `glm 2.22.1`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié.
+- `glm doctor` : diagnostic OK (exit 0), seul avertissement système
+  `zram de 7.1 Go : 8 Go recommandés`.
+- AppImage produite et signée (bundling final via `linuxdeploy` avec
+  `APPIMAGE_EXTRACT_AND_RUN=1` et `umask 022`), non lancée pour éviter
+  l'intégration automatique AppImageLauncher.
+
 ## [2.22.0] — 2026-12-21
 
 ### Ajouté

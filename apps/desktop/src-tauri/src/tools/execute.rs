@@ -1,0 +1,1270 @@
+use super::*;
+
+/// Refuse les fichiers sensibles, y compris lorsqu'ils sont atteints par un
+/// lien symbolique ou un chemin relatif au sandbox.
+fn ensure_not_sensitive(
+    sandbox: Option<&Sandbox>,
+    candidate: &str,
+    message: &str,
+) -> Result<(), String> {
+    if glm_tools::security::is_sensitive_path(candidate) {
+        return Err(message.to_string());
+    }
+    let base = match sandbox {
+        Some(sandbox) => sandbox
+            .resolve(candidate)
+            .map_err(|error| error.to_string())?,
+        None => PathBuf::from(candidate),
+    };
+    let mut probe = base.as_path();
+    loop {
+        match std::fs::symlink_metadata(probe) {
+            Ok(metadata) => {
+                if metadata.file_type().is_symlink() {
+                    if let Ok(target) = std::fs::read_link(probe) {
+                        let target = if target.is_absolute() {
+                            target
+                        } else {
+                            probe
+                                .parent()
+                                .unwrap_or_else(|| std::path::Path::new("/"))
+                                .join(target)
+                        };
+                        if glm_tools::security::is_sensitive_path(&target.to_string_lossy()) {
+                            return Err(message.to_string());
+                        }
+                        if let Ok(canonical) = std::fs::canonicalize(&target) {
+                            if glm_tools::security::is_sensitive_path(&canonical.to_string_lossy())
+                            {
+                                return Err(message.to_string());
+                            }
+                        }
+                    }
+                } else if let Ok(canonical) = std::fs::canonicalize(probe) {
+                    if glm_tools::security::is_sensitive_path(&canonical.to_string_lossy()) {
+                        return Err(message.to_string());
+                    }
+                }
+                return Ok(());
+            }
+            Err(_) => match probe.parent() {
+                Some(parent) if parent != probe => probe = parent,
+                _ => return Ok(()),
+            },
+        }
+    }
+}
+
+/// Résultat d'un outil avec éventuel marquage anti-injection.
+#[derive(Debug, Clone)]
+pub struct ToolExecution {
+    pub text: String,
+    pub injection: Option<glm_tools::injection::InjectionVerdict>,
+}
+
+/// Exécute un outil et encapsule les contenus externes non fiables
+/// (`web_fetch`, `rag_search`) dans un bloc étiqueté, avec détection
+/// d'injection (le contenu original n'est jamais altéré).
+pub async fn execute_detailed(
+    state: &AppState,
+    spec: &ToolSpec,
+    arguments: &Value,
+) -> Result<ToolExecution, String> {
+    let raw = execute_raw(state, spec, arguments).await?;
+    Ok(finalize_tool_execution(
+        spec.definition.name.as_str(),
+        arguments,
+        raw,
+    ))
+}
+
+/// Encapsule les résultats de sources externes et détecte les injections.
+/// En mode log, le contenu original n'est jamais altéré : il est seulement
+/// encadré par le préambule et les marqueurs non fiables.
+pub(crate) fn finalize_tool_execution(name: &str, arguments: &Value, raw: String) -> ToolExecution {
+    let capped: String = raw.chars().take(MAX_RESULT_CHARS).collect();
+    let source = match name {
+        "web_fetch" | "fetch_url" | "http_request" => Some(format!(
+            "page web {}",
+            arguments
+                .get("url")
+                .and_then(Value::as_str)
+                .unwrap_or("(URL inconnue)")
+        )),
+        "rag_search" => Some("bibliothèque de documents".to_string()),
+        _ => None,
+    };
+    match source {
+        Some(source) => {
+            let verdict = glm_tools::injection::detect(&capped);
+            let text = glm_tools::injection::wrap_untrusted(&source, &capped);
+            ToolExecution {
+                text,
+                injection: verdict.detected.then_some(verdict),
+            }
+        }
+        None => ToolExecution {
+            text: capped,
+            injection: None,
+        },
+    }
+}
+
+/// Exécute un outil et retourne son texte (les contenus externes restent
+/// encapsulés dans le bloc non fiable).
+pub async fn execute(
+    state: &AppState,
+    spec: &ToolSpec,
+    arguments: &Value,
+) -> Result<String, String> {
+    execute_detailed(state, spec, arguments)
+        .await
+        .map(|execution| execution.text)
+}
+
+async fn execute_raw(
+    state: &AppState,
+    spec: &ToolSpec,
+    arguments: &Value,
+) -> Result<String, String> {
+    let name = spec.definition.name.as_str();
+    let text = match name {
+        "run_command" => return run_command(state, arguments).await,
+        "search_tools" => {
+            let registry = definitions(state);
+            crate::tool_router::search_result(&registry, arguments)
+        }
+        "read_file" => {
+            let path = arguments
+                .get("path")
+                .and_then(Value::as_str)
+                .ok_or("path manquant")?;
+            let sandbox = sandbox_for(state)?;
+            ensure_not_sensitive(
+                Some(&sandbox),
+                path,
+                "Fichier sensible protégé : accès interdit.",
+            )?;
+            sandbox.read_text(path).map_err(|error| error.to_string())?
+        }
+        "read_file_range" => {
+            let path = arguments
+                .get("path")
+                .and_then(Value::as_str)
+                .ok_or("path manquant")?;
+            let sandbox = sandbox_for(state)?;
+            ensure_not_sensitive(
+                Some(&sandbox),
+                path,
+                "Fichier sensible protégé : accès interdit.",
+            )?;
+            let start = arguments
+                .get("start_line")
+                .and_then(Value::as_u64)
+                .unwrap_or(1)
+                .max(1) as usize;
+            let end = arguments
+                .get("end_line")
+                .and_then(Value::as_u64)
+                .unwrap_or(start as u64 + 199) as usize;
+            let text = sandbox.read_text(path).map_err(|error| error.to_string())?;
+            let lines: Vec<&str> = text.lines().collect();
+            let end = end.min(lines.len());
+            if start > lines.len() {
+                return Ok(format!("Fichier de {} lignes ; plage vide.", lines.len()));
+            }
+            (start..=end)
+                .map(|number| format!("{number}: {}", lines[number - 1]))
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+        "list_files" => {
+            let path = arguments.get("path").and_then(Value::as_str).unwrap_or(".");
+            let root = sandbox_for(state)?
+                .resolve(path)
+                .map_err(|error| error.to_string())?;
+            let mut files = Vec::new();
+            collect_files(&root, &root, &mut files, 0);
+            if files.is_empty() {
+                "Aucun fichier.".to_string()
+            } else {
+                files.join("\n")
+            }
+        }
+        "grep_search" => {
+            let pattern = arguments
+                .get("pattern")
+                .and_then(Value::as_str)
+                .ok_or("pattern manquant")?;
+            let base = arguments.get("path").and_then(Value::as_str).unwrap_or(".");
+            let regex =
+                regex::Regex::new(pattern).map_err(|error| format!("Regex invalide : {error}"))?;
+            let root = sandbox_for(state)?
+                .resolve(base)
+                .map_err(|error| error.to_string())?;
+            let mut results = Vec::new();
+            grep_files(&root, &root, &regex, &mut results, 0);
+            if results.is_empty() {
+                "Aucun résultat.".to_string()
+            } else {
+                results.join("\n")
+            }
+        }
+        "edit_file" => {
+            let path = arguments
+                .get("path")
+                .and_then(Value::as_str)
+                .ok_or("path manquant")?;
+            let old = arguments
+                .get("old_string")
+                .and_then(Value::as_str)
+                .ok_or("old_string manquant")?;
+            let new = arguments
+                .get("new_string")
+                .and_then(Value::as_str)
+                .ok_or("new_string manquant")?;
+            if old.is_empty() {
+                return Err("old_string vide : remplacement refusé.".into());
+            }
+            let sandbox = sandbox_for(state)?;
+            ensure_not_sensitive(
+                Some(&sandbox),
+                path,
+                "Fichier sensible protégé : accès interdit.",
+            )?;
+            let text = sandbox.read_text(path).map_err(|error| error.to_string())?;
+            let occurrences = text.matches(old).count();
+            if occurrences == 0 {
+                return Err("Chaîne introuvable dans le fichier.".into());
+            }
+            if occurrences > 1 {
+                return Err(format!(
+                    "Chaîne ambiguë : {occurrences} occurrences. Ajoutez du contexte pour la rendre unique."
+                ));
+            }
+            let updated = text.replacen(old, new, 1);
+            sandbox
+                .write_text(path, &updated)
+                .map_err(|error| error.to_string())?;
+            format!("Fichier modifié : {path}")
+        }
+        "list_directory" => {
+            let path = arguments.get("path").and_then(Value::as_str).unwrap_or(".");
+            let entries = sandbox_for(state)?
+                .list_dir(path)
+                .map_err(|error| error.to_string())?;
+            entries
+                .into_iter()
+                .map(|entry| {
+                    format!(
+                        "{} {}{}",
+                        if entry.is_dir { "[DIR]" } else { "[FILE]" },
+                        entry.name,
+                        if entry.is_dir {
+                            String::new()
+                        } else {
+                            format!(" ({} o)", entry.size)
+                        }
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+        "write_file" => {
+            let path = arguments
+                .get("path")
+                .and_then(Value::as_str)
+                .ok_or("path manquant")?;
+            let content = arguments
+                .get("content")
+                .and_then(Value::as_str)
+                .ok_or("content manquant")?;
+            let sandbox = sandbox_for(state)?;
+            ensure_not_sensitive(
+                Some(&sandbox),
+                path,
+                "Fichier sensible protégé : écriture interdite.",
+            )?;
+            let written = sandbox
+                .write_text(path, content)
+                .map_err(|error| error.to_string())?;
+            format!("Fichier écrit : {}", written.to_string_lossy())
+        }
+        "append_file" => {
+            let path = arguments
+                .get("path")
+                .and_then(Value::as_str)
+                .ok_or("path manquant")?;
+            let content = arguments
+                .get("content")
+                .and_then(Value::as_str)
+                .ok_or("content manquant")?;
+            let sandbox = sandbox_for(state)?;
+            ensure_not_sensitive(
+                Some(&sandbox),
+                path,
+                "Fichier sensible protégé : accès interdit.",
+            )?;
+            let existing = match sandbox.read_text(path) {
+                Ok(text) => text,
+                Err(glm_tools::ToolError::Io(error))
+                    if error.kind() == std::io::ErrorKind::NotFound =>
+                {
+                    String::new()
+                }
+                Err(error) => return Err(error.to_string()),
+            };
+            let mut updated = existing;
+            if !updated.is_empty() && !updated.ends_with('\n') {
+                updated.push('\n');
+            }
+            updated.push_str(content);
+            if !updated.ends_with('\n') {
+                updated.push('\n');
+            }
+            sandbox
+                .write_text(path, &updated)
+                .map_err(|error| error.to_string())?;
+            let total_lines = updated.lines().count();
+            format!("Ajouté à {path} ({total_lines} lignes au total).")
+        }
+        "directory_tree" => {
+            let path = arguments.get("path").and_then(Value::as_str).unwrap_or(".");
+            let max_depth = arguments
+                .get("max_depth")
+                .and_then(Value::as_u64)
+                .unwrap_or(3)
+                .clamp(1, 8) as usize;
+            let root = sandbox_for(state)?
+                .resolve(path)
+                .map_err(|error| error.to_string())?;
+            let mut lines = Vec::new();
+            tree_lines(&root, "", &mut lines, 0, max_depth);
+            if lines.is_empty() {
+                "Dossier vide ou introuvable.".to_string()
+            } else {
+                lines.join("\n")
+            }
+        }
+        "find_file" => {
+            let target = arguments
+                .get("name")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("name manquant")?;
+            let base = arguments.get("path").and_then(Value::as_str).unwrap_or(".");
+            let limit = arguments
+                .get("limit")
+                .and_then(Value::as_u64)
+                .unwrap_or(30)
+                .clamp(1, 200) as usize;
+            let root = sandbox_for(state)?
+                .resolve(base)
+                .map_err(|error| error.to_string())?;
+            let mut found = Vec::new();
+            find_files_by_name(
+                &root,
+                &root,
+                &target.to_lowercase(),
+                &mut found,
+                limit.min(MAX_LISTED_FILES),
+                0,
+            );
+            if found.is_empty() {
+                format!("Aucun fichier nommé « {target} » trouvé.")
+            } else {
+                found.join("\n")
+            }
+        }
+        "count_lines" => {
+            let path = arguments
+                .get("path")
+                .and_then(Value::as_str)
+                .ok_or("path manquant")?;
+            let sandbox = sandbox_for(state)?;
+            ensure_not_sensitive(
+                Some(&sandbox),
+                path,
+                "Fichier sensible protégé : accès interdit.",
+            )?;
+            let text = sandbox.read_text(path).map_err(|error| error.to_string())?;
+            let lines = text.lines().count();
+            let empty = text.lines().filter(|line| line.trim().is_empty()).count();
+            let chars = text.chars().count();
+            format!("{path} : {lines} ligne(s), {empty} vide(s), {chars} caractère(s).")
+        }
+        "list_processes" => {
+            let limit = arguments
+                .get("limit")
+                .and_then(Value::as_u64)
+                .unwrap_or(20)
+                .clamp(1, 100) as usize;
+            let output = std::process::Command::new("ps")
+                .args(["-eo", "pid,pcpu,pmem,comm", "--sort=-pcpu"])
+                .output()
+                .map_err(|error| format!("ps : {error}"))?;
+            if !output.status.success() {
+                return Err(format!(
+                    "ps a échoué : {}",
+                    String::from_utf8_lossy(&output.stderr).trim()
+                ));
+            }
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let mut rows = stdout
+                .lines()
+                .skip(1)
+                .filter(|line| !line.trim().is_empty());
+            let mut text = String::from("PID  CPU%  MEM%  COMMANDE");
+            for row in rows.by_ref().take(limit) {
+                let fields: Vec<&str> = row.split_whitespace().collect();
+                if fields.len() >= 4 {
+                    text.push_str(&format!(
+                        "\n{}  {}  {}  {}",
+                        fields[0],
+                        fields[1],
+                        fields[2],
+                        fields[3..].join(" ")
+                    ));
+                } else {
+                    text.push('\n');
+                    text.push_str(row.trim());
+                }
+            }
+            text
+        }
+        "http_request" => {
+            let url = arguments
+                .get("url")
+                .and_then(Value::as_str)
+                .ok_or("url manquante")?;
+            let max_chars = arguments
+                .get("max_chars")
+                .and_then(Value::as_u64)
+                .unwrap_or(4000)
+                .clamp(200, 40_000) as usize;
+            let page = web::fetch_page_with_limit(state, url, Some(max_chars)).await?;
+            let title = if page.title.trim().is_empty() {
+                "(sans titre)"
+            } else {
+                page.title.trim()
+            };
+            let mut report = format!(
+                "URL : {}\nTitre : {title}\nSource : {}{}\n\n",
+                page.url,
+                page.source,
+                if page.truncated { " (tronqué)" } else { "" }
+            );
+            report.extend(page.text.chars().take(max_chars));
+            report
+        }
+        "run_shell" => {
+            let command = arguments
+                .get("command")
+                .and_then(Value::as_str)
+                .ok_or("command manquante")?;
+            let output = shell_sandbox_for(state)?
+                .run_shell(command, false, true)
+                .map_err(|error| error.to_string())?;
+            format!(
+                "code {}\n{}{}",
+                output.status.code().unwrap_or(-1),
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            )
+        }
+        "save_memory" => {
+            let kind = arguments
+                .get("kind")
+                .and_then(Value::as_str)
+                .unwrap_or("user");
+            let content = arguments
+                .get("content")
+                .and_then(Value::as_str)
+                .ok_or("content manquant")?
+                .trim();
+            if content.is_empty() {
+                return Err("Mémoire vide.".into());
+            }
+            let category = match kind {
+                "project" => "project",
+                "lesson" | "error" | "correction" => "correction",
+                _ => "preference",
+            };
+            let item = state
+                .db
+                .user_memory_upsert(content, category, 4, "agent")
+                .map_err(|error| error.to_string())?;
+            crate::memory::spawn_embedding(state.db.clone(), item.id, item.content);
+            format!("Mémoire {kind} enregistrée.")
+        }
+        "spawn_subagent" => {
+            let task = arguments
+                .get("task_description")
+                .and_then(Value::as_str)
+                .ok_or("task_description manquant")?;
+            let worktree = arguments
+                .get("worktree_path")
+                .and_then(Value::as_str)
+                .ok_or("worktree_path manquant")?;
+            let app = state
+                .app_handle
+                .lock()
+                .ok()
+                .and_then(|value| value.clone())
+                .ok_or("Application indisponible.")?;
+            let parent = state
+                .active_session
+                .lock()
+                .ok()
+                .and_then(|value| value.clone())
+                .unwrap_or_default();
+            let view = state.subagents.spawn(
+                app,
+                state.clone(),
+                parent,
+                task.to_string(),
+                worktree.to_string(),
+                arguments
+                    .get("template")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+                arguments
+                    .get("profile")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+            )?;
+            format!(
+                "Sous-agent {} lancé (statut {}, branche {}). Utilise wait_subagent avec cet id pour récupérer son rapport.",
+                view.id, view.status, view.branch
+            )
+        }
+        "plan_mission" => {
+            let mission = arguments
+                .get("mission")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("mission manquante")?;
+            if mission.chars().count() > 8_000 {
+                return Err("Mission trop longue (8000 caractères maximum).".into());
+            }
+            let constraints = arguments
+                .get("constraints")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty());
+            let mut objective = mission.to_string();
+            if let Some(constraints) = constraints {
+                if constraints.chars().count() > 4_000 {
+                    return Err("Contraintes trop longues (4000 caractères maximum).".into());
+                }
+                objective.push_str("\n\nContraintes :\n");
+                objective.push_str(constraints);
+            }
+            let repo = working_directory(state).ok_or("Dossier de travail introuvable.")?;
+            let plan = crate::missions::plan(state, &objective, &repo).await?;
+            crate::missions::format_plan(state, &plan)
+        }
+        "verify_mission" => {
+            let mission = arguments
+                .get("mission")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("mission manquante")?;
+            if mission.chars().count() > 8_000 {
+                return Err("Mission trop longue (8000 caractères maximum).".into());
+            }
+            let acceptance = arguments
+                .get("acceptance")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("acceptance manquante")?;
+            if acceptance.chars().count() > 4_000 {
+                return Err("Critères d'acceptation trop longs (4000 caractères maximum).".into());
+            }
+            let subagent_ids: Vec<String> = arguments
+                .get("subagent_ids")
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::trim)
+                        .filter(|value| !value.is_empty())
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let worktree_path = arguments
+                .get("worktree_path")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty());
+            let notes = arguments.get("notes").and_then(Value::as_str);
+            let evidence =
+                crate::missions::collect_evidence(state, &subagent_ids, worktree_path, notes)
+                    .await?;
+            let verification =
+                crate::missions::verify(state, mission, acceptance, &evidence).await?;
+            crate::missions::format_verification(&verification)
+        }
+        "run_mission" => {
+            let mission = arguments
+                .get("mission")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("mission manquante")?;
+            if mission.chars().count() > 8_000 {
+                return Err("Mission trop longue (8000 caractères maximum).".into());
+            }
+            let acceptance = arguments
+                .get("acceptance")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("acceptance manquante")?;
+            if acceptance.chars().count() > 4_000 {
+                return Err("Critères d'acceptation trop longs (4000 caractères maximum).".into());
+            }
+            let constraints = arguments
+                .get("constraints")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty());
+            let mut objective = mission.to_string();
+            if let Some(constraints) = constraints {
+                if constraints.chars().count() > 4_000 {
+                    return Err("Contraintes trop longues (4000 caractères maximum).".into());
+                }
+                objective.push_str("\n\nContraintes :\n");
+                objective.push_str(constraints);
+            }
+            let verify_command = arguments
+                .get("verify_command")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty());
+            if let Some(command) = verify_command {
+                if command.chars().count() > 2_000 {
+                    return Err("Commande de vérification trop longue (2000 caractères).".into());
+                }
+            }
+            let app = state
+                .app_handle
+                .lock()
+                .ok()
+                .and_then(|value| value.clone())
+                .ok_or("Application indisponible.")?;
+            let repo = working_directory(state).ok_or("Dossier de travail introuvable.")?;
+            let manager = state.missions.clone();
+            let started = manager
+                .start(
+                    app,
+                    state.clone(),
+                    objective,
+                    acceptance.to_string(),
+                    verify_command.map(str::to_string),
+                    repo,
+                )
+                .await?;
+            let mut roles: Vec<String> = started
+                .tasks
+                .iter()
+                .map(|task| task.agent_id.clone())
+                .collect();
+            roles.sort();
+            roles.dedup();
+            format!(
+                "Mission {} lancée en arrière-plan.\nTâches : {} | rôles : {}\nWorktree d'intégration : {} (branche {})\nVérification déterministe : {}\nSuis la mission avec mission_status ou wait_mission (mission_id = {}).",
+                started.id,
+                started.tasks.len(),
+                roles.join(", "),
+                started.integration_worktree,
+                started.integration_branch,
+                started
+                    .verify_command
+                    .as_deref()
+                    .unwrap_or("aucune commande configurée"),
+                started.id
+            )
+        }
+        "mission_status" => {
+            let mission_id = arguments
+                .get("mission_id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("mission_id manquant")?;
+            let mission = state
+                .missions
+                .get(mission_id)
+                .ok_or("Mission introuvable.")?;
+            crate::mission_runtime::format_mission_with_cost(&state.db, &mission)
+        }
+        "wait_mission" => {
+            let mission_id = arguments
+                .get("mission_id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("mission_id manquant")?;
+            let timeout = arguments
+                .get("timeout")
+                .and_then(Value::as_u64)
+                .unwrap_or(300)
+                .clamp(1, 600);
+            let mission = state
+                .missions
+                .wait(mission_id, timeout)
+                .await
+                .ok_or("Mission introuvable.")?;
+            crate::mission_runtime::format_mission_with_cost(&state.db, &mission)
+        }
+        "list_missions" => {
+            let missions = state.missions.list();
+            crate::mission_runtime::format_mission_list(&missions)
+        }
+        "delegate_to_bot" => {
+            let bot_ref = arguments
+                .get("bot")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("bot manquant")?;
+            let task = arguments
+                .get("task")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("task manquante")?;
+            if task.chars().count() > 8_000 {
+                return Err("Mission limitée à 8000 caractères.".into());
+            }
+            let bot = crate::subagents::resolve_bot(&state.db, bot_ref)?;
+            let parent = state
+                .active_session
+                .lock()
+                .ok()
+                .and_then(|value| value.clone())
+                .unwrap_or_default();
+            if !parent.trim().is_empty() {
+                if let Ok(session) = state.db.require_session(&parent) {
+                    if session.bot_id == bot.id {
+                        return Err(format!(
+                            "Le bot compagnon « {} » ne peut pas se déléguer la mission à lui-même.",
+                            bot.name
+                        ));
+                    }
+                }
+            }
+            let app = state
+                .app_handle
+                .lock()
+                .ok()
+                .and_then(|value| value.clone())
+                .ok_or("Application indisponible.")?;
+            let view = state.subagents.spawn_bot(
+                app,
+                state.clone(),
+                parent,
+                bot.clone(),
+                task.to_string(),
+            )?;
+            format!(
+                "Bot compagnon « {} » ({}) lancé comme sous-agent {} (statut {}). Appelle wait_subagent avec subagent_id=\"{}\" pour récupérer son rapport final avant de synthétiser.",
+                bot.name, bot.id, view.id, view.status, view.id
+            )
+        }
+        "wait_subagent" => {
+            let id = arguments
+                .get("subagent_id")
+                .and_then(Value::as_str)
+                .ok_or("subagent_id manquant")?;
+            let timeout = arguments
+                .get("timeout")
+                .and_then(Value::as_u64)
+                .unwrap_or(300);
+            let view = state
+                .subagents
+                .wait(id, timeout)
+                .await
+                .ok_or("Sous-agent introuvable.")?;
+            let label = match view.template_id.as_deref() {
+                Some(template) if crate::subagents::is_bot_template_id(template) => format!(
+                    "Bot compagnon {} ({})",
+                    view.template_name.as_deref().unwrap_or("compagnon"),
+                    id
+                ),
+                _ => format!("Sous-agent {id}"),
+            };
+            format!(
+                "{label} — {}\nBranche : {}\nFichiers : {} (+{} −{})\nRapport :\n{}\nDiff :\n{}",
+                view.status,
+                view.branch,
+                view.files_changed,
+                view.insertions,
+                view.deletions,
+                view.report.chars().take(8000).collect::<String>(),
+                view.diff.chars().take(8000).collect::<String>()
+            )
+        }
+        "subagent_status" => {
+            let id = arguments
+                .get("subagent_id")
+                .and_then(Value::as_str)
+                .ok_or("subagent_id manquant")?;
+            let view = state
+                .subagents
+                .get(id)
+                .await
+                .ok_or("Sous-agent introuvable.")?;
+            format!(
+                "Sous-agent {} — {}\nWorktree : {}\nSortie récente :\n{}",
+                id,
+                view.status,
+                view.worktree,
+                view.output
+                    .chars()
+                    .rev()
+                    .take(4000)
+                    .collect::<String>()
+                    .chars()
+                    .rev()
+                    .collect::<String>()
+            )
+        }
+        "cancel_subagent" => {
+            let id = arguments
+                .get("subagent_id")
+                .and_then(Value::as_str)
+                .ok_or("subagent_id manquant")?;
+            if state.subagents.cancel(id) {
+                format!("Sous-agent {id} arrêté.")
+            } else {
+                "Sous-agent déjà terminé ou introuvable.".to_string()
+            }
+        }
+        "rollback_to_checkpoint" => {
+            let session = state
+                .active_session
+                .lock()
+                .ok()
+                .and_then(|value| value.clone())
+                .ok_or("Session active introuvable.")?;
+            let checkpoint = crate::checkpoints::latest(&session, state)
+                .ok_or("Aucun checkpoint pour cette session.")?;
+            if checkpoint.rolled_back {
+                return Err("Ce checkpoint a déjà été restauré.".into());
+            }
+            crate::checkpoints::rollback(state, &checkpoint)?
+        }
+        "create_worktree" => {
+            let repo = arguments
+                .get("repo")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .or_else(|| working_directory(state))
+                .ok_or("Dépôt introuvable.")?;
+            let name = arguments
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("experiment");
+            let run_id = format!(
+                "{}-{}",
+                name.replace(
+                    |character: char| !character.is_alphanumeric() && character != '-',
+                    "-"
+                ),
+                uuid::Uuid::new_v4()
+            );
+            let worktree = glm_agents::prepare_worktree(std::path::Path::new(&repo), &run_id)
+                .map_err(|error| error.to_string())?;
+            format!(
+                "Worktree créé : {} (branche {})",
+                worktree.path.to_string_lossy(),
+                worktree.branch
+            )
+        }
+        "merge_worktree" => {
+            let repo = arguments
+                .get("repo")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .or_else(|| working_directory(state))
+                .ok_or("Dépôt introuvable.")?;
+            let branch = arguments
+                .get("branch")
+                .and_then(Value::as_str)
+                .ok_or("branch manquante")?;
+            let message = arguments
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("Fusion expérience agent");
+            let output = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&repo)
+                .args(["merge", "--no-ff", branch, "-m", message])
+                .output()
+                .map_err(|error| error.to_string())?;
+            format!(
+                "code {}\n{}{}",
+                output.status.code().unwrap_or(-1),
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            )
+        }
+        "remove_worktree" => {
+            let repo = arguments
+                .get("repo")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .or_else(|| working_directory(state))
+                .ok_or("Dépôt introuvable.")?;
+            let path = arguments
+                .get("path")
+                .and_then(Value::as_str)
+                .ok_or("path manquant")?;
+            let branch = arguments
+                .get("branch")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            glm_agents::remove_worktree(
+                std::path::Path::new(&repo),
+                std::path::Path::new(path),
+                branch,
+            );
+            format!("Worktree supprimé : {path}")
+        }
+        "browser_navigate" => {
+            let url = arguments
+                .get("url")
+                .and_then(Value::as_str)
+                .ok_or("url manquante")?;
+            let result = call_playwright(state, "browser_navigate", json!({ "url": url })).await?;
+            if let Ok(mut slot) = state.browser_url.lock() {
+                *slot = url.to_string();
+            }
+            emit_preview(state, url);
+            result.text
+        }
+        "browser_click" => {
+            let selector = arguments
+                .get("selector")
+                .and_then(Value::as_str)
+                .ok_or("selector manquant")?;
+            call_playwright(
+                state,
+                "browser_click",
+                json!({ "element": selector, "target": selector }),
+            )
+            .await?
+            .text
+        }
+        "browser_screenshot" => {
+            let result = call_playwright(state, "browser_take_screenshot", json!({})).await?;
+            let url = state
+                .browser_url
+                .lock()
+                .map(|value| value.clone())
+                .unwrap_or_default();
+            emit_preview(state, &url);
+            let mut text = result.text;
+            if let Some(encoded) = result.images.first() {
+                use base64::Engine;
+                if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(encoded) {
+                    let dir = glm_core::data_dir().join("screenshots");
+                    let _ = std::fs::create_dir_all(&dir);
+                    let path = dir.join(format!(
+                        "capture-{}.png",
+                        chrono::Local::now().format("%Y%m%d-%H%M%S")
+                    ));
+                    let _ = std::fs::write(&path, &bytes);
+                    text.push_str(&format!("\nCapture enregistrée : {}", path.display()));
+                    if let Some(description) = describe_screenshot(state, &bytes).await {
+                        text.push_str(&format!("\nAnalyse visuelle : {description}"));
+                    }
+                }
+            }
+            text
+        }
+        "browser_evaluate" => {
+            let expression = arguments
+                .get("expression")
+                .and_then(Value::as_str)
+                .ok_or("expression manquante")?;
+            let result = call_playwright(
+                state,
+                "browser_evaluate",
+                json!({ "function": format!("() => ({expression})") }),
+            )
+            .await?;
+            result.text
+        }
+        "browser_get_console_logs" => {
+            call_playwright(
+                state,
+                "browser_console_messages",
+                json!({ "level": "error" }),
+            )
+            .await?
+            .text
+        }
+        "run_in_background" => {
+            let command = arguments
+                .get("command")
+                .and_then(Value::as_str)
+                .ok_or("command manquante")?;
+            let name = arguments
+                .get("task_name")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let app = state
+                .app_handle
+                .lock()
+                .ok()
+                .and_then(|value| value.clone())
+                .ok_or("Application indisponible.")?;
+            let view = state
+                .background
+                .spawn(app, state.clone(), command.to_string(), name.to_string())
+                .await?;
+            format!(
+                "Tâche « {} » lancée en arrière-plan (id {}). Utilise check_background_task avec son nom pour lire les logs.",
+                view.name, view.id
+            )
+        }
+        "check_background_task" => {
+            let name = arguments
+                .get("task_name")
+                .and_then(Value::as_str)
+                .ok_or("task_name manquante")?;
+            let view = state
+                .background
+                .get(name)
+                .await
+                .ok_or("Tâche introuvable.")?;
+            format!(
+                "Tâche « {} » — {} (code {:?})\nCommande : {}\nSortie :\n{}",
+                view.name,
+                view.status,
+                view.exit_code,
+                view.command,
+                view.output
+                    .chars()
+                    .rev()
+                    .take(12000)
+                    .collect::<String>()
+                    .chars()
+                    .rev()
+                    .collect::<String>()
+            )
+        }
+        "web_search" => {
+            let query = arguments
+                .get("query")
+                .and_then(Value::as_str)
+                .ok_or("query manquante")?;
+            let count = arguments
+                .get("count")
+                .and_then(Value::as_u64)
+                .unwrap_or(8)
+                .clamp(1, 50) as usize;
+            let need_content = arguments
+                .get("need_content")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let ori_question = arguments.get("ori_question").and_then(Value::as_str);
+            let results = web::search(state, query, count, need_content, ori_question).await?;
+            glm_tools::web::format_search_results(&results)
+        }
+        "rag_search" => {
+            let query = arguments
+                .get("query")
+                .and_then(Value::as_str)
+                .ok_or("query manquante")?;
+            let limit = arguments
+                .get("top_k")
+                .and_then(Value::as_u64)
+                .map(|value| value as u32)
+                .unwrap_or_else(|| crate::documents::top_k(&state.db))
+                .clamp(1, 20);
+            let config = crate::documents::EmbeddingConfig::load(&state.db);
+            let hits = crate::documents::search(&state.db, query, limit, &config).await?;
+            crate::documents::format_hits(query, &hits)
+        }
+        "ocr" => {
+            let path = arguments
+                .get("image_path")
+                .and_then(Value::as_str)
+                .ok_or("image_path manquant")?;
+            ensure_not_sensitive(None, path, "Fichier sensible protégé : OCR interdit.")?;
+            let lang = arguments
+                .get("lang")
+                .and_then(Value::as_str)
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or("fra+eng");
+            let text = crate::attachments::ocr_image_file(std::path::Path::new(path), lang)?;
+            format!(
+                "Texte extrait de {path} (tesseract, langues {lang}) :\n\n{}",
+                text.chars().take(MAX_RESULT_CHARS).collect::<String>()
+            )
+        }
+        "generate_image" => generate_image_tool(state, arguments, None).await?,
+        "web_fetch" | "fetch_url" => {
+            let url = arguments
+                .get("url")
+                .and_then(Value::as_str)
+                .ok_or("url manquante")?;
+            let max_chars = arguments
+                .get("max_chars")
+                .and_then(Value::as_u64)
+                .map(|value| value as usize);
+            let page = web::fetch_page_with_limit(state, url, max_chars).await?;
+            glm_tools::web::format_fetched_page(&page)
+        }
+        name if name.starts_with("skill__") => {
+            let skill_id = name.trim_start_matches("skill__");
+            let skills = crate::skills::list_skills()?;
+            let skill = skills
+                .into_iter()
+                .find(|skill| skill.id == skill_id)
+                .ok_or_else(|| format!("Compétence introuvable : {skill_id}"))?;
+            format!("# {}\n\n{}", skill.name, skill.content)
+        }
+        "screenshot" => {
+            if !crate::computer::enabled(&state.db) {
+                return Err("Computer Use est désactivé (Réglages → Computer Use).".into());
+            }
+            let default_path;
+            let path = match arguments.get("path").and_then(Value::as_str) {
+                Some(path) => path,
+                None => {
+                    default_path = crate::computer::default_screenshot_path();
+                    &default_path
+                }
+            };
+            let resolved = sandbox_for(state)?
+                .resolve(path)
+                .map_err(|error| error.to_string())?;
+            if let Some(parent) = resolved.parent() {
+                std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+            }
+            crate::computer::validate_screenshot_environment()?;
+            let resolved_text = resolved.to_string_lossy().into_owned();
+            let (program, args) = crate::computer::screenshot_command(&resolved_text);
+            let status = std::process::Command::new(&program)
+                .args(&args)
+                .status()
+                .map_err(|error| format!("{program} introuvable : {error}"))?;
+            if !status.success() {
+                return Err(format!("{program} a échoué ({status})"));
+            }
+            format!("Capture enregistrée : {resolved_text}")
+        }
+        "cursor_move" | "click" | "type_text" | "press_key" => {
+            if !crate::computer::enabled(&state.db) {
+                return Err("Computer Use est désactivé (Réglages → Computer Use).".into());
+            }
+            let action = match name {
+                "cursor_move" => crate::computer::ComputerAction::CursorMove {
+                    x: arguments
+                        .get("x")
+                        .and_then(Value::as_i64)
+                        .ok_or("x manquant")?,
+                    y: arguments
+                        .get("y")
+                        .and_then(Value::as_i64)
+                        .ok_or("y manquant")?,
+                },
+                "click" => crate::computer::ComputerAction::Click {
+                    button: arguments
+                        .get("button")
+                        .and_then(Value::as_str)
+                        .unwrap_or("left")
+                        .to_string(),
+                },
+                "press_key" => crate::computer::ComputerAction::PressKey {
+                    keys: arguments
+                        .get("key")
+                        .and_then(Value::as_str)
+                        .ok_or("key manquant")?
+                        .to_string(),
+                },
+                _ => crate::computer::ComputerAction::TypeText {
+                    text: arguments
+                        .get("text")
+                        .and_then(Value::as_str)
+                        .ok_or("text manquant")?
+                        .to_string(),
+                },
+            };
+            crate::computer::execute(action).await?
+        }
+        "glm_prompt_list" => {
+            let server_id = arguments
+                .get("server_id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("server_id manquant")?;
+            let client = crate::commands_mcp::ensure_connected(state, server_id).await?;
+            let prompts = client
+                .list_prompts()
+                .await
+                .map_err(|error| format!("Prompts MCP indisponibles : {error}"))?;
+            serde_json::to_string_pretty(&prompts).map_err(|error| error.to_string())?
+        }
+        "glm_resource_read" => {
+            let server_id = arguments
+                .get("server_id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("server_id manquant")?;
+            let uri = arguments
+                .get("uri")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or("uri manquante")?;
+            let client = crate::commands_mcp::ensure_connected(state, server_id).await?;
+            client
+                .read_resource(uri)
+                .await
+                .map_err(|error| format!("Ressource MCP illisible : {error}"))?
+        }
+        _ => {
+            if let Some((connection_id, capability)) = spec.connection {
+                return state
+                    .connections
+                    .execute(connection_id, capability, arguments)
+                    .await;
+            }
+            if let Some((server_id, tool_name)) = &spec.mcp {
+                if let Some(secret) =
+                    glm_tools::security::contains_sensitive_reference(&arguments.to_string())
+                {
+                    return Err(format!(
+                        "Outil MCP bloqué : référence à un fichier sensible interdite ({secret})."
+                    ));
+                }
+                let result = crate::commands_mcp::call_tool_resilient(
+                    state,
+                    server_id,
+                    tool_name,
+                    arguments.clone(),
+                )
+                .await?;
+                result.text
+            } else {
+                return Err(format!("Outil inconnu : {name}"));
+            }
+        }
+    };
+
+    Ok(text)
+}

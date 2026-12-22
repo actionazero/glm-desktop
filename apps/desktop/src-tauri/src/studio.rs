@@ -235,32 +235,70 @@ impl Workspace {
         }
         let joined = self.root.join(raw);
 
-        // Vérifie les liens symboliques, y compris pour un fichier à créer :
-        // on remonte au plus proche ancêtre existant puis on canonicalise.
-        let mut existing = if joined.exists() {
-            joined.clone()
-        } else {
-            joined
-                .parent()
-                .map(Path::to_path_buf)
-                .unwrap_or_else(|| self.root.clone())
-        };
-        while !existing.exists() {
-            match existing.parent() {
-                Some(parent) if parent.starts_with(&self.root) => {
-                    existing = parent.to_path_buf();
-                }
-                _ => return Err(format!("Chemin invalide : {}", joined.display())),
-            }
-        }
-        let canonical = std::fs::canonicalize(&existing)
-            .map_err(|error| format!("Chemin invalide : {error}"))?;
-        if !canonical.starts_with(&self.root) {
+        // Vérifie les liens symboliques, y compris pour un fichier à créer ou
+        // un lien pendant : on remonte au plus proche ancêtre existant, et on
+        // contrôle la cible de chaque lien (sortie de racine et secrets).
+        self.check_symlink_escape(&joined, trimmed, 0)?;
+        Ok(joined)
+    }
+
+    fn check_symlink_escape(&self, path: &Path, trimmed: &str, depth: usize) -> Result<(), String> {
+        const MAX_SYMLINK_DEPTH: usize = 40;
+        if depth > MAX_SYMLINK_DEPTH {
             return Err(format!(
                 "Chemin hors du dossier de travail refusé : {trimmed}"
             ));
         }
-        Ok(joined)
+        let mut probe = path.to_path_buf();
+        loop {
+            match std::fs::symlink_metadata(&probe) {
+                Ok(metadata) => {
+                    if metadata.file_type().is_symlink() {
+                        let target = std::fs::read_link(&probe)
+                            .map_err(|error| format!("Chemin invalide : {error}"))?;
+                        let target = if target.is_absolute() {
+                            target
+                        } else {
+                            probe
+                                .parent()
+                                .unwrap_or_else(|| Path::new("/"))
+                                .join(target)
+                        };
+                        let normalized = normalize_lexically(&target).ok_or_else(|| {
+                            format!("Chemin hors du dossier de travail refusé : {trimmed}")
+                        })?;
+                        if !normalized.starts_with(&self.root) {
+                            return Err(format!(
+                                "Chemin hors du dossier de travail refusé : {trimmed}"
+                            ));
+                        }
+                        if is_sensitive_path(&normalized.to_string_lossy()) {
+                            return Err(format!(
+                                "Fichier sensible protégé : accès interdit ({trimmed})."
+                            ));
+                        }
+                        return self.check_symlink_escape(&normalized, trimmed, depth + 1);
+                    }
+                    let canonical = std::fs::canonicalize(&probe)
+                        .map_err(|error| format!("Chemin invalide : {error}"))?;
+                    if !canonical.starts_with(&self.root) {
+                        return Err(format!(
+                            "Chemin hors du dossier de travail refusé : {trimmed}"
+                        ));
+                    }
+                    if is_sensitive_path(&canonical.to_string_lossy()) {
+                        return Err(format!(
+                            "Fichier sensible protégé : accès interdit ({trimmed})."
+                        ));
+                    }
+                    return Ok(());
+                }
+                Err(_) => match probe.parent() {
+                    Some(parent) if parent != probe => probe = parent.to_path_buf(),
+                    _ => return Err(format!("Chemin invalide : {}", path.display())),
+                },
+            }
+        }
     }
 
     /// Liste immédiatement les enfants d'un dossier (arbre paresseux).
@@ -1297,6 +1335,24 @@ pub async fn diff_view(
     })
 }
 
+fn normalize_lexically(path: &Path) -> Option<PathBuf> {
+    let mut output = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::Prefix(_) => output.push(component.as_os_str()),
+            Component::RootDir => output.push(component.as_os_str()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !output.pop() {
+                    return None;
+                }
+            }
+            Component::Normal(part) => output.push(part),
+        }
+    }
+    Some(output)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1331,6 +1387,46 @@ mod tests {
         assert!(workspace.resolve(".ssh/config").is_err());
         assert!(workspace.resolve(".git/config").is_err());
         assert!(workspace.resolve("ok.txt").is_ok());
+    }
+
+    #[test]
+    fn resolve_refuses_symlinks_escaping_or_targeting_secrets() {
+        use std::os::unix::fs::symlink;
+
+        let (directory, workspace) = temp_workspace();
+        let outside = tempfile::tempdir().expect("hors périmètre");
+        std::fs::write(outside.path().join("secret.txt"), "hors").expect("secret");
+        std::fs::write(directory.path().join(".env"), "TOKEN=1").expect("env");
+        std::fs::write(directory.path().join("ok.txt"), "ok").expect("ok");
+        symlink(outside.path(), directory.path().join("dossier-lien")).expect("lien dossier");
+        symlink(
+            outside.path().join("secret.txt"),
+            directory.path().join("fichier-lien"),
+        )
+        .expect("lien fichier");
+        symlink(
+            directory.path().join(".env"),
+            directory.path().join("lien-env"),
+        )
+        .expect("lien env");
+        symlink(
+            outside.path().join("absent.txt"),
+            directory.path().join("lien-pendant"),
+        )
+        .expect("lien pendant");
+        symlink(
+            directory.path().join("ok.txt"),
+            directory.path().join("ok-lien"),
+        )
+        .expect("lien ok");
+
+        assert!(workspace
+            .resolve("dossier-lien/nouveau/fichier.txt")
+            .is_err());
+        assert!(workspace.resolve("fichier-lien").is_err());
+        assert!(workspace.resolve("lien-env").is_err());
+        assert!(workspace.resolve("lien-pendant").is_err());
+        assert!(workspace.resolve("ok-lien").is_ok());
     }
 
     #[test]

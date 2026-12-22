@@ -4,8 +4,8 @@
 
 | Usage | Clé | Emplacement |
 |---|---|---|
-| Signature des tags et des assets (OpenPGP) | `166A0B192E8AD055CAFF87104E658590796DC912` (`Action Azero <actionazero@gmail.com>`, rotation du 20/12/2026) | trousseau GPG local ; clés publiques (courante + anciennes `46FCE34AF0175C79A90B3D75821961D28AC97C4C` pour les releases 2.11.3–2.16.8 et `ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92` pour les releases ≤ 2.11.2) dans `packaging/glm-desktop-signing.asc` |
-| Signature des paquets pour l'updater intégré (Minisign) | `DAE756E4A10391AB` (rotation du 20/12/2026) | clé publique embarquée dans `apps/desktop/src-tauri/src/updater.rs` ; clé privée dans le Secret Service (`service=glm-desktop`, `account=signing/updater-key`) |
+| Signature des tags et des assets (OpenPGP) | `1FD5F719C223D0FCA930786D876CA28A37D4704A` (`Action Azero <actionazero@gmail.com>`, rotation du 22/12/2026) | trousseau GPG local ; clés publiques (courante + anciennes `166A0B192E8AD055CAFF87104E658590796DC912` pour les releases 2.17–2.22.0, `46FCE34AF0175C79A90B3D75821961D28AC97C4C` pour les releases 2.11.3–2.16.8 et `ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92` pour les releases ≤ 2.11.2) dans `packaging/glm-desktop-signing.asc` |
+| Signature des paquets pour l'updater intégré (Minisign) | `54160B0A4907BB1F` (rotation du 22/12/2026 ; anciennes `DAE756E4A10391AB` pour 2.17–2.22.0 et `7FB346E3F413B8C1` pour ≤ 2.16.8) | clé publique embarquée dans `apps/desktop/src-tauri/src/updater.rs` ; clé privée dans le Secret Service (`service=glm-desktop`, `account=signing/updater-key`) |
 
 Aucune clé privée n'est présente dans le dépôt.
 
@@ -56,8 +56,8 @@ CHANGELOG.
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.22.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.22.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.22.1-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.22.1-1-x86_64.pkg.tar.zst
 ```
 
 L'updater intégré vérifie en plus la signature Minisign `.pkg.tar.zst.minisig`

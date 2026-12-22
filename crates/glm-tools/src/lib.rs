@@ -114,22 +114,55 @@ impl Sandbox {
         if !self.is_authorized(&normalized) {
             return Err(ToolError::OutsideRoot(candidate.to_string()));
         }
+        self.ensure_authorized(&normalized, candidate, 0)?;
+        Ok(normalized)
+    }
 
-        // Si le chemin existe, on vérifie aussi les liens symboliques.
-        let existing = if normalized.exists() {
-            Some(normalized.clone())
-        } else {
-            normalized.parent().map(Path::to_path_buf)
-        };
-        if let Some(existing) = existing {
-            if existing.exists() {
-                let canonical = std::fs::canonicalize(&existing)?;
-                if !self.is_authorized(&canonical) {
-                    return Err(ToolError::OutsideRoot(candidate.to_string()));
+    /// Vérifie le plus proche ancêtre existant (ou le chemin lui-même), mais
+    /// aussi les liens symboliques pendants : un chemin inexistant construit
+    /// sous un lien sortant du périmètre doit être refusé avant toute écriture.
+    fn ensure_authorized(
+        &self,
+        path: &Path,
+        candidate: &str,
+        depth: usize,
+    ) -> Result<(), ToolError> {
+        const MAX_SYMLINK_DEPTH: usize = 40;
+        if depth > MAX_SYMLINK_DEPTH {
+            return Err(ToolError::OutsideRoot(candidate.to_string()));
+        }
+        let mut probe = path.to_path_buf();
+        loop {
+            match std::fs::symlink_metadata(&probe) {
+                Ok(metadata) => {
+                    if metadata.file_type().is_symlink() {
+                        let target = std::fs::read_link(&probe)?;
+                        let target = if target.is_absolute() {
+                            target
+                        } else {
+                            probe
+                                .parent()
+                                .unwrap_or_else(|| Path::new("/"))
+                                .join(target)
+                        };
+                        let normalized_target = normalize_lexically(&target)?;
+                        if !self.is_authorized(&normalized_target) {
+                            return Err(ToolError::OutsideRoot(candidate.to_string()));
+                        }
+                        return self.ensure_authorized(&normalized_target, candidate, depth + 1);
+                    }
+                    let canonical = std::fs::canonicalize(&probe)?;
+                    if !self.is_authorized(&canonical) {
+                        return Err(ToolError::OutsideRoot(candidate.to_string()));
+                    }
+                    return Ok(());
                 }
+                Err(_) => match probe.parent() {
+                    Some(parent) if parent != probe => probe = parent.to_path_buf(),
+                    _ => return Ok(()),
+                },
             }
         }
-        Ok(normalized)
     }
 
     pub fn read_text(&self, candidate: &str) -> Result<String, ToolError> {
@@ -358,6 +391,52 @@ mod tests {
                     .expect("UTF-8")
             )
             .is_err());
+    }
+
+    #[test]
+    fn rejects_nonexistent_descendants_under_escaping_symlink() {
+        use std::os::unix::fs::symlink;
+
+        let (directory, _sandbox) = sandbox();
+        let outside = tempfile::tempdir().expect("hors périmètre");
+        let escape = directory.path().join("lien");
+        symlink(outside.path(), &escape).expect("lien dossier");
+        let sandbox = Sandbox::new(directory.path()).expect("sandbox");
+        assert!(sandbox
+            .write_text("lien/nouveau/sous-dossier/fichier.txt", "fuite")
+            .is_err());
+        assert!(!outside.path().join("nouveau").exists());
+    }
+
+    #[test]
+    fn rejects_writes_through_dangling_symlink_to_outside() {
+        use std::os::unix::fs::symlink;
+
+        let (directory, _sandbox) = sandbox();
+        let outside = tempfile::tempdir().expect("hors périmètre");
+        let target = outside.path().join("cree.txt");
+        symlink(&target, directory.path().join("lien")).expect("lien pendant");
+        let sandbox = Sandbox::new(directory.path()).expect("sandbox");
+        assert!(sandbox.write_text("lien", "fuite").is_err());
+        assert!(!target.exists());
+    }
+
+    #[test]
+    fn allows_symlinks_that_stay_inside_the_root() {
+        use std::os::unix::fs::symlink;
+
+        let (directory, _sandbox) = sandbox();
+        std::fs::create_dir(directory.path().join("reel")).expect("dossier");
+        symlink(directory.path().join("reel"), directory.path().join("lien")).expect("lien");
+        let sandbox = Sandbox::new(directory.path()).expect("sandbox");
+        let written = sandbox
+            .write_text("lien/sous/fichier.txt", "ok")
+            .expect("écriture");
+        assert!(written.starts_with(sandbox.root()));
+        assert_eq!(
+            std::fs::read_to_string(directory.path().join("reel/sous/fichier.txt")).expect("lu"),
+            "ok"
+        );
     }
 
     #[test]

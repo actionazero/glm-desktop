@@ -612,14 +612,15 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
 
 ## Signature et chaîne d'approvisionnement (2.8.0)
 
-- **GPG** : clé dédiée `166A0B192E8AD055CAFF87104E658590796DC912` (rotation
-  du 20/12/2026 ; les anciennes clés `46FCE34AF0175C79A90B3D75821961D28AC97C4C`
-  pour les releases 2.11.3–2.16.8 et `ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92`
-  pour les releases ≤ 2.11.2 restent dans `packaging/glm-desktop-signing.asc`)
-  pour les tags signés et les signatures détachées `.asc` des assets ; clés
-  publiques versionnées dans `packaging/glm-desktop-signing.asc`.
-- **Updater** : signature Minisign (clé `DAE756E4A10391AB`, rotation du
-  20/12/2026 ; l'ancienne clé `7FB346E3F413B8C1` reste celle des releases
+- **GPG** : clé dédiée `1FD5F719C223D0FCA930786D876CA28A37D4704A` (rotation
+  du 22/12/2026 ; les anciennes clés `166A0B192E8AD055CAFF87104E658590796DC912`
+  pour 2.17–2.22.0, `46FCE34AF0175C79A90B3D75821961D28AC97C4C` pour
+  2.11.3–2.16.8 et `ED67AB3D65E2C7A572B9BA4F2D88547EB61A7D92` pour ≤ 2.11.2
+  restent dans `packaging/glm-desktop-signing.asc`) pour les tags signés et les
+  signatures détachées `.asc` des assets ; clés publiques versionnées dans
+  `packaging/glm-desktop-signing.asc`.
+- **Updater** : signature Minisign (clé `54160B0A4907BB1F`, rotation du
+  22/12/2026 ; `DAE756E4A10391AB` pour 2.17–2.22.0 et `7FB346E3F413B8C1` pour
   ≤ 2.16.8) vérifiée dans Rust via `minisign-verify` avec la clé publique
   embarquée avant le SHA256 et l'installation ; la clé privée reste dans le
   Secret Service.
@@ -628,3 +629,22 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
   `pnpm audit --prod --audit-level=high` informatif.
 - **Distribution** : paquet Arch local et AppImage uniquement ; aucun dépôt
   tiers n'est utilisé, publié ou maintenu.
+
+## D065 — Approbation des écritures shell, CSP durcie et sandbox sans liens
+
+- **Écritures shell** : les commandes classées `WRITE` par
+  `glm_tools::security` demandent désormais une approbation explicite, comme
+  `write_file`/`edit_file` ; seules les commandes `SAFE` en lecture seule
+  restent directes. Une commande `touch`, `mkdir`, `pnpm install` ou une
+  redirection ne peut plus modifier le dossier de travail sans accord, même
+  dans le sandbox `bwrap`.
+- **CSP Tauri** : `script-src` retire `'unsafe-inline'` (les styles inline
+  restent autorisés pour React, Shiki et Mermaid).
+- **Liens symboliques** : `Sandbox::resolve` et `Studio::resolve` vérifient
+  récursivement tous les ancêtres et cibles de liens, y compris les liens
+  pendants et les descendants inexistants, et refusent les fichiers sensibles
+  atteints par un lien (cible canonique contrôlée).
+- **Découpage interne** : `glm-memory` est réparti par domaine dans
+  `db_*.rs`, `migrations.rs` et `models.rs` ; les tests et les définitions
+  d'outils sont sortis des fichiers monolithiques, sans changement de
+  comportement public.

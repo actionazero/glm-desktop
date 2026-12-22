@@ -21,3 +21,5 @@ pkg/
 /src/
 *.pkg.tar.zst
 *.AppImage
+
+release/
