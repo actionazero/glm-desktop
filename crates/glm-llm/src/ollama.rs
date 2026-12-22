@@ -806,12 +806,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn doubles_num_ctx_when_qwen_template_loses_the_user_query() {
+    async fn doubles_num_ctx_on_template_error_over_32k() {
         let truncated = "{\"error\":\"While executing CallExpression at line 79, column 24 in source:\\n...\\nError: Jinja Exception: No user query found in messages.\"}";
         let ok = "{\"message\":{\"role\":\"assistant\",\"content\":\"OK\"},\"done\":false}\n{\"done\":true}\n";
         let (base, server) = mock_ollama(vec![(500, truncated), (200, ok)]);
         let client = Arc::new(OllamaClient::with_num_ctx(Some(base), Some(32768)));
-        let (text, error) = collect(client, "qwen3.5:9b").await;
+        let (text, error) = collect(client, "gemma4:e2b").await;
         let bodies = server.join().expect("serveur");
         assert!(error.is_none(), "erreur : {error:?}");
         assert_eq!(text, "OK");

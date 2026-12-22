@@ -65,8 +65,7 @@ sans centre de gravité.
   `bug-fix` en 218,4 s (tests déterministes OK, 243,2 s au total ; échec du
   benchmark dû à un JSON de vérificateur invalide) ; `lfm3:1.7b` (1,7B,
   chat/outils) passe **4/5** en 204,6 s mais dépasse 600 s en mission
-  `bug-fix` ; `qwen3.5:4b` (4,2B) reste la référence historique de la suite
-  complète **5/5** en 2 443,7 s ; `nomic-embed-text` pour les embeddings.
+  `bug-fix` ; `nomic-embed-text` pour les embeddings.
   Le doctor et le repli de chat choisissent le plus grand modèle
   qui tient dans ~60 % de la VRAM (6 Go → 4B, 12 Go → 9B, 24 Go → 14B,
   32 Go → 32B) ; les modèles < 2B sont signalés « chat seul » et refusés pour

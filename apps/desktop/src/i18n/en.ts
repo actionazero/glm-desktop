@@ -1057,7 +1057,7 @@ export const en: Record<MessageKey, string> = {
   "settings.fleet.budgetHint": "The cloud budget is set in Models & Providers.",
   "settings.fleet.planner": "Mission planner",
   "settings.fleet.plannerHint":
-    "Agents and the worker use the active chat model. Choose a separate planner here, for example qwen3.5-0.8b-bf16 with a qwen3.5:4b worker.",
+    "Agents and the worker use the active chat model. Choose a separate planner here, for example gemma4:e2b with a lfm3:1.7b worker.",
   "settings.fleet.plannerProvider": "Planner provider",
   "settings.fleet.plannerProviderHint": "Leave empty to use the active chat model (worker).",
   "settings.fleet.plannerProviderAuto": "Use the active model (worker)",

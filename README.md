@@ -75,8 +75,7 @@ planificateur par défaut, valide le planificateur **5/5 en 62,8 s** et corrige 
 déterministes OK en 218,4 s (243,2 s au total ; le benchmark le compte en échec
 à cause d'un JSON de vérificateur invalide). `lfm3:1.7b` (1,7B, chat/outils)
 passe le planificateur **4/5 en 204,6 s** mais dépasse 600 s en mission
-complète avec son propre planificateur ; `qwen3.5:4b` reste la référence
-historique (suite **5/5** en 2 443,7 s, lente) ; `nomic-embed-text` pour les
+complète avec son propre planificateur ; `nomic-embed-text` pour les
 embeddings. Le doctor et le repli
 de chat choisissent le plus grand modèle installé qui tient dans ~60 % de la
 VRAM (6 Go → 4B, 12 Go → 9B, 24 Go → 14B, 32 Go → 32B) ; les modèles < 2B sont
@@ -140,7 +139,7 @@ Le script installe automatiquement :
 - les dépendances système et les outils de l'application (`git`, `python`,
   capteurs d'écran, OCR, voix, Computer Use…) ;
 - **Ollama** et les modèles locaux actuels : `gemma4:e2b` (planner et worker
-  par défaut), `lfm3:1.7b`, `qwen3.5:4b` et `nomic-embed-text` ;
+  par défaut), `lfm3:1.7b` et `nomic-embed-text` ;
 - **GLM Desktop** (paquet Arch sur Arch/BigLinux/Omarchy, AppImage ailleurs) ;
 - l'agent **OpenCode** utilisé par la Flotte ;
 - les modèles **Whisper** et **Piper** (dictée et synthèse vocale) ;
@@ -332,13 +331,12 @@ Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
   encore branchée. Le réglage `agent.toolRouting` et `GLM_DISABLE_TOOL_ROUTER`
   permettent de revenir au catalogue complet.
 - **Modèles locaux** : les planificateurs `gemma4:e2b` (5/5, 62,8 s) et
-  `lfm3:1.7b` (4/5, 204,6 s) sont nettement plus rapides que l'ancien 4B.
+  `lfm3:1.7b` (4/5, 204,6 s) sont les deux modèles locaux retenus.
   Sur 6 Go de VRAM, `gemma4:e2b` corrige `bug-fix` en 218,4 s (tests OK) mais
   le vérificateur LLM peut renvoyer un JSON invalide et faire échouer le
   benchmark ; `lfm3:1.7b` dépasse 600 s en mission complète avec son propre
-  planificateur ; `qwen3.5:4b` reste la référence 5/5 en 2 443,7 s. Le 9B
-  n'est pas retenu à cette VRAM ; un planificateur cloud accélère les missions
-  tout en gardant un worker local.
+  planificateur. Un planificateur cloud accélère les missions tout en gardant
+  un worker local.
 - **Retiré** : YouTube, Studio vidéo et suite ArtCraft (2.18.1) ; les
   adaptateurs non validés et les connecteurs à dépendance manquante restent à
   revérifier.

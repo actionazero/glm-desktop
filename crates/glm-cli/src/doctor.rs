@@ -174,7 +174,7 @@ pub fn run_doctor() -> ExitCode {
                 "Ollama      {} serveur joignable, aucun modèle",
                 style.warn("!")
             );
-            warnings.push("Aucun modèle installé : `ollama pull qwen3:8b`.".into());
+            warnings.push("Aucun modèle installé : `ollama pull gemma4:e2b`.".into());
             fatal = true;
         }
         None => {
@@ -913,14 +913,7 @@ fn parse_ollama_size(value: &str, unit: &str) -> Option<u64> {
     Some(mib.round() as u64)
 }
 
-const PREFERRED_LOCAL_MODELS: &[&str] = &[
-    "qwen3.5:4b",
-    "qwen3.5:2b",
-    "qwen3:8b",
-    "qwen3:4b",
-    "gemma3:4b",
-    "llama3.2:3b",
-];
+const PREFERRED_LOCAL_MODELS: &[&str] = &["gemma4:e2b", "lfm3:1.7b"];
 
 fn is_chat_model_name(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
@@ -1031,7 +1024,7 @@ pub fn run_benchmark(args: &[String]) -> ExitCode {
     let model = match model.or_else(default_model) {
         Some(model) => model,
         None => {
-            eprintln!("Aucun modèle disponible. Installez-en un : `ollama pull qwen3:8b`.");
+            eprintln!("Aucun modèle disponible. Installez-en un : `ollama pull gemma4:e2b`.");
             return ExitCode::FAILURE;
         }
     };
@@ -1174,14 +1167,7 @@ pub fn run_benchmark(args: &[String]) -> ExitCode {
 
 fn default_model() -> Option<String> {
     let models = ollama_models()?;
-    let preferred = [
-        "qwen3:8b",
-        "qwen2.5-coder:7b",
-        "qwen2.5:7b",
-        "gemma3:4b",
-        "qwen2.5vl:3b",
-        "qwen2.5:1.5b",
-    ];
+    let preferred = ["gemma4:e2b", "lfm3:1.7b"];
     for name in preferred {
         if models.iter().any(|model| model == name) {
             return Some(name.to_string());
@@ -1232,15 +1218,15 @@ mod tests {
         let models = vec![
             "nomic-embed-text:latest".to_string(),
             "mmproj-bf16:latest".to_string(),
-            "qwen3.5:4b".to_string(),
-            "qwen3.5-9b-ud-iq3_xxs:latest".to_string(),
+            "lfm3:1.7b".to_string(),
+            "gemma4:e2b".to_string(),
         ];
         assert!(!is_chat_model_name("nomic-embed-text:latest"));
         assert!(!is_chat_model_name("mmproj-bf16:latest"));
-        assert!(is_chat_model_name("qwen3.5:4b"));
-        assert_eq!(preferred_local_model(&models), Some("qwen3.5:4b"));
+        assert!(is_chat_model_name("gemma4:e2b"));
+        assert_eq!(preferred_local_model(&models), Some("gemma4:e2b"));
         assert_eq!(
-            preferred_local_model(&["qwen3.5-9b-ud-iq3_xxs:latest".to_string()]),
+            preferred_local_model(&["autre-modele:latest".to_string()]),
             None
         );
     }
@@ -1249,20 +1235,16 @@ mod tests {
     fn recommends_the_largest_chat_model_that_fits_vram() {
         let models = vec![
             OllamaModelInfo {
-                name: "qwen3.5-0.8b-bf16:latest".into(),
-                size_mib: 1444,
+                name: "lfm3:1.7b".into(),
+                size_mib: 1126,
             },
             OllamaModelInfo {
-                name: "qwen3.5:4b".into(),
-                size_mib: 3170,
+                name: "gemma4:e2b".into(),
+                size_mib: 4710,
             },
             OllamaModelInfo {
-                name: "qwen3.5-9b-ud-iq3_xxs:latest".into(),
-                size_mib: 3815,
-            },
-            OllamaModelInfo {
-                name: "qwen3.5:14b".into(),
-                size_mib: 8583,
+                name: "grand-modele:32b".into(),
+                size_mib: 18000,
             },
         ];
         let gpu = |total_mib| Gpu {
@@ -1271,25 +1253,20 @@ mod tests {
             free_mib: total_mib,
             driver: "test".into(),
         };
+        // La marge de 60 % de 6 Go (3686 Mio) ne laisse passer que lfm3.
         assert_eq!(
             recommended_local_model(&models, Some(&gpu(6144)))
                 .expect("6 Go")
                 .name,
-            "qwen3.5:4b"
+            "lfm3:1.7b"
         );
         assert_eq!(
             recommended_local_model(&models, Some(&gpu(12288)))
                 .expect("12 Go")
                 .name,
-            "qwen3.5-9b-ud-iq3_xxs:latest"
+            "gemma4:e2b"
         );
-        assert_eq!(
-            recommended_local_model(&models, Some(&gpu(24576)))
-                .expect("24 Go")
-                .name,
-            "qwen3.5:14b"
-        );
-        assert_eq!(parse_ollama_size("3.3", "GB"), Some(3379));
+        assert_eq!(parse_ollama_size("1.1", "GB"), Some(1126));
         assert_eq!(parse_ollama_size("274", "MB"), Some(274));
         assert_eq!(vram_tier(6144), ("4B", 3000));
         assert_eq!(vram_tier(12288), ("9B", 3500));

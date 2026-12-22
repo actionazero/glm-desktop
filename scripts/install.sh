@@ -27,7 +27,6 @@ OS=""
 MODELS=(
   "gemma4:e2b"
   "lfm3:1.7b"
-  "qwen3.5:4b"
   "nomic-embed-text:latest"
 )
 DEFAULT_MODEL="gemma4:e2b"

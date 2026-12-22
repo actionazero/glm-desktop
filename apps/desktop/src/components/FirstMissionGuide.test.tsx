@@ -13,7 +13,7 @@ beforeEach(() => {
     firstMissionGuideDismissed: false,
   });
   useChatStore.setState({
-    selectedModel: "qwen3.5:9b",
+    selectedModel: "gemma4:e2b",
     selectedProviderId: "ollama-local",
     models: [],
   });
@@ -27,7 +27,7 @@ describe("FirstMissionGuide", () => {
     render(<FirstMissionGuide onDismiss={vi.fn()} />);
     expect(screen.getByText("Lance ta première mission interne")).toBeTruthy();
     expect(screen.getByText("/home/azero/Work")).toBeTruthy();
-    expect(screen.getByText("qwen3.5:9b")).toBeTruthy();
+    expect(screen.getByText("gemma4:e2b")).toBeTruthy();
   });
 
   it("prépare une mission dans le composeur et bascule sur le chat", () => {
@@ -47,14 +47,14 @@ describe("FirstMissionGuide", () => {
   it("signale un modèle local volumineux", () => {
     useChatStore.setState({
       selectedProviderId: "ollama-local",
-      selectedModel: "qwen3.5-9b",
+      selectedModel: "gemma4:e2b",
       models: [
         {
-          name: "qwen3.5-9b",
-          size: 4_000_000_000,
-          parameterSize: "9.0B",
-          quantization: "IQ3_XXS",
-          family: "qwen35",
+          name: "gemma4:e2b",
+          size: 4_600_000_000,
+          parameterSize: "4.6B",
+          quantization: "Q4_K_M",
+          family: "gemma4",
           tools: true,
         },
       ],
@@ -66,14 +66,14 @@ describe("FirstMissionGuide", () => {
   it("signale un modèle local trop petit pour planifier", () => {
     useChatStore.setState({
       selectedProviderId: "ollama-local",
-      selectedModel: "qwen3.5-0.8b-bf16:latest",
+      selectedModel: "petit-modele:1b",
       models: [
         {
-          name: "qwen3.5-0.8b-bf16:latest",
-          size: 1_500_000_000,
-          parameterSize: "752.39M",
-          quantization: "BF16",
-          family: "qwen35",
+          name: "petit-modele:1b",
+          size: 1_100_000_000,
+          parameterSize: "1.0B",
+          quantization: "Q4_K_M",
+          family: "test",
           tools: true,
         },
       ],

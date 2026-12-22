@@ -11,29 +11,13 @@ clé API n'est incluse.
 - `deepseek-chat.json` : passe complète après ces corrections (5/5, 182,5 s,
   0,1624 $, 37 approbations).
 - `matrix-bug-fix.json` : première matrice réelle à deux cibles sur `bug-fix`
-  (DeepSeek `deepseek-flash` 1/1 en 19,0 s ; Ollama local
-  `qwen3.5-9b-ud-iq3_xxs:latest` 0/1, timeout de 300 s). Le modèle 9B a été
-  retiré depuis.
+  (DeepSeek `deepseek-flash` 1/1 en 19,0 s ; cible locale 9B 0/1, timeout de
+  300 s, retirée depuis).
 - `minicpm5-2b-bug-fix.json` : run local `minicpm5-2b-q4_k_m:latest` sur
   `bug-fix` à 300 s, en échec (423,2 s, timeout). Un premier run à 300 s avait
   réussi en 240,1 s (non sauvegardé) : la variance est réelle.
 - `minicpm5-2b-repeat.json` : deux runs du même modèle à 900 s, 2/2 (820,1 s
   puis 335,4 s, moyenne 577,7 s), produit avec `--repeat 2`.
-- `qwen3.5-0.8b-bug-fix.json` : test complémentaire après la 2.20.0 avec
-  `qwen3.5-0.8b-bf16:latest` sur `bug-fix` à 300 s. Échec en 470,9 s :
-  « réponse vide du planificateur », 0 sous-agent. Un appel `glm chat` simple
-  a répondu `OK` (353 tokens de prompt, 69 d'évaluation) : le 0,8B est
-  utilisable en chat, pas pour les missions.
-- `qwen3.5-4b-bug-fix-repeat.json` : deux runs de `qwen3.5:4b` sur `bug-fix`
-  à 900 s, **2/2** (348,9 s puis 432,4 s, moyenne 390,7 s). C'est le modèle
-  retenu pour les missions sur la configuration 16 Go RAM / 6 Go VRAM.
-- `qwen3.5-4b-full.json` : suite complète de `qwen3.5:4b` à 900 s, **5/5**
-  en 2 443,7 s (bug-fix 509,4 s, document 380,7 s, audit 595,1 s, research
-  355,2 s, long-mission 603,2 s).
-- `qwen3.5-0.8b-guard.json` : vérification du garde-fou 2.21.0 sur
-  `qwen3.5-0.8b-bf16` : échec en 0,0 s avec le message « trop petit pour
-  planifier une mission fiable », sans appel au planificateur.
-
 La base réelle n'est jamais modifiée : le runner en copie une lecture seule et
 redirige `XDG_DATA_HOME`.
 

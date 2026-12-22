@@ -1048,18 +1048,18 @@ mod tests {
         .expect("provider");
         db.set_setting("fleet.plannerProvider", "test-planner-provider")
             .expect("provider réglage");
-        db.set_setting("fleet.plannerModel", "qwen3.5-0.8b-bf16")
+        db.set_setting("fleet.plannerModel", "lfm3:1.7b")
             .expect("modèle réglage");
         let state = AppState::new(db);
         *state.active_model.lock().expect("active") = Some((
             "test-planner-provider".to_string(),
-            "qwen3.5:4b".to_string(),
+            "gemma4:e2b".to_string(),
         ));
         let (_, provider_id, model) = resolve_planner_target(&state, None, None)
             .await
             .expect("cible");
         assert_eq!(provider_id, "test-planner-provider");
-        assert_eq!(model, "qwen3.5-0.8b-bf16");
+        assert_eq!(model, "lfm3:1.7b");
     }
 
     #[test]
@@ -1394,11 +1394,11 @@ mod tests {
         let embedding = ModelInfo::simple("nomic-embed-text:latest");
         let tool_chat = ModelInfo {
             tools: true,
-            ..ModelInfo::simple("qwen3.5-9b:latest")
+            ..ModelInfo::simple("gemma4:e2b")
         };
         assert_eq!(
             pick_default_chat_model(&[mmproj, embedding, tool_chat]),
-            Some("qwen3.5-9b:latest".into())
+            Some("gemma4:e2b".into())
         );
 
         let chat_without_tools = ModelInfo::simple("nanbeige4.3-3b:latest");
@@ -1414,8 +1414,8 @@ mod tests {
     fn rejects_small_local_models_for_planning_only() {
         assert_eq!(parameter_size_billions("752.39M"), Some(0.75239));
         assert_eq!(parameter_size_billions("4.2B"), Some(4.2));
-        assert!(planner_model_too_small("ollama-local", "qwen3.5-0.8b-bf16", "752.39M").is_some());
-        assert!(planner_model_too_small("ollama-local", "qwen3.5:4b", "4.2B").is_none());
+        assert!(planner_model_too_small("ollama-local", "petit-modele:1b", "752.39M").is_some());
+        assert!(planner_model_too_small("ollama-local", "gemma4:e2b", "4.6B").is_none());
         assert!(planner_model_too_small("deepseek", "deepseek-chat", "0.5B").is_none());
     }
 
@@ -1445,7 +1445,7 @@ mod tests {
 
         async fn list_models(&self) -> Result<Vec<ModelInfo>, LlmError> {
             Ok(vec![ModelInfo {
-                name: "qwen3.5-0.8b-bf16".into(),
+                name: "petit-modele:1b".into(),
                 parameter_size: "752.39M".into(),
                 ..ModelInfo::default()
             }])
@@ -1472,17 +1472,17 @@ mod tests {
         let db = glm_memory::Db::open_in_memory().expect("base");
         let provider = SmallModelProvider;
         assert!(
-            ensure_planner_model_capable(&provider, &db, "ollama-local", "qwen3.5-0.8b-bf16")
+            ensure_planner_model_capable(&provider, &db, "ollama-local", "petit-modele:1b")
                 .await
                 .is_err()
         );
         db.set_setting(
             crate::planner_capability::CAPABILITY_SETTING,
-            r#"{"ollama-local/qwen3.5-0.8b-bf16":{"providerId":"ollama-local","model":"qwen3.5-0.8b-bf16","passed":3,"total":5,"required":3,"checkedAt":1,"suite":"planner-capability-v1"}}"#,
+            r#"{"ollama-local/petit-modele:1b":{"providerId":"ollama-local","model":"petit-modele:1b","passed":3,"total":5,"required":3,"checkedAt":1,"suite":"planner-capability-v1"}}"#,
         )
         .expect("capacité");
         assert!(
-            ensure_planner_model_capable(&provider, &db, "ollama-local", "qwen3.5-0.8b-bf16")
+            ensure_planner_model_capable(&provider, &db, "ollama-local", "petit-modele:1b")
                 .await
                 .is_ok()
         );

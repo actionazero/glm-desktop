@@ -11,17 +11,7 @@ const NON_CHAT_MARKERS = [
   "sentence-transformers",
 ];
 
-export const PREFERRED_CHAT_MODELS = [
-  "qwen3.5:4b",
-  "qwen3.5:2b",
-  "qwen3:8b",
-  "qwen3:4b",
-  "qwen2.5-coder:7b",
-  "qwen2.5:7b",
-  "gemma3:4b",
-  "llama3.2:3b",
-  "qwen2.5:1.5b",
-];
+export const PREFERRED_CHAT_MODELS = ["gemma4:e2b", "lfm3:1.7b"];
 
 /** Les projections multimodales, embeddings et modèles audio ne sont pas
  *  des modèles de chat : ils ne doivent jamais être choisis par un repli. */

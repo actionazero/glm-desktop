@@ -225,7 +225,7 @@ mission, cibles exécutées séquentiellement.
 | Cible | Succès | Durée | Coût | Résultat |
 |---|---:|---:|---:|---|
 | DeepSeek `deepseek-flash` | 1/1 | 19,0 s | 0,0136 $ | OK |
-| Ollama `qwen3.5-9b-ud-iq3_xxs:latest` | 0/1 | 433,4 s | 0 $ | délai dépassé après 300 s |
+| Ollama local 9B (retiré) | 0/1 | 433,4 s | 0 $ | délai dépassé après 300 s |
 
 Le timeout de la cible locale est un résultat mesuré : le runner a continué,
 produit le rapport matriciel et laissé le statut de la mission en `running` au
@@ -233,52 +233,28 @@ moment du timeout.
 
 ## Modèles locaux
 
-Mesures complémentaires sur `bug-fix`, sur le poste de validation. Le 9B et le
-4B Qwen ont été testés à 300 s ; le 9B a été retiré, le 4B est retenu après un
-test à 900 s. Le 2,5B a été le modèle local retenu pour la 2.20.0. Pour la
-configuration 16 Go RAM / 6 Go VRAM, `qwen3.5:4b` est retenu pour les
-missions ; `qwen3.5-0.8b-bf16` a été testé en complément comme modèle de chat.
+Mesures sur `bug-fix`, sur le poste de validation (16 Go RAM / 6 Go VRAM,
+GTX 1660 Ti). Les anciens modèles 9B, 4B, 2,5B et 0,8B ont été retirés ; les
+deux modèles locaux retenus sont `gemma4:e2b` (planificateur et worker par
+défaut) et `lfm3:1.7b` (chat et planificateur au seuil 3/5), plus
+`nomic-embed-text` pour les embeddings.
 
 | Modèle | Timeout | Runs | Succès | Durées | Commentaire |
 |---|---:|---:|---:|---:|---|
-| `qwen3.5-9b-ud-iq3_xxs:latest` | 300 s | 1 | 0/1 | 433,4 s | timeout, retiré |
-| `qwen3.5:4b` | 300 s | 1 | 0/1 | 381,1 s | timeout, retiré |
-| `minicpm5-2b-q4_k_m:latest` | 300 s | 2 | 1/2 | 240,1 s ; 423,2 s | un OK, un timeout |
-| `minicpm5-2b-q4_k_m:latest` | 900 s | 2 | 2/2 | 820,1 s ; 335,4 s | `minicpm5-2b-repeat.json`, moyenne 577,7 s |
-| `qwen3.5:4b` | 900 s | 2 | 2/2 | 348,9 s ; 432,4 s | `qwen3.5-4b-bug-fix-repeat.json`, moyenne 390,7 s |
 | `lfm3:1.7b` (2.22.9) | 600 s | 1 | 0/1 | 638,1 s | timeout `bug-fix`, 43 appels, 2 sous-agents ; planificateur 4/5 |
 | `gemma4:e2b` (2.22.9) | 600 s | 1 | 0/1 | 243,2 s | `bug-fix` corrigé et tests OK en 218,4 s (3 sous-agents) mais vérificateur JSON invalide ; planificateur 5/5 |
 | `lfm3:1.7b` worker + `gemma4:e2b` planificateur (2.22.9) | 300 s | 1 | 0/1 | 308,2 s | timeout `bug-fix`, 12 appels, 2 sous-agents |
-| `qwen3.5-0.8b-bf16:latest` | 300 s | 1 | 0/1 | 470,9 s | réponse vide du planificateur ; chat simple OK |
 
-Le run à 300 s en échec est conservé dans
-`benchmarks/results/minicpm5-2b-bug-fix.json` ; le run répété à 900 s est dans
-`benchmarks/results/minicpm5-2b-repeat.json`. Le 2,5B est donc fonctionnel mais
-lent et variable : il faut un timeout long (900 s) pour une mission locale. Le
-9B n'est pas retenu pour 6 Go de VRAM. `qwen3.5:4b` passe **2/2 à 900 s**
-(348,9 s puis 432,4 s, moyenne 390,7 s) : il est retenu pour les missions sur
-cette configuration ; à 300 s, ce modèle avait dépassé le timeout. La suite
-complète **5/5** passe en **2 443,7 s** (bug-fix 509,4 s, document 380,7 s,
-audit 595,1 s, research 355,2 s, long-mission 603,2 s) dans
-`benchmarks/results/qwen3.5-4b-full.json`. Le test
-`qwen3.5-0.8b-bf16` est conservé dans
-`benchmarks/results/qwen3.5-0.8b-bug-fix.json` : le chat simple fonctionne
-(`glm chat` a répondu `OK`), mais le planificateur rend une réponse vide. Le
-0,8B est donc utilisable en conversation, pas pour les missions agentiques.
-Depuis la 2.21.0, le planificateur refuse les modèles locaux de moins de 2B
-avant l'appel : le test 0,8B échoue désormais immédiatement avec un message
-explicite au lieu d'attendre 470 s. Le résultat est
-`benchmarks/results/qwen3.5-0.8b-guard.json` (0/1 en 0,0 s).
-Le poste actuel contient `lfm3:1.7b`, `gemma4:e2b`, `qwen3.5:4b` et
-`nomic-embed-text` ; `minicpm5-2b` et `qwen3.5-0.8b-bf16` ne sont plus
-retenus. Les 9B et 3B restent retirés. Mesures 2.22.9 :
-`lfm3:1.7b` échoue en mission `bug-fix` avec son propre planificateur
-(timeout 600 s après 638,1 s, 2 sous-agents) malgré un planificateur à 4/5 ;
-`gemma4:e2b` réussit le planificateur 5/5 en 62,8 s cumulées (7,2 à 26,9 s
-par objectif) et corrige `bug-fix` en 218,4 s avec tests déterministes OK
-(243,2 s au total, compté en échec à cause d'un JSON de vérificateur invalide).
-Voir `benchmarks/results/gemma4-e2b-bug-fix.json`, `lfm3-1.7b-bug-fix.json`,
-`planner-lfm3-1.7b.json` et `planner-gemma4-e2b.json`.
+Le poste actuel contient `lfm3:1.7b`, `gemma4:e2b` et `nomic-embed-text`.
+Mesures 2.22.9 : `lfm3:1.7b` échoue en mission `bug-fix` avec son propre
+planificateur (timeout 600 s après 638,1 s, 2 sous-agents) malgré un
+planificateur à 4/5 ; `gemma4:e2b` réussit le planificateur 5/5 en 62,8 s
+cumulées (7,2 à 26,9 s par objectif) et corrige `bug-fix` en 218,4 s avec
+tests déterministes OK (243,2 s au total, compté en échec à cause d'un JSON de
+vérificateur invalide). Voir `benchmarks/results/gemma4-e2b-bug-fix.json`,
+`lfm3-1.7b-bug-fix.json`, `planner-lfm3-1.7b.json`,
+`planner-gemma4-e2b.json` et
+`lfm3-1.7b-worker-gemma4-planner-bug-fix.json`.
 
 ## Capacité planificateur (2.22.0)
 
@@ -294,29 +270,23 @@ Résultats réels sur le poste de validation :
 |---|---:|---:|---|
 | `gemma4:e2b` (2.22.9) | 4 096 | **5/5** | 62,8 s cumulées (7,2 à 26,9 s par objectif) ; validé pour les missions |
 | `lfm3:1.7b` (2.22.9) | 4 096 | **4/5** | 204,6 s cumulées ; research échoue (JSON invalide après 2 tentatives) ; validé au seuil 3/5 |
-| `qwen3.5:4b` (2.21.0) | 4 096 | **5/5** | référence historique, 2 443,7 s pour la suite complète |
-| `qwen3.5-0.8b-bf16:latest`, non-thinking | 4 096 | **2/5** | document/audit valides ; bug-fix, research et long-mission échouent |
-| `qwen3.5-0.8b-bf16:latest`, non-thinking | 8 192 | **2/5** | bug-fix/research valides ; document, audit et long-mission échouent ; plans très longs |
-| Qwen3.5-0.8B HF du POC (40 exemples, 5 holdout) | 4 096 | **3/5** | modèle de base ; le LoRA compact tombe à 1/5 |
 
-Le 0,8B reste donc refusé par le garde-fou ; le plafond de génération du
-planificateur est fixé à 4 096 tokens. Le 4B reste le planificateur local de
-référence, avec la suite complète **5/5** mesurée en 2.21.0.
+Le plafond de génération du planificateur est fixé à 4 096 tokens.
+`gemma4:e2b` est le planificateur local de référence (**5/5** en 62,8 s) ;
+`lfm3:1.7b` est validé au seuil 3/5 (**4/5** en 204,6 s).
 
 Le benchmark accepte un planificateur distinct du worker :
 
 ```bash
-glm-agent-benchmark --provider ollama-local --model qwen3.5:4b \
+glm-agent-benchmark --provider ollama-local --model gemma4:e2b \
   --planner-provider deepseek --planner-model deepseek-flash \
   --task bug-fix
 ```
 
-Mesure : planificateur `deepseek-flash` + worker local `qwen3.5:4b`, tâche
-`bug-fix`, **1/1** en 141,8 s, vérification déterministe réussie, coût
-planificateur 0,0006 $. Le POC complet (`glm-planner-forge`) est conservé
-hors du dépôt : 40 missions, 5 holdout, LoRA r=16, 13,3 M paramètres,
-975 s sur la GTX 1660 Ti (FP16, fallback PyTorch car sm_75 ne supporte pas
-les kernels BF16 FLA).
+Un planificateur cloud rapide peut ainsi piloter un worker local. Le POC
+complet (`glm-planner-forge`) est conservé hors du dépôt : 40 missions,
+5 holdout, LoRA r=16, 13,3 M paramètres, 975 s sur la GTX 1660 Ti (FP16,
+fallback PyTorch car sm_75 ne supporte pas les kernels BF16 FLA).
 
 ## Benchmark de la Flotte (`glm benchmark agents`)
 
@@ -500,9 +470,8 @@ Correctifs issus de la campagne : template Antigravity `--dangerously-skip-permi
   corrige `bug-fix` en 218,4 s (tests OK), mais les missions agentiques
   restent plus lentes et moins stables que le cloud sur 6 Go de VRAM :
   `lfm3:1.7b` dépasse 600 s sur `bug-fix` avec son propre planificateur et le
-  vérificateur LLM de `gemma4:e2b` peut produire un JSON invalide ;
-  `qwen3.5:4b` réussit la suite 5/5 mais en 2 443,7 s. Un provider cloud reste
-  préférable pour une latence minimale.
-- Le 0,8B est utilisable en chat simple ; sa capacité planificateur réelle est
-  de 2/5 et il reste refusé pour les missions. Le projet `mmproj` seul n'est
-  pas un modèle de chat.
+  vérificateur LLM de `gemma4:e2b` peut produire un JSON invalide. Un provider
+  cloud reste préférable pour une latence minimale.
+- Les modèles locaux sous 2B restent refusés pour les missions sauf validation
+  de capacité planificateur ; `lfm3:1.7b` (1,7B) est validé à ce titre. Le
+  projet `mmproj` seul n'est pas un modèle de chat.

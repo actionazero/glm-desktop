@@ -1577,7 +1577,7 @@ mod tests {
             "deepseek-chat".into(),
             "--target".into(),
             "ollama-local".into(),
-            "qwen3.5:9b".into(),
+            "gemma4:e2b".into(),
             "--target".into(),
             "deepseek".into(),
             "deepseek-chat".into(),
@@ -1585,13 +1585,13 @@ mod tests {
         .expect("targets");
         assert_eq!(options.targets.len(), 2);
         assert_eq!(options.targets[1].provider_id, "ollama-local");
-        assert_eq!(options.targets[1].model, "qwen3.5:9b");
+        assert_eq!(options.targets[1].model, "gemma4:e2b");
         assert!(parse_args(vec![
             "--provider".into(),
             "deepseek".into(),
             "--target".into(),
             "ollama-local".into(),
-            "qwen3.5:9b".into(),
+            "gemma4:e2b".into(),
         ])
         .is_err());
     }
@@ -1617,7 +1617,7 @@ mod tests {
         let matrix = matrix_from_reports(
             vec![
                 report("deepseek", "deepseek-chat", 4),
-                report("ollama-local", "qwen3.5:9b", 5),
+                report("ollama-local", "gemma4:e2b", 5),
             ],
             false,
             1,
@@ -1627,7 +1627,7 @@ mod tests {
         assert_eq!(matrix.comparison[0].success_rate, 0.8);
         assert_eq!(matrix.reports.len(), 2);
         assert_eq!(matrix_exit_code(&matrix), 1);
-        let complete = matrix_from_reports(vec![report("ollama-local", "qwen3.5:9b", 5)], false, 1);
+        let complete = matrix_from_reports(vec![report("ollama-local", "gemma4:e2b", 5)], false, 1);
         assert_eq!(matrix_exit_code(&complete), 0);
     }
 
@@ -1651,8 +1651,8 @@ mod tests {
         };
         let matrix = matrix_from_reports(
             vec![
-                report("ollama-local", "qwen3.5:4b", 4),
-                report("ollama-local", "qwen3.5:4b", 5),
+                report("ollama-local", "lfm3:1.7b", 4),
+                report("ollama-local", "lfm3:1.7b", 5),
             ],
             false,
             2,

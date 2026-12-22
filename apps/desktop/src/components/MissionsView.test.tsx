@@ -22,7 +22,7 @@ beforeEach(() => {
     pendingComposerDraft: null,
     firstMissionGuideDismissed: false,
   });
-  useChatStore.setState({ selectedModel: "qwen3.5:9b" });
+  useChatStore.setState({ selectedModel: "gemma4:e2b" });
   useWorkspaceStore.setState({ workingDir: "/home/azero/Work" });
   useMissionsStore.setState({
     missions: [],

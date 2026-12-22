@@ -1073,7 +1073,7 @@ export const fr = {
   "settings.fleet.budgetHint": "Le budget cloud se règle dans Modèles & Providers.",
   "settings.fleet.planner": "Planificateur de missions",
   "settings.fleet.plannerHint":
-    "Les agents et le worker utilisent le modèle actif du chat. Choisis ici un planificateur distinct, par exemple qwen3.5-0.8b-bf16 avec un worker qwen3.5:4b.",
+    "Les agents et le worker utilisent le modèle actif du chat. Choisis ici un planificateur distinct, par exemple gemma4:e2b avec un worker lfm3:1.7b.",
   "settings.fleet.plannerProvider": "Provider du planificateur",
   "settings.fleet.plannerProviderHint": "Laisser vide utilise le modèle actif du chat (worker).",
   "settings.fleet.plannerProviderAuto": "Utiliser le modèle actif (worker)",
