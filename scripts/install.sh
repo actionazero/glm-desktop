@@ -226,7 +226,7 @@ install_arch_dependencies() {
     webkit2gtk-4.1 gtk3 libsoup3
     bubblewrap wl-clipboard grim spectacle ydotool wtype slurp
     tesseract poppler xdg-desktop-portal-hyprland xdg-desktop-portal-kde
-    whisper-cpp piper-tts-bin pipewire gnome-keyring
+    whisper-cpp pipewire gnome-keyring uv
     git python curl ca-certificates xdg-utils libnotify fuse2 zstd tar
     ollama ollama-vulkan
   )
@@ -393,6 +393,34 @@ install_models() {
 install_voice() {
   [ "$SKIP_VOICE" = 1 ] && { info "voix ignorée (--skip-voice)"; return; }
   local data="${XDG_DATA_HOME:-$HOME/.local/share}/glm-desktop"
+  # Les voix Piper récentes (piper_version 1.5) exigent piper-tts >= 1.3 :
+  # le paquet BigLinux piper-tts-bin 1.2.0 plante (« Phonemes must be one
+  # codepoint »). On installe la version courante via uv comme la doc.
+  local piper_bin=""
+  if command -v piper >/dev/null 2>&1; then
+    piper_bin="$(command -v piper)"
+  elif [ -x "$HOME/.local/bin/piper" ]; then
+    piper_bin="$HOME/.local/bin/piper"
+  fi
+  local piper_version=""
+  if [ -n "$piper_bin" ]; then
+    piper_version="$("$piper_bin" --version 2>&1 | awk '{print $2; exit}')"
+  fi
+  if [ -n "$piper_version" ] && [ "$(printf '%s\n' '1.3.0' "$piper_version" | sort -V | head -n1)" = "1.3.0" ]; then
+    info "Piper déjà installé : $piper_bin ($piper_version)"
+  elif [ "$DRY_RUN" = 1 ]; then
+    info "[dry-run] uv tool install piper-tts"
+  elif command -v uv >/dev/null 2>&1; then
+    if [ -L "$HOME/.local/bin/piper" ] && ! readlink "$HOME/.local/bin/piper" | grep -q 'uv/tools/piper-tts'; then
+      rm -f "$HOME/.local/bin/piper"
+    fi
+    info "installation de Piper courant via uv (voix 1.5 compatible)"
+    if ! uv tool install piper-tts; then
+      warn "échec de l'installation de piper-tts via uv ; la synthèse vocale restera indisponible."
+    fi
+  else
+    warn "uv introuvable : impossible d'installer piper-tts courant (pacman -S uv)."
+  fi
   download_optional "$WHISPER_URL" "$data/models/ggml-base.bin"
   download_optional "${PIPER_BASE}.onnx" "$data/tts/voices/fr_FR-siwis-medium.onnx"
   download_optional "${PIPER_BASE}.onnx.json" "$data/tts/voices/fr_FR-siwis-medium.onnx.json"

@@ -108,8 +108,9 @@ sudo pacman -S --needed spectacle xdg-desktop-portal-kde wl-clipboard \
   `whisper-cli` + `pw-record` ou une commande STT personnalisée.
 - **Synthèse Piper** : `uv tool install piper-tts` installe un `piper`
   compatible dans `~/.local/bin/piper` (le paquet Arch `piper` est un
-  utilitaire de souris gaming ; `piper-tts-bin` de BigLinux peut être trop
-  ancien). Placer une voix `.onnx` + `.onnx.json` dans
+  utilitaire de souris gaming ; `piper-tts-bin` 1.2.0 de BigLinux est trop
+  ancien pour les voix Piper 1.5 : « Phonemes must be one codepoint »).
+  Placer une voix `.onnx` + `.onnx.json` dans
   `~/.local/share/glm-desktop/tts/voices/` ou renseigner
   `GLM_PIPER_VOICE=/chemin/voix.onnx`.
 

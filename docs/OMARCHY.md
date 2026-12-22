@@ -116,4 +116,6 @@ installé ; sinon 1, avec les commandes de correction.
 - **Dictée** : `pacman -S pipewire-tools whisper-cpp` puis
   `export GLM_WHISPER_MODEL=/chemin/ggml-base.bin`. Variante :
   `GLM_STT_COMMAND='mon-outil {input}'`.
-- **Lecture** : `pacman -S piper` puis `export GLM_PIPER_VOICE=/chemin/voix.onnx`.
+- **Lecture** : `uv tool install piper-tts` (piper ≥ 1.3 requis pour les voix
+  Piper 1.5 ; le paquet Arch `piper` est un utilitaire de souris) puis
+  `export GLM_PIPER_VOICE=/chemin/voix.onnx`.

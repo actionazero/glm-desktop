@@ -182,8 +182,9 @@ chmod +x GLM-Desktop_2.22.7_amd64.AppImage
 - **Computer Use** : `wtype` + `wlrctl` (AUR) sous Wayland wlroots/Hyprland,
   ou `ydotool` + `ydotoold` (service utilisateur actif, accès `/dev/uinput`)
   sous KDE Plasma/BigLinux.
-- **TTS Piper** : `uv tool install piper-tts` (installe `~/.local/bin/piper`)
-  ou paquet BigLinux `piper-tts-bin`.
+- **TTS Piper** : `uv tool install piper-tts` (installe `~/.local/bin/piper`,
+  version ≥ 1.3 requise pour les voix Piper 1.5 ; l'ancien `piper-tts-bin`
+  1.2.0 de BigLinux est incompatible : « Phonemes must be one codepoint »).
 - Guides dédiés : [docs/BIGLINUX.md](docs/BIGLINUX.md) et
   [docs/OMARCHY.md](docs/OMARCHY.md).
 
