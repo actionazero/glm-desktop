@@ -43,3 +43,9 @@ cible. `--repeat N` agrège plusieurs runs par cible (succès par run, moyenne,
 total) et `--repo` exécute un dépôt réel avec `--goal`/`--verify`/`--protect`.
 Les exécutions sont séquentielles et isolées (une copie de base par cible ou
 par run). Voir [`docs/BENCHMARK.md`](../../docs/BENCHMARK.md#multi-modèles).
+- `fleet-2.22.6.json` : benchmark reproductible de la Flotte
+  (`glm benchmark agents`), 18 agents × 5 tâches réelles (`bug-fix`,
+  `long-mission`, `feature`, `document`, `audit`) : **90/90 réussis** (100 %),
+  0 échec de vérification, 0 fichier protégé modifié, 829,1 s cumulées. Pi est
+  le plus rapide (3,6 s/tâche en moyenne), OpenClaw le plus lent (22,1 s).
+  Voir [`docs/BENCHMARK.md`](../../docs/BENCHMARK.md#benchmark-de-la-flotte-glm-benchmark-agents).

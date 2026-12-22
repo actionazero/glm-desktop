@@ -733,3 +733,38 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
 - **Périmètre** : 18 adaptateurs intégrés restants, **18 routables** et
   **18 validés** par la sonde réelle ; `docs/ADAPTERS.md` est régénéré et
   l'UI/les tests n'exposent plus Aider.
+
+## D070 — Benchmark reproductible de la Flotte
+
+- **Commande** : `glm benchmark agents` exécute 5 fixtures Git réelles
+  (`bug-fix`, `long-mission`, `feature`, `document`, `audit`) sur chaque
+  adaptateur intégré installé et configuré. Vérification déterministe
+  (`python3 -m unittest -q`, `check_stats.py`, `check_report.py`,
+  `check_audit.py`), contrôle des fichiers protégés par empreinte et relevé du
+  diff (`git diff --cached --numstat`).
+- **Isolation** : fixtures et configurations d'endpoint dans des dossiers
+  temporaires séparés (0700 / fichiers 0600), secrets uniquement par variable
+  d'environnement, base utilisateur en lecture seule. Options `--agent`,
+  `--task`, `--repeat`, `--timeout`, `--dry-run`, `--list`, `--output`,
+  `--json`, `--keep`.
+- **Limite assumée** : les sorties des 18 CLI sont hétérogènes ; le benchmark
+  mesure succès, durée, fichiers/ajouts/suppressions et intégrité, pas les
+  jetons ou le coût (suivis par ailleurs dans le registre de l'application).
+- **Découvertes corrigées** : le premier run a montré que Crush ignorait
+  `CRUSH_CONFIG` (corrigé en `CRUSH_GLOBAL_CONFIG` avec `crush.json` dans un
+  répertoire global isolé) et que le plan persistant Hermes devait utiliser un
+  cache dédié plutôt qu'un dossier temporaire recopié à chaque run. La sonde
+  profonde applique la même règle pour Hermes afin de ne plus laisser de dossier
+  `/tmp` ni de gateway résiduel.
+
+## D071 — Build AppImage reproductible
+
+- **Cause racine** : `appimagetool` refuse les fichiers de l'AppDir en mode
+  0600. Le bundler Tauri copie les permissions des icônes source et réutilise
+  un dossier `appimage_deb` résiduel créé avec un umask restrictif (0600/0700).
+- **Correctif** : `scripts/build-appimage.sh` impose `umask 022`, normalise
+  les permissions des icônes/`.desktop`, supprime les dossiers
+  `target/release/bundle/appimage{,_deb}` avant de lancer
+  `APPIMAGE_EXTRACT_AND_RUN=1 pnpm tauri build --bundles appimage`, puis
+  installe l'artefact sous `release/GLM-Desktop_<version>_amd64.AppImage`.
+  Plus aucun chmod/linuxdeploy manuel n'est nécessaire.

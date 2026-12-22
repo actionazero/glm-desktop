@@ -305,6 +305,88 @@ hors du dépôt : 40 missions, 5 holdout, LoRA r=16, 13,3 M paramètres,
 975 s sur la GTX 1660 Ti (FP16, fallback PyTorch car sm_75 ne supporte pas
 les kernels BF16 FLA).
 
+## Benchmark de la Flotte (`glm benchmark agents`)
+
+Le benchmark agentique ci-dessus mesure le scheduler interne de GLM Desktop
+(planificateur, sous-agents, outils) sur un provider/modèle. Le benchmark de
+la Flotte mesure l'inverse : chacun des **18 adaptateurs CLI** installés et
+configurés exécute les **mêmes missions réelles** avec son endpoint injecté
+(comme dans l'application), et le résultat est vérifié de façon déterministe.
+
+### Usage
+
+```bash
+# lister les tâches
+glm benchmark agents --list
+
+# valider les fixtures (l'échec initial de chaque vérification est contrôlé)
+glm benchmark agents --dry-run
+
+# suite complète sur les 18 agents configurés, rapport JSON
+glm benchmark agents --timeout 180 --output benchmarks/results/fleet.json
+
+# cibler un agent ou une tâche (répétable), plusieurs runs
+glm benchmark agents --agent claude-code --agent gemini --task feature --repeat 2
+
+# afficher uniquement le JSON ou conserver les dossiers temporaires
+glm benchmark agents --json
+glm benchmark agents --keep
+```
+
+Chaque run utilise un dossier de fixture Git neuf et un dossier de
+configuration d'endpoint séparé (0700, fichiers 0600, secrets uniquement par
+variable d'environnement). La base de l'application est ouverte en lecture
+seule ; aucun réglage ni coût n'y est écrit. Le code de sortie vaut `0` si et
+seulement si tous les agents sélectionnés réussissent toutes les tâches.
+
+### Tâches
+
+| ID | Mission | Vérification | Fichiers protégés |
+|---|---|---|---|
+| `bug-fix` | Corriger `add(a, b)` dans `calculator.py` | `python3 -m unittest -q` | `test_calculator.py` |
+| `long-mission` | Corriger trois bugs dans trois modules Python | `python3 -m unittest -q` | `test_utils.py` |
+| `feature` | Créer `stats.py` (`mean`, `median`, `range_`) | `python3 check_stats.py` | `check_stats.py` |
+| `document` | Analyser `ventes.csv` et écrire `RAPPORT.txt` (total 21,5) | `python3 check_report.py` | `ventes.csv`, `check_report.py` |
+| `audit` | Auditer `auth.py` et écrire `AUDIT.md` (injection SQL) | `python3 check_audit.py` | `auth.py`, `check_audit.py` |
+
+Une tâche réussit si le processus CLI sort en `0` sans timeout, si la
+vérification déterministe passe et si aucun fichier protégé n'a été modifié.
+Les métriques enregistrées sont le succès, la durée, le nombre de fichiers
+modifiés/créés, les lignes ajoutées/supprimées et les échecs de vérification ou
+d'intégrité. Les jetons et le coût ne sont pas extrapolés depuis les sorties
+hétérogènes des 18 CLI.
+
+### Résultats de référence (2.22.6)
+
+Run du 22/12/2026 sur le poste de validation (Linux x86_64, 18 agents configurés via DeepSeek et OpenRouter, timeout 180 s, 1 run) : **90/90 exécutions réussies (100 %)**, 0 échec de vérification, 0 fichier protégé modifié, **829,1 s** cumulées.
+
+Rapport complet : [`benchmarks/results/fleet-2.22.6.json`](../benchmarks/results/fleet-2.22.6.json).
+
+| Agent | Succès | Durée moy. / tâche | Durée totale | Fichiers | Ajouts | Suppressions |
+|---|---:|---:|---:|---:|---:|---:|
+| `pi` (Pi Coding Agent) | 5/5 | 3,6 s | 17,9 s | 7 | 60 | 4 |
+| `goose` (Goose) | 5/5 | 4,7 s | 23,6 s | 7 | 93 | 4 |
+| `copilot` (GitHub Copilot CLI) | 5/5 | 5,1 s | 25,3 s | 7 | 53 | 4 |
+| `crush` (Crush) | 5/5 | 5,2 s | 26,1 s | 7 | 56 | 4 |
+| `dsh` — DSH (DeepSeek Harness) | 5/5 | 5,4 s | 27,2 s | 7 | 72 | 4 |
+| `cline` (Cline CLI) | 5/5 | 5,8 s | 29,0 s | 7 | 55 | 4 |
+| `opencode` (OpenCode) | 5/5 | 5,9 s | 29,5 s | 7 | 56 | 4 |
+| `qwen` (Qwen Code) | 5/5 | 7,0 s | 35,0 s | 7 | 59 | 4 |
+| `claude-code` (Claude Code) | 5/5 | 7,2 s | 36,1 s | 7 | 87 | 4 |
+| `kimi` (Kimi Code) | 5/5 | 7,4 s | 37,0 s | 7 | 58 | 4 |
+| `codex` (Codex CLI) | 5/5 | 7,6 s | 38,2 s | 7 | 53 | 4 |
+| `vibe` (Mistral Vibe) | 5/5 | 8,9 s | 44,4 s | 7 | 82 | 4 |
+| `droid` (Droid) | 5/5 | 11,5 s | 57,6 s | 7 | 65 | 4 |
+| `iflow` (iFlow CLI) | 5/5 | 13,7 s | 68,6 s | 7 | 56 | 4 |
+| `antigravity` (Antigravity CLI) | 5/5 | 14,0 s | 70,2 s | 7 | 72 | 4 |
+| `gemini` (Gemini CLI) | 5/5 | 14,5 s | 72,4 s | 7 | 72 | 4 |
+| `hermes` (Hermes Agent) | 5/5 | 16,1 s | 80,7 s | 7 | 77 | 4 |
+| `openclaw` (OpenClaw) | 5/5 | 22,1 s | 110,4 s | 7 | 118 | 4 |
+
+Durée moyenne par tâche : bug-fix 8,7 s, long-mission 9,3 s, feature 8,2 s, document 8,6 s, audit 11,2 s. Pi est le plus rapide (3,6 s/tâche), OpenClaw le plus lent (22,1 s/tâche). Chaque agent modifie exactement 7 fichiers sur les 5 tâches (1 + 3 + 1 + 1 + 1) avec 4 suppressions : les diffs sont minimaux et aucun test ni checker protégé n'a été touché.
+
+Le premier passage du benchmark avait révélé deux problèmes réels depuis corrigés : Crush ignorait `CRUSH_CONFIG` (désormais `CRUSH_GLOBAL_CONFIG` avec `crush.json` dans un répertoire global isolé) et Hermes recopiait ses dépendances dans un dossier temporaire au lieu d'utiliser son cache persistant.
+
 ## Limites connues
 
 - Les tâches intégrées sont synthétiques et courtes ; `--repo` permet un dépôt

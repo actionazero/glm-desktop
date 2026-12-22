@@ -2,6 +2,70 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.6] — 2026-12-22
+
+### Ajouté
+- **Benchmark reproductible de la Flotte** : `glm benchmark agents` compare
+  les 18 adaptateurs sur 5 tâches réelles (`bug-fix`, `long-mission`,
+  `feature`, `document`, `audit`) avec vérification déterministe, fichiers
+  protégés contrôlés et métriques de diff (fichiers, ajouts, suppressions).
+  Options `--agent`, `--task`, `--repeat`, `--timeout`, `--dry-run`, `--list`,
+  `--output`, `--json`, `--keep` ; isolation totale (dossiers temporaires,
+  secrets par env, base en lecture seule).
+- **Rapport de référence** : `benchmarks/results/fleet-2.22.6.json` et synthèse
+  dans `docs/BENCHMARK.md`.
+
+### Corrigé
+- **Build AppImage** : `scripts/build-appimage.sh` remplace le contournement
+  manuel (`chmod -R a+rX`, `umask 022`, `linuxdeploy` lancé à la main).
+  `appimagetool` refusait les icônes et le `.desktop` en mode 0600 (permissions
+  des sources + cache `appimage_deb` résiduel) ; le script normalise les
+  permissions, nettoie `target/release/bundle/appimage{,_deb}` et produit
+  l'AppImage en une commande.
+- **Crush** : la configuration est exposée via `CRUSH_GLOBAL_CONFIG` dans un
+  répertoire global isolé (`crush.json` 0600) ; l'ancienne variable
+  `CRUSH_CONFIG` est ignorée par Crush v1, qui affichait « No providers
+  configured » hors du dossier de travail. Bug révélé par le benchmark Flotte.
+- **Benchmark Flotte** : les plans persistants (Hermes) utilisent un cache
+  dédié (`~/.cache/glm-desktop/fleet-benchmark/<agent>`) au lieu d'un dossier
+  temporaire recopié à chaque run ; les échecs incluent un extrait assaini de
+  la sortie du CLI.
+- **Sonde réelle** : les plans persistants (Hermes) utilisent le cache
+  `~/.cache/glm-desktop/fleet/<agent>` en sonde profonde au lieu du dossier
+  temporaire, évitant un dossier `/tmp` d'environ 500 Mo et un gateway
+  résiduel à chaque `glm doctor agents --deep`.
+
+### Vérifié
+- **Benchmark Flotte** : `glm benchmark agents` sur les 18 agents configurés et
+  5 tâches réelles : **90/90 réussis** (100 %), 0 échec de vérification,
+  0 fichier protégé modifié, 829,1 s cumulées ; durées moyennes de 3,6 s (Pi)
+  à 22,1 s (OpenClaw) par tâche. Rapport
+  `benchmarks/results/fleet-2.22.6.json`.
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo test --workspace` : **667 passés / 0 échec / 24 ignorés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (`345 tests / 76 fichiers`), `pnpm build` et
+  `pnpm e2e` : OK.
+
+### Assets
+- `glm-desktop-2.22.6-1-x86_64.pkg.tar.zst` (`20 748 314` octets, SHA256
+  `dd5293680a4083ffa31c924a821661992f64ff43e04ad79cc516ef2b569a436f`) ;
+- `GLM-Desktop_2.22.6_amd64.AppImage` (`122 956 280` octets, SHA256
+  `0772fb9ab6557289aaa8b346aa8e71f9b2e7470fda05631ed0ac6ad075794d2f`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.6-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- ``pkexec pacman -U` du paquet 2.22.6 OK : `pacman -Q glm-desktop` =
+  `2.22.6-1`, `glm --version` = `glm 2.22.6`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0), 18 adaptateurs
+  détectés. `glm benchmark agents --dry-run` valide les 5 fixtures. Sonde
+  réelle finale `glm doctor agents --deep` sur le binaire installé :
+  **18/18 validés**, 0 échec (exit 0 ; durées de 2.3 à
+  28.7 s), sans dossier `/tmp` résiduel pour Hermes. AppImage
+  produite en une commande par `scripts/build-appimage.sh` (bundling
+  Tauri/linuxdeploy direct, permissions 0644 de l'AppDir vérifiées), non
+  lancée pour éviter l'intégration automatique AppImageLauncher.`
+
 ## [2.22.5] — 2026-12-22
 
 ### Modifié

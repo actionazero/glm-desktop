@@ -125,7 +125,7 @@ pub enum EndpointMode {
     Hermes,
     /// Patch DSH `cordis` 0600 avec `apiKeyEnv` et modèle par défaut.
     Dsh,
-    /// Configuration JSON Crush 0600 (`crush.json`) avec clé via env.
+    /// Configuration JSON Crush 0600 (`crush.json`) dans un répertoire global isolé.
     Crush,
     /// Configuration JSON Droid 0600 passée par `--settings`.
     Droid,
@@ -341,7 +341,7 @@ impl EndpointBinding {
             EndpointMode::Claude => "CLAUDE_CONFIG_DIR + settings.json 0600 + env".into(),
             EndpointMode::Hermes => "HERMES_HOME + config.yaml 0600 + env".into(),
             EndpointMode::Dsh => "DSH_HOME + patch.yml 0600 + env".into(),
-            EndpointMode::Crush => "CRUSH_CONFIG + crush.json 0600 + env".into(),
+            EndpointMode::Crush => "CRUSH_GLOBAL_CONFIG + crush.json 0600 + env".into(),
             EndpointMode::Droid => "--settings settings.json 0600 + env".into(),
             EndpointMode::Pi => "PI_CODING_AGENT_DIR + models.json 0600 + env".into(),
             EndpointMode::Openclaw => "OPENCLAW_CONFIG_PATH + openclaw.json 0600 + env".into(),
@@ -693,8 +693,8 @@ fn crush_plan(
 ) -> EndpointPlan {
     let model_id = model.unwrap_or("default");
     let mut env = vec![(
-        String::from("CRUSH_CONFIG"),
-        format!("{FLEET_DIR_TOKEN}/crush.json"),
+        String::from("CRUSH_GLOBAL_CONFIG"),
+        FLEET_DIR_TOKEN.to_string(),
     )];
     env.extend(key_env(key));
     let mut provider = json!({
@@ -1168,7 +1168,7 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             model_flag: None,
             host_path: None,
         },
-        // Crush : crush.json 0600 avec api_key référencée par env.
+        // Crush : crush.json 0600 dans CRUSH_GLOBAL_CONFIG, clé via env.
         "crush" => EndpointBinding {
             protocols: ALL_PROTOCOLS,
             mode: EndpointMode::Crush,
@@ -1663,6 +1663,22 @@ mod tests {
         assert!(crate::adapter::builtins()
             .iter()
             .all(|spec| spec.id != "amazon-q"));
+    }
+
+    #[test]
+    fn crush_uses_isolated_global_config_directory() {
+        let binding = builtin_binding("crush").expect("liaison crush");
+        let plan = binding.apply(
+            &target("https://api.deepseek.com/v1", Some("deepseek-flash")),
+            None,
+        );
+        assert!(plan
+            .env
+            .contains(&("CRUSH_GLOBAL_CONFIG".into(), FLEET_DIR_TOKEN.into())));
+        assert!(!plan.env.iter().any(|(key, _)| key == "CRUSH_CONFIG"));
+        let file = plan.files.first().expect("crush.json");
+        assert_eq!(file.name, "crush.json");
+        assert_eq!(file.mode, CONFIG_FILE_MODE);
     }
 
     #[test]

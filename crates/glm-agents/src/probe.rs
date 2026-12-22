@@ -6,7 +6,7 @@
 //! aucune sortie brute, aucun secret, n'est journalisé.
 
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -155,8 +155,8 @@ pub fn probe_spec(spec: &AgentSpec, timeout_secs: u64) -> AgentProbeResult {
 
 /// Variante utilisée par `glm doctor agents --deep` lorsqu'un endpoint est
 /// configuré pour l'agent : le plan d'injection (env, arguments, fichiers
-/// privés) est matérialisé dans le dossier temporaire de la sonde, jamais
-/// dans la configuration utilisateur.
+/// privés) est matérialisé dans le dossier temporaire de la sonde. Les plans
+/// persistants (Hermes) utilisent leur cache dédié hors du dossier temporaire.
 pub fn probe_spec_with_plan(
     spec: &AgentSpec,
     plan: Option<&EndpointPlan>,
@@ -169,6 +169,25 @@ pub fn probe_spec_with_plan(
         Err(error) => return failed_result(started, None, format!("dossier temporaire : {error}")),
     };
     let directory_text = directory.path().to_string_lossy().into_owned();
+    let persistent_dir = plan
+        .filter(|plan| plan.persistent)
+        .map(|_| persistent_home(spec));
+    if let Some(config_dir) = &persistent_dir {
+        if let Err(error) = std::fs::create_dir_all(config_dir) {
+            return failed_result(
+                started,
+                None,
+                format!("dossier de configuration persistant : {error}"),
+            );
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(config_dir, std::fs::Permissions::from_mode(0o700));
+        }
+    }
+    let config_root = persistent_dir.as_deref().unwrap_or(directory.path());
+    let config_text = config_root.to_string_lossy().into_owned();
     let (binary, template_args) =
         match spec.build_command(PROBE_MISSION, &directory_text, timeout_secs) {
             Ok(command) => command,
@@ -194,9 +213,9 @@ pub fn probe_spec_with_plan(
                     format!("nom de fichier de configuration invalide : {}", file.name),
                 );
             }
-            let path = directory.path().join(relative);
+            let path = config_root.join(relative);
             if let Some(parent) = path.parent() {
-                if parent != directory.path() {
+                if parent != config_root {
                     if let Err(error) = std::fs::create_dir_all(parent) {
                         return failed_result(
                             started,
@@ -214,7 +233,7 @@ pub fn probe_spec_with_plan(
                     }
                 }
             }
-            let content = file.content.replace(FLEET_DIR_TOKEN, &directory_text);
+            let content = file.content.replace(FLEET_DIR_TOKEN, &config_text);
             if let Err(error) = std::fs::write(&path, content) {
                 return failed_result(started, None, format!("écriture {} : {error}", file.name));
             }
@@ -234,17 +253,17 @@ pub fn probe_spec_with_plan(
         }
         for (key, value) in &plan.env {
             env.retain(|(candidate, _)| candidate != key);
-            env.push((key.clone(), value.replace(FLEET_DIR_TOKEN, &directory_text)));
+            env.push((key.clone(), value.replace(FLEET_DIR_TOKEN, &config_text)));
         }
         pre_args = plan
             .pre_args
             .iter()
-            .map(|value| value.replace(FLEET_DIR_TOKEN, &directory_text))
+            .map(|value| value.replace(FLEET_DIR_TOKEN, &config_text))
             .collect();
         post_args = plan
             .args
             .iter()
-            .map(|value| value.replace(FLEET_DIR_TOKEN, &directory_text))
+            .map(|value| value.replace(FLEET_DIR_TOKEN, &config_text))
             .collect();
     }
     let mut args = pre_args;
@@ -388,6 +407,23 @@ fn json_contains_ok(value: &serde_json::Value) -> bool {
     }
 }
 
+/// Cache persistant des plans qui l'exigent (profil Hermes), aligné sur
+/// l'application (`~/.cache/glm-desktop/fleet/<agent>`).
+fn persistent_home(spec: &AgentSpec) -> PathBuf {
+    if let Some(custom) = std::env::var_os("GLM_FLEET_HOME") {
+        let path = PathBuf::from(custom);
+        if path.is_absolute() {
+            return path;
+        }
+    }
+    let base = std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
+        .unwrap_or_else(std::env::temp_dir);
+    base.join("glm-desktop").join("fleet").join(&spec.id)
+}
+
 fn failed_result(started: Instant, exit_code: Option<i32>, error: String) -> AgentProbeResult {
     AgentProbeResult {
         success: false,
@@ -496,6 +532,40 @@ mod tests {
         };
         let result = probe_spec_with_plan(&spec, Some(&plan), 5);
         assert!(result.success, "sonde avec plan : {result:?}");
+    }
+
+    #[test]
+    fn persistent_plan_uses_dedicated_cache_outside_probe_directory() {
+        let directory = tempfile::tempdir().expect("répertoire");
+        let cache = tempfile::tempdir().expect("cache");
+        let previous = std::env::var_os("GLM_FLEET_HOME");
+        std::env::set_var("GLM_FLEET_HOME", cache.path());
+        let spec = script_spec(
+            directory.path(),
+            "agent-persistent",
+            "test -f \"$HERMES_HOME/config.yaml\" || exit 7\n\
+             cat > .glm-probe <<'EOF'\nOK\nEOF\n\
+             echo OK\n",
+        );
+        let plan = EndpointPlan {
+            env: vec![("HERMES_HOME".into(), FLEET_DIR_TOKEN.into())],
+            pre_args: Vec::new(),
+            args: Vec::new(),
+            files: vec![EndpointFile {
+                name: "config.yaml".into(),
+                content: "provider: test\n".into(),
+                mode: 0o600,
+            }],
+            persistent: true,
+        };
+        let result = probe_spec_with_plan(&spec, Some(&plan), 5);
+        match previous {
+            Some(value) => std::env::set_var("GLM_FLEET_HOME", value),
+            None => std::env::remove_var("GLM_FLEET_HOME"),
+        }
+        assert!(result.success, "sonde persistante : {result:?}");
+        assert!(cache.path().join("config.yaml").is_file());
+        assert!(!directory.path().join("config.yaml").exists());
     }
 
     #[test]

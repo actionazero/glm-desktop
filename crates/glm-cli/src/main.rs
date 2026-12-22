@@ -2,6 +2,7 @@
 //! outils de bibliothèque (conversations, automatisations, prompts).
 
 mod args;
+mod benchmark;
 mod chat;
 mod conversations;
 mod doctor;
@@ -33,6 +34,7 @@ fn dispatch(global: &Global, args: &[String]) -> ExitCode {
             Some("agents") => doctor::run_agents(&args[2..], global.db.as_deref()),
             _ => doctor::run_doctor(),
         },
+        Some("benchmark") => benchmark::run(global, &args[1..]),
         Some("serve") => serve::run(global, &args[1..]),
         Some("models") => chat::models(global, &args[1..]),
         Some("chat") => chat::chat(global, &args[1..]),
@@ -64,6 +66,7 @@ Usage :
   glm doctor                        Diagnostic matériel, Ollama, agents et outils
   glm doctor agents [--deep]        Liste les adaptateurs ; --deep sonde chaque binaire
   glm doctor benchmark [--model m]  Benchmark réel (latence, tok/s, VRAM/RAM)
+  glm benchmark agents [options]    Benchmark reproductible de la Flotte (18 agents)
   glm serve [--port 8765] [--token <jeton>]
                                     Serveur local compatible OpenAI (127.0.0.1)
   glm models [--json]               Modèles des providers actifs

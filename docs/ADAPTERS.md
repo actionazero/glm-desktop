@@ -15,7 +15,7 @@ La sonde réelle `glm doctor agents --deep` met à jour un statut persistant par
 | Codex CLI | `codex` | `codex` | `ndjson` | `codex exec --json --ignore-user-config --skip-git-repo-check --sandbox workspace-write "{{mission}}"` | Oui (mission réelle) | `codex-flags` — -c provider glm-fleet + env GLM_FLEET_API_KEY |
 | Gemini CLI | `gemini` | `gemini` | `json` | `gemini --skip-trust -p "{{mission}}" --output-format json --yolo` | Oui (mission réelle) | `env` — env GOOGLE_GEMINI_BASE_URL / GEMINI_API_KEY / -m <modele> / GEMINI_CLI_AUTH_OVERRIDE |
 | Goose | `goose` | `goose` | `json` | `goose run -t "{{mission}}" --no-session --output-format json` | Oui (mission réelle) | `env` — env OPENAI_HOST / OPENAI_API_KEY / GOOSE_MODEL / GOOSE_PROVIDER |
-| Crush | `crush` | `crush` | `plain` | `crush -y run "{{mission}}"` | Oui (mission réelle) | `crush-config` — CRUSH_CONFIG + crush.json 0600 + env |
+| Crush | `crush` | `crush` | `plain` | `crush -y run "{{mission}}"` | Oui (mission réelle) | `crush-config` — CRUSH_GLOBAL_CONFIG + crush.json 0600 + env |
 | Qwen Code | `qwen` | `qwen` | `json` | `qwen -p "{{mission}}" --output-format json --yolo` | Oui (mission réelle) | `env` — env OPENAI_BASE_URL / OPENAI_API_KEY / OPENAI_MODEL |
 | GitHub Copilot CLI | `copilot` | `copilot` | `plain` | `copilot -p "{{mission}}" --allow-all-tools` | Oui (mission réelle) | `env` — env COPILOT_PROVIDER_BASE_URL / COPILOT_PROVIDER_API_KEY / COPILOT_MODEL / COPILOT_PROVIDER_TYPE |
 | Droid | `droid` | `droid` | `ndjson` | `droid exec --auto medium -o stream-json "{{mission}}"` | Oui (mission réelle) | `droid-settings` — --settings settings.json 0600 + env |
@@ -40,7 +40,7 @@ Chaque liaison utilise la même discipline : clé API transmise par variable d'e
 | Codex CLI (`codex`) | `codex-flags` | openai | -c provider glm-fleet + env GLM_FLEET_API_KEY |
 | Gemini CLI (`gemini`) | `env` | gemini | env GOOGLE_GEMINI_BASE_URL / GEMINI_API_KEY / -m <modele> / GEMINI_CLI_AUTH_OVERRIDE |
 | Goose (`goose`) | `env` | openai | env OPENAI_HOST / OPENAI_API_KEY / GOOSE_MODEL / GOOSE_PROVIDER |
-| Crush (`crush`) | `crush-config` | openai, anthropic, gemini | CRUSH_CONFIG + crush.json 0600 + env |
+| Crush (`crush`) | `crush-config` | openai, anthropic, gemini | CRUSH_GLOBAL_CONFIG + crush.json 0600 + env |
 | Qwen Code (`qwen`) | `env` | openai | env OPENAI_BASE_URL / OPENAI_API_KEY / OPENAI_MODEL |
 | GitHub Copilot CLI (`copilot`) | `env` | openai | env COPILOT_PROVIDER_BASE_URL / COPILOT_PROVIDER_API_KEY / COPILOT_MODEL / COPILOT_PROVIDER_TYPE |
 | Droid (`droid`) | `droid-settings` | openai, anthropic, gemini | --settings settings.json 0600 + env |

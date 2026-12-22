@@ -22,8 +22,9 @@ glm-server.workspace = true
 glm-plugins.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tempfile = "3"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "blocking"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time", "process", "io-util"] }
 tokio-util.workspace = true
 
 [dev-dependencies]
