@@ -238,8 +238,8 @@ fn builtin(
     )
 }
 
-/// Les 23 adaptateurs intégrés (Amazon Q a migré vers Kiro CLI et n'est plus
-/// déclaré séparément).
+/// Les 19 adaptateurs intégrés (les agents exigeant un compte éditeur —
+/// Amp, Cursor CLI, Kiro CLI et Plandex — ont été retirés du registre).
 pub fn builtins() -> Vec<AgentSpec> {
     vec![
         builtin(
@@ -300,7 +300,7 @@ pub fn builtins() -> Vec<AgentSpec> {
             OutputFormat::Json,
             "curl -fsSL https://github.com/block/goose/releases/download/stable/download_cli.sh | bash",
             "https://block.github.io/goose/docs/guides/goose-cli-commands/",
-            false,
+            true,
         ),
         builtin(
             "crush",
@@ -310,17 +310,7 @@ pub fn builtins() -> Vec<AgentSpec> {
             OutputFormat::Plain,
             "npm install -g @charmland/crush",
             "https://crush.charm.land/reference/cli",
-            false,
-        ),
-        builtin(
-            "amp",
-            "Amp",
-            "amp",
-            r#"amp -x "{{mission}}""#,
-            OutputFormat::Plain,
-            "npm install -g @sourcegraph/amp",
-            "https://ampcode.com/docs/cli/execute-mode",
-            false,
+            true,
         ),
         builtin(
             "qwen",
@@ -330,7 +320,7 @@ pub fn builtins() -> Vec<AgentSpec> {
             OutputFormat::Json,
             "npm install -g @qwen-code/qwen-code",
             "https://qwenlm.github.io/qwen-code-docs/en/users/overview/",
-            false,
+            true,
         ),
         builtin(
             "copilot",
@@ -340,7 +330,7 @@ pub fn builtins() -> Vec<AgentSpec> {
             OutputFormat::Plain,
             "npm install -g @github/copilot",
             "https://docs.github.com/copilot/concepts/agents/about-copilot-cli",
-            false,
+            true,
         ),
         builtin(
             "droid",
@@ -350,7 +340,7 @@ pub fn builtins() -> Vec<AgentSpec> {
             OutputFormat::Ndjson,
             "curl -fsSL https://app.factory.ai/cli | sh",
             "https://docs.factory.ai/docs/droid-exec/overview",
-            false,
+            true,
         ),
         builtin(
             "iflow",
@@ -360,17 +350,7 @@ pub fn builtins() -> Vec<AgentSpec> {
             OutputFormat::Plain,
             "npm i -g @iflow-ai/iflow-cli",
             "https://github.com/iflow-ai/iflow-cli",
-            false,
-        ),
-        builtin(
-            "plandex",
-            "Plandex",
-            "plandex",
-            r#"plandex tell "{{mission}}" --apply --auto-exec --auto-load-context --auto-update-context --skip-menu"#,
-            OutputFormat::Plain,
-            "curl -sL https://plandex.ai/install.sh | bash",
-            "https://docs.plandex.ai/",
-            false,
+            true,
         ),
         builtin(
             "hermes",
@@ -390,7 +370,7 @@ pub fn builtins() -> Vec<AgentSpec> {
             OutputFormat::Plain,
             "npm install -g @earendil-works/pi-coding-agent",
             "https://pi.dev/docs",
-            false,
+            true,
         ),
         builtin(
             "openclaw",
@@ -400,7 +380,7 @@ pub fn builtins() -> Vec<AgentSpec> {
             OutputFormat::Plain,
             "curl -fsSL https://openclaw.ai/install.sh | bash",
             "https://clawdocs.org/reference/cli",
-            false,
+            true,
         ),
         builtin(
             "antigravity",
@@ -410,7 +390,7 @@ pub fn builtins() -> Vec<AgentSpec> {
             OutputFormat::Plain,
             "curl -fsSL https://antigravity.google/cli/install.sh | bash",
             "https://antigravity.google/docs/cli/",
-            false,
+            true,
         ),
         builtin(
             "kimi",
@@ -420,27 +400,7 @@ pub fn builtins() -> Vec<AgentSpec> {
             OutputFormat::Plain,
             "curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash",
             "https://www.kimi.ai/academy/kimi-code-cheat-sheet",
-            false,
-        ),
-        builtin(
-            "cursor",
-            "Cursor CLI",
-            "cursor-agent",
-            r#"cursor-agent -p "{{mission}}" --force"#,
-            OutputFormat::Plain,
-            "curl https://cursor.com/install -fsS | bash",
-            "https://cursor.com/docs/cli/headless",
-            false,
-        ),
-        builtin(
-            "kiro",
-            "Kiro CLI",
-            "kiro-cli",
-            r#"kiro-cli chat --no-interactive "{{mission}}""#,
-            OutputFormat::Plain,
-            "curl -fsSL https://cli.kiro.dev/install | bash",
-            "https://kiro.dev/docs/cli/",
-            false,
+            true,
         ),
         builtin(
             "vibe",
@@ -450,7 +410,7 @@ pub fn builtins() -> Vec<AgentSpec> {
             OutputFormat::Plain,
             "curl -LsSf https://mistral.ai/vibe/install.sh | bash",
             "https://github.com/mistralai/mistral-vibe",
-            false,
+            true,
         ),
         builtin(
             "cline",
@@ -460,7 +420,7 @@ pub fn builtins() -> Vec<AgentSpec> {
             OutputFormat::Plain,
             "npm install -g cline",
             "https://docs.cline.bot/usage/cli-overview",
-            false,
+            true,
         ),
         builtin_with_avatar(
             "dsh",
@@ -779,14 +739,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn registry_has_twenty_three_unique_builtins() {
+    fn registry_has_nineteen_unique_builtins() {
         let agents = builtins();
-        assert_eq!(agents.len(), 23);
+        assert_eq!(agents.len(), 19);
         let mut ids: Vec<&str> = agents.iter().map(|agent| agent.id.as_str()).collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 23);
-        assert!(agents.iter().all(|agent| agent.id != "amazon-q"));
+        assert_eq!(ids.len(), 19);
+        for removed in ["amazon-q", "amp", "cursor", "kiro", "plandex"] {
+            assert!(
+                agents.iter().all(|agent| agent.id != removed),
+                "{removed} retiré"
+            );
+        }
         assert!(agents.iter().all(|agent| !agent.doc_url.is_empty()));
         assert!(agents
             .iter()
@@ -802,15 +767,8 @@ mod tests {
             .filter(|agent| agent.endpoint.is_some())
             .count();
         let validated = agents.iter().filter(|agent| agent.validated).count();
-        assert_eq!(routable, agents.len() - 3);
-        assert_eq!(validated, 7);
-        for id in ["amp", "cursor", "kiro"] {
-            let spec = agents
-                .iter()
-                .find(|agent| agent.id == id)
-                .unwrap_or_else(|| panic!("agent {id}"));
-            assert!(spec.endpoint.is_none(), "{id} n'est pas routable");
-        }
+        assert_eq!(routable, agents.len());
+        assert_eq!(validated, agents.len());
     }
 
     fn dsh_spec() -> AgentSpec {
@@ -1024,9 +982,9 @@ mod tests {
     }
 
     #[test]
-    fn detection_returns_twenty_three_entries() {
+    fn detection_returns_nineteen_entries() {
         let agents = detect_all();
-        assert_eq!(agents.len(), 23);
+        assert_eq!(agents.len(), 19);
         assert!(agents.iter().all(|agent| !agent.id.is_empty()));
         assert!(agents.iter().all(|agent| agent.kind == AgentKind::Builtin));
         assert!(agents.iter().all(|agent| agent.probe.is_none()));

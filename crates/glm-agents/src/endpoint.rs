@@ -129,8 +129,6 @@ pub enum EndpointMode {
     Crush,
     /// Configuration JSON Droid 0600 passée par `--settings`.
     Droid,
-    /// Configuration JSON Plandex 0600 dans un `PLANDEX_HOME` isolé.
-    Plandex,
     /// `models.json` Pi 0600 dans un `PI_CODING_AGENT_DIR` isolé.
     Pi,
     /// Configuration JSON OpenClaw 0600 via `OPENCLAW_CONFIG_PATH`.
@@ -286,7 +284,6 @@ impl EndpointBinding {
             EndpointMode::Dsh => dsh_plan(&base, key, model, target.protocol),
             EndpointMode::Crush => crush_plan(&base, key, model, target.protocol),
             EndpointMode::Droid => droid_plan(&base, key, model, target.protocol),
-            EndpointMode::Plandex => plandex_plan(&base, key, model, target.protocol),
             EndpointMode::Pi => pi_plan(&base, key, model, target.protocol),
             EndpointMode::Openclaw => openclaw_plan(&base, key, model, target.protocol),
             EndpointMode::Cline => cline_plan(&base, key, model, target.protocol),
@@ -308,7 +305,6 @@ impl EndpointBinding {
             EndpointMode::Dsh => "dsh-patch",
             EndpointMode::Crush => "crush-config",
             EndpointMode::Droid => "droid-settings",
-            EndpointMode::Plandex => "plandex-home",
             EndpointMode::Pi => "pi-models",
             EndpointMode::Openclaw => "openclaw-config",
             EndpointMode::Cline => "cline-config",
@@ -351,7 +347,6 @@ impl EndpointBinding {
             EndpointMode::Dsh => "DSH_HOME + patch.yml 0600 + env".into(),
             EndpointMode::Crush => "CRUSH_CONFIG + crush.json 0600 + env".into(),
             EndpointMode::Droid => "--settings settings.json 0600 + env".into(),
-            EndpointMode::Plandex => "PLANDEX_HOME + models.json 0600 + env".into(),
             EndpointMode::Pi => "PI_CODING_AGENT_DIR + models.json 0600 + env".into(),
             EndpointMode::Openclaw => "OPENCLAW_CONFIG_PATH + openclaw.json 0600 + env".into(),
             EndpointMode::Cline => "CLINE_CONFIG_PATH + cline.json 0600 + env".into(),
@@ -783,40 +778,6 @@ fn droid_plan(
     }
 }
 
-fn plandex_plan(
-    base: &str,
-    key: Option<&str>,
-    model: Option<&str>,
-    protocol: EndpointProtocol,
-) -> EndpointPlan {
-    let model_id = model.unwrap_or("default");
-    let mut env = vec![(String::from("PLANDEX_HOME"), FLEET_DIR_TOKEN.to_string())];
-    env.extend(key_env(key));
-    let mut custom = json!({
-        "name": "glm-fleet",
-        "provider": provider_type(protocol),
-        "baseUrl": base,
-        "model": model_id,
-    });
-    if key.is_some() {
-        custom["apiKeyEnv"] = json!(FLEET_API_KEY_ENV);
-    }
-    let config = json!({ "customModels": [custom] });
-    EndpointPlan {
-        env,
-        pre_args: Vec::new(),
-        args: Vec::new(),
-        files: vec![private_file(
-            "models.json",
-            format!(
-                "{}\n",
-                serde_json::to_string_pretty(&config).unwrap_or_default()
-            ),
-        )],
-        persistent: false,
-    }
-}
-
 fn pi_plan(
     base: &str,
     key: Option<&str>,
@@ -1075,12 +1036,6 @@ const ALL_PROTOCOLS: &[EndpointProtocol] = &[
 /// Liaison d'endpoint des agents intégrés. `None` pour les agents qui ne
 /// fonctionnent qu'avec leur propre compte ou leur propre configuration.
 pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
-    // Amp, Cursor CLI et Kiro CLI s'authentifient uniquement auprès de leur
-    // service éditeur (compte, jeton ou portail dédié) : aucune injection de
-    // fournisseur arbitraire n'est fiable avec ces CLI.
-    if matches!(id, "amp" | "cursor" | "kiro") {
-        return None;
-    }
     let binding = match id {
         // Claude Code : config isolée CLAUDE_CONFIG_DIR (settings 0600 sans
         // secret) pour que ~/.claude/settings.json ne détourne pas le run.
@@ -1227,19 +1182,6 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             model_prefix: "",
             host_path: None,
         },
-        // Amp : endpoint et clé par variables dédiées.
-        "amp" => EndpointBinding {
-            protocols: ALL_PROTOCOLS,
-            mode: EndpointMode::Env,
-            base_url_env: "AMP_URL",
-            api_key_env: "AMP_API_KEY",
-            model_env: Some("AMP_MODEL"),
-            extra: &[],
-            blank: &[],
-            model_flag: None,
-            model_prefix: "",
-            host_path: None,
-        },
         // Droid : settings.json 0600 passé par --settings, clé en env.
         "droid" => EndpointBinding {
             protocols: ALL_PROTOCOLS,
@@ -1266,36 +1208,10 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             model_prefix: "",
             host_path: None,
         },
-        // Cursor CLI : variables CURSOR_*.
-        "cursor" => EndpointBinding {
-            protocols: OPENAI_ONLY,
-            mode: EndpointMode::Env,
-            base_url_env: "CURSOR_BASE_URL",
-            api_key_env: "CURSOR_API_KEY",
-            model_env: Some("CURSOR_MODEL"),
-            extra: &[],
-            blank: &[],
-            model_flag: None,
-            model_prefix: "",
-            host_path: None,
-        },
         // Cline : cline.json 0600 via CLINE_CONFIG_PATH, clé en env.
         "cline" => EndpointBinding {
             protocols: ALL_PROTOCOLS,
             mode: EndpointMode::Cline,
-            base_url_env: "",
-            api_key_env: "",
-            model_env: None,
-            extra: &[],
-            blank: &[],
-            model_flag: None,
-            model_prefix: "",
-            host_path: None,
-        },
-        // Plandex : models.json 0600 dans un PLANDEX_HOME isolé.
-        "plandex" => EndpointBinding {
-            protocols: ALL_PROTOCOLS,
-            mode: EndpointMode::Plandex,
             base_url_env: "",
             api_key_env: "",
             model_env: None,
@@ -1338,19 +1254,6 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             base_url_env: "",
             api_key_env: "",
             model_env: None,
-            extra: &[],
-            blank: &[],
-            model_flag: None,
-            model_prefix: "",
-            host_path: None,
-        },
-        // Kiro CLI : variables KIRO_MODEL_* (alias de migration d'Amazon Q).
-        "kiro" => EndpointBinding {
-            protocols: OPENAI_ONLY,
-            mode: EndpointMode::Env,
-            base_url_env: "KIRO_MODEL_BASE_URL",
-            api_key_env: "KIRO_MODEL_API_KEY",
-            model_env: Some("KIRO_MODEL_NAME"),
             extra: &[],
             blank: &[],
             model_flag: None,
@@ -1794,7 +1697,6 @@ mod tests {
             "droid",
             "crush",
             "cline",
-            "plandex",
             "pi",
             "openclaw",
             "antigravity",
@@ -1812,9 +1714,7 @@ mod tests {
     #[test]
     fn new_file_bindings_are_private_and_never_embed_the_secret() {
         let secret = "sk-test-secret";
-        for id in [
-            "droid", "crush", "plandex", "pi", "openclaw", "vibe", "iflow",
-        ] {
+        for id in ["droid", "crush", "pi", "openclaw", "vibe", "iflow"] {
             let binding = builtin_binding(id).unwrap_or_else(|| panic!("liaison {id}"));
             let plan = binding.apply(
                 &target("http://127.0.0.1:8799/v1", Some("mock-model")),
@@ -1835,10 +1735,10 @@ mod tests {
                 "{id} : clé absente de l'environnement"
             );
         }
-        for id in ["amp", "cursor", "kiro"] {
+        for id in ["amp", "cursor", "kiro", "plandex"] {
             assert!(
                 builtin_binding(id).is_none(),
-                "{id} doit rester lié au compte éditeur"
+                "{id} a été retiré du registre"
             );
         }
         let cline = builtin_binding("cline").expect("liaison cline");
@@ -1906,16 +1806,10 @@ mod tests {
     #[test]
     fn all_builtin_routable_ids_have_capability_protocols() {
         for spec in crate::adapter::builtins() {
-            if let Some(binding) = builtin_binding(&spec.id) {
-                assert!(!binding.capability().protocols.is_empty());
-                assert!(!binding.injection_summary().is_empty());
-            } else {
-                assert!(
-                    matches!(spec.id.as_str(), "amp" | "cursor" | "kiro"),
-                    "{} devrait être routable",
-                    spec.id
-                );
-            }
+            let binding = builtin_binding(&spec.id)
+                .unwrap_or_else(|| panic!("{} devrait être routable", spec.id));
+            assert!(!binding.capability().protocols.is_empty());
+            assert!(!binding.injection_summary().is_empty());
         }
     }
 }

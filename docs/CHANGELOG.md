@@ -2,6 +2,52 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.4] — 2026-12-22
+
+### Modifié
+- **Retrait des agents à compte éditeur** : Amp, Cursor CLI, Kiro CLI et
+  Plandex sont retirés de la Flotte (registre, endpoints, UI, documentation).
+  Ils exigent une authentification ou un compte éditeur et ne peuvent pas être
+  routés de façon fiable.
+- **Flotte** : 19 adaptateurs intégrés restants, tous routables et validés par
+  la sonde réelle ; les réglages `fleet.agentEndpoint.*` et
+  `fleet.agentProbe.*` des agents retirés sont nettoyés.
+- **Documentation** : `docs/ADAPTERS.md` régénéré (19 adaptateurs, section
+  « Adaptateurs retirés »), README et page de l'application alignés.
+
+### Corrigé
+- **Sonde réelle** : la détection du mot `OK` dans la sortie gère désormais les
+  JSON indentés précédés d'avertissements et les échappements `\n` ; Gemini CLI
+  pouvait créer `.glm-probe` avec `OK` tout en étant marqué en échec.
+
+### Vérifié
+- **Test long multi-fichiers** (projet Python `calc.py` + `test_calc.py` avec
+  4 tests unittest, vérification déterministe de l'API et des tests) sur les
+  19 agents configurés : **19/19 réussis**, durées de 2,8 s (Pi) à 32,2 s
+  (Hermes), 176,6 s au total.
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo test --workspace` : **662 passés / 0 échec / 24 ignorés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (345 tests / 76 fichiers),
+  `pnpm build` et `pnpm e2e` (40/40, axe 0) : OK.
+
+### Assets
+- `glm-desktop-2.22.4-1-x86_64.pkg.tar.zst` (`20 641 250` octets, SHA256
+  `5db9ca70f9516e0e49c6ce8d4ba67212f64dd110a7fd1b60092a82c7f5699234`) ;
+- `GLM-Desktop_2.22.4_amd64.AppImage` (`122 952 184` octets, SHA256
+  `9603cc172ce0493307b91c79dfe6e1c985509b047207f6aed4503e52f1a2bad1`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.4-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.22.4 OK : `pacman -Q glm-desktop` =
+  `2.22.4-1`, `glm --version` = `glm 2.22.4`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0), 19 adaptateurs
+  détectés. Sonde réelle finale `glm doctor agents --deep` sur le binaire
+  installé : **19/19 validés**, 0 échec (exit 0 ; durées de 2,8 à 42,8 s).
+  AppImage produite et signée (bundling final via `linuxdeploy` avec
+  `APPIMAGE_EXTRACT_AND_RUN=1` et `umask 022`), non lancée pour éviter
+  l'intégration automatique AppImageLauncher.
+
 ## [2.22.3] — 2026-12-22
 
 ### Ajouté

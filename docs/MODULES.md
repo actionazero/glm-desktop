@@ -19,7 +19,7 @@ sans centre de gravité.
 |---|---|---|---|
 | Chat multi-provider | Cœur validé | Tests Rust/Vitest, streaming, tool-calling, budgets | Ollama, OpenAI-compatible, Anthropic, Gemini |
 | Missions internes | Cœur validé | Suite Rust complète, benchmark 5/5 sur DeepSeek (mono-modèle), runner multi-modèles, runs répétés et dépôts réels, reprise, worktrees, vérification | Le différenciateur principal |
-| Flotte d'agents | Cœur validé | 23 adaptateurs, 7 validés par une mission réelle | Les 16 autres sont « à revérifier » (voir ci-dessous) |
+| Flotte d'agents | Cœur validé | 19 adaptateurs, 19 validés par la sonde réelle | Amp, Cursor, Kiro et Plandex retirés (comptes éditeurs) |
 | Studio Git/fichiers | Cœur validé | Tests Rust, E2E, axe 0 | Éditeur, diffs, branches, blame, stash |
 | MCP | Cœur validé | 9 serveurs par défaut, stdio/HTTP/SSE | Client générique conservé |
 | Compétences | Cœur validé | 36 compétences builtin, import, plugins | Correspondance lexicale |
@@ -38,7 +38,7 @@ sans centre de gravité.
 | Galerie d'images | Étendu | Tests, génération locale/cloud | Dépend du matériel ou du provider |
 | Import/export de conversations | Étendu | Tests, formats ChatGPT/Claude/GLM | — |
 | Serveur local compatible OpenAI | Étendu | Tests, `/health`, `/v1/*` | Surface d'intégration, pas le cœur agentique |
-| Adaptateurs non validés | À revérifier | 16/23 non validés par le registre ; filtre Flotte « Validés (sonde) » | `glm doctor agents --deep` met à jour le statut par agent |
+| Adaptateurs de la Flotte | Cœur validé | 19/19 validés par la sonde réelle et le test long ; 4 agents à compte éditeur retirés | `glm doctor agents --deep` met à jour le statut par agent |
 | Connecteurs avec dépendance manquante | À revérifier | État visible dans Connexions et `glm doctor` | Ne pas promettre « prêt à l'emploi » |
 | Plugins d'exemple | À revérifier | `examples/plugin-hello` | Démonstration du format, pas un module produit |
 | YouTube & Studio vidéo | Retiré | Retiré en 2.18.1 (introduit en 2.14.0) | Conservé dans l'historique Git et les migrations |
@@ -81,7 +81,7 @@ application de cette règle : on retire avant de diluer.
 
 ## Références
 
-- [ADAPTERS.md](ADAPTERS.md) : registre généré des 23 adaptateurs et de leurs
-  7 validations réelles.
+- [ADAPTERS.md](ADAPTERS.md) : registre généré des 19 adaptateurs et de leur
+  validation par la sonde réelle.
 - [BENCHMARK.md](BENCHMARK.md) : protocole, tâches et résultats.
 - [DECISIONS.md](DECISIONS.md) : décisions D061 (retrait) et D062 (périmètre).

@@ -107,6 +107,24 @@ pub fn sanitize_probe_output(input: &str) -> String {
     }
 }
 
+/// Détecte le mot `OK` même s'il est entouré de ponctuation, de backticks ou
+/// collé à des échappements JSON (`\n\nOK"`) dans une sortie joliment indentée.
+fn contains_ok_word(text: &str) -> bool {
+    text.match_indices("OK").any(|(index, _)| {
+        let prefix = &text[..index];
+        let before_ok = match prefix.chars().next_back() {
+            None => true,
+            Some(character) if !character.is_alphanumeric() => true,
+            Some(_) => {
+                prefix.ends_with("\\n") || prefix.ends_with("\\r") || prefix.ends_with("\\t")
+            }
+        };
+        let after = text[index + 2..].chars().next();
+        let after_ok = after.is_none_or(|character| !character.is_alphanumeric());
+        before_ok && after_ok
+    })
+}
+
 fn detect_output_format(output: &str) -> (String, usize) {
     let lines: Vec<&str> = output
         .lines()
@@ -324,9 +342,7 @@ pub fn probe_spec_with_plan(
     let file_ok = std::fs::read_to_string(directory.path().join(PROBE_FILE))
         .map(|content| content.trim() == "OK")
         .unwrap_or(false);
-    let output_contains_ok = combined
-        .split_whitespace()
-        .any(|word| word.trim_matches(|character: char| !character.is_alphanumeric()) == "OK")
+    let output_contains_ok = contains_ok_word(&combined)
         || combined
             .lines()
             .filter_map(|line| serde_json::from_str::<serde_json::Value>(line.trim()).ok())
@@ -502,6 +518,31 @@ mod tests {
         let serialized = serde_json::to_string(&status).expect("json");
         assert!(!serialized.contains("sk-supersecret-1234567"));
         assert!(status.key().ends_with("agent-fail"));
+    }
+
+    #[test]
+    fn detects_ok_in_pretty_json_with_warnings_and_escaped_newlines() {
+        let payload = "Warning: terminal\n{\n  \"response\": \"Fichier créé.\\n\\nOK\"\n}";
+        assert!(contains_ok_word(payload));
+        assert!(contains_ok_word("`` `OK`. ``"));
+        assert!(!contains_ok_word("{\"response\":\"OKAY\"}"));
+        assert!(!contains_ok_word("BOOK"));
+    }
+
+    #[test]
+    fn probe_accepts_pretty_json_preceded_by_warnings() {
+        let directory = tempfile::tempdir().expect("répertoire");
+        let spec = script_spec(
+            directory.path(),
+            "agent-pretty-json",
+            "cat > .glm-probe <<'EOF'\nOK\nEOF\n\
+             printf '%s\\n' 'Warning: basic terminal' '{' '  \"response\": \"Fichier créé.\\n\\nOK\"' '}'\n",
+        );
+        let result = probe_spec(&spec, 5);
+        assert!(result.success, "sonde JSON indenté : {result:?}");
+        assert!(result.file_ok);
+        assert!(result.output_contains_ok);
+        assert_eq!(result.output_format, "plain");
     }
 
     #[test]

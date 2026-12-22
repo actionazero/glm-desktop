@@ -702,3 +702,23 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
   routables (authentification service éditeur uniquement) ; Amp reste
   fonctionnel via son service natif, l'UI ne propose plus de fournisseur
   arbitraire pour ces trois agents.
+
+## D068 — Retrait des adaptateurs à compte éditeur
+
+- **Retrait du registre** : Amp, Cursor CLI, Kiro CLI et Plandex sont retirés de
+  `glm_agents::builtins()` et de `builtin_binding` en 2.22.4. Ces CLI exigent
+  une authentification ou un compte éditeur (Amp, Cursor, Kiro) ou un
+  onboarding Plandex et ne peuvent pas être routés de façon fiable vers un
+  fournisseur arbitraire.
+- **Périmètre** : 19 adaptateurs intégrés restants, **19 routables** et
+  **19 validés** par la sonde réelle ; les configurations `fleet.agentEndpoint`
+  et `fleet.agentProbe` des quatre agents retirés sont nettoyées de la base.
+- **Tests** : `docs/ADAPTERS.md` est régénéré (19 adaptateurs, section
+  « Adaptateurs retirés ») ; le registre et l'UI ne proposent plus ces agents.
+- **Sonde réelle** : détection du mot `OK` corrigée pour les sorties JSON
+  indentées précédées d'avertissements et les échappements `\n`
+  (`contains_ok_word`), couverte par deux tests.
+- **Test long (2.22.4)** : mission Python multi-fichiers (`calc.py`,
+  `test_calc.py`, 4 tests `unittest`) exécutée avec les 19 agents configurés et
+  vérifiée de façon déterministe (import/API + `python3 -m unittest -q`) :
+  **19/19 réussis**, de 2,8 s (Pi) à 32,2 s (Hermes), 176,6 s au total.

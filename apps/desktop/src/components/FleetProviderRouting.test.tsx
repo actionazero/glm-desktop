@@ -88,7 +88,6 @@ const ROUTABLE: Array<[string, string, AgentInfo["endpoint"]]> = [
   ["droid", "Droid", ALL_PROTOCOLS],
   ["crush", "Crush", ALL_PROTOCOLS],
   ["cline", "Cline CLI", ALL_PROTOCOLS],
-  ["plandex", "Plandex", ALL_PROTOCOLS],
   ["pi", "Pi Coding Agent", ALL_PROTOCOLS],
   ["openclaw", "OpenClaw", ALL_PROTOCOLS],
   ["antigravity", "Antigravity CLI", { protocol: "gemini", protocols: ["gemini"] }],
@@ -97,12 +96,7 @@ const ROUTABLE: Array<[string, string, AgentInfo["endpoint"]]> = [
 
 // Le registre intégré n'a plus d'agent « compte uniquement » (Amazon Q a
 // migré vers Kiro) ; on garde un cas synthétique pour vérifier le badge.
-const NON_ROUTABLE = [
-  ["amp", "Amp"],
-  ["cursor", "Cursor CLI"],
-  ["kiro", "Kiro CLI"],
-  ["legacy-account", "Agent compte uniquement"],
-] as const;
+const NON_ROUTABLE = [["legacy-account", "Agent compte uniquement"]] as const;
 
 function cardOf(name: string): HTMLElement {
   const card = screen.getByText(name).closest(".agent-card");
