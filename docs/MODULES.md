@@ -60,12 +60,14 @@ sans centre de gravité.
   Connexions, Automatisations, Galerie) et les groupes correspondants de la
   palette ; Avancé les affiche avec le badge « Étendu ». Le choix est persisté
   localement.
-- **Modèle local (16 Go RAM / 6 Go VRAM)** : `qwen3.5:4b` (4,2B, Q4_K_M,
-  vision + outils) est conseillé pour les missions ; `qwen3.5-0.8b-bf16`
-  pour le chat rapide ; `nomic-embed-text` pour les embeddings. Le 4B passe
-  `bug-fix` 2/2 à 900 s (moyenne 390,7 s) et la suite complète **5/5**
-  (2 443,7 s) ; le 0,8B échoue au planificateur et le 9B n'est pas retenu pour
-  6 Go de VRAM. Le doctor et le repli de chat choisissent le plus grand modèle
+- **Modèles locaux (16 Go RAM / 6 Go VRAM)** : `gemma4:e2b` (4,6B, vision +
+  audio + outils) valide le planificateur **5/5** en 62,8 s et corrige
+  `bug-fix` en 218,4 s (tests déterministes OK, 243,2 s au total ; échec du
+  benchmark dû à un JSON de vérificateur invalide) ; `lfm3:1.7b` (1,7B,
+  chat/outils) passe **4/5** en 204,6 s mais dépasse 600 s en mission
+  `bug-fix` ; `qwen3.5:4b` (4,2B) reste la référence historique de la suite
+  complète **5/5** en 2 443,7 s ; `nomic-embed-text` pour les embeddings.
+  Le doctor et le repli de chat choisissent le plus grand modèle
   qui tient dans ~60 % de la VRAM (6 Go → 4B, 12 Go → 9B, 24 Go → 14B,
   32 Go → 32B) ; les modèles < 2B sont signalés « chat seul » et refusés pour
   les missions. Le sélecteur masque embeddings/projections et signale les

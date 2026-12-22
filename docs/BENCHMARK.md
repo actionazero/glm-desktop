@@ -246,6 +246,9 @@ missions ; `qwen3.5-0.8b-bf16` a été testé en complément comme modèle de ch
 | `minicpm5-2b-q4_k_m:latest` | 300 s | 2 | 1/2 | 240,1 s ; 423,2 s | un OK, un timeout |
 | `minicpm5-2b-q4_k_m:latest` | 900 s | 2 | 2/2 | 820,1 s ; 335,4 s | `minicpm5-2b-repeat.json`, moyenne 577,7 s |
 | `qwen3.5:4b` | 900 s | 2 | 2/2 | 348,9 s ; 432,4 s | `qwen3.5-4b-bug-fix-repeat.json`, moyenne 390,7 s |
+| `lfm3:1.7b` (2.22.9) | 600 s | 1 | 0/1 | 638,1 s | timeout `bug-fix`, 43 appels, 2 sous-agents ; planificateur 4/5 |
+| `gemma4:e2b` (2.22.9) | 600 s | 1 | 0/1 | 243,2 s | `bug-fix` corrigé et tests OK en 218,4 s (3 sous-agents) mais vérificateur JSON invalide ; planificateur 5/5 |
+| `lfm3:1.7b` worker + `gemma4:e2b` planificateur (2.22.9) | 300 s | 1 | 0/1 | 308,2 s | timeout `bug-fix`, 12 appels, 2 sous-agents |
 | `qwen3.5-0.8b-bf16:latest` | 300 s | 1 | 0/1 | 470,9 s | réponse vide du planificateur ; chat simple OK |
 
 Le run à 300 s en échec est conservé dans
@@ -266,9 +269,16 @@ Depuis la 2.21.0, le planificateur refuse les modèles locaux de moins de 2B
 avant l'appel : le test 0,8B échoue désormais immédiatement avec un message
 explicite au lieu d'attendre 470 s. Le résultat est
 `benchmarks/results/qwen3.5-0.8b-guard.json` (0/1 en 0,0 s).
-Le poste actuel contient `qwen3.5:4b`, `qwen3.5-0.8b-bf16`,
-`mmproj-bf16` et `nomic-embed-text` ; `minicpm5-2b` n'est plus retenu. Les 9B
-et 3B restent retirés.
+Le poste actuel contient `lfm3:1.7b`, `gemma4:e2b`, `qwen3.5:4b` et
+`nomic-embed-text` ; `minicpm5-2b` et `qwen3.5-0.8b-bf16` ne sont plus
+retenus. Les 9B et 3B restent retirés. Mesures 2.22.9 :
+`lfm3:1.7b` échoue en mission `bug-fix` avec son propre planificateur
+(timeout 600 s après 638,1 s, 2 sous-agents) malgré un planificateur à 4/5 ;
+`gemma4:e2b` réussit le planificateur 5/5 en 62,8 s cumulées (7,2 à 26,9 s
+par objectif) et corrige `bug-fix` en 218,4 s avec tests déterministes OK
+(243,2 s au total, compté en échec à cause d'un JSON de vérificateur invalide).
+Voir `benchmarks/results/gemma4-e2b-bug-fix.json`, `lfm3-1.7b-bug-fix.json`,
+`planner-lfm3-1.7b.json` et `planner-gemma4-e2b.json`.
 
 ## Capacité planificateur (2.22.0)
 
@@ -282,6 +292,9 @@ Résultats réels sur le poste de validation :
 
 | Planificateur | Génération max | Validés | Commentaire |
 |---|---:|---:|---|
+| `gemma4:e2b` (2.22.9) | 4 096 | **5/5** | 62,8 s cumulées (7,2 à 26,9 s par objectif) ; validé pour les missions |
+| `lfm3:1.7b` (2.22.9) | 4 096 | **4/5** | 204,6 s cumulées ; research échoue (JSON invalide après 2 tentatives) ; validé au seuil 3/5 |
+| `qwen3.5:4b` (2.21.0) | 4 096 | **5/5** | référence historique, 2 443,7 s pour la suite complète |
 | `qwen3.5-0.8b-bf16:latest`, non-thinking | 4 096 | **2/5** | document/audit valides ; bug-fix, research et long-mission échouent |
 | `qwen3.5-0.8b-bf16:latest`, non-thinking | 8 192 | **2/5** | bug-fix/research valides ; document, audit et long-mission échouent ; plans très longs |
 | Qwen3.5-0.8B HF du POC (40 exemples, 5 holdout) | 4 096 | **3/5** | modèle de base ; le LoRA compact tombe à 1/5 |
@@ -482,9 +495,14 @@ Correctifs issus de la campagne : template Antigravity `--dangerously-skip-permi
   ses vérifications déterministes.
 - Le runner exécute une mission à la fois, les tâches d'une mission restent
   séquentielles, et les runs d'une cible `--repeat` sont séquentiels.
-- Le local 4B prend 348–509 s sur `bug-fix` et 2 443,7 s pour la suite
-  complète ; le 0,8B est plus rapide en chat mais échoue au planificateur.
-  Pour une latence inférieure, un provider cloud reste préférable.
+- Les modèles locaux récents accélèrent nettement le planificateur
+  (`gemma4:e2b` 5/5 en 62,8 s, `lfm3:1.7b` 4/5 en 204,6 s) et `gemma4:e2b`
+  corrige `bug-fix` en 218,4 s (tests OK), mais les missions agentiques
+  restent plus lentes et moins stables que le cloud sur 6 Go de VRAM :
+  `lfm3:1.7b` dépasse 600 s sur `bug-fix` avec son propre planificateur et le
+  vérificateur LLM de `gemma4:e2b` peut produire un JSON invalide ;
+  `qwen3.5:4b` réussit la suite 5/5 mais en 2 443,7 s. Un provider cloud reste
+  préférable pour une latence minimale.
 - Le 0,8B est utilisable en chat simple ; sa capacité planificateur réelle est
   de 2/5 et il reste refusé pour les missions. Le projet `mmproj` seul n'est
   pas un modèle de chat.

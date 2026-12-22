@@ -1420,7 +1420,7 @@
             </article>
             <article class="model-card">
               <h3>Modèle local guidé par la VRAM</h3>
-              <p><code>qwen3.5:4b</code> pour les missions (5/5 sur la suite, 2/2 sur <code>bug-fix</code> à 900 s) ; <code>gemma4:e2b</code> et <code>lfm3:1.7b</code> en complément ; <code>nomic-embed-text</code> pour les embeddings. Paliers : 6 Go → 4B, 12 Go → 9B, 24 Go → 14B, 32 Go → 32B. Les modèles &lt; 2B sont « chat seul ».</p>
+              <p><code>gemma4:e2b</code> valide le planificateur 5/5 en 62,8 s et corrige <code>bug-fix</code> en 218,4 s (tests OK) ; <code>lfm3:1.7b</code> passe 4/5 en 204,6 s mais dépasse 600 s en mission <code>bug-fix</code> ; <code>qwen3.5:4b</code> reste la référence historique (suite 5/5 en 2 443,7 s, lente) ; <code>nomic-embed-text</code> pour les embeddings. Paliers : 6 Go → 4B, 12 Go → 9B, 24 Go → 14B, 32 Go → 32B. Les modèles &lt; 2B sont « chat seul », sauf validation du planificateur.</p>
             </article>
           </div>
           <p class="scope-note">

@@ -56,3 +56,16 @@ par run). Voir [`docs/BENCHMARK.md`](../../docs/BENCHMARK.md#multi-modèles).
   (OpenRouter annoncé + DeepSeek estimé), 7,95 M jetons d'entrée dont 89 % en
   cache. Seul échec : Gemini CLI en timeout sur `more-itertools`. Détail et
   lecture du coût dans [`docs/BENCHMARK.md`](../../docs/BENCHMARK.md#dépôts-réels-2227).
+- `planner-lfm3-1.7b.json`, `planner-gemma4-e2b.json` : validations réelles
+  du planificateur local (2.22.9) sur les 5 objectifs : `gemma4:e2b` **5/5**
+  en 62,8 s cumulées ; `lfm3:1.7b` **4/5** en 204,6 s (research en échec).
+- `lfm3-1.7b-bug-fix.json` : mission locale `bug-fix` avec `lfm3:1.7b` comme
+  planificateur et worker, timeout 600 s : échec (638,1 s, 2 sous-agents).
+- `gemma4-e2b-bug-fix.json` : mission locale `bug-fix` avec `gemma4:e2b`
+  comme planificateur et worker, timeout 600 s : correction réussie et tests
+  déterministes OK en 218,4 s (3 sous-agents), mais benchmark compté en échec
+  (243,2 s) car le vérificateur LLM a renvoyé un JSON invalide.
+- `lfm3-1.7b-worker-gemma4-planner-bug-fix.json` : mission `bug-fix` avec
+  `lfm3:1.7b` comme worker et `gemma4:e2b` comme planificateur, timeout 300 s :
+  échec (308,2 s, 2 sous-agents), le worker lfm3 reste trop lent en boucle
+  d'outils.

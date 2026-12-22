@@ -1,0 +1,45 @@
+{
+  "providerId": "ollama-local",
+  "model": "gemma4:e2b",
+  "passed": 5,
+  "total": 5,
+  "required": 3,
+  "checkedAt": 1797979651566,
+  "cases": [
+    {
+      "id": "bug-fix",
+      "passed": true,
+      "tasks": 5,
+      "error": null,
+      "durationMs": 26921
+    },
+    {
+      "id": "document",
+      "passed": true,
+      "tasks": 3,
+      "error": null,
+      "durationMs": 7169
+    },
+    {
+      "id": "audit",
+      "passed": true,
+      "tasks": 5,
+      "error": null,
+      "durationMs": 9776
+    },
+    {
+      "id": "research",
+      "passed": true,
+      "tasks": 3,
+      "error": null,
+      "durationMs": 7876
+    },
+    {
+      "id": "long-mission",
+      "passed": true,
+      "tasks": 5,
+      "error": null,
+      "durationMs": 11050
+    }
+  ]
+}

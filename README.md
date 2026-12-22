@@ -70,11 +70,14 @@
   Git/fichiers, les presets d'images de la galerie et le client MCP générique
   restent disponibles.
 
-**Modèle local conseillé (16 Go RAM / 6 Go VRAM)** : `qwen3.5:4b` (4,2B, Q4_K_M,
-vision + outils) pour les missions, le planificateur et le worker ; `gemma4:e2b`
-(vision, audio, outils) et `lfm3:1.7b` (chat/outils) en complément ;
-`nomic-embed-text` pour les embeddings. Le 4B passe `bug-fix` 2/2 à 900 s
-(moyenne 390,7 s) et la suite complète **5/5** en 2 443,7 s. Le doctor et le repli
+**Modèles locaux (16 Go RAM / 6 Go VRAM)** : `gemma4:e2b` (4,6B, vision/audio/outils)
+valide le planificateur **5/5 en 62,8 s** et corrige `bug-fix` avec tests
+déterministes OK en 218,4 s (243,2 s au total ; le benchmark le compte en échec
+à cause d'un JSON de vérificateur invalide). `lfm3:1.7b` (1,7B, chat/outils)
+passe le planificateur **4/5 en 204,6 s** mais dépasse 600 s en mission
+complète avec son propre planificateur ; `qwen3.5:4b` reste la référence
+historique (suite **5/5** en 2 443,7 s, lente) ; `nomic-embed-text` pour les
+embeddings. Le doctor et le repli
 de chat choisissent le plus grand modèle installé qui tient dans ~60 % de la
 VRAM (6 Go → 4B, 12 Go → 9B, 24 Go → 14B, 32 Go → 32B) ; les modèles < 2B sont
 signalés « chat seul » et refusés pour les missions, sauf validation de capacité
@@ -328,9 +331,14 @@ Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
   description, synonymes) ; une sélection sémantique par embeddings n'est pas
   encore branchée. Le réglage `agent.toolRouting` et `GLM_DISABLE_TOOL_ROUTER`
   permettent de revenir au catalogue complet.
-- **Modèles locaux** : sur 6 Go de VRAM, `qwen3.5:4b` est fiable mais lent
-  (6 à 10 minutes par tâche) ; le 9B n'est pas retenu à cette VRAM. Un
-  planificateur cloud accélère les missions tout en gardant un worker local.
+- **Modèles locaux** : les planificateurs `gemma4:e2b` (5/5, 62,8 s) et
+  `lfm3:1.7b` (4/5, 204,6 s) sont nettement plus rapides que l'ancien 4B.
+  Sur 6 Go de VRAM, `gemma4:e2b` corrige `bug-fix` en 218,4 s (tests OK) mais
+  le vérificateur LLM peut renvoyer un JSON invalide et faire échouer le
+  benchmark ; `lfm3:1.7b` dépasse 600 s en mission complète avec son propre
+  planificateur ; `qwen3.5:4b` reste la référence 5/5 en 2 443,7 s. Le 9B
+  n'est pas retenu à cette VRAM ; un planificateur cloud accélère les missions
+  tout en gardant un worker local.
 - **Retiré** : YouTube, Studio vidéo et suite ArtCraft (2.18.1) ; les
   adaptateurs non validés et les connecteurs à dépendance manquante restent à
   revérifier.
