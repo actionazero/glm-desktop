@@ -628,6 +628,53 @@ fn print_connections_section(
     warnings
 }
 
+/// Construit le plan d'injection d'endpoint configuré pour un agent dans la
+/// base (réglage `fleet.agentEndpoint.<id>` + provider + clé Secret Service).
+/// Retourne `None` si aucun endpoint n'est configuré ou si le protocole du
+/// fournisseur n'est pas compatible avec l'agent.
+fn endpoint_plan_for(
+    db: &glm_memory::Db,
+    spec: &glm_agents::AgentSpec,
+) -> Option<glm_agents::EndpointPlan> {
+    let binding = spec.endpoint.as_ref()?;
+    let raw = db
+        .get_setting(&format!("fleet.agentEndpoint.{}", spec.id))
+        .ok()
+        .flatten()?;
+    let config: Value = serde_json::from_str(&raw).ok()?;
+    let provider_id = config.get("providerId").and_then(Value::as_str)?.trim();
+    if provider_id.is_empty() {
+        return None;
+    }
+    let provider = db.get_provider(provider_id).ok().flatten()?;
+    let protocol = glm_agents::EndpointProtocol::from_str(&provider.protocol)
+        .unwrap_or(glm_agents::EndpointProtocol::Openai);
+    if !binding.protocols.contains(&protocol) {
+        return None;
+    }
+    let base_url = glm_agents::normalize_provider_base(&provider.protocol, &provider.base_url);
+    let api_key = glm_core::secrets::load(&provider.id).ok().flatten();
+    let model = config
+        .get("model")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    let target = glm_agents::EndpointTarget {
+        base_url,
+        api_key,
+        model,
+        protocol,
+        provider_id: Some(provider.id),
+    };
+    let plan = binding.apply(&target, None);
+    if plan.is_empty() {
+        None
+    } else {
+        Some(plan)
+    }
+}
+
 /// `glm doctor agents [--deep]` : liste les adaptateurs détectés et, avec
 /// `--deep`, lance la sonde réelle dans un dossier temporaire pour chacun. Le
 /// statut est persisté par agent (`fleet.agentProbe.<id>`), sans secret.
@@ -698,7 +745,12 @@ pub fn run_agents(args: &[String], db_override: Option<&std::path::Path>) -> Exi
         }
         installed += 1;
         if deep {
-            let result = glm_agents::probe_spec(spec, glm_agents::PROBE_TIMEOUT_SECS);
+            let plan = db.as_ref().and_then(|db| endpoint_plan_for(db, spec));
+            let result = glm_agents::probe_spec_with_plan(
+                spec,
+                plan.as_ref(),
+                glm_agents::PROBE_TIMEOUT_SECS,
+            );
             let status = result.status(&spec.id, now_ms());
             if let Some(db) = &db {
                 if let Ok(raw) = serde_json::to_string(&status) {
@@ -1243,5 +1295,88 @@ mod tests {
         assert_eq!(vram_tier(12288), ("9B", 3500));
         assert_eq!(vram_tier(24576), ("14B", 8000));
         assert_eq!(vram_tier(32768), ("32B", 16000));
+    }
+
+    #[test]
+    fn endpoint_plan_for_respects_provider_protocols_and_settings() {
+        let db = glm_memory::Db::open_in_memory().expect("db");
+        let specs = glm_agents::builtins();
+        let spec = |id: &str| {
+            specs
+                .iter()
+                .find(|spec| spec.id == id)
+                .unwrap_or_else(|| panic!("spec {id}"))
+        };
+        let openai = db
+            .create_provider(None, "OpenAI", "openai", "https://api.exemple.fr/v1", true)
+            .expect("provider openai");
+        let setting = |provider_id: &str, model: &str| {
+            format!(r#"{{"providerId":"{provider_id}","model":"{model}"}}"#)
+        };
+        db.set_setting(
+            "fleet.agentEndpoint.claude-code",
+            &setting(&openai.id, "deepseek/deepseek-v4.1-flash-1214"),
+        )
+        .expect("setting");
+        assert!(
+            endpoint_plan_for(&db, spec("claude-code")).is_none(),
+            "un fournisseur openai ne doit pas être injecté dans Claude Code"
+        );
+
+        let anthropic = db
+            .create_provider(
+                None,
+                "OpenRouter Anthropic",
+                "anthropic",
+                "https://openrouter.ai/api",
+                true,
+            )
+            .expect("provider anthropic");
+        db.set_setting(
+            "fleet.agentEndpoint.claude-code",
+            &setting(&anthropic.id, "deepseek/deepseek-v4.1-flash-1214"),
+        )
+        .expect("setting");
+        let plan = endpoint_plan_for(&db, spec("claude-code")).expect("plan claude");
+        let settings = plan
+            .files
+            .iter()
+            .find(|file| file.name == "settings.json")
+            .expect("settings claude");
+        assert!(settings.content.contains("https://openrouter.ai/api"));
+        assert!(settings
+            .content
+            .contains("deepseek/deepseek-v4.1-flash-1214"));
+
+        let gemini = db
+            .create_provider(
+                None,
+                "OpenRouter Gemini",
+                "gemini",
+                "https://openrouter.ai/api",
+                true,
+            )
+            .expect("provider gemini");
+        db.set_setting(
+            "fleet.agentEndpoint.antigravity",
+            &setting(&gemini.id, "google/gemini-3.5-flash"),
+        )
+        .expect("setting");
+        let plan = endpoint_plan_for(&db, spec("antigravity")).expect("plan antigravity");
+        assert!(plan.env.contains(&(
+            "GOOGLE_GEMINI_BASE_URL".into(),
+            "https://openrouter.ai/api".into()
+        )));
+
+        db.set_setting(
+            "fleet.agentEndpoint.codex",
+            &setting(&openai.id, "deepseek-flash"),
+        )
+        .expect("setting");
+        let plan = endpoint_plan_for(&db, spec("codex")).expect("plan codex");
+        assert!(plan
+            .args
+            .iter()
+            .any(|arg| arg.contains("model_providers.glm-fleet.base_url")));
     }
 }

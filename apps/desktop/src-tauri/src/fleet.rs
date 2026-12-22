@@ -240,6 +240,9 @@ pub fn endpoint_plan(
     let binding = spec.endpoint.as_ref()?;
     let config = agent_endpoint(state, &spec.id)?;
     let target = endpoint_target(state, &config)?;
+    if !binding.protocols.contains(&target.protocol) {
+        return None;
+    }
     let plan = binding.apply(&target, existing);
     if plan.is_empty() {
         None
@@ -254,7 +257,7 @@ pub fn effective_endpoint(
     state: &AppState,
     spec: &AgentSpec,
 ) -> Option<(String, String, Option<String>)> {
-    spec.endpoint.as_ref()?;
+    let binding = spec.endpoint.as_ref()?;
     let config = agent_endpoint(state, &spec.id)?;
     let provider = state
         .db
@@ -262,6 +265,11 @@ pub fn effective_endpoint(
         .ok()
         .flatten()
         .filter(|provider| !provider.base_url.trim().is_empty())?;
+    let protocol =
+        EndpointProtocol::from_str(&provider.protocol).unwrap_or(EndpointProtocol::Openai);
+    if !binding.protocols.contains(&protocol) {
+        return None;
+    }
     Some((provider.id, provider.name, config.model))
 }
 

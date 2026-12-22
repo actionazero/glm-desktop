@@ -197,6 +197,68 @@ describe("routage provider/modèle de la Flotte", () => {
     }
   });
 
+  it("ne propose à chaque agent que les fournisseurs au protocole compatible", () => {
+    const providers = [
+      providerView("prov-openai", "Fournisseur OpenAI"),
+      providerView("prov-anthropic", "Fournisseur Anthropic", {
+        provider: {
+          ...providerView("prov-anthropic", "Fournisseur Anthropic").provider,
+          protocol: "anthropic",
+          baseUrl: "https://anthropic.local",
+        },
+      }),
+      providerView("prov-gemini", "Fournisseur Gemini", {
+        provider: {
+          ...providerView("prov-gemini", "Fournisseur Gemini").provider,
+          protocol: "google",
+          baseUrl: "https://gemini.local",
+        },
+      }),
+    ];
+    const agents: AgentInfo[] = [
+      agent({
+        id: "claude-code",
+        name: "Claude Code",
+        endpoint: { protocol: "anthropic", protocols: ["anthropic"] },
+      }),
+      agent({
+        id: "codex",
+        name: "Codex CLI",
+        endpoint: { protocol: "openai", protocols: ["openai"] },
+      }),
+      agent({
+        id: "antigravity",
+        name: "Antigravity CLI",
+        endpoint: { protocol: "gemini", protocols: ["gemini"] },
+      }),
+      agent({
+        id: "opencode",
+        name: "OpenCode",
+        endpoint: ALL_PROTOCOLS,
+      }),
+    ];
+    render(
+      <AgentGallery agents={agents} onEndpointChange={() => undefined} providers={providers} />,
+    );
+
+    const optionsOf = (name: string): string[] => {
+      const select = within(cardOf(name)).getByRole("combobox", {
+        name: `${name} — Fournisseur`,
+      }) as HTMLSelectElement;
+      return Array.from(select.options).map((option) => option.textContent ?? "");
+    };
+    const automatic = "Configuration par défaut de l'agent";
+    expect(optionsOf("Claude Code")).toEqual([automatic, "Fournisseur Anthropic"]);
+    expect(optionsOf("Codex CLI")).toEqual([automatic, "Fournisseur OpenAI"]);
+    expect(optionsOf("Antigravity CLI")).toEqual([automatic, "Fournisseur Gemini"]);
+    expect(optionsOf("OpenCode")).toEqual([
+      automatic,
+      "Fournisseur OpenAI",
+      "Fournisseur Anthropic",
+      "Fournisseur Gemini",
+    ]);
+  });
+
   it("configure un agent personnalisé avec fournisseur et modèle optionnels", async () => {
     render(
       <CustomAgentDialog

@@ -246,7 +246,7 @@ pub fn builtins() -> Vec<AgentSpec> {
             "claude-code",
             "Claude Code",
             "claude",
-            r#"claude -p "{{mission}}" --output-format stream-json --verbose"#,
+            r#"claude -p "{{mission}}" --output-format stream-json --verbose --permission-mode acceptEdits"#,
             OutputFormat::Ndjson,
             "npm install -g @anthropic-ai/claude-code",
             "https://docs.anthropic.com/en/docs/claude-code",

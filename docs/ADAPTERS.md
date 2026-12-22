@@ -10,7 +10,7 @@ La sonde réelle `glm doctor agents --deep` met à jour un statut persistant par
 
 | Agent | id | Binaire | Format | Commande headless | Validation registre | Routage |
 | --- | --- | --- | --- | --- | --- | --- |
-| Claude Code | `claude-code` | `claude` | `ndjson` | `claude -p "{{mission}}" --output-format stream-json --verbose` | Oui (mission réelle) | `claude-home` — CLAUDE_CONFIG_DIR + settings.json 0600 + env |
+| Claude Code | `claude-code` | `claude` | `ndjson` | `claude -p "{{mission}}" --output-format stream-json --verbose --permission-mode acceptEdits` | Oui (mission réelle) | `claude-home` — CLAUDE_CONFIG_DIR + settings.json 0600 + env |
 | OpenCode | `opencode` | `opencode` | `ndjson` | `opencode run --format json --auto --archived "{{mission}}"` | Oui (mission réelle) | `opencode-config` — OPENCODE_CONFIG_CONTENT + --standalone |
 | Codex CLI | `codex` | `codex` | `ndjson` | `codex exec --json --ignore-user-config --skip-git-repo-check --sandbox workspace-write "{{mission}}"` | Oui (mission réelle) | `codex-flags` — -c provider glm-fleet + env GLM_FLEET_API_KEY |
 | Gemini CLI | `gemini` | `gemini` | `json` | `gemini --skip-trust -p "{{mission}}" --output-format json --yolo` | Oui (mission réelle) | `env` — env GOOGLE_GEMINI_BASE_URL / GEMINI_API_KEY / -m <modele> |
@@ -26,7 +26,7 @@ La sonde réelle `glm doctor agents --deep` met à jour un statut persistant par
 | Hermes Agent | `hermes` | `hermes` | `plain` | `hermes chat --yolo -q "{{mission}}"` | Oui (mission réelle) | `hermes-home` — HERMES_HOME + config.yaml 0600 + env |
 | Pi Coding Agent | `pi` | `pi` | `plain` | `pi -p "{{mission}}"` | Non (`glm doctor agents --deep` pour sonder `pi`) | `pi-models` — PI_CODING_AGENT_DIR + models.json 0600 + env |
 | OpenClaw | `openclaw` | `openclaw` | `plain` | `openclaw agent --agent main --message "{{mission}}"` | Non (`glm doctor agents --deep` pour sonder `openclaw`) | `openclaw-config` — OPENCLAW_CONFIG_PATH + openclaw.json 0600 + env |
-| Antigravity CLI | `antigravity` | `agy` | `plain` | `agy -p "{{mission}}"` | Non (`glm doctor agents --deep` pour sonder `agy`) | `antigravity-settings` — ANTIGRAVITY_CONFIG_DIR + settings.json 0600 + env |
+| Antigravity CLI | `antigravity` | `agy` | `plain` | `agy -p "{{mission}}"` | Non (`glm doctor agents --deep` pour sonder `agy`) | `antigravity-env` — GEMINI_API_KEY + GOOGLE_GEMINI_BASE_URL + --settings |
 | Kimi Code | `kimi` | `kimi` | `plain` | `kimi -p "{{mission}}" --yolo` | Non (`glm doctor agents --deep` pour sonder `kimi`) | `env` — env KIMI_MODEL_BASE_URL / KIMI_MODEL_API_KEY / KIMI_MODEL_NAME / KIMI_MODEL_PROVIDER_TYPE |
 | Cursor CLI | `cursor` | `cursor-agent` | `plain` | `cursor-agent -p "{{mission}}" --force` | Non (`glm doctor agents --deep` pour sonder `cursor-agent`) | `env` — env CURSOR_BASE_URL / CURSOR_API_KEY / CURSOR_MODEL |
 | Kiro CLI | `kiro` | `kiro-cli` | `plain` | `kiro-cli chat --no-interactive "{{mission}}"` | Non (`glm doctor agents --deep` pour sonder `kiro-cli`) | `env` — env KIRO_MODEL_BASE_URL / KIRO_MODEL_API_KEY / KIRO_MODEL_NAME |
@@ -56,7 +56,7 @@ Chaque liaison utilise la même discipline : clé API transmise par variable d'e
 | Hermes Agent (`hermes`) | `hermes-home` | openai, anthropic | HERMES_HOME + config.yaml 0600 + env |
 | Pi Coding Agent (`pi`) | `pi-models` | openai, anthropic, gemini | PI_CODING_AGENT_DIR + models.json 0600 + env |
 | OpenClaw (`openclaw`) | `openclaw-config` | openai, anthropic, gemini | OPENCLAW_CONFIG_PATH + openclaw.json 0600 + env |
-| Antigravity CLI (`antigravity`) | `antigravity-settings` | gemini | ANTIGRAVITY_CONFIG_DIR + settings.json 0600 + env |
+| Antigravity CLI (`antigravity`) | `antigravity-env` | gemini | GEMINI_API_KEY + GOOGLE_GEMINI_BASE_URL + --settings |
 | Kimi Code (`kimi`) | `env` | openai | env KIMI_MODEL_BASE_URL / KIMI_MODEL_API_KEY / KIMI_MODEL_NAME / KIMI_MODEL_PROVIDER_TYPE |
 | Cursor CLI (`cursor`) | `env` | openai | env CURSOR_BASE_URL / CURSOR_API_KEY / CURSOR_MODEL |
 | Kiro CLI (`kiro`) | `env` | openai | env KIRO_MODEL_BASE_URL / KIRO_MODEL_API_KEY / KIRO_MODEL_NAME |

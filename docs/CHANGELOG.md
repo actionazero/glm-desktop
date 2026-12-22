@@ -2,6 +2,61 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.2] — 2026-12-22
+
+### Corrigé
+- **Sonde des agents routés** : `glm doctor agents --deep` applique désormais
+  le réglage `fleet.agentEndpoint.<id>` (fournisseur, modèle et clé Secret
+  Service) dans le dossier temporaire de la sonde, sans modifier la
+  configuration utilisateur. Les quatre agents configurés — Claude Code,
+  OpenCode, Codex CLI et Antigravity CLI — sont validés par la sonde réelle
+  (`fleet.agentProbe.*` = `validated`).
+- **Compatibilité des protocoles** : `set_agent_endpoint` refuse un
+  fournisseur dont le protocole n'est pas accepté par la liaison de l'agent ;
+  l'interface ne propose plus que les fournisseurs compatibles ;
+  `endpoint_plan` et `effective_endpoint` ignorent une configuration
+  incompatible.
+- **Claude Code** : le template headless ajoute `--permission-mode acceptEdits`
+  pour autoriser les écritures en mode `--print` avec une configuration isolée.
+- **Antigravity CLI** : injection alignée sur `agy` 1.6 (`GEMINI_API_KEY`,
+  `GOOGLE_GEMINI_BASE_URL` sans `/v1`, `--settings` JSON éphémère) au lieu de
+  `ANTIGRAVITY_CONFIG_DIR`, ignoré par le CLI.
+
+### Modifié
+- **Documentation générée** : `docs/ADAPTERS.md` actualise la commande Claude
+  Code et le mode d'injection Antigravity (`antigravity-env`).
+- **Configuration de validation** : entrées OpenRouter dédiées
+  `OpenRouter (Anthropic)` et `OpenRouter (Gemini)` (base
+  `https://openrouter.ai/api`) pour router Claude Code et Antigravity via les
+  API Anthropic Messages et Gemini natives d'OpenRouter ; Codex CLI routé vers
+  DeepSeek (`deepseek-flash`, API Responses).
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo test --workspace` : **660 passés / 0 échec / 24 ignorés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (345 tests / 76 fichiers),
+  `pnpm build` et `pnpm e2e` (40/40, axe-core 0 violation) : OK.
+- Sonde réelle `glm doctor agents --deep` : **4/4 validés** — Claude Code
+  (4,3 s), OpenCode (4,7 s), Codex CLI (3,6 s), Antigravity CLI (8,7 s).
+
+### Assets
+- `glm-desktop-2.22.2-1-x86_64.pkg.tar.zst` (`20 636 389` octets, SHA256
+  `70397b1ea904240faf6e4b8205fa25865bec8ed0031bf00535140bd0f84928c2`) ;
+- `GLM-Desktop_2.22.2_amd64.AppImage` (`122 956 280` octets, SHA256
+  `814c246efacc5c97714dbb8e82cb5a1fd13c0de1f65ef73eb3d00eacb5701d26`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.2-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.22.2 OK : `pacman -Q glm-desktop` =
+  `2.22.2-1`, `glm --version` = `glm 2.22.2`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0), seul avertissement
+  système `zram de 7.1 Go : 8 Go recommandés`. Sonde installée
+  `glm doctor agents --deep` : 4/4 validés (Claude Code 5,0 s, OpenCode 3,8 s,
+  Codex CLI 3,5 s, Antigravity CLI 10,3 s). AppImage produite et signée
+  (bundling final via `linuxdeploy` avec `APPIMAGE_EXTRACT_AND_RUN=1` et
+  `umask 022`), non lancée pour éviter l'intégration automatique AppImageLauncher.
+
 ## [2.22.1] — 2026-12-22
 
 ### Sécurité

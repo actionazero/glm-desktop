@@ -71,14 +71,36 @@ pub fn set_agent_endpoint(
     provider_id: Option<String>,
     model: Option<String>,
 ) -> Result<(), String> {
-    if provider_id.is_some() {
-        let builtin_routable = builtins()
-            .iter()
-            .any(|spec| spec.id == id && spec.endpoint.is_some());
-        let custom = state.db.get_custom_agent(&id).ok().flatten().is_some();
-        if !builtin_routable && !custom {
+    if let Some(provider_id) = provider_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        let spec = fleet::resolve_agent(&state, &id).ok();
+        let Some(binding) = spec.as_ref().and_then(|spec| spec.endpoint.as_ref()) else {
             return Err(format!(
                 "L'agent {id} n'accepte pas de fournisseur personnalisé."
+            ));
+        };
+        let provider = state
+            .db
+            .get_provider(provider_id)
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| format!("Fournisseur introuvable : {provider_id}"))?;
+        let protocol = glm_agents::EndpointProtocol::from_str(&provider.protocol)
+            .unwrap_or(glm_agents::EndpointProtocol::Openai);
+        if !binding.protocols.contains(&protocol) {
+            let expected = binding
+                .protocols
+                .iter()
+                .map(|value| value.as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
+            return Err(format!(
+                "Fournisseur « {} » incompatible avec l'agent {id} : protocole {} non pris en charge (attendu : {}).",
+                provider.name,
+                protocol.as_str(),
+                expected
             ));
         }
     }

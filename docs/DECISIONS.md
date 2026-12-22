@@ -648,3 +648,27 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
   `db_*.rs`, `migrations.rs` et `models.rs` ; les tests et les définitions
   d'outils sont sortis des fichiers monolithiques, sans changement de
   comportement public.
+
+## D066 — Sonde des agents routés par leur endpoint réel
+
+- **Sonde avec endpoint** : `glm doctor agents --deep` lit
+  `fleet.agentEndpoint.<id>`, résout le fournisseur et sa clé dans le Secret
+  Service, matérialise le plan d'injection dans le dossier temporaire de la
+  sonde (sans modifier la configuration utilisateur) puis applique
+  `probe_spec_with_plan`. Les quatre agents configurés (Claude Code, OpenCode,
+  Codex CLI, Antigravity CLI) sont validés par cette sonde.
+- **Compatibilité des protocoles** : `set_agent_endpoint` refuse un
+  fournisseur dont le protocole n'est pas accepté par la liaison de l'agent ;
+  l'UI ne propose que les fournisseurs compatibles ; `endpoint_plan` et
+  `effective_endpoint` ignorent une configuration incompatible.
+- **Claude Code** : le template headless ajoute `--permission-mode acceptEdits`
+  pour que les écritures soient autorisées en mode `--print` avec une
+  configuration isolée.
+- **Antigravity** : l'injection suit le CLI `agy` 1.6 (`GEMINI_API_KEY`,
+  `GOOGLE_GEMINI_BASE_URL` sans `/v1`, `--settings` JSON éphémère) au lieu de
+  `ANTIGRAVITY_CONFIG_DIR`, ignoré par le CLI.
+- **Routage OpenRouter** : deux entrées fournisseur dédiées
+  (`openrouter-anthropic` base `https://openrouter.ai/api`,
+  `openrouter-gemini` même base) permettent à Claude Code et Antigravity
+  d'utiliser la clé OpenRouter via les API Anthropic Messages et Gemini
+  natives exposées par OpenRouter.

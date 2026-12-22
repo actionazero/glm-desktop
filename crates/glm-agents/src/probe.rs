@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::adapter::AgentSpec;
+use crate::endpoint::{EndpointPlan, FLEET_DIR_TOKEN};
 
 pub const PROBE_MISSION: &str =
     "Crée le fichier .glm-probe contenant exactement OK, puis affiche OK.";
@@ -130,6 +131,18 @@ fn detect_output_format(output: &str) -> (String, usize) {
 
 /// Lance la sonde réelle dans un dossier temporaire (supprimé ensuite).
 pub fn probe_spec(spec: &AgentSpec, timeout_secs: u64) -> AgentProbeResult {
+    probe_spec_with_plan(spec, None, timeout_secs)
+}
+
+/// Variante utilisée par `glm doctor agents --deep` lorsqu'un endpoint est
+/// configuré pour l'agent : le plan d'injection (env, arguments, fichiers
+/// privés) est matérialisé dans le dossier temporaire de la sonde, jamais
+/// dans la configuration utilisateur.
+pub fn probe_spec_with_plan(
+    spec: &AgentSpec,
+    plan: Option<&EndpointPlan>,
+    timeout_secs: u64,
+) -> AgentProbeResult {
     let timeout_secs = timeout_secs.clamp(1, PROBE_TIMEOUT_SECS);
     let started = Instant::now();
     let directory = match tempfile::tempdir() {
@@ -137,14 +150,71 @@ pub fn probe_spec(spec: &AgentSpec, timeout_secs: u64) -> AgentProbeResult {
         Err(error) => return failed_result(started, None, format!("dossier temporaire : {error}")),
     };
     let directory_text = directory.path().to_string_lossy().into_owned();
-    let (binary, args) = match spec.build_command(PROBE_MISSION, &directory_text, timeout_secs) {
-        Ok(command) => command,
-        Err(error) => return failed_result(started, None, format!("commande invalide : {error}")),
-    };
+    let (binary, template_args) =
+        match spec.build_command(PROBE_MISSION, &directory_text, timeout_secs) {
+            Ok(command) => command,
+            Err(error) => {
+                return failed_result(started, None, format!("commande invalide : {error}"))
+            }
+        };
+    let mut env = spec.env.clone();
+    let mut pre_args: Vec<String> = Vec::new();
+    let mut post_args: Vec<String> = Vec::new();
+    if let Some(plan) = plan {
+        for file in &plan.files {
+            if file.name.is_empty()
+                || file.name.contains('/')
+                || file.name.contains('\\')
+                || file.name == "."
+                || file.name == ".."
+            {
+                return failed_result(
+                    started,
+                    None,
+                    format!("nom de fichier de configuration invalide : {}", file.name),
+                );
+            }
+            let path = directory.path().join(&file.name);
+            let content = file.content.replace(FLEET_DIR_TOKEN, &directory_text);
+            if let Err(error) = std::fs::write(&path, content) {
+                return failed_result(started, None, format!("écriture {} : {error}", file.name));
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                if let Err(error) =
+                    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(file.mode))
+                {
+                    return failed_result(
+                        started,
+                        None,
+                        format!("permissions {} : {error}", file.name),
+                    );
+                }
+            }
+        }
+        for (key, value) in &plan.env {
+            env.retain(|(candidate, _)| candidate != key);
+            env.push((key.clone(), value.replace(FLEET_DIR_TOKEN, &directory_text)));
+        }
+        pre_args = plan
+            .pre_args
+            .iter()
+            .map(|value| value.replace(FLEET_DIR_TOKEN, &directory_text))
+            .collect();
+        post_args = plan
+            .args
+            .iter()
+            .map(|value| value.replace(FLEET_DIR_TOKEN, &directory_text))
+            .collect();
+    }
+    let mut args = pre_args;
+    args.extend(template_args);
+    args.extend(post_args);
     let mut command = Command::new(&binary);
     command
         .args(&args)
-        .envs(spec.env.iter().map(|(key, value)| (key, value)))
+        .envs(env.iter().map(|(key, value)| (key, value)))
         .current_dir(directory.path())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -307,6 +377,7 @@ pub fn now_ms() -> i64 {
 mod tests {
     use super::*;
     use crate::adapter::OutputFormat;
+    use crate::endpoint::{EndpointFile, FLEET_API_KEY_ENV};
     use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
 
@@ -358,6 +429,36 @@ mod tests {
             assert!(status.validated);
             assert!(status.output_shape.contains("ndjson"));
         }
+    }
+
+    #[test]
+    fn probe_applies_endpoint_plan_env_and_private_files() {
+        let directory = tempfile::tempdir().expect("répertoire");
+        let spec = script_spec(
+            directory.path(),
+            "agent-plan",
+            "test \"$GLM_FLEET_API_KEY\" = \"sk-plan-secret\" || exit 4\n\
+             test -f \"$CLAUDE_CONFIG_DIR/settings.json\" || exit 5\n\
+             test \"$1\" = \"--standalone\" || exit 6\n\
+             cat > .glm-probe <<'EOF'\nOK\nEOF\n\
+             echo OK\n",
+        );
+        let plan = EndpointPlan {
+            env: vec![
+                ("CLAUDE_CONFIG_DIR".into(), FLEET_DIR_TOKEN.into()),
+                (FLEET_API_KEY_ENV.into(), "sk-plan-secret".into()),
+            ],
+            pre_args: vec!["--standalone".into()],
+            args: Vec::new(),
+            files: vec![EndpointFile {
+                name: "settings.json".into(),
+                content: "{}".into(),
+                mode: 0o600,
+            }],
+            persistent: false,
+        };
+        let result = probe_spec_with_plan(&spec, Some(&plan), 5);
+        assert!(result.success, "sonde avec plan : {result:?}");
     }
 
     #[test]

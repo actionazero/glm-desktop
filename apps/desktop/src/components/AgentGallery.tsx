@@ -26,6 +26,30 @@ function protocolKey(protocol: AgentEndpointProtocol): MessageKey {
   }
 }
 
+/** Protocole d'endpoint parlé par un fournisseur (mêmes alias que le backend). */
+function providerEndpointProtocol(protocol: string): AgentEndpointProtocol {
+  switch (protocol.trim().toLowerCase()) {
+    case "anthropic":
+      return "anthropic";
+    case "gemini":
+    case "google":
+      return "gemini";
+    default:
+      return "openai";
+  }
+}
+
+/** Vrai si le fournisseur parle un protocole accepté par la liaison de l'agent. */
+export function providerCompatibleWithAgent(agent: AgentInfo, protocol: string): boolean {
+  const protocols = agent.endpoint
+    ? agent.endpoint.protocols?.length
+      ? agent.endpoint.protocols
+      : [agent.endpoint.protocol]
+    : [];
+  if (protocols.length === 0) return true;
+  return protocols.includes(providerEndpointProtocol(protocol));
+}
+
 /** Champ modèle : engagé au blur ou sur Entrée (pas à chaque frappe). */
 function ModelInput({
   value,
@@ -221,11 +245,6 @@ export function AgentGallery({
   const enabledCount = useMemo(
     () => agents.filter((agent) => agent.enabled !== false).length,
     [agents],
-  );
-
-  const usableProviders = useMemo(
-    () => providers.filter((view) => view.provider.enabled),
-    [providers],
   );
 
   const groups = useMemo(
@@ -484,12 +503,18 @@ export function AgentGallery({
                                 }
                               >
                                 <option value="">{t("fleet.endpoint.auto")}</option>
-                                {usableProviders.map((view) => (
-                                  <option key={view.provider.id} value={view.provider.id}>
-                                    {view.provider.name}
-                                    {view.hasKey ? "" : " (sans clé)"}
-                                  </option>
-                                ))}
+                                {providers
+                                  .filter(
+                                    (view) =>
+                                      view.provider.enabled &&
+                                      providerCompatibleWithAgent(agent, view.provider.protocol),
+                                  )
+                                  .map((view) => (
+                                    <option key={view.provider.id} value={view.provider.id}>
+                                      {view.provider.name}
+                                      {view.hasKey ? "" : " (sans clé)"}
+                                    </option>
+                                  ))}
                               </select>
                             </div>
                             {providerId ? (

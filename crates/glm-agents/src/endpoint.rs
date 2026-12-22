@@ -139,7 +139,7 @@ pub enum EndpointMode {
     Cline,
     /// `config.toml` Mistral Vibe 0600 dans un `VIBE_HOME` isolé.
     Vibe,
-    /// `settings.json` Antigravity 0600 dans un dossier de configuration isolé.
+    /// Variables Gemini officielles + `--settings` éphémère (Antigravity).
     Antigravity,
     /// Agent personnalisé : variables OpenAI/Anthropic standard.
     Custom,
@@ -310,7 +310,7 @@ impl EndpointBinding {
             EndpointMode::Openclaw => "openclaw-config",
             EndpointMode::Cline => "cline-config",
             EndpointMode::Vibe => "vibe-config",
-            EndpointMode::Antigravity => "antigravity-settings",
+            EndpointMode::Antigravity => "antigravity-env",
             EndpointMode::Custom => "custom-env",
         }
     }
@@ -352,7 +352,9 @@ impl EndpointBinding {
             EndpointMode::Openclaw => "OPENCLAW_CONFIG_PATH + openclaw.json 0600 + env".into(),
             EndpointMode::Cline => "CLINE_CONFIG_PATH + cline.json 0600 + env".into(),
             EndpointMode::Vibe => "VIBE_HOME + config.toml 0600 + env".into(),
-            EndpointMode::Antigravity => "ANTIGRAVITY_CONFIG_DIR + settings.json 0600 + env".into(),
+            EndpointMode::Antigravity => {
+                "GEMINI_API_KEY + GOOGLE_GEMINI_BASE_URL + --settings".into()
+            }
             EndpointMode::Custom => "OPENAI_*/ANTHROPIC_*/GOOGLE_GEMINI_* + env".into(),
         }
     }
@@ -954,31 +956,31 @@ fn vibe_plan(
 
 fn antigravity_plan(base: &str, key: Option<&str>, model: Option<&str>) -> EndpointPlan {
     let model_id = model.unwrap_or("default");
+    // Le CLI Antigravity lit settings.json dans son propre dossier
+    // (`~/.gemini/antigravity-cli`) et ignore `ANTIGRAVITY_CONFIG_DIR`. On
+    // passe donc la configuration éphémère par `--settings` et l'auth Gemini
+    // par les variables officielles (`GEMINI_API_KEY`,
+    // `GOOGLE_GEMINI_BASE_URL`). L'URL de base Gemini ne doit pas finir par
+    // `/v1` : le SDK ajoute lui-même `/v1beta`.
+    let trimmed = base.trim_end_matches('/');
+    let gemini_base = trimmed.strip_suffix("/v1").unwrap_or(trimmed);
     let mut env = vec![(
-        String::from("ANTIGRAVITY_CONFIG_DIR"),
-        FLEET_DIR_TOKEN.to_string(),
+        String::from("GOOGLE_GEMINI_BASE_URL"),
+        gemini_base.to_string(),
     )];
-    env.extend(key_env(key));
-    let config = json!({
+    if let Some(key) = key {
+        env.push((String::from("GEMINI_API_KEY"), key.to_string()));
+    }
+    let settings = json!({
         "modelProvider": "gemini",
         "model": model_id,
-        "gemini": {
-            "baseUrl": base,
-            "model": model_id,
-            "apiKeyEnv": if key.is_some() { Some(FLEET_API_KEY_ENV) } else { None },
-        },
-    });
+    })
+    .to_string();
     EndpointPlan {
         env,
-        pre_args: Vec::new(),
+        pre_args: vec!["--settings".to_string(), settings],
         args: Vec::new(),
-        files: vec![private_file(
-            "settings.json",
-            format!(
-                "{}\n",
-                serde_json::to_string_pretty(&config).unwrap_or_default()
-            ),
-        )],
+        files: Vec::new(),
         persistent: false,
     }
 }
@@ -1246,7 +1248,7 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             model_prefix: "",
             host_path: None,
         },
-        // Antigravity : settings.json 0600 avec modelProvider gemini.
+        // Antigravity : variables Gemini officielles + `--settings` éphémère.
         "antigravity" => EndpointBinding {
             protocols: GEMINI_ONLY,
             mode: EndpointMode::Antigravity,
@@ -1726,14 +1728,7 @@ mod tests {
     fn new_file_bindings_are_private_and_never_embed_the_secret() {
         let secret = "sk-test-secret";
         for id in [
-            "droid",
-            "crush",
-            "plandex",
-            "pi",
-            "openclaw",
-            "cline",
-            "vibe",
-            "antigravity",
+            "droid", "crush", "plandex", "pi", "openclaw", "cline", "vibe",
         ] {
             let binding = builtin_binding(id).unwrap_or_else(|| panic!("liaison {id}"));
             let plan = binding.apply(
@@ -1769,6 +1764,41 @@ mod tests {
             );
             assert!(!plan.is_empty());
         }
+    }
+
+    #[test]
+    fn antigravity_uses_official_gemini_env_and_ephemeral_settings() {
+        let binding = builtin_binding("antigravity").expect("liaison antigravity");
+        let plan = binding.apply(
+            &target(
+                "https://openrouter.ai/api/v1",
+                Some("google/gemini-3.5-flash"),
+            ),
+            None,
+        );
+        assert!(plan.files.is_empty());
+        assert!(plan
+            .env
+            .contains(&("GEMINI_API_KEY".into(), "sk-test-secret".into())));
+        assert!(plan.env.contains(&(
+            "GOOGLE_GEMINI_BASE_URL".into(),
+            "https://openrouter.ai/api".into()
+        )));
+        assert_eq!(
+            plan.pre_args.first().map(String::as_str),
+            Some("--settings")
+        );
+        let settings: Value = serde_json::from_str(&plan.pre_args[1]).expect("settings JSON");
+        assert_eq!(settings["modelProvider"], "gemini");
+        assert_eq!(settings["model"], "google/gemini-3.5-flash");
+        assert!(!plan
+            .pre_args
+            .iter()
+            .any(|arg| arg.contains("sk-test-secret")));
+        assert!(!plan
+            .env
+            .iter()
+            .any(|(key, _)| key == "ANTIGRAVITY_CONFIG_DIR" || key == FLEET_API_KEY_ENV));
     }
 
     #[test]
