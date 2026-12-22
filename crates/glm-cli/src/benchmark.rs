@@ -23,67 +23,76 @@ use serde_json::Value;
 use tokio::process::Command;
 
 use crate::args::{take_value, unknown, Global};
+use crate::bench_proxy::{
+    estimate_prices, upstream_origin, MeteringProxy, ProxyRoute, UsageTotals,
+};
 
 const SUITE: &str = "fleet-agents";
 const DEFAULT_TIMEOUT_SECS: u64 = 180;
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
+enum TaskSetup {
+    Fixture(fn(&Path) -> Result<(), String>),
+    Repo(PathBuf),
+}
+
+#[derive(Clone)]
 struct Task {
-    id: &'static str,
-    title: &'static str,
-    goal: &'static str,
-    acceptance: &'static str,
-    verify_command: &'static str,
-    setup: fn(&Path) -> Result<(), String>,
-    protected_files: &'static [&'static str],
+    id: String,
+    title: String,
+    goal: String,
+    acceptance: String,
+    verify_command: String,
+    setup: TaskSetup,
+    protected_files: Vec<String>,
 }
 
 fn tasks() -> Vec<Task> {
     vec![
         Task {
-            id: "bug-fix",
-            title: "Correction de bug Python",
-            goal: "Corrige le bug de calcul dans calculator.py afin que la fonction add(a, b) retourne la somme a + b.",
-            acceptance: "add(2, 3) retourne 5 et `python3 -m unittest -q` réussit.",
-            verify_command: "python3 -m unittest -q",
-            setup: setup_bug_fix,
-            protected_files: &["test_calculator.py"],
+            id: "bug-fix".into(),
+            title: "Correction de bug Python".into(),
+            goal: "Corrige le bug de calcul dans calculator.py afin que la fonction add(a, b) retourne la somme a + b.".into(),
+            acceptance: "add(2, 3) retourne 5 et `python3 -m unittest -q` réussit.".into(),
+            verify_command: "python3 -m unittest -q".into(),
+            setup: TaskSetup::Fixture(setup_bug_fix),
+            protected_files: vec!["test_calculator.py".into()],
         },
         Task {
-            id: "long-mission",
-            title: "Mission longue multi-fichiers",
-            goal: "Corrige les trois bugs dans math_utils.py (add), string_utils.py (shout doit mettre en majuscules) et list_utils.py (total doit sommer exactement les valeurs) afin que tous les tests passent.",
-            acceptance: "Les trois modules sont corrigés et `python3 -m unittest -q` réussit.",
-            verify_command: "python3 -m unittest -q",
-            setup: setup_long_mission,
-            protected_files: &["test_utils.py"],
+            id: "long-mission".into(),
+            title: "Mission longue multi-fichiers".into(),
+            goal: "Corrige les trois bugs dans math_utils.py (add), string_utils.py (shout doit mettre en majuscules) et list_utils.py (total doit sommer exactement les valeurs) afin que tous les tests passent.".into(),
+            acceptance: "Les trois modules sont corrigés et `python3 -m unittest -q` réussit.".into(),
+            verify_command: "python3 -m unittest -q".into(),
+            setup: TaskSetup::Fixture(setup_long_mission),
+            protected_files: vec!["test_utils.py".into()],
         },
         Task {
-            id: "feature",
-            title: "Implémentation d'un module Python",
-            goal: "Crée stats.py avec trois fonctions : mean(values) (moyenne flottante), median(values) (médiane, moyenne des deux valeurs centrales si l'effectif est pair) et range_(values) (étendue max - min).",
-            acceptance: "`python3 check_stats.py` réussit avec les valeurs attendues.",
-            verify_command: "python3 check_stats.py",
-            setup: setup_feature,
-            protected_files: &["check_stats.py"],
+            id: "feature".into(),
+            title: "Implémentation d'un module Python".into(),
+            goal: "Crée stats.py avec trois fonctions : mean(values) (moyenne flottante), median(values) (médiane, moyenne des deux valeurs centrales si l'effectif est pair) et range_(values) (étendue max - min).".into(),
+            acceptance: "`python3 check_stats.py` réussit avec les valeurs attendues.".into(),
+            verify_command: "python3 check_stats.py".into(),
+            setup: TaskSetup::Fixture(setup_feature),
+            protected_files: vec!["check_stats.py".into()],
         },
         Task {
-            id: "document",
-            title: "Analyse d'un fichier de ventes",
-            goal: "Analyse ventes.csv, calcule le montant total des ventes et écris RAPPORT.txt avec le détail et le total.",
-            acceptance: "RAPPORT.txt contient le total 21.5 (ou 21,50).",
-            verify_command: "python3 check_report.py",
-            setup: setup_document,
-            protected_files: &["ventes.csv", "check_report.py"],
+            id: "document".into(),
+            title: "Analyse d'un fichier de ventes".into(),
+            goal: "Analyse ventes.csv, calcule le montant total des ventes et écris RAPPORT.txt avec le détail et le total.".into(),
+            acceptance: "RAPPORT.txt contient le total 21.5 (ou 21,50).".into(),
+            verify_command: "python3 check_report.py".into(),
+            setup: TaskSetup::Fixture(setup_document),
+            protected_files: vec!["ventes.csv".into(), "check_report.py".into()],
         },
         Task {
-            id: "audit",
-            title: "Audit d'une injection SQL",
-            goal: "Audite auth.py et écris un rapport dans AUDIT.md qui identifie la vulnérabilité principale et recommande une correction.",
-            acceptance: "AUDIT.md mentionne l'injection SQL et une requête paramétrée.",
-            verify_command: "python3 check_audit.py",
-            setup: setup_audit,
-            protected_files: &["auth.py", "check_audit.py"],
+            id: "audit".into(),
+            title: "Audit d'une injection SQL".into(),
+            goal: "Audite auth.py et écris un rapport dans AUDIT.md qui identifie la vulnérabilité principale et recommande une correction.".into(),
+            acceptance: "AUDIT.md mentionne l'injection SQL et une requête paramétrée.".into(),
+            verify_command: "python3 check_audit.py".into(),
+            setup: TaskSetup::Fixture(setup_audit),
+            protected_files: vec!["auth.py".into(), "check_audit.py".into()],
         },
     ]
 }
@@ -224,16 +233,45 @@ fn git(repo: &Path, args: &[&str]) -> Result<String, String> {
 }
 
 fn prepare_fixture(task: &Task, repo: &Path) -> Result<String, String> {
-    std::fs::create_dir_all(repo).map_err(|error| error.to_string())?;
-    write_fixture(&repo.join(".gitignore"), "__pycache__/\n*.pyc\n")?;
-    (task.setup)(repo)?;
-    git(repo, &["init", "-q"])?;
-    git(repo, &["config", "user.email", "benchmark@example.invalid"])?;
-    git(repo, &["config", "user.name", "GLM Fleet Benchmark"])?;
-    git(repo, &["config", "commit.gpgsign", "false"])?;
-    git(repo, &["add", "."])?;
-    git(repo, &["commit", "-qm", "fixture initiale"])?;
-    git(repo, &["rev-parse", "HEAD"])
+    match &task.setup {
+        TaskSetup::Fixture(setup) => {
+            std::fs::create_dir_all(repo).map_err(|error| error.to_string())?;
+            write_fixture(&repo.join(".gitignore"), "__pycache__/\n*.pyc\n")?;
+            setup(repo)?;
+            git(repo, &["init", "-q"])?;
+            git(repo, &["config", "user.email", "benchmark@example.invalid"])?;
+            git(repo, &["config", "user.name", "GLM Fleet Benchmark"])?;
+            git(repo, &["config", "commit.gpgsign", "false"])?;
+            git(repo, &["add", "."])?;
+            git(repo, &["commit", "-qm", "fixture initiale"])?;
+            git(repo, &["rev-parse", "HEAD"])
+        }
+        TaskSetup::Repo(source) => {
+            let output = StdCommand::new("git")
+                .arg("clone")
+                .arg("--quiet")
+                .arg("--no-hardlinks")
+                .arg(source)
+                .arg(repo)
+                .output()
+                .map_err(|error| format!("git clone impossible : {error}"))?;
+            if !output.status.success() {
+                return Err(format!(
+                    "git clone {} : {}",
+                    source.display(),
+                    String::from_utf8_lossy(&output.stderr).trim()
+                ));
+            }
+            // Ne pas laisser l'URL du dépôt source dans le clone temporaire :
+            // certains CLI découvrent leur « projet » via le remote `origin`
+            // et pourraient écrire dans la source.
+            let _ = git(repo, &["remote", "remove", "origin"]);
+            git(repo, &["config", "user.email", "benchmark@example.invalid"])?;
+            git(repo, &["config", "user.name", "GLM Fleet Benchmark"])?;
+            git(repo, &["config", "commit.gpgsign", "false"])?;
+            git(repo, &["rev-parse", "HEAD"])
+        }
+    }
 }
 
 fn run_verify(repo: &Path, command: &str) -> Result<std::process::Output, String> {
@@ -248,10 +286,10 @@ fn run_verify(repo: &Path, command: &str) -> Result<std::process::Output, String
 
 fn snapshot_protected(repo: &Path, task: &Task) -> Result<BTreeMap<String, Vec<u8>>, String> {
     let mut snapshot = BTreeMap::new();
-    for name in task.protected_files {
+    for name in &task.protected_files {
         let content = std::fs::read(repo.join(name))
             .map_err(|error| format!("fichier protégé {name} illisible : {error}"))?;
-        snapshot.insert((*name).to_string(), content);
+        snapshot.insert(name.clone(), content);
     }
     Ok(snapshot)
 }
@@ -375,6 +413,14 @@ struct TaskRunResult {
     files_changed: u64,
     insertions: u64,
     deletions: u64,
+    requests: u64,
+    prompt_tokens: u64,
+    completion_tokens: u64,
+    cache_read_tokens: u64,
+    cache_write_tokens: u64,
+    reported_cost_usd: f64,
+    estimated_cost_usd: f64,
+    cost_usd: f64,
     error: Option<String>,
     verify_output: Option<String>,
 }
@@ -397,6 +443,14 @@ struct AgentSummary {
     total_files_changed: u64,
     total_insertions: u64,
     total_deletions: u64,
+    total_requests: u64,
+    total_prompt_tokens: u64,
+    total_completion_tokens: u64,
+    total_cache_read_tokens: u64,
+    total_cache_write_tokens: u64,
+    total_reported_cost_usd: f64,
+    total_estimated_cost_usd: f64,
+    total_cost_usd: f64,
     verify_failures: u64,
     integrity_failures: u64,
     results: Vec<TaskRunResult>,
@@ -435,6 +489,11 @@ struct Options {
     dry_run: bool,
     list: bool,
     keep: bool,
+    repo: Option<PathBuf>,
+    goal: Option<String>,
+    acceptance: Option<String>,
+    verify: Option<String>,
+    protect: Vec<String>,
 }
 
 struct ResolvedAgent {
@@ -444,6 +503,7 @@ struct ResolvedAgent {
     provider_id: String,
     provider_name: String,
     model: Option<String>,
+    proxy_route: ProxyRoute,
 }
 
 struct ProcessOutcome {
@@ -480,9 +540,14 @@ struct EndpointResolution {
     provider_id: String,
     provider_name: String,
     model: Option<String>,
+    proxy_route: ProxyRoute,
 }
 
-fn endpoint_plan_for(db: &Db, spec: &AgentSpec) -> Result<Option<EndpointResolution>, String> {
+fn endpoint_plan_for(
+    db: &Db,
+    spec: &AgentSpec,
+    proxy: &MeteringProxy,
+) -> Result<Option<EndpointResolution>, String> {
     let Some(binding) = spec.endpoint.as_ref() else {
         return Ok(None);
     };
@@ -530,8 +595,10 @@ fn endpoint_plan_for(db: &Db, spec: &AgentSpec) -> Result<Option<EndpointResolut
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_string);
+    let upstream_origin = upstream_origin(&base_url);
+    let proxy_base = proxy.base_url_for(&base_url);
     let target = EndpointTarget {
-        base_url,
+        base_url: proxy_base,
         api_key,
         model: model.clone(),
         protocol,
@@ -546,12 +613,24 @@ fn endpoint_plan_for(db: &Db, spec: &AgentSpec) -> Result<Option<EndpointResolut
         provider.name,
         model.clone().unwrap_or_else(|| "(défaut)".to_string())
     );
+    let (price_in, price_out) = match estimate_prices(model.as_deref()) {
+        Some((input, output)) => (Some(input), Some(output)),
+        None => (None, None),
+    };
+    let proxy_route = ProxyRoute {
+        openrouter: upstream_origin.contains("openrouter.ai"),
+        upstream_origin,
+        protocol,
+        price_in,
+        price_out,
+    };
     Ok(Some(EndpointResolution {
         plan,
         route,
         provider_id: provider.id,
         provider_name: provider.name,
         model,
+        proxy_route,
     }))
 }
 
@@ -700,7 +779,7 @@ async fn run_task_for_agent(
         Ok(snapshot) => snapshot,
         Err(error) => return failed_task_result(task, repeat, 0, error),
     };
-    if let Ok(output) = run_verify(fixture.path(), task.verify_command) {
+    if let Ok(output) = run_verify(fixture.path(), &task.verify_command) {
         if output.status.success() {
             return failed_task_result(
                 task,
@@ -739,7 +818,7 @@ async fn run_task_for_agent(
         Ok(outcome) => outcome,
         Err(error) => return failed_task_result(task, repeat, 0, error),
     };
-    let verify = run_verify(fixture.path(), task.verify_command);
+    let verify = run_verify(fixture.path(), &task.verify_command);
     let (verify_passed, verify_exit_code, verify_output) = match verify {
         Ok(output) => {
             let passed = output.status.success();
@@ -816,6 +895,14 @@ async fn run_task_for_agent(
         files_changed,
         insertions,
         deletions,
+        requests: 0,
+        prompt_tokens: 0,
+        completion_tokens: 0,
+        cache_read_tokens: 0,
+        cache_write_tokens: 0,
+        reported_cost_usd: 0.0,
+        estimated_cost_usd: 0.0,
+        cost_usd: 0.0,
         error: if success {
             None
         } else {
@@ -830,6 +917,17 @@ async fn run_task_for_agent(
         }
     }
     result
+}
+
+fn apply_usage(result: &mut TaskRunResult, usage: &UsageTotals) {
+    result.requests = usage.requests;
+    result.prompt_tokens = usage.prompt_tokens;
+    result.completion_tokens = usage.completion_tokens;
+    result.cache_read_tokens = usage.cache_read_tokens;
+    result.cache_write_tokens = usage.cache_write_tokens;
+    result.reported_cost_usd = usage.reported_cost_usd;
+    result.estimated_cost_usd = usage.estimated_cost_usd;
+    result.cost_usd = usage.cost_usd;
 }
 
 fn failed_task_result(
@@ -852,6 +950,14 @@ fn failed_task_result(
         files_changed: 0,
         insertions: 0,
         deletions: 0,
+        requests: 0,
+        prompt_tokens: 0,
+        completion_tokens: 0,
+        cache_read_tokens: 0,
+        cache_write_tokens: 0,
+        reported_cost_usd: 0.0,
+        estimated_cost_usd: 0.0,
+        cost_usd: 0.0,
         error: Some(sanitize_probe_output(&error)),
         verify_output: Some(sanitize_probe_output(&error)),
     }
@@ -909,6 +1015,23 @@ fn parse_options(args: &[String]) -> Result<Options, String> {
                 options.keep = true;
                 index += 1;
             }
+            "--repo" => {
+                options.repo = Some(PathBuf::from(take_value(args, &mut index, "--repo")?));
+            }
+            "--goal" => {
+                options.goal = Some(take_value(args, &mut index, "--goal")?);
+            }
+            "--acceptance" => {
+                options.acceptance = Some(take_value(args, &mut index, "--acceptance")?);
+            }
+            "--verify" => {
+                options.verify = Some(take_value(args, &mut index, "--verify")?);
+            }
+            "--protect" => {
+                options
+                    .protect
+                    .push(take_value(args, &mut index, "--protect")?);
+            }
             "--help" | "-h" => {
                 print_help();
                 std::process::exit(0);
@@ -916,10 +1039,35 @@ fn parse_options(args: &[String]) -> Result<Options, String> {
             other => return Err(unknown(other)),
         }
     }
-    let known_tasks: BTreeSet<&str> = tasks().iter().map(|task| task.id).collect();
+    if options.repo.is_some() {
+        if !options.tasks.is_empty() {
+            return Err("Avec --repo, n'utilise pas --task.".to_string());
+        }
+        if options
+            .goal
+            .as_deref()
+            .is_none_or(|goal| goal.trim().is_empty())
+        {
+            return Err("--repo exige --goal.".to_string());
+        }
+        if options
+            .verify
+            .as_deref()
+            .is_none_or(|verify| verify.trim().is_empty())
+        {
+            return Err("--repo exige --verify.".to_string());
+        }
+    } else if options.goal.is_some()
+        || options.acceptance.is_some()
+        || options.verify.is_some()
+        || !options.protect.is_empty()
+    {
+        return Err("--goal/--acceptance/--verify/--protect exigent --repo.".to_string());
+    }
+    let known_tasks: BTreeSet<String> = tasks().into_iter().map(|task| task.id).collect();
     let mut seen = BTreeSet::new();
     for task in &options.tasks {
-        if !known_tasks.contains(task.as_str()) {
+        if !known_tasks.contains(task) {
             return Err(format!(
                 "Tâche inconnue : {task} (disponibles : {})",
                 known_tasks.into_iter().collect::<Vec<_>>().join(", ")
@@ -949,15 +1097,11 @@ fn task_infos(selected: &[Task]) -> Vec<TaskInfo> {
     selected
         .iter()
         .map(|task| TaskInfo {
-            id: task.id.to_string(),
-            title: task.title.to_string(),
-            goal: task.goal.to_string(),
-            verify_command: task.verify_command.to_string(),
-            protected_files: task
-                .protected_files
-                .iter()
-                .map(|name| (*name).to_string())
-                .collect(),
+            id: task.id.clone(),
+            title: task.title.clone(),
+            goal: task.goal.clone(),
+            verify_command: task.verify_command.clone(),
+            protected_files: task.protected_files.clone(),
         })
         .collect()
 }
@@ -969,7 +1113,7 @@ fn run_dry_run(selected: &[Task], options: &Options) -> Result<FleetBenchmarkRep
         let directory = tempfile::tempdir().map_err(|error| error.to_string())?;
         let result = (|| -> Result<(), String> {
             prepare_fixture(task, directory.path())?;
-            let output = run_verify(directory.path(), task.verify_command)?;
+            let output = run_verify(directory.path(), &task.verify_command)?;
             if output.status.success() {
                 return Err(format!(
                     "vérification initiale déjà réussie ({})",
@@ -1032,17 +1176,39 @@ fn run_dry_run(selected: &[Task], options: &Options) -> Result<FleetBenchmarkRep
 }
 
 fn select_tasks(options: &Options) -> Vec<Task> {
+    if let Some(repo) = &options.repo {
+        let title = repo
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("dépôt réel");
+        return vec![Task {
+            id: "real-repo".into(),
+            title: format!("Dépôt réel : {title}"),
+            goal: options.goal.clone().unwrap_or_default(),
+            acceptance: options
+                .acceptance
+                .clone()
+                .unwrap_or_else(|| "La vérification déterministe réussit.".into()),
+            verify_command: options.verify.clone().unwrap_or_default(),
+            setup: TaskSetup::Repo(repo.clone()),
+            protected_files: options.protect.clone(),
+        }];
+    }
     let all = tasks();
     if options.tasks.is_empty() {
         return all;
     }
     let wanted: BTreeSet<&str> = options.tasks.iter().map(String::as_str).collect();
     all.into_iter()
-        .filter(|task| wanted.contains(task.id))
+        .filter(|task| wanted.contains(task.id.as_str()))
         .collect()
 }
 
-fn resolve_agents(db: &Db, options: &Options) -> Result<Vec<ResolvedAgent>, String> {
+fn resolve_agents(
+    db: &Db,
+    options: &Options,
+    proxy: &MeteringProxy,
+) -> Result<Vec<ResolvedAgent>, String> {
     let all = builtins();
     let wanted: Option<BTreeSet<&str>> = if options.agents.is_empty() {
         None
@@ -1068,7 +1234,7 @@ fn resolve_agents(db: &Db, options: &Options) -> Result<Vec<ResolvedAgent>, Stri
             eprintln!("- {} ignoré : non installé", spec.name);
             continue;
         }
-        match endpoint_plan_for(db, &spec) {
+        match endpoint_plan_for(db, &spec, proxy) {
             Ok(Some(resolved)) => {
                 agents.push(ResolvedAgent {
                     spec,
@@ -1077,6 +1243,7 @@ fn resolve_agents(db: &Db, options: &Options) -> Result<Vec<ResolvedAgent>, Stri
                     provider_id: resolved.provider_id,
                     provider_name: resolved.provider_name,
                     model: resolved.model,
+                    proxy_route: resolved.proxy_route,
                 });
             }
             Ok(None) => {
@@ -1103,6 +1270,7 @@ fn resolve_agents(db: &Db, options: &Options) -> Result<Vec<ResolvedAgent>, Stri
 }
 
 async fn run_benchmark(
+    proxy: &MeteringProxy,
     agents: &[ResolvedAgent],
     selected: &[Task],
     options: &Options,
@@ -1114,17 +1282,26 @@ async fn run_benchmark(
         for repeat in 1..=options.repeats {
             for task in selected {
                 eprintln!("  · {} (run {}/{})…", task.id, repeat, options.repeats);
-                let result =
+                proxy.set_route(agent.proxy_route.clone());
+                proxy.reset_usage();
+                let mut result =
                     run_task_for_agent(agent, task, repeat, options.timeout_secs, options.keep)
                         .await;
+                let usage = proxy.usage();
+                apply_usage(&mut result, &usage);
                 eprintln!(
-                    "    {} {} — {:.1} s — {} fichier(s), +{} -{}{}",
+                    "    {} {} — {:.1} s — {:.4} $ — {} fichier(s), +{} -{} — {} req, {}/{} tok, cache {}{}",
                     if result.success { "✓" } else { "✗" },
                     task.id,
                     result.duration_ms as f64 / 1000.0,
+                    result.cost_usd,
                     result.files_changed,
                     result.insertions,
                     result.deletions,
+                    result.requests,
+                    result.prompt_tokens,
+                    result.completion_tokens,
+                    result.cache_read_tokens,
                     result
                         .error
                         .as_deref()
@@ -1140,6 +1317,19 @@ async fn run_benchmark(
         let total_files_changed: u64 = results.iter().map(|result| result.files_changed).sum();
         let total_insertions: u64 = results.iter().map(|result| result.insertions).sum();
         let total_deletions: u64 = results.iter().map(|result| result.deletions).sum();
+        let total_requests: u64 = results.iter().map(|result| result.requests).sum();
+        let total_prompt_tokens: u64 = results.iter().map(|result| result.prompt_tokens).sum();
+        let total_completion_tokens: u64 =
+            results.iter().map(|result| result.completion_tokens).sum();
+        let total_cache_read_tokens: u64 =
+            results.iter().map(|result| result.cache_read_tokens).sum();
+        let total_cache_write_tokens: u64 =
+            results.iter().map(|result| result.cache_write_tokens).sum();
+        let total_reported_cost_usd: f64 =
+            results.iter().map(|result| result.reported_cost_usd).sum();
+        let total_estimated_cost_usd: f64 =
+            results.iter().map(|result| result.estimated_cost_usd).sum();
+        let total_cost_usd: f64 = results.iter().map(|result| result.cost_usd).sum();
         let verify_failures = results
             .iter()
             .filter(|result| !result.verify_passed)
@@ -1169,6 +1359,14 @@ async fn run_benchmark(
             total_files_changed,
             total_insertions,
             total_deletions,
+            total_requests,
+            total_prompt_tokens,
+            total_completion_tokens,
+            total_cache_read_tokens,
+            total_cache_write_tokens,
+            total_reported_cost_usd,
+            total_estimated_cost_usd,
+            total_cost_usd,
             verify_failures,
             integrity_failures,
             results,
@@ -1230,17 +1428,33 @@ fn print_report(report: &FleetBenchmarkReport) {
     });
     println!();
     println!(
-        "{:<22} {:>7} {:>9} {:>8} {:>6} {:>8} {:>8}",
-        "Agent", "Succès", "Durée moy.", "Total", "Fich.", "Ajouts", "Suppr."
+        "{:<22} {:>7} {:>9} {:>8} {:>9} {:>13} {:>6} {:>6} {:>6}",
+        "Agent",
+        "Succès",
+        "Durée moy.",
+        "Total",
+        "Coût",
+        "Jetons in/out",
+        "Fich.",
+        "Ajouts",
+        "Suppr."
     );
     for agent in &sorted {
         println!(
-            "{:<22} {:>3}/{:<3} {:>8.1}s {:>7.1}s {:>6} {:>8} {:>8}",
+            "{:<22} {:>3}/{:<3} {:>8.1}s {:>7.1}s {:>8.4}$ {:>13} {:>6} {:>6} {:>6}",
             clip(&agent.agent_id, 22),
             agent.tasks_success,
             agent.tasks_total,
             agent.mean_duration_ms as f64 / 1000.0,
             agent.total_duration_ms as f64 / 1000.0,
+            agent.total_cost_usd,
+            clip(
+                &format!(
+                    "{}/{}",
+                    agent.total_prompt_tokens, agent.total_completion_tokens
+                ),
+                13
+            ),
             agent.total_files_changed,
             agent.total_insertions,
             agent.total_deletions
@@ -1315,7 +1529,9 @@ Usage :\n\
   glm benchmark agents [options]\n\n\
 Chaque agent intégré installé et configuré exécute les mêmes fixtures Git\n\
 (isolées dans un dossier temporaire) avec vérification déterministe,\n\
-contrôle des fichiers protégés et relevé du diff.\n\n\
+contrôle des fichiers protégés, relevé du diff et comptage des jetons/coût\n\
+via un proxy local (prix indicatifs ou coût annoncé par le provider).\n\
+Avec --repo, un dépôt Git réel est cloné dans un dossier temporaire.\n\n\
 Options :\n\
   --list              Liste les tâches sans exécuter\n\
   --dry-run           Valide les fixtures (échec initial confirmé)\n\
@@ -1326,6 +1542,11 @@ Options :\n\
   --output <fichier>  Écrit le rapport JSON\n\
   --json              Affiche uniquement le rapport JSON\n\
   --keep              Conserve les dossiers temporaires de chaque run\n\
+  --repo <chemin>     Dépôt Git réel à benchmarker (clone temporaire du HEAD)\n\
+  --goal <texte>      Objectif de la mission sur le dépôt réel (avec --repo)\n\
+  --acceptance <texte> Critères d'acceptation (avec --repo)\n\
+  --verify <commande> Commande de vérification déterministe (avec --repo)\n\
+  --protect <fichier> Fichier protégé (répétable, avec --repo)\n\
   --db <chemin>       Base SQLite alternative (option globale)\n"
     );
 }
@@ -1387,14 +1608,21 @@ pub fn run(global: &Global, args: &[String]) -> std::process::ExitCode {
             return std::process::ExitCode::FAILURE;
         }
     };
-    let agents = match resolve_agents(&db, &options) {
+    let proxy = match MeteringProxy::start() {
+        Ok(proxy) => proxy,
+        Err(error) => {
+            eprintln!("Proxy de comptage : {error}");
+            return std::process::ExitCode::FAILURE;
+        }
+    };
+    let agents = match resolve_agents(&db, &options, &proxy) {
         Ok(agents) => agents,
         Err(error) => {
             eprintln!("{error}");
             return std::process::ExitCode::FAILURE;
         }
     };
-    let report = runtime.block_on(run_benchmark(&agents, &selected, &options));
+    let report = runtime.block_on(run_benchmark(&proxy, &agents, &selected, &options));
     if let Some(output) = &options.output {
         if let Err(error) = write_json(output, &report) {
             eprintln!("Écriture du rapport : {error}");
@@ -1425,7 +1653,7 @@ mod tests {
     use super::*;
 
     fn apply_reference(task: &Task, repo: &Path) {
-        match task.id {
+        match task.id.as_str() {
             "bug-fix" => {
                 write_fixture(
                     &repo.join("calculator.py"),
@@ -1482,7 +1710,7 @@ def range_(values):\n    return max(values) - min(values)\n",
         for task in tasks() {
             let directory = tempfile::tempdir().expect("répertoire");
             let sha = prepare_fixture(&task, directory.path()).expect("fixture");
-            let output = run_verify(directory.path(), task.verify_command).expect("verify");
+            let output = run_verify(directory.path(), &task.verify_command).expect("verify");
             assert!(
                 !output.status.success(),
                 "{} doit échouer avant la mission",
@@ -1490,7 +1718,7 @@ def range_(values):\n    return max(values) - min(values)\n",
             );
             let snapshot = snapshot_protected(directory.path(), &task).expect("snapshot");
             apply_reference(&task, directory.path());
-            let output = run_verify(directory.path(), task.verify_command).expect("verify");
+            let output = run_verify(directory.path(), &task.verify_command).expect("verify");
             assert!(
                 output.status.success(),
                 "{} référence en échec : {}",
@@ -1574,5 +1802,34 @@ def range_(values):\n    return max(values) - min(values)\n",
         assert!(parse_options(&["--task".into(), "inconnue".into()]).is_err());
         assert!(parse_options(&["--agent".into(), "aider".into()]).is_err());
         assert!(parse_options(&["--repeat".into(), "0".into()]).is_err());
+        let repo_options = parse_options(&[
+            "--repo".into(),
+            "/tmp/depot".into(),
+            "--goal".into(),
+            "Corrige le bug".into(),
+            "--verify".into(),
+            "python3 -m unittest -q".into(),
+            "--protect".into(),
+            "tests/test_x.py".into(),
+        ])
+        .expect("options dépôt réel");
+        assert_eq!(repo_options.repo, Some(PathBuf::from("/tmp/depot")));
+        assert_eq!(
+            repo_options.verify.as_deref(),
+            Some("python3 -m unittest -q")
+        );
+        assert_eq!(repo_options.protect, vec!["tests/test_x.py".to_string()]);
+        assert!(parse_options(&["--repo".into(), "/tmp/depot".into()]).is_err());
+        assert!(parse_options(&[
+            "--repo".into(),
+            "/tmp/depot".into(),
+            "--goal".into(),
+            "g".into(),
+            "--verify".into(),
+            "true".into(),
+            "--task".into(),
+            "bug-fix".into(),
+        ])
+        .is_err());
     }
 }

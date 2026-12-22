@@ -39,7 +39,7 @@ sans centre de gravité.
 | Import/export de conversations | Étendu | Tests, formats ChatGPT/Claude/GLM | — |
 | Serveur local compatible OpenAI | Étendu | Tests, `/health`, `/v1/*` | Surface d'intégration, pas le cœur agentique |
 | Adaptateurs de la Flotte | Cœur validé | 18/18 validés par la sonde réelle ; 4 agents à compte éditeur et Aider retirés | `glm doctor agents --deep` met à jour le statut par agent |
-| Benchmark Flotte | Cœur validé | `glm benchmark agents` : 5 tâches réelles, vérification déterministe, diff et intégrité | Résultats dans `benchmarks/results/fleet-*.json` |
+| Benchmark Flotte | Cœur validé | `glm benchmark agents` : 5 fixtures + 4 dépôts réels, proxy de coût/jetons, diff et intégrité | Résultats dans `benchmarks/results/fleet-*.json` |
 | Connecteurs avec dépendance manquante | À revérifier | État visible dans Connexions et `glm doctor` | Ne pas promettre « prêt à l'emploi » |
 | Plugins d'exemple | À revérifier | `examples/plugin-hello` | Démonstration du format, pas un module produit |
 | YouTube & Studio vidéo | Retiré | Retiré en 2.18.1 (introduit en 2.14.0) | Conservé dans l'historique Git et les migrations |

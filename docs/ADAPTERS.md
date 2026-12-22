@@ -23,7 +23,7 @@ La sonde réelle `glm doctor agents --deep` met à jour un statut persistant par
 | Hermes Agent | `hermes` | `hermes` | `plain` | `hermes chat --yolo -q "{{mission}}"` | Oui (mission réelle) | `hermes-home` — HERMES_HOME + config.yaml 0600 + env |
 | Pi Coding Agent | `pi` | `pi` | `plain` | `pi -p "{{mission}}"` | Oui (mission réelle) | `pi-models` — PI_CODING_AGENT_DIR + models.json 0600 + env |
 | OpenClaw | `openclaw` | `openclaw` | `plain` | `openclaw agent --local --agent main --message "{{mission}}"` | Oui (mission réelle) | `openclaw-config` — OPENCLAW_CONFIG_PATH + openclaw.json 0600 + env |
-| Antigravity CLI | `antigravity` | `agy` | `plain` | `agy -p "{{mission}}"` | Oui (mission réelle) | `antigravity-env` — GEMINI_API_KEY + GOOGLE_GEMINI_BASE_URL + --settings |
+| Antigravity CLI | `antigravity` | `agy` | `plain` | `agy --dangerously-skip-permissions -p "{{mission}}"` | Oui (mission réelle) | `antigravity-env` — GEMINI_API_KEY + GOOGLE_GEMINI_BASE_URL + --settings |
 | Kimi Code | `kimi` | `kimi` | `plain` | `kimi -p "{{mission}}"` | Oui (mission réelle) | `env` — env KIMI_MODEL_BASE_URL / KIMI_MODEL_API_KEY / KIMI_MODEL_NAME / KIMI_MODEL_PROVIDER_TYPE |
 | Mistral Vibe | `vibe` | `vibe` | `plain` | `vibe -p "{{mission}}"` | Oui (mission réelle) | `vibe-config` — VIBE_HOME + config.toml 0600 + env |
 | Cline CLI | `cline` | `cline` | `plain` | `cline "{{mission}}"` | Oui (mission réelle) | `cline-config` — CLINE_CONFIG_PATH + cline.json 0600 + env |

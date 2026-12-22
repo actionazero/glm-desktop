@@ -49,3 +49,10 @@ par run). Voir [`docs/BENCHMARK.md`](../../docs/BENCHMARK.md#multi-modèles).
   0 échec de vérification, 0 fichier protégé modifié, 829,1 s cumulées. Pi est
   le plus rapide (3,6 s/tâche en moyenne), OpenClaw le plus lent (22,1 s).
   Voir [`docs/BENCHMARK.md`](../../docs/BENCHMARK.md#benchmark-de-la-flotte-glm-benchmark-agents).
+- `fleet-real-itsdangerous.json`, `fleet-real-more-itertools.json`,
+  `fleet-real-sqlparse.json`, `fleet-real-chalk.json` : campagne 2.22.7 sur
+  4 dépôts réels (18 agents × 4 dépôts = 72 runs, timeout 180 s) : **71/72**
+  réussis, 0 fichier protégé modifié, 1270,3 s, 3,1574 $ de coût suivi
+  (OpenRouter annoncé + DeepSeek estimé), 7,95 M jetons d'entrée dont 89 % en
+  cache. Seul échec : Gemini CLI en timeout sur `more-itertools`. Détail et
+  lecture du coût dans [`docs/BENCHMARK.md`](../../docs/BENCHMARK.md#dépôts-réels-2227).

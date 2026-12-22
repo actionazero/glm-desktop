@@ -842,7 +842,7 @@ fn openclaw_plan(
         "models": { "providers": { "glm-fleet": provider } },
         "agents": {
             "defaults": {
-                "workspace": FLEET_DIR_TOKEN,
+                "workspace": ".",
                 "model": { "primary": format!("glm-fleet/{model_id}") },
             }
         },

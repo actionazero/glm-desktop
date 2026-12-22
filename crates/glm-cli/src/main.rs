@@ -2,6 +2,7 @@
 //! outils de bibliothèque (conversations, automatisations, prompts).
 
 mod args;
+mod bench_proxy;
 mod benchmark;
 mod chat;
 mod conversations;

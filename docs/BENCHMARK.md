@@ -328,6 +328,12 @@ glm benchmark agents --timeout 180 --output benchmarks/results/fleet.json
 # cibler un agent ou une tâche (répétable), plusieurs runs
 glm benchmark agents --agent claude-code --agent gemini --task feature --repeat 2
 
+# dépôt Git réel (clone temporaire du HEAD, sans écriture dans la source)
+glm benchmark agents --repo /chemin/vers/depot \
+  --goal "Corrige le bug de pagination." \
+  --verify "python3 -m unittest -q" --protect tests/test_pagination.py \
+  --output benchmarks/results/fleet-real-depot.json
+
 # afficher uniquement le JSON ou conserver les dossiers temporaires
 glm benchmark agents --json
 glm benchmark agents --keep
@@ -386,6 +392,82 @@ Rapport complet : [`benchmarks/results/fleet-2.22.6.json`](../benchmarks/results
 Durée moyenne par tâche : bug-fix 8,7 s, long-mission 9,3 s, feature 8,2 s, document 8,6 s, audit 11,2 s. Pi est le plus rapide (3,6 s/tâche), OpenClaw le plus lent (22,1 s/tâche). Chaque agent modifie exactement 7 fichiers sur les 5 tâches (1 + 3 + 1 + 1 + 1) avec 4 suppressions : les diffs sont minimaux et aucun test ni checker protégé n'a été touché.
 
 Le premier passage du benchmark avait révélé deux problèmes réels depuis corrigés : Crush ignorait `CRUSH_CONFIG` (désormais `CRUSH_GLOBAL_CONFIG` avec `crush.json` dans un répertoire global isolé) et Hermes recopiait ses dépendances dans un dossier temporaire au lieu d'utiliser son cache persistant.
+
+### Dépôts réels (2.22.7)
+
+`--repo <chemin>` clone le dépôt Git dans un dossier temporaire (HEAD uniquement,
+sans remote `origin` pour empêcher toute écriture dans la source), exécute la
+mission sur chaque agent configuré, vérifie le résultat avec `--verify`, refuse
+toute modification des fichiers protégés (`--protect`) et relève le diff.
+`--goal` et `--verify` sont obligatoires ; `--acceptance` est optionnel.
+
+La campagne de référence 2.22.7 utilise **4 dépôts réels** épinglés, avec un bug
+réaliste injecté et un checker protégé (voir
+`benchmarks/fleet-real-repos/prepare.sh` et `run.sh`) :
+
+| Dépôt | Commit amont | Commit de tâche | Bug injecté | Vérification |
+|---|---|---|---|---|
+| `pallets/itsdangerous` | `672971d` | `85f8b68` | borne `max_age` exclusive au lieu d'inclusive dans `TimestampSigner.unsign` | `PYTHONPATH=src python3 check_max_age.py` |
+| `more-itertools/more-itertools` | `38a26e6` | `ac8ad73` | `windowed` ne complète qu'avec un seul `fillvalue` | `python3 check_windowed_padding.py` |
+| `andialbrecht/sqlparse` | `7d5bbe3` | `f0e0b8e` | `strip_semicolon=True` ne retire qu'un jeton final | `python3 check_strip_semicolon.py` |
+| `chalk/chalk` | `96a79b9` | `2727621` | gestion CRLF cassée dans les chaînes stylées multi-lignes | `node check_chalk.mjs` |
+
+### Mesure du coût par agent
+
+Un proxy HTTP local (`crates/glm-cli/src/bench_proxy.rs`) est interposé entre
+les agents et leur provider : il conserve le préfixe de chemin de l'API,
+retransmet le streaming en chunked en filtrant les commentaires SSE
+(`: OPENROUTER PROCESSING`), injecte si nécessaire
+`stream_options.include_usage` (OpenAI) et `usage.include` (OpenRouter), puis
+lit les jetons OpenAI (`prompt_tokens`/`completion_tokens`), Anthropic
+(`input_tokens`/`output_tokens`) et Gemini (`promptTokenCount`/
+`candidatesTokenCount`) ainsi que les jetons en cache. Le rapport expose :
+
+- `reportedCostUsd` : coût réellement annoncé par OpenRouter (`usage.cost`) ;
+- `estimatedCostUsd` : estimation avec la grille tarifaire indicative de
+  l'application (DeepSeek/OpenRouter, **remise cache non appliquée**) ;
+- `costUsd` : coût annoncé s'il existe, sinon estimation.
+
+Les clés API ne sont jamais journalisées. Les temps sont mesurés sans charge de
+compilation.
+
+Campagne du 22/12/2026 sur le poste de validation (Linux x86_64, 18 agents configurés via DeepSeek et OpenRouter, timeout 180 s par run, 1 run) : **71/72 exécutions réussies (98,6 %)**, 0 fichier protégé modifié, **1270,3 s** cumulées, **3,1574 $** de coût suivi (1,8094 $ annoncés par OpenRouter pour 4 agents + 1,3480 $ estimés DeepSeek pour 14 agents), 7954552 jetons d'entrée dont 7077637 en cache (89,0 %) et 79093 jetons de sortie.
+
+Rapports : `benchmarks/results/fleet-real-{itsdangerous,more-itertools,sqlparse,chalk}.json`.
+
+| Dépôt | Réussis | Durée cumulée | Coût total |
+|---|---:|---:|---:|
+| `itsdangerous` | 18/18 | 234,3 s | 0,6610 $ |
+| `more-itertools` | 17/18 | 403,6 s | 0,7876 $ |
+| `sqlparse` | 18/18 | 368,0 s | 1,0554 $ |
+| `chalk` | 18/18 | 264,5 s | 0,6534 $ |
+
+| Agent | Succès | Durée moy. / dépôt | Coût total | Jetons entrée/sortie | Fichiers | Ajouts | Suppressions |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `pi` | 4/4 | 6,1 s | 0,0276 $ (estimé) | 93302/2170 | 4 | 5 | 5 |
+| `opencode` | 4/4 | 7,0 s | 0,0595 $ (estimé) | 206501/3386 | 4 | 6 | 6 |
+| `goose` | 4/4 | 7,5 s | 0,0684 $ (estimé) | 239848/3303 | 4 | 6 | 6 |
+| `copilot` | 4/4 | 7,5 s | 0,1056 $ (estimé) | 378923/2971 | 4 | 5 | 5 |
+| `crush` | 4/4 | 8,1 s | 0,1179 $ (estimé) | 424542/2965 | 4 | 5 | 5 |
+| `kimi` | 4/4 | 8,6 s | 0,1082 $ (estimé) | 389663/2745 | 4 | 5 | 5 |
+| `dsh` | 4/4 | 9,3 s | 0,0828 $ (estimé) | 290070/4082 | 5 | 9 | 5 |
+| `cline` | 4/4 | 9,3 s | 0,0684 $ (estimé) | 236090/4191 | 4 | 9 | 6 |
+| `qwen` | 4/4 | 10,7 s | 0,1164 $ (estimé) | 412624/4531 | 4 | 5 | 5 |
+| `droid` | 4/4 | 13,6 s | 0,0080 $ (annoncé) | 429677/4072 | 4 | 5 | 5 |
+| `iflow` | 4/4 | 14,2 s | 0,1016 $ (estimé) | 365829/2554 | 4 | 5 | 5 |
+| `codex` | 4/4 | 14,5 s | 0,1236 $ (estimé) | 406258/12605 | 5 | 9 | 5 |
+| `claude-code` | 4/4 | 15,4 s | 0,0137 $ (annoncé) | 108975/6043 | 4 | 5 | 5 |
+| `vibe` | 4/4 | 17,9 s | 0,1567 $ (estimé) | 552725/6764 | 5 | 12 | 8 |
+| `openclaw` | 4/4 | 20,0 s | 0,1084 $ (estimé) | 388374/3243 | 568 | 7 | 5 |
+| `hermes` | 4/4 | 22,4 s | 0,1031 $ (estimé) | 372576/2237 | 4 | 5 | 5 |
+| `antigravity` | 4/4 | 36,8 s | 0,5854 $ (annoncé) | 607396/3214 | 5 | 6 | 5 |
+| `gemini` | 3/4 | 88,6 s | 1,2023 $ (annoncé) | 2051179/8017 | 7 | 18 | 9 |
+
+Le seul échec est **Gemini CLI** : timeout de 180 s sur `more-itertools` (3/4) ; les 17 autres agents réussissent 4/4 avec 0 fichier protégé modifié. La majorité des agents (10 sur 17) produisent un diff minimal de 5 ajouts / 5 suppressions sur les 4 dépôts ; quelques-uns touchent 1 à 2 fichiers annexes ; OpenClaw ajoute en plus son dossier de workspace `.openclaw/` (1 à 2 fichiers comptés ailleurs, 564 fichiers sur `chalk`, qui n'a pas de `.gitignore` pour ce dossier) et `gemini` modifie parfois des fichiers annexes (2 fichiers sur 3 dépôts).
+
+Lecture du coût : OpenRouter renvoie le coût réellement facturé (`reportedCostUsd`, utilisé pour `costUsd`) ; pour DeepSeek en direct, le coût est estimé avec la grille indicative de l'application (0,27/1,10 $ par million, **remise cache non appliquée**) : c'est un majorant. Les jetons en cache représentent une part importante des entrées, d'où l'écart entre estimation et coût réel OpenRouter. Le run Gemini en timeout sur `more-itertools` reste facturé 0,2588 $.
+
+Correctifs issus de la campagne : template Antigravity `--dangerously-skip-permissions` (sinon outils auto-refusés), workspace OpenClaw `.` (sinon dépôt invisible), suppression du remote `origin` dans le clone temporaire, filtrage des commentaires SSE `: OPENROUTER PROCESSING` par le proxy.
 
 ## Limites connues
 

@@ -768,3 +768,32 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
   `APPIMAGE_EXTRACT_AND_RUN=1 pnpm tauri build --bundles appimage`, puis
   installe l'artefact sous `release/GLM-Desktop_<version>_amd64.AppImage`.
   Plus aucun chmod/linuxdeploy manuel n'est nécessaire.
+
+## D072 — Benchmark Flotte sur dépôts réels et coût par agent
+
+- **Dépôts réels** : `glm benchmark agents --repo <chemin> --goal ... --verify ...`
+  clone le dépôt dans un dossier temporaire, réutilise le même pipeline
+  (18 agents, timeout, vérification déterministe, `--protect`, diff) et
+  n'écrit jamais dans le dépôt source. La campagne de référence couvre
+  4 dépôts épinglés (`itsdangerous`, `more-itertools`, `sqlparse`, `chalk`)
+  avec bugs réalistes injectés et checkers protégés ; préparation et
+  exécution via `benchmarks/fleet-real-repos/{prepare,run}.sh`.
+- **Proxy de comptage** : un proxy HTTP local relaie les requêtes des agents
+  vers leur provider réel (mêmes préfixes de chemin, streaming retransmis en
+  chunked), injecte `stream_options.include_usage` (OpenAI) et
+  `usage.include` (OpenRouter) quand nécessaire, puis extrait les jetons
+  OpenAI/Anthropic/Gemini et le coût annoncé (`usage.cost` OpenRouter). À
+  défaut, le coût est estimé avec les prix indicatifs de l'application
+  (`estimate_prices`, hors remise cache) et les deux valeurs restent dans le
+  JSON (`reportedCostUsd`, `estimatedCostUsd`, `costUsd`).
+- **Transparence** : les clés API ne transitent que dans les en-têtes vers
+  l'amont et n'apparaissent jamais dans les rapports ; les mesures de temps
+  sont prises hors charge de compilation.
+- **Découvertes corrigées (2.22.7)** : Antigravity headless auto-refusait les
+  outils sans `--dangerously-skip-permissions` (0/4 sur les dépôts réels avant
+  correctif) ; OpenClaw utilisait le dossier de configuration comme workspace
+  au lieu du dossier de travail (il ne voyait pas le dépôt et modifiait parfois
+  la source via `find`) — le workspace devient `.` et le clone supprime
+  `origin` ; le proxy filtre aussi les commentaires SSE
+  (`: OPENROUTER PROCESSING`) qui faisaient échouer le SDK Gemini
+  d'Antigravity.

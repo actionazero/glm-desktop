@@ -2,6 +2,74 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.7] — 2026-12-22
+
+### Ajouté
+- **Benchmark Flotte sur dépôts réels** : `glm benchmark agents --repo <chemin>
+  --goal ... --verify ... [--acceptance ...] [--protect ...]` clone un dépôt
+  Git réel, exécute la mission sur chaque agent configuré et vérifie
+  résultat, intégrité des fichiers protégés et diff, sans écrire dans le
+  dépôt source.
+- **Coût et jetons par agent** : proxy HTTP local transparent (OpenAI,
+  Anthropic, Gemini, streaming retransmis), comptage des requêtes, jetons
+  entrée/sortie/cache et coût (`reportedCostUsd` OpenRouter sinon
+  `estimatedCostUsd` avec les prix indicatifs de l'application) dans la
+  sortie texte et le JSON.
+- **Campagne de référence sur 4 dépôts réels** : `itsdangerous`,
+  `more-itertools`, `sqlparse` et `chalk` épinglés, avec bugs injectés,
+  checkers protégés, scripts `benchmarks/fleet-real-repos/prepare.sh` et
+  `run.sh`, et rapports `benchmarks/results/fleet-real-*.json`.
+
+### Corrigé
+- **Antigravity** : le template headless utilise désormais
+  `agy --dangerously-skip-permissions -p` ; sans cette option, les outils
+  d'édition/shell étaient auto-refusés en mode headless (« permission
+  required... auto-denied ») et les missions échouaient sans modifier les
+  fichiers. Bug révélé par le benchmark sur dépôts réels.
+- **Isolation des dépôts réels** : le clone temporaire du benchmark supprime
+  son remote `origin` ; certains CLI (OpenClaw) suivaient l'URL du dépôt source
+  et pouvaient modifier la source au lieu du clone.
+- **OpenClaw** : le workspace configuré est désormais `.` (dossier de travail
+  courant) au lieu du dossier de configuration d'endpoint ; sinon l'agent ne
+  voyait pas les fichiers du dépôt et cherchait le checker ailleurs. Bug
+  révélé par le benchmark sur dépôts réels.
+- **Proxy de comptage** : les commentaires SSE (`: OPENROUTER PROCESSING`)
+  sont filtrés au relais ; le SDK Gemini d'Antigravity les rejetait comme
+  chunks invalides sur certains runs.
+
+### Vérifié
+- `**Campagne sur 4 dépôts réels** (`itsdangerous`, `more-itertools`,
+  `sqlparse`, `chalk`, 18 agents, 72 runs) : **71/72 réussis (98,6 %)**, 0
+  fichier protégé modifié, 1270,3 s, 3,1574 $ de coût suivi (1,8094 $ annoncés
+  OpenRouter + 1,3480 $ estimés DeepSeek), 7,95 M jetons d'entrée dont 89 % en
+  cache ; seul échec : Gemini CLI en timeout de 180 s sur `more-itertools`.
+  Rapports `benchmarks/results/fleet-real-*.json`, synthèse dans
+  `docs/BENCHMARK.md`. Correctifs issus du benchmark : Antigravity
+  `--dangerously-skip-permissions`, workspace OpenClaw `.`, remote `origin`
+  retiré du clone temporaire, commentaires SSE filtrés par le proxy.`
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo test --workspace` : **672 passés / 0 échec / 24 ignorés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (`345 tests / 76 fichiers`), `pnpm build` et
+  `pnpm e2e` : OK.
+
+### Assets
+- `glm-desktop-2.22.7-1-x86_64.pkg.tar.zst` (`20 793 976` octets, SHA256
+  `aa83113b5da304fdb0b4de0a48fda40bd7bdd0fc42def8d2f8a0ab55dd2a1c32`) ;
+- `GLM-Desktop_2.22.7_amd64.AppImage` (`122 948 088` octets, SHA256
+  `290e7ceb8579f31258cbd6619463c3bfd2711d702f335707067d407f4cc64149`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.7-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- ``pkexec pacman -U` du paquet 2.22.7 OK : `pacman -Q glm-desktop` =
+  `2.22.7-1`, `glm --version` = `glm 2.22.7`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm benchmark agents --dry-run --repo` valide une tâche
+  de dépôt réel. Sonde réelle finale `glm doctor agents --deep` sur le binaire
+  installé : **18/18 validés**, 0 échec (exit 0 ; durées de 2.2 à
+  15.6 s). AppImage produite en une commande par
+  `scripts/build-appimage.sh` (bundling Tauri/linuxdeploy direct), non lancée
+  pour éviter l'intégration automatique AppImageLauncher.`
+
 ## [2.22.6] — 2026-12-22
 
 ### Ajouté

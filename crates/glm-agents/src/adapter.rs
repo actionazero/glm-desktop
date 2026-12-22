@@ -376,7 +376,7 @@ pub fn builtins() -> Vec<AgentSpec> {
             "antigravity",
             "Antigravity CLI",
             "agy",
-            r#"agy -p "{{mission}}""#,
+            r#"agy --dangerously-skip-permissions -p "{{mission}}""#,
             OutputFormat::Plain,
             "curl -fsSL https://antigravity.google/cli/install.sh | bash",
             "https://antigravity.google/docs/cli/",
@@ -968,6 +968,19 @@ mod tests {
             )
             .unwrap(),
             "[tokens 120 entrée / 40 sortie · 0.0042 $]"
+        );
+    }
+
+    #[test]
+    fn antigravity_headless_auto_approves_tools() {
+        let spec = builtins()
+            .into_iter()
+            .find(|agent| agent.id == "antigravity")
+            .expect("antigravity");
+        assert!(spec.template.contains("--dangerously-skip-permissions"));
+        assert_eq!(
+            spec.template,
+            r#"agy --dangerously-skip-permissions -p "{{mission}}""#
         );
     }
 
