@@ -20,6 +20,7 @@ glm-connect.workspace = true
 glm-llm.workspace = true
 glm-server.workspace = true
 glm-plugins.workspace = true
+glm-meter.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tempfile = "3"

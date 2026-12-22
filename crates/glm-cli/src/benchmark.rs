@@ -23,9 +23,7 @@ use serde_json::Value;
 use tokio::process::Command;
 
 use crate::args::{take_value, unknown, Global};
-use crate::bench_proxy::{
-    estimate_prices, upstream_origin, MeteringProxy, ProxyRoute, UsageTotals,
-};
+use glm_meter::{estimate_prices, upstream_origin, MeteringProxy, ProxyRoute, UsageTotals};
 
 const SUITE: &str = "fleet-agents";
 const DEFAULT_TIMEOUT_SECS: u64 = 180;

@@ -797,3 +797,23 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
   `origin` ; le proxy filtre aussi les commentaires SSE
   (`: OPENROUTER PROCESSING`) qui faisaient échouer le SDK Gemini
   d'Antigravity.
+
+## D073 — Proxy de comptage partagé et coût réel dans la Flotte
+
+- **Crate partagée** : le proxy de comptage (`MeteringProxy`, parsing des jetons
+  OpenAI/Anthropic/Gemini, filtrage des commentaires SSE, coût annoncé ou
+  estimé) est extrait de `glm-cli` vers `crates/glm-meter`, utilisé à la fois
+  par `glm benchmark agents` et par l'application desktop.
+- **Flotte** : chaque run d'agent avec endpoint est routé via un proxy local
+  éphémère ; à la fin du run, `usage.cost_usd` (coût annoncé par le provider
+  ou estimé avec les prix indicatifs) remplace/alimente `cost_usd` en base,
+  donc les vues Coûts, les statistiques de fiabilité et les budgets voient le
+  coût réel des CLI. Repli sur l'extraction de la sortie NDJSON si le proxy
+  n'observe aucun coût.
+- **Hermes exclu du proxy par run** : son plan est persistant (gateway partagé)
+  et un port éphémère casserait les runs suivants ; il reste en direct avec
+  l'extraction de sortie existante.
+- **Configuration locale** : les 15 agents compatibles OpenAI ont été basculés
+  sur le provider Deploy Portal et le modèle
+  `deepseek-ai/deepseek-v4.1-flash-1214` ; Claude Code, Gemini CLI et
+  Antigravity CLI restent liés à leurs protocoles natifs Anthropic/Gemini.

@@ -11,10 +11,11 @@ use std::time::{Duration, Instant};
 
 use glm_agents::{
     builtins, compute_diff, display_line, normalize_provider_base, prepare_worktree,
-    resolve_fleet_target, AgentSpec, EndpointPlan, EndpointProtocol, EndpointTarget, FleetMode,
-    OutputFormat, DEFAULT_TIMEOUT_SECS,
+    resolve_fleet_target, AgentSpec, EndpointMode, EndpointPlan, EndpointProtocol, EndpointTarget,
+    FleetMode, OutputFormat, DEFAULT_TIMEOUT_SECS,
 };
 use glm_memory::{AgentRun, FleetTask, FleetTaskInput};
+use glm_meter::{estimate_prices, upstream_origin, MeteringProxy, ProxyRoute};
 use tauri::{AppHandle, Emitter, Runtime};
 
 use crate::fleet_planner::{
@@ -232,6 +233,7 @@ fn endpoint_target(state: &AppState, config: &AgentEndpointConfig) -> Option<End
 
 /// Construit le plan d'injection d'endpoint d'un agent à partir du fournisseur
 /// configuré. La clé API est lue dans le Secret Service, jamais persistée ici.
+#[cfg(test)]
 pub fn endpoint_plan(
     state: &AppState,
     spec: &AgentSpec,
@@ -249,6 +251,69 @@ pub fn endpoint_plan(
     } else {
         Some(plan)
     }
+}
+
+struct ProxiedEndpointPlan {
+    plan: EndpointPlan,
+    proxy: Option<MeteringProxy>,
+}
+
+/// Variante de `endpoint_plan` pour l'exécution réelle : l'endpoint de l'agent
+/// passe par un proxy local de comptage (jetons/coût), sans modifier le
+/// provider configuré ni journaliser la clé API.
+fn endpoint_plan_proxied(
+    state: &AppState,
+    spec: &AgentSpec,
+    existing: Option<&str>,
+) -> Result<Option<ProxiedEndpointPlan>, String> {
+    let Some(binding) = spec.endpoint.as_ref() else {
+        return Ok(None);
+    };
+    let Some(config) = agent_endpoint(state, &spec.id) else {
+        return Ok(None);
+    };
+    let Some(target) = endpoint_target(state, &config) else {
+        return Ok(None);
+    };
+    if !binding.protocols.contains(&target.protocol) {
+        return Ok(None);
+    }
+    // Hermes est le seul agent à plan persistant (gateway partagé) : un proxy
+    // éphémère par run casserait les runs suivants, on le laisse en direct.
+    let proxy = if binding.mode == EndpointMode::Hermes {
+        None
+    } else {
+        Some(MeteringProxy::start()?)
+    };
+    let target_base = if let Some(proxy) = &proxy {
+        let origin = upstream_origin(&target.base_url);
+        let (price_in, price_out) = match estimate_prices(target.model.as_deref()) {
+            Some((input, output)) => (Some(input), Some(output)),
+            None => (None, None),
+        };
+        proxy.set_route(ProxyRoute {
+            openrouter: origin.contains("openrouter.ai"),
+            upstream_origin: origin,
+            protocol: target.protocol,
+            price_in,
+            price_out,
+        });
+        proxy.base_url_for(&target.base_url)
+    } else {
+        target.base_url.clone()
+    };
+    let proxied_target = EndpointTarget {
+        base_url: target_base,
+        api_key: target.api_key,
+        model: target.model,
+        protocol: target.protocol,
+        provider_id: target.provider_id,
+    };
+    let plan = binding.apply(&proxied_target, existing);
+    if plan.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(ProxiedEndpointPlan { plan, proxy }))
 }
 
 /// Résumé du fournisseur/modèle effectivement routés pour un agent (badge de
@@ -1030,31 +1095,52 @@ fn spawn_run<R: Runtime>(
         let mut pre_args: Vec<String> = Vec::new();
         let mut post_args: Vec<String> = Vec::new();
         let mut temp_dir: Option<PathBuf> = None;
+        let mut run_proxy: Option<MeteringProxy> = None;
         // Endpoint API choisi par l'utilisateur : URL, clé (Secret Service) et
         // modèle injectés dans l'environnement, les arguments ou des fichiers
-        // générés en mode 0600 (sans secret en clair).
-        if let Some(mut plan) = endpoint_plan(&state, &spec, opencode_config(&env).as_deref()) {
-            match materialize_endpoint_plan(&mut plan, &run.id) {
-                Ok(directory) => temp_dir = directory,
-                Err(error) => {
-                    finish(
-                        &state,
-                        &app,
-                        &run,
-                        "failed",
-                        None,
-                        &format!("Configuration endpoint impossible : {error}"),
-                        link.as_ref(),
-                    );
-                    return;
+        // générés en mode 0600 (sans secret en clair), via le proxy local de
+        // comptage pour mesurer jetons et coût.
+        match endpoint_plan_proxied(&state, &spec, opencode_config(&env).as_deref()) {
+            Ok(Some(proxied)) => {
+                let ProxiedEndpointPlan { mut plan, proxy } = proxied;
+                match materialize_endpoint_plan(&mut plan, &run.id) {
+                    Ok(directory) => {
+                        temp_dir = directory;
+                        run_proxy = proxy;
+                    }
+                    Err(error) => {
+                        finish(
+                            &state,
+                            &app,
+                            &run,
+                            "failed",
+                            None,
+                            &format!("Configuration endpoint impossible : {error}"),
+                            link.as_ref(),
+                        );
+                        return;
+                    }
                 }
+                for (key, value) in plan.env {
+                    env.retain(|(candidate, _)| candidate != &key);
+                    env.push((key, value));
+                }
+                pre_args = plan.pre_args;
+                post_args = plan.args;
             }
-            for (key, value) in plan.env {
-                env.retain(|(candidate, _)| candidate != &key);
-                env.push((key, value));
+            Ok(None) => {}
+            Err(error) => {
+                finish(
+                    &state,
+                    &app,
+                    &run,
+                    "failed",
+                    None,
+                    &format!("Proxy de comptage impossible : {error}"),
+                    link.as_ref(),
+                );
+                return;
             }
-            pre_args = plan.pre_args;
-            post_args = plan.args;
         }
         if spec.id == "opencode" && opencode_bridge_enabled(&state) {
             if let Ok(executable) = std::env::current_exe() {
@@ -1144,6 +1230,21 @@ fn spawn_run<R: Runtime>(
         }
 
         let exit_code = child.wait().await.ok().and_then(|status| status.code());
+        let proxied_cost = run_proxy
+            .as_ref()
+            .map(|proxy| {
+                let usage = proxy.usage();
+                if usage.requests > 0 && usage.cost_usd > 0.0 {
+                    usage.cost_usd
+                } else {
+                    0.0
+                }
+            })
+            .unwrap_or(0.0);
+        if proxied_cost > 0.0 {
+            run_cost = proxied_cost;
+        }
+        drop(run_proxy);
         if let Some(directory) = &temp_dir {
             let _ = std::fs::remove_dir_all(directory);
         }
@@ -1466,6 +1567,62 @@ mod tests {
             .expect("endpoint custom");
         assert!(endpoint_plan(&state, &spec, None).is_some());
         assert!(effective_endpoint(&state, &spec).is_some());
+    }
+
+    #[test]
+    fn proxied_endpoint_targets_local_meter_without_changing_effective_provider() {
+        let db = glm_memory::Db::open_in_memory().expect("base");
+        let state = AppState::new(db);
+        let provider = state
+            .db
+            .create_provider(
+                None,
+                "Deploy Portal",
+                "openai",
+                "https://api.deploy.com/api/v1",
+                true,
+            )
+            .expect("provider");
+        set_agent_endpoint(
+            &state,
+            "qwen",
+            Some(&provider.id),
+            Some("deepseek-ai/deepseek-v4.1-flash-1214"),
+        )
+        .expect("endpoint qwen");
+        let spec = builtins()
+            .into_iter()
+            .find(|spec| spec.id == "qwen")
+            .expect("qwen");
+        let proxied = endpoint_plan_proxied(&state, &spec, None)
+            .expect("plan proxifié")
+            .expect("plan présent");
+        let base_url = proxied
+            .plan
+            .env
+            .iter()
+            .find(|(key, _)| key == "OPENAI_BASE_URL")
+            .map(|(_, value)| value.clone())
+            .expect("OPENAI_BASE_URL");
+        assert!(
+            base_url.starts_with("http://127.0.0.1:"),
+            "URL proxifiée attendue : {base_url}"
+        );
+        assert!(
+            base_url.ends_with("/v1"),
+            "préfixe API conservé : {base_url}"
+        );
+        assert!(!base_url.contains("api.deploy.com"));
+        assert!(proxied.plan.env.iter().any(|(key, value)| {
+            key == "OPENAI_MODEL" && value == "deepseek-ai/deepseek-v4.1-flash-1214"
+        }));
+        let effective = effective_endpoint(&state, &spec).expect("endpoint effectif");
+        assert_eq!(effective.0, provider.id);
+        assert_eq!(effective.1, "Deploy Portal");
+        assert_eq!(
+            effective.2.as_deref(),
+            Some("deepseek-ai/deepseek-v4.1-flash-1214")
+        );
     }
 
     #[test]

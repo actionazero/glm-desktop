@@ -1,0 +1,13 @@
+[package]
+name = "glm-meter"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Proxy HTTP local de comptage des jetons et du coût des agents CLI"
+
+[dependencies]
+glm-agents.workspace = true
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+serde.workspace = true
+serde_json.workspace = true

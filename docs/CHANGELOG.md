@@ -2,6 +2,46 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.8] — 2026-12-22
+
+### Ajouté
+- **Coût réel des agents CLI dans la Flotte** : nouveau crate partagé
+  `glm-meter` (proxy HTTP local de comptage des jetons/coût, déjà utilisé par
+  `glm benchmark agents`). Chaque run d'agent configuré passe par un proxy
+  local éphémère ; le coût annoncé par le provider ou estimé via la grille
+  indicative alimente `agent_runs.cost_usd`, les vues Coûts/statistiques et les
+  budgets. Clés API jamais journalisées, commentaires SSE filtrés.
+- **Hermes** : exclu du proxy par run (plan persistant avec gateway partagé)
+  pour ne pas casser ses runs suivants ; repli sur l'extraction de coût de
+  sortie.
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo test --workspace` : **673 passés / 0 échec / 24 ignorés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (345 tests / 76 fichiers),
+  `pnpm build` et `pnpm e2e` : OK.
+- Test réel Deploy Portal : `qwen` sur `bug-fix` via
+  `deepseek-ai/deepseek-v4.1-flash-1214` réussi (10,7 s, 43 960/513 jetons,
+  11 requêtes, 0,0124 $ estimés).
+
+### Assets
+- `glm-desktop-2.22.8-1-x86_64.pkg.tar.zst` (`20 835 557` octets, SHA256
+  `5bf3a74074bcd0fe3b863fd463116f2a35e140539384d42c7be9ce39cfbde949`) ;
+- `GLM-Desktop_2.22.8_amd64.AppImage` (`123 013 624` octets, SHA256
+  `14ce1be4233821dc8b62b6fa5d43ef303b677e72236ed6d282479bb83959a5eb`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.8-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- ``pkexec pacman -U` du paquet 2.22.8 OK : `pacman -Q glm-desktop` =
+  `2.22.8-1`, `glm --version` = `glm 2.22.8`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0), Voix Piper prête,
+  18 adaptateurs détectés. Test réel du binaire installé via Deploy Portal /
+  `deepseek-ai/deepseek-v4.1-flash-1214` : `qwen` sur `bug-fix` réussi
+  (12,1 s, 0,0125 $, 43 979/556 jetons, 11 requêtes). AppImage produite en une
+  commande par `scripts/build-appimage.sh` (bundling Tauri/linuxdeploy direct),
+  non lancée pour éviter l'intégration automatique AppImageLauncher.`
+
 ## [2.22.7] — 2026-12-22
 
 ### Ajouté
