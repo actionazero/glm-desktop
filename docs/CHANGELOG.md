@@ -2,6 +2,44 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.10] — 2026-12-23
+
+### Modifié
+- **Retrait de `qwen3.5`** : le modèle `qwen3.5:4b` est supprimé d'Ollama et
+  toutes ses références actives sont retirées (listes de préférence front,
+  `glm doctor`, installeur, textes i18n, tests, README et documentation). Les
+  deux modèles locaux retenus sont `gemma4:e2b` (planificateur et worker par
+  défaut) et `lfm3:1.7b`, avec `nomic-embed-text` pour les embeddings.
+- **Planificateur par défaut** : `gemma4:e2b` remplace l'ancien 4B dans les
+  valeurs par défaut de l'installeur, la documentation et la configuration
+  utilisateur.
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo test --workspace` : **671 passés / 0 échec / 24 ignorés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (345 tests / 76 fichiers),
+  `pnpm build` et `pnpm e2e` (40 tests) : OK.
+- `pnpm audit --prod --audit-level=high` et `cargo deny check` : OK ;
+  `cargo audit` : 2 avertissements autorisés, aucune vulnérabilité bloquante.
+
+### Assets
+- `glm-desktop-2.22.10-1-x86_64.pkg.tar.zst` (`20 829 138` octets, SHA256
+  `e6c99250c069129bffafb5283b08a670f69025e37716cad96ee697194798c029`) ;
+- `GLM-Desktop_2.22.10_amd64.AppImage` (`123 009 528` octets, SHA256
+  `98ce54422d6248a78e148a4fb5a456d6f834fd1ad523cda7a53768efa429998b`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.10-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.22.10 OK : `pacman -Q glm-desktop` =
+  `2.22.10-1`, `glm --version` = `glm 2.22.10`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0), Ollama avec
+  **2 modèles de chat** (`gemma4:e2b`, `lfm3:1.7b`), Voix Piper prête,
+  **17 adaptateurs installés sur 17**. `qwen3.5:4b` supprimé d'Ollama ;
+  planificateur configuré sur `gemma4:e2b`. AppImage produite en une commande
+  par `scripts/build-appimage.sh`, signée GPG, non lancée pour éviter
+  l'intégration automatique AppImageLauncher.
+
 ## [2.22.9] — 2026-12-22
 
 ### Modifié

@@ -1570,8 +1570,8 @@
               <pre><button class="copy-btn" type="button">Copier</button><code>git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.22.9-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.22.9
+pkexec pacman -U glm-desktop-2.22.10-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.22.10
 glm doctor           # diagnostic matériel, Ollama, agents, outils</code></pre>
               <p class="install-note">
                 Prérequis : <code>gtk3</code>, <code>webkit2gtk-4.1</code>, <code>libsoup3</code> ;
@@ -1585,8 +1585,8 @@ glm doctor           # diagnostic matériel, Ollama, agents, outils</code></pre>
             <article class="install-card">
               <h3><span class="tag teal">AppImage</span> x86_64</h3>
               <p>À télécharger depuis la dernière release GitHub, puis lancer directement.</p>
-              <pre><button class="copy-btn" type="button">Copier</button><code>chmod +x GLM-Desktop_2.22.9_amd64.AppImage
-./GLM-Desktop_2.22.9_amd64.AppImage</code></pre>
+              <pre><button class="copy-btn" type="button">Copier</button><code>chmod +x GLM-Desktop_2.22.10_amd64.AppImage
+./GLM-Desktop_2.22.10_amd64.AppImage</code></pre>
               <p class="install-note">
                 Compatible Omarchy/Hyprland et BigLinux/KDE Plasma (Wayland natif). Nécessite
                 glibc ≥ 2.39 (Ubuntu 24.04+, Debian 13+, Fedora 40+) et les dépendances
@@ -1619,8 +1619,8 @@ glm doctor           # diagnostic matériel, Ollama, agents, outils</code></pre>
               <pre><button class="copy-btn" type="button">Copier</button><code>gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.22.9-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.22.9-1-x86_64.pkg.tar.zst</code></pre>
+gpg --verify glm-desktop-2.22.10-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.22.10-1-x86_64.pkg.tar.zst</code></pre>
               <p class="install-note">
                 L'updater intégré vérifie en plus une signature Minisign avec la clé publique
                 embarquée avant d'accepter un paquet.
@@ -1660,7 +1660,7 @@ gpg --verify glm-desktop-2.22.9-1-x86_64.pkg.tar.zst.asc \
       <div class="container footer-row">
         <span class="footer-brand">
           <img src="assets/logo.png" alt="" width="24" height="24" />
-          GLM Desktop 2.22.9 — Action Azero · MIT
+          GLM Desktop 2.22.10 — Action Azero · MIT
         </span>
         <div class="footer-links">
           <a href="https://github.com/actionazero/glm-desktop" rel="noopener">GitHub</a>
