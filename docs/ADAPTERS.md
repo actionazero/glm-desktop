@@ -3,7 +3,7 @@
 > Document généré depuis le registre `glm_agents::builtins()` et
 > `endpoint::builtin_binding` — source de vérité unique. Ne pas éditer à la main.
 
-Synthèse : **18 adaptateurs intégrés**, **18 routables** vers un fournisseur arbitraire, **18 validés** par une mission réelle dans le registre.
+Synthèse : **17 adaptateurs intégrés**, **17 routables** vers un fournisseur arbitraire, **17 validés** par une mission réelle dans le registre.
 La sonde réelle `glm doctor agents --deep` met à jour un statut persistant par agent (`fleet.agentProbe.<id>`).
 
 ## Adaptateurs intégrés
@@ -20,7 +20,6 @@ La sonde réelle `glm doctor agents --deep` met à jour un statut persistant par
 | GitHub Copilot CLI | `copilot` | `copilot` | `plain` | `copilot -p "{{mission}}" --allow-all-tools` | Oui (mission réelle) | `env` — env COPILOT_PROVIDER_BASE_URL / COPILOT_PROVIDER_API_KEY / COPILOT_MODEL / COPILOT_PROVIDER_TYPE |
 | Droid | `droid` | `droid` | `ndjson` | `droid exec --auto medium -o stream-json "{{mission}}"` | Oui (mission réelle) | `droid-settings` — --settings settings.json 0600 + env |
 | iFlow CLI | `iflow` | `iflow` | `plain` | `iflow -p "{{mission}}" --yolo` | Oui (mission réelle) | `iflow-config` — HOME isolé + .iflow/settings.json 0600 + env |
-| Hermes Agent | `hermes` | `hermes` | `plain` | `hermes chat --yolo -q "{{mission}}"` | Oui (mission réelle) | `hermes-home` — HERMES_HOME + config.yaml 0600 + env |
 | Pi Coding Agent | `pi` | `pi` | `plain` | `pi -p "{{mission}}"` | Oui (mission réelle) | `pi-models` — PI_CODING_AGENT_DIR + models.json 0600 + env |
 | OpenClaw | `openclaw` | `openclaw` | `plain` | `openclaw agent --local --agent main --message "{{mission}}"` | Oui (mission réelle) | `openclaw-config` — OPENCLAW_CONFIG_PATH + openclaw.json 0600 + env |
 | Antigravity CLI | `antigravity` | `agy` | `plain` | `agy --dangerously-skip-permissions -p "{{mission}}"` | Oui (mission réelle) | `antigravity-env` — GEMINI_API_KEY + GOOGLE_GEMINI_BASE_URL + --settings |
@@ -45,7 +44,6 @@ Chaque liaison utilise la même discipline : clé API transmise par variable d'e
 | GitHub Copilot CLI (`copilot`) | `env` | openai | env COPILOT_PROVIDER_BASE_URL / COPILOT_PROVIDER_API_KEY / COPILOT_MODEL / COPILOT_PROVIDER_TYPE |
 | Droid (`droid`) | `droid-settings` | openai, anthropic, gemini | --settings settings.json 0600 + env |
 | iFlow CLI (`iflow`) | `iflow-config` | openai | HOME isolé + .iflow/settings.json 0600 + env |
-| Hermes Agent (`hermes`) | `hermes-home` | openai, anthropic | HERMES_HOME + config.yaml 0600 + env |
 | Pi Coding Agent (`pi`) | `pi-models` | openai, anthropic, gemini | PI_CODING_AGENT_DIR + models.json 0600 + env |
 | OpenClaw (`openclaw`) | `openclaw-config` | openai, anthropic, gemini | OPENCLAW_CONFIG_PATH + openclaw.json 0600 + env |
 | Antigravity CLI (`antigravity`) | `antigravity-env` | gemini | GEMINI_API_KEY + GOOGLE_GEMINI_BASE_URL + --settings |
@@ -62,7 +60,7 @@ Pour chaque binaire détecté, la sonde lance l'adaptateur dans un dossier tempo
 
 ## Adaptateurs retirés
 
-Amp, Cursor CLI, Kiro CLI et Plandex ont été retirés du registre en 2.22.4 : ils exigent une authentification ou un compte éditeur et ne peuvent pas être routés de façon fiable. Aider a été retiré en 2.22.5. L'ancienne entrée `amazon-q` reste retirée.
+Amp, Cursor CLI, Kiro CLI et Plandex ont été retirés du registre en 2.22.4 : ils exigent une authentification ou un compte éditeur et ne peuvent pas être routés de façon fiable. Aider a été retiré en 2.22.5 et Hermes Agent en 2.22.9. L'ancienne entrée `amazon-q` reste retirée.
 
 ## Agents personnalisés
 

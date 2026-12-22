@@ -238,8 +238,8 @@ fn builtin(
     )
 }
 
-/// Les 18 adaptateurs intégrés (Amp, Cursor CLI, Kiro CLI et Plandex,
-/// agents à compte éditeur, ainsi qu'Aider ont été retirés du registre).
+/// Les 17 adaptateurs intégrés (Amp, Cursor CLI, Kiro CLI, Plandex, Aider et
+/// Hermes ont été retirés du registre).
 pub fn builtins() -> Vec<AgentSpec> {
     vec![
         builtin(
@@ -340,16 +340,6 @@ pub fn builtins() -> Vec<AgentSpec> {
             OutputFormat::Plain,
             "npm i -g @iflow-ai/iflow-cli",
             "https://github.com/iflow-ai/iflow-cli",
-            true,
-        ),
-        builtin(
-            "hermes",
-            "Hermes Agent",
-            "hermes",
-            r#"hermes chat --yolo -q "{{mission}}""#,
-            OutputFormat::Plain,
-            "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash",
-            "https://hermes-agent.nousresearch.com/docs/reference/cli-commands",
             true,
         ),
         builtin(
@@ -729,14 +719,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn registry_has_eighteen_unique_builtins() {
+    fn registry_has_seventeen_unique_builtins() {
         let agents = builtins();
-        assert_eq!(agents.len(), 18);
+        assert_eq!(agents.len(), 17);
         let mut ids: Vec<&str> = agents.iter().map(|agent| agent.id.as_str()).collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 18);
-        for removed in ["amazon-q", "aider", "amp", "cursor", "kiro", "plandex"] {
+        assert_eq!(ids.len(), 17);
+        for removed in [
+            "amazon-q", "aider", "amp", "cursor", "hermes", "kiro", "plandex",
+        ] {
             assert!(
                 agents.iter().all(|agent| agent.id != removed),
                 "{removed} retiré"
@@ -985,9 +977,9 @@ mod tests {
     }
 
     #[test]
-    fn detection_returns_eighteen_entries() {
+    fn detection_returns_seventeen_entries() {
         let agents = detect_all();
-        assert_eq!(agents.len(), 18);
+        assert_eq!(agents.len(), 17);
         assert!(agents.iter().all(|agent| !agent.id.is_empty()));
         assert!(agents.iter().all(|agent| agent.kind == AgentKind::Builtin));
         assert!(agents.iter().all(|agent| agent.probe.is_none()));

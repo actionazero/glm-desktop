@@ -41,7 +41,7 @@
 | **🧭 Missions internes** | Le cœur de GLM Desktop : `run_mission` planifie un DAG, crée un worktree par tâche, intègre les dépendances sur une branche de mission, reprend après redémarrage et vérifie le résultat avec une commande déterministe. Replan adaptatif unique, vérificateur LLM fail-closed, vue Missions (statut, durée, coût, jetons, diff, rapport), guide de première mission avec exemples préremplis. |
 | **🧠 Planificateur & benchmark** | Planificateur distinct du worker (provider, modèle, option sans *thinking*, plafond 4 096 tokens) et validation de capacité sur les 5 objectifs (seuil 3/5). Benchmark agentique : 5 tâches réelles, cibles multiples (`--target`), runs répétés (`--repeat`), dépôts Git réels (`--repo`), planificateur seul (`--planner-only`). |
 | **💬 Chat multi-providers** | Ollama local, OpenAI-compatible, Anthropic, Google Gemini : streaming, raisonnement, Markdown/GFM, code Shiki, Mermaid, pièces jointes, budget d'historique adaptatif, modes d'effort (5/15/50 itérations), contexte Ollama réglable avec auto-expansion, export Markdown/HTML/PDF. |
-| **🤖 Flotte & sous-agents** | 18 adaptateurs headless, tous routables et validés par la sonde réelle, coût réel des agents CLI via proxy local (`glm-meter`) et benchmark reproductible (`glm benchmark agents`), routage provider/modèle, worktrees Git isolés, Mission Control, templates et profils de sous-agents, budgets stricts, bots compagnons délégables (`delegate_to_bot`), recommandation par fiabilité sur 30 jours. |
+| **🤖 Flotte & sous-agents** | 17 adaptateurs headless, tous routables et validés par la sonde réelle, coût réel des agents CLI via proxy local (`glm-meter`) et benchmark reproductible (`glm benchmark agents`), routage provider/modèle, worktrees Git isolés, Mission Control, templates et profils de sous-agents, budgets stricts, bots compagnons délégables (`delegate_to_bot`), recommandation par fiabilité sur 30 jours. |
 | **🔌 MCP & 52 outils** | 9 serveurs MCP prédéfinis (Context7, Sequential Thinking, Memory, Fetch, Git, Time, Filesystem, Playwright, GLM intégré), MCP stdio/HTTP/SSE, routage sûr des outils (socle permanent + chargement à la demande via `search_tools`), Computer Use Wayland (ydotool + `press_key` sous KDE, wtype/wlrctl sous wlroots), approbations révocables. |
 | **📚 36 compétences intégrées** | SQL, regex, performance web, API REST, Docker, SEO, accessibilité, veille, formation, maths, automatisation CLI… jusqu'à deux méthodes pertinentes injectées automatiquement selon la demande, plus vos compétences personnalisées et les plugins déclaratifs. |
 | **📄 Documents & RAG local** | PDF, DOCX, PPTX, XLSX/ODS, EPUB, HTML, Markdown, CSV et code : recherche hybride BM25 + embeddings (RRF), auto-RAG avec sources citées, OCR Tesseract, glisser-déposer, purge contrôlée. |
@@ -61,10 +61,10 @@
   import/export de conversations et serveur local compatible OpenAI. Le mode
   d'interface Essentiel/Avancé (Réglages → Apparence → Interface) masque les cinq
   vues étendues (Botothèque, Conversation, Connexions, Automatisations, Galerie).
-- **Flotte** : 18 adaptateurs intégrés, tous routables et validés par la
+- **Flotte** : 17 adaptateurs intégrés, tous routables et validés par la
   sonde réelle (`glm doctor agents --deep`). Les agents exigeant un compte
   éditeur (Amp, Cursor CLI, Kiro CLI, Plandex) ont été retirés en 2.22.4 et
-  Aider en 2.22.5 ; les connecteurs dont une dépendance manque et les plugins
+  Aider en 2.22.5 et Hermes Agent en 2.22.9 ; les connecteurs dont une dépendance manque et les plugins
   d'exemple restent à revérifier.
 - **Retiré en 2.18.1** : YouTube, Studio vidéo et la suite ArtCraft. Le Studio
   Git/fichiers, les presets d'images de la galerie et le client MCP générique
@@ -116,7 +116,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 - Images et Galerie, voix et conversation continue, mémoire, coûts
 - Réglages (18 sections), Computer Use Wayland/KDE, sécurité et sauvegardes `.glmbackup`
 - Import/export, CLI `glm`, serveur local, dépannage et diagnostic
-- Annexes : 36 compétences, 18 bots, 18 adaptateurs, checklist et glossaire
+- Annexes : 36 compétences, 18 bots, 17 adaptateurs, checklist et glossaire
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,6 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
@@ -162,13 +162,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.22.8-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.22.8
+pkexec pacman -U glm-desktop-2.22.9-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.22.9
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.22.8_amd64.AppImage
-./GLM-Desktop_2.22.8_amd64.AppImage
+chmod +x GLM-Desktop_2.22.9_amd64.AppImage
+./GLM-Desktop_2.22.9_amd64.AppImage
 ```
 
 ### Prérequis
@@ -198,8 +198,8 @@ Clé de signature : `1FD5F719C223D0FCA930786D876CA28A37D4704A`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.22.8-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.22.8-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.22.9-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.22.9-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé
@@ -242,7 +242,7 @@ publique embarquée avant d’accepter un paquet.
 - [MODULES](docs/MODULES.md) — périmètre, niveaux de support, modèle local et modules retirés
 - [BENCHMARK](docs/BENCHMARK.md) — tâches, métriques, runner multi-modèles, benchmark de la Flotte (`glm benchmark agents`) et dépôts réels
 - [PROVIDERS](docs/PROVIDERS.md) — providers, tool-calling, 11 connecteurs
-- [ADAPTERS](docs/ADAPTERS.md) — 18 adaptateurs de la flotte et validation registre
+- [ADAPTERS](docs/ADAPTERS.md) — 17 adaptateurs de la flotte et validation registre
 - [COMPUTER_USE](docs/COMPUTER_USE.md) — captures et contrôle Wayland (KDE et wlroots)
 - [PLUGIN_GUIDE](docs/PLUGIN_GUIDE.md) — plugins déclaratifs, permissions et exemple
 - [PERFORMANCE](docs/PERFORMANCE.md) — mesures réelles et optimisations
@@ -258,7 +258,7 @@ publique embarquée avant d’accepter un paquet.
 - **Frontend** : ESLint strict + Prettier, typecheck TypeScript, **345 tests
   Vitest / 76 fichiers**, **40 tests E2E Playwright / 11 fichiers**, axe-core
   WCAG 2/2.1 A/AA (**0 violation** sur les vues auditées).
-- **Rust** : `cargo fmt --check`, clippy workspace `-D warnings`, **673 tests**
+- **Rust** : `cargo fmt --check`, clippy workspace `-D warnings`, **671 tests**
   unitaires et d'intégration (plateforme, missions, Computer Use, updater
   Minisign, réglages, images, backup, benchmark…).
 - **Audits** : `cargo audit` sans vulnérabilité (2 avertissements `unmaintained`

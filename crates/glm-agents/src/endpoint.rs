@@ -5,7 +5,7 @@
 //!
 //! La clé API n'est jamais écrite dans un fichier ni dans la base : elle est
 //! lue dans le Secret Service et transmise à l'enfant par l'environnement.
-//! Les fichiers générés (Hermes, DSH) référencent une variable
+//! Les fichiers générés (DSH) référencent une variable
 //! d'environnement et sont créés en mode 0600.
 
 use serde::Serialize;
@@ -97,8 +97,6 @@ pub struct EndpointPlan {
     pub args: Vec<String>,
     /// Fichiers générés dans le dossier `{GLM_FLEET_DIR}` (mode 0600).
     pub files: Vec<EndpointFile>,
-    /// Fichiers persistants (cache applicatif) au lieu du dossier temporaire du run.
-    pub persistent: bool,
 }
 
 impl EndpointPlan {
@@ -121,8 +119,6 @@ pub enum EndpointMode {
     Codex,
     /// Configuration Claude Code isolée (`CLAUDE_CONFIG_DIR`, settings.json 0600).
     Claude,
-    /// Home Hermes isolé avec `config.yaml` 0600 et `key_env`.
-    Hermes,
     /// Patch DSH `cordis` 0600 avec `apiKeyEnv` et modèle par défaut.
     Dsh,
     /// Configuration JSON Crush 0600 (`crush.json`) dans un répertoire global isolé.
@@ -270,13 +266,6 @@ impl EndpointBinding {
             EndpointMode::Opencode => opencode_plan(target.protocol, &base, key, model, existing),
             EndpointMode::Codex => codex_plan(&base, key, model),
             EndpointMode::Claude => claude_plan(&base, key, model),
-            EndpointMode::Hermes => hermes_plan(
-                &base,
-                key,
-                model,
-                target.protocol,
-                target.provider_id.as_deref(),
-            ),
             EndpointMode::Dsh => dsh_plan(&base, key, model, target.protocol),
             EndpointMode::Crush => crush_plan(&base, key, model, target.protocol),
             EndpointMode::Droid => droid_plan(&base, key, model, target.protocol),
@@ -297,7 +286,6 @@ impl EndpointBinding {
             EndpointMode::Opencode => "opencode-config",
             EndpointMode::Codex => "codex-flags",
             EndpointMode::Claude => "claude-home",
-            EndpointMode::Hermes => "hermes-home",
             EndpointMode::Dsh => "dsh-patch",
             EndpointMode::Crush => "crush-config",
             EndpointMode::Droid => "droid-settings",
@@ -339,7 +327,6 @@ impl EndpointBinding {
             EndpointMode::Opencode => "OPENCODE_CONFIG_CONTENT + --standalone".into(),
             EndpointMode::Codex => "-c provider glm-fleet + env GLM_FLEET_API_KEY".into(),
             EndpointMode::Claude => "CLAUDE_CONFIG_DIR + settings.json 0600 + env".into(),
-            EndpointMode::Hermes => "HERMES_HOME + config.yaml 0600 + env".into(),
             EndpointMode::Dsh => "DSH_HOME + patch.yml 0600 + env".into(),
             EndpointMode::Crush => "CRUSH_GLOBAL_CONFIG + crush.json 0600 + env".into(),
             EndpointMode::Droid => "--settings settings.json 0600 + env".into(),
@@ -422,7 +409,6 @@ fn opencode_plan(
         pre_args: vec!["--standalone".to_string()],
         args: Vec::new(),
         files: Vec::new(),
-        persistent: false,
     }
 }
 
@@ -462,7 +448,6 @@ fn claude_plan(base: &str, key: Option<&str>, model: Option<&str>) -> EndpointPl
             content: format!("{content}\n"),
             mode: CONFIG_FILE_MODE,
         }],
-        persistent: false,
     }
 }
 
@@ -501,63 +486,6 @@ fn codex_plan(base: &str, key: Option<&str>, model: Option<&str>) -> EndpointPla
         pre_args: Vec::new(),
         args,
         files: Vec::new(),
-        persistent: false,
-    }
-}
-
-fn hermes_plan(
-    base: &str,
-    key: Option<&str>,
-    model: Option<&str>,
-    protocol: EndpointProtocol,
-    provider_id: Option<&str>,
-) -> EndpointPlan {
-    let model_id = model.unwrap_or("default");
-    let mut env = vec![(String::from("HERMES_HOME"), FLEET_DIR_TOKEN.to_string())];
-    if let Some(key) = key {
-        env.push((FLEET_API_KEY_ENV.to_string(), key.to_string()));
-    }
-    let mut lines = vec![
-        "providers:".to_string(),
-        "  glm-fleet:".to_string(),
-        format!("    base_url: {}", json_string(base)),
-    ];
-    if let (Some(_), Some(provider_id)) = (key, provider_id) {
-        let escaped = provider_id.replace('\'', "'\\''");
-        lines.push(format!(
-            "    key_cmd: \"secret-tool lookup service glm-desktop account '{escaped}'\""
-        ));
-    } else if key.is_some() {
-        lines.push(format!("    key_env: {FLEET_API_KEY_ENV}"));
-    }
-    match protocol {
-        EndpointProtocol::Anthropic => lines.push("    api_mode: anthropic_messages".to_string()),
-        EndpointProtocol::Gemini => lines.push("    api_mode: chat_completions".to_string()),
-        EndpointProtocol::Openai => lines.push("    api_mode: chat_completions".to_string()),
-    }
-    lines.push("    models:".to_string());
-    lines.push(format!("      {}: {{}}", json_string(model_id)));
-    lines.push("model:".to_string());
-    lines.push("  provider: glm-fleet".to_string());
-    lines.push(format!("  default: {}", json_string(model_id)));
-    lines.push("gateway:".to_string());
-    lines.push("  unmanaged_idle_exit_seconds: 2".to_string());
-    let content = format!("{}\n", lines.join("\n"));
-    let mut args = Vec::new();
-    if let Some(model) = model {
-        args.push("-m".to_string());
-        args.push(model.to_string());
-    }
-    EndpointPlan {
-        env,
-        pre_args: Vec::new(),
-        args,
-        files: vec![EndpointFile {
-            name: "config.yaml".to_string(),
-            content,
-            mode: CONFIG_FILE_MODE,
-        }],
-        persistent: true,
     }
 }
 
@@ -607,7 +535,6 @@ fn dsh_plan(
             content,
             mode: CONFIG_FILE_MODE,
         }],
-        persistent: false,
     }
 }
 
@@ -652,7 +579,6 @@ fn custom_plan(
         pre_args: Vec::new(),
         args: Vec::new(),
         files: Vec::new(),
-        persistent: false,
     }
 }
 
@@ -723,7 +649,6 @@ fn crush_plan(
                 serde_json::to_string_pretty(&config).unwrap_or_default()
             ),
         )],
-        persistent: false,
     }
 }
 
@@ -770,7 +695,6 @@ fn droid_plan(
                 serde_json::to_string_pretty(&config).unwrap_or_default()
             ),
         )],
-        persistent: false,
     }
 }
 
@@ -811,7 +735,6 @@ fn pi_plan(
                 serde_json::to_string_pretty(&config).unwrap_or_default()
             ),
         )],
-        persistent: false,
     }
 }
 
@@ -858,7 +781,6 @@ fn openclaw_plan(
                 serde_json::to_string_pretty(&config).unwrap_or_default()
             ),
         )],
-        persistent: false,
     }
 }
 
@@ -904,7 +826,6 @@ fn cline_plan(
                 serde_json::to_string_pretty(&config).unwrap_or_default()
             ),
         )],
-        persistent: false,
     }
 }
 
@@ -951,7 +872,6 @@ fn vibe_plan(
         pre_args: Vec::new(),
         args: Vec::new(),
         files: vec![private_file("config.toml", content)],
-        persistent: false,
     }
 }
 
@@ -983,7 +903,6 @@ fn iflow_plan(base: &str, key: Option<&str>, model: Option<&str>) -> EndpointPla
                 serde_json::to_string_pretty(&config).unwrap_or_default()
             ),
         )],
-        persistent: false,
     }
 }
 
@@ -1014,15 +933,12 @@ fn antigravity_plan(base: &str, key: Option<&str>, model: Option<&str>) -> Endpo
         pre_args: vec!["--settings".to_string(), settings],
         args: Vec::new(),
         files: Vec::new(),
-        persistent: false,
     }
 }
 
 const OPENAI_ONLY: &[EndpointProtocol] = &[EndpointProtocol::Openai];
 const ANTHROPIC_ONLY: &[EndpointProtocol] = &[EndpointProtocol::Anthropic];
 const GEMINI_ONLY: &[EndpointProtocol] = &[EndpointProtocol::Gemini];
-const HERMES_PROTOCOLS: &[EndpointProtocol] =
-    &[EndpointProtocol::Openai, EndpointProtocol::Anthropic];
 const ALL_PROTOCOLS: &[EndpointProtocol] = &[
     EndpointProtocol::Openai,
     EndpointProtocol::Anthropic,
@@ -1088,20 +1004,6 @@ pub fn builtin_binding(id: &str) -> Option<EndpointBinding> {
             base_url_env: "OPENAI_BASE_URL",
             api_key_env: "OPENAI_API_KEY",
             model_env: Some("OPENAI_MODEL"),
-            extra: &[],
-            blank: &[],
-            model_flag: None,
-            host_path: None,
-        },
-        // Hermes Agent : home isolé généré (config 0600, key_env) pour que
-        // la configuration utilisateur (provider/fournisseur) ne détourne pas
-        // la mission et que la clé reste dans l'environnement.
-        "hermes" => EndpointBinding {
-            protocols: HERMES_PROTOCOLS,
-            mode: EndpointMode::Hermes,
-            base_url_env: "",
-            api_key_env: "",
-            model_env: None,
             extra: &[],
             blank: &[],
             model_flag: None,
@@ -1472,34 +1374,6 @@ mod tests {
             !plan.args.iter().any(|arg| arg.contains("sk-test-secret")),
             "la clé ne doit jamais figurer dans les arguments"
         );
-    }
-
-    #[test]
-    fn hermes_generates_private_config_with_env_key() {
-        let binding = builtin_binding("hermes").expect("liaison hermes");
-        let plan = binding.apply(
-            &target("http://127.0.0.1:8799/v1", Some("mock-model")),
-            None,
-        );
-        assert!(plan
-            .env
-            .contains(&("HERMES_HOME".into(), FLEET_DIR_TOKEN.into())));
-        assert!(plan
-            .env
-            .contains(&(FLEET_API_KEY_ENV.into(), "sk-test-secret".into())));
-        assert_eq!(plan.args, vec!["-m".to_string(), "mock-model".to_string()]);
-        assert!(plan.persistent);
-        let file = plan.files.first().expect("config hermes");
-        assert_eq!(file.name, "config.yaml");
-        assert_eq!(file.mode, CONFIG_FILE_MODE);
-        assert!(!file.content.contains("sk-test-secret"));
-        assert!(file.content.contains("providers:"));
-        assert!(file
-            .content
-            .contains("key_cmd: \"secret-tool lookup service glm-desktop account 'prov-test'\""));
-        assert!(file.content.contains("provider: glm-fleet"));
-        assert!(file.content.contains("default: \"mock-model\""));
-        assert!(file.content.contains("unmanaged_idle_exit_seconds: 2"));
     }
 
     #[test]

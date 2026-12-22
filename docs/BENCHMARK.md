@@ -309,7 +309,7 @@ les kernels BF16 FLA).
 
 Le benchmark agentique ci-dessus mesure le scheduler interne de GLM Desktop
 (planificateur, sous-agents, outils) sur un provider/modèle. Le benchmark de
-la Flotte mesure l'inverse : chacun des **18 adaptateurs CLI** installés et
+la Flotte mesure l'inverse : chacun des **17 adaptateurs CLI** installés et
 configurés exécute les **mêmes missions réelles** avec son endpoint injecté
 (comme dans l'application), et le résultat est vérifié de façon déterministe.
 
@@ -322,7 +322,7 @@ glm benchmark agents --list
 # valider les fixtures (l'échec initial de chaque vérification est contrôlé)
 glm benchmark agents --dry-run
 
-# suite complète sur les 18 agents configurés, rapport JSON
+# suite complète sur les 17 agents configurés, rapport JSON
 glm benchmark agents --timeout 180 --output benchmarks/results/fleet.json
 
 # cibler un agent ou une tâche (répétable), plusieurs runs
@@ -466,6 +466,9 @@ Rapports : `benchmarks/results/fleet-real-{itsdangerous,more-itertools,sqlparse,
 Le seul échec est **Gemini CLI** : timeout de 180 s sur `more-itertools` (3/4) ; les 17 autres agents réussissent 4/4 avec 0 fichier protégé modifié. La majorité des agents (10 sur 17) produisent un diff minimal de 5 ajouts / 5 suppressions sur les 4 dépôts ; quelques-uns touchent 1 à 2 fichiers annexes ; OpenClaw ajoute en plus son dossier de workspace `.openclaw/` (1 à 2 fichiers comptés ailleurs, 564 fichiers sur `chalk`, qui n'a pas de `.gitignore` pour ce dossier) et `gemini` modifie parfois des fichiers annexes (2 fichiers sur 3 dépôts).
 
 Lecture du coût : OpenRouter renvoie le coût réellement facturé (`reportedCostUsd`, utilisé pour `costUsd`) ; pour DeepSeek en direct, le coût est estimé avec la grille indicative de l'application (0,27/1,10 $ par million, **remise cache non appliquée**) : c'est un majorant. Les jetons en cache représentent une part importante des entrées, d'où l'écart entre estimation et coût réel OpenRouter. Le run Gemini en timeout sur `more-itertools` reste facturé 0,2588 $.
+
+> Note 2.22.9 : Hermes Agent a été retiré de la Flotte ; les résultats historiques
+> ci-dessus (2.22.6 et 2.22.7) incluent encore ses mesures.
 
 Correctifs issus de la campagne : template Antigravity `--dangerously-skip-permissions` (sinon outils auto-refusés), workspace OpenClaw `.` (sinon dépôt invisible), suppression du remote `origin` dans le clone temporaire, filtrage des commentaires SSE `: OPENROUTER PROCESSING` par le proxy.
 

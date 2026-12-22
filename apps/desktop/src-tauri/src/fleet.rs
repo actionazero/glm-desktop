@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use glm_agents::{
     builtins, compute_diff, display_line, normalize_provider_base, prepare_worktree,
-    resolve_fleet_target, AgentSpec, EndpointMode, EndpointPlan, EndpointProtocol, EndpointTarget,
-    FleetMode, OutputFormat, DEFAULT_TIMEOUT_SECS,
+    resolve_fleet_target, AgentSpec, EndpointPlan, EndpointProtocol, EndpointTarget, FleetMode,
+    OutputFormat, DEFAULT_TIMEOUT_SECS,
 };
 use glm_memory::{AgentRun, FleetTask, FleetTaskInput};
 use glm_meter::{estimate_prices, upstream_origin, MeteringProxy, ProxyRoute};
@@ -255,7 +255,7 @@ pub fn endpoint_plan(
 
 struct ProxiedEndpointPlan {
     plan: EndpointPlan,
-    proxy: Option<MeteringProxy>,
+    proxy: MeteringProxy,
 }
 
 /// Variante de `endpoint_plan` pour l'exécution réelle : l'endpoint de l'agent
@@ -278,30 +278,20 @@ fn endpoint_plan_proxied(
     if !binding.protocols.contains(&target.protocol) {
         return Ok(None);
     }
-    // Hermes est le seul agent à plan persistant (gateway partagé) : un proxy
-    // éphémère par run casserait les runs suivants, on le laisse en direct.
-    let proxy = if binding.mode == EndpointMode::Hermes {
-        None
-    } else {
-        Some(MeteringProxy::start()?)
+    let proxy = MeteringProxy::start()?;
+    let origin = upstream_origin(&target.base_url);
+    let (price_in, price_out) = match estimate_prices(target.model.as_deref()) {
+        Some((input, output)) => (Some(input), Some(output)),
+        None => (None, None),
     };
-    let target_base = if let Some(proxy) = &proxy {
-        let origin = upstream_origin(&target.base_url);
-        let (price_in, price_out) = match estimate_prices(target.model.as_deref()) {
-            Some((input, output)) => (Some(input), Some(output)),
-            None => (None, None),
-        };
-        proxy.set_route(ProxyRoute {
-            openrouter: origin.contains("openrouter.ai"),
-            upstream_origin: origin,
-            protocol: target.protocol,
-            price_in,
-            price_out,
-        });
-        proxy.base_url_for(&target.base_url)
-    } else {
-        target.base_url.clone()
-    };
+    proxy.set_route(ProxyRoute {
+        openrouter: origin.contains("openrouter.ai"),
+        upstream_origin: origin,
+        protocol: target.protocol,
+        price_in,
+        price_out,
+    });
+    let target_base = proxy.base_url_for(&target.base_url);
     let proxied_target = EndpointTarget {
         base_url: target_base,
         api_key: target.api_key,
@@ -347,15 +337,9 @@ fn materialize_endpoint_plan(
     if plan.files.is_empty() {
         return Ok(None);
     }
-    let directory = if plan.persistent {
-        persistent_hermes_home()
-    } else {
-        std::env::temp_dir().join(format!("glm-fleet-{run_id}"))
-    };
+    let directory = std::env::temp_dir().join(format!("glm-fleet-{run_id}"));
     let cleanup = |directory: &Path| {
-        if !plan.persistent {
-            let _ = std::fs::remove_dir_all(directory);
-        }
+        let _ = std::fs::remove_dir_all(directory);
     };
     if let Err(error) = std::fs::create_dir_all(&directory) {
         return Err(format!("dossier de configuration : {error}"));
@@ -418,27 +402,7 @@ fn materialize_endpoint_plan(
     for value in &mut plan.args {
         *value = value.replace(glm_agents::FLEET_DIR_TOKEN, &text_dir);
     }
-    if plan.persistent {
-        Ok(None)
-    } else {
-        Ok(Some(directory))
-    }
-}
-
-/// Dossier persistant (cache applicatif) du profil Hermes isolé.
-fn persistent_hermes_home() -> PathBuf {
-    if let Some(custom) = std::env::var_os("GLM_FLEET_HOME") {
-        let path = PathBuf::from(custom);
-        if path.is_absolute() {
-            return path;
-        }
-    }
-    let base = std::env::var_os("XDG_CACHE_HOME")
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
-        .unwrap_or_else(std::env::temp_dir);
-    base.join("glm-desktop").join("fleet").join("hermes")
+    Ok(Some(directory))
 }
 
 /// Prépare un worktree par agent puis lance les processus en parallèle.
@@ -1106,7 +1070,7 @@ fn spawn_run<R: Runtime>(
                 match materialize_endpoint_plan(&mut plan, &run.id) {
                     Ok(directory) => {
                         temp_dir = directory;
-                        run_proxy = proxy;
+                        run_proxy = Some(proxy);
                     }
                     Err(error) => {
                         finish(
@@ -1485,7 +1449,7 @@ mod tests {
     fn materializes_endpoint_files_private_and_without_secret() {
         use glm_agents::EndpointFile;
         let mut plan = EndpointPlan {
-            env: vec![("HERMES_HOME".into(), glm_agents::FLEET_DIR_TOKEN.into())],
+            env: vec![("DSH_HOME".into(), glm_agents::FLEET_DIR_TOKEN.into())],
             pre_args: vec![glm_agents::FLEET_DIR_TOKEN.into()],
             args: Vec::new(),
             files: vec![EndpointFile {
@@ -1493,7 +1457,6 @@ mod tests {
                 content: "model:\n  key_env: GLM_FLEET_API_KEY\n".into(),
                 mode: 0o600,
             }],
-            persistent: false,
         };
         let directory = materialize_endpoint_plan(&mut plan, "test-permissions")
             .expect("matérialisation")
@@ -1700,15 +1663,11 @@ mod tests {
                     || key.contains("AUTH_TOKEN")
                     || key.ends_with("_BASE_URL")
                     || key == "OPENAI_API_BASE"
-                    || key == "HERMES_HOME"
                     || key == "DSH_HOME"
                     || key == "OPENCODE_CONFIG_CONTENT"
                     || key == "GLM_FLEET_API_KEY"
                 {
-                    let shown = if key == "HERMES_HOME"
-                        || key == "DSH_HOME"
-                        || key == "OPENCODE_CONFIG_CONTENT"
-                    {
+                    let shown = if key == "DSH_HOME" || key == "OPENCODE_CONFIG_CONTENT" {
                         value.chars().take(180).collect::<String>()
                     } else if value.len() > 10 {
                         let head: String = value.chars().take(6).collect();
@@ -1792,17 +1751,13 @@ mod tests {
                             continue;
                         }
                         for (key, value) in &env {
-                            if key == "HERMES_HOME" || key == "DSH_HOME" {
+                            if key == "DSH_HOME" {
                                 let path = std::path::PathBuf::from(value);
                                 seen_temp_dirs.lock().unwrap().push(value.clone());
                                 if let Ok(meta) = std::fs::metadata(&path) {
                                     use std::os::unix::fs::PermissionsExt;
                                     let dir_mode = meta.permissions().mode() & 0o777;
-                                    let child = path.join(if key == "HERMES_HOME" {
-                                        "config.yaml"
-                                    } else {
-                                        "patch.yml"
-                                    });
+                                    let child = path.join("patch.yml");
                                     if let Ok(file_meta) = std::fs::metadata(&child) {
                                         let mode = file_meta.permissions().mode() & 0o777;
                                         let content =
@@ -1848,8 +1803,6 @@ mod tests {
         };
 
         let directory = tempfile::tempdir().expect("dossier e2e");
-        let hermes_cache = directory.path().join("hermes-cache");
-        std::env::set_var("GLM_FLEET_HOME", &hermes_cache);
         let db_path = directory.path().join("glm-e2e.db");
         let db = Db::open(&db_path).expect("base e2e");
         let state = AppState::new(db);
@@ -1905,7 +1858,6 @@ mod tests {
         set_agent_endpoint(&state, "codex", Some(&prov_a.id), Some("mock-codex")).unwrap();
         set_agent_endpoint(&state, "claude-code", Some(&prov_b.id), Some("mock-claude")).unwrap();
         set_agent_endpoint(&state, "gemini", Some(&prov_c.id), Some("mock-gemini")).unwrap();
-        set_agent_endpoint(&state, "hermes", Some(&prov_d.id), Some("mock-hermes")).unwrap();
         set_agent_endpoint(&state, "dsh", Some(&prov_d.id), Some("mock-dsh")).unwrap();
         set_agent_endpoint(&state, "opencode", Some(&prov_a.id), Some("mock-opencode")).unwrap();
 
@@ -1978,13 +1930,6 @@ mod tests {
                 prov_c.id.as_str(),
                 key_c,
                 "GEMINI_API_KEY",
-            ),
-            (
-                "hermes",
-                "mock-hermes",
-                prov_d.id.as_str(),
-                key_d,
-                "GLM_FLEET_API_KEY",
             ),
             (
                 "dsh",
@@ -2270,38 +2215,13 @@ open("resultat.txt", "w").write("ok\n")
             let _ = crate::secrets::delete(id);
         }
         // Les dossiers temporaires de run doivent être nettoyés après exécution.
-        // Arrêt des processus Hermes du cache de test puis nettoyage du dossier persistant.
-        for pid in std::fs::read_dir("/proc")
-            .unwrap()
-            .flatten()
-            .filter_map(|entry| entry.file_name().to_string_lossy().parse::<u32>().ok())
-        {
-            let Ok(raw_env) = std::fs::read(format!("/proc/{pid}/environ")) else {
-                continue;
-            };
-            let text = String::from_utf8_lossy(&raw_env);
-            if text
-                .split('\0')
-                .any(|entry| entry == format!("HERMES_HOME={}", hermes_cache.display()))
-            {
-                let _ = std::process::Command::new("kill")
-                    .args(["-TERM", &pid.to_string()])
-                    .status();
-            }
-        }
-        std::thread::sleep(Duration::from_millis(500));
         let dirs: Vec<String> = seen_temp_dirs.lock().unwrap().clone();
         for dir in &dirs {
-            if dir.contains("hermes-cache") {
-                continue;
-            }
             assert!(
                 !std::path::Path::new(dir).exists(),
                 "dossier temp non nettoyé: {dir}"
             );
         }
-        let _ = std::fs::remove_dir_all(&hermes_cache);
-        std::env::remove_var("GLM_FLEET_HOME");
-        println!("E2E OK: 7 builtins + custom + 3-agent journey + restart");
+        println!("E2E OK: 6 builtins + custom + 3-agent journey + restart");
     }
 }

@@ -817,3 +817,18 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
   sur le provider Deploy Portal et le modèle
   `deepseek-ai/deepseek-v4.1-flash-1214` ; Claude Code, Gemini CLI et
   Antigravity CLI restent liés à leurs protocoles natifs Anthropic/Gemini.
+
+## D074 — Retrait de Hermes Agent et proxy généralisé
+
+- **Retrait du registre** : Hermes Agent (`hermes`) est retiré de
+  `glm_agents::builtins()`, de `builtin_binding`, de `EndpointMode` et de
+  l'UI/tests/docs en 2.22.9, à la demande de l'utilisateur. Les réglages
+  `fleet.agentEndpoint.hermes` et `fleet.agentProbe.hermes` sont supprimés
+  (sauvegarde `glm.db.backup-avant-retrait-hermes-*`) ; le binaire
+  `~/.local/bin/hermes`, les données `~/.hermes` et les caches de benchmark
+  Hermes sont supprimés.
+- **Nettoyage** : le champ `EndpointPlan.persistent` et les dossiers
+  persistants Hermes (fleet, sonde, benchmark) sont supprimés ; la Flotte
+  compte **17 adaptateurs**, tous routables et mesurés par le proxy `glm-meter`
+  (plus aucune exception Hermes). Les 14 agents compatibles OpenAI restent
+  configurés sur Deploy Portal / `deepseek-ai/deepseek-v4.1-flash-1214`.

@@ -122,7 +122,7 @@ pub fn render_adapters_markdown() -> String {
     output.push_str("Pour chaque binaire détecté, la sonde lance l'adaptateur dans un dossier temporaire avec la mission minimale « crée `.glm-probe` contenant `OK` puis affiche `OK` » (timeout 60 s). Elle vérifie le fichier, la présence de `OK` dans la sortie et capture la forme observée (`plain`, `json`, `ndjson` et nombre de lignes). Le statut persistant est enregistré dans le réglage `fleet.agentProbe.<id>` ; aucune sortie brute ni aucun secret n'est journalisé (les valeurs ressemblant à des secrets sont masquées).\n\n");
 
     output.push_str("## Adaptateurs retirés\n\n");
-    output.push_str("Amp, Cursor CLI, Kiro CLI et Plandex ont été retirés du registre en 2.22.4 : ils exigent une authentification ou un compte éditeur et ne peuvent pas être routés de façon fiable. Aider a été retiré en 2.22.5. L'ancienne entrée `amazon-q` reste retirée.\n\n");
+    output.push_str("Amp, Cursor CLI, Kiro CLI et Plandex ont été retirés du registre en 2.22.4 : ils exigent une authentification ou un compte éditeur et ne peuvent pas être routés de façon fiable. Aider a été retiré en 2.22.5 et Hermes Agent en 2.22.9. L'ancienne entrée `amazon-q` reste retirée.\n\n");
 
     output.push_str("## Agents personnalisés\n\n");
     output.push_str("Un agent personnalisé reste un template de commande avec `{{mission}}`, `{{cwd}}` et `{{timeout}}`, un format de sortie (`plain`, `ndjson`, `json`), des variables d'environnement JSON et un endpoint API optionnel injecté en variables standard OpenAI/Anthropic/Gemini. Il est sondable comme les adaptateurs intégrés lorsqu'il est détecté.\n");

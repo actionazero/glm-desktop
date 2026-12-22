@@ -66,7 +66,7 @@ Usage :
   glm doctor                        Diagnostic matériel, Ollama, agents et outils
   glm doctor agents [--deep]        Liste les adaptateurs ; --deep sonde chaque binaire
   glm doctor benchmark [--model m]  Benchmark réel (latence, tok/s, VRAM/RAM)
-  glm benchmark agents [options]    Benchmark reproductible de la Flotte (18 agents)
+  glm benchmark agents [options]    Benchmark reproductible de la Flotte (17 agents)
   glm serve [--port 8765] [--token <jeton>]
                                     Serveur local compatible OpenAI (127.0.0.1)
   glm models [--json]               Modèles des providers actifs

@@ -2,6 +2,43 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.9] — 2026-12-22
+
+### Modifié
+- **Retrait de Hermes Agent** : Hermes (`hermes`) est retiré de la Flotte
+  (registre, endpoint, UI, tests, documentation). Son binaire
+  `~/.local/bin/hermes`, ses données `~/.hermes` et ses caches sont supprimés ;
+  les réglages `fleet.agentEndpoint.hermes` et `fleet.agentProbe.hermes` sont
+  nettoyés de la base. La Flotte compte désormais **17 adaptateurs**.
+- **Proxy de comptage généralisé** : le plan persistant Hermes et son
+  exception au proxy de coût sont supprimés ; **tous** les adaptateurs restants
+  sont mesurés par `glm-meter` dans la Flotte. Le benchmark Flotte documente
+  aussi la campagne 2.22.7 comme historique (Hermes inclus à l'époque).
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo test --workspace` : **671 passés / 0 échec / 24 ignorés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (345 tests / 76 fichiers),
+  `pnpm build` et `pnpm e2e` : OK.
+
+### Assets
+- `glm-desktop-2.22.9-1-x86_64.pkg.tar.zst` (`20 824 867` octets, SHA256
+  `7df81f19b8523489993227563f76f5425b0a3a4b019692047c563c61c524fb3a`) ;
+- `GLM-Desktop_2.22.9_amd64.AppImage` (`123 005 432` octets, SHA256
+  `45c98f04c995db49942c30331812979676fc460e3d5e8a5a25e3d238a85133f6`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.9-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- ``pkexec pacman -U` du paquet 2.22.9 OK : `pacman -Q glm-desktop` =
+  `2.22.9-1`, `glm --version` = `glm 2.22.9`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0), Voix Piper prête,
+  **17 adaptateurs installés sur 17** ; Hermes absent du registre et
+  `~/.local/bin/hermes` / `~/.hermes` supprimés. `glm benchmark agents
+  --dry-run` valide les 5 fixtures. AppImage produite en une commande par
+  `scripts/build-appimage.sh` (bundling Tauri/linuxdeploy direct), non lancée
+  pour éviter l'intégration automatique AppImageLauncher.`
+
 ## [2.22.8] — 2026-12-22
 
 ### Ajouté

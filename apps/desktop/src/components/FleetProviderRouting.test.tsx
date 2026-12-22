@@ -79,7 +79,6 @@ const ROUTABLE: Array<[string, string, AgentInfo["endpoint"]]> = [
   ["gemini", "Gemini CLI", { protocol: "gemini", protocols: ["gemini"] }],
   ["goose", "Goose", { protocol: "openai", protocols: ["openai"] }],
   ["qwen", "Qwen Code", { protocol: "openai", protocols: ["openai"] }],
-  ["hermes", "Hermes Agent", { protocol: "openai", protocols: ["openai", "anthropic"] }],
   ["dsh", "DSH (DeepSeek Harness)", ALL_PROTOCOLS],
   ["copilot", "GitHub Copilot CLI", { protocol: "openai", protocols: ["openai"] }],
   ["iflow", "iFlow CLI", { protocol: "openai", protocols: ["openai"] }],

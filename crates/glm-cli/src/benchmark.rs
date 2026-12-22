@@ -513,25 +513,6 @@ struct ProcessOutcome {
     duration_ms: u64,
 }
 
-/// Dossier persistant pour les plans qui l'exigent (profil Hermes) : il reste
-/// hors des fixtures et des dossiers temporaires, comme dans l'application.
-fn persistent_home(agent_id: &str) -> PathBuf {
-    if let Some(custom) = std::env::var_os("GLM_BENCHMARK_HOME") {
-        let path = PathBuf::from(custom);
-        if path.is_absolute() {
-            return path.join(agent_id);
-        }
-    }
-    let base = std::env::var_os("XDG_CACHE_HOME")
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
-        .unwrap_or_else(std::env::temp_dir);
-    base.join("glm-desktop")
-        .join("fleet-benchmark")
-        .join(agent_id)
-}
-
 struct EndpointResolution {
     plan: EndpointPlan,
     route: String,
@@ -790,13 +771,7 @@ async fn run_task_for_agent(
             );
         }
     }
-    let persistent_config;
-    let config_path = if agent.plan.persistent {
-        persistent_config = persistent_home(&agent.spec.id);
-        persistent_config.as_path()
-    } else {
-        config.path()
-    };
+    let config_path = config.path();
     let config_env = match materialize_plan(&agent.plan, config_path) {
         Ok(env) => env,
         Err(error) => return failed_task_result(task, repeat, 0, error),
@@ -910,9 +885,7 @@ async fn run_task_for_agent(
     };
     if keep {
         let _ = fixture.keep();
-        if !agent.plan.persistent {
-            let _ = config.keep();
-        }
+        let _ = config.keep();
     }
     result
 }
@@ -1758,7 +1731,6 @@ def range_(values):\n    return max(values) - min(values)\n",
                 content: format!("{{\"dir\":\"{FLEET_DIR_TOKEN}\"}}"),
                 mode: 0o600,
             }],
-            persistent: false,
         };
         let env = materialize_plan(&plan, directory.path()).expect("plan");
         let dir_text = directory.path().to_string_lossy().into_owned();
