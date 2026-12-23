@@ -210,28 +210,36 @@ pub fn run_doctor() -> ExitCode {
     }
 
     let capture_tool = glm_core::platform::screenshot_tool();
-    let mut tools: Vec<(&str, &str)> = vec![
-        ("bwrap", "sandbox"),
-        ("wl-paste", "presse-papiers"),
-        (capture_tool, "captures"),
-        ("tesseract", "OCR"),
-        ("notify-send", "notifications"),
-        ("piper", "TTS"),
-    ];
-    if glm_core::platform::is_kde_plasma() {
-        tools.push(("ydotool", "clavier/souris KDE"));
-        tools.push(("ydotoold", "daemon input"));
+    let kde = glm_core::platform::is_kde_plasma();
+    let ydotool_binary = have("ydotool");
+    let ydotoold_binary = have("ydotoold");
+    let ydotool_daemon = if kde {
+        ydotool_daemon_ready_from(ydotool_socket_ready(), ydotool_service_active())
     } else {
-        tools.push(("wtype", "clavier wlroots"));
-        tools.push(("wlrctl", "pointeur wlroots"));
+        false
+    };
+    let uinput_ok = uinput_accessible();
+    let mut tools: Vec<(&str, bool)> = vec![
+        ("sandbox", have("bwrap")),
+        ("presse-papiers", have("wl-paste")),
+        ("captures", have(capture_tool)),
+        ("OCR", have("tesseract")),
+        ("notifications", have("notify-send")),
+        ("TTS", have("piper")),
+    ];
+    if kde {
+        tools.push(("clavier/souris KDE", ydotool_binary));
+        tools.push(("daemon input", ydotoold_binary && ydotool_daemon));
+    } else {
+        tools.push(("clavier wlroots", have("wtype")));
+        tools.push(("pointeur wlroots", have("wlrctl")));
     }
     let tools_line = tools
         .iter()
-        .map(|(tool, label)| {
-            let found = have(tool);
+        .map(|(label, found)| {
             format!(
                 "{} {label}",
-                if found {
+                if *found {
                     style.ok("✓")
                 } else {
                     style.dim("·")
@@ -244,12 +252,26 @@ pub fn run_doctor() -> ExitCode {
     if !have("bwrap") {
         warnings.push("bubblewrap absent : les outils sandboxés ne fonctionneront pas.".into());
     }
-    if glm_core::platform::is_kde_plasma() {
-        if !have("ydotool") || !have("ydotoold") {
+    if kde {
+        if !ydotool_binary || !ydotoold_binary {
             warnings.push(
                 "Computer Use KDE : installez ydotool (pacman -S ydotool), autorisez \
                  /dev/uinput (groupe input ou règle udev) et activez `systemctl --user \
                  enable --now ydotool.service`."
+                    .into(),
+            );
+        } else if !ydotool_daemon {
+            warnings.push(
+                "Computer Use KDE : le daemon ydotoold ne tourne pas (socket \
+                 /run/user/<uid>/.ydotool_socket absent) — lancez `systemctl --user \
+                 enable --now ydotool.service`."
+                    .into(),
+            );
+        }
+        if !uinput_ok {
+            warnings.push(
+                "Computer Use KDE : /dev/uinput inaccessible en écriture — ajoutez une \
+                 règle udev/ACL ou le groupe input, puis reconnectez la session."
                     .into(),
             );
         }
@@ -832,6 +854,46 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
+fn ydotool_daemon_ready_from(socket_exists: bool, service_active: bool) -> bool {
+    socket_exists || service_active
+}
+
+fn ydotool_runtime_dir() -> Option<std::path::PathBuf> {
+    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+        if !dir.is_empty() {
+            return Some(std::path::PathBuf::from(dir));
+        }
+    }
+    let output = Command::new("id").arg("-u").output().ok()?;
+    let uid = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if uid.is_empty() {
+        return None;
+    }
+    Some(std::path::PathBuf::from(format!("/run/user/{uid}")))
+}
+
+fn ydotool_socket_ready() -> bool {
+    ydotool_runtime_dir()
+        .map(|dir| dir.join(".ydotool_socket").exists())
+        .unwrap_or(false)
+}
+
+fn ydotool_service_active() -> bool {
+    Command::new("systemctl")
+        .args(["--user", "is-active", "--quiet", "ydotool.service"])
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+
+fn uinput_accessible() -> bool {
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/uinput")
+        .is_ok()
+}
+
 fn have(binary: &str) -> bool {
     let path = std::env::var_os("PATH").unwrap_or_default();
     std::env::split_paths(&path).any(|directory| directory.join(binary).is_file())
@@ -1191,6 +1253,14 @@ mod tests {
     fn detects_common_tools() {
         assert!(have("sh"));
         assert!(!have("commande-inexistante-glm"));
+    }
+
+    #[test]
+    fn ydotool_daemon_requires_socket_or_active_service() {
+        assert!(!ydotool_daemon_ready_from(false, false));
+        assert!(ydotool_daemon_ready_from(true, false));
+        assert!(ydotool_daemon_ready_from(false, true));
+        assert!(ydotool_daemon_ready_from(true, true));
     }
 
     #[test]

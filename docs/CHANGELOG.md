@@ -2,6 +2,41 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.14] — 2026-12-23
+
+### Corrigé
+- **`glm doctor` Computer Use KDE** : le diagnostic vérifie désormais que le
+  daemon `ydotool` fonctionne réellement (socket `/run/user/<uid>/.ydotool_socket`
+  ou service `ydotool.service` actif) et que `/dev/uinput` est accessible en
+  écriture, au lieu de seulement vérifier la présence des binaires. Les
+  avertissements donnent l'action corrective (`systemctl --user enable --now
+  ydotool.service`, ACL/udev `/dev/uinput`).
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo test --workspace` : **680 passés / 0 échec / 24 ignorés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (345 tests / 76 fichiers),
+  `pnpm build` et `pnpm e2e` (40 tests) : OK.
+- `pnpm audit --prod --audit-level=high` et `cargo deny check` : OK ;
+  `cargo audit` : 2 avertissements autorisés, aucune vulnérabilité bloquante.
+
+### Assets
+- `glm-desktop-2.22.14-1-x86_64.pkg.tar.zst` (`20 836 121` octets, SHA256
+  `52ba69f28ad35b71df97a3bb7b09ebc85d431ce45ae6afac4020426ab6097e73`) ;
+- `GLM-Desktop_2.22.14_amd64.AppImage` (`123 009 528` octets, SHA256
+  `21b7b453fb432404f7c5206575f3352123077ccfe9592827c280ecd796052f5d`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.14-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.22.14 OK : `pacman -Q glm-desktop` =
+  `2.22.14-1`, `glm --version` = `glm 2.22.14`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0), Ollama avec
+  **2 modèles de chat** (`gemma4:e2b`, `lfm3:1.7b`), Computer Use KDE (clavier/souris
+  et daemon input) vérifié, Voix Piper prête, **17 adaptateurs installés sur
+  17**. AppImage produite en une commande par `scripts/build-appimage.sh`,
+  signée GPG, non lancée pour éviter l'intégration automatique AppImageLauncher.
+
 ## [2.22.13] — 2026-12-23
 
 ### Modifié
