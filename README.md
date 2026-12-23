@@ -24,13 +24,15 @@
 > **Local-first, privé par défaut.** Rien ne quitte la machine sans un provider
 > activé ou une action approuvée. Les clés API et les jetons restent dans le
 > trousseau système (Secret Service), jamais dans la base. **36 compétences**,
-> **9 serveurs MCP**, **18 bots prédéfinis**, **52 outils d'agent** et **18
+> **9 serveurs MCP**, **18 bots prédéfinis**, **52 outils d'agent** et **17
 > adaptateurs de flotte**.
 
 > **Nouveautés 2.22** : missions internes persistantes (scheduler DAG, worktrees,
 > reprise après redémarrage, vérification déterministe), planificateur séparé du
 > worker avec validation sur 5 objectifs, routage sûr des outils (socle +
 > `search_tools`), mode d'interface Essentiel/Avancé et benchmark multi-cibles.
+> **2.22.10** : modèles locaux `gemma4:e2b` (planificateur/worker par défaut) et
+> `lfm3:1.7b`, flotte de 17 adaptateurs et mode d'emploi mis à jour.
 
 **Sommaire :** [L'essentiel](#-lessentiel) · [Périmètre et modèle local](#-périmètre-et-niveaux-de-support) · [Captures](#-captures) · [Mode d'emploi](#-mode-demploi-complet) · [Installation](#-installation) · [Démarrage rapide](#-démarrage-rapide) · [Documentation](#-documentation) · [Qualité](#-qualité-et-sécurité) · [Développement](#️-développement)
 
@@ -81,9 +83,9 @@ de chat choisissent le plus grand modèle installé qui tient dans ~60 % de la
 VRAM (6 Go → 4B, 12 Go → 9B, 24 Go → 14B, 32 Go → 32B) ; les modèles < 2B sont
 signalés « chat seul » et refusés pour les missions, sauf validation de capacité
 planificateur sur les cinq objectifs du benchmark (seuil 3/5). Le planificateur
-peut être séparé du worker (Réglages → Flotte → Planificateur) : un planner cloud
-`deepseek-flash` avec le worker local 4B est validé sur `bug-fix` en 141,8 s
-(coût planificateur 0,0006 $).
+peut être séparé du worker (Réglages → Flotte → Planificateur) : un modèle cloud
+rapide peut piloter un worker local (mesures détaillées dans
+[docs/BENCHMARK.md](docs/BENCHMARK.md)).
 
 Détail et critères : [docs/MODULES.md](docs/MODULES.md) ·
 [docs/BENCHMARK.md](docs/BENCHMARK.md).
@@ -120,9 +122,9 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 - Import/export, CLI `glm`, serveur local, dépannage et diagnostic
 - Annexes : 36 compétences, 18 bots, 17 adaptateurs, checklist et glossaire
 
-[**📥 Télécharger le mode d'emploi complet (PDF — 3,6 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
+[**📥 Télécharger le mode d'emploi complet (PDF — 3,0 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.22.0 · 35 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.22.10 · 35 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -238,6 +240,7 @@ publique embarquée avant d’accepter un paquet.
 
 ## 🗂️ Documentation
 
+- [MODE D'EMPLOI](docs/manuel.html) — source HTML du guide utilisateur PDF (généré par `scripts/build-manual.sh`)
 - [BIGLINUX](docs/BIGLINUX.md) — intégration KDE Plasma (BigLinux), KWin, Spectacle, ydotool, Secret Service
 - [OMARCHY](docs/OMARCHY.md) — intégration Hyprland, raccourcis, notifications
 - [ARCHITECTURE](docs/ARCHITECTURE.md) — crates, flux, serveur local, données, palette

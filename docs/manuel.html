@@ -1,0 +1,3639 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GLM Desktop 2.22.10 — Mode d'emploi complet</title>
+    <style>
+      @page {
+        size: A4;
+        margin: 0;
+      }
+
+      :root {
+        --ink: #17212e;
+        --muted: #5d6b7c;
+        --soft: #7d8a99;
+        --line: #e2e8f0;
+        --panel: #f6f8fb;
+        --violet: #6b5cff;
+        --violet-soft: #efedff;
+        --teal: #0f9d94;
+        --teal-soft: #e8f8f6;
+        --amber: #b26a00;
+        --amber-soft: #fff6e5;
+        --green: #15805e;
+        --green-soft: #e9f8f1;
+        --red: #b33a3a;
+        --red-soft: #fdeeee;
+        --navy: #101827;
+        --mono: "Hack", "DejaVu Sans Mono", ui-monospace, monospace;
+        --ui: "Lato", "DejaVu Sans", system-ui, sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: #fff;
+        color: var(--ink);
+        font-family: var(--ui);
+        font-size: 9.3pt;
+        line-height: 1.42;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      .page {
+        width: 210mm;
+        height: 297mm;
+        position: relative;
+        overflow: hidden;
+        background: #fff;
+        page-break-after: always;
+        break-after: page;
+      }
+
+      .page:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+
+      .page-inner {
+        position: absolute;
+        inset: 0;
+        padding: 13mm 16mm 15mm;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .topbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 2.5mm;
+        margin-bottom: 4.5mm;
+        color: var(--soft);
+        font-size: 7.4pt;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        font-weight: 700;
+        flex: 0 0 auto;
+      }
+
+      .topbar .brand {
+        color: var(--muted);
+      }
+
+      .footer {
+        position: absolute;
+        left: 16mm;
+        right: 16mm;
+        bottom: 7mm;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-top: 1px solid var(--line);
+        padding-top: 2.2mm;
+        color: var(--soft);
+        font-size: 7.4pt;
+        letter-spacing: 0.04em;
+      }
+
+      .content {
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+
+      .kicker {
+        color: var(--violet);
+        font-size: 8pt;
+        font-weight: 900;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        margin: 0 0 1.6mm;
+      }
+
+      h1 {
+        font-size: 25pt;
+        line-height: 1.06;
+        letter-spacing: -0.02em;
+        margin: 0 0 3.5mm;
+        color: var(--ink);
+      }
+
+      h2 {
+        font-size: 15.5pt;
+        line-height: 1.15;
+        letter-spacing: -0.01em;
+        margin: 0 0 2.4mm;
+      }
+
+      h3 {
+        font-size: 10.5pt;
+        line-height: 1.22;
+        margin: 0 0 1.4mm;
+        color: var(--ink);
+      }
+
+      h4 {
+        font-size: 9.2pt;
+        margin: 0 0 1mm;
+        color: var(--ink);
+      }
+
+      p {
+        margin: 0 0 2.2mm;
+        color: #354253;
+      }
+
+      .lead {
+        font-size: 10.6pt;
+        line-height: 1.45;
+        color: #425063;
+        margin-bottom: 4mm;
+      }
+
+      .muted {
+        color: var(--muted);
+      }
+
+      code {
+        font-family: var(--mono);
+        font-size: 0.9em;
+        background: #eef1f6;
+        border-radius: 2px;
+        padding: 0.2mm 1mm;
+        color: #26344a;
+      }
+
+      strong {
+        color: var(--ink);
+      }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4mm;
+      }
+
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 3.5mm;
+      }
+
+      .grid-4 {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 3mm;
+      }
+
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 3.2mm;
+        padding: 3.2mm 3.6mm;
+      }
+
+      .card h3 {
+        font-size: 10pt;
+        margin-bottom: 1.2mm;
+      }
+
+      .card p,
+      .card li {
+        font-size: 8.6pt;
+        line-height: 1.4;
+        color: #3b4859;
+      }
+
+      .card p:last-child,
+      .card ul:last-child {
+        margin-bottom: 0;
+      }
+
+      .card.accent {
+        border-color: #cfc9ff;
+        background: linear-gradient(145deg, #f7f5ff, #f1fdfb);
+      }
+
+      .card.dark {
+        background: var(--navy);
+        border-color: #25324a;
+        color: #e8eef6;
+      }
+
+      .card.dark h3 {
+        color: #fff;
+      }
+
+      .card.dark p,
+      .card.dark li {
+        color: #c4d0de;
+      }
+
+      ul {
+        margin: 0 0 2.2mm;
+        padding-left: 4.5mm;
+      }
+
+      li {
+        margin-bottom: 1.05mm;
+      }
+
+      .callout {
+        border-radius: 3mm;
+        padding: 2.8mm 3.4mm;
+        margin: 2.6mm 0;
+        font-size: 8.6pt;
+        line-height: 1.4;
+        border: 1px solid transparent;
+      }
+
+      .callout strong {
+        font-weight: 900;
+      }
+
+      .callout.tip {
+        background: var(--teal-soft);
+        border-color: #bce8e2;
+        color: #145a55;
+      }
+
+      .callout.warn {
+        background: var(--amber-soft);
+        border-color: #f1d7a4;
+        color: #744800;
+      }
+
+      .callout.info {
+        background: #eef4ff;
+        border-color: #ccd9f4;
+        color: #2b4a78;
+      }
+
+      .callout.danger {
+        background: var(--red-soft);
+        border-color: #f0c3c3;
+        color: #7d2828;
+      }
+
+      .callout p {
+        margin: 0;
+        color: inherit;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 2mm 0 2.6mm;
+        font-size: 8.1pt;
+        line-height: 1.32;
+      }
+
+      th {
+        text-align: left;
+        background: #eef1f7;
+        color: #3b4b60;
+        font-size: 7.3pt;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        padding: 1.7mm 2mm;
+        border-bottom: 1px solid #d8e0eb;
+      }
+
+      td {
+        padding: 1.6mm 2mm;
+        border-bottom: 1px solid #e8edf3;
+        vertical-align: top;
+        color: #334154;
+      }
+
+      tr:last-child td {
+        border-bottom: 0;
+      }
+
+      .table-compact td,
+      .table-compact th {
+        padding-top: 1.25mm;
+        padding-bottom: 1.25mm;
+      }
+
+      figure {
+        margin: 0;
+      }
+
+      .shot img {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 1px solid #d6dfea;
+        border-radius: 2.8mm;
+      }
+
+      .shot figcaption {
+        color: var(--soft);
+        font-size: 7.7pt;
+        margin-top: 1.2mm;
+        margin-bottom: 2.2mm;
+      }
+
+      .shot.narrow img {
+        width: 70%;
+        margin: 0 auto;
+      }
+
+      .shot.narrow figcaption {
+        text-align: center;
+      }
+
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 2.8mm;
+        margin: 2.5mm 0 3mm;
+      }
+
+      .stat {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 2.8mm;
+        padding: 2.6mm 2.8mm;
+      }
+
+      .stat strong {
+        display: block;
+        font-size: 17pt;
+        line-height: 1.05;
+        color: var(--violet);
+      }
+
+      .stat span {
+        display: block;
+        margin-top: 1mm;
+        color: var(--muted);
+        font-size: 7.7pt;
+        line-height: 1.25;
+      }
+
+      .pill-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2mm;
+        margin: 2mm 0 3mm;
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid #d5deea;
+        background: #fff;
+        border-radius: 999px;
+        padding: 1mm 2.8mm;
+        color: #3e4f63;
+        font-size: 8pt;
+        font-weight: 700;
+      }
+
+      .pill.violet {
+        border-color: #cfc9ff;
+        background: var(--violet-soft);
+        color: #4b3dd6;
+      }
+
+      .pill.teal {
+        border-color: #b7e4df;
+        background: var(--teal-soft);
+        color: #0e6d67;
+      }
+
+      .two-col-list {
+        columns: 2;
+        column-gap: 7mm;
+      }
+
+      .two-col-list li {
+        break-inside: avoid;
+      }
+
+      .toc-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1.2mm 7mm;
+        margin-top: 2.5mm;
+      }
+
+      .toc-item {
+        display: flex;
+        gap: 2.4mm;
+        align-items: flex-start;
+        border-bottom: 1px solid #e8edf3;
+        padding-bottom: 1.1mm;
+      }
+
+      .toc-num {
+        flex: 0 0 8mm;
+        color: var(--violet);
+        font-weight: 900;
+        font-size: 9.5pt;
+      }
+
+      .toc-text strong {
+        display: block;
+        font-size: 9.3pt;
+      }
+
+      .toc-text span {
+        display: block;
+        color: var(--soft);
+        font-size: 7.8pt;
+      }
+
+      .toc-page {
+        margin-left: auto;
+        color: var(--soft);
+        font-size: 8pt;
+        font-weight: 700;
+      }
+
+      .step-list {
+        counter-reset: step;
+        display: grid;
+        gap: 2.4mm;
+      }
+
+      .step {
+        display: flex;
+        gap: 2.6mm;
+        align-items: flex-start;
+      }
+
+      .step-num {
+        flex: 0 0 6mm;
+        height: 6mm;
+        border-radius: 999px;
+        background: var(--violet);
+        color: #fff;
+        font-weight: 900;
+        font-size: 8pt;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .step h4 {
+        margin-bottom: 0.5mm;
+      }
+
+      .step p {
+        margin: 0;
+        font-size: 8.5pt;
+        color: #455365;
+      }
+
+      .flow {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 2.5mm;
+        margin: 2.5mm 0 3mm;
+      }
+
+      .flow-box {
+        background: #f7f6ff;
+        border: 1px solid #dcd6ff;
+        border-radius: 2.8mm;
+        padding: 2.6mm;
+      }
+
+      .flow-box strong {
+        display: block;
+        color: #4b3dd6;
+        margin-bottom: 1mm;
+        font-size: 8.8pt;
+      }
+
+      .flow-box span {
+        display: block;
+        color: #49586a;
+        font-size: 8pt;
+        line-height: 1.35;
+      }
+
+      .manual-list {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1.5mm 4mm;
+        font-size: 8.3pt;
+        color: #3e4d60;
+        margin: 2mm 0;
+      }
+
+      .manual-list div {
+        display: flex;
+        gap: 1.8mm;
+      }
+
+      .manual-list div::before {
+        content: "•";
+        color: var(--teal);
+        font-weight: 900;
+      }
+
+      .appendix-grid {
+        display: grid;
+        grid-template-columns: 1.15fr 1fr;
+        gap: 3mm 4mm;
+        font-size: 8pt;
+      }
+
+      .skill {
+        border-bottom: 1px solid #e8edf3;
+        padding-bottom: 1.4mm;
+      }
+
+      .skill strong {
+        display: block;
+        font-size: 8.5pt;
+      }
+
+      .skill span {
+        display: block;
+        color: #536275;
+        font-size: 7.7pt;
+        line-height: 1.32;
+      }
+
+      .cover {
+        background:
+          radial-gradient(900px 520px at 88% -5%, rgba(107, 92, 255, 0.34), transparent 62%),
+          radial-gradient(700px 480px at 4% 70%, rgba(31, 184, 173, 0.2), transparent 60%),
+          linear-gradient(160deg, #0b1220 0%, #111a2c 58%, #0b1220 100%);
+        color: #edf3fb;
+      }
+
+      .cover .page-inner {
+        padding: 22mm 19mm 14mm;
+      }
+
+      .cover-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 24mm;
+        font-size: 8pt;
+        letter-spacing: 0.08em;
+        color: #a9b6c8;
+      }
+
+      .cover-brand {
+        display: flex;
+        align-items: center;
+        gap: 3mm;
+        color: #fff;
+        font-weight: 900;
+        letter-spacing: 0.16em;
+        font-size: 9pt;
+      }
+
+      .cover-brand img {
+        width: 12mm;
+        height: 12mm;
+        border-radius: 3mm;
+      }
+
+      .cover .kicker {
+        color: #4fe0d3;
+        margin-bottom: 3mm;
+      }
+
+      .cover h1 {
+        color: #fff;
+        font-size: 44pt;
+        line-height: 0.98;
+        margin-bottom: 5mm;
+        letter-spacing: -0.03em;
+      }
+
+      .cover h1 .version {
+        background: linear-gradient(135deg, #9a8fff, #55e3d6);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+
+      .cover .cover-lead {
+        color: #bdc9da;
+        font-size: 11.4pt;
+        line-height: 1.5;
+        max-width: 155mm;
+        margin-bottom: 7mm;
+      }
+
+      .cover .pill {
+        background: rgba(255, 255, 255, 0.06);
+        border-color: rgba(255, 255, 255, 0.16);
+        color: #e6eef8;
+      }
+
+      .cover-shot {
+        margin-top: auto;
+        border-radius: 4mm;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: rgba(255, 255, 255, 0.04);
+        padding: 2.5mm;
+        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+      }
+
+      .cover-shot img {
+        width: 100%;
+        display: block;
+        border-radius: 2.6mm;
+      }
+
+      .cover-foot {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 4mm;
+        color: #93a2b7;
+        font-size: 7.7pt;
+      }
+
+      .cover-foot strong {
+        color: #dce5f2;
+      }
+
+      .footer.dark {
+        border-top-color: rgba(255, 255, 255, 0.16);
+      }
+
+      .compact p {
+        margin-bottom: 1.6mm;
+      }
+
+      .compact li {
+        margin-bottom: 0.75mm;
+      }
+
+      .mt-2 {
+        margin-top: 2mm;
+      }
+
+      .mt-3 {
+        margin-top: 3mm;
+      }
+
+      .mb-0 {
+        margin-bottom: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- 1 · Couverture -->
+    <section class="page cover">
+      <div class="page-inner">
+        <div class="cover-head">
+          <div class="cover-brand">
+            <img src="assets/logo.png" alt="" />
+            <span>GLM Desktop</span>
+          </div>
+          <span>Guide utilisateur · Édition décembre 2026</span>
+        </div>
+
+        <p class="kicker">Mode d'emploi complet</p>
+        <h1>GLM Desktop <span class="version">2.22.10</span><br />pas à pas</h1>
+        <p class="cover-lead">
+          Missions internes, planificateur DAG, flotte d'agents, MCP et outils, 36 compétences
+          intégrées, RAG, mémoire, voix, images et sauvegardes — le guide illustré de toutes les
+          capacités de l'application.
+        </p>
+
+        <div class="pill-row">
+          <span class="pill">36 compétences intégrées</span>
+          <span class="pill">9 serveurs MCP</span>
+          <span class="pill">18 bots prédéfinis</span>
+          <span class="pill">52 outils d'agent</span>
+          <span class="pill">17 adaptateurs de flotte</span>
+          <span class="pill">2 modèles locaux retenus</span>
+        </div>
+
+        <div class="cover-shot">
+          <img src="screenshots/hero.png" alt="Interface d'accueil de GLM Desktop" />
+        </div>
+        <div class="cover-foot">
+          <span><strong>Interface d'accueil</strong> — thème Graphite Aurora</span>
+          <span>Captures réalisées avec GLM Desktop 2.22.10</span>
+        </div>
+        <div class="cover-foot" style="margin-top: 2.5mm">
+          <span>Assistant IA local · Tauri 2 + Rust + React 19</span>
+          <span>Version du guide : 2.22.10 · 23 décembre 2026</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2 · Sommaire -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Mode d'emploi · Navigation</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Navigation</p>
+          <h1>Sommaire</h1>
+          <p class="lead">
+            Tout le mode d'emploi de GLM Desktop 2.22.10, du premier lancement aux missions
+            d'agents et à la sauvegarde.
+          </p>
+
+          <div class="stats">
+            <div class="stat"><strong>36</strong><span>compétences intégrées</span></div>
+            <div class="stat"><strong>9</strong><span>serveurs MCP</span></div>
+            <div class="stat"><strong>18</strong><span>bots prédéfinis</span></div>
+            <div class="stat"><strong>52</strong><span>outils d'agent</span></div>
+          </div>
+
+          <div class="toc-grid">
+            <div class="toc-item"><span class="toc-num">—</span><div class="toc-text"><strong>Avant-propos — Nouveautés 2.22.10</strong><span>Changements récents et parcours du guide</span></div><span class="toc-page">03</span></div>
+            <div class="toc-item"><span class="toc-num">01</span><div class="toc-text"><strong>Découvrir GLM Desktop</strong><span>Local-first, missions et agents supervisés</span></div><span class="toc-page">04</span></div>
+            <div class="toc-item"><span class="toc-num">02</span><div class="toc-text"><strong>L'interface en un coup d'œil</strong><span>Navigation, barre supérieure, composeur</span></div><span class="toc-page">05</span></div>
+            <div class="toc-item"><span class="toc-num">02+</span><div class="toc-text"><strong>Mode Essentiel / Avancé et navigation</strong><span>Vues étendues, palette et raccourcis</span></div><span class="toc-page">06</span></div>
+            <div class="toc-item"><span class="toc-num">03</span><div class="toc-text"><strong>Converser efficacement</strong><span>Effort, contexte, pièces jointes, mémoire</span></div><span class="toc-page">07</span></div>
+            <div class="toc-item"><span class="toc-num">04</span><div class="toc-text"><strong>Palette Ctrl+K et raccourcis clavier</strong><span>Neuf sources, navigation clavier</span></div><span class="toc-page">08</span></div>
+            <div class="toc-item"><span class="toc-num">05</span><div class="toc-text"><strong>Bots compagnons (Dots)</strong><span>18 bots prédéfinis, délégation et mémoire</span></div><span class="toc-page">09</span></div>
+            <div class="toc-item"><span class="toc-num">06</span><div class="toc-text"><strong>36 compétences intégrées</strong><span>Méthodes chargées selon la demande</span></div><span class="toc-page">10</span></div>
+            <div class="toc-item"><span class="toc-num">07</span><div class="toc-text"><strong>Serveurs MCP et outils d'agent</strong><span>9 serveurs, 52 outils classés par risque</span></div><span class="toc-page">11</span></div>
+            <div class="toc-item"><span class="toc-num">07+</span><div class="toc-text"><strong>Routage sûr des outils et approbations</strong><span>Socle permanent + <code>search_tools</code></span></div><span class="toc-page">12</span></div>
+            <div class="toc-item"><span class="toc-num">08</span><div class="toc-text"><strong>Connexions aux services</strong><span>11 connecteurs, OAuth2 et envois confirmés</span></div><span class="toc-page">13</span></div>
+            <div class="toc-item"><span class="toc-num">09</span><div class="toc-text"><strong>Studio Git, fichiers et checkpoints</strong><span>CodeMirror 6, diffs, branches, stash</span></div><span class="toc-page">14</span></div>
+            <div class="toc-item"><span class="toc-num">10</span><div class="toc-text"><strong>Missions internes</strong><span>DAG, worktrees, vérification, reprise</span></div><span class="toc-page">15</span></div>
+            <div class="toc-item"><span class="toc-num">10+</span><div class="toc-text"><strong>Lancer et suivre une mission</strong><span>Objectif vérifiable et preuve déterministe</span></div><span class="toc-page">16</span></div>
+            <div class="toc-item"><span class="toc-num">11</span><div class="toc-text"><strong>Flotte d'agents et sous-agents</strong><span>17 adaptateurs, worktrees, Mission Control</span></div><span class="toc-page">17</span></div>
+            <div class="toc-item"><span class="toc-num">12</span><div class="toc-text"><strong>Planificateur, benchmark et modèles locaux</strong><span>gemma4:e2b, lfm3:1.7b, validation 5 objectifs</span></div><span class="toc-page">18</span></div>
+            <div class="toc-item"><span class="toc-num">13</span><div class="toc-text"><strong>Automatisations et bibliothèque de prompts</strong><span>Planification et prompts réutilisables</span></div><span class="toc-page">19</span></div>
+            <div class="toc-item"><span class="toc-num">14</span><div class="toc-text"><strong>Documents et RAG local</strong><span>BM25 + embeddings, RRF, OCR, sources citées</span></div><span class="toc-page">20</span></div>
+            <div class="toc-item"><span class="toc-num">15</span><div class="toc-text"><strong>Images et Galerie</strong><span>24 formats sociaux et déclinaisons</span></div><span class="toc-page">21</span></div>
+            <div class="toc-item"><span class="toc-num">16</span><div class="toc-text"><strong>Voix et conversation continue</strong><span>Piper, Whisper/Superwhisper, VAD, barge-in</span></div><span class="toc-page">22</span></div>
+            <div class="toc-item"><span class="toc-num">17</span><div class="toc-text"><strong>Mémoire et données</strong><span>Trois mémoires, rappel hybride, stockage</span></div><span class="toc-page">23</span></div>
+            <div class="toc-item"><span class="toc-num">18</span><div class="toc-text"><strong>Coûts et budgets</strong><span>Tableau de bord 30 jours et plafonds</span></div><span class="toc-page">24</span></div>
+            <div class="toc-item"><span class="toc-num">19</span><div class="toc-text"><strong>Réglages : Général, Apparence, Providers</strong><span>Langue, thème, providers, budgets</span></div><span class="toc-page">25</span></div>
+            <div class="toc-item"><span class="toc-num">19+</span><div class="toc-text"><strong>Les 18 sections de réglages</strong><span>Vue d'ensemble et réinitialisation</span></div><span class="toc-page">26</span></div>
+            <div class="toc-item"><span class="toc-num">20</span><div class="toc-text"><strong>Computer Use sur Wayland</strong><span>KDE ydotool, wlroots, approbations</span></div><span class="toc-page">27</span></div>
+            <div class="toc-item"><span class="toc-num">21</span><div class="toc-text"><strong>Sécurité, confidentialité et sauvegardes</strong><span>Défenses, .glmbackup, migrations</span></div><span class="toc-page">28</span></div>
+            <div class="toc-item"><span class="toc-num">22</span><div class="toc-text"><strong>Import, export, CLI glm et serveur local</strong><span>Formats, commandes et API OpenAI</span></div><span class="toc-page">29</span></div>
+            <div class="toc-item"><span class="toc-num">23</span><div class="toc-text"><strong>Dépannage et diagnostic</strong><span>Lire glm doctor et résoudre les blocages</span></div><span class="toc-page">30</span></div>
+            <div class="toc-item"><span class="toc-num">A</span><div class="toc-text"><strong>Les 36 compétences intégrées</strong><span>Liste complète et descriptions</span></div><span class="toc-page">31</span></div>
+            <div class="toc-item"><span class="toc-num">B</span><div class="toc-text"><strong>Les 18 bots prédéfinis</strong><span>Spécialités et rôles</span></div><span class="toc-page">33</span></div>
+            <div class="toc-item"><span class="toc-num">B+</span><div class="toc-text"><strong>Les 17 adaptateurs de la flotte</strong><span>Registre, validation et routage</span></div><span class="toc-page">34</span></div>
+            <div class="toc-item"><span class="toc-num">C</span><div class="toc-text"><strong>Checklist de démarrage et glossaire</strong><span>Prêt pour la première mission</span></div><span class="toc-page">35</span></div>
+          </div>
+
+          <div class="callout tip mt-3">
+            <strong>Comment lire ce guide.</strong> Les chapitres suivent le parcours utilisateur, de
+            l'interface aux missions et à la sauvegarde. Les encadrés verts donnent un raccourci ou
+            une bonne pratique ; les orange signalent un prérequis ; les rouges rappellent un
+            garde-fou de sécurité. Les captures montrent GLM Desktop 2.22.10 avec des données de
+            démonstration.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 2 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 · Avant-propos -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Avant-propos · Nouveautés</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Avant-propos</p>
+          <h1>Nouveautés 2.22 et 2.22.10</h1>
+          <p class="lead">
+            GLM Desktop 2.22.10 consolide le cœur 2.22 : missions internes persistantes,
+            planificateur séparé du worker et outils chargés à la demande. Les modèles locaux
+            retenus sont désormais <code>gemma4:e2b</code> (par défaut) et <code>lfm3:1.7b</code>.
+          </p>
+
+          <div class="grid-2">
+            <div class="card accent">
+              <h3>Missions internes · scheduler persistant</h3>
+              <p>
+                <code>run_mission</code> planifie un DAG, crée un worktree par tâche, intègre les
+                dépendances sur une branche de mission, reprend après redémarrage et vérifie le
+                résultat avec une commande déterministe. La vue Travail → Missions affiche statut,
+                durée, coût, jetons, diff et rapport final.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Planificateur séparé du worker</h3>
+              <p>
+                Réglages → Flotte → Planificateur choisit un provider et un modèle dédiés, avec
+                option sans thinking et plafond de 4 096 tokens. La capacité se valide sur les
+                5 objectifs du benchmark (seuil 3/5) ; <code>gemma4:e2b</code> réussit 5/5 en
+                62,8 s.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Modèles locaux : deux choix rapides</h3>
+              <p>
+                <code>gemma4:e2b</code> devient le planificateur et worker local par défaut
+                (5/5 en 62,8 s ; corrige <code>bug-fix</code> en 218,4 s). <code>lfm3:1.7b</code>
+                reste le chat/planificateur léger validé 4/5 en 204,6 s. Les anciens modèles
+                9B/4B/2,5B/0,8B sont retirés ; <code>nomic-embed-text</code> assure les embeddings.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Flotte : 17 adaptateurs validés</h3>
+              <p>
+                La Flotte compte 17 adaptateurs headless, tous routables et mesurés par le proxy
+                local <code>glm-meter</code>. Amp, Cursor, Kiro et Plandex ont été retirés en
+                2.22.4, Aider en 2.22.5 et Hermes Agent en 2.22.9. Le benchmark Flotte
+                <code>glm benchmark agents</code> couvre 5 fixtures et des dépôts réels.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Routage sûr des outils</h3>
+              <p>
+                Le socle (fichiers, shell, web, RAG, mémoire, sous-agents, missions, worktrees)
+                reste toujours exposé ; navigateur/Playwright, Computer Use, images, OCR, MCP,
+                connecteurs et compétences se chargent à la demande via <code>search_tools</code>.
+                Réglable dans Général → Routage des outils.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Mode Essentiel / Avancé et benchmark</h3>
+              <p>
+                Essentiel masque les cinq vues étendues (Botothèque, Conversation, Connexions,
+                Automatisations, Galerie) et leurs entrées de palette ; Avancé les affiche avec le
+                badge « Étendu ». Le benchmark agentique couvre 5 tâches, cibles multiples,
+                runs répétés, dépôts réels et planificateur seul.
+              </p>
+            </div>
+          </div>
+
+          <div class="grid-2 mt-3">
+            <div>
+              <h3>Installation et mise à jour</h3>
+              <pre style="margin:0;background:#101827;color:#dbe6f5;border-radius:3mm;padding:3mm;font-family:var(--mono);font-size:7.5pt;line-height:1.45;white-space:pre-wrap"># Installation complète en une commande
+curl -fsSL https://raw.githubusercontent.com/actionazero/glm-desktop/main/scripts/install.sh | bash
+
+# Vérifier l'installation
+glm --version   # glm 2.22.10
+glm doctor      # matériel, Ollama, agents, outils</pre>
+              <p class="muted" style="font-size:8pt;margin-top:1.8mm">
+                Options : <code>--dry-run</code>, <code>--skip-models</code>,
+                <code>--skip-voice</code>, <code>--skip-agent</code>,
+                <code>--configure-only</code>, <code>--version x.y.z</code>. Le paquet Arch reste
+                recommandé sur Arch, Omarchy et BigLinux/KDE Plasma ; l'AppImage x86_64 exige
+                glibc ≥ 2.39.
+              </p>
+            </div>
+            <div class="callout warn" style="margin:0">
+              <strong>Prérequis essentiels.</strong>
+              <ul style="margin-top:1.2mm;margin-bottom:0">
+                <li>
+                  Socle graphique : <code>webkit2gtk-4.1</code>, <code>gtk3</code>,
+                  <code>libsoup3</code>.
+                </li>
+                <li>
+                  Outils : <code>bubblewrap</code>, <code>wl-clipboard</code>,
+                  <code>tesseract</code>, <code>poppler</code>, captures Spectacle (KDE) ou
+                  <code>grim</code> + <code>slurp</code> (Hyprland).
+                </li>
+                <li>
+                  IA locale : Ollama avec <code>gemma4:e2b</code> (planner/worker par défaut),
+                  <code>lfm3:1.7b</code> (chat/planner léger) et <code>nomic-embed-text</code>.
+                </li>
+                <li>
+                  Voix : Piper via <code>uv tool install piper-tts</code> (≥ 1.3 ; l'ancien
+                  <code>piper-tts-bin</code> 1.2.0 est incompatible avec les voix 1.5) et Whisper.
+                </li>
+                <li>
+                  Computer Use : Wayland uniquement — <code>wtype</code> + <code>wlrctl</code>
+                  (wlroots) ou <code>ydotool</code> + <code>ydotoold</code> (KDE Plasma).
+                </li>
+                <li>Secrets : Secret Service (<code>gnome-keyring</code>).</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="callout tip" style="margin-top:2.6mm">
+            <strong>Qualité vérifiée en 2.22.10 :</strong> Rust 671 tests (24 ignorés), front
+            345 tests / 76 fichiers, 40 tests E2E Playwright, lint/typecheck/clippy/build et audits
+            OK. Releases signées GPG et Minisign.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 3 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 · Chapitre 01 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 01 · Découvrir GLM Desktop</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 01</p>
+          <h1>Découvrir GLM Desktop</h1>
+          <p class="lead">
+            GLM Desktop est un assistant IA local pour Linux, pensé pour Omarchy et BigLinux (KDE
+            Plasma) : interface Tauri 2 + React 19, cœur Rust, base SQLite v35, aucun compte et
+            aucune télémétrie. Rien ne quitte votre machine sans un provider configuré ou une
+            action approuvée.
+          </p>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>Local-first, privé par défaut</h3>
+              <p>
+                Ollama, RAG, mémoire, images locales et voix tournent sur la machine. Les clés API
+                et les jetons restent dans le trousseau système (Secret Service), jamais dans la
+                base SQLite. Le cloud est désactivé par défaut.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Chat multi-providers</h3>
+              <p>
+                Ollama local, OpenAI-compatible, Anthropic et Google Gemini : streaming,
+                raisonnement, Markdown/GFM, code coloré, Mermaid, pièces jointes, budget
+                d'historique adaptatif, modes d'effort et export Markdown/HTML/PDF.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Missions et agents supervisés</h3>
+              <p>
+                Scheduler interne persistant, planificateur DAG, worktrees Git isolés,
+                <strong>17 adaptateurs de flotte</strong>, sous-agents à budget strict, bots
+                compagnons délégables, vérification déterministe fail-closed et approbations
+                révocables.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Outils, mémoire et médias</h3>
+              <p>
+                52 outils d'agent classés par risque, 9 serveurs MCP, 36 compétences,
+                11 connecteurs, RAG hybride BM25 + vecteurs (RRF), galerie de 24 formats sociaux,
+                voix Piper/Whisper, coûts et sauvegardes <code>.glmbackup</code>.
+              </p>
+            </div>
+          </div>
+
+          <figure class="shot narrow mt-3">
+            <img src="screenshots/hero.png" alt="Accueil de GLM Desktop" />
+            <figcaption>Accueil — Graphite Aurora : navigation, sessions et accès rapides.</figcaption>
+          </figure>
+
+          <div class="grid-2">
+            <div>
+              <h3>Ce que vous pilotez depuis l'interface</h3>
+              <ul class="compact">
+                <li>
+                  <strong>Conversations</strong> : sessions SQLite, recherche dans les messages,
+                  branches, régénération, export et import.
+                </li>
+                <li>
+                  <strong>Assistant augmenté</strong> : 18 bots, 36 compétences, 11 connecteurs,
+                  RAG documentaire, mémoire sémantique.
+                </li>
+                <li>
+                  <strong>Travail</strong> : missions internes, flotte headless, sous-agents,
+                  worktrees et automatisations.
+                </li>
+                <li>
+                  <strong>Système</strong> : diagnostic <code>glm doctor</code>, réglages,
+                  sauvegardes, mises à jour signées.
+                </li>
+              </ul>
+            </div>
+            <div class="grid-2" style="gap:2.5mm">
+              <div class="card" style="padding:2.4mm">
+                <h4>Interface</h4>
+                <p style="font-size:7.9pt">
+                  Tauri 2 · React 19 · thème Graphite Aurora · palette Ctrl+K
+                </p>
+              </div>
+              <div class="card" style="padding:2.4mm">
+                <h4>Backend Rust</h4>
+                <p style="font-size:7.9pt">
+                  <code>glm-core</code>, <code>glm-llm</code>, <code>glm-memory</code>,
+                  <code>glm-tools</code>, <code>glm-agents</code>, <code>glm-mcp</code>,
+                  <code>glm-meter</code>
+                </p>
+              </div>
+              <div class="card" style="padding:2.4mm">
+                <h4>Données</h4>
+                <p style="font-size:7.9pt">
+                  SQLite v35 · Secret Service · <code>~/.local/share/glm-desktop</code>
+                </p>
+              </div>
+              <div class="card" style="padding:2.4mm">
+                <h4>Releases</h4>
+                <p style="font-size:7.9pt">Paquets signés GPG + Minisign, zéro télémétrie.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="callout danger" style="margin-top:2.2mm">
+            <strong>Les deux règles d'or.</strong> 1 · Vous gardez la main : chaque outil sensible
+            (écriture, shell, envoi via connecteur, Computer Use, appel MCP) passe par une
+            approbation explicite, révocable. 2 · Rien ne fuit en silence : les secrets restent
+            dans le trousseau, le shell tourne en sandbox <code>bwrap</code>, les contenus web sont
+            traités comme non fiables et le cloud n'est utilisé qu'avec votre accord.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 4 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5 · Chapitre 02 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 02 · L'interface en un coup d'œil</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 02</p>
+          <h1>L'interface en un coup d'œil</h1>
+          <p class="lead">
+            La fenêtre tient en trois zones : une barre latérale de navigation, une barre
+            supérieure de contexte et une zone principale qui change selon la vue. Le composeur
+            reste au bas de la conversation.
+          </p>
+
+          <figure class="shot">
+            <img src="screenshots/chat.png" alt="Conversation et composeur GLM Desktop" />
+            <figcaption>
+              Conversation : Markdown, raisonnement repliable, compteurs de jetons et sessions.
+            </figcaption>
+          </figure>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>Barre supérieure</h3>
+              <ul class="compact">
+                <li><strong>2</strong> · Titre de la conversation et actions d'export, modèle, dossier de travail, thème et langue.</li>
+                <li><strong>3</strong> · Nouveau chat : démarre une session vierge ; le bouton devient « Nouvelle mission » dans la Flotte.</li>
+                <li><strong>4</strong> · Rechercher : filtre les sessions et retrouve les messages indexés.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>Navigation et zones</h3>
+              <ul class="compact">
+                <li><strong>1</strong> · Barre latérale : sessions, recherche, navigation par sections et présence GLM.</li>
+                <li><strong>5</strong> · Zone principale : accueil, conversation, missions, documents, réglages… selon la vue active.</li>
+                <li><strong>6</strong> · Composeur : saisie, pièces jointes, dictée, mémoire, budget, effort et envoi.</li>
+                <li><strong>Panneau droit</strong> : artefacts, tâches d'arrière-plan, flotte et aperçu navigateur, refermable.</li>
+                <li><strong>Palette Ctrl+K</strong> : accès global à neuf sources sans quitter le clavier.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="callout info mt-2">
+            <strong>Sections de la barre latérale.</strong> Assistant (Botothèque, Mémoire,
+            Conversation) · Outils (MCP, Compétences, Connexions, Studio) · Travail (Missions,
+            Flotte, Automatisations) · Données (Documents, Galerie, Coûts) · Système (Doctor,
+            Réglages). Les vues marquées « Étendu » sont masquées en mode Essentiel.
+          </div>
+
+          <div class="grid-3 mt-3">
+            <div class="card">
+              <h3>Composeur</h3>
+              <p>
+                Saisie, trombone, glisser-déposer, dictée, mémoire, effort (5/15/50 itérations),
+                sélecteur de modèle <code>Ctrl + Shift + P</code> et envoi.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Panneau droit</h3>
+              <p>
+                Archive des artefacts, suivi des tâches d'arrière-plan, rail de la Flotte et
+                aperçu navigateur refermable.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Palette Ctrl+K</h3>
+              <p>
+                Neuf sources : conversations, messages, documents, bots, compétences, connexions,
+                automatisations, prompts et réglages.
+              </p>
+            </div>
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 5 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6 · Chapitre 02+ -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 02 · Suite — Mode Essentiel / Avancé</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 02 · Suite</p>
+          <h1>Mode Essentiel / Avancé et navigation</h1>
+          <p class="lead">
+            L'interface s'adapte à votre usage : le mode Essentiel garde le cœur du produit, le
+            mode Avancé ajoute les modules périphériques avec un badge « Étendu ».
+          </p>
+
+          <figure class="shot narrow">
+            <img src="screenshots/settings.png" alt="Réglages Apparence et mode Essentiel/Avancé" />
+            <figcaption>
+              Réglages → Apparence : bascule entre Essentiel et Avancé, thème, taille de police,
+              densité, grain et animations.
+            </figcaption>
+          </figure>
+
+          <div class="grid-2">
+            <div class="card accent">
+              <h3>Essentiel — le cœur au quotidien</h3>
+              <ul class="compact">
+                <li>Conversations, Missions, Flotte, MCP, Compétences, Studio, Documents, Coûts, Doctor, Réglages.</li>
+                <li>Masque les cinq vues étendues : Botothèque, Conversation, Connexions, Automatisations, Galerie.</li>
+                <li>Masque aussi les groupes correspondants dans la palette Ctrl+K.</li>
+                <li>Si une vue masquée était ouverte, l'application revient au chat.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>Avancé — toutes les capacités</h3>
+              <ul class="compact">
+                <li>Réaffiche les vues étendues avec leur badge « Étendu ».</li>
+                <li>Le choix est une préférence locale persistée, pas un rôle ni une permission.</li>
+                <li>Les réglages avancés restent accessibles dans les deux modes.</li>
+                <li>La palette, les raccourcis et les missions fonctionnent dans les deux modes.</li>
+              </ul>
+            </div>
+          </div>
+
+          <h3 class="mt-3">Repères de navigation</h3>
+          <table class="table-compact">
+            <thead>
+              <tr>
+                <th style="width: 18%">Section</th>
+                <th>Vues et usages</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Assistant</strong></td>
+                <td>Botothèque (18 bots + Dots personnalisés) · Mémoire (souvenirs utilisateur et agents) · Conversation (écoute continue, VAD et Piper).</td>
+              </tr>
+              <tr>
+                <td><strong>Outils</strong></td>
+                <td>MCP (serveurs et outils) · Compétences (36 méthodes + plugins) · Connexions (11 services) · Studio (fichiers et Git).</td>
+              </tr>
+              <tr>
+                <td><strong>Travail</strong></td>
+                <td>Missions (scheduler interne) · Flotte (<strong>17 adaptateurs headless</strong>) · Automatisations (tâches planifiées).</td>
+              </tr>
+              <tr>
+                <td><strong>Données</strong></td>
+                <td>Documents (ingestion et RAG) · Galerie (24 formats sociaux) · Coûts (30 jours et budgets).</td>
+              </tr>
+              <tr>
+                <td><strong>Système</strong></td>
+                <td>Doctor (matériel, Ollama, agents, outils) · Réglages (18 sections avec recherche intégrée).</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="callout tip">
+            <strong>Astuce :</strong> la recherche des Réglages filtre instantanément les sections
+            par mot-clé. <code>Ctrl + ,</code> ouvre les réglages et <code>Échap</code> ferme les
+            modales en rendant le focus au déclencheur.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 6 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7 · Chapitre 03 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 03 · Converser efficacement</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 03</p>
+          <h1>Converser efficacement</h1>
+          <p class="lead">
+            Le chat est le point d'entrée de toutes les capacités : choisissez un modèle, cadrez
+            le niveau d'effort, joignez des fichiers ou des images, puis laissez l'agent utiliser
+            ses outils sous votre contrôle.
+          </p>
+
+          <figure class="shot">
+            <img src="screenshots/chat.png" alt="Conversation Markdown avec raisonnement et sidebar" />
+            <figcaption>
+              Conversation : Markdown, tableau, bloc de code, raisonnement repliable, compteurs de
+              jetons et sidebar des sessions.
+            </figcaption>
+          </figure>
+
+          <div class="grid-2">
+            <div>
+              <h3>Le composeur en détail</h3>
+              <ul class="compact">
+                <li>
+                  <strong>Modèle et provider</strong> : pastille en haut ou
+                  <code>Ctrl + Shift + P</code>. Les embeddings et projections sont masqués ; les
+                  modèles locaux &gt; 3 Go sont signalés.
+                </li>
+                <li>
+                  <strong>Effort</strong> : curseur Faible / Moyen / Max → budget d'itérations
+                  5 / 15 / 50. La mémoire et le checkpoint Git sont forcés au niveau Max.
+                </li>
+                <li>
+                  <strong>Contexte</strong> : budget d'historique adaptatif selon la fenêtre du
+                  modèle ; pour Ollama, le <code>num_ctx</code> configuré est respecté et étendu
+                  automatiquement en cas de dépassement.
+                </li>
+                <li>
+                  <strong>Pièces jointes</strong> : trombone, glisser-déposer ou collage d'image ;
+                  OCR Tesseract pour les captures et documents scannés.
+                </li>
+                <li>
+                  <strong>Mémoire &amp; RAG</strong> : auto-RAG avec sources citées, mémoire
+                  utilisateur et mémoire d'agent injectées dans le prompt.
+                </li>
+                <li>
+                  <strong>Checkpoints</strong> : instantané Git avant exécution, restaurable
+                  depuis le composeur.
+                </li>
+              </ul>
+            </div>
+            <div>
+              <h3>Réflexes utiles</h3>
+              <ul class="compact">
+                <li><strong>Soyez vérifiable</strong> : donnez le fichier, le dossier ou la commande de test attendue.</li>
+                <li><strong>Laissez l'agent chercher</strong> : il charge les outils hors socle via <code>search_tools</code>.</li>
+                <li><strong>Relisez les approbations</strong> : chaque écriture, shell ou envoi est explicite.</li>
+                <li><strong>Reprenez</strong> : <code>Ctrl + Shift + Entrée</code> continue après épuisement du budget.</li>
+                <li><strong>Exportez</strong> : Markdown, HTML ou PDF depuis la barre supérieure.</li>
+              </ul>
+              <div class="stats" style="grid-template-columns: repeat(3, 1fr); margin-top: 2.5mm">
+                <div class="stat"><strong>2</strong><span>compétences max injectées</span></div>
+                <div class="stat"><strong>1–3</strong><span>lectures sûres en parallèle</span></div>
+                <div class="stat"><strong>5·15·50</strong><span>itérations selon l'effort</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="callout info">
+            <strong>Modèles locaux recommandés :</strong> <code>gemma4:e2b</code> (vision, audio,
+            outils ; planificateur et worker par défaut) et <code>lfm3:1.7b</code> (chat/outils
+            rapide). Le sélecteur privilégie le plus grand modèle qui tient dans la VRAM et
+            n'affiche pas les embeddings ni les projections.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 7 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8 · Chapitre 04 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 04 · Palette Ctrl+K et raccourcis</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 04</p>
+          <h1>Palette Ctrl+K et raccourcis clavier</h1>
+          <p class="lead">
+            La palette globale retrouve tout sans nouvel index : neuf sources groupées, moins de
+            100 ms, navigation entièrement au clavier.
+          </p>
+
+          <figure class="shot narrow">
+            <img src="screenshots/palette.png" alt="Palette globale Ctrl+K" />
+            <figcaption>
+              Palette Ctrl+K : conversations, messages, documents, bots, compétences, connexions,
+              automatisations, prompts et réglages.
+            </figcaption>
+          </figure>
+
+          <p>
+            <code>Ctrl + K</code> ouvre la palette ; <code>↑</code> <code>↓</code> naviguent,
+            <code>Entrée</code> ouvre, <code>Échap</code> ferme et rend le focus au déclencheur.
+            Les neuf groupes sont affichés dans l'ordre : conversations, messages, documents, bots,
+            compétences, connexions, automatisations, prompts et réglages. En mode Essentiel, les
+            groupes des vues étendues sont masqués.
+          </p>
+
+          <table class="table-compact">
+            <thead>
+              <tr>
+                <th style="width: 21%">Raccourci</th>
+                <th>Action</th>
+                <th style="width: 21%">Raccourci</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><code>Ctrl + K</code></td><td>Palette globale</td><td><code>Ctrl + Shift + M</code></td><td>Serveurs MCP</td></tr>
+              <tr><td><code>Ctrl + ,</code></td><td>Réglages</td><td><code>Ctrl + Shift + K</code></td><td>Compétences</td></tr>
+              <tr><td><code>Ctrl + L</code></td><td>Focus dans le composeur</td><td><code>Ctrl + Shift + W</code></td><td>Recherche web</td></tr>
+              <tr><td><code>Entrée</code> / <code>Maj + Entrée</code></td><td>Envoyer / nouvelle ligne</td><td><code>Ctrl + Shift + C</code></td><td>Connexions</td></tr>
+              <tr><td><code>Ctrl + Shift + Entrée</code></td><td>Continuer après budget épuisé</td><td><code>Ctrl + Shift + F</code></td><td>Flotte d'agents</td></tr>
+              <tr><td><code>Ctrl + `</code></td><td>Terminal</td><td><code>Ctrl + Shift + T</code></td><td>Tâches (panneau)</td></tr>
+              <tr><td><code>Ctrl + Shift + P</code></td><td>Sélecteur de modèle</td><td><code>Ctrl + Shift + U</code></td><td>Aperçu (panneau)</td></tr>
+              <tr><td><code>Ctrl + B</code></td><td>Botothèque</td><td><code>Ctrl + Shift + N</code></td><td>Nouvelle conversation ou mission</td></tr>
+              <tr><td><code>Ctrl + M</code></td><td>Mémoire utilisateur</td><td><code>Échap</code></td><td>Fermer palette ou modale</td></tr>
+            </tbody>
+          </table>
+
+          <div class="grid-3 mt-2">
+            <div class="card">
+              <h3>Navigation clavier</h3>
+              <p>
+                Taper filtre instantanément les neuf sources ; les flèches parcourent les
+                résultats, Entrée ouvre dans la vue courante sans rechargement.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Mode Essentiel</h3>
+              <p>
+                Les groupes Botothèque, Conversation, Connexions, Automatisations et Galerie sont
+                retirés de la palette tant que le mode Essentiel est actif.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Personnalisation</h3>
+              <p>
+                La personnalisation des raccourcis est annoncée pour un jalon ultérieur ; la liste
+                active reste consultable dans Réglages → Raccourcis.
+              </p>
+            </div>
+          </div>
+
+          <div class="callout tip">
+            <strong>Astuce :</strong> <code>Ctrl + Shift + P</code> change de modèle sans quitter
+            le composeur ; <code>Ctrl + Shift + N</code> démarre une conversation vierge ou une
+            mission selon la vue active.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 8 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9 · Chapitre 05 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 05 · Bots compagnons (Dots)</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 05</p>
+          <h1>Bots compagnons (Dots)</h1>
+          <p class="lead">
+            Un bot est un compagnon réutilisable avec sa persona, son avatar, son modèle, ses
+            outils, ses compétences et sa mémoire. Un Dot = un bot ; le même seed produit toujours
+            le même avatar.
+          </p>
+
+          <figure class="shot narrow">
+            <img src="screenshots/bots.png" alt="Botothèque et bots compagnons" />
+            <figcaption>
+              Botothèque : cartes de bots, modèle effectif, mémoire, statistiques d'usage et
+              actions rapides.
+            </figcaption>
+          </figure>
+
+          <div class="grid-2">
+            <div>
+              <h3>Créer et faire vivre un bot</h3>
+              <ul class="compact">
+                <li>
+                  <strong>Nouveau bot</strong> : définissez nom, persona, seed d'avatar,
+                  provider/modèle, allowlists d'outils et de compétences, mémoire et paramètres
+                  d'échantillonnage.
+                </li>
+                <li>
+                  <strong>Actions</strong> : Discuter, modifier, dupliquer, exporter en JSON
+                  <code>.glm-bot.json</code>, importer, supprimer ou restaurer les 18 bots
+                  prédéfinis.
+                </li>
+                <li>
+                  <strong>Mémoire</strong> : activez ou coupez la mémoire par bot ; consultez,
+                  modifiez ou effacez ses souvenirs séparément de la mémoire utilisateur.
+                </li>
+                <li>
+                  <strong>Délégation</strong> : dans une conversation, l'agent peut déléguer une
+                  tâche à un bot via <code>delegate_to_bot</code> ; le bot ciblé répond avec sa
+                  persona et sa mémoire.
+                </li>
+                <li>
+                  <strong>Étendue</strong> : la Botothèque est une vue étendue, masquée en mode
+                  Essentiel.
+                </li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>Dots &amp; stats</h3>
+              <p>
+                Chaque carte affiche le modèle effectif (provider du bot ou modèle actif), les
+                badges « Prédéfini » et « Mémoire on/off », le coût cumulé, les jetons, les
+                messages et la dernière utilisation.
+              </p>
+              <p>
+                Les bots GLM, Coder, Researcher, Rédacteur et les autres presets sont prêts à
+                l'emploi ; vous pouvez les dupliquer pour créer vos variantes sans toucher aux
+                originaux.
+              </p>
+              <div class="pill-row" style="margin-bottom:0">
+                <span class="pill violet">18 presets</span>
+                <span class="pill teal">Délégation</span>
+                <span class="pill">Mémoire dédiée</span>
+              </div>
+            </div>
+          </div>
+
+          <h3 class="mt-3">Les 18 bots prédéfinis</h3>
+          <div class="pill-row" style="margin-top:1.5mm">
+            <span class="pill">GLM</span>
+            <span class="pill">Coder</span>
+            <span class="pill">Researcher</span>
+            <span class="pill">Rédacteur</span>
+            <span class="pill">Traducteur</span>
+            <span class="pill">Analyste de données</span>
+            <span class="pill">Sécurité</span>
+            <span class="pill">Tuteur</span>
+            <span class="pill">Coach CV / entretien</span>
+            <span class="pill">Brainstorm</span>
+            <span class="pill">DevOps</span>
+            <span class="pill">Chef de produit</span>
+            <span class="pill">SQL</span>
+            <span class="pill">Designer</span>
+            <span class="pill">Dataviz</span>
+            <span class="pill">Négociateur</span>
+            <span class="pill">Architecte</span>
+            <span class="pill">Chef de projet</span>
+          </div>
+          <p class="muted" style="font-size:8.2pt">
+            Chaque preset possède sa persona française, son avatar Dot et sa mémoire. Retrouvez le
+            détail de leur spécialité en annexe B.
+          </p>
+
+          <div class="callout tip">
+            <strong>Astuce :</strong> un bot peut recevoir un provider et un modèle dédiés, une
+            allowlist d'outils et de compétences, et une mémoire activée ou non. Le bouton
+            « Discuter » ouvre une session avec ce bot.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 9 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10 · Chapitre 06 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 06 · Compétences intégrées</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 06</p>
+          <h1>36 compétences intégrées</h1>
+          <p class="lead">
+            Les compétences sont des méthodes réutilisables (<code>SKILL.md</code>) chargées
+            automatiquement quand votre demande correspond : jusqu'à deux méthodes pertinentes
+            sont injectées dans le prompt, jamais les 36 d'un coup.
+          </p>
+
+          <div class="stats">
+            <div class="stat"><strong>36</strong><span>compétences builtin</span></div>
+            <div class="stat"><strong>2</strong><span>max injectées par tour</span></div>
+            <div class="stat"><strong>40 000</strong><span>caractères max par compétence</span></div>
+            <div class="stat"><strong>∞</strong><span>compétences personnalisées</span></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>Comment ça marche</h3>
+              <p>
+                Le moteur compare la demande aux noms, descriptions et mots-clés des compétences
+                autorisées (allowlist du bot ou de la session). Les deux meilleures méthodes sont
+                injectées dans le prompt avec leur score de pertinence ; la réponse signale les
+                compétences utilisées.
+              </p>
+              <p>
+                Chaque compétence expose aussi un outil <code>skill__&lt;id&gt;</code> utilisable
+                explicitement par le modèle. Réglage : Réglages → Intégrations → Chargement
+                automatique des compétences.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Créer, importer, étendre</h3>
+              <p>
+                <strong>Compétences</strong> : bouton « Nouvelle compétence » (nom, description,
+                contenu Markdown).
+              </p>
+              <p>
+                <strong>Import</strong> : depuis un fichier ou une URL (limite 512 Ko,
+                3 redirections).
+              </p>
+              <p>
+                <strong>Plugins déclaratifs</strong> : compétences et serveurs MCP packagés via
+                <code>glm plugins</code> (voir <code>docs/PLUGIN_GUIDE.md</code>).
+              </p>
+              <p>
+                <strong>Sécurité</strong> : les compétences sont du contenu de méthode, pas du
+                code exécuté ; elles restent soumises aux allowlists d'outils.
+              </p>
+            </div>
+          </div>
+
+          <h3 class="mt-3">Domaines couverts</h3>
+          <table class="table-compact">
+            <thead>
+              <tr>
+                <th style="width: 19%">Famille</th>
+                <th>Compétences</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Développement</strong></td>
+                <td>Revue de code, refactorisation sûre, débogage systématique, générateur de tests, maître Git, regex maître, SQL, Docker, API REST</td>
+              </tr>
+              <tr>
+                <td><strong>Web &amp; données</strong></td>
+                <td>Performance web, SEO, accessibilité web, audit UI, extraction et analyse de données, diagrammes Mermaid, rapport HTML</td>
+              </tr>
+              <tr>
+                <td><strong>Rédaction &amp; analyse</strong></td>
+                <td>Rédaction professionnelle, relecture-correction, résumé structuré, traduction, écriture créative, analyse comparative, matrice de décision, estimation et calculs</td>
+              </tr>
+              <tr>
+                <td><strong>Veille &amp; apprentissage</strong></td>
+                <td>Recherche profonde, veille technologique, veille concurrentielle, tuteur Feynman, plan de formation, plan de présentation, préparation d'entretien, maths</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="callout tip">
+            <strong>Astuce :</strong> la liste complète des 36 compétences avec leur description
+            figure en annexe A. Une compétence personnalisée bien décrite (quand l'utiliser) est
+            mieux détectée.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 10 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 11 · Chapitre 07 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 07 · Serveurs MCP et outils d'agent</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 07</p>
+          <h1>Serveurs MCP et outils d'agent</h1>
+          <p class="lead">
+            GLM Desktop embarque 52 outils d'agent classés par risque et se connecte aux serveurs
+            MCP (Model Context Protocol) en stdio, HTTP ou SSE. Chaque appel MCP demande une
+            confirmation.
+          </p>
+
+          <div class="grid-2">
+            <div>
+              <h3>9 serveurs MCP prédéfinis</h3>
+              <table class="table-compact">
+                <thead>
+                  <tr><th>Serveur</th><th>Usage</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><strong>GLM (intégré)</strong></td><td>Heure, mémoire, bots, sessions</td></tr>
+                  <tr><td>Context7</td><td>Documentation de bibliothèques à jour</td></tr>
+                  <tr><td>Sequential Thinking</td><td>Raisonnement multi-étapes</td></tr>
+                  <tr><td>Memory</td><td>Graphe de connaissances</td></tr>
+                  <tr><td>Fetch</td><td>Lecture de pages web</td></tr>
+                  <tr><td>Git</td><td>Statut, diffs, historique</td></tr>
+                  <tr><td>Time</td><td>Heures et fuseaux</td></tr>
+                  <tr><td>Filesystem</td><td>Serveur MCP de fichiers</td></tr>
+                  <tr><td>Playwright</td><td>Automatisation navigateur</td></tr>
+                </tbody>
+              </table>
+              <p class="muted" style="font-size:8pt">
+                Le plugin d'exemple <code>plugin-hello</code> illustre un serveur MCP personnalisé.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Ajouter un serveur</h3>
+              <ul class="compact">
+                <li>
+                  <strong>Vue MCP</strong> : ajoutez un serveur (nom, commande, arguments,
+                  transport, URL éventuelle), connectez-le, inspectez ses outils, testez un appel
+                  avec des arguments JSON.
+                </li>
+                <li>
+                  <strong>Appels confirmés</strong> : le dialogue d'approbation rappelle que
+                  l'outil s'exécute hors de GLM et peut lire ou modifier des données.
+                </li>
+                <li>
+                  <strong>Prompts et ressources</strong> : <code>glm_prompt_list</code> et
+                  <code>glm_resource_read</code> exposent <code>prompts/list</code> et
+                  <code>resources/read</code> des serveurs connectés.
+                </li>
+                <li>
+                  <strong>Journaux</strong> : stderr et résultat de chaque appel sont consultables.
+                </li>
+                <li>
+                  <strong>Sécurité</strong> : les outils MCP restent soumis à l'allowlist du bot
+                  et aux approbations.
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <h3 class="mt-3">Les 52 outils d'agent en un coup d'œil</h3>
+          <table class="table-compact" style="font-size:7.7pt">
+            <thead>
+              <tr>
+                <th style="width: 18%">Catégorie</th>
+                <th>Outils</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Fichiers</strong></td>
+                <td><code>read_file</code>, <code>read_file_range</code>, <code>list_directory</code>, <code>list_files</code>, <code>directory_tree</code>, <code>find_file</code>, <code>grep_search</code>, <code>count_lines</code>, <code>write_file</code>, <code>edit_file</code>, <code>append_file</code></td>
+              </tr>
+              <tr>
+                <td><strong>Shell &amp; système</strong></td>
+                <td><code>run_command</code>, <code>run_shell</code>, <code>run_in_background</code>, <code>check_background_task</code>, <code>list_processes</code>, <code>http_request</code></td>
+              </tr>
+              <tr>
+                <td><strong>Web &amp; documents</strong></td>
+                <td><code>web_search</code>, <code>web_fetch</code>, <code>rag_search</code>, <code>ocr</code>, <code>generate_image</code>, <code>fetch_url</code> (déprécié)</td>
+              </tr>
+              <tr>
+                <td><strong>Missions &amp; agents</strong></td>
+                <td><code>plan_mission</code>, <code>run_mission</code>, <code>verify_mission</code>, <code>mission_status</code>, <code>wait_mission</code>, <code>list_missions</code>, <code>spawn_subagent</code>, <code>delegate_to_bot</code>, <code>wait_subagent</code>, <code>subagent_status</code>, <code>cancel_subagent</code></td>
+              </tr>
+              <tr>
+                <td><strong>Git &amp; mémoire</strong></td>
+                <td><code>create_worktree</code>, <code>merge_worktree</code>, <code>remove_worktree</code>, <code>rollback_to_checkpoint</code>, <code>save_memory</code></td>
+              </tr>
+              <tr>
+                <td><strong>Navigateur &amp; Computer Use</strong></td>
+                <td><code>browser_navigate</code>, <code>browser_click</code>, <code>browser_screenshot</code>, <code>browser_evaluate</code>, <code>browser_get_console_logs</code>, <code>screenshot</code>, <code>cursor_move</code>, <code>click</code>, <code>type_text</code>, <code>press_key</code></td>
+              </tr>
+              <tr>
+                <td><strong>Découverte &amp; MCP</strong></td>
+                <td><code>search_tools</code>, <code>glm_prompt_list</code>, <code>glm_resource_read</code>, plus les outils des serveurs connectés et les compétences.</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="callout info">
+            <strong>Routage des outils :</strong> le socle reste exposé en permanence et les autres
+            outils sont chargés à la demande via <code>search_tools</code> (voir page suivante).
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 11 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 12 · Chapitre 07+ -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 07 · Suite — Routage sûr et approbations</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 07 · Suite</p>
+          <h1>Routage sûr des outils et approbations</h1>
+          <p class="lead">
+            Pour ne pas envoyer des dizaines de schémas à chaque tour, le socle reste toujours
+            exposé et les autres outils se chargent à la demande — sans masquer silencieusement
+            une capacité.
+          </p>
+
+          <figure class="shot narrow">
+            <img src="screenshots/settings-general.png" alt="Réglages Général et routage des outils" />
+            <figcaption>
+              Réglages → Général : routage des outils (socle + search_tools), budget par effort et
+              réinitialisation.
+            </figcaption>
+          </figure>
+
+          <div class="grid-2">
+            <div class="card accent">
+              <h3>Toujours exposé : le socle</h3>
+              <p>
+                35 outils couvrent le travail courant : fichiers, shell, web, RAG, mémoire,
+                sous-agents, missions (<code>plan_mission</code>, <code>run_mission</code>,
+                <code>verify_mission</code>, suivi), bots (<code>delegate_to_bot</code>) et
+                worktrees. Aucun outil du socle n'est retiré par le routeur.
+              </p>
+              <p>
+                <strong>À la demande</strong> : navigateur/Playwright, Computer Use, images, OCR,
+                MCP, connecteurs, compétences et outils optionnels. L'agent appelle
+                <code>search_tools</code> avec des mots-clés ou un nom exact ; les outils trouvés
+                sont ajoutés aux tours suivants.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Réglages et contrôle</h3>
+              <ul class="compact">
+                <li><strong>Actif par défaut</strong> : réglage <code>agent.toolRouting</code> (Réglages → Général).</li>
+                <li><strong>Désactiver</strong> : envoyer tout le catalogue à chaque tour, comme avant.</li>
+                <li><strong>Kill switch</strong> : variable <code>GLM_DISABLE_TOOL_ROUTER=1</code>.</li>
+                <li><strong>Sous-agents</strong> : <code>search_tools</code> est retiré pour éviter la découverte récursive.</li>
+                <li><strong>Recherche lexicale</strong> : nom, description et synonymes ; une sélection sémantique n'est pas encore branchée.</li>
+              </ul>
+            </div>
+          </div>
+
+          <h3 class="mt-3">Approbations et garde-fous</h3>
+          <table class="table-compact">
+            <thead>
+              <tr>
+                <th style="width: 22%">Portée</th>
+                <th>Comportement</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Une fois</strong></td><td>L'appel est autorisé pour cette exécution uniquement.</td></tr>
+              <tr><td><strong>Cette session</strong></td><td>Mémorisée jusqu'au redémarrage de GLM Desktop.</td></tr>
+              <tr><td><strong>Toujours</strong></td><td>Persistante et révocable dans Réglages → Confidentialité.</td></tr>
+              <tr><td><strong>Liste noire</strong></td><td>Prioritaire sur toute auto-approbation ; les outils sensibles (shell, écritures, worktrees, captures, sous-agents, MCP/connecteurs) restent protégés.</td></tr>
+              <tr><td><strong>Envoi connecteur</strong></td><td>Confirmation explicite à chaque envoi ; jamais mémorisable.</td></tr>
+              <tr><td><strong>Commandes destructives</strong></td><td>Classification et raison affichées avant validation.</td></tr>
+            </tbody>
+          </table>
+
+          <div class="callout danger">
+            <strong>Jamais d'exécution silencieuse :</strong> les lectures sûres sans état peuvent
+            partir en parallèle dans un même tour (résultats réordonnés), mais tout lot mixte,
+            stateful ou soumis à approbation reste séquentiel.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 12 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 13 · Chapitre 08 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 08 · Connexions aux services</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 08</p>
+          <h1>Connexions aux services</h1>
+          <p class="lead">
+            Reliez GLM à votre messagerie, votre email, votre calendrier, vos notes et votre
+            forge. Lecture seule par défaut, approbation avant chaque envoi, jetons conservés dans
+            le Secret Service.
+          </p>
+
+          <figure class="shot narrow">
+            <img src="screenshots/connections.png" alt="Vue Connexions aux services" />
+            <figcaption>
+              Connexions : 11 services, états (connecté, connexion requise, erreur), filtres par
+              catégorie et journal de synchronisation.
+            </figcaption>
+          </figure>
+
+          <div class="grid-2">
+            <div>
+              <h3>11 connecteurs intégrés</h3>
+              <table class="table-compact">
+                <thead>
+                  <tr><th>Service</th><th>Catégorie</th><th>Auth</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>Telegram</td><td>Messagerie</td><td>Jeton bot</td></tr>
+                  <tr><td>WhatsApp</td><td>Messagerie</td><td>Passerelle Baileys + QR</td></tr>
+                  <tr><td>Discord</td><td>Messagerie</td><td>Jeton bot</td></tr>
+                  <tr><td>Matrix</td><td>Messagerie</td><td>Jeton d'accès</td></tr>
+                  <tr><td>Gmail</td><td>Email &amp; agenda</td><td>OAuth2</td></tr>
+                  <tr><td>Google Calendar</td><td>Email &amp; agenda</td><td>OAuth2</td></tr>
+                  <tr><td>IMAP / SMTP</td><td>Email &amp; agenda</td><td>Mot de passe</td></tr>
+                  <tr><td>Outlook / M365</td><td>Email &amp; agenda</td><td>OAuth2</td></tr>
+                  <tr><td>Notion</td><td>Productivité</td><td>Jeton interne</td></tr>
+                  <tr><td>GitHub</td><td>Productivité</td><td>PAT ou OAuth</td></tr>
+                  <tr><td>Slack</td><td>Messagerie</td><td>Jeton bot</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div>
+              <h3>Configurer un service</h3>
+              <div class="step-list">
+                <div class="step">
+                  <span class="step-num">1</span>
+                  <div>
+                    <h4>Choisir le service</h4>
+                    <p>Filtrez par catégorie ou recherchez ; la carte indique l'état réel et l'action attendue.</p>
+                  </div>
+                </div>
+                <div class="step">
+                  <span class="step-num">2</span>
+                  <div>
+                    <h4>Renseigner les identifiants</h4>
+                    <p>Jeton, OAuth2 (Client ID + secret, redirection locale PKCE) ou mot de passe IMAP/SMTP. Le secret n'est jamais écrit dans la base.</p>
+                  </div>
+                </div>
+                <div class="step">
+                  <span class="step-num">3</span>
+                  <div>
+                    <h4>Tester et activer</h4>
+                    <p>Le test vérifie l'identité ; activez « Envoi autorisé » uniquement si nécessaire.</p>
+                  </div>
+                </div>
+                <div class="step">
+                  <span class="step-num">4</span>
+                  <div>
+                    <h4>Synchroniser</h4>
+                    <p>Intervalle de 30 s à 15 min, limité à un appel toutes les 2 s par service. Les erreurs réseau/auth/rate-limit sont expliquées et réessayées.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="callout warn">
+            <strong>WhatsApp</strong> requiert la passerelle locale Baileys
+            (<code>npm install --prefix ~/.local/share/glm-desktop/gateway @whiskeysockets/baileys qrcode</code>)
+            et un appairage par QR code ; aucun port public n'est ouvert.
+          </div>
+          <div class="callout tip">
+            <strong>Sécurité :</strong> les envois via connecteur demandent une approbation
+            explicite à chaque fois et ne peuvent jamais être mémorisés. Les données synchronisées
+            restent locales jusqu'à purge.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 13 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 14 · Chapitre 09 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 09 · Studio Git, fichiers et checkpoints</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 09</p>
+          <h1>Studio Git, fichiers et checkpoints</h1>
+          <p class="lead">
+            Le Studio réunit l'explorateur de fichiers, l'éditeur CodeMirror 6 et les opérations
+            Git dans une vue unique. Le Studio Git/fichiers est conservé ; le Studio vidéo retiré
+            en 2.18.1 n'a rien à voir avec lui.
+          </p>
+
+          <div class="grid-3">
+            <div class="card">
+              <h3>Explorateur &amp; éditeur</h3>
+              <ul class="compact">
+                <li>Arborescence du dossier de travail, fichiers ignorés et dossiers de build filtrés.</li>
+                <li>Éditeur CodeMirror 6 avec coloration par langage, sauvegarde et détection des modifications.</li>
+                <li>Dossier de travail : sélection dans la barre supérieure ; il sert de racine aux outils fichiers, au terminal et aux missions.</li>
+                <li>Terminal intégré (<code>Ctrl + `</code>) et tâches d'arrière-plan dans le panneau droit.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>Git supervisé</h3>
+              <ul class="compact">
+                <li>Statut, diffs colorés, historique, branches, blame et stash.</li>
+                <li><strong>Worktrees</strong> : la Flotte et les missions travaillent dans des worktrees isolés ; votre branche courante reste intacte.</li>
+                <li><strong>Checkpoints</strong> : instantané Git avant exécution d'un tour, restaurable depuis le composeur (<code>rollback_to_checkpoint</code>).</li>
+                <li><strong>Secrets</strong> : les diffs et lectures filtrent les chemins sensibles ; les fichiers de secrets ne sont jamais affichés dans les diffs.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>Outils fichiers</h3>
+              <p style="font-size:8pt">
+                <code>read_file</code>, <code>read_file_range</code>,
+                <code>list_directory</code>, <code>list_files</code>,
+                <code>directory_tree</code>, <code>find_file</code>,
+                <code>grep_search</code>, <code>count_lines</code>, <code>edit_file</code>,
+                <code>write_file</code>, <code>append_file</code>. Les lectures sont sûres ; les
+                écritures demandent une approbation.
+              </p>
+              <p style="font-size:8pt">
+                Les diffs des sous-agents excluent <code>__pycache__</code>,
+                <code>node_modules</code>, <code>target</code>, <code>dist</code> et autres dossiers
+                reconstruisibles.
+              </p>
+            </div>
+          </div>
+
+          <div class="callout danger">
+            <strong>Sandbox :</strong> le shell tourne dans <code>bwrap</code> avec un HOME isolé
+            dans le dossier de travail ; il ne voit pas le vrai domicile ni les secrets de l'hôte.
+            Les commandes non sandboxées exigent une approbation persistante privilégiée.
+          </div>
+
+          <div class="grid-2 mt-3">
+            <div class="card accent">
+              <h3>Flux quotidien recommandé</h3>
+              <div class="step-list">
+                <div class="step">
+                  <span class="step-num">1</span>
+                  <div>
+                    <h4>Choisir le dossier de travail</h4>
+                    <p>Un dépôt Git pour profiter des worktrees, des checkpoints et des diffs complets.</p>
+                  </div>
+                </div>
+                <div class="step">
+                  <span class="step-num">2</span>
+                  <div>
+                    <h4>Explorer et éditer</h4>
+                    <p>Le Studio et le chat partagent le même dossier ; les écritures passent par les approbations.</p>
+                  </div>
+                </div>
+                <div class="step">
+                  <span class="step-num">3</span>
+                  <div>
+                    <h4>Revoir les diffs</h4>
+                    <p>Les checkpoints permettent de revenir en arrière avant de fusionner une branche de mission.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="card">
+              <h3>Périmètre retiré</h3>
+              <p>
+                YouTube, Studio vidéo, les compétences <code>youtube-manager</code> /
+                <code>video-producer</code> et la suite ArtCraft ont été retirés en 2.18.1.
+              </p>
+              <p>
+                Les presets d'images de la galerie, y compris les formats YouTube, restent
+                disponibles car ils ne dépendent pas de l'API YouTube. Le client MCP générique
+                reste disponible pour tout serveur tiers.
+              </p>
+            </div>
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 14 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 15 · Chapitre 10 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 10 · Missions internes</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 10</p>
+          <h1>Missions internes</h1>
+          <p class="lead">
+            La mission interne est le différenciateur de GLM Desktop : le chat planifie un DAG,
+            exécute chaque tâche dans son worktree, intègre les dépendances sur une branche de
+            mission, vérifie le résultat et reprend après redémarrage.
+          </p>
+
+          <figure class="shot narrow">
+            <img src="screenshots/missions.png" alt="Vue Travail → Missions internes" />
+            <figcaption>
+              Vue Travail → Missions : guide de première mission, exemples préremplis (corriger un
+              bug, ajouter des tests, auditer le dépôt).
+            </figcaption>
+          </figure>
+
+          <div class="flow">
+            <div class="flow-box">
+              <strong>1 · Planifier</strong>
+              <span>DAG de tâches, rôles, dépendances, périmètre, critères d'acceptation.</span>
+            </div>
+            <div class="flow-box">
+              <strong>2 · Exécuter</strong>
+              <span>Un worktree par tâche depuis la branche d'intégration, diff commité.</span>
+            </div>
+            <div class="flow-box">
+              <strong>3 · Vérifier</strong>
+              <span>Commande déterministe (<code>verify_command</code> / <code>fleet.testCommand</code>), puis vérificateur LLM fail-closed.</span>
+            </div>
+            <div class="flow-box">
+              <strong>4 · Replanifier</strong>
+              <span>Un seul replan adaptatif sur échec, refusé si l'échec vient d'une approbation.</span>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <h3>Les outils de mission</h3>
+              <table class="table-compact">
+                <tbody>
+                  <tr><td><code>run_mission</code></td><td>Planifie et exécute en arrière-plan ; retourne un <code>mission_id</code> immédiatement.</td></tr>
+                  <tr><td><code>mission_status</code></td><td>Progression, tâches, worktree, vérification et erreur éventuelle.</td></tr>
+                  <tr><td><code>wait_mission</code></td><td>Attend la fin ou le délai demandé, puis retourne l'état et le rapport.</td></tr>
+                  <tr><td><code>list_missions</code></td><td>Liste les missions persistées.</td></tr>
+                  <tr><td><code>plan_mission</code></td><td>Plan manuel pour un contrôle étape par étape.</td></tr>
+                  <tr><td><code>verify_mission</code></td><td>Rassemble rapports, diffs et notes ; verdict PASS/FAIL fail-closed.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="card">
+              <h3>Ce que la vue affiche</h3>
+              <ul class="compact">
+                <li>Statut (en attente, en cours, vérification, terminée, échouée, remplacée), progression des tâches, durée, coût et jetons.</li>
+                <li>Worktree, branche et commit d'intégration ; diff complet.</li>
+                <li>Vérification déterministe (code de sortie), relecture LLM, verdict, replans et rapport final.</li>
+                <li>Coût ventilé : sous-agents, planificateur, vérificateur, replan, revue de merge.</li>
+                <li>Mise à jour en direct via l'événement <code>mission://update</code> et notification opt-in.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="callout danger">
+            <strong>La branche d'intégration n'est jamais fusionnée automatiquement</strong> dans
+            votre branche courante : vous relisez le diff et décidez. Une mission qui modifie des
+            fichiers sans commande de vérification échoue avant exécution.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 15 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 16 · Chapitre 10+ -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 10 · Suite — Lancer et suivre une mission</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 10 · Suite</p>
+          <h1>Lancer et suivre une mission</h1>
+          <p class="lead">
+            Le guide de première mission prépare un brouillon dans le composeur ; quelques règles
+            suffisent pour obtenir un résultat fiable et reproductible.
+          </p>
+
+          <div class="grid-2">
+            <div class="card accent">
+              <h3>Pas à pas</h3>
+              <div class="step-list">
+                <div class="step">
+                  <span class="step-num">1</span>
+                  <div>
+                    <h4>Vérifier le dossier de travail</h4>
+                    <p>Choisissez un dépôt Git dans la barre supérieure. Le mode worktree isole chaque tâche ; le mode direct travaille dans le dossier sans git, une tâche à la fois.</p>
+                  </div>
+                </div>
+                <div class="step">
+                  <span class="step-num">2</span>
+                  <div>
+                    <h4>Choisir un modèle avec outils</h4>
+                    <p><code>gemma4:e2b</code> est le planificateur et worker local par défaut sur 16 Go RAM / 6 Go VRAM ; <code>lfm3:1.7b</code> convient au chat et à la planification simple. Un modèle &lt; 2B est marqué « chat seul » et refusé pour planifier, sauf validation de capacité.</p>
+                  </div>
+                </div>
+                <div class="step">
+                  <span class="step-num">3</span>
+                  <div>
+                    <h4>Décrire un objectif vérifiable</h4>
+                    <p>Indiquez le résultat attendu et la commande de test (par exemple <code>python3 -m unittest -q</code> ou <code>pnpm test</code>). Le réglage <code>fleet.testCommand</code> sert de repli.</p>
+                  </div>
+                </div>
+                <div class="step">
+                  <span class="step-num">4</span>
+                  <div>
+                    <h4>Lancer puis suivre</h4>
+                    <p>L'agent appelle <code>run_mission</code> ; suivez la mission dans la vue Missions ou avec <code>mission_status</code>. Le brouillon peut être masqué ou réutilisé.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div>
+              <h3>Reprise après redémarrage</h3>
+              <p>
+                L'état JSON est persisté dans la table <code>missions</code> (schéma SQLite v35).
+                Au démarrage, les missions actives sont rechargées, les sous-agents interrompus
+                sont repris dans leur worktree avec leur journal, et des marqueurs de commit
+                rendent l'intégration idempotente. Jusqu'à deux reprises par tâche sont tolérées ;
+                le provider et le modèle du lancement sont conservés.
+              </p>
+              <h3 class="mt-3">Réglages de la Flotte</h3>
+              <table class="table-compact">
+                <tbody>
+                  <tr><td><strong>Parallélisme maximum</strong></td><td>1 à 8 agents simultanés (4 par défaut).</td></tr>
+                  <tr><td><strong>Replan adaptatif</strong></td><td>Un seul replan du sous-DAG restant après l'échec d'une tâche avec dépendantes.</td></tr>
+                  <tr><td><strong>Planificateur</strong></td><td>Provider et modèle dédiés ; vide = modèle actif (worker).</td></tr>
+                  <tr><td><strong>Sans thinking</strong></td><td>Recommandé pour les petits modèles locaux : JSON plus rapide et garde-fou validable.</td></tr>
+                  <tr><td><strong>Capacité planificateur</strong></td><td>Validation sur les 5 objectifs du benchmark, seuil 3/5 enregistré dans <code>fleet.plannerCapability</code>.</td></tr>
+                  <tr><td><strong>Commande de test</strong></td><td>Exécutée dans le worktree d'intégration avant chaque fusion.</td></tr>
+                  <tr><td><strong>Nettoyer les worktrees</strong></td><td>Supprime worktrees et branches des missions terminées.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="callout warn">
+            <strong>Limites connues.</strong> Les tâches d'une même mission s'exécutent
+            séquentiellement ; le parallélisme intra-mission n'est pas activé. La preuve
+            déterministe est obligatoire dès qu'une tâche modifie des fichiers : sans
+            <code>verify_command</code> ni <code>fleet.testCommand</code>, la mission échoue avant
+            exécution. Un échec dû à un refus d'approbation n'est jamais replanifié.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 16 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 17 · Chapitre 11 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 11 · Flotte d'agents et sous-agents</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 11</p>
+          <h1>Flotte d'agents et sous-agents</h1>
+          <p class="lead">
+            La Flotte orchestre jusqu'à 17 adaptateurs d'agents de code headless, chacun dans son
+            propre worktree Git (ou en mode direct), avec routage fournisseur/modèle, budgets et
+            intégration supervisée.
+          </p>
+
+          <div class="stats">
+            <div class="stat"><strong>17</strong><span>adaptateurs intégrés</span></div>
+            <div class="stat"><strong>17</strong><span>routables vers un provider</span></div>
+            <div class="stat"><strong>17</strong><span>validés par sonde réelle</span></div>
+            <div class="stat"><strong>1–8</strong><span>agents simultanés</span></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>Routage et validation</h3>
+              <ul class="compact">
+                <li>Chaque adaptateur peut recevoir un provider et un modèle via endpoint ou conserver sa configuration locale.</li>
+                <li>Les badges indiquent « Routable », « Validé (sonde) », « Sonde échouée » ou « Non testé ».</li>
+                <li><code>glm doctor agents --deep</code> sonde chaque binaire et persiste <code>fleet.agentProbe.&lt;id&gt;</code>.</li>
+                <li>Le filtre « Validés (sonde) » isole les adaptateurs réellement validés ; la recommandation s'appuie sur l'historique de 30 jours (≥ 5 runs).</li>
+                <li>Le coût réel des agents CLI est mesuré par le proxy local éphémère <code>glm-meter</code> (jetons et coût par run).</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>Modes de travail</h3>
+              <table class="table-compact">
+                <tbody>
+                  <tr><td><strong>Worktree</strong></td><td>Dépôt Git requis ; agents en parallèle dans des copies isolées ; conflits impossibles.</td></tr>
+                  <tr><td><strong>Direct</strong></td><td>Sans git ou pour un dossier simple ; agents exécutés un par un dans le dossier.</td></tr>
+                  <tr><td><strong>Mission interne</strong></td><td>Scheduler persistant <code>run_mission</code> : DAG, reprise, vérification déterministe et rapport.</td></tr>
+                  <tr><td><strong>Benchmark</strong></td><td>Copie isolée de la base et <code>XDG_DATA_HOME</code>, mesures reproductibles, approbations comptées.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="grid-2 mt-2">
+            <div class="card accent">
+              <h3>Sous-agents</h3>
+              <ul class="compact">
+                <li><strong>Worktrees isolés</strong> : chaque sous-agent travaille sur sa branche ; les diffs reviennent pour relecture.</li>
+                <li><strong>Modèles et profils</strong> : templates prédéfinis, profils personnalisés, budgets d'itérations et d'outils stricts.</li>
+                <li><strong>Mission Control</strong> : rail des sous-agents actifs, journal, diff, arrêt et relance.</li>
+                <li><strong>Délégation</strong> : <code>spawn_subagent</code>, <code>delegate_to_bot</code>, <code>wait_subagent</code>, statut et annulation.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>Registre 2.22.10</h3>
+              <p>
+                Les 17 adaptateurs intégrés sont tous routables et validés par une mission réelle
+                dans le registre. Les agents exigeant un compte éditeur (Amp, Cursor CLI, Kiro
+                CLI, Plandex) ont été retirés en 2.22.4, Aider en 2.22.5 et Hermes Agent en
+                2.22.9.
+              </p>
+              <p>
+                Les 14 adaptateurs compatibles OpenAI peuvent pointer vers un fournisseur
+                OpenAI-compatible ; Claude Code, Gemini CLI et Antigravity conservent leur
+                protocole natif. Le registre complet est en annexe B+.
+              </p>
+            </div>
+          </div>
+
+          <div class="callout tip">
+            <strong>Benchmark Flotte :</strong> <code>glm benchmark agents</code> exécute les
+            5 fixtures sur les 17 agents configurés, avec vérification déterministe et proxy de
+            coût <code>glm-meter</code>. Voir <code>docs/BENCHMARK.md</code> pour les options
+            <code>--dry-run</code>, <code>--timeout</code> et <code>--repo</code>.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 17 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 18 · Chapitre 12 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 12 · Planificateur, benchmark et modèles locaux</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 12</p>
+          <h1>Planificateur, benchmark et modèles locaux</h1>
+          <p class="lead">
+            Le planificateur peut être distinct du worker : un modèle rapide (cloud ou local)
+            décompose la mission, le worker exécute et vérifie. La capacité du planificateur se
+            mesure sur les cinq objectifs du benchmark.
+          </p>
+
+          <figure class="shot narrow">
+            <img src="screenshots/settings-fleet.png" alt="Réglages Flotte et planificateur" />
+            <figcaption>
+              Réglages → Flotte : parallélisme, replan adaptatif, planificateur séparé, thinking,
+              validation sur 5 objectifs et commande de test.
+            </figcaption>
+          </figure>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>Benchmark agentique</h3>
+              <ul class="compact">
+                <li>5 tâches : <code>bug-fix</code>, <code>document</code>, <code>audit</code>, <code>research</code>, <code>long-mission</code> ; vérification initiale en échec obligatoire, fichiers de test protégés.</li>
+                <li>Métriques : succès, durée, coût, approbations nécessaires, replans, intégrité des tests.</li>
+                <li>Options : <code>--target provider modèle</code>, <code>--repeat N</code>, <code>--repo chemin --goal … --verify … --protect …</code>, <code>--planner-only</code>, <code>--planner-provider</code> / <code>--planner-model</code>.</li>
+                <li>Isolation : copie à froid de la base et <code>XDG_DATA_HOME</code> par cible.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>Planificateur séparé</h3>
+              <ul class="compact">
+                <li><code>fleet.plannerDisableThinking</code> transmet <code>think: false</code> à Ollama pour la planification et borne la génération à 4 096 tokens.</li>
+                <li>La vérification et la revue de fusion restent sur le worker.</li>
+                <li>Résolution : réglages explicites <code>fleet.plannerProvider</code> / <code>fleet.plannerModel</code>, puis planificateur stocké, puis modèle actif.</li>
+                <li>Un modèle &lt; 2B n'est accepté comme planificateur que s'il réussit la validation (seuil 3/5).</li>
+              </ul>
+            </div>
+          </div>
+
+          <h3 class="mt-2">Choisir son modèle local (16 Go RAM · 6 Go VRAM)</h3>
+          <table class="table-compact">
+            <thead>
+              <tr>
+                <th style="width: 19%">Modèle</th>
+                <th style="width: 26%">Rôle</th>
+                <th>Retour mesuré</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>gemma4:e2b</code></td>
+                <td>Planificateur et worker par défaut (4,6B, vision, audio, outils)</td>
+                <td>Planificateur <strong>5/5</strong> en 62,8 s ; <code>bug-fix</code> corrigé et tests OK en 218,4 s (benchmark compté en échec à cause d'un JSON de vérificateur invalide).</td>
+              </tr>
+              <tr>
+                <td><code>lfm3:1.7b</code></td>
+                <td>Chat, outils rapides et planificateur léger (1,7B)</td>
+                <td>Planificateur <strong>4/5</strong> en 204,6 s (validé au seuil 3/5) ; mission <code>bug-fix</code> en timeout à 600 s (638,1 s).</td>
+              </tr>
+              <tr>
+                <td><code>nomic-embed-text</code></td>
+                <td>Embeddings RAG et mémoire</td>
+                <td>Indexation vectorielle locale.</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="grid-2">
+            <div class="callout info" style="margin-top:0">
+              <strong>Paliers VRAM.</strong> Le doctor et le repli de chat choisissent le plus
+              grand modèle installé qui tient dans ~60 % de la VRAM : 6 Go → 4B, 12 Go → 9B,
+              24 Go → 14B, 32 Go → 32B. Les deux modèles retenus sur le poste de référence sont
+              <code>gemma4:e2b</code> et <code>lfm3:1.7b</code> ; les anciens modèles
+              9B/4B/2,5B et 0,8B sont retirés.
+            </div>
+            <div class="callout tip" style="margin-top:0">
+              <strong>Planner cloud + worker local.</strong> Les réglages
+              <code>--planner-provider</code> / <code>--planner-model</code> permettent de confier
+              la planification à un modèle cloud rapide tout en gardant un worker local pour
+              l'exécution et la vérification.
+            </div>
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 18 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 19 · Chapitre 13 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 13 · Automatisations et bibliothèque de prompts</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 13</p>
+          <h1>Automatisations et bibliothèque de prompts</h1>
+          <p class="lead">
+            Répétez les tâches routinières sans rouvrir une conversation : les automatisations
+            planifient un prompt à intervalle régulier, la bibliothèque conserve vos instructions
+            réutilisables.
+          </p>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>Automatisations</h3>
+              <ul class="compact">
+                <li><strong>Créneau</strong> : choisissez la planification, le modèle, le prompt et les éventuelles pièces jointes.</li>
+                <li><strong>Exécution</strong> : le scheduler lance la tâche, historise le résultat, les dates et les erreurs.</li>
+                <li><strong>Suivi</strong> : la vue Automatisations affiche le prochain passage, le dernier run et son statut ; les événements arrivent en direct.</li>
+                <li><strong>CLI</strong> : <code>glm automations list</code> et <code>glm automations run &lt;id&gt;</code> exécutent une automatisation sans outils.</li>
+                <li><strong>Vue étendue</strong> : masquée en mode Essentiel.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>Bibliothèque de prompts</h3>
+              <ul class="compact">
+                <li><strong>Classement</strong> : prompts par catégories (travail, code, rédaction…), recherche instantanée.</li>
+                <li><strong>Réutilisation</strong> : insertion dans le composeur, variables et prévisualisation.</li>
+                <li><strong>Gestion</strong> : création, modification, suppression, export et import JSON.</li>
+                <li><strong>Palette</strong> : les prompts sont l'une des neuf sources de <code>Ctrl + K</code>.</li>
+                <li><strong>CLI</strong> : <code>glm prompts list</code> et <code>glm prompts export -output</code>.</li>
+              </ul>
+            </div>
+          </div>
+
+          <h3 class="mt-3">Exemples d'automatisations utiles</h3>
+          <table class="table-compact">
+            <thead>
+              <tr>
+                <th style="width: 20%">Quand</th>
+                <th>Prompt</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Chaque matin</strong></td><td>Résume les nouveaux documents indexés et les échecs de la veille.</td></tr>
+              <tr><td><strong>Chaque lundi</strong></td><td>Prépare la revue de la semaine à partir des sessions et des coûts.</td></tr>
+              <tr><td><strong>Fin de journée</strong></td><td>Archive les décisions et crée un rappel dans la mémoire projet.</td></tr>
+              <tr><td><strong>Après une release</strong></td><td>Vérifie les journaux, les notes et prépare le brouillon de changelog.</td></tr>
+            </tbody>
+          </table>
+
+          <div class="callout warn">
+            <strong>À savoir :</strong> l'exécution en ligne de commande « sans outils » n'ouvre
+            aucun accès fichier, shell ou connecteur. Dans l'interface, les automatisations
+            restent soumises aux approbations et aux budgets définis pour le provider.
+          </div>
+          <div class="callout tip">
+            <strong>Astuce :</strong> nommez vos prompts avec un verbe d'action (« Résumer une
+            réunion », « Auditer un diff ») ; la palette les retrouve plus facilement.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 19 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 20 · Chapitre 14 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 14 · Documents et RAG local</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 14</p>
+          <h1>Documents et RAG local</h1>
+          <p class="lead">
+            Ingérez vos documents et posez des questions sourcées : la recherche hybride combine
+            BM25 et embeddings (RRF), et l'auto-RAG cite les passages utilisés sans quitter votre
+            machine.
+          </p>
+
+          <div class="card">
+            <h3>Formats pris en charge</h3>
+            <div class="pill-row" style="margin:2mm 0 0">
+              <span class="pill violet">PDF</span>
+              <span class="pill violet">DOCX</span>
+              <span class="pill violet">PPTX</span>
+              <span class="pill violet">XLSX / ODS</span>
+              <span class="pill violet">EPUB</span>
+              <span class="pill violet">HTML</span>
+              <span class="pill violet">Markdown</span>
+              <span class="pill violet">CSV</span>
+              <span class="pill violet">Code</span>
+            </div>
+          </div>
+
+          <div class="grid-2 mt-3">
+            <div class="card">
+              <h3>Recherche hybride</h3>
+              <ul class="compact">
+                <li>Glissez-déposez un fichier sur la vue Documents ou joignez-le dans le chat. Le texte est extrait, découpé en segments et indexé avec les métadonnées (nom, type, pages, titre).</li>
+                <li>Les documents scannés passent par OCR Tesseract ; les PDF mixtes conservent l'ordre des pages.</li>
+                <li><strong>BM25</strong> : FTS5 SQLite pour les termes exacts et le code.</li>
+                <li><strong>Vecteurs</strong> : embeddings Ollama (<code>nomic-embed-text</code>) et similarité cosinus.</li>
+                <li><strong>RRF</strong> : fusion des classements pour un rappel équilibré.</li>
+                <li><strong>Auto-RAG</strong> : activé dans le composeur, il choisit les passages pertinents et affiche les sources citées sous la réponse.</li>
+                <li><strong>RAG explicite</strong> : l'outil <code>rag_search</code> reste toujours disponible.</li>
+              </ul>
+            </div>
+            <div>
+              <div class="card">
+                <h3>Cycle de vie d'un document</h3>
+                <p style="font-size:8.3pt">
+                  <strong>Importer</strong> (fichier local, glisser-déposer ou pièce jointe) →
+                  <strong>Extraire</strong> (PDF, Office, EPUB, HTML, Markdown, CSV, code ; OCR
+                  si image) → <strong>Indexer</strong> (segments, FTS5, embeddings et compteurs) →
+                  <strong>Interroger</strong> (auto-RAG cité ou <code>rag_search</code> explicite)
+                  → <strong>Purger</strong> (Réglages → Mémoire &amp; données → Purger les pièces
+                  jointes).
+                </p>
+              </div>
+              <table class="table-compact mt-2">
+                <thead>
+                  <tr><th>Réglage</th><th>Effet</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><strong>Auto-RAG</strong></td><td>Injecte les passages pertinents dans le prompt et affiche les sources.</td></tr>
+                  <tr><td><strong>Seuil de pertinence</strong></td><td>Similarité minimale (0–1) pour retenir un souvenir ou un passage.</td></tr>
+                  <tr><td><strong>Embeddings</strong></td><td>Provider Ollama local avec <code>nomic-embed-text</code>.</td></tr>
+                  <tr><td><strong>Purger les pièces jointes</strong></td><td>Supprime les fichiers ingérés et leur index RAG.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="callout info">
+            <strong>Confidentialité :</strong> l'indexation, la recherche et les embeddings restent
+            sur la machine. Les documents ne sont envoyés à un provider cloud que si vous posez une
+            question à un modèle cloud avec auto-RAG activé.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 20 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 21 · Chapitre 15 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 15 · Images et Galerie</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 15</p>
+          <h1>Images et Galerie</h1>
+          <p class="lead">
+            Générez localement avec ComfyUI ou Automatic1111, ou activez explicitement un provider
+            cloud. La Galerie transforme une image en déclinaisons aux formats officiels des
+            réseaux sociaux.
+          </p>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>Génération d'images</h3>
+              <ul class="compact">
+                <li><strong>Local par défaut</strong> : ComfyUI (checkpoint, étapes, prompt négatif) ou Automatic1111, adresse par défaut <code>http://127.0.0.1:8188</code>.</li>
+                <li><strong>Cloud opt-in</strong> : OpenAI, Gemini ou OpenRouter, désactivé par défaut ; le prompt quitte la machine et chaque génération demande une approbation.</li>
+                <li><strong>Réglages</strong> : provider, URL, modèle/checkpoint (liste actualisable ou saisie libre), taille 256–2048 arrondie à 64, étapes 1–80, délai 5–600 s.</li>
+                <li><strong>Vision</strong> : un provider de repli (ex. <code>gemma4:e2b</code>) peut lire les images jointes quand le modèle actif ne voit pas.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>Galerie réseaux sociaux</h3>
+              <ul class="compact">
+                <li><strong>24 formats officiels</strong> : zones sûres, dimensions exactes, recadrage et aperçu.</li>
+                <li><strong>Déclinaisons</strong> : générez plusieurs formats en file d'arrière-plan depuis une image ou un prompt enrichi.</li>
+                <li><strong>Exports</strong> : PNG, JPEG ou ZIP, image par image ou lot complet.</li>
+                <li><strong>Stockage</strong> : <code>~/.local/share/glm-desktop/images/</code>, filtre par provider et compteur d'images.</li>
+                <li><strong>Presets conservés</strong> : les formats YouTube restent disponibles dans la galerie même si l'intégration YouTube a été retirée.</li>
+              </ul>
+            </div>
+          </div>
+
+          <h3 class="mt-3">De l'idée au visuel publiable</h3>
+          <div class="flow">
+            <div class="flow-box">
+              <strong>1 · Configurer le provider</strong>
+              <span>Réglages → Images : vérifiez le fournisseur local, le modèle détecté et la taille par défaut ; laissez « Autoriser la génération cloud » désactivé si tout doit rester local.</span>
+            </div>
+            <div class="flow-box">
+              <strong>2 · Décrire l'image</strong>
+              <span>Dans le chat ou la Galerie, précisez le sujet, le style, le cadrage et ce qu'il faut éviter. L'outil <code>generate_image</code> est chargé à la demande via le routage d'outils.</span>
+            </div>
+            <div class="flow-box">
+              <strong>3 · Décliner</strong>
+              <span>Choisissez un preset social, vérifiez la zone sûre, lancez les déclinaisons en file d'arrière-plan.</span>
+            </div>
+            <div class="flow-box">
+              <strong>4 · Exporter</strong>
+              <span>PNG, JPEG ou ZIP, image par image ou lot complet, avec ou sans guides de zone sûre.</span>
+            </div>
+          </div>
+
+          <div class="callout warn">
+            <strong>Performances :</strong> la génération locale dépend fortement du GPU et de la
+            VRAM. En cas de lenteur, réduisez la taille ou les étapes avant de changer de modèle ;
+            le délai maximal protège l'interface contre les blocages.
+          </div>
+          <div class="callout info">
+            <strong>Périmètre :</strong> la Galerie est une vue étendue, masquée en mode Essentiel.
+            Le rendu d'artifacts HTML/SVG/Mermaid du chat reste disponible dans tous les modes.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 21 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 22 · Chapitre 16 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 16 · Voix et conversation continue</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 16</p>
+          <h1>Voix et conversation continue</h1>
+          <p class="lead">
+            Dictez vos messages, faites lire les réponses ou conversez en continu : la chaîne
+            locale combine détection de parole (VAD), transcription Whisper/Superwhisper et
+            synthèse Piper.
+          </p>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>Synthèse vocale Piper</h3>
+              <ul class="compact">
+                <li><strong>Lecture</strong> : bouton « Lire à voix haute » sur chaque réponse ou lecture automatique (<code>voice.autoRead</code>).</li>
+                <li><strong>Réglages</strong> : voix <code>.onnx</code>, vitesse (0,5–2), volume (0,1–2).</li>
+                <li><strong>Local</strong> : Piper tourne sur la machine ; aucune sortie audio ne quitte le poste.</li>
+                <li><strong>Test</strong> : « Tester la synthèse » joue un court échantillon.</li>
+                <li><strong>Installation</strong> : <code>uv tool install piper-tts</code> (installe <code>~/.local/bin/piper</code>, version ≥ 1.3 requise pour les voix Piper 1.5).</li>
+              </ul>
+              <div class="callout warn" style="margin-bottom:0">
+                <strong>Compatibilité :</strong> l'ancien paquet <code>piper-tts-bin</code> 1.2.0
+                est incompatible avec les voix <code>piper_version 1.5</code> (« Phonemes must be
+                one codepoint »). Utilisez <code>piper-tts</code> 1.9.2 via <code>uv</code>.
+              </div>
+            </div>
+            <div class="card">
+              <h3>Dictée &amp; conversation continue</h3>
+              <ul class="compact">
+                <li><strong>Moteurs</strong> : Superwhisper (préféré en mode automatique), <code>whisper-cli</code> local ou commande personnalisée.</li>
+                <li><strong>Vue Conversation</strong> : écoute continue, transcription en direct, envoi automatique et lecture phrase par phrase.</li>
+                <li><strong>VAD</strong> : sensibilité 0–100 % et silence de fin de parole 300–2000 ms.</li>
+                <li><strong>Barge-in</strong> : la lecture s'interrompt quand vous parlez (casque recommandé).</li>
+                <li><strong>Démarrage</strong> : l'écoute ne s'ouvre jamais seule, sauf réglage explicite <code>voice.conversationAutostart</code>.</li>
+              </ul>
+            </div>
+          </div>
+
+          <h3 class="mt-3">Réglages Voix essentiels</h3>
+          <table class="table-compact">
+            <thead>
+              <tr>
+                <th style="width: 24%">Paramètre</th>
+                <th>Valeurs / rôle</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Moteur de dictée</strong></td><td>Automatique (Superwhisper si disponible), Superwhisper, Whisper local (<code>whisper-cli</code>), commande personnalisée.</td></tr>
+              <tr><td><strong>Modèle Whisper</strong></td><td>Fichier <code>ggml-*.bin</code> configuré pour la dictée locale.</td></tr>
+              <tr><td><strong>Voix Piper</strong></td><td>Fichier <code>.onnx</code> dans le dossier de données ; accord automatique avec la langue.</td></tr>
+              <tr><td><strong>Sensibilité VAD</strong></td><td>0 % = seuil élevé (pièce bruyante), 100 % = très sensible (voix éloignée).</td></tr>
+              <tr><td><strong>Silence de fin</strong></td><td>Durée de silence qui clôt un segment (300 à 2000 ms).</td></tr>
+              <tr><td><strong>Barge-in / Autostart</strong></td><td>Interrompt la lecture quand vous parlez / démarre la conversation au lancement.</td></tr>
+            </tbody>
+          </table>
+
+          <div class="grid-2">
+            <div class="callout tip" style="margin:0">
+              <strong>Astuce :</strong> sur BigLinux/KDE, si Superwhisper n'est pas disponible,
+              activez Whisper local avec <code>whisper-cli</code> et <code>pw-record</code>. Sur
+              Omarchy/Hyprland, Superwhisper est préféré automatiquement.
+            </div>
+            <div class="callout warn" style="margin:0">
+              <strong>Confidentialité :</strong> vérifiez le moteur choisi : Superwhisper peut être
+              configuré en cloud, tandis que <code>whisper-cli</code> et Piper restent strictement
+              locaux.
+            </div>
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 22 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 23 · Chapitre 17 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 17 · Mémoire et données</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 17</p>
+          <h1>Mémoire et données</h1>
+          <p class="lead">
+            GLM se souvient de vos préférences, des conventions de vos projets et des leçons
+            apprises — avec un rappel hybride vectoriel + FTS5 (RRF) et un contrôle explicite de
+            chaque souvenir.
+          </p>
+
+          <div class="grid-3">
+            <div class="card accent">
+              <h3>Mémoire utilisateur</h3>
+              <p>
+                Préférences et faits partagés par toutes les conversations, accessibles par
+                <code>Ctrl + M</code>.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Mémoire d'agent</h3>
+              <p>
+                Mémoire projet (conventions), préférences utilisateur et leçons tirées des échecs,
+                injectée dans le prompt système.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Mémoire des Dots</h3>
+              <p>
+                Faits liés à un bot, retrouvés par recherche FTS5. L'outil
+                <code>save_memory</code> permet à l'agent d'enregistrer un souvenir durable.
+              </p>
+            </div>
+          </div>
+
+          <div class="grid-2 mt-3">
+            <div class="card">
+              <h3>Fonctionnement</h3>
+              <ul class="compact">
+                <li><strong>Extraction automatique</strong> : après chaque échange, les préférences durables sont extraites en arrière-plan (désactivable).</li>
+                <li><strong>Rappel sémantique</strong> : similarité vectorielle + FTS5 fusionnées par RRF ; seuil par défaut 0,35.</li>
+                <li><strong>Injection</strong> : les souvenirs pertinents sont ajoutés au prompt pour tous les providers ; désactiver le rappel sémantique coupe l'injection.</li>
+                <li><strong>Contrôle</strong> : ajout, édition, suppression et purge manuelle dans le panneau Mémoire.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>Vos données sur la machine</h3>
+              <table class="table-compact">
+                <tbody>
+                  <tr><td><strong>Base SQLite v35</strong></td><td><code>~/.local/share/glm-desktop/glm.db</code> — sessions, messages, bots, documents, missions, coûts, réglages.</td></tr>
+                  <tr><td><strong>Secrets</strong></td><td>Secret Service (<code>gnome-keyring</code>) : clés API, jetons OAuth, clé de mise à jour. Jamais dans la base.</td></tr>
+                  <tr><td><strong>Documents et index</strong></td><td>Stockage local et index FTS5/vecteurs ; purge via Réglages → Mémoire &amp; données.</td></tr>
+                  <tr><td><strong>Images et captures</strong></td><td><code>~/.local/share/glm-desktop/images/</code> et <code>screenshots/</code>.</td></tr>
+                  <tr><td><strong>Compétences personnalisées</strong></td><td><code>~/.local/share/glm-desktop/skills/</code>.</td></tr>
+                  <tr><td><strong>Sauvegardes pré-migration</strong></td><td><code>~/.local/share/glm-desktop/backups/</code> avant chaque migration de schéma.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="callout info" style="margin:0">
+              <strong>Statistiques :</strong> Réglages → Mémoire &amp; données affiche le nombre de
+              sessions, messages, pièces jointes et souvenirs, ainsi que la taille de la base.
+            </div>
+            <div class="callout danger" style="margin:0">
+              <strong>Mémoire et confidentialité :</strong> les souvenirs ne sont transmis qu'au
+              provider du modèle actif ; avec un modèle Ollama local, tout reste sur la machine.
+            </div>
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 23 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 24 · Chapitre 18 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 18 · Coûts et budgets</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 18</p>
+          <h1>Coûts et budgets</h1>
+          <p class="lead">
+            Suivez ce que coûtent vos conversations, vos missions et vos sous-agents, et fixez des
+            plafonds quotidiens ou mensuels par provider. Les coûts sont toujours comptabilisés,
+            même quand le plafond est désactivé.
+          </p>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>Tableau de bord 30 jours</h3>
+              <ul class="compact">
+                <li>Dépenses par jour et par provider, jetons d'entrée/sortie et nombre d'appels.</li>
+                <li>Catégories : chat, flotte, sous-agents et orchestration (planificateur, vérificateur, replan, revue de fusion, résumés, extraction mémoire, serveur local…).</li>
+                <li>Coût réel des agents CLI de la Flotte via le proxy local <code>glm-meter</code>.</li>
+                <li>Prix par modèle configurables ; repli sur le catalogue intégré si un prix est absent ou invalide.</li>
+                <li>Mise à jour en direct après chaque appel.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>Budgets et alertes</h3>
+              <ul class="compact">
+                <li><strong>Plafond quotidien</strong> : 0 bloque tous les envois ; avertissement à 80 %, blocage à 100 %.</li>
+                <li><strong>Plafond mensuel</strong> : 0 désactive ; avertissement à 80 %, alerte persistante au-delà.</li>
+                <li><strong>Sans plafond</strong> : désactivez « Plafond quotidien activé » — les coûts restent suivis.</li>
+                <li><strong>Budget cloud</strong> : configuré dans Réglages → Modèles &amp; Providers.</li>
+              </ul>
+              <p class="muted" style="font-size:8pt;margin-bottom:0">
+                Les tokens sont séparés en prompt et eval, et le coût est enregistré dans
+                <code>orchestration_calls</code>.
+              </p>
+            </div>
+          </div>
+
+          <h3 class="mt-3">Budget d'itérations par effort</h3>
+          <table class="table-compact">
+            <thead>
+              <tr>
+                <th style="width: 15%">Effort</th>
+                <th style="width: 17%">Itérations max</th>
+                <th style="width: 34%">Usage conseillé</th>
+                <th>Effets</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Faible</strong></td><td>5</td><td>Question simple, reformulation, chat rapide</td><td>Mémoire et checkpoints selon les besoins</td></tr>
+              <tr><td><strong>Moyen</strong></td><td>15</td><td>Recherche, analyse, correction ciblée</td><td>Équilibre latence / qualité</td></tr>
+              <tr><td><strong>Max</strong></td><td>50</td><td>Code, missions, exploration longue</td><td>Mémoire et checkpoint Git forcés, sous-agents autorisés</td></tr>
+            </tbody>
+          </table>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>Lire un coût de mission</h3>
+              <p>
+                La vue Missions ventile le coût total entre sous-agents (worker), planificateur,
+                vérificateur, replans et revue de fusion. Le rapport final et le tableau de bord
+                global reprennent les mêmes chiffres.
+              </p>
+            </div>
+            <div class="callout warn" style="margin:0">
+              <strong>Modèle local :</strong> Ollama n'a pas de coût par token, mais consomme du
+              temps et de l'énergie. Pour comparer des modèles, utilisez le benchmark (durée,
+              succès, jetons) plutôt que le seul coût affiché.
+            </div>
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 24 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 25 · Chapitre 19 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 19 · Réglages : Général, Apparence et Providers</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 19</p>
+          <h1>Réglages : Général, Apparence et Providers</h1>
+          <p class="lead">
+            18 sections de réglages avec recherche instantanée. Les secrets restent dans le
+            trousseau ; les réglages non sensibles vivent dans SQLite et sont exportables.
+          </p>
+
+          <figure class="shot">
+            <img src="screenshots/settings.png" alt="Réglages Apparence et interface Essentiel/Avancé" />
+            <figcaption>
+              Réglages → Apparence : thème, taille de police, interface Essentiel/Avancé, densité,
+              grain et animations.
+            </figcaption>
+          </figure>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>Général et Apparence</h3>
+              <table class="table-compact">
+                <tbody>
+                  <tr><td><strong>Langue</strong></td><td>Français / English, appliqué immédiatement.</td></tr>
+                  <tr><td><strong>Entrée envoie</strong></td><td>Désactivé : Ctrl + Entrée envoie, Entrée ajoute une ligne.</td></tr>
+                  <tr><td><strong>Routage des outils</strong></td><td>Socle + <code>search_tools</code> ; désactiver renvoie tout le catalogue.</td></tr>
+                  <tr><td><strong>Thème</strong></td><td>Sombre, Clair, OLED — thème Graphite Aurora.</td></tr>
+                  <tr><td><strong>Police / densité</strong></td><td>Échelle 90–130 %, Confortable ou Compacte.</td></tr>
+                  <tr><td><strong>Grain / animations</strong></td><td>Effets visuels désactivables (et respect de <code>prefers-reduced-motion</code>).</td></tr>
+                  <tr><td><strong>Interface</strong></td><td>Essentiel (masque les vues étendues) ou Avancé.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="card">
+              <h3>Modèles &amp; Providers</h3>
+              <table class="table-compact">
+                <tbody>
+                  <tr><td><strong>Providers</strong></td><td>Ollama, OpenAI-compatible, Anthropic, Gemini ; ajout, édition, test de latence, liste des modèles.</td></tr>
+                  <tr><td><strong>Cloud</strong></td><td>Désactivé par défaut : seuls les endpoints locaux répondent.</td></tr>
+                  <tr><td><strong>Clés API</strong></td><td>Stockées dans le Secret Service, jamais en clair dans la base.</td></tr>
+                  <tr><td><strong>Contexte Ollama</strong></td><td><code>num_ctx</code> par défaut 32768 (32768, 65536, 131072…), étendu automatiquement si le template signale un dépassement.</td></tr>
+                  <tr><td><strong>Modèles par défaut</strong></td><td>Chat, Code, Vision : choisis parmi les modèles détectés sur les providers actifs.</td></tr>
+                  <tr><td><strong>Budgets</strong></td><td>Plafond quotidien et mensuel en USD, suivi dans Coûts.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="callout info">
+            <strong>Export des réglages :</strong> Réglages → Mémoire &amp; données exporte un JSON
+            complet (réglages, providers sans clés, bots, mémoire, conversations) ; Réglages →
+            Données gère les bundles <code>.glmbackup</code>.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 25 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 26 · Chapitre 19+ -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 19 · Suite — Les 18 sections de réglages</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 19 · Suite</p>
+          <h1>Les 18 sections de réglages</h1>
+          <p class="lead">
+            Chaque section est accessible en un clic ou par la recherche « Rechercher un
+            réglage… ». Les réglages de sécurité sont conçus pour être réversibles et lisibles.
+          </p>
+
+          <table class="table-compact">
+            <thead>
+              <tr>
+                <th style="width: 22%">Section</th>
+                <th>Ce que vous y réglez</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Général</strong></td><td>Langue, Entrée pour envoyer, routage des outils, budget d'effort, réinitialisation des préférences.</td></tr>
+              <tr><td><strong>Apparence</strong></td><td>Thème, police, densité, grain, animations, mode Essentiel/Avancé.</td></tr>
+              <tr><td><strong>Modèles &amp; Providers</strong></td><td>Comptes, clés (trousseau), cloud opt-in, contexte Ollama, modèles par défaut, budgets.</td></tr>
+              <tr><td><strong>Voix</strong></td><td>Dictée (Superwhisper, whisper-cli, commande), voix Piper, VAD, silence, vitesse, volume, barge-in, autostart.</td></tr>
+              <tr><td><strong>Computer Use</strong></td><td>Activation Wayland, portée d'approbation (à chaque action ou toujours), état des outils.</td></tr>
+              <tr><td><strong>Mémoire &amp; données</strong></td><td>Mémoire utilisateur, mémoire d'agent, extraction auto, injection, rappel sémantique, seuil, export, purge.</td></tr>
+              <tr><td><strong>Documents &amp; RAG</strong></td><td>Indexation, auto-RAG, embeddings, seuils et purge des pièces jointes.</td></tr>
+              <tr><td><strong>Images</strong></td><td>Provider local/cloud, URL, modèle, taille, étapes, délai, prompt négatif, provider de vision de repli.</td></tr>
+              <tr><td><strong>Serveur local</strong></td><td>Démarrage/arrêt, port 1024–65535, jeton Bearer, allowlist d'outils relayés, exemples curl.</td></tr>
+              <tr><td><strong>Importer des conversations</strong></td><td>ChatGPT, Claude ou GLM Desktop en JSON, aperçu avant import et saut des doublons.</td></tr>
+              <tr><td><strong>Confidentialité</strong></td><td>Approbations persistantes révocables, liste noire, politique d'injection, purge des secrets.</td></tr>
+              <tr><td><strong>Intégrations</strong></td><td>Chargement automatique des compétences, réglages d'intégration et plugins.</td></tr>
+              <tr><td><strong>Flotte</strong></td><td>Parallélisme, replan, planificateur séparé, thinking, capacité, commande de test, nettoyage des worktrees.</td></tr>
+              <tr><td><strong>Connexions</strong></td><td>Intervalle de synchronisation et accès à la vue Connexions.</td></tr>
+              <tr><td><strong>Raccourcis</strong></td><td>Liste active des raccourcis clavier (personnalisation annoncée).</td></tr>
+              <tr><td><strong>Mises à jour</strong></td><td>Version installée, vérification quotidienne opt-in, téléchargement et installation du paquet signé.</td></tr>
+              <tr><td><strong>Données</strong></td><td>Bundle <code>.glmbackup</code> : export, inspection dry-run, restauration, compteurs et secret optionnel.</td></tr>
+              <tr><td><strong>À propos</strong></td><td>Version, licence MIT, informations de diagnostic et benchmark.</td></tr>
+            </tbody>
+          </table>
+
+          <div class="callout tip">
+            <strong>Réinitialisation :</strong> « Réinitialiser les réglages » remet à zéro les
+            préférences générales et d'apparence, mais conserve thème, langue, providers et
+            données. Les suppressions demandent toujours une confirmation explicite.
+          </div>
+          <div class="callout info">
+            <strong>Recherche instantanée :</strong> le champ « Rechercher un réglage… » filtre
+            les sections par mot-clé ; les sections les plus utilisées (Général, Apparence,
+            Modèles &amp; Providers, Voix, Flotte) restent accessibles en un clic.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 26 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 27 · Chapitre 20 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 20 · Computer Use sur Wayland</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 20</p>
+          <h1>Computer Use sur Wayland</h1>
+          <p class="lead">
+            GLM peut prendre des captures d'écran, déplacer le pointeur, cliquer, saisir du texte
+            et envoyer des combinaisons de touches — uniquement sous Wayland, et jamais sans
+            approbation.
+          </p>
+
+          <div class="grid-2">
+            <div class="card accent">
+              <h3>Deux implémentations</h3>
+              <ul class="compact">
+                <li><strong>Hyprland / Omarchy (wlroots)</strong> : captures <code>grim</code> + <code>slurp</code> ; clavier <code>wtype</code> ; pointeur <code>wlrctl</code> (AUR).</li>
+                <li><strong>KDE Plasma / BigLinux</strong> : captures <code>spectacle</code> + <code>xdg-desktop-portal-kde</code> ; clavier/pointeur <code>ydotool</code> et <code>ydotoold</code> avec accès à <code>/dev/uinput</code>.</li>
+                <li><strong>X11 non pris en charge</strong> : les outils renvoient un message explicite.</li>
+                <li><strong>Activation</strong> : désactivé par défaut dans Réglages → Computer Use.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>Outils exposés</h3>
+              <table class="table-compact">
+                <tbody>
+                  <tr><td><code>screenshot</code></td><td>Capture l'écran courant et l'enregistre dans <code>screenshots/</code>.</td></tr>
+                  <tr><td><code>cursor_move</code></td><td>Déplace le pointeur aux coordonnées <code>x</code>, <code>y</code>.</td></tr>
+                  <tr><td><code>click</code></td><td>Clic gauche, droit ou milieu.</td></tr>
+                  <tr><td><code>type_text</code></td><td>Saisit du texte.</td></tr>
+                  <tr><td><code>press_key</code></td><td>Envoie une touche ou combinaison : <code>enter</code>, <code>tab</code>, <code>escape</code>, <code>ctrl+l</code>, <code>ctrl+shift+t</code>, <code>f5</code>…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <h3 class="mt-3">Préparer KDE Plasma / BigLinux</h3>
+          <div class="flow">
+            <div class="flow-box">
+              <strong>1 · Vérifier ydotool</strong>
+              <span>Le paquet <code>ydotool</code> doit être installé et le service utilisateur <code>ydotool.service</code> actif et activé.</span>
+            </div>
+            <div class="flow-box">
+              <strong>2 · Vérifier /dev/uinput</strong>
+              <span>L'ACL uaccess autorise l'utilisateur de la session ; aucun ajout au groupe <code>input</code> n'est requis. Le socket attendu est <code>/run/user/&lt;uid&gt;/.ydotool_socket</code>.</span>
+            </div>
+            <div class="flow-box">
+              <strong>3 · Contrôler avec glm doctor</strong>
+              <span>La ligne Outils affiche <code>✓ clavier/souris KDE ✓ daemon input</code>. En cas de manque, le doctor et les outils donnent l'action corrective.</span>
+            </div>
+            <div class="flow-box">
+              <strong>4 · Autoriser avec discernement</strong>
+              <span>Choisissez « À chaque action » (recommandé) ou « Toujours autoriser (Computer Use) », révocable dans Confidentialité.</span>
+            </div>
+          </div>
+
+          <div class="callout danger">
+            <strong>Surface à haut risque :</strong> chaque action clavier/pointeur est soumise à
+            approbation et signalée dans le journal. Ne laissez jamais une session Computer Use
+            ouverte sans surveillance, et n'accordez pas d'auto-approbation persistante sur un
+            poste partagé.
+          </div>
+          <div class="callout info">
+            <strong>Dépannage :</strong> sous KWin, <code>grim</code> / <code>wtype</code> /
+            <code>wlrctl</code> ne fonctionnent pas (protocoles wlroots absents) : utilisez
+            Spectacle et <code>ydotool</code>, exactement comme l'application le détecte.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 27 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 28 · Chapitre 21 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 21 · Sécurité, confidentialité et sauvegardes</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 21</p>
+          <h1>Sécurité, confidentialité et sauvegardes</h1>
+          <p class="lead">
+            Le modèle de sécurité est fail-closed : ce qui n'est pas explicitement autorisé reste
+            bloqué. Les sauvegardes permettent de transporter ou restaurer toute l'application
+            sans casser la base.
+          </p>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>Défenses en profondeur</h3>
+              <ul class="compact">
+                <li><strong>Approbations</strong> : une fois, session ou persistante ; révocables ; liste noire prioritaire ; envois connecteur toujours confirmés.</li>
+                <li><strong>Sandbox</strong> : shell dans <code>bwrap</code> avec HOME isolé ; commandes non sandboxées derrière approbation persistante privilégiée.</li>
+                <li><strong>Anti prompt-injection</strong> : politique <code>log</code> ou <code>strict</code> ; contenus web et rapports traités comme non fiables.</li>
+                <li><strong>Secrets</strong> : Secret Service uniquement ; filtrage des chemins sensibles et des diffs.</li>
+                <li><strong>Réseau</strong> : cloud désactivé par défaut, aucune télémétrie, serveur local limité à <code>127.0.0.1</code>.</li>
+                <li><strong>Chaîne d'approvisionnement</strong> : releases signées GPG et Minisign, vérification SHA256, updater qui contrôle la signature avant installation.</li>
+              </ul>
+            </div>
+            <div class="card accent">
+              <h3>Sauvegardes .glmbackup</h3>
+              <ul class="compact">
+                <li><strong>Exporter</strong> : Réglages → Données crée un ZIP <code>.glmbackup</code> avec manifeste, SHA256, base SQLite, providers (sans clés), bots, mémoire et conversations.</li>
+                <li><strong>Secrets</strong> : inclus uniquement sur demande explicite et confirmation ; stockés en clair dans le ZIP, non chiffrés, jamais les clés de signature.</li>
+                <li><strong>Inspecter</strong> : le dry-run vérifie le ZIP, le manifeste, les SHA256 et les compteurs avant toute écriture.</li>
+                <li><strong>Restaurer</strong> : remplacement ou fusion contrôlée, contrôle des compteurs, second opt-in pour les secrets, sauvegarde préalable.</li>
+                <li><strong>Migrations</strong> : sauvegarde automatique <code>glm-premigration-vN-*.db</code> avant chaque montée de schéma (v35 actuelle).</li>
+              </ul>
+            </div>
+          </div>
+
+          <h3 class="mt-3">Migrations et périmètre retiré</h3>
+          <table class="table-compact">
+            <thead>
+              <tr>
+                <th style="width: 22%">Élément</th>
+                <th>Statut en 2.22</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Schéma SQLite</strong></td><td>v35 ; tables <code>missions</code> et <code>orchestration_calls</code> incluses dans les sauvegardes et restaurations.</td></tr>
+              <tr><td><strong>Modèles locaux</strong></td><td><code>gemma4:e2b</code> et <code>lfm3:1.7b</code> retenus ; les anciens modèles 9B/4B/2,5B/0,8B sont retirés.</td></tr>
+              <tr><td><strong>YouTube / Studio vidéo</strong></td><td>Retirés en 2.18.1 : crates, commandes CLI, serveurs MCP, compétences, tables et réglages supprimés par migration.</td></tr>
+              <tr><td><strong>Suite ArtCraft</strong></td><td>Retirée en 2.18.1 ; le client MCP générique reste disponible pour tout serveur tiers.</td></tr>
+              <tr><td><strong>Studio Git / Galerie</strong></td><td>Conservés : ce sont des modules distincts, sans dépendance aux services retirés.</td></tr>
+            </tbody>
+          </table>
+
+          <div class="callout danger">
+            <strong>Signaler une vulnérabilité :</strong> utilisez les GitHub Security Advisories
+            privés du dépôt (voir <code>SECURITY.md</code>), avec un délai de réponse de 72 h et de
+            correctif de 7 jours.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 28 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 29 · Chapitre 22 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 22 · Import, export, CLI glm et serveur local</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 22</p>
+          <h1>Import, export, CLI glm et serveur local</h1>
+          <p class="lead">
+            GLM Desktop s'intègre à vos outils : import d'exports de conversations, ligne de
+            commande <code>glm</code> pour le diagnostic et l'automatisation, serveur local
+            compatible OpenAI pour vos scripts.
+          </p>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>Import &amp; export de conversations</h3>
+              <ul class="compact">
+                <li><strong>Import</strong> : ChatGPT (<code>conversations.json</code>), Claude (<code>conversations.json</code>) ou GLM Desktop (JSON), détection automatique du format.</li>
+                <li><strong>Aperçu</strong> : nombre de conversations, format, doublons, dates et messages avant toute écriture.</li>
+                <li><strong>Doublons</strong> : ignorés automatiquement lors de l'import.</li>
+                <li><strong>Export</strong> : Markdown, HTML ou PDF depuis la conversation ; export JSON global des conversations.</li>
+                <li><strong>Limites</strong> : les pièces jointes, images et tool calls des exports externes ne sont pas réimportés.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>Serveur local compatible OpenAI</h3>
+              <ul class="compact">
+                <li><strong>Écoute</strong> : <code>127.0.0.1</code> uniquement, port 8765 par défaut.</li>
+                <li><strong>Endpoints</strong> : <code>GET /health</code>, <code>GET /v1/models</code>, <code>POST /v1/chat/completions</code> (JSON ou SSE), <code>POST /v1/completions</code>, <code>POST /v1/embeddings</code>.</li>
+                <li><strong>Jeton</strong> : Bearer optionnel (Secret Service) ; sans jeton, seules les connexions locales sont acceptées.</li>
+                <li><strong>Outils</strong> : relayés uniquement s'ils figurent dans l'allowlist ; le serveur ne les exécute jamais. <code>parallel_tool_calls</code> n'est pas interprété.</li>
+                <li><strong>Limites</strong> : embedding local lexical, pas neuronal.</li>
+              </ul>
+            </div>
+          </div>
+
+          <h3 class="mt-3">Commandes CLI essentielles</h3>
+          <table class="table-compact">
+            <thead>
+              <tr>
+                <th style="width: 31%">Commande</th>
+                <th>Rôle</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><code>glm doctor</code></td><td>Diagnostic matériel, Ollama, VRAM, agents, outils, voix, embeddings, mémoire, coûts, connexions.</td></tr>
+              <tr><td><code>glm doctor agents [--deep]</code></td><td>Liste les adaptateurs ; <code>--deep</code> sonde chaque binaire et persiste le statut.</td></tr>
+              <tr><td><code>glm doctor benchmark [--model m]</code></td><td>Benchmark matériel réel : latence, tok/s, VRAM/RAM.</td></tr>
+              <tr><td><code>glm benchmark agents [--dry-run] [--timeout 180]</code></td><td>Benchmark de la Flotte sur les 17 agents configurés (5 fixtures), rapport JSON optionnel.</td></tr>
+              <tr><td><code>glm benchmark agents --list</code></td><td>Liste les tâches du benchmark de la Flotte.</td></tr>
+              <tr><td><code>glm serve [--port 8765] [--token jeton]</code></td><td>Démarre le serveur local compatible OpenAI.</td></tr>
+              <tr><td><code>glm models [--json]</code></td><td>Liste les modèles des providers actifs.</td></tr>
+              <tr><td><code>glm chat "question" [--model m] [--provider id]</code></td><td>Appel réel du provider configuré.</td></tr>
+              <tr><td><code>glm conversations import|list</code></td><td>Importe (avec <code>--dry-run</code>) et liste les conversations locales.</td></tr>
+              <tr><td><code>glm automations list|run &lt;id&gt;</code></td><td>Liste ou exécute une automatisation sans outils.</td></tr>
+              <tr><td><code>glm prompts list|export</code></td><td>Liste ou exporte la bibliothèque de prompts.</td></tr>
+              <tr><td><code>glm plugins list|check|install|remove</code></td><td>Gère les plugins déclaratifs de capacité.</td></tr>
+              <tr><td><code>glm --version</code> / <code>glm --db chemin</code></td><td>Version / base SQLite alternative (tests, dépannage).</td></tr>
+            </tbody>
+          </table>
+
+          <div class="callout info">
+            <strong>Benchmark agentique :</strong> binaire séparé compilé avec la feature Rust
+            <code>benchmark</code> (<code>glm-agent-benchmark</code>) — voir chapitre 12 et
+            <code>docs/BENCHMARK.md</code> pour les options <code>--target</code>,
+            <code>--repeat</code>, <code>--repo</code>, <code>--planner-only</code>.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 29 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 30 · Chapitre 23 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Chapitre 23 · Dépannage et diagnostic</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Chapitre 23</p>
+          <h1>Dépannage et diagnostic</h1>
+          <p class="lead">
+            Commencez toujours par <code>glm doctor</code> : il résume matériel, VRAM, Ollama,
+            agents, outils, voix, embeddings, mémoire, coûts et connexions, avec une action
+            corrective pour chaque anomalie.
+          </p>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>Lire la sortie du doctor</h3>
+              <ul class="compact">
+                <li><strong>Système / GPU</strong> : RAM, VRAM libre, pilote, zram éventuel.</li>
+                <li><strong>Ollama</strong> : modèles de chat détectés, modèle conseillé selon la VRAM (~60 %).</li>
+                <li><strong>Agents</strong> : binaires détectés (OpenCode, etc.) et sonde.</li>
+                <li><strong>Outils</strong> : sandbox, presse-papiers, captures, OCR, notifications, TTS, clavier/souris KDE, daemon input.</li>
+                <li><strong>Données / Embeddings / Mémoire / Coûts</strong> : taille de base, index vectoriel, dépenses.</li>
+                <li><strong>Connexions</strong> : état des 11 services et commande de correction.</li>
+                <li><strong>À corriger</strong> : avertissements non bloquants, comme zram 0 Go.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>Questions fréquentes</h3>
+              <ul class="compact">
+                <li><strong>Ollama injoignable</strong> : démarrez <code>ollama serve</code> ou le service utilisateur, puis rafraîchissez les modèles.</li>
+                <li><strong>Modèle refusé pour mission</strong> : un modèle &lt; 2B est « chat seul » ; utilisez <code>gemma4:e2b</code> ou validez la capacité planificateur de <code>lfm3:1.7b</code>.</li>
+                <li><strong>Mission sans vérification</strong> : renseignez <code>verify_command</code> ou <code>fleet.testCommand</code> ; sans preuve, la mission échoue avant exécution.</li>
+                <li><strong>AppImage ne démarre pas</strong> : vérifiez glibc ≥ 2.39 (Arch, Ubuntu 24.04+, Debian 13+, Fedora 40+) et les dépendances graphiques.</li>
+                <li><strong>Captures ou Computer Use KDE</strong> : installez <code>spectacle</code>, <code>ydotool</code>, activez <code>ydotool.service</code> et vérifiez <code>/dev/uinput</code>.</li>
+                <li><strong>Piper</strong> : installez <code>piper-tts</code> ≥ 1.3 via <code>uv</code> ; l'ancien <code>piper-tts-bin</code> 1.2.0 est incompatible avec les voix 1.5.</li>
+                <li><strong>WhatsApp</strong> : installez la passerelle Baileys puis appairez par QR code.</li>
+                <li><strong>Doublons d'import</strong> : normaux, les conversations déjà présentes sont ignorées.</li>
+              </ul>
+            </div>
+          </div>
+
+          <h3 class="mt-3">Checklist de dépannage</h3>
+          <table class="table-compact">
+            <thead>
+              <tr>
+                <th style="width: 20%">Symptôme</th>
+                <th style="width: 28%">Vérification</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Réponse lente ou timeout</strong></td><td>Taille du modèle vs VRAM, durée du benchmark</td><td>Passer à <code>gemma4:e2b</code> ou un planner cloud ; augmenter le timeout du benchmark</td></tr>
+              <tr><td><strong>Contexte dépassé (Ollama)</strong></td><td>Erreur de template / <code>num_ctx</code></td><td>L'auto-expansion agit 32k → 64k → … ; réduire l'historique ou les pièces jointes</td></tr>
+              <tr><td><strong>Outil introuvable</strong></td><td>Routage des outils actif</td><td>L'agent doit appeler <code>search_tools</code> ; sinon désactiver le routage ou vérifier l'allowlist du bot</td></tr>
+              <tr><td><strong>MCP déconnecté</strong></td><td>Vue MCP, logs stderr</td><td>Vérifier la commande, les arguments et les dépendances (<code>npx</code>, <code>uvx</code>…)</td></tr>
+              <tr><td><strong>Base suspecte</strong></td><td>Réglages → Données, sauvegardes pré-migration</td><td>Inspecter un <code>.glmbackup</code> en dry-run avant restauration</td></tr>
+            </tbody>
+          </table>
+
+          <div class="callout tip">
+            <strong>Support :</strong> joignez la sortie de <code>glm --version</code>,
+            <code>glm doctor</code> et, si possible, les journaux applicatifs sans secret ni
+            donnée personnelle. Les vulnérabilités passent par les GitHub Security Advisories
+            privés.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 30 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 31 · Annexe A1 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Annexe A · 1/2 — Les 36 compétences intégrées</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Annexe A · 1/2</p>
+          <h1>Les 36 compétences intégrées</h1>
+          <p class="lead">
+            Chaque compétence est une méthode structurée chargée automatiquement quand la demande
+            correspond (jusqu'à deux par tour). Vous pouvez les dupliquer, les modifier ou créer
+            les vôtres dans la vue Compétences.
+          </p>
+
+          <div class="appendix-grid">
+            <div class="skill"><strong>Accessibilité web</strong><span>Applique WCAG en pratique : sémantique, clavier, contrastes, formulaires, focus et tests outillés réels.</span></div>
+            <div class="skill"><strong>Analyse comparative</strong><span>Compare des options avec des critères pondérés explicites, un tableau et un verdict nuancé.</span></div>
+            <div class="skill"><strong>Analyse de données</strong><span>Analyse un CSV ou XLSX joint : statistiques descriptives, tendances, anomalies et graphique en artifact.</span></div>
+            <div class="skill"><strong>Conception API REST</strong><span>Conçoit et documente des API REST cohérentes : ressources, verbes, statuts, pagination, versionnement et erreurs.</span></div>
+            <div class="skill"><strong>Audit d'interface</strong><span>Analyse une capture d'interface : hiérarchie, contraste, accessibilité, frictions et recommandations.</span></div>
+            <div class="skill"><strong>Automatisation CLI</strong><span>Écrit des scripts shell robustes : set -euo pipefail, validation des entrées, idempotence, dry-run et journaux.</span></div>
+            <div class="skill"><strong>Conteneurs Docker</strong><span>Écrit et débogue des Dockerfiles et compose : images légères multi-étapes, secrets, volumes, réseau et diagnostic.</span></div>
+            <div class="skill"><strong>Conversion de documents</strong><span>Transforme un PDF, DOCX, XLSX ou PPTX en Markdown structuré fidèle, prêt à réutiliser.</span></div>
+            <div class="skill"><strong>Débogage systématique</strong><span>Reproduit, isole, formule une hypothèse, teste et corrige un bug sans deviner.</span></div>
+            <div class="skill"><strong>Diagrammes Mermaid</strong><span>Crée des diagrammes Mermaid valides (architecture, séquence, flux, Gantt, mindmap) justifiés et rendus.</span></div>
+            <div class="skill"><strong>Écriture créative</strong><span>Structure récits, personnages, ton et itérations selon les contraintes demandées.</span></div>
+            <div class="skill"><strong>Estimation et calculs</strong><span>Produit des ordres de grandeur, exécute les calculs et explicite les incertitudes avec sanity check.</span></div>
+            <div class="skill"><strong>Extraction de données</strong><span>Extrait des données d'images, captures ou PDF, avec OCR de secours et vérification croisée.</span></div>
+            <div class="skill"><strong>Générateur de tests</strong><span>Conçoit et écrit des tests unitaires couvrant le nominal, les limites et les erreurs dans le langage du projet.</span></div>
+            <div class="skill"><strong>Maître Git</strong><span>Guide les workflows Git, rebase, conflits, commits conventionnels et récupération de dépôts compromise.</span></div>
+            <div class="skill"><strong>Résolution mathématique</strong><span>Résout des problèmes pas à pas : reformulation, méthode nommée, calculs exécutés par outil et vérification en retour.</span></div>
+            <div class="skill"><strong>Matrice de décision</strong><span>Structure une décision en options, critères pondérés et scores calculés, avec recommandation et plan B.</span></div>
+            <div class="skill"><strong>Performance web</strong><span>Audit de performance front-end : Core Web Vitals, ressources bloquantes, images, cache et budget de performance.</span></div>
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 31 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 32 · Annexe A2 -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Annexe A · 2/2 — Les 36 compétences intégrées</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Annexe A · 2/2</p>
+          <h1>Les 36 compétences intégrées</h1>
+          <p class="lead">
+            Chaque compétence est une méthode structurée chargée automatiquement quand la demande
+            correspond (jusqu'à deux par tour). Vous pouvez les dupliquer, les modifier ou créer
+            les vôtres dans la vue Compétences.
+          </p>
+
+          <div class="appendix-grid">
+            <div class="skill"><strong>Plan de formation</strong><span>Construit un plan d'apprentissage réaliste : niveau de départ, objectifs mesurables, jalons, ressources et évaluation.</span></div>
+            <div class="skill"><strong>Plan de présentation</strong><span>Structure un plan de slides avec angle, message unique par slide, notes orateur et durée.</span></div>
+            <div class="skill"><strong>Préparation d'entretien</strong><span>Prépare les questions probables, des réponses STAR et une simulation avec contre-questions.</span></div>
+            <div class="skill"><strong>Rapport HTML</strong><span>Produit une page HTML autonome et soignée pour présenter un rapport ou un tableau de bord.</span></div>
+            <div class="skill"><strong>Recherche profonde</strong><span>Croise plusieurs sources web, confronte les contradictions et synthétise avec citations vérifiables.</span></div>
+            <div class="skill"><strong>Rédaction professionnelle</strong><span>Produit rapports, emails, notes et lettres structurés, au bon ton, prêts à envoyer.</span></div>
+            <div class="skill"><strong>Refactorisation sûre</strong><span>Améliore la structure du code par petits pas vérifiés, sans changer le comportement observable.</span></div>
+            <div class="skill"><strong>Maître Regex</strong><span>Écrit et explique des expressions régulières fiables : construction pas à pas, tests de cas limites, pièges classiques.</span></div>
+            <div class="skill"><strong>Relecture et correction</strong><span>Corrige orthographe, grammaire, style et répétitions en listant les changements avant le texte final.</span></div>
+            <div class="skill"><strong>Résumé structuré</strong><span>Résume un document long ou une pièce jointe en points clés fidèles, avec incertitudes et questions ouvertes.</span></div>
+            <div class="skill"><strong>Revue de code</strong><span>Relit un diff ou un fichier avec priorité aux bugs, cas limites, sécurité et tests manquants.</span></div>
+            <div class="skill"><strong>Revue de sécurité</strong><span>Audite un extrait ou un projet contre les risques OWASP, les entrées, les secrets et les dépendances.</span></div>
+            <div class="skill"><strong>Audit SEO</strong><span>Audite le référencement d'une page : balises techniques, structure, contenu, performance et intentions de recherche.</span></div>
+            <div class="skill"><strong>Optimisation SQL</strong><span>Diagnostique et optimise des requêtes SQL : plans d'exécution, index, jointures, sous-requêtes et anti-patterns.</span></div>
+            <div class="skill"><strong>Traduction professionnelle</strong><span>Traduit FR↔EN et autres langues avec registre, glossaire et notes sur les ambiguïtés.</span></div>
+            <div class="skill"><strong>Tuteur Feynman</strong><span>Explique simplement, vérifie la compréhension par questions et construit un plan d'apprentissage progressif.</span></div>
+            <div class="skill"><strong>Veille concurrentielle</strong><span>Analyse la concurrence : offre, positionnement, tarifs, forces/faiblesses et opportunités, sources citées.</span></div>
+            <div class="skill"><strong>Veille technologique</strong><span>Suit les évolutions techniques : versions, annonces, maturité, recommandations de migration, sources récentes citées.</span></div>
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 32 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 33 · Annexe B -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Annexe B · Bots prédéfinis</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Annexe B</p>
+          <h1>Les 18 bots prédéfinis</h1>
+          <p class="lead">
+            La Botothèque fournit 18 compagnons prêts à l'emploi, chacun avec sa persona
+            française, son Dot et sa mémoire. Dupliquez-les pour créer vos variantes sans
+            modifier les originaux.
+          </p>
+
+          <table class="table-compact">
+            <thead>
+              <tr>
+                <th style="width: 25%">Bot</th>
+                <th>Spécialité</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>GLM</strong></td><td>Assistant généraliste local, concis et fiable.</td></tr>
+              <tr><td><strong>Coder</strong></td><td>Écrit, refactorise et teste du code propre.</td></tr>
+              <tr><td><strong>Researcher</strong></td><td>Synthétise des sources et signale les incertitudes.</td></tr>
+              <tr><td><strong>Rédacteur</strong></td><td>Produit des textes clairs et structurés.</td></tr>
+              <tr><td><strong>Traducteur</strong></td><td>Traduit fidèlement FR ↔ EN en gardant la mise en forme.</td></tr>
+              <tr><td><strong>Analyste de données</strong></td><td>Analyse CSV, JSON, tableaux et documents.</td></tr>
+              <tr><td><strong>Sécurité</strong></td><td>Revue OWASP, risques classés par criticité et correctifs.</td></tr>
+              <tr><td><strong>Tuteur</strong></td><td>Explique simplement et vérifie la compréhension.</td></tr>
+              <tr><td><strong>Coach CV / entretien</strong></td><td>Valorise les réalisations et prépare les entretiens.</td></tr>
+              <tr><td><strong>Brainstorm</strong></td><td>Divergence structurée puis convergence en trois options.</td></tr>
+              <tr><td><strong>DevOps</strong></td><td>Diagnostique Linux, services, réseau et journaux.</td></tr>
+              <tr><td><strong>Chef de produit</strong></td><td>Problème utilisateur, MVP, critères et indicateurs.</td></tr>
+              <tr><td><strong>SQL</strong></td><td>Requêtes lisibles, plans d'exécution et index.</td></tr>
+              <tr><td><strong>Designer</strong></td><td>Palette, typographie, composants et accessibilité.</td></tr>
+              <tr><td><strong>Dataviz</strong></td><td>Choisit le bon graphique et vérifie les données.</td></tr>
+              <tr><td><strong>Négociateur</strong></td><td>Intérêts, BATNA, concessions et simulations.</td></tr>
+              <tr><td><strong>Architecte</strong></td><td>Compromis explicites, ADR et plan d'implémentation.</td></tr>
+              <tr><td><strong>Chef de projet</strong></td><td>Jalons, tâches, risques et plan de repli.</td></tr>
+            </tbody>
+          </table>
+
+          <div class="grid-2">
+            <div class="callout tip" style="margin:0">
+              <strong>Astuce :</strong> un bot peut recevoir un provider et un modèle dédiés, une
+              allowlist d'outils et de compétences, et une mémoire activée ou non. Le bouton
+              « Discuter » ouvre une session avec ce bot.
+            </div>
+            <div class="callout info" style="margin:0">
+              <strong>Délégation :</strong> l'outil <code>delegate_to_bot</code> permet à un agent
+              de confier une sous-tâche à un bot compagnon, qui répond selon sa persona et sa
+              mémoire.
+            </div>
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 33 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 34 · Annexe B+ -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Annexe B · Suite — Les 17 adaptateurs de la flotte</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Annexe B · Suite</p>
+          <h1>Les 17 adaptateurs de la flotte</h1>
+          <p class="lead">
+            Chaque adaptateur lance un agent de code headless dans son worktree, avec injection
+            d'endpoint provider/modèle quand elle est prise en charge. Les 17 adaptateurs intégrés
+            sont routables et validés par une mission réelle dans le registre.
+          </p>
+
+          <table class="table-compact">
+            <thead>
+              <tr>
+                <th style="width: 34%">Adaptateur</th>
+                <th style="width: 22%">Identifiant</th>
+                <th style="width: 22%">Validation registre</th>
+                <th>Format</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Claude Code</strong></td><td><code>claude-code</code></td><td>Validé (mission réelle)</td><td>ndjson</td></tr>
+              <tr><td><strong>OpenCode</strong></td><td><code>opencode</code></td><td>Validé (mission réelle)</td><td>ndjson</td></tr>
+              <tr><td><strong>Codex CLI</strong></td><td><code>codex</code></td><td>Validé (mission réelle)</td><td>ndjson</td></tr>
+              <tr><td><strong>Gemini CLI</strong></td><td><code>gemini</code></td><td>Validé (mission réelle)</td><td>json</td></tr>
+              <tr><td><strong>Goose</strong></td><td><code>goose</code></td><td>Validé (mission réelle)</td><td>json</td></tr>
+              <tr><td><strong>Crush</strong></td><td><code>crush</code></td><td>Validé (mission réelle)</td><td>plain</td></tr>
+              <tr><td><strong>Qwen Code</strong></td><td><code>qwen</code></td><td>Validé (mission réelle)</td><td>json</td></tr>
+              <tr><td><strong>GitHub Copilot CLI</strong></td><td><code>copilot</code></td><td>Validé (mission réelle)</td><td>plain</td></tr>
+              <tr><td><strong>Droid</strong></td><td><code>droid</code></td><td>Validé (mission réelle)</td><td>ndjson</td></tr>
+              <tr><td><strong>iFlow CLI</strong></td><td><code>iflow</code></td><td>Validé (mission réelle)</td><td>plain</td></tr>
+              <tr><td><strong>Pi Coding Agent</strong></td><td><code>pi</code></td><td>Validé (mission réelle)</td><td>plain</td></tr>
+              <tr><td><strong>OpenClaw</strong></td><td><code>openclaw</code></td><td>Validé (mission réelle)</td><td>plain</td></tr>
+              <tr><td><strong>Antigravity CLI</strong></td><td><code>antigravity</code></td><td>Validé (mission réelle)</td><td>plain</td></tr>
+              <tr><td><strong>Kimi Code</strong></td><td><code>kimi</code></td><td>Validé (mission réelle)</td><td>plain</td></tr>
+              <tr><td><strong>Mistral Vibe</strong></td><td><code>vibe</code></td><td>Validé (mission réelle)</td><td>plain</td></tr>
+              <tr><td><strong>Cline CLI</strong></td><td><code>cline</code></td><td>Validé (mission réelle)</td><td>plain</td></tr>
+              <tr><td><strong>DSH (DeepSeek Harness)</strong></td><td><code>dsh</code></td><td>Validé (mission réelle)</td><td>ndjson</td></tr>
+            </tbody>
+          </table>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>Router un provider et un modèle</h3>
+              <p>
+                Les modes d'injection (<code>env</code>, <code>claude-home</code>,
+                <code>opencode-config</code>, <code>codex-flags</code>,
+                <code>droid-settings</code>, etc.) écrivent une configuration <code>0600</code> ou
+                des variables d'environnement contenant l'URL et la clé lue dans le Secret Service.
+                Les 14 adaptateurs compatibles OpenAI peuvent pointer vers un fournisseur
+                OpenAI-compatible ; Claude Code, Gemini CLI et Antigravity conservent leur
+                protocole natif.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Sonder et ajouter un agent</h3>
+              <p>
+                <code>glm doctor agents --deep</code> teste chaque binaire et persiste le statut.
+                Vous pouvez ajouter un agent personnalisé (nom, commande de détection, template
+                headless, format de sortie, URL de documentation, variables d'environnement)
+                depuis « Gérer les agents ».
+              </p>
+              <p class="muted" style="font-size:8pt;margin-bottom:0">
+                Détail complet et commandes headless : <code>docs/ADAPTERS.md</code>.
+              </p>
+            </div>
+          </div>
+
+          <div class="callout info">
+            <strong>Retraits :</strong> Amp, Cursor CLI, Kiro CLI et Plandex en 2.22.4 ; Aider en
+            2.22.5 ; Hermes Agent en 2.22.9. Aucun agent « compte uniquement » ne reste : tous les
+            adaptateurs intégrés exposent une liaison endpoint.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 34 / 35</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 35 · Annexe C -->
+    <section class="page">
+      <div class="page-inner">
+        <div class="topbar">
+          <span class="brand">GLM Desktop 2.22.10</span>
+          <span>Annexe C · Checklist de démarrage et glossaire</span>
+        </div>
+        <div class="content">
+          <p class="kicker">Annexe C</p>
+          <h1>Checklist de démarrage et glossaire</h1>
+          <p class="lead">
+            À parcourir lors d'une première installation ou pour vérifier qu'un poste est prêt
+            avant de lancer des missions.
+          </p>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>Checklist de démarrage</h3>
+              <p style="font-size:8.5pt">
+                ✓ <code>glm --version</code> répond <code>glm 2.22.10</code> et
+                <code>glm doctor</code> est OK.
+              </p>
+              <p style="font-size:8.5pt">
+                ✓ Ollama tourne ; <code>gemma4:e2b</code> est installé et choisi comme
+                planificateur/worker par défaut ; <code>lfm3:1.7b</code> est disponible pour le
+                chat.
+              </p>
+              <p style="font-size:8.5pt">
+                ✓ Le dossier de travail est choisi dans la barre supérieure.
+              </p>
+              <p style="font-size:8.5pt">
+                ✓ Les modèles par défaut Chat / Code / Vision sont réglés dans Modèles &amp;
+                Providers.
+              </p>
+              <p style="font-size:8.5pt">
+                ✓ Le cloud est désactivé si tout doit rester local ; les clés sont dans le
+                trousseau.
+              </p>
+              <p style="font-size:8.5pt">
+                ✓ Le mode Essentiel ou Avancé est choisi dans Apparence.
+              </p>
+              <p style="font-size:8.5pt">
+                ✓ La commande de test de la Flotte est renseignée
+                (<code>fleet.testCommand</code>).
+              </p>
+              <p style="font-size:8.5pt">
+                ✓ Une sauvegarde <code>.glmbackup</code> a été exportée et inspectée en dry-run.
+              </p>
+              <p style="font-size:8.5pt">
+                ✓ Computer Use : <code>ydotool.service</code> actif et <code>/dev/uinput</code>
+                accessible (KDE) ou <code>wtype</code> / <code>wlrctl</code> (wlroots).
+              </p>
+              <p style="font-size:8.5pt">
+                ✓ Voix : Piper (<code>piper-tts</code> ≥ 1.3) et Whisper/Superwhisper détectés
+                dans Réglages → Voix.
+              </p>
+              <p style="font-size:8.5pt">
+                ✓ Les approbations persistantes sont relues dans Confidentialité.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Glossaire</h3>
+              <table class="table-compact" style="margin:0">
+                <tbody>
+                  <tr><td><strong>Bot / Dot</strong></td><td>Compagnon réutilisable avec persona, modèle, outils et mémoire.</td></tr>
+                  <tr><td><strong>Compétence</strong></td><td>Méthode Markdown (<code>SKILL.md</code>) chargée selon la demande.</td></tr>
+                  <tr><td><strong>MCP</strong></td><td>Model Context Protocol : serveurs d'outils externes (stdio, HTTP, SSE).</td></tr>
+                  <tr><td><strong>Mission interne</strong></td><td>Scheduler persistant : DAG, worktrees, vérification et rapport.</td></tr>
+                  <tr><td><strong>Worktree</strong></td><td>Copie Git isolée sur une branche dédiée pour un agent ou une tâche.</td></tr>
+                  <tr><td><strong>Flotte</strong></td><td>Adaptateurs d'agents de code headless (17) exécutés en parallèle.</td></tr>
+                  <tr><td><strong>Sous-agent</strong></td><td>Agent délégué par le chat avec budget et worktree propres.</td></tr>
+                  <tr><td><strong>RGPD / local-first</strong></td><td>Les données et secrets restent locaux ; le cloud est opt-in.</td></tr>
+                  <tr><td><strong>RRF</strong></td><td>Fusion de classements BM25 et vectoriels pour le RAG et la mémoire.</td></tr>
+                  <tr><td><strong>Auto-RAG</strong></td><td>Recherche documentaire automatique avec sources citées.</td></tr>
+                  <tr><td><strong>Fail-closed</strong></td><td>En cas de doute ou d'absence de preuve, l'action est refusée.</td></tr>
+                  <tr><td><strong>Checkpoint</strong></td><td>Instantané Git restaurable avant exécution d'un tour.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="callout tip mt-3">
+            <strong>Vous êtes prêt.</strong> Commencez par une conversation simple, puis lancez
+            une première mission sur un petit dépôt avec une commande de test. Le guide de la vue
+            Missions propose trois exemples préremplis pour démarrer en quelques clics.
+          </div>
+
+          <div class="callout info">
+            <strong>Pour aller plus loin :</strong> documentation dépôt :
+            <code>ARCHITECTURE.md</code> · <code>MODULES.md</code> ·
+            <code>PROVIDERS.md</code> · <code>ADAPTERS.md</code> ·
+            <code>BENCHMARK.md</code> · <code>COMPUTER_USE.md</code> ·
+            <code>PLUGIN_GUIDE.md</code> · <code>PERFORMANCE.md</code> ·
+            <code>SECURITY.md</code> · <code>CHANGELOG.md</code>. En ligne :
+            <strong>https://actionazero.github.io/glm-desktop/</strong> — Releases signées :
+            https://github.com/actionazero/glm-desktop/releases.
+          </div>
+        </div>
+        <div class="footer">
+          <span>GLM Desktop 2.22.10 — Mode d'emploi</span>
+          <span>Page 35 / 35</span>
+        </div>
+      </div>
+    </section>
+  </body>
+</html>
