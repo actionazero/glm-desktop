@@ -59,14 +59,3 @@ par run). Voir [`docs/BENCHMARK.md`](../../docs/BENCHMARK.md#multi-modèles).
   `lfm3:1.7b` comme worker et `gemma4:e2b` comme planificateur, timeout 300 s :
   échec (308,2 s, 2 sous-agents), le worker lfm3 reste trop lent en boucle
   d'outils.
-- `planner-vibethinker-1.5b.json`, `planner-vibethinker-3b.json` :
-  validations planificateur (2.22.12) des modèles Vibethinker : **0/5** pour
-  les deux (JSON invalides, réponses lentes de 53 à 119 s par objectif).
-- `vibethinker-1.5b-worker-gemma4-planner-bug-fix.json` : mission `bug-fix`
-  avec `vibethinker-1.5b:latest` comme worker et `gemma4:e2b` comme
-  planificateur, timeout 600 s : échec (626,7 s, timeout, 2 sous-agents,
-  1 tâche/4).
-- `vibethinker-3b-worker-gemma4-planner-bug-fix.json` : mission `bug-fix`
-  avec `vibethinker-3b:latest` comme worker et `gemma4:e2b` comme
-  planificateur, timeout 600 s : échec (398,9 s, 5 sous-agents, tests
-  déterministes encore en échec).
