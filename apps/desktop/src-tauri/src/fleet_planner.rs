@@ -154,10 +154,41 @@ pub fn compose_task_prompt(
 }
 
 fn extract_json_object(raw: &str) -> Result<&str, String> {
-    let trimmed = raw.trim();
+    let trimmed = raw.trim().trim_start_matches('\u{feff}');
     let start = trimmed
         .find('{')
         .ok_or_else(|| "aucun objet JSON dans la réponse".to_string())?;
+    let mut depth = 0usize;
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut balanced_end = None;
+    for (offset, ch) in trimmed[start..].char_indices() {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match ch {
+            '"' => in_string = true,
+            '{' => depth += 1,
+            '}' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    balanced_end = Some(start + offset);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some(end) = balanced_end {
+        return Ok(&trimmed[start..=end]);
+    }
     let end = trimmed
         .rfind('}')
         .ok_or_else(|| "objet JSON incomplet dans la réponse".to_string())?;
@@ -167,12 +198,93 @@ fn extract_json_object(raw: &str) -> Result<&str, String> {
     Ok(&trimmed[start..=end])
 }
 
+fn required_string_field(
+    object: &serde_json::Map<String, serde_json::Value>,
+    field: &str,
+) -> Result<String, String> {
+    object
+        .get(field)
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| format!("champ {field} manquant ou invalide"))
+}
+
+/// Accepte une liste JSON ou une chaîne (vide = liste vide, sinon séparée par
+/// des virgules) : les petits modèles locaux émettent parfois `""` au lieu de
+/// `[]` pour `depends_on` / `files_scope`.
+fn string_list_field(
+    object: &serde_json::Map<String, serde_json::Value>,
+    field: &str,
+) -> Result<Vec<String>, String> {
+    match object.get(field) {
+        None | Some(serde_json::Value::Null) => Ok(Vec::new()),
+        Some(serde_json::Value::Array(items)) => {
+            let mut values = Vec::with_capacity(items.len());
+            for item in items {
+                let value = item
+                    .as_str()
+                    .ok_or_else(|| format!("champ {field} invalide"))?
+                    .trim();
+                if !value.is_empty() {
+                    values.push(value.to_string());
+                }
+            }
+            Ok(values)
+        }
+        Some(serde_json::Value::String(value)) => Ok(value
+            .split(',')
+            .map(str::trim)
+            .filter(|item| !item.is_empty())
+            .map(str::to_string)
+            .collect()),
+        Some(_) => Err(format!("champ {field} invalide")),
+    }
+}
+
 /// Parse et valide une réponse JSON du planificateur (tolère les fences
-/// Markdown et le texte autour de l'objet JSON).
+/// Markdown, le texte autour de l'objet JSON et les chaînes vides utilisées à
+/// la place des listes par certains petits modèles).
 pub fn parse_plan_response(raw: &str, allowed_agents: &[String]) -> Result<FleetPlan, String> {
     let json = extract_json_object(raw)?;
-    let plan: FleetPlan =
+    let value: serde_json::Value =
         serde_json::from_str(json).map_err(|error| format!("JSON invalide : {error}"))?;
+    let object = value
+        .as_object()
+        .ok_or_else(|| "objet JSON de plan invalide".to_string())?;
+    let tasks_value = object
+        .get("tasks")
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(|| "champ tasks manquant ou invalide".to_string())?;
+    let mut tasks = Vec::with_capacity(tasks_value.len());
+    for item in tasks_value {
+        let task = item
+            .as_object()
+            .ok_or_else(|| "tâche de plan non objet".to_string())?;
+        let acceptance = match task.get("acceptance") {
+            None | Some(serde_json::Value::Null) => String::new(),
+            Some(serde_json::Value::String(value)) => value.trim().to_string(),
+            Some(_) => return Err("champ acceptance invalide".into()),
+        };
+        tasks.push(PlannedTask {
+            id: required_string_field(task, "id")?,
+            agent_id: required_string_field(task, "agent_id")?,
+            prompt: required_string_field(task, "prompt")?,
+            depends_on: string_list_field(task, "depends_on")?,
+            files_scope: string_list_field(task, "files_scope")?,
+            acceptance,
+        });
+    }
+    let integration_strategy = match object.get("integration_strategy") {
+        None | Some(serde_json::Value::Null) => String::new(),
+        Some(serde_json::Value::String(value)) => value.trim().to_string(),
+        Some(_) => return Err("champ integration_strategy invalide".into()),
+    };
+    let plan = FleetPlan {
+        tasks,
+        integration_strategy,
+    };
     validate_plan(&plan, allowed_agents)?;
     Ok(plan)
 }
@@ -988,6 +1100,42 @@ mod tests {
             "integration_strategy": "merge séquentiel"
         })
         .to_string()
+    }
+
+    #[test]
+    fn parse_plan_accepts_empty_strings_for_list_fields() {
+        let raw = r#"```json
+{"tasks":[{"id":"t1","agent_id":"opencode","prompt":"Chercher les sources","depends_on":"","files_scope":"","acceptance":"sources citées"}],"integration_strategy":"direct"}
+```"#;
+        let plan = parse_plan_response(raw, &["opencode".to_string()]).expect("plan");
+        assert_eq!(plan.tasks.len(), 1);
+        assert!(plan.tasks[0].depends_on.is_empty());
+        assert!(plan.tasks[0].files_scope.is_empty());
+        assert_eq!(plan.tasks[0].agent_id, "opencode");
+    }
+
+    #[test]
+    fn parse_plan_accepts_comma_separated_string_lists() {
+        let raw = r#"{"tasks":[{"id":"t1","agent_id":"opencode","prompt":"Préparer","depends_on":"","files_scope":"src/a.rs, tests/"},{"id":"t2","agent_id":"codex","prompt":"Tester","depends_on":"t1","files_scope":[],"acceptance":"tests verts"}],"integration_strategy":"merge"}"#;
+        let plan =
+            parse_plan_response(raw, &["opencode".to_string(), "codex".to_string()]).expect("plan");
+        assert_eq!(plan.tasks[0].files_scope, vec!["src/a.rs", "tests/"]);
+        assert_eq!(plan.tasks[1].depends_on, vec!["t1"]);
+    }
+
+    #[test]
+    fn parse_plan_rejects_invalid_structure() {
+        assert!(parse_plan_response("{}", &["opencode".to_string()]).is_err());
+        assert!(parse_plan_response(
+            r#"{"tasks":[{"id":"t1","agent_id":"opencode","prompt":"x","depends_on":123}]}"#,
+            &["opencode".to_string()]
+        )
+        .is_err());
+        assert!(parse_plan_response(
+            r#"{"tasks":[{"id":"t1","agent_id":"inconnu","prompt":"x"}]}"#,
+            &["opencode".to_string()]
+        )
+        .is_err());
     }
 
     #[tokio::test]

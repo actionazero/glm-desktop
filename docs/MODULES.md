@@ -61,12 +61,12 @@ sans centre de gravité.
   palette ; Avancé les affiche avec le badge « Étendu ». Le choix est persisté
   localement.
 - **Modèles locaux (16 Go RAM / 6 Go VRAM)** : `gemma4:e2b` (4,6B, vision +
-  audio + outils) valide le planificateur **5/5** en 62,8 s et corrige
-  `bug-fix` en 193,6 s (212,9 s au benchmark, 3 sous-agents, tests
+  audio + outils) valide le planificateur **5/5** en 33,4 s (sans thinking) et
+  corrige `bug-fix` en 193,6 s (212,9 s au benchmark, 3 sous-agents, tests
   déterministes OK et verdict LLM PASS depuis le correctif 2.22.11 du
-  vérificateur JSON) ; `lfm3:1.7b` (1,7B, chat/outils) passe **4/5** en
-  204,6 s mais dépasse 600 s en mission `bug-fix` ; `nomic-embed-text` pour
-  les embeddings.
+  vérificateur JSON) ; `lfm3:1.7b` (1,7B, chat/outils) passe le planificateur
+  **5/5** en 122,2 s avec `think:false` (parsing tolérant 2.22.13) mais
+  dépasse 600 s en mission `bug-fix` ; `nomic-embed-text` pour les embeddings.
   Le doctor et le repli de chat choisissent le plus grand modèle
   qui tient dans ~60 % de la VRAM (6 Go → 4B, 12 Go → 9B, 24 Go → 14B,
   32 Go → 32B) ; les modèles < 2B sont signalés « chat seul » et refusés pour

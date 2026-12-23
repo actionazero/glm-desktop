@@ -2,6 +2,45 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.13] — 2026-12-23
+
+### Modifié
+- **Parsing du planificateur durci** : `depends_on` et `files_scope` acceptent
+  désormais une chaîne vide (ou séparée par des virgules) au lieu d'une liste,
+  et l'extraction JSON est équilibrée. Les petits modèles locaux qui écrivent
+  `""` au lieu de `[]` ne sont plus rejetés.
+- **`lfm3:1.7b` validé 5/5** au planificateur en **122,2 s** cumulées avec
+  `think:false` (`fleet.plannerDisableThinking=true`) ; `gemma4:e2b` reste
+  **5/5** en **33,4 s** avec ce réglage (contre 62,8 s avant). Le mode thinking
+  par défaut de lfm3 peut consommer tout le budget de 4 096 tokens sans JSON
+  final.
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo test --workspace` : **679 passés / 0 échec / 24 ignorés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (345 tests / 76 fichiers),
+  `pnpm build` et `pnpm e2e` (40 tests) : OK.
+- `pnpm audit --prod --audit-level=high` et `cargo deny check` : OK ;
+  `cargo audit` : 2 avertissements autorisés, aucune vulnérabilité bloquante.
+
+### Assets
+- `glm-desktop-2.22.13-1-x86_64.pkg.tar.zst` (`20 835 905` octets, SHA256
+  `003475754e13906f679cdc6987e29950a01f27643941b770efaa6ea0a1ad5c15`) ;
+- `GLM-Desktop_2.22.13_amd64.AppImage` (`123 009 528` octets, SHA256
+  `9ce9f4ee33c297d7131cd92e43eedf6782cf3af87426ed900523db30598b6cca`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.13-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.22.13 OK : `pacman -Q glm-desktop` =
+  `2.22.13-1`, `glm --version` = `glm 2.22.13`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0), Ollama avec
+  **2 modèles de chat** (`gemma4:e2b`, `lfm3:1.7b`), Voix Piper prête,
+  **17 adaptateurs installés sur 17**. Capacités en base :
+  `gemma4:e2b` **5/5** et `lfm3:1.7b` **5/5** (`fleet.plannerDisableThinking=true`).
+  AppImage produite en une commande par `scripts/build-appimage.sh`, signée
+  GPG, non lancée pour éviter l'intégration automatique AppImageLauncher.
+
 ## [2.22.12] — 2026-12-23
 
 ### Corrigé

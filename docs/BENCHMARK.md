@@ -242,11 +242,19 @@ défaut) et `lfm3:1.7b` (chat et planificateur au seuil 3/5), plus
 | Modèle | Timeout | Runs | Succès | Durées | Commentaire |
 |---|---:|---:|---:|---:|---|
 | `lfm3:1.7b` (2.22.9) | 600 s | 1 | 0/1 | 638,1 s | timeout `bug-fix`, 43 appels, 2 sous-agents ; planificateur 4/5 |
+| `lfm3:1.7b` (2.22.13) | — | 0 | — | 122,2 s cumulées | planificateur validé **5/5** avec `think:false` (parsing tolérant) ; la mission `bug-fix` reste hors budget à 600 s |
 | `gemma4:e2b` (2.22.9) | 600 s | 1 | 0/1 | 243,2 s | `bug-fix` corrigé et tests OK en 218,4 s (3 sous-agents) mais vérificateur JSON invalide ; planificateur 5/5 |
 | `gemma4:e2b` (2.22.11) | 600 s | 1 | 1/1 | 212,9 s | `bug-fix` corrigé en 193,6 s (3 sous-agents), vérification déterministe et verdict LLM PASS ; planificateur 5/5 |
 | `lfm3:1.7b` worker + `gemma4:e2b` planificateur (2.22.9) | 300 s | 1 | 0/1 | 308,2 s | timeout `bug-fix`, 12 appels, 2 sous-agents |
 
 Le poste actuel contient `lfm3:1.7b`, `gemma4:e2b` et `nomic-embed-text`.
+Mesures 2.22.13 (planificateur, `think:false`) : `gemma4:e2b` **5/5** en
+33,4 s (1,7 à 17,8 s par objectif) et `lfm3:1.7b` **5/5** en 122,2 s (3,1 à
+64,4 s par objectif) après assouplissement du parsing (`depends_on` /
+`files_scope` acceptés en chaîne vide ou liste séparée par virgules).
+Sur `lfm3`, le mode thinking par défaut peut épuiser les 4 096 tokens sans
+produire de JSON final (« réponse vide ») : le mode sans thinking est requis
+pour une validation fiable.
 Mesures 2.22.9 : `lfm3:1.7b` échoue en mission `bug-fix` avec son propre
 planificateur (timeout 600 s après 638,1 s, 2 sous-agents) malgré un
 planificateur à 4/5 ; `gemma4:e2b` réussit le planificateur 5/5 en 62,8 s
@@ -277,10 +285,12 @@ Résultats réels sur le poste de validation :
 |---|---:|---:|---|
 | `gemma4:e2b` (2.22.9) | 4 096 | **5/5** | 62,8 s cumulées (7,2 à 26,9 s par objectif) ; validé pour les missions |
 | `lfm3:1.7b` (2.22.9) | 4 096 | **4/5** | 204,6 s cumulées ; research échoue (JSON invalide après 2 tentatives) ; validé au seuil 3/5 |
+| `gemma4:e2b` (2.22.13, sans thinking) | 4 096 | **5/5** | 33,4 s cumulées (1,7 à 17,8 s par objectif) ; validé pour les missions |
+| `lfm3:1.7b` (2.22.13, `think:false`) | 4 096 | **5/5** | 122,2 s cumulées (3,1 à 64,4 s par objectif) ; validé au-delà du seuil 3/5 |
 
 Le plafond de génération du planificateur est fixé à 4 096 tokens.
-`gemma4:e2b` est le planificateur local de référence (**5/5** en 62,8 s) ;
-`lfm3:1.7b` est validé au seuil 3/5 (**4/5** en 204,6 s).
+`gemma4:e2b` est le planificateur local de référence (**5/5** en 33,4 s sans
+thinking) ; `lfm3:1.7b` est validé (**5/5** en 122,2 s avec `think:false`).
 
 Le benchmark accepte un planificateur distinct du worker :
 
@@ -473,7 +483,8 @@ Correctifs issus de la campagne : template Antigravity `--dangerously-skip-permi
 - Le runner exécute une mission à la fois, les tâches d'une mission restent
   séquentielles, et les runs d'une cible `--repeat` sont séquentiels.
 - Les modèles locaux récents accélèrent nettement le planificateur
-  (`gemma4:e2b` 5/5 en 62,8 s, `lfm3:1.7b` 4/5 en 204,6 s) et `gemma4:e2b`
+  (`gemma4:e2b` 5/5 en 33,4 s, `lfm3:1.7b` 5/5 en 122,2 s avec `think:false`)
+  et `gemma4:e2b`
   corrige `bug-fix` en 193,6 s avec verdict LLM PASS (212,9 s au benchmark),
   mais les missions agentiques restent plus lentes que le cloud sur 6 Go de
   VRAM : `lfm3:1.7b` dépasse 600 s sur `bug-fix` avec son propre planificateur.

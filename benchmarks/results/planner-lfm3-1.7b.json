@@ -1,45 +1,45 @@
 {
   "providerId": "ollama-local",
   "model": "lfm3:1.7b",
-  "passed": 4,
+  "passed": 5,
   "total": 5,
   "required": 3,
-  "checkedAt": 1797979588686,
+  "checkedAt": 1798034132819,
   "cases": [
     {
       "id": "bug-fix",
       "passed": true,
-      "tasks": 2,
+      "tasks": 3,
       "error": null,
-      "durationMs": 25854
+      "durationMs": 4464
     },
     {
       "id": "document",
       "passed": true,
       "tasks": 2,
       "error": null,
-      "durationMs": 64503
+      "durationMs": 3101
     },
     {
       "id": "audit",
       "passed": true,
       "tasks": 2,
       "error": null,
-      "durationMs": 35044
+      "durationMs": 6731
     },
     {
       "id": "research",
-      "passed": false,
-      "tasks": null,
-      "error": "planificateur invalide après 2 tentatives : JSON invalide : invalid type: string \"\", expected a sequence at line 8 column 23",
-      "durationMs": 51202
+      "passed": true,
+      "tasks": 3,
+      "error": null,
+      "durationMs": 64442
     },
     {
       "id": "long-mission",
       "passed": true,
-      "tasks": 3,
+      "tasks": 4,
       "error": null,
-      "durationMs": 27978
+      "durationMs": 43458
     }
   ]
 }

@@ -41,8 +41,9 @@ par run). Voir [`docs/BENCHMARK.md`](../../docs/BENCHMARK.md#multi-modèles).
   cache. Seul échec : Gemini CLI en timeout sur `more-itertools`. Détail et
   lecture du coût dans [`docs/BENCHMARK.md`](../../docs/BENCHMARK.md#dépôts-réels-2227).
 - `planner-lfm3-1.7b.json`, `planner-gemma4-e2b.json` : validations réelles
-  du planificateur local (2.22.9) sur les 5 objectifs : `gemma4:e2b` **5/5**
-  en 62,8 s cumulées ; `lfm3:1.7b` **4/5** en 204,6 s (research en échec).
+  du planificateur local (2.22.13, `think:false`) sur les 5 objectifs :
+  `gemma4:e2b` **5/5** en 33,4 s cumulées ; `lfm3:1.7b` **5/5** en 122,2 s
+  (parsing tolérant des listes vides).
 - `lfm3-1.7b-bug-fix.json` : mission locale `bug-fix` avec `lfm3:1.7b` comme
   planificateur et worker, timeout 600 s : échec (638,1 s, 2 sous-agents).
 - `gemma4-e2b-bug-fix-before-verifier-fix.json` : mission locale `bug-fix`

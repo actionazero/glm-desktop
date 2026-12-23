@@ -38,6 +38,8 @@
 > **1/1 en 212,9 s** avec verdict LLM PASS.
 > **2.22.12** : dossiers intermédiaires des plans d'endpoint verrouillés en
 > `0700` (correctif CI `glm-cli`).
+> **2.22.13** : parsing planificateur tolérant (`depends_on`/`files_scope` en
+> chaîne vide) ; `lfm3:1.7b` validé **5/5 en 122,2 s** avec `think:false`.
 
 **Sommaire :** [L'essentiel](#-lessentiel) · [Périmètre et modèle local](#-périmètre-et-niveaux-de-support) · [Captures](#-captures) · [Mode d'emploi](#-mode-demploi-complet) · [Installation](#-installation) · [Démarrage rapide](#-démarrage-rapide) · [Documentation](#-documentation) · [Qualité](#-qualité-et-sécurité) · [Développement](#️-développement)
 
@@ -78,11 +80,12 @@
   restent disponibles.
 
 **Modèles locaux — tests sur 16 Go RAM / 6 Go VRAM (GTX 1660 Ti)** : `gemma4:e2b` (4,6B, vision/audio/outils),
-planificateur par défaut, valide le planificateur **5/5 en 62,8 s** et corrige `bug-fix` en
-**193,6 s** (212,9 s au benchmark, 3 sous-agents) avec tests déterministes OK
-et verdict LLM **PASS** depuis le correctif du vérificateur JSON en 2.22.11.
-`lfm3:1.7b` (1,7B, chat/outils)
-passe le planificateur **4/5 en 204,6 s** mais dépasse 600 s en mission
+planificateur par défaut, valide le planificateur **5/5 en 33,4 s** (mode
+sans thinking) et corrige `bug-fix` en **193,6 s** (212,9 s au benchmark,
+3 sous-agents) avec tests déterministes OK et verdict LLM **PASS** depuis le
+correctif du vérificateur JSON en 2.22.11. `lfm3:1.7b` (1,7B, chat/outils)
+passe désormais le planificateur **5/5 en 122,2 s** avec `think:false`
+(parsing JSON tolérant en 2.22.13), mais dépasse toujours 600 s en mission
 complète avec son propre planificateur ; `nomic-embed-text` pour les
 embeddings. Le doctor et le repli
 de chat choisissent le plus grand modèle installé qui tient dans ~60 % de la
@@ -136,7 +139,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,0 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.22.12 · 35 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.22.13 · 35 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -178,13 +181,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.22.12-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.22.12
+pkexec pacman -U glm-desktop-2.22.13-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.22.13
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.22.12_amd64.AppImage
-./GLM-Desktop_2.22.12_amd64.AppImage
+chmod +x GLM-Desktop_2.22.13_amd64.AppImage
+./GLM-Desktop_2.22.13_amd64.AppImage
 ```
 
 ### Prérequis
@@ -214,8 +217,8 @@ Clé de signature : `1FD5F719C223D0FCA930786D876CA28A37D4704A`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.22.12-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.22.12-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.22.13-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.22.13-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé
@@ -346,8 +349,9 @@ Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
   description, synonymes) ; une sélection sémantique par embeddings n'est pas
   encore branchée. Le réglage `agent.toolRouting` et `GLM_DISABLE_TOOL_ROUTER`
   permettent de revenir au catalogue complet.
-- **Modèles locaux** : les planificateurs `gemma4:e2b` (5/5, 62,8 s) et
-  `lfm3:1.7b` (4/5, 204,6 s) sont les deux modèles locaux retenus.
+- **Modèles locaux** : les planificateurs `gemma4:e2b` (5/5, 33,4 s) et
+  `lfm3:1.7b` (5/5, 122,2 s avec `think:false`) sont les deux modèles locaux
+  retenus.
   Sur 6 Go de VRAM, `gemma4:e2b` corrige `bug-fix` en 193,6 s avec tests et
   verdict LLM PASS (212,9 s au benchmark) ; le vérificateur JSON a été durci en
   2.22.11 (parsing tolérant et tentative unique de réparation guidée,
