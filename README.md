@@ -82,9 +82,13 @@ embeddings. Le doctor et le repli
 de chat choisissent le plus grand modèle installé qui tient dans ~60 % de la
 VRAM (6 Go → 4B, 12 Go → 9B, 24 Go → 14B, 32 Go → 32B) ; les modèles < 2B sont
 signalés « chat seul » et refusés pour les missions, sauf validation de capacité
-planificateur sur les cinq objectifs du benchmark (seuil 3/5). Le planificateur
-peut être séparé du worker (Réglages → Flotte → Planificateur) : un modèle cloud
-rapide peut piloter un worker local (mesures détaillées dans
+planificateur sur les cinq objectifs du benchmark (seuil 3/5). Ces paliers sont
+un garde-fou volontaire : ils évitent que le système s'acharne à faire tourner
+un modèle local trop lourd pour la VRAM dans les délégations, les sous-agents ou
+le pilotage automatique de la Flotte, et laissent les tâches lourdes basculer
+vers un planificateur cloud configuré. Le planificateur peut d'ailleurs être
+séparé du worker (Réglages → Flotte → Planificateur) : un modèle cloud rapide
+peut piloter un worker local (mesures détaillées dans
 [docs/BENCHMARK.md](docs/BENCHMARK.md)). Les tests locaux ont été réalisés sur
 cette configuration ; les limites observées reflètent le matériel (6 Go de VRAM),
 pas GLM Desktop ni le local en général.
