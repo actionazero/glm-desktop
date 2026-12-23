@@ -359,8 +359,17 @@ fn materialize_plan(
             if parent != directory {
                 std::fs::create_dir_all(parent)
                     .map_err(|error| format!("dossier config : {error}"))?;
-                std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700))
-                    .map_err(|error| format!("permissions dossier config : {error}"))?;
+                // Verrouille aussi les dossiers intermédiaires (ex. data/)
+                // que create_dir_all crée avec le mode par défaut de l'umask.
+                let mut current = Some(parent);
+                while let Some(dir) = current {
+                    if dir == directory || !dir.starts_with(directory) {
+                        break;
+                    }
+                    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+                        .map_err(|error| format!("permissions dossier config : {error}"))?;
+                    current = dir.parent();
+                }
             }
         }
         let content = file.content.replace(FLEET_DIR_TOKEN, &text_dir);
@@ -1748,6 +1757,12 @@ def range_(values):\n    return max(values) - min(values)\n",
             .mode()
             & 0o777;
         assert_eq!(parent_mode, 0o700);
+        let nested_mode = std::fs::metadata(directory.path().join("data/settings"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(nested_mode, 0o700);
     }
 
     #[test]
