@@ -36,6 +36,8 @@
 > **2.22.11** : vérificateur JSON des missions durci (parsing tolérant +
 > réparation guidée, fail-closed conservé) ; `gemma4:e2b` passe `bug-fix`
 > **1/1 en 212,9 s** avec verdict LLM PASS.
+> **2.22.12** : dossiers intermédiaires des plans d'endpoint verrouillés en
+> `0700` (correctif CI `glm-cli`).
 
 **Sommaire :** [L'essentiel](#-lessentiel) · [Périmètre et modèle local](#-périmètre-et-niveaux-de-support) · [Captures](#-captures) · [Mode d'emploi](#-mode-demploi-complet) · [Installation](#-installation) · [Démarrage rapide](#-démarrage-rapide) · [Documentation](#-documentation) · [Qualité](#-qualité-et-sécurité) · [Développement](#️-développement)
 
@@ -134,7 +136,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,0 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.22.11 · 35 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.22.12 · 35 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -176,13 +178,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.22.11-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.22.11
+pkexec pacman -U glm-desktop-2.22.12-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.22.12
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.22.11_amd64.AppImage
-./GLM-Desktop_2.22.11_amd64.AppImage
+chmod +x GLM-Desktop_2.22.12_amd64.AppImage
+./GLM-Desktop_2.22.12_amd64.AppImage
 ```
 
 ### Prérequis
@@ -212,8 +214,8 @@ Clé de signature : `1FD5F719C223D0FCA930786D876CA28A37D4704A`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.22.11-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.22.11-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.22.12-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.22.12-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé

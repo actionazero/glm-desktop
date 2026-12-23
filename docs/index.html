@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GLM Desktop 2.22.11 — Assistant IA local, missions et agents pour Linux (Omarchy &amp; BigLinux)</title>
+    <title>GLM Desktop 2.22.12 — Assistant IA local, missions et agents pour Linux (Omarchy &amp; BigLinux)</title>
     <meta
       name="description"
-      content="GLM Desktop 2.22.11 : assistant IA local-first pour Linux, Omarchy et BigLinux/KDE Plasma. Missions internes persistantes, planificateur DAG, flotte de 17 agents, 36 compétences, 52 outils, MCP, RAG, voix, images, Computer Use, Studio Git et sauvegardes."
+      content="GLM Desktop 2.22.12 : assistant IA local-first pour Linux, Omarchy et BigLinux/KDE Plasma. Missions internes persistantes, planificateur DAG, flotte de 17 agents, 36 compétences, 52 outils, MCP, RAG, voix, images, Computer Use, Studio Git et sauvegardes."
     />
     <meta name="theme-color" content="#07090c" />
     <meta property="og:title" content="GLM Desktop — Assistant IA local pour Linux" />
@@ -1143,7 +1143,7 @@
     <main id="main">
       <section class="hero" id="top">
         <div class="container">
-          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.22.11</span>
+          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.22.12</span>
           <h1>Ton assistant IA local,<br /><span class="grad">privé par défaut.</span></h1>
           <p class="lead">
             <strong>Missions internes persistantes</strong>, planificateur DAG, flotte de 17 agents,
@@ -1173,6 +1173,7 @@
             <span class="news-pill"><strong>2.22.10</strong> Modèles locaux gemma4:e2b et lfm3:1.7b</span>
             <span class="news-pill"><strong>2.22.10</strong> 17 adaptateurs validés</span>
             <span class="news-pill"><strong>2.22.11</strong> Vérificateur JSON robuste (fail-closed)</span>
+            <span class="news-pill"><strong>2.22.12</strong> Permissions plans d'endpoint corrigées</span>
           </div>
 
           <div class="stats" aria-label="Chiffres clés">
@@ -1513,7 +1514,7 @@
               <div class="manual-meta">
                 <span class="chip">PDF · 35 pages · 3,0 Mo</span>
                 <span class="chip">Édition décembre 2026</span>
-                <span class="chip">Version du guide : 2.22.11</span>
+                <span class="chip">Version du guide : 2.22.12</span>
                 <span class="chip">Français</span>
               </div>
               <ul class="chapters">
@@ -1573,8 +1574,8 @@
               <pre><button class="copy-btn" type="button">Copier</button><code>git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.22.11-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.22.11
+pkexec pacman -U glm-desktop-2.22.12-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.22.12
 glm doctor           # diagnostic matériel, Ollama, agents, outils</code></pre>
               <p class="install-note">
                 Prérequis : <code>gtk3</code>, <code>webkit2gtk-4.1</code>, <code>libsoup3</code> ;
@@ -1588,8 +1589,8 @@ glm doctor           # diagnostic matériel, Ollama, agents, outils</code></pre>
             <article class="install-card">
               <h3><span class="tag teal">AppImage</span> x86_64</h3>
               <p>À télécharger depuis la dernière release GitHub, puis lancer directement.</p>
-              <pre><button class="copy-btn" type="button">Copier</button><code>chmod +x GLM-Desktop_2.22.11_amd64.AppImage
-./GLM-Desktop_2.22.11_amd64.AppImage</code></pre>
+              <pre><button class="copy-btn" type="button">Copier</button><code>chmod +x GLM-Desktop_2.22.12_amd64.AppImage
+./GLM-Desktop_2.22.12_amd64.AppImage</code></pre>
               <p class="install-note">
                 Compatible Omarchy/Hyprland et BigLinux/KDE Plasma (Wayland natif). Nécessite
                 glibc ≥ 2.39 (Ubuntu 24.04+, Debian 13+, Fedora 40+) et les dépendances
@@ -1622,8 +1623,8 @@ glm doctor           # diagnostic matériel, Ollama, agents, outils</code></pre>
               <pre><button class="copy-btn" type="button">Copier</button><code>gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.22.11-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.22.11-1-x86_64.pkg.tar.zst</code></pre>
+gpg --verify glm-desktop-2.22.12-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.22.12-1-x86_64.pkg.tar.zst</code></pre>
               <p class="install-note">
                 L'updater intégré vérifie en plus une signature Minisign avec la clé publique
                 embarquée avant d'accepter un paquet.
@@ -1663,7 +1664,7 @@ gpg --verify glm-desktop-2.22.11-1-x86_64.pkg.tar.zst.asc \
       <div class="container footer-row">
         <span class="footer-brand">
           <img src="assets/logo.png" alt="" width="24" height="24" />
-          GLM Desktop 2.22.11 — Action Azero · MIT
+          GLM Desktop 2.22.12 — Action Azero · MIT
         </span>
         <div class="footer-links">
           <a href="https://github.com/actionazero/glm-desktop" rel="noopener">GitHub</a>
