@@ -250,6 +250,7 @@ publique embarquée avant d’accepter un paquet.
 
 ## 🗂️ Documentation
 
+- [PRESSE / KIT DE LANCEMENT](docs/PRESS_KIT.md) — fiche express, textes prêts à publier (FR/EN) et plan de diffusion gratuite
 - [MODE D'EMPLOI](docs/manuel.html) — source HTML du guide utilisateur PDF (généré par `scripts/build-manual.sh`)
 - [BIGLINUX](docs/BIGLINUX.md) — intégration KDE Plasma (BigLinux), KWin, Spectacle, ydotool, Secret Service
 - [OMARCHY](docs/OMARCHY.md) — intégration Hyprland, raccourcis, notifications
