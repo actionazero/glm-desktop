@@ -1,0 +1,43 @@
+{
+  "suite": "agentic",
+  "generatedAt": 1797980740587,
+  "providerId": "ollama-local",
+  "model": "gemma4:e2b",
+  "dryRun": false,
+  "tasksTotal": 1,
+  "tasksSuccess": 0,
+  "successRate": 0.0,
+  "totalDurationMs": 243235,
+  "totalCostUsd": 0.0,
+  "totalApprovals": 0,
+  "sourceDb": "/home/azero/.local/share/glm-desktop/glm.db",
+  "workspace": null,
+  "tasks": [
+    {
+      "id": "bug-fix",
+      "title": "Correction de bug Python",
+      "goal": "Corrige le bug de calcul dans calculator.py afin que les tests unitaires passent.",
+      "verifyCommand": "python3 -m unittest -q",
+      "success": false,
+      "status": "failed",
+      "timedOut": false,
+      "integrityOk": true,
+      "protectedFilesChanged": [],
+      "durationMs": 243235,
+      "costUsd": 0.0,
+      "promptTokens": 119621,
+      "evalTokens": 19495,
+      "subagentRuns": 3,
+      "orchestrationCalls": 2,
+      "approvals": 0,
+      "replans": 0,
+      "tasks": 3,
+      "tasksDone": 3,
+      "missionId": "b5a0bfac-3bfd-4440-9f93-2d32710bc493",
+      "verificationPassed": null,
+      "verifyExitCode": 0,
+      "error": "JSON de vérification invalide : expected value at line 1 column 442",
+      "report": "Mission b5a0bfac-3bfd-4440-9f93-2d32710bc493 — échouée\n\nObjectif : Corrige le bug de calcul dans calculator.py afin que les tests unitaires passent.\n\nWorktree d'intégration : /tmp/.tmpr9UzOO/data/glm-desktop/worktrees/b5a0bfac-3bfd-4440-9f93-2d32710bc493 (branche glm/b5a0bfac), commit 7f571a56360e\nDurée : 218.4 s\nCoût : 0.0000 $ (workers 0.0000 $, planner 0.0000 $, vérificateur 0.0000 $, replan 0.0000 $)\nJetons : 119621 entrée / 19495 sortie\n\nTâches :\n- t1 [benchmark-worker] : done (commit 7f571a56360e)\n- t2 [benchmark-worker] : done\n- t3 [benchmark-worker] : done\n\nVérification déterministe : réussie — python3 -m unittest -q (code 0)\nSortie :\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK\n\n\nErreur : JSON de vérification invalide : expected value at line 1 column 442\n"
+    }
+  ]
+}

@@ -243,6 +243,7 @@ défaut) et `lfm3:1.7b` (chat et planificateur au seuil 3/5), plus
 |---|---:|---:|---:|---:|---|
 | `lfm3:1.7b` (2.22.9) | 600 s | 1 | 0/1 | 638,1 s | timeout `bug-fix`, 43 appels, 2 sous-agents ; planificateur 4/5 |
 | `gemma4:e2b` (2.22.9) | 600 s | 1 | 0/1 | 243,2 s | `bug-fix` corrigé et tests OK en 218,4 s (3 sous-agents) mais vérificateur JSON invalide ; planificateur 5/5 |
+| `gemma4:e2b` (2.22.11) | 600 s | 1 | 1/1 | 212,9 s | `bug-fix` corrigé en 193,6 s (3 sous-agents), vérification déterministe et verdict LLM PASS ; planificateur 5/5 |
 | `lfm3:1.7b` worker + `gemma4:e2b` planificateur (2.22.9) | 300 s | 1 | 0/1 | 308,2 s | timeout `bug-fix`, 12 appels, 2 sous-agents |
 
 Le poste actuel contient `lfm3:1.7b`, `gemma4:e2b` et `nomic-embed-text`.
@@ -250,10 +251,16 @@ Mesures 2.22.9 : `lfm3:1.7b` échoue en mission `bug-fix` avec son propre
 planificateur (timeout 600 s après 638,1 s, 2 sous-agents) malgré un
 planificateur à 4/5 ; `gemma4:e2b` réussit le planificateur 5/5 en 62,8 s
 cumulées (7,2 à 26,9 s par objectif) et corrige `bug-fix` en 218,4 s avec
-tests déterministes OK (243,2 s au total, compté en échec à cause d'un JSON de
-vérificateur invalide). Voir `benchmarks/results/gemma4-e2b-bug-fix.json`,
-`lfm3-1.7b-bug-fix.json`, `planner-lfm3-1.7b.json`,
-`planner-gemma4-e2b.json` et
+tests déterministes OK (243,2 s au total), mais le benchmark échouait sur un
+JSON de vérificateur invalide. Le correctif 2.22.11 assouplit le parsing des
+réponses du vérificateur (fences Markdown, virgules finales, valeurs
+manquantes, retours à la ligne/guillemets internes, types de champs) avec une
+tentative unique de réparation guidée et un maintien strict du fail-closed.
+Nouveau run : **1/1 en 212,9 s** (193,6 s de mission, 3 sous-agents,
+vérification déterministe OK, verdict LLM PASS, 2 appels d'orchestration,
+0 $). Voir `benchmarks/results/gemma4-e2b-bug-fix.json` (ancien échec conservé
+dans `gemma4-e2b-bug-fix-before-verifier-fix.json`), `lfm3-1.7b-bug-fix.json`,
+`planner-lfm3-1.7b.json`, `planner-gemma4-e2b.json` et
 `lfm3-1.7b-worker-gemma4-planner-bug-fix.json`.
 
 ## Capacité planificateur (2.22.0)
@@ -467,11 +474,11 @@ Correctifs issus de la campagne : template Antigravity `--dangerously-skip-permi
   séquentielles, et les runs d'une cible `--repeat` sont séquentiels.
 - Les modèles locaux récents accélèrent nettement le planificateur
   (`gemma4:e2b` 5/5 en 62,8 s, `lfm3:1.7b` 4/5 en 204,6 s) et `gemma4:e2b`
-  corrige `bug-fix` en 218,4 s (tests OK), mais les missions agentiques
-  restent plus lentes et moins stables que le cloud sur 6 Go de VRAM :
-  `lfm3:1.7b` dépasse 600 s sur `bug-fix` avec son propre planificateur et le
-  vérificateur LLM de `gemma4:e2b` peut produire un JSON invalide. Un provider
-  cloud reste préférable pour une latence minimale.
+  corrige `bug-fix` en 193,6 s avec verdict LLM PASS (212,9 s au benchmark),
+  mais les missions agentiques restent plus lentes que le cloud sur 6 Go de
+  VRAM : `lfm3:1.7b` dépasse 600 s sur `bug-fix` avec son propre planificateur.
+  Le vérificateur JSON des missions a été durci en 2.22.11. Un provider cloud
+  reste préférable pour une latence minimale.
 - Les modèles locaux sous 2B restent refusés pour les missions sauf validation
   de capacité planificateur ; `lfm3:1.7b` (1,7B) est validé à ce titre. Le
   projet `mmproj` seul n'est pas un modèle de chat.

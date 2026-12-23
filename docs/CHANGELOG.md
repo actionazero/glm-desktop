@@ -2,6 +2,49 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.11] — 2026-12-23
+
+### Corrigé
+- **Vérificateur JSON des missions durci** : extraction du premier objet JSON
+  équilibré, réparation des défauts fréquents des petits modèles locaux
+  (fences Markdown, virgules finales, valeurs manquantes comme `"line":,`,
+  retours à la ligne/guillemets internes, types de champs tolérants) et
+  tentative unique de réparation guidée si la réponse reste invalide. Le
+  fail-closed est conservé : résumé et justifications obligatoires, constats
+  bloquants et éléments manquants forcent toujours l'échec, une réponse
+  invalide après réparation reste une erreur.
+- **Benchmark réel `gemma4:e2b` `bug-fix`** : **1/1 en 212,9 s** (193,6 s de
+  mission, 3 sous-agents, vérification déterministe OK, verdict LLM **PASS**,
+  2 appels d'orchestration, 0 $). Le parsing tolérant a réparé la réponse sans
+  appel supplémentaire. L'ancien run en échec (243,2 s, JSON invalide) est
+  conservé dans
+  `benchmarks/results/gemma4-e2b-bug-fix-before-verifier-fix.json`.
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo test --workspace` : **676 passés / 0 échec / 24 ignorés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (345 tests / 76 fichiers),
+  `pnpm build` et `pnpm e2e` (40 tests) : OK.
+- `pnpm audit --prod --audit-level=high` et `cargo deny check` : OK ;
+  `cargo audit` : 2 avertissements autorisés, aucune vulnérabilité bloquante.
+
+### Assets
+- `glm-desktop-2.22.11-1-x86_64.pkg.tar.zst` (`20 842 032` octets, SHA256
+  `6156738751551415de9bfa7d542b45cad64be0cce66a766b58976ecaf0585212`) ;
+- `GLM-Desktop_2.22.11_amd64.AppImage` (`123 009 528` octets, SHA256
+  `fb2a4bfbbd257a7fb533cca372a2f4bcfc93a663c22db0694adeb513646c6a51`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.11-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.22.11 OK : `pacman -Q glm-desktop` =
+  `2.22.11-1`, `glm --version` = `glm 2.22.11`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0), Ollama avec
+  **2 modèles de chat** (`gemma4:e2b`, `lfm3:1.7b`), Voix Piper prête,
+  **17 adaptateurs installés sur 17**. AppImage produite en une commande par
+  `scripts/build-appimage.sh`, signée GPG, non lancée pour éviter
+  l'intégration automatique AppImageLauncher.
+
 ## [2.22.10] — 2026-12-23
 
 ### Modifié

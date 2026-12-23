@@ -45,10 +45,16 @@ par run). Voir [`docs/BENCHMARK.md`](../../docs/BENCHMARK.md#multi-modèles).
   en 62,8 s cumulées ; `lfm3:1.7b` **4/5** en 204,6 s (research en échec).
 - `lfm3-1.7b-bug-fix.json` : mission locale `bug-fix` avec `lfm3:1.7b` comme
   planificateur et worker, timeout 600 s : échec (638,1 s, 2 sous-agents).
+- `gemma4-e2b-bug-fix-before-verifier-fix.json` : mission locale `bug-fix`
+  avec `gemma4:e2b` comme planificateur et worker (2.22.9), timeout 600 s :
+  correction réussie et tests déterministes OK en 218,4 s (3 sous-agents),
+  mais benchmark compté en échec (243,2 s) car le vérificateur LLM a renvoyé
+  un JSON invalide. Conservé comme historique avant le correctif 2.22.11.
 - `gemma4-e2b-bug-fix.json` : mission locale `bug-fix` avec `gemma4:e2b`
-  comme planificateur et worker, timeout 600 s : correction réussie et tests
-  déterministes OK en 218,4 s (3 sous-agents), mais benchmark compté en échec
-  (243,2 s) car le vérificateur LLM a renvoyé un JSON invalide.
+  (2.22.11), timeout 600 s : **1/1 réussi** en 212,9 s (193,6 s de mission,
+  3 sous-agents), vérification déterministe OK et verdict LLM **PASS**, coût
+  0 $. Le parsing tolérant du vérificateur a réparé la réponse sans appel
+  supplémentaire (2 appels d'orchestration).
 - `lfm3-1.7b-worker-gemma4-planner-bug-fix.json` : mission `bug-fix` avec
   `lfm3:1.7b` comme worker et `gemma4:e2b` comme planificateur, timeout 300 s :
   échec (308,2 s, 2 sous-agents), le worker lfm3 reste trop lent en boucle
