@@ -72,7 +72,7 @@
   Git/fichiers, les presets d'images de la galerie et le client MCP générique
   restent disponibles.
 
-**Modèles locaux (16 Go RAM / 6 Go VRAM)** : `gemma4:e2b` (4,6B, vision/audio/outils),
+**Modèles locaux — tests sur 16 Go RAM / 6 Go VRAM (GTX 1660 Ti)** : `gemma4:e2b` (4,6B, vision/audio/outils),
 planificateur par défaut, valide le planificateur **5/5 en 62,8 s** et corrige `bug-fix` avec tests
 déterministes OK en 218,4 s (243,2 s au total ; le benchmark le compte en échec
 à cause d'un JSON de vérificateur invalide). `lfm3:1.7b` (1,7B, chat/outils)
@@ -85,7 +85,9 @@ signalés « chat seul » et refusés pour les missions, sauf validation de capa
 planificateur sur les cinq objectifs du benchmark (seuil 3/5). Le planificateur
 peut être séparé du worker (Réglages → Flotte → Planificateur) : un modèle cloud
 rapide peut piloter un worker local (mesures détaillées dans
-[docs/BENCHMARK.md](docs/BENCHMARK.md)).
+[docs/BENCHMARK.md](docs/BENCHMARK.md)). Les tests locaux ont été réalisés sur
+cette configuration ; les limites observées reflètent le matériel (6 Go de VRAM),
+pas GLM Desktop ni le local en général.
 
 Détail et critères : [docs/MODULES.md](docs/MODULES.md) ·
 [docs/BENCHMARK.md](docs/BENCHMARK.md).
