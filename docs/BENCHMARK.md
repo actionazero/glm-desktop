@@ -245,8 +245,13 @@ défaut) et `lfm3:1.7b` (chat et planificateur au seuil 3/5), plus
 | `gemma4:e2b` (2.22.9) | 600 s | 1 | 0/1 | 243,2 s | `bug-fix` corrigé et tests OK en 218,4 s (3 sous-agents) mais vérificateur JSON invalide ; planificateur 5/5 |
 | `gemma4:e2b` (2.22.11) | 600 s | 1 | 1/1 | 212,9 s | `bug-fix` corrigé en 193,6 s (3 sous-agents), vérification déterministe et verdict LLM PASS ; planificateur 5/5 |
 | `lfm3:1.7b` worker + `gemma4:e2b` planificateur (2.22.9) | 300 s | 1 | 0/1 | 308,2 s | timeout `bug-fix`, 12 appels, 2 sous-agents |
+| `vibethinker-1.5b:latest` worker + `gemma4:e2b` planificateur (2.22.12) | 600 s | 1 | 0/1 | 626,7 s | timeout `bug-fix`, 2 sous-agents, 1 tâche/4 ; planificateur seul 0/5 (~7 min) ; code simple en chat OK (~7 s) |
+| `vibethinker-3b:latest` worker + `gemma4:e2b` planificateur (2.22.12) | 600 s | 1 | 0/1 | 398,9 s | `bug-fix` : 6 tâches, 5 faites, tests encore en échec ; planificateur seul 0/5 (~7 min) ; code simple en chat OK (~8 s) |
 
-Le poste actuel contient `lfm3:1.7b`, `gemma4:e2b` et `nomic-embed-text`.
+Le poste actuel contient `lfm3:1.7b`, `gemma4:e2b`, `vibethinker-1.5b:latest`,
+`vibethinker-3b:latest` et `nomic-embed-text` ; les deux Vibethinker (Qwen2
+1,8B/3,1B Q8_0, outils, contexte 131k) ont été testés le 23/12/2026 et ne sont
+pas retenus pour le planificateur ni les missions agentiques.
 Mesures 2.22.9 : `lfm3:1.7b` échoue en mission `bug-fix` avec son propre
 planificateur (timeout 600 s après 638,1 s, 2 sous-agents) malgré un
 planificateur à 4/5 ; `gemma4:e2b` réussit le planificateur 5/5 en 62,8 s
@@ -263,6 +268,19 @@ dans `gemma4-e2b-bug-fix-before-verifier-fix.json`), `lfm3-1.7b-bug-fix.json`,
 `planner-lfm3-1.7b.json`, `planner-gemma4-e2b.json` et
 `lfm3-1.7b-worker-gemma4-planner-bug-fix.json`.
 
+Tests Vibethinker (2.22.12) : les deux modèles échouent au planificateur
+(**0/5** chacun, sorties JSON invalides : texte hors JSON, caractères de
+contrôle, champ `tasks` manquant, placeholder `<agent>`) et en mission
+`bug-fix` comme worker avec `gemma4:e2b` comme planificateur (`1.5b` timeout
+600 s après 626,7 s ; `3b` 398,9 s avec 5 sous-agents et tests déterministes
+encore en échec). En revanche, sur une correction Python simple en chat direct
+sans outils, les deux répondent correctement en ~7–8 s (avec une variabilité
+sur `1.5b`, qui a parfois ajouté une condition parasite). Voir
+`benchmarks/results/planner-vibethinker-1.5b.json`,
+`planner-vibethinker-3b.json`,
+`vibethinker-1.5b-worker-gemma4-planner-bug-fix.json` et
+`vibethinker-3b-worker-gemma4-planner-bug-fix.json`.
+
 ## Capacité planificateur (2.22.0)
 
 `glm-agent-benchmark --planner-only --provider <id> --model <modèle>` exécute
@@ -277,6 +295,8 @@ Résultats réels sur le poste de validation :
 |---|---:|---:|---|
 | `gemma4:e2b` (2.22.9) | 4 096 | **5/5** | 62,8 s cumulées (7,2 à 26,9 s par objectif) ; validé pour les missions |
 | `lfm3:1.7b` (2.22.9) | 4 096 | **4/5** | 204,6 s cumulées ; research échoue (JSON invalide après 2 tentatives) ; validé au seuil 3/5 |
+| `vibethinker-1.5b:latest` (2.22.12) | 4 096 | **0/5** | ~7 min cumulées (53 à 97 s par objectif) ; JSON invalide ou placeholder ; non retenu |
+| `vibethinker-3b:latest` (2.22.12) | 4 096 | **0/5** | ~7 min cumulées (56 à 119 s par objectif) ; JSON invalide ; non retenu |
 
 Le plafond de génération du planificateur est fixé à 4 096 tokens.
 `gemma4:e2b` est le planificateur local de référence (**5/5** en 62,8 s) ;

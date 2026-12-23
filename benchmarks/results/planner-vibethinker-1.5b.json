@@ -1,0 +1,45 @@
+{
+  "providerId": "ollama-local",
+  "model": "vibethinker-1.5b:latest",
+  "passed": 0,
+  "total": 5,
+  "required": 3,
+  "checkedAt": 1798031959664,
+  "cases": [
+    {
+      "id": "bug-fix",
+      "passed": false,
+      "tasks": null,
+      "error": "planificateur invalide après 2 tentatives : aucun objet JSON dans la réponse",
+      "durationMs": 94351
+    },
+    {
+      "id": "document",
+      "passed": false,
+      "tasks": null,
+      "error": "planificateur invalide après 2 tentatives : JSON invalide : control character (\\u0000-\\u001F) found while parsing a string at line 7 column 0",
+      "durationMs": 96589
+    },
+    {
+      "id": "audit",
+      "passed": false,
+      "tasks": null,
+      "error": "planificateur invalide après 2 tentatives : JSON invalide : key must be a string at line 5 column 35",
+      "durationMs": 93409
+    },
+    {
+      "id": "research",
+      "passed": false,
+      "tasks": null,
+      "error": "planificateur invalide après 2 tentatives : agent non autorisé pour la tâche t1 : <agent>",
+      "durationMs": 96199
+    },
+    {
+      "id": "long-mission",
+      "passed": false,
+      "tasks": null,
+      "error": "planificateur invalide après 2 tentatives : JSON invalide : invalid type: string \"none\", expected a sequence at line 8 column 27",
+      "durationMs": 53245
+    }
+  ]
+}
