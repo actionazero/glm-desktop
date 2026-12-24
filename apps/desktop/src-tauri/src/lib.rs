@@ -81,7 +81,7 @@ use glm_core::AppInfo;
 use tauri::{Manager, State};
 
 use backups::{backup_inspect, backup_restore, data_doctor, export_backup};
-use catalog::{catalog_install, catalog_list};
+use catalog::{catalog_install, catalog_list, catalog_uninstall};
 use commands::{
     add_memory, bot_duplicate, bot_export, bot_import, bot_import_preview, bot_memories_list,
     bot_memory_clear, bot_memory_toggle_pin, bot_memory_update, bot_stats, bot_stats_list,
@@ -358,6 +358,7 @@ pub fn run() {
             list_mcp_servers,
             catalog_list,
             catalog_install,
+            catalog_uninstall,
             connect_mcp_server,
             disconnect_mcp_server,
             call_mcp_tool,

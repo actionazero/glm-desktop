@@ -12,6 +12,8 @@
 [![Tauri 2](https://img.shields.io/badge/Tauri-2-24c8db.svg)](https://tauri.app/)
 [![React 19](https://img.shields.io/badge/React-19-61dafb.svg)](https://react.dev/)
 
+[🇬🇧 English README](README.en.md)
+
 [**⬇️ Télécharger**](https://github.com/actionazero/glm-desktop/releases/latest) ·
 [**📘 Mode d'emploi complet (PDF)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf) ·
 [**🌐 Page de l'application**](https://actionazero.github.io/glm-desktop/) ·
@@ -50,6 +52,7 @@
 > (15 services au total).
 > **2.22.18** : catalogue local signé MCP / compétences / bots avec permissions
 > vérifiées (Réglages → Intégrations).
+> **2.22.19** : désinstallation des entrées du catalogue et README anglais.
 
 **Sommaire :** [L'essentiel](#-lessentiel) · [Périmètre et modèle local](#-périmètre-et-niveaux-de-support) · [Captures](#-captures) · [Mode d'emploi](#-mode-demploi-complet) · [Installation](#-installation) · [Démarrage rapide](#-démarrage-rapide) · [Documentation](#-documentation) · [Qualité](#-qualité-et-sécurité) · [Développement](#️-développement)
 
@@ -152,7 +155,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,0 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.22.18 · 35 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.22.19 · 35 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -194,13 +197,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.22.18-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.22.18
+pkexec pacman -U glm-desktop-2.22.19-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.22.19
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.22.18_amd64.AppImage
-./GLM-Desktop_2.22.18_amd64.AppImage
+chmod +x GLM-Desktop_2.22.19_amd64.AppImage
+./GLM-Desktop_2.22.19_amd64.AppImage
 ```
 
 ### Prérequis
@@ -230,8 +233,8 @@ Clé de signature : `1FD5F719C223D0FCA930786D876CA28A37D4704A`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.22.18-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.22.18-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.22.19-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.22.19-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé

@@ -72,6 +72,23 @@ export function SettingsIntegrations() {
     }
   }
 
+  async function uninstallCatalogEntry(entry: CatalogEntryView) {
+    setCatalogBusy(entry.id);
+    setCatalogNotice(null);
+    setCatalogError(null);
+    try {
+      const result = await invoke<CatalogInstallResult>("catalog_uninstall", {
+        entryId: entry.id,
+      });
+      setCatalogNotice(result.message);
+      await loadCatalog();
+    } catch (uninstallError) {
+      setCatalogError(errorMessage(uninstallError));
+    } finally {
+      setCatalogBusy(null);
+    }
+  }
+
   return (
     <>
       <h3>{t("settings.section.integrations")}</h3>
@@ -230,9 +247,21 @@ export function SettingsIntegrations() {
             <footer className="provider-actions">
               <span className="run-actions-spacer" />
               {entry.installed ? (
-                <span className="model-badge is-local">
-                  {t("settings.integrations.catalogInstalled")}
-                </span>
+                <>
+                  <span className="model-badge is-local">
+                    {t("settings.integrations.catalogInstalled")}
+                  </span>
+                  <button
+                    type="button"
+                    className="text-button run-delete"
+                    disabled={catalogBusy !== null}
+                    onClick={() => void uninstallCatalogEntry(entry)}
+                  >
+                    {catalogBusy === entry.id
+                      ? t("settings.integrations.catalogUninstalling")
+                      : t("settings.integrations.catalogUninstall")}
+                  </button>
+                </>
               ) : (
                 <button
                   type="button"

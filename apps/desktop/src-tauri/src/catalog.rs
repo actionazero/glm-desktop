@@ -364,6 +364,87 @@ pub fn catalog_install(
     })
 }
 
+#[tauri::command(async)]
+pub fn catalog_uninstall(
+    state: State<'_, AppState>,
+    entry_id: String,
+) -> Result<CatalogInstallResult, String> {
+    let entries = catalog_entries()?;
+    let entry = entries
+        .into_iter()
+        .find(|entry| entry.id == entry_id)
+        .ok_or_else(|| format!("entrée de catalogue introuvable : {entry_id}"))?;
+    verify_entry(&entry)?;
+    validate_permissions(&entry)?;
+    let message = match entry.kind.as_str() {
+        "mcp" => {
+            let server = state
+                .db
+                .list_mcp_servers()
+                .map_err(|error| error.to_string())?
+                .into_iter()
+                .find(|server| server.name == entry.name);
+            match server {
+                Some(server) => {
+                    if let Some(client) = state.mcp.remove(&server.id) {
+                        tauri::async_runtime::spawn(async move {
+                            client.close().await;
+                        });
+                    }
+                    state
+                        .db
+                        .delete_mcp_server(&server.id)
+                        .map_err(|error| error.to_string())?;
+                    format!("Serveur MCP « {} » désinstallé.", entry.name)
+                }
+                None => "Déjà absent.".into(),
+            }
+        }
+        "skill" => {
+            let skill_id = entry.payload.get("id").and_then(Value::as_str);
+            let skill = crate::skills::list_skills()?
+                .into_iter()
+                .find(|skill| Some(skill.id.as_str()) == skill_id || skill.name == entry.name);
+            match skill {
+                Some(skill) => {
+                    crate::skills::delete_skill(&skill.id)?;
+                    format!("Compétence « {} » désinstallée.", skill.name)
+                }
+                None => "Déjà absente.".into(),
+            }
+        }
+        "bot" => {
+            let bot_name = entry
+                .payload
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or(&entry.name);
+            let bot = state
+                .db
+                .list_bots()
+                .map_err(|error| error.to_string())?
+                .into_iter()
+                .find(|bot| bot.name == bot_name && !bot.is_preset);
+            match bot {
+                Some(bot) => {
+                    state
+                        .db
+                        .delete_bot(&bot.id)
+                        .map_err(|error| error.to_string())?;
+                    format!("Bot « {} » désinstallé.", bot.name)
+                }
+                None => "Déjà absent.".into(),
+            }
+        }
+        other => return Err(format!("type de catalogue inconnu : {other}")),
+    };
+    Ok(CatalogInstallResult {
+        id: entry.id,
+        kind: entry.kind,
+        message,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

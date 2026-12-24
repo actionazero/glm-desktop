@@ -1076,6 +1076,8 @@ export const fr = {
   "settings.integrations.catalogPermissions": "Permissions :",
   "settings.integrations.catalogInstalled": "Installé",
   "settings.integrations.catalogInstall": "Installer",
+  "settings.integrations.catalogUninstall": "Désinstaller",
+  "settings.integrations.catalogUninstalling": "Désinstallation…",
   "settings.integrations.catalogInstalling": "Installation…",
   "settings.integrations.catalogKind.mcp": "Serveur MCP",
   "settings.integrations.catalogKind.skill": "Compétence",

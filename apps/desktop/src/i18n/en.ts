@@ -1059,6 +1059,8 @@ export const en: Record<MessageKey, string> = {
   "settings.integrations.catalogPermissions": "Permissions:",
   "settings.integrations.catalogInstalled": "Installed",
   "settings.integrations.catalogInstall": "Install",
+  "settings.integrations.catalogUninstall": "Uninstall",
+  "settings.integrations.catalogUninstalling": "Uninstalling…",
   "settings.integrations.catalogInstalling": "Installing…",
   "settings.integrations.catalogKind.mcp": "MCP server",
   "settings.integrations.catalogKind.skill": "Skill",

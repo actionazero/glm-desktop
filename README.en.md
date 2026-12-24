@@ -1,0 +1,98 @@
+# GLM Desktop
+
+**Local-first, private-by-default AI workspace for Linux (Omarchy, BigLinux / KDE Plasma).**
+
+[🇫🇷 Français](README.md) · [Website](https://actionazero.github.io/glm-desktop/) · [Latest release](https://github.com/actionazero/glm-desktop/releases/latest) · [PDF manual (FR)](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
+
+GLM Desktop is an MIT-licensed Linux desktop application built with **Tauri 2, Rust and React 19**.
+It goes beyond chat: persistent missions, a fleet of headless CLI agents, supervised approvals,
+local model VRAM tiers and a signed supply chain.
+
+## Why GLM Desktop
+
+- **Supervised missions**: a planner builds a DAG, each task runs in its own Git worktree,
+  dependencies are integrated on a mission branch, missions resume after restart and a
+  deterministic verification command is required before the LLM verifier (fail-closed).
+- **Agent fleet**: 17 headless CLI agent adapters with provider/model routing, isolated
+  worktrees, per-run cost metering through a local proxy (`glm-meter`) and a reproducible
+  benchmark (`glm benchmark agents`).
+- **Local models made practical**: VRAM tiers select models that fit the machine; validated
+  planner capability is tracked per model; thinking can be set to Auto / Disabled / Enabled.
+  `gemma4:e2b` and `lfm3:1.7b` both pass the 5-goal planner benchmark on a 16 GB RAM / 6 GB VRAM
+  test machine (GTX 1660 Ti).
+- **Rich local toolbox**: 36 skills, 52 tools, 9 MCP servers, a read-only MCP gateway
+  (`glm-desktop --mcp`), 15 service connectors, hybrid RAG, Piper/Whisper voice, Wayland
+  Computer Use, gallery presets and `.glmbackup` backups.
+- **Verified ecosystem**: signed local catalog for MCP servers, skills and bots with declared
+  permissions, plus signed releases (GPG + Minisign).
+- **Privacy**: no telemetry, secrets in Secret Service, cloud disabled unless explicitly
+  configured, approval-gated tools and sandboxes (`bwrap`).
+
+## Install
+
+### One command (Arch, Omarchy, BigLinux/KDE Plasma)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/actionazero/glm-desktop/main/scripts/install.sh | bash
+```
+
+The script installs system dependencies, Ollama, local models (`gemma4:e2b` as default planner
+and worker, `lfm3:1.7b`, `nomic-embed-text`), GLM Desktop, OpenCode for the fleet, Whisper/Piper
+voice models and the initial configuration.
+
+Options: `--dry-run`, `--skip-models`, `--skip-voice`, `--skip-agent`, `--configure-only`,
+`--force-config`, `--appimage`, `--version x.y.z`.
+
+### Manual installation
+
+Official channels: **local Arch package** and **x86_64 AppImage** (glibc ≥ 2.39).
+
+```bash
+git clone https://github.com/actionazero/glm-desktop.git
+cd glm-desktop
+makepkg -f --nodeps
+pkexec pacman -U glm-desktop-2.22.19-1-x86_64.pkg.tar.zst
+glm --version
+glm doctor
+```
+
+Or download the latest AppImage from the releases page.
+
+### Requirements
+
+- Arch / BigLinux: `base-devel rust nodejs pnpm gtk3 webkit2gtk-4.1 libsoup3`, `bubblewrap`,
+  `wl-clipboard`, `tesseract`, `poppler`, `ollama`, `whisper-cpp`, `gnome-keyring`.
+- Screenshots: `spectacle` + `xdg-desktop-portal-kde` (KDE Plasma) or `grim` + `slurp` (Hyprland).
+- Computer Use: `ydotool` + `ydotoold` (KDE) or `wtype` + `wlrctl` (wlroots).
+- TTS: `uv tool install piper-tts` (≥ 1.3 required for Piper 1.5 voices).
+
+## Quick start
+
+1. Launch GLM Desktop and check the model selector (`gemma4:e2b` is the default local planner/worker).
+2. Open Settings → Models & Providers to configure cloud providers (keys stay in Secret Service).
+3. Open Settings → Fleet → Planner to choose the planner and its thinking mode, and run the
+   5-goal capability validation.
+4. Open Work → Missions, pick a Git folder, describe a verifiable goal and its test command.
+5. Use `Ctrl+K` to reach sessions, messages, documents, bots, skills, connectors, automations,
+   prompts and settings.
+
+## Quality
+
+- **690 Rust tests** (24 ignored), **347 frontend tests / 77 files**, **40 Playwright E2E tests**.
+- `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, ESLint, Prettier,
+  TypeScript typecheck, `cargo audit`, `cargo deny` and `pnpm audit` in CI.
+- Releases signed with GPG and Minisign, with updater signature verification.
+
+## Documentation (French)
+
+- [MODULES](docs/MODULES.md) — scope and support levels
+- [BENCHMARK](docs/BENCHMARK.md) — benchmarks and local model measurements
+- [PROVIDERS](docs/PROVIDERS.md) — providers and connectors
+- [ADAPTERS](docs/ADAPTERS.md) — 17 fleet adapters
+- [ARCHITECTURE](docs/ARCHITECTURE.md) — crates and data flow
+- [CHANGELOG](docs/CHANGELOG.md) — release history
+- [SECURITY](SECURITY.md) — vulnerability reporting
+
+## License
+
+MIT — Action Azero.

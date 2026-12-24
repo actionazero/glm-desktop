@@ -2,6 +2,39 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.19] — 2026-12-24
+
+### Ajouté
+- **Désinstallation depuis le catalogue** : les entrées installées (serveur MCP,
+  compétence, bot non prédéfini) peuvent être retirées depuis Réglages →
+  Intégrations, avec fermeture du client MCP associé et vérification de
+  signature/permissions avant opération.
+- **README anglais** (`README.en.md`) avec lien depuis le README français et le
+  site ; résumé des capacités, installation, modèles locaux et qualité.
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo test --workspace` : **690 passés / 0 échec / 24 ignorés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (347 tests / 77 fichiers),
+  `pnpm build` et `pnpm e2e` (40 tests) : OK.
+- `pnpm audit --prod --audit-level=high` et `cargo deny check` : OK ;
+  `cargo audit` : 2 avertissements autorisés, aucune vulnérabilité bloquante.
+
+### Assets
+- `glm-desktop-2.22.19-1-x86_64.pkg.tar.zst` (`20 905 720` octets, SHA256
+  `a4206731440be084557736a4e32298298f154793562dc4f81cab4f018c00221b`) ;
+- `GLM-Desktop_2.22.19_amd64.AppImage` (`123 054 584` octets, SHA256
+  `0d4215d196389a149dceac2fd00f66b141e45cfdead4ccb302ec5b827b4b89f1`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.19-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.22.19 OK : `pacman -Q glm-desktop` =
+  `2.22.19-1`, `glm --version` = `glm 2.22.19`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0), 2 modèles de chat,
+  Computer Use ✓, Voix Piper prête. AppImage produite par
+  `scripts/build-appimage.sh`, signée GPG.
+
 ## [2.22.18] — 2026-12-24
 
 ### Ajouté
