@@ -51,7 +51,7 @@ Official channels: **local Arch package** and **x86_64 AppImage** (glibc ≥ 2.3
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.22.19-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.22.20-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor
 ```

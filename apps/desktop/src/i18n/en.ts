@@ -98,6 +98,16 @@ export const en: Record<MessageKey, string> = {
   "export.html": "Export as HTML",
   "export.pdf": "Export as PDF",
   "export.done": "Conversation exported: {path}",
+  "onboarding.setup.title": "First launch — set up your workstation",
+  "onboarding.setup.subtitle":
+    "Check your hardware, choose models and validate the planner before your first mission.",
+  "onboarding.setup.gpu": "GPU: {name} · VRAM {vram} GB",
+  "onboarding.setup.noGpu": "No NVIDIA GPU detected — local models will run on CPU.",
+  "onboarding.setup.ram": "RAM: {ram} GB",
+  "onboarding.setup.modelMissing": "No model selected",
+  "onboarding.setup.models": "Models & Providers",
+  "onboarding.setup.planner": "Planner & validation",
+  "onboarding.setup.mission": "Open missions",
   "empty.title": "Hello, I'm {name}.",
   "empty.subtitle":
     "Your assistant runs locally on this machine. Nothing leaves your computer without your consent.",

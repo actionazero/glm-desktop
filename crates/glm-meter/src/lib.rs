@@ -699,7 +699,14 @@ mod tests {
         assert!(received.contains("include_usage"));
         assert!(!received.contains("sk-test-ne-doit-pas-fuiter"));
         server.join().unwrap();
-        let usage = proxy.usage();
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        let usage = loop {
+            let usage = proxy.usage();
+            if usage.requests >= 1 || std::time::Instant::now() >= deadline {
+                break usage;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        };
         assert_eq!(usage.requests, 1);
         assert_eq!(usage.prompt_tokens, 100);
         assert_eq!(usage.completion_tokens, 20);

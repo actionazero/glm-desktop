@@ -743,6 +743,47 @@
   container-type: inline-size;
 }
 
+.onboarding-card {
+  width: min(680px, 100%);
+  margin: 20px auto 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--panel);
+  text-align: left;
+}
+
+.onboarding-card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.onboarding-card-head p {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.onboarding-badge {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+.onboarding-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 12px 0 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
 .empty-state {
   display: flex;
   flex: 1;

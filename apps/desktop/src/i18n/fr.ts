@@ -98,6 +98,16 @@ export const fr = {
   "export.html": "Exporter en HTML",
   "export.pdf": "Exporter en PDF",
   "export.done": "Conversation exportée : {path}",
+  "onboarding.setup.title": "Premier lancement — préparez votre poste",
+  "onboarding.setup.subtitle":
+    "Vérifiez le matériel, choisissez vos modèles puis validez le planificateur avant de lancer une première mission.",
+  "onboarding.setup.gpu": "GPU : {name} · VRAM {vram} Go",
+  "onboarding.setup.noGpu": "Aucun GPU NVIDIA détecté — les modèles locaux tourneront sur CPU.",
+  "onboarding.setup.ram": "RAM : {ram} Go",
+  "onboarding.setup.modelMissing": "Aucun modèle sélectionné",
+  "onboarding.setup.models": "Modèles & Providers",
+  "onboarding.setup.planner": "Planificateur & validation",
+  "onboarding.setup.mission": "Ouvrir les missions",
   "empty.title": "Bonjour, je suis {name}.",
   "empty.subtitle":
     "Votre assistant tourne en local sur cette machine. Rien ne quitte votre ordinateur sans votre accord.",

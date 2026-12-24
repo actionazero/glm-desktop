@@ -2,6 +2,36 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.20] — 2026-12-24
+
+### Ajouté
+- **Carte de premier lancement** dans l'état vide du chat : affiche le GPU/VRAM
+  détecté, la RAM, le modèle actif, et propose des raccourcis vers
+  Modèles & Providers, Planificateur & validation (Réglages → Flotte) et
+  Missions. Non bloquante et disponible dans les deux langues.
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo test --workspace` : **690 passés / 0 échec / 24 ignorés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (347 tests / 77 fichiers),
+  `pnpm build` et `pnpm e2e` (40 tests) : OK.
+- `pnpm audit --prod --audit-level=high` et `cargo deny check` : OK ;
+  `cargo audit` : 2 avertissements autorisés, aucune vulnérabilité bloquante.
+
+### Assets
+- `glm-desktop-2.22.20-1-x86_64.pkg.tar.zst` (`20 906 231` octets, SHA256
+  `85434fbcc32af37f37dbd3d21e7560849393d1ddfcaa4831178d79e649df3938`) ;
+- `GLM-Desktop_2.22.20_amd64.AppImage` (`123 050 488` octets, SHA256
+  `8199b0fa4045306a6da49fc1b2a48e0e200432a018c318d2aeefeafa33d269d9`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.20-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.22.20 OK : `pacman -Q glm-desktop` =
+  `2.22.20-1`, `glm --version` = `glm 2.22.20`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0). AppImage produite
+  par `scripts/build-appimage.sh`, signée GPG.
+
 ## [2.22.19] — 2026-12-24
 
 ### Ajouté

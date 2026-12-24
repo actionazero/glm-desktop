@@ -22,7 +22,14 @@ export function ChatView() {
   const refreshModels = useChatStore((state) => state.refreshModels);
   const loading = useChatStore((state) => state.status === "loading");
   const setView = useAppStore((state) => state.setView);
+  const setSettingsSection = useAppStore((state) => state.setSettingsSection);
+  const hardware = useChatStore((state) => state.hardware);
+  const selectedModel = useChatStore((state) => state.selectedModel);
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
+  const openSettings = (section: string) => {
+    setSettingsSection(section);
+    setView("settings");
+  };
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const [summary, setSummary] = useState<string | null>(null);
@@ -112,6 +119,48 @@ export function ChatView() {
                 <Users size={16} strokeWidth={1.5} />
                 {t("empty.cta.fleet")}
               </button>
+            </div>
+
+            <div className="onboarding-card" aria-label={t("onboarding.setup.title")}>
+              <div className="onboarding-card-head">
+                <div>
+                  <strong>{t("onboarding.setup.title")}</strong>
+                  <p>{t("onboarding.setup.subtitle")}</p>
+                </div>
+                <span className="onboarding-badge">
+                  {selectedModel ?? t("onboarding.setup.modelMissing")}
+                </span>
+              </div>
+              <div className="onboarding-facts">
+                <span>
+                  {hardware?.gpu
+                    ? translate(locale, "onboarding.setup.gpu", {
+                        name: hardware.gpu.name,
+                        vram: (hardware.gpu.totalMib / 1024).toFixed(1),
+                      })
+                    : t("onboarding.setup.noGpu")}
+                </span>
+                <span>
+                  {translate(locale, "onboarding.setup.ram", {
+                    ram: (hardware?.ramTotalMib ? hardware.ramTotalMib / 1024 : 0).toFixed(1),
+                  })}
+                </span>
+              </div>
+              <div className="empty-actions">
+                <button
+                  type="button"
+                  className="cta-button"
+                  onClick={() => openSettings("providers")}
+                >
+                  {t("onboarding.setup.models")}
+                </button>
+                <button type="button" className="cta-button" onClick={() => openSettings("fleet")}>
+                  {t("onboarding.setup.planner")}
+                </button>
+                <button type="button" className="cta-button" onClick={() => setView("missions")}>
+                  {t("onboarding.setup.mission")}
+                </button>
+              </div>
             </div>
 
             <span className="empty-hint">{t("empty.hint")}</span>
