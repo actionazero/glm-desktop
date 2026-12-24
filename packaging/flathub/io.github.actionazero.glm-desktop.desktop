@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=GLM Desktop
+GenericName=Local AI workspace
+GenericName[fr]=Assistant IA local
+Comment=Local-first AI assistant, companion bots and code agent fleet
+Comment[fr]=Assistant local, bots compagnons et flotte d'agents de code
+Exec=glm-desktop
+Icon=io.github.actionazero.glm-desktop
+Terminal=false
+Categories=Utility;
+Keywords=AI;assistant;chat;LLM;Ollama;agents;
+Keywords[fr]=IA;assistant;chat;LLM;Ollama;agents;
+StartupNotify=true
+StartupWMClass=glm-desktop

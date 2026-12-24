@@ -2,6 +2,52 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.23] — 2026-12-24
+
+### Ajouté
+- **Packaging Flathub** dans `packaging/flathub/` : manifeste Flatpak hors
+  ligne (`io.github.actionazero.glm-desktop`), métadonnées AppStream validées
+  (`appstreamcli`), entrée desktop, sources Cargo (556 crates) et pnpm
+  (715 paquets) générées, archive native `pnpm` 12.26.0 x86_64/aarch64.
+- **Script `scripts/flathub-prepare.sh`** : régénère le manifeste pour une
+  release (tag + commit Git épinglés), vérifie les JSON de sources et lance
+  les validations AppStream / desktop / `flatpak-builder-lint`.
+- **Build Flatpak local vérifié** : runtime `org.gnome.Platform//51` + SDK 51
+  et extensions Rust/Node 26.08 ; compilation complète hors ligne, bundle
+  installé et application lancée dans le bac à sable (processus actif après
+  10 s). `flatpak-builder-lint manifest` et `builddir` OK (hors message attendu
+  sur les captures externes non encore miroitées par Flathub).
+- Documentation de préparation et de soumission dans `packaging/flathub/README.md`.
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo clippy -p glm-desktop --features benchmark --all-targets -- -D warnings` :
+  OK.
+- `cargo test --workspace` : **692 passés / 0 échec / 24 ignorés** ;
+  `cargo test -p glm-desktop --features benchmark benchmark::tests` :
+  **9 passés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (**350 tests / 78 fichiers**),
+  `pnpm build` et `pnpm e2e` (40 tests) : OK.
+- `pnpm audit --prod --audit-level=high` et `cargo deny check` : OK ;
+  `cargo audit` : 2 avertissements autorisés, aucune vulnérabilité bloquante.
+- Flatpak : `scripts/flathub-prepare.sh 2.22.22` a validé AppStream, desktop
+  et `flatpak-builder-lint manifest` (aucune erreur) ; build local avec
+  GNOME 51 et extensions 26.08 réussi, lancement dans le bac à sable vérifié.
+
+### Assets
+- `glm-desktop-2.22.23-1-x86_64.pkg.tar.zst` (`20 920 691` octets, SHA256
+  `a0291501a7f0f9c6592e5da58cf52c0d16ae287abf2bec77af93251853647962`) ;
+- `GLM-Desktop_2.22.23_amd64.AppImage` (`123 087 352` octets, SHA256
+  `045d8d164a0ae71426facdbdce9d9e43b328de58a1b3a75715d16c0f1a056ec7`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.23-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.22.23 OK : `pacman -Q glm-desktop` =
+  `2.22.23-1`, `glm --version` = `glm 2.22.23`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0). AppImage produite
+  par `scripts/build-appimage.sh`, signée GPG.
+
 ## [2.22.22] — 2026-12-24
 
 ### Ajouté

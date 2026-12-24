@@ -48,10 +48,12 @@ Aucune clé privée n'est présente dans le dépôt.
      release/*.asc
    ```
 
-Distribution officielle : paquet Arch local et AppImage uniquement. Aucun
-dépôt tiers n'est utilisé ni publié. Après le tag, vérifier l'installation du
-paquet local via `pkexec pacman -U` et consigner les preuves dans le
-CHANGELOG.
+Distribution officielle : paquet Arch local et AppImage. Flathub est préparé
+dans `packaging/flathub/` (manifeste, AppStream, desktop, sources hors ligne,
+script `scripts/flathub-prepare.sh`) mais n'est publié qu'après revue Flathub
+avec le compte GitHub du mainteneur. Après le tag, régénérer le manifeste
+Flatpak (`scripts/flathub-prepare.sh X.Y.Z`), vérifier l'installation du paquet
+local via `pkexec pacman -U` et consigner les preuves dans le CHANGELOG.
 
 ## Vérifier un téléchargement
 
@@ -59,8 +61,8 @@ CHANGELOG.
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.22.22-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.22.22-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.22.23-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.22.23-1-x86_64.pkg.tar.zst
 ```
 
 L'updater intégré vérifie en plus la signature Minisign `.pkg.tar.zst.minisig`

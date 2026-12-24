@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.actionazero.glm-desktop</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>GLM Desktop</name>
+  <summary>Local-first AI workspace for Linux</summary>
+  <summary xml:lang="fr">Assistant IA local, privé par défaut</summary>
+  <developer id="io.github.actionazero">
+    <name>Action Azero</name>
+  </developer>
+  <launchable type="desktop-id">io.github.actionazero.glm-desktop.desktop</launchable>
+  <provides>
+    <binary>glm-desktop</binary>
+  </provides>
+  <url type="homepage">https://actionazero.github.io/glm-desktop/</url>
+  <url type="bugtracker">https://github.com/actionazero/glm-desktop/issues</url>
+  <url type="vcs-browser">https://github.com/actionazero/glm-desktop</url>
+  <url type="help">https://actionazero.github.io/glm-desktop/manuel.html</url>
+  <description>
+    <p>
+      GLM Desktop is a local-first, private-by-default AI workspace for Linux.
+      It combines a multi-provider chat, persistent supervised missions, a fleet
+      of headless CLI agents, local models and connectors in a single desktop app.
+    </p>
+    <p>Features:</p>
+    <ul>
+      <li>Supervised missions with DAG planning, Git worktrees and deterministic verification</li>
+      <li>17 headless CLI agent adapters with cost metering and reproducible benchmarks</li>
+      <li>Local models with VRAM-tier presets, planner capability validation and per-model thinking mode</li>
+      <li>36 built-in skills, 52 tools, 9 MCP servers and a local read-only MCP gateway</li>
+      <li>15 service connectors, hybrid RAG over documents, voice dictation and synthesis</li>
+      <li>Signed local catalog for MCP servers, skills and bots, plus a filterable audit log</li>
+      <li>Approval-gated tools, sandbox, prompt-injection defenses, zero telemetry</li>
+    </ul>
+    <p xml:lang="fr">
+      GLM Desktop est un espace de travail IA local-first et privé par défaut pour
+      Linux : chat multi-providers, missions supervisées persistantes, flotte
+      d'agents CLI, modèles locaux et connecteurs réunis dans une seule application.
+    </p>
+    <ul>
+      <li xml:lang="fr">Missions supervisées avec planification DAG, worktrees Git et vérification déterministe</li>
+      <li xml:lang="fr">17 adaptateurs d'agents CLI headless avec suivi des coûts et benchmarks reproductibles</li>
+      <li xml:lang="fr">Modèles locaux avec presets par palier VRAM, validation de capacité du planificateur et mode thinking par modèle</li>
+      <li xml:lang="fr">36 compétences intégrées, 52 outils, 9 serveurs MCP et passerelle MCP locale en lecture seule</li>
+      <li xml:lang="fr">15 connecteurs de services, RAG hybride sur documents, dictée et synthèse vocales</li>
+      <li xml:lang="fr">Catalogue local signé MCP/compétences/bots et journal d'audit filtrable</li>
+      <li xml:lang="fr">Outils soumis à approbation, sandbox, défense anti-injection, zéro télémétrie</li>
+    </ul>
+  </description>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Graphite Aurora home screen</caption>
+      <image>https://actionazero.github.io/glm-desktop/screenshots/hero.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Supervised missions and first-mission guide</caption>
+      <image>https://actionazero.github.io/glm-desktop/screenshots/missions.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Settings and privacy controls</caption>
+      <image>https://actionazero.github.io/glm-desktop/screenshots/settings.png</image>
+    </screenshot>
+  </screenshots>
+  <keywords>
+    <keyword>AI</keyword>
+    <keyword>assistant</keyword>
+    <keyword>chat</keyword>
+    <keyword>LLM</keyword>
+    <keyword>Ollama</keyword>
+    <keyword>agents</keyword>
+  </keywords>
+  <categories>
+    <category>Utility</category>
+    <category>Development</category>
+    <category>Office</category>
+  </categories>
+  <branding>
+    <color type="primary" scheme_preference="light">#5a4fe0</color>
+    <color type="primary" scheme_preference="dark">#7c6bff</color>
+  </branding>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="2.22.23" date="2026-12-24">
+      <description>
+        <ul>
+          <li>Flathub packaging: AppStream metadata, desktop entry and offline Flatpak manifest</li>
+          <li>Local audit log with filters and signed catalog uninstall</li>
+          <li>First-launch setup card and English website</li>
+        </ul>
+      </description>
+    </release>
+    <release version="2.22.22" date="2026-12-24">
+      <description>
+        <ul>
+          <li>Repeated planner validation with variance measurements for local models</li>
+        </ul>
+      </description>
+    </release>
+    <release version="2.22.21" date="2026-12-24">
+      <description>
+        <ul>
+          <li>Filterable local audit log in Settings</li>
+        </ul>
+      </description>
+    </release>
+  </releases>
+  <update_contact>actionazero@gmail.com</update_contact>
+</component>

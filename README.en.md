@@ -48,12 +48,15 @@ Options: `--dry-run`, `--skip-models`, `--skip-voice`, `--skip-agent`, `--config
 ### Manual installation
 
 Official channels: **local Arch package** and **x86_64 AppImage** (glibc ≥ 2.39).
+A **Flathub** submission is prepared under `packaging/flathub/` (offline manifest,
+AppStream metadata, desktop entry, generated Cargo/pnpm sources) and verified
+with a local Flatpak build.
 
 ```bash
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.22.22-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.22.23-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor
 ```
