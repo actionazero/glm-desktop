@@ -38,6 +38,13 @@ export function ConnectorIcon({ id, size = 13 }: { id: string; size?: number }):
       return <GitBranch size={size} strokeWidth={1.7} />;
     case "slack":
       return <Hash size={size} strokeWidth={1.7} />;
+    case "forgejo":
+    case "gitlab":
+      return <GitBranch size={size} strokeWidth={1.7} />;
+    case "linear":
+      return <FileText size={size} strokeWidth={1.7} />;
+    case "nextcloud":
+      return <FileText size={size} strokeWidth={1.7} />;
     default:
       return <Send size={size} strokeWidth={1.7} />;
   }

@@ -1457,6 +1457,26 @@ export const en: Record<MessageKey, string> = {
     "Read channel history, list channels and post when sending is enabled.",
   "connections.slack.steps":
     "Create a Slack app with a bot token, invite the bot to a channel, then paste the token.",
+  "connections.forgejo.label": "Forgejo",
+  "connections.forgejo.description":
+    "List your repositories, read issues and create an issue on your Forgejo instance.",
+  "connections.forgejo.steps":
+    "Enter your Forgejo instance URL (without /api/v1) and paste a personal access token with repository/issue permissions.",
+  "connections.gitlab.label": "GitLab",
+  "connections.gitlab.description":
+    "List your GitLab projects, read issues and create an issue when sending is enabled.",
+  "connections.gitlab.steps":
+    "Paste a GitLab personal access token (api or read_api scope). The default URL is https://gitlab.com or your instance.",
+  "connections.linear.label": "Linear",
+  "connections.linear.description":
+    "List Linear issues and create an issue in a team when sending is enabled.",
+  "connections.linear.steps":
+    "Paste a Linear personal API key; provide the teamId to create an issue.",
+  "connections.nextcloud.label": "Nextcloud",
+  "connections.nextcloud.description":
+    "List and read your Nextcloud notes, and create a note when sending is enabled.",
+  "connections.nextcloud.steps":
+    "Enter the Nextcloud URL, your username and an app password (Notes app enabled).",
   "tools.connectionPreviewTitle": "Connector send",
   "tools.connectionTarget": "Destination",
   "tools.connectionMessage": "Message to send",

@@ -237,7 +237,9 @@ pub fn capability_for_sync(id: ConnectorId) -> Option<Capability> {
             Some(Capability::ListChannels)
         }
         ConnectorId::Github => Some(Capability::ListRepos),
-        ConnectorId::Notion => Some(Capability::SearchNotes),
+        ConnectorId::Forgejo | ConnectorId::Gitlab => Some(Capability::ListRepos),
+        ConnectorId::Linear => Some(Capability::ReadIssues),
+        ConnectorId::Nextcloud | ConnectorId::Notion => Some(Capability::SearchNotes),
         ConnectorId::Gmail
         | ConnectorId::GoogleCalendar
         | ConnectorId::Imap
@@ -1412,9 +1414,9 @@ mod tests {
     use crate::state::AppState;
 
     #[test]
-    fn exposes_twelve_views() {
+    fn exposes_fifteen_views() {
         let views: Vec<_> = ConnectorId::ALL.into_iter().map(empty_view).collect();
-        assert_eq!(views.len(), 11);
+        assert_eq!(views.len(), 15);
         assert!(views.iter().all(|view| !view.capabilities.is_empty()));
         assert!(views.iter().all(|view| !view.send_allowed));
         assert_eq!(
@@ -1422,7 +1424,7 @@ mod tests {
                 .iter()
                 .filter(|view| view.status == "needs-auth")
                 .count(),
-            11
+            15
         );
     }
 
@@ -1444,7 +1446,7 @@ mod tests {
         let db = Db::open(directory.path().join("glm.db")).expect("db");
         let manager = ConnectionManager::new(Arc::new(db));
         let views = manager.list().expect("list");
-        assert_eq!(views.len(), 11);
+        assert_eq!(views.len(), 15);
         assert!(views
             .iter()
             .all(|view| view.status == "needs-auth" || view.status == "connected"));

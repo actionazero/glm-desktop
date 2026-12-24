@@ -80,12 +80,12 @@ registre backend ; la boucle est bornée à 8 itérations et chaque appel
 destructif exige une approbation UI. Le coût et les tokens de tous les tours
 sont cumulés sur le message assistant.
 
-## Connecteurs (11 services)
+## Connecteurs (15 services)
 
 Les connecteurs sont documentés par le crate `glm-connect` et exposés dans
-Réglages → Connexions. Onze services sont disponibles : Telegram, WhatsApp,
+Réglages → Connexions. Quinze services sont disponibles : Telegram, WhatsApp,
 Discord, Matrix, Gmail, Google Calendar, IMAP/SMTP, Outlook/M365, Notion,
-GitHub et Slack (Obsidian retiré en 2.7.2).
+GitHub, Slack, Forgejo, GitLab, Linear et Nextcloud (Obsidian retiré en 2.7.2).
 
 | Service | Catégorie | Authentification | Capacités |
 |---|---|---|---|
@@ -100,6 +100,10 @@ GitHub et Slack (Obsidian retiré en 2.7.2).
 | Notion | Productivité | OAuth2 (PKCE loopback) | chercher, lire, créer une page |
 | GitHub | Productivité | Jeton personnel | lister les dépôts, lire/créer une issue |
 | Slack | Productivité | Jeton | lire, envoyer, lister |
+| Forgejo | Productivité | Jeton personnel | lister les dépôts, lire/créer une issue |
+| GitLab | Productivité | Jeton personnel | lister les projets, lire/créer une issue |
+| Linear | Productivité | Clé API personnelle | lire/créer une issue (GraphQL) |
+| Nextcloud | Productivité | Identifiant + mot de passe d'application | lister/lire/créer des notes |
 
 - **Secrets** : jeton/mot de passe et client secret OAuth uniquement dans le
   Secret Service (`service=glm-desktop`, `account=connection/<service>`), jamais
@@ -123,8 +127,10 @@ GitHub et Slack (Obsidian retiré en 2.7.2).
   l'action à effectuer.
 - **Limites** : WhatsApp nécessite la passerelle Baileys locale ; Gmail,
   Calendar, Outlook, Notion et Slack exigent votre propre application
-  développeur OAuth ; seuls Telegram (réel) et GitHub (PAT réel) ont été validés
-  contre les services en ligne, les autres via mocks/unités.
+  développeur OAuth ; Telegram (réel) et GitHub (PAT réel) ont été validés
+  contre les services en ligne. Les nouveaux connecteurs Forgejo, GitLab,
+  Linear et Nextcloud sont couverts par les tests de registre/exécution mais
+  n'ont pas encore été testés contre de vrais comptes.
 
 ## Limites connues
 

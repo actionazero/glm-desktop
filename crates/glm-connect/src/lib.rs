@@ -59,10 +59,14 @@ pub enum ConnectorId {
     Notion,
     Github,
     Slack,
+    Forgejo,
+    Gitlab,
+    Linear,
+    Nextcloud,
 }
 
 impl ConnectorId {
-    pub const ALL: [ConnectorId; 11] = [
+    pub const ALL: [ConnectorId; 15] = [
         ConnectorId::Telegram,
         ConnectorId::Whatsapp,
         ConnectorId::Discord,
@@ -74,6 +78,10 @@ impl ConnectorId {
         ConnectorId::Notion,
         ConnectorId::Github,
         ConnectorId::Slack,
+        ConnectorId::Forgejo,
+        ConnectorId::Gitlab,
+        ConnectorId::Linear,
+        ConnectorId::Nextcloud,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -89,6 +97,10 @@ impl ConnectorId {
             ConnectorId::Notion => "notion",
             ConnectorId::Github => "github",
             ConnectorId::Slack => "slack",
+            ConnectorId::Forgejo => "forgejo",
+            ConnectorId::Gitlab => "gitlab",
+            ConnectorId::Linear => "linear",
+            ConnectorId::Nextcloud => "nextcloud",
         }
     }
 
@@ -110,6 +122,10 @@ impl ConnectorId {
             ConnectorId::Notion => "Notion",
             ConnectorId::Github => "GitHub",
             ConnectorId::Slack => "Slack",
+            ConnectorId::Forgejo => "Forgejo",
+            ConnectorId::Gitlab => "GitLab",
+            ConnectorId::Linear => "Linear",
+            ConnectorId::Nextcloud => "Nextcloud",
         }
     }
 
@@ -126,6 +142,10 @@ impl ConnectorId {
             ConnectorId::Notion => "file-text",
             ConnectorId::Github => "github",
             ConnectorId::Slack => "hash",
+            ConnectorId::Forgejo => "git-branch",
+            ConnectorId::Gitlab => "git-branch",
+            ConnectorId::Linear => "list",
+            ConnectorId::Nextcloud => "file-text",
         }
     }
 
@@ -139,9 +159,13 @@ impl ConnectorId {
             | ConnectorId::GoogleCalendar
             | ConnectorId::Imap
             | ConnectorId::Outlook => Category::EmailCalendar,
-            ConnectorId::Notion | ConnectorId::Github | ConnectorId::Slack => {
-                Category::Productivity
-            }
+            ConnectorId::Notion
+            | ConnectorId::Github
+            | ConnectorId::Slack
+            | ConnectorId::Forgejo
+            | ConnectorId::Gitlab
+            | ConnectorId::Linear
+            | ConnectorId::Nextcloud => Category::Productivity,
         }
     }
 
@@ -151,7 +175,7 @@ impl ConnectorId {
             | ConnectorId::GoogleCalendar
             | ConnectorId::Outlook
             | ConnectorId::Notion => AuthKind::OAuth2,
-            ConnectorId::Imap => AuthKind::Password,
+            ConnectorId::Imap | ConnectorId::Nextcloud => AuthKind::Password,
             ConnectorId::Whatsapp => AuthKind::Gateway,
             _ => AuthKind::Token,
         }
@@ -171,6 +195,9 @@ impl ConnectorId {
             ConnectorId::Outlook => &[ReadMessages, SendMessage, ReadEvents],
             ConnectorId::Notion => &[SearchNotes, ReadNote, CreatePage],
             ConnectorId::Github => &[ListRepos, ReadIssues, CreateIssue],
+            ConnectorId::Forgejo | ConnectorId::Gitlab => &[ListRepos, ReadIssues, CreateIssue],
+            ConnectorId::Linear => &[ReadIssues, CreateIssue],
+            ConnectorId::Nextcloud => &[SearchNotes, ReadNote, CreateNote],
         }
     }
 
@@ -185,8 +212,12 @@ impl ConnectorId {
             ConnectorId::Notion => Some("https://api.notion.com/v1"),
             ConnectorId::Github => Some("https://api.github.com"),
             ConnectorId::Matrix => Some("https://matrix.org"),
-            ConnectorId::Imap => None,
-            ConnectorId::Whatsapp => None,
+            ConnectorId::Gitlab => Some("https://gitlab.com"),
+            ConnectorId::Linear => Some("https://api.linear.app"),
+            ConnectorId::Forgejo
+            | ConnectorId::Nextcloud
+            | ConnectorId::Imap
+            | ConnectorId::Whatsapp => None,
         }
     }
 }
@@ -244,6 +275,7 @@ pub enum Capability {
     ReadIssues,
     CreateIssue,
     CreatePage,
+    CreateNote,
 }
 
 impl Capability {
@@ -261,6 +293,7 @@ impl Capability {
             Capability::ReadIssues => "read_issues",
             Capability::CreateIssue => "create_issue",
             Capability::CreatePage => "create_page",
+            Capability::CreateNote => "create_note",
         }
     }
 
@@ -272,6 +305,7 @@ impl Capability {
                 | Capability::AppendNote
                 | Capability::CreateIssue
                 | Capability::CreatePage
+                | Capability::CreateNote
         )
     }
 }
@@ -716,11 +750,31 @@ fn identity_from_ping(id: ConnectorId, value: &Value) -> Option<String> {
             .filter(|entry| !entry.is_empty())
             .map(str::to_string)
     };
+    if id == ConnectorId::Linear {
+        return value
+            .pointer("/data/viewer/name")
+            .or_else(|| value.pointer("/data/viewer/email"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|entry| !entry.is_empty())
+            .map(str::to_string);
+    }
+    if id == ConnectorId::Nextcloud {
+        return value
+            .pointer("/ocs/data/id")
+            .or_else(|| value.pointer("/ocs/data/displayname"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|entry| !entry.is_empty())
+            .map(str::to_string);
+    }
     match id {
         ConnectorId::Telegram => text("/username")
             .map(|username| format!("@{username}"))
             .or_else(|| text("/first_name")),
         ConnectorId::Github => text("/login"),
+        ConnectorId::Forgejo => text("/login").or_else(|| text("/username")),
+        ConnectorId::Gitlab => text("/username").or_else(|| text("/name")),
         ConnectorId::Discord => text("/username"),
         ConnectorId::Slack => text("/user"),
         ConnectorId::Matrix => text("/user_id"),
@@ -772,6 +826,22 @@ impl HttpConnection {
                 request = request
                     .header("Authorization", format!("Bearer {}", self.bearer()?))
                     .header("Notion-Version", "2022-06-28");
+            }
+            ConnectorId::Forgejo => {
+                request = request.header("Authorization", format!("token {}", self.bearer()?));
+            }
+            ConnectorId::Gitlab => {
+                request = request.header("PRIVATE-TOKEN", self.bearer()?);
+            }
+            ConnectorId::Linear => {
+                request = request.header("Authorization", self.bearer()?);
+            }
+            ConnectorId::Nextcloud => {
+                let credentials = format!("{}:{}", self.config.username.trim(), self.bearer()?);
+                let encoded = base64::engine::general_purpose::STANDARD.encode(credentials);
+                request = request
+                    .header("Authorization", format!("Basic {encoded}"))
+                    .header("OCS-APIRequest", "true");
             }
             _ => {
                 if !self.token.secret().is_empty() {
@@ -857,6 +927,16 @@ impl HttpConnection {
             ConnectorId::GoogleCalendar => self.get("/calendar/v3/users/me/calendarList").await?,
             ConnectorId::Outlook => self.get("/me").await?,
             ConnectorId::Notion => self.get("/users/me").await?,
+            ConnectorId::Forgejo => self.get("/api/v1/user").await?,
+            ConnectorId::Gitlab => self.get("/api/v4/user").await?,
+            ConnectorId::Linear => {
+                self.post(
+                    "/graphql",
+                    json!({ "query": "query { viewer { id name email } }" }),
+                )
+                .await?
+            }
+            ConnectorId::Nextcloud => self.get("/ocs/v2.php/cloud/user?format=json").await?,
             ConnectorId::Imap => return Err(ConnectError::Denied("IMAP géré séparément".into())),
             ConnectorId::Whatsapp => {
                 return Err(ConnectError::Denied(
@@ -1085,6 +1165,106 @@ impl HttpConnection {
                 )
                 .await?
             }
+            (ConnectorId::Forgejo, Capability::ListRepos) => {
+                self.get(&format!("/api/v1/user/repos?limit={limit}"))
+                    .await?
+            }
+            (ConnectorId::Forgejo, Capability::ReadIssues) => {
+                self.get(&format!(
+                    "/api/v1/repos/{}/issues?state=all&limit={limit}",
+                    text(args, "repo")
+                ))
+                .await?
+            }
+            (ConnectorId::Forgejo, Capability::CreateIssue) => {
+                self.post(
+                    &format!("/api/v1/repos/{}/issues", text(args, "repo")),
+                    json!({ "title": text(args, "title"), "body": text(args, "text") }),
+                )
+                .await?
+            }
+            (ConnectorId::Gitlab, Capability::ListRepos) => {
+                self.get(&format!(
+                    "/api/v4/projects?membership=true&per_page={limit}&simple=true"
+                ))
+                .await?
+            }
+            (ConnectorId::Gitlab, Capability::ReadIssues) => {
+                let repo = text(args, "repo");
+                let project = urlencoding::encode(&repo);
+                self.get(&format!("/api/v4/projects/{project}/issues?per_page={limit}"))
+                    .await?
+            }
+            (ConnectorId::Gitlab, Capability::CreateIssue) => {
+                let repo = text(args, "repo");
+                let project = urlencoding::encode(&repo);
+                self.post(
+                    &format!("/api/v4/projects/{project}/issues"),
+                    json!({ "title": text(args, "title"), "description": text(args, "text") }),
+                )
+                .await?
+            }
+            (ConnectorId::Linear, Capability::ReadIssues) => {
+                self.post(
+                    "/graphql",
+                    json!({
+                        "query": "query Issues($first: Int!) { issues(first: $first) { nodes { identifier title state { name } url } } }",
+                        "variables": { "first": limit }
+                    }),
+                )
+                .await?
+            }
+            (ConnectorId::Linear, Capability::CreateIssue) => {
+                let team_id = ["team_id", "teamId", "team"]
+                    .iter()
+                    .find_map(|key| args.get(*key).and_then(Value::as_str))
+                    .unwrap_or("")
+                    .to_string();
+                self.post(
+                    "/graphql",
+                    json!({
+                        "query": "mutation IssueCreate($teamId: String!, $title: String!, $description: String) { issueCreate(input: { teamId: $teamId, title: $title, description: $description }) { success issue { identifier title url } } }",
+                        "variables": {
+                            "teamId": team_id,
+                            "title": text(args, "title"),
+                            "description": text(args, "text")
+                        }
+                    }),
+                )
+                .await?
+            }
+            (ConnectorId::Nextcloud, Capability::SearchNotes) => {
+                let category = text(args, "category");
+                let path = if category.trim().is_empty() {
+                    "/index.php/apps/notes/api/v1/notes".to_string()
+                } else {
+                    format!(
+                        "/index.php/apps/notes/api/v1/notes?category={}",
+                        urlencoding::encode(category.trim())
+                    )
+                };
+                self.get(&path).await?
+            }
+            (ConnectorId::Nextcloud, Capability::ReadNote) => {
+                let note_id = match args.get("id") {
+                    Some(Value::String(value)) => value.trim().to_string(),
+                    Some(Value::Number(value)) => value.to_string(),
+                    _ => String::new(),
+                };
+                self.get(&format!("/index.php/apps/notes/api/v1/notes/{note_id}"))
+                    .await?
+            }
+            (ConnectorId::Nextcloud, Capability::CreateNote) => {
+                self.post(
+                    "/index.php/apps/notes/api/v1/notes",
+                    json!({
+                        "title": text(args, "title"),
+                        "category": text(args, "category"),
+                        "content": text(args, "text")
+                    }),
+                )
+                .await?
+            }
             _ => {
                 return Err(ConnectError::Denied(format!(
                     "Capacité {} non disponible pour {}",
@@ -1105,14 +1285,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn registry_contains_eleven_connectors() {
-        assert_eq!(ConnectorId::ALL.len(), 11);
+    fn registry_contains_fifteen_connectors() {
+        assert_eq!(ConnectorId::ALL.len(), 15);
         let infos = connector_infos();
-        assert_eq!(infos.len(), 11);
+        assert_eq!(infos.len(), 15);
         assert!(infos.iter().all(|info| !info.capabilities.is_empty()));
         assert_eq!(
             ConnectorId::from_str("google-calendar"),
             Some(ConnectorId::GoogleCalendar)
+        );
+        assert_eq!(ConnectorId::from_str("forgejo"), Some(ConnectorId::Forgejo));
+        assert_eq!(ConnectorId::from_str("gitlab"), Some(ConnectorId::Gitlab));
+        assert_eq!(ConnectorId::from_str("linear"), Some(ConnectorId::Linear));
+        assert_eq!(
+            ConnectorId::from_str("nextcloud"),
+            Some(ConnectorId::Nextcloud)
         );
     }
 
@@ -1120,7 +1307,38 @@ mod tests {
     fn write_capabilities_require_approval() {
         assert!(Capability::SendMessage.requires_approval());
         assert!(Capability::AppendNote.requires_approval());
+        assert!(Capability::CreateNote.requires_approval());
+        assert!(Capability::CreateIssue.requires_approval());
         assert!(!Capability::ReadMessages.requires_approval());
+    }
+
+    #[test]
+    fn new_forge_and_productivity_connectors_have_expected_capabilities() {
+        let info = |id| connector_info(id);
+        let forgejo = info(ConnectorId::Forgejo);
+        assert_eq!(forgejo.category, Category::Productivity);
+        assert_eq!(forgejo.auth, AuthKind::Token);
+        assert!(forgejo.capabilities.contains(&"list_repos".to_string()));
+        assert!(forgejo.capabilities.contains(&"create_issue".to_string()));
+
+        let gitlab = info(ConnectorId::Gitlab);
+        assert_eq!(
+            gitlab.default_base_url.as_deref(),
+            Some("https://gitlab.com")
+        );
+
+        let linear = info(ConnectorId::Linear);
+        assert_eq!(
+            linear.default_base_url.as_deref(),
+            Some("https://api.linear.app")
+        );
+        assert!(linear.capabilities.contains(&"read_issues".to_string()));
+        assert!(!linear.capabilities.contains(&"list_repos".to_string()));
+
+        let nextcloud = info(ConnectorId::Nextcloud);
+        assert_eq!(nextcloud.auth, AuthKind::Password);
+        assert!(nextcloud.capabilities.contains(&"search_notes".to_string()));
+        assert!(nextcloud.capabilities.contains(&"create_note".to_string()));
     }
 
     #[test]

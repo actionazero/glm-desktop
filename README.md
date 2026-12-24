@@ -46,6 +46,8 @@
 > thinking automatique par modèle (Auto / Désactivé / Activé).
 > **2.22.16** : presets de modèles locaux par palier VRAM et passerelle MCP
 > locale enrichie (prompts, documents, missions).
+> **2.22.17** : 4 nouveaux connecteurs Forgejo, GitLab, Linear et Nextcloud
+> (15 services au total).
 
 **Sommaire :** [L'essentiel](#-lessentiel) · [Périmètre et modèle local](#-périmètre-et-niveaux-de-support) · [Captures](#-captures) · [Mode d'emploi](#-mode-demploi-complet) · [Installation](#-installation) · [Démarrage rapide](#-démarrage-rapide) · [Documentation](#-documentation) · [Qualité](#-qualité-et-sécurité) · [Développement](#️-développement)
 
@@ -148,7 +150,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,0 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.22.16 · 35 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.22.17 · 35 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -190,13 +192,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.22.16-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.22.16
+pkexec pacman -U glm-desktop-2.22.17-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.22.17
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.22.16_amd64.AppImage
-./GLM-Desktop_2.22.16_amd64.AppImage
+chmod +x GLM-Desktop_2.22.17_amd64.AppImage
+./GLM-Desktop_2.22.17_amd64.AppImage
 ```
 
 ### Prérequis
@@ -226,8 +228,8 @@ Clé de signature : `1FD5F719C223D0FCA930786D876CA28A37D4704A`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.22.16-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.22.16-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.22.17-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.22.17-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé
@@ -270,7 +272,7 @@ publique embarquée avant d’accepter un paquet.
 - [ARCHITECTURE](docs/ARCHITECTURE.md) — crates, flux, serveur local, données, palette
 - [MODULES](docs/MODULES.md) — périmètre, niveaux de support, modèle local et modules retirés
 - [BENCHMARK](docs/BENCHMARK.md) — tâches, métriques, runner multi-modèles, benchmark de la Flotte (`glm benchmark agents`) et dépôts réels
-- [PROVIDERS](docs/PROVIDERS.md) — providers, tool-calling, 11 connecteurs
+- [PROVIDERS](docs/PROVIDERS.md) — providers, tool-calling, 15 connecteurs
 - [ADAPTERS](docs/ADAPTERS.md) — 17 adaptateurs de la flotte et validation registre
 - [COMPUTER_USE](docs/COMPUTER_USE.md) — captures et contrôle Wayland (KDE et wlroots)
 - [PLUGIN_GUIDE](docs/PLUGIN_GUIDE.md) — plugins déclaratifs, permissions et exemple

@@ -879,6 +879,10 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
                         "repo": { "type": "string" },
                         "parent": { "type": "string" },
                         "id": { "type": "string" },
+                        "category": { "type": "string" },
+                        "team": { "type": "string" },
+                        "team_id": { "type": "string" },
+                        "teamId": { "type": "string" },
                         "limit": { "type": "number" }
                     }),
                     vec![],

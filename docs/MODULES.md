@@ -32,7 +32,7 @@ sans centre de gravité.
 | CLI `glm` & doctor | Cœur validé | Tests CLI, `glm doctor` | Diagnostic, benchmark, plugins, conversations |
 | Plugins déclaratifs | Cœur validé | Tests, guide, exemple | Le moteur est cœur ; les exemples sont à revérifier |
 | Bots compagnons (18) | Étendu | Tests, presets | Couche persona/spécialisation ; hors benchmark agentique |
-| Connecteurs (11) | Étendu | État par service, tests existants | OAuth/dépendances ; ex. WhatsApp demande une dépendance |
+| Connecteurs (15) | Étendu | État par service, tests existants | OAuth/dépendances ; ex. WhatsApp demande une dépendance |
 | Automatisations | Étendu | Tests, planification | Pas de benchmark |
 | Voix (Piper, dictée) | Étendu | Tests, `glm doctor` | Dépend du matériel et des modèles locaux |
 | Galerie d'images | Étendu | Tests, génération locale/cloud | Dépend du matériel ou du provider |

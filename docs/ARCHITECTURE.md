@@ -28,7 +28,7 @@ sessions, traces, coûts, tokens, diffs.
 | `glm-memory` | SQLite (WAL), FTS5, bots, mémoire, RAG, documents, galerie, profils, prompts, automatisations, import | M1–M14 |
 | `glm-voice` | VAD énergétique, phrases, WAV et réglages voix — logique pure | M5 / M11 |
 | `glm-tools` | Outils sandboxés via `bwrap` (primitives) | M2 |
-| `glm-connect` | Connecteurs applicatifs (11 services), OAuth2/PKCE, capacités, sync et approbations | 2.7 |
+| `glm-connect` | Connecteurs applicatifs (15 services), OAuth2/PKCE, capacités, sync et approbations | 2.7 |
 | `glm-server` | Serveur HTTP local compatible OpenAI (auth, SSE, échantillonnage, embeddings, function calling relayé), partagé app/CLI | M14–2.2 |
 | `glm-cli` | Binaire `glm` : diagnostic, benchmark, serveur, chat, import, prompts, plugins | M6 / M14 / T8 |
 | `glm-plugins` | Chargeur déclaratif de plugins de capacité (skills, MCP, bin, permissions) | T8 |
@@ -801,7 +801,7 @@ créer d’index : `sessions`, `messages_fts` + embeddings locaux
 (`search_messages_hybrid`), `document_chunks_fts` (documents), `bots`,
 `skills/`, `connections`, `automations`, `prompts` et une table statique de
 sections de réglages (fr/en), soit **9 groupes**. Chaque groupe est limité
-(8 éléments, 11 connecteurs), récent d’abord à vide ; les messages renvoient
+(8 éléments, 15 connecteurs), récent d’abord à vide ; les messages renvoient
 `sessionId` et `messageId`. Côté UI, `Palette.tsx` est un dialogue modal accessible
 (`combobox`/`listbox`, `aria-activedescendant`), navigable aux flèches,
 Entrée, Home/End, Échap et Tab, avec marge de 35 ms et budget mesuré

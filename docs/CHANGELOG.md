@@ -2,6 +2,44 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.17] — 2026-12-24
+
+### Ajouté
+- **Connecteurs Forgejo, GitLab, Linear et Nextcloud** (15 services au total) :
+  - Forgejo : lister les dépôts, lire/créer une issue (jeton personnel, URL
+    d'instance) ;
+  - GitLab : lister les projets, lire/créer une issue (jeton personnel) ;
+  - Linear : lire/créer une issue via GraphQL (clé API personnelle) ;
+  - Nextcloud : lister/lire/créer des notes (identifiant + mot de passe
+    d'application, Notes activée).
+  - Authentifications dédiées (`token` Forgejo, `PRIVATE-TOKEN` GitLab,
+    `Authorization` Linear, Basic + `OCS-APIRequest` Nextcloud), icônes, i18n
+    FR/EN et schémas d'outils mis à jour.
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo test --workspace` : **687 passés / 0 échec / 24 ignorés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (347 tests / 77 fichiers),
+  `pnpm build` et `pnpm e2e` (40 tests) : OK.
+- `pnpm audit --prod --audit-level=high` et `cargo deny check` : OK ;
+  `cargo audit` : 2 avertissements autorisés, aucune vulnérabilité bloquante.
+
+### Assets
+- `glm-desktop-2.22.17-1-x86_64.pkg.tar.zst` (`20 870 465` octets, SHA256
+  `8efa5ca8a836b3afc742f52a0bb6623459c3c6693a190574cb28f074ef2cb1af`) ;
+- `GLM-Desktop_2.22.17_amd64.AppImage` (`123 030 008` octets, SHA256
+  `991fcc1651e9da9f8ba51f5fc166128b007851b16423826cd81866e2dc4f7078`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.17-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.22.17 OK : `pacman -Q glm-desktop` =
+  `2.22.17-1`, `glm --version` = `glm 2.22.17`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0), 2 modèles de chat,
+  Computer Use ✓, Voix Piper prête, 17 adaptateurs installés sur 17. Les
+  nouveaux connecteurs sont seedés au prochain lancement de l'application
+  (15 services). AppImage produite par `scripts/build-appimage.sh`, signée GPG.
+
 ## [2.22.16] — 2026-12-24
 
 ### Ajouté

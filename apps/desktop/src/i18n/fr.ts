@@ -1481,6 +1481,26 @@ export const fr = {
     "Lire l'historique d'un salon, lister les salons et poster si l'envoi est activé.",
   "connections.slack.steps":
     "Créez une app Slack avec un bot token, invitez le bot dans un salon, puis collez le jeton.",
+  "connections.forgejo.label": "Forgejo",
+  "connections.forgejo.description":
+    "Lister vos dépôts, lire les issues et créer une issue sur votre instance Forgejo.",
+  "connections.forgejo.steps":
+    "Renseignez l'URL de votre instance Forgejo (sans /api/v1) et collez un jeton d'accès personnel avec les droits dépôts/issues.",
+  "connections.gitlab.label": "GitLab",
+  "connections.gitlab.description":
+    "Lister vos projets GitLab, lire les issues et créer une issue si l'envoi est activé.",
+  "connections.gitlab.steps":
+    "Collez un jeton d'accès personnel GitLab (scope api ou read_api). L'URL par défaut est https://gitlab.com ou votre instance.",
+  "connections.linear.label": "Linear",
+  "connections.linear.description":
+    "Lister les issues Linear et créer une issue dans une équipe si l'envoi est activé.",
+  "connections.linear.steps":
+    "Collez une clé API personnelle Linear ; renseignez l'identifiant d'équipe (teamId) pour créer une issue.",
+  "connections.nextcloud.label": "Nextcloud",
+  "connections.nextcloud.description":
+    "Lister et lire vos notes Nextcloud, et créer une note si l'envoi est activé.",
+  "connections.nextcloud.steps":
+    "Renseignez l'URL Nextcloud, votre identifiant et un mot de passe d'application (application Notes activée).",
   "tools.connectionPreviewTitle": "Envoi via connecteur",
   "tools.connectionTarget": "Destination",
   "tools.connectionMessage": "Message envoyé",
