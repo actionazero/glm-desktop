@@ -2,6 +2,48 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.22] — 2026-12-24
+
+### Ajouté
+- **Validation planificateur répétée** : `glm-agent-benchmark --planner-only
+  --repeat N` enchaîne N validations sur les cinq objectifs et produit un
+  rapport agrégé (`repeats`, `passedRuns`, `perRunPassed`, `meanDurationMs`,
+  `totalDurationMs`, `runs`). Le code de sortie vaut `0` seulement si chaque
+  run atteint le seuil 3/5 ; le format JSON d'un run unique reste inchangé.
+- **Mesures réelles de variance** documentées dans `docs/BENCHMARK.md` :
+  `gemma4:e2b` 5/5 à chaque run (3/3, 16,1 à 29,7 s, moyenne 21,5 s) ;
+  `lfm3:1.7b` 5/5, 5/5, 4/5 (3/3 au seuil, 220,5 à 376,6 s, moyenne 290,5 s,
+  échec `audit` au run 3 sur JSON invalide).
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo clippy -p glm-desktop --features benchmark --all-targets -- -D warnings` :
+  OK.
+- `cargo test --workspace` : **692 passés / 0 échec / 24 ignorés** ;
+  `cargo test -p glm-desktop --features benchmark benchmark::tests` :
+  **9 passés** (dont le nouveau test de répétition planificateur).
+- Validations réelles répétées : `gemma4:e2b` 5/5, 5/5, 5/5 (64,5 s cumulées,
+  moyenne 21,5 s) ; `lfm3:1.7b` 5/5, 5/5, 4/5 (871,4 s cumulées, moyenne
+  290,5 s, échec `audit` au run 3).
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (**350 tests / 78 fichiers**),
+  `pnpm build` et `pnpm e2e` (40 tests) : OK.
+- `pnpm audit --prod --audit-level=high` et `cargo deny check` : OK ;
+  `cargo audit` : 2 avertissements autorisés, aucune vulnérabilité bloquante.
+
+### Assets
+- `glm-desktop-2.22.22-1-x86_64.pkg.tar.zst` (`20 922 369` octets, SHA256
+  `9fe1f2b7be6878d4261c4aa6ef1695fd89df59e9b79e69b69dc76c763a80b70c`) ;
+- `GLM-Desktop_2.22.22_amd64.AppImage` (`123 087 352` octets, SHA256
+  `f57773818927b1c70135bfaedb66a524ce14a8d4c895decaad028c0ba90966d9`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.22-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.22.22 OK : `pacman -Q glm-desktop` =
+  `2.22.22-1`, `glm --version` = `glm 2.22.22`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0). AppImage produite
+  par `scripts/build-appimage.sh`, signée GPG.
+
 ## [2.22.21] — 2026-12-24
 
 ### Ajouté

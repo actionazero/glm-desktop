@@ -1,0 +1,147 @@
+{
+  "providerId": "ollama-local",
+  "model": "lfm3:1.7b",
+  "repeats": 3,
+  "required": 3,
+  "passedRuns": 3,
+  "perRunPassed": [5, 5, 4],
+  "meanDurationMs": 290476,
+  "totalDurationMs": 871430,
+  "runs": [
+    {
+      "providerId": "ollama-local",
+      "model": "lfm3:1.7b",
+      "passed": 5,
+      "total": 5,
+      "required": 3,
+      "checkedAt": 1798126610282,
+      "cases": [
+        {
+          "id": "bug-fix",
+          "passed": true,
+          "tasks": 4,
+          "error": null,
+          "durationMs": 29071
+        },
+        {
+          "id": "document",
+          "passed": true,
+          "tasks": 10,
+          "error": null,
+          "durationMs": 105062
+        },
+        {
+          "id": "audit",
+          "passed": true,
+          "tasks": 3,
+          "error": null,
+          "durationMs": 23935
+        },
+        {
+          "id": "research",
+          "passed": true,
+          "tasks": 2,
+          "error": null,
+          "durationMs": 15814
+        },
+        {
+          "id": "long-mission",
+          "passed": true,
+          "tasks": 10,
+          "error": null,
+          "durationMs": 100455
+        }
+      ]
+    },
+    {
+      "providerId": "ollama-local",
+      "model": "lfm3:1.7b",
+      "passed": 5,
+      "total": 5,
+      "required": 3,
+      "checkedAt": 1798126830827,
+      "cases": [
+        {
+          "id": "bug-fix",
+          "passed": true,
+          "tasks": 7,
+          "error": null,
+          "durationMs": 92105
+        },
+        {
+          "id": "document",
+          "passed": true,
+          "tasks": 2,
+          "error": null,
+          "durationMs": 14300
+        },
+        {
+          "id": "audit",
+          "passed": true,
+          "tasks": 3,
+          "error": null,
+          "durationMs": 16560
+        },
+        {
+          "id": "research",
+          "passed": true,
+          "tasks": 2,
+          "error": null,
+          "durationMs": 15032
+        },
+        {
+          "id": "long-mission",
+          "passed": true,
+          "tasks": 8,
+          "error": null,
+          "durationMs": 82544
+        }
+      ]
+    },
+    {
+      "providerId": "ollama-local",
+      "model": "lfm3:1.7b",
+      "passed": 4,
+      "total": 5,
+      "required": 3,
+      "checkedAt": 1798127207382,
+      "cases": [
+        {
+          "id": "bug-fix",
+          "passed": true,
+          "tasks": 9,
+          "error": null,
+          "durationMs": 104844
+        },
+        {
+          "id": "document",
+          "passed": true,
+          "tasks": 2,
+          "error": null,
+          "durationMs": 13057
+        },
+        {
+          "id": "audit",
+          "passed": false,
+          "tasks": null,
+          "error": "planificateur invalide après 2 tentatives : JSON invalide : key must be a string at line 4 column 5",
+          "durationMs": 111771
+        },
+        {
+          "id": "research",
+          "passed": true,
+          "tasks": 2,
+          "error": null,
+          "durationMs": 15648
+        },
+        {
+          "id": "long-mission",
+          "passed": true,
+          "tasks": 3,
+          "error": null,
+          "durationMs": 131232
+        }
+      ]
+    }
+  ]
+}

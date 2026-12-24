@@ -1,0 +1,147 @@
+{
+  "providerId": "ollama-local",
+  "model": "gemma4:e2b",
+  "repeats": 3,
+  "required": 3,
+  "passedRuns": 3,
+  "perRunPassed": [5, 5, 5],
+  "meanDurationMs": 21516,
+  "totalDurationMs": 64549,
+  "runs": [
+    {
+      "providerId": "ollama-local",
+      "model": "gemma4:e2b",
+      "passed": 5,
+      "total": 5,
+      "required": 3,
+      "checkedAt": 1798126300823,
+      "cases": [
+        {
+          "id": "bug-fix",
+          "passed": true,
+          "tasks": 5,
+          "error": null,
+          "durationMs": 16878
+        },
+        {
+          "id": "document",
+          "passed": true,
+          "tasks": 3,
+          "error": null,
+          "durationMs": 2285
+        },
+        {
+          "id": "audit",
+          "passed": true,
+          "tasks": 4,
+          "error": null,
+          "durationMs": 3389
+        },
+        {
+          "id": "research",
+          "passed": true,
+          "tasks": 2,
+          "error": null,
+          "durationMs": 1623
+        },
+        {
+          "id": "long-mission",
+          "passed": true,
+          "tasks": 4,
+          "error": null,
+          "durationMs": 5518
+        }
+      ]
+    },
+    {
+      "providerId": "ollama-local",
+      "model": "gemma4:e2b",
+      "passed": 5,
+      "total": 5,
+      "required": 3,
+      "checkedAt": 1798126316917,
+      "cases": [
+        {
+          "id": "bug-fix",
+          "passed": true,
+          "tasks": 3,
+          "error": null,
+          "durationMs": 2873
+        },
+        {
+          "id": "document",
+          "passed": true,
+          "tasks": 3,
+          "error": null,
+          "durationMs": 2297
+        },
+        {
+          "id": "audit",
+          "passed": true,
+          "tasks": 4,
+          "error": null,
+          "durationMs": 3465
+        },
+        {
+          "id": "research",
+          "passed": true,
+          "tasks": 4,
+          "error": null,
+          "durationMs": 3349
+        },
+        {
+          "id": "long-mission",
+          "passed": true,
+          "tasks": 4,
+          "error": null,
+          "durationMs": 4107
+        }
+      ]
+    },
+    {
+      "providerId": "ollama-local",
+      "model": "gemma4:e2b",
+      "passed": 5,
+      "total": 5,
+      "required": 3,
+      "checkedAt": 1798126335687,
+      "cases": [
+        {
+          "id": "bug-fix",
+          "passed": true,
+          "tasks": 4,
+          "error": null,
+          "durationMs": 3855
+        },
+        {
+          "id": "document",
+          "passed": true,
+          "tasks": 2,
+          "error": null,
+          "durationMs": 1621
+        },
+        {
+          "id": "audit",
+          "passed": true,
+          "tasks": 5,
+          "error": null,
+          "durationMs": 4441
+        },
+        {
+          "id": "research",
+          "passed": true,
+          "tasks": 4,
+          "error": null,
+          "durationMs": 3237
+        },
+        {
+          "id": "long-mission",
+          "passed": true,
+          "tasks": 4,
+          "error": null,
+          "durationMs": 5611
+        }
+      ]
+    }
+  ]
+}

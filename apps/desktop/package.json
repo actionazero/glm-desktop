@@ -1,6 +1,6 @@
 {
   "name": "@glm/desktop",
-  "version": "2.22.21",
+  "version": "2.22.22",
   "private": true,
   "type": "module",
   "scripts": {

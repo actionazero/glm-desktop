@@ -267,6 +267,65 @@ pub fn task_infos() -> Vec<BenchmarkTaskInfo> {
         .collect()
 }
 
+/// Synthèse de plusieurs validations du planificateur (`--planner-only --repeat N`).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlannerRepeatReport {
+    pub provider_id: String,
+    pub model: String,
+    pub repeats: usize,
+    pub required: usize,
+    pub passed_runs: usize,
+    pub per_run_passed: Vec<usize>,
+    pub mean_duration_ms: u64,
+    pub total_duration_ms: u64,
+    pub runs: Vec<crate::planner_capability::PlannerCapabilityReport>,
+}
+
+fn summarize_planner_runs(
+    runs: Vec<crate::planner_capability::PlannerCapabilityReport>,
+) -> PlannerRepeatReport {
+    let first = runs.first();
+    let provider_id = first
+        .map(|report| report.provider_id.clone())
+        .unwrap_or_default();
+    let model = first.map(|report| report.model.clone()).unwrap_or_default();
+    let required = first.map(|report| report.required).unwrap_or(0);
+    let repeats = runs.len();
+    let per_run_passed: Vec<usize> = runs.iter().map(|report| report.passed).collect();
+    let passed_runs = runs
+        .iter()
+        .filter(|report| report.required > 0 && report.passed >= report.required)
+        .count();
+    let durations: Vec<u64> = runs
+        .iter()
+        .map(|report| {
+            report
+                .cases
+                .iter()
+                .map(|case| case.duration_ms)
+                .sum::<u64>()
+        })
+        .collect();
+    let total_duration_ms = durations.iter().sum();
+    let mean_duration_ms = if repeats > 0 {
+        total_duration_ms / repeats as u64
+    } else {
+        0
+    };
+    PlannerRepeatReport {
+        provider_id,
+        model,
+        repeats,
+        required,
+        passed_runs,
+        per_run_passed,
+        mean_duration_ms,
+        total_duration_ms,
+        runs,
+    }
+}
+
 pub async fn run_cli(args: Vec<String>) -> Result<i32, String> {
     let mut options = parse_args(args)?;
     if options.task_ids.contains(&"--list".to_string()) {
@@ -280,25 +339,71 @@ pub async fn run_cli(args: Vec<String>) -> Result<i32, String> {
             .unwrap_or_else(|| glm_core::data_dir().join(glm_memory::DATABASE_FILE));
         let db = Db::open(&source_db).map_err(|error| error.to_string())?;
         let state = AppState::new(db);
-        let report = crate::planner_capability::validate_planner_capability(
-            &state,
-            options.provider_id.as_deref(),
-            options.model.as_deref(),
-        )
-        .await?;
+        if options.repeat <= 1 {
+            let report = crate::planner_capability::validate_planner_capability(
+                &state,
+                options.provider_id.as_deref(),
+                options.model.as_deref(),
+            )
+            .await?;
+            if let Some(output) = &options.output {
+                write_json(output, &report)?;
+            }
+            if options.json {
+                print_json(&report)?;
+            } else {
+                print_planner_capability(&report);
+            }
+            return Ok(if report.passed >= report.required {
+                0
+            } else {
+                1
+            });
+        }
+        let mut runs = Vec::with_capacity(options.repeat);
+        for run in 1..=options.repeat {
+            if !options.json {
+                eprintln!(
+                    "  · validation planificateur (run {run}/{})…",
+                    options.repeat
+                );
+            }
+            runs.push(
+                crate::planner_capability::validate_planner_capability(
+                    &state,
+                    options.provider_id.as_deref(),
+                    options.model.as_deref(),
+                )
+                .await?,
+            );
+        }
+        let summary = summarize_planner_runs(runs);
         if let Some(output) = &options.output {
-            write_json(output, &report)?;
+            write_json(output, &summary)?;
         }
         if options.json {
-            print_json(&report)?;
+            print_json(&summary)?;
         } else {
-            print_planner_capability(&report);
+            for (index, report) in summary.runs.iter().enumerate() {
+                println!("Run {}/{}", index + 1, summary.repeats);
+                print_planner_capability(report);
+            }
+            println!(
+                "Synthèse — {} / {} : {}/{} runs au seuil {}/5 · {} ms cumulés · {} ms moyens",
+                summary.provider_id,
+                summary.model,
+                summary.passed_runs,
+                summary.repeats,
+                summary.required,
+                summary.total_duration_ms,
+                summary.mean_duration_ms
+            );
         }
-        return Ok(if report.passed >= report.required {
-            0
-        } else {
-            1
-        });
+        let all_above_threshold = summary
+            .runs
+            .iter()
+            .all(|report| report.required > 0 && report.passed >= report.required);
+        return Ok(if all_above_threshold { 0 } else { 1 });
     }
     if options.repeat > 1 && options.targets.is_empty() {
         match (&options.provider_id, &options.model) {
@@ -573,11 +678,10 @@ fn parse_args(args: Vec<String>) -> Result<BenchmarkOptions, String> {
         && (options.dry_run
             || options.repo.is_some()
             || !options.targets.is_empty()
-            || options.repeat > 1
             || options.task_ids.iter().any(|id| id != "--list"))
     {
         return Err(
-            "--planner-only ne se combine ni avec --target, --repo, --task, --repeat, ni --dry-run."
+            "--planner-only ne se combine ni avec --target, --repo, --task, ni --dry-run."
                 .to_string(),
         );
     }
@@ -637,7 +741,7 @@ Options :\n\
   --acceptance <texte> Critères d'acceptation (dépôt réel)\n\
   --verify <commande> Commande de vérification déterministe (dépôt réel)\n\
   --protect <fichier> Fichier protégé (répétable, dépôt réel)\n\
-  --repeat <n>        Nombre de runs par cible (défaut : 1)\n\
+  --repeat <n>        Nombre de runs par cible ou validations planificateur (défaut : 1)\n\
   --task <id>         Tâche à exécuter (répétable ; défaut : toutes)\n\
   --list              Liste les tâches sans exécuter\n\
   --dry-run           Valide les fixtures (vérification initiale en échec)\n\
@@ -1726,5 +1830,60 @@ mod tests {
         prepare_repository(&target, &spec).expect("clone");
         assert!(target.join("app.py").is_file());
         validate_initial_failure(&target, &spec).expect("échec initial");
+    }
+
+    #[test]
+    fn planner_only_accepts_repeat_and_summarizes_runs() {
+        let options = parse_args(vec![
+            "--planner-only".into(),
+            "--provider".into(),
+            "ollama-local".into(),
+            "--model".into(),
+            "gemma4:e2b".into(),
+            "--repeat".into(),
+            "3".into(),
+        ])
+        .expect("options planificateur répétées");
+        assert!(options.planner_only);
+        assert_eq!(options.repeat, 3);
+        assert!(parse_args(vec![
+            "--planner-only".into(),
+            "--target".into(),
+            "ollama-local".into(),
+            "gemma4:e2b".into(),
+        ])
+        .is_err());
+
+        let run = |passed: usize, durations: [u64; 5]| {
+            crate::planner_capability::PlannerCapabilityReport {
+                provider_id: "ollama-local".into(),
+                model: "gemma4:e2b".into(),
+                passed,
+                total: 5,
+                required: 3,
+                checked_at: 0,
+                cases: durations
+                    .into_iter()
+                    .enumerate()
+                    .map(
+                        |(index, duration_ms)| crate::planner_capability::PlannerCapabilityCase {
+                            id: format!("case-{index}"),
+                            passed: index < passed,
+                            tasks: (index < passed).then_some(3),
+                            error: None,
+                            duration_ms,
+                        },
+                    )
+                    .collect(),
+            }
+        };
+        let summary =
+            summarize_planner_runs(vec![run(5, [10, 10, 10, 10, 10]), run(3, [5, 5, 5, 5, 5])]);
+        assert_eq!(summary.repeats, 2);
+        assert_eq!(summary.required, 3);
+        assert_eq!(summary.passed_runs, 2);
+        assert_eq!(summary.per_run_passed, vec![5, 3]);
+        assert_eq!(summary.total_duration_ms, 75);
+        assert_eq!(summary.mean_duration_ms, 37);
     }
 }

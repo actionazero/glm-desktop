@@ -44,6 +44,13 @@ par run). Voir [`docs/BENCHMARK.md`](../../docs/BENCHMARK.md#multi-modèles).
   du planificateur local (2.22.13, `think:false`) sur les 5 objectifs :
   `gemma4:e2b` **5/5** en 33,4 s cumulées ; `lfm3:1.7b` **5/5** en 122,2 s
   (parsing tolérant des listes vides).
+- `planner-repeat-gemma4-e2b-3x.json` : validation planificateur répétée
+  (`--planner-only --repeat 3`, 2.22.22) sur `gemma4:e2b` : **5/5, 5/5, 5/5**
+  (3/3 runs au seuil), 29,7 s / 16,1 s / 18,8 s, moyenne 21,5 s (64,5 s).
+- `planner-repeat-lfm3-1.7b-3x.json` : validation planificateur répétée sur
+  `lfm3:1.7b` : **5/5, 5/5, 4/5** (3/3 runs au seuil 3/5), 274,3 s / 220,5 s /
+  376,6 s, moyenne 290,5 s (871,4 s) ; échec `audit` au run 3 (JSON invalide
+  après 2 tentatives) — variance élevée, un run isolé ne garantit pas 5/5.
 - `lfm3-1.7b-bug-fix.json` : mission locale `bug-fix` avec `lfm3:1.7b` comme
   planificateur et worker, timeout 600 s : échec (638,1 s, 2 sous-agents).
 - `gemma4-e2b-bug-fix-before-verifier-fix.json` : mission locale `bug-fix`

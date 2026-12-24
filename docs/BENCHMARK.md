@@ -145,6 +145,12 @@ total et approbations totales. La sortie texte affiche les succès par run et,
 dans le détail par tâche, `n/N` sur les runs de la cible. Le code de sortie
 reste `0` seulement si toutes les exécutions réussissent toutes les tâches.
 
+`--planner-only --repeat N` répète la validation du planificateur sur les cinq
+objectifs et produit un rapport agrégé (`repeats`, `passedRuns`,
+`perRunPassed`, `meanDurationMs`, `totalDurationMs`, `runs`). Le code de sortie
+vaut `0` seulement si chaque run atteint le seuil de 3/5. Sans `--repeat` (ou
+avec `--repeat 1`), le JSON conserve le format historique d'un seul rapport.
+
 ## Dépôt réel
 
 `--repo <chemin>` remplace les fixtures par un **clone temporaire du HEAD** du
@@ -291,6 +297,27 @@ Résultats réels sur le poste de validation :
 Le plafond de génération du planificateur est fixé à 4 096 tokens.
 `gemma4:e2b` est le planificateur local de référence (**5/5** en 33,4 s sans
 thinking) ; `lfm3:1.7b` est validé (**5/5** en 122,2 s avec `think:false`).
+
+### Validation répétée (2.22.22)
+
+`glm-agent-benchmark --planner-only --provider ollama-local --model <modèle>
+--repeat 3` répète la validation sur les cinq objectifs et agrège les runs
+(`passedRuns`, `perRunPassed`, `meanDurationMs`, `totalDurationMs`). Mesures
+réelles du 24 décembre 2026 sur le poste de validation (16 Go RAM / 6 Go VRAM,
+GTX 1660 Ti), `fleet.plannerThinkingMode=auto` et `think:false` :
+
+| Planificateur | Runs | Validés par run | Runs au seuil 3/5 | Durées par run | Durée moyenne | Total |
+|---|---:|---|---:|---|---:|---:|
+| `gemma4:e2b` | 3 | 5/5, 5/5, 5/5 | 3/3 | 29,7 s · 16,1 s · 18,8 s | 21,5 s | 64,5 s |
+| `lfm3:1.7b` | 3 | 5/5, 5/5, 4/5 | 3/3 | 274,3 s · 220,5 s · 376,6 s | 290,5 s | 871,4 s |
+
+La variance est faible pour `gemma4:e2b` (16,1 à 29,7 s, toujours 5/5) et
+élevée pour `lfm3:1.7b` : le run 3 échoue sur `audit` après 2 tentatives
+(`JSON invalide : key must be a string`) et les durées varient de 220,5 à
+376,6 s. `lfm3:1.7b` reste au-dessus du seuil 3/5 sur les trois runs, mais un
+seul run ne suffit pas à garantir 5/5. Rapports :
+`benchmarks/results/planner-repeat-gemma4-e2b-3x.json` et
+`benchmarks/results/planner-repeat-lfm3-1.7b-3x.json`.
 
 Le benchmark accepte un planificateur distinct du worker :
 
