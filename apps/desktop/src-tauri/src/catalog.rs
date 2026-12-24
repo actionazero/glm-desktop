@@ -357,6 +357,11 @@ pub fn catalog_install(
         }
         other => return Err(format!("type de catalogue inconnu : {other}")),
     };
+    let _ = state.db.record_audit_event(
+        "catalog",
+        "install",
+        &format!("{} : {}", entry.kind, entry.name),
+    );
     Ok(CatalogInstallResult {
         id: entry.id,
         kind: entry.kind,
@@ -438,6 +443,11 @@ pub fn catalog_uninstall(
         }
         other => return Err(format!("type de catalogue inconnu : {other}")),
     };
+    let _ = state.db.record_audit_event(
+        "catalog",
+        "uninstall",
+        &format!("{} : {}", entry.kind, entry.name),
+    );
     Ok(CatalogInstallResult {
         id: entry.id,
         kind: entry.kind,

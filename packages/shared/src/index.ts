@@ -917,6 +917,30 @@ export interface ToolCallRecord {
   createdAt: number;
 }
 
+export interface AuditEventItem {
+  id: string;
+  category: string;
+  action: string;
+  detail: string;
+  createdAt: number;
+}
+
+export interface AuditToolCallItem {
+  id: string;
+  sessionId: string;
+  sessionTitle: string;
+  name: string;
+  arguments: string;
+  result: string;
+  status: string;
+  durationMs: number | null;
+  autoApproved: boolean;
+  security: string | null;
+  errorClass: string | null;
+  injectionSeverity: number | null;
+  createdAt: number;
+}
+
 export interface ToolApproval {
   sessionId: string;
   messageId: string;

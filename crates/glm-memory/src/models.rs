@@ -468,6 +468,36 @@ pub struct ToolCallRecord {
     pub created_at: i64,
 }
 
+/// Événement du journal d'audit (catalogue, approbations, etc.).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditEvent {
+    pub id: String,
+    pub category: String,
+    pub action: String,
+    pub detail: String,
+    pub created_at: i64,
+}
+
+/// Appel d'outil récent enrichi du titre de session pour le journal d'audit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditToolCall {
+    pub id: String,
+    pub session_id: String,
+    pub session_title: String,
+    pub name: String,
+    pub arguments: String,
+    pub result: String,
+    pub status: String,
+    pub duration_ms: Option<u64>,
+    pub auto_approved: bool,
+    pub security: Option<String>,
+    pub error_class: Option<String>,
+    pub injection_severity: Option<u8>,
+    pub created_at: i64,
+}
+
 /// Approbation persistante « Toujours autoriser » d'un outil.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

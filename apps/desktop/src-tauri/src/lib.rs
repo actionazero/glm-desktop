@@ -16,6 +16,7 @@ mod chat;
 mod checkpoints;
 mod commands;
 mod commands_approvals;
+mod commands_audit;
 mod commands_automations;
 mod commands_background;
 mod commands_checkpoints;
@@ -95,6 +96,7 @@ use commands::{
 use commands_approvals::{
     approvals_list, approvals_revoke, approvals_revoke_all, approvals_set_blacklist,
 };
+use commands_audit::{audit_events, audit_tool_calls};
 use commands_automations::{
     automation_cancel_run, automation_delete, automation_get, automation_preview_cron,
     automation_run_now, automation_runs_list, automation_save, automation_set_enabled,
@@ -496,6 +498,8 @@ pub fn run() {
             approvals_revoke,
             approvals_revoke_all,
             approvals_set_blacklist,
+            audit_events,
+            audit_tool_calls,
             user_memory_list,
             user_memory_upsert,
             user_memory_delete,

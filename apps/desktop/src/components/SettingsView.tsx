@@ -40,6 +40,9 @@ const SettingsImages = lazy(() =>
 const SettingsPrivacy = lazy(() =>
   import("./settings/SettingsPrivacy").then((module) => ({ default: module.SettingsPrivacy })),
 );
+const SettingsAudit = lazy(() =>
+  import("./settings/SettingsAudit").then((module) => ({ default: module.SettingsAudit })),
+);
 const SettingsIntegrations = lazy(() =>
   import("./settings/SettingsIntegrations").then((module) => ({
     default: module.SettingsIntegrations,
@@ -104,6 +107,7 @@ const SECTION_COMPONENTS = {
   server: SettingsServerSection,
   import: SettingsImportSection,
   privacy: SettingsPrivacy,
+  audit: SettingsAudit,
   integrations: SettingsIntegrations,
   fleet: SettingsFleet,
   connections: SettingsConnections,

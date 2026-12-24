@@ -775,6 +775,9 @@ impl Db {
         if version < 35 {
             Self::migrate_v35(connection)?;
         }
+        if version < 36 {
+            Self::migrate_v36(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1076,6 +1079,22 @@ impl Db {
                 ON orchestration_calls(created_at);
              CREATE INDEX IF NOT EXISTS idx_orchestration_calls_mission
                 ON orchestration_calls(mission_id);",
+        )?;
+        Ok(())
+    }
+
+    /// Migration v36 : journal d'audit des actions sensibles.
+    pub(crate) fn migrate_v36(connection: &Connection) -> Result<(), MemoryError> {
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS audit_events (
+                id         TEXT PRIMARY KEY,
+                category   TEXT NOT NULL,
+                action     TEXT NOT NULL,
+                detail     TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_audit_events_created
+                ON audit_events(created_at DESC);",
         )?;
         Ok(())
     }

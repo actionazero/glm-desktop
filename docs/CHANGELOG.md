@@ -2,6 +2,46 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.21] — 2026-12-24
+
+### Ajouté
+- **Journal d'audit lisible dans l'UI** (Réglages → Journal d'audit) : vue
+  chronologique fusionnant événements système (catalogue, approbations), appels
+  d'outils récents (statut, auto-approbation, classe de sécurité, injection,
+  durée, session) et événements des connecteurs. Filtres Tout / Système /
+  Outils / Connecteurs / Sécurité & refus, compteur et actualisation.
+- Table `audit_events` (migration v36, rétention des 500 derniers événements) ;
+  enregistrement des installations/désinstallations du catalogue et des
+  révocations / listes noires d'approbations.
+- Commandes Tauri `audit_events` et `audit_tool_calls` (200 derniers appels
+  toutes sessions, titre de session inclus).
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo test --workspace` : **692 passés / 0 échec / 24 ignorés**
+  (dont 2 nouveaux tests `glm-memory` audit/événements et rétention, 1 nouveau
+  fichier de tests front SettingsAudit à 3 cas).
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (**350 tests / 78 fichiers**),
+  `pnpm build` et `pnpm e2e` (40 tests) : OK.
+- `pnpm audit --prod --audit-level=high` et `cargo deny check` : OK ;
+  `cargo audit` : 2 avertissements autorisés, aucune vulnérabilité bloquante.
+
+### Assets
+- `glm-desktop-2.22.21-1-x86_64.pkg.tar.zst` (`20 924 062` octets, SHA256
+  `036ea0b4be2d2533a33921af27f4d75f65c49b1616b80b90302b766451a8e8f5`) ;
+- `GLM-Desktop_2.22.21_amd64.AppImage` (`123 087 352` octets, SHA256
+  `fdadcba6935c67cfc135577deea756c4ff25f042a5734a60ad6517cc4143699a`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.21-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.22.21 OK : `pacman -Q glm-desktop` =
+  `2.22.21-1`, `glm --version` = `glm 2.22.21`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0), 2 modèles de chat,
+  Computer Use ✓, Voix Piper prête. Base utilisateur migrée en schéma v36
+  (`audit_events` présente). AppImage produite par `scripts/build-appimage.sh`,
+  signée GPG.
+
 ## [2.22.20] — 2026-12-24
 
 ### Ajouté

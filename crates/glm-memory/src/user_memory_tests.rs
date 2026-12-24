@@ -1440,3 +1440,98 @@ fn migration_v32_ajoute_les_metadonnees_sociales_et_est_idempotente() {
         );
     }
 }
+
+#[test]
+fn records_audit_events_newest_first_and_prunes_old_entries() {
+    let db = db();
+    assert!(db.list_audit_events(10).expect("liste vide").is_empty());
+    db.record_audit_event("catalog", "install", "mcp : Context7")
+        .expect("événement");
+    db.record_audit_event("approval", "revoke", "run_shell")
+        .expect("événement");
+    let listed = db.list_audit_events(10).expect("liste");
+    assert_eq!(listed.len(), 2);
+    assert_eq!(listed[0].category, "approval");
+    assert_eq!(listed[0].action, "revoke");
+    assert_eq!(listed[0].detail, "run_shell");
+    assert_eq!(listed[1].category, "catalog");
+
+    for index in 0..(AUDIT_EVENTS_KEEP + 5) {
+        db.record_audit_event("test", &format!("evt-{index}"), "detail")
+            .expect("événement");
+    }
+    let all = db.list_audit_events(1000).expect("liste bornée");
+    assert_eq!(all.len() as i64, AUDIT_EVENTS_KEEP);
+    assert_eq!(all[0].action, format!("evt-{}", AUDIT_EVENTS_KEEP + 4));
+    let limited = db.list_audit_events(3).expect("limite");
+    assert_eq!(limited.len(), 3);
+}
+
+#[test]
+fn lists_recent_tool_calls_with_session_titles() {
+    let db = db();
+    let first = db
+        .create_session("Audit premier", None, "glm")
+        .expect("session");
+    let second = db
+        .create_session("Audit second", None, "glm")
+        .expect("session");
+    let first_message = db
+        .append_message(NewMessage {
+            session_id: &first.id,
+            role: "assistant",
+            content: "un",
+            reasoning: None,
+            model: None,
+        })
+        .expect("message");
+    let second_message = db
+        .append_message(NewMessage {
+            session_id: &second.id,
+            role: "assistant",
+            content: "deux",
+            reasoning: None,
+            model: None,
+        })
+        .expect("message");
+    db.add_tool_call(
+        &first_message.id,
+        "read_file",
+        "{\"path\":\"a\"}",
+        "ok",
+        "done",
+        Some(4),
+        true,
+        None,
+        None,
+        None,
+        None,
+    )
+    .expect("appel 1");
+    db.add_tool_call(
+        &second_message.id,
+        "run_shell",
+        "{\"command\":\"ls\"}",
+        "refusé",
+        "denied",
+        None,
+        false,
+        Some("approval-required"),
+        Some("denied"),
+        None,
+        None,
+    )
+    .expect("appel 2");
+
+    let recent = db.list_recent_tool_calls(10).expect("appels");
+    assert_eq!(recent.len(), 2);
+    assert_eq!(recent[0].name, "run_shell");
+    assert_eq!(recent[0].session_id, second.id);
+    assert_eq!(recent[0].session_title, "Audit second");
+    assert!(!recent[0].auto_approved);
+    assert_eq!(recent[0].error_class.as_deref(), Some("denied"));
+    assert_eq!(recent[1].name, "read_file");
+    assert_eq!(recent[1].session_title, "Audit premier");
+    assert_eq!(recent[1].duration_ms, Some(4));
+    assert_eq!(db.list_recent_tool_calls(1).expect("limite").len(), 1);
+}

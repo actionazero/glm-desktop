@@ -26,7 +26,7 @@ sans centre de gravité.
 | Documents & RAG | Cœur validé | Tests Rust, FTS5 + vecteurs, RRF | Ingestion multi-formats |
 | Mémoire | Cœur validé | Tests Rust, embeddings, rappel hybride | — |
 | Coûts & budgets | Cœur validé | Registre d'orchestration, tests, `glm doctor` | Budgets quotidiens et coûts par mission |
-| Approbations & sécurité | Cœur validé | Sandbox, approbations, détection d'injection | Fail-closed |
+| Approbations & sécurité | Cœur validé | Sandbox, approbations, détection d'injection, journal d'audit filtrable | Fail-closed |
 | Sauvegardes & restauration | Cœur validé | `.glmbackup`, vérification, round-trip | — |
 | Computer Use | Cœur validé | Wayland/KDE, ydotool, `glm doctor` | Surface à haut risque, appels approuvés |
 | CLI `glm` & doctor | Cœur validé | Tests CLI, `glm doctor` | Diagnostic, benchmark, plugins, conversations |
@@ -49,6 +49,9 @@ sans centre de gravité.
 
 - **Flotte** : la fiche d'un adaptateur affiche `Validé (sonde)` ou `Non testé` ;
   le filtre « Validés (sonde) » isole les adaptateurs réellement sondés.
+- **Journal d'audit** : Réglages → Journal d'audit réunit les événements système
+  (catalogue, approbations), les appels d'outils récents et les événements des
+  connecteurs, avec filtre « Sécurité & refus ».
 - **`glm doctor`** : montre les binaires, les connecteurs, les serveurs MCP, les
   outils et les avertissements de l'environnement.
 - **`glm doctor agents --deep`** : sonde chaque binaire et persiste le statut par

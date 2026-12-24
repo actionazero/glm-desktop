@@ -55,6 +55,8 @@
 > **2.22.19** : désinstallation des entrées du catalogue et README anglais.
 > **2.22.20** : carte de premier lancement (matériel, modèle, raccourcis) sur
 > l'écran d'accueil du chat.
+> **2.22.21** : journal d'audit lisible dans Réglages (catalogue, approbations,
+> outils, connecteurs) avec filtres et table `audit_events`.
 
 **Sommaire :** [L'essentiel](#-lessentiel) · [Périmètre et modèle local](#-périmètre-et-niveaux-de-support) · [Captures](#-captures) · [Mode d'emploi](#-mode-demploi-complet) · [Installation](#-installation) · [Démarrage rapide](#-démarrage-rapide) · [Documentation](#-documentation) · [Qualité](#-qualité-et-sécurité) · [Développement](#️-développement)
 
@@ -73,7 +75,7 @@
 | **🖼️ Galerie réseaux sociaux** | 24 formats officiels avec zones sûres, recadrage exact, déclinaisons multi-réseaux en file d'arrière-plan, enrichissement du prompt, guides et exports PNG/JPEG/ZIP. |
 | **🧠 Mémoire, coûts & fiabilité** | Mémoire utilisateur, mémoire d'agent (projet, préférences, leçons) et mémoire des Dots ; rappel sémantique hybride (RRF) ; tableau de bord 30 jours ; registre d'orchestration ; budgets quotidiens et mensuels par provider. |
 | **🧩 Mode Essentiel/Avancé, Studio Git & plugins** | Interface allégée par défaut (5 vues étendues masquées, badge « Étendu » en mode Avancé) ; Studio fichiers/Git (CodeMirror 6, diffs, branches, blame, stash, checkpoints) ; plugins déclaratifs ; palette Ctrl+K à 9 sources. |
-| **🛡️ Sécurité & confiance** | Approbations une fois/session/persistantes révocables, liste noire prioritaire, sandbox `bwrap`, défense anti prompt-injection (`log`/`strict`), cloud désactivable, zéro télémétrie, releases signées GPG et Minisign. |
+| **🛡️ Sécurité & confiance** | Approbations une fois/session/persistantes révocables, liste noire prioritaire, sandbox `bwrap`, défense anti prompt-injection (`log`/`strict`), journal d'audit local filtrable, cloud désactivable, zéro télémétrie, releases signées GPG et Minisign. |
 | **🌐 Serveur local & CLI `glm`** | API compatible OpenAI sur `127.0.0.1` (`/health`, `/v1/models`, `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`, outils relayés jamais exécutés) et CLI `glm doctor`, `models`, `chat`, `serve`, `conversations`, `automations`, `prompts`, `plugins`. |
 
 ## 🎯 Périmètre et niveaux de support
@@ -157,7 +159,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,0 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.22.20 · 35 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.22.21 · 35 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -199,13 +201,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.22.20-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.22.20
+pkexec pacman -U glm-desktop-2.22.21-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.22.21
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.22.20_amd64.AppImage
-./GLM-Desktop_2.22.20_amd64.AppImage
+chmod +x GLM-Desktop_2.22.21_amd64.AppImage
+./GLM-Desktop_2.22.21_amd64.AppImage
 ```
 
 ### Prérequis
@@ -235,8 +237,8 @@ Clé de signature : `1FD5F719C223D0FCA930786D876CA28A37D4704A`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.22.20-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.22.20-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.22.21-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.22.21-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé

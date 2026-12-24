@@ -453,6 +453,7 @@ const MERGE_TABLES: &[&str] = &[
     "connections",
     "connection_logs",
     "connection_events",
+    "audit_events",
     "connection_conversations",
     "custom_agents",
     "agent_runs",

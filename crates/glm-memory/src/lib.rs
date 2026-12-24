@@ -30,6 +30,8 @@ pub use rag::{
     LOCAL_EMBEDDING_DIM, LOCAL_EMBEDDING_MODEL, RRF_K,
 };
 
+mod db_audit;
+pub use db_audit::AUDIT_EVENTS_KEEP;
 mod db_automations;
 mod db_bots;
 mod db_connections;
@@ -51,7 +53,7 @@ use migrations::*;
 mod models;
 pub use models::*;
 
-pub const SCHEMA_VERSION: i64 = 35;
+pub const SCHEMA_VERSION: i64 = 36;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Préfixe de `template_id` identifiant un bot compagnon délégué comme sous-agent.
 pub const SUBAGENT_BOT_PREFIX: &str = "bot:";

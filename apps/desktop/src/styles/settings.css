@@ -829,3 +829,123 @@
 .settings-defaults-head .cta-button svg.is-spinning {
   animation: settings-spin 0.9s linear infinite;
 }
+
+/* ---------------- Journal d'audit ---------------- */
+
+.settings-audit-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.settings-audit-filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+
+.settings-audit-filters label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.settings-audit-count {
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.audit-journal {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+}
+
+.audit-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-1);
+}
+
+.audit-entry.is-security {
+  border-color: color-mix(in srgb, var(--warning, #e6a23c) 45%, var(--border));
+}
+
+.audit-entry-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: var(--text-sm);
+}
+
+.audit-entry-top strong {
+  color: var(--text-1);
+}
+
+.audit-entry-top time {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.audit-kind {
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: var(--bg-2);
+  color: var(--text-2);
+}
+
+.audit-kind.is-tool {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent-2, var(--accent));
+}
+
+.audit-kind.is-connector {
+  background: color-mix(in srgb, var(--success, #34d3c8) 16%, transparent);
+}
+
+.audit-entry-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.audit-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--warning, #e6a23c);
+}
+
+.audit-detail {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: var(--bg-2);
+  color: var(--text-2);
+  font-size: 11px;
+}
