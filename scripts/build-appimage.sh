@@ -15,6 +15,10 @@ cd "$ROOT"
 
 umask 022
 export APPIMAGE_EXTRACT_AND_RUN=1
+# Horodatage reproductible ancré sur le commit courant (surchargeable).
+if [ -z "${SOURCE_DATE_EPOCH:-}" ] && git rev-parse --git-dir >/dev/null 2>&1; then
+  export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+fi
 
 VERSION="$(node -p "require('./package.json').version")"
 if [ -z "$VERSION" ] || [ "$VERSION" = "undefined" ]; then

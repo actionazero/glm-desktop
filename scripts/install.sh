@@ -164,7 +164,7 @@ check_glibc() {
   version="$(printf '%s\n' "$raw" | grep -oE '[0-9]+\.[0-9]+$' | tail -1 || true)"
   if [ -n "$version" ]; then
     if [ "$(printf '%s\n%s\n' "$version" "$required" | sort -V | head -1)" != "$required" ]; then
-      die "GLM Desktop 2.22.23 exige glibc >= $required (détecté : $version). Utilise Arch/BigLinux/Omarchy, ou une distribution récente."
+      die "GLM Desktop 2.22.24 exige glibc >= $required (détecté : $version). Utilise Arch/BigLinux/Omarchy, ou une distribution récente."
     fi
   fi
 }

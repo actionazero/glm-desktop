@@ -2,6 +2,56 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.24] — 2026-12-24
+
+### Ajouté
+- **SBOM CycloneDX 1.5 déterministe** (`scripts/generate-sbom.mjs`) :
+  1283 composants (568 Rust via `cargo metadata --locked`, 715 npm/pnpm via
+  `pnpm list --depth Infinity`), purls, licences, URL de distribution,
+  composant racine, UUID v5 et horodatage dérivés du commit /
+  `SOURCE_DATE_EPOCH`. Validé contre le schéma officiel CycloneDX 1.5.
+- **Publication du SBOM** : généré dans `release/`, inclus dans `SHA256SUMS`,
+  signé GPG `.asc` et joint aux assets de la release.
+- **Reproductibilité** : `PKGBUILD` et `scripts/build-appimage.sh` exportent
+  `SOURCE_DATE_EPOCH` depuis le commit courant ; documentation
+  `docs/REPRODUCIBLE.md` (dépendances verrouillées, SBOM, vérification,
+  limites connues).
+- **CI** : génération et publication du SBOM CycloneDX en artefact dans le job
+  chaîne d'approvisionnement.
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo clippy -p glm-desktop --features benchmark --all-targets -- -D warnings` :
+  OK.
+- `cargo test --workspace` : **692 passés / 0 échec / 24 ignorés** ;
+  `cargo test -p glm-desktop --features benchmark benchmark::tests` :
+  **9 passés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (**350 tests / 78 fichiers**),
+  `pnpm build` et `pnpm e2e` (40 tests) : OK.
+- `pnpm audit --prod --audit-level=high` et `cargo deny check` : OK ;
+  `cargo audit` : 2 avertissements autorisés, aucune vulnérabilité bloquante.
+- SBOM : 1283 composants (568 Rust, 715 npm), sortie identique sur deux
+  exécutions consécutives, validation sans erreur contre le schéma officiel
+  CycloneDX 1.5.
+- `PKGBUILD` et `scripts/build-appimage.sh` exportent `SOURCE_DATE_EPOCH` par
+  défaut depuis le commit courant.
+
+### Assets
+- `glm-desktop-2.22.24-1-x86_64.pkg.tar.zst` (`20 924 854` octets, SHA256
+  `cfff701ea8930209e35693482c1c5855089ee4724da91e514b82998382371f81`) ;
+- `GLM-Desktop_2.22.24_amd64.AppImage` (`123 083 256` octets, SHA256
+  `ae285e8e6f9632ed2947c0610b9915b04e73a8a845930875402b7edb6ca8eea6`) ;
+- `glm-desktop-2.22.24.cdx.json` (SBOM CycloneDX 1.5, 1283 composants),
+  inclus dans `SHA256SUMS` et signé GPG `.asc` ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.24-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.22.24 OK : `pacman -Q glm-desktop` =
+  `2.22.24-1`, `glm --version` = `glm 2.22.24`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0). AppImage produite
+  par `scripts/build-appimage.sh`, signée GPG.
+
 ## [2.22.23] — 2026-12-24
 
 ### Ajouté

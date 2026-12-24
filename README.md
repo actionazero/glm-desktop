@@ -61,6 +61,8 @@
 > avec rapport agrégé et mesures de variance `gemma4:e2b` / `lfm3:1.7b`.
 > **2.22.23** : packaging Flathub complet (manifeste hors ligne, AppStream,
 > desktop, build local vérifié).
+> **2.22.24** : SBOM CycloneDX déterministe signé et joints aux releases,
+> horodatage `SOURCE_DATE_EPOCH` des builds, CI SBOM.
 
 **Sommaire :** [L'essentiel](#-lessentiel) · [Périmètre et modèle local](#-périmètre-et-niveaux-de-support) · [Captures](#-captures) · [Mode d'emploi](#-mode-demploi-complet) · [Installation](#-installation) · [Démarrage rapide](#-démarrage-rapide) · [Documentation](#-documentation) · [Qualité](#-qualité-et-sécurité) · [Développement](#️-développement)
 
@@ -163,7 +165,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,0 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.22.23 · 35 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.22.24 · 35 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -205,13 +207,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.22.23-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.22.23
+pkexec pacman -U glm-desktop-2.22.24-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.22.24
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.22.23_amd64.AppImage
-./GLM-Desktop_2.22.23_amd64.AppImage
+chmod +x GLM-Desktop_2.22.24_amd64.AppImage
+./GLM-Desktop_2.22.24_amd64.AppImage
 ```
 
 ### Prérequis
@@ -241,8 +243,8 @@ Clé de signature : `1FD5F719C223D0FCA930786D876CA28A37D4704A`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.22.23-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.22.23-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.22.24-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.22.24-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé
@@ -292,6 +294,7 @@ publique embarquée avant d’accepter un paquet.
 - [PERFORMANCE](docs/PERFORMANCE.md) — mesures réelles et optimisations
 - [DESIGN](docs/DESIGN.md) — design system Graphite Aurora
 - [PACKAGING](packaging/README.md) — paquet Arch local, AppImage et préparation Flathub
+- [REPRODUCIBLE](docs/REPRODUCIBLE.md) — SBOM CycloneDX, horodatage et vérification des builds
 - [RELEASE](docs/RELEASE.md) — clés, signatures, publication et vérification
 - [DECISIONS](docs/DECISIONS.md) — choix techniques
 - [CHANGELOG](docs/CHANGELOG.md) — historique des versions et preuves

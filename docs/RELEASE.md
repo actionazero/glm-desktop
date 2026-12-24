@@ -20,17 +20,18 @@ Aucune clé privée n'est présente dans le dépôt.
    pnpm audit --prod --audit-level=high
    ```
 3. Construire les artefacts (paquet Arch via `makepkg`, AppImage via
-   `scripts/build-appimage.sh`), puis les placer dans un répertoire de
-   publication avec `SHA256SUMS` :
+   `scripts/build-appimage.sh`), générer le SBOM CycloneDX, puis les placer
+   dans un répertoire de publication avec `SHA256SUMS` :
    ```bash
    PKGEXT='.pkg.tar.zst' makepkg -f --nodeps
    scripts/build-appimage.sh release/GLM-Desktop_X.Y.Z_amd64.AppImage
    cp glm-desktop-X.Y.Z-1-x86_64.pkg.tar.zst release/
-   (cd release && sha256sum glm-desktop-*.pkg.tar.zst GLM-Desktop_*_amd64.AppImage > SHA256SUMS)
+   node scripts/generate-sbom.mjs
+   (cd release && sha256sum glm-desktop-*.pkg.tar.zst GLM-Desktop_*_amd64.AppImage glm-desktop-*.cdx.json > SHA256SUMS)
    ```
 4. Signer chaque asset avec OpenPGP et signer le paquet pour l'updater :
    ```bash
-   scripts/sign-release.sh SHA256SUMS glm-desktop-*.pkg.tar.zst GLM-Desktop_*_amd64.AppImage
+   scripts/sign-release.sh SHA256SUMS glm-desktop-*.pkg.tar.zst GLM-Desktop_*_amd64.AppImage glm-desktop-*.cdx.json
    scripts/sign-updater.sh glm-desktop-*.pkg.tar.zst
    ```
 5. Commiter proprement, créer le tag signé puis pousser :
@@ -44,9 +45,13 @@ Aucune clé privée n'est présente dans le dépôt.
    gh release create vX.Y.Z --title "GLM Desktop X.Y.Z" --notes-file notes.md \
      release/*.pkg.tar.zst release/*.pkg.tar.zst.minisig \
      release/GLM-Desktop_*_amd64.AppImage \
+     release/glm-desktop-*.cdx.json \
      release/SHA256SUMS release/SHA256SUMS.asc \
      release/*.asc
    ```
+
+Voir aussi [`REPRODUCIBLE.md`](REPRODUCIBLE.md) (SBOM, horodatage
+`SOURCE_DATE_EPOCH`, vérification des builds).
 
 Distribution officielle : paquet Arch local et AppImage. Flathub est préparé
 dans `packaging/flathub/` (manifeste, AppStream, desktop, sources hors ligne,
@@ -61,8 +66,8 @@ local via `pkexec pacman -U` et consigner les preuves dans le CHANGELOG.
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.22.23-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.22.23-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.22.24-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.22.24-1-x86_64.pkg.tar.zst
 ```
 
 L'updater intégré vérifie en plus la signature Minisign `.pkg.tar.zst.minisig`

@@ -24,7 +24,8 @@ local model VRAM tiers and a signed supply chain.
   (`glm-desktop --mcp`), 15 service connectors, hybrid RAG, Piper/Whisper voice, Wayland
   Computer Use, gallery presets and `.glmbackup` backups.
 - **Verified ecosystem**: signed local catalog for MCP servers, skills and bots with declared
-  permissions, plus signed releases (GPG + Minisign).
+  permissions, signed releases (GPG + Minisign) and a deterministic CycloneDX 1.5 SBOM
+  published with each release.
 - **Audit log**: filterable local journal of catalog installs, approvals, tool calls and
   connector events (Settings → Audit log).
 - **Privacy**: no telemetry, secrets in Secret Service, cloud disabled unless explicitly
@@ -56,7 +57,7 @@ with a local Flatpak build.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.22.23-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.22.24-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor
 ```
@@ -83,7 +84,7 @@ Or download the latest AppImage from the releases page.
 
 ## Quality
 
-- **690 Rust tests** (24 ignored), **347 frontend tests / 77 files**, **40 Playwright E2E tests**.
+- **692 Rust tests** (24 ignored), **350 frontend tests / 78 files**, **40 Playwright E2E tests**.
 - `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, ESLint, Prettier,
   TypeScript typecheck, `cargo audit`, `cargo deny` and `pnpm audit` in CI.
 - Releases signed with GPG and Minisign, with updater signature verification.
@@ -97,6 +98,7 @@ Or download the latest AppImage from the releases page.
 - [ARCHITECTURE](docs/ARCHITECTURE.md) — crates and data flow
 - [CHANGELOG](docs/CHANGELOG.md) — release history
 - [SECURITY](SECURITY.md) — vulnerability reporting
+- [REPRODUCIBLE](docs/REPRODUCIBLE.md) — CycloneDX SBOM, timestamps and build verification (FR)
 
 ## License
 

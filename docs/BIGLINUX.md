@@ -167,7 +167,7 @@ L'updater intégré vérifie la signature Minisign puis installe le paquet via
 
 ```bash
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.22.23-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.22.24-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor       # Système : BigLinux · Wayland (KDE Plasma), captures via Spectacle
 ```

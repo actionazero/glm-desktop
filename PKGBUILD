@@ -1,6 +1,6 @@
 # Maintainer: GLM Desktop contributors
 pkgname=glm-desktop
-pkgver=2.22.23
+pkgver=2.22.24
 pkgrel=1
 pkgdesc="Assistant IA local : chat, serveur compatible OpenAI, flotte d'agents et artefacts"
 arch=('x86_64' 'aarch64')
@@ -33,6 +33,11 @@ sha256sums=()
 
 # Ce PKGBUILD s'utilise depuis l'archive du dépôt (voir README) :
 #   git clone … && cd glm-desktop && makepkg -si
+
+# Horodatage reproductible ancré sur le commit courant (surchargeable).
+if [[ -z "${SOURCE_DATE_EPOCH:-}" ]] && git rev-parse --git-dir >/dev/null 2>&1; then
+  export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+fi
 
 build() {
   cd "$startdir"
