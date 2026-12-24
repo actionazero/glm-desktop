@@ -2,7 +2,7 @@
 
 **Local-first, private-by-default AI workspace for Linux (Omarchy, BigLinux / KDE Plasma).**
 
-[🇫🇷 Français](README.md) · [Website](https://actionazero.github.io/glm-desktop/) · [Latest release](https://github.com/actionazero/glm-desktop/releases/latest) · [PDF manual (FR)](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
+[🇫🇷 Français](README.md) · [Website (EN)](https://actionazero.github.io/glm-desktop/index.en.html) · [Site FR](https://actionazero.github.io/glm-desktop/) · [Latest release](https://github.com/actionazero/glm-desktop/releases/latest) · [PDF manual (FR)](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
 GLM Desktop is an MIT-licensed Linux desktop application built with **Tauri 2, Rust and React 19**.
 It goes beyond chat: persistent missions, a fleet of headless CLI agents, supervised approvals,

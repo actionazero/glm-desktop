@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GLM Desktop — Local-first AI workspace for Linux (Omarchy &amp; BigLinux)</title>
+    <meta
+      name="description"
+      content="GLM Desktop 2.22.19: local-first AI workspace for Linux. Supervised missions with DAG and Git worktrees, 17-agent CLI fleet, local VRAM tiers, verified catalog, 15 connectors, MCP gateway, RAG, voice, Computer Use and signed releases."
+    />
+    <meta name="theme-color" content="#07090c" />
+    <link
+      rel="alternate"
+      hreflang="fr"
+      href="https://actionazero.github.io/glm-desktop/"
+    />
+    <link rel="icon" type="image/png" href="assets/favicon.png" />
+    <style>
+      :root {
+        --bg: #07090c;
+        --panel: #10161d;
+        --panel-2: #161d26;
+        --line: rgba(255, 255, 255, 0.08);
+        --text: #e8eef4;
+        --muted: #9aa7b4;
+        --accent: #7c6bff;
+        --teal: #34d3c8;
+        --radius: 18px;
+        --font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+        --mono: "JetBrains Mono", ui-monospace, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+        scroll-padding-top: 84px;
+      }
+      body {
+        margin: 0;
+        background:
+          radial-gradient(900px 520px at 12% -8%, rgba(124, 107, 255, 0.22), transparent 62%),
+          radial-gradient(820px 500px at 92% 2%, rgba(52, 211, 200, 0.16), transparent 60%),
+          var(--bg);
+        color: var(--text);
+        font-family: var(--font);
+        line-height: 1.6;
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      img {
+        max-width: 100%;
+        display: block;
+      }
+      code {
+        font-family: var(--mono);
+        font-size: 0.9em;
+        background: rgba(255, 255, 255, 0.06);
+        padding: 2px 6px;
+        border-radius: 6px;
+      }
+      .container {
+        width: min(1120px, calc(100% - 40px));
+        margin: 0 auto;
+      }
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        backdrop-filter: blur(14px);
+        background: rgba(7, 9, 12, 0.78);
+        border-bottom: 1px solid var(--line);
+      }
+      .nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 68px;
+        gap: 20px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 800;
+        letter-spacing: 0.01em;
+      }
+      .brand img {
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+      }
+      .nav-links {
+        display: flex;
+        gap: 22px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .nav-links a:hover {
+        color: var(--text);
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 11px 18px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        font-weight: 700;
+        font-size: 14px;
+      }
+      .btn.primary {
+        background: linear-gradient(135deg, var(--accent), var(--teal));
+        color: #071014;
+        border-color: transparent;
+      }
+      .btn.small {
+        padding: 8px 13px;
+        font-size: 13px;
+      }
+      .hero {
+        padding: 76px 0 48px;
+      }
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--muted);
+        font-size: 13px;
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.03);
+        padding: 6px 12px;
+        border-radius: 999px;
+      }
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--teal);
+      }
+      h1 {
+        font-size: clamp(36px, 6vw, 64px);
+        line-height: 1.04;
+        letter-spacing: -0.03em;
+        margin: 22px 0 16px;
+      }
+      .grad {
+        background: linear-gradient(135deg, #9a8fff, #55e3d6);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .lead {
+        color: #bdc9da;
+        font-size: 18px;
+        max-width: 780px;
+      }
+      .hero-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin: 26px 0 18px;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 12px;
+        margin: 32px 0;
+      }
+      .stat {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 14px;
+      }
+      .stat strong {
+        display: block;
+        font-size: 24px;
+        color: #a99fff;
+      }
+      .stat span {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .shot {
+        margin: 28px 0;
+      }
+      .shot img {
+        width: 100%;
+        border-radius: 16px;
+        border: 1px solid var(--line);
+        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+      }
+      .shot figcaption {
+        color: var(--muted);
+        font-size: 12px;
+        margin-top: 8px;
+      }
+      section.block {
+        padding: 42px 0;
+      }
+      h2 {
+        font-size: clamp(26px, 3.6vw, 40px);
+        letter-spacing: -0.02em;
+        margin: 0 0 8px;
+      }
+      .section-head p {
+        color: var(--muted);
+        max-width: 760px;
+        margin: 0 0 24px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 20px;
+      }
+      .card h3 {
+        margin: 0 0 8px;
+        font-size: 17px;
+      }
+      .card p,
+      .card li {
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .card ul {
+        margin: 0;
+        padding-left: 18px;
+      }
+      .card.highlight {
+        border-color: rgba(124, 107, 255, 0.5);
+        background: linear-gradient(145deg, rgba(124, 107, 255, 0.14), rgba(52, 211, 200, 0.07));
+      }
+      .install-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+      }
+      .install {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 20px;
+      }
+      pre {
+        margin: 12px 0 0;
+        padding: 14px;
+        border-radius: 12px;
+        background: #0b1018;
+        border: 1px solid var(--line);
+        overflow-x: auto;
+        font-family: var(--mono);
+        font-size: 12px;
+        line-height: 1.5;
+        color: #dce7f5;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 14px 0;
+      }
+      .chip {
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 5px 10px;
+        font-size: 12px;
+        color: #c9d6e5;
+        background: rgba(255, 255, 255, 0.03);
+      }
+      footer {
+        border-top: 1px solid var(--line);
+        padding: 26px 0 40px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .footer-row {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+      }
+      @media (max-width: 900px) {
+        .nav-links {
+          display: none;
+        }
+        .grid,
+        .install-grid {
+          grid-template-columns: 1fr;
+        }
+        .stats {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="container nav">
+        <a class="brand" href="#top">
+          <img src="assets/logo.png" alt="" />
+          <span>GLM Desktop</span>
+        </a>
+        <nav class="nav-links" aria-label="Main navigation">
+          <a href="#features">Features</a>
+          <a href="#missions">Missions</a>
+          <a href="#ecosystem">Ecosystem</a>
+          <a href="#install">Install</a>
+          <a href="#docs">Docs</a>
+        </nav>
+        <div style="display: flex; gap: 8px; align-items: center">
+          <a class="btn small" href="index.html" hreflang="fr">🇫🇷 FR</a>
+          <a class="btn small" href="https://github.com/actionazero/glm-desktop" rel="noopener">GitHub</a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero" id="top">
+        <div class="container">
+          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.22.19</span>
+          <h1>Your local AI workspace,<br /><span class="grad">private by default.</span></h1>
+          <p class="lead">
+            Supervised missions with DAG planning, Git worktrees and deterministic verification.
+            A fleet of 17 headless CLI agents, local model VRAM tiers, a verified signed catalog,
+            15 connectors, an MCP gateway, hybrid RAG, voice, Wayland Computer Use and signed
+            releases — built with <strong>Tauri 2 + Rust + React 19</strong>, MIT licensed.
+          </p>
+          <div class="hero-actions">
+            <a class="btn primary" href="https://github.com/actionazero/glm-desktop/releases/latest" rel="noopener">Download latest release</a>
+            <a class="btn" href="https://github.com/actionazero/glm-desktop/blob/main/README.en.md" rel="noopener">README (English)</a>
+            <a class="btn" href="GLM-Desktop-Mode-d-emploi-complet.pdf">PDF manual (FR)</a>
+          </div>
+          <div class="chips">
+            <span class="chip">17 fleet adapters</span>
+            <span class="chip">Missions · DAG · worktrees</span>
+            <span class="chip">Local models · VRAM tiers</span>
+            <span class="chip">Signed catalog &amp; releases</span>
+            <span class="chip">Zero telemetry</span>
+          </div>
+          <div class="stats" aria-label="Key numbers">
+            <div class="stat"><strong>36</strong><span>built-in skills</span></div>
+            <div class="stat"><strong>9</strong><span>MCP servers</span></div>
+            <div class="stat"><strong>18</strong><span>preset bots</span></div>
+            <div class="stat"><strong>52</strong><span>agent tools</span></div>
+            <div class="stat"><strong>17</strong><span>fleet adapters</span></div>
+          </div>
+          <figure class="shot">
+            <img src="screenshots/hero.png" alt="GLM Desktop home screen, Graphite Aurora theme" width="1600" height="900" />
+            <figcaption>GLM Desktop — Graphite Aurora home screen</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="block" id="features">
+        <div class="container">
+          <div class="section-head">
+            <h2>Everything local, in one supervised workspace</h2>
+            <p>
+              Nothing leaves your machine without an enabled provider or an approved action.
+              API keys and tokens stay in the system keyring (Secret Service), never in SQLite.
+            </p>
+          </div>
+          <div class="grid">
+            <article class="card highlight">
+              <h3>Supervised missions</h3>
+              <p>
+                <code>run_mission</code> splits an objective into a DAG, runs each task in its own
+                Git worktree, integrates dependencies on a mission branch, resumes after restart
+                and requires a deterministic test command before the fail-closed LLM verdict.
+              </p>
+            </article>
+            <article class="card">
+              <h3>Planner &amp; local models</h3>
+              <p>
+                Separate planner and worker, capability validation on five goals, VRAM-tier model
+                presets and per-model thinking mode (Auto / Disabled / Enabled). On a 16 GB RAM /
+                6 GB VRAM machine, <code>gemma4:e2b</code> and <code>lfm3:1.7b</code> both pass
+                the planner benchmark 5/5.
+              </p>
+            </article>
+            <article class="card">
+              <h3>Agent fleet</h3>
+              <p>
+                17 headless CLI adapters with provider/model routing, isolated worktrees, local
+                per-run cost metering via <code>glm-meter</code>, Mission Control and a reproducible
+                benchmark (<code>glm benchmark agents</code>).
+              </p>
+            </article>
+            <article class="card">
+              <h3>Verified ecosystem</h3>
+              <ul>
+                <li>Signed local catalog for MCP servers, skills and bots with declared permissions.</li>
+                <li>15 connectors: Telegram, WhatsApp, Discord, Matrix, Gmail, Calendar, IMAP, Outlook, Notion, GitHub, Slack, Forgejo, GitLab, Linear, Nextcloud.</li>
+                <li>Read-only MCP gateway: <code>glm-desktop --mcp</code>.</li>
+              </ul>
+            </article>
+            <article class="card">
+              <h3>Tools, RAG, voice &amp; images</h3>
+              <p>
+                52 agent tools, 9 MCP servers, 36 skills, hybrid BM25 + embeddings RAG, Piper TTS,
+                Whisper dictation, image generation (local ComfyUI/A1111 or opt-in cloud), gallery
+                presets and <code>.glmbackup</code> backups.
+              </p>
+            </article>
+            <article class="card">
+              <h3>Security &amp; trust</h3>
+              <p>
+                Revocable approvals, blacklist priority, <code>bwrap</code> sandbox, prompt
+                injection defenses, cloud disabled by default, GPG + Minisign signed releases,
+                zero telemetry. <code>glm doctor</code> verifies real system prerequisites.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="block" id="missions">
+        <div class="container">
+          <div class="section-head">
+            <h2>Plan, execute, verify — without losing the thread</h2>
+            <p>
+              A persistent scheduler turns a request into a traceable mission: task DAG, isolated
+              worktrees, dependency integration, restart recovery and deterministic proof before
+              any verdict.
+            </p>
+          </div>
+          <figure class="shot">
+            <img src="screenshots/missions.png" alt="GLM Desktop missions view" width="1600" height="900" loading="lazy" />
+            <figcaption>Work → Missions: first-mission guide and prefilled examples</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="block" id="ecosystem">
+        <div class="container">
+          <div class="section-head">
+            <h2>An ecosystem built for trust</h2>
+            <p>
+              The local catalog embeds signed MCP servers, skills and bots; each entry declares its
+              permissions and is rejected if its Minisign signature or permissions are invalid.
+            </p>
+          </div>
+          <div class="grid">
+            <article class="card">
+              <h3>Signed catalog</h3>
+              <p>
+                Context7, Fetch and Memory MCP servers; REST API review and incident post-mortem
+                skills; Security and System Architect bots — install/uninstall in one click from
+                Settings → Integrations.
+              </p>
+            </article>
+            <article class="card">
+              <h3>MCP gateway</h3>
+              <p>
+                Other agents can use GLM Desktop as a read-only MCP server: web search/fetch,
+                memory, sessions, bots, prompts, indexed documents and persisted missions.
+              </p>
+            </article>
+            <article class="card">
+              <h3>Providers &amp; connectors</h3>
+              <p>
+                Ollama, OpenAI-compatible, Anthropic, Google Gemini, plus 15 service connectors
+                with read-only defaults and explicit approval before every send.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="block" id="install">
+        <div class="container">
+          <div class="section-head">
+            <h2>Install GLM Desktop</h2>
+            <p>Official channels: local Arch package and x86_64 AppImage (glibc ≥ 2.39). Releases are signed with GPG and Minisign.</p>
+          </div>
+          <div class="install-grid">
+            <article class="install">
+              <h3>One command (Arch / Omarchy / BigLinux)</h3>
+              <pre><code>curl -fsSL https://raw.githubusercontent.com/actionazero/glm-desktop/main/scripts/install.sh | bash</code></pre>
+              <p class="section-head" style="margin: 12px 0 0">
+                Installs dependencies, Ollama, <code>gemma4:e2b</code> (default planner/worker),
+                <code>lfm3:1.7b</code>, <code>nomic-embed-text</code>, GLM Desktop, OpenCode,
+                Whisper/Piper and initial configuration.
+              </p>
+            </article>
+            <article class="install">
+              <h3>Manual package</h3>
+              <pre><code>git clone https://github.com/actionazero/glm-desktop.git
+cd glm-desktop
+makepkg -f --nodeps
+pkexec pacman -U glm-desktop-2.22.19-1-x86_64.pkg.tar.zst
+glm --version
+glm doctor</code></pre>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="block" id="docs">
+        <div class="container">
+          <div class="section-head">
+            <h2>Documentation</h2>
+            <p>Detailed documentation is maintained in French in the repository; an English README is available for a quick overview.</p>
+          </div>
+          <div class="chips">
+            <a class="chip" href="https://github.com/actionazero/glm-desktop/blob/main/README.en.md" rel="noopener">README English</a>
+            <a class="chip" href="https://github.com/actionazero/glm-desktop/blob/main/docs/MODULES.md" rel="noopener">Scope &amp; modules</a>
+            <a class="chip" href="https://github.com/actionazero/glm-desktop/blob/main/docs/BENCHMARK.md" rel="noopener">Benchmarks</a>
+            <a class="chip" href="https://github.com/actionazero/glm-desktop/blob/main/docs/ADAPTERS.md" rel="noopener">17 adapters</a>
+            <a class="chip" href="https://github.com/actionazero/glm-desktop/blob/main/docs/PROVIDERS.md" rel="noopener">Providers &amp; connectors</a>
+            <a class="chip" href="https://github.com/actionazero/glm-desktop/blob/main/docs/ARCHITECTURE.md" rel="noopener">Architecture</a>
+            <a class="chip" href="https://github.com/actionazero/glm-desktop/blob/main/docs/CHANGELOG.md" rel="noopener">Changelog</a>
+            <a class="chip" href="https://github.com/actionazero/glm-desktop/blob/main/SECURITY.md" rel="noopener">Security</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="container footer-row">
+        <span>
+          <img src="assets/logo.png" alt="" width="20" height="20" style="display: inline; vertical-align: middle; border-radius: 6px" />
+          GLM Desktop 2.22.19 — Action Azero · MIT
+        </span>
+        <div class="footer-links">
+          <a href="index.html" hreflang="fr">Français</a>
+          <a href="https://github.com/actionazero/glm-desktop" rel="noopener">GitHub</a>
+          <a href="https://github.com/actionazero/glm-desktop/releases/latest" rel="noopener">Releases</a>
+          <a href="https://github.com/actionazero/glm-desktop/blob/main/README.en.md" rel="noopener">README EN</a>
+          <a href="GLM-Desktop-Mode-d-emploi-complet.pdf">Manual (FR)</a>
+          <a href="https://github.com/actionazero/glm-desktop/blob/main/LICENSE" rel="noopener">License</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
