@@ -2,6 +2,47 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.15] — 2026-12-24
+
+### Modifié
+- **Recommandation locale plus intelligente** : `glm doctor` croise la VRAM
+  avec la capacité planificateur validée (`fleet.plannerCapability`) ; un
+  modèle plus grand non validé ne passe plus devant un modèle validé, et un
+  avertissement explique s'il a échoué ou s'il s'agit d'un modèle ignoré.
+- **Thinking automatique par modèle** : nouveau réglage
+  `fleet.plannerThinkingMode` (`Auto` / `Désactivé` / `Activé`) dans
+  Réglages → Flotte. En `Auto`, `think:false` est transmis à Ollama si la
+  dernière validation réussie du modèle a été obtenue sans thinking. Le mode
+  utilisé (`disableThinking`) est enregistré dans `fleet.plannerCapability` ;
+  l'ancien booléen `fleet.plannerDisableThinking` reste compatible.
+- L'installeur configure `fleet.plannerThinkingMode=auto`.
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo test --workspace` : **685 passés / 0 échec / 24 ignorés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (345 tests / 76 fichiers),
+  `pnpm build` et `pnpm e2e` (40 tests) : OK.
+- `pnpm audit --prod --audit-level=high` et `cargo deny check` : OK ;
+  `cargo audit` : 2 avertissements autorisés, aucune vulnérabilité bloquante.
+
+### Assets
+- `glm-desktop-2.22.15-1-x86_64.pkg.tar.zst` (`20 841 494` octets, SHA256
+  `84886aaeefb3a24a952235705a3f10882dc71c8359a30c6ce9d1bb5e8afc40cc`) ;
+- `GLM-Desktop_2.22.15_amd64.AppImage` (`123 005 432` octets, SHA256
+  `9ff46bcc914c978230ac11801dc3ac594c89c7e1d47cafc04dc15d0724c29453`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.15-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.22.15 OK : `pacman -Q glm-desktop` =
+  `2.22.15-1`, `glm --version` = `glm 2.22.15`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0), conseil
+  `lfm3:1.7b (VRAM 6.0 Go, planificateur validé 5/5)` — le modèle plus grand
+  `qwen3.5:4b` non validé est écarté avec avertissement. `fleet.plannerThinkingMode=auto` ;
+  capacités `gemma4:e2b` 5/5 et `lfm3:1.7b` 5/5 avec `disableThinking=true`.
+  Voix Piper prête, **17 adaptateurs installés sur 17**. AppImage produite par
+  `scripts/build-appimage.sh`, signée GPG.
+
 ## [2.22.14] — 2026-12-23
 
 ### Corrigé

@@ -1067,6 +1067,12 @@ export const en: Record<MessageKey, string> = {
   "settings.fleet.plannerDisableThinking": "Disable planner thinking",
   "settings.fleet.plannerDisableThinkingHint":
     "Recommended for small local models: JSON is produced faster and the guard can be validated.",
+  "settings.fleet.plannerThinkingMode": "Planner thinking",
+  "settings.fleet.plannerThinkingModeHint":
+    "Auto uses the last validated mode for this model; Disabled forces think:false; Enabled keeps the model default.",
+  "settings.fleet.plannerThinkingAuto": "Auto (based on validation)",
+  "settings.fleet.plannerThinkingOff": "Disabled (think:false)",
+  "settings.fleet.plannerThinkingOn": "Enabled (model default)",
   "settings.fleet.plannerCapability": "Planner capability",
   "settings.fleet.plannerCapabilityNoTarget":
     "Choose a provider and a model to see or validate its capability.",

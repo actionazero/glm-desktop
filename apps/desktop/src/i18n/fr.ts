@@ -1083,6 +1083,12 @@ export const fr = {
   "settings.fleet.plannerDisableThinking": "Désactiver le thinking du planificateur",
   "settings.fleet.plannerDisableThinkingHint":
     "Recommandé pour les petits modèles locaux : le JSON est produit plus vite et le garde-fou peut être validé.",
+  "settings.fleet.plannerThinkingMode": "Thinking du planificateur",
+  "settings.fleet.plannerThinkingModeHint":
+    "Auto utilise le dernier mode validé pour ce modèle ; Désactivé force think:false ; Activé laisse le défaut du modèle.",
+  "settings.fleet.plannerThinkingAuto": "Automatique (selon la validation)",
+  "settings.fleet.plannerThinkingOff": "Désactivé (think:false)",
+  "settings.fleet.plannerThinkingOn": "Activé (défaut du modèle)",
   "settings.fleet.plannerCapability": "Capacité planificateur",
   "settings.fleet.plannerCapabilityNoTarget":
     "Choisis un provider et un modèle pour voir ou valider sa capacité.",

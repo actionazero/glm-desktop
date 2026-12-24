@@ -458,6 +458,12 @@ pub async fn start_fleet<R: Runtime>(
     .await
     {
         Some((provider, provider_id, model)) => {
+            let options = crate::fleet_planner::planner_sampling_options(
+                provider.as_ref(),
+                &state.db,
+                &provider_id,
+                &model,
+            );
             let provider = crate::llm_meter::metered_provider(
                 provider,
                 state.db.clone(),
@@ -466,8 +472,6 @@ pub async fn start_fleet<R: Runtime>(
                 session_id.clone(),
                 provider_id,
             );
-            let options =
-                crate::fleet_planner::planner_sampling_options(provider.as_ref(), &state.db);
             crate::fleet_planner::plan_mission_with_provider_options(
                 provider.as_ref(),
                 &model,

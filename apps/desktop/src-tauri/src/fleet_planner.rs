@@ -555,10 +555,25 @@ pub async fn maybe_replan(
         .ok()
 }
 
-/// Options de sampling du planificateur : par défaut celles du provider, avec
-/// le mode non-thinking activable pour un modèle local (Ollama).
-pub fn planner_sampling_options(provider: &dyn Provider, db: &glm_memory::Db) -> SamplingOptions {
-    let disabled = db
+pub const PLANNER_THINKING_MODE_SETTING: &str = "fleet.plannerThinkingMode";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PlannerThinkingMode {
+    Auto,
+    On,
+    Off,
+}
+
+fn planner_thinking_mode(db: &glm_memory::Db) -> PlannerThinkingMode {
+    if let Some(value) = db.get_setting(PLANNER_THINKING_MODE_SETTING).ok().flatten() {
+        return match value.trim().to_ascii_lowercase().as_str() {
+            "off" | "false" | "disable" | "disabled" => PlannerThinkingMode::Off,
+            "on" | "true" | "enable" | "enabled" => PlannerThinkingMode::On,
+            _ => PlannerThinkingMode::Auto,
+        };
+    }
+    // Compatibilité avec l'ancien booléen global.
+    let legacy_off = db
         .get_setting("fleet.plannerDisableThinking")
         .ok()
         .flatten()
@@ -568,9 +583,35 @@ pub fn planner_sampling_options(provider: &dyn Provider, db: &glm_memory::Db) ->
                 "true" | "1" | "yes"
             )
         });
+    if legacy_off {
+        PlannerThinkingMode::Off
+    } else {
+        PlannerThinkingMode::Auto
+    }
+}
+
+/// Options de sampling du planificateur. En mode `auto`, `think:false` est
+/// transmis (Ollama) si la dernière validation réussie de ce modèle a été
+/// obtenue sans thinking ; sinon le défaut du modèle est conservé.
+pub fn planner_sampling_options(
+    provider: &dyn Provider,
+    db: &glm_memory::Db,
+    provider_id: &str,
+    model: &str,
+) -> SamplingOptions {
+    let mode = planner_thinking_mode(db);
+    let disable = match mode {
+        PlannerThinkingMode::Off => true,
+        PlannerThinkingMode::On => false,
+        PlannerThinkingMode::Auto => {
+            crate::planner_capability::load_capability(db, provider_id, model).is_some_and(
+                |record| record.passed >= record.required && record.disable_thinking == Some(true),
+            )
+        }
+    };
     SamplingOptions {
         max_tokens: Some(PLANNER_MAX_TOKENS),
-        think: (disabled && provider.protocol() == Protocol::Ollama).then_some(false),
+        think: (disable && provider.protocol() == Protocol::Ollama).then_some(false),
         ..SamplingOptions::default()
     }
 }
@@ -1571,12 +1612,69 @@ mod tests {
     fn planner_non_thinking_is_ollama_only_and_setting_driven() {
         let db = glm_memory::Db::open_in_memory().expect("base");
         let ollama = FakeProvider::new(&[]).with_protocol(Protocol::Ollama);
-        assert!(planner_sampling_options(&ollama, &db).think.is_none());
-        db.set_setting("fleet.plannerDisableThinking", "true")
+        assert!(
+            planner_sampling_options(&ollama, &db, "ollama-local", "gemma4:e2b")
+                .think
+                .is_none()
+        );
+        db.set_setting(PLANNER_THINKING_MODE_SETTING, "off")
             .expect("réglage");
-        assert_eq!(planner_sampling_options(&ollama, &db).think, Some(false));
+        assert_eq!(
+            planner_sampling_options(&ollama, &db, "ollama-local", "gemma4:e2b").think,
+            Some(false)
+        );
+        db.set_setting(PLANNER_THINKING_MODE_SETTING, "on")
+            .expect("réglage");
+        assert!(
+            planner_sampling_options(&ollama, &db, "ollama-local", "gemma4:e2b")
+                .think
+                .is_none()
+        );
         let cloud = FakeProvider::new(&[]).with_protocol(Protocol::OpenAiCompat);
-        assert!(planner_sampling_options(&cloud, &db).think.is_none());
+        db.set_setting(PLANNER_THINKING_MODE_SETTING, "off")
+            .expect("réglage");
+        assert!(planner_sampling_options(&cloud, &db, "openai", "gpt")
+            .think
+            .is_none());
+    }
+
+    #[test]
+    fn planner_auto_thinking_follows_validated_capability_record() {
+        let db = glm_memory::Db::open_in_memory().expect("base");
+        let ollama = FakeProvider::new(&[]).with_protocol(Protocol::Ollama);
+        db.set_setting(
+            "fleet.plannerCapability",
+            r#"{"ollama-local/lfm3:1.7b":{"providerId":"ollama-local","model":"lfm3:1.7b","passed":5,"total":5,"required":3,"checkedAt":1,"suite":"planner-capability-v1","disableThinking":true},"ollama-local/gemma4:e2b":{"providerId":"ollama-local","model":"gemma4:e2b","passed":5,"total":5,"required":3,"checkedAt":1,"suite":"planner-capability-v1"}}"#,
+        )
+        .expect("capacités");
+        db.set_setting(PLANNER_THINKING_MODE_SETTING, "auto")
+            .expect("mode");
+        assert_eq!(
+            planner_sampling_options(&ollama, &db, "ollama-local", "lfm3:1.7b").think,
+            Some(false)
+        );
+        assert!(
+            planner_sampling_options(&ollama, &db, "ollama-local", "gemma4:e2b")
+                .think
+                .is_none()
+        );
+        assert!(
+            planner_sampling_options(&ollama, &db, "ollama-local", "inconnu")
+                .think
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn planner_legacy_disable_setting_maps_to_off() {
+        let db = glm_memory::Db::open_in_memory().expect("base");
+        let ollama = FakeProvider::new(&[]).with_protocol(Protocol::Ollama);
+        db.set_setting("fleet.plannerDisableThinking", "true")
+            .expect("legacy");
+        assert_eq!(
+            planner_sampling_options(&ollama, &db, "ollama-local", "gemma4:e2b").think,
+            Some(false)
+        );
     }
 
     struct SmallModelProvider;

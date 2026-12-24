@@ -4,42 +4,42 @@
   "passed": 5,
   "total": 5,
   "required": 3,
-  "checkedAt": 1798034132819,
+  "checkedAt": 1798111242258,
   "cases": [
     {
       "id": "bug-fix",
       "passed": true,
-      "tasks": 3,
+      "tasks": 4,
       "error": null,
-      "durationMs": 4464
+      "durationMs": 34581
     },
     {
       "id": "document",
       "passed": true,
       "tasks": 2,
       "error": null,
-      "durationMs": 3101
+      "durationMs": 12203
     },
     {
       "id": "audit",
       "passed": true,
-      "tasks": 2,
+      "tasks": 3,
       "error": null,
-      "durationMs": 6731
+      "durationMs": 19850
     },
     {
       "id": "research",
       "passed": true,
-      "tasks": 3,
+      "tasks": 2,
       "error": null,
-      "durationMs": 64442
+      "durationMs": 15557
     },
     {
       "id": "long-mission",
       "passed": true,
-      "tasks": 4,
+      "tasks": 6,
       "error": null,
-      "durationMs": 43458
+      "durationMs": 131101
     }
   ]
 }

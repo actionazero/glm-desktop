@@ -42,6 +42,8 @@
 > chaîne vide) ; `lfm3:1.7b` validé **5/5 en 122,2 s** avec `think:false`.
 > **2.22.14** : `glm doctor` vérifie réellement le daemon `ydotool`
 > (socket/service) et l'accès à `/dev/uinput` pour Computer Use KDE.
+> **2.22.15** : recommandation locale croisée VRAM + capacité planificateur ;
+> thinking automatique par modèle (Auto / Désactivé / Activé).
 
 **Sommaire :** [L'essentiel](#-lessentiel) · [Périmètre et modèle local](#-périmètre-et-niveaux-de-support) · [Captures](#-captures) · [Mode d'emploi](#-mode-demploi-complet) · [Installation](#-installation) · [Démarrage rapide](#-démarrage-rapide) · [Documentation](#-documentation) · [Qualité](#-qualité-et-sécurité) · [Développement](#️-développement)
 
@@ -89,7 +91,10 @@ correctif du vérificateur JSON en 2.22.11. `lfm3:1.7b` (1,7B, chat/outils)
 passe désormais le planificateur **5/5 en 122,2 s** avec `think:false`
 (parsing JSON tolérant en 2.22.13), mais dépasse toujours 600 s en mission
 complète avec son propre planificateur ; `nomic-embed-text` pour les
-embeddings. Le doctor et le repli
+embeddings. Le mode thinking du planificateur est réglable par modèle
+(`Auto` / `Désactivé` / `Activé`) : `Auto` réutilise le mode de la dernière
+validation réussie. `glm doctor` privilégie les modèles dont la capacité
+planificateur est validée parmi ceux qui tiennent dans la VRAM. Le doctor et le repli
 de chat choisissent le plus grand modèle installé qui tient dans ~60 % de la
 VRAM (6 Go → 4B, 12 Go → 9B, 24 Go → 14B, 32 Go → 32B) ; les modèles < 2B sont
 signalés « chat seul » et refusés pour les missions, sauf validation de capacité
@@ -141,7 +146,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,0 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.22.14 · 35 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.22.15 · 35 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -183,13 +188,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.22.14-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.22.14
+pkexec pacman -U glm-desktop-2.22.15-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.22.15
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.22.14_amd64.AppImage
-./GLM-Desktop_2.22.14_amd64.AppImage
+chmod +x GLM-Desktop_2.22.15_amd64.AppImage
+./GLM-Desktop_2.22.15_amd64.AppImage
 ```
 
 ### Prérequis
@@ -219,8 +224,8 @@ Clé de signature : `1FD5F719C223D0FCA930786D876CA28A37D4704A`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.22.14-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.22.14-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.22.15-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.22.15-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé

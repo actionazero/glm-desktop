@@ -133,12 +133,28 @@ export function SettingsFleet() {
           ))}
         </select>
       </div>
-      <Toggle
-        checked={get("fleet.plannerDisableThinking", "false") === "true"}
-        onChange={(value) => update("fleet.plannerDisableThinking", value ? "true" : "false")}
-        label={t("settings.fleet.plannerDisableThinking")}
-        hint={t("settings.fleet.plannerDisableThinkingHint")}
-      />
+      <div className="setting-row">
+        <div>
+          <strong>{t("settings.fleet.plannerThinkingMode")}</strong>
+          <p>{t("settings.fleet.plannerThinkingModeHint")}</p>
+        </div>
+        <select
+          className="setting-input"
+          value={get(
+            "fleet.plannerThinkingMode",
+            get("fleet.plannerDisableThinking", "false") === "true" ? "off" : "auto",
+          )}
+          onChange={(event) => {
+            const mode = event.target.value;
+            update("fleet.plannerThinkingMode", mode);
+            update("fleet.plannerDisableThinking", mode === "off" ? "true" : "false");
+          }}
+        >
+          <option value="auto">{t("settings.fleet.plannerThinkingAuto")}</option>
+          <option value="off">{t("settings.fleet.plannerThinkingOff")}</option>
+          <option value="on">{t("settings.fleet.plannerThinkingOn")}</option>
+        </select>
+      </div>
       <div className="setting-row">
         <div>
           <strong>{t("settings.fleet.plannerCapability")}</strong>

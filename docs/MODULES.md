@@ -67,6 +67,8 @@ sans centre de gravité.
   vérificateur JSON) ; `lfm3:1.7b` (1,7B, chat/outils) passe le planificateur
   **5/5** en 122,2 s avec `think:false` (parsing tolérant 2.22.13) mais
   dépasse 600 s en mission `bug-fix` ; `nomic-embed-text` pour les embeddings.
+  Le thinking est réglable par modèle (`Auto` / `Désactivé` / `Activé`) et
+  `glm doctor` privilégie les modèles validés pour le planificateur.
   Le doctor et le repli de chat choisissent le plus grand modèle
   qui tient dans ~60 % de la VRAM (6 Go → 4B, 12 Go → 9B, 24 Go → 14B,
   32 Go → 32B) ; les modèles < 2B sont signalés « chat seul » et refusés pour

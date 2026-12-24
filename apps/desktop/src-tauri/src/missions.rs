@@ -301,9 +301,17 @@ pub async fn plan_for_mission(
         "planner",
         mission_id.map(str::to_string),
         current_session(state),
-        provider_id,
+        provider_id.clone(),
     );
-    plan_with_provider(provider.as_ref(), &model, state, mission, repo).await
+    plan_with_provider(
+        provider.as_ref(),
+        &provider_id,
+        &model,
+        state,
+        mission,
+        repo,
+    )
+    .await
 }
 
 fn current_session(state: &AppState) -> Option<String> {
@@ -316,13 +324,14 @@ fn current_session(state: &AppState) -> Option<String> {
 
 pub async fn plan_with_provider(
     provider: &dyn Provider,
+    provider_id: &str,
     model: &str,
     state: &AppState,
     mission: &str,
     repo: &str,
 ) -> Result<FleetPlan, String> {
     let roles = available_roles(state);
-    let options = fleet_planner::planner_sampling_options(provider, &state.db);
+    let options = fleet_planner::planner_sampling_options(provider, &state.db, provider_id, model);
     fleet_planner::plan_mission_with_provider_options(
         provider, model, mission, repo, &roles, options,
     )
@@ -436,9 +445,10 @@ pub async fn replan_for_mission(
         "replan",
         mission_id.map(str::to_string),
         current_session(state),
-        provider_id,
+        provider_id.clone(),
     );
-    let options = fleet_planner::planner_sampling_options(provider.as_ref(), &state.db);
+    let options =
+        fleet_planner::planner_sampling_options(provider.as_ref(), &state.db, &provider_id, &model);
     fleet_planner::replan_mission_with_provider_options(provider.as_ref(), &model, request, options)
         .await
 }
@@ -848,6 +858,7 @@ mod tests {
         .to_string();
         let plan = plan_with_provider(
             &FakeProvider::new(&response),
+            "test-provider",
             "fake-model",
             &state,
             "Implémenter le module",

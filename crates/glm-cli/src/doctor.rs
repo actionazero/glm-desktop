@@ -1,5 +1,6 @@
 //! `glm doctor` et `glm doctor benchmark` : diagnostic et mesure réels.
 
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, IsTerminal};
 use std::process::{Command, ExitCode};
 use std::time::{Duration, Instant};
@@ -107,6 +108,8 @@ pub fn run_doctor() -> ExitCode {
         }
     }
 
+    let planner_capabilities =
+        load_planner_capabilities(&glm_core::data_dir().join(glm_memory::DATABASE_FILE));
     let models = ollama_model_infos();
     match &models {
         Some(models) if !models.is_empty() => {
@@ -131,22 +134,52 @@ pub fn run_doctor() -> ExitCode {
             {
                 println!("            {}", style.dim(&model.name));
             }
-            if let Some(recommended) = recommended_local_model(models, gpu.as_ref()) {
+            if let Some(recommendation) =
+                recommended_local_model(models, gpu.as_ref(), &planner_capabilities)
+            {
+                let recommended = recommendation.model;
                 let vram = gpu
                     .as_ref()
                     .map(|value| format!("{:.1} Go", value.total_mib as f64 / 1024.0))
                     .unwrap_or_else(|| "sans GPU".into());
+                let capability_label = match recommendation.capability {
+                    Some(capability) if capability.validated() => format!(
+                        ", planificateur validé {}/{}",
+                        capability.passed, capability.total
+                    ),
+                    Some(capability) => format!(
+                        ", planificateur NON validé {}/{}",
+                        capability.passed, capability.total
+                    ),
+                    None => ", planificateur non validé".to_string(),
+                };
                 println!(
-                    "            {} conseillé : {} (VRAM {vram})",
+                    "            {} conseillé : {} (VRAM {vram}{capability_label})",
                     style.ok("→"),
                     recommended.name
                 );
+                if let Some(ignored) = recommendation.ignored_unvalidated {
+                    warnings.push(format!(
+                        "VRAM {vram} : {ignored} tient mais n'est pas validé au planificateur ; \
+                         {} est conseillé.",
+                        recommended.name
+                    ));
+                } else if recommendation
+                    .capability
+                    .is_some_and(|capability| !capability.validated())
+                {
+                    warnings.push(format!(
+                        "{} n'a pas validé le planificateur : relancez la validation dans \
+                         Réglages → Flotte ou installez un modèle validé.",
+                        recommended.name
+                    ));
+                }
                 if let Some(gpu) = gpu.as_ref() {
                     let (tier, tier_min_mib) = vram_tier(gpu.total_mib);
                     if recommended.size_mib < tier_min_mib {
                         warnings.push(format!(
-                            "VRAM {:.1} Go : le plus grand modèle installé est {} ; un modèle de \
-                             palier {tier} pourrait tenir.",
+                            "VRAM {:.1} Go : le modèle conseillé {} est plus petit qu'un modèle \
+                             de palier {tier} ; un modèle validé de ce palier pourrait tenir.",
                             gpu.total_mib as f64 / 1024.0,
                             recommended.name
                         ));
@@ -1005,27 +1038,118 @@ fn preferred_local_model(models: &[String]) -> Option<&str> {
     })
 }
 
-/// Choisit le plus grand modèle de chat installé qui tient dans une marge de
-/// 60 % de la VRAM totale. Sans GPU, on retombe sur la liste de préférence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct PlannerCapabilityStatus {
+    passed: usize,
+    total: usize,
+    required: usize,
+}
+
+impl PlannerCapabilityStatus {
+    fn validated(&self) -> bool {
+        self.required > 0 && self.passed >= self.required
+    }
+}
+
+fn load_planner_capabilities(
+    db_path: &std::path::Path,
+) -> HashMap<String, PlannerCapabilityStatus> {
+    let mut capabilities = HashMap::new();
+    if !db_path.is_file() {
+        return capabilities;
+    }
+    let Ok(db) = glm_memory::Db::open(db_path) else {
+        return capabilities;
+    };
+    let Some(raw) = db.get_setting("fleet.plannerCapability").ok().flatten() else {
+        return capabilities;
+    };
+    let Ok(value) = serde_json::from_str::<Value>(&raw) else {
+        return capabilities;
+    };
+    let Some(records) = value.as_object() else {
+        return capabilities;
+    };
+    for (key, record) in records {
+        let passed = record.get("passed").and_then(Value::as_u64);
+        let total = record.get("total").and_then(Value::as_u64);
+        let required = record.get("required").and_then(Value::as_u64);
+        if let (Some(passed), Some(total), Some(required)) = (passed, total, required) {
+            capabilities.insert(
+                key.clone(),
+                PlannerCapabilityStatus {
+                    passed: passed as usize,
+                    total: total as usize,
+                    required: required as usize,
+                },
+            );
+        }
+    }
+    capabilities
+}
+
+#[derive(Debug, Clone)]
+struct LocalModelRecommendation<'a> {
+    model: &'a OllamaModelInfo,
+    capability: Option<PlannerCapabilityStatus>,
+    ignored_unvalidated: Option<String>,
+}
+
+/// Choisit le modèle local conseillé : parmi les modèles de chat qui tiennent
+/// dans une marge de 60 % de la VRAM, privilégie ceux dont la capacité
+/// planificateur est validée, puis le plus grand ; sans validation connue,
+/// retombe sur le plus grand modèle qui tient. Sans GPU, utilise la liste de
+/// préférence.
 fn recommended_local_model<'a>(
     models: &'a [OllamaModelInfo],
     gpu: Option<&Gpu>,
-) -> Option<&'a OllamaModelInfo> {
-    if let Some(gpu) = gpu {
+    capabilities: &HashMap<String, PlannerCapabilityStatus>,
+) -> Option<LocalModelRecommendation<'a>> {
+    let fitting: Vec<&OllamaModelInfo> = if let Some(gpu) = gpu {
         let budget_mib = gpu.total_mib * 6 / 10;
-        return models
+        models
             .iter()
             .filter(|model| {
                 is_chat_model_name(&model.name)
                     && model.size_mib > 0
                     && model.size_mib <= budget_mib
             })
-            .max_by_key(|model| model.size_mib);
-    }
-    PREFERRED_LOCAL_MODELS.iter().find_map(|preferred| {
-        models
+            .collect()
+    } else {
+        PREFERRED_LOCAL_MODELS
             .iter()
-            .find(|model| model.name == *preferred && is_chat_model_name(&model.name))
+            .filter_map(|preferred| {
+                models
+                    .iter()
+                    .find(|model| model.name == *preferred && is_chat_model_name(&model.name))
+            })
+            .collect()
+    };
+    if fitting.is_empty() {
+        return None;
+    }
+    let capability_for = |name: &str| capabilities.get(&format!("ollama-local/{name}")).copied();
+    let validated: Vec<&OllamaModelInfo> = fitting
+        .iter()
+        .copied()
+        .filter(|model| capability_for(&model.name).is_some_and(|cap| cap.validated()))
+        .collect();
+    let largest = fitting.iter().copied().max_by_key(|model| model.size_mib)?;
+    if !validated.is_empty() {
+        let chosen = validated
+            .iter()
+            .copied()
+            .max_by_key(|model| model.size_mib)?;
+        return Some(LocalModelRecommendation {
+            model: chosen,
+            capability: capability_for(&chosen.name),
+            ignored_unvalidated: (largest.name != chosen.name).then(|| largest.name.clone()),
+        });
+    }
+    Some(LocalModelRecommendation {
+        model: largest,
+        capability: capability_for(&largest.name),
+        ignored_unvalidated: None,
     })
 }
 
@@ -1323,16 +1447,19 @@ mod tests {
             free_mib: total_mib,
             driver: "test".into(),
         };
+        let empty = HashMap::new();
         // La marge de 60 % de 6 Go (3686 Mio) ne laisse passer que lfm3.
         assert_eq!(
-            recommended_local_model(&models, Some(&gpu(6144)))
+            recommended_local_model(&models, Some(&gpu(6144)), &empty)
                 .expect("6 Go")
+                .model
                 .name,
             "lfm3:1.7b"
         );
         assert_eq!(
-            recommended_local_model(&models, Some(&gpu(12288)))
+            recommended_local_model(&models, Some(&gpu(12288)), &empty)
                 .expect("12 Go")
+                .model
                 .name,
             "gemma4:e2b"
         );
@@ -1342,6 +1469,106 @@ mod tests {
         assert_eq!(vram_tier(12288), ("9B", 3500));
         assert_eq!(vram_tier(24576), ("14B", 8000));
         assert_eq!(vram_tier(32768), ("32B", 16000));
+    }
+
+    #[test]
+    fn recommended_model_prefers_validated_planner_capability() {
+        let models = vec![
+            OllamaModelInfo {
+                name: "lfm3:1.7b".into(),
+                size_mib: 1126,
+            },
+            OllamaModelInfo {
+                name: "gemma4:e2b".into(),
+                size_mib: 4710,
+            },
+        ];
+        let gpu = |total_mib| Gpu {
+            name: "test".into(),
+            total_mib,
+            free_mib: total_mib,
+            driver: "test".into(),
+        };
+        let capabilities = HashMap::from([
+            (
+                "ollama-local/gemma4:e2b".to_string(),
+                PlannerCapabilityStatus {
+                    passed: 5,
+                    total: 5,
+                    required: 3,
+                },
+            ),
+            (
+                "ollama-local/lfm3:1.7b".to_string(),
+                PlannerCapabilityStatus {
+                    passed: 4,
+                    total: 5,
+                    required: 3,
+                },
+            ),
+        ]);
+        let recommendation =
+            recommended_local_model(&models, Some(&gpu(12288)), &capabilities).expect("12 Go");
+        assert_eq!(recommendation.model.name, "gemma4:e2b");
+        assert!(recommendation.capability.expect("capacité").validated());
+
+        let failed = HashMap::from([(
+            "ollama-local/gemma4:e2b".to_string(),
+            PlannerCapabilityStatus {
+                passed: 0,
+                total: 5,
+                required: 3,
+            },
+        )]);
+        let recommendation =
+            recommended_local_model(&models, Some(&gpu(12288)), &failed).expect("12 Go");
+        assert_eq!(recommendation.model.name, "gemma4:e2b");
+        assert!(!recommendation.capability.expect("capacité").validated());
+    }
+
+    #[test]
+    fn recommended_model_skips_larger_unvalidated_model() {
+        let models = vec![
+            OllamaModelInfo {
+                name: "lfm3:1.7b".into(),
+                size_mib: 1126,
+            },
+            OllamaModelInfo {
+                name: "vibethinker-3b:latest".into(),
+                size_mib: 3379,
+            },
+        ];
+        let gpu = Gpu {
+            name: "test".into(),
+            total_mib: 6144,
+            free_mib: 6144,
+            driver: "test".into(),
+        };
+        let capabilities = HashMap::from([
+            (
+                "ollama-local/lfm3:1.7b".to_string(),
+                PlannerCapabilityStatus {
+                    passed: 5,
+                    total: 5,
+                    required: 3,
+                },
+            ),
+            (
+                "ollama-local/vibethinker-3b:latest".to_string(),
+                PlannerCapabilityStatus {
+                    passed: 0,
+                    total: 5,
+                    required: 3,
+                },
+            ),
+        ]);
+        let recommendation =
+            recommended_local_model(&models, Some(&gpu), &capabilities).expect("6 Go");
+        assert_eq!(recommendation.model.name, "lfm3:1.7b");
+        assert_eq!(
+            recommendation.ignored_unvalidated.as_deref(),
+            Some("vibethinker-3b:latest")
+        );
     }
 
     #[test]

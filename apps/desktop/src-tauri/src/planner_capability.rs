@@ -55,6 +55,9 @@ pub struct PlannerCapabilityRecord {
     pub required: usize,
     pub checked_at: i64,
     pub suite: String,
+    /// Mode utilisé lors de la validation : Some(true) si `think:false`.
+    #[serde(default)]
+    pub disable_thinking: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -137,7 +140,8 @@ pub async fn validate_planner_capability(
         provider_id.clone(),
     );
     let roles = crate::missions::available_roles(state);
-    let options = planner_sampling_options(provider.as_ref(), &state.db);
+    let options = planner_sampling_options(provider.as_ref(), &state.db, &provider_id, &model);
+    let disables_thinking = options.think == Some(false);
     let mut cases = Vec::with_capacity(CAPABILITY_GOALS.len());
     let mut passed = 0;
     for case in CAPABILITY_GOALS {
@@ -184,6 +188,7 @@ pub async fn validate_planner_capability(
         required: CAPABILITY_REQUIRED,
         checked_at,
         suite: CAPABILITY_SUITE.to_string(),
+        disable_thinking: Some(disables_thinking),
     };
     let mut records = load_records(&state.db)?;
     records.insert(capability_key(&provider_id, &model), record);
@@ -219,6 +224,14 @@ mod tests {
         .expect("réglage");
         assert!(is_validated(&db, "ollama-local", "small"));
         assert!(!is_validated(&db, "ollama-local", "autre"));
+    }
+
+    #[test]
+    fn legacy_capability_record_without_thinking_field_is_readable() {
+        let raw = r#"{"ollama-local/small":{"providerId":"ollama-local","model":"small","passed":4,"total":5,"required":3,"checkedAt":1,"suite":"planner-capability-v1"}}"#;
+        let records: BTreeMap<String, PlannerCapabilityRecord> =
+            serde_json::from_str(raw).expect("ancien format");
+        assert_eq!(records["ollama-local/small"].disable_thinking, None);
     }
 
     #[test]
