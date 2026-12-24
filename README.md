@@ -44,6 +44,8 @@
 > (socket/service) et l'accès à `/dev/uinput` pour Computer Use KDE.
 > **2.22.15** : recommandation locale croisée VRAM + capacité planificateur ;
 > thinking automatique par modèle (Auto / Désactivé / Activé).
+> **2.22.16** : presets de modèles locaux par palier VRAM et passerelle MCP
+> locale enrichie (prompts, documents, missions).
 
 **Sommaire :** [L'essentiel](#-lessentiel) · [Périmètre et modèle local](#-périmètre-et-niveaux-de-support) · [Captures](#-captures) · [Mode d'emploi](#-mode-demploi-complet) · [Installation](#-installation) · [Démarrage rapide](#-démarrage-rapide) · [Documentation](#-documentation) · [Qualité](#-qualité-et-sécurité) · [Développement](#️-développement)
 
@@ -55,7 +57,7 @@
 | **🧠 Planificateur & benchmark** | Planificateur distinct du worker (provider, modèle, option sans *thinking*, plafond 4 096 tokens) et validation de capacité sur les 5 objectifs (seuil 3/5). Benchmark agentique : 5 tâches réelles, cibles multiples (`--target`), runs répétés (`--repeat`), dépôts Git réels (`--repo`), planificateur seul (`--planner-only`). |
 | **💬 Chat multi-providers** | Ollama local, OpenAI-compatible, Anthropic, Google Gemini : streaming, raisonnement, Markdown/GFM, code Shiki, Mermaid, pièces jointes, budget d'historique adaptatif, modes d'effort (5/15/50 itérations), contexte Ollama réglable avec auto-expansion, export Markdown/HTML/PDF. |
 | **🤖 Flotte & sous-agents** | 17 adaptateurs headless, tous routables et validés par la sonde réelle, coût réel des agents CLI via proxy local (`glm-meter`) et benchmark reproductible (`glm benchmark agents`), routage provider/modèle, worktrees Git isolés, Mission Control, templates et profils de sous-agents, budgets stricts, bots compagnons délégables (`delegate_to_bot`), recommandation par fiabilité sur 30 jours. |
-| **🔌 MCP & 52 outils** | 9 serveurs MCP prédéfinis (Context7, Sequential Thinking, Memory, Fetch, Git, Time, Filesystem, Playwright, GLM intégré), MCP stdio/HTTP/SSE, routage sûr des outils (socle permanent + chargement à la demande via `search_tools`), Computer Use Wayland (ydotool + `press_key` sous KDE, wtype/wlrctl sous wlroots), approbations révocables. |
+| **🔌 MCP & 52 outils** | 9 serveurs MCP prédéfinis (Context7, Sequential Thinking, Memory, Fetch, Git, Time, Filesystem, Playwright, GLM intégré), MCP stdio/HTTP/SSE, passerelle locale `glm-desktop --mcp` en lecture seule (mémoire, sessions, bots, prompts, documents, missions, web), routage sûr des outils (socle permanent + chargement à la demande via `search_tools`), Computer Use Wayland (ydotool + `press_key` sous KDE, wtype/wlrctl sous wlroots), approbations révocables. |
 | **📚 36 compétences intégrées** | SQL, regex, performance web, API REST, Docker, SEO, accessibilité, veille, formation, maths, automatisation CLI… jusqu'à deux méthodes pertinentes injectées automatiquement selon la demande, plus vos compétences personnalisées et les plugins déclaratifs. |
 | **📄 Documents & RAG local** | PDF, DOCX, PPTX, XLSX/ODS, EPUB, HTML, Markdown, CSV et code : recherche hybride BM25 + embeddings (RRF), auto-RAG avec sources citées, OCR Tesseract, glisser-déposer, purge contrôlée. |
 | **🎙️ Voix & images** | Synthèse Piper locale, dictée Whisper / Superwhisper, conversation continue (VAD, barge-in), génération ComfyUI/A1111 ou cloud opt-in (OpenAI, Gemini, OpenRouter) avec découverte des modèles, provider de vision de repli. |
@@ -146,7 +148,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,0 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.22.15 · 35 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.22.16 · 35 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -188,13 +190,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.22.15-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.22.15
+pkexec pacman -U glm-desktop-2.22.16-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.22.16
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.22.15_amd64.AppImage
-./GLM-Desktop_2.22.15_amd64.AppImage
+chmod +x GLM-Desktop_2.22.16_amd64.AppImage
+./GLM-Desktop_2.22.16_amd64.AppImage
 ```
 
 ### Prérequis
@@ -224,8 +226,8 @@ Clé de signature : `1FD5F719C223D0FCA930786D876CA28A37D4704A`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.22.15-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.22.15-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.22.16-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.22.16-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé

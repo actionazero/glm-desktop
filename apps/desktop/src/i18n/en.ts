@@ -449,6 +449,19 @@ export const en: Record<MessageKey, string> = {
   "settings.providers.deleteMessage":
     "“{name}” and its key will be deleted. Conversations are kept.",
   "settings.providers.local": "Local",
+  "settings.providers.localPresets": "Local models by VRAM tier",
+  "settings.providers.localPresetsHint":
+    "Detected VRAM: {vram} GB — recommended tier {tier} GB (smaller, faster models first).",
+  "settings.providers.localPresetsNoGpu":
+    "No GPU detected — showing the 6 GB tier by default. Larger models need more VRAM.",
+  "settings.providers.localPresetsValidate":
+    "Validate the planner in Settings → Fleet after installing a new model; the doctor prefers validated models.",
+  "settings.providers.localPresetInstalled": "Installed",
+  "settings.providers.localPresetCopy": "Copy command",
+  "settings.providers.localPresetRole.general": "General",
+  "settings.providers.localPresetRole.code": "Code",
+  "settings.providers.localPresetRole.reasoning": "Reasoning",
+  "settings.providers.localPresetRole.planner": "Planner",
   "settings.providers.cloud": "Cloud",
   "settings.providers.enabled": "Enabled",
   "settings.providers.disabled": "Disabled",

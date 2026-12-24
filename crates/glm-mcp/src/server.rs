@@ -91,6 +91,33 @@ fn tool_definitions() -> Value {
                 },
                 "required": ["url"]
             }
+        },
+        {
+            "name": "list_prompts",
+            "description": "Liste la bibliothèque locale de prompts (titre, catégorie, extrait).",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
+            "name": "list_documents",
+            "description": "Liste les documents indexés dans le RAG local (nom, type, statut, segments).",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
+            "name": "search_documents",
+            "description": "Recherche plein texte dans les documents locaux indexés et renvoie les extraits pertinents.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "query": { "type": "string", "description": "Texte à rechercher" },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 20 }
+                },
+                "required": ["query"]
+            }
+        },
+        {
+            "name": "list_missions",
+            "description": "Liste les missions internes persistées (identifiant, statut, objectif).",
+            "inputSchema": { "type": "object", "properties": {} }
         }
     ])
 }
@@ -147,7 +174,7 @@ pub async fn handle_request(db: &Db, request: &Value) -> Option<Value> {
                     "prompts": { "listChanged": false }
                 },
                 "serverInfo": { "name": "glm-desktop", "version": glm_core::APP_VERSION },
-                "instructions": "Outils GLM Desktop : web_search (lecture seule) et web_fetch (URL publiques uniquement, anti-SSRF)."
+                "instructions": "Passerelle MCP locale GLM Desktop (lecture seule) : web_search, web_fetch, mémoire, sessions, bots, prompts, documents et missions."
             }))
         }
         "ping" => Ok(json!({})),
@@ -272,6 +299,130 @@ async fn call_tool(db: &Db, params: &Value) -> Result<Value, (i64, String)> {
                 .await
                 .map_err(|error| (-32000, error))?;
             web::format_fetched_page(&page)
+        }
+        "list_prompts" => {
+            let prompts = db
+                .list_prompts()
+                .map_err(|error| (-32000, error.to_string()))?;
+            if prompts.is_empty() {
+                "Aucun prompt enregistré.".to_string()
+            } else {
+                prompts
+                    .into_iter()
+                    .map(|prompt| {
+                        let excerpt: String = prompt
+                            .content
+                            .lines()
+                            .find(|line| !line.trim().is_empty())
+                            .unwrap_or("")
+                            .chars()
+                            .take(120)
+                            .collect();
+                        format!(
+                            "- [{}] {} : {}",
+                            if prompt.category.trim().is_empty() {
+                                "général"
+                            } else {
+                                prompt.category.trim()
+                            },
+                            prompt.title,
+                            excerpt
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            }
+        }
+        "list_documents" => {
+            let documents = db
+                .list_documents()
+                .map_err(|error| (-32000, error.to_string()))?;
+            if documents.is_empty() {
+                "Aucun document indexé.".to_string()
+            } else {
+                documents
+                    .into_iter()
+                    .map(|document| {
+                        format!(
+                            "- {} ({}, {}, {} segment(s), statut {})",
+                            document.name,
+                            document.kind,
+                            document
+                                .title
+                                .as_deref()
+                                .filter(|title| !title.trim().is_empty())
+                                .unwrap_or("sans titre"),
+                            document.chunk_count,
+                            document.status
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            }
+        }
+        "search_documents" => {
+            let query = arguments
+                .get("query")
+                .and_then(Value::as_str)
+                .ok_or((-32602, "paramètre « query » manquant".to_string()))?;
+            let limit = arguments
+                .get("limit")
+                .and_then(Value::as_u64)
+                .map(|value| value as u32)
+                .unwrap_or(5)
+                .clamp(1, 20);
+            let hits = db
+                .search_document_chunks_fts(query, limit)
+                .map_err(|error| (-32000, error.to_string()))?;
+            if hits.is_empty() {
+                "Aucun passage correspondant.".to_string()
+            } else {
+                hits.into_iter()
+                    .map(|hit| {
+                        let location = match hit.page {
+                            Some(page) => format!("{} (page {})", hit.name, page),
+                            None => match hit.section {
+                                Some(section) if !section.trim().is_empty() => {
+                                    format!("{} ({})", hit.name, section)
+                                }
+                                _ => hit.name,
+                            },
+                        };
+                        format!("- {} : {}", location, hit.content.trim())
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n\n")
+            }
+        }
+        "list_missions" => {
+            let states = db
+                .list_mission_states()
+                .map_err(|error| (-32000, error.to_string()))?;
+            if states.is_empty() {
+                "Aucune mission persistée.".to_string()
+            } else {
+                states
+                    .into_iter()
+                    .filter_map(|state| {
+                        let value: Value = serde_json::from_str(&state).ok()?;
+                        let id = value.get("id").and_then(Value::as_str)?;
+                        let status = value
+                            .get("status")
+                            .and_then(Value::as_str)
+                            .unwrap_or("inconnu");
+                        let goal = value
+                            .get("goal")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .lines()
+                            .next()
+                            .unwrap_or("");
+                        let goal: String = goal.chars().take(160).collect();
+                        Some(format!("- {id} [{status}] {goal}"))
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            }
         }
         other => return Err((-32602, format!("outil inconnu : {other}"))),
     };
@@ -460,6 +611,66 @@ mod tests {
             .as_str()
             .expect("message")
             .contains("SSRF"));
+    }
+
+    #[tokio::test]
+    async fn exposes_prompts_documents_and_missions_as_readonly_gateway() {
+        let db = db();
+        db.save_prompt(&glm_memory::PromptInput {
+            id: None,
+            title: "Audit rapide".into(),
+            content: "Inspecte le dépôt puis liste les risques.".into(),
+            tags: vec!["audit".into()],
+            category: "code".into(),
+            favorite: false,
+        })
+        .expect("prompt");
+        db.save_mission_state(
+            "m1",
+            r#"{"id":"m1","status":"running","goal":"Corriger le module"}"#,
+        )
+        .expect("mission");
+
+        let tools = handle_request(
+            &db,
+            &json!({"jsonrpc": "2.0", "id": 10, "method": "tools/list"}),
+        )
+        .await
+        .expect("outils");
+        let names: Vec<&str> = tools["result"]["tools"]
+            .as_array()
+            .expect("tools")
+            .iter()
+            .filter_map(|tool| tool["name"].as_str())
+            .collect();
+        assert!(names.contains(&"list_prompts"));
+        assert!(names.contains(&"list_documents"));
+        assert!(names.contains(&"search_documents"));
+        assert!(names.contains(&"list_missions"));
+
+        let prompts = handle_request(
+            &db,
+            &json!({"jsonrpc": "2.0", "id": 11, "method": "tools/call",
+                "params": {"name": "list_prompts", "arguments": {}}}),
+        )
+        .await
+        .expect("prompts");
+        assert!(prompts["result"]["content"][0]["text"]
+            .as_str()
+            .expect("texte")
+            .contains("Audit rapide"));
+
+        let missions = handle_request(
+            &db,
+            &json!({"jsonrpc": "2.0", "id": 12, "method": "tools/call",
+                "params": {"name": "list_missions", "arguments": {}}}),
+        )
+        .await
+        .expect("missions");
+        let text = missions["result"]["content"][0]["text"]
+            .as_str()
+            .expect("texte");
+        assert!(text.contains("m1") && text.contains("running"));
     }
 
     #[tokio::test]

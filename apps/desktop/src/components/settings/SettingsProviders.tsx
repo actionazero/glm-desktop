@@ -2,6 +2,7 @@ import { useEffect, useMemo } from "react";
 import { RefreshCw, Trash2 } from "lucide-react";
 import type { OllamaModel } from "@glm/shared";
 import type { MessageKey } from "../../i18n";
+import { localModelPresetsForVram } from "../../lib/modelPresets";
 import { useChatStore } from "../../store/chat";
 import { useCostStore } from "../../store/costs";
 import { Toggle } from "./Toggle";
@@ -24,6 +25,9 @@ export function SettingsProviders() {
   const modelGroups = useChatStore((state) => state.modelGroups);
   const modelsLoading = useChatStore((state) => state.modelsLoading);
   const loadAllModels = useChatStore((state) => state.loadAllModels);
+  const hardware = useChatStore((state) => state.hardware);
+  const vramMib = hardware?.gpu?.totalMib ?? null;
+  const { tierGb, presets: localPresets } = localModelPresetsForVram(vramMib);
   const dailyBudget = useCostStore((state) => state.dailyBudget);
 
   const budgetEnabled = get("providers.budgetDailyEnabled", "true") !== "false";
@@ -246,6 +250,66 @@ export function SettingsProviders() {
           </article>
         ))}
       </div>
+
+      <div className="settings-defaults-head">
+        <div>
+          <h4 className="settings-subtitle">{t("settings.providers.localPresets")}</h4>
+          <p className="settings-footnote settings-defaults-hint">
+            {vramMib
+              ? t("settings.providers.localPresetsHint", {
+                  vram: (vramMib / 1024).toFixed(1),
+                  tier: tierGb,
+                })
+              : t("settings.providers.localPresetsNoGpu")}
+          </p>
+        </div>
+      </div>
+      <div className="provider-list">
+        {localPresets.map((preset) => {
+          const command = `ollama pull ${preset.name}`;
+          const installed =
+            modelGroups?.some(
+              (group) =>
+                providers.some(
+                  (entry) =>
+                    entry.provider.id === group.providerId && entry.provider.protocol === "ollama",
+                ) && group.models.some((model) => model.name === preset.name),
+            ) ?? false;
+          return (
+            <article className="provider-card" key={preset.name}>
+              <header>
+                <div>
+                  <strong>{preset.label}</strong>
+                  <span className="provider-meta">
+                    {preset.name} · {preset.sizeGb.toString().replace(".", ",")} Go
+                  </span>
+                </div>
+                <span className={`model-badge ${preset.tierGb <= 6 ? "is-local" : "is-cloud"}`}>
+                  {t(`settings.providers.localPresetRole.${preset.role}` as MessageKey)}
+                </span>
+              </header>
+              <div className="provider-actions">
+                <code>{command}</code>
+                <span className="run-actions-spacer" />
+                {installed ? (
+                  <span className="model-badge is-local">
+                    {t("settings.providers.localPresetInstalled")}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => void navigator.clipboard?.writeText(command)}
+                  >
+                    {t("settings.providers.localPresetCopy")}
+                  </button>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+      <p className="settings-footnote">{t("settings.providers.localPresetsValidate")}</p>
 
       <div className="settings-defaults-head">
         <div>

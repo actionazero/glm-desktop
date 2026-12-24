@@ -2,6 +2,44 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.16] — 2026-12-24
+
+### Ajouté
+- **Presets de modèles locaux par palier VRAM** : nouvelle section dans
+  Réglages → Modèles & Providers. Elle détecte la VRAM (`hardware_info`) et
+  propose les modèles adaptés au palier (6 / 12 / 16 / 24 Go) avec leur
+  commande `ollama pull`, un badge « Installé » et la copie en un clic. Les
+  modèles restent à valider dans Réglages → Flotte ; `glm doctor` privilégie
+  les modèles validés.
+- **Passerelle MCP GLM Desktop enrichie** : `glm-desktop --mcp` expose en
+  lecture seule, en plus des outils web/mémoire/sessions/bots, les prompts,
+  les documents indexés, la recherche plein texte dans les documents et les
+  missions persistées. Utile aux agents externes (OpenCode, Claude Code, etc.).
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo test --workspace` : **686 passés / 0 échec / 24 ignorés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (347 tests / 77 fichiers),
+  `pnpm build` et `pnpm e2e` (40 tests) : OK.
+- `pnpm audit --prod --audit-level=high` et `cargo deny check` : OK ;
+  `cargo audit` : 2 avertissements autorisés, aucune vulnérabilité bloquante.
+
+### Assets
+- `glm-desktop-2.22.16-1-x86_64.pkg.tar.zst` (`20 850 414` octets, SHA256
+  `e5080dd7d1047a3704d7f3bc2abff76850185d31900555d5648000d8bb87844f`) ;
+- `GLM-Desktop_2.22.16_amd64.AppImage` (`123 009 528` octets, SHA256
+  `f999169bb1bd9cdba0f5e29a004dbee1df0e544aab5bd0378aaf698f50e6965f`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.16-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.22.16 OK : `pacman -Q glm-desktop` =
+  `2.22.16-1`, `glm --version` = `glm 2.22.16`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0), 2 modèles de chat,
+  conseil `lfm3:1.7b (planificateur validé 5/5)`, Computer Use ✓, Voix Piper
+  prête, **17 adaptateurs installés sur 17**. AppImage produite par
+  `scripts/build-appimage.sh`, signée GPG.
+
 ## [2.22.15] — 2026-12-24
 
 ### Modifié

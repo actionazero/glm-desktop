@@ -459,6 +459,19 @@ export const fr = {
   "settings.providers.deleteMessage":
     "« {name} » et sa clé seront supprimés. Les conversations restent intactes.",
   "settings.providers.local": "Local",
+  "settings.providers.localPresets": "Modèles locaux par palier VRAM",
+  "settings.providers.localPresetsHint":
+    "VRAM détectée : {vram} Go — palier conseillé {tier} Go (modèles plus petits et plus rapides en priorité).",
+  "settings.providers.localPresetsNoGpu":
+    "Aucun GPU détecté — palier 6 Go affiché par défaut. Les modèles plus grands nécessitent plus de VRAM.",
+  "settings.providers.localPresetsValidate":
+    "Valide le planificateur dans Réglages → Flotte après avoir installé un nouveau modèle ; le doctor privilégie les modèles validés.",
+  "settings.providers.localPresetInstalled": "Installé",
+  "settings.providers.localPresetCopy": "Copier la commande",
+  "settings.providers.localPresetRole.general": "Généraliste",
+  "settings.providers.localPresetRole.code": "Code",
+  "settings.providers.localPresetRole.reasoning": "Raisonnement",
+  "settings.providers.localPresetRole.planner": "Planificateur",
   "settings.providers.cloud": "Cloud",
   "settings.providers.enabled": "Activé",
   "settings.providers.disabled": "Désactivé",
