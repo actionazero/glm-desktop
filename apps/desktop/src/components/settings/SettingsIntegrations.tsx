@@ -1,7 +1,33 @@
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { errorMessage } from "../../lib/tauri";
 import { Toggle } from "./Toggle";
 import { useSettingsContext } from "./context";
 
+interface CatalogEntryView {
+  id: string;
+  kind: string;
+  name: string;
+  version: string;
+  description: string;
+  publisher: string;
+  permissions: string[];
+  signatureValid: boolean;
+  installed: boolean;
+  error: string | null;
+}
+
+interface CatalogInstallResult {
+  id: string;
+  kind: string;
+  message: string;
+}
+
 export function SettingsIntegrations() {
+  const [catalog, setCatalog] = useState<CatalogEntryView[]>([]);
+  const [catalogBusy, setCatalogBusy] = useState<string | null>(null);
+  const [catalogNotice, setCatalogNotice] = useState<string | null>(null);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
   const {
     setView,
     providers,
@@ -15,6 +41,36 @@ export function SettingsIntegrations() {
     saveIntegrationKey,
     clearIntegrationKey,
   } = useSettingsContext();
+
+  const loadCatalog = async () => {
+    try {
+      setCatalog(await invoke<CatalogEntryView[]>("catalog_list"));
+      setCatalogError(null);
+    } catch (catalogLoadError) {
+      setCatalogError(errorMessage(catalogLoadError));
+    }
+  };
+
+  useEffect(() => {
+    void loadCatalog();
+  }, []);
+
+  async function installCatalogEntry(entry: CatalogEntryView) {
+    setCatalogBusy(entry.id);
+    setCatalogNotice(null);
+    setCatalogError(null);
+    try {
+      const result = await invoke<CatalogInstallResult>("catalog_install", {
+        entryId: entry.id,
+      });
+      setCatalogNotice(result.message);
+      await loadCatalog();
+    } catch (installError) {
+      setCatalogError(errorMessage(installError));
+    } finally {
+      setCatalogBusy(null);
+    }
+  }
 
   return (
     <>
@@ -133,6 +189,65 @@ export function SettingsIntegrations() {
         <button type="button" className="cta-button" onClick={() => setView("skills")}>
           {t("settings.integrations.open")}
         </button>
+      </div>
+      <h4 className="settings-subtitle">{t("settings.integrations.catalog")}</h4>
+      <p className="settings-footnote settings-defaults-hint">
+        {t("settings.integrations.catalogHint")}
+      </p>
+      {catalogNotice && (
+        <p className="provider-test" role="status">
+          {catalogNotice}
+        </p>
+      )}
+      {catalogError && (
+        <p className="setting-error" role="alert">
+          {catalogError}
+        </p>
+      )}
+      <div className="provider-list">
+        {catalog.map((entry) => (
+          <article className="provider-card" key={entry.id}>
+            <header>
+              <div>
+                <strong>{entry.name}</strong>
+                <span className="provider-meta">
+                  {t(`settings.integrations.catalogKind.${entry.kind}` as never)} · v{entry.version}{" "}
+                  · {entry.publisher}
+                </span>
+              </div>
+              <span className={`model-badge ${entry.signatureValid ? "is-local" : "is-cloud"}`}>
+                {entry.signatureValid
+                  ? t("settings.integrations.catalogVerified")
+                  : t("settings.integrations.catalogUnverified")}
+              </span>
+            </header>
+            <p className="settings-footnote">{entry.description}</p>
+            <div className="provider-flags">
+              <span>{t("settings.integrations.catalogPermissions")}</span>
+              <span className="settings-mono">{entry.permissions.join(" · ")}</span>
+            </div>
+            {entry.error && <p className="setting-error">{entry.error}</p>}
+            <footer className="provider-actions">
+              <span className="run-actions-spacer" />
+              {entry.installed ? (
+                <span className="model-badge is-local">
+                  {t("settings.integrations.catalogInstalled")}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="cta-button cta-primary"
+                  disabled={!entry.signatureValid || catalogBusy !== null}
+                  onClick={() => void installCatalogEntry(entry)}
+                >
+                  {catalogBusy === entry.id
+                    ? t("settings.integrations.catalogInstalling")
+                    : t("settings.integrations.catalogInstall")}
+                </button>
+              )}
+            </footer>
+          </article>
+        ))}
       </div>
     </>
   );

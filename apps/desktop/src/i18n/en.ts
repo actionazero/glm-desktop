@@ -1051,6 +1051,18 @@ export const en: Record<MessageKey, string> = {
   "settings.integrations.clear": "Clear",
   "settings.integrations.saved": "Key saved.",
   "settings.integrations.cleared": "Key cleared.",
+  "settings.integrations.catalog": "Verified MCP, skill and bot catalog",
+  "settings.integrations.catalogHint":
+    "Entries signed with the project Minisign key. Declared permissions are checked before installation.",
+  "settings.integrations.catalogVerified": "Valid signature",
+  "settings.integrations.catalogUnverified": "Invalid signature",
+  "settings.integrations.catalogPermissions": "Permissions:",
+  "settings.integrations.catalogInstalled": "Installed",
+  "settings.integrations.catalogInstall": "Install",
+  "settings.integrations.catalogInstalling": "Installing…",
+  "settings.integrations.catalogKind.mcp": "MCP server",
+  "settings.integrations.catalogKind.skill": "Skill",
+  "settings.integrations.catalogKind.bot": "Bot",
   "settings.integrations.mcp": "MCP servers",
   "settings.integrations.mcpTimeout": "MCP timeout",
   "settings.integrations.mcpTimeoutHint":

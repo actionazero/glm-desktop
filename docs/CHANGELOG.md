@@ -2,6 +2,48 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.22.18] — 2026-12-24
+
+### Ajouté
+- **Catalogue vérifié MCP / compétences / bots** dans Réglages → Intégrations :
+  - 7 entrées embarquées (3 serveurs MCP : Context7, Fetch, Memory ; 2
+    compétences : Revue d'API REST, Post-mortem incident ; 2 bots : Sécurité
+    applicative, Architecte système) ;
+  - chaque entrée est signée avec la clé **Minisign** du projet et vérifiée à
+    l'affichage et à l'installation (signature invalide = installation
+    bloquée) ;
+  - **permissions déclaratives** contrôlées avant installation (MCP :
+    `mcp` + réseau ; compétence : `skills` uniquement ; bot : `read`/`skills`
+    uniquement, aucune permission shell/écriture/MCP) ;
+  - installation en un clic : ajout du serveur MCP, import de la compétence
+    dans le dossier local ou création du bot ; état « Installé » détecté ;
+  - tests Rust : signatures valides, entrée modifiée rejetée, permissions
+    dangereuses ou inconnues rejetées.
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo test --workspace` : **690 passés / 0 échec / 24 ignorés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (347 tests / 77 fichiers),
+  `pnpm build` et `pnpm e2e` (40 tests) : OK.
+- `pnpm audit --prod --audit-level=high` et `cargo deny check` : OK ;
+  `cargo audit` : 2 avertissements autorisés, aucune vulnérabilité bloquante.
+
+### Assets
+- `glm-desktop-2.22.18-1-x86_64.pkg.tar.zst` (`20 906 918` octets, SHA256
+  `1f1f249953044633e20129229219e4ad636c4cbd8311e9262db3fb31c185cd89`) ;
+- `GLM-Desktop_2.22.18_amd64.AppImage` (`123 050 488` octets, SHA256
+  `4a59afe74c5835dba094cd28684e0939b9cfc3cdba7c05a74325e5c923a86161`) ;
+- `SHA256SUMS`, signatures GPG `.asc` et
+  `glm-desktop-2.22.18-1-x86_64.pkg.tar.zst.minisig`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.22.18 OK : `pacman -Q glm-desktop` =
+  `2.22.18-1`, `glm --version` = `glm 2.22.18`, `pacman -Qkk` = 23 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0), 2 modèles de chat,
+  Computer Use ✓, Voix Piper prête, 17 adaptateurs installés sur 17. Le
+  catalogue signé est disponible dans Réglages → Intégrations. AppImage
+  produite par `scripts/build-appimage.sh`, signée GPG.
+
 ## [2.22.17] — 2026-12-24
 
 ### Ajouté

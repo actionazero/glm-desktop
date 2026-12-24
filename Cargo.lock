@@ -1560,7 +1560,7 @@ dependencies = [
 
 [[package]]
 name = "glm-agents"
-version = "2.22.17"
+version = "2.22.18"
 dependencies = [
  "glm-core",
  "serde",
@@ -1571,7 +1571,7 @@ dependencies = [
 
 [[package]]
 name = "glm-cli"
-version = "2.22.17"
+version = "2.22.18"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1594,7 +1594,7 @@ dependencies = [
 
 [[package]]
 name = "glm-connect"
-version = "2.22.17"
+version = "2.22.18"
 dependencies = [
  "base64 0.22.1",
  "reqwest 0.12.28",
@@ -1609,7 +1609,7 @@ dependencies = [
 
 [[package]]
 name = "glm-core"
-version = "2.22.17"
+version = "2.22.18"
 dependencies = [
  "glm-llm",
  "serde",
@@ -1618,7 +1618,7 @@ dependencies = [
 
 [[package]]
 name = "glm-desktop"
-version = "2.22.17"
+version = "2.22.18"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1660,7 +1660,7 @@ dependencies = [
 
 [[package]]
 name = "glm-llm"
-version = "2.22.17"
+version = "2.22.18"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -1674,7 +1674,7 @@ dependencies = [
 
 [[package]]
 name = "glm-mcp"
-version = "2.22.17"
+version = "2.22.18"
 dependencies = [
  "chrono",
  "futures-util",
@@ -1691,7 +1691,7 @@ dependencies = [
 
 [[package]]
 name = "glm-memory"
-version = "2.22.17"
+version = "2.22.18"
 dependencies = [
  "glm-core",
  "rusqlite",
@@ -1704,7 +1704,7 @@ dependencies = [
 
 [[package]]
 name = "glm-meter"
-version = "2.22.17"
+version = "2.22.18"
 dependencies = [
  "glm-agents",
  "reqwest 0.12.28",
@@ -1714,7 +1714,7 @@ dependencies = [
 
 [[package]]
 name = "glm-plugins"
-version = "2.22.17"
+version = "2.22.18"
 dependencies = [
  "glm-core",
  "glm-mcp",
@@ -1728,7 +1728,7 @@ dependencies = [
 
 [[package]]
 name = "glm-server"
-version = "2.22.17"
+version = "2.22.18"
 dependencies = [
  "async-trait",
  "axum",
@@ -1745,7 +1745,7 @@ dependencies = [
 
 [[package]]
 name = "glm-tools"
-version = "2.22.17"
+version = "2.22.18"
 dependencies = [
  "reqwest 0.12.28",
  "scraper",
@@ -1758,7 +1758,7 @@ dependencies = [
 
 [[package]]
 name = "glm-voice"
-version = "2.22.17"
+version = "2.22.18"
 dependencies = [
  "serde",
 ]
