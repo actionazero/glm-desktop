@@ -2,15 +2,30 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
-## [Unreleased]
+## [2.27.0] — 2026-12-26
 
 ### Ajouté
 - **Profil portable `.glmprofile`** : commandes `profile_export` / `profile_import`
-  (réglages non sensibles, bots personnalisés, prompts et rôles de sous-agents,
-  sans secrets ni conversations) avec tests de round-trip.
+  et section Réglages → Données (réglages non sensibles, bots personnalisés,
+  prompts et rôles de sous-agents, sans secrets ni conversations).
 - **Recherche sémantique de code** : `code_search relation=semantic` classe les
-  symboles de l'index par similarité d'embeddings locaux déterministes
-  (nom qualifié, kind, signature).
+  symboles de l'index par similarité d'embeddings locaux déterministes.
+- **Tests impactés** : `mission_impacted_tests` suggère les tests probablement
+  concernés à partir du diff de mission et des conventions de nommage, affichés
+  dans le détail d'une mission.
+- **Pull request GitHub** : commande `mission_create_pr` (push de la branche de
+  mission avec askpass temporaire, API GitHub, réutilisation d'une PR ouverte)
+  et bouton « Créer PR GitHub » dans la vue Missions.
+
+### Vérifié
+- `cargo test --workspace` : **733 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (353 tests) OK.
+
+### Assets
+ASSETS_PLACEHOLDER
+
+### Installation
+INSTALL_PLACEHOLDER
 
 ## [2.26.0] — 2026-12-25
 

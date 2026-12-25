@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   Database,
   Download,
@@ -81,6 +82,8 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
   const [exportPassphrase, setExportPassphrase] = useState("");
   const [exportPassphraseConfirm, setExportPassphraseConfirm] = useState("");
 
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [ageRecipient, setAgeRecipient] = useState<string | null>(null);
   const [ageSecret, setAgeSecret] = useState<string | null>(null);
   const [ageImport, setAgeImport] = useState("");
@@ -269,6 +272,58 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
     }
   }
 
+  async function exportProfile() {
+    setProfileBusy(true);
+    setProfileError(null);
+    try {
+      const path = await save({
+        title: t("data.profile.export"),
+        defaultPath: "glm-desktop-profile.glmprofile",
+        filters: [{ name: "Profil GLM Desktop", extensions: ["glmprofile"] }],
+      });
+      if (!path) return;
+      const written = await invoke<string>("profile_export", { path });
+      onNotice(t("data.profile.exported", { path: written }));
+    } catch (cause) {
+      setProfileError(errorMessage(cause));
+    } finally {
+      setProfileBusy(false);
+    }
+  }
+
+  async function importProfile() {
+    setProfileBusy(true);
+    setProfileError(null);
+    try {
+      const selected = await open({
+        title: t("data.profile.import"),
+        multiple: false,
+        filters: [{ name: "Profil GLM Desktop", extensions: ["glmprofile", "json"] }],
+      });
+      const path = Array.isArray(selected) ? selected[0] : selected;
+      if (!path) return;
+      const result = await invoke<{
+        settings: number;
+        bots: number;
+        prompts: number;
+        subagentTemplates: number;
+      }>("profile_import", { path });
+      onNotice(
+        t("data.profile.imported", {
+          settings: result.settings,
+          bots: result.bots,
+          prompts: result.prompts,
+          templates: result.subagentTemplates,
+        }),
+      );
+      await refreshDoctor();
+    } catch (cause) {
+      setProfileError(errorMessage(cause));
+    } finally {
+      setProfileBusy(false);
+    }
+  }
+
   const canRestore = Boolean(
     inspect && inspect.inspection.integrityOk && !inspect.inspection.newerSchema && !restoreBusy,
   );
@@ -277,6 +332,46 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
     <>
       <h3>{t("settings.section.data")}</h3>
       <p className="settings-footnote">{t("data.intro")}</p>
+
+      <div className="settings-subsection" data-testid="profile-portable">
+        <h4>
+          <Download size={15} strokeWidth={1.5} /> {t("data.profile.title")}
+        </h4>
+        <p className="settings-footnote">{t("data.profile.hint")}</p>
+        <div className="setting-row">
+          <div>
+            <strong>{t("data.profile.export")}</strong>
+            <p>{t("data.profile.exportHint")}</p>
+          </div>
+          <button
+            type="button"
+            className="cta-button"
+            disabled={profileBusy}
+            onClick={() => void exportProfile()}
+          >
+            {t("data.profile.export")}
+          </button>
+        </div>
+        <div className="setting-row">
+          <div>
+            <strong>{t("data.profile.import")}</strong>
+            <p>{t("data.profile.importHint")}</p>
+          </div>
+          <button
+            type="button"
+            className="cta-button"
+            disabled={profileBusy}
+            onClick={() => void importProfile()}
+          >
+            {t("data.profile.import")}
+          </button>
+        </div>
+        {profileError && (
+          <p className="settings-warning" role="alert">
+            {profileError}
+          </p>
+        )}
+      </div>
 
       <div className="settings-subsection data-doctor" data-testid="data-doctor">
         <div className="data-subhead">

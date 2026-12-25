@@ -952,6 +952,12 @@ export const en: Record<MessageKey, string> = {
   "missions.lessonDeleteTitle": "Delete this lesson?",
   "missions.lessonDeleteConfirm":
     "This lesson will no longer be injected into future plans for this repository.",
+  "missions.createPr": "Create GitHub PR",
+  "missions.creatingPr": "Creating PR…",
+  "missions.prCreated": "Pull request: {url}",
+  "missions.impactedTests": "Likely impacted tests",
+  "missions.impactedTestsHint":
+    "Heuristic selection from changed files and test naming conventions.",
   "missions.exportHtml": "Export HTML",
   "missions.exporting": "Exporting…",
   "missions.exported": "Report exported: {path}",
@@ -2186,6 +2192,16 @@ export const en: Record<MessageKey, string> = {
   "doctor.data.backupsCount": "{count} file(s)",
   "data.intro":
     "Export a complete bundle (.glmbackup) encrypted with age (passphrase) or restore a backup with integrity checks, counts and conflicts. Secrets are excluded by default.",
+  "data.profile.title": "Portable .glmprofile",
+  "data.profile.hint":
+    "Exports or imports non-sensitive settings, custom bots, prompts and subagent roles — without secrets or conversations.",
+  "data.profile.export": "Export profile",
+  "data.profile.exportHint": "JSON .glmprofile file to move to another machine.",
+  "data.profile.import": "Import profile",
+  "data.profile.importHint": "Merges profile items into the current configuration.",
+  "data.profile.exported": "Profile exported: {path}",
+  "data.profile.imported":
+    "Profile imported: {settings} setting(s), {bots} bot(s), {prompts} prompt(s), {templates} role(s).",
   "data.doctor.title": "Data doctor",
   "data.doctor.refresh": "Refresh",
   "data.doctor.integrity": "SQLite integrity",

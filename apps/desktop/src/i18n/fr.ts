@@ -968,6 +968,12 @@ export const fr = {
   "missions.lessonDeleteTitle": "Supprimer cette leçon ?",
   "missions.lessonDeleteConfirm":
     "Cette leçon ne sera plus injectée dans les prochains plans de ce dépôt.",
+  "missions.createPr": "Créer PR GitHub",
+  "missions.creatingPr": "Création PR…",
+  "missions.prCreated": "Pull request : {url}",
+  "missions.impactedTests": "Tests probablement impactés",
+  "missions.impactedTestsHint":
+    "Sélection heuristique à partir des fichiers modifiés et des conventions de test.",
   "missions.exportHtml": "Exporter HTML",
   "missions.exporting": "Export…",
   "missions.exported": "Rapport exporté : {path}",
@@ -2219,6 +2225,16 @@ export const fr = {
   "doctor.data.backupsCount": "{count} fichier(s)",
   "data.intro":
     "Exportez un bundle complet (.glmbackup) chiffré avec age (phrase secrète) ou restaurez une sauvegarde avec contrôle d’intégrité, compteurs et conflits. Les secrets sont exclus par défaut.",
+  "data.profile.title": "Profil portable .glmprofile",
+  "data.profile.hint":
+    "Exporte ou importe vos réglages non sensibles, bots personnalisés, prompts et rôles de sous-agents — sans secrets ni conversations.",
+  "data.profile.export": "Exporter le profil",
+  "data.profile.exportHint": "Fichier JSON .glmprofile à transférer vers une autre machine.",
+  "data.profile.import": "Importer un profil",
+  "data.profile.importHint": "Fusionne les éléments du profil dans la configuration actuelle.",
+  "data.profile.exported": "Profil exporté : {path}",
+  "data.profile.imported":
+    "Profil importé : {settings} réglage(s), {bots} bot(s), {prompts} prompt(s), {templates} rôle(s).",
   "data.doctor.title": "Doctor Données",
   "data.doctor.refresh": "Actualiser",
   "data.doctor.integrity": "Intégrité SQLite",

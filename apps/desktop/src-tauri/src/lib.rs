@@ -155,8 +155,8 @@ use commands_memory::{
     user_memory_set_enabled, user_memory_toggle_pin, user_memory_upsert,
 };
 use commands_missions::{
-    mission_cancel, mission_detail, mission_export_html, mission_lesson_delete,
-    mission_lesson_update, mission_lessons_list, missions_list,
+    mission_cancel, mission_create_pr, mission_detail, mission_export_html, mission_impacted_tests,
+    mission_lesson_delete, mission_lesson_update, mission_lessons_list, missions_list,
 };
 use commands_palette::palette_search;
 use commands_plugins::{
@@ -438,6 +438,8 @@ pub fn run() {
             mission_detail,
             mission_cancel,
             mission_export_html,
+            mission_create_pr,
+            mission_impacted_tests,
             mission_lessons_list,
             mission_lesson_update,
             mission_lesson_delete,

@@ -58,6 +58,10 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
   const [lessonError, setLessonError] = useState<string | null>(null);
   const [lessonBusy, setLessonBusy] = useState(false);
   const [lessonToDelete, setLessonToDelete] = useState<MissionLesson | null>(null);
+  const [impactedTests, setImpactedTests] = useState<string[]>([]);
+  const [prBusy, setPrBusy] = useState(false);
+  const [prNotice, setPrNotice] = useState<string | null>(null);
+  const [prError, setPrError] = useState<string | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -78,6 +82,38 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
       cancelled = true;
     };
   }, [detail.repo]);
+
+  useEffect(() => {
+    if (!inTauri() || !detail.integrationCommit) {
+      setImpactedTests([]);
+      return;
+    }
+    let cancelled = false;
+    void invoke<string[]>("mission_impacted_tests", { id: detail.id })
+      .then((tests) => {
+        if (!cancelled) setImpactedTests(Array.isArray(tests) ? tests : []);
+      })
+      .catch(() => {
+        if (!cancelled) setImpactedTests([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [detail.id, detail.integrationCommit]);
+
+  async function createPullRequest() {
+    setPrBusy(true);
+    setPrError(null);
+    setPrNotice(null);
+    try {
+      const url = await invoke<string>("mission_create_pr", { id: detail.id });
+      setPrNotice(t("missions.prCreated", { url }));
+    } catch (cause) {
+      setPrError(errorMessage(cause));
+    } finally {
+      setPrBusy(false);
+    }
+  }
 
   async function exportMissionHtml() {
     setExportBusy(true);
@@ -165,6 +201,16 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
           >
             {exportBusy ? t("missions.exporting") : t("missions.exportHtml")}
           </button>
+          {detail.integrationCommit && (
+            <button
+              type="button"
+              className="cta-button"
+              disabled={prBusy}
+              onClick={() => void createPullRequest()}
+            >
+              {prBusy ? t("missions.creatingPr") : t("missions.createPr")}
+            </button>
+          )}
           {onCancel && (
             <button type="button" className="cta-button" onClick={onCancel}>
               {t("missions.cancel")}
@@ -186,6 +232,16 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
       {exportNotice && (
         <p className="missions-footnote" role="status">
           {exportNotice}
+        </p>
+      )}
+      {prNotice && (
+        <p className="missions-footnote" role="status">
+          {prNotice}
+        </p>
+      )}
+      {prError && (
+        <p className="mission-error" role="alert">
+          {prError}
         </p>
       )}
       {exportError && (
@@ -280,6 +336,20 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
           </>
         )}
       </dl>
+
+      {impactedTests.length > 0 && (
+        <section>
+          <h4>{t("missions.impactedTests")}</h4>
+          <p className="missions-footnote">{t("missions.impactedTestsHint")}</p>
+          <ul className="mission-impacted-tests">
+            {impactedTests.map((testPath) => (
+              <li key={testPath}>
+                <code>{testPath}</code>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {(detail.events?.length ?? 0) > 0 && (
         <section>
