@@ -969,3 +969,20 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
 - **Flathub** : `packaging/flathub/cargo-sources.json` régénéré avec les
   nouvelles dépendances (age, tree-sitter et grammaires) pour la prochaine
   release ; la soumission reste à faire après création du tag.
+
+
+## D083 — Rotation des clés de signature (release 2.23.0)
+
+- **Constat** : sur la machine de build, le trousseau GPG était vide (aucune clé
+  privée `1FD5F719C223D0FCA930786D876CA28A37D4704A`) et le Secret Service ne
+  contenait aucune clé Minisign (`54160B0A4907BB1F`).
+- **Rotation** : nouvelle clé OpenPGP ed25519 `80BFCF2C57ECCA6EC728531552DB0B50708621F0`
+  (`Action Azero <actionazero@gmail.com>`, sans expiration) et nouvelle clé
+  Minisign `261A6BEF927A2A7B` générée avec `tauri signer generate` (clé privée
+  stockée dans le Secret Service `service=glm-desktop`,
+  `account=signing/updater-key`, jamais écrite dans le dépôt). La clé publique
+  OpenPGP est ajoutée à `packaging/glm-desktop-signing.asc` (les anciennes
+  restent présentes pour vérifier les releases antérieures) et la clé publique
+  Minisign est embarquée dans `updater.rs` (fixture de test re-signée).
+- **Documentation** : `docs/RELEASE.md`, `README.md`, `SECURITY.md` mis à jour ;
+  la note personnelle `Documents/GLMBOX/Clées/clé glm desktop` est actualisée.

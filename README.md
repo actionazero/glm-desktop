@@ -31,6 +31,8 @@
 > BM25 + embeddings `nomic-embed-text`, décodage spéculatif Ollama et serveur
 > headless systemd.
 
+> **Nouveautés 2.23.0** : scheduler DAG parallèle, sauvegardes `.glmbackup` chiffrées avec age, routage d'outils sémantique `nomic-embed-text`, index de code Tree-sitter, décodage spéculatif Ollama `lfm3:1.7b`, leçons de missions par dépôt, démon systemd headless et Galerie en plugin optionnel.
+>
 > **Nouveautés 2.22** : missions internes persistantes (scheduler DAG, worktrees,
 > reprise après redémarrage, vérification déterministe), planificateur séparé du
 > worker avec validation sur 5 objectifs, routage sûr des outils (socle +
@@ -63,7 +65,7 @@
 > avec rapport agrégé et mesures de variance `gemma4:e2b` / `lfm3:1.7b`.
 > **2.22.23** : packaging Flathub complet (manifeste hors ligne, AppStream,
 > desktop, build local vérifié).
-> **2.22.24** : SBOM CycloneDX déterministe signé et joints aux releases,
+> **2.23.0** : SBOM CycloneDX déterministe signé et joints aux releases,
 > horodatage `SOURCE_DATE_EPOCH` des builds, CI SBOM.
 
 **Sommaire :** [L'essentiel](#-lessentiel) · [Périmètre et modèle local](#-périmètre-et-niveaux-de-support) · [Captures](#-captures) · [Mode d'emploi](#-mode-demploi-complet) · [Installation](#-installation) · [Démarrage rapide](#-démarrage-rapide) · [Documentation](#-documentation) · [Qualité](#-qualité-et-sécurité) · [Développement](#️-développement)
@@ -168,7 +170,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,0 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.22.24 · 35 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.23.0 · 35 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -210,13 +212,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.22.24-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.22.24
+pkexec pacman -U glm-desktop-2.23.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.23.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.22.24_amd64.AppImage
-./GLM-Desktop_2.22.24_amd64.AppImage
+chmod +x GLM-Desktop_2.23.0_amd64.AppImage
+./GLM-Desktop_2.23.0_amd64.AppImage
 ```
 
 ### Prérequis
@@ -238,7 +240,7 @@ chmod +x GLM-Desktop_2.22.24_amd64.AppImage
 
 ### Vérifier les téléchargements
 
-Clé de signature : `1FD5F719C223D0FCA930786D876CA28A37D4704A`
+Clé de signature : `80BFCF2C57ECCA6EC728531552DB0B50708621F0`
 (`Action Azero <actionazero@gmail.com>`, clé publique dans
 [packaging/glm-desktop-signing.asc](packaging/glm-desktop-signing.asc)).
 
@@ -246,8 +248,8 @@ Clé de signature : `1FD5F719C223D0FCA930786D876CA28A37D4704A`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.22.24-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.22.24-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.23.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.23.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé

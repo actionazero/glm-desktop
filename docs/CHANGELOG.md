@@ -2,39 +2,7 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
-## [Unreleased]
-
-### Ajouté (compléments)
-- **Routage d'outils sémantique** : `search_tools` asynchrone branché sur le
-  moteur d'embeddings configuré (`nomic-embed-text` via Ollama, cache SQLite
-  partagé, repli local déterministe) fusionné BM25 + cosinus par RRF ;
-  désactivation `agent.toolRoutingSemantic` / `GLM_DISABLE_SEMANTIC_TOOL_ROUTER`.
-- **Index de code Tree-sitter** : `code_index` / `code_search` (Rust, Python,
-  JS/TS/TSX, Go ; symboles, imports, appelants/appelés, schéma SQLite v37,
-  indexation incrémentale).
-- **Leçons de mission** : capture d'un échec `verify_command` corrigé après
-  replan, règle courte stockée par dépôt (`mission_lessons`) et réinjectée
-  dans le planificateur.
-- **Décodage spéculatif Ollama et cache KV** : `keep_alive` (30 min par défaut)
-  et `draft_num_predict` (modèle brouillon `lfm3:1.7b`, alias dérivé
-  `glm-spec-*` créé via `ollama create`, repli sur le modèle de base) ;
-  capacités Ollama-only, réglages `ollama.*`.
-- **Serveur headless systemd** : unité utilisateur
-  `packaging/glm-desktop-server.service` + `docs/HEADLESS.md` (jeton, SSH,
-  journalisation).
-- **Galerie en plugin optionnel** : permission déclarative `gallery`,
-  exemple `plugins-optionnels/gallery`, vue et réglages masqués sans plugin.
-- **Flathub** : `cargo-sources.json` régénéré avec `age` et `tree-sitter`.
-
-### Vérifié
-- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
-  et `cargo clippy -p glm-desktop --features benchmark --all-targets -- -D warnings` :
-  OK.
-- `cargo test --workspace` : **708 passés / 0 échec / 24 ignorés**.
-- `pnpm lint`, `pnpm typecheck`, `pnpm test` (**351 tests / 78 fichiers**),
-  `pnpm build` et `pnpm e2e` (**40 tests**) : OK.
-- Ollama 0.40.25 : alias dérivé `gemma4:e2b` + brouillon `lfm3:1.7b` créé par
-  le Modelfile transformé, réponse `/api/chat` valide, alias de test supprimé.
+## [2.23.0] — 2026-12-25
 
 ### Ajouté
 - **Scheduler DAG parallèle** : `MissionManager::run_mission_inner` lance en
@@ -44,12 +12,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   diffs et les commits sur le worktree d'intégration sont sérialisés par un
   verrou par mission, et `update` persiste sous le même verrou. Reprise
   parallèle des tâches `running` après redémarrage ; comptage/réservation des
-  sous-agents atomique ; `ready_tasks` remplace `ready_task`.
-- **Routeur d'outils hybride** : `search_tools` combine BM25 (nom pondéré ×3,
-  description, synonymes bilingues FR/EN, IDF et normalisation de longueur) et
-  embeddings locaux déterministes (`local_embedding`, cosinus, seuil 0,08),
-  fusionnés par RRF avec priorité au nom exact. Requête enrichie de ses
-  synonymes pour l'embedding ; mode synchrone sans réseau.
+  sous-agents atomique.
 - **Sauvegardes `.glmbackup` chiffrées avec age** : chiffrement en flux par
   phrase secrète (crate `age 0.13`, destinataire scrypt, 8 caractères minimum,
   jamais persistée), manifeste v2 (`encrypted: true`), écriture atomique
@@ -58,19 +21,71 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   l'export, champ dédié + « Réessayer l'inspection » à la restauration),
   affichage du chiffrement dans l'aperçu et le Doctor. Les anciens bundles ZIP
   v1 restent inspectables et restaurables sans phrase secrète.
+- **Routage d'outils hybride et sémantique** : `search_tools` combine BM25
+  (nom pondéré ×3, description, synonymes bilingues FR/EN, IDF et
+  normalisation de longueur) et embeddings du moteur configuré
+  (`nomic-embed-text` via Ollama par défaut, cache SQLite partagé avec les
+  documents, seuil cosinus 0,08, repli local déterministe), fusionnés par RRF
+  avec priorité absolue au nom exact. Désactivation :
+  `agent.toolRoutingSemantic=false` ou `GLM_DISABLE_SEMANTIC_TOOL_ROUTER=1`.
+  Les outils `code_index` et `code_search` rejoignent le socle permanent.
+- **Index de code Tree-sitter** : outils `code_index` / `code_search` pour
+  Rust, Python, JavaScript/TypeScript/TSX et Go (symboles, imports,
+  appelants/appelés, schéma SQLite v37 `code_files`/`code_symbols`/
+  `code_imports`/`code_calls`, indexation incrémentale par mtime/taille,
+  fichiers ≤ 512 Ko, 2 000 fichiers max).
+- **Leçons de missions par dépôt** : sur échec `verify_command` corrigé après
+  replan, la mission extrait une règle courte (commande, extrait d'erreur,
+  résumé des tâches de correction) stockée dans `mission_lessons` (migration
+  v37) et réinjectée dans les prompts du planificateur et du replan.
+- **Décodage spéculatif Ollama et cache KV** : `keep_alive` (30 min par défaut)
+  et `draft_num_predict` transmis à Ollama (capacités Ollama-only) ; alias
+  dérivés `glm-spec-<base>-<draft>-d<tokens>` préparés au démarrage en tâche de
+  fond avec le brouillon `lfm3:1.7b` (`ollama create` depuis un Modelfile
+  dérivé, cache `ollama.speculativeAliases`, repli sur le modèle de base).
+  Réglages `ollama.keepAlive`, `ollama.speculativeEnabled`,
+  `ollama.speculativeDraftModel`, `ollama.speculativeDraftTokens`.
+  Vérifié sur Ollama 0.40.25 : alias `gemma4:e2b` + `lfm3:1.7b` créé et
+  réponse `/api/chat` valide.
+- **Serveur headless systemd** : unité utilisateur
+  `packaging/glm-desktop-server.service` installée par le paquet Arch et guide
+  `docs/HEADLESS.md` (jeton `GLM_SERVER_TOKEN`, tunnel SSH, journalisation).
+- **Galerie réseaux sociaux en plugin optionnel** : nouvelle permission
+  déclarative `gallery`, exemple `plugins-optionnels/gallery`
+  (`glm plugins install plugins-optionnels/gallery`), vue Galerie et section
+  de réglages masquées sans plugin (`plugins.galleryEnabled`).
+- **Flathub** : `packaging/flathub/cargo-sources.json` régénéré avec `age`,
+  `tree-sitter` et ses grammaires.
+
+### Sécurité
+- **Rotation des clés de signature** (machine de build sans clés privées) :
+  nouvelle clé OpenPGP ed25519
+  `80BFCF2C57ECCA6EC728531552DB0B50708621F0` (ajoutée à
+  `packaging/glm-desktop-signing.asc`, anciennes conservées) et nouvelle clé
+  Minisign `261A6BEF927A2A7B` (clé publique embarquée dans `updater.rs`, fixture
+  de test re-signée, clé privée dans le Secret Service). Documentation
+  `RELEASE.md`, `README.md`, `SECURITY.md`, `DECISIONS.md` (D083) actualisée.
 
 ### Modifié
-- Avertissements et libellés de sauvegarde (fr/en) : secrets chiffrés age,
-  mention explicite de la phrase secrète ; documentation README,
-  ARCHITECTURE, MODULES et DECISIONS (D075–D077) mise à jour.
+- Libellés et avertissements de sauvegarde (fr/en), Doctor Données, routes et
+  réglages Galerie conditionnés par le plugin, documentation README,
+  README.en, ARCHITECTURE, MODULES, PLUGIN_GUIDE, HEADLESS, DECISIONS
+  (D075–D083), manuel et pages HTML passés en 2.23.0.
 
 ### Vérifié
 - `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
   et `cargo clippy -p glm-desktop --features benchmark --all-targets -- -D warnings` :
   OK.
-- `cargo test --workspace` : **695 passés / 0 échec / 24 ignorés**.
-- `pnpm lint`, `pnpm typecheck`, `pnpm test` (**350 tests / 78 fichiers**),
+- `cargo test --workspace` : **708 passés / 0 échec / 24 ignorés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (**351 tests / 78 fichiers**),
   `pnpm build` et `pnpm e2e` (**40 tests**) : OK.
+- `scripts/build-manual.sh` : PDF et couverture régénérés en 2.23.0.
+
+### Assets
+- _à compléter après construction._
+
+### Installation
+- _à compléter après installation._
 
 ## [2.22.24] — 2026-12-24
 

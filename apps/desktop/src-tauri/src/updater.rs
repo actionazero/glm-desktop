@@ -24,7 +24,7 @@ const EVENT_PROGRESS: &str = "update://progress";
 /// Clé publique Minisign de l'updater (générée avec `tauri signer generate`).
 /// Seule la clé publique est embarquée ; la clé privée est conservée dans le
 /// trousseau Secret Service et n'est jamais commitée.
-pub const UPDATER_PUBLIC_KEY: &str = "untrusted comment: minisign public key: 54160B0A4907BB1F\nRWQfuwdJCgsWVKjZpo7pA3R8N+kl2AvoeUVOtSvbN+ahPJt+VOZsPr8d";
+pub const UPDATER_PUBLIC_KEY: &str = "untrusted comment: minisign public key: 261A6BEF927A2A7B\nRWR7KnqS72saJoDW7S1Bfil6OXPujj6jWXXS5PbUHW7ylXv6gHMkm7n5";
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Version {
@@ -542,7 +542,7 @@ mod tests {
     fn verifies_embedded_key_signature_and_rejects_tampering() {
         // Signature Minisign de test produite avec la clé privée du projet
         // (format Tauri base64) sur le contenu exact ci-dessous.
-        const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZnV3ZEpDZ3NXVklwM2NoYVhlTEFqNlVrYkk3UDZHWGJENWtnWFpaTVJnbTM1KzFoMUhIb2wzSEFnNUtxSEQyTGk3TzNpbndBc2lSODRiNHAxK0NHemZjMVRPKzRXZHdFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTMzMjk5CWZpbGU6cGF5bG9hZC5iaW4KQXdEcy8zcDlKbFdTTDlUeFpaSnhQZEphQnRreC9yWWlkNHViYmxsZjhIZnl3MkhJTGdXNUowQy9QMm5Qb3JVb0FxUXRpNEw4dGl5MHhab2VZQUZyQkE9PQo=";
+        const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSN0tucVM3MnNhSnFhcDlxWEwwK29pMm8yOS8yS0NoZWlHcHlkRW5zL0RnZ0dYc2hJcTc0NVBkQ3ZNQUVSa0w4Mko0RnhnSUlqVlpCbGJEaVdVTU1CR3RGL3d5NjRqZGdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjE4MjMxCWZpbGU6cGF5bG9hZC5iaW4KaUhiNi9hOGNBWC9qd2dnOFZHenBxRGRyVjJoUnp3NDVpa0FITFdDNnNjL0JKSnJ4US9XL0lWMGs3Z3ZOaWVUa1B3OU0yeVc1NmFCZDdsRTNRcW1DQ0E9PQo=";
         let directory = tempfile::tempdir().expect("tempdir");
         let path = directory.path().join("payload.bin");
         std::fs::write(&path, b"glm-selftest-update-payload").expect("write");
