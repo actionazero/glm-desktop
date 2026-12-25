@@ -61,6 +61,8 @@ interface AppState {
   pendingComposerDraft: string | null;
   firstMissionGuideDismissed: boolean;
   interfaceMode: InterfaceMode;
+  /** Galerie réseaux sociaux : activée par le plugin optionnel `gallery`. */
+  galleryEnabled: boolean;
 
   setTheme: (theme: ThemeName) => void;
   cycleTheme: () => void;
@@ -89,6 +91,7 @@ interface AppState {
   clearPendingComposerDraft: () => void;
   dismissFirstMissionGuide: () => void;
   setInterfaceMode: (mode: InterfaceMode) => void;
+  setGalleryEnabled: (enabled: boolean) => void;
 }
 
 const THEME_ORDER: ThemeName[] = ["dark", "light", "oled"];
@@ -120,6 +123,7 @@ export const useAppStore = create<AppState>()(
       pendingComposerDraft: null,
       firstMissionGuideDismissed: false,
       interfaceMode: "advanced",
+      galleryEnabled: true,
 
       setTheme: (theme) =>
         set((state) => {
@@ -242,6 +246,16 @@ export const useAppStore = create<AppState>()(
           state.interfaceMode = mode;
           if (mode === "essential" && EXTENDED_VIEWS.includes(state.view)) {
             state.view = "chat";
+          }
+        }),
+      setGalleryEnabled: (enabled) =>
+        set((state) => {
+          state.galleryEnabled = enabled;
+          if (!enabled && state.view === "images") {
+            state.view = "chat";
+          }
+          if (!enabled && state.settingsSection === "images") {
+            state.settingsSection = "general";
           }
         }),
     })),

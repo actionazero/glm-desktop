@@ -23,6 +23,7 @@ pub const KNOWN_PERMISSIONS: &[&str] = &[
     "studio",
     "image-generation",
     "computer",
+    "gallery",
 ];
 
 /// Identifiants de compétences intégrées réservés (collision refusée).
@@ -195,6 +196,7 @@ pub fn approval_scopes(permissions: &[String]) -> Vec<String> {
             "network" | "outbound" => "outbound",
             "image-generation" => "image-generation",
             "computer" => "computer",
+            "gallery" => "gallery",
             "skills" => "skill",
             "mcp" | "youtube" | "studio" => "mcp",
             _ => continue,
@@ -551,8 +553,32 @@ pub fn load_plugins(
     Ok(plugins)
 }
 
+fn gallery_permission_enabled(plugins: &[LoadedPlugin]) -> bool {
+    plugins.iter().any(|plugin| {
+        plugin
+            .manifest
+            .permissions
+            .iter()
+            .any(|permission| permission == "gallery")
+    })
+}
+
+fn sync_gallery_setting(db: &Db, data_dir: &Path, plugins: &[LoadedPlugin]) {
+    let mut enabled = gallery_permission_enabled(plugins);
+    if !enabled {
+        if let Ok(installed) = load_plugins(data_dir, None) {
+            enabled = gallery_permission_enabled(&installed);
+        }
+    }
+    let _ = db.set_setting(
+        "plugins.galleryEnabled",
+        if enabled { "true" } else { "false" },
+    );
+}
+
 /// Enregistre les plugins chargés : skills dans le registre (origin plugin)
-/// et serveurs MCP dans la configuration (activés par défaut).
+/// et serveurs MCP dans la configuration (activés par défaut). Active aussi
+/// la Galerie uniquement si un plugin déclare la permission `gallery`.
 pub fn register_plugins(
     db: &Db,
     data_dir: &Path,
@@ -605,6 +631,7 @@ pub fn register_plugins(
             )?;
         }
     }
+    sync_gallery_setting(db, data_dir, plugins);
     Ok(())
 }
 
@@ -698,6 +725,8 @@ pub fn remove_plugin(name: &str, data_dir: &Path, db: &Db) -> Result<(), PluginE
     }
     unregister_plugin(db, data_dir, name)?;
     std::fs::remove_dir_all(directory)?;
+    let remaining = load_plugins(data_dir, default_examples_dir().as_deref()).unwrap_or_default();
+    sync_gallery_setting(db, data_dir, &remaining);
     Ok(())
 }
 
@@ -919,6 +948,35 @@ mod tests {
             .collect();
         let error = register_plugins(&db, &data_dir, &hello).expect_err("collision skill");
         assert!(error.to_string().contains("existe déjà"));
+    }
+
+    #[test]
+    fn gallery_permission_toggles_the_gallery_setting() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let data_dir = temp.path().join("data");
+        let db = Db::open_in_memory().expect("db");
+        let source =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins-optionnels/gallery");
+        assert!(source.join("plugin.json").is_file());
+        install_plugin(&source, &data_dir, &db).expect("install gallery");
+        assert_eq!(
+            db.get_setting("plugins.galleryEnabled")
+                .expect("setting")
+                .as_deref(),
+            Some("true")
+        );
+        let plugins = load_plugins(&data_dir, Some(&examples_dir())).expect("load");
+        assert!(plugins
+            .iter()
+            .any(|plugin| plugin.manifest.name == "plugin-gallery"
+                && plugin.manifest.permissions.iter().any(|p| p == "gallery")));
+        remove_plugin("plugin-gallery", &data_dir, &db).expect("remove gallery");
+        assert_eq!(
+            db.get_setting("plugins.galleryEnabled")
+                .expect("setting")
+                .as_deref(),
+            Some("false")
+        );
     }
 
     #[tokio::test]

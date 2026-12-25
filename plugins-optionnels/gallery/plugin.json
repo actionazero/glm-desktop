@@ -1,0 +1,9 @@
+{
+  "name": "plugin-gallery",
+  "version": "1.0.0",
+  "description": "Plugin optionnel : active la Galerie réseaux sociaux (24 formats, déclinaisons, exports) et sa compétence de génération.",
+  "permissions": ["skills", "gallery"],
+  "skills": ["skills/galerie-reseaux-sociaux"],
+  "mcp_servers": [],
+  "bin": []
+}

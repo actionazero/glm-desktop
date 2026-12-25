@@ -1,0 +1,361 @@
+//! Index syntaxique du code (symboles, imports, appels) et leçons de missions.
+
+use super::*;
+
+/// Symbole extrait par l'indexeur AST/Tree-sitter.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodeSymbolRecord {
+    pub file_path: String,
+    pub language: String,
+    /// `function`, `method`, `struct`, `class`, `enum`, `trait`, `interface`,
+    /// `module`, `type`, `constant`, `macro`…
+    pub kind: String,
+    pub name: String,
+    pub qualified_name: String,
+    pub line: u32,
+    pub end_line: u32,
+    pub signature: String,
+}
+
+/// Import extrait d'un fichier de code.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodeImportRecord {
+    pub file_path: String,
+    pub language: String,
+    pub module: String,
+    pub alias: String,
+    pub line: u32,
+}
+
+/// Appel de fonction/méthode extrait d'un fichier de code.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodeCallRecord {
+    pub file_path: String,
+    pub language: String,
+    pub caller: String,
+    pub callee: String,
+    pub line: u32,
+}
+
+/// Fichier déjà indexé pour un dépôt (permet l'indexation incrémentale).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodeFileRecord {
+    pub path: String,
+    pub language: String,
+    pub mtime: i64,
+    pub size: i64,
+    pub symbol_count: u32,
+}
+
+/// Leçon courte apprise d'un échec de mission puis d'une correction réussie.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MissionLesson {
+    pub id: i64,
+    pub repo: String,
+    pub signature: String,
+    pub lesson: String,
+    pub source_mission: Option<String>,
+    pub created_at: i64,
+}
+
+impl Db {
+    /// Remplace atomiquement l'index d'un fichier de code.
+    #[allow(clippy::too_many_arguments)]
+    pub fn replace_code_file(
+        &self,
+        root: &str,
+        path: &str,
+        language: &str,
+        mtime: i64,
+        size: i64,
+        symbols: &[CodeSymbolRecord],
+        imports: &[CodeImportRecord],
+        calls: &[CodeCallRecord],
+    ) -> Result<(), MemoryError> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction()?;
+        transaction.execute(
+            "DELETE FROM code_files WHERE root = ?1 AND path = ?2",
+            params![root, path],
+        )?;
+        transaction.execute(
+            "INSERT INTO code_files (root, path, language, mtime, size, symbol_count, indexed_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                root,
+                path,
+                language,
+                mtime,
+                size,
+                symbols.len() as i64,
+                now_ms()
+            ],
+        )?;
+        let file_id = transaction.last_insert_rowid();
+        for symbol in symbols {
+            transaction.execute(
+                "INSERT INTO code_symbols
+                    (file_id, root, file_path, language, kind, name, qualified_name, line, end_line, signature)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                params![
+                    file_id,
+                    root,
+                    path,
+                    language,
+                    symbol.kind,
+                    symbol.name,
+                    symbol.qualified_name,
+                    symbol.line,
+                    symbol.end_line,
+                    symbol.signature
+                ],
+            )?;
+        }
+        for import in imports {
+            transaction.execute(
+                "INSERT INTO code_imports
+                    (file_id, root, file_path, language, module, alias, line)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    file_id,
+                    root,
+                    path,
+                    language,
+                    import.module,
+                    import.alias,
+                    import.line
+                ],
+            )?;
+        }
+        for call in calls {
+            transaction.execute(
+                "INSERT INTO code_calls
+                    (file_id, root, file_path, language, caller, callee, line)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    file_id,
+                    root,
+                    path,
+                    language,
+                    call.caller,
+                    call.callee,
+                    call.line
+                ],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn code_files_for_root(&self, root: &str) -> Result<Vec<CodeFileRecord>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT path, language, mtime, size, symbol_count
+             FROM code_files WHERE root = ?1 ORDER BY path",
+        )?;
+        let rows = statement.query_map([root], |row| {
+            Ok(CodeFileRecord {
+                path: row.get(0)?,
+                language: row.get(1)?,
+                mtime: row.get(2)?,
+                size: row.get(3)?,
+                symbol_count: row.get(4)?,
+            })
+        })?;
+        let mut files = Vec::new();
+        for row in rows {
+            files.push(row?);
+        }
+        Ok(files)
+    }
+
+    pub fn code_delete_file(&self, root: &str, path: &str) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "DELETE FROM code_files WHERE root = ?1 AND path = ?2",
+            params![root, path],
+        )?;
+        Ok(())
+    }
+
+    /// Recherche de symboles par nom, nom qualifié ou signature.
+    pub fn code_search_symbols(
+        &self,
+        root: Option<&str>,
+        query: &str,
+        kind: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<CodeSymbolRecord>, MemoryError> {
+        let connection = self.lock()?;
+        let needle = query.trim().to_lowercase();
+        let like = format!("%{needle}%");
+        let mut statement = connection.prepare(
+            "SELECT file_path, language, kind, name, qualified_name, line, end_line, signature
+             FROM code_symbols
+             WHERE (?1 IS NULL OR root = ?1)
+               AND (?2 = '' OR lower(name) LIKE ?3 OR lower(qualified_name) LIKE ?3
+                    OR lower(signature) LIKE ?3)
+               AND (?4 IS NULL OR lower(kind) = lower(?4))
+             ORDER BY CASE WHEN lower(name) = ?2 THEN 0
+                           WHEN lower(qualified_name) = ?2 THEN 1
+                           WHEN lower(name) LIKE ?2 || '%' THEN 2
+                           ELSE 3 END,
+                      length(name), name, file_path, line
+             LIMIT ?5",
+        )?;
+        let rows = statement.query_map(
+            params![root, needle, like, kind, limit.clamp(1, 100) as i64],
+            |row| {
+                Ok(CodeSymbolRecord {
+                    file_path: row.get(0)?,
+                    language: row.get(1)?,
+                    kind: row.get(2)?,
+                    name: row.get(3)?,
+                    qualified_name: row.get(4)?,
+                    line: row.get(5)?,
+                    end_line: row.get(6)?,
+                    signature: row.get(7)?,
+                })
+            },
+        )?;
+        let mut symbols = Vec::new();
+        for row in rows {
+            symbols.push(row?);
+        }
+        Ok(symbols)
+    }
+
+    /// Appelants (`direction = "callers"`) ou appelés (`"callees"`) d'un symbole.
+    pub fn code_search_calls(
+        &self,
+        root: Option<&str>,
+        symbol: &str,
+        direction: &str,
+        limit: u32,
+    ) -> Result<Vec<CodeCallRecord>, MemoryError> {
+        let connection = self.lock()?;
+        let needle = symbol.trim().to_lowercase();
+        let like = format!("%{needle}%");
+        let (column, target) = match direction {
+            "callees" => ("lower(caller)", needle.clone()),
+            _ => ("lower(callee)", needle.clone()),
+        };
+        let sql = format!(
+            "SELECT file_path, language, caller, callee, line
+             FROM code_calls
+             WHERE (?1 IS NULL OR root = ?1)
+               AND ({column} = ?2 OR {column} LIKE ?3)
+             ORDER BY file_path, line
+             LIMIT ?4"
+        );
+        let mut statement = connection.prepare(&sql)?;
+        let rows = statement.query_map(
+            params![root, target, like, limit.clamp(1, 100) as i64],
+            |row| {
+                Ok(CodeCallRecord {
+                    file_path: row.get(0)?,
+                    language: row.get(1)?,
+                    caller: row.get(2)?,
+                    callee: row.get(3)?,
+                    line: row.get(4)?,
+                })
+            },
+        )?;
+        let mut calls = Vec::new();
+        for row in rows {
+            calls.push(row?);
+        }
+        Ok(calls)
+    }
+
+    pub fn code_search_imports(
+        &self,
+        root: Option<&str>,
+        query: &str,
+        limit: u32,
+    ) -> Result<Vec<CodeImportRecord>, MemoryError> {
+        let connection = self.lock()?;
+        let like = format!("%{}%", query.trim().to_lowercase());
+        let mut statement = connection.prepare(
+            "SELECT file_path, language, module, alias, line
+             FROM code_imports
+             WHERE (?1 IS NULL OR root = ?1)
+               AND (lower(module) LIKE ?2 OR lower(alias) LIKE ?2)
+             ORDER BY file_path, line
+             LIMIT ?3",
+        )?;
+        let rows = statement.query_map(params![root, like, limit.clamp(1, 100) as i64], |row| {
+            Ok(CodeImportRecord {
+                file_path: row.get(0)?,
+                language: row.get(1)?,
+                module: row.get(2)?,
+                alias: row.get(3)?,
+                line: row.get(4)?,
+            })
+        })?;
+        let mut imports = Vec::new();
+        for row in rows {
+            imports.push(row?);
+        }
+        Ok(imports)
+    }
+
+    /// Enregistre (ou remplace) une leçon courte pour un dépôt et une signature
+    /// d'échec donnés.
+    pub fn save_mission_lesson(
+        &self,
+        repo: &str,
+        signature: &str,
+        lesson: &str,
+        source_mission: Option<&str>,
+    ) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO mission_lessons (repo, signature, lesson, source_mission, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(repo, signature) DO UPDATE SET
+                lesson = excluded.lesson,
+                source_mission = excluded.source_mission,
+                created_at = excluded.created_at",
+            params![repo, signature, lesson, source_mission, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    /// Leçons les plus récentes pour un dépôt (ou globales si `repo` vide).
+    pub fn mission_lessons_for_repo(
+        &self,
+        repo: &str,
+        limit: u32,
+    ) -> Result<Vec<MissionLesson>, MemoryError> {
+        let connection = self.lock()?;
+        let repo = repo.trim();
+        let mut statement = connection.prepare(
+            "SELECT id, repo, signature, lesson, source_mission, created_at
+             FROM mission_lessons
+             WHERE (?1 = '' OR repo = ?1 OR repo = '')
+             ORDER BY created_at DESC
+             LIMIT ?2",
+        )?;
+        let rows = statement.query_map(params![repo, limit.clamp(1, 50) as i64], |row| {
+            Ok(MissionLesson {
+                id: row.get(0)?,
+                repo: row.get(1)?,
+                signature: row.get(2)?,
+                lesson: row.get(3)?,
+                source_mission: row.get(4)?,
+                created_at: row.get(5)?,
+            })
+        })?;
+        let mut lessons = Vec::new();
+        for row in rows {
+            lessons.push(row?);
+        }
+        Ok(lessons)
+    }
+}

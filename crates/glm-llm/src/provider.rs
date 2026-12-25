@@ -72,6 +72,16 @@ pub struct ProviderConfig {
     /// Fenêtre de contexte demandée (tokens), utilisée par Ollama (`num_ctx`).
     #[serde(default)]
     pub num_ctx: Option<u32>,
+    /// Maintien du modèle et du cache KV/prompt Ollama entre les tours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_alive: Option<String>,
+    /// Nombre de jetons brouillon par pas (`draft_num_predict`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft_num_predict: Option<u32>,
+    /// Alias de modèles Ollama préparés avec un brouillon séparé
+    /// (`glm-spec-*` → modèle de base).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub model_aliases: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -122,10 +132,13 @@ pub trait Provider: Send + Sync {
 /// Construit le client correspondant au protocole configuré.
 pub fn build(config: &ProviderConfig) -> Arc<dyn Provider> {
     match config.protocol {
-        Protocol::Ollama => Arc::new(crate::ollama::OllamaProvider::new(
+        Protocol::Ollama => Arc::new(crate::ollama::OllamaProvider::with_runtime(
             &config.base_url,
             config.api_key.clone(),
             config.num_ctx,
+            config.keep_alive.clone(),
+            config.draft_num_predict,
+            config.model_aliases.clone(),
         )),
         Protocol::OpenAiCompat => Arc::new(crate::openai::OpenAiProvider::new(
             &config.base_url,

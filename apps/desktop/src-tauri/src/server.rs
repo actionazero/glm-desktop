@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use glm_llm::provider::{self, ChatStream, ModelInfo, Provider, ProviderConfig};
+use glm_llm::provider::{self, ChatStream, ModelInfo, Provider};
 use glm_llm::{Message, SamplingOptions, ToolDefinition};
 use glm_memory::Db;
 use glm_server::{Backend, ChatError, ModelEntry, ServerConfig, ServerError};
@@ -39,32 +39,10 @@ fn cloud_enabled(db: &Db) -> bool {
         .unwrap_or(true)
 }
 
-fn parse_protocol(value: &str) -> Result<glm_llm::provider::Protocol, String> {
-    match value {
-        "ollama" => Ok(glm_llm::provider::Protocol::Ollama),
-        "openai" => Ok(glm_llm::provider::Protocol::OpenAiCompat),
-        "anthropic" => Ok(glm_llm::provider::Protocol::Anthropic),
-        "google" => Ok(glm_llm::provider::Protocol::Google),
-        other => Err(format!("Protocole inconnu : {other}")),
-    }
-}
-
 /// Construit un client pour le listing (l'erreur de clé est explicite).
 fn client_for(db: &Db, stored: &glm_memory::Provider) -> Result<Arc<dyn Provider>, String> {
-    let protocol = parse_protocol(&stored.protocol)?;
-    let api_key = if protocol == glm_llm::provider::Protocol::Ollama {
-        None
-    } else {
-        secrets::load(&stored.id)?
-    };
-    let config = ProviderConfig {
-        id: stored.id.clone(),
-        name: stored.name.clone(),
-        protocol,
-        base_url: stored.base_url.clone(),
-        api_key,
-        num_ctx: ollama_num_ctx(db, &stored.id),
-    };
+    let config =
+        crate::commands_providers::provider_config(db, stored, ollama_num_ctx(db, &stored.id))?;
     Ok(provider::build(&config))
 }
 

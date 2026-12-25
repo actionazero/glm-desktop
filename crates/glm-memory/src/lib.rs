@@ -34,6 +34,10 @@ mod db_audit;
 pub use db_audit::AUDIT_EVENTS_KEEP;
 mod db_automations;
 mod db_bots;
+mod db_code;
+pub use db_code::{
+    CodeCallRecord, CodeFileRecord, CodeImportRecord, CodeSymbolRecord, MissionLesson,
+};
 mod db_connections;
 mod db_costs;
 mod db_documents;
@@ -53,7 +57,7 @@ use migrations::*;
 mod models;
 pub use models::*;
 
-pub const SCHEMA_VERSION: i64 = 36;
+pub const SCHEMA_VERSION: i64 = 37;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Préfixe de `template_id` identifiant un bot compagnon délégué comme sous-agent.
 pub const SUBAGENT_BOT_PREFIX: &str = "bot:";

@@ -778,6 +778,9 @@ impl Db {
         if version < 36 {
             Self::migrate_v36(connection)?;
         }
+        if version < 37 {
+            Self::migrate_v37(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1079,6 +1082,80 @@ impl Db {
                 ON orchestration_calls(created_at);
              CREATE INDEX IF NOT EXISTS idx_orchestration_calls_mission
                 ON orchestration_calls(mission_id);",
+        )?;
+        Ok(())
+    }
+
+    /// Migration v37 : index syntaxique du code (Tree-sitter : symboles,
+    /// imports, appels) et leçons courtes des missions par dépôt.
+    pub(crate) fn migrate_v37(connection: &Connection) -> Result<(), MemoryError> {
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS code_files (
+                id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                root         TEXT NOT NULL,
+                path         TEXT NOT NULL,
+                language     TEXT NOT NULL,
+                mtime        INTEGER NOT NULL DEFAULT 0,
+                size         INTEGER NOT NULL DEFAULT 0,
+                symbol_count INTEGER NOT NULL DEFAULT 0,
+                indexed_at   INTEGER NOT NULL,
+                UNIQUE(root, path)
+             );
+             CREATE INDEX IF NOT EXISTS idx_code_files_root ON code_files(root);
+             CREATE TABLE IF NOT EXISTS code_symbols (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                file_id        INTEGER NOT NULL REFERENCES code_files(id) ON DELETE CASCADE,
+                root           TEXT NOT NULL,
+                file_path      TEXT NOT NULL,
+                language       TEXT NOT NULL,
+                kind           TEXT NOT NULL,
+                name           TEXT NOT NULL,
+                qualified_name TEXT NOT NULL,
+                line           INTEGER NOT NULL,
+                end_line       INTEGER NOT NULL,
+                signature      TEXT NOT NULL DEFAULT ''
+             );
+             CREATE INDEX IF NOT EXISTS idx_code_symbols_root_name
+                ON code_symbols(root, name);
+             CREATE INDEX IF NOT EXISTS idx_code_symbols_qualified
+                ON code_symbols(root, qualified_name);
+             CREATE TABLE IF NOT EXISTS code_imports (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                file_id   INTEGER NOT NULL REFERENCES code_files(id) ON DELETE CASCADE,
+                root      TEXT NOT NULL,
+                file_path TEXT NOT NULL,
+                language  TEXT NOT NULL,
+                module    TEXT NOT NULL,
+                alias     TEXT NOT NULL DEFAULT '',
+                line      INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_code_imports_root_module
+                ON code_imports(root, module);
+             CREATE TABLE IF NOT EXISTS code_calls (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                file_id   INTEGER NOT NULL REFERENCES code_files(id) ON DELETE CASCADE,
+                root      TEXT NOT NULL,
+                file_path TEXT NOT NULL,
+                language  TEXT NOT NULL,
+                caller    TEXT NOT NULL,
+                callee    TEXT NOT NULL,
+                line      INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_code_calls_root_callee
+                ON code_calls(root, callee);
+             CREATE INDEX IF NOT EXISTS idx_code_calls_root_caller
+                ON code_calls(root, caller);
+             CREATE TABLE IF NOT EXISTS mission_lessons (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                repo           TEXT NOT NULL,
+                signature      TEXT NOT NULL,
+                lesson         TEXT NOT NULL,
+                source_mission TEXT,
+                created_at     INTEGER NOT NULL,
+                UNIQUE(repo, signature)
+             );
+             CREATE INDEX IF NOT EXISTS idx_mission_lessons_repo
+                ON mission_lessons(repo, created_at DESC);",
         )?;
         Ok(())
     }

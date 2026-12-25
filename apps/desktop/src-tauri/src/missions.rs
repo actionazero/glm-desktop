@@ -331,11 +331,23 @@ pub async fn plan_with_provider(
     repo: &str,
 ) -> Result<FleetPlan, String> {
     let roles = available_roles(state);
+    let lessons = repo_lessons(state, repo);
     let options = fleet_planner::planner_sampling_options(provider, &state.db, provider_id, model);
-    fleet_planner::plan_mission_with_provider_options(
-        provider, model, mission, repo, &roles, options,
+    fleet_planner::plan_mission_with_provider_with_lessons(
+        provider, model, mission, repo, &roles, &lessons, options,
     )
     .await
+}
+
+/// Leçons courtes enregistrées pour un dépôt après des échecs corrigés.
+fn repo_lessons(state: &AppState, repo: &str) -> Vec<String> {
+    state
+        .db
+        .mission_lessons_for_repo(repo, 5)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|lesson| lesson.lesson)
+        .collect()
 }
 
 pub fn format_plan(state: &AppState, plan: &FleetPlan) -> String {
@@ -447,10 +459,17 @@ pub async fn replan_for_mission(
         current_session(state),
         provider_id.clone(),
     );
+    let lessons = repo_lessons(state, &request.repo);
     let options =
         fleet_planner::planner_sampling_options(provider.as_ref(), &state.db, &provider_id, &model);
-    fleet_planner::replan_mission_with_provider_options(provider.as_ref(), &model, request, options)
-        .await
+    fleet_planner::replan_mission_with_provider_with_lessons(
+        provider.as_ref(),
+        &model,
+        request,
+        &lessons,
+        options,
+    )
+    .await
 }
 
 pub async fn verify_with_provider(

@@ -61,6 +61,15 @@ produit par `makepkg`, pas par Tauri.
   --audit-level=high`, `cargo audit` et `cargo deny check` sans vulnérabilité
   bloquante.
 
+## Serveur headless
+
+`packaging/glm-desktop-server.service` est une unité systemd utilisateur pour
+`glm serve` (sans interface) ; elle est installée dans
+`/usr/lib/systemd/user/` par le paquet Arch. Voir `docs/HEADLESS.md` pour le
+jeton, le tunnel SSH et les journaux. `packaging/flathub/cargo-sources.json` a
+été régénéré pour les dépendances `age` et `tree-sitter` ajoutées ; relancer
+`scripts/flathub-prepare.sh` après création du prochain tag de release.
+
 ## Identifiants
 
 - Tauri : `io.github.actionazero.GlmDesktop` (`tauri.conf.json`, lanceur

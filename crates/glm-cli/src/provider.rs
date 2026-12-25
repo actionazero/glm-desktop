@@ -46,6 +46,71 @@ pub fn ollama_num_ctx(db: &Db, provider_id: &str) -> Option<u32> {
     read(&format!("ollama.numCtx.{provider_id}")).or_else(|| read("ollama.numCtx"))
 }
 
+/// Maintien du modèle et du cache KV/prompt Ollama entre les tours.
+pub fn ollama_keep_alive(db: &Db) -> Option<String> {
+    let value = db
+        .get_setting("ollama.keepAlive")
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| "30m".to_string());
+    let trimmed = value.trim();
+    if trimmed.is_empty()
+        || matches!(
+            trimmed.to_ascii_lowercase().as_str(),
+            "false" | "off" | "none" | "0"
+        )
+    {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+/// Modèle brouillon et jetons du décodage spéculatif Ollama.
+pub fn ollama_speculative_config(db: &Db, provider_id: &str) -> (Option<String>, Option<u32>) {
+    let disabled = std::env::var("GLM_DISABLE_SPECULATIVE_DECODING")
+        .ok()
+        .is_some_and(|value| matches!(value.trim(), "1" | "true" | "yes"));
+    if disabled {
+        return (None, None);
+    }
+    let enabled = db
+        .get_setting("ollama.speculativeEnabled")
+        .ok()
+        .flatten()
+        .map(|value| {
+            !matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "false" | "0" | "off"
+            )
+        })
+        .unwrap_or(true);
+    if !enabled {
+        return (None, None);
+    }
+    let read = |key: &str| db.get_setting(key).ok().flatten();
+    let draft = read(&format!("ollama.speculativeDraftModel.{provider_id}"))
+        .or_else(|| read("ollama.speculativeDraftModel"))
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "lfm3:1.7b".to_string());
+    if matches!(
+        draft.to_ascii_lowercase().as_str(),
+        "false" | "off" | "none" | "0"
+    ) {
+        return (None, None);
+    }
+    let tokens = read(&format!("ollama.speculativeDraftTokens.{provider_id}"))
+        .or_else(|| read("ollama.speculativeDraftTokens"))
+        .and_then(|value| value.trim().parse::<u32>().ok())
+        .unwrap_or(4)
+        .min(16);
+    if tokens == 0 {
+        return (None, None);
+    }
+    (Some(draft), Some(tokens))
+}
+
 /// Construit le client d'un provider (clé lue dans le trousseau).
 pub fn build_provider(db: &Db, stored: &StoredProvider) -> Result<Arc<dyn Provider>, String> {
     let protocol = parse_protocol(&stored.protocol)?;
@@ -54,6 +119,24 @@ pub fn build_provider(db: &Db, stored: &StoredProvider) -> Result<Arc<dyn Provid
     } else {
         glm_core::secrets::load(&stored.id)?
     };
+    let (keep_alive, draft_model, draft_num_predict) = if protocol == Protocol::Ollama {
+        let (draft_model, draft_num_predict) = ollama_speculative_config(db, &stored.id);
+        (ollama_keep_alive(db), draft_model, draft_num_predict)
+    } else {
+        (None, None, None)
+    };
+    let model_aliases = if draft_model.is_some() {
+        db.get_setting("ollama.speculativeAliases")
+            .ok()
+            .flatten()
+            .and_then(|raw| {
+                serde_json::from_str::<std::collections::HashMap<String, String>>(&raw).ok()
+            })
+            .map(|aliases| aliases.into_iter().collect::<Vec<_>>())
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     let config = ProviderConfig {
         id: stored.id.clone(),
         name: stored.name.clone(),
@@ -61,6 +144,9 @@ pub fn build_provider(db: &Db, stored: &StoredProvider) -> Result<Arc<dyn Provid
         base_url: stored.base_url.clone(),
         api_key,
         num_ctx: ollama_num_ctx(db, &stored.id),
+        keep_alive,
+        draft_num_predict,
+        model_aliases,
     };
     Ok(provider::build(&config))
 }

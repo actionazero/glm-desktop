@@ -890,3 +890,82 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
   age, absence de manifeste/SQLite en clair, phrase absente/erronée/courte,
   inspection et restauration valides), anciens tests de round-trip et fixture
   legacy v24 conservés.
+
+## D078 — Routage d'outils sémantique avec le moteur d'embeddings existant
+
+- **Chemin asynchrone** : `tool_router::search_tools_semantic` /
+  `search_result_semantic` / `discovered_*_semantic` chargent le moteur
+  `documents::EmbeddingConfig` (défaut Ollama `nomic-embed-text`) et
+  `embed_hashed` (cache SQLite `embedding_cache`, batching 32, repli local
+  `local-hash-256`). Le registre complet + la requête sont vectorisés ; le
+  classement cosinus (seuil 0,08) est fusionné par RRF avec les listes nom
+  exact, sous-chaîne et BM25. Si le provider échoue ou renvoie le repli local,
+  le chemin local enrichi de synonymes est utilisé.
+- **Désactivation** : `agent.toolRoutingSemantic=false` ou
+  `GLM_DISABLE_SEMANTIC_TOOL_ROUTER=1` revient au routage local synchrone.
+- **Tests** : classement piloté par embeddings externes + repli local async
+  avec une base en mémoire.
+
+## D079 — Indexation AST du code avec Tree-sitter
+
+- **Crate/dépendances** : `tree-sitter 0.26` + grammaires Rust 0.24, Python
+  0.25, JavaScript 0.25, TypeScript 0.23, Go 0.25 dans l'application desktop.
+- **Schéma v37** : tables `code_files`, `code_symbols`, `code_imports`,
+  `code_calls` avec index par racine/nom/qualifié/appelant/appelé.
+- **Outils** : `code_index(path?, force?)` (indexation incrémentale par
+  mtime/taille, fichiers ≤ 512 Ko, 2 000 max, dossiers générés ignorés) et
+  `code_search(query, kind?, relation?, root?, limit?)` (symboles, callers,
+  callees, imports). Ajoutés au socle `CORE_TOOLS`.
+- **Limites assumées** : graphe d'appels heuristique (nom court du callee,
+  appelant = symbole englobant le plus proche), pas de résolution de types ni
+  d'imports inter-fichiers.
+
+## D080 — Apprentissage automatique des échecs de vérification
+
+- **Capture** : sur échec déterministe de `verify_command`, la mission
+  conserve `failure_lesson` (commande, extrait des 3 dernières lignes, signature
+  commande|extrait, ids des tâches déjà présentes) avant le replan unique.
+- **Extraction** : à la fin `done`, `finish_mission` construit une règle courte
+  à partir des tâches `done` postérieures au contexte (rapport ou prompt, 140
+  caractères chacune) et l'enregistre dans `mission_lessons` (clé repo+signature,
+  upsert, migration v37).
+- **Réinjection** : `missions::plan_with_provider` et `replan_for_mission`
+  ajoutent les 5 dernières leçons du dépôt au prompt utilisateur du
+  planificateur, dans un bloc explicitement marqué comme donnée non fiable.
+
+## D081 — Décodage spéculatif Ollama et cache KV/prompt entre les tours
+
+- **Transport** : `SamplingOptions` ajoute `keep_alive` et `draft_num_predict`
+  (capacités Ollama uniquement ; refus explicite pour OpenAI/Anthropic/Google) ;
+  le corps `/api/chat` porte `keep_alive` au niveau racine et
+  `draft_num_predict` dans `options`.
+- **Configuration** : réglages `ollama.keepAlive` (défaut `30m`),
+  `ollama.speculativeEnabled` (défaut vrai, désactivable par
+  `GLM_DISABLE_SPECULATIVE_DECODING=1`), `ollama.speculativeDraftModel`
+  (défaut `lfm3:1.7b`), `ollama.speculativeDraftTokens` (défaut 4, max 16),
+  avec surcharges par provider `.providerId`.
+- **Modèle dérivé** : `speculative::prepare_aliases` (lancé en tâche de fond
+  au démarrage) crée les alias `glm-spec-<base>-<draft>-d<tokens>` via
+  `ollama create` à partir d'un Modelfile dérivé (remplace `DRAFT` et
+  `PARAMETER draft_num_predict`) et stocke la table `{base → alias}` dans
+  `ollama.speculativeAliases` ; `/api/show` vérifie les Modelfiles et
+  l'existence de l'alias. `OllamaProvider` substitue l'alias sans requête
+  supplémentaire pendant le chat ; échec = repli sur le modèle de base.
+- **KV/prompt** : `keep_alive` garde le modèle et son cache de prompt chaud
+  entre les tours d'une mission ; pour MLX, le cache conversation disque
+  d'Ollama reste piloté par `OLLAMA_KV_CACHE_POLICY`/`OLLAMA_KV_CACHE_DISK_*`.
+
+## D082 — Démon headless et Galerie comme plugin optionnel
+
+- **Headless** : `glm serve` (déjà sans UI) est packagé avec une unité
+  systemd utilisateur `packaging/glm-desktop-server.service` installée par le
+  PKGBUILD et documentée dans `docs/HEADLESS.md` (jeton via
+  `~/.config/glm-desktop/server.env`, tunnel SSH, journal systemd).
+- **Galerie plugin** : nouvelle permission déclarative `gallery` ; exemple
+  `plugins-optionnels/gallery` (manifeste + skill). `register_plugins` /
+  `remove_plugin` synchronisent `plugins.galleryEnabled` ; l'UI masque la vue
+  Galerie et sa section de réglages quand la permission n'est pas présente
+  (les tests/mocks sans réglage restent sur le défaut d'affichage).
+- **Flathub** : `packaging/flathub/cargo-sources.json` régénéré avec les
+  nouvelles dépendances (age, tree-sitter et grammaires) pour la prochaine
+  release ; la soumission reste à faire après création du tag.

@@ -132,7 +132,7 @@ async fn execute_raw(
         "run_command" => return run_command(state, arguments).await,
         "search_tools" => {
             let registry = definitions(state);
-            crate::tool_router::search_result(&registry, arguments)
+            crate::tool_router::search_result_semantic(&state.db, &registry, arguments).await
         }
         "read_file" => {
             let path = arguments
@@ -208,6 +208,106 @@ async fn execute_raw(
                 "Aucun résultat.".to_string()
             } else {
                 results.join("\n")
+            }
+        }
+        "code_index" => {
+            let root_arg = arguments
+                .get("path")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty());
+            let root = match root_arg {
+                Some(raw) => {
+                    let candidate = PathBuf::from(raw);
+                    if candidate.is_absolute() {
+                        candidate
+                    } else if let Some(base) = working_directory(state) {
+                        PathBuf::from(base).join(candidate)
+                    } else {
+                        candidate
+                    }
+                }
+                None => PathBuf::from(
+                    working_directory(state).ok_or("Dossier de travail introuvable.")?,
+                ),
+            };
+            let force = arguments
+                .get("force")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let db = state.db.clone();
+            let outcome = tokio::task::spawn_blocking(move || {
+                crate::code_index::index_repository(&db, &root, force)
+            })
+            .await
+            .map_err(|error| format!("Indexation du code interrompue : {error}"))??;
+            format!(
+                "Index syntaxique à jour pour {} : {} fichier(s) indexé(s), {} inchangé(s), {} supprimé(s), {} symbole(s), {} import(s), {} appel(s).",
+                outcome.root,
+                outcome.files_indexed,
+                outcome.files_unchanged,
+                outcome.files_removed,
+                outcome.symbols,
+                outcome.imports,
+                outcome.calls
+            )
+        }
+        "code_search" => {
+            let query = arguments
+                .get("query")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .unwrap_or("");
+            let relation = arguments
+                .get("relation")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .unwrap_or("symbols");
+            let kind = arguments
+                .get("kind")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty());
+            let limit = arguments
+                .get("limit")
+                .and_then(Value::as_u64)
+                .map(|value| value.clamp(1, 100) as u32)
+                .unwrap_or(25);
+            let root = match arguments
+                .get("root")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            {
+                Some(raw) => std::fs::canonicalize(raw)
+                    .ok()
+                    .map(|path| path.to_string_lossy().into_owned()),
+                None => working_directory(state)
+                    .and_then(|raw| std::fs::canonicalize(raw).ok())
+                    .map(|path| path.to_string_lossy().into_owned()),
+            };
+            if matches!(relation, "callers" | "callees") {
+                if query.is_empty() {
+                    return Err("query (nom du symbole) est requis pour callers/callees.".into());
+                }
+                let calls = state
+                    .db
+                    .code_search_calls(root.as_deref(), query, relation, limit)
+                    .map_err(|error| error.to_string())?;
+                crate::code_index::format_calls(&calls, relation)
+            } else if relation == "imports" {
+                let imports = state
+                    .db
+                    .code_search_imports(root.as_deref(), query, limit)
+                    .map_err(|error| error.to_string())?;
+                crate::code_index::format_imports(&imports)
+            } else {
+                let symbols = state
+                    .db
+                    .code_search_symbols(root.as_deref(), query, kind, limit)
+                    .map_err(|error| error.to_string())?;
+                crate::code_index::format_symbols(&symbols)
             }
         }
         "edit_file" => {

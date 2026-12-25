@@ -405,6 +405,7 @@ mod tests {
             presence_penalty: Some(0.5),
             frequency_penalty: Some(-0.25),
             think: None,
+            ..SamplingOptions::default()
         };
         let body = openai_chat_body("glm-4", &[Message::user("Salut")], &[], &options);
         assert_eq!(body["temperature"], 0.25);

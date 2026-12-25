@@ -463,6 +463,18 @@ pub struct MissionTaskState {
     pub resumes: u32,
 }
 
+/// Contexte d'un échec de `verify_command` conservé jusqu'à la fin de la
+/// mission pour en extraire une leçon si la correction ultérieure réussit.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct MissionFailureLessonContext {
+    pub signature: String,
+    pub command: String,
+    pub failure_excerpt: String,
+    #[serde(default)]
+    pub previous_task_ids: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct MissionState {
@@ -502,6 +514,8 @@ pub struct MissionState {
     pub error: Option<String>,
     #[serde(default)]
     pub replans: u32,
+    #[serde(default)]
+    pub failure_lesson: Option<MissionFailureLessonContext>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -1143,6 +1157,7 @@ impl MissionManager {
             report: None,
             error: None,
             replans: 0,
+            failure_lesson: None,
         };
         self.lock_missions()
             .insert(mission.id.clone(), mission.clone());
@@ -1812,8 +1827,20 @@ impl MissionManager {
                 {
                     verification_task_id = format!("__verification__-{}", now_ms());
                 }
+                let failure_excerpt = failure_excerpt(&report.output);
+                let context = MissionFailureLessonContext {
+                    signature: format!(
+                        "{}|{}",
+                        report.command.trim(),
+                        failure_excerpt.chars().take(120).collect::<String>()
+                    ),
+                    command: report.command.clone(),
+                    failure_excerpt,
+                    previous_task_ids: mission.tasks.iter().map(|task| task.id.clone()).collect(),
+                };
                 let failure_task = verification_failure_task(verification_task_id, &report);
                 let updated = self.update(id, |mission| {
+                    mission.failure_lesson = Some(context);
                     mission.tasks.push(failure_task);
                 })?;
                 self.publish(app, state, &updated);
@@ -1876,12 +1903,87 @@ impl MissionManager {
         })?;
         let cost = mission_cost(&state.db, &updated).ok();
         let report = build_report(&updated, cost.as_ref());
+        if status == "done" {
+            if let Some(context) = updated.failure_lesson.as_ref() {
+                if let Some(lesson) = build_failure_lesson(&updated, context) {
+                    if let Err(error) = state.db.save_mission_lesson(
+                        &updated.repo,
+                        &context.signature,
+                        &lesson,
+                        Some(&updated.id),
+                    ) {
+                        eprintln!("Leçon de mission non enregistrée : {error}");
+                    }
+                }
+            }
+        }
         let final_state = self.update(id, |mission| {
             mission.report = Some(report);
+            if status == "done" {
+                mission.failure_lesson = None;
+            }
         })?;
         self.publish(app, state, &final_state);
         Ok(final_state)
     }
+}
+
+fn failure_excerpt(output: &str) -> String {
+    let lines: Vec<&str> = output
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let tail = lines
+        .iter()
+        .rev()
+        .take(3)
+        .rev()
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" | ");
+    let compact = tail.split_whitespace().collect::<Vec<_>>().join(" ");
+    compact.chars().take(220).collect()
+}
+
+/// Construit une règle courte à partir de l'échec et des tâches de correction
+/// qui ont permis d'atteindre une mission `done`.
+fn build_failure_lesson(
+    mission: &MissionState,
+    context: &MissionFailureLessonContext,
+) -> Option<String> {
+    let fixes: Vec<&MissionTaskState> = mission
+        .tasks
+        .iter()
+        .filter(|task| task.status == "done" && !context.previous_task_ids.contains(&task.id))
+        .collect();
+    if fixes.is_empty() {
+        return None;
+    }
+    let mut summaries: Vec<String> = Vec::new();
+    for task in &fixes {
+        let raw = task
+            .report
+            .as_deref()
+            .filter(|report| !report.trim().is_empty())
+            .unwrap_or(&task.prompt);
+        let first = raw
+            .lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty())
+            .unwrap_or("correction appliquée");
+        let compact = first.split_whitespace().collect::<Vec<_>>().join(" ");
+        summaries.push(compact.chars().take(140).collect());
+    }
+    let lesson = format!(
+        "Échec de `{}` ({}) puis correction réussie ({}) : {}",
+        context.command,
+        context.failure_excerpt,
+        fixes.len(),
+        summaries.join(" ; ")
+    );
+    let single_line = lesson.split_whitespace().collect::<Vec<_>>().join(" ");
+    Some(single_line.chars().take(500).collect())
 }
 
 fn build_evidence(mission: &MissionState, tests: Option<&TestReport>) -> String {
@@ -2013,6 +2115,7 @@ mod tests {
             report: None,
             error: None,
             replans: 0,
+            failure_lesson: None,
         }
     }
 
@@ -2469,6 +2572,67 @@ mod tests {
         glm_agents::remove_worktree(repo, &first_worktree.path, &first_worktree.branch);
         glm_agents::remove_worktree(repo, &second_worktree.path, &second_worktree.branch);
         glm_agents::remove_worktree(repo, &integration.path, &integration.branch);
+    }
+
+    #[test]
+    fn failure_lesson_is_built_from_corrected_tasks() {
+        let mut state = mission(vec![task("t1", &[]), task("r1", &[])]);
+        state.tasks[0].status = "done".to_string();
+        state.tasks[0].report = Some("Première tâche.".into());
+        state.tasks[1].status = "done".to_string();
+        state.tasks[1].report = Some("Correction du parser SQL et ajout d'un test.".into());
+        let context = MissionFailureLessonContext {
+            signature: "cargo test|assertion failed".into(),
+            command: "cargo test".into(),
+            failure_excerpt: "assertion failed".into(),
+            previous_task_ids: vec!["t1".into()],
+        };
+        let lesson = build_failure_lesson(&state, &context).expect("leçon");
+        assert!(lesson.contains("cargo test"));
+        assert!(lesson.contains("Correction du parser SQL"));
+        assert!(!lesson.contains("Première tâche"));
+        let mut without_fix = state.clone();
+        without_fix.tasks.retain(|task| task.id == "t1");
+        assert!(build_failure_lesson(&without_fix, &context).is_none());
+    }
+
+    #[tokio::test]
+    async fn finish_mission_saves_lesson_after_verified_correction() {
+        let db = glm_memory::Db::open_in_memory().expect("db");
+        let app = tauri::test::mock_app();
+        let app_state = AppState::new(db);
+        let manager = app_state.missions.clone();
+        let mut state = mission(vec![task("t1", &[]), task("r1", &[])]);
+        state.repo = "/repo/lesson".into();
+        state.tasks[0].status = "done".to_string();
+        state.tasks[1].status = "done".to_string();
+        state.tasks[1].report = Some("Correction du module de paiement.".into());
+        state.failure_lesson = Some(MissionFailureLessonContext {
+            signature: "cargo test|test paiement a echoue".into(),
+            command: "cargo test".into(),
+            failure_excerpt: "test paiement a echoue".into(),
+            previous_task_ids: vec!["t1".into()],
+        });
+        manager
+            .lock_missions()
+            .insert(state.id.clone(), state.clone());
+
+        manager
+            .finish_mission(app.handle(), &app_state, &state.id, "done", None)
+            .expect("fin");
+        let lessons = app_state
+            .db
+            .mission_lessons_for_repo("/repo/lesson", 5)
+            .expect("leçons");
+        assert_eq!(lessons.len(), 1);
+        assert!(lessons[0]
+            .lesson
+            .contains("Correction du module de paiement"));
+        assert_eq!(lessons[0].source_mission.as_deref(), Some("mission-test"));
+        assert_eq!(
+            manager.get(&state.id).expect("mission").failure_lesson,
+            None
+        );
     }
 
     #[tokio::test]

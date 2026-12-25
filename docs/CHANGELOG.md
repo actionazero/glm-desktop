@@ -4,6 +4,38 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
 ## [Unreleased]
 
+### Ajouté (compléments)
+- **Routage d'outils sémantique** : `search_tools` asynchrone branché sur le
+  moteur d'embeddings configuré (`nomic-embed-text` via Ollama, cache SQLite
+  partagé, repli local déterministe) fusionné BM25 + cosinus par RRF ;
+  désactivation `agent.toolRoutingSemantic` / `GLM_DISABLE_SEMANTIC_TOOL_ROUTER`.
+- **Index de code Tree-sitter** : `code_index` / `code_search` (Rust, Python,
+  JS/TS/TSX, Go ; symboles, imports, appelants/appelés, schéma SQLite v37,
+  indexation incrémentale).
+- **Leçons de mission** : capture d'un échec `verify_command` corrigé après
+  replan, règle courte stockée par dépôt (`mission_lessons`) et réinjectée
+  dans le planificateur.
+- **Décodage spéculatif Ollama et cache KV** : `keep_alive` (30 min par défaut)
+  et `draft_num_predict` (modèle brouillon `lfm3:1.7b`, alias dérivé
+  `glm-spec-*` créé via `ollama create`, repli sur le modèle de base) ;
+  capacités Ollama-only, réglages `ollama.*`.
+- **Serveur headless systemd** : unité utilisateur
+  `packaging/glm-desktop-server.service` + `docs/HEADLESS.md` (jeton, SSH,
+  journalisation).
+- **Galerie en plugin optionnel** : permission déclarative `gallery`,
+  exemple `plugins-optionnels/gallery`, vue et réglages masqués sans plugin.
+- **Flathub** : `cargo-sources.json` régénéré avec `age` et `tree-sitter`.
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo clippy -p glm-desktop --features benchmark --all-targets -- -D warnings` :
+  OK.
+- `cargo test --workspace` : **708 passés / 0 échec / 24 ignorés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (**351 tests / 78 fichiers**),
+  `pnpm build` et `pnpm e2e` (**40 tests**) : OK.
+- Ollama 0.40.25 : alias dérivé `gemma4:e2b` + brouillon `lfm3:1.7b` créé par
+  le Modelfile transformé, réponse `/api/chat` valide, alias de test supprimé.
+
 ### Ajouté
 - **Scheduler DAG parallèle** : `MissionManager::run_mission_inner` lance en
   parallèle toutes les tâches prêtes (dépendances `done`) via un `JoinSet`,

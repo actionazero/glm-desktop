@@ -324,7 +324,7 @@ fn append_agentic_prompt(db: &glm_memory::Db, prompt: &mut String) {
     );
     if crate::tool_router::routing_enabled(db) {
         prompt.push_str(
-            "- Tous les outils ne sont pas envoyés à chaque tour : le socle (fichiers, shell, web, RAG, mémoire, sous-agents, missions, worktrees) reste toujours exposé. Pour les autres capacités (navigateur/Playwright, Computer Use, images, OCR, MCP, connecteurs, compétences), appelle `search_tools` avec des mots-clés ou un nom exact (recherche hybride BM25 + embeddings locaux) ; les outils trouvés sont ajoutés au tour suivant. Ne conclus jamais qu'une capacité manque avant d'avoir cherché.\n",
+            "- Tous les outils ne sont pas envoyés à chaque tour : le socle (fichiers, shell, web, RAG, mémoire, sous-agents, missions, worktrees) reste toujours exposé. Pour les autres capacités (navigateur/Playwright, Computer Use, images, OCR, MCP, connecteurs, compétences), appelle `search_tools` avec des mots-clés ou un nom exact (recherche hybride BM25 + embeddings sémantiques nomic-embed-text, repli local) ; les outils trouvés sont ajoutés au tour suivant. Ne conclus jamais qu'une capacité manque avant d'avoir cherché.\n",
         );
     }
     if crate::chat::Effort::load(db).allows_tool("run_mission") {
@@ -560,6 +560,7 @@ pub(crate) fn resolve_provider(
         return Err("Le cloud est désactivé (Réglages → Confidentialité).".into());
     }
     let config = provider_config(
+        db,
         &stored,
         crate::commands_providers::ollama_num_ctx(db, &stored.id),
     )?;

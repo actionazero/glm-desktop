@@ -1,0 +1,18 @@
+[Unit]
+Description=GLM Desktop — serveur local compatible OpenAI (headless)
+Documentation=https://github.com/actionazero/glm-desktop
+After=network-online.target ollama.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/glm serve --port 8765
+Environment=OLLAMA_HOST=http://127.0.0.1:11434
+EnvironmentFile=-%h/.config/glm-desktop/server.env
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

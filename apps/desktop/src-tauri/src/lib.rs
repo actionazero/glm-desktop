@@ -14,6 +14,7 @@ mod benchmark_support;
 mod catalog;
 mod chat;
 mod checkpoints;
+mod code_index;
 mod commands;
 mod commands_approvals;
 mod commands_audit;
@@ -65,6 +66,7 @@ mod resilience;
 mod secrets;
 mod server;
 mod skills;
+mod speculative;
 mod state;
 mod studio;
 mod subagents;
@@ -279,6 +281,20 @@ pub fn run() {
             commands_images::resume_image_jobs(&handle, &state);
             state.automation.spawn_daemon(state.clone(), handle.clone());
             memory::spawn_backfill(state.db.clone());
+            {
+                let speculative_db = state.db.clone();
+                tauri::async_runtime::spawn(async move {
+                    match speculative::prepare_aliases(speculative_db).await {
+                        Ok(count) if count > 0 => {
+                            eprintln!("SPECULATIVE_DECODING alias_préparés={count}");
+                        }
+                        Ok(_) => {}
+                        Err(error) => {
+                            eprintln!("SPECULATIVE_DECODING préparation ignorée : {error}");
+                        }
+                    }
+                });
+            }
             let mcp_state = state.clone();
             tauri::async_runtime::spawn(async move {
                 if let Ok(servers) = mcp_state.db.list_mcp_servers() {

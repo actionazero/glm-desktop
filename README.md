@@ -26,8 +26,10 @@
 > **Local-first, privé par défaut.** Rien ne quitte la machine sans un provider
 > activé ou une action approuvée. Les clés API et les jetons restent dans le
 > trousseau système (Secret Service), jamais dans la base. **36 compétences**,
-> **9 serveurs MCP**, **18 bots prédéfinis**, **52 outils d'agent** et **17
-> adaptateurs de flotte**.
+> **9 serveurs MCP**, **18 bots prédéfinis**, **54 outils d'agent** et **17
+> adaptateurs de flotte**. Index de code Tree-sitter, routage d'outils hybride
+> BM25 + embeddings `nomic-embed-text`, décodage spéculatif Ollama et serveur
+> headless systemd.
 
 > **Nouveautés 2.22** : missions internes persistantes (scheduler DAG, worktrees,
 > reprise après redémarrage, vérification déterministe), planificateur séparé du
@@ -74,12 +76,13 @@
 | **🧠 Planificateur & benchmark** | Planificateur distinct du worker (provider, modèle, option sans *thinking*, plafond 4 096 tokens) et validation de capacité sur les 5 objectifs (seuil 3/5). Benchmark agentique : 5 tâches réelles, cibles multiples (`--target`), runs répétés (`--repeat`), dépôts Git réels (`--repo`), planificateur seul (`--planner-only`). |
 | **💬 Chat multi-providers** | Ollama local, OpenAI-compatible, Anthropic, Google Gemini : streaming, raisonnement, Markdown/GFM, code Shiki, Mermaid, pièces jointes, budget d'historique adaptatif, modes d'effort (5/15/50 itérations), contexte Ollama réglable avec auto-expansion, export Markdown/HTML/PDF. |
 | **🤖 Flotte & sous-agents** | 17 adaptateurs headless, tous routables et validés par la sonde réelle, coût réel des agents CLI via proxy local (`glm-meter`) et benchmark reproductible (`glm benchmark agents`), routage provider/modèle, worktrees Git isolés, Mission Control, templates et profils de sous-agents, budgets stricts, bots compagnons délégables (`delegate_to_bot`), recommandation par fiabilité sur 30 jours. |
-| **🔌 MCP & 52 outils** | 9 serveurs MCP prédéfinis (Context7, Sequential Thinking, Memory, Fetch, Git, Time, Filesystem, Playwright, GLM intégré), MCP stdio/HTTP/SSE, passerelle locale `glm-desktop --mcp` en lecture seule (mémoire, sessions, bots, prompts, documents, missions, web), routage sûr des outils (socle permanent + chargement à la demande via `search_tools`, recherche hybride BM25 + embeddings locaux), Computer Use Wayland (ydotool + `press_key` sous KDE, wtype/wlrctl sous wlroots), approbations révocables. |
+| **🔌 MCP & 54 outils** | 9 serveurs MCP prédéfinis (Context7, Sequential Thinking, Memory, Fetch, Git, Time, Filesystem, Playwright, GLM intégré), MCP stdio/HTTP/SSE, passerelle locale `glm-desktop --mcp` en lecture seule (mémoire, sessions, bots, prompts, documents, missions, web), routage sûr des outils (socle permanent + `search_tools` hybride BM25 + embeddings `nomic-embed-text`, repli local, RRF), index de code `code_index`/`code_search` (Tree-sitter : Rust, Python, JS/TS/TSX, Go — symboles, imports, appelants/appelés), Computer Use Wayland (ydotool + `press_key` sous KDE, wtype/wlrctl sous wlroots), approbations révocables. |
 | **📚 36 compétences intégrées** | SQL, regex, performance web, API REST, Docker, SEO, accessibilité, veille, formation, maths, automatisation CLI… jusqu'à deux méthodes pertinentes injectées automatiquement selon la demande, plus vos compétences personnalisées et les plugins déclaratifs. |
 | **📄 Documents & RAG local** | PDF, DOCX, PPTX, XLSX/ODS, EPUB, HTML, Markdown, CSV et code : recherche hybride BM25 + embeddings (RRF), auto-RAG avec sources citées, OCR Tesseract, glisser-déposer, purge contrôlée. |
 | **🎙️ Voix & images** | Synthèse Piper locale, dictée Whisper / Superwhisper, conversation continue (VAD, barge-in), génération ComfyUI/A1111 ou cloud opt-in (OpenAI, Gemini, OpenRouter) avec découverte des modèles, provider de vision de repli. |
 | **🖼️ Galerie réseaux sociaux** | 24 formats officiels avec zones sûres, recadrage exact, déclinaisons multi-réseaux en file d'arrière-plan, enrichissement du prompt, guides et exports PNG/JPEG/ZIP. |
-| **🧠 Mémoire, coûts & fiabilité** | Mémoire utilisateur, mémoire d'agent (projet, préférences, leçons) et mémoire des Dots ; rappel sémantique hybride (RRF) ; tableau de bord 30 jours ; registre d'orchestration ; budgets quotidiens et mensuels par provider. |
+| **🧠 Mémoire, coûts & fiabilité** | Mémoire utilisateur, mémoire d'agent (projet, préférences, leçons) et mémoire des Dots ; rappel sémantique hybride (RRF) ; leçons de mission par dépôt apprises automatiquement après un échec `verify_command` corrigé et réinjectées dans le planificateur ; tableau de bord 30 jours ; registre d'orchestration ; budgets quotidiens et mensuels par provider. |
+| **⚡ Performance locale** | Décodage spéculatif Ollama : modèle brouillon séparé (`lfm3:1.7b` par défaut, alias dérivé `glm-spec-*` via `DRAFT`) et `draft_num_predict` ; `keep_alive` 30 min par défaut pour conserver modèle et cache KV/prompt entre les tours d'une mission ; repli silencieux sur le modèle de base si indisponible. |
 | **🧩 Mode Essentiel/Avancé, Studio Git & plugins** | Interface allégée par défaut (5 vues étendues masquées, badge « Étendu » en mode Avancé) ; Studio fichiers/Git (CodeMirror 6, diffs, branches, blame, stash, checkpoints) ; plugins déclaratifs ; palette Ctrl+K à 9 sources. |
 | **🛡️ Sécurité & confiance** | Approbations une fois/session/persistantes révocables, liste noire prioritaire, sandbox `bwrap`, défense anti prompt-injection (`log`/`strict`), journal d'audit local filtrable, sauvegardes `.glmbackup` chiffrées avec age (phrase secrète), cloud désactivable, zéro télémétrie, releases signées GPG et Minisign. |
 | **🌐 Serveur local & CLI `glm`** | API compatible OpenAI sur `127.0.0.1` (`/health`, `/v1/models`, `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`, outils relayés jamais exécutés) et CLI `glm doctor`, `models`, `chat`, `serve`, `conversations`, `automations`, `prompts`, `plugins`. |
@@ -153,7 +156,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 - Découvrir GLM Desktop, l'interface et le mode Essentiel/Avancé
 - Converser efficacement, palette Ctrl+K et raccourcis clavier
-- Bots compagnons (Dots), 36 compétences intégrées, serveurs MCP et 52 outils
+- Bots compagnons (Dots), 36 compétences intégrées, serveurs MCP et 54 outils
 - Connexions aux services, Studio Git, fichiers et checkpoints
 - **Missions internes** : scheduler DAG, worktrees, vérification, reprise et rapport
 - Flotte d'agents, sous-agents, planificateur séparé et benchmark
@@ -285,6 +288,7 @@ publique embarquée avant d’accepter un paquet.
 - [BIGLINUX](docs/BIGLINUX.md) — intégration KDE Plasma (BigLinux), KWin, Spectacle, ydotool, Secret Service
 - [OMARCHY](docs/OMARCHY.md) — intégration Hyprland, raccourcis, notifications
 - [ARCHITECTURE](docs/ARCHITECTURE.md) — crates, flux, serveur local, données, palette
+- [HEADLESS](docs/HEADLESS.md) — serveur local sans interface et démon systemd
 - [MODULES](docs/MODULES.md) — périmètre, niveaux de support, modèle local et modules retirés
 - [BENCHMARK](docs/BENCHMARK.md) — tâches, métriques, runner multi-modèles, benchmark de la Flotte (`glm benchmark agents`) et dépôts réels
 - [PROVIDERS](docs/PROVIDERS.md) — providers, tool-calling, 15 connecteurs
@@ -374,9 +378,33 @@ Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
   ou `fleet.testCommand`) est obligatoire dès qu'une mission modifie des
   fichiers.
 - **Routage d'outils** : la découverte via `search_tools` est hybride (BM25 sur
-  le nom/la description avec synonymes bilingues + embeddings locaux
-  déterministes, fusion RRF). Le réglage `agent.toolRouting` et
-  `GLM_DISABLE_TOOL_ROUTER` permettent de revenir au catalogue complet.
+  le nom/la description avec synonymes bilingues + embeddings sémantiques
+  `nomic-embed-text` via Ollama, cache SQLite partagé avec les documents ;
+  repli local déterministe si le provider est indisponible, fusion RRF). Le
+  réglage `agent.toolRouting`, `agent.toolRoutingSemantic` et
+  `GLM_DISABLE_TOOL_ROUTER` / `GLM_DISABLE_SEMANTIC_TOOL_ROUTER` permettent de
+  revenir au catalogue complet ou au routage lexical local.
+- **Index de code Tree-sitter** : `code_index` analyse de façon incrémentale
+  les fichiers Rust, Python, JavaScript/TypeScript/TSX et Go (≤ 512 Ko/fichier,
+  2 000 fichiers max) pour stocker symboles, imports et appels dans SQLite
+  (schéma v37) ; `code_search` interroge symboles, imports, appelants et
+  appelés. Les langages hors de cette liste restent indexés par le RAG texte
+  classique.
+- **Décodage spéculatif & cache KV Ollama** : activé par défaut quand un modèle
+  brouillon est disponible (`ollama.speculativeEnabled`, défaut
+  `lfm3:1.7b`, `draft_num_predict` 4) ; un Modelfile dérivé `glm-spec-<base>-<draft>`
+  est préparé au démarrage en arrière-plan via `ollama create` et mis en cache,
+  avec repli sur le modèle de base en cas d'échec. `ollama.keepAlive` vaut `30m` par défaut pour conserver le
+  modèle et le cache KV/prompt entre tours ; le cache disque du runner MLX
+  reste piloté par Ollama (`OLLAMA_KV_CACHE_POLICY`, `OLLAMA_KV_CACHE_DISK_*`).
+- **Galerie réseaux sociaux optionnelle** : le module est activé uniquement
+  lorsqu'un plugin déclare la permission `gallery` (exemple fourni :
+  `plugins-optionnels/gallery`, installable avec
+  `glm plugins install plugins-optionnels/gallery` puis redémarrage) ; sinon la
+  vue Galerie et sa section de réglages sont masquées.
+- **Serveur headless** : `glm serve` tourne sans interface graphique ; une unité
+  systemd utilisateur (`packaging/glm-desktop-server.service`) et la procédure
+  SSH/tunnel sont documentées dans [docs/HEADLESS.md](docs/HEADLESS.md).
 - **Modèles locaux** : les planificateurs `gemma4:e2b` (5/5, 33,4 s) et
   `lfm3:1.7b` (5/5, 122,2 s avec `think:false`) sont les deux modèles locaux
   retenus.

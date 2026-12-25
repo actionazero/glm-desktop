@@ -14,6 +14,10 @@ local model VRAM tiers and a signed supply chain.
   isolated Git worktrees (bounded by the subagent parallelism setting), dependencies are
   integrated on a mission branch under a per-mission lock, missions resume after restart and a
   deterministic verification command is required before the LLM verifier (fail-closed).
+  Failed verification commands corrected by a replan store short per-repository lessons that
+  are fed back to later planners; agents also index repositories with Tree-sitter
+  (`code_index`/`code_search`: symbols, imports, callers/callees for Rust, Python, JS/TS/TSX
+  and Go).
 - **Agent fleet**: 17 headless CLI agent adapters with provider/model routing, isolated
   worktrees, per-run cost metering through a local proxy (`glm-meter`) and a reproducible
   benchmark (`glm benchmark agents`).
@@ -21,10 +25,16 @@ local model VRAM tiers and a signed supply chain.
   planner capability is tracked per model; thinking can be set to Auto / Disabled / Enabled.
   `gemma4:e2b` and `lfm3:1.7b` both pass the 5-goal planner benchmark on a 16 GB RAM / 6 GB VRAM
   test machine (GTX 1660 Ti).
-- **Rich local toolbox**: 36 skills, 52 tools, 9 MCP servers, a read-only MCP gateway
-  (`glm-desktop --mcp`), hybrid tool routing (BM25 + local embeddings, RRF), 15 service
-  connectors, hybrid RAG, Piper/Whisper voice, Wayland Computer Use, gallery presets and
-  age-encrypted `.glmbackup` backups (passphrase).
+- **Rich local toolbox**: 36 skills, 54 tools, 9 MCP servers, a read-only MCP gateway
+  (`glm-desktop --mcp`), hybrid tool routing (BM25 + `nomic-embed-text` embeddings through
+  Ollama with local deterministic fallback, RRF), Tree-sitter code index, 15 service
+  connectors, hybrid RAG, Piper/Whisper voice, Wayland Computer Use, optional gallery plugin
+  (`plugins-optionnels/gallery`) and age-encrypted `.glmbackup` backups (passphrase).
+- **Local performance**: Ollama speculative decoding (separate `lfm3:1.7b` draft model via a
+  cached `glm-spec-*` derived model, `draft_num_predict`) and 30-minute `keep_alive` to keep
+  the model and KV/prompt cache warm across mission turns.
+- **Headless daemon**: `glm serve` runs without the UI; a systemd user unit
+  (`packaging/glm-desktop-server.service`) and SSH-tunnel workflow are documented.
 - **Verified ecosystem**: signed local catalog for MCP servers, skills and bots with declared
   permissions, signed releases (GPG + Minisign) and a deterministic CycloneDX 1.5 SBOM
   published with each release.
@@ -86,7 +96,7 @@ Or download the latest AppImage from the releases page.
 
 ## Quality
 
-- **695 Rust tests** (24 ignored), **350 frontend tests / 78 files**, **40 Playwright E2E tests**.
+- **708 Rust tests** (24 ignored), **351 frontend tests / 78 files**, **40 Playwright E2E tests**.
 - `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, ESLint, Prettier,
   TypeScript typecheck, `cargo audit`, `cargo deny` and `pnpm audit` in CI.
 - Releases signed with GPG and Minisign, with updater signature verification.

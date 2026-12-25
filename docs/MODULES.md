@@ -21,9 +21,9 @@ sans centre de gravité.
 | Missions internes | Cœur validé | Suite Rust complète, benchmark 5/5 sur DeepSeek (mono-modèle), runner multi-modèles, runs répétés et dépôts réels, reprise, worktrees, vérification | Le différenciateur principal ; tâches indépendantes en parallèle bornées par le parallélisme des sous-agents |
 | Flotte d'agents | Cœur validé | 17 adaptateurs, 17 validés par la sonde réelle | Amp, Cursor, Kiro et Plandex retirés en 2.22.4, Aider en 2.22.5, Hermes en 2.22.9 |
 | Studio Git/fichiers | Cœur validé | Tests Rust, E2E, axe 0 | Éditeur, diffs, branches, blame, stash |
-| MCP | Cœur validé | 9 serveurs par défaut, stdio/HTTP/SSE ; `search_tools` hybride BM25 + embeddings locaux (RRF) | Client générique conservé |
+| MCP | Cœur validé | 9 serveurs par défaut, stdio/HTTP/SSE ; `search_tools` hybride BM25 + embeddings `nomic-embed-text` (repli local, RRF) | Client générique conservé |
 | Compétences | Cœur validé | 36 compétences builtin, import, plugins | Correspondance lexicale |
-| Documents & RAG | Cœur validé | Tests Rust, FTS5 + vecteurs, RRF | Ingestion multi-formats |
+| Documents & RAG | Cœur validé | Tests Rust, FTS5 + vecteurs, RRF | Ingestion multi-formats ; index de code Tree-sitter `code_index`/`code_search` (Rust, Python, JS/TS/TSX, Go) |
 | Mémoire | Cœur validé | Tests Rust, embeddings, rappel hybride | — |
 | Coûts & budgets | Cœur validé | Registre d'orchestration, tests, `glm doctor` | Budgets quotidiens et coûts par mission |
 | Approbations & sécurité | Cœur validé | Sandbox, approbations, détection d'injection, journal d'audit filtrable | Fail-closed |
@@ -35,7 +35,7 @@ sans centre de gravité.
 | Connecteurs (15) | Étendu | État par service, tests existants | OAuth/dépendances ; ex. WhatsApp demande une dépendance |
 | Automatisations | Étendu | Tests, planification | Pas de benchmark |
 | Voix (Piper, dictée) | Étendu | Tests, `glm doctor` | Dépend du matériel et des modèles locaux |
-| Galerie d'images | Étendu | Tests, génération locale/cloud | Dépend du matériel ou du provider |
+| Galerie d'images | Optionnel (plugin) | Tests, génération locale/cloud | Vue et réglages masqués sans plugin `gallery` (`plugins-optionnels/gallery`) ; dépend du matériel ou du provider |
 | Import/export de conversations | Étendu | Tests, formats ChatGPT/Claude/GLM | — |
 | Serveur local compatible OpenAI | Étendu | Tests, `/health`, `/v1/*` | Surface d'intégration, pas le cœur agentique |
 | Adaptateurs de la Flotte | Cœur validé | 17/17 validés par la sonde réelle ; 4 agents à compte éditeur, Aider et Hermes retirés | `glm doctor agents --deep` met à jour le statut par agent |

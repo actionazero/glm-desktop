@@ -123,6 +123,12 @@ scopes d'approbation existants, skills avec frontmatter `plugin: <nom>`,
 serveurs MCP avec `bin/` injecté dans `PATH`. CLI `glm plugins
 list|check|install|remove` ; guide dans `docs/PLUGIN_GUIDE.md`.
 
+La permission `gallery` active la Galerie réseaux sociaux (module optionnel
+hors du cœur) : sans plugin la déclarant, la vue Galerie et sa section de
+réglages restent masquées. L'exemple `plugins-optionnels/gallery` fournit le
+manifeste et la compétence d'activation ; `plugins.galleryEnabled` est
+synchronisé à l'enregistrement/la désinstallation des plugins.
+
 Les capacités YouTube et Studio vidéo introduites en 2.14.0, ainsi que
 l'intégration ArtCraft, ont été retirées de l'application. La migration SQLite
 **v35** supprime leurs tables, leurs serveurs MCP et leurs réglages résiduels.
@@ -447,15 +453,45 @@ Tous les outils de mission (`run_mission`, `mission_status`, `wait_mission`,
 `list_missions`, `plan_mission`, `verify_mission`) sont retirés des sous-agents
 (pas de récursion) ; l'effort faible les masque aussi.
 
-Le registre d'outils applique un socle toujours exposé (fichiers, shell, web,
-RAG, mémoire, sous-agents, missions, worktrees) et charge le reste à
-la demande via `search_tools` : recherche hybride **BM25** (nom pondéré ×3,
-description, synonymes bilingues, IDF et normalisation de longueur) +
-**embeddings locaux déterministes** (`glm_memory::local_embedding`, cosinus,
-seuil 0,08), fusionnés par RRF avec priorité absolue au nom exact ; schémas
-retournés, outils ajoutés aux tours suivants. Le filtrage par rôle et par
-effort reste appliqué avant la recherche ; `agent.toolRouting` et
-`GLM_DISABLE_TOOL_ROUTER` permettent de revenir au catalogue complet.
+Le registre d'outils applique un socle toujours exposé (fichiers, index de
+code, shell, web, RAG, mémoire, sous-agents, missions, worktrees) et charge le
+reste à la demande via `search_tools` : recherche hybride **BM25** (nom
+pondéré ×3, description, synonymes bilingues, IDF et normalisation de
+longueur) + **embeddings sémantiques** du moteur configuré
+(`EmbeddingConfig::load` : `nomic-embed-text` via Ollama par défaut, cache
+SQLite `embedding_cache` partagé avec les documents, seuil cosinus 0,08),
+fusionnés par RRF avec priorité absolue au nom exact. Le chemin asynchrone
+(`search_tools_semantic`) utilise le provider configuré et retombe sur
+l'embedding local déterministe (`glm_memory::local_embedding`) si le provider
+est absent ou échoue ; schémas retournés, outils ajoutés aux tours suivants.
+Le filtrage par rôle et par effort reste appliqué avant la recherche ;
+`agent.toolRouting`, `agent.toolRoutingSemantic`,
+`GLM_DISABLE_TOOL_ROUTER` et `GLM_DISABLE_SEMANTIC_TOOL_ROUTER` permettent de
+revenir au catalogue complet ou au routage local.
+
+### Index de code Tree-sitter
+
+`code_index` (`apps/desktop/src-tauri/src/code_index.rs`) parcourt un dépôt
+(Rust, Python, JavaScript/TypeScript/TSX, Go ; fichiers ≤ 512 Ko, 2 000 fichiers
+max, dossiers générés ignorés) et analyse chaque source avec Tree-sitter :
+symboles (fonctions, méthodes, classes, structures, traits, interfaces, types,
+constantes, modules, macros), imports et appels. Les tables `code_files`,
+`code_symbols`, `code_imports` et `code_calls` (migration SQLite v37) sont
+remplacées par fichier de façon incrémentale via `mtime`/taille ; les fichiers
+supprimés sont retirés. `code_search` interroge symboles, imports, appelants
+et appelés sans relire les fichiers entiers ; le corpus texte reste couvert
+par le RAG classique.
+
+### Leçons de missions par dépôt
+
+Quand la vérification déterministe (`verify_command` / `fleet.testCommand`)
+échoue, `MissionState.failure_lesson` mémorise la commande, un extrait d'erreur,
+la signature et les tâches déjà présentes. Si le replan unique conduit à une
+mission `done`, `finish_mission` extrait une règle courte (échec + résumé des
+tâches de correction) et l'enregistre dans `mission_lessons` (migration v37)
+pour le dépôt. `plan_with_provider` et `replan_for_mission` réinjectent les
+5 dernières leçons du dépôt dans le prompt du planificateur (bloc signalé
+comme donnée non fiable).
 
 ## Virtualisation (M8)
 
@@ -608,6 +644,11 @@ confirmation explicite de l'utilisateur.
 
 ## Serveur local et import (M14)
 
+Le même serveur `glm-server` est exposé sans interface par `glm serve`
+(voir `docs/HEADLESS.md`) : unité systemd utilisateur
+`packaging/glm-desktop-server.service`, jeton via `GLM_SERVER_TOKEN`, écoute
+loopback et accès distant par tunnel SSH.
+
 Le crate `glm-server` expose un serveur HTTP local (axum, `127.0.0.1`
 uniquement) partagé par l'application (`Réglages → Serveur local`) et la CLI
 (`glm serve`). Il ne dépend pas de Tauri : le backend est un trait réalisé deux
@@ -722,6 +763,31 @@ Provider ── ChatEvent::ToolCall(id, name, arguments) ──▶ glm-server
 - **Tests** : sockets réels + backend mock dans `glm-server/src/tests.rs`
   (JSON et SSE golden, round-trip `role=tool`, 400 allowlist/blacklist/malformés,
   `tool_choice`) et tests de la politique dans `tool_policy.rs`.
+
+## Décodage spéculatif et cache KV Ollama
+
+`SamplingOptions` transporte `keep_alive` et `draft_num_predict` (capacités
+Ollama uniquement ; les autres protocoles les refusent explicitement).
+`commands_providers::provider_config` lit les réglages : `ollama.keepAlive`
+(défaut `30m`, surcharge par provider `ollama.keepAlive.<id>`),
+`ollama.speculativeEnabled` (défaut vrai), `ollama.speculativeDraftModel`
+(défaut `lfm3:1.7b`) et `ollama.speculativeDraftTokens` (défaut 4, max 16). Le
+modèle brouillon peut être un nom de modèle Ollama (son blob `FROM` est extrait
+de `/api/show`) ou un chemin GGUF local.
+
+Au démarrage de l'application, `speculative::prepare_aliases` (tâche de fond)
+interroge `/api/tags`, ignore les modèles d'embedding, le brouillon et les
+alias `glm-spec-*`, puis crée pour chaque modèle de chat un dérivé déterministe
+`glm-spec-<base>-<draft>-d<tokens>` en reprenant son Modelfile, en remplaçant
+`DRAFT`/`PARAMETER draft_num_predict` et en appelant `ollama create`
+(vérification préalable via `/api/show`). La table `{ base → alias }` est
+stockée dans `ollama.speculativeAliases` ; `provider_config` la transmet à
+`OllamaProvider`, qui substitue le modèle sans requête supplémentaire au moment
+du chat. En cas d'échec de préparation, le modèle de base est utilisé
+(trace `SPECULATIVE_DECODING alias ignoré`). Le `keep_alive` maintient le
+modèle et le cache KV/prompt chaud entre les tours d'une même mission ; pour le
+runner MLX, le cache conversation disque d'Ollama reste contrôlé par
+`OLLAMA_KV_CACHE_POLICY` / `OLLAMA_KV_CACHE_DISK_*`.
 
 ## Options d'échantillonnage (2.1)
 

@@ -32,6 +32,14 @@ pub struct SamplingOptions {
     /// provider. Le champ suit le même chemin que les options d'échantillonnage.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub think: Option<bool>,
+    /// Durée de maintien du modèle en mémoire et du cache KV/prompt Ollama
+    /// entre les tours (ex. `30m`, `-1`). `None` laisse le défaut Ollama.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_alive: Option<String>,
+    /// Nombre de jetons brouillon du décodage spéculatif Ollama
+    /// (`draft_num_predict`). `0` désactive le brouillon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft_num_predict: Option<u32>,
 }
 
 impl SamplingOptions {
@@ -45,6 +53,8 @@ impl SamplingOptions {
             && self.presence_penalty.is_none()
             && self.frequency_penalty.is_none()
             && self.think.is_none()
+            && self.keep_alive.is_none()
+            && self.draft_num_predict.is_none()
     }
 
     /// Premier paramètre demandé mais non pris en charge par `capabilities`.
@@ -73,6 +83,12 @@ impl SamplingOptions {
         if self.think.is_some() && !capabilities.think {
             return Some("think");
         }
+        if self.keep_alive.is_some() && !capabilities.keep_alive {
+            return Some("keep_alive");
+        }
+        if self.draft_num_predict.is_some() && !capabilities.draft_num_predict {
+            return Some("draft_num_predict");
+        }
         None
     }
 }
@@ -89,6 +105,8 @@ pub struct SamplingCapabilities {
     pub presence_penalty: bool,
     pub frequency_penalty: bool,
     pub think: bool,
+    pub keep_alive: bool,
+    pub draft_num_predict: bool,
 }
 
 impl SamplingCapabilities {
@@ -103,15 +121,17 @@ impl SamplingCapabilities {
             presence_penalty: true,
             frequency_penalty: true,
             think: true,
+            keep_alive: true,
+            draft_num_predict: true,
         }
     }
 
     /// Capacités réelles du protocole.
     ///
-    /// - OpenAI-compatible : tout est transmis tel quel.
-    /// - Ollama : `temperature`, `top_p`, `num_predict` (`max_tokens`), `stop`,
-    ///   `seed`, `presence_penalty`, `frequency_penalty` (toutes des options
-    ///   natives d'Ollama).
+    /// - OpenAI-compatible : tout est transmis tel quel (hors options propres
+    ///   à Ollama, refusées explicitement).
+    /// - Ollama : toutes les options natives, dont `keep_alive` et
+    ///   `draft_num_predict` (décodage spéculatif et cache KV/prompt).
     /// - Anthropic : `temperature`, `top_p`, `max_tokens`, `stop_sequences` ;
     ///   pas de `seed` ni de pénalités dans l'API Messages.
     /// - Google Gemini : `temperature`, `topP`, `maxOutputTokens`,
@@ -120,6 +140,8 @@ impl SamplingCapabilities {
         match protocol {
             Protocol::OpenAiCompat => Self {
                 think: false,
+                keep_alive: false,
+                draft_num_predict: false,
                 ..Self::all()
             },
             Protocol::Ollama => Self {
@@ -131,6 +153,8 @@ impl SamplingCapabilities {
                 presence_penalty: true,
                 frequency_penalty: true,
                 think: true,
+                keep_alive: true,
+                draft_num_predict: true,
             },
             Protocol::Anthropic => Self {
                 temperature: true,
@@ -141,9 +165,13 @@ impl SamplingCapabilities {
                 presence_penalty: false,
                 frequency_penalty: false,
                 think: false,
+                keep_alive: false,
+                draft_num_predict: false,
             },
             Protocol::Google => Self {
                 think: false,
+                keep_alive: false,
+                draft_num_predict: false,
                 ..Self::all()
             },
         }
@@ -217,6 +245,27 @@ mod tests {
         assert_eq!(
             options.first_unsupported(&SamplingCapabilities::for_protocol(Protocol::Google)),
             Some("think")
+        );
+    }
+
+    #[test]
+    fn keep_alive_and_draft_num_predict_are_ollama_only() {
+        let options = SamplingOptions {
+            keep_alive: Some("30m".into()),
+            draft_num_predict: Some(4),
+            ..SamplingOptions::default()
+        };
+        assert!(!options.is_empty());
+        assert!(options
+            .first_unsupported(&SamplingCapabilities::for_protocol(Protocol::Ollama))
+            .is_none());
+        assert_eq!(
+            options.first_unsupported(&SamplingCapabilities::for_protocol(Protocol::OpenAiCompat)),
+            Some("keep_alive")
+        );
+        assert_eq!(
+            options.first_unsupported(&SamplingCapabilities::for_protocol(Protocol::Anthropic)),
+            Some("keep_alive")
         );
     }
 }

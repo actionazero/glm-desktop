@@ -177,6 +177,7 @@ export function Sidebar() {
   const runtime = useAppStore((state) => state.runtime);
   const view = useAppStore((state) => state.view);
   const interfaceMode = useAppStore((state) => state.interfaceMode);
+  const galleryEnabled = useAppStore((state) => state.galleryEnabled);
   const doctorOpen = useAppStore((state) => state.doctorOpen);
   const memoryOpen = useAppStore((state) => state.memoryOpen);
   const setDoctorOpen = useAppStore((state) => state.setDoctorOpen);
@@ -203,10 +204,12 @@ export function Sidebar() {
       NAV_SECTIONS.map((section) => ({
         ...section,
         items: section.items.filter(
-          (item) => interfaceMode === "advanced" || item.tier !== "extended",
+          (item) =>
+            (interfaceMode === "advanced" || item.tier !== "extended") &&
+            (item.key !== "images" || galleryEnabled),
         ),
       })).filter((section) => section.items.length > 0),
-    [interfaceMode],
+    [interfaceMode, galleryEnabled],
   );
 
   useEffect(() => {

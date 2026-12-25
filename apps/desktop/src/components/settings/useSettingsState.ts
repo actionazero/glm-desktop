@@ -36,6 +36,7 @@ export function useSettingsState() {
   const setPendingUpdate = useAppStore((state) => state.setPendingUpdate);
   const setPreferences = useAppStore((state) => state.setPreferences);
   const appInfo = useAppStore((state) => state.appInfo);
+  const galleryEnabled = useAppStore((state) => state.galleryEnabled);
 
   const selectedModel = useChatStore((state) => state.selectedModel);
   const selectedProviderId = useChatStore((state) => state.selectedProviderId);
@@ -245,10 +246,11 @@ export function useSettingsState() {
   }
 
   const visibleSections = useMemo(() => {
+    const available = SECTIONS.filter((entry) => entry.id !== "images" || galleryEnabled);
     const needle = search.trim().toLowerCase();
-    if (!needle) return SECTIONS;
-    return SECTIONS.filter((entry) => t(entry.key).toLowerCase().includes(needle));
-  }, [search, t]);
+    if (!needle) return available;
+    return available.filter((entry) => t(entry.key).toLowerCase().includes(needle));
+  }, [search, t, galleryEnabled]);
 
   async function testProvider(provider: ProviderView) {
     setTesting((current) => ({

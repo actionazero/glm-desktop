@@ -64,6 +64,9 @@ package() {
   install -Dm644 "$startdir/apps/desktop/src-tauri/icons/32x32.png" \
     "$pkgdir/usr/share/icons/hicolor/32x32/apps/glm-desktop.png"
 
+  install -Dm644 "$startdir/packaging/glm-desktop-server.service" \
+    "$pkgdir/usr/lib/systemd/user/glm-desktop-server.service"
+
   install -Dm644 "$startdir/LICENSE" \
     "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 "$startdir/README.md" \

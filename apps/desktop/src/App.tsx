@@ -231,6 +231,7 @@ export default function App() {
           autoRead: settings["voice.autoRead"] === "true",
         });
         useAppStore.getState().setEffort(normalizeEffort(settings["agent.effort"]));
+        useAppStore.getState().setGalleryEnabled(settings["plugins.galleryEnabled"] !== "false");
         // Démarrage explicite seulement : jamais de micro ouvert par défaut.
         if (settings["voice.conversationAutostart"] === "true") {
           void useVoiceStore.getState().start();

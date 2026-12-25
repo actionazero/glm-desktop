@@ -9,11 +9,13 @@
 //!
 //! La découverte est hybride : classement BM25 sur le nom et la description
 //! (avec synonymes bilingues) fusionné par RRF avec la similarité cosinus
-//! d'embeddings locaux déterministes, afin de fiabiliser les petits modèles.
+//! d'embeddings. Le chemin asynchrone utilise le moteur d'embeddings configuré
+//! (`nomic-embed-text` via Ollama par défaut, cache SQLite, repli local
+//! déterministe) ; le chemin synchrone reste le repli local instantané.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use glm_memory::{cosine_similarity, local_embedding, reciprocal_rank_fusion};
+use glm_memory::{cosine_similarity, local_embedding, reciprocal_rank_fusion, Db};
 use serde_json::Value;
 
 use crate::tools::ToolSpec;
@@ -26,6 +28,7 @@ const BM25_NAME_WEIGHT: f64 = 3.0;
 const MIN_EMBEDDING_COSINE: f32 = 0.08;
 
 pub const SETTING_KEY: &str = "agent.toolRouting";
+pub const SETTING_SEMANTIC_KEY: &str = "agent.toolRoutingSemantic";
 
 /// Outils toujours exposés : ils couvrent le travail courant et les
 /// fonctionnalités explicitement citées par le prompt système.
@@ -39,6 +42,8 @@ pub const CORE_TOOLS: &[&str] = &[
     "find_file",
     "count_lines",
     "grep_search",
+    "code_index",
+    "code_search",
     "edit_file",
     "write_file",
     "append_file",
@@ -180,6 +185,14 @@ struct ToolDocument {
     normalized_name: String,
 }
 
+fn embedding_text(spec: &ToolSpec) -> String {
+    let normalized_name = normalize(&spec.definition.name);
+    format!(
+        "{normalized_name} {normalized_name} {}",
+        spec.definition.description
+    )
+}
+
 fn build_tool_document(spec: &ToolSpec) -> ToolDocument {
     let mut term_frequencies: HashMap<String, f64> = HashMap::new();
     let mut length = 0.0;
@@ -192,10 +205,7 @@ fn build_tool_document(spec: &ToolSpec) -> ToolDocument {
         length += 1.0;
     }
     let normalized_name = normalize(&spec.definition.name);
-    let embedding_text = format!(
-        "{normalized_name} {normalized_name} {}",
-        spec.definition.description
-    );
+    let embedding_text = embedding_text(spec);
     ToolDocument {
         term_frequencies,
         length,
@@ -208,10 +218,32 @@ fn normalize_limit(limit: Option<u64>) -> usize {
     (limit.unwrap_or(6) as usize).clamp(1, 12)
 }
 
-/// Recherche hybride : BM25 lexical sur nom/description (synonymes bilingues
-/// compris) + similarité cosinus d'embeddings locaux, fusionnés par RRF.
-/// Un nom exact reste toujours prioritaire.
-pub fn search_tools(registry: &[ToolSpec], query: &str, limit: usize) -> Vec<ToolSpec> {
+fn rank_vector_scores(registry: &[ToolSpec], mut scored: Vec<(usize, f32)>) -> Vec<String> {
+    scored.retain(|(_, score)| *score >= MIN_EMBEDDING_COSINE);
+    scored.sort_by(|left, right| {
+        right
+            .1
+            .partial_cmp(&left.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| {
+                registry[left.0]
+                    .definition
+                    .name
+                    .cmp(&registry[right.0].definition.name)
+            })
+    });
+    scored
+        .into_iter()
+        .map(|(index, _)| registry[index].definition.name.clone())
+        .collect()
+}
+
+fn search_tools_internal(
+    registry: &[ToolSpec],
+    query: &str,
+    limit: usize,
+    external_embeddings: Option<(&[f32], &[Vec<f32>])>,
+) -> Vec<ToolSpec> {
     let query = query.trim();
     if query.is_empty() || registry.is_empty() {
         return Vec::new();
@@ -286,41 +318,42 @@ pub fn search_tools(registry: &[ToolSpec], query: &str, limit: usize) -> Vec<Too
         .map(|(index, _)| registry[index].definition.name.clone())
         .collect();
 
-    // Embeddings locaux : la requête est enrichie de ses synonymes pour
-    // rapprocher les descriptions dans l'autre langue.
-    let mut query_text = normalized_query;
-    for token in &expanded {
-        query_text.push(' ');
-        query_text.push_str(token);
-    }
-    let query_embedding = local_embedding(&query_text);
-    let mut vector_scores: Vec<(usize, f32)> = documents
-        .iter()
-        .enumerate()
-        .map(|(index, document)| {
-            (
-                index,
-                cosine_similarity(&query_embedding, &document.embedding),
-            )
-        })
-        .filter(|(_, score)| *score >= MIN_EMBEDDING_COSINE)
-        .collect();
-    vector_scores.sort_by(|left, right| {
-        right
-            .1
-            .partial_cmp(&left.1)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| {
-                registry[left.0]
-                    .definition
-                    .name
-                    .cmp(&registry[right.0].definition.name)
-            })
-    });
-    let vector_ids: Vec<String> = vector_scores
-        .into_iter()
-        .map(|(index, _)| registry[index].definition.name.clone())
-        .collect();
+    // Embeddings : vecteurs du moteur configuré s'ils sont fournis, sinon
+    // repli local enrichi des synonymes de la requête.
+    let vector_ids: Vec<String> = match external_embeddings {
+        Some((query_vector, document_vectors))
+            if document_vectors.len() == documents.len()
+                && document_vectors
+                    .iter()
+                    .all(|vector| vector.len() == query_vector.len() && !vector.is_empty()) =>
+        {
+            let scored = document_vectors
+                .iter()
+                .enumerate()
+                .map(|(index, vector)| (index, cosine_similarity(query_vector, vector)))
+                .collect();
+            rank_vector_scores(registry, scored)
+        }
+        _ => {
+            let mut query_text = normalized_query;
+            for token in &expanded {
+                query_text.push(' ');
+                query_text.push_str(token);
+            }
+            let query_embedding = local_embedding(&query_text);
+            let scored = documents
+                .iter()
+                .enumerate()
+                .map(|(index, document)| {
+                    (
+                        index,
+                        cosine_similarity(&query_embedding, &document.embedding),
+                    )
+                })
+                .collect();
+            rank_vector_scores(registry, scored)
+        }
+    };
 
     let mut rankings: Vec<Vec<String>> = Vec::new();
     for ranking in [exact_ids, contained_ids, bm25_ids, vector_ids] {
@@ -340,6 +373,71 @@ pub fn search_tools(registry: &[ToolSpec], query: &str, limit: usize) -> Vec<Too
         .filter_map(|(name, _)| by_name.get(name.as_str()).map(|spec| (*spec).clone()))
         .take(limit.clamp(1, 12))
         .collect()
+}
+
+/// Recherche hybride synchrone avec l'embedding local déterministe.
+/// Un nom exact reste toujours prioritaire.
+pub fn search_tools(registry: &[ToolSpec], query: &str, limit: usize) -> Vec<ToolSpec> {
+    search_tools_internal(registry, query, limit, None)
+}
+
+/// Vrai si le routage sémantique par le moteur d'embeddings configuré est
+/// activé (ON par défaut).
+pub fn semantic_routing_enabled(db: &Db) -> bool {
+    let env_disabled = std::env::var("GLM_DISABLE_SEMANTIC_TOOL_ROUTER")
+        .ok()
+        .is_some_and(|value| matches!(value.trim(), "1" | "true" | "yes"));
+    if env_disabled {
+        return false;
+    }
+    db.get_setting(SETTING_SEMANTIC_KEY)
+        .ok()
+        .flatten()
+        .map(|value| {
+            !matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "false" | "0" | "off"
+            )
+        })
+        .unwrap_or(true)
+}
+
+/// Recherche hybride asynchrone : BM25 + embeddings du moteur configuré
+/// (`nomic-embed-text` via Ollama par défaut, cache SQLite partagé avec les
+/// documents, repli local déterministe si le provider est indisponible).
+pub async fn search_tools_semantic(
+    db: &Db,
+    registry: &[ToolSpec],
+    query: &str,
+    limit: usize,
+) -> Vec<ToolSpec> {
+    let query = query.trim();
+    if query.is_empty() || registry.is_empty() || !semantic_routing_enabled(db) {
+        return search_tools(registry, query, limit);
+    }
+    let config = crate::documents::EmbeddingConfig::load(db);
+    if config.provider == "local" {
+        return search_tools(registry, query, limit);
+    }
+    let mut items: Vec<(String, String)> = Vec::with_capacity(registry.len() + 1);
+    items.push((crate::documents::content_hash(query), query.to_string()));
+    for spec in registry {
+        let text = embedding_text(spec);
+        items.push((crate::documents::content_hash(&text), text));
+    }
+    let outcome = crate::documents::embed_hashed(db, &config, &items).await;
+    if outcome.model == glm_memory::LOCAL_EMBEDDING_MODEL || outcome.vectors.len() != items.len() {
+        return search_tools_internal(registry, query, limit, None);
+    }
+    let Some((query_vector, document_vectors)) = outcome.vectors.split_first() else {
+        return search_tools_internal(registry, query, limit, None);
+    };
+    search_tools_internal(
+        registry,
+        query,
+        limit,
+        Some((query_vector.as_slice(), document_vectors)),
+    )
 }
 
 pub fn routing_enabled(db: &glm_memory::Db) -> bool {
@@ -377,16 +475,27 @@ pub fn initial_names(registry: &[ToolSpec], routing: bool) -> BTreeSet<String> {
         .collect()
 }
 
-/// Noms à ajouter après des appels `search_tools` réussis.
-pub fn discovered_names(registry: &[ToolSpec], query: &str, limit: Option<u64>) -> Vec<String> {
-    search_tools(registry, query, normalize_limit(limit))
+/// Noms à ajouter après des appels `search_tools` réussis, via le moteur
+/// d'embeddings configuré (avec repli local automatique).
+pub async fn discovered_names_semantic(
+    db: &Db,
+    registry: &[ToolSpec],
+    query: &str,
+    limit: Option<u64>,
+) -> Vec<String> {
+    search_tools_semantic(db, registry, query, normalize_limit(limit))
+        .await
         .into_iter()
         .map(|spec| spec.definition.name)
         .collect()
 }
 
-/// Outils à exposer après un appel `search_tools` réussi.
-pub fn discovered_from_calls(registry: &[ToolSpec], calls: &[glm_llm::ToolCall]) -> Vec<String> {
+/// Variante asynchrone de `discovered_from_calls`.
+pub async fn discovered_from_calls_semantic(
+    db: &Db,
+    registry: &[ToolSpec],
+    calls: &[glm_llm::ToolCall],
+) -> Vec<String> {
     let mut names = BTreeSet::new();
     for call in calls {
         if call.name != "search_tools" {
@@ -402,7 +511,7 @@ pub fn discovered_from_calls(registry: &[ToolSpec], calls: &[glm_llm::ToolCall])
             continue;
         }
         let limit = call.arguments.get("limit").and_then(Value::as_u64);
-        for name in discovered_names(registry, query, limit) {
+        for name in discovered_names_semantic(db, registry, query, limit).await {
             names.insert(name);
         }
     }
@@ -500,19 +609,7 @@ fn catalog(registry: &[ToolSpec]) -> String {
     out
 }
 
-/// Exécution de l'outil `search_tools`. Le registre passé est celui de la
-/// session (déjà filtré par bot et effort).
-pub fn search_result(registry: &[ToolSpec], arguments: &Value) -> String {
-    let query = arguments
-        .get("query")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .unwrap_or("");
-    let limit = normalize_limit(arguments.get("limit").and_then(Value::as_u64));
-    if query.is_empty() {
-        return catalog(registry);
-    }
-    let matches = search_tools(registry, query, limit);
+fn format_search_result(query: &str, matches: Vec<ToolSpec>) -> String {
     if matches.is_empty() {
         return format!(
             "Aucun outil ne correspond à « {query} ». Essaie un mot-clé plus large \
@@ -545,6 +642,38 @@ pub fn search_result(registry: &[ToolSpec], arguments: &Value) -> String {
         out.pop();
     }
     out
+}
+
+/// Exécution synchrone de `search_tools` (embedding local déterministe).
+#[cfg(test)]
+pub fn search_result(registry: &[ToolSpec], arguments: &Value) -> String {
+    let query = arguments
+        .get("query")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or("");
+    let limit = normalize_limit(arguments.get("limit").and_then(Value::as_u64));
+    if query.is_empty() {
+        return catalog(registry);
+    }
+    let matches = search_tools(registry, query, limit);
+    format_search_result(query, matches)
+}
+
+/// Exécution asynchrone de `search_tools` avec le moteur d'embeddings
+/// configuré (`nomic-embed-text`/Ollama ou provider OpenAI-compatible).
+pub async fn search_result_semantic(db: &Db, registry: &[ToolSpec], arguments: &Value) -> String {
+    let query = arguments
+        .get("query")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or("");
+    let limit = normalize_limit(arguments.get("limit").and_then(Value::as_u64));
+    if query.is_empty() {
+        return catalog(registry);
+    }
+    let matches = search_tools_semantic(db, registry, query, limit).await;
+    format_search_result(query, matches)
 }
 
 /// Résumé de diagnostic pour les journaux.
@@ -691,6 +820,47 @@ mod tests {
         ];
         let found = names(&fuzzy, "imag", 1);
         assert!(found.contains("generate_image"), "{found:?}");
+    }
+
+    #[test]
+    fn external_embeddings_drive_hybrid_ranking() {
+        let registry = vec![
+            tool("alpha", "description sans rapport avec la requête"),
+            tool("beta", "description sans rapport avec la requête"),
+        ];
+        let query_vector = [1.0f32, 0.0];
+        let document_vectors = vec![vec![0.0f32, 1.0], vec![1.0f32, 0.0]];
+        let found = search_tools_internal(
+            &registry,
+            "terme introuvable",
+            2,
+            Some((&query_vector, &document_vectors)),
+        );
+        assert_eq!(found[0].definition.name, "beta");
+    }
+
+    #[tokio::test]
+    async fn semantic_search_uses_configured_embeddings_or_falls_back_locally() {
+        let db = Db::open_in_memory().expect("db");
+        db.set_setting("documents.embedProvider", "local")
+            .expect("setting");
+        let registry = vec![
+            tool(
+                "generate_image",
+                "Génère une image à partir d'une description",
+            ),
+            tool("lire_pdf", "Extrait le texte d'un document PDF"),
+        ];
+        let found = search_tools_semantic(&db, &registry, "image", 1).await;
+        assert_eq!(found[0].definition.name, "generate_image");
+        let text = search_result_semantic(
+            &db,
+            &registry,
+            &serde_json::json!({ "query": "image", "limit": 1 }),
+        )
+        .await;
+        assert!(text.contains("recherche hybride BM25 + embeddings"));
+        assert!(text.contains("generate_image"));
     }
 
     #[test]

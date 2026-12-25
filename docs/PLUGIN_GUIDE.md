@@ -12,6 +12,9 @@ la conversation, la CLI `glm plugins` et `glm doctor`.
   l'utilisateur (prioritaires).
 - `examples/` du dépôt : plugins d'exemple (un plugin utilisateur de même nom
   masque l'exemple correspondant).
+- `plugins-optionnels/gallery/` : plugin optionnel non chargé automatiquement,
+  à installer avec `glm plugins install plugins-optionnels/gallery` pour
+  activer la Galerie réseaux sociaux (permission `gallery`).
 
 L'application charge les plugins au démarrage (skills dans le registre et
 serveurs MCP dans la configuration, activés par défaut). La CLI permet de
@@ -84,6 +87,7 @@ MCP du plugin) :
 | `network`, `outbound` | `outbound` |
 | `image-generation` | `image-generation` |
 | `computer` | `computer` |
+| `gallery` | `gallery` (active la vue Galerie réseaux sociaux) |
 | `skills` | `skill` |
 | `mcp` | `mcp` |
 

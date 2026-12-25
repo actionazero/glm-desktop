@@ -1,5 +1,7 @@
 //! Client Ollama : streaming NDJSON de `/api/chat` et liste des modèles.
 
+use std::collections::HashMap;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -61,6 +63,8 @@ struct ChatRequestBody<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     think: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    keep_alive: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     tools: Option<Vec<serde_json::Value>>,
 }
 
@@ -80,6 +84,9 @@ struct ChatOptions {
     presence_penalty: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     frequency_penalty: Option<f64>,
+    /// Jetons brouillon du décodage spéculatif (`draft_num_predict`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    draft_num_predict: Option<u32>,
 }
 
 impl ChatOptions {
@@ -97,6 +104,7 @@ impl ChatOptions {
             seed: options.seed,
             presence_penalty: options.presence_penalty,
             frequency_penalty: options.frequency_penalty,
+            draft_num_predict: options.draft_num_predict,
         }
     }
 }
@@ -221,6 +229,35 @@ impl OllamaClient {
             .collect())
     }
 
+    /// Lit le Modelfile effectif d'un modèle (`/api/show`).
+    pub async fn modelfile(&self, model: &str) -> Result<String, LlmError> {
+        let response = self
+            .http
+            .post(format!("{}/api/show", self.base_url))
+            .json(&serde_json::json!({ "model": model }))
+            .send()
+            .await?;
+        let status = response.status();
+        if !status.is_success() {
+            let detail = response.text().await.unwrap_or_default();
+            return Err(LlmError::Provider(format!(
+                "Ollama /api/show {model} a répondu {status} — {detail}"
+            )));
+        }
+        let body: serde_json::Value = response.json().await?;
+        let modelfile = body
+            .get("modelfile")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        if modelfile.trim().is_empty() {
+            return Err(LlmError::Provider(format!(
+                "Modelfile introuvable pour {model}."
+            )));
+        }
+        Ok(modelfile)
+    }
+
     /// Démarre une génération et renvoie le flux d'événements normalisés.
     ///
     /// L'abandon du [`CancellationToken`] interrompt la requête HTTP, puis émet
@@ -293,6 +330,7 @@ impl OllamaClient {
                 stream: true,
                 options: ChatOptions::from_sampling(sampling, num_ctx),
                 think: sampling.think,
+                keep_alive: sampling.keep_alive.clone(),
                 tools: tool_payload.clone(),
             };
             eprintln!("OLLAMA_CHAT model={model} num_ctx={num_ctx}");
@@ -549,19 +587,154 @@ fn parse_line(line: &str) -> Result<Vec<ChatEvent>, LlmError> {
     Ok(events)
 }
 
+fn short_slug(value: &str, max: usize) -> String {
+    let slug: String = value
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() {
+                character.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let trimmed = slug.trim_matches('-').replace("--", "-");
+    trimmed.chars().take(max).collect::<String>()
+}
+
+/// Nom déterministe du modèle dérivé embarquant un brouillon séparé.
+fn speculative_alias_name(base: &str, draft: &str, tokens: u32) -> String {
+    format!(
+        "glm-spec-{}-{}-d{tokens}",
+        short_slug(base, 24),
+        short_slug(draft, 20)
+    )
+}
+
+/// Extrait le chemin du blob GGUF depuis le Modelfile d'un modèle brouillon.
+fn draft_blob_from_modelfile(modelfile: &str) -> Option<String> {
+    modelfile.lines().find_map(|line| {
+        let trimmed = line.trim();
+        let path = trimmed.strip_prefix("FROM ")?.trim();
+        (!path.is_empty() && !path.starts_with("http")).then(|| path.to_string())
+    })
+}
+
+/// Construit le Modelfile du modèle dérivé : conserve le modèle cible (toutes
+/// ses lignes FROM/TEMPLATE/RENDERER/PARSER/LICENCE) et remplace le brouillon
+/// et `draft_num_predict`.
+fn build_speculative_modelfile(base_modelfile: &str, draft_blob: &str, tokens: u32) -> String {
+    let mut lines: Vec<String> = base_modelfile
+        .lines()
+        .filter(|line| {
+            let trimmed = line.trim_start();
+            !(trimmed.starts_with("DRAFT ") || trimmed.starts_with("PARAMETER draft_num_predict"))
+        })
+        .map(str::to_string)
+        .collect();
+    let insertion = lines
+        .iter()
+        .rposition(|line| line.trim_start().starts_with("FROM "))
+        .map(|index| index + 1)
+        .unwrap_or(0);
+    lines.insert(insertion, format!("DRAFT {draft_blob}"));
+    lines.insert(
+        insertion + 1,
+        format!("PARAMETER draft_num_predict {tokens}"),
+    );
+    let mut out = lines.join("\n");
+    out.push('\n');
+    out
+}
+
+/// Crée (ou réutilise) un modèle dérivé Ollama embarquant le brouillon séparé
+/// `draft` avec `draft_num_predict = tokens`. Retourne le nom de l'alias.
+pub async fn ensure_speculative_alias(
+    base_url: &str,
+    model: &str,
+    draft: &str,
+    tokens: u32,
+) -> Result<String, String> {
+    let base_url = base_url.trim_end_matches('/').to_string();
+    let client = OllamaClient::new(Some(base_url.clone()));
+    let draft_blob = if Path::new(draft).is_file() {
+        draft.to_string()
+    } else {
+        let draft_modelfile = client
+            .modelfile(draft)
+            .await
+            .map_err(|error| error.to_string())?;
+        draft_blob_from_modelfile(&draft_modelfile)
+            .ok_or_else(|| "brouillon sans chemin de blob FROM exploitable".to_string())?
+    };
+    let alias = speculative_alias_name(model, draft, tokens);
+    if let Ok(existing) = client.modelfile(&alias).await {
+        if existing.contains(&format!("DRAFT {draft_blob}")) {
+            return Ok(alias);
+        }
+    }
+    let base_modelfile = client
+        .modelfile(model)
+        .await
+        .map_err(|error| error.to_string())?;
+    let modelfile = build_speculative_modelfile(&base_modelfile, &draft_blob, tokens);
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let path = std::env::temp_dir().join(format!(
+        "glm-spec-{}-{unique}.Modelfile",
+        std::process::id()
+    ));
+    std::fs::write(&path, modelfile).map_err(|error| error.to_string())?;
+    let output = tokio::process::Command::new("ollama")
+        .args(["create", alias.as_str(), "-f"])
+        .arg(&path)
+        .env("OLLAMA_HOST", &base_url)
+        .output()
+        .await;
+    let _ = std::fs::remove_file(&path);
+    let output = output.map_err(|error| format!("ollama create indisponible : {error}"))?;
+    if output.status.success() {
+        Ok(alias)
+    } else {
+        Err(format!(
+            "ollama create a échoué : {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))
+    }
+}
+
 /// Implémentation du trait `Provider` pour Ollama (aucune régression).
 #[derive(Clone)]
 pub struct OllamaProvider {
     client: Arc<OllamaClient>,
     base_url: String,
+    keep_alive: Option<String>,
+    draft_num_predict: Option<u32>,
+    aliases: HashMap<String, String>,
 }
 
 impl OllamaProvider {
     pub fn new(base_url: &str, _api_key: Option<String>, num_ctx: Option<u32>) -> Self {
+        Self::with_runtime(base_url, _api_key, num_ctx, None, None, Vec::new())
+    }
+
+    pub fn with_runtime(
+        base_url: &str,
+        _api_key: Option<String>,
+        num_ctx: Option<u32>,
+        keep_alive: Option<String>,
+        draft_num_predict: Option<u32>,
+        model_aliases: Vec<(String, String)>,
+    ) -> Self {
         let base_url = base_url.trim_end_matches('/').to_string();
         Self {
             client: Arc::new(OllamaClient::with_num_ctx(Some(base_url.clone()), num_ctx)),
             base_url,
+            keep_alive: keep_alive.filter(|value| !value.trim().is_empty()),
+            draft_num_predict,
+            aliases: model_aliases.into_iter().collect(),
         }
     }
 }
@@ -588,8 +761,20 @@ impl Provider for OllamaProvider {
         options: SamplingOptions,
         cancel: CancellationToken,
     ) -> Result<ChatStream, LlmError> {
+        let mut options = options;
+        if options.keep_alive.is_none() {
+            options.keep_alive = self.keep_alive.clone();
+        }
+        if options.draft_num_predict.is_none() {
+            options.draft_num_predict = self.draft_num_predict;
+        }
+        let effective_model = self
+            .aliases
+            .get(model)
+            .cloned()
+            .unwrap_or_else(|| model.to_string());
         Ok(self.client.clone().spawn_chat_with_options(
-            model.to_string(),
+            effective_model,
             messages,
             tools,
             options,
@@ -836,6 +1021,8 @@ mod tests {
             presence_penalty: Some(0.5),
             frequency_penalty: Some(-0.25),
             think: Some(false),
+            keep_alive: Some("30m".into()),
+            draft_num_predict: Some(4),
         };
         let mut receiver = client.spawn_chat_with_options(
             "qwen2.5:1.5b".into(),
@@ -862,6 +1049,29 @@ mod tests {
             "corps : {body}"
         );
         assert!(body.contains("\"think\":false"), "corps : {body}");
+        assert!(body.contains("\"keep_alive\":\"30m\""), "corps : {body}");
+        assert!(body.contains("\"draft_num_predict\":4"), "corps : {body}");
+    }
+
+    #[test]
+    fn speculative_modelfile_and_alias_are_deterministic() {
+        let base = "# commentaire\nFROM /blobs/base\nDRAFT /blobs/old-draft\nFROM /blobs/vision\nTEMPLATE {{ .Prompt }}\nPARAMETER temperature 1\nPARAMETER draft_num_predict 3\nLICENSE \"MIT\"\n";
+        let built = build_speculative_modelfile(base, "/blobs/lfm3", 4);
+        assert!(!built.contains("/blobs/old-draft"), "{built}");
+        assert!(built.contains("DRAFT /blobs/lfm3"), "{built}");
+        assert!(built.contains("PARAMETER draft_num_predict 4"), "{built}");
+        assert!(!built.contains("PARAMETER draft_num_predict 3"), "{built}");
+        assert!(built.contains("FROM /blobs/base"), "{built}");
+        assert!(built.contains("FROM /blobs/vision"), "{built}");
+        assert!(built.contains("TEMPLATE {{ .Prompt }}"), "{built}");
+        assert_eq!(
+            draft_blob_from_modelfile("# Modelfile\nFROM /home/x/blob\nTEMPLATE x\n"),
+            Some("/home/x/blob".to_string())
+        );
+        assert_eq!(
+            speculative_alias_name("gemma4:e2b", "lfm3:1.7b", 4),
+            "glm-spec-gemma4-e2b-lfm3-1-7b-d4"
+        );
     }
 
     #[tokio::test]

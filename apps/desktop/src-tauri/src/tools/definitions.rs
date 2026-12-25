@@ -16,7 +16,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "search_tools".into(),
-                description: "Recherche et charge un outil au-delà du socle toujours exposé (fichiers, shell, web, RAG, mémoire, sous-agents, missions, worktrees). Utilise-le pour navigateur/Playwright, Computer Use, images, OCR, MCP, connecteurs, compétences et outils intégrés optionnels. Recherche hybride BM25 + embeddings locaux sur le nom, la description et les synonymes bilingues. Les outils trouvés sont ajoutés aux tours suivants ; query vide affiche le catalogue compact complet.".into(),
+                description: "Recherche et charge un outil au-delà du socle toujours exposé (fichiers, shell, web, RAG, mémoire, sous-agents, missions, worktrees). Utilise-le pour navigateur/Playwright, Computer Use, images, OCR, MCP, connecteurs, compétences et outils intégrés optionnels. Recherche hybride BM25 + embeddings sémantiques (nomic-embed-text via Ollama ou embeddings locaux de repli) sur le nom, la description et les synonymes bilingues. Les outils trouvés sont ajoutés aux tours suivants ; query vide affiche le catalogue compact complet.".into(),
                 parameters: schema(
                     json!({
                         "query": {
@@ -85,6 +85,65 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
                         "path": { "type": "string" }
                     }),
                     vec!["pattern"],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "code_index".into(),
+                description: "Indexe syntaxiquement un dépôt avec Tree-sitter (Rust, Python, JavaScript/TypeScript/TSX, Go) : symboles (fonctions, méthodes, classes, structs, traits, types, constantes), imports et appels stockés dans SQLite. Indexation incrémentale (mtime/taille) ; force=true pour tout réindexer. Permet ensuite code_search de naviguer par symbole sans relire les fichiers entiers.".into(),
+                parameters: schema(
+                    json!({
+                        "path": {
+                            "type": "string",
+                            "description": "Dossier/dépôt à indexer (défaut : dossier de travail courant ou worktree du sous-agent)."
+                        },
+                        "force": {
+                            "type": "boolean",
+                            "description": "Réindexer tous les fichiers même inchangés (défaut false)."
+                        }
+                    }),
+                    vec![],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "code_search".into(),
+                description: "Recherche dans l'index syntaxique Tree-sitter : symboles par nom/qualifié/signature (kind optionnel : function, method, class, struct, trait, interface, enum, type, constant, module, macro), ou relations (relation=callers|callees pour le graphe d'appels, relation=imports). Renvoie fichier:ligne, kind et signature pour éviter de lire des fichiers entiers.".into(),
+                parameters: schema(
+                    json!({
+                        "query": {
+                            "type": "string",
+                            "description": "Nom, fragment de nom qualifié ou module importé à rechercher."
+                        },
+                        "kind": {
+                            "type": "string",
+                            "description": "Filtre optionnel sur le type de symbole (function, method, class, struct, trait, interface, enum, type, constant, module, macro)."
+                        },
+                        "relation": {
+                            "type": "string",
+                            "enum": ["symbols", "callers", "callees", "imports"],
+                            "description": "symbols par défaut ; callers/callees pour les appels ; imports pour les imports."
+                        },
+                        "root": {
+                            "type": "string",
+                            "description": "Racine indexée (défaut : dossier de travail courant)."
+                        },
+                        "limit": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "description": "Nombre maximum de résultats (défaut 25)."
+                        }
+                    }),
+                    vec!["query"],
                 ),
             },
             requires_approval: false,

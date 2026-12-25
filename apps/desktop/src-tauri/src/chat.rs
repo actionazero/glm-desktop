@@ -502,7 +502,8 @@ pub fn start_generation<R: Runtime>(
                 calls.clone(),
             ));
 
-            let discovered = crate::tool_router::discovered_from_calls(&registry, &calls);
+            let discovered =
+                crate::tool_router::discovered_from_calls_semantic(&db, &registry, &calls).await;
             let mut iteration_success = false;
             if can_parallelize_tools(&state, &registry, &calls) {
                 let mut outcomes = execute_parallel_tools(&state, &registry, &calls).await;
@@ -693,10 +694,12 @@ pub fn start_generation<R: Runtime>(
                                     let started = Instant::now();
                                     let result = if call.name == "search_tools" {
                                         Ok(crate::tools::ToolExecution {
-                                            text: crate::tool_router::search_result(
+                                            text: crate::tool_router::search_result_semantic(
+                                                &db,
                                                 &registry,
                                                 &call.arguments,
-                                            ),
+                                            )
+                                            .await,
                                             injection: None,
                                         })
                                     } else {
