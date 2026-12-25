@@ -268,11 +268,11 @@ install_debian_dependencies() {
     libasound2 libasound2t64 libxss1 libxdamage1 libxrandr2 libxcomposite1
     libxfixes3 libxext6 libxi6 libxcursor1 libxinerama1 libatk1.0-0
     libatk-bridge2.0-0 libcups2 libdrm2 libpango-1.0-0 libcairo2
-    libgdk-pixbuf-2.0-0 libglib2.0-0 fuse libfuse2 zstd tar
+    libgdk-pixbuf-2.0-0 libglib2.0-0 fuse libfuse2 libfuse2t64 zstd tar
     bubblewrap wl-clipboard grim spectacle ydotool wtype slurp
     tesseract-ocr poppler-utils xdg-desktop-portal xdg-desktop-portal-kde
-    gnome-keyring pipewire pipewire-bin git python3 curl ca-certificates
-    xdg-utils libnotify4
+    gnome-keyring libsecret-tools pipewire pipewire-bin pipewire-alsa
+    git python3 curl ca-certificates xdg-utils libnotify4
   )
   local pkg
   if [ "$DRY_RUN" = 1 ]; then
