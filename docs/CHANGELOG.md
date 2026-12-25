@@ -29,10 +29,22 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   `pnpm e2e` (**40 tests**) : OK.
 
 ### Assets
-ASSETS_PLACEHOLDER
+- `glm-desktop-2.26.0-1-x86_64.pkg.tar.zst` (`22 950 971` octets, SHA256
+  `0299962e8b10f2ece4879610e974fdbb1ce33da88f9937509889e187f0e5b163`) ;
+- `GLM-Desktop_2.26.0_amd64.AppImage` (`124 819 960` octets, SHA256
+  `5fd39753e20e8c664e849774c666c13c00964a22c2bb7b37d976856e643546c7`) ;
+- `glm-desktop-2.26.0.cdx.json` (SBOM CycloneDX 1.5, **1367 composants** :
+  652 Rust, 715 npm), inclus dans `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.26.0-1-x86_64.pkg.tar.zst.minisig` (signature Minisign
+  updater), `SHA256SUMS`, signatures GPG `.asc` (clé
+  `80BFCF2C57ECCA6EC728531552DB0B50708621F0`).
 
 ### Installation
-INSTALL_PLACEHOLDER
+- `pkexec pacman -U` du paquet 2.26.0-1 OK : `pacman -Q glm-desktop` =
+  `2.26.0-1`, `glm --version` = `glm 2.26.0`, `pacman -Qkk` = 27 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0). Signatures GPG,
+  SHA256SUMS, SBOM déterministe (deux exécutions identiques) et AppImage ELF
+  vérifiés.
 
 ## [2.25.0] — 2026-12-25
 
