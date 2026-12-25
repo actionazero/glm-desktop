@@ -28,7 +28,7 @@
       <li>Supervised missions with DAG planning, Git worktrees and deterministic verification</li>
       <li>17 headless CLI agent adapters with cost metering and reproducible benchmarks</li>
       <li>Local models with VRAM-tier presets, planner capability validation and per-model thinking mode</li>
-      <li>36 built-in skills, 52 tools, 9 MCP servers and a local read-only MCP gateway</li>
+      <li>36 built-in skills, 54 tools, 9 MCP servers and a local read-only MCP gateway</li>
       <li>15 service connectors, hybrid RAG over documents, voice dictation and synthesis</li>
       <li>Signed local catalog for MCP servers, skills and bots, plus a filterable audit log</li>
       <li>Approval-gated tools, sandbox, prompt-injection defenses, zero telemetry</li>
@@ -42,7 +42,7 @@
       <li xml:lang="fr">Missions supervisées avec planification DAG, worktrees Git et vérification déterministe</li>
       <li xml:lang="fr">17 adaptateurs d'agents CLI headless avec suivi des coûts et benchmarks reproductibles</li>
       <li xml:lang="fr">Modèles locaux avec presets par palier VRAM, validation de capacité du planificateur et mode thinking par modèle</li>
-      <li xml:lang="fr">36 compétences intégrées, 52 outils, 9 serveurs MCP et passerelle MCP locale en lecture seule</li>
+      <li xml:lang="fr">36 compétences intégrées, 54 outils, 9 serveurs MCP et passerelle MCP locale en lecture seule</li>
       <li xml:lang="fr">15 connecteurs de services, RAG hybride sur documents, dictée et synthèse vocales</li>
       <li xml:lang="fr">Catalogue local signé MCP/compétences/bots et journal d'audit filtrable</li>
       <li xml:lang="fr">Outils soumis à approbation, sandbox, défense anti-injection, zéro télémétrie</li>
@@ -85,6 +85,27 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.23.0" date="2026-12-25">
+      <description>
+        <ul>
+          <li>Parallel DAG missions with fair scheduler slots and mission cancellation</li>
+          <li>Semantic tool routing with nomic-embed-text and extended Tree-sitter code index</li>
+          <li>Ollama speculative decoding, keep_alive and adaptive VRAM parallelism</li>
+          <li>age-encrypted backups with recipient keys and automatic rotation</li>
+          <li>Per-repository mission lessons with validated LLM extraction and editing</li>
+          <li>Headless server with multi-token auth, optional TLS and systemd unit</li>
+          <li>Optional Gallery plugin and Flathub packaging</li>
+        </ul>
+      </description>
+    </release>
+    <release version="2.22.24" date="2026-12-24">
+      <description>
+        <ul>
+          <li>Signed local catalog for MCP servers, skills and bots with permission checks</li>
+          <li>Flathub manifest preparation and offline Cargo/pnpm sources</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.22.23" date="2026-12-24">
       <description>
         <ul>
