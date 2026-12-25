@@ -666,6 +666,65 @@ pub fn format_impact(
     ))
 }
 
+/// Recherche sémantique locale de symboles (embeddings lexicaux déterministes
+/// sur nom qualifié, kind et signature).
+pub fn format_semantic_symbols(
+    db: &Db,
+    root: Option<&str>,
+    query: &str,
+    limit: u32,
+) -> Result<String, String> {
+    let query = query.trim();
+    if query.is_empty() {
+        return Err("Requête requise pour la recherche sémantique.".into());
+    }
+    let limit = limit.clamp(1, 100) as usize;
+    let query_vector = glm_memory::local_embedding(query);
+    let symbols = db
+        .code_symbols_for_root(root, 5_000)
+        .map_err(|error| error.to_string())?;
+    let mut scored: Vec<(f32, CodeSymbolRecord)> = symbols
+        .into_iter()
+        .map(|symbol| {
+            let haystack = format!(
+                "{} {} {} {}",
+                symbol.qualified_name, symbol.name, symbol.kind, symbol.signature
+            );
+            let score = glm_memory::cosine_similarity(
+                &query_vector,
+                &glm_memory::local_embedding(&haystack),
+            );
+            (score, symbol)
+        })
+        .filter(|(score, _)| *score > 0.0)
+        .collect();
+    scored.sort_by(|left, right| {
+        right
+            .0
+            .partial_cmp(&left.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| left.1.qualified_name.cmp(&right.1.qualified_name))
+    });
+    scored.truncate(limit);
+    if scored.is_empty() {
+        return Ok("Aucun symbole sémantiquement proche.".to_string());
+    }
+    let mut out = format!("Symboles proches de « {query} » (embeddings locaux) :\n");
+    for (score, symbol) in scored {
+        out.push_str(&format!(
+            "- {}:{} [{}] {} ({}) — {} · score {:.3}\n",
+            symbol.file_path,
+            symbol.line,
+            symbol.language,
+            symbol.qualified_name,
+            symbol.kind,
+            symbol.signature,
+            score
+        ));
+    }
+    Ok(out)
+}
+
 /// Contexte complet d'un symbole : définitions, appelants, appelés et imports
 /// correspondants (briques « Ask the repo » sans lecture de fichiers entiers).
 pub fn format_symbol_context(
@@ -1030,6 +1089,8 @@ fn helper(value: usize) -> usize {
         assert!(context.contains("alpha"), "{context}");
         assert!(context.contains("gamma → alpha"), "{context}");
         assert!(context.contains("alpha → beta"), "{context}");
+        let semantic = format_semantic_symbols(&db, Some(&root_key), "gamma", 5).expect("sem");
+        assert!(semantic.contains("gamma"), "{semantic}");
         std::fs::remove_file(root.join("src/lib.rs")).expect("remove");
         let third = index_repository(&db, root, false).expect("index 3");
         assert_eq!(third.files_removed, 1);

@@ -444,7 +444,17 @@ async fn execute_raw(
                     .await;
                 }
             }
-            if relation == "context" {
+            if relation == "semantic" {
+                if query.is_empty() {
+                    return Err("query requise pour semantic.".into());
+                }
+                crate::code_index::format_semantic_symbols(
+                    &state.db,
+                    root.as_deref(),
+                    query,
+                    limit,
+                )?
+            } else if relation == "context" {
                 if query.is_empty() {
                     return Err("query (nom du symbole) est requis pour context.".into());
                 }

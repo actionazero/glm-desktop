@@ -2,6 +2,16 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [Unreleased]
+
+### Ajouté
+- **Profil portable `.glmprofile`** : commandes `profile_export` / `profile_import`
+  (réglages non sensibles, bots personnalisés, prompts et rôles de sous-agents,
+  sans secrets ni conversations) avec tests de round-trip.
+- **Recherche sémantique de code** : `code_search relation=semantic` classe les
+  symboles de l'index par similarité d'embeddings locaux déterministes
+  (nom qualifié, kind, signature).
+
 ## [2.26.0] — 2026-12-25
 
 ### Ajouté

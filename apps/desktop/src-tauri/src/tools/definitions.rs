@@ -116,7 +116,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "code_search".into(),
-                description: "Recherche dans l'index syntaxique Tree-sitter : symboles par nom/qualifié/signature (kind optionnel : function, method, class, struct, trait, interface, enum, type, constant, module, macro), ou relations (relation=callers|callees pour le graphe d'appels, relation=impact pour les appelants transitifs avec profondeur, relation=context pour définitions + appelants + appelés + imports, relation=imports). Si le dépôt Git courant n'est pas encore indexé, il est indexé automatiquement avant la recherche. Renvoie fichier:ligne, kind et signature pour éviter de lire des fichiers entiers.".into(),
+                description: "Recherche dans l'index syntaxique Tree-sitter : symboles par nom/qualifié/signature (kind optionnel : function, method, class, struct, trait, interface, enum, type, constant, module, macro), ou relations (relation=callers|callees pour le graphe d'appels, relation=impact pour les appelants transitifs avec profondeur, relation=context pour définitions + appelants + appelés + imports, relation=semantic pour une recherche sémantique locale, relation=imports). Si le dépôt Git courant n'est pas encore indexé, il est indexé automatiquement avant la recherche. Renvoie fichier:ligne, kind et signature pour éviter de lire des fichiers entiers.".into(),
                 parameters: schema(
                     json!({
                         "query": {
@@ -129,8 +129,8 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
                         },
                         "relation": {
                             "type": "string",
-                            "enum": ["symbols", "callers", "callees", "impact", "context", "imports"],
-                            "description": "symbols par défaut ; callers/callees pour les appels ; impact pour les appelants transitifs (analyse d'impact) ; context pour le contexte complet d'un symbole ; imports pour les imports."
+                            "enum": ["symbols", "callers", "callees", "impact", "context", "semantic", "imports"],
+                            "description": "symbols par défaut ; callers/callees pour les appels ; impact pour les appelants transitifs (analyse d'impact) ; context pour le contexte complet d'un symbole ; semantic pour la recherche sémantique locale ; imports pour les imports."
                         },
                         "depth": {
                             "type": "integer",

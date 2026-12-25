@@ -63,6 +63,7 @@ mod missions;
 mod notifications;
 mod output;
 mod planner_capability;
+mod profile;
 mod resilience;
 mod secrets;
 mod server;
@@ -204,6 +205,7 @@ use commands_voice::{
     voice_speak_push, voice_speak_stop, voice_speak_text, voice_status,
 };
 use commands_web::{web_fetch, web_search};
+use profile::{profile_export, profile_import};
 use state::AppState;
 use updater::{check_update, download_update, install_update, polkit_agent_available, restart_app};
 
@@ -445,6 +447,8 @@ pub fn run() {
             plugin_install,
             plugin_update,
             plugin_remove,
+            profile_export,
+            profile_import,
             list_agent_runs,
             list_fleet_tasks,
             list_fleet_replans,

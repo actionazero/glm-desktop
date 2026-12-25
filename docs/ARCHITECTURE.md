@@ -1068,3 +1068,12 @@ la flotte) sont désormais câblés côté UI.
 - **Audit & métriques** : `audit_export` (JSON avec chaîne vérifiée),
   `observability_metrics` (compteurs, index de code, audit, schéma) et affichage
   dans Réglages → Audit.
+
+
+## Unreleased — Profil portable et recherche sémantique de code
+
+- **Profil** : `profile.rs` exporte/importe un JSON `.glmprofile` (réglages
+  filtrés par préfixes et sans token/secret, bots non prédéfinis, prompts,
+  rôles de sous-agents non prédéfinis) via `profile_export`/`profile_import`.
+- **Code** : `format_semantic_symbols` + `Db::code_symbols_for_root` alimentent
+  `code_search(relation="semantic")` avec `local_embedding`/`cosine_similarity`.

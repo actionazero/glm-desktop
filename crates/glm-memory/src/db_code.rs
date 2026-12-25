@@ -341,6 +341,40 @@ impl Db {
         Ok(imports)
     }
 
+    /// Tous les symboles d'une racine (limités) pour un classement sémantique
+    /// local côté application.
+    pub fn code_symbols_for_root(
+        &self,
+        root: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<CodeSymbolRecord>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT file_path, language, name, qualified_name, kind, signature, line, end_line
+             FROM code_symbols
+             WHERE (?1 IS NULL OR root = ?1)
+             ORDER BY file_path, line
+             LIMIT ?2",
+        )?;
+        let rows = statement.query_map(params![root, limit.clamp(1, 5000) as i64], |row| {
+            Ok(CodeSymbolRecord {
+                file_path: row.get(0)?,
+                language: row.get(1)?,
+                name: row.get(2)?,
+                qualified_name: row.get(3)?,
+                kind: row.get(4)?,
+                signature: row.get(5)?,
+                line: row.get(6)?,
+                end_line: row.get(7)?,
+            })
+        })?;
+        let mut symbols = Vec::new();
+        for row in rows {
+            symbols.push(row?);
+        }
+        Ok(symbols)
+    }
+
     /// Compteurs globaux de l'index de code (fichiers, symboles, imports, appels).
     pub fn code_index_stats(&self) -> Result<(i64, i64, i64, i64), MemoryError> {
         let connection = self.lock()?;
