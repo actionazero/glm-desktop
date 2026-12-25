@@ -32,8 +32,8 @@ modules:
     sources:
       - type: git
         url: https://github.com/actionazero/glm-desktop.git
-        tag: v2.25.0
-        commit: ae1ebbcb3beca8899fe8e706ac05e0b92c88147f
+        tag: v2.26.0
+        commit: 9d0de20e4768fe8cca22ad1b82c8b90d5037cb98
       - cargo-sources.json
       - node-sources.json
       - type: archive
