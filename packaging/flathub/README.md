@@ -75,6 +75,8 @@ crates + pnpm 715 paquets), `flatpak-builder-lint manifest` et `builddir` OK
 par Flathub), installation du bundle et lancement de l'application dans le bac
 à sable (processus actif après 10 s, aucune erreur GTK/WebKit).
 
+Manifeste **2.24.0** régénéré et prêt pour une future resoumission (voir ci-dessous).
+
 ## Soumettre à Flathub
 
 Dernière soumission : [flathub/flathub#11783](https://github.com/flathub/flathub/pull/11783) (branche `new-pr`, manifeste 2.23.0), **fermée automatiquement** par le vérificateur Flathub : historique public du dépôt trop récent (premier commit < 14 jours, aucune activité 14–90 jours avant) et checklist/vidéo de démonstration manquantes. Pour resoumettre : compléter la checklist officielle avec une vidéo Linux/Flatpak, puis attendre que l'ancienneté du dépôt satisfasse la règle (ou répondre au bot avec des liens d'utilisation réelle et d'engagement de maintenance).
