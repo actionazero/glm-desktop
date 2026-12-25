@@ -3202,7 +3202,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
               <tr><td><code>glm doctor benchmark [--model m]</code></td><td>Benchmark matériel réel : latence, tok/s, VRAM/RAM.</td></tr>
               <tr><td><code>glm benchmark agents [--dry-run] [--timeout 180]</code></td><td>Benchmark de la Flotte sur les 17 agents configurés (5 fixtures), rapport JSON optionnel.</td></tr>
               <tr><td><code>glm benchmark agents --list</code></td><td>Liste les tâches du benchmark de la Flotte.</td></tr>
-              <tr><td><code>glm serve [--port 8765] [--token jeton]</code></td><td>Démarre le serveur local compatible OpenAI.</td></tr>
+              <tr><td><code>glm serve [--port 8765] [--token jeton]... [--tls-cert pem --tls-key pem]</code></td><td>Démarre le serveur local compatible OpenAI (multi-jetons et TLS optionnels).</td></tr>
               <tr><td><code>glm models [--json]</code></td><td>Liste les modèles des providers actifs.</td></tr>
               <tr><td><code>glm chat "question" [--model m] [--provider id]</code></td><td>Appel réel du provider configuré.</td></tr>
               <tr><td><code>glm conversations import|list</code></td><td>Importe (avec <code>--dry-run</code>) et liste les conversations locales.</td></tr>

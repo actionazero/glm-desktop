@@ -34,7 +34,9 @@ local model VRAM tiers and a signed supply chain.
 - **Local performance**: Ollama speculative decoding (separate `lfm3:1.7b` draft model via a
   cached `glm-spec-*` derived model, `draft_num_predict`) and 30-minute `keep_alive` to keep
   the model and KV/prompt cache warm across mission turns.
-- **Headless daemon**: `glm serve` runs without the UI; a systemd user unit
+- **Headless daemon**: `glm serve` runs without the UI, with repeatable Bearer tokens
+  (`--token`, `GLM_SERVER_TOKENS`) for zero-downtime rotation and optional TLS
+  (`--tls-cert`/`--tls-key`); a systemd user unit
   (`packaging/glm-desktop-server.service`) and SSH-tunnel workflow are documented.
 - **Verified ecosystem**: signed local catalog for MCP servers, skills and bots with declared
   permissions, signed releases (GPG + Minisign) and a deterministic CycloneDX 1.5 SBOM
@@ -97,7 +99,7 @@ Or download the latest AppImage from the releases page.
 
 ## Quality
 
-- **717 Rust tests** (26 ignored), **352 frontend tests / 78 files**, **40 Playwright E2E tests**.
+- **721 Rust tests** (26 ignored), **352 frontend tests / 78 files**, **40 Playwright E2E tests**.
 - `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, ESLint, Prettier,
   TypeScript typecheck, `cargo audit`, `cargo deny` and `pnpm audit` in CI.
 - Releases signed with GPG and Minisign, with updater signature verification.

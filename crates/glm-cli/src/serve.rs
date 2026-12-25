@@ -16,14 +16,18 @@ use crate::provider::{list_all_models, open_db, resolve_target};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServeArgs {
     pub port: u16,
-    pub token: Option<String>,
+    pub tokens: Vec<String>,
+    pub tls_cert: Option<String>,
+    pub tls_key: Option<String>,
 }
 
 impl Default for ServeArgs {
     fn default() -> Self {
         Self {
             port: glm_server::DEFAULT_PORT,
-            token: None,
+            tokens: Vec::new(),
+            tls_cert: None,
+            tls_key: None,
         }
     }
 }
@@ -41,13 +45,70 @@ pub fn parse_serve(args: &[String]) -> Result<ServeArgs, String> {
             }
             "--token" | "-t" => {
                 let value = take_value(args, &mut index, "--token")?;
-                parsed.token = Some(value).filter(|value| !value.trim().is_empty());
+                let token = value.trim();
+                if !token.is_empty() && !parsed.tokens.iter().any(|existing| existing == token) {
+                    parsed.tokens.push(token.to_string());
+                }
+            }
+            "--tls-cert" => {
+                let value = take_value(args, &mut index, "--tls-cert")?;
+                parsed.tls_cert = Some(value).filter(|value| !value.trim().is_empty());
+            }
+            "--tls-key" => {
+                let value = take_value(args, &mut index, "--tls-key")?;
+                parsed.tls_key = Some(value).filter(|value| !value.trim().is_empty());
             }
             "--help" | "-h" => return Err("help".into()),
             other => return Err(unknown(other)),
         }
     }
+    if parsed.tls_cert.is_some() != parsed.tls_key.is_some() {
+        return Err("--tls-cert et --tls-key doivent être fournis ensemble.".into());
+    }
     Ok(parsed)
+}
+
+/// Combine les jetons CLI et les variables d'environnement (`GLM_SERVER_TOKENS`
+/// séparés par des virgules/retours à la ligne, puis `GLM_SERVER_TOKEN`).
+fn resolve_tokens(
+    cli_tokens: Vec<String>,
+    env_tokens: Option<String>,
+    env_single: Option<String>,
+) -> Vec<String> {
+    let mut tokens = cli_tokens;
+    if tokens.is_empty() {
+        if let Some(raw) = env_tokens {
+            for token in raw.split([',', '\n', '\r']) {
+                let token = token.trim();
+                if !token.is_empty() && !tokens.iter().any(|existing| existing == token) {
+                    tokens.push(token.to_string());
+                }
+            }
+        }
+        if tokens.is_empty() {
+            if let Some(token) = env_single {
+                let token = token.trim();
+                if !token.is_empty() {
+                    tokens.push(token.to_string());
+                }
+            }
+        }
+    }
+    tokens
+}
+
+fn load_tls(args: &ServeArgs) -> Result<Option<glm_server::TlsConfig>, String> {
+    match (&args.tls_cert, &args.tls_key) {
+        (Some(cert), Some(key)) => {
+            let cert_pem = std::fs::read(cert).map_err(|error| {
+                format!("Lecture du certificat TLS impossible ({cert}) : {error}")
+            })?;
+            let key_pem = std::fs::read(key)
+                .map_err(|error| format!("Lecture de la clé TLS impossible ({key}) : {error}"))?;
+            Ok(Some(glm_server::TlsConfig { cert_pem, key_pem }))
+        }
+        _ => Ok(None),
+    }
 }
 
 /// Backend du serveur : lit la base et le trousseau comme l'application.
@@ -138,9 +199,11 @@ pub fn run(global: &Global, args: &[String]) -> ExitCode {
         Ok(parsed) => parsed,
         Err(error) if error == "help" => {
             println!(
-                "Usage : glm serve [--port 8765] [--token <jeton>]\n\
+                "Usage : glm serve [--port 8765] [--token <jeton>]... [--tls-cert <pem> --tls-key <pem>]\n\
                  Écoute 127.0.0.1 uniquement. Sans jeton, seules les connexions locales \
-                 sont acceptées. Le jeton peut aussi venir de GLM_SERVER_TOKEN."
+                 sont acceptées. --token est répétable ; les jetons peuvent aussi venir de \
+                 GLM_SERVER_TOKENS (séparés par des virgules) ou GLM_SERVER_TOKEN. \
+                 TLS active HTTPS avec le certificat et la clé PEM fournis."
             );
             return ExitCode::SUCCESS;
         }
@@ -156,10 +219,19 @@ pub fn run(global: &Global, args: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let token = parsed
-        .token
-        .or_else(|| std::env::var("GLM_SERVER_TOKEN").ok())
-        .filter(|value| !value.trim().is_empty());
+    let tokens = resolve_tokens(
+        parsed.tokens.clone(),
+        std::env::var("GLM_SERVER_TOKENS").ok(),
+        std::env::var("GLM_SERVER_TOKEN").ok(),
+    );
+    let tls = match load_tls(&parsed) {
+        Ok(tls) => tls,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let tls_enabled = tls.is_some();
     let allowlist = glm_server::parse_tool_allowlist(
         db.get_setting(glm_server::TOOL_ALLOWLIST_KEY)
             .ok()
@@ -178,8 +250,9 @@ pub fn run(global: &Global, args: &[String]) -> ExitCode {
         let backend = Arc::new(CliBackend::new(Arc::new(db)));
         let config = ServerConfig {
             port: parsed.port,
-            token: token.clone(),
+            tokens: tokens.clone(),
             allowed_tools: allowlist,
+            tls,
         };
         let server = match glm_server::start(backend, config).await {
             Ok(server) => server,
@@ -197,12 +270,15 @@ pub fn run(global: &Global, args: &[String]) -> ExitCode {
         println!("Serveur local GLM Desktop : {}", server.url);
         println!(
             "Authentification : {}",
-            if token.is_some() {
-                "jeton Bearer requis"
-            } else {
-                "aucune (localhost uniquement)"
+            match tokens.len() {
+                0 => "aucune (localhost uniquement)".to_string(),
+                1 => "jeton Bearer requis".to_string(),
+                count => format!("{count} jetons Bearer acceptés"),
             }
         );
+        if tls_enabled {
+            println!("TLS : actif (HTTPS, certificat PEM fourni)");
+        }
         println!(
             "Endpoints : /health · /v1/models · /v1/chat/completions · /v1/completions · /v1/embeddings"
         );
@@ -230,7 +306,7 @@ mod tests {
     fn parses_port_and_token() {
         let parsed = parse_serve(&args(&["--port", "9123", "--token", "secret"])).expect("analyse");
         assert_eq!(parsed.port, 9123);
-        assert_eq!(parsed.token.as_deref(), Some("secret"));
+        assert_eq!(parsed.tokens, vec!["secret"]);
         assert_eq!(parse_serve(&[]).expect("défaut").port, 8765);
     }
 
@@ -245,6 +321,39 @@ mod tests {
     #[test]
     fn empty_tokens_mean_no_authentication() {
         let parsed = parse_serve(&args(&["--token", ""])).expect("analyse");
-        assert!(parsed.token.is_none());
+        assert!(parsed.tokens.is_empty());
+    }
+
+    #[test]
+    fn accepts_multiple_tokens_tls_and_environment_tokens() {
+        let parsed = parse_serve(&args(&[
+            "--token",
+            "secret-a",
+            "--token",
+            "secret-b",
+            "--token",
+            "secret-a",
+            "--tls-cert",
+            "cert.pem",
+            "--tls-key",
+            "key.pem",
+        ]))
+        .expect("analyse");
+        assert_eq!(parsed.tokens, vec!["secret-a", "secret-b"]);
+        assert_eq!(parsed.tls_cert.as_deref(), Some("cert.pem"));
+        assert_eq!(parsed.tls_key.as_deref(), Some("key.pem"));
+        assert!(parse_serve(&args(&["--tls-cert", "cert.pem"])).is_err());
+        assert_eq!(
+            resolve_tokens(Vec::new(), Some(" a, b\nc ".into()), Some("ignored".into())),
+            vec!["a", "b", "c"]
+        );
+        assert_eq!(
+            resolve_tokens(vec!["cli".into()], Some("a".into()), Some("b".into())),
+            vec!["cli"]
+        );
+        assert_eq!(
+            resolve_tokens(Vec::new(), None, Some("single".into())),
+            vec!["single"]
+        );
     }
 }

@@ -13,11 +13,38 @@ glm serve --port 8765
 
 - Écoute uniquement `127.0.0.1` (aucune exposition réseau directe).
 - Sans jeton, seules les connexions locales sont acceptées.
-- Jeton Bearer optionnel : `--token <jeton>` ou `GLM_SERVER_TOKEN`.
+- Jeton(s) Bearer optionnel(s) :
+  - `--token <jeton>` est répétable (`--token ancien --token nouveau`) ;
+  - `GLM_SERVER_TOKENS` accepte plusieurs jetons séparés par des virgules ;
+  - `GLM_SERVER_TOKEN` reste accepté pour un jeton unique.
+  - Plusieurs jetons permettent une rotation sans couper les clients existants.
+- TLS optionnel : `--tls-cert <cert.pem> --tls-key <key.pem>` expose HTTPS sur
+  le même port loopback. Les deux options sont obligatoires ensemble ; un
+  certificat ou une clé invalide refuse le démarrage.
 - Endpoints : `GET /health`, `GET /v1/models`, `POST /v1/chat/completions`
   (JSON ou SSE), `POST /v1/completions`, `POST /v1/embeddings`.
 - `tools`/`tool_choice` ne sont jamais exécutés par le serveur ; l'allowlist
   d'outils est lue au démarrage (`server.toolsAllowlist`).
+
+### HTTPS local avec un certificat auto-signé
+
+```bash
+mkdir -p ~/.config/glm-desktop
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+  -days 365 -subj "/CN=127.0.0.1" \
+  -addext "subjectAltName=IP:127.0.0.1" \
+  -keyout ~/.config/glm-desktop/tls-key.pem \
+  -out ~/.config/glm-desktop/tls-cert.pem
+chmod 600 ~/.config/glm-desktop/tls-key.pem
+
+glm serve --port 8765 \
+  --tls-cert ~/.config/glm-desktop/tls-cert.pem \
+  --tls-key ~/.config/glm-desktop/tls-key.pem
+```
+
+Le serveur affiche alors une URL `https://127.0.0.1:8765`. Un client qui ne
+fait pas confiance au certificat auto-signé peut utiliser
+`curl --cacert ~/.config/glm-desktop/tls-cert.pem` (ou `-k` en test local).
 
 ## Démon systemd utilisateur
 
@@ -27,7 +54,8 @@ Le paquet Arch installe `glm-desktop-server.service` dans
 
 ```bash
 mkdir -p ~/.config/glm-desktop
-printf 'GLM_SERVER_TOKEN=%s\n' "$(openssl rand -hex 24)" > ~/.config/glm-desktop/server.env
+printf 'GLM_SERVER_TOKENS=%s,%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" \
+  > ~/.config/glm-desktop/server.env
 chmod 600 ~/.config/glm-desktop/server.env
 systemctl --user daemon-reload
 systemctl --user enable --now glm-desktop-server.service
@@ -46,7 +74,8 @@ Le serveur restant sur loopback, tunnelisez le port depuis le poste client :
 ```bash
 ssh -N -L 8765:127.0.0.1:8765 utilisateur@machine-distante
 # puis, en local :
-curl -H "Authorization: Bearer $GLM_SERVER_TOKEN" \
+# Le premier jeton de GLM_SERVER_TOKENS (séparé par une virgule) :
+curl -H "Authorization: Bearer ${GLM_SERVER_TOKENS%%,*}" \
   http://127.0.0.1:8765/v1/models
 ```
 

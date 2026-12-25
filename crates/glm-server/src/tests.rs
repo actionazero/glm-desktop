@@ -146,12 +146,35 @@ impl TestServer {
     }
 
     async fn start_with_tools(token: Option<&str>, allowlist: &[&str]) -> Self {
+        Self::start_with_config(
+            token.map(str::to_string).into_iter().collect(),
+            allowlist,
+            None,
+        )
+        .await
+    }
+
+    async fn start_with_tokens(tokens: &[&str]) -> Self {
+        Self::start_with_config(
+            tokens.iter().map(|token| token.to_string()).collect(),
+            &[],
+            None,
+        )
+        .await
+    }
+
+    async fn start_with_config(
+        tokens: Vec<String>,
+        allowlist: &[&str],
+        tls: Option<TlsConfig>,
+    ) -> Self {
         let backend = Arc::new(MockBackend::default());
         let listener = bind(0).await.expect("écoute");
         let config = ServerConfig {
             port: 0,
-            token: token.map(str::to_string),
+            tokens,
             allowed_tools: allowlist.iter().map(|name| name.to_string()).collect(),
+            tls,
         };
         let running = start_with_listener(listener, backend.clone(), config)
             .await
@@ -307,7 +330,7 @@ async fn non_local_clients_are_refused_without_a_token() {
     let backend = Arc::new(MockBackend::default());
     let state = ServerState {
         backend: backend.clone(),
-        token: None,
+        tokens: Vec::new(),
         allowed_tools: HashSet::new(),
         bind: "127.0.0.1:0".into(),
     };
@@ -317,7 +340,7 @@ async fn non_local_clients_are_refused_without_a_token() {
 
     let state = ServerState {
         backend,
-        token: Some("secret".into()),
+        tokens: vec!["secret".into()],
         allowed_tools: HashSet::new(),
         bind: "127.0.0.1:0".into(),
     };
@@ -851,8 +874,9 @@ async fn an_occupied_port_is_reported_and_the_server_can_stop() {
         Arc::new(MockBackend::default()),
         ServerConfig {
             port,
-            token: None,
+            tokens: Vec::new(),
             allowed_tools: Vec::new(),
+            tls: None,
         },
     )
     .await
@@ -1362,4 +1386,100 @@ async fn tool_messages_require_a_tool_call_id() {
     assert_eq!(error["error"]["code"], "invalid_parameter_value");
     assert_eq!(error["error"]["param"], "messages");
     server.stop().await;
+}
+
+#[tokio::test]
+async fn multiple_bearer_tokens_allow_rotation_without_downtime() {
+    let server =
+        TestServer::start_with_tokens(&["ancien-jeton", "nouveau-jeton", "ancien-jeton"]).await;
+    let client = TestServer::client();
+    for token in ["ancien-jeton", "nouveau-jeton"] {
+        let response = client
+            .get(server.url("/v1/models"))
+            .bearer_auth(token)
+            .send()
+            .await
+            .expect("modèles");
+        assert_eq!(response.status(), StatusCode::OK, "jeton {token}");
+    }
+    let wrong = client
+        .get(server.url("/v1/models"))
+        .bearer_auth("revoque")
+        .send()
+        .await
+        .expect("jeton invalide");
+    assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+    let missing = client
+        .get(server.url("/v1/models"))
+        .send()
+        .await
+        .expect("sans jeton");
+    assert_eq!(missing.status(), StatusCode::UNAUTHORIZED);
+    server.stop().await;
+}
+
+const TEST_TLS_CERT: &[u8] = include_bytes!("../tests/fixtures/tls-cert.pem");
+const TEST_TLS_KEY: &[u8] = include_bytes!("../tests/fixtures/tls-key.pem");
+
+#[tokio::test]
+async fn serves_https_with_the_configured_pem_pair_and_keeps_auth() {
+    let server = TestServer::start_with_config(
+        vec!["secret-tls".into()],
+        &[],
+        Some(TlsConfig {
+            cert_pem: TEST_TLS_CERT.to_vec(),
+            key_pem: TEST_TLS_KEY.to_vec(),
+        }),
+    )
+    .await;
+    assert!(
+        server.running.url.starts_with("https://127.0.0.1:"),
+        "{}",
+        server.running.url
+    );
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .danger_accept_invalid_certs(true)
+        .build()
+        .expect("client TLS");
+    let health = client
+        .get(server.url("/health"))
+        .send()
+        .await
+        .expect("health TLS");
+    assert_eq!(health.status(), StatusCode::OK);
+    let unauthorized = client
+        .get(server.url("/v1/models"))
+        .send()
+        .await
+        .expect("sans jeton TLS");
+    assert_eq!(unauthorized.status(), StatusCode::UNAUTHORIZED);
+    let ok = client
+        .get(server.url("/v1/models"))
+        .bearer_auth("secret-tls")
+        .send()
+        .await
+        .expect("modèles TLS");
+    assert_eq!(ok.status(), StatusCode::OK);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn invalid_tls_material_is_rejected_before_starting() {
+    let error = start_with_listener(
+        bind(0).await.expect("écoute"),
+        Arc::new(MockBackend::default()),
+        ServerConfig {
+            port: 0,
+            tokens: Vec::new(),
+            allowed_tools: Vec::new(),
+            tls: Some(TlsConfig {
+                cert_pem: b"pas un certificat".to_vec(),
+                key_pem: b"pas une cle".to_vec(),
+            }),
+        },
+    )
+    .await
+    .expect_err("TLS invalide");
+    assert!(matches!(error, ServerError::Tls(_)), "{error}");
 }

@@ -40,6 +40,9 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - **Missions** : plafond explicite `missions.maxParallel` (UI Réglages →
   Général) et affichage des leçons apprises par dépôt dans la vue Missions
   (`mission_lessons_list`).
+- **Serveur headless** : `glm serve` accepte plusieurs jetons Bearer
+  (`--token` répétable, `GLM_SERVER_TOKENS`) pour une rotation sans coupure et
+  un TLS optionnel (`--tls-cert`/`--tls-key`, HTTPS sur loopback).
 - **Parallélisme adaptatif** : en mode automatique (`missions.maxParallel` = 0),
   le nombre de tâches simultanées est plafonné selon la VRAM NVIDIA détectée
   (1 tâche < 6 Go, 2 jusqu’à 12 Go, 3 jusqu’à 24 Go), en conservant le créneau
@@ -50,7 +53,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   (`mission_lesson_update`/`mission_lesson_delete`).
 
 ### Vérifié
-- `cargo test --workspace` : **717 passés / 0 échec / 26 ignorés** ;
+- `cargo test --workspace` : **721 passés / 0 échec / 26 ignorés** ;
   tests live `--ignored` : routage `nomic-embed-text` et alias spéculatif OK.
 - `pnpm lint`, `pnpm typecheck`, `pnpm test` (**352 tests**, ~12 s), `pnpm build`
   et `pnpm e2e` (**40 tests**) : OK ; clippy et fmt OK.

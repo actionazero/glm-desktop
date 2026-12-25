@@ -25,6 +25,7 @@ pub use tool_policy::{
 
 use std::collections::HashSet;
 use std::convert::Infallible;
+use std::io::Cursor;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -76,6 +77,8 @@ pub enum ServerError {
     InvalidPort(u16),
     #[error("écoute impossible : {0}")]
     Io(String),
+    #[error("TLS invalide : {0}")]
+    Tls(String),
 }
 
 /// Erreur renvoyée par le backend de chat.
@@ -182,24 +185,45 @@ pub trait Backend: Send + Sync {
     ) -> Result<Vec<Vec<f32>>, ChatError>;
 }
 
+/// Certificat et clé privée PEM pour exposer le serveur en HTTPS.
+#[derive(Clone)]
+pub struct TlsConfig {
+    pub cert_pem: Vec<u8>,
+    pub key_pem: Vec<u8>,
+}
+
+impl std::fmt::Debug for TlsConfig {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("TlsConfig")
+            .field("cert_pem_bytes", &self.cert_pem.len())
+            .field("key_pem", &"[masqué]")
+            .finish()
+    }
+}
+
 /// Configuration d'un démarrage.
 #[derive(Debug, Clone)]
 pub struct ServerConfig {
     pub port: u16,
-    /// Jeton Bearer attendu ; `None` = aucune authentification (localhost).
-    pub token: Option<String>,
+    /// Jetons Bearer acceptés (plusieurs jetons permettent une rotation sans
+    /// coupure) ; vide = aucune authentification (localhost uniquement).
+    pub tokens: Vec<String>,
     /// Outils que l'API peut exposer. Vide = toute requête `tools` est refusée.
     /// Les outils bloqués sont ignorés même s'ils figurent ici (voir
     /// [`tool_policy`]).
     pub allowed_tools: Vec<String>,
+    /// Configuration TLS optionnelle (HTTPS sur le même port loopback).
+    pub tls: Option<TlsConfig>,
 }
 
 impl Default for ServerConfig {
     fn default() -> Self {
         Self {
             port: DEFAULT_PORT,
-            token: None,
+            tokens: Vec::new(),
             allowed_tools: Vec::new(),
+            tls: None,
         }
     }
 }
@@ -252,6 +276,118 @@ pub async fn start(
     start_with_listener(listener, backend, config).await
 }
 
+#[allow(deprecated)]
+fn build_tls_acceptor(tls: &TlsConfig) -> Result<tokio_rustls::TlsAcceptor, ServerError> {
+    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    let certs = rustls_pemfile::certs(&mut Cursor::new(&tls.cert_pem))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| ServerError::Tls(format!("certificat PEM illisible : {error}")))?;
+    if certs.is_empty() {
+        return Err(ServerError::Tls(
+            "aucun certificat PEM trouvé dans --tls-cert.".into(),
+        ));
+    }
+    let key = rustls_pemfile::private_key(&mut Cursor::new(&tls.key_pem))
+        .map_err(|error| ServerError::Tls(format!("clé privée PEM illisible : {error}")))?
+        .ok_or_else(|| ServerError::Tls("aucune clé privée PEM trouvée dans --tls-key.".into()))?;
+    let mut config = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|error| ServerError::Tls(error.to_string()))?
+        .with_no_client_auth()
+        .with_single_cert(certs, key)
+        .map_err(|error| ServerError::Tls(error.to_string()))?;
+    config.alpn_protocols = vec![b"http/1.1".to_vec()];
+    Ok(tokio_rustls::TlsAcceptor::from(Arc::new(config)))
+}
+
+/// Adresse distante exposée aux handlers (les implémentations `Connected`
+/// étant bloquées par les règles d'orphelinage pour `SocketAddr`, on utilise
+/// un type local commun aux écoutes HTTP et HTTPS).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PeerAddr(pub SocketAddr);
+
+impl PeerAddr {
+    pub fn ip(self) -> IpAddr {
+        self.0.ip()
+    }
+}
+
+impl axum::extract::connect_info::Connected<PeerAddr> for PeerAddr {
+    fn connect_info(remote_addr: PeerAddr) -> Self {
+        remote_addr
+    }
+}
+
+struct PlainListener {
+    inner: TcpListener,
+}
+
+impl axum::serve::Listener for PlainListener {
+    type Io = tokio::net::TcpStream;
+    type Addr = PeerAddr;
+
+    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
+        loop {
+            match self.inner.accept().await {
+                Ok((stream, addr)) => return (stream, PeerAddr(addr)),
+                Err(_) => {
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+            }
+        }
+    }
+
+    fn local_addr(&self) -> std::io::Result<Self::Addr> {
+        self.inner.local_addr().map(PeerAddr)
+    }
+}
+
+impl<'a> axum::extract::connect_info::Connected<axum::serve::IncomingStream<'a, PlainListener>>
+    for PeerAddr
+{
+    fn connect_info(stream: axum::serve::IncomingStream<'a, PlainListener>) -> Self {
+        *stream.remote_addr()
+    }
+}
+
+struct TlsListener {
+    inner: TcpListener,
+    acceptor: tokio_rustls::TlsAcceptor,
+}
+
+impl<'a> axum::extract::connect_info::Connected<axum::serve::IncomingStream<'a, TlsListener>>
+    for PeerAddr
+{
+    fn connect_info(stream: axum::serve::IncomingStream<'a, TlsListener>) -> Self {
+        *stream.remote_addr()
+    }
+}
+
+impl axum::serve::Listener for TlsListener {
+    type Io = tokio_rustls::server::TlsStream<tokio::net::TcpStream>;
+    type Addr = PeerAddr;
+
+    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
+        loop {
+            let (stream, addr) = match self.inner.accept().await {
+                Ok(pair) => pair,
+                Err(_) => {
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                    continue;
+                }
+            };
+            match self.acceptor.accept(stream).await {
+                Ok(stream) => return (stream, PeerAddr(addr)),
+                Err(_) => continue,
+            }
+        }
+    }
+
+    fn local_addr(&self) -> std::io::Result<Self::Addr> {
+        self.inner.local_addr().map(PeerAddr)
+    }
+}
+
 /// Démarre le serveur sur un listener déjà ouvert (port 0 = éphémère).
 pub async fn start_with_listener(
     listener: TcpListener,
@@ -261,18 +397,41 @@ pub async fn start_with_listener(
     let addr = listener
         .local_addr()
         .map_err(|error| ServerError::Io(error.to_string()))?;
+    let tls_acceptor = match config.tls.as_ref() {
+        Some(tls) => Some(build_tls_acceptor(tls)?),
+        None => None,
+    };
+    let scheme = if tls_acceptor.is_some() {
+        "https"
+    } else {
+        "http"
+    };
     let cancel = CancellationToken::new();
     let task_cancel = cancel.clone();
     let app = router(backend, config, addr.to_string());
     let task = tokio::spawn(async move {
-        let service = app.into_make_service_with_connect_info::<SocketAddr>();
-        let _ = axum::serve(listener, service)
-            .with_graceful_shutdown(async move { task_cancel.cancelled().await })
-            .await;
+        let service = app.into_make_service_with_connect_info::<PeerAddr>();
+        match tls_acceptor {
+            Some(acceptor) => {
+                let tls_listener = TlsListener {
+                    inner: listener,
+                    acceptor,
+                };
+                let _ = axum::serve(tls_listener, service)
+                    .with_graceful_shutdown(async move { task_cancel.cancelled().await })
+                    .await;
+            }
+            None => {
+                let plain_listener = PlainListener { inner: listener };
+                let _ = axum::serve(plain_listener, service)
+                    .with_graceful_shutdown(async move { task_cancel.cancelled().await })
+                    .await;
+            }
+        }
     });
     Ok(RunningServer {
         port: addr.port(),
-        url: format!("http://{BIND_ADDR}:{}", addr.port()),
+        url: format!("{scheme}://{BIND_ADDR}:{}", addr.port()),
         cancel,
         task,
     })
@@ -285,9 +444,16 @@ fn router(backend: Arc<dyn Backend>, config: ServerConfig, bind: String) -> Rout
         .map(|name| name.trim().to_string())
         .filter(|name| !name.is_empty() && !tool_policy::is_tool_blocked(name))
         .collect();
+    let mut tokens: Vec<String> = Vec::new();
+    for token in config.tokens {
+        let token = token.trim();
+        if !token.is_empty() && !tokens.iter().any(|existing| existing == token) {
+            tokens.push(token.to_string());
+        }
+    }
     let state = Arc::new(ServerState {
         backend,
-        token: config.token,
+        tokens,
         allowed_tools,
         bind,
     });
@@ -311,7 +477,7 @@ pub fn generate_token() -> String {
 
 struct ServerState {
     backend: Arc<dyn Backend>,
-    token: Option<String>,
+    tokens: Vec<String>,
     /// Allowlist effective (outils bloqués déjà retirés).
     allowed_tools: HashSet<String>,
     bind: String,
@@ -477,14 +643,20 @@ fn is_loopback(peer: IpAddr) -> bool {
 
 /// Vérifie le jeton et l'origine. Sans jeton, seule la boucle locale passe.
 fn authorize(state: &ServerState, headers: &HeaderMap, peer: IpAddr) -> Result<(), ApiError> {
-    if let Some(expected) = state.token.as_deref().filter(|value| !value.is_empty()) {
+    if !state.tokens.is_empty() {
         let provided = headers
             .get(axum::http::header::AUTHORIZATION)
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.strip_prefix("Bearer "))
             .map(str::trim)
             .unwrap_or("");
-        if !secure_eq(provided, expected) {
+        let mut authorized = false;
+        for expected in &state.tokens {
+            if secure_eq(provided, expected) {
+                authorized = true;
+            }
+        }
+        if !authorized {
             return Err(ApiError::unauthorized());
         }
         return Ok(());
@@ -509,7 +681,7 @@ async fn health(State(state): State<Arc<ServerState>>) -> Json<Value> {
 
 async fn models(
     State(state): State<Arc<ServerState>>,
-    connect: ConnectInfo<SocketAddr>,
+    connect: ConnectInfo<PeerAddr>,
     headers: HeaderMap,
 ) -> Response {
     if let Err(error) = authorize(&state, &headers, connect.0.ip()) {
@@ -1267,7 +1439,7 @@ fn usage_payload(usage: Usage) -> Value {
 
 async fn chat_completions(
     State(state): State<Arc<ServerState>>,
-    connect: ConnectInfo<SocketAddr>,
+    connect: ConnectInfo<PeerAddr>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -1701,7 +1873,7 @@ fn estimated_tokens(inputs: &[String]) -> u32 {
 
 async fn embeddings(
     State(state): State<Arc<ServerState>>,
-    connect: ConnectInfo<SocketAddr>,
+    connect: ConnectInfo<PeerAddr>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -1785,7 +1957,7 @@ struct CompletionRequest {
 
 async fn completions(
     State(state): State<Arc<ServerState>>,
-    connect: ConnectInfo<SocketAddr>,
+    connect: ConnectInfo<PeerAddr>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {

@@ -301,8 +301,9 @@ impl ServerManager {
             backend,
             ServerConfig {
                 port,
-                token: token.clone(),
+                tokens: token.clone().into_iter().collect(),
                 allowed_tools,
+                tls: None,
             },
         )
         .await

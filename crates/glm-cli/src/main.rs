@@ -67,7 +67,7 @@ Usage :
   glm doctor agents [--deep]        Liste les adaptateurs ; --deep sonde chaque binaire
   glm doctor benchmark [--model m]  Benchmark réel (latence, tok/s, VRAM/RAM)
   glm benchmark agents [options]    Benchmark reproductible de la Flotte (17 agents)
-  glm serve [--port 8765] [--token <jeton>]
+  glm serve [--port 8765] [--token <jeton>]... [--tls-cert <pem> --tls-key <pem>]
                                     Serveur local compatible OpenAI (127.0.0.1)
   glm models [--json]               Modèles des providers actifs
   glm chat \"question\" [--model m] [--provider id] [--json]
@@ -89,7 +89,9 @@ Options globales :
 
 Serveur local :
   - Écoute uniquement 127.0.0.1, port par défaut {port}.
-  - Jeton Bearer optionnel (--token ou GLM_SERVER_TOKEN), jamais affiché.
+  - Jetons Bearer optionnels (--token répétable, GLM_SERVER_TOKENS séparés par
+    des virgules, ou GLM_SERVER_TOKEN), jamais affichés.
+  - TLS optionnel (--tls-cert/--tls-key PEM) pour exposer HTTPS sur loopback.
   - Sans jeton, seules les connexions locales sont acceptées.
   - Endpoints : GET /health, GET /v1/models, POST /v1/chat/completions
     (JSON ou SSE `data:` + `[DONE]`), POST /v1/completions, POST /v1/embeddings.

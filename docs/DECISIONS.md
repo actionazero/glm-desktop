@@ -1067,3 +1067,21 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
   (plafond global des sous-agents moins `subagents.missionReserve`, minimum 1).
 - **Surcharge manuelle** : `missions.maxParallel` (1–8) reste prioritaire,
   borné par le plafond global des sous-agents.
+
+
+## D089 — Serveur headless multi-jetons et TLS optionnel
+
+- **Multi-jetons** : `ServerConfig.tokens: Vec<String>` remplace le jeton
+  unique ; `authorize` compare le Bearer à chaque jeton (comparaison en temps
+  constant) et accepte si l'un correspond. La CLI accepte `--token` répété,
+  `GLM_SERVER_TOKENS` (virgules/retours à la ligne) et conserve
+  `GLM_SERVER_TOKEN` en repli ; les doublons et jetons vides sont ignorés.
+- **TLS** : `TlsConfig` porte le certificat et la clé PEM ; `glm serve
+  --tls-cert/--tls-key` active HTTPS sur le même port loopback (ALPN HTTP/1.1,
+  rustls + ring, sans aws-lc). Un listener `TlsListener` implémente
+  `axum::serve::Listener` ; un type local `PeerAddr` contourne les règles
+  d'orphelinage de `Connected` pour partager les handlers HTTP/HTTPS.
+- **Application desktop** : reste en HTTP avec un jeton unique dans le
+  trousseau ; le durcissement multi-jetons/TLS cible le mode headless.
+- **Tests** : rotation de deux jetons, rejet des jetons absents/invalides,
+  HTTPS avec paire PEM de test, refus d'un matériel TLS invalide.

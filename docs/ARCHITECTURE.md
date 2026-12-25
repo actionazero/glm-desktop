@@ -654,12 +654,16 @@ confirmation explicite de l'utilisateur.
 
 Le même serveur `glm-server` est exposé sans interface par `glm serve`
 (voir `docs/HEADLESS.md`) : unité systemd utilisateur
-`packaging/glm-desktop-server.service`, jeton via `GLM_SERVER_TOKEN`, écoute
-loopback et accès distant par tunnel SSH.
+`packaging/glm-desktop-server.service`, plusieurs jetons via `--token` répété
+ou `GLM_SERVER_TOKENS` (rotation sans coupure), TLS optionnel PEM
+(`--tls-cert`/`--tls-key`), écoute loopback et accès distant par tunnel SSH.
+Côté axum, les écoutes HTTP et HTTPS partagent un type d'adresse local
+`PeerAddr` (contrainte d'orphelinage de `Connected`) et le listener TLS
+enveloppe `TcpListener` + `tokio-rustls` avec ALPN HTTP/1.1.
 
-Le crate `glm-server` expose un serveur HTTP local (axum, `127.0.0.1`
-uniquement) partagé par l'application (`Réglages → Serveur local`) et la CLI
-(`glm serve`). Il ne dépend pas de Tauri : le backend est un trait réalisé deux
+Le crate `glm-server` expose un serveur HTTP/HTTPS local (axum, `127.0.0.1`
+uniquement) partagé par l'application (`Réglages → Serveur local`, HTTP et
+jeton unique) et la CLI (`glm serve`, multi-jetons et TLS PEM optionnels). Il ne dépend pas de Tauri : le backend est un trait réalisé deux
 fois, une fois avec la base + le trousseau de l'application, une fois par la
 CLI.
 
