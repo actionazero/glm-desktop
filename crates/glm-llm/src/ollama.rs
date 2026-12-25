@@ -549,6 +549,65 @@ fn parse_line(line: &str) -> Result<Vec<ChatEvent>, LlmError> {
     Ok(events)
 }
 
+/// Implémentation du trait `Provider` pour Ollama (aucune régression).
+#[derive(Clone)]
+pub struct OllamaProvider {
+    client: Arc<OllamaClient>,
+    base_url: String,
+}
+
+impl OllamaProvider {
+    pub fn new(base_url: &str, _api_key: Option<String>, num_ctx: Option<u32>) -> Self {
+        let base_url = base_url.trim_end_matches('/').to_string();
+        Self {
+            client: Arc::new(OllamaClient::with_num_ctx(Some(base_url.clone()), num_ctx)),
+            base_url,
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl Provider for OllamaProvider {
+    fn protocol(&self) -> Protocol {
+        Protocol::Ollama
+    }
+
+    fn base_url(&self) -> String {
+        self.base_url.clone()
+    }
+
+    async fn list_models(&self) -> Result<Vec<ModelInfo>, LlmError> {
+        self.client.list_models().await
+    }
+
+    async fn chat_with_options(
+        &self,
+        model: &str,
+        messages: Vec<Message>,
+        tools: Vec<ToolDefinition>,
+        options: SamplingOptions,
+        cancel: CancellationToken,
+    ) -> Result<ChatStream, LlmError> {
+        Ok(self.client.clone().spawn_chat_with_options(
+            model.to_string(),
+            messages,
+            tools,
+            options,
+            cancel,
+        ))
+    }
+
+    async fn test_connection(&self) -> Result<ProviderHealth, LlmError> {
+        let started = std::time::Instant::now();
+        let models = self.client.list_models().await?;
+        Ok(ProviderHealth {
+            latency_ms: started.elapsed().as_millis(),
+            version: None,
+            models: models.len(),
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -909,64 +968,5 @@ mod tests {
         }
 
         assert!(text.to_uppercase().contains("OK"), "réponse : {text:?}");
-    }
-}
-
-/// Implémentation du trait `Provider` pour Ollama (aucune régression).
-#[derive(Clone)]
-pub struct OllamaProvider {
-    client: Arc<OllamaClient>,
-    base_url: String,
-}
-
-impl OllamaProvider {
-    pub fn new(base_url: &str, _api_key: Option<String>, num_ctx: Option<u32>) -> Self {
-        let base_url = base_url.trim_end_matches('/').to_string();
-        Self {
-            client: Arc::new(OllamaClient::with_num_ctx(Some(base_url.clone()), num_ctx)),
-            base_url,
-        }
-    }
-}
-
-#[async_trait::async_trait]
-impl Provider for OllamaProvider {
-    fn protocol(&self) -> Protocol {
-        Protocol::Ollama
-    }
-
-    fn base_url(&self) -> String {
-        self.base_url.clone()
-    }
-
-    async fn list_models(&self) -> Result<Vec<ModelInfo>, LlmError> {
-        self.client.list_models().await
-    }
-
-    async fn chat_with_options(
-        &self,
-        model: &str,
-        messages: Vec<Message>,
-        tools: Vec<ToolDefinition>,
-        options: SamplingOptions,
-        cancel: CancellationToken,
-    ) -> Result<ChatStream, LlmError> {
-        Ok(self.client.clone().spawn_chat_with_options(
-            model.to_string(),
-            messages,
-            tools,
-            options,
-            cancel,
-        ))
-    }
-
-    async fn test_connection(&self) -> Result<ProviderHealth, LlmError> {
-        let started = std::time::Instant::now();
-        let models = self.client.list_models().await?;
-        Ok(ProviderHealth {
-            latency_ms: started.elapsed().as_millis(),
-            version: None,
-            models: models.len(),
-        })
     }
 }
