@@ -103,6 +103,24 @@ pub fn max_parallel(db: &Db) -> usize {
         .clamp(glm_memory::SUBAGENT_PARALLEL_MIN, MAX_SUBAGENTS as u32) as usize
 }
 
+/// Réglage de créneaux réservés hors missions (chat, outils) pour éviter
+/// qu'une mission parallèle n'affame le reste de l'application.
+pub const MISSION_RESERVE_KEY: &str = "subagents.missionReserve";
+
+/// Parallélisme effectif d'une mission : plafond global moins les créneaux
+/// réservés (1 par défaut), avec au moins un créneau pour la mission.
+pub fn mission_parallel(db: &Db) -> usize {
+    let total = max_parallel(db);
+    let reserve = db
+        .get_setting(MISSION_RESERVE_KEY)
+        .ok()
+        .flatten()
+        .and_then(|value| value.trim().parse::<u32>().ok())
+        .unwrap_or(1)
+        .min(MAX_SUBAGENTS as u32) as usize;
+    total.saturating_sub(reserve).max(1)
+}
+
 /// Enregistre le parallélisme maximal (1–8) et retourne la valeur validée.
 pub fn set_max_parallel(db: &Db, value: u32) -> Result<u32, String> {
     if !(glm_memory::SUBAGENT_PARALLEL_MIN..=glm_memory::SUBAGENT_PARALLEL_MAX).contains(&value) {
@@ -1491,6 +1509,24 @@ mod tests {
             target,
             ("provider-actif".to_string(), "modele-actif".to_string())
         );
+    }
+
+    #[test]
+    fn mission_parallel_reserves_a_slot_for_the_rest_of_the_app() {
+        let db = Db::open_in_memory().expect("db");
+        // Défaut : 4 sous-agents au total, 1 réservé → 3 pour une mission.
+        assert_eq!(max_parallel(&db), 4);
+        assert_eq!(mission_parallel(&db), 3);
+        db.set_setting(MISSION_RESERVE_KEY, "2").expect("réserve");
+        assert_eq!(mission_parallel(&db), 2);
+        db.set_setting(MISSION_RESERVE_KEY, "99").expect("réserve");
+        assert_eq!(
+            mission_parallel(&db),
+            1,
+            "au moins un créneau pour la mission"
+        );
+        set_max_parallel(&db, 1).expect("max 1");
+        assert_eq!(mission_parallel(&db), 1);
     }
 
     #[test]

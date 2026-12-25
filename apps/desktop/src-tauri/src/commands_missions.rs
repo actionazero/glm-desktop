@@ -25,3 +25,9 @@ pub fn mission_detail(
         .get(&id)
         .map(|mission| mission.detail(&state.db)))
 }
+
+#[tauri::command(async)]
+pub fn mission_cancel(state: State<'_, AppState>, id: String) -> Result<MissionDetail, String> {
+    let mission = state.missions.cancel(&state, &id)?;
+    Ok(mission.detail(&state.db))
+}

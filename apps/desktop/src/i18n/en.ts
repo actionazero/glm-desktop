@@ -438,6 +438,23 @@ export const en: Record<MessageKey, string> = {
   "settings.general.toolRouting": "Tool routing",
   "settings.general.toolRoutingHint":
     "Exposes only the core set and loads other tools on demand via search_tools. Disable to send the full catalog every turn.",
+  "settings.general.toolRoutingSemantic": "Semantic tool routing",
+  "settings.general.toolRoutingSemanticHint":
+    "Hybrid BM25 + nomic-embed-text embeddings through Ollama (SQLite cache, deterministic local fallback). Disable to use local routing only.",
+  "settings.general.ollamaTitle": "Local performance (Ollama)",
+  "settings.general.ollamaHint":
+    "Speculative decoding and KV/prompt cache across turns; glm-spec-* aliases are prepared at startup.",
+  "settings.general.speculative": "Speculative decoding",
+  "settings.general.speculativeHint":
+    "Uses a separate draft model through a glm-spec-* alias (automatic fallback to the base model).",
+  "settings.general.speculativeModel": "Draft model",
+  "settings.general.speculativeModelHint":
+    "Ollama model name or local GGUF path; “off” disables it.",
+  "settings.general.speculativeTokens": "Draft tokens (draft_num_predict)",
+  "settings.general.speculativeTokensHint": "Draft tokens per step (0–16; 0 disables drafting).",
+  "settings.general.keepAlive": "Model keep-alive",
+  "settings.general.keepAliveHint":
+    "How long Ollama keeps the model and KV/prompt cache warm (e.g. 30m, 2h, -1); 0 or empty for Ollama default.",
   "settings.general.reset": "Reset settings",
   "settings.general.resetHint": "Theme, language and providers are kept.",
   "settings.general.resetConfirm":
@@ -882,6 +899,7 @@ export const en: Record<MessageKey, string> = {
   "costs.chart.orchestration": "Orchestration",
   "missions.title": "Internal missions",
   "missions.subtitle": "Persistent chat scheduler: steps, worktrees, costs and verification.",
+  "missions.cancel": "Cancel mission",
   "missions.refresh": "Refresh",
   "missions.loading": "Loading missions…",
   "missions.empty":

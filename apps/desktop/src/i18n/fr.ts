@@ -447,6 +447,24 @@ export const fr = {
   "settings.general.toolRouting": "Routage des outils",
   "settings.general.toolRoutingHint":
     "N'expose que le socle et charge les autres outils à la demande via search_tools. Désactive pour renvoyer tout le catalogue à chaque tour.",
+  "settings.general.toolRoutingSemantic": "Routage sémantique des outils",
+  "settings.general.toolRoutingSemanticHint":
+    "Recherche hybride BM25 + embeddings nomic-embed-text via Ollama (cache SQLite, repli local déterministe). Désactive pour revenir au routage local.",
+  "settings.general.ollamaTitle": "Performance locale (Ollama)",
+  "settings.general.ollamaHint":
+    "Décodage spéculatif et cache KV/prompt entre les tours ; les alias glm-spec-* sont préparés au démarrage.",
+  "settings.general.speculative": "Décodage spéculatif",
+  "settings.general.speculativeHint":
+    "Utilise un modèle brouillon séparé via un alias glm-spec-* (repli automatique sur le modèle de base).",
+  "settings.general.speculativeModel": "Modèle brouillon",
+  "settings.general.speculativeModelHint":
+    "Nom de modèle Ollama ou chemin GGUF local ; « off » pour désactiver.",
+  "settings.general.speculativeTokens": "Jetons brouillon (draft_num_predict)",
+  "settings.general.speculativeTokensHint":
+    "Jetons proposés par pas (0 à 16 ; 0 désactive le brouillon).",
+  "settings.general.keepAlive": "Maintien du modèle (keep_alive)",
+  "settings.general.keepAliveHint":
+    "Durée de rétention du modèle et du cache KV/prompt (ex. 30m, 2h, -1) ; 0 ou vide pour le défaut Ollama.",
   "settings.general.reset": "Réinitialiser les réglages",
   "settings.general.resetHint": "Thème, langue et providers sont conservés.",
   "settings.general.resetConfirm":
@@ -896,6 +914,7 @@ export const fr = {
   "costs.chart.orchestration": "Orchestration",
   "missions.title": "Missions internes",
   "missions.subtitle": "Scheduler persistant du chat : étapes, worktrees, coûts et vérification.",
+  "missions.cancel": "Annuler la mission",
   "missions.refresh": "Actualiser",
   "missions.loading": "Chargement des missions…",
   "missions.empty":

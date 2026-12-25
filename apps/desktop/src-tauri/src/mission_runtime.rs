@@ -1170,6 +1170,44 @@ impl MissionManager {
         Ok(mission)
     }
 
+    /// Annule une mission active : passe son état en `canceled`, annule les
+    /// sous-agents associés (le scheduler termine proprement ses tâches en vol)
+    /// et notifie l'interface.
+    pub fn cancel(&self, state: &AppState, id: &str) -> Result<MissionState, String> {
+        let mission = self
+            .get(id)
+            .ok_or_else(|| "Mission introuvable.".to_string())?;
+        if is_terminal_status(&mission.status) {
+            return Ok(mission);
+        }
+        let mut subagent_ids: HashSet<String> = HashSet::new();
+        for task in &mission.tasks {
+            if let Some(subagent_id) = &task.subagent_id {
+                subagent_ids.insert(subagent_id.clone());
+            }
+            for subagent_id in &task.subagent_ids {
+                subagent_ids.insert(subagent_id.clone());
+            }
+        }
+        for subagent_id in subagent_ids {
+            state.subagents.cancel(&subagent_id);
+        }
+        let updated = self.update(id, |mission| {
+            mission.status = "canceled".to_string();
+            mission.finished_at = Some(now_ms());
+            mission.error = Some("Mission annulée par l'utilisateur.".to_string());
+        })?;
+        if let Some(app) = state
+            .app_handle
+            .lock()
+            .ok()
+            .and_then(|handle| handle.clone())
+        {
+            self.publish(&app, state, &updated);
+        }
+        Ok(updated)
+    }
+
     pub async fn wait(&self, id: &str, timeout_secs: u64) -> Option<MissionState> {
         let timeout = Duration::from_secs(timeout_secs.clamp(1, 600));
         let deadline = Instant::now() + timeout;
@@ -1284,7 +1322,7 @@ impl MissionManager {
                     continue;
                 }
             } else {
-                let limit = crate::subagents::max_parallel(&state.db).max(1);
+                let limit = crate::subagents::mission_parallel(&state.db).max(1);
                 // Tâches restaurées après redémarrage : elles sont déjà
                 // `running` mais n'ont pas encore de pilote dans ce processus.
                 for task in mission.tasks.iter().filter(|task| task.status == "running") {
@@ -2594,6 +2632,30 @@ mod tests {
         let mut without_fix = state.clone();
         without_fix.tasks.retain(|task| task.id == "t1");
         assert!(build_failure_lesson(&without_fix, &context).is_none());
+    }
+
+    #[test]
+    fn cancel_marks_an_active_mission_terminal_idempotently() {
+        let db = glm_memory::Db::open_in_memory().expect("db");
+        let app_state = AppState::new(db);
+        let manager = app_state.missions.clone();
+        let mut state = mission(vec![task("t1", &[])]);
+        state.status = "running".into();
+        state.tasks[0].status = "running".into();
+        manager
+            .lock_missions()
+            .insert(state.id.clone(), state.clone());
+
+        let canceled = manager.cancel(&app_state, &state.id).expect("annulation");
+        assert_eq!(canceled.status, "canceled");
+        assert!(canceled.finished_at.is_some());
+        assert!(canceled
+            .error
+            .as_deref()
+            .is_some_and(|error| error.contains("annulée")));
+        // Idempotent sur une mission déjà terminale.
+        let again = manager.cancel(&app_state, &state.id).expect("idempotent");
+        assert_eq!(again.status, "canceled");
     }
 
     #[tokio::test]

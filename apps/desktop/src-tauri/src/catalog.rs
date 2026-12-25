@@ -17,7 +17,7 @@ use tauri::State;
 use crate::state::AppState;
 
 const CATALOG_SOURCE: &str = include_str!("../../../../catalog/index.json");
-const CATALOG_PUBLIC_KEY: &str = "untrusted comment: minisign public key: 54160B0A4907BB1F\nRWQfuwdJCgsWVKjZpo7pA3R8N+kl2AvoeUVOtSvbN+ahPJt+VOZsPr8d";
+const CATALOG_PUBLIC_KEY: &str = "untrusted comment: minisign public key: 261A6BEF927A2A7B\nRWR7KnqS72saJoDW7S1Bfil6OXPujj6jWXXS5PbUHW7ylXv6gHMkm7n5";
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]

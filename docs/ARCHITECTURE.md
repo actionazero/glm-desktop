@@ -403,8 +403,11 @@ Le mode automatique et persistant est fourni par `mission_runtime` :
   même planificateur DAG, crée un worktree d'intégration et enregistre l'état
   JSON de la mission dans la table `missions` (schéma SQLite v34). Le scheduler
   exécute en parallèle toutes les tâches prêtes dont les dépendances sont
-  intégrées, dans la limite du réglage de parallélisme des sous-agents (1–8,
-  défaut 4). Un `JoinSet` pilote les tâches en vol et recolte leurs résultats ;
+  intégrées, dans la limite de `subagents::mission_parallel` : plafond global
+  des sous-agents (1–8, défaut 4) moins `subagents.missionReserve` (défaut 1,
+  au moins un créneau pour la mission) pour ne pas affamer le chat. Un `JoinSet`
+  pilote les tâches en vol et recolte leurs résultats ; `mission_cancel` passe
+  une mission active en `canceled`, annule ses sous-agents et notifie l'UI ;
 - chaque tâche reçoit son propre worktree, créé depuis le HEAD courant de la
   branche d'intégration. Le sous-agent travaille dans ce worktree avec le rôle
   du plan. À la fin, le diff complet est appliqué au worktree d'intégration
@@ -479,8 +482,9 @@ constantes, modules, macros), imports et appels. Les tables `code_files`,
 `code_symbols`, `code_imports` et `code_calls` (migration SQLite v37) sont
 remplacées par fichier de façon incrémentale via `mtime`/taille ; les fichiers
 supprimés sont retirés. `code_search` interroge symboles, imports, appelants
-et appelés sans relire les fichiers entiers ; le corpus texte reste couvert
-par le RAG classique.
+et appelés sans relire les fichiers entiers et déclenche une indexation
+automatique si le dépôt Git courant n'a encore aucun fichier indexé ; le corpus
+texte reste couvert par le RAG classique.
 
 ### Leçons de missions par dépôt
 
@@ -925,3 +929,17 @@ intégrations CLI/serveur, aux flux internes ou à la compatibilité :
 `search_messages_hybrid` (sidebar + palette), `delete_mcp_server` (McpView),
 `restore_builtin_skill` (SkillsView) et `get_agent_run` (bouton Actualiser de
 la flotte) sont désormais câblés côté UI.
+
+
+## Durcissement post-2.23.0 (Unreleased)
+
+- **Catalogue local** : la clé Minisign du catalogue est alignée sur la nouvelle
+  clé `261A6BEF927A2A7B` et les 7 entrées de `catalog/index.json` sont
+  re-signées (l'ancienne clé privée n'était plus disponible).
+- **Missions** : annulation (`mission_cancel`) et créneaux réservés hors
+  missions (`subagents.missionReserve`, défaut 1).
+- **Réglages** : interrupteur de routage sémantique et section « Performance
+  locale (Ollama) » (`keep_alive`, décodage spéculatif, modèle brouillon,
+  jetons) dans Réglages → Général.
+- **Tests** : pool Vitest `vmThreads` et timeouts 30 s ; tests live ignorés
+  `nomic-embed-text` et alias spéculatif ; test unitaire du masquage Galerie.

@@ -147,7 +147,7 @@ use commands_memory::{
     session_injected_memories, user_memory_clear, user_memory_delete, user_memory_list,
     user_memory_set_enabled, user_memory_toggle_pin, user_memory_upsert,
 };
-use commands_missions::{mission_detail, missions_list};
+use commands_missions::{mission_cancel, mission_detail, missions_list};
 use commands_palette::palette_search;
 use commands_profiles::{
     subagent_profile_delete, subagent_profile_save, subagent_profiles_list, tools_catalog,
@@ -401,6 +401,7 @@ pub fn run() {
             start_fleet,
             missions_list,
             mission_detail,
+            mission_cancel,
             list_agent_runs,
             list_fleet_tasks,
             list_fleet_replans,

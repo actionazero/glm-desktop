@@ -116,7 +116,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "code_search".into(),
-                description: "Recherche dans l'index syntaxique Tree-sitter : symboles par nom/qualifié/signature (kind optionnel : function, method, class, struct, trait, interface, enum, type, constant, module, macro), ou relations (relation=callers|callees pour le graphe d'appels, relation=imports). Renvoie fichier:ligne, kind et signature pour éviter de lire des fichiers entiers.".into(),
+                description: "Recherche dans l'index syntaxique Tree-sitter : symboles par nom/qualifié/signature (kind optionnel : function, method, class, struct, trait, interface, enum, type, constant, module, macro), ou relations (relation=callers|callees pour le graphe d'appels, relation=imports). Si le dépôt Git courant n'est pas encore indexé, il est indexé automatiquement avant la recherche. Renvoie fichier:ligne, kind et signature pour éviter de lire des fichiers entiers.".into(),
                 parameters: schema(
                     json!({
                         "query": {

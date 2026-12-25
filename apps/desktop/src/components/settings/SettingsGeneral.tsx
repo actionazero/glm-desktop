@@ -41,6 +41,62 @@ export function SettingsGeneral() {
         label={t("settings.general.toolRouting")}
         hint={t("settings.general.toolRoutingHint")}
       />
+      <Toggle
+        checked={get("agent.toolRoutingSemantic", "true") !== "false"}
+        onChange={(value) => update("agent.toolRoutingSemantic", value ? "true" : "false")}
+        label={t("settings.general.toolRoutingSemantic")}
+        hint={t("settings.general.toolRoutingSemanticHint")}
+      />
+      <div className="settings-subsection">
+        <h4>{t("settings.general.ollamaTitle")}</h4>
+        <p className="settings-footnote">{t("settings.general.ollamaHint")}</p>
+        <Toggle
+          checked={get("ollama.speculativeEnabled", "true") !== "false"}
+          onChange={(value) => update("ollama.speculativeEnabled", value ? "true" : "false")}
+          label={t("settings.general.speculative")}
+          hint={t("settings.general.speculativeHint")}
+        />
+        <div className="setting-row">
+          <div>
+            <strong>{t("settings.general.speculativeModel")}</strong>
+            <p>{t("settings.general.speculativeModelHint")}</p>
+          </div>
+          <input
+            type="text"
+            aria-label={t("settings.general.speculativeModel")}
+            value={get("ollama.speculativeDraftModel", "lfm3:1.7b")}
+            placeholder="lfm3:1.7b"
+            onChange={(event) => update("ollama.speculativeDraftModel", event.target.value)}
+          />
+        </div>
+        <div className="setting-row">
+          <div>
+            <strong>{t("settings.general.speculativeTokens")}</strong>
+            <p>{t("settings.general.speculativeTokensHint")}</p>
+          </div>
+          <input
+            type="number"
+            aria-label={t("settings.general.speculativeTokens")}
+            min={0}
+            max={16}
+            value={get("ollama.speculativeDraftTokens", "4")}
+            onChange={(event) => update("ollama.speculativeDraftTokens", event.target.value)}
+          />
+        </div>
+        <div className="setting-row">
+          <div>
+            <strong>{t("settings.general.keepAlive")}</strong>
+            <p>{t("settings.general.keepAliveHint")}</p>
+          </div>
+          <input
+            type="text"
+            aria-label={t("settings.general.keepAlive")}
+            value={get("ollama.keepAlive", "30m")}
+            placeholder="30m"
+            onChange={(event) => update("ollama.keepAlive", event.target.value)}
+          />
+        </div>
+      </div>
       <div className="settings-subsection">
         <h4>{t("settings.general.budgetTitle")}</h4>
         <p className="settings-footnote">{t("settings.general.budgetHint")}</p>

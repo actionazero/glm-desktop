@@ -1,4 +1,5 @@
 use super::*;
+use std::process::Command;
 
 /// Refuse les fichiers sensibles, y compris lorsqu'ils sont atteints par un
 /// lien symbolique ou un chemin relatif au sandbox.
@@ -287,6 +288,28 @@ async fn execute_raw(
                     .and_then(|raw| std::fs::canonicalize(raw).ok())
                     .map(|path| path.to_string_lossy().into_owned()),
             };
+            if let Some(root_key) = root.as_deref() {
+                let already_indexed = state
+                    .db
+                    .code_files_for_root(root_key)
+                    .map(|files| !files.is_empty())
+                    .unwrap_or(false);
+                let root_path = PathBuf::from(root_key);
+                let is_git = Command::new("git")
+                    .arg("-C")
+                    .arg(&root_path)
+                    .args(["rev-parse", "--is-inside-work-tree"])
+                    .output()
+                    .map(|output| output.status.success())
+                    .unwrap_or(false);
+                if !already_indexed && is_git {
+                    let db = state.db.clone();
+                    let _ = tokio::task::spawn_blocking(move || {
+                        crate::code_index::index_repository(&db, &root_path, false)
+                    })
+                    .await;
+                }
+            }
             if matches!(relation, "callers" | "callees") {
                 if query.is_empty() {
                     return Err("query (nom du symbole) est requis pour callers/callees.".into());

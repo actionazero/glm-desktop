@@ -98,4 +98,28 @@ mod tests {
         assert!(!should_skip_model("gemma4:e2b", "lfm3:1.7b"));
         assert!(!should_skip_model("gemma4:9b", "lfm3:1.7b"));
     }
+
+    #[tokio::test]
+    #[ignore = "nécessite Ollama avec gemma4:e2b et lfm3:1.7b installés"]
+    async fn live_creates_speculative_alias_and_cleans_up() {
+        // Utilise 5 jetons pour créer un alias distinct de celui préparé par
+        // l'application (d4) et ne pas l'écraser pendant le test.
+        let alias = ensure_speculative_alias(DEFAULT_BASE_URL, "gemma4:e2b", "lfm3:1.7b", 5)
+            .await
+            .expect("alias spéculatif");
+        assert!(alias.starts_with("glm-spec-"));
+        let client = OllamaClient::new(Some(DEFAULT_BASE_URL.to_string()));
+        let modelfile = client.modelfile(&alias).await.expect("modelfile alias");
+        assert!(modelfile.contains("DRAFT "), "{modelfile}");
+        assert!(
+            modelfile.contains("PARAMETER draft_num_predict 5"),
+            "{modelfile}"
+        );
+        let status = std::process::Command::new("ollama")
+            .args(["rm", alias.as_str()])
+            .env("OLLAMA_HOST", DEFAULT_BASE_URL)
+            .status()
+            .expect("ollama rm");
+        assert!(status.success(), "nettoyage de l'alias échoué");
+    }
 }

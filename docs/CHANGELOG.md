@@ -2,6 +2,35 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [Unreleased]
+
+### Ajouté
+- **Annulation de mission** : commande `mission_cancel`, bouton dans la vue
+  Missions, annulation des sous-agents associés et statut `canceled`.
+- **Réservation de créneaux hors missions** : `subagents.missionReserve`
+  (défaut 1) pour que les missions parallèles n'affament pas le chat.
+- **Réglages UI** : routage sémantique des outils et section « Performance
+  locale (Ollama) » (spéculatif, modèle brouillon, jetons, `keep_alive`) dans
+  Réglages → Général.
+- **Indexation automatique** : `code_search` indexe le dépôt Git courant s'il
+  n'a encore aucun fichier indexé.
+- **Tests live** : `nomic-embed-text` via Ollama et alias spéculatif
+  `gemma4:e2b` + `lfm3:1.7b` (ignorés par défaut, vérifiés avec `--ignored`).
+
+### Sécurité
+- **Catalogue local** : clé publique Minisign mise à jour vers
+  `261A6BEF927A2A7B` et 7 entrées `catalog/index.json` re-signées.
+
+### Correction
+- **Tests frontend** : pool Vitest `vmThreads` et timeouts 30 s pour éviter
+  les dépassements sous charge CPU.
+
+### Vérifié
+- `cargo test --workspace` : **710 passés / 0 échec / 26 ignorés** ;
+  tests live `--ignored` : routage `nomic-embed-text` et alias spéculatif OK.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (**351 tests**, ~12 s), `pnpm build`
+  et `pnpm e2e` (**40 tests**) : OK ; clippy et fmt OK.
+
 ## [2.23.0] — 2026-12-25
 
 ### Ajouté

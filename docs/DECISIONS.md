@@ -986,3 +986,20 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
   Minisign est embarquée dans `updater.rs` (fixture de test re-signée).
 - **Documentation** : `docs/RELEASE.md`, `README.md`, `SECURITY.md` mis à jour ;
   la note personnelle `Documents/GLMBOX/Clées/clé glm desktop` est actualisée.
+
+
+## D084 — Durcissement post-2.23.0
+
+- **Catalogue** : la clé publique Minisign de `catalog.rs` passe à
+  `261A6BEF927A2A7B` (même clé que l'updater) et `catalog/index.json` est
+  re-signé avec la clé privée du Secret Service ; tests de vérification et de
+  rejet de falsification inchangés.
+- **Tests** : `vitest.config.ts` passe en pool `vmThreads` avec timeouts 30 s ;
+  deux tests `#[ignore]` documentent et vérifient en live le routage sémantique
+  `nomic-embed-text` et la création/nettoyage d'un alias spéculatif Ollama.
+- **Missions** : `MissionManager::cancel` (`mission_cancel` côté Tauri) annule
+  les sous-agents et marque la mission `canceled` ; le scheduler utilise
+  `mission_parallel` (plafond global moins `subagents.missionReserve`, défaut 1).
+- **Code** : `code_search` indexe automatiquement un dépôt Git non encore indexé.
+- **UI** : Réglages → Général expose le routage sémantique et les réglages de
+  performance Ollama ; la vue Missions propose l'annulation d'une mission active.

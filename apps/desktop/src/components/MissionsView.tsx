@@ -47,7 +47,7 @@ function taskDuration(task: MissionTaskView): string {
   return formatDuration((task.finishedAt ?? Date.now()) - task.startedAt);
 }
 
-function DetailView({ detail }: { detail: MissionDetail }) {
+function DetailView({ detail, onCancel }: { detail: MissionDetail; onCancel?: () => void }) {
   const locale = useAppStore((state) => state.locale);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
@@ -65,7 +65,14 @@ function DetailView({ detail }: { detail: MissionDetail }) {
           </span>
           <h3>{detail.goal}</h3>
         </div>
-        <span className="mission-detail-id">{detail.id}</span>
+        <div className="mission-detail-actions">
+          {onCancel && (
+            <button type="button" className="cta-button" onClick={onCancel}>
+              {t("missions.cancel")}
+            </button>
+          )}
+          <span className="mission-detail-id">{detail.id}</span>
+        </div>
       </header>
       {detail.acceptance && (
         <p className="mission-acceptance">
@@ -270,6 +277,7 @@ export function MissionsView() {
   const load = useMissionsStore((state) => state.load);
   const select = useMissionsStore((state) => state.select);
   const refresh = useMissionsStore((state) => state.refresh);
+  const cancel = useMissionsStore((state) => state.cancel);
   const firstMissionGuideDismissed = useAppStore((state) => state.firstMissionGuideDismissed);
   const dismissFirstMissionGuide = useAppStore((state) => state.dismissFirstMissionGuide);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
@@ -376,7 +384,14 @@ export function MissionsView() {
             {detailLoading && !detail ? (
               <p className="missions-footnote">{t("missions.loading")}</p>
             ) : detail ? (
-              <DetailView detail={detail} />
+              <DetailView
+                detail={detail}
+                onCancel={
+                  detail.status === "running" || detail.status === "verifying"
+                    ? () => void cancel(detail.id)
+                    : undefined
+                }
+              />
             ) : (
               <p className="missions-footnote">{t("missions.noSelection")}</p>
             )}

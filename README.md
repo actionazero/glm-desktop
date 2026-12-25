@@ -374,24 +374,27 @@ Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
 
 - **Canaux pris en charge** : paquet Arch local et AppImage uniquement.
 - **Missions** : les tâches indépendantes d'une même mission s'exécutent en
-  parallèle dans leurs worktrees isolés (borné par le réglage de parallélisme
-  des sous-agents, 1–8, défaut 4) ; l'intégration sur la branche de mission et
-  la persistance restent sérialisées. Une preuve déterministe (`verify_command`
-  ou `fleet.testCommand`) est obligatoire dès qu'une mission modifie des
-  fichiers.
+  parallèle dans leurs worktrees isolés, avec un créneau réservé au chat
+  (`subagents.missionReserve`, défaut 1 : 3 tâches simultanées pour un plafond
+  de 4) ; l'intégration sur la branche de mission et la persistance restent
+  sérialisées. Une mission active peut être annulée depuis la vue Missions ;
+  une preuve déterministe (`verify_command` ou `fleet.testCommand`) est
+  obligatoire dès qu'une mission modifie des fichiers.
 - **Routage d'outils** : la découverte via `search_tools` est hybride (BM25 sur
   le nom/la description avec synonymes bilingues + embeddings sémantiques
   `nomic-embed-text` via Ollama, cache SQLite partagé avec les documents ;
   repli local déterministe si le provider est indisponible, fusion RRF). Le
-  réglage `agent.toolRouting`, `agent.toolRoutingSemantic` et
-  `GLM_DISABLE_TOOL_ROUTER` / `GLM_DISABLE_SEMANTIC_TOOL_ROUTER` permettent de
-  revenir au catalogue complet ou au routage lexical local.
+  réglage `agent.toolRouting`, `agent.toolRoutingSemantic` (exposés dans
+  Réglages → Général) et `GLM_DISABLE_TOOL_ROUTER` /
+  `GLM_DISABLE_SEMANTIC_TOOL_ROUTER` permettent de revenir au catalogue complet
+  ou au routage lexical local.
 - **Index de code Tree-sitter** : `code_index` analyse de façon incrémentale
   les fichiers Rust, Python, JavaScript/TypeScript/TSX et Go (≤ 512 Ko/fichier,
   2 000 fichiers max) pour stocker symboles, imports et appels dans SQLite
   (schéma v37) ; `code_search` interroge symboles, imports, appelants et
-  appelés. Les langages hors de cette liste restent indexés par le RAG texte
-  classique.
+  appelés ; dans un dépôt Git non encore indexé, la première recherche
+  déclenche l'indexation automatique. Les langages hors de cette liste restent
+  indexés par le RAG texte classique.
 - **Décodage spéculatif & cache KV Ollama** : activé par défaut quand un modèle
   brouillon est disponible (`ollama.speculativeEnabled`, défaut
   `lfm3:1.7b`, `draft_num_predict` 4) ; un Modelfile dérivé `glm-spec-<base>-<draft>`

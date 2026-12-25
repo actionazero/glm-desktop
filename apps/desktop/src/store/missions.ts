@@ -13,6 +13,7 @@ interface MissionsState {
   load: () => Promise<void>;
   select: (id: string) => Promise<void>;
   refresh: () => Promise<void>;
+  cancel: (id: string) => Promise<void>;
   setError: (message: string | null) => void;
 }
 
@@ -59,6 +60,16 @@ export const useMissionsStore = create<MissionsState>()((set, get) => ({
 
   refresh: async () => {
     await get().load();
+  },
+
+  cancel: async (id) => {
+    if (!inTauri()) return;
+    try {
+      await invoke("mission_cancel", { id });
+      await get().load();
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
   },
 
   setError: (message) => set({ error: message }),

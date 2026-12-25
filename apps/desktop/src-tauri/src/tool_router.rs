@@ -863,6 +863,38 @@ mod tests {
         assert!(text.contains("generate_image"));
     }
 
+    #[tokio::test]
+    #[ignore = "nécessite Ollama avec nomic-embed-text installé"]
+    async fn live_semantic_routing_uses_nomic_embed_text() {
+        let state = crate::state::AppState::new(Db::open_in_memory().expect("db"));
+        state
+            .db
+            .set_setting("documents.embedProvider", "ollama")
+            .expect("provider");
+        state
+            .db
+            .set_setting("documents.embedModel", "nomic-embed-text")
+            .expect("modèle");
+        let registry = crate::tools::definitions(&state);
+        let found = search_tools_semantic(
+            &state.db,
+            &registry,
+            "take a picture of what is currently displayed on my desktop",
+            8,
+        )
+        .await;
+        let names: Vec<&str> = found
+            .iter()
+            .map(|spec| spec.definition.name.as_str())
+            .collect();
+        assert!(
+            names
+                .iter()
+                .any(|name| matches!(*name, "screenshot" | "browser_screenshot")),
+            "outils trouvés : {names:?}"
+        );
+    }
+
     #[test]
     fn routing_can_be_disabled_to_expose_everything() {
         let registry = registry();
