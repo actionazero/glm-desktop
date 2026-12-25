@@ -48,10 +48,27 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - `scripts/build-manual.sh` : PDF et couverture régénérés en 2.25.0.
 
 ### Assets
-ASSETS_PLACEHOLDER
+- `glm-desktop-2.25.0-1-x86_64.pkg.tar.zst` (`22 904 943` octets, SHA256
+  `6437c9699d0d542681f1985bb2f0ec9aee009f499c4aeb04902dd7bfde3cd740`) ;
+- `GLM-Desktop_2.25.0_amd64.AppImage` (`124 766 712` octets, SHA256
+  `dd5fea650f72d2d3e239ef9ad59f58796f435b3b59483341ba12f31606755bdb`) ;
+- `glm-desktop-2.25.0.cdx.json` (SBOM CycloneDX 1.5, **1367 composants** :
+  652 Rust, 715 npm), inclus dans `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.25.0-1-x86_64.pkg.tar.zst.minisig` (signature Minisign
+  updater avec la clé `261A6BEF927A2A7B`), `SHA256SUMS`, signatures GPG
+  `.asc` (clé `80BFCF2C57ECCA6EC728531552DB0B50708621F0`).
 
 ### Installation
-INSTALL_PLACEHOLDER
+- `pkexec pacman -U` du paquet 2.25.0-1 OK : `pacman -Q glm-desktop` =
+  `2.25.0-1`, `glm --version` = `glm 2.25.0`, `pacman -Qkk` = 27 fichiers /
+  0 fichier modifié. `glm doctor` : diagnostic OK (exit 0). `glm plugins check
+  plugins-optionnels/gallery` : manifeste valide (signature UI vérifiée).
+  AppImage produite par `scripts/build-appimage.sh` et vérifiée ELF x86-64 ;
+  signatures GPG et SHA256SUMS vérifiées.
+- SBOM 2.25.0 : 1367 composants (652 Rust, 715 npm), deux exécutions
+  consécutives identiques (cmp OK). `cargo deny check` : OK ; `cargo audit` :
+  3 avertissements `unmaintained` sans vulnérabilité bloquante ;
+  `pnpm audit --prod --audit-level=high` : aucune vulnérabilité connue.
 
 ## [2.24.0] — 2026-12-25
 
