@@ -2,12 +2,13 @@ import "../styles/missions.css";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { RefreshCw } from "lucide-react";
+import { Pencil, RefreshCw, Trash2 } from "lucide-react";
 import type { MissionDetail, MissionLesson, MissionTaskView } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useMissionsStore } from "../store/missions";
-import { inTauri } from "../lib/tauri";
+import { errorMessage, inTauri } from "../lib/tauri";
 import { translate, type MessageKey } from "../i18n";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { FirstMissionGuide } from "./FirstMissionGuide";
 
 function formatUsd(value: number): string {
@@ -48,9 +49,14 @@ function taskDuration(task: MissionTaskView): string {
   return formatDuration((task.finishedAt ?? Date.now()) - task.startedAt);
 }
 
-function DetailView({ detail, onCancel }: { detail: MissionDetail; onCancel?: () => void }) {
+export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCancel?: () => void }) {
   const locale = useAppStore((state) => state.locale);
   const [lessons, setLessons] = useState<MissionLesson[]>([]);
+  const [editingLessonId, setEditingLessonId] = useState<number | null>(null);
+  const [lessonDraft, setLessonDraft] = useState("");
+  const [lessonError, setLessonError] = useState<string | null>(null);
+  const [lessonBusy, setLessonBusy] = useState(false);
+  const [lessonToDelete, setLessonToDelete] = useState<MissionLesson | null>(null);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
 
@@ -68,6 +74,46 @@ function DetailView({ detail, onCancel }: { detail: MissionDetail; onCancel?: ()
       cancelled = true;
     };
   }, [detail.repo]);
+
+  async function saveLesson(id: number) {
+    const text = lessonDraft.trim();
+    if (!text || text.length > 500) {
+      setLessonError(t("missions.lessonInvalid"));
+      return;
+    }
+    setLessonBusy(true);
+    setLessonError(null);
+    try {
+      if (inTauri()) {
+        await invoke("mission_lesson_update", { id, lesson: text });
+      }
+      setLessons((current) =>
+        current.map((lesson) => (lesson.id === id ? { ...lesson, lesson: text } : lesson)),
+      );
+      setEditingLessonId(null);
+    } catch (cause) {
+      setLessonError(errorMessage(cause));
+    } finally {
+      setLessonBusy(false);
+    }
+  }
+
+  async function deleteLesson(lesson: MissionLesson) {
+    setLessonBusy(true);
+    setLessonError(null);
+    try {
+      if (inTauri()) {
+        await invoke("mission_lesson_delete", { id: lesson.id });
+      }
+      setLessons((current) => current.filter((item) => item.id !== lesson.id));
+      if (editingLessonId === lesson.id) setEditingLessonId(null);
+      setLessonToDelete(null);
+    } catch (cause) {
+      setLessonError(errorMessage(cause));
+    } finally {
+      setLessonBusy(false);
+    }
+  }
   const date = new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-US", {
     dateStyle: "medium",
     timeStyle: "short",
@@ -243,9 +289,85 @@ function DetailView({ detail, onCancel }: { detail: MissionDetail; onCancel?: ()
           <h4>{t("missions.lessons")}</h4>
           <ul className="mission-lessons">
             {lessons.map((lesson) => (
-              <li key={lesson.id}>{lesson.lesson}</li>
+              <li key={lesson.id} className="mission-lesson-item">
+                {editingLessonId === lesson.id ? (
+                  <div className="mission-lesson-editor">
+                    <textarea
+                      aria-label={t("missions.lessonEditLabel")}
+                      rows={2}
+                      maxLength={500}
+                      value={lessonDraft}
+                      onChange={(event) => setLessonDraft(event.target.value)}
+                    />
+                    <div className="mission-lesson-actions">
+                      <button
+                        type="button"
+                        className="cta-button cta-primary"
+                        disabled={lessonBusy}
+                        onClick={() => void saveLesson(lesson.id)}
+                      >
+                        {t("missions.lessonSave")}
+                      </button>
+                      <button
+                        type="button"
+                        className="cta-button"
+                        disabled={lessonBusy}
+                        onClick={() => {
+                          setEditingLessonId(null);
+                          setLessonError(null);
+                        }}
+                      >
+                        {t("missions.lessonCancel")}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <span>{lesson.lesson}</span>
+                    <div className="mission-lesson-actions">
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={t("missions.lessonEdit")}
+                        title={t("missions.lessonEdit")}
+                        onClick={() => {
+                          setEditingLessonId(lesson.id);
+                          setLessonDraft(lesson.lesson);
+                          setLessonError(null);
+                        }}
+                      >
+                        <Pencil size={12} strokeWidth={1.6} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={t("missions.lessonDelete")}
+                        title={t("missions.lessonDelete")}
+                        onClick={() => setLessonToDelete(lesson)}
+                      >
+                        <Trash2 size={12} strokeWidth={1.6} />
+                      </button>
+                    </div>
+                  </>
+                )}
+              </li>
             ))}
           </ul>
+          {lessonError && (
+            <p className="mission-error" role="alert">
+              {lessonError}
+            </p>
+          )}
+          <ConfirmDialog
+            open={lessonToDelete !== null}
+            title={t("missions.lessonDeleteTitle")}
+            message={t("missions.lessonDeleteConfirm")}
+            confirmLabel={t("missions.lessonDelete")}
+            onConfirm={() => {
+              if (lessonToDelete) void deleteLesson(lessonToDelete);
+            }}
+            onCancel={() => setLessonToDelete(null)}
+          />
         </section>
       )}
 

@@ -327,6 +327,24 @@ impl Db {
         Ok(())
     }
 
+    /// Modifie le texte d'une leçon existante (retourne faux si absente).
+    pub fn update_mission_lesson(&self, id: i64, lesson: &str) -> Result<bool, MemoryError> {
+        let connection = self.lock()?;
+        let changed = connection.execute(
+            "UPDATE mission_lessons SET lesson = ?1 WHERE id = ?2",
+            params![lesson, id],
+        )?;
+        Ok(changed > 0)
+    }
+
+    /// Supprime une leçon par identifiant (retourne faux si absente).
+    pub fn delete_mission_lesson(&self, id: i64) -> Result<bool, MemoryError> {
+        let connection = self.lock()?;
+        let changed =
+            connection.execute("DELETE FROM mission_lessons WHERE id = ?1", params![id])?;
+        Ok(changed > 0)
+    }
+
     /// Leçons les plus récentes pour un dépôt (ou globales si `repo` vide).
     pub fn mission_lessons_for_repo(
         &self,

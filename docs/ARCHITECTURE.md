@@ -979,7 +979,13 @@ la flotte) sont désormais câblés côté UI.
   `code_search`.
 - **Missions** : `missions.maxParallel` (0 = automatique) permet de réduire le
   parallélisme sur petite VRAM ; `mission_lessons_list` expose les leçons du
-  dépôt dans la vue Missions.
+  dépôt dans la vue Missions, et `mission_lesson_update`/`mission_lesson_delete`
+  permettent de les éditer ou supprimer (confirmation UI). Quand
+  `missions.lessonLlm` est actif (défaut), `missions::extract_lesson_tracked`
+  reformule la règle déterministe via le modèle de la mission (budget vérifié,
+  appel tracé `lesson`, timeout 45 s, JSON `{"lesson":"…"}` validé de 12 à 500
+  caractères, une tentative de réparation) ; toute erreur, réponse invalide ou
+  budget épuisé conserve la règle déterministe.
 - **Réglages** : `backup.*`, `missions.*` ajoutés aux préfixes autorisés.
 - **Build** : `manualChunks` testé puis retiré (il regroupait tous les langages
   Shiki et diagrammes en chunks géants) ; les imports dynamiques existants

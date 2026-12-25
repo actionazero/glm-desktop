@@ -1227,7 +1227,9 @@ impl MissionManager {
         id: String,
     ) {
         if let Err(error) = self.run_mission_inner(&app, &state, &id).await {
-            let _ = self.finish_mission(&app, &state, &id, "failed", Some(error));
+            let _ = self
+                .finish_mission(&app, &state, &id, "failed", Some(error))
+                .await;
         }
     }
 
@@ -1839,7 +1841,7 @@ impl MissionManager {
                 mission.verification = Some(verification);
             })?;
             self.publish(app, state, &updated);
-            self.finish_mission(app, state, id, "failed", None)?;
+            self.finish_mission(app, state, id, "failed", None).await?;
             return Ok(());
         }
 
@@ -1902,7 +1904,7 @@ impl MissionManager {
                     mission.verification = Some(verification);
                 })?;
                 self.publish(app, state, &updated);
-                self.finish_mission(app, state, id, "failed", None)?;
+                self.finish_mission(app, state, id, "failed", None).await?;
                 return Ok(());
             }
         }
@@ -1918,11 +1920,11 @@ impl MissionManager {
         } else {
             "failed"
         };
-        self.finish_mission(app, state, id, status, None)?;
+        self.finish_mission(app, state, id, status, None).await?;
         Ok(())
     }
 
-    fn finish_mission<R: Runtime>(
+    async fn finish_mission<R: Runtime>(
         &self,
         app: &AppHandle<R>,
         state: &AppState,
@@ -1943,7 +1945,9 @@ impl MissionManager {
         let report = build_report(&updated, cost.as_ref());
         if status == "done" {
             if let Some(context) = updated.failure_lesson.as_ref() {
-                if let Some(lesson) = build_failure_lesson(&updated, context) {
+                if let Some(fallback) = build_failure_lesson(&updated, context) {
+                    let lesson =
+                        extract_lesson_with_fallback(state, &updated, context, fallback).await;
                     if let Err(error) = state.db.save_mission_lesson(
                         &updated.repo,
                         &context.signature,
@@ -2022,6 +2026,54 @@ fn build_failure_lesson(
     );
     let single_line = lesson.split_whitespace().collect::<Vec<_>>().join(" ");
     Some(single_line.chars().take(500).collect())
+}
+
+fn lesson_llm_enabled(db: &Db) -> bool {
+    db.get_setting("missions.lessonLlm")
+        .ok()
+        .flatten()
+        .map(|value| {
+            !matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "false" | "0" | "off"
+            )
+        })
+        .unwrap_or(true)
+}
+
+/// Tente de reformuler la leçon déterministe via le modèle de la mission (ou
+/// le modèle actif) ; toute erreur, réponse invalide ou budget épuisé conserve
+/// la règle déterministe.
+async fn extract_lesson_with_fallback(
+    state: &AppState,
+    mission: &MissionState,
+    context: &MissionFailureLessonContext,
+    fallback: String,
+) -> String {
+    if !lesson_llm_enabled(&state.db) {
+        return fallback;
+    }
+    let target = mission_target(mission);
+    let target_ref = target
+        .as_ref()
+        .map(|(provider, model)| (provider.as_str(), model.as_str()));
+    match crate::missions::extract_lesson_tracked(
+        state,
+        &mission.goal,
+        &context.command,
+        &context.failure_excerpt,
+        &fallback,
+        target_ref,
+        Some(&mission.id),
+    )
+    .await
+    {
+        Ok(lesson) => lesson,
+        Err(error) => {
+            eprintln!("Extraction LLM de la leçon indisponible, repli déterministe : {error}");
+            fallback
+        }
+    }
 }
 
 fn build_evidence(mission: &MissionState, tests: Option<&TestReport>) -> String {
@@ -2681,6 +2733,7 @@ mod tests {
 
         manager
             .finish_mission(app.handle(), &app_state, &state.id, "done", None)
+            .await
             .expect("fin");
         let lessons = app_state
             .db

@@ -83,7 +83,7 @@
 | **📄 Documents & RAG local** | PDF, DOCX, PPTX, XLSX/ODS, EPUB, HTML, Markdown, CSV et code : recherche hybride BM25 + embeddings (RRF), auto-RAG avec sources citées, OCR Tesseract, glisser-déposer, purge contrôlée. |
 | **🎙️ Voix & images** | Synthèse Piper locale, dictée Whisper / Superwhisper, conversation continue (VAD, barge-in), génération ComfyUI/A1111 ou cloud opt-in (OpenAI, Gemini, OpenRouter) avec découverte des modèles, provider de vision de repli. |
 | **🖼️ Galerie réseaux sociaux** | 24 formats officiels avec zones sûres, recadrage exact, déclinaisons multi-réseaux en file d'arrière-plan, enrichissement du prompt, guides et exports PNG/JPEG/ZIP. |
-| **🧠 Mémoire, coûts & fiabilité** | Mémoire utilisateur, mémoire d'agent (projet, préférences, leçons) et mémoire des Dots ; rappel sémantique hybride (RRF) ; leçons de mission par dépôt apprises automatiquement après un échec `verify_command` corrigé et réinjectées dans le planificateur ; tableau de bord 30 jours ; registre d'orchestration ; budgets quotidiens et mensuels par provider. |
+| **🧠 Mémoire, coûts & fiabilité** | Mémoire utilisateur, mémoire d'agent (projet, préférences, leçons) et mémoire des Dots ; rappel sémantique hybride (RRF) ; leçons de mission par dépôt apprises automatiquement après un échec `verify_command` corrigé (reformulation LLM validée, repli déterministe) et réinjectées dans le planificateur, éditables dans la vue Missions ; tableau de bord 30 jours ; registre d'orchestration ; budgets quotidiens et mensuels par provider. |
 | **⚡ Performance locale** | Décodage spéculatif Ollama : modèle brouillon séparé (`lfm3:1.7b` par défaut, alias dérivé `glm-spec-*` via `DRAFT`) et `draft_num_predict` ; `keep_alive` 30 min par défaut pour conserver modèle et cache KV/prompt entre les tours d'une mission ; repli silencieux sur le modèle de base si indisponible. |
 | **🧩 Mode Essentiel/Avancé, Studio Git & plugins** | Interface allégée par défaut (5 vues étendues masquées, badge « Étendu » en mode Avancé) ; Studio fichiers/Git (CodeMirror 6, diffs, branches, blame, stash, checkpoints) ; plugins déclaratifs ; palette Ctrl+K à 9 sources. |
 | **🛡️ Sécurité & confiance** | Approbations une fois/session/persistantes révocables, liste noire prioritaire, sandbox `bwrap`, défense anti prompt-injection (`log`/`strict`), journal d'audit local filtrable, sauvegardes `.glmbackup` chiffrées avec age (phrase secrète ou destinataire `age1…`), cloud désactivable, zéro télémétrie, releases signées GPG et Minisign. |
@@ -377,7 +377,10 @@ Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
   parallèle dans leurs worktrees isolés, avec un créneau réservé au chat
   (`subagents.missionReserve`, défaut 1 : 3 tâches simultanées pour un plafond
   de 4) ou un plafond explicite (`missions.maxParallel`, exposé dans Réglages →
-  Général) ; l'intégration sur la branche de mission et la persistance restent
+  Général) ; les leçons de missions sont reformulées par le modèle
+  (`missions.lessonLlm`, JSON validé, repli déterministe si indisponible ou
+  invalide) puis consultables, modifiables et supprimables dans le détail d'une
+  mission ; l'intégration sur la branche de mission et la persistance restent
   sérialisées. Une mission active peut être annulée depuis la vue Missions ;
   une preuve déterministe (`verify_command` ou `fleet.testCommand`) est
   obligatoire dès qu'une mission modifie des fichiers.

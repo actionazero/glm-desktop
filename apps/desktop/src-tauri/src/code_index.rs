@@ -955,5 +955,15 @@ fn helper(value: usize) -> usize {
         assert_eq!(lessons.len(), 1);
         assert_eq!(lessons[0].lesson, "Leçon mise à jour.");
         assert_eq!(lessons[0].source_mission.as_deref(), Some("m2"));
+        let id = lessons[0].id;
+        assert!(db
+            .update_mission_lesson(id, "Leçon éditée à la main.")
+            .expect("update"));
+        let lessons = db.mission_lessons_for_repo("/repo/a", 10).expect("lessons");
+        assert_eq!(lessons[0].lesson, "Leçon éditée à la main.");
+        assert!(db.delete_mission_lesson(id).expect("delete"));
+        assert!(!db.delete_mission_lesson(id).expect("delete idempotent"));
+        let lessons = db.mission_lessons_for_repo("/repo/a", 10).expect("lessons");
+        assert!(lessons.is_empty());
     }
 }

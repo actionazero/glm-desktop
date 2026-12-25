@@ -468,6 +468,9 @@ export const fr = {
   "settings.general.missionParallel": "Tâches de mission simultanées",
   "settings.general.missionParallelHint":
     "0 = automatique (plafond des sous-agents moins 1 créneau réservé au chat). Réduire sur petite VRAM (ex. 2).",
+  "settings.general.lessonLlm": "Extraction LLM des leçons de mission",
+  "settings.general.lessonLlmHint":
+    "Après un échec corrigé, reformule la leçon avec le modèle de la mission (JSON validé) ; repli déterministe si le modèle est indisponible ou invalide.",
   "settings.general.reset": "Réinitialiser les réglages",
   "settings.general.resetHint": "Thème, langue et providers sont conservés.",
   "settings.general.resetConfirm":
@@ -918,6 +921,15 @@ export const fr = {
   "missions.title": "Missions internes",
   "missions.subtitle": "Scheduler persistant du chat : étapes, worktrees, coûts et vérification.",
   "missions.lessons": "Leçons apprises sur ce dépôt",
+  "missions.lessonEdit": "Modifier la leçon",
+  "missions.lessonDelete": "Supprimer la leçon",
+  "missions.lessonEditLabel": "Texte de la leçon",
+  "missions.lessonSave": "Enregistrer",
+  "missions.lessonCancel": "Annuler",
+  "missions.lessonInvalid": "La leçon doit contenir entre 1 et 500 caractères.",
+  "missions.lessonDeleteTitle": "Supprimer cette leçon ?",
+  "missions.lessonDeleteConfirm":
+    "Cette leçon ne sera plus injectée dans les prochains plans de ce dépôt.",
   "missions.cancel": "Annuler la mission",
   "missions.refresh": "Actualiser",
   "missions.loading": "Chargement des missions…",

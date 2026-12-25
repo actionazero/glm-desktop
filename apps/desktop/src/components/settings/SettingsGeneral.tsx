@@ -110,6 +110,12 @@ export function SettingsGeneral() {
             onChange={(event) => update("missions.maxParallel", event.target.value)}
           />
         </div>
+        <Toggle
+          checked={get("missions.lessonLlm", "true") !== "false"}
+          onChange={(value) => update("missions.lessonLlm", value ? "true" : "false")}
+          label={t("settings.general.lessonLlm")}
+          hint={t("settings.general.lessonLlmHint")}
+        />
       </div>
       <div className="settings-subsection">
         <h4>{t("settings.general.budgetTitle")}</h4>

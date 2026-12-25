@@ -576,3 +576,51 @@
   max-height: 420px;
   white-space: pre-wrap;
 }
+
+.mission-lessons {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mission-lesson-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.mission-lesson-item > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.mission-lesson-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.mission-lesson-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.mission-lesson-editor textarea {
+  width: 100%;
+  min-height: 52px;
+  resize: vertical;
+}

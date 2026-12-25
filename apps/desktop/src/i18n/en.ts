@@ -458,6 +458,9 @@ export const en: Record<MessageKey, string> = {
   "settings.general.missionParallel": "Concurrent mission tasks",
   "settings.general.missionParallelHint":
     "0 = automatic (subagent limit minus 1 slot reserved for chat). Lower on small VRAM (e.g. 2).",
+  "settings.general.lessonLlm": "LLM extraction of mission lessons",
+  "settings.general.lessonLlmHint":
+    "After a corrected failure, rewrite the lesson with the mission model (validated JSON); deterministic fallback when the model is unavailable or invalid.",
   "settings.general.reset": "Reset settings",
   "settings.general.resetHint": "Theme, language and providers are kept.",
   "settings.general.resetConfirm":
@@ -903,6 +906,15 @@ export const en: Record<MessageKey, string> = {
   "missions.title": "Internal missions",
   "missions.subtitle": "Persistent chat scheduler: steps, worktrees, costs and verification.",
   "missions.lessons": "Lessons learned for this repository",
+  "missions.lessonEdit": "Edit lesson",
+  "missions.lessonDelete": "Delete lesson",
+  "missions.lessonEditLabel": "Lesson text",
+  "missions.lessonSave": "Save",
+  "missions.lessonCancel": "Cancel",
+  "missions.lessonInvalid": "The lesson must contain between 1 and 500 characters.",
+  "missions.lessonDeleteTitle": "Delete this lesson?",
+  "missions.lessonDeleteConfirm":
+    "This lesson will no longer be injected into future plans for this repository.",
   "missions.cancel": "Cancel mission",
   "missions.refresh": "Refresh",
   "missions.loading": "Loading missions…",

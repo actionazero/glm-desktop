@@ -40,11 +40,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - **Missions** : plafond explicite `missions.maxParallel` (UI Réglages →
   Général) et affichage des leçons apprises par dépôt dans la vue Missions
   (`mission_lessons_list`).
+- **Leçons de mission** : reformulation LLM validée (`missions.lessonLlm`,
+  JSON strict avec réparation unique et repli déterministe, appel budgété),
+  édition inline et suppression confirmée dans la vue Missions
+  (`mission_lesson_update`/`mission_lesson_delete`).
 
 ### Vérifié
-- `cargo test --workspace` : **713 passés / 0 échec / 26 ignorés** ;
+- `cargo test --workspace` : **716 passés / 0 échec / 26 ignorés** ;
   tests live `--ignored` : routage `nomic-embed-text` et alias spéculatif OK.
-- `pnpm lint`, `pnpm typecheck`, `pnpm test` (**351 tests**, ~12 s), `pnpm build`
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (**352 tests**, ~12 s), `pnpm build`
   et `pnpm e2e` (**40 tests**) : OK ; clippy et fmt OK.
 
 ## [2.23.0] — 2026-12-25

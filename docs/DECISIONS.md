@@ -1040,3 +1040,18 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
   sauvegardes automatiques), la section Identité age (générer, importer,
   utiliser sa clé, révéler/masquer la clé privée) et adapte les champs de
   restauration.
+
+
+## D087 — Extraction LLM validée et édition des leçons de mission
+
+- **Extraction** : après une mission `done` issue d'un échec `verify_command`
+  corrigé, la leçon déterministe sert de repli ; si `missions.lessonLlm` n'est
+  pas désactivé (`true` par défaut), `missions::extract_lesson_tracked` demande
+  au modèle de la mission une leçon JSON `{"lesson":"…"}` (une tentative de
+  réparation, validation stricte de longueur 12–500, timeout 45 s, max 300
+  jetons, appel tracé et budgété). Tout échec conserve le texte déterministe.
+- **Gestion UI** : commandes `mission_lesson_update` et `mission_lesson_delete`
+  (validation 1–500 caractères) ; la vue Missions permet l'édition inline et la
+  suppression avec `ConfirmDialog`.
+- **Réglage** : interrupteur « Extraction LLM des leçons de mission » dans
+  Réglages → Général (`missions.lessonLlm`).
