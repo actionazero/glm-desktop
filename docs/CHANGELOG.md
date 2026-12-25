@@ -82,10 +82,26 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - `scripts/build-manual.sh` : PDF et couverture régénérés en 2.23.0.
 
 ### Assets
-- _à compléter après construction._
+- `glm-desktop-2.23.0-1-x86_64.pkg.tar.zst` (`21 781 351` octets, SHA256
+  `1b4816945d25d4770f92f0c9eeffa4fd8023a45a5e57d597ffc69a624224ff6f`) ;
+- `GLM-Desktop_2.23.0_amd64.AppImage` (`123 877 880` octets, SHA256
+  `48eb986d3a9371784aa5eb1972292f79b61f5d6e6c4eff77794eded8194a5e3f`) ;
+- `glm-desktop-2.23.0.cdx.json` (SBOM CycloneDX 1.5, **1362 composants** :
+  647 Rust, 715 npm), inclus dans `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.23.0-1-x86_64.pkg.tar.zst.minisig` (signature Minisign
+  updater avec la nouvelle clé `261A6BEF927A2A7B`), `SHA256SUMS`, signatures
+  GPG `.asc` (nouvelle clé `80BFCF2C57ECCA6EC728531552DB0B50708621F0`).
 
 ### Installation
-- _à compléter après installation._
+- `pkexec pacman -U` du paquet 2.23.0-1 OK : `pacman -Q glm-desktop` =
+  `2.23.0-1`, `glm --version` = `glm 2.23.0`, `pacman -Qkk` = 27 fichiers /
+  0 fichier modifié (inclut `/usr/lib/systemd/user/glm-desktop-server.service`).
+  `glm doctor` : diagnostic OK (exit 0). AppImage produite par
+  `scripts/build-appimage.sh` et vérifiée ELF x86-64.
+- SBOM 2.23.0 : 1362 composants (647 Rust, 715 npm), deux exécutions
+  consécutives identiques (cmp OK). `cargo audit` : 3 avertissements
+  `unmaintained` sans vulnérabilité bloquante ; `cargo deny check` : OK ;
+  `pnpm audit --prod --audit-level=high` : aucune vulnérabilité connue.
 
 ## [2.22.24] — 2026-12-24
 
