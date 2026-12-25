@@ -25,7 +25,6 @@ pub use tool_policy::{
 
 use std::collections::HashSet;
 use std::convert::Infallible;
-use std::io::Cursor;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -278,8 +277,11 @@ pub async fn start(
 
 #[allow(deprecated)]
 fn build_tls_acceptor(tls: &TlsConfig) -> Result<tokio_rustls::TlsAcceptor, ServerError> {
+    use rustls::pki_types::pem::PemObject;
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer};
+
     let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
-    let certs = rustls_pemfile::certs(&mut Cursor::new(&tls.cert_pem))
+    let certs = CertificateDer::pem_slice_iter(&tls.cert_pem)
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| ServerError::Tls(format!("certificat PEM illisible : {error}")))?;
     if certs.is_empty() {
@@ -287,9 +289,8 @@ fn build_tls_acceptor(tls: &TlsConfig) -> Result<tokio_rustls::TlsAcceptor, Serv
             "aucun certificat PEM trouvé dans --tls-cert.".into(),
         ));
     }
-    let key = rustls_pemfile::private_key(&mut Cursor::new(&tls.key_pem))
-        .map_err(|error| ServerError::Tls(format!("clé privée PEM illisible : {error}")))?
-        .ok_or_else(|| ServerError::Tls("aucune clé privée PEM trouvée dans --tls-key.".into()))?;
+    let key = PrivateKeyDer::from_pem_slice(&tls.key_pem)
+        .map_err(|error| ServerError::Tls(format!("clé privée PEM illisible : {error}")))?;
     let mut config = rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(|error| ServerError::Tls(error.to_string()))?

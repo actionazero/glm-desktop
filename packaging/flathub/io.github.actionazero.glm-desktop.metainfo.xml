@@ -85,16 +85,26 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.24.0" date="2026-12-25">
+      <description>
+        <ul>
+          <li>Mission cancellation, reserved chat slots and adaptive VRAM parallelism</li>
+          <li>age recipient encryption and encrypted automatic backups with rotation</li>
+          <li>Extended Tree-sitter code index (Java, Ruby, C, C++, Bash) and call resolution</li>
+          <li>Validated LLM mission lessons with inline editing and deletion</li>
+          <li>Headless server with multi-token rotation and optional TLS</li>
+          <li>Gallery fully extracted as a dynamically loaded UI plugin</li>
+          <li>Versioned mission persistence outside the in-memory lock</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.23.0" date="2026-12-25">
       <description>
         <ul>
-          <li>Parallel DAG missions with fair scheduler slots and mission cancellation</li>
-          <li>Semantic tool routing with nomic-embed-text and extended Tree-sitter code index</li>
-          <li>Ollama speculative decoding, keep_alive and adaptive VRAM parallelism</li>
-          <li>age-encrypted backups with recipient keys and automatic rotation</li>
-          <li>Per-repository mission lessons with validated LLM extraction and editing</li>
-          <li>Headless server with multi-token auth, optional TLS and systemd unit</li>
-          <li>Optional Gallery plugin and Flathub packaging</li>
+          <li>Parallel DAG missions with isolated Git worktrees</li>
+          <li>age-encrypted backups, semantic tool routing and Tree-sitter code index</li>
+          <li>Ollama speculative decoding, keep_alive and per-repository mission lessons</li>
+          <li>Headless systemd daemon, optional Gallery plugin and Flathub packaging</li>
         </ul>
       </description>
     </release>

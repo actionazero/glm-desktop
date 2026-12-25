@@ -2,7 +2,7 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
-## [Unreleased]
+## [2.24.0] — 2026-12-25
 
 ### Ajouté
 - **Annulation de mission** : commande `mission_cancel`, bouton dans la vue
@@ -11,61 +11,79 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   (défaut 1) pour que les missions parallèles n'affament pas le chat.
 - **Réglages UI** : routage sémantique des outils et section « Performance
   locale (Ollama) » (spéculatif, modèle brouillon, jetons, `keep_alive`) dans
-  Réglages → Général.
+  Réglages → Général ; plafond explicite `missions.maxParallel` et interrupteur
+  d'extraction LLM des leçons (`missions.lessonLlm`).
 - **Indexation automatique** : `code_search` indexe le dépôt Git courant s'il
   n'a encore aucun fichier indexé.
+- **Chiffrement age par destinataire** : clé publique `age1…`
+  (`backup.recipient`), identité age générée/importée dans le Secret Service et
+  clé privée `AGE-SECRET-KEY-1…` exportable à la demande ; export manuel et
+  sauvegardes automatiques chiffrés vers le destinataire, restauration par clé
+  privée ou identité du trousseau ; UI Réglages → Données dédiée.
+- **Sauvegardes automatiques chiffrées** : activation/intervalle/rotation/dossier
+  dans Réglages → Données, tâche de fond horaire, phrase de secours dans le
+  Secret Service (`backup/auto-passphrase`) et repli auto pour les fichiers
+  `glm-auto-backup-*` ; réglages `backup.auto*`.
+- **Index de code étendu** : Java, Ruby, C, C++, Bash via Tree-sitter ;
+  résolution des appels vers une définition unique ; auto-indexation du dépôt
+  Git courant.
+- **Missions** : plafond explicite `missions.maxParallel` (UI Réglages →
+  Général), affichage des leçons apprises par dépôt dans la vue Missions
+  (`mission_lessons_list`), reformulation LLM validée (`missions.lessonLlm`,
+  JSON strict avec réparation unique et repli déterministe, appel budgété),
+  édition inline et suppression confirmée (`mission_lesson_update`/
+  `mission_lesson_delete`).
+- **Parallélisme adaptatif** : en mode automatique (`missions.maxParallel` = 0),
+  le nombre de tâches simultanées est plafonné selon la VRAM NVIDIA détectée
+  (1 tâche < 6 Go, 2 jusqu’à 12 Go, 3 jusqu’à 24 Go), en conservant le créneau
+  réservé au chat ; une valeur explicite reste prioritaire.
+- **Serveur headless** : `glm serve` accepte plusieurs jetons Bearer
+  (`--token` répétable, `GLM_SERVER_TOKENS`) pour une rotation sans coupure et
+  un TLS optionnel (`--tls-cert`/`--tls-key`, HTTPS sur loopback, ALPN HTTP/1.1,
+  rustls + ring).
+- **Galerie extraite en plugin UI dynamique** : source et build séparés
+  (`plugins-ui/gallery` → `plugins-optionnels/gallery/ui/build/gallery.js`),
+  manifeste `ui` validé, commandes `plugin_ui_views`/`plugin_ui_bundle`,
+  chargement à la demande par `PluginSlot` (Blob ESM + CSS injecté) pour la vue
+  et les réglages ; le cœur ne contient plus de composant Galerie.
 - **Tests live** : `nomic-embed-text` via Ollama et alias spéculatif
   `gemma4:e2b` + `lfm3:1.7b` (ignorés par défaut, vérifiés avec `--ignored`).
 
 ### Sécurité
 - **Catalogue local** : clé publique Minisign mise à jour vers
   `261A6BEF927A2A7B` et 7 entrées `catalog/index.json` re-signées.
+- **TLS headless** : validation PEM au démarrage, jetons multiples comparés en
+  temps constant, aucune clé privée écrite dans le dépôt.
+
+### Modifié
+- **Persistance SQLite des missions** : l'écriture des états est sortie du
+  verrou mémoire (`persist_lock` + versions par mission) pour ne plus bloquer
+  lectures et mutations concurrentes pendant les accès disque, sans perte ni
+  écriture d’état obsolète.
+- **Dépendances** : parsing PEM via `rustls-pki-types` (sans `rustls-pki-types`, avis
+  RUSTSEC-2025-0134 évité), workspace pnpm `@glm/plugin-gallery-ui` et build du bundle Galerie intégré à
+  `pnpm build`.
+- **Documentation** : README/README.en, ARCHITECTURE, DECISIONS (D084–D091),
+  PLUGIN_GUIDE, HEADLESS, manuel HTML/PDF et pages HTML passés en 2.24.0.
 
 ### Correction
 - **Tests frontend** : pool Vitest `vmThreads` et timeouts 30 s pour éviter
   les dépassements sous charge CPU.
 
-### Ajouté (suite)
-- **Chiffrement age par destinataire** : clé publique `age1…` (`backup.recipient`),
-  identité age générée/importée dans le Secret Service et clé privée
-  `AGE-SECRET-KEY-1…` exportable à la demande ; export manuel et sauvegardes
-  automatiques chiffrés vers le destinataire, restauration par clé privée ou
-  identité du trousseau ; UI Réglages → Données dédiée.
-- **Sauvegardes automatiques chiffrées** : activation/intervalle/rotation/dossier
-  dans Réglages → Données, tâche de fond horaire, phrase de secours dans le
-  Secret Service (`backup/auto-passphrase`) et repli auto pour les fichiers
-  `glm-auto-backup-*` ; réglages `backup.auto*`.
-- **Index de code étendu** : Java, Ruby, C, C++, Bash ; résolution des appels
-  vers une définition unique ; auto-indexation du dépôt Git courant.
-- **Missions** : plafond explicite `missions.maxParallel` (UI Réglages →
-  Général) et affichage des leçons apprises par dépôt dans la vue Missions
-  (`mission_lessons_list`).
-- **Contention SQLite des missions** : la persistance des états est sortie du
-  verrou mémoire (`persist_lock` + versions par mission) pour ne plus bloquer
-  lectures et mutations concurrentes pendant les écritures disque, sans perte
-  ni écriture d’état obsolète.
-- **Serveur headless** : `glm serve` accepte plusieurs jetons Bearer
-  (`--token` répétable, `GLM_SERVER_TOKENS`) pour une rotation sans coupure et
-  un TLS optionnel (`--tls-cert`/`--tls-key`, HTTPS sur loopback).
-- **Parallélisme adaptatif** : en mode automatique (`missions.maxParallel` = 0),
-  le nombre de tâches simultanées est plafonné selon la VRAM NVIDIA détectée
-  (1 tâche < 6 Go, 2 jusqu’à 12 Go, 3 jusqu’à 24 Go), en conservant le créneau
-  réservé au chat ; une valeur explicite reste prioritaire.
-- **Galerie extraite en plugin UI dynamique** : source et build séparés
-  (`plugins-ui/gallery` → `plugins-optionnels/gallery/ui/build/gallery.js`),
-  manifeste `ui` validé, commandes `plugin_ui_views`/`plugin_ui_bundle`,
-  chargement à la demande par `PluginSlot` (Blob ESM + CSS injecté) pour la vue
-  et les réglages ; le cœur ne contient plus de composant Galerie.
-- **Leçons de mission** : reformulation LLM validée (`missions.lessonLlm`,
-  JSON strict avec réparation unique et repli déterministe, appel budgété),
-  édition inline et suppression confirmée dans la vue Missions
-  (`mission_lesson_update`/`mission_lesson_delete`).
-
 ### Vérifié
-- `cargo test --workspace` : **723 passés / 0 échec / 26 ignorés** ;
-  tests live `--ignored` : routage `nomic-embed-text` et alias spéculatif OK.
-- `pnpm lint`, `pnpm typecheck`, `pnpm test` (**352 tests**, ~12 s), `pnpm build`
-  et `pnpm e2e` (**40 tests**) : OK ; clippy et fmt OK.
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings` :
+  OK.
+- `cargo test --workspace` : **723 passés / 0 échec / 26 ignorés** ; tests
+  live `--ignored` : routage `nomic-embed-text` et alias spéculatif OK.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (**352 tests**), `pnpm build` et
+  `pnpm e2e` (**40 tests**) : OK.
+- `scripts/build-manual.sh` : PDF et couverture régénérés en 2.24.0.
+
+### Assets
+ASSETS_PLACEHOLDER
+
+### Installation
+INSTALL_PLACEHOLDER
 
 ## [2.23.0] — 2026-12-25
 

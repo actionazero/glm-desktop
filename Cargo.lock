@@ -1842,7 +1842,7 @@ dependencies = [
 
 [[package]]
 name = "glm-agents"
-version = "2.23.0"
+version = "2.24.0"
 dependencies = [
  "glm-core",
  "serde",
@@ -1853,7 +1853,7 @@ dependencies = [
 
 [[package]]
 name = "glm-cli"
-version = "2.23.0"
+version = "2.24.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1876,7 +1876,7 @@ dependencies = [
 
 [[package]]
 name = "glm-connect"
-version = "2.23.0"
+version = "2.24.0"
 dependencies = [
  "base64 0.22.1",
  "reqwest 0.12.28",
@@ -1891,7 +1891,7 @@ dependencies = [
 
 [[package]]
 name = "glm-core"
-version = "2.23.0"
+version = "2.24.0"
 dependencies = [
  "glm-llm",
  "serde",
@@ -1900,7 +1900,7 @@ dependencies = [
 
 [[package]]
 name = "glm-desktop"
-version = "2.23.0"
+version = "2.24.0"
 dependencies = [
  "age",
  "async-trait",
@@ -1954,7 +1954,7 @@ dependencies = [
 
 [[package]]
 name = "glm-llm"
-version = "2.23.0"
+version = "2.24.0"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -1968,7 +1968,7 @@ dependencies = [
 
 [[package]]
 name = "glm-mcp"
-version = "2.23.0"
+version = "2.24.0"
 dependencies = [
  "chrono",
  "futures-util",
@@ -1985,7 +1985,7 @@ dependencies = [
 
 [[package]]
 name = "glm-memory"
-version = "2.23.0"
+version = "2.24.0"
 dependencies = [
  "glm-core",
  "rusqlite",
@@ -1998,7 +1998,7 @@ dependencies = [
 
 [[package]]
 name = "glm-meter"
-version = "2.23.0"
+version = "2.24.0"
 dependencies = [
  "glm-agents",
  "reqwest 0.12.28",
@@ -2008,7 +2008,7 @@ dependencies = [
 
 [[package]]
 name = "glm-plugins"
-version = "2.23.0"
+version = "2.24.0"
 dependencies = [
  "glm-core",
  "glm-mcp",
@@ -2022,7 +2022,7 @@ dependencies = [
 
 [[package]]
 name = "glm-server"
-version = "2.23.0"
+version = "2.24.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -2030,7 +2030,6 @@ dependencies = [
  "glm-llm",
  "reqwest 0.12.28",
  "rustls",
- "rustls-pemfile",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -2042,7 +2041,7 @@ dependencies = [
 
 [[package]]
 name = "glm-tools"
-version = "2.23.0"
+version = "2.24.0"
 dependencies = [
  "reqwest 0.12.28",
  "scraper",
@@ -2055,7 +2054,7 @@ dependencies = [
 
 [[package]]
 name = "glm-voice"
-version = "2.23.0"
+version = "2.24.0"
 dependencies = [
  "serde",
 ]
@@ -4379,15 +4378,6 @@ dependencies = [
  "rustls-webpki",
  "subtle",
  "zeroize",
-]
-
-[[package]]
-name = "rustls-pemfile"
-version = "2.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dce314e5fee3f39953d46bb63bb8a46d40c2f8fb7cc5a3b6cab2bde9721d6e50"
-dependencies = [
- "rustls-pki-types",
 ]
 
 [[package]]

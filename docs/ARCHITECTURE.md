@@ -976,7 +976,7 @@ intégrations CLI/serveur, aux flux internes ou à la compatibilité :
 la flotte) sont désormais câblés côté UI.
 
 
-## Durcissement post-2.23.0 (Unreleased)
+## Durcissement 2.24.0
 
 - **Catalogue local** : la clé Minisign du catalogue est alignée sur la nouvelle
   clé `261A6BEF927A2A7B` et les 7 entrées de `catalog/index.json` sont
@@ -990,7 +990,7 @@ la flotte) sont désormais câblés côté UI.
   `nomic-embed-text` et alias spéculatif ; test unitaire du masquage Galerie.
 
 
-## Sauvegardes automatiques et durcissement complémentaire (Unreleased)
+## Sauvegardes automatiques et durcissement complémentaire (2.24.0)
 
 - **Chiffrement par destinataire age** : `backup.recipient` (clé publique
   `age1…`, optionnelle) active le chiffrement X25519 pour l’export manuel et
