@@ -1085,3 +1085,18 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
   trousseau ; le durcissement multi-jetons/TLS cible le mode headless.
 - **Tests** : rotation de deux jetons, rejet des jetons absents/invalides,
   HTTPS avec paire PEM de test, refus d'un matériel TLS invalide.
+
+
+## D090 — Contention SQLite des missions
+
+- **Verrou mémoire découplé de l'écriture** : `MissionManager::update` mute
+  l'état et incrémente une version par mission sous `missions`, puis relâche
+  ce verrou avant de sérialiser l'état en JSON et d'écrire dans SQLite sous
+  `persist_lock`. Les lectures (`list`, `get`) et mutations des autres missions
+  ne sont plus bloquées pendant l'accès disque/DB.
+- **Écritures versionnées** : si une mutation plus récente a déjà été
+  enregistrée pendant l'attente de `persist_lock`, l'écriture ancienne est
+  ignorée ; la dernière version est toujours celle persistée.
+- **Test** : 8 threads × 20 mises à jour concurrentes vérifient zéro perte de
+  mise à jour et que l'état restauré depuis SQLite correspond exactement à
+  l'état mémoire (compteurs, objectif, horodatage).

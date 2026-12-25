@@ -412,6 +412,10 @@ Le mode automatique et persistant est fourni par `mission_runtime` :
   valeur explicite `missions.maxParallel` reste prioritaire. Un `JoinSet`
   pilote les tâches en vol et recolte leurs résultats ; `mission_cancel` passe
   une mission active en `canceled`, annule ses sous-agents et notifie l'UI ;
+- la persistance SQLite des états de mission est sérialisée par `persist_lock`
+  hors du verrou mémoire `missions` : les mutations et lectures concurrentes ne
+  sont plus bloquées pendant l'écriture disque, et un compteur de version par
+  mission empêche qu'une écriture ancienne écrase un état plus récent.
 - chaque tâche reçoit son propre worktree, créé depuis le HEAD courant de la
   branche d'intégration. Le sous-agent travaille dans ce worktree avec le rôle
   du plan. À la fin, le diff complet est appliqué au worktree d'intégration

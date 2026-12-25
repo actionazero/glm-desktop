@@ -895,6 +895,13 @@ pub struct MissionManager {
     /// worktree d'intégration (création des worktrees de tâche, application
     /// des diffs et commits) quand plusieurs tâches s'exécutent en parallèle.
     integration_locks: Mutex<HashMap<String, Arc<std::sync::Mutex<()>>>>,
+    /// Sérialise les écritures SQLite des états de mission hors du verrou
+    /// `missions` pour ne pas bloquer les lectures et mutations concurrentes
+    /// pendant un accès disque.
+    persist_lock: Mutex<()>,
+    /// Dernière version de mutation par mission : une écriture plus ancienne
+    /// qui arriverait après une mutation plus récente est ignorée.
+    persist_versions: Mutex<HashMap<String, u64>>,
 }
 
 impl MissionManager {
@@ -915,6 +922,8 @@ impl MissionManager {
             missions: Mutex::new(missions),
             running: Mutex::new(HashSet::new()),
             integration_locks: Mutex::new(HashMap::new()),
+            persist_lock: Mutex::new(()),
+            persist_versions: Mutex::new(HashMap::new()),
         }
     }
 
@@ -962,28 +971,62 @@ impl MissionManager {
         )
     }
 
-    fn persist(&self, mission: &MissionState) -> Result<(), String> {
+    fn persist_locked(&self, mission: &MissionState) -> Result<(), String> {
         let json = serde_json::to_string(mission).map_err(|error| error.to_string())?;
         self.db
             .save_mission_state(&mission.id, &json)
             .map_err(|error| error.to_string())
     }
 
+    fn persist(&self, mission: &MissionState) -> Result<(), String> {
+        let _guard = self
+            .persist_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        self.persist_locked(mission)
+    }
+
     fn update<F>(&self, id: &str, mutate: F) -> Result<MissionState, String>
     where
         F: FnOnce(&mut MissionState),
     {
-        // La mutation et sa persistance restent dans le même verrou : deux
-        // tâches parallèles ne peuvent pas écrire un état plus ancien après
-        // un état plus récent.
-        let mut guard = self.lock_missions();
-        let mission = guard
-            .get_mut(id)
-            .ok_or_else(|| "Mission introuvable.".to_string())?;
-        mutate(mission);
-        mission.updated_at = now_ms();
-        self.persist(mission)?;
-        Ok(mission.clone())
+        // Mutation et incrément de version sous le verrou mémoire uniquement :
+        // l'écriture SQLite est sérialisée ensuite par `persist_lock`, sans
+        // bloquer les lectures ni les mutations des autres missions. Une
+        // écriture dépassée par une mutation plus récente est ignorée.
+        let (snapshot, version) = {
+            let mut guard = self.lock_missions();
+            let mission = guard
+                .get_mut(id)
+                .ok_or_else(|| "Mission introuvable.".to_string())?;
+            mutate(mission);
+            mission.updated_at = now_ms();
+            let version = {
+                let mut versions = self
+                    .persist_versions
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let entry = versions.entry(id.to_string()).or_insert(0);
+                *entry += 1;
+                *entry
+            };
+            (mission.clone(), version)
+        };
+        let _guard = self
+            .persist_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let latest = self
+            .persist_versions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(id)
+            .copied()
+            .unwrap_or(version);
+        if latest <= version {
+            self.persist_locked(&snapshot)?;
+        }
+        Ok(snapshot)
     }
 
     pub fn list(&self) -> Vec<MissionState> {
@@ -2403,6 +2446,47 @@ mod tests {
         assert!(report.contains("échouée"));
         assert!(report.contains("manque une preuve"));
         assert!(report.contains("test absent"));
+    }
+
+    #[test]
+    fn concurrent_updates_do_not_lose_writes_or_persist_stale_state() {
+        let db = Arc::new(glm_memory::Db::open_in_memory().expect("db"));
+        let manager = Arc::new(MissionManager::restore(db.clone()));
+        let state = mission(vec![task("t1", &[])]);
+        manager
+            .lock_missions()
+            .insert(state.id.clone(), state.clone());
+        manager.persist(&state).expect("persist");
+        let handles: Vec<_> = (0..8)
+            .map(|worker| {
+                let manager = manager.clone();
+                let id = state.id.clone();
+                std::thread::spawn(move || {
+                    for round in 0..20 {
+                        manager
+                            .update(&id, |mission| {
+                                mission.replans += 1;
+                                mission.tasks[0].resumes += 1;
+                                mission.goal = format!("objectif {worker}-{round}");
+                            })
+                            .expect("update");
+                    }
+                })
+            })
+            .collect();
+        for handle in handles {
+            handle.join().expect("thread");
+        }
+        let in_memory = manager.get(&state.id).expect("mémoire");
+        assert_eq!(in_memory.replans, 160);
+        assert_eq!(in_memory.tasks[0].resumes, 160);
+        let restored = MissionManager::restore(db)
+            .get(&state.id)
+            .expect("état persisté");
+        assert_eq!(restored.replans, in_memory.replans);
+        assert_eq!(restored.tasks[0].resumes, in_memory.tasks[0].resumes);
+        assert_eq!(restored.goal, in_memory.goal);
+        assert_eq!(restored.updated_at, in_memory.updated_at);
     }
 
     #[test]
