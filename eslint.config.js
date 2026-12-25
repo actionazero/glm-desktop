@@ -16,6 +16,7 @@ export default tseslint.config(
       "**/playwright-report/**",
       "**/test-results/**",
       "**/coverage/**",
+      "plugins-optionnels/gallery/ui/build/**",
     ],
   },
   js.configs.recommended,

@@ -1,10 +1,11 @@
 # Guide des plugins de capacité
 
-Les plugins de capacité étendent GLM Desktop **sans interface dédiée** et
-**sans code exécuté au chargement** : un dossier contient un manifeste
-déclaratif `plugin.json`, des compétences `SKILL.md` et éventuellement des
-binaires pour des serveurs MCP. L'utilisateur et l'agent pilotent le tout via
-la conversation, la CLI `glm plugins` et `glm doctor`.
+Les plugins de capacité étendent GLM Desktop **sans code exécuté au
+chargement** : un dossier contient un manifeste déclaratif `plugin.json`, des
+compétences `SKILL.md`, éventuellement des binaires pour des serveurs MCP et un
+bundle UI optionnel chargé dynamiquement par l'hôte (vue et/ou section de
+réglages). L'utilisateur et l'agent pilotent le tout via la conversation, la
+CLI `glm plugins` et `glm doctor`.
 
 ## Répertoires scannés
 
@@ -59,6 +60,15 @@ valider, installer et désinstaller.
 - `bin` : chemins relatifs (fichiers ou dossiers) existants. Les dossiers sont
   ajoutés en tête du `PATH` des serveurs MCP du plugin, et les scripts doivent
   être exécutables. Les liens symboliques sont refusés à l'installation.
+- `ui` (optionnel) : `{ "entry": "ui/build/plugin.js", "css": "ui/build/plugin.css",
+  "views": [{ "id": "images", "title": "Galerie", "title_en": "Gallery",
+  "icon": "images", "settings": true }] }`. `entry` et `css` sont des chemins
+  relatifs existants (8 Mo maximum chacun) ; `views` déclare les emplacements
+  UI fournis par le plugin. Le bundle est un module ES autonome exportant
+  `mount(container, host)` et retournant `{ update(host), unmount() }` ; il est
+  chargé à la demande quand l'emplacement est affiché, avec sa feuille de style
+  injectée dans le document et le contexte hôte (locale, traductions, provider,
+  modèle actif, contexte de réglages) transmis par `update`.
 
 Le manifeste est validé strictement (`deny_unknown_fields`) : toute clé
 inconnue, tout champ manquant ou toute valeur invalide produit une erreur
@@ -98,9 +108,12 @@ contourner ces garde-fous.
 
 ## Sécurité
 
-- **Aucun code arbitraire au chargement** : seuls `plugin.json`, les `SKILL.md`
-  et l'existence des binaires sont lus. Les serveurs MCP ne sont lancés que
-  par la boucle d'outils normale, sur approbation.
+- **Aucun code arbitraire au chargement** : seuls `plugin.json`, les `SKILL.md`,
+  les bundles UI (lus à la demande, sans exécution pendant le chargement du
+  plugin) et l'existence des binaires sont lus. Les serveurs MCP ne sont lancés
+  que par la boucle d'outils normale, sur approbation. Un bundle UI s'exécute
+  dans la WebView de l'application avec les droits de celle-ci : n'installez
+  que des plugins de confiance, comme pour tout code local.
 - Pas de liens symboliques dans un plugin installé.
 - Collisions refusées : nom de plugin, identifiant de compétence, identifiant
   de serveur MCP, compétence intégrée ou existante non possédée.

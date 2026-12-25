@@ -178,6 +178,7 @@ export function Sidebar() {
   const view = useAppStore((state) => state.view);
   const interfaceMode = useAppStore((state) => state.interfaceMode);
   const galleryEnabled = useAppStore((state) => state.galleryEnabled);
+  const pluginViews = useAppStore((state) => state.pluginViews);
   const doctorOpen = useAppStore((state) => state.doctorOpen);
   const memoryOpen = useAppStore((state) => state.memoryOpen);
   const setDoctorOpen = useAppStore((state) => state.setDoctorOpen);
@@ -199,6 +200,13 @@ export function Sidebar() {
   const navRef = useRef<HTMLElement>(null);
 
   const t = (key: MessageKey) => translate(locale, key);
+  const itemLabel = (item: { view?: string; labelKey: MessageKey }) => {
+    const pluginView = item.view ? pluginViews.find((entry) => entry.id === item.view) : undefined;
+    if (pluginView) {
+      return locale === "en" ? (pluginView.titleEn ?? pluginView.title) : pluginView.title;
+    }
+    return t(item.labelKey);
+  };
   const visibleSections = useMemo(
     () =>
       NAV_SECTIONS.map((section) => ({
@@ -483,8 +491,8 @@ export function Sidebar() {
                     className={`sidebar-action sidebar-nav-item ${active ? "is-active" : ""} ${
                       showTier ? "has-tier" : ""
                     }`}
-                    title={t(item.labelKey)}
-                    aria-label={t(item.labelKey)}
+                    title={itemLabel(item)}
+                    aria-label={itemLabel(item)}
                     aria-current={active ? "page" : undefined}
                     onClick={() => {
                       if (item.view) setView(item.view);
@@ -494,7 +502,7 @@ export function Sidebar() {
                     }}
                   >
                     <Icon size={collapsed ? 18 : 16} strokeWidth={1.5} />
-                    {!collapsed && <span>{t(item.labelKey)}</span>}
+                    {!collapsed && <span>{itemLabel(item)}</span>}
                   </button>
                   {showTier && (
                     <span className="sidebar-nav-tier" aria-hidden="true">

@@ -1,8 +1,10 @@
-//! Plugins de capacité déclaratifs (zéro UI) : manifeste `plugin.json`,
-//! validation stricte, skills et serveurs MCP, `bin/` exposé via PATH.
+//! Plugins de capacité déclaratifs : manifeste `plugin.json`, validation
+//! stricte, skills et serveurs MCP, `bin/` exposé via PATH, et bundles UI
+//! optionnels chargés dynamiquement par l'hôte.
 //!
-//! Aucun code arbitraire n'est exécuté au chargement : seuls les fichiers du
-//! manifeste, les SKILL.md et l'existence des binaires sont lus.
+//! Aucun code n'est exécuté au chargement du plugin : seuls les fichiers du
+//! manifeste, les SKILL.md, les bundles UI (lus et servis à la demande) et
+//! l'existence des binaires sont lus.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
@@ -119,6 +121,46 @@ fn default_enabled() -> bool {
     true
 }
 
+/// Interface graphique optionnelle apportée par un plugin (bundle JS autonome
+/// chargé dynamiquement par l'hôte dans un emplacement déclaré).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginUiManifest {
+    /// Bundle JS (ES module) relatif au dossier du plugin.
+    pub entry: String,
+    /// Feuille de style CSS optionnelle, relative au dossier du plugin.
+    #[serde(default)]
+    pub css: Option<String>,
+    #[serde(default)]
+    pub views: Vec<PluginUiView>,
+}
+
+/// Emplacement UI fourni par un plugin (vue principale et/ou section Réglages).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginUiView {
+    pub id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub title_en: Option<String>,
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub settings: bool,
+}
+
+/// Vue UI exposée à l'hôte avec son plugin propriétaire.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PluginUiViewInfo {
+    pub plugin: String,
+    pub id: String,
+    pub title: String,
+    pub title_en: Option<String>,
+    pub icon: Option<String>,
+    pub settings: bool,
+}
+
 /// Manifeste `plugin.json` strict.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -134,6 +176,8 @@ pub struct PluginManifest {
     pub mcp_servers: Vec<McpServerManifest>,
     #[serde(default)]
     pub bin: Vec<String>,
+    #[serde(default)]
+    pub ui: Option<PluginUiManifest>,
 }
 
 /// Compétence portée par un plugin (document SKILL.md brut).
@@ -156,6 +200,59 @@ pub struct LoadedPlugin {
 }
 
 impl LoadedPlugin {
+    /// Vues UI déclarées par le plugin.
+    pub fn ui_views(&self) -> Vec<PluginUiViewInfo> {
+        self.manifest
+            .ui
+            .iter()
+            .flat_map(|ui| {
+                ui.views.iter().map(|view| PluginUiViewInfo {
+                    plugin: self.manifest.name.clone(),
+                    id: view.id.clone(),
+                    title: view.title.clone(),
+                    title_en: view.title_en.clone(),
+                    icon: view.icon.clone(),
+                    settings: view.settings,
+                })
+            })
+            .collect()
+    }
+
+    /// Lit le bundle JS et le CSS optionnel d'une vue UI après revalidation
+    /// des chemins et de la taille.
+    pub fn read_ui_bundle(&self, view_id: &str) -> Result<(String, Option<String>), PluginError> {
+        let ui =
+            self.manifest.ui.as_ref().ok_or_else(|| {
+                PluginError::NotFound(format!("UI du plugin {}", self.manifest.name))
+            })?;
+        if !ui.views.iter().any(|view| view.id == view_id) {
+            return Err(PluginError::NotFound(format!(
+                "vue UI {view_id} du plugin {}",
+                self.manifest.name
+            )));
+        }
+        let root = Path::new(&self.root);
+        let read = |relative: &str, label: &str| -> Result<String, PluginError> {
+            if !safe_relative(relative) {
+                return Err(PluginError::Invalid(format!("ui.{label}: chemin invalide")));
+            }
+            let path = root.join(relative);
+            let metadata = std::fs::metadata(&path)?;
+            if !metadata.is_file() || metadata.len() > MAX_UI_BUNDLE_BYTES {
+                return Err(PluginError::Invalid(format!(
+                    "ui.{label}: fichier invalide ou trop volumineux"
+                )));
+            }
+            std::fs::read_to_string(&path).map_err(PluginError::from)
+        };
+        let js = read(&ui.entry, "entry")?;
+        let css = match &ui.css {
+            Some(path) => Some(read(path, "css")?),
+            None => None,
+        };
+        Ok((js, css))
+    }
+
     /// Environnement injecté dans les serveurs MCP du plugin (PATH bin/ +
     /// origine + permissions/scopes d'approbation).
     pub fn mcp_env(&self, base: &BTreeMap<String, String>) -> BTreeMap<String, String> {
@@ -269,6 +366,32 @@ pub fn inject_skill_origin(document: &str, plugin: &str) -> String {
 }
 
 /// Valide un dossier de plugin et charge son manifeste, ses skills et son bin.
+pub const MAX_UI_BUNDLE_BYTES: u64 = 8 * 1024 * 1024;
+
+fn validate_ui_asset(dir: &Path, relative: &str, label: &str, errors: &mut Vec<String>) -> bool {
+    if !safe_relative(relative) {
+        errors.push(format!("ui.{label}: chemin relatif attendu « {relative} »"));
+        return false;
+    }
+    let path = dir.join(relative);
+    let Ok(metadata) = std::fs::metadata(&path) else {
+        errors.push(format!("ui.{label}: fichier introuvable « {relative} »"));
+        return false;
+    };
+    if !metadata.is_file() {
+        errors.push(format!("ui.{label}: « {relative} » n'est pas un fichier"));
+        return false;
+    }
+    if metadata.len() > MAX_UI_BUNDLE_BYTES {
+        errors.push(format!(
+            "ui.{label}: « {relative} » dépasse {} octets",
+            MAX_UI_BUNDLE_BYTES
+        ));
+        return false;
+    }
+    true
+}
+
 pub fn load_plugin_dir(dir: &Path, source: PluginSource) -> Result<LoadedPlugin, PluginError> {
     let manifest_path = dir.join("plugin.json");
     let raw = std::fs::read_to_string(&manifest_path).map_err(|error| {
@@ -333,6 +456,32 @@ fn validate_manifest(
         let canonical = directory.to_string_lossy().into_owned();
         if !bin_dirs.contains(&canonical) {
             bin_dirs.push(canonical);
+        }
+    }
+    if let Some(ui) = &manifest.ui {
+        validate_ui_asset(dir, &ui.entry, "entry", &mut errors);
+        if let Some(css) = &ui.css {
+            validate_ui_asset(dir, css, "css", &mut errors);
+        }
+        if ui.views.is_empty() {
+            errors.push("ui.views: au moins une vue est requise".into());
+        }
+        let mut seen_views = HashSet::new();
+        for (index, view) in ui.views.iter().enumerate() {
+            let prefix = format!("ui.views[{index}]");
+            if !valid_identifier(&view.id) {
+                errors.push(format!("{prefix}.id: identifiant invalide"));
+            } else if !seen_views.insert(view.id.clone()) {
+                errors.push(format!("{prefix}.id: vue dupliquée « {} »", view.id));
+            }
+            if view.title.chars().count() > 80 {
+                errors.push(format!("{prefix}.title: 80 caractères maximum"));
+            }
+            if let Some(icon) = &view.icon {
+                if icon.chars().count() > 32 || !valid_identifier(icon) {
+                    errors.push(format!("{prefix}.icon: identifiant invalide"));
+                }
+            }
         }
     }
     let mut skills: Vec<PluginSkill> = Vec::new();
@@ -951,6 +1100,52 @@ mod tests {
     }
 
     #[test]
+    fn ui_manifest_validates_assets_and_serves_bundles() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let dir = temp.path().join("plugin-ui");
+        let mut manifest = simple_manifest("plugin-ui");
+        manifest["skills"] = serde_json::json!([]);
+        manifest["permissions"] = serde_json::json!(["read"]);
+        manifest["ui"] = serde_json::json!({
+            "entry": "ui/app.js",
+            "css": "ui/app.css",
+            "views": [{"id": "images", "title": "Galerie", "title_en": "Gallery", "icon": "images", "settings": true}]
+        });
+        write_manifest(&dir, &manifest);
+        fs::create_dir_all(dir.join("ui")).expect("ui dir");
+        fs::write(dir.join("ui/app.js"), "export function mount() {}").expect("js");
+        fs::write(dir.join("ui/app.css"), ".app {}").expect("css");
+        let loaded = load_plugin_dir(&dir, PluginSource::User).expect("plugin ui");
+        let views = loaded.ui_views();
+        assert_eq!(views.len(), 1);
+        assert_eq!(views[0].plugin, "plugin-ui");
+        assert_eq!(views[0].id, "images");
+        assert_eq!(views[0].title_en.as_deref(), Some("Gallery"));
+        assert!(views[0].settings);
+        let (js, css) = loaded.read_ui_bundle("images").expect("bundle");
+        assert!(js.contains("mount"));
+        assert_eq!(css.as_deref(), Some(".app {}"));
+        assert!(loaded.read_ui_bundle("inconnue").is_err());
+
+        // Asset manquant : refus explicite au chargement.
+        fs::remove_file(dir.join("ui/app.js")).expect("remove js");
+        let error = load_plugin_dir(&dir, PluginSource::User).expect_err("asset manquant");
+        assert!(error.to_string().contains("ui.entry"), "{error}");
+
+        // Traversée de chemin refusée.
+        let traversal = temp.path().join("plugin-traversal");
+        let mut manifest = simple_manifest("plugin-traversal");
+        manifest["skills"] = serde_json::json!([]);
+        manifest["ui"] = serde_json::json!({
+            "entry": "../evil.js",
+            "views": [{"id": "x", "title": "X"}]
+        });
+        write_manifest(&traversal, &manifest);
+        let error = load_plugin_dir(&traversal, PluginSource::User).expect_err("traversée");
+        assert!(error.to_string().contains("chemin relatif attendu"));
+    }
+
+    #[test]
     fn gallery_permission_toggles_the_gallery_setting() {
         let temp = tempfile::tempdir().expect("tempdir");
         let data_dir = temp.path().join("data");
@@ -966,10 +1161,16 @@ mod tests {
             Some("true")
         );
         let plugins = load_plugins(&data_dir, Some(&examples_dir())).expect("load");
-        assert!(plugins
+        let gallery = plugins
             .iter()
-            .any(|plugin| plugin.manifest.name == "plugin-gallery"
-                && plugin.manifest.permissions.iter().any(|p| p == "gallery")));
+            .find(|plugin| plugin.manifest.name == "plugin-gallery")
+            .expect("plugin-gallery");
+        assert!(gallery.manifest.permissions.iter().any(|p| p == "gallery"));
+        assert_eq!(gallery.ui_views().len(), 1);
+        assert_eq!(gallery.ui_views()[0].id, "images");
+        let (js, css) = gallery.read_ui_bundle("images").expect("bundle UI");
+        assert!(js.len() > 1_000, "bundle JS trop petit");
+        assert!(css.unwrap_or_default().contains(".gallery-view"));
         remove_plugin("plugin-gallery", &data_dir, &db).expect("remove gallery");
         assert_eq!(
             db.get_setting("plugins.galleryEnabled")

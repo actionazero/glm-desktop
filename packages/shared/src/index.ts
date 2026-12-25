@@ -848,6 +848,20 @@ export interface MissionVerification {
   missing: string[];
 }
 
+export interface PluginUiViewInfo {
+  plugin: string;
+  id: string;
+  title: string;
+  titleEn: string | null;
+  icon: string | null;
+  settings: boolean;
+}
+
+export interface PluginUiBundle {
+  js: string;
+  css: string | null;
+}
+
 export interface MissionDetail {
   id: string;
   parentSession: string;

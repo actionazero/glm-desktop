@@ -11,7 +11,7 @@ import {
   resolvePresetDimensions,
   safeAreaFits,
   socialPresetById,
-} from "./socialPresets";
+} from "../../../../plugins-ui/gallery/src/lib/socialPresets";
 
 describe("catalogue des presets réseaux sociaux", () => {
   it("expose des identifiants uniques et des ratios cohérents", () => {

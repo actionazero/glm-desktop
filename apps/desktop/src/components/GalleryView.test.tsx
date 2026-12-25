@@ -4,11 +4,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { save } from "@tauri-apps/plugin-dialog";
 import type { Attachment, GalleryImage, ImageJobPayload } from "@glm/shared";
-import { GalleryView } from "./GalleryView";
+import { dictionaries } from "../i18n";
 import { useAppStore } from "../store/app";
-import { useChatStore } from "../store/chat";
-import { useGalleryStore } from "../store/gallery";
-import { useImageJobStore } from "../store/imageJobs";
+import { GalleryView } from "../../../../plugins-ui/gallery/src/components/GalleryView";
+import { applyPluginHost } from "../../../../plugins-ui/gallery/src/host";
+import { useGalleryStore } from "../../../../plugins-ui/gallery/src/store/gallery";
+import { useImageJobStore } from "../../../../plugins-ui/gallery/src/store/imageJobs";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -77,7 +78,6 @@ beforeEach(() => {
     declinePresetIds: [],
     declineStrategies: {},
   });
-  useChatStore.setState({ selectedProviderId: "ollama-local", selectedModel: "test-model" });
   useImageJobStore.setState({ jobs: [] });
   jobPayloads = [];
   imageSettings = {
@@ -101,7 +101,14 @@ beforeEach(() => {
     }),
   ];
   attachFile = vi.fn(async () => attachment);
-  useChatStore.setState({ attachFile: attachFile as never });
+  applyPluginHost({
+    locale: "fr",
+    messages: dictionaries,
+    setView: (view: string) => useAppStore.getState().setView(view as never),
+    attachFile: attachFile as never,
+    selectedProviderId: "ollama-local",
+    selectedModel: "test-model",
+  });
 
   vi.mocked(invoke).mockReset();
   vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {

@@ -77,7 +77,7 @@ par Flathub), installation du bundle et lancement de l'application dans le bac
 
 ## Soumettre à Flathub
 
-Soumission ouverte : [flathub/flathub#11783](https://github.com/flathub/flathub/pull/11783) (branche `new-pr`, manifeste 2.23.0).
+Dernière soumission : [flathub/flathub#11783](https://github.com/flathub/flathub/pull/11783) (branche `new-pr`, manifeste 2.23.0), **fermée automatiquement** par le vérificateur Flathub : historique public du dépôt trop récent (premier commit < 14 jours, aucune activité 14–90 jours avant) et checklist/vidéo de démonstration manquantes. Pour resoumettre : compléter la checklist officielle avec une vidéo Linux/Flatpak, puis attendre que l'ancienneté du dépôt satisfasse la règle (ou répondre au bot avec des liens d'utilisation réelle et d'engagement de maintenance).
 
 1. Créer un fork de `flathub/flathub` (branche `new-pr`).
 2. Copier à la racine du fork `io.github.actionazero.glm-desktop.yml`,

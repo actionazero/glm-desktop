@@ -381,7 +381,10 @@ struct SocialPresetDef {
 fn social_preset_defs() -> &'static [SocialPresetDef] {
     static PRESETS: OnceLock<Vec<SocialPresetDef>> = OnceLock::new();
     PRESETS.get_or_init(|| {
-        serde_json::from_str(include_str!("../../src/lib/socialPresets.json")).unwrap_or_default()
+        serde_json::from_str(include_str!(
+            "../../../../plugins-ui/gallery/src/lib/socialPresets.json"
+        ))
+        .unwrap_or_default()
     })
 }
 

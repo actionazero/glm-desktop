@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ImageJobItem, ImageJobPayload } from "@glm/shared";
-import { isActiveJob, useImageJobStore } from "./imageJobs";
+import { isActiveJob, useImageJobStore } from "../../../../plugins-ui/gallery/src/store/imageJobs";
 
 function jobPayload(
   id: string,

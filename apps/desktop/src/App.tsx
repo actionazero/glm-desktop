@@ -61,11 +61,7 @@ const DocumentsView = lazy(() =>
     default: module.DocumentsView,
   })),
 );
-const GalleryView = lazy(() =>
-  import("./components/GalleryView").then((module) => ({
-    default: module.GalleryView,
-  })),
-);
+
 const StudioView = lazy(() =>
   import("./components/StudioView").then((module) => ({
     default: module.StudioView,
@@ -98,6 +94,9 @@ const TerminalPanel = lazy(() =>
   })),
 );
 import { normalizeEffort, useAppStore } from "./store/app";
+import { PluginViewSlot } from "./components/PluginSlot";
+import { loadPluginViews } from "./lib/pluginUi";
+import "./pluginUi.css";
 import { useAutomationsStore } from "./store/automations";
 import { useChatStore } from "./store/chat";
 import { useCostStore } from "./store/costs";
@@ -238,6 +237,17 @@ export default function App() {
         }
       })
       .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Vues UI fournies par les plugins installés (chargées dynamiquement).
+  useEffect(() => {
+    let cancelled = false;
+    void loadPluginViews().then((views) => {
+      if (!cancelled) useAppStore.getState().setPluginViews(views);
+    });
     return () => {
       cancelled = true;
     };
@@ -405,7 +415,7 @@ export default function App() {
           ) : view === "documents" ? (
             <DocumentsView />
           ) : view === "images" ? (
-            <GalleryView />
+            <PluginViewSlot viewId="images" />
           ) : view === "costs" ? (
             <CostsView />
           ) : view === "studio" ? (

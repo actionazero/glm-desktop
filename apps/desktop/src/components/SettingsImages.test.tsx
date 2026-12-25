@@ -4,6 +4,12 @@ import { invoke } from "@tauri-apps/api/core";
 import type { ProviderView } from "@glm/shared";
 import { SettingsView } from "./SettingsView";
 import { useAppStore } from "../store/app";
+import {
+  clearPluginUiCacheForTests,
+  PLUGIN_GALLERY_VIEW,
+  registerPluginModuleForTests,
+} from "../lib/pluginUi";
+import { mount as mountGalleryPlugin } from "../../../../plugins-ui/gallery/src/mount";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -42,7 +48,15 @@ let settings: Record<string, string>;
 
 beforeEach(() => {
   settings = {};
-  useAppStore.setState({ locale: "fr", settingsSection: "images" });
+  clearPluginUiCacheForTests();
+  registerPluginModuleForTests("plugin-gallery", "images", {
+    mount: mountGalleryPlugin as never,
+  });
+  useAppStore.setState({
+    locale: "fr",
+    settingsSection: "images",
+    pluginViews: [PLUGIN_GALLERY_VIEW],
+  });
   vi.mocked(invoke).mockReset();
   vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
     switch (command) {
@@ -190,6 +204,7 @@ describe("Réglages — Images", () => {
     settings = { "images.provider": "comfyui" };
     render(<SettingsView />);
     await screen.findByDisplayValue("ComfyUI (local)");
+    await screen.findByRole("option", { name: "OpenAI perso" });
 
     const visionProvider = screen.getByDisplayValue("—");
     fireEvent.change(visionProvider, { target: { value: "openai-perso" } });

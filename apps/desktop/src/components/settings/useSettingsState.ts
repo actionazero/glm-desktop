@@ -18,7 +18,6 @@ import { useChatStore } from "../../store/chat";
 import { useCostStore } from "../../store/costs";
 import { errorMessage, inTauri } from "../../lib/tauri";
 import { applyAppearance } from "../../lib/appearance";
-import { imageProvider } from "../../lib/images";
 import { translate, type MessageKey } from "../../i18n";
 import { SECTIONS, type DbStats, type SettingsMap } from "./constants";
 
@@ -188,7 +187,12 @@ export function useSettingsState() {
   );
 
   const get = (key: string, fallback = "") => settings[key] ?? fallback;
-  const imageProviderId = imageProvider(get("images.provider", "comfyui")).id;
+  const rawImageProvider = get("images.provider", "comfyui");
+  const imageProviderId = ["comfyui", "a1111", "openai", "gemini", "openrouter"].includes(
+    rawImageProvider,
+  )
+    ? rawImageProvider
+    : "comfyui";
 
   async function refresh() {
     await Promise.all([load(), refreshProviders()]);

@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Search } from "lucide-react";
 import { errorMessage } from "../lib/tauri";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { PluginSettingsSlot } from "./PluginSlot";
 import { SettingsContext, useSettingsContext } from "./settings/context";
 import { useSettingsState } from "./settings/useSettingsState";
 
@@ -33,9 +34,6 @@ const SettingsDocuments = lazy(() =>
   import("./settings/SettingsDocuments").then((module) => ({
     default: module.SettingsDocuments,
   })),
-);
-const SettingsImages = lazy(() =>
-  import("./settings/SettingsImages").then((module) => ({ default: module.SettingsImages })),
 );
 const SettingsPrivacy = lazy(() =>
   import("./settings/SettingsPrivacy").then((module) => ({ default: module.SettingsPrivacy })),
@@ -95,6 +93,10 @@ function SettingsDataSection() {
   return <SettingsData onNotice={setNotice} />;
 }
 
+function SettingsImagesSection() {
+  return <PluginSettingsSlot viewId="images" />;
+}
+
 const SECTION_COMPONENTS = {
   general: SettingsGeneral,
   appearance: SettingsAppearance,
@@ -103,7 +105,7 @@ const SECTION_COMPONENTS = {
   computer: SettingsComputer,
   memory: SettingsMemory,
   documents: SettingsDocuments,
-  images: SettingsImages,
+  images: SettingsImagesSection,
   server: SettingsServerSection,
   import: SettingsImportSection,
   privacy: SettingsPrivacy,

@@ -11,3 +11,4 @@ Cargo.lock
 docs/
 README.md
 packaging/
+plugins-optionnels/gallery/ui/build/

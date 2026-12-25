@@ -51,13 +51,18 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   le nombre de tâches simultanées est plafonné selon la VRAM NVIDIA détectée
   (1 tâche < 6 Go, 2 jusqu’à 12 Go, 3 jusqu’à 24 Go), en conservant le créneau
   réservé au chat ; une valeur explicite reste prioritaire.
+- **Galerie extraite en plugin UI dynamique** : source et build séparés
+  (`plugins-ui/gallery` → `plugins-optionnels/gallery/ui/build/gallery.js`),
+  manifeste `ui` validé, commandes `plugin_ui_views`/`plugin_ui_bundle`,
+  chargement à la demande par `PluginSlot` (Blob ESM + CSS injecté) pour la vue
+  et les réglages ; le cœur ne contient plus de composant Galerie.
 - **Leçons de mission** : reformulation LLM validée (`missions.lessonLlm`,
   JSON strict avec réparation unique et repli déterministe, appel budgété),
   édition inline et suppression confirmée dans la vue Missions
   (`mission_lesson_update`/`mission_lesson_delete`).
 
 ### Vérifié
-- `cargo test --workspace` : **722 passés / 0 échec / 26 ignorés** ;
+- `cargo test --workspace` : **723 passés / 0 échec / 26 ignorés** ;
   tests live `--ignored` : routage `nomic-embed-text` et alias spéculatif OK.
 - `pnpm lint`, `pnpm typecheck`, `pnpm test` (**352 tests**, ~12 s), `pnpm build`
   et `pnpm e2e` (**40 tests**) : OK ; clippy et fmt OK.

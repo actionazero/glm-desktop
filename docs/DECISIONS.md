@@ -1100,3 +1100,26 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
 - **Test** : 8 threads × 20 mises à jour concurrentes vérifient zéro perte de
   mise à jour et que l'état restauré depuis SQLite correspond exactement à
   l'état mémoire (compteurs, objectif, horodatage).
+
+
+## D091 — Extraction réelle de la Galerie en plugin UI dynamique
+
+- **Package UI séparé** : `plugins-ui/gallery` (`@glm/plugin-gallery-ui`,
+  workspace pnpm ajouté) regroupe toute l'interface Galerie et ses réglages,
+  plus les stores/libellés associés. Le build Vite lib produit un ES module
+  autonome (React/ReactDOM inclus, `process.env.NODE_ENV` remplacé) et une
+  feuille CSS dans `plugins-optionnels/gallery/ui/build/`.
+- **Manifeste & backend** : `PluginManifest.ui` (`entry`, `css`, `views`) est
+  validé strictement (chemins relatifs, existence, 8 Mo max, vues uniques) ;
+  `LoadedPlugin::read_ui_bundle` sert JS/CSS à la demande via les commandes
+  `plugin_ui_views`/`plugin_ui_bundle`. `glm plugins list` affiche les vues UI.
+- **Hôte frontend** : la Galerie n'est plus importée par le bundle principal.
+  `PluginSlot`/`PluginSlotSettings` chargent le bundle à la demande (Blob URL
+  ESM, CSP `script-src blob:` + style inline), injectent le CSS et pilotent un
+  root React isolé par `mount(update/unmount)` avec un pont d'état hôte
+  (`src/host.ts`) pour locale, i18n, provider/modèle, attachement et réglages.
+  En dev/E2E, Vite sert le bundle compilé ; en test, un registre de modules
+  permet de monter le composant sans réseau.
+- **Tests** : les tests Galerie/réglages/presets/jobs restent dans
+  `apps/desktop` et importent les sources du package UI ; le test E2E Galerie
+  charge le vrai bundle compilé via le serveur de dev.

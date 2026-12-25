@@ -82,7 +82,7 @@
 | **📚 36 compétences intégrées** | SQL, regex, performance web, API REST, Docker, SEO, accessibilité, veille, formation, maths, automatisation CLI… jusqu'à deux méthodes pertinentes injectées automatiquement selon la demande, plus vos compétences personnalisées et les plugins déclaratifs. |
 | **📄 Documents & RAG local** | PDF, DOCX, PPTX, XLSX/ODS, EPUB, HTML, Markdown, CSV et code : recherche hybride BM25 + embeddings (RRF), auto-RAG avec sources citées, OCR Tesseract, glisser-déposer, purge contrôlée. |
 | **🎙️ Voix & images** | Synthèse Piper locale, dictée Whisper / Superwhisper, conversation continue (VAD, barge-in), génération ComfyUI/A1111 ou cloud opt-in (OpenAI, Gemini, OpenRouter) avec découverte des modèles, provider de vision de repli. |
-| **🖼️ Galerie réseaux sociaux** | 24 formats officiels avec zones sûres, recadrage exact, déclinaisons multi-réseaux en file d'arrière-plan, enrichissement du prompt, guides et exports PNG/JPEG/ZIP. |
+| **🖼️ Galerie réseaux sociaux (plugin)** | 24 formats officiels avec zones sûres, recadrage exact, déclinaisons multi-réseaux en file d'arrière-plan, enrichissement du prompt, guides et exports PNG/JPEG/ZIP ; UI et réglages fournis par le plugin optionnel `gallery` (bundle chargé dynamiquement). |
 | **🧠 Mémoire, coûts & fiabilité** | Mémoire utilisateur, mémoire d'agent (projet, préférences, leçons) et mémoire des Dots ; rappel sémantique hybride (RRF) ; leçons de mission par dépôt apprises automatiquement après un échec `verify_command` corrigé (reformulation LLM validée, repli déterministe) et réinjectées dans le planificateur, éditables dans la vue Missions ; tableau de bord 30 jours ; registre d'orchestration ; budgets quotidiens et mensuels par provider. |
 | **⚡ Performance locale** | Décodage spéculatif Ollama : modèle brouillon séparé (`lfm3:1.7b` par défaut, alias dérivé `glm-spec-*` via `DRAFT`) et `draft_num_predict` ; `keep_alive` 30 min par défaut pour conserver modèle et cache KV/prompt entre les tours d'une mission ; repli silencieux sur le modèle de base si indisponible. |
 | **🧩 Mode Essentiel/Avancé, Studio Git & plugins** | Interface allégée par défaut (5 vues étendues masquées, badge « Étendu » en mode Avancé) ; Studio fichiers/Git (CodeMirror 6, diffs, branches, blame, stash, checkpoints) ; plugins déclaratifs ; palette Ctrl+K à 9 sources. |
@@ -412,7 +412,12 @@ Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
   lorsqu'un plugin déclare la permission `gallery` (exemple fourni :
   `plugins-optionnels/gallery`, installable avec
   `glm plugins install plugins-optionnels/gallery` puis redémarrage) ; sinon la
-  vue Galerie et sa section de réglages sont masquées.
+  vue Galerie et sa section de réglages sont masquées. L'interface (vue,
+  réglages, presets, CSS) vit hors du cœur dans `plugins-ui/gallery/` et est
+  compilée en bundle ES `plugins-optionnels/gallery/ui/build/gallery.js`,
+  chargé dynamiquement par l'hôte via `plugin_ui_views`/`plugin_ui_bundle` ;
+  le cœur ne contient plus aucun composant Galerie. Reconstruire avec
+  `pnpm --filter @glm/plugin-gallery-ui build` (inclus dans `pnpm build`).
 - **Serveur headless** : `glm serve` tourne sans interface graphique ; une unité
   systemd utilisateur (`packaging/glm-desktop-server.service`) et la procédure
   SSH/tunnel sont documentées dans [docs/HEADLESS.md](docs/HEADLESS.md).

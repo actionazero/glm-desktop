@@ -30,7 +30,9 @@ local model VRAM tiers and a signed supply chain.
   (`glm-desktop --mcp`), hybrid tool routing (BM25 + `nomic-embed-text` embeddings through
   Ollama with local deterministic fallback, RRF), Tree-sitter code index, 15 service
   connectors, hybrid RAG, Piper/Whisper voice, Wayland Computer Use, optional gallery plugin
-  (`plugins-optionnels/gallery`) and age-encrypted `.glmbackup` backups (passphrase or `age1…` recipient, automatic scheduled with rotation).
+  (`plugins-optionnels/gallery`, with its gallery UI/settings shipped as a dynamically loaded
+  ES bundle from `plugins-ui/gallery`) and age-encrypted `.glmbackup` backups (passphrase or
+  `age1…` recipient, automatic scheduled with rotation).
 - **Local performance**: Ollama speculative decoding (separate `lfm3:1.7b` draft model via a
   cached `glm-spec-*` derived model, `draft_num_predict`) and 30-minute `keep_alive` to keep
   the model and KV/prompt cache warm across mission turns.
@@ -99,7 +101,7 @@ Or download the latest AppImage from the releases page.
 
 ## Quality
 
-- **722 Rust tests** (26 ignored), **352 frontend tests / 78 files**, **40 Playwright E2E tests**.
+- **723 Rust tests** (26 ignored), **352 frontend tests / 78 files**, **40 Playwright E2E tests**.
 - `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, ESLint, Prettier,
   TypeScript typecheck, `cargo audit`, `cargo deny` and `pnpm audit` in CI.
 - Releases signed with GPG and Minisign, with updater signature verification.

@@ -34,6 +34,7 @@ mod commands_mcp;
 mod commands_memory;
 mod commands_missions;
 mod commands_palette;
+mod commands_plugins;
 mod commands_profiles;
 mod commands_prompts;
 mod commands_providers;
@@ -155,6 +156,7 @@ use commands_missions::{
     mission_lessons_list, missions_list,
 };
 use commands_palette::palette_search;
+use commands_plugins::{plugin_ui_bundle, plugin_ui_views};
 use commands_profiles::{
     subagent_profile_delete, subagent_profile_save, subagent_profiles_list, tools_catalog,
 };
@@ -432,6 +434,8 @@ pub fn run() {
             mission_lessons_list,
             mission_lesson_update,
             mission_lesson_delete,
+            plugin_ui_views,
+            plugin_ui_bundle,
             list_agent_runs,
             list_fleet_tasks,
             list_fleet_replans,

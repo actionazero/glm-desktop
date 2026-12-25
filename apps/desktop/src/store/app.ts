@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { immer } from "zustand/middleware/immer";
-import type { AppInfo, Locale, ThemeName, UpdateInfo } from "@glm/shared";
+import type { AppInfo, Locale, PluginUiViewInfo, ThemeName, UpdateInfo } from "@glm/shared";
 import type { Artifact } from "../lib/artifacts";
 
 export type PanelTab = "artifacts" | "fleet" | "tasks" | "preview";
@@ -63,6 +63,8 @@ interface AppState {
   interfaceMode: InterfaceMode;
   /** Galerie réseaux sociaux : activée par le plugin optionnel `gallery`. */
   galleryEnabled: boolean;
+  /** Vues UI fournies par les plugins chargés. */
+  pluginViews: PluginUiViewInfo[];
 
   setTheme: (theme: ThemeName) => void;
   cycleTheme: () => void;
@@ -92,6 +94,7 @@ interface AppState {
   dismissFirstMissionGuide: () => void;
   setInterfaceMode: (mode: InterfaceMode) => void;
   setGalleryEnabled: (enabled: boolean) => void;
+  setPluginViews: (views: PluginUiViewInfo[]) => void;
 }
 
 const THEME_ORDER: ThemeName[] = ["dark", "light", "oled"];
@@ -124,6 +127,7 @@ export const useAppStore = create<AppState>()(
       firstMissionGuideDismissed: false,
       interfaceMode: "advanced",
       galleryEnabled: true,
+      pluginViews: [],
 
       setTheme: (theme) =>
         set((state) => {
@@ -256,6 +260,18 @@ export const useAppStore = create<AppState>()(
           }
           if (!enabled && state.settingsSection === "images") {
             state.settingsSection = "general";
+          }
+        }),
+      setPluginViews: (views) =>
+        set((state) => {
+          state.pluginViews = views;
+          const hasGallery = views.some((view) => view.id === "images");
+          if (views.length > 0) {
+            state.galleryEnabled = hasGallery;
+            if (!hasGallery && state.view === "images") state.view = "chat";
+            if (!hasGallery && state.settingsSection === "images") {
+              state.settingsSection = "general";
+            }
           }
         }),
     })),

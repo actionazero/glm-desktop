@@ -126,8 +126,32 @@ list|check|install|remove` ; guide dans `docs/PLUGIN_GUIDE.md`.
 La permission `gallery` active la Galerie réseaux sociaux (module optionnel
 hors du cœur) : sans plugin la déclarant, la vue Galerie et sa section de
 réglages restent masquées. L'exemple `plugins-optionnels/gallery` fournit le
-manifeste et la compétence d'activation ; `plugins.galleryEnabled` est
-synchronisé à l'enregistrement/la désinstallation des plugins.
+manifeste, la compétence d'activation et le bundle UI ; `plugins.galleryEnabled`
+est synchronisé à l'enregistrement/la désinstallation des plugins.
+
+### UI de plugin dynamique (Galerie extraite)
+
+- **Source** : `plugins-ui/gallery/` (package pnpm `@glm/plugin-gallery-ui`)
+  contient `GalleryView`, `SettingsImages`, `SocialPresetPicker`,
+  `DeclineDialog`, le store `gallery`, `imageJobs`, `useImageGenerationConfig`,
+  `lib/images`, `lib/socialPresets` et `gallery.css`. Il est compilé en module
+  ES autonome (React/ReactDOM inclus, CSS extrait) vers
+  `plugins-optionnels/gallery/ui/build/`.
+- **Manifeste** : `ui.entry`, `ui.css` et `ui.views` (id, titres fr/en, icône,
+  `settings`) sont validés par `glm-plugins` (chemins relatifs, fichiers
+  existants, 8 Mo max, vues uniques).
+- **Chargement** : commandes Tauri `plugin_ui_views` (métadonnées des vues) et
+  `plugin_ui_bundle(plugin, view)` (JS + CSS). Le front injecte le CSS puis
+  importe le bundle via un Blob URL ESM (`script-src 'self' blob:` dans la CSP)
+  et appelle `mount(container, host)` ; `host` fournit locale, dictionnaires
+  i18n, `setView`, `attachFile`, provider/modèle actifs et, pour les réglages,
+  `providers`, `get`, `update`, `imageProviderId`. `update(host)` propage les
+  changements sans remonter l'interface ; `unmount()` nettoie le root React.
+- **Hôte** : `PluginSlot` monte les vues `images` (App) et `images` settings
+  (SettingsView) uniquement quand la vue est déclarée par un plugin installé.
+  En développement/E2E sans backend, Vite sert le bundle compilé sur
+  `/@glm-plugin/gallery.{js,css}` ; les tests Vitest enregistrent le module via
+  `registerPluginModuleForTests`. Le cœur ne contient plus de composant Galerie.
 
 Les capacités YouTube et Studio vidéo introduites en 2.14.0, ainsi que
 l'intégration ArtCraft, ont été retirées de l'application. La migration SQLite

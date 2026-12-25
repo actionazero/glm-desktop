@@ -111,6 +111,16 @@ fn render_plugin(plugin: &glm_plugins::LoadedPlugin) -> String {
                 .join(", ")
         ));
     }
+    if let Some(ui) = &plugin.manifest.ui {
+        lines.push(format!(
+            "  UI          : {}",
+            ui.views
+                .iter()
+                .map(|view| view.id.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
     lines.push(format!(
         "  permissions : {} -> scopes {}",
         if plugin.manifest.permissions.is_empty() {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exportFileName, exportSlug } from "./images";
+import { exportFileName, exportSlug } from "../../../../plugins-ui/gallery/src/lib/images";
 
 describe("export d'images", () => {
   it("produit un slug lisible aligné sur le backend", () => {

@@ -14,7 +14,7 @@ import {
 } from "../../lib/images";
 import { errorMessage, inTauri } from "../../lib/tauri";
 import { Toggle } from "./Toggle";
-import { useSettingsContext } from "./context";
+import { useSettingsContext } from "../../host";
 
 export function SettingsImages() {
   const { setView, providers, t, update, get, imageProviderId } = useSettingsContext();

@@ -5,5 +5,18 @@
   "permissions": ["skills", "gallery"],
   "skills": ["skills/galerie-reseaux-sociaux"],
   "mcp_servers": [],
-  "bin": []
+  "bin": [],
+  "ui": {
+    "entry": "ui/build/gallery.js",
+    "css": "ui/build/mount.css",
+    "views": [
+      {
+        "id": "images",
+        "title": "Galerie",
+        "title_en": "Gallery",
+        "icon": "images",
+        "settings": true
+      }
+    ]
+  }
 }

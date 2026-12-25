@@ -10,7 +10,7 @@ import {
   type SocialPreset,
 } from "../lib/socialPresets";
 import { errorMessage } from "../lib/tauri";
-import { useChatStore } from "../store/chat";
+import { useChatStore } from "../host";
 import { useGalleryStore } from "../store/gallery";
 
 interface Props {

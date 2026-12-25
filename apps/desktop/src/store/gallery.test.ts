@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { MAX_RECENT_PRESETS, useGalleryStore } from "./gallery";
+import {
+  MAX_RECENT_PRESETS,
+  useGalleryStore,
+} from "../../../../plugins-ui/gallery/src/store/gallery";
 
 beforeEach(() => {
   localStorage.clear();

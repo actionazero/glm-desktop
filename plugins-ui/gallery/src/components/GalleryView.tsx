@@ -1,4 +1,3 @@
-import "../styles/gallery.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -20,8 +19,7 @@ import {
 } from "lucide-react";
 import type { GalleryImage, ImageJobPayload } from "@glm/shared";
 import { IPC_EVENTS } from "@glm/shared";
-import { useAppStore } from "../store/app";
-import { useChatStore } from "../store/chat";
+import { useAppStore, useChatStore } from "../host";
 import { errorMessage, inTauri } from "../lib/tauri";
 import { VIRTUALIZE_THRESHOLD, useScrollMargin } from "../lib/virtualList";
 import {

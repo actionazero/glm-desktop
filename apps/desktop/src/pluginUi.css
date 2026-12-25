@@ -1,0 +1,4 @@
+.plugin-slot-view,
+.plugin-slot-settings {
+  display: contents;
+}
