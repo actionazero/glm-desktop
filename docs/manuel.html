@@ -717,7 +717,7 @@
           <span class="pill">36 compétences intégrées</span>
           <span class="pill">9 serveurs MCP</span>
           <span class="pill">18 bots prédéfinis</span>
-          <span class="pill">52 outils d'agent</span>
+          <span class="pill">54 outils d'agent</span>
           <span class="pill">17 adaptateurs de flotte</span>
           <span class="pill">2 modèles locaux retenus</span>
         </div>
@@ -731,7 +731,7 @@
         </div>
         <div class="cover-foot" style="margin-top: 2.5mm">
           <span>Assistant IA local · Tauri 2 + Rust + React 19</span>
-          <span>Version du guide : 2.23.0 · 24 décembre 2026</span>
+          <span>Version du guide : 2.23.0 · 25 décembre 2026</span>
         </div>
       </div>
     </section>
@@ -755,7 +755,7 @@
             <div class="stat"><strong>36</strong><span>compétences intégrées</span></div>
             <div class="stat"><strong>9</strong><span>serveurs MCP</span></div>
             <div class="stat"><strong>18</strong><span>bots prédéfinis</span></div>
-            <div class="stat"><strong>52</strong><span>outils d'agent</span></div>
+            <div class="stat"><strong>54</strong><span>outils d'agent</span></div>
           </div>
 
           <div class="toc-grid">
@@ -767,7 +767,7 @@
             <div class="toc-item"><span class="toc-num">04</span><div class="toc-text"><strong>Palette Ctrl+K et raccourcis clavier</strong><span>Neuf sources, navigation clavier</span></div><span class="toc-page">08</span></div>
             <div class="toc-item"><span class="toc-num">05</span><div class="toc-text"><strong>Bots compagnons (Dots)</strong><span>18 bots prédéfinis, délégation et mémoire</span></div><span class="toc-page">09</span></div>
             <div class="toc-item"><span class="toc-num">06</span><div class="toc-text"><strong>36 compétences intégrées</strong><span>Méthodes chargées selon la demande</span></div><span class="toc-page">10</span></div>
-            <div class="toc-item"><span class="toc-num">07</span><div class="toc-text"><strong>Serveurs MCP et outils d'agent</strong><span>9 serveurs, 52 outils classés par risque</span></div><span class="toc-page">11</span></div>
+            <div class="toc-item"><span class="toc-num">07</span><div class="toc-text"><strong>Serveurs MCP et outils d'agent</strong><span>9 serveurs, 54 outils classés par risque</span></div><span class="toc-page">11</span></div>
             <div class="toc-item"><span class="toc-num">07+</span><div class="toc-text"><strong>Routage sûr des outils et approbations</strong><span>Socle permanent + <code>search_tools</code></span></div><span class="toc-page">12</span></div>
             <div class="toc-item"><span class="toc-num">08</span><div class="toc-text"><strong>Connexions aux services</strong><span>15 connecteurs, OAuth2 et envois confirmés</span></div><span class="toc-page">13</span></div>
             <div class="toc-item"><span class="toc-num">09</span><div class="toc-text"><strong>Studio Git, fichiers et checkpoints</strong><span>CodeMirror 6, diffs, branches, stash</span></div><span class="toc-page">14</span></div>
@@ -817,23 +817,23 @@
         </div>
         <div class="content">
           <p class="kicker">Avant-propos</p>
-          <h1>Nouveautés 2.22 et 2.23.0</h1>
+          <h1>Nouveautés 2.23.0</h1>
           <p class="lead">
-            GLM Desktop 2.23.0 consolide le cœur 2.22 : missions internes persistantes,
-            planificateur séparé du worker et outils chargés à la demande. Les modèles locaux
-            retenus sont <code>gemma4:e2b</code> (par défaut) et <code>lfm3:1.7b</code>. Le
-            vérificateur JSON est durci (parsing tolérant + réparation guidée, fail-closed) :
-            <code>gemma4:e2b</code> passe <code>bug-fix</code> 1/1 en 212,9 s.
+            GLM Desktop 2.23.0 accélère et sécurise le cœur : scheduler DAG parallèle, sauvegardes
+            <code>.glmbackup</code> chiffrées avec age, routage d'outils sémantique
+            <code>nomic-embed-text</code>, index de code Tree-sitter, décodage spéculatif Ollama
+            avec <code>lfm3:1.7b</code>, leçons de missions par dépôt, serveur headless systemd et
+            Galerie en plugin optionnel.
           </p>
 
           <div class="grid-2">
             <div class="card accent">
-              <h3>Missions internes · scheduler persistant</h3>
+              <h3>Missions internes · scheduler parallèle</h3>
               <p>
-                <code>run_mission</code> planifie un DAG, crée un worktree par tâche, intègre les
-                dépendances sur une branche de mission, reprend après redémarrage et vérifie le
-                résultat avec une commande déterministe. La vue Travail → Missions affiche statut,
-                durée, coût, jetons, diff et rapport final.
+                <code>run_mission</code> planifie un DAG et exécute en parallèle les tâches
+                indépendantes dans leurs worktrees isolés (borné par le parallélisme des
+                sous-agents), intègre les dépendances sous verrou et vérifie avec une commande
+                déterministe. Les échecs corrigés produisent une leçon courte par dépôt.
               </p>
             </div>
             <div class="card">
@@ -846,14 +846,13 @@
               </p>
             </div>
             <div class="card">
-              <h3>Modèles locaux : deux choix rapides</h3>
+              <h3>Modèles locaux : rapides et spéculatifs</h3>
               <p>
-                <code>gemma4:e2b</code> devient le planificateur et worker local par défaut
-                (5/5 en 33,4 s ; corrige <code>bug-fix</code> en 193,6 s avec verdict
-                LLM PASS). <code>lfm3:1.7b</code>
-                est le chat/planificateur léger validé 5/5 en 122,2 s avec <code>think:false</code>.
-                Les anciens modèles
-                9B/4B/2,5B/0,8B sont retirés ; <code>nomic-embed-text</code> assure les embeddings.
+                <code>gemma4:e2b</code> reste le planificateur et worker local par défaut ;
+                <code>lfm3:1.7b</code> sert aussi de modèle brouillon au décodage spéculatif Ollama
+                (alias <code>glm-spec-*</code>, <code>draft_num_predict</code>). <code>keep_alive</code>
+                de 30 min conserve modèle et cache KV/prompt entre les tours ; <code>nomic-embed-text</code>
+                alimente le routage sémantique des outils et le RAG.
               </p>
             </div>
             <div class="card">
@@ -866,21 +865,22 @@
               </p>
             </div>
             <div class="card">
-              <h3>Routage sûr des outils</h3>
+              <h3>Routage hybride &amp; index de code</h3>
               <p>
-                Le socle (fichiers, shell, web, RAG, mémoire, sous-agents, missions, worktrees)
-                reste toujours exposé ; navigateur/Playwright, Computer Use, images, OCR, MCP,
-                connecteurs et compétences se chargent à la demande via <code>search_tools</code>.
-                Réglable dans Général → Routage des outils.
+                Le socle (fichiers, index de code, shell, web, RAG, mémoire, sous-agents, missions,
+                worktrees) reste exposé ; les autres outils se chargent via <code>search_tools</code>
+                (BM25 + embeddings <code>nomic-embed-text</code>, repli local, RRF). L'index
+                Tree-sitter <code>code_index</code>/<code>code_search</code> couvre Rust, Python,
+                JS/TS/TSX et Go.
               </p>
             </div>
             <div class="card">
-              <h3>Mode Essentiel / Avancé et benchmark</h3>
+              <h3>Périmètre, headless &amp; Galerie optionnelle</h3>
               <p>
-                Essentiel masque les cinq vues étendues (Botothèque, Conversation, Connexions,
-                Automatisations, Galerie) et leurs entrées de palette ; Avancé les affiche avec le
-                badge « Étendu ». Le benchmark agentique couvre 5 tâches, cibles multiples,
-                runs répétés, dépôts réels et planificateur seul.
+                Essentiel masque les cinq vues étendues ; Avancé les affiche avec le badge
+                « Étendu ». La Galerie réseaux sociaux devient un plugin optionnel
+                (<code>plugins-optionnels/gallery</code>). <code>glm serve</code> tourne sans
+                interface (unité systemd utilisateur, tunnel SSH). Releases signées GPG et Minisign.
               </p>
             </div>
           </div>
@@ -955,7 +955,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           <h1>Découvrir GLM Desktop</h1>
           <p class="lead">
             GLM Desktop est un assistant IA local pour Linux, pensé pour Omarchy et BigLinux (KDE
-            Plasma) : interface Tauri 2 + React 19, cœur Rust, base SQLite v35, aucun compte et
+            Plasma) : interface Tauri 2 + React 19, cœur Rust, base SQLite v37, aucun compte et
             aucune télémétrie. Rien ne quitte votre machine sans un provider configuré ou une
             action approuvée.
           </p>
@@ -989,7 +989,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
             <div class="card">
               <h3>Outils, mémoire et médias</h3>
               <p>
-                52 outils d'agent classés par risque, 9 serveurs MCP, 36 compétences,
+                54 outils d'agent classés par risque, 9 serveurs MCP, 36 compétences,
                 15 connecteurs, RAG hybride BM25 + vecteurs (RRF), galerie de 24 formats sociaux,
                 voix Piper/Whisper, coûts et sauvegardes <code>.glmbackup</code>.
               </p>
@@ -1041,7 +1041,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
               <div class="card" style="padding:2.4mm">
                 <h4>Données</h4>
                 <p style="font-size:7.9pt">
-                  SQLite v35 · Secret Service · <code>~/.local/share/glm-desktop</code>
+                  SQLite v37 · Secret Service · <code>~/.local/share/glm-desktop</code>
                 </p>
               </div>
               <div class="card" style="padding:2.4mm">
@@ -1637,7 +1637,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           <p class="kicker">Chapitre 07</p>
           <h1>Serveurs MCP et outils d'agent</h1>
           <p class="lead">
-            GLM Desktop embarque 52 outils d'agent classés par risque et se connecte aux serveurs
+            GLM Desktop embarque 54 outils d'agent classés par risque et se connecte aux serveurs
             MCP (Model Context Protocol) en stdio, HTTP ou SSE. Chaque appel MCP demande une
             confirmation.
           </p>
@@ -1693,7 +1693,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
             </div>
           </div>
 
-          <h3 class="mt-3">Les 52 outils d'agent en un coup d'œil</h3>
+          <h3 class="mt-3">Les 54 outils d'agent en un coup d'œil</h3>
           <table class="table-compact" style="font-size:7.7pt">
             <thead>
               <tr>
@@ -1704,7 +1704,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
             <tbody>
               <tr>
                 <td><strong>Fichiers</strong></td>
-                <td><code>read_file</code>, <code>read_file_range</code>, <code>list_directory</code>, <code>list_files</code>, <code>directory_tree</code>, <code>find_file</code>, <code>grep_search</code>, <code>count_lines</code>, <code>write_file</code>, <code>edit_file</code>, <code>append_file</code></td>
+                <td><code>read_file</code>, <code>read_file_range</code>, <code>list_directory</code>, <code>list_files</code>, <code>directory_tree</code>, <code>find_file</code>, <code>grep_search</code>, <code>count_lines</code>, <code>write_file</code>, <code>edit_file</code>, <code>append_file</code>, <code>code_index</code>, <code>code_search</code></td>
               </tr>
               <tr>
                 <td><strong>Shell &amp; système</strong></td>
@@ -1773,16 +1773,18 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
             <div class="card accent">
               <h3>Toujours exposé : le socle</h3>
               <p>
-                35 outils couvrent le travail courant : fichiers, shell, web, RAG, mémoire,
-                sous-agents, missions (<code>plan_mission</code>, <code>run_mission</code>,
-                <code>verify_mission</code>, suivi), bots (<code>delegate_to_bot</code>) et
-                worktrees. Aucun outil du socle n'est retiré par le routeur.
+                37 outils couvrent le travail courant : fichiers, index de code (<code>code_index</code>,
+                <code>code_search</code>), shell, web, RAG, mémoire, sous-agents, missions
+                (<code>plan_mission</code>, <code>run_mission</code>, <code>verify_mission</code>,
+                suivi), bots (<code>delegate_to_bot</code>) et worktrees. Aucun outil du socle n'est
+                retiré par le routeur.
               </p>
               <p>
                 <strong>À la demande</strong> : navigateur/Playwright, Computer Use, images, OCR,
                 MCP, connecteurs, compétences et outils optionnels. L'agent appelle
-                <code>search_tools</code> avec des mots-clés ou un nom exact ; les outils trouvés
-                sont ajoutés aux tours suivants.
+                <code>search_tools</code> (recherche hybride BM25 + embeddings
+                <code>nomic-embed-text</code>, repli local, fusion RRF) ; les outils trouvés sont
+                ajoutés aux tours suivants.
               </p>
             </div>
             <div class="card">
@@ -1792,7 +1794,8 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
                 <li><strong>Désactiver</strong> : envoyer tout le catalogue à chaque tour, comme avant.</li>
                 <li><strong>Kill switch</strong> : variable <code>GLM_DISABLE_TOOL_ROUTER=1</code>.</li>
                 <li><strong>Sous-agents</strong> : <code>search_tools</code> est retiré pour éviter la découverte récursive.</li>
-                <li><strong>Recherche lexicale</strong> : nom, description et synonymes ; une sélection sémantique n'est pas encore branchée.</li>
+                <li><strong>Recherche hybride</strong> : BM25 (nom, description, synonymes bilingues) + embeddings <code>nomic-embed-text</code> via Ollama, cache SQLite, repli local déterministe, fusion RRF.</li>
+                <li><strong>Désactiver le sémantique</strong> : <code>agent.toolRoutingSemantic=false</code> ou <code>GLM_DISABLE_SEMANTIC_TOOL_ROUTER=1</code>.</li>
               </ul>
             </div>
           </div>
@@ -2172,7 +2175,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
             <div>
               <h3>Reprise après redémarrage</h3>
               <p>
-                L'état JSON est persisté dans la table <code>missions</code> (schéma SQLite v35).
+                L'état JSON est persisté dans la table <code>missions</code> (schéma SQLite v37).
                 Au démarrage, les missions actives sont rechargées, les sous-agents interrompus
                 sont repris dans leur worktree avec leur journal, et des marqueurs de commit
                 rendent l'intégration idempotente. Jusqu'à deux reprises par tâche sont tolérées ;
@@ -2573,8 +2576,9 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
               </ul>
             </div>
             <div class="card">
-              <h3>Galerie réseaux sociaux</h3>
+              <h3>Galerie réseaux sociaux · plugin optionnel</h3>
               <ul class="compact">
+                <li><strong>Activation</strong> : <code>glm plugins install plugins-optionnels/gallery</code> puis redémarrage ; la vue et ses réglages sont masqués sans la permission <code>gallery</code>.</li>
                 <li><strong>24 formats officiels</strong> : zones sûres, dimensions exactes, recadrage et aperçu.</li>
                 <li><strong>Déclinaisons</strong> : générez plusieurs formats en file d'arrière-plan depuis une image ou un prompt enrichi.</li>
                 <li><strong>Exports</strong> : PNG, JPEG ou ZIP, image par image ou lot complet.</li>
@@ -2610,8 +2614,9 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
             le délai maximal protège l'interface contre les blocages.
           </div>
           <div class="callout info">
-            <strong>Périmètre :</strong> la Galerie est une vue étendue, masquée en mode Essentiel.
-            Le rendu d'artifacts HTML/SVG/Mermaid du chat reste disponible dans tous les modes.
+            <strong>Périmètre :</strong> la Galerie est un plugin optionnel (permission
+            <code>gallery</code>) et une vue étendue masquée en mode Essentiel. Le rendu
+            d'artifacts HTML/SVG/Mermaid du chat reste disponible dans tous les modes.
           </div>
         </div>
         <div class="footer">
@@ -2757,7 +2762,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
               <h3>Vos données sur la machine</h3>
               <table class="table-compact">
                 <tbody>
-                  <tr><td><strong>Base SQLite v35</strong></td><td><code>~/.local/share/glm-desktop/glm.db</code> — sessions, messages, bots, documents, missions, coûts, réglages.</td></tr>
+                  <tr><td><strong>Base SQLite v37</strong></td><td><code>~/.local/share/glm-desktop/glm.db</code> — sessions, documents, missions, index de code, leçons, coûts, réglages.</td></tr>
                   <tr><td><strong>Secrets</strong></td><td>Secret Service (<code>gnome-keyring</code>) : clés API, jetons OAuth, clé de mise à jour. Jamais dans la base.</td></tr>
                   <tr><td><strong>Documents et index</strong></td><td>Stockage local et index FTS5/vecteurs ; purge via Réglages → Mémoire &amp; données.</td></tr>
                   <tr><td><strong>Images et captures</strong></td><td><code>~/.local/share/glm-desktop/images/</code> et <code>screenshots/</code>.</td></tr>
@@ -3106,11 +3111,10 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
             <div class="card accent">
               <h3>Sauvegardes .glmbackup</h3>
               <ul class="compact">
-                <li><strong>Exporter</strong> : Réglages → Données crée un ZIP <code>.glmbackup</code> avec manifeste, SHA256, base SQLite, providers (sans clés), bots, mémoire et conversations.</li>
-                <li><strong>Secrets</strong> : inclus uniquement sur demande explicite et confirmation ; stockés en clair dans le ZIP, non chiffrés, jamais les clés de signature.</li>
-                <li><strong>Inspecter</strong> : le dry-run vérifie le ZIP, le manifeste, les SHA256 et les compteurs avant toute écriture.</li>
-                <li><strong>Restaurer</strong> : remplacement ou fusion contrôlée, contrôle des compteurs, second opt-in pour les secrets, sauvegarde préalable.</li>
-                <li><strong>Migrations</strong> : sauvegarde automatique <code>glm-premigration-vN-*.db</code> avant chaque montée de schéma (v35 actuelle).</li>
+                <li><strong>Exporter</strong> : Réglages → Données crée un bundle <code>.glmbackup</code> chiffré en flux avec <strong>age</strong> (phrase secrète scrypt ≥ 8 caractères, jamais enregistrée) ; manifeste v2, SHA256, base SQLite, bots, mémoire.</li>
+                <li><strong>Secrets</strong> : inclus uniquement sur demande explicite et confirmation, à l'intérieur de l'archive chiffrée ; jamais les clés de signature.</li>
+                <li><strong>Inspecter / restaurer</strong> : dry-run (déchiffrement, intégrité, compteurs, conflits), stratégies écraser/fusionner/dupliquer, second opt-in pour les secrets, sauvegarde préalable. Les anciens ZIP v1 non chiffrés restent lisibles.</li>
+                <li><strong>Migrations</strong> : sauvegarde automatique <code>glm-premigration-vN-*.db</code> avant chaque montée de schéma (v37 actuelle).</li>
               </ul>
             </div>
           </div>
@@ -3120,15 +3124,15 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
             <thead>
               <tr>
                 <th style="width: 22%">Élément</th>
-                <th>Statut en 2.22</th>
+                <th>Statut en 2.23.0</th>
               </tr>
             </thead>
             <tbody>
-              <tr><td><strong>Schéma SQLite</strong></td><td>v35 ; tables <code>missions</code> et <code>orchestration_calls</code> incluses dans les sauvegardes et restaurations.</td></tr>
+              <tr><td><strong>Schéma SQLite</strong></td><td>v37 ; tables <code>code_files</code>, <code>code_symbols</code>, <code>code_imports</code>, <code>code_calls</code> et <code>mission_lessons</code> ajoutées.</td></tr>
               <tr><td><strong>Modèles locaux</strong></td><td><code>gemma4:e2b</code> et <code>lfm3:1.7b</code> retenus ; les anciens modèles 9B/4B/2,5B/0,8B sont retirés.</td></tr>
               <tr><td><strong>YouTube / Studio vidéo</strong></td><td>Retirés en 2.18.1 : crates, commandes CLI, serveurs MCP, compétences, tables et réglages supprimés par migration.</td></tr>
               <tr><td><strong>Suite ArtCraft</strong></td><td>Retirée en 2.18.1 ; le client MCP générique reste disponible pour tout serveur tiers.</td></tr>
-              <tr><td><strong>Studio Git / Galerie</strong></td><td>Conservés : ce sont des modules distincts, sans dépendance aux services retirés.</td></tr>
+              <tr><td><strong>Studio Git / Galerie</strong></td><td>Studio conservé ; Galerie activée par le plugin optionnel <code>gallery</code>.</td></tr>
             </tbody>
           </table>
 

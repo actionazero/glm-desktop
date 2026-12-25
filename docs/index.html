@@ -12,7 +12,7 @@
     <meta property="og:title" content="GLM Desktop — Assistant IA local pour Linux" />
     <meta
       property="og:description"
-      content="Local-first, privé par défaut : missions internes et planificateur DAG, flotte d'agents, MCP et 52 outils, RAG, voix, images, Computer Use, Studio Git et mode Essentiel/Avancé. Tauri 2 + React 19, licence MIT."
+      content="Local-first, privé par défaut : missions internes et scheduler DAG parallèle, flotte d'agents, MCP et 54 outils, routage sémantique, index de code Tree-sitter, RAG, voix, images, Computer Use, Studio Git, sauvegardes chiffrées age et décodage spéculatif. Tauri 2 + React 19, licence MIT."
     />
     <meta property="og:image" content="https://actionazero.github.io/glm-desktop/screenshots/hero.png" />
     <meta property="og:type" content="website" />
@@ -1147,9 +1147,9 @@
           <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.23.0</span>
           <h1>Ton assistant IA local,<br /><span class="grad">privé par défaut.</span></h1>
           <p class="lead">
-            <strong>Missions internes persistantes</strong>, planificateur DAG, flotte de 17 agents,
-            bots compagnons, 36 compétences, 54 outils, MCP, RAG, voix, images, Computer Use,
-            Studio Git et sauvegardes — sans compte, sans télémétrie.
+            <strong>Missions internes persistantes</strong> et scheduler DAG parallèle, flotte de
+            17 agents, 36 compétences, 54 outils, MCP, RAG, index de code Tree-sitter, voix, images,
+            Computer Use, Studio Git et sauvegardes chiffrées age — sans compte, sans télémétrie.
             Interface <strong>Tauri 2 + React 19</strong>, licence MIT.
           </p>
           <div class="hero-actions">
@@ -1165,7 +1165,7 @@
           </div>
           <p class="hero-note">Paquet Arch / BigLinux &amp; Omarchy · AppImage — releases signées GPG et Minisign</p>
 
-          <div class="news-strip" aria-label="Nouveautés 2.22.10">
+          <div class="news-strip" aria-label="Nouveautés 2.23.0">
             <span class="news-pill"><strong>2.22</strong> Missions internes persistantes</span>
             <span class="news-pill"><strong>2.22</strong> Planificateur séparé du worker</span>
             <span class="news-pill"><strong>2.22</strong> Routage sûr des outils (<code>search_tools</code>)</span>
@@ -1186,14 +1186,19 @@
             <span class="news-pill"><strong>2.22.21</strong> Journal d'audit filtrable</span>
             <span class="news-pill"><strong>2.22.22</strong> Planificateur : validation répétée</span>
             <span class="news-pill"><strong>2.22.23</strong> Packaging Flathub prêt</span>
-            <span class="news-pill"><strong>2.23.0</strong> Parallélisme missions, Tree-sitter, chiffrement age, spéculatif</span>
+            <span class="news-pill"><strong>2.23.0</strong> Scheduler DAG parallèle</span>
+            <span class="news-pill"><strong>2.23.0</strong> Sauvegardes chiffrées age</span>
+            <span class="news-pill"><strong>2.23.0</strong> Routage sémantique nomic-embed-text</span>
+            <span class="news-pill"><strong>2.23.0</strong> Index de code Tree-sitter</span>
+            <span class="news-pill"><strong>2.23.0</strong> Décodage spéculatif lfm3 &amp; cache KV</span>
+            <span class="news-pill"><strong>2.23.0</strong> Headless systemd &amp; Galerie en plugin</span>
           </div>
 
           <div class="stats" aria-label="Chiffres clés">
             <div class="stat"><strong>36</strong><span>compétences intégrées</span></div>
             <div class="stat"><strong>9</strong><span>serveurs MCP</span></div>
             <div class="stat"><strong>18</strong><span>bots prédéfinis</span></div>
-            <div class="stat"><strong>52</strong><span>outils d'agent</span></div>
+            <div class="stat"><strong>54</strong><span>outils d'agent</span></div>
             <div class="stat"><strong>17</strong><span>adaptateurs d'agents</span></div>
           </div>
 
@@ -1228,11 +1233,11 @@
               </span>
               <h3>Missions internes : planifier, exécuter, vérifier</h3>
               <p>
-                <code>run_mission</code> décompose la mission en DAG, crée un worktree par tâche,
-                intègre les dépendances sur une branche dédiée, reprend après redémarrage et exige
-                une vérification déterministe fail-closed. Replan adaptatif unique, coût et jetons
-                ventilés, diff intégré et rapport final dans <strong>Travail → Missions</strong>.
-                Guide de première mission et exemples préremplis inclus.
+                <code>run_mission</code> décompose la mission en DAG et exécute en parallèle les
+                tâches indépendantes dans leurs worktrees isolés (borné par le parallélisme des
+                sous-agents), intègre les dépendances sous verrou, reprend après redémarrage et
+                exige une vérification déterministe fail-closed. Replan adaptatif unique et leçons
+                courtes par dépôt après un échec corrigé, dans <strong>Travail → Missions</strong>.
               </p>
             </article>
             <article class="feature">
@@ -1273,12 +1278,13 @@
               <span class="feature-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" /></svg>
               </span>
-              <h3>MCP, 52 outils &amp; Computer Use</h3>
+              <h3>MCP, 54 outils &amp; Computer Use</h3>
               <p>
                 9 serveurs MCP prédéfinis, stdio/HTTP/SSE, routage sûr (socle permanent + chargement
-                à la demande via <code>search_tools</code>), 15 connecteurs et Computer Use Wayland :
-                <code>press_key</code> et <code>ydotool</code> sous KDE, <code>wtype</code>/<code>wlrctl</code>
-                sous wlroots. Appels soumis à approbation.
+                à la demande via <code>search_tools</code>, recherche hybride BM25 + embeddings
+                <code>nomic-embed-text</code> avec repli local et RRF), index de code Tree-sitter
+                <code>code_index</code>/<code>code_search</code> (Rust, Python, JS/TS, Go),
+                15 connecteurs et Computer Use Wayland.
               </p>
             </article>
             <article class="feature">
@@ -1299,8 +1305,8 @@
               <h3>Documents &amp; RAG local</h3>
               <p>
                 PDF, Office, EPUB, HTML, Markdown, CSV et code : recherche hybride BM25 + embeddings
-                (RRF), auto-RAG avec sources citées, OCR Tesseract, ingestion par glisser-déposer et
-                purge contrôlée.
+                (RRF), auto-RAG avec sources citées, OCR Tesseract, index de symboles Tree-sitter
+                (fonctions, classes, imports, appelants) et purge contrôlée.
               </p>
             </article>
             <article class="feature">
@@ -1318,10 +1324,11 @@
               <span class="feature-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-5-5L5 21" /></svg>
               </span>
-              <h3>Galerie réseaux sociaux</h3>
+              <h3>Galerie réseaux sociaux · plugin optionnel</h3>
               <p>
                 24 formats officiels avec zones sûres, recadrage exact, déclinaisons multi-réseaux
-                en file d'arrière-plan, enrichissement du prompt, guides et exports PNG/JPEG/ZIP.
+                en file d'arrière-plan et exports PNG/JPEG/ZIP. Module optionnel : activé par le
+                plugin <code>plugins-optionnels/gallery</code>, masqué sinon.
               </p>
             </article>
             <article class="feature">
@@ -1341,9 +1348,21 @@
               </span>
               <h3>Sécurité &amp; confidentialité</h3>
               <p>
-                Approbations révocables (une fois, session, persistante), liste noire prioritaire,
-                sandbox <code>bwrap</code>, défense anti prompt-injection, cloud désactivable, zéro
-                télémétrie, releases signées GPG et Minisign.
+                Approbations révocables, liste noire prioritaire, sandbox <code>bwrap</code>, défense
+                anti prompt-injection, cloud désactivable, sauvegardes <code>.glmbackup</code>
+                chiffrées avec age (phrase secrète), releases signées GPG et Minisign, zéro télémétrie.
+              </p>
+            </article>
+            <article class="feature">
+              <span class="feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h8l-1 8 10-12h-8z" /></svg>
+              </span>
+              <h3>Performance locale : spéculatif &amp; cache KV</h3>
+              <p>
+                Décodage spéculatif Ollama avec le brouillon ultra-rapide <code>lfm3:1.7b</code>
+                (alias dérivé <code>glm-spec-*</code>, <code>draft_num_predict</code>) et
+                <code>keep_alive</code> 30 min pour conserver modèle et cache KV/prompt chauds
+                entre les tours d'une mission.
               </p>
             </article>
             <article class="feature wide">
@@ -1363,10 +1382,10 @@
               </span>
               <h3>Serveur local &amp; CLI <code>glm</code></h3>
               <p>
-                API compatible OpenAI sur <code>127.0.0.1</code> (<code>/health</code>,
-                <code>/v1/models</code>, <code>/v1/chat/completions</code>, <code>/v1/embeddings</code>)
-                et CLI <code>glm doctor</code>, <code>models</code>, <code>chat</code>,
-                <code>serve</code>, <code>conversations</code>, <code>prompts</code>, <code>plugins</code>.
+                API compatible OpenAI sur <code>127.0.0.1</code> et CLI <code>glm doctor</code>,
+                <code>models</code>, <code>chat</code>, <code>serve</code> (mode headless + unité
+                systemd utilisateur <code>glm-desktop-server.service</code>), <code>conversations</code>,
+                <code>prompts</code>, <code>plugins</code>.
               </p>
             </article>
           </div>
@@ -1407,7 +1426,7 @@
                 <span class="flow-num">2</span>
                 <div>
                   <h3>Exécuter</h3>
-                  <p>Chaque tâche travaille dans son propre worktree depuis la branche d'intégration ; son diff est commité et les dépendances sont automatiquement disponibles.</p>
+                  <p>Les tâches indépendantes s'exécutent en parallèle dans leurs worktrees isolés ; leur diff est intégré sous verrou et les dépendances sont automatiquement disponibles.</p>
                 </div>
               </div>
               <div class="flow-card">
@@ -1421,7 +1440,7 @@
                 <span class="flow-num">4</span>
                 <div>
                   <h3>Reprendre &amp; replanifier</h3>
-                  <p>L'état est persisté dans SQLite v35 : reprise après redémarrage, jusqu'à deux reprises par tâche et un replan adaptatif du sous-DAG restant. La branche d'intégration n'est jamais fusionnée automatiquement.</p>
+                  <p>L'état est persisté dans SQLite v37 : reprise après redémarrage, jusqu'à deux reprises par tâche, un replan adaptatif unique et des leçons courtes par dépôt. La branche d'intégration n'est jamais fusionnée automatiquement.</p>
                 </div>
               </div>
             </div>
@@ -1519,13 +1538,12 @@
             <div class="manual-body">
               <h3>GLM Desktop pas à pas</h3>
               <p>
-                Missions internes et planificateur DAG, flotte d'agents, MCP et 52 outils, 36
-                compétences, bots compagnons, RAG, voix, images, Computer Use, réglages, sécurité
-                et sauvegardes : 35 pages illustrées, de la découverte de l'interface aux missions
-                d'agents et à la restauration.
+                Missions parallèles et planificateur DAG, flotte d'agents, MCP et 54 outils, 36
+                compétences, RAG et index Tree-sitter, voix, images, Computer Use, réglages,
+                sécurité, sauvegardes chiffrées age et mode headless : 35 pages illustrées.
               </p>
               <div class="manual-meta">
-                <span class="chip">PDF · 35 pages · 3,0 Mo</span>
+                <span class="chip">PDF · 35 pages · 3,2 Mo</span>
                 <span class="chip">Édition décembre 2026</span>
                 <span class="chip">Version du guide : 2.23.0</span>
                 <span class="chip">Français</span>
@@ -1534,13 +1552,13 @@
                 <li>Découvrir GLM Desktop &amp; interface</li>
                 <li>Mode Essentiel / Avancé, palette Ctrl+K</li>
                 <li>Bots compagnons &amp; 36 compétences</li>
-                <li>MCP, 52 outils, routage sûr et approbations</li>
+                <li>MCP, 54 outils, routage hybride et approbations</li>
                 <li>Connexions, Studio Git &amp; checkpoints</li>
-                <li>Missions internes : DAG, worktrees, vérification</li>
+                <li>Missions parallèles : DAG, worktrees, leçons, vérification</li>
                 <li>Flotte, sous-agents, planificateur &amp; benchmark</li>
                 <li>Automatisations, prompts, documents &amp; RAG</li>
                 <li>Images, voix, mémoire, coûts et budgets</li>
-                <li>Réglages, Computer Use, sécurité, sauvegardes</li>
+                <li>Réglages, sécurité, sauvegardes age, headless</li>
                 <li>Import/export, CLI glm, serveur local, dépannage</li>
                 <li>Annexes : compétences, bots, adaptateurs, glossaire</li>
               </ul>
