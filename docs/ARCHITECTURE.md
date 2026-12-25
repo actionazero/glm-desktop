@@ -849,11 +849,11 @@ absent), puis passent sur le code 2.1.0. `pnpm e2e` est la dernière commande de
 
 ```
 Réglages → Données
-  ├─ Exporter (phrase secrète age ≥ 8 caractères requise) :
+  ├─ Exporter (phrase secrète age ≥ 8 caractères, ou destinataire public age1… configuré) :
   │    Db::backup_to (API backup SQLite) → glm.db
   │    manifest.json (format/version 2, schema, counts, sha256, includesSecrets, encrypted)
   │    [+ secrets.json si option explicite confirmée] → ZIP interne
-  │    → chiffrement age (scrypt, flux) → .glmbackup (en-tête age-encryption.org/v1)
+  │    → chiffrement age (scrypt ou X25519 destinataire, flux) → .glmbackup (en-tête age-encryption.org/v1)
   ├─ Inspecter (dry-run) : détecte age vs ancien ZIP, déchiffre en mémoire/temp,
   │    vérifie manifeste/SHA256, ouvre la copie
   │    (PRAGMA integrity_check, user_version, compteurs, conflits d'ID)
@@ -870,16 +870,25 @@ Réglages → Données
 `rusqlite::backup::Backup`, inspection, restauration, rotation des 3
 sauvegardes pré-migration déclenchée dans `Db::open` avant toute migration).
 `apps/desktop/src-tauri/src/backups.rs` gère l’archive ZIP interne, le
-chiffrement/déchiffrement **age** (phrase secrète, `age = 0.13` sans features
-par défaut, flux `Encryptor`/`Decryptor`, refus des phrases trop courtes, erreurs
-distinctes phrase manquante/incorrecte), le manifeste (v2), les comptes de
-secrets connus (jamais `signing/*`), les commandes
-`export_backup`/`backup_inspect`/`backup_restore`/`data_doctor` et les tailles
-maximales. Les anciens bundles ZIP v1 non chiffrés restent inspectables et
-restaurables ; le Doctor vérifie l’intégrité d’un bundle chiffré par l’empreinte
-SHA256 du fichier enregistrée à l’export (`backup.lastExportSha256`). Les
-secrets ne sont inclus que sur demande explicite, chiffrés avec le reste de
-l’archive, et restent hors SQLite ; aucune clé privée n’est exportée.
+chiffrement/déchiffrement **age** (phrase secrète scrypt ou destinataire
+X25519 `age1…`, `age = 0.13` avec feature `legacy` pour X25519, flux
+`Encryptor`/`Decryptor`, refus des phrases trop courtes, erreurs distinctes
+phrase manquante/incorrecte), le manifeste (v2), les comptes de secrets connus
+(jamais `signing/*`), les commandes
+`export_backup`/`backup_inspect`/`backup_restore`/`backup_age_identity_*`/`data_doctor`
+et les tailles maximales. Le déchiffrement choisit scrypt ou X25519 selon
+l’en-tête age : pour un destinataire, il utilise la clé privée fournie
+(`AGE-SECRET-KEY-1…` dans le champ phrase secrète) et/ou l’identité stockée
+dans le Secret Service (`backup/age-identity`) ; une sauvegarde automatique
+`glm-auto-backup-*` chiffrée par phrase secrète utilise en repli la phrase de
+secours du trousseau. Les anciens bundles ZIP v1 non chiffrés restent
+inspectables et restaurables ; le Doctor vérifie l’intégrité d’un bundle chiffré
+par l’empreinte SHA256 du fichier enregistrée à l’export
+(`backup.lastExportSha256`). Les secrets ne sont inclus que sur demande
+explicite, chiffrés avec le reste de l’archive, et restent hors SQLite ; aucune
+clé de signature n’est exportée. L’identité age est stockée dans le Secret
+Service et sa clé privée n’est révélée que sur demande explicite de
+l’utilisateur (pour un usage externe `age -d -i`).
 
 ## Palette globale Ctrl+K (2.9)
 
@@ -947,15 +956,24 @@ la flotte) sont désormais câblés côté UI.
 
 ## Sauvegardes automatiques et durcissement complémentaire (Unreleased)
 
+- **Chiffrement par destinataire age** : `backup.recipient` (clé publique
+  `age1…`, optionnelle) active le chiffrement X25519 pour l’export manuel et
+  les sauvegardes automatiques. Commandes `backup_age_identity_get`,
+  `backup_age_identity_generate`, `backup_age_identity_export` et
+  `backup_age_identity_import` ; l’identité (`AGE-SECRET-KEY-1…`) vit dans le
+  Secret Service (`backup/age-identity`). Réglages → Données expose génération,
+  import, clé publique, révélation explicite de la clé privée et test de
+  destinataire.
 - **Sauvegardes automatiques chiffrées** : `backup.autoEnabled` (défaut faux),
   `backup.autoIntervalHours` (défaut 24, borné 1–168), `backup.autoKeep`
   (défaut 7, borné 1–60) et `backup.autoDirectory` (défaut
   `<data>/backups/auto`). Une tâche de fond horaire appelle
   `backups::maybe_run_auto_backup` (spawn_blocking) ; les fichiers
-  `glm-auto-backup-<ms>.glmbackup` sont chiffrés age avec une phrase de secours
-  aléatoire stockée dans le Secret Service (`backup/auto-passphrase`) et
-  utilisée automatiquement à l'inspection/restauration de ces seuls fichiers.
-  Réglages → Données expose activation, intervalle, rotation et dossier.
+  `glm-auto-backup-<ms>.glmbackup` sont chiffrés vers `backup.recipient` s’il
+  est défini, sinon avec une phrase de secours aléatoire stockée dans le Secret
+  Service (`backup/auto-passphrase`) et utilisée automatiquement à
+  l'inspection/restauration de ces seuls fichiers. Réglages → Données expose
+  activation, intervalle, rotation et dossier.
 - **Index de code étendu** : Java, Ruby, C, C++, Bash via Tree-sitter ;
   résolution des appels (callee → définition unique fichier:ligne) dans
   `code_search`.

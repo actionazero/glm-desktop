@@ -1,7 +1,7 @@
 //! Sauvegarde/restauration complète des données (bundle `.glmbackup`).
 //!
-//! Chaque nouveau bundle est un fichier chiffré **age** (phrase secrète,
-//! scrypt) contenant une archive ZIP avec :
+//! Chaque nouveau bundle est un fichier chiffré **age** (phrase secrète
+//! scrypt ou destinataire public `age1…`) contenant une archive ZIP avec :
 //! - `manifest.json` (version, schéma, compteurs, empreinte SHA256 de la base) ;
 //! - `glm.db` (instantané cohérent produit par l'API backup de SQLite) ;
 //! - `secrets.json` uniquement si l'utilisateur a explicitement demandé
@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 
-use age::secrecy::SecretString;
+use age::secrecy::{ExposeSecret, SecretString};
 use glm_memory::backup::{DataCounts, RestoreMode, SnapshotInspection};
 use glm_memory::{now_ms, Db};
 use serde::{Deserialize, Serialize};
@@ -34,8 +34,10 @@ pub const SETTING_AUTO_INTERVAL_HOURS: &str = "backup.autoIntervalHours";
 pub const SETTING_AUTO_DIR: &str = "backup.autoDirectory";
 pub const SETTING_AUTO_KEEP: &str = "backup.autoKeep";
 pub const SETTING_AUTO_LAST_AT: &str = "backup.autoLastAt";
+pub const SETTING_RECIPIENT: &str = "backup.recipient";
 const AUTO_BACKUP_PREFIX: &str = "glm-auto-backup-";
 const AUTO_PASSPHRASE_ACCOUNT: &str = "backup/auto-passphrase";
+const AGE_IDENTITY_ACCOUNT: &str = "backup/age-identity";
 const AGE_HEADER_MAGIC: &[u8] = b"age-encryption.org/v1";
 const MAX_BUNDLE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
@@ -138,6 +140,60 @@ fn validate_passphrase(passphrase: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[allow(deprecated)]
+fn parse_age_recipient(recipient: &str) -> Result<age::x25519::Recipient, String> {
+    recipient
+        .trim()
+        .parse::<age::x25519::Recipient>()
+        .map_err(|error| format!("Clé publique age invalide (format age1… attendu) : {error}"))
+}
+
+#[allow(deprecated)]
+fn parse_age_identity(identity: &str) -> Result<age::x25519::Identity, String> {
+    identity
+        .trim()
+        .parse::<age::x25519::Identity>()
+        .map_err(|error| {
+            format!("Clé privée age invalide (format AGE-SECRET-KEY-1… attendu) : {error}")
+        })
+}
+
+#[allow(deprecated)]
+fn generate_age_identity() -> Result<age::x25519::Identity, String> {
+    Ok(age::x25519::Identity::generate())
+}
+
+#[allow(deprecated)]
+fn age_identity_recipient() -> Result<Option<String>, String> {
+    let Some(stored) = secrets::load(AGE_IDENTITY_ACCOUNT)? else {
+        return Ok(None);
+    };
+    let identity = parse_age_identity(&stored)?;
+    Ok(Some(identity.to_public().to_string()))
+}
+
+#[allow(deprecated)]
+fn stored_identity_credential() -> Option<age::x25519::Identity> {
+    secrets::load(AGE_IDENTITY_ACCOUNT)
+        .ok()
+        .flatten()
+        .and_then(|stored| parse_age_identity(&stored).ok())
+}
+
+#[allow(deprecated)]
+fn resolve_auto_recipient(db: &Db) -> Result<Option<age::x25519::Recipient>, String> {
+    let Some(raw) = db
+        .get_setting(SETTING_RECIPIENT)
+        .ok()
+        .flatten()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+    else {
+        return Ok(None);
+    };
+    parse_age_recipient(&raw).map(Some)
+}
+
 /// Réglages de sauvegarde automatique chiffrée.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AutoBackupSettings {
@@ -237,6 +293,18 @@ fn rotate_auto_backups(directory: &Path, keep: usize) -> Result<usize, String> {
     Ok(removed)
 }
 
+fn finish_auto_backup(
+    db: &Db,
+    settings: &AutoBackupSettings,
+    target: &Path,
+    result: BackupExportResult,
+) -> Result<BackupExportResult, String> {
+    let _ = rotate_auto_backups(&settings.directory, settings.keep);
+    let _ = db.set_setting(SETTING_AUTO_LAST_AT, &now_ms().to_string());
+    let _ = db.set_setting("backup.autoLastPath", &target.to_string_lossy());
+    Ok(result)
+}
+
 fn run_auto_backup_with_passphrase(
     db: &Db,
     settings: &AutoBackupSettings,
@@ -248,10 +316,21 @@ fn run_auto_backup_with_passphrase(
         now_ms()
     ));
     let result = write_bundle_with_entries(db, &target, false, passphrase, None)?;
-    let _ = rotate_auto_backups(&settings.directory, settings.keep);
-    let _ = db.set_setting(SETTING_AUTO_LAST_AT, &now_ms().to_string());
-    let _ = db.set_setting("backup.autoLastPath", &target.to_string_lossy());
-    Ok(result)
+    finish_auto_backup(db, settings, &target, result)
+}
+
+fn run_auto_backup_with_recipient(
+    db: &Db,
+    settings: &AutoBackupSettings,
+    recipient: &str,
+) -> Result<BackupExportResult, String> {
+    std::fs::create_dir_all(&settings.directory).map_err(|error| error.to_string())?;
+    let target = settings.directory.join(format!(
+        "{AUTO_BACKUP_PREFIX}{}.{BACKUP_EXTENSION}",
+        now_ms()
+    ));
+    let result = write_bundle_for_recipient(db, &target, false, recipient)?;
+    finish_auto_backup(db, settings, &target, result)
 }
 
 /// Exécute immédiatement une sauvegarde automatique chiffrée (si activée).
@@ -259,6 +338,9 @@ pub fn run_auto_backup(db: &Db, data_dir: &Path) -> Result<Option<BackupExportRe
     let settings = auto_backup_settings(db, data_dir);
     if !settings.enabled {
         return Ok(None);
+    }
+    if let Some(recipient) = resolve_auto_recipient(db)? {
+        return run_auto_backup_with_recipient(db, &settings, &recipient.to_string()).map(Some);
     }
     let passphrase = ensure_auto_passphrase()?;
     run_auto_backup_with_passphrase(db, &settings, &passphrase).map(Some)
@@ -290,6 +372,13 @@ pub fn maybe_run_auto_backup(
     run_auto_backup(db, data_dir)
 }
 
+fn age_file_is_scrypt(path: &Path) -> Result<bool, String> {
+    let input = std::fs::File::open(path).map_err(|error| error.to_string())?;
+    let decryptor = age::Decryptor::new(BufReader::new(input))
+        .map_err(|error| format!("Archive age invalide : {error}"))?;
+    Ok(decryptor.is_scrypt())
+}
+
 fn is_age_encrypted_file(path: &Path) -> Result<bool, String> {
     let mut file = std::fs::File::open(path).map_err(|error| error.to_string())?;
     let mut probe = [0u8; 32];
@@ -297,9 +386,7 @@ fn is_age_encrypted_file(path: &Path) -> Result<bool, String> {
     Ok(probe[..read].starts_with(AGE_HEADER_MAGIC))
 }
 
-fn encrypt_age_file(source: &Path, target: &Path, passphrase: &str) -> Result<(), String> {
-    let encryptor =
-        age::Encryptor::with_user_passphrase(SecretString::from(passphrase.to_string()));
+fn encrypt_age_with(source: &Path, target: &Path, encryptor: age::Encryptor) -> Result<(), String> {
     let output = std::fs::File::create(target)
         .map_err(|error| format!("Création de la sauvegarde chiffrée impossible : {error}"))?;
     let mut writer = encryptor
@@ -316,18 +403,64 @@ fn encrypt_age_file(source: &Path, target: &Path, passphrase: &str) -> Result<()
         .map_err(|error| format!("Écriture de la sauvegarde chiffrée impossible : {error}"))
 }
 
-fn decrypt_age_file(source: &Path, target: &Path, passphrase: &str) -> Result<(), String> {
+fn encrypt_age_file(source: &Path, target: &Path, passphrase: &str) -> Result<(), String> {
+    let encryptor =
+        age::Encryptor::with_user_passphrase(SecretString::from(passphrase.to_string()));
+    encrypt_age_with(source, target, encryptor)
+}
+
+#[allow(deprecated)]
+fn encrypt_age_file_to_recipient(
+    source: &Path,
+    target: &Path,
+    recipient: &age::x25519::Recipient,
+) -> Result<(), String> {
+    let encryptor =
+        age::Encryptor::with_recipients(std::iter::once(recipient as &dyn age::Recipient))
+            .map_err(|error| format!("Chiffrement age impossible : {error}"))?;
+    encrypt_age_with(source, target, encryptor)
+}
+
+fn decrypt_age_file(source: &Path, target: &Path, credential: Option<&str>) -> Result<(), String> {
+    let credential = credential.map(str::trim).filter(|value| !value.is_empty());
     let input = std::fs::File::open(source).map_err(|error| error.to_string())?;
     let decryptor = age::Decryptor::new(BufReader::new(input))
         .map_err(|error| format!("Archive age invalide : {error}"))?;
-    let identity = age::scrypt::Identity::new(SecretString::from(passphrase.to_string()));
+    let mut identities: Vec<Box<dyn age::Identity>> = Vec::new();
+    if decryptor.is_scrypt() {
+        let passphrase = credential
+            .filter(|value| !value.starts_with("AGE-SECRET-KEY-"))
+            .ok_or_else(|| "Sauvegarde chiffrée avec age : phrase secrète requise.".to_string())?;
+        identities.push(Box::new(age::scrypt::Identity::new(SecretString::from(
+            passphrase.to_string(),
+        ))));
+    } else {
+        if let Some(secret_key) = credential.filter(|value| value.starts_with("AGE-SECRET-KEY-")) {
+            let identity = parse_age_identity(secret_key)?;
+            identities.push(Box::new(identity));
+        }
+        if let Some(stored) = stored_identity_credential() {
+            identities.push(Box::new(stored));
+        }
+        if identities.is_empty() {
+            return Err(
+                "Sauvegarde chiffrée pour un destinataire age : fournissez la clé privée AGE-SECRET-KEY-1… ou configurez l'identité age de l'application."
+                    .to_string(),
+            );
+        }
+    }
+    let readers: Vec<&dyn age::Identity> = identities
+        .iter()
+        .map(|identity| identity.as_ref() as &dyn age::Identity)
+        .collect();
     let mut reader = decryptor
-        .decrypt(std::iter::once(&identity as &dyn age::Identity))
+        .decrypt(readers.into_iter())
         .map_err(|error| match error {
             age::DecryptError::NoMatchingKeys
             | age::DecryptError::KeyDecryptionFailed
             | age::DecryptError::DecryptionFailed => {
-                "Phrase secrète incorrecte pour cette sauvegarde chiffrée.".to_string()
+                "Phrase secrète incorrecte ou clé privée incorrecte pour cette sauvegarde chiffrée."
+                    .to_string()
             }
             other => format!("Déchiffrement age impossible : {other}"),
         })?;
@@ -422,6 +555,37 @@ fn write_bundle_with_entries(
     secrets_override: Option<Vec<SecretEntry>>,
 ) -> Result<BackupExportResult, String> {
     validate_passphrase(passphrase)?;
+    write_bundle_with_cipher(
+        db,
+        target,
+        include_secrets,
+        secrets_override,
+        |source, target| encrypt_age_file(source, target, passphrase),
+    )
+}
+
+fn write_bundle_for_recipient(
+    db: &Db,
+    target: &Path,
+    include_secrets: bool,
+    recipient: &str,
+) -> Result<BackupExportResult, String> {
+    let recipient = parse_age_recipient(recipient)?;
+    write_bundle_with_cipher(db, target, include_secrets, None, |source, target| {
+        encrypt_age_file_to_recipient(source, target, &recipient)
+    })
+}
+
+fn write_bundle_with_cipher<F>(
+    db: &Db,
+    target: &Path,
+    include_secrets: bool,
+    secrets_override: Option<Vec<SecretEntry>>,
+    encrypt: F,
+) -> Result<BackupExportResult, String>
+where
+    F: FnOnce(&Path, &Path) -> Result<(), String>,
+{
     if target.as_os_str().is_empty() {
         return Err("Chemin d'export vide.".into());
     }
@@ -495,7 +659,7 @@ fn write_bundle_with_entries(
     }
     let temporary = target.with_extension(format!("{BACKUP_EXTENSION}.part"));
     let _ = std::fs::remove_file(&temporary);
-    if let Err(error) = encrypt_age_file(&archive_path, &temporary, passphrase) {
+    if let Err(error) = encrypt(&archive_path, &temporary) {
         let _ = std::fs::remove_file(&temporary);
         return Err(error);
     }
@@ -538,6 +702,7 @@ struct ExtractedBundle {
     database_path: PathBuf,
     secrets: Vec<SecretEntry>,
     encrypted: bool,
+    recipient_encrypted: bool,
     _temp_dir: tempfile::TempDir,
 }
 
@@ -550,20 +715,18 @@ fn extract_bundle(path: &Path, passphrase: Option<&str>) -> Result<ExtractedBund
     }
     drop(file);
     let encrypted = is_age_encrypted_file(path)?;
+    let recipient_encrypted = encrypted && !age_file_is_scrypt(path)?;
     let temp_dir = tempfile::tempdir().map_err(|error| error.to_string())?;
     let archive_path = if encrypted {
-        let explicit = passphrase.filter(|value| !value.is_empty());
+        let explicit = passphrase.map(str::trim).filter(|value| !value.is_empty());
         let auto_fallback = if explicit.is_none() && is_auto_backup_path(path) {
             auto_passphrase()
         } else {
             None
         };
-        let passphrase = explicit
-            .map(str::to_string)
-            .or(auto_fallback)
-            .ok_or_else(|| "Sauvegarde chiffrée avec age : phrase secrète requise.".to_string())?;
+        let credential = explicit.map(str::to_string).or(auto_fallback);
         let decrypted = temp_dir.path().join("bundle.zip");
-        decrypt_age_file(path, &decrypted, &passphrase)?;
+        decrypt_age_file(path, &decrypted, credential.as_deref())?;
         decrypted
     } else {
         path.to_path_buf()
@@ -642,6 +805,7 @@ fn extract_bundle(path: &Path, passphrase: Option<&str>) -> Result<ExtractedBund
         database_path,
         secrets: secrets_entries,
         encrypted,
+        recipient_encrypted,
         _temp_dir: temp_dir,
     })
 }
@@ -684,6 +848,12 @@ fn inspect_bundle(
     if !bundle.encrypted {
         warnings.push(
             "Ce bundle n'est pas chiffré (ancien format ZIP) : réexportez-le avec age.".into(),
+        );
+    }
+    if bundle.recipient_encrypted {
+        warnings.push(
+            "Ce bundle est chiffré pour un destinataire age : fournissez la clé privée AGE-SECRET-KEY-1… correspondante pour le restaurer."
+                .into(),
         );
     }
     if bundle.manifest.includes_secrets {
@@ -919,7 +1089,19 @@ pub fn export_backup(
     path: String,
     include_secrets: Option<bool>,
     passphrase: Option<String>,
+    recipient: Option<String>,
 ) -> Result<BackupExportResult, String> {
+    if let Some(recipient) = recipient
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+    {
+        return write_bundle_for_recipient(
+            &state.db,
+            Path::new(&path),
+            include_secrets.unwrap_or(false),
+            &recipient,
+        );
+    }
     let passphrase = passphrase
         .filter(|value| !value.is_empty())
         .ok_or_else(|| "Phrase secrète de chiffrement requise (age).".to_string())?;
@@ -929,6 +1111,61 @@ pub fn export_backup(
         include_secrets.unwrap_or(false),
         &passphrase,
     )
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgeIdentityInfo {
+    pub recipient: String,
+    pub created: bool,
+}
+
+#[tauri::command(async)]
+pub fn backup_age_identity_get() -> Result<Option<String>, String> {
+    age_identity_recipient()
+}
+
+#[tauri::command(async)]
+pub fn backup_age_identity_generate() -> Result<AgeIdentityInfo, String> {
+    if let Some(recipient) = age_identity_recipient()? {
+        return Ok(AgeIdentityInfo {
+            recipient,
+            created: false,
+        });
+    }
+    let identity = generate_age_identity()?;
+    let recipient = identity.to_public().to_string();
+    let secret = identity.to_string();
+    secrets::store(
+        AGE_IDENTITY_ACCOUNT,
+        "GLM Desktop — identité age des sauvegardes",
+        secret.expose_secret(),
+    )?;
+    Ok(AgeIdentityInfo {
+        recipient,
+        created: true,
+    })
+}
+
+#[tauri::command(async)]
+pub fn backup_age_identity_export() -> Result<String, String> {
+    let stored = secrets::load(AGE_IDENTITY_ACCOUNT)?
+        .ok_or_else(|| "Aucune identité age configurée.".to_string())?;
+    parse_age_identity(&stored)?;
+    Ok(stored)
+}
+
+#[tauri::command(async)]
+pub fn backup_age_identity_import(identity: String) -> Result<String, String> {
+    let identity = parse_age_identity(&identity)?;
+    let recipient = identity.to_public().to_string();
+    let secret = identity.to_string();
+    secrets::store(
+        AGE_IDENTITY_ACCOUNT,
+        "GLM Desktop — identité age des sauvegardes",
+        secret.expose_secret(),
+    )?;
+    Ok(recipient)
 }
 
 #[tauri::command(async)]
@@ -1343,6 +1580,68 @@ mod tests {
         // Sans phrase explicite, la phrase de secours du trousseau est tentée
         // uniquement pour les fichiers glm-auto-backup-*.
         assert!(is_auto_backup_path(&last_path));
+    }
+
+    #[test]
+    fn recipient_bundles_encrypt_to_public_key_and_decrypt_with_identity() {
+        let dir = tempfile::tempdir().expect("dir");
+        let db = Db::open(dir.path().join("source.db")).expect("db");
+        seed(&db);
+        let identity = generate_age_identity().expect("identity");
+        let recipient = identity.to_public().to_string();
+        let identity_secret = identity.to_string();
+        assert!(recipient.starts_with("age1"), "{recipient}");
+        assert!(parse_age_recipient(&recipient).is_ok());
+        assert!(parse_age_recipient("pas-une-cle-age").is_err());
+
+        let bundle = dir.path().join("recipient.glmbackup");
+        let exported = write_bundle_for_recipient(&db, &bundle, false, &recipient)
+            .expect("export destinataire");
+        assert!(exported.encrypted);
+        assert!(is_age_encrypted_file(&bundle).expect("header age"));
+        assert!(inspect_bundle(&db, &bundle, Some("mauvaise-phrase")).is_err());
+        let inspected = inspect_bundle(&db, &bundle, Some(identity_secret.expose_secret()))
+            .expect("inspect avec clé privée");
+        assert_eq!(inspected.manifest.counts.sessions, 1);
+        assert!(inspected
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("destinataire age")));
+        let identity_raw = identity_secret.expose_secret().to_string();
+        assert!(identity_raw.starts_with("AGE-SECRET-KEY-1"));
+
+        let settings = AutoBackupSettings {
+            enabled: true,
+            interval_hours: 24,
+            directory: dir.path().join("auto"),
+            keep: 2,
+        };
+        let auto = run_auto_backup_with_recipient(&db, &settings, &recipient)
+            .expect("sauvegarde auto destinataire");
+        let auto_path = PathBuf::from(&auto.path);
+        assert!(is_auto_backup_path(&auto_path));
+        let auto_inspected =
+            inspect_bundle(&db, &auto_path, Some(identity_raw.as_str())).expect("inspect auto");
+        assert!(auto_inspected.encrypted);
+        assert_eq!(auto_inspected.manifest.counts.sessions, 1);
+
+        // La sauvegarde automatique planifiée suit le destinataire configuré.
+        let auto_dir = dir.path().join("auto-setting");
+        db.set_setting(SETTING_AUTO_ENABLED, "true")
+            .expect("auto enabled");
+        db.set_setting(SETTING_AUTO_DIR, &auto_dir.to_string_lossy())
+            .expect("auto dir");
+        db.set_setting(SETTING_RECIPIENT, &recipient)
+            .expect("recipient");
+        let scheduled = run_auto_backup(&db, dir.path())
+            .expect("auto planifié")
+            .expect("bundle auto");
+        let scheduled_path = PathBuf::from(&scheduled.path);
+        assert!(is_auto_backup_path(&scheduled_path));
+        assert!(is_age_encrypted_file(&scheduled_path).expect("header"));
+        let scheduled_inspected =
+            inspect_bundle(&db, &scheduled_path, Some(identity_raw.as_str())).expect("inspect");
+        assert_eq!(scheduled_inspected.manifest.counts.sessions, 1);
     }
 
     #[test]

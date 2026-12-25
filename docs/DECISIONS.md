@@ -1019,3 +1019,24 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
 - **Missions & UI** : `missions.maxParallel` (1–8, sinon règle de réserve) ;
   commande `mission_lessons_list` et affichage des leçons du dépôt dans le
   détail d'une mission ; réglage du parallélisme dans Réglages → Général.
+
+
+## D086 — Chiffrement des sauvegardes par destinataire age
+
+- **X25519** : `age` active la feature `legacy` pour exposer `age::x25519` ;
+  `backup.recipient` accepte une clé publique `age1…` et `export_backup`
+  chiffre alors sans phrase secrète. Les sauvegardes automatiques suivent ce
+  destinataire en priorité, sinon la phrase de secours existante.
+- **Identité** : génération (`backup_age_identity_generate`), import
+  (`backup_age_identity_import`), lecture de la clé publique
+  (`backup_age_identity_get`) et export explicite de la clé privée
+  (`backup_age_identity_export`) ; stockage Secret Service
+  `backup/age-identity`, jamais en SQLite. La clé privée peut être fournie dans
+  le champ phrase secrète de la restauration (`AGE-SECRET-KEY-1…`) ou reconnue
+  automatiquement depuis le trousseau.
+- **Inspection** : `is_scrypt()` choisit le mode de déchiffrement ; les bundles
+  destinataire sont signalés par un avertissement dédié.
+- **UI** : Réglages → Données ajoute le champ destinataire (partagé avec les
+  sauvegardes automatiques), la section Identité age (générer, importer,
+  utiliser sa clé, révéler/masquer la clé privée) et adapte les champs de
+  restauration.

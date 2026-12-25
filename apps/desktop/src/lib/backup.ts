@@ -11,6 +11,7 @@ import type {
 import { inTauri } from "./tauri";
 
 export interface BackupE2EMock {
+  ageIdentity?: string | null;
   inspect?: BackupInspectResult;
   inspectError?: string;
   exportResult?: BackupExportResult;
@@ -81,6 +82,7 @@ export async function exportBackup(
   path: string,
   includeSecrets: boolean,
   passphrase: string,
+  recipient = "",
 ): Promise<BackupExportResult> {
   if (!inTauri()) {
     const mock = backupMock();
@@ -111,7 +113,38 @@ export async function exportBackup(
     path,
     includeSecrets,
     passphrase,
+    recipient: recipient.trim() || null,
   });
+}
+
+export async function getAgeIdentity(): Promise<string | null> {
+  if (!inTauri()) return backupMock()?.ageIdentity ?? null;
+  return invoke<string | null>("backup_age_identity_get");
+}
+
+export async function generateAgeIdentity(): Promise<{ recipient: string; created: boolean }> {
+  if (!inTauri()) {
+    const recipient = "age1e2emockrecipient";
+    const mock = backupMock();
+    if (mock) mock.ageIdentity = recipient;
+    return { recipient, created: true };
+  }
+  return invoke<{ recipient: string; created: boolean }>("backup_age_identity_generate");
+}
+
+export async function exportAgeIdentity(): Promise<string> {
+  if (!inTauri()) return "AGE-SECRET-KEY-1E2EMOCK";
+  return invoke<string>("backup_age_identity_export");
+}
+
+export async function importAgeIdentity(identity: string): Promise<string> {
+  if (!inTauri()) {
+    const recipient = "age1e2emockrecipient";
+    const mock = backupMock();
+    if (mock) mock.ageIdentity = recipient;
+    return recipient;
+  }
+  return invoke<string>("backup_age_identity_import", { identity });
 }
 
 export async function restoreBackup(

@@ -26,6 +26,11 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   les dépassements sous charge CPU.
 
 ### Ajouté (suite)
+- **Chiffrement age par destinataire** : clé publique `age1…` (`backup.recipient`),
+  identité age générée/importée dans le Secret Service et clé privée
+  `AGE-SECRET-KEY-1…` exportable à la demande ; export manuel et sauvegardes
+  automatiques chiffrés vers le destinataire, restauration par clé privée ou
+  identité du trousseau ; UI Réglages → Données dédiée.
 - **Sauvegardes automatiques chiffrées** : activation/intervalle/rotation/dossier
   dans Réglages → Données, tâche de fond horaire, phrase de secours dans le
   Secret Service (`backup/auto-passphrase`) et repli auto pour les fichiers
@@ -37,7 +42,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   (`mission_lessons_list`).
 
 ### Vérifié
-- `cargo test --workspace` : **712 passés / 0 échec / 26 ignorés** ;
+- `cargo test --workspace` : **713 passés / 0 échec / 26 ignorés** ;
   tests live `--ignored` : routage `nomic-embed-text` et alias spéculatif OK.
 - `pnpm lint`, `pnpm typecheck`, `pnpm test` (**351 tests**, ~12 s), `pnpm build`
   et `pnpm e2e` (**40 tests**) : OK ; clippy et fmt OK.

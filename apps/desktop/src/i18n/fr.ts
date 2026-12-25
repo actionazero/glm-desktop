@@ -2188,7 +2188,12 @@ export const fr = {
   "data.count.settings": "Réglages",
   "data.export.title": "Exporter mes données",
   "data.export.hint":
-    "Bundle versionné chiffré avec age (phrase secrète) : instantané SQLite cohérent (API backup) avec réglages, bots, templates, agents, documents, automatisations et prompts.",
+    "Bundle versionné chiffré avec age (phrase secrète ou destinataire age1…) : instantané SQLite cohérent (API backup) avec réglages, bots, templates, agents, documents, automatisations et prompts.",
+  "data.export.recipient": "Chiffrer vers un destinataire age (optionnel)",
+  "data.export.recipientHint":
+    "Clé publique age1… (la vôtre ou celle d’un tiers). Vide = chiffrement par phrase secrète. Cette clé sert aussi aux sauvegardes automatiques.",
+  "data.export.recipientActive":
+    "Un destinataire age est configuré : le bundle sera chiffré pour sa clé publique, sans phrase secrète. Pour restaurer, il faudra sa clé privée AGE-SECRET-KEY-1… (ou l’identité de l’application si c’est la vôtre).",
   "data.export.includeSecrets": "Inclure les secrets",
   "data.export.includeSecretsHint":
     "Désactivé par défaut. Si activé, les clés API et jetons du trousseau sont ajoutés dans l’archive chiffrée age.",
@@ -2210,7 +2215,7 @@ export const fr = {
   "data.export.includeSecretsConfirm": "Exporter avec secrets",
   "data.auto.title": "Sauvegardes automatiques chiffrées",
   "data.auto.hint":
-    "Une sauvegarde .glmbackup chiffrée (age) est créée à l’intervalle choisi quand l’application est ouverte ; la phrase de secours reste dans le Secret Service et les anciennes sauvegardes sont supprimées par rotation.",
+    "Une sauvegarde .glmbackup chiffrée (age) est créée à l’intervalle choisi quand l’application est ouverte : vers le destinataire configuré si présent, sinon avec une phrase de secours conservée dans le Secret Service ; les anciennes sauvegardes sont supprimées par rotation.",
   "data.auto.enabled": "Activer les sauvegardes automatiques",
   "data.auto.enabledHint": "Désactivé par défaut. Aucun secret n’est inclus.",
   "data.auto.interval": "Intervalle (heures)",
@@ -2219,13 +2224,36 @@ export const fr = {
   "data.auto.keepHint": "Rotation : nombre de fichiers glm-auto-backup-* conservés (1 à 60).",
   "data.auto.directory": "Dossier (optionnel)",
   "data.auto.directoryHint": "Vide = ~/.local/share/glm-desktop/backups/auto.",
+  "data.age.title": "Identité age (chiffrement par destinataire)",
+  "data.age.hint":
+    "Générez ou importez une identité age pour chiffrer vos sauvegardes vers une clé publique age1… sans phrase secrète. La clé privée reste dans le Secret Service et n’est affichée que sur demande explicite.",
+  "data.age.none": "Aucune identité age configurée",
+  "data.age.noneHint":
+    "Sans identité, l’export par destinataire reste possible avec une clé publique externe ; pour déchiffrer avec l’application, configurez votre identité.",
+  "data.age.generate": "Générer ma clé age",
+  "data.age.useOwn": "Utiliser ma clé pour les sauvegardes",
+  "data.age.useOwnHint":
+    "Renseigne le destinataire ci-dessus avec votre clé publique age1… ; la restauration utilisera automatiquement votre identité.",
+  "data.age.useOwnAction": "Utiliser cette clé",
+  "data.age.exportTitle": "Exporter la clé privée",
+  "data.age.exportHint":
+    "La clé privée AGE-SECRET-KEY-1… permet de déchiffrer hors de GLM Desktop (commande age -d -i). À conserver hors ligne et à ne jamais partager.",
+  "data.age.exportAction": "Afficher la clé privée",
+  "data.age.hideAction": "Masquer la clé privée",
+  "data.age.secretWarning":
+    "Clé privée sensible : toute personne qui la possède peut déchiffrer toutes les sauvegardes chiffrées vers sa clé publique. Ne l’écrivez pas dans un fichier non chiffré.",
+  "data.age.secretLabel": "Clé privée age (exportable)",
+  "data.age.importTitle": "Importer une clé privée age",
+  "data.age.importHint":
+    "Collez une clé AGE-SECRET-KEY-1… pour restaurer une identité existante dans le Secret Service.",
+  "data.age.importAction": "Importer",
   "data.restore.title": "Restaurer une sauvegarde",
   "data.restore.hint":
     "Une inspection (dry-run) affiche les compteurs et conflits avant toute écriture. Les bundles sont chiffrés avec age (phrase secrète) ; les anciens ZIP non chiffrés restent acceptés.",
   "data.restore.passphrase": "Phrase secrète du bundle",
-  "data.restore.passphrasePlaceholder": "Phrase secrète (si chiffré)",
+  "data.restore.passphrasePlaceholder": "Phrase secrète ou AGE-SECRET-KEY-1…",
   "data.restore.passphraseHint":
-    "Nécessaire pour un bundle chiffré avec age ; inutile pour un ancien bundle ZIP.",
+    "Nécessaire pour un bundle chiffré avec age (phrase secrète ou clé privée age pour un destinataire) ; inutile pour un ancien bundle ZIP ou une sauvegarde automatique chiffrée avec l’identité de l’application.",
   "data.restore.choose": "Bundle à restaurer",
   "data.restore.noFile": "Aucun bundle sélectionné.",
   "data.restore.chooseAction": "Choisir un bundle",

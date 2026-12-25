@@ -2156,7 +2156,12 @@ export const en: Record<MessageKey, string> = {
   "data.count.settings": "Settings",
   "data.export.title": "Export my data",
   "data.export.hint":
-    "Versioned bundle encrypted with age (passphrase): consistent SQLite snapshot (backup API) with settings, bots, templates, agents, documents, automations and prompts.",
+    "Versioned bundle encrypted with age (passphrase or age1… recipient): consistent SQLite snapshot (backup API) with settings, bots, templates, agents, documents, automations and prompts.",
+  "data.export.recipient": "Encrypt to an age recipient (optional)",
+  "data.export.recipientHint":
+    "age1… public key (yours or someone else's). Empty = passphrase encryption. This key is also used for automatic backups.",
+  "data.export.recipientActive":
+    "An age recipient is configured: the bundle will be encrypted to its public key without a passphrase. Restoring requires its private key AGE-SECRET-KEY-1… (or the app identity if it is yours).",
   "data.export.includeSecrets": "Include secrets",
   "data.export.includeSecretsHint":
     "Off by default. When enabled, API keys and keyring tokens are added inside the age-encrypted archive.",
@@ -2178,7 +2183,7 @@ export const en: Record<MessageKey, string> = {
   "data.export.includeSecretsConfirm": "Export with secrets",
   "data.auto.title": "Encrypted automatic backups",
   "data.auto.hint":
-    "An encrypted .glmbackup (age) is created at the chosen interval while the app is running; the fallback passphrase stays in the Secret Service and old backups are pruned.",
+    "An encrypted .glmbackup (age) is created at the chosen interval while the app is running: to the configured recipient if set, otherwise with a fallback passphrase kept in the Secret Service; old backups are pruned.",
   "data.auto.enabled": "Enable automatic backups",
   "data.auto.enabledHint": "Off by default. No secrets are included.",
   "data.auto.interval": "Interval (hours)",
@@ -2187,13 +2192,36 @@ export const en: Record<MessageKey, string> = {
   "data.auto.keepHint": "Rotation: number of glm-auto-backup-* files kept (1–60).",
   "data.auto.directory": "Folder (optional)",
   "data.auto.directoryHint": "Empty = ~/.local/share/glm-desktop/backups/auto.",
+  "data.age.title": "age identity (recipient encryption)",
+  "data.age.hint":
+    "Generate or import an age identity to encrypt backups to an age1… public key without a passphrase. The private key stays in the Secret Service and is only revealed on explicit request.",
+  "data.age.none": "No age identity configured",
+  "data.age.noneHint":
+    "Without an identity, recipient export still works with an external public key; configure your identity to decrypt with the app.",
+  "data.age.generate": "Generate my age key",
+  "data.age.useOwn": "Use my key for backups",
+  "data.age.useOwnHint":
+    "Fills the recipient above with your age1… public key; restoring will automatically use your identity.",
+  "data.age.useOwnAction": "Use this key",
+  "data.age.exportTitle": "Export the private key",
+  "data.age.exportHint":
+    "The AGE-SECRET-KEY-1… private key decrypts backups outside GLM Desktop (age -d -i). Keep it offline and never share it.",
+  "data.age.exportAction": "Reveal private key",
+  "data.age.hideAction": "Hide private key",
+  "data.age.secretWarning":
+    "Sensitive private key: anyone holding it can decrypt every backup encrypted to its public key. Do not store it in an unencrypted file.",
+  "data.age.secretLabel": "age private key (exportable)",
+  "data.age.importTitle": "Import an age private key",
+  "data.age.importHint":
+    "Paste an AGE-SECRET-KEY-1… key to restore an existing identity in the Secret Service.",
+  "data.age.importAction": "Import",
   "data.restore.title": "Restore a backup",
   "data.restore.hint":
     "A dry-run inspection shows counts and conflicts before any write. Bundles are encrypted with age (passphrase); legacy unencrypted ZIP bundles are still accepted.",
   "data.restore.passphrase": "Bundle passphrase",
-  "data.restore.passphrasePlaceholder": "Passphrase (if encrypted)",
+  "data.restore.passphrasePlaceholder": "Passphrase or AGE-SECRET-KEY-1…",
   "data.restore.passphraseHint":
-    "Required for an age-encrypted bundle; ignored for a legacy ZIP bundle.",
+    "Required for an age-encrypted bundle (passphrase or age private key for a recipient); not needed for legacy ZIP bundles or automatic backups encrypted with the app identity.",
   "data.restore.choose": "Bundle to restore",
   "data.restore.noFile": "No bundle selected.",
   "data.restore.chooseAction": "Choose a bundle",

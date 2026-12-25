@@ -57,7 +57,7 @@ tempfile = "3"
 minisign-verify = "0.2"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 url = "2"
-age = { version = "0.13", default-features = false }
+age = { version = "0.13", default-features = false, features = ["legacy"] }
 tree-sitter = "0.26.13"
 tree-sitter-rust = "0.24.2"
 tree-sitter-python = "0.25.0"

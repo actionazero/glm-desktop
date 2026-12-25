@@ -83,7 +83,10 @@ use std::time::Instant;
 use glm_core::AppInfo;
 use tauri::{Manager, State};
 
-use backups::{backup_inspect, backup_restore, data_doctor, export_backup};
+use backups::{
+    backup_age_identity_export, backup_age_identity_generate, backup_age_identity_get,
+    backup_age_identity_import, backup_inspect, backup_restore, data_doctor, export_backup,
+};
 use catalog::{catalog_install, catalog_list, catalog_uninstall};
 use commands::{
     add_memory, bot_duplicate, bot_export, bot_import, bot_import_preview, bot_memories_list,
@@ -569,6 +572,10 @@ pub fn run() {
             export_backup,
             backup_inspect,
             backup_restore,
+            backup_age_identity_get,
+            backup_age_identity_generate,
+            backup_age_identity_export,
+            backup_age_identity_import,
             data_doctor,
             palette_search,
             server_status,

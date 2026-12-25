@@ -4,6 +4,7 @@ import {
   Database,
   Download,
   HardDrive,
+  KeyRound,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
@@ -21,7 +22,11 @@ import { translate, type MessageKey } from "../i18n";
 import { errorMessage, inTauri } from "../lib/tauri";
 import {
   dataDoctor,
+  exportAgeIdentity,
   exportBackup,
+  generateAgeIdentity,
+  getAgeIdentity,
+  importAgeIdentity,
   inspectBackup,
   pickExportPath,
   pickRestoreFile,
@@ -76,6 +81,12 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
   const [exportPassphrase, setExportPassphrase] = useState("");
   const [exportPassphraseConfirm, setExportPassphraseConfirm] = useState("");
 
+  const [ageRecipient, setAgeRecipient] = useState<string | null>(null);
+  const [ageSecret, setAgeSecret] = useState<string | null>(null);
+  const [ageImport, setAgeImport] = useState("");
+  const [ageBusy, setAgeBusy] = useState(false);
+  const [ageError, setAgeError] = useState<string | null>(null);
+
   const [restorePath, setRestorePath] = useState<string | null>(null);
   const [restorePassphrase, setRestorePassphrase] = useState("");
   const [inspect, setInspect] = useState<BackupInspectResult | null>(null);
@@ -102,6 +113,63 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
     void refreshDoctor();
   }, [refreshDoctor]);
 
+  useEffect(() => {
+    let cancelled = false;
+    void getAgeIdentity()
+      .then((recipient) => {
+        if (!cancelled) setAgeRecipient(recipient);
+      })
+      .catch(() => {
+        if (!cancelled) setAgeRecipient(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function generateIdentity() {
+    setAgeBusy(true);
+    setAgeError(null);
+    try {
+      const info = await generateAgeIdentity();
+      setAgeRecipient(info.recipient);
+      setAgeSecret(null);
+    } catch (cause) {
+      setAgeError(errorMessage(cause));
+    } finally {
+      setAgeBusy(false);
+    }
+  }
+
+  async function revealIdentity() {
+    if (ageSecret) {
+      setAgeSecret(null);
+      return;
+    }
+    setAgeError(null);
+    try {
+      setAgeSecret(await exportAgeIdentity());
+    } catch (cause) {
+      setAgeError(errorMessage(cause));
+    }
+  }
+
+  async function importIdentity() {
+    if (!ageImport.trim()) return;
+    setAgeBusy(true);
+    setAgeError(null);
+    try {
+      const recipient = await importAgeIdentity(ageImport.trim());
+      setAgeRecipient(recipient);
+      setAgeSecret(null);
+      setAgeImport("");
+    } catch (cause) {
+      setAgeError(errorMessage(cause));
+    } finally {
+      setAgeBusy(false);
+    }
+  }
+
   async function runExport(withSecrets: boolean) {
     setExportConfirmOpen(false);
     setExportBusy(true);
@@ -110,7 +178,8 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
       const defaultName = `glm-desktop-backup-${new Date().toISOString().slice(0, 10)}.glmbackup`;
       const path = await pickExportPath(defaultName);
       if (!path) return;
-      const result = await exportBackup(path, withSecrets, exportPassphrase);
+      const recipient = get("backup.recipient", "").trim();
+      const result = await exportBackup(path, withSecrets, exportPassphrase, recipient);
       setExportPassphrase("");
       setExportPassphraseConfirm("");
       onNotice(
@@ -128,13 +197,16 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
   }
 
   function requestExport() {
-    if (exportPassphrase.trim().length < 8) {
-      setExportError(t("data.export.passphraseTooShort"));
-      return;
-    }
-    if (exportPassphrase !== exportPassphraseConfirm) {
-      setExportError(t("data.export.passphraseMismatch"));
-      return;
+    const recipient = get("backup.recipient", "").trim();
+    if (!recipient) {
+      if (exportPassphrase.trim().length < 8) {
+        setExportError(t("data.export.passphraseTooShort"));
+        return;
+      }
+      if (exportPassphrase !== exportPassphraseConfirm) {
+        setExportError(t("data.export.passphraseMismatch"));
+        return;
+      }
     }
     setExportError(null);
     if (includeSecrets) {
@@ -315,29 +387,46 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
             <ShieldAlert size={14} strokeWidth={1.5} /> {t("data.export.secretsWarning")}
           </p>
         )}
-        <div className="data-passphrase">
-          <label className="field">
-            <span>{t("data.export.passphrase")}</span>
-            <input
-              type="password"
-              autoComplete="new-password"
-              value={exportPassphrase}
-              onChange={(event) => setExportPassphrase(event.target.value)}
-              data-testid="export-passphrase"
-            />
-            <span className="field-hint">{t("data.export.passphraseHint")}</span>
-          </label>
-          <label className="field">
-            <span>{t("data.export.passphraseConfirm")}</span>
-            <input
-              type="password"
-              autoComplete="new-password"
-              value={exportPassphraseConfirm}
-              onChange={(event) => setExportPassphraseConfirm(event.target.value)}
-              data-testid="export-passphrase-confirm"
-            />
-          </label>
-        </div>
+        <label className="field">
+          <span>{t("data.export.recipient")}</span>
+          <input
+            type="text"
+            value={get("backup.recipient", "")}
+            placeholder="age1…"
+            onChange={(event) => update("backup.recipient", event.target.value)}
+            data-testid="export-recipient"
+          />
+          <span className="field-hint">{t("data.export.recipientHint")}</span>
+        </label>
+        {get("backup.recipient", "").trim() ? (
+          <p className="settings-footnote" role="note">
+            {t("data.export.recipientActive")}
+          </p>
+        ) : (
+          <div className="data-passphrase">
+            <label className="field">
+              <span>{t("data.export.passphrase")}</span>
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={exportPassphrase}
+                onChange={(event) => setExportPassphrase(event.target.value)}
+                data-testid="export-passphrase"
+              />
+              <span className="field-hint">{t("data.export.passphraseHint")}</span>
+            </label>
+            <label className="field">
+              <span>{t("data.export.passphraseConfirm")}</span>
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={exportPassphraseConfirm}
+                onChange={(event) => setExportPassphraseConfirm(event.target.value)}
+                data-testid="export-passphrase-confirm"
+              />
+            </label>
+          </div>
+        )}
         <div className="setting-row">
           <div>
             <strong>{t("data.export.action")}</strong>
@@ -429,6 +518,101 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
             onChange={(event) => update("backup.autoDirectory", event.target.value)}
           />
         </div>
+      </div>
+
+      <div className="settings-subsection" data-testid="age-identity">
+        <h4>
+          <KeyRound size={15} strokeWidth={1.5} /> {t("data.age.title")}
+        </h4>
+        <p className="settings-footnote">{t("data.age.hint")}</p>
+        {ageRecipient ? (
+          <>
+            <p className="settings-mono" data-testid="age-recipient">
+              {ageRecipient}
+            </p>
+            <div className="setting-row">
+              <div>
+                <strong>{t("data.age.useOwn")}</strong>
+                <p>{t("data.age.useOwnHint")}</p>
+              </div>
+              <button
+                type="button"
+                className="cta-button"
+                onClick={() => update("backup.recipient", ageRecipient)}
+              >
+                {t("data.age.useOwnAction")}
+              </button>
+            </div>
+            <div className="setting-row">
+              <div>
+                <strong>{t("data.age.exportTitle")}</strong>
+                <p>{t("data.age.exportHint")}</p>
+              </div>
+              <button type="button" className="cta-button" onClick={() => void revealIdentity()}>
+                {ageSecret ? t("data.age.hideAction") : t("data.age.exportAction")}
+              </button>
+            </div>
+            {ageSecret && (
+              <div role="note">
+                <p className="settings-warning">
+                  <ShieldAlert size={14} strokeWidth={1.5} /> {t("data.age.secretWarning")}
+                </p>
+                <label className="field">
+                  <span>{t("data.age.secretLabel")}</span>
+                  <input
+                    type="text"
+                    readOnly
+                    value={ageSecret}
+                    onFocus={(event) => event.currentTarget.select()}
+                    data-testid="age-secret"
+                  />
+                </label>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="setting-row">
+            <div>
+              <strong>{t("data.age.none")}</strong>
+              <p>{t("data.age.noneHint")}</p>
+            </div>
+            <button
+              type="button"
+              className="cta-button cta-primary"
+              onClick={() => void generateIdentity()}
+              disabled={ageBusy}
+            >
+              <KeyRound size={13} />
+              {t("data.age.generate")}
+            </button>
+          </div>
+        )}
+        <div className="setting-row">
+          <div>
+            <strong>{t("data.age.importTitle")}</strong>
+            <p>{t("data.age.importHint")}</p>
+          </div>
+          <input
+            type="password"
+            aria-label={t("data.age.importTitle")}
+            value={ageImport}
+            placeholder="AGE-SECRET-KEY-1…"
+            onChange={(event) => setAgeImport(event.target.value)}
+          />
+          <button
+            type="button"
+            className="cta-button"
+            onClick={() => void importIdentity()}
+            disabled={ageBusy || !ageImport.trim()}
+          >
+            {t("data.age.importAction")}
+          </button>
+        </div>
+        {ageError && (
+          <p className="settings-warning" role="alert">
+            {ageError}
+          </p>
+        )}
       </div>
 
       <div className="settings-subsection">
