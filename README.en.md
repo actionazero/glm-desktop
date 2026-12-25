@@ -16,9 +16,11 @@ local model VRAM tiers and a signed supply chain.
   integrated on a mission branch under a per-mission lock, missions resume after restart and a
   deterministic verification command is required before the LLM verifier (fail-closed).
   Failed verification commands corrected by a replan store short per-repository lessons that
-  are fed back to later planners; agents also index repositories with Tree-sitter
-  (`code_index`/`code_search`: symbols, imports, callers/callees for Rust, Python, JS/TS/TSX,
-  Go, Java, Ruby, C, C++, Bash).
+  are fed back to later planners (LLM-refined, validated and editable); missions also support
+  per-mission USD budgets, clean cancellation, automatic task worktree cleanup and VRAM-adaptive
+  parallelism. Agents index repositories with Tree-sitter (`code_index`/`code_search`: symbols,
+  imports, callers/callees and transitive `impact` analysis for Rust, Python, JS/TS/TSX, Go,
+  Java, Ruby, C, C++, Bash).
 - **Agent fleet**: 17 headless CLI agent adapters with provider/model routing, isolated
   worktrees, per-run cost metering through a local proxy (`glm-meter`) and a reproducible
   benchmark (`glm benchmark agents`).
@@ -30,9 +32,11 @@ local model VRAM tiers and a signed supply chain.
   (`glm-desktop --mcp`), hybrid tool routing (BM25 + `nomic-embed-text` embeddings through
   Ollama with local deterministic fallback, RRF), Tree-sitter code index, 15 service
   connectors, hybrid RAG, Piper/Whisper voice, Wayland Computer Use, optional gallery plugin
-  (`plugins-optionnels/gallery`, with its gallery UI/settings shipped as a dynamically loaded
-  ES bundle from `plugins-ui/gallery`) and age-encrypted `.glmbackup` backups (passphrase or
-  `age1…` recipient, automatic scheduled with rotation).
+  (`plugins-optionnels/gallery`, with its gallery UI/settings shipped as a Minisign-signed
+  dynamically loaded ES bundle from `plugins-ui/gallery` and managed from Settings → Plugins)
+  and age-encrypted `.glmbackup` backups (passphrase or `age1…` recipient, automatic scheduled
+  with rotation and optional encrypted sync folder). The document search adds a deterministic
+  local reranker.
 - **Local performance**: Ollama speculative decoding (separate `lfm3:1.7b` draft model via a
   cached `glm-spec-*` derived model, `draft_num_predict`) and 30-minute `keep_alive` to keep
   the model and KV/prompt cache warm across mission turns.
@@ -44,7 +48,9 @@ local model VRAM tiers and a signed supply chain.
   permissions, signed releases (GPG + Minisign) and a deterministic CycloneDX 1.5 SBOM
   published with each release.
 - **Audit log**: filterable local journal of catalog installs, approvals, tool calls and
-  connector events (Settings → Audit log).
+  connector events, sealed by a verifiable SHA-256 hash chain (`audit_verify`), with automatic
+  redaction of API keys, tokens, age identities and Bearer headers in reports and audit data
+  (Settings → Audit log).
 - **Privacy**: no telemetry, secrets in Secret Service, cloud disabled unless explicitly
   configured, approval-gated tools and sandboxes (`bwrap`).
 
@@ -101,7 +107,7 @@ Or download the latest AppImage from the releases page.
 
 ## Quality
 
-- **723 Rust tests** (26 ignored), **352 frontend tests / 78 files**, **40 Playwright E2E tests**.
+- **728 Rust tests** (26 ignored), **353 frontend tests / 79 files**, **40 Playwright E2E tests**.
 - `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, ESLint, Prettier,
   TypeScript typecheck, `cargo audit`, `cargo deny` and `pnpm audit` in CI.
 - Releases signed with GPG and Minisign, with updater signature verification.

@@ -6,13 +6,13 @@
     <title>GLM Desktop 2.25.0 — Assistant IA local, missions et agents pour Linux (Omarchy &amp; BigLinux)</title>
     <meta
       name="description"
-      content="GLM Desktop 2.25.0 : assistant IA local-first pour Linux, Omarchy et BigLinux/KDE Plasma. Missions internes persistantes, planificateur DAG, flotte de 17 agents, 36 compétences, 54 outils, MCP, RAG, voix, images, Computer Use, Studio Git et sauvegardes."
+      content="GLM Desktop 2.25.0 : assistant IA local-first pour Linux, Omarchy et BigLinux/KDE Plasma. Missions avec budget et scheduler DAG, analyse d'impact du code, RAG reranké, plugins UI signés, audit scellé, flotte de 17 agents, 54 outils, MCP, voix, images, Computer Use et Studio Git."
     />
     <meta name="theme-color" content="#07090c" />
     <meta property="og:title" content="GLM Desktop — Assistant IA local pour Linux" />
     <meta
       property="og:description"
-      content="Local-first, privé par défaut : missions internes et scheduler DAG parallèle, flotte d'agents, MCP et 54 outils, routage sémantique, index de code Tree-sitter, RAG, voix, images, Computer Use, Studio Git, sauvegardes chiffrées age et décodage spéculatif. Tauri 2 + React 19, licence MIT."
+      content="Local-first, privé par défaut : missions avec budget, scheduler DAG et worktrees nettoyés, analyse d'impact Tree-sitter, reranker RAG local, plugins UI signés Minisign, audit scellé SHA-256, sauvegardes age synchronisées, flotte d'agents, MCP et 54 outils. Tauri 2 + React 19, licence MIT."
     />
     <meta property="og:image" content="https://actionazero.github.io/glm-desktop/screenshots/hero.png" />
     <meta property="og:type" content="website" />
@@ -1147,10 +1147,11 @@
           <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.25.0</span>
           <h1>Ton assistant IA local,<br /><span class="grad">privé par défaut.</span></h1>
           <p class="lead">
-            <strong>Missions internes persistantes</strong> et scheduler DAG parallèle, flotte de
-            17 agents, 36 compétences, 54 outils, MCP, RAG, index de code Tree-sitter, voix, images,
-            Computer Use, Studio Git et sauvegardes chiffrées age — sans compte, sans télémétrie.
-            Interface <strong>Tauri 2 + React 19</strong>, licence MIT.
+            <strong>Missions internes persistantes</strong> avec budget et scheduler DAG, analyse
+            d'impact du code, reranker RAG local, plugins UI signés Minisign, audit scellé, flotte de
+            17 agents, 36 compétences, 54 outils, MCP, voix, images, Computer Use, Studio Git et
+            sauvegardes chiffrées age synchronisées — sans compte, sans télémétrie. Interface
+            <strong>Tauri 2 + React 19</strong>, licence MIT.
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="https://github.com/actionazero/glm-desktop/releases/latest" rel="noopener">
@@ -1248,7 +1249,9 @@
                 tâches indépendantes dans leurs worktrees isolés (borné par le parallélisme des
                 sous-agents), intègre les dépendances sous verrou, reprend après redémarrage et
                 exige une vérification déterministe fail-closed. Replan adaptatif unique et leçons
-                courtes par dépôt après un échec corrigé, dans <strong>Travail → Missions</strong>.
+                courtes par dépôt après un échec corrigé, éditables et reformulées par LLM, dans
+                <strong>Travail → Missions</strong>. Budgets <code>budget_usd</code>, annulation propre
+                et nettoyage automatique des worktrees de tâches.
               </p>
             </article>
             <article class="feature">
@@ -1294,7 +1297,8 @@
                 9 serveurs MCP prédéfinis, stdio/HTTP/SSE, routage sûr (socle permanent + chargement
                 à la demande via <code>search_tools</code>, recherche hybride BM25 + embeddings
                 <code>nomic-embed-text</code> avec repli local et RRF), index de code Tree-sitter
-                <code>code_index</code>/<code>code_search</code> (Rust, Python, JS/TS, Go),
+                <code>code_index</code>/<code>code_search</code> (Rust, Python, JS/TS, Go, Java, Ruby,
+                C, C++, Bash, analyse d'impact transitive),
                 15 connecteurs et Computer Use Wayland.
               </p>
             </article>
@@ -1306,7 +1310,8 @@
               <p>
                 SQL, regex, performance web, API REST, Docker, SEO, accessibilité, veille, formation,
                 maths, automatisation CLI… jusqu'à deux méthodes pertinentes injectées automatiquement,
-                plus vos compétences personnalisées et les plugins déclaratifs.
+                plus vos compétences personnalisées et les plugins déclaratifs avec UI dynamique
+                signée Minisign, gérables dans Réglages → Plugins.
               </p>
             </article>
             <article class="feature">
@@ -1316,8 +1321,8 @@
               <h3>Documents &amp; RAG local</h3>
               <p>
                 PDF, Office, EPUB, HTML, Markdown, CSV et code : recherche hybride BM25 + embeddings
-                (RRF), auto-RAG avec sources citées, OCR Tesseract, index de symboles Tree-sitter
-                (fonctions, classes, imports, appelants) et purge contrôlée.
+                (RRF) avec reranker local déterministe, auto-RAG avec sources citées, OCR Tesseract,
+                index de symboles Tree-sitter et purge contrôlée.
               </p>
             </article>
             <article class="feature">
@@ -1339,7 +1344,8 @@
               <p>
                 24 formats officiels avec zones sûres, recadrage exact, déclinaisons multi-réseaux
                 en file d'arrière-plan et exports PNG/JPEG/ZIP. Module optionnel : activé par le
-                plugin <code>plugins-optionnels/gallery</code>, masqué sinon.
+                plugin <code>plugins-optionnels/gallery</code>, bundle UI signé chargé à la demande,
+                masqué sinon.
               </p>
             </article>
             <article class="feature">
@@ -1360,8 +1366,10 @@
               <h3>Sécurité &amp; confidentialité</h3>
               <p>
                 Approbations révocables, liste noire prioritaire, sandbox <code>bwrap</code>, défense
-                anti prompt-injection, cloud désactivable, sauvegardes <code>.glmbackup</code>
-                chiffrées avec age (phrase secrète), releases signées GPG et Minisign, zéro télémétrie.
+                anti prompt-injection, journal d'audit scellé SHA-256 vérifiable, rédaction automatique
+                des secrets, sauvegardes <code>.glmbackup</code> age (phrase secrète, destinataire
+                <code>age1…</code>, automatiques et synchronisées), releases signées GPG/Minisign,
+                zéro télémétrie.
               </p>
             </article>
             <article class="feature">
@@ -1373,7 +1381,7 @@
                 Décodage spéculatif Ollama avec le brouillon ultra-rapide <code>lfm3:1.7b</code>
                 (alias dérivé <code>glm-spec-*</code>, <code>draft_num_predict</code>) et
                 <code>keep_alive</code> 30 min pour conserver modèle et cache KV/prompt chauds
-                entre les tours d'une mission.
+                entre les tours, et parallélisme des missions adaptatif à la VRAM détectée.
               </p>
             </article>
             <article class="feature wide">
@@ -1395,8 +1403,8 @@
               <p>
                 API compatible OpenAI sur <code>127.0.0.1</code> et CLI <code>glm doctor</code>,
                 <code>models</code>, <code>chat</code>, <code>serve</code> (mode headless + unité
-                systemd utilisateur <code>glm-desktop-server.service</code>), <code>conversations</code>,
-                <code>prompts</code>, <code>plugins</code>.
+                systemd utilisateur <code>glm-desktop-server.service</code>, multi-jetons et TLS PEM
+                optionnel), <code>conversations</code>, <code>prompts</code>, <code>plugins</code>.
               </p>
             </article>
           </div>

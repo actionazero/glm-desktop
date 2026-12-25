@@ -828,21 +828,22 @@
 
           <div class="grid-2">
             <div class="card accent">
-              <h3>Missions internes · scheduler parallèle</h3>
+              <h3>Missions · scheduler, budget &amp; nettoyage</h3>
               <p>
-                <code>run_mission</code> planifie un DAG et exécute en parallèle les tâches
-                indépendantes dans leurs worktrees isolés (borné par le parallélisme des
-                sous-agents), intègre les dépendances sous verrou et vérifie avec une commande
-                déterministe. Les échecs corrigés produisent une leçon courte par dépôt.
+                <code>run_mission</code> planifie un DAG et exécute en parallèle les tâches dans des
+                worktrees isolés (parallélisme adaptatif à la VRAM, créneau réservé au chat),
+                intègre les dépendances sous verrou et vérifie avec une commande déterministe.
+                Budget par mission (<code>budget_usd</code>), annulation propre, nettoyage
+                automatique des worktrees de tâches et leçons par dépôt reformulées par LLM.
               </p>
             </div>
             <div class="card">
-              <h3>Planificateur séparé du worker</h3>
+              <h3>Code &amp; RAG · impact et reranker</h3>
               <p>
-                Réglages → Flotte → Planificateur choisit un provider et un modèle dédiés, avec
-                option sans thinking et plafond de 4 096 tokens. La capacité se valide sur les
-                5 objectifs du benchmark (seuil 3/5) ; <code>gemma4:e2b</code> réussit 5/5 en
-                33,4 s (sans thinking).
+                L'index Tree-sitter couvre Rust, Python, JS/TS/TSX, Go, Java, Ruby, C, C++ et Bash.
+                <code>code_search relation=impact</code> calcule les appelants transitifs (profondeur
+                1–5) ; la recherche documentaire hybride est réordonnée par un reranker local
+                déterministe (couverture des termes, titre, phrase exacte), sans réseau.
               </p>
             </div>
             <div class="card">
@@ -851,8 +852,9 @@
                 <code>gemma4:e2b</code> reste le planificateur et worker local par défaut ;
                 <code>lfm3:1.7b</code> sert aussi de modèle brouillon au décodage spéculatif Ollama
                 (alias <code>glm-spec-*</code>, <code>draft_num_predict</code>). <code>keep_alive</code>
-                de 30 min conserve modèle et cache KV/prompt entre les tours ; <code>nomic-embed-text</code>
-                alimente le routage sémantique des outils et le RAG.
+                de 30 min conserve modèle et cache KV/prompt entre les tours ; le parallélisme des
+                missions est plafonné selon la VRAM détectée ; <code>nomic-embed-text</code> alimente
+                le routage sémantique des outils et le RAG.
               </p>
             </div>
             <div class="card">
@@ -865,22 +867,22 @@
               </p>
             </div>
             <div class="card">
-              <h3>Routage hybride &amp; index de code</h3>
+              <h3>Plugins &amp; UI dynamique signée</h3>
               <p>
-                Le socle (fichiers, index de code, shell, web, RAG, mémoire, sous-agents, missions,
-                worktrees) reste exposé ; les autres outils se chargent via <code>search_tools</code>
-                (BM25 + embeddings <code>nomic-embed-text</code>, repli local, RRF). L'index
-                Tree-sitter <code>code_index</code>/<code>code_search</code> couvre Rust, Python,
-                JS/TS/TSX et Go.
+                Réglages → Plugins liste, installe et désinstalle les plugins de capacité
+                (compétences, MCP, UI). Les bundles UI sont vérifiés par signature Minisign avant
+                chargement ; la Galerie et ses réglages vivent dans le plugin
+                <code>plugins-optionnels/gallery</code>, chargé à la demande hors du cœur.
               </p>
             </div>
             <div class="card">
-              <h3>Périmètre, headless &amp; Galerie optionnelle</h3>
+              <h3>Sécurité, audit scellé &amp; synchronisation</h3>
               <p>
-                Essentiel masque les cinq vues étendues ; Avancé les affiche avec le badge
-                « Étendu ». La Galerie réseaux sociaux devient un plugin optionnel
-                (<code>plugins-optionnels/gallery</code>). <code>glm serve</code> tourne sans
-                interface (unité systemd utilisateur, tunnel SSH). Releases signées GPG et Minisign.
+                Journal d'audit chaîné SHA-256 vérifiable (<code>audit_verify</code>), rédaction
+                automatique des secrets dans les rapports, l'audit et les appels d'outils,
+                sauvegardes age (destinataire <code>age1…</code>, automatiques, dossier de
+                synchronisation chiffrée). <code>glm serve</code> accepte plusieurs jetons et TLS ;
+                releases signées GPG et Minisign.
               </p>
             </div>
           </div>
@@ -2578,7 +2580,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
             <div class="card">
               <h3>Galerie réseaux sociaux · plugin optionnel</h3>
               <ul class="compact">
-                <li><strong>Activation</strong> : <code>glm plugins install plugins-optionnels/gallery</code> puis redémarrage ; la vue et ses réglages sont masqués sans la permission <code>gallery</code>.</li>
+                <li><strong>Activation</strong> : Réglages → Plugins (ou <code>glm plugins install plugins-optionnels/gallery</code>) puis redémarrage ; la vue et ses réglages sont masqués sans la permission <code>gallery</code>. Le bundle UI est signé Minisign et vérifié avant chargement.</li>
                 <li><strong>24 formats officiels</strong> : zones sûres, dimensions exactes, recadrage et aperçu.</li>
                 <li><strong>Déclinaisons</strong> : générez plusieurs formats en file d'arrière-plan depuis une image ou un prompt enrichi.</li>
                 <li><strong>Exports</strong> : PNG, JPEG ou ZIP, image par image ou lot complet.</li>
@@ -3103,18 +3105,20 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
                 <li><strong>Approbations</strong> : une fois, session ou persistante ; révocables ; liste noire prioritaire ; envois connecteur toujours confirmés.</li>
                 <li><strong>Sandbox</strong> : shell dans <code>bwrap</code> avec HOME isolé ; commandes non sandboxées derrière approbation persistante privilégiée.</li>
                 <li><strong>Anti prompt-injection</strong> : politique <code>log</code> ou <code>strict</code> ; contenus web et rapports traités comme non fiables.</li>
-                <li><strong>Secrets</strong> : Secret Service uniquement ; filtrage des chemins sensibles et des diffs.</li>
-                <li><strong>Réseau</strong> : cloud désactivé par défaut, aucune télémétrie, serveur local limité à <code>127.0.0.1</code>.</li>
+                <li><strong>Secrets</strong> : Secret Service uniquement ; filtrage des chemins sensibles et des diffs ; rédaction automatique des clés API, jetons et identités age dans les rapports, l'audit et les appels d'outils.</li>
+                <li><strong>Audit scellé</strong> : journal local chaîné SHA-256 (<code>prev_hash</code>/<code>hash</code>), vérifié par <code>audit_verify</code> et signalé dans Réglages → Audit.</li>
+                <li><strong>Réseau</strong> : cloud désactivé par défaut, aucune télémétrie, serveur local limité à <code>127.0.0.1</code>, multi-jetons et TLS optionnel.</li>
                 <li><strong>Chaîne d'approvisionnement</strong> : releases signées GPG et Minisign, vérification SHA256, updater qui contrôle la signature avant installation.</li>
               </ul>
             </div>
             <div class="card accent">
               <h3>Sauvegardes .glmbackup</h3>
               <ul class="compact">
-                <li><strong>Exporter</strong> : Réglages → Données crée un bundle <code>.glmbackup</code> chiffré en flux avec <strong>age</strong> (phrase secrète scrypt ≥ 8 caractères, jamais enregistrée) ; manifeste v2, SHA256, base SQLite, bots, mémoire.</li>
+                <li><strong>Exporter</strong> : Réglages → Données crée un bundle <code>.glmbackup</code> chiffré en flux avec <strong>age</strong> (phrase secrète scrypt ≥ 8 caractères ou destinataire <code>age1…</code>, identité exportable dans le Secret Service) ; manifeste v2, SHA256, base SQLite, bots, mémoire.</li>
+                <li><strong>Automatique &amp; synchronisation</strong> : sauvegardes planifiées avec rotation et destinataire configuré, phrase de secours dans le Secret Service ; dossier de synchronisation chiffrée (<code>glm-sync-latest.glmbackup</code>) pour Nextcloud/WebDAV/dossier partagé.</li>
                 <li><strong>Secrets</strong> : inclus uniquement sur demande explicite et confirmation, à l'intérieur de l'archive chiffrée ; jamais les clés de signature.</li>
                 <li><strong>Inspecter / restaurer</strong> : dry-run (déchiffrement, intégrité, compteurs, conflits), stratégies écraser/fusionner/dupliquer, second opt-in pour les secrets, sauvegarde préalable. Les anciens ZIP v1 non chiffrés restent lisibles.</li>
-                <li><strong>Migrations</strong> : sauvegarde automatique <code>glm-premigration-vN-*.db</code> avant chaque montée de schéma (v37 actuelle).</li>
+                <li><strong>Migrations</strong> : sauvegarde automatique <code>glm-premigration-vN-*.db</code> avant chaque montée de schéma (v38 actuelle).</li>
               </ul>
             </div>
           </div>
@@ -3128,7 +3132,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
               </tr>
             </thead>
             <tbody>
-              <tr><td><strong>Schéma SQLite</strong></td><td>v37 ; tables <code>code_files</code>, <code>code_symbols</code>, <code>code_imports</code>, <code>code_calls</code> et <code>mission_lessons</code> ajoutées.</td></tr>
+              <tr><td><strong>Schéma SQLite</strong></td><td>v38 ; index de code (<code>code_files</code>, <code>code_symbols</code>, <code>code_imports</code>, <code>code_calls</code>), <code>mission_lessons</code> et chaînage d'audit (<code>prev_hash</code>/<code>hash</code>) ajoutés.</td></tr>
               <tr><td><strong>Modèles locaux</strong></td><td><code>gemma4:e2b</code> et <code>lfm3:1.7b</code> retenus ; les anciens modèles 9B/4B/2,5B/0,8B sont retirés.</td></tr>
               <tr><td><strong>YouTube / Studio vidéo</strong></td><td>Retirés en 2.18.1 : crates, commandes CLI, serveurs MCP, compétences, tables et réglages supprimés par migration.</td></tr>
               <tr><td><strong>Suite ArtCraft</strong></td><td>Retirée en 2.18.1 ; le client MCP générique reste disponible pour tout serveur tiers.</td></tr>
