@@ -75,7 +75,7 @@ crates + pnpm 715 paquets), `flatpak-builder-lint manifest` et `builddir` OK
 par Flathub), installation du bundle et lancement de l'application dans le bac
 à sable (processus actif après 10 s, aucune erreur GTK/WebKit).
 
-Manifeste **2.24.0** régénéré et prêt pour une future resoumission (voir ci-dessous).
+Manifeste **2.25.0** régénéré et prêt pour une future resoumission (voir ci-dessous).
 
 ## Soumettre à Flathub
 
