@@ -77,6 +77,8 @@ par Flathub), installation du bundle et lancement de l'application dans le bac
 
 ## Soumettre à Flathub
 
+Soumission ouverte : [flathub/flathub#11783](https://github.com/flathub/flathub/pull/11783) (branche `new-pr`, manifeste 2.23.0).
+
 1. Créer un fork de `flathub/flathub` (branche `new-pr`).
 2. Copier à la racine du fork `io.github.actionazero.glm-desktop.yml`,
    `cargo-sources.json` et `node-sources.json`.
