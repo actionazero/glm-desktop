@@ -1549,6 +1549,7 @@ pub async fn run(options: BenchmarkOptions) -> Result<BenchmarkReport, String> {
                 task.acceptance.to_string(),
                 Some(task.verify_command.to_string()),
                 repo.to_string_lossy().into_owned(),
+                None,
             )
             .await;
         match start {

@@ -61,10 +61,13 @@ valider, installer et désinstaller.
   ajoutés en tête du `PATH` des serveurs MCP du plugin, et les scripts doivent
   être exécutables. Les liens symboliques sont refusés à l'installation.
 - `ui` (optionnel) : `{ "entry": "ui/build/plugin.js", "css": "ui/build/plugin.css",
-  "views": [{ "id": "images", "title": "Galerie", "title_en": "Gallery",
-  "icon": "images", "settings": true }] }`. `entry` et `css` sont des chemins
-  relatifs existants (8 Mo maximum chacun) ; `views` déclare les emplacements
-  UI fournis par le plugin. Le bundle est un module ES autonome exportant
+  "signature": "ui/build/plugin.js.sig", "views": [{ "id": "images",
+  "title": "Galerie", "title_en": "Gallery", "icon": "images", "settings": true }] }`.
+  `entry`, `css` et `signature` sont des chemins relatifs existants (8 Mo max
+  pour le bundle) ; `signature` est une signature Minisign détachée du bundle
+  JS, obligatoire et vérifiée avec la clé publique du projet avant tout
+  chargement (`scripts/sign-plugin-ui.sh <bundle.js>`). `views` déclare les
+  emplacements UI fournis par le plugin. Le bundle est un module ES autonome exportant
   `mount(container, host)` et retournant `{ update(host), unmount() }` ; il est
   chargé à la demande quand l'emplacement est affiché, avec sa feuille de style
   injectée dans le document et le contexte hôte (locale, traductions, provider,
@@ -129,6 +132,8 @@ glm plugins remove plugin-hello
 ```
 
 - `check` valide le dossier sans rien installer.
+- Réglages → Plugins (UI) liste, installe et désinstalle aussi les plugins ;
+  un redémarrage recharge les vues UI et compétences.
 - `install` copie le plugin dans `~/.local/share/glm-desktop/plugins/<nom>`,
   enregistre ses compétences et ses serveurs MCP dans la base.
 - `remove` supprime le dossier installé et nettoie skills/serveurs MCP du

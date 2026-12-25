@@ -870,6 +870,7 @@ export interface MissionDetail {
   model: string | null;
   goal: string;
   acceptance: string;
+  budgetUsd?: number | null;
   verifyCommand: string | null;
   status: string;
   createdAt: number;
@@ -946,6 +947,15 @@ export interface AuditEventItem {
   action: string;
   detail: string;
   createdAt: number;
+  prevHash?: string;
+  hash?: string;
+}
+
+export interface AuditChainReport {
+  ok: boolean;
+  events: number;
+  brokenAt: string | null;
+  message: string;
 }
 
 export interface AuditToolCallItem {

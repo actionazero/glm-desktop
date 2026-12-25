@@ -1,7 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { RefreshCw, ShieldAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { AuditEventItem, AuditToolCallItem, ConnectionEventItem } from "@glm/shared";
+import type {
+  AuditChainReport,
+  AuditEventItem,
+  AuditToolCallItem,
+  ConnectionEventItem,
+} from "@glm/shared";
 import { translate, type MessageKey } from "../../i18n";
 import { errorMessage } from "../../lib/tauri";
 import { useSettingsContext } from "./context";
@@ -119,6 +124,7 @@ export function SettingsAudit() {
   const [events, setEvents] = useState<AuditEventItem[]>([]);
   const [toolCalls, setToolCalls] = useState<AuditToolCallItem[]>([]);
   const [connectionEvents, setConnectionEvents] = useState<ConnectionEventItem[]>([]);
+  const [chain, setChain] = useState<AuditChainReport | null>(null);
   const [filter, setFilter] = useState<JournalFilter>("all");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -127,16 +133,18 @@ export function SettingsAudit() {
     setLoading(true);
     setError(null);
     try {
-      const [eventsResult, callsResult, connectionsResult] = await Promise.allSettled([
+      const [eventsResult, callsResult, connectionsResult, chainResult] = await Promise.allSettled([
         invoke<AuditEventItem[]>("audit_events", { limit: 100 }),
         invoke<AuditToolCallItem[]>("audit_tool_calls", { limit: 200 }),
         invoke<ConnectionEventItem[]>("connection_events", { limit: 50 }),
+        invoke<AuditChainReport>("audit_verify"),
       ]);
       if (eventsResult.status === "fulfilled") setEvents(eventsResult.value);
       if (callsResult.status === "fulfilled") setToolCalls(callsResult.value);
       if (connectionsResult.status === "fulfilled") {
         setConnectionEvents(connectionsResult.value);
       }
+      if (chainResult.status === "fulfilled") setChain(chainResult.value);
       const firstError = [eventsResult, callsResult, connectionsResult].find(
         (result) => result.status === "rejected",
       );
@@ -201,6 +209,16 @@ export function SettingsAudit() {
         </span>
       </div>
 
+      {chain && (
+        <p
+          className={chain.ok ? "settings-footnote" : "settings-warning"}
+          role={chain.ok ? "status" : "alert"}
+        >
+          {chain.ok
+            ? t("settings.audit.chainOk", { count: chain.events })
+            : t("settings.audit.chainBroken", { message: chain.message })}
+        </p>
+      )}
       {error && (
         <p className="settings-warning" role="alert">
           {error}

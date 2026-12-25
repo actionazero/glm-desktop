@@ -131,9 +131,14 @@ pub struct PluginUiManifest {
     /// Feuille de style CSS optionnelle, relative au dossier du plugin.
     #[serde(default)]
     pub css: Option<String>,
+    /// Signature Minisign détachée du bundle JS (relative au dossier).
+    pub signature: String,
     #[serde(default)]
     pub views: Vec<PluginUiView>,
 }
+
+/// Clé publique Minisign du projet pour les bundles UI de plugins.
+pub const PLUGIN_UI_PUBLIC_KEY: &str = "untrusted comment: minisign public key: 261A6BEF927A2A7B\nRWR7KnqS72saJoDW7S1Bfil6OXPujj6jWXXS5PbUHW7ylXv6gHMkm7n5";
 
 /// Emplacement UI fourni par un plugin (vue principale et/ou section Réglages).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -246,6 +251,8 @@ impl LoadedPlugin {
             std::fs::read_to_string(&path).map_err(PluginError::from)
         };
         let js = read(&ui.entry, "entry")?;
+        let signature_text = read(&ui.signature, "signature")?;
+        verify_ui_signature(&js, &signature_text).map_err(PluginError::Invalid)?;
         let css = match &ui.css {
             Some(path) => Some(read(path, "css")?),
             None => None,
@@ -368,6 +375,51 @@ pub fn inject_skill_origin(document: &str, plugin: &str) -> String {
 /// Valide un dossier de plugin et charge son manifeste, ses skills et son bin.
 pub const MAX_UI_BUNDLE_BYTES: u64 = 8 * 1024 * 1024;
 
+fn decode_ui_signature(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.contains("untrusted comment:") {
+        return Ok(trimmed.to_string());
+    }
+    // Signature base64 produite par `tauri signer sign`.
+    let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut output = Vec::new();
+    let mut buffer = 0u32;
+    let mut bits = 0u32;
+    for byte in trimmed.bytes().filter(|byte| !byte.is_ascii_whitespace()) {
+        if byte == b'=' {
+            break;
+        }
+        let value = alphabet
+            .iter()
+            .position(|candidate| *candidate == byte)
+            .ok_or_else(|| "signature UI base64 invalide".to_string())? as u32;
+        buffer = (buffer << 6) | value;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            output.push(((buffer >> bits) & 0xff) as u8);
+        }
+    }
+    String::from_utf8(output).map_err(|_| "signature UI illisible".to_string())
+}
+
+fn verify_ui_signature(js: &str, signature_text: &str) -> Result<(), String> {
+    use minisign_verify::{PublicKey, Signature};
+
+    let public_key = PublicKey::decode(PLUGIN_UI_PUBLIC_KEY)
+        .map_err(|error| format!("clé publique UI plugin invalide : {error}"))?;
+    let decoded = decode_ui_signature(signature_text)?;
+    let signature = Signature::decode(&decoded)
+        .map_err(|error| format!("signature UI plugin invalide : {error}"))?;
+    let mut verifier = public_key
+        .verify_stream(&signature)
+        .map_err(|error| format!("signature UI plugin non vérifiable : {error}"))?;
+    verifier.update(js.as_bytes());
+    verifier
+        .finalize()
+        .map_err(|error| format!("signature UI plugin invalide : {error}"))
+}
+
 fn validate_ui_asset(dir: &Path, relative: &str, label: &str, errors: &mut Vec<String>) -> bool {
     if !safe_relative(relative) {
         errors.push(format!("ui.{label}: chemin relatif attendu « {relative} »"));
@@ -462,6 +514,20 @@ fn validate_manifest(
         validate_ui_asset(dir, &ui.entry, "entry", &mut errors);
         if let Some(css) = &ui.css {
             validate_ui_asset(dir, css, "css", &mut errors);
+        }
+        let signature = Path::new(&ui.signature);
+        if !safe_relative(&ui.signature) {
+            errors.push("ui.signature: chemin relatif attendu".into());
+        } else {
+            let path = dir.join(signature);
+            match std::fs::metadata(&path) {
+                Ok(metadata) if metadata.is_file() && metadata.len() <= 16 * 1024 => {}
+                Ok(_) => errors.push("ui.signature: signature invalide ou trop volumineuse".into()),
+                Err(_) => errors.push(format!(
+                    "ui.signature: fichier introuvable « {} »",
+                    ui.signature
+                )),
+            }
         }
         if ui.views.is_empty() {
             errors.push("ui.views: au moins une vue est requise".into());
@@ -1109,12 +1175,17 @@ mod tests {
         manifest["ui"] = serde_json::json!({
             "entry": "ui/app.js",
             "css": "ui/app.css",
+            "signature": "ui/app.js.sig",
             "views": [{"id": "images", "title": "Galerie", "title_en": "Gallery", "icon": "images", "settings": true}]
         });
         write_manifest(&dir, &manifest);
         fs::create_dir_all(dir.join("ui")).expect("ui dir");
         fs::write(dir.join("ui/app.js"), "export function mount() {}").expect("js");
         fs::write(dir.join("ui/app.css"), ".app {}").expect("css");
+        // Signature absente : refus explicite.
+        let error = load_plugin_dir(&dir, PluginSource::User).expect_err("signature manquante");
+        assert!(error.to_string().contains("ui.signature"), "{error}");
+        fs::write(dir.join("ui/app.js.sig"), "pas une signature").expect("sig");
         let loaded = load_plugin_dir(&dir, PluginSource::User).expect("plugin ui");
         let views = loaded.ui_views();
         assert_eq!(views.len(), 1);
@@ -1122,9 +1193,11 @@ mod tests {
         assert_eq!(views[0].id, "images");
         assert_eq!(views[0].title_en.as_deref(), Some("Gallery"));
         assert!(views[0].settings);
-        let (js, css) = loaded.read_ui_bundle("images").expect("bundle");
-        assert!(js.contains("mount"));
-        assert_eq!(css.as_deref(), Some(".app {}"));
+        // Signature invalide : le bundle n'est jamais servi.
+        let error = loaded
+            .read_ui_bundle("images")
+            .expect_err("signature invalide");
+        assert!(error.to_string().contains("signature"), "{error}");
         assert!(loaded.read_ui_bundle("inconnue").is_err());
 
         // Asset manquant : refus explicite au chargement.
@@ -1138,6 +1211,7 @@ mod tests {
         manifest["skills"] = serde_json::json!([]);
         manifest["ui"] = serde_json::json!({
             "entry": "../evil.js",
+            "signature": "ui/app.js.sig",
             "views": [{"id": "x", "title": "X"}]
         });
         write_manifest(&traversal, &manifest);
@@ -1171,6 +1245,15 @@ mod tests {
         let (js, css) = gallery.read_ui_bundle("images").expect("bundle UI");
         assert!(js.len() > 1_000, "bundle JS trop petit");
         assert!(css.unwrap_or_default().contains(".gallery-view"));
+        // Toute altération du bundle invalide la signature Minisign.
+        let tampered = temp.path().join("tampered-gallery");
+        copy_dir(&source, &tampered).expect("copy");
+        let js_path = tampered.join("ui/build/gallery.js");
+        let mut js_bytes = fs::read(&js_path).expect("js");
+        js_bytes.extend_from_slice(b"\n// tampered");
+        fs::write(&js_path, js_bytes).expect("tamper");
+        let tampered_plugin = load_plugin_dir(&tampered, PluginSource::Example).expect("load");
+        assert!(tampered_plugin.read_ui_bundle("images").is_err());
         remove_plugin("plugin-gallery", &data_dir, &db).expect("remove gallery");
         assert_eq!(
             db.get_setting("plugins.galleryEnabled")

@@ -477,6 +477,20 @@ pub struct AuditEvent {
     pub action: String,
     pub detail: String,
     pub created_at: i64,
+    #[serde(default)]
+    pub prev_hash: String,
+    #[serde(default)]
+    pub hash: String,
+}
+
+/// Résultat de vérification de la chaîne d'audit scellée.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditChainReport {
+    pub ok: bool,
+    pub events: usize,
+    pub broken_at: Option<String>,
+    pub message: String,
 }
 
 /// Appel d'outil récent enrichi du titre de session pour le journal d'audit.

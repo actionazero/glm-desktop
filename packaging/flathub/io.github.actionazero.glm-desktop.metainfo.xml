@@ -85,6 +85,16 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.25.0" date="2026-12-25">
+      <description>
+        <ul>
+          <li>Mission budgets, automatic task worktree cleanup and transitive code impact analysis</li>
+          <li>Local deterministic RAG reranker and signed dynamic plugin UI bundles</li>
+          <li>Plugin manager in Settings, sealed hash-chained audit log and secret redaction</li>
+          <li>Encrypted backup sync to a shared/Nextcloud folder</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.24.0" date="2026-12-25">
       <description>
         <ul>

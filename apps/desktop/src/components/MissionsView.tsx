@@ -153,6 +153,18 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
           <span>{t("missions.cost")}</span>
           <strong>{formatUsd(detail.cost.totalUsd)}</strong>
         </div>
+        {detail.budgetUsd != null && (
+          <div>
+            <span>{t("missions.budget")}</span>
+            <strong
+              className={
+                detail.cost.totalUsd >= detail.budgetUsd ? "mission-budget-exceeded" : undefined
+              }
+            >
+              {formatUsd(detail.budgetUsd)}
+            </strong>
+          </div>
+        )}
         <div>
           <span>{t("missions.tokens")}</span>
           <strong>

@@ -102,7 +102,7 @@ use commands::{
 use commands_approvals::{
     approvals_list, approvals_revoke, approvals_revoke_all, approvals_set_blacklist,
 };
-use commands_audit::{audit_events, audit_tool_calls};
+use commands_audit::{audit_events, audit_tool_calls, audit_verify};
 use commands_automations::{
     automation_cancel_run, automation_delete, automation_get, automation_preview_cron,
     automation_run_now, automation_runs_list, automation_save, automation_set_enabled,
@@ -156,7 +156,9 @@ use commands_missions::{
     mission_lessons_list, missions_list,
 };
 use commands_palette::palette_search;
-use commands_plugins::{plugin_ui_bundle, plugin_ui_views};
+use commands_plugins::{
+    plugin_install, plugin_remove, plugin_ui_bundle, plugin_ui_views, plugins_list,
+};
 use commands_profiles::{
     subagent_profile_delete, subagent_profile_save, subagent_profiles_list, tools_catalog,
 };
@@ -436,6 +438,9 @@ pub fn run() {
             mission_lesson_delete,
             plugin_ui_views,
             plugin_ui_bundle,
+            plugins_list,
+            plugin_install,
+            plugin_remove,
             list_agent_runs,
             list_fleet_tasks,
             list_fleet_replans,
@@ -550,6 +555,7 @@ pub fn run() {
             approvals_revoke_all,
             approvals_set_blacklist,
             audit_events,
+            audit_verify,
             audit_tool_calls,
             user_memory_list,
             user_memory_upsert,

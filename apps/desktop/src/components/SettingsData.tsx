@@ -518,6 +518,20 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
             onChange={(event) => update("backup.autoDirectory", event.target.value)}
           />
         </div>
+        <div className="setting-row">
+          <div>
+            <strong>{t("data.auto.syncDirectory")}</strong>
+            <p>{t("data.auto.syncDirectoryHint")}</p>
+          </div>
+          <input
+            type="text"
+            aria-label={t("data.auto.syncDirectory")}
+            disabled={get("backup.autoEnabled", "false") !== "true"}
+            value={get("backup.syncDirectory", "")}
+            placeholder="~/Nextcloud/glm-desktop-sync"
+            onChange={(event) => update("backup.syncDirectory", event.target.value)}
+          />
+        </div>
       </div>
 
       <div className="settings-subsection" data-testid="age-identity">

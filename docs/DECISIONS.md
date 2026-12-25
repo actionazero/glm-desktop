@@ -1123,3 +1123,22 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
 - **Tests** : les tests Galerie/réglages/presets/jobs restent dans
   `apps/desktop` et importent les sources du package UI ; le test E2E Galerie
   charge le vrai bundle compilé via le serveur de dev.
+
+
+## D092 — Durcissement 2.25.0 (missions, RAG, plugins, audit, sync)
+
+- **Missions** : budget optionnel `budget_usd` (état + outil + arrêt scheduler
+  avec annulation des sous-agents) ; nettoyage automatique des worktrees de
+  tâches après intégration (`missions.cleanupTaskWorktrees`, défaut vrai).
+- **Code/RAG** : analyse d'impact transitive `code_search(relation="impact",
+  depth)` via `code_callers_exact` ; reranker local déterministe dans
+  `documents::search`.
+- **Plugins** : gestionnaire UI (`plugins_list`/`plugin_install`/
+  `plugin_remove`) et signature Minisign obligatoire des bundles UI
+  (`ui.signature`, vérifiée par `read_ui_bundle` avec la clé projet, script
+  `scripts/sign-plugin-ui.sh`, bundle Galerie signé).
+- **Audit/sécurité** : schéma v38 (chaîne SHA-256 `prev_hash`/`hash`),
+  `verify_audit_chain` + commande `audit_verify` + indicateur UI ; rédaction
+  des secrets dans rapports/audit/appels d'outils.
+- **Sync** : `backup.syncDirectory` + copie atomique
+  `glm-sync-latest.glmbackup` après sauvegarde automatique.

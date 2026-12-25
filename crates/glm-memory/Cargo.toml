@@ -9,6 +9,7 @@ description = "SQLite, FTS5, sqlite-vec et RAG de GLM Desktop"
 [dependencies]
 rusqlite = { version = "0.44.0", features = ["bundled", "backup"] }
 serde.workspace = true
+sha2 = "0.10"
 serde_json.workspace = true
 thiserror.workspace = true
 uuid.workspace = true

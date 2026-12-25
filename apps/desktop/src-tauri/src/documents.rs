@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use glm_memory::{
-    cosine_similarity, local_embedding, reciprocal_rank_fusion, Db, Document, DocumentChunkDraft,
-    DocumentChunkRow, DocumentHit, DocumentStats, RagSource, LOCAL_EMBEDDING_MODEL,
+    cosine_similarity, local_embedding, normalize_terms, reciprocal_rank_fusion, Db, Document,
+    DocumentChunkDraft, DocumentChunkRow, DocumentHit, DocumentStats, RagSource,
+    LOCAL_EMBEDDING_MODEL,
 };
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -859,7 +860,63 @@ pub async fn search(
             origin: origin.to_string(),
         });
     }
+    rerank_document_hits(query, &mut hits);
+    hits.truncate(top_k as usize);
     Ok(hits)
+}
+
+/// Reranker local déterministe : privilégie les passages qui couvrent le plus
+/// de termes de la requête et contiennent la phrase exacte, sans réseau.
+pub(crate) fn rerank_document_hits(query: &str, hits: &mut [DocumentHit]) {
+    let query_terms: Vec<String> = normalize_terms(query)
+        .into_iter()
+        .filter(|term| term.chars().count() >= 2)
+        .collect();
+    if query_terms.is_empty() {
+        return;
+    }
+    let unique_terms: std::collections::HashSet<&str> =
+        query_terms.iter().map(String::as_str).collect();
+    let needle = query.trim().to_lowercase();
+    for hit in hits.iter_mut() {
+        let content_terms: std::collections::HashSet<String> = normalize_terms(&format!(
+            "{} {} {}",
+            hit.name,
+            hit.section.as_deref().unwrap_or(""),
+            hit.content
+        ))
+        .into_iter()
+        .collect();
+        let coverage = unique_terms
+            .iter()
+            .filter(|term| content_terms.contains(**term))
+            .count() as f32
+            / unique_terms.len() as f32;
+        let title_terms: std::collections::HashSet<String> = normalize_terms(&format!(
+            "{} {}",
+            hit.name,
+            hit.section.as_deref().unwrap_or("")
+        ))
+        .into_iter()
+        .collect();
+        let title_coverage = unique_terms
+            .iter()
+            .filter(|term| title_terms.contains(**term))
+            .count() as f32
+            / unique_terms.len() as f32;
+        let exact_bonus = if !needle.is_empty() && hit.content.to_lowercase().contains(&needle) {
+            0.03
+        } else {
+            0.0
+        };
+        hit.score += 0.02 * coverage + 0.01 * title_coverage + exact_bonus;
+    }
+    hits.sort_by(|left, right| {
+        right
+            .score
+            .partial_cmp(&left.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
 }
 
 /// Injecte les meilleurs passages dans le prompt système (option
@@ -1350,6 +1407,41 @@ mod tests {
         db.set_setting(SETTING_AUTO_RAG, "false")
             .expect("désactiver");
         assert!(auto_rag_lookup(&db, "alpha").await.0.is_empty());
+    }
+
+    #[test]
+    fn local_reranker_boosts_exact_phrase_and_term_coverage() {
+        let mut hits = vec![
+            DocumentHit {
+                chunk_id: "generic".into(),
+                document_id: "d1".into(),
+                name: "notes".into(),
+                path: "/tmp/notes.md".into(),
+                seq: 0,
+                content: "Un document général sur les oiseaux.".into(),
+                section: None,
+                page: None,
+                score: 0.030,
+                cosine: Some(0.2),
+                origin: "hybride".into(),
+            },
+            DocumentHit {
+                chunk_id: "target".into(),
+                document_id: "d2".into(),
+                name: "kiwi".into(),
+                path: "/tmp/kiwi.md".into(),
+                seq: 0,
+                content: "Le kiwi est un oiseau nocturne de Nouvelle-Zélande.".into(),
+                section: Some("Oiseaux".into()),
+                page: None,
+                score: 0.020,
+                cosine: Some(0.4),
+                origin: "hybride".into(),
+            },
+        ];
+        rerank_document_hits("kiwi oiseau", &mut hits);
+        assert_eq!(hits[0].chunk_id, "target");
+        assert!(hits[0].score > hits[1].score);
     }
 
     /// Test manuel d'un vrai PDF :

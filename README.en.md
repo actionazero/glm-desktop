@@ -74,7 +74,7 @@ with a local Flatpak build.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.24.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.25.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor
 ```

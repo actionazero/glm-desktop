@@ -299,6 +299,34 @@ export const en: Record<MessageKey, string> = {
   "settings.computer.scopeAlways": "Always allow (Computer Use)",
   "settings.section.memory": "Memory & data",
   "settings.section.privacy": "Privacy",
+  "settings.section.plugins": "Plugins",
+  "settings.plugins.intro":
+    "Install, inspect or remove capability plugins (skills, MCP servers, dynamic UI). UI bundles are verified with a Minisign signature before loading.",
+  "settings.plugins.refresh": "Refresh",
+  "settings.plugins.pathLabel": "Plugin folder to install",
+  "settings.plugins.pathHint":
+    "Local path to a folder containing plugin.json (e.g. plugins-optionnels/gallery).",
+  "settings.plugins.install": "Install",
+  "settings.plugins.installed": "installed",
+  "settings.plugins.example": "example",
+  "settings.plugins.remove": "Uninstall",
+  "settings.plugins.removeTitle": "Uninstall this plugin?",
+  "settings.plugins.removeConfirm":
+    "Plugin {name} and its registered skills/MCP servers will be removed.",
+  "settings.plugins.installedNotice": "Plugin {name} installed.",
+  "settings.plugins.removedNotice": "Plugin {name} uninstalled.",
+  "settings.plugins.restartHint": "Restart GLM Desktop to reload UI views and skills.",
+  "settings.plugins.loading": "Loading plugins…",
+  "settings.plugins.empty": "No plugin loaded.",
+  "settings.plugins.permissions": "Permissions",
+  "settings.plugins.skills": "Skills",
+  "settings.plugins.mcp": "MCP",
+  "settings.plugins.ui": "UI views",
+  "settings.audit.chainOk": "Sealed audit chain verified: {count} intact event(s).",
+  "settings.audit.chainBroken": "Invalid audit chain: {message}",
+  "settings.general.cleanupTaskWorktrees": "Clean task worktrees",
+  "settings.general.cleanupTaskWorktreesHint":
+    "Automatically removes a task worktree and branch as soon as its diff is integrated into the mission branch.",
   "settings.section.audit": "Audit log",
   "settings.audit.intro":
     "Local trace of sensitive actions: catalog, approvals, tool calls and connector events. Nothing leaves the machine.",
@@ -930,6 +958,7 @@ export const en: Record<MessageKey, string> = {
   "missions.acceptance": "Acceptance criteria",
   "missions.tasks": "Tasks",
   "missions.tasksProgress": "{done}/{total} done",
+  "missions.budget": "Budget",
   "missions.cost": "Cost",
   "missions.agentCost": "Sub-agents",
   "missions.orchestrationCost": "Orchestration",
@@ -2204,6 +2233,9 @@ export const en: Record<MessageKey, string> = {
   "data.auto.keepHint": "Rotation: number of glm-auto-backup-* files kept (1–60).",
   "data.auto.directory": "Folder (optional)",
   "data.auto.directoryHint": "Empty = ~/.local/share/glm-desktop/backups/auto.",
+  "data.auto.syncDirectory": "Encrypted sync folder (optional)",
+  "data.auto.syncDirectoryHint":
+    "Atomically copies the latest encrypted bundle to glm-sync-latest.glmbackup in this folder (Nextcloud, WebDAV or shared folder). Empty = disabled.",
   "data.age.title": "age identity (recipient encryption)",
   "data.age.hint":
     "Generate or import an age identity to encrypt backups to an age1… public key without a passphrase. The private key stays in the Secret Service and is only revealed on explicit request.",

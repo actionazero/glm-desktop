@@ -111,6 +111,12 @@ export function SettingsGeneral() {
           />
         </div>
         <Toggle
+          checked={get("missions.cleanupTaskWorktrees", "true") !== "false"}
+          onChange={(value) => update("missions.cleanupTaskWorktrees", value ? "true" : "false")}
+          label={t("settings.general.cleanupTaskWorktrees")}
+          hint={t("settings.general.cleanupTaskWorktreesHint")}
+        />
+        <Toggle
           checked={get("missions.lessonLlm", "true") !== "false"}
           onChange={(value) => update("missions.lessonLlm", value ? "true" : "false")}
           label={t("settings.general.lessonLlm")}

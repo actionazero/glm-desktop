@@ -116,7 +116,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "code_search".into(),
-                description: "Recherche dans l'index syntaxique Tree-sitter : symboles par nom/qualifié/signature (kind optionnel : function, method, class, struct, trait, interface, enum, type, constant, module, macro), ou relations (relation=callers|callees pour le graphe d'appels, relation=imports). Si le dépôt Git courant n'est pas encore indexé, il est indexé automatiquement avant la recherche. Renvoie fichier:ligne, kind et signature pour éviter de lire des fichiers entiers.".into(),
+                description: "Recherche dans l'index syntaxique Tree-sitter : symboles par nom/qualifié/signature (kind optionnel : function, method, class, struct, trait, interface, enum, type, constant, module, macro), ou relations (relation=callers|callees pour le graphe d'appels, relation=impact pour les appelants transitifs avec profondeur, relation=imports). Si le dépôt Git courant n'est pas encore indexé, il est indexé automatiquement avant la recherche. Renvoie fichier:ligne, kind et signature pour éviter de lire des fichiers entiers.".into(),
                 parameters: schema(
                     json!({
                         "query": {
@@ -129,8 +129,14 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
                         },
                         "relation": {
                             "type": "string",
-                            "enum": ["symbols", "callers", "callees", "imports"],
-                            "description": "symbols par défaut ; callers/callees pour les appels ; imports pour les imports."
+                            "enum": ["symbols", "callers", "callees", "impact", "imports"],
+                            "description": "symbols par défaut ; callers/callees pour les appels ; impact pour les appelants transitifs (analyse d'impact) ; imports pour les imports."
+                        },
+                        "depth": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 5,
+                            "description": "Profondeur maximale pour relation=impact (défaut 3, max 5)."
                         },
                         "root": {
                             "type": "string",
@@ -409,7 +415,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "run_mission".into(),
-                description: "Planifie et exécute une mission multi-étapes en arrière-plan avec le scheduler interne : DAG, tâches indépendantes exécutées en parallèle dans des worktrees isolés (bornées par le parallélisme des sous-agents), rôles de sous-agents, intégration sérialisée des dépendances sur une branche de mission, persistance et reprise après redémarrage. Retourne immédiatement un mission_id ; suis-la avec mission_status ou wait_mission. La vérification est fail-closed : une commande de test déterministe (verify_command ou le réglage fleet.testCommand) est exécutée dans le worktree d'intégration avant le verdict LLM. Préfère cet outil à plan_mission + spawn_subagent pour une exécution automatique.".into(),
+                description: "Planifie et exécute une mission multi-étapes en arrière-plan avec le scheduler interne : DAG, tâches indépendantes exécutées en parallèle dans des worktrees isolés (bornées par le parallélisme des sous-agents), rôles de sous-agents, intégration sérialisée des dépendances sur une branche de mission, persistance et reprise après redémarrage. Retourne immédiatement un mission_id ; suis-la avec mission_status ou wait_mission. La vérification est fail-closed : une commande de test déterministe (verify_command ou le réglage fleet.testCommand) est exécutée dans le worktree d'intégration avant le verdict LLM. Préfère cet outil à plan_mission + spawn_subagent pour une exécution automatique. Un plafond `budget_usd` optionnel arrête la mission si le coût cumulé est atteint.".into(),
                 parameters: schema(
                     json!({
                         "mission": {
@@ -427,6 +433,11 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
                         "verify_command": {
                             "type": "string",
                             "description": "Commande de test/build/lint déterministe exécutée dans le worktree d'intégration. Si absente, le réglage fleet.testCommand est utilisé."
+                        },
+                        "budget_usd": {
+                            "type": "number",
+                            "minimum": 0.01,
+                            "description": "Plafond budgétaire optionnel en USD pour cette mission ; la mission s'arrête proprement dès que le coût cumulé l'atteint."
                         }
                     }),
                     vec!["mission", "acceptance"],

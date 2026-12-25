@@ -8,7 +8,7 @@ export default defineConfig({
   },
   build: {
     outDir: "../../plugins-optionnels/gallery/ui/build",
-    emptyOutDir: true,
+    emptyOutDir: false,
     sourcemap: false,
     cssCodeSplit: true,
     lib: {

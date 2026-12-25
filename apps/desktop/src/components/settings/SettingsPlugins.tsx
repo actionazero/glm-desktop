@@ -1,0 +1,214 @@
+import { useCallback, useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { Puzzle, RefreshCw, Trash2 } from "lucide-react";
+import { useAppStore } from "../../store/app";
+import { errorMessage } from "../../lib/tauri";
+import { loadPluginViews } from "../../lib/pluginUi";
+import { ConfirmDialog } from "../ConfirmDialog";
+import { useSettingsContext } from "./context";
+
+interface PluginView {
+  name: string;
+  version: string;
+  description: string;
+  source: string;
+  root: string;
+  installed: boolean;
+  permissions: string[];
+  skills: string[];
+  mcpServers: string[];
+  uiViews: string[];
+}
+
+export function SettingsPlugins() {
+  const { t, locale } = useSettingsContext();
+  const [plugins, setPlugins] = useState<PluginView[]>([]);
+  const [path, setPath] = useState("plugins-optionnels/gallery");
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pendingRemove, setPendingRemove] = useState<PluginView | null>(null);
+
+  const refreshPluginViews = useCallback(async () => {
+    const views = await loadPluginViews();
+    const store = useAppStore.getState();
+    store.setPluginViews(views);
+    store.setGalleryEnabled(views.some((view) => view.id === "images"));
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const list = await invoke<PluginView[]>("plugins_list");
+      setPlugins(Array.isArray(list) ? list : []);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function install() {
+    if (!path.trim()) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const installed = await invoke<PluginView>("plugin_install", { path: path.trim() });
+      setNotice(t("settings.plugins.installedNotice", { name: installed.name }));
+      await load();
+      await refreshPluginViews();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(plugin: PluginView) {
+    setPendingRemove(null);
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await invoke("plugin_remove", { name: plugin.name });
+      setNotice(t("settings.plugins.removedNotice", { name: plugin.name }));
+      await load();
+      await refreshPluginViews();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="settings-audit-head">
+        <div>
+          <h3>{t("settings.section.plugins")}</h3>
+          <p className="settings-footnote">{t("settings.plugins.intro")}</p>
+        </div>
+        <button type="button" className="cta-button" disabled={loading} onClick={() => void load()}>
+          <RefreshCw size={13} />
+          {t("settings.plugins.refresh")}
+        </button>
+      </div>
+
+      <div className="setting-row">
+        <div>
+          <strong>{t("settings.plugins.pathLabel")}</strong>
+          <p>{t("settings.plugins.pathHint")}</p>
+        </div>
+        <div className="integration-key">
+          <input
+            type="text"
+            aria-label={t("settings.plugins.pathLabel")}
+            value={path}
+            placeholder="plugins-optionnels/gallery"
+            onChange={(event) => setPath(event.target.value)}
+          />
+          <button
+            type="button"
+            className="cta-button cta-primary"
+            disabled={busy || !path.trim()}
+            onClick={() => void install()}
+          >
+            <Puzzle size={13} />
+            {t("settings.plugins.install")}
+          </button>
+        </div>
+      </div>
+
+      {notice && (
+        <p className="settings-notice" role="status">
+          {notice} {t("settings.plugins.restartHint")}
+        </p>
+      )}
+      {error && (
+        <p className="settings-warning" role="alert">
+          {error}
+        </p>
+      )}
+
+      {loading && plugins.length === 0 ? (
+        <p className="settings-footnote">{t("settings.plugins.loading")}</p>
+      ) : plugins.length === 0 ? (
+        <p className="settings-footnote">{t("settings.plugins.empty")}</p>
+      ) : (
+        <ul className="audit-journal">
+          {plugins.map((plugin) => (
+            <li key={plugin.name} className="audit-entry">
+              <div className="audit-entry-top">
+                <strong>{plugin.name}</strong>
+                <span className="audit-kind">
+                  {plugin.version} ·{" "}
+                  {plugin.installed
+                    ? t("settings.plugins.installed")
+                    : t("settings.plugins.example")}
+                </span>
+                {plugin.installed && (
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={t("settings.plugins.remove")}
+                    title={t("settings.plugins.remove")}
+                    disabled={busy}
+                    onClick={() => setPendingRemove(plugin)}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                )}
+              </div>
+              <p className="settings-footnote">{plugin.description}</p>
+              <div className="audit-entry-meta">
+                <span>
+                  {t("settings.plugins.permissions")} :{" "}
+                  {plugin.permissions.length > 0 ? plugin.permissions.join(", ") : "—"}
+                </span>
+                {plugin.skills.length > 0 && (
+                  <span>
+                    {t("settings.plugins.skills")} : {plugin.skills.join(", ")}
+                  </span>
+                )}
+                {plugin.mcpServers.length > 0 && (
+                  <span>
+                    {t("settings.plugins.mcp")} : {plugin.mcpServers.join(", ")}
+                  </span>
+                )}
+                {plugin.uiViews.length > 0 && (
+                  <span>
+                    {t("settings.plugins.ui")} : {plugin.uiViews.join(", ")}
+                  </span>
+                )}
+              </div>
+              <code className="audit-detail">{plugin.root}</code>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <ConfirmDialog
+        open={pendingRemove !== null}
+        title={t("settings.plugins.removeTitle")}
+        message={t("settings.plugins.removeConfirm", { name: pendingRemove?.name ?? "" })}
+        confirmLabel={t("settings.plugins.remove")}
+        onConfirm={() => {
+          if (pendingRemove) void remove(pendingRemove);
+        }}
+        onCancel={() => setPendingRemove(null)}
+      />
+      <p className="settings-footnote">
+        {locale === "en"
+          ? "UI plugin bundles are verified with the project Minisign key before loading."
+          : "Les bundles UI des plugins sont vérifiés avec la clé Minisign du projet avant chargement."}
+      </p>
+    </>
+  );
+}

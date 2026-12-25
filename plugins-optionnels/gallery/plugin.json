@@ -17,6 +17,7 @@
         "icon": "images",
         "settings": true
       }
-    ]
+    ],
+    "signature": "ui/build/gallery.js.sig"
   }
 }

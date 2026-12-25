@@ -310,7 +310,17 @@ async fn execute_raw(
                     .await;
                 }
             }
-            if matches!(relation, "callers" | "callees") {
+            if relation == "impact" {
+                if query.is_empty() {
+                    return Err("query (nom du symbole) est requis pour impact.".into());
+                }
+                let depth = arguments
+                    .get("depth")
+                    .and_then(Value::as_u64)
+                    .map(|value| value.clamp(1, 5) as u32)
+                    .unwrap_or(3);
+                crate::code_index::format_impact(&state.db, root.as_deref(), query, depth)?
+            } else if matches!(relation, "callers" | "callees") {
                 if query.is_empty() {
                     return Err("query (nom du symbole) est requis pour callers/callees.".into());
                 }
@@ -781,6 +791,15 @@ async fn execute_raw(
                     return Err("Commande de vérification trop longue (2000 caractères).".into());
                 }
             }
+            let budget_usd = arguments
+                .get("budget_usd")
+                .and_then(Value::as_f64)
+                .filter(|value| value.is_finite() && *value > 0.0);
+            if let Some(budget) = budget_usd {
+                if budget > 10_000.0 {
+                    return Err("budget_usd trop élevé (10 000 $ maximum).".into());
+                }
+            }
             let app = state
                 .app_handle
                 .lock()
@@ -797,6 +816,7 @@ async fn execute_raw(
                     acceptance.to_string(),
                     verify_command.map(str::to_string),
                     repo,
+                    budget_usd,
                 )
                 .await?;
             let mut roles: Vec<String> = started

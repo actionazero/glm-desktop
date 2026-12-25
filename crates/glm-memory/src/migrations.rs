@@ -781,6 +781,9 @@ impl Db {
         if version < 37 {
             Self::migrate_v37(connection)?;
         }
+        if version < 38 {
+            Self::migrate_v38(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1157,6 +1160,54 @@ impl Db {
              CREATE INDEX IF NOT EXISTS idx_mission_lessons_repo
                 ON mission_lessons(repo, created_at DESC);",
         )?;
+        Ok(())
+    }
+
+    /// Migration v38 : chaînage cryptographique du journal d'audit
+    /// (`prev_hash`/`hash`), avec re-calcul de la chaîne existante.
+    pub(crate) fn migrate_v38(connection: &Connection) -> Result<(), MemoryError> {
+        let add_column = |column: &str, definition: &str| -> Result<(), MemoryError> {
+            let mut statement = connection.prepare("PRAGMA table_info(audit_events)")?;
+            let exists = statement
+                .query_map([], |row| row.get::<_, String>(1))?
+                .filter_map(Result::ok)
+                .any(|name| name == column);
+            if !exists {
+                connection.execute_batch(&format!(
+                    "ALTER TABLE audit_events ADD COLUMN {column} {definition};"
+                ))?;
+            }
+            Ok(())
+        };
+        add_column("prev_hash", "TEXT NOT NULL DEFAULT ''")?;
+        add_column("hash", "TEXT NOT NULL DEFAULT ''")?;
+        let rows: Vec<(String, String, String, String, i64)> = {
+            let mut statement = connection.prepare(
+                "SELECT id, category, action, detail, created_at
+                 FROM audit_events ORDER BY rowid ASC",
+            )?;
+            let mapped = statement.query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, i64>(4)?,
+                ))
+            })?;
+            mapped.collect::<Result<Vec<_>, _>>()?
+        };
+        let mut previous = "GENESIS".to_string();
+        for (id, category, action, detail, created_at) in rows {
+            let hash = super::db_audit::compute_audit_hash(
+                &previous, &id, &category, &action, &detail, created_at,
+            );
+            connection.execute(
+                "UPDATE audit_events SET prev_hash = ?1, hash = ?2 WHERE id = ?3",
+                params![previous, hash, id],
+            )?;
+            previous = hash;
+        }
         Ok(())
     }
 

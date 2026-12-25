@@ -2,6 +2,57 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.25.0] — 2026-12-25
+
+### Ajouté
+- **Budget de mission** : `run_mission` accepte `budget_usd` ; le scheduler
+  contrôle le coût cumulé à chaque itération, annule les sous-agents et termine
+  la mission en échec avec un message explicite dès que le plafond est atteint.
+  Affichage du budget dans le détail de mission.
+- **Nettoyage des worktrees de tâches** : après intégration du diff sur la
+  branche de mission, le worktree et la branche de la tâche sont supprimés
+  automatiquement (`missions.cleanupTaskWorktrees`, activé par défaut) pour
+  éviter l'accumulation de worktrees orphelins.
+- **Analyse d'impact du code** : `code_search` accepte `relation="impact"` et
+  `depth` (1–5) et renvoie les appelants transitifs d'un symbole avec
+  fichier:ligne et profondeur (`code_callers_exact`, `format_impact`).
+- **Reranker RAG local** : la recherche documentaire hybride réordonne les
+  passages par couverture des termes, bonus de titre/section et phrase exacte,
+  de façon déterministe et sans appel réseau.
+- **Gestionnaire de plugins UI** : Réglages → Plugins (liste, installation par
+  dossier, désinstallation, permissions, skills/MCP/vues UI) et commandes
+  `plugins_list`, `plugin_install`, `plugin_remove`.
+- **Bundles UI signés** : `ui.signature` obligatoire dans le manifeste, vérifié
+  avec la clé Minisign du projet avant de servir le bundle JS ; script
+  `scripts/sign-plugin-ui.sh` ; le bundle Galerie est signé.
+- **Chaîne d'audit scellée** : migration SQLite **v38** (`prev_hash`/`hash`
+  SHA-256 sur `audit_events`, re-calcul de l'existant), vérification
+  `verify_audit_chain`/`audit_verify` et indicateur dans Réglages → Audit.
+- **Rédaction des secrets** : `glm_core::secrets::redact_sensitive` masque clés
+  API, jetons GitHub, identités age et en-têtes Bearer/Basic dans les rapports
+  de mission, les événements d'audit et les appels d'outils.
+- **Synchronisation chiffrée** : `backup.syncDirectory` copie atomiquement le
+  dernier bundle automatique chiffré vers `glm-sync-latest.glmbackup` dans un
+  dossier partagé/Nextcloud/WebDAV (Réglages → Données).
+
+### Modifié
+- Workspace pnpm, tests et documentation README/README.en, ARCHITECTURE,
+  PLUGIN_GUIDE, DECISIONS (D092), manuel et pages HTML passés en 2.25.0.
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo clippy -p glm-desktop --features benchmark --all-targets -- -D warnings` : OK.
+- `cargo test --workspace` : **728 passés / 0 échec / 26 ignorés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (**353 tests**), `pnpm build` et
+  `pnpm e2e` (**40 tests**) : OK.
+- `scripts/build-manual.sh` : PDF et couverture régénérés en 2.25.0.
+
+### Assets
+ASSETS_PLACEHOLDER
+
+### Installation
+INSTALL_PLACEHOLDER
+
 ## [2.24.0] — 2026-12-25
 
 ### Ajouté

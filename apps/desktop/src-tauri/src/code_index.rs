@@ -616,6 +616,56 @@ pub fn index_repository(db: &Db, root: &Path, force: bool) -> Result<IndexOutcom
     Ok(outcome)
 }
 
+/// Calcule et formate les appelants transitifs d'un symbole (analyse
+/// d'impact) jusqu'à `max_depth` niveaux.
+pub fn format_impact(
+    db: &Db,
+    root: Option<&str>,
+    symbol: &str,
+    max_depth: u32,
+) -> Result<String, String> {
+    let symbol = symbol.trim();
+    if symbol.is_empty() {
+        return Err("Nom du symbole requis pour l'analyse d'impact.".into());
+    }
+    let max_depth = max_depth.clamp(1, 5);
+    let mut seen: HashSet<String> = HashSet::from([symbol.to_lowercase()]);
+    let mut frontier: Vec<String> = vec![symbol.to_string()];
+    let mut impacted: HashSet<String> = HashSet::new();
+    let mut out = String::new();
+    let mut total_calls = 0usize;
+    for depth in 1..=max_depth {
+        let mut next: Vec<String> = Vec::new();
+        for target in &frontier {
+            let callers = db
+                .code_callers_exact(root, target, 100)
+                .map_err(|error| error.to_string())?;
+            for call in callers {
+                total_calls += 1;
+                impacted.insert(call.caller.to_lowercase());
+                out.push_str(&format!(
+                    "- [profondeur {depth}] {}:{} [{}] {} → {}\n",
+                    call.file_path, call.line, call.language, call.caller, call.callee
+                ));
+                if seen.insert(call.caller.to_lowercase()) {
+                    next.push(call.caller);
+                }
+            }
+        }
+        if next.is_empty() {
+            break;
+        }
+        frontier = next;
+    }
+    if total_calls == 0 {
+        return Ok(format!("Aucun appelant trouvé pour `{symbol}`."));
+    }
+    Ok(format!(
+        "Impact — appelants transitifs de `{symbol}` (profondeur max {max_depth}) : {total_calls} appel(s), {} symbole(s) impliqué(s) :\n{out}",
+        impacted.len()
+    ))
+}
+
 /// Formate un résultat de recherche de symboles pour l'agent.
 pub fn format_symbols(symbols: &[CodeSymbolRecord]) -> String {
     if symbols.is_empty() {
@@ -898,14 +948,14 @@ fn helper(value: usize) -> usize {
         std::fs::create_dir_all(root.join("src")).expect("src");
         std::fs::write(
             root.join("src/lib.rs"),
-            "pub fn alpha() -> i32 { beta() }\nfn beta() -> i32 { 1 }\n",
+            "pub fn gamma() -> i32 { alpha() }\npub fn alpha() -> i32 { beta() }\nfn beta() -> i32 { 1 }\n",
         )
         .expect("lib.rs");
         std::fs::write(root.join("README.md"), "# Doc\n").expect("readme");
         let db = Db::open_in_memory().expect("db");
         let first = index_repository(&db, root, false).expect("index");
         assert_eq!(first.files_indexed, 1);
-        assert_eq!(first.symbols, 2);
+        assert_eq!(first.symbols, 3);
         let second = index_repository(&db, root, false).expect("index 2");
         assert_eq!(second.files_indexed, 0);
         assert_eq!(second.files_unchanged, 1);
@@ -925,9 +975,19 @@ fn helper(value: usize) -> usize {
         assert!(callers.iter().any(|call| call.caller == "alpha"));
         let formatted = format_calls_resolved(&db, Some(&root_key), &callers, "callers");
         assert!(
-            formatted.contains("défini dans src/lib.rs:2"),
+            formatted.contains("défini dans src/lib.rs:3"),
             "{formatted}"
         );
+        let impact = format_impact(&db, Some(&root_key), "beta", 3).expect("impact");
+        assert!(impact.contains("alpha → beta"), "{impact}");
+        assert!(impact.contains("gamma → alpha"), "{impact}");
+        assert!(impact.contains("profondeur 2"), "{impact}");
+        assert!(format_impact(&db, Some(&root_key), "beta", 1)
+            .expect("impact 1")
+            .contains("alpha → beta"));
+        assert!(format_impact(&db, Some(&root_key), "inconnu", 3)
+            .expect("impact vide")
+            .contains("Aucun appelant"));
         std::fs::remove_file(root.join("src/lib.rs")).expect("remove");
         let third = index_repository(&db, root, false).expect("index 3");
         assert_eq!(third.files_removed, 1);

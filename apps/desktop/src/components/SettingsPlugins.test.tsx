@@ -1,0 +1,56 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
+import { SettingsPlugins } from "./settings/SettingsPlugins";
+import { SettingsContext } from "./settings/context";
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(),
+  isTauri: () => true,
+  convertFileSrc: (path: string) => path,
+}));
+
+const plugin = {
+  name: "plugin-gallery",
+  version: "1.0.0",
+  description: "Galerie réseaux sociaux",
+  source: "utilisateur",
+  root: "/tmp/plugins/plugin-gallery",
+  installed: true,
+  permissions: ["skills", "gallery"],
+  skills: ["galerie-reseaux-sociaux"],
+  mcpServers: [],
+  uiViews: ["images"],
+};
+
+describe("SettingsPlugins", () => {
+  afterEach(() => cleanup());
+
+  it("liste, installe et désinstalle un plugin", async () => {
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === "plugins_list") return [plugin];
+      if (command === "plugin_install") return { ...plugin, name: "plugin-example" };
+      if (command === "plugin_ui_views") return [];
+      return undefined;
+    });
+    render(
+      <SettingsContext.Provider value={{ t: (key: string) => key, locale: "fr" } as never}>
+        <SettingsPlugins />
+      </SettingsContext.Provider>,
+    );
+    expect(await screen.findByText("plugin-gallery")).toBeTruthy();
+    expect(screen.getByText(/galerie-reseaux-sociaux/)).toBeTruthy();
+    const path = screen.getByLabelText("settings.plugins.pathLabel");
+    fireEvent.change(path, { target: { value: "/tmp/plugin-example" } });
+    fireEvent.click(screen.getByRole("button", { name: "settings.plugins.install" }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("plugin_install", { path: "/tmp/plugin-example" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "settings.plugins.remove" }));
+    const buttons = screen.getAllByRole("button", { name: "settings.plugins.remove" });
+    fireEvent.click(buttons[buttons.length - 1]);
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("plugin_remove", { name: "plugin-gallery" }),
+    );
+  });
+});

@@ -273,6 +273,42 @@ impl Db {
         Ok(calls)
     }
 
+    /// Appelants exacts d'un symbole (comparaison insensible à la casse), pour
+    /// l'analyse d'impact transitive.
+    pub fn code_callers_exact(
+        &self,
+        root: Option<&str>,
+        callee: &str,
+        limit: u32,
+    ) -> Result<Vec<CodeCallRecord>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT file_path, language, caller, callee, line
+             FROM code_calls
+             WHERE (?1 IS NULL OR root = ?1)
+               AND lower(callee) = lower(?2)
+             ORDER BY file_path, line
+             LIMIT ?3",
+        )?;
+        let rows = statement.query_map(
+            params![root, callee.trim(), limit.clamp(1, 200) as i64],
+            |row| {
+                Ok(CodeCallRecord {
+                    file_path: row.get(0)?,
+                    language: row.get(1)?,
+                    caller: row.get(2)?,
+                    callee: row.get(3)?,
+                    line: row.get(4)?,
+                })
+            },
+        )?;
+        let mut calls = Vec::new();
+        for row in rows {
+            calls.push(row?);
+        }
+        Ok(calls)
+    }
+
     pub fn code_search_imports(
         &self,
         root: Option<&str>,

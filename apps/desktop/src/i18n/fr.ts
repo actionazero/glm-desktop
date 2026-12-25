@@ -304,6 +304,35 @@ export const fr = {
   "settings.computer.scopeAlways": "Toujours autoriser (Computer Use)",
   "settings.section.memory": "Mémoire & données",
   "settings.section.privacy": "Confidentialité",
+  "settings.section.plugins": "Plugins",
+  "settings.plugins.intro":
+    "Installez, inspectez ou désinstallez les plugins de capacité (compétences, serveurs MCP, UI dynamique). Les bundles UI sont vérifiés par signature Minisign avant chargement.",
+  "settings.plugins.refresh": "Actualiser",
+  "settings.plugins.pathLabel": "Dossier du plugin à installer",
+  "settings.plugins.pathHint":
+    "Chemin local d'un dossier contenant plugin.json (ex. plugins-optionnels/gallery).",
+  "settings.plugins.install": "Installer",
+  "settings.plugins.installed": "installé",
+  "settings.plugins.example": "exemple",
+  "settings.plugins.remove": "Désinstaller",
+  "settings.plugins.removeTitle": "Désinstaller ce plugin ?",
+  "settings.plugins.removeConfirm":
+    "Le plugin {name} et ses compétences/serveurs MCP enregistrés seront supprimés.",
+  "settings.plugins.installedNotice": "Plugin {name} installé.",
+  "settings.plugins.removedNotice": "Plugin {name} désinstallé.",
+  "settings.plugins.restartHint":
+    "Redémarrez GLM Desktop pour recharger les vues UI et compétences.",
+  "settings.plugins.loading": "Chargement des plugins…",
+  "settings.plugins.empty": "Aucun plugin chargé.",
+  "settings.plugins.permissions": "Permissions",
+  "settings.plugins.skills": "Compétences",
+  "settings.plugins.mcp": "MCP",
+  "settings.plugins.ui": "Vues UI",
+  "settings.audit.chainOk": "Chaîne d'audit scellée vérifiée : {count} événement(s) intègre(s).",
+  "settings.audit.chainBroken": "Chaîne d'audit invalide : {message}",
+  "settings.general.cleanupTaskWorktrees": "Nettoyer les worktrees de tâches",
+  "settings.general.cleanupTaskWorktreesHint":
+    "Supprime automatiquement le worktree et la branche d'une tâche dès que son diff est intégré à la branche de mission.",
   "settings.section.audit": "Journal d'audit",
   "settings.audit.intro":
     "Trace locale des actions sensibles : catalogue, approbations, appels d'outils et événements des connecteurs. Rien ne quitte la machine.",
@@ -945,6 +974,7 @@ export const fr = {
   "missions.acceptance": "Critères d'acceptation",
   "missions.tasks": "Tâches",
   "missions.tasksProgress": "{done}/{total} terminées",
+  "missions.budget": "Budget",
   "missions.cost": "Coût",
   "missions.agentCost": "Sous-agents",
   "missions.orchestrationCost": "Orchestration",
@@ -2236,6 +2266,9 @@ export const fr = {
   "data.auto.keepHint": "Rotation : nombre de fichiers glm-auto-backup-* conservés (1 à 60).",
   "data.auto.directory": "Dossier (optionnel)",
   "data.auto.directoryHint": "Vide = ~/.local/share/glm-desktop/backups/auto.",
+  "data.auto.syncDirectory": "Dossier de synchronisation chiffrée (optionnel)",
+  "data.auto.syncDirectoryHint":
+    "Copie atomique du dernier bundle chiffré vers glm-sync-latest.glmbackup dans ce dossier (Nextcloud, WebDAV ou dossier partagé). Vide = désactivé.",
   "data.age.title": "Identité age (chiffrement par destinataire)",
   "data.age.hint":
     "Générez ou importez une identité age pour chiffrer vos sauvegardes vers une clé publique age1… sans phrase secrète. La clé privée reste dans le Secret Service et n’est affichée que sur demande explicite.",

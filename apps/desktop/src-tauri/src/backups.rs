@@ -35,6 +35,7 @@ pub const SETTING_AUTO_DIR: &str = "backup.autoDirectory";
 pub const SETTING_AUTO_KEEP: &str = "backup.autoKeep";
 pub const SETTING_AUTO_LAST_AT: &str = "backup.autoLastAt";
 pub const SETTING_RECIPIENT: &str = "backup.recipient";
+pub const SETTING_SYNC_DIR: &str = "backup.syncDirectory";
 const AUTO_BACKUP_PREFIX: &str = "glm-auto-backup-";
 const AUTO_PASSPHRASE_ACCOUNT: &str = "backup/auto-passphrase";
 const AGE_IDENTITY_ACCOUNT: &str = "backup/age-identity";
@@ -302,7 +303,37 @@ fn finish_auto_backup(
     let _ = rotate_auto_backups(&settings.directory, settings.keep);
     let _ = db.set_setting(SETTING_AUTO_LAST_AT, &now_ms().to_string());
     let _ = db.set_setting("backup.autoLastPath", &target.to_string_lossy());
+    if let Err(error) = sync_latest_backup(db, target) {
+        eprintln!("Synchronisation de la sauvegarde ignorée : {error}");
+    }
     Ok(result)
+}
+
+/// Copie atomique du dernier bundle chiffré vers un dossier de synchronisation
+/// configuré (`backup.syncDirectory`), par exemple un dossier Nextcloud/WebDAV
+/// ou partagé entre machines. Le fichier reste chiffré age.
+pub fn sync_latest_backup(db: &Db, source: &Path) -> Result<Option<PathBuf>, String> {
+    let Some(directory) = db
+        .get_setting(SETTING_SYNC_DIR)
+        .ok()
+        .flatten()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+    else {
+        return Ok(None);
+    };
+    let directory = PathBuf::from(directory);
+    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    let target = directory.join("glm-sync-latest.glmbackup");
+    let temporary = directory.join(format!(".glm-sync-{}.part", now_ms()));
+    std::fs::copy(source, &temporary).map_err(|error| error.to_string())?;
+    if let Err(error) = std::fs::rename(&temporary, &target) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error.to_string());
+    }
+    let _ = db.set_setting("backup.syncLastAt", &now_ms().to_string());
+    let _ = db.set_setting("backup.syncLastPath", &target.to_string_lossy());
+    Ok(Some(target))
 }
 
 fn run_auto_backup_with_passphrase(
@@ -1580,6 +1611,48 @@ mod tests {
         // Sans phrase explicite, la phrase de secours du trousseau est tentée
         // uniquement pour les fichiers glm-auto-backup-*.
         assert!(is_auto_backup_path(&last_path));
+    }
+
+    #[test]
+    fn auto_backup_syncs_encrypted_bundle_to_shared_folder_atomically() {
+        let dir = tempfile::tempdir().expect("dir");
+        let db = Db::open(dir.path().join("source.db")).expect("db");
+        seed(&db);
+        let sync_dir = dir.path().join("sync");
+        db.set_setting(SETTING_SYNC_DIR, &sync_dir.to_string_lossy())
+            .expect("sync dir");
+        let settings = AutoBackupSettings {
+            enabled: true,
+            interval_hours: 24,
+            directory: dir.path().join("auto"),
+            keep: 2,
+        };
+        let result = run_auto_backup_with_passphrase(&db, &settings, "phrase-sync-solide")
+            .expect("auto backup");
+        let synced = sync_dir.join("glm-sync-latest.glmbackup");
+        assert!(synced.is_file());
+        assert_eq!(
+            std::fs::read(&synced).expect("sync"),
+            std::fs::read(&result.path).expect("source")
+        );
+        assert!(is_age_encrypted_file(&synced).expect("header"));
+        let leftovers: Vec<_> = std::fs::read_dir(&sync_dir)
+            .expect("dir")
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().ends_with(".part"))
+            .collect();
+        assert!(leftovers.is_empty());
+        assert_eq!(
+            db.get_setting("backup.syncLastPath")
+                .expect("setting")
+                .as_deref(),
+            Some(synced.to_string_lossy().as_ref())
+        );
+        // Sans dossier configuré : aucune copie.
+        let other = Db::open(dir.path().join("other.db")).expect("other");
+        assert!(sync_latest_backup(&other, Path::new(&result.path))
+            .expect("sync")
+            .is_none());
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! Commandes Tauri : journal d'audit (événements système et appels d'outils).
 
-use glm_memory::{AuditEvent, AuditToolCall};
+use glm_memory::{AuditChainReport, AuditEvent, AuditToolCall};
 use tauri::State;
 
 use crate::state::AppState;
@@ -24,5 +24,13 @@ pub fn audit_tool_calls(
     state
         .db
         .list_recent_tool_calls(limit.unwrap_or(200))
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+pub fn audit_verify(state: State<'_, AppState>) -> Result<AuditChainReport, String> {
+    state
+        .db
+        .verify_audit_chain()
         .map_err(|error| error.to_string())
 }

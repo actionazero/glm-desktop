@@ -9,6 +9,7 @@ description = "Chargeur déclaratif de plugins de capacité pour GLM Desktop"
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+minisign-verify = "0.2"
 thiserror.workspace = true
 glm-core.workspace = true
 glm-memory.workspace = true

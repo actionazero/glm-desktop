@@ -475,7 +475,7 @@ pub struct MissionFailureLessonContext {
     pub previous_task_ids: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct MissionState {
     pub id: String,
@@ -487,6 +487,9 @@ pub struct MissionState {
     pub model: Option<String>,
     pub goal: String,
     pub acceptance: String,
+    /// Plafond budgétaire optionnel en USD pour cette mission.
+    #[serde(default)]
+    pub budget_usd: Option<f64>,
     #[serde(default)]
     pub verify_command: Option<String>,
     #[serde(default)]
@@ -610,6 +613,7 @@ pub struct MissionDetail {
     pub model: Option<String>,
     pub goal: String,
     pub acceptance: String,
+    pub budget_usd: Option<f64>,
     pub verify_command: Option<String>,
     pub status: String,
     pub created_at: i64,
@@ -681,6 +685,7 @@ impl MissionState {
             model: self.model.clone(),
             goal: self.goal.clone(),
             acceptance: self.acceptance.clone(),
+            budget_usd: self.budget_usd,
             verify_command: self.verify_command.clone(),
             status: self.status.clone(),
             created_at: self.created_at,
@@ -1101,6 +1106,7 @@ impl MissionManager {
         });
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn start<R: Runtime>(
         self: &Arc<Self>,
         app: AppHandle<R>,
@@ -1109,7 +1115,13 @@ impl MissionManager {
         acceptance: String,
         verify_command: Option<String>,
         repo: String,
+        budget_usd: Option<f64>,
     ) -> Result<MissionState, String> {
+        if let Some(budget) = budget_usd {
+            if !budget.is_finite() || budget <= 0.0 {
+                return Err("budget_usd doit être un nombre strictement positif.".into());
+            }
+        }
         let repo_path = Path::new(&repo);
         git_output(repo_path, &["rev-parse", "--is-inside-work-tree"])?;
         let parent_session = state
@@ -1183,6 +1195,7 @@ impl MissionManager {
             model: target.as_ref().map(|(_, model)| model.clone()),
             goal,
             acceptance,
+            budget_usd,
             verify_command: command,
             deterministic_required,
             status: "running".to_string(),
@@ -1360,6 +1373,32 @@ impl MissionManager {
                 .ok_or_else(|| "Mission introuvable.".to_string())?;
             if is_terminal_status(&mission.status) {
                 return Ok(());
+            }
+            if let Some(budget) = mission.budget_usd {
+                if let Ok(cost) = mission_cost(&state.db, &mission) {
+                    if mission_budget_exceeded(&mission, &cost) {
+                        let mut cancelled = HashSet::new();
+                        for task in &mission.tasks {
+                            if let Some(id) = task.subagent_id.as_ref() {
+                                if cancelled.insert(id.clone()) {
+                                    state.subagents.cancel(id);
+                                }
+                            }
+                            for id in &task.subagent_ids {
+                                if cancelled.insert(id.clone()) {
+                                    state.subagents.cancel(id);
+                                }
+                            }
+                        }
+                        let error = format!(
+                            "Budget de mission dépassé : {:.4} $ dépensés pour un plafond de {:.4} $.",
+                            cost.total_usd, budget
+                        );
+                        self.finish_mission(app, state, id, "failed", Some(error))
+                            .await?;
+                        return Ok(());
+                    }
+                }
             }
             if mission.status == "verifying" {
                 if running.is_empty() {
@@ -1696,7 +1735,8 @@ impl MissionManager {
                     task.status = "done".to_string();
                     task.finished_at = Some(now_ms());
                     task.error = None;
-                    task.report = Some(truncate_chars(&view.report, TASK_REPORT_CHARS));
+                    let safe_report = glm_core::secrets::redact_sensitive(&view.report);
+                    task.report = Some(truncate_chars(&safe_report, TASK_REPORT_CHARS));
                     task.diff = Some(truncate_chars(&task_diff, TASK_DIFF_CHARS));
                     task.commit = commit.clone();
                     task.subagent_id = Some(view.id.clone());
@@ -1706,6 +1746,13 @@ impl MissionManager {
                 }
             })?;
             self.publish(app, state, &updated);
+            if cleanup_task_worktrees_enabled(&state.db) {
+                if let (Some(path), Some(branch)) =
+                    (task.worktree.as_deref(), task.branch.as_deref())
+                {
+                    glm_agents::remove_worktree(Path::new(&mission.repo), Path::new(path), branch);
+                }
+            }
             return Ok(());
         }
     }
@@ -1985,12 +2032,13 @@ impl MissionManager {
             }
         })?;
         let cost = mission_cost(&state.db, &updated).ok();
-        let report = build_report(&updated, cost.as_ref());
+        let report = glm_core::secrets::redact_sensitive(&build_report(&updated, cost.as_ref()));
         if status == "done" {
             if let Some(context) = updated.failure_lesson.as_ref() {
                 if let Some(fallback) = build_failure_lesson(&updated, context) {
-                    let lesson =
-                        extract_lesson_with_fallback(state, &updated, context, fallback).await;
+                    let lesson = glm_core::secrets::redact_sensitive(
+                        &extract_lesson_with_fallback(state, &updated, context, fallback).await,
+                    );
                     if let Err(error) = state.db.save_mission_lesson(
                         &updated.repo,
                         &context.signature,
@@ -2069,6 +2117,25 @@ fn build_failure_lesson(
     );
     let single_line = lesson.split_whitespace().collect::<Vec<_>>().join(" ");
     Some(single_line.chars().take(500).collect())
+}
+
+fn mission_budget_exceeded(mission: &MissionState, cost: &MissionCost) -> bool {
+    mission
+        .budget_usd
+        .is_some_and(|budget| budget > 0.0 && cost.total_usd >= budget)
+}
+
+fn cleanup_task_worktrees_enabled(db: &Db) -> bool {
+    db.get_setting("missions.cleanupTaskWorktrees")
+        .ok()
+        .flatten()
+        .map(|value| {
+            !matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "false" | "0" | "off"
+            )
+        })
+        .unwrap_or(true)
 }
 
 fn lesson_llm_enabled(db: &Db) -> bool {
@@ -2231,6 +2298,7 @@ mod tests {
             model: None,
             goal: "objectif".to_string(),
             acceptance: "acceptation".to_string(),
+            budget_usd: None,
             verify_command: None,
             deterministic_required: false,
             status: "running".to_string(),
@@ -2746,6 +2814,22 @@ mod tests {
         glm_agents::remove_worktree(repo, &first_worktree.path, &first_worktree.branch);
         glm_agents::remove_worktree(repo, &second_worktree.path, &second_worktree.branch);
         glm_agents::remove_worktree(repo, &integration.path, &integration.branch);
+    }
+
+    #[test]
+    fn mission_budget_exceeded_compares_cost_and_cap() {
+        let mut state = mission(vec![task("t1", &[])]);
+        let cost = MissionCost {
+            total_usd: 0.25,
+            ..MissionCost::default()
+        };
+        assert!(!mission_budget_exceeded(&state, &cost));
+        state.budget_usd = Some(0.5);
+        assert!(!mission_budget_exceeded(&state, &cost));
+        state.budget_usd = Some(0.25);
+        assert!(mission_budget_exceeded(&state, &cost));
+        state.budget_usd = Some(0.0);
+        assert!(!mission_budget_exceeded(&state, &cost));
     }
 
     #[test]

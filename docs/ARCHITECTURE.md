@@ -1026,3 +1026,27 @@ la flotte) sont désormais câblés côté UI.
 - **Build** : `manualChunks` testé puis retiré (il regroupait tous les langages
   Shiki et diagrammes en chunks géants) ; les imports dynamiques existants
   restent préférables.
+
+
+## Durcissement 2.25.0
+
+- **Missions** : `run_mission` accepte `budget_usd` (plafond par mission,
+  contrôle à chaque itération du scheduler, annulation propre des sous-agents
+  au dépassement). Les worktrees/branches de tâches sont supprimés dès que le
+  diff est intégré (`missions.cleanupTaskWorktrees`, activé par défaut).
+- **Code & RAG** : `code_search` relation `impact` calcule les appelants
+  transitifs via `code_callers_exact` (profondeur 1–5) ; la recherche
+  documentaire hybride applique un reranker local déterministe (couverture des
+  termes + phrase exacte + titre).
+- **Plugins** : gestionnaire UI (`SettingsPlugins`, commandes `plugins_list`,
+  `plugin_install`, `plugin_remove`) et signature Minisign obligatoire des
+  bundles UI (`ui.signature`, vérifiée par `read_ui_bundle` avec la clé projet ;
+  script `scripts/sign-plugin-ui.sh`).
+- **Sécurité** : migration SQLite **v38** ajoutant `prev_hash`/`hash` à
+  `audit_events` avec chaînage SHA-256 et re-calcul de l'existant ;
+  `verify_audit_chain`/`audit_verify` détectent toute altération ; les secrets
+  courants (clés API, jetons GitHub, identités age, Bearer) sont rédigés dans
+  les rapports de mission, les événements d'audit et les appels d'outils.
+- **Synchronisation** : `backup.syncDirectory` copie atomiquement le dernier
+  bundle automatique chiffré vers `glm-sync-latest.glmbackup` (dossier
+  Nextcloud/WebDAV/partagé), réglable dans Réglages → Données.

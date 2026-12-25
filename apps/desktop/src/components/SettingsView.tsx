@@ -74,6 +74,11 @@ const SettingsImport = lazy(() =>
 const SettingsData = lazy(() =>
   import("./SettingsData").then((module) => ({ default: module.SettingsData })),
 );
+const SettingsPlugins = lazy(() =>
+  import("./settings/SettingsPlugins").then((module) => ({
+    default: module.SettingsPlugins,
+  })),
+);
 const ProviderEditor = lazy(() =>
   import("./settings/ProviderEditor").then((module) => ({ default: module.ProviderEditor })),
 );
@@ -111,6 +116,7 @@ const SECTION_COMPONENTS = {
   privacy: SettingsPrivacy,
   audit: SettingsAudit,
   integrations: SettingsIntegrations,
+  plugins: SettingsPlugins,
   fleet: SettingsFleet,
   connections: SettingsConnections,
   shortcuts: SettingsShortcuts,
