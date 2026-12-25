@@ -96,6 +96,20 @@ export function SettingsGeneral() {
             onChange={(event) => update("ollama.keepAlive", event.target.value)}
           />
         </div>
+        <div className="setting-row">
+          <div>
+            <strong>{t("settings.general.missionParallel")}</strong>
+            <p>{t("settings.general.missionParallelHint")}</p>
+          </div>
+          <input
+            type="number"
+            aria-label={t("settings.general.missionParallel")}
+            min={0}
+            max={8}
+            value={get("missions.maxParallel", "0")}
+            onChange={(event) => update("missions.maxParallel", event.target.value)}
+          />
+        </div>
       </div>
       <div className="settings-subsection">
         <h4>{t("settings.general.budgetTitle")}</h4>

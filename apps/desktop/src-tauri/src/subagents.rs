@@ -111,6 +111,16 @@ pub const MISSION_RESERVE_KEY: &str = "subagents.missionReserve";
 /// réservés (1 par défaut), avec au moins un créneau pour la mission.
 pub fn mission_parallel(db: &Db) -> usize {
     let total = max_parallel(db);
+    let explicit = db
+        .get_setting("missions.maxParallel")
+        .ok()
+        .flatten()
+        .and_then(|value| value.trim().parse::<u32>().ok())
+        .filter(|value| (1..=MAX_SUBAGENTS as u32).contains(value))
+        .map(|value| (value as usize).min(total));
+    if let Some(limit) = explicit {
+        return limit.max(1);
+    }
     let reserve = db
         .get_setting(MISSION_RESERVE_KEY)
         .ok()
@@ -1527,6 +1537,19 @@ mod tests {
         );
         set_max_parallel(&db, 1).expect("max 1");
         assert_eq!(mission_parallel(&db), 1);
+        // Surcharge explicite (adaptation VRAM) prioritaire, bornée par le plafond global.
+        db.set_setting(MISSION_RESERVE_KEY, "1").expect("réserve");
+        set_max_parallel(&db, 8).expect("max 8");
+        db.set_setting("missions.maxParallel", "2")
+            .expect("override");
+        assert_eq!(mission_parallel(&db), 2);
+        db.set_setting("missions.maxParallel", "99")
+            .expect("override");
+        assert_eq!(
+            mission_parallel(&db),
+            7,
+            "valeur invalide ignorée → réserve"
+        );
     }
 
     #[test]

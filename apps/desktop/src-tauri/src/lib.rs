@@ -147,7 +147,7 @@ use commands_memory::{
     session_injected_memories, user_memory_clear, user_memory_delete, user_memory_list,
     user_memory_set_enabled, user_memory_toggle_pin, user_memory_upsert,
 };
-use commands_missions::{mission_cancel, mission_detail, missions_list};
+use commands_missions::{mission_cancel, mission_detail, mission_lessons_list, missions_list};
 use commands_palette::palette_search;
 use commands_profiles::{
     subagent_profile_delete, subagent_profile_save, subagent_profiles_list, tools_catalog,
@@ -282,6 +282,27 @@ pub fn run() {
             state.automation.spawn_daemon(state.clone(), handle.clone());
             memory::spawn_backfill(state.db.clone());
             {
+                let auto_db = state.db.clone();
+                tauri::async_runtime::spawn(async move {
+                    loop {
+                        let db = auto_db.clone();
+                        let _ = tokio::task::spawn_blocking(move || {
+                            let data_dir = glm_core::data_dir();
+                            match crate::backups::maybe_run_auto_backup(&db, &data_dir) {
+                                Ok(Some(result)) => eprintln!(
+                                    "AUTO_BACKUP créé {} ({} octets)",
+                                    result.path, result.bytes
+                                ),
+                                Ok(None) => {}
+                                Err(error) => eprintln!("AUTO_BACKUP ignoré : {error}"),
+                            }
+                        })
+                        .await;
+                        tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+                    }
+                });
+            }
+            {
                 let speculative_db = state.db.clone();
                 tauri::async_runtime::spawn(async move {
                     match speculative::prepare_aliases(speculative_db).await {
@@ -402,6 +423,7 @@ pub fn run() {
             missions_list,
             mission_detail,
             mission_cancel,
+            mission_lessons_list,
             list_agent_runs,
             list_fleet_tasks,
             list_fleet_replans,

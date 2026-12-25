@@ -96,7 +96,7 @@ Or download the latest AppImage from the releases page.
 
 ## Quality
 
-- **710 Rust tests** (26 ignored), **351 frontend tests / 78 files**, **40 Playwright E2E tests**.
+- **712 Rust tests** (26 ignored), **351 frontend tests / 78 files**, **40 Playwright E2E tests**.
 - `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, ESLint, Prettier,
   TypeScript typecheck, `cargo audit`, `cargo deny` and `pnpm audit` in CI.
 - Releases signed with GPG and Minisign, with updater signature verification.

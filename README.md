@@ -376,7 +376,8 @@ Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
 - **Missions** : les tâches indépendantes d'une même mission s'exécutent en
   parallèle dans leurs worktrees isolés, avec un créneau réservé au chat
   (`subagents.missionReserve`, défaut 1 : 3 tâches simultanées pour un plafond
-  de 4) ; l'intégration sur la branche de mission et la persistance restent
+  de 4) ou un plafond explicite (`missions.maxParallel`, exposé dans Réglages →
+  Général) ; l'intégration sur la branche de mission et la persistance restent
   sérialisées. Une mission active peut être annulée depuis la vue Missions ;
   une preuve déterministe (`verify_command` ou `fleet.testCommand`) est
   obligatoire dès qu'une mission modifie des fichiers.
@@ -389,12 +390,13 @@ Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
   `GLM_DISABLE_SEMANTIC_TOOL_ROUTER` permettent de revenir au catalogue complet
   ou au routage lexical local.
 - **Index de code Tree-sitter** : `code_index` analyse de façon incrémentale
-  les fichiers Rust, Python, JavaScript/TypeScript/TSX et Go (≤ 512 Ko/fichier,
-  2 000 fichiers max) pour stocker symboles, imports et appels dans SQLite
-  (schéma v37) ; `code_search` interroge symboles, imports, appelants et
-  appelés ; dans un dépôt Git non encore indexé, la première recherche
-  déclenche l'indexation automatique. Les langages hors de cette liste restent
-  indexés par le RAG texte classique.
+  les fichiers Rust, Python, JavaScript/TypeScript/TSX, Go, Java, Ruby, C, C++
+  et Bash (≤ 512 Ko/fichier, 2 000 fichiers max) pour stocker symboles, imports
+  et appels dans SQLite (schéma v37) ; `code_search` interroge symboles,
+  imports, appelants et appelés (avec résolution des appels vers une définition
+  unique) ; dans un dépôt Git non encore indexé, la première recherche
+  déclenche l'indexation automatique. Les autres langages restent couverts par
+  le RAG texte classique.
 - **Décodage spéculatif & cache KV Ollama** : activé par défaut quand un modèle
   brouillon est disponible (`ollama.speculativeEnabled`, défaut
   `lfm3:1.7b`, `draft_num_predict` 4) ; un Modelfile dérivé `glm-spec-<base>-<draft>`
@@ -427,7 +429,11 @@ Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
   les secrets restent exclus par défaut et, s'ils sont inclus, ne sont lisibles
   qu'avec la phrase secrète ; restauration sur second opt-in. Les anciens
   bundles ZIP non chiffrés restent lisibles. Une phrase secrète perdue rend le
-  bundle définitivement irrécupérable.
+  bundle définitivement irrécupérable. Les sauvegardes automatiques
+  (`backup.autoEnabled`, intervalle et rotation réglables dans Réglages →
+  Données) utilisent une phrase de secours générée et conservée dans le Secret
+  Service (`backup/auto-passphrase`), réutilisée uniquement pour les fichiers
+  `glm-auto-backup-*`.
 - **API locale** : le serveur relaie `tools`/`tool_choice` mais n’exécute
   jamais d’outil ; `parallel_tool_calls` n’est pas interprété ; l’embedding
   local est lexical, pas un modèle neuronal ; Anthropic refuse

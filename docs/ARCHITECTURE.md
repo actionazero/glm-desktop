@@ -475,8 +475,8 @@ revenir au catalogue complet ou au routage local.
 ### Index de code Tree-sitter
 
 `code_index` (`apps/desktop/src-tauri/src/code_index.rs`) parcourt un dépôt
-(Rust, Python, JavaScript/TypeScript/TSX, Go ; fichiers ≤ 512 Ko, 2 000 fichiers
-max, dossiers générés ignorés) et analyse chaque source avec Tree-sitter :
+(Rust, Python, JavaScript/TypeScript/TSX, Go, Java, Ruby, C, C++, Bash ;
+fichiers ≤ 512 Ko, 2 000 fichiers max, dossiers générés ignorés) et analyse chaque source avec Tree-sitter :
 symboles (fonctions, méthodes, classes, structures, traits, interfaces, types,
 constantes, modules, macros), imports et appels. Les tables `code_files`,
 `code_symbols`, `code_imports` et `code_calls` (migration SQLite v37) sont
@@ -943,3 +943,26 @@ la flotte) sont désormais câblés côté UI.
   jetons) dans Réglages → Général.
 - **Tests** : pool Vitest `vmThreads` et timeouts 30 s ; tests live ignorés
   `nomic-embed-text` et alias spéculatif ; test unitaire du masquage Galerie.
+
+
+## Sauvegardes automatiques et durcissement complémentaire (Unreleased)
+
+- **Sauvegardes automatiques chiffrées** : `backup.autoEnabled` (défaut faux),
+  `backup.autoIntervalHours` (défaut 24, borné 1–168), `backup.autoKeep`
+  (défaut 7, borné 1–60) et `backup.autoDirectory` (défaut
+  `<data>/backups/auto`). Une tâche de fond horaire appelle
+  `backups::maybe_run_auto_backup` (spawn_blocking) ; les fichiers
+  `glm-auto-backup-<ms>.glmbackup` sont chiffrés age avec une phrase de secours
+  aléatoire stockée dans le Secret Service (`backup/auto-passphrase`) et
+  utilisée automatiquement à l'inspection/restauration de ces seuls fichiers.
+  Réglages → Données expose activation, intervalle, rotation et dossier.
+- **Index de code étendu** : Java, Ruby, C, C++, Bash via Tree-sitter ;
+  résolution des appels (callee → définition unique fichier:ligne) dans
+  `code_search`.
+- **Missions** : `missions.maxParallel` (0 = automatique) permet de réduire le
+  parallélisme sur petite VRAM ; `mission_lessons_list` expose les leçons du
+  dépôt dans la vue Missions.
+- **Réglages** : `backup.*`, `missions.*` ajoutés aux préfixes autorisés.
+- **Build** : `manualChunks` testé puis retiré (il regroupait tous les langages
+  Shiki et diagrammes en chunks géants) ; les imports dynamiques existants
+  restent préférables.

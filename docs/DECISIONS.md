@@ -1003,3 +1003,19 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
 - **Code** : `code_search` indexe automatiquement un dépôt Git non encore indexé.
 - **UI** : Réglages → Général expose le routage sémantique et les réglages de
   performance Ollama ; la vue Missions propose l'annulation d'une mission active.
+
+
+## D085 — Index étendu, sauvegardes automatiques et plafond de mission
+
+- **Tree-sitter** : ajout des grammaires Java 0.23, Ruby 0.23, C 0.24, C++ 0.23
+  et Bash 0.25 ; extraction des symboles/imports/appels adaptée par langage
+  (declarator C/C++, method_invocation Java, method Ruby, require Ruby,
+  preproc_include C/C++). `code_search` résout un callee vers sa définition
+  unique (`format_calls_resolved`).
+- **Sauvegardes automatiques** : `maybe_run_auto_backup` tourne toutes les
+  heures en tâche de fond ; rotation des `glm-auto-backup-*.glmbackup` ; phrase
+  de secours aléatoire (2 UUID) dans le Secret Service, fallback uniquement pour
+  les fichiers auto. Réglages dans Réglages → Données.
+- **Missions & UI** : `missions.maxParallel` (1–8, sinon règle de réserve) ;
+  commande `mission_lessons_list` et affichage des leçons du dépôt dans le
+  détail d'une mission ; réglage du parallélisme dans Réglages → Général.

@@ -102,7 +102,7 @@ pub fn get_settings(state: State<'_, AppState>) -> Result<BTreeMap<String, Strin
 /// Préfixes des clés de réglage modifiables depuis l'interface.
 /// Doit couvrir toutes les clés envoyées par `set_setting` (réglages,
 /// galerie d'images, vision, contexte Ollama par provider, etc.).
-const SETTING_PREFIXES: [&str; 23] = [
+const SETTING_PREFIXES: [&str; 25] = [
     "general.",
     "security.",
     "computer.",
@@ -126,6 +126,8 @@ const SETTING_PREFIXES: [&str; 23] = [
     "images.",
     "vision.",
     "ollama.",
+    "missions.",
+    "backup.",
 ];
 
 pub fn setting_key_allowed(key: &str) -> bool {

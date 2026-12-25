@@ -318,7 +318,12 @@ async fn execute_raw(
                     .db
                     .code_search_calls(root.as_deref(), query, relation, limit)
                     .map_err(|error| error.to_string())?;
-                crate::code_index::format_calls(&calls, relation)
+                crate::code_index::format_calls_resolved(
+                    &state.db,
+                    root.as_deref(),
+                    &calls,
+                    relation,
+                )
             } else if relation == "imports" {
                 let imports = state
                     .db

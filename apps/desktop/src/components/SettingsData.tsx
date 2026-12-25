@@ -28,6 +28,7 @@ import {
   restoreBackup,
 } from "../lib/backup";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { useSettingsContext } from "./settings/context";
 
 const RESTORE_MODES: RestoreMode[] = ["overwrite", "merge", "duplicate"];
 
@@ -62,6 +63,7 @@ function countsRows(counts: DataCounts): Array<[MessageKey, number]> {
 
 export function SettingsData({ onNotice }: { onNotice: (text: string) => void }) {
   const locale = useAppStore((state) => state.locale);
+  const { get, update } = useSettingsContext();
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
 
@@ -356,6 +358,77 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
             {exportError}
           </p>
         )}
+      </div>
+
+      <div className="settings-subsection" data-testid="backup-auto">
+        <h4>
+          <HardDrive size={15} strokeWidth={1.5} /> {t("data.auto.title")}
+        </h4>
+        <p className="settings-footnote">{t("data.auto.hint")}</p>
+        <div className="setting-toggle">
+          <span>
+            <strong>{t("data.auto.enabled")}</strong>
+            <span>{t("data.auto.enabledHint")}</span>
+          </span>
+          <button
+            type="button"
+            className={`switch ${get("backup.autoEnabled", "false") === "true" ? "is-on" : ""}`}
+            role="switch"
+            aria-checked={get("backup.autoEnabled", "false") === "true"}
+            onClick={() =>
+              update(
+                "backup.autoEnabled",
+                get("backup.autoEnabled", "false") === "true" ? "false" : "true",
+              )
+            }
+          >
+            <span />
+          </button>
+        </div>
+        <div className="setting-row">
+          <div>
+            <strong>{t("data.auto.interval")}</strong>
+            <p>{t("data.auto.intervalHint")}</p>
+          </div>
+          <input
+            type="number"
+            aria-label={t("data.auto.interval")}
+            min={1}
+            max={168}
+            disabled={get("backup.autoEnabled", "false") !== "true"}
+            value={get("backup.autoIntervalHours", "24")}
+            onChange={(event) => update("backup.autoIntervalHours", event.target.value)}
+          />
+        </div>
+        <div className="setting-row">
+          <div>
+            <strong>{t("data.auto.keep")}</strong>
+            <p>{t("data.auto.keepHint")}</p>
+          </div>
+          <input
+            type="number"
+            aria-label={t("data.auto.keep")}
+            min={1}
+            max={60}
+            disabled={get("backup.autoEnabled", "false") !== "true"}
+            value={get("backup.autoKeep", "7")}
+            onChange={(event) => update("backup.autoKeep", event.target.value)}
+          />
+        </div>
+        <div className="setting-row">
+          <div>
+            <strong>{t("data.auto.directory")}</strong>
+            <p>{t("data.auto.directoryHint")}</p>
+          </div>
+          <input
+            type="text"
+            aria-label={t("data.auto.directory")}
+            disabled={get("backup.autoEnabled", "false") !== "true"}
+            value={get("backup.autoDirectory", "")}
+            placeholder="~/.local/share/glm-desktop/backups/auto"
+            onChange={(event) => update("backup.autoDirectory", event.target.value)}
+          />
+        </div>
       </div>
 
       <div className="settings-subsection">

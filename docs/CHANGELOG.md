@@ -25,8 +25,19 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - **Tests frontend** : pool Vitest `vmThreads` et timeouts 30 s pour éviter
   les dépassements sous charge CPU.
 
+### Ajouté (suite)
+- **Sauvegardes automatiques chiffrées** : activation/intervalle/rotation/dossier
+  dans Réglages → Données, tâche de fond horaire, phrase de secours dans le
+  Secret Service (`backup/auto-passphrase`) et repli auto pour les fichiers
+  `glm-auto-backup-*` ; réglages `backup.auto*`.
+- **Index de code étendu** : Java, Ruby, C, C++, Bash ; résolution des appels
+  vers une définition unique ; auto-indexation du dépôt Git courant.
+- **Missions** : plafond explicite `missions.maxParallel` (UI Réglages →
+  Général) et affichage des leçons apprises par dépôt dans la vue Missions
+  (`mission_lessons_list`).
+
 ### Vérifié
-- `cargo test --workspace` : **710 passés / 0 échec / 26 ignorés** ;
+- `cargo test --workspace` : **712 passés / 0 échec / 26 ignorés** ;
   tests live `--ignored` : routage `nomic-embed-text` et alias spéculatif OK.
 - `pnpm lint`, `pnpm typecheck`, `pnpm test` (**351 tests**, ~12 s), `pnpm build`
   et `pnpm e2e` (**40 tests**) : OK ; clippy et fmt OK.

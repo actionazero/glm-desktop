@@ -455,6 +455,9 @@ export const en: Record<MessageKey, string> = {
   "settings.general.keepAlive": "Model keep-alive",
   "settings.general.keepAliveHint":
     "How long Ollama keeps the model and KV/prompt cache warm (e.g. 30m, 2h, -1); 0 or empty for Ollama default.",
+  "settings.general.missionParallel": "Concurrent mission tasks",
+  "settings.general.missionParallelHint":
+    "0 = automatic (subagent limit minus 1 slot reserved for chat). Lower on small VRAM (e.g. 2).",
   "settings.general.reset": "Reset settings",
   "settings.general.resetHint": "Theme, language and providers are kept.",
   "settings.general.resetConfirm":
@@ -899,6 +902,7 @@ export const en: Record<MessageKey, string> = {
   "costs.chart.orchestration": "Orchestration",
   "missions.title": "Internal missions",
   "missions.subtitle": "Persistent chat scheduler: steps, worktrees, costs and verification.",
+  "missions.lessons": "Lessons learned for this repository",
   "missions.cancel": "Cancel mission",
   "missions.refresh": "Refresh",
   "missions.loading": "Loading missions…",
@@ -2172,6 +2176,17 @@ export const en: Record<MessageKey, string> = {
   "data.export.secretsConfirm":
     "API keys, connection tokens and integration secrets will be included in the age-encrypted archive. Anyone with the file and the passphrase can read them. Continue only if you know where to store them.",
   "data.export.includeSecretsConfirm": "Export with secrets",
+  "data.auto.title": "Encrypted automatic backups",
+  "data.auto.hint":
+    "An encrypted .glmbackup (age) is created at the chosen interval while the app is running; the fallback passphrase stays in the Secret Service and old backups are pruned.",
+  "data.auto.enabled": "Enable automatic backups",
+  "data.auto.enabledHint": "Off by default. No secrets are included.",
+  "data.auto.interval": "Interval (hours)",
+  "data.auto.intervalHint": "Between 1 and 168 hours (default 24).",
+  "data.auto.keep": "Backups kept",
+  "data.auto.keepHint": "Rotation: number of glm-auto-backup-* files kept (1–60).",
+  "data.auto.directory": "Folder (optional)",
+  "data.auto.directoryHint": "Empty = ~/.local/share/glm-desktop/backups/auto.",
   "data.restore.title": "Restore a backup",
   "data.restore.hint":
     "A dry-run inspection shows counts and conflicts before any write. Bundles are encrypted with age (passphrase); legacy unencrypted ZIP bundles are still accepted.",

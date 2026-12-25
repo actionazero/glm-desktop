@@ -465,6 +465,9 @@ export const fr = {
   "settings.general.keepAlive": "Maintien du modèle (keep_alive)",
   "settings.general.keepAliveHint":
     "Durée de rétention du modèle et du cache KV/prompt (ex. 30m, 2h, -1) ; 0 ou vide pour le défaut Ollama.",
+  "settings.general.missionParallel": "Tâches de mission simultanées",
+  "settings.general.missionParallelHint":
+    "0 = automatique (plafond des sous-agents moins 1 créneau réservé au chat). Réduire sur petite VRAM (ex. 2).",
   "settings.general.reset": "Réinitialiser les réglages",
   "settings.general.resetHint": "Thème, langue et providers sont conservés.",
   "settings.general.resetConfirm":
@@ -914,6 +917,7 @@ export const fr = {
   "costs.chart.orchestration": "Orchestration",
   "missions.title": "Missions internes",
   "missions.subtitle": "Scheduler persistant du chat : étapes, worktrees, coûts et vérification.",
+  "missions.lessons": "Leçons apprises sur ce dépôt",
   "missions.cancel": "Annuler la mission",
   "missions.refresh": "Actualiser",
   "missions.loading": "Chargement des missions…",
@@ -2204,6 +2208,17 @@ export const fr = {
   "data.export.secretsConfirm":
     "Les clés API, jetons de connexion et secrets d’intégration seront inclus dans l’archive chiffrée age. Toute personne possédant le fichier et la phrase secrète pourra les lire. Continuez uniquement si vous savez où les stocker.",
   "data.export.includeSecretsConfirm": "Exporter avec secrets",
+  "data.auto.title": "Sauvegardes automatiques chiffrées",
+  "data.auto.hint":
+    "Une sauvegarde .glmbackup chiffrée (age) est créée à l’intervalle choisi quand l’application est ouverte ; la phrase de secours reste dans le Secret Service et les anciennes sauvegardes sont supprimées par rotation.",
+  "data.auto.enabled": "Activer les sauvegardes automatiques",
+  "data.auto.enabledHint": "Désactivé par défaut. Aucun secret n’est inclus.",
+  "data.auto.interval": "Intervalle (heures)",
+  "data.auto.intervalHint": "Entre 1 et 168 heures (défaut 24).",
+  "data.auto.keep": "Sauvegardes conservées",
+  "data.auto.keepHint": "Rotation : nombre de fichiers glm-auto-backup-* conservés (1 à 60).",
+  "data.auto.directory": "Dossier (optionnel)",
+  "data.auto.directoryHint": "Vide = ~/.local/share/glm-desktop/backups/auto.",
   "data.restore.title": "Restaurer une sauvegarde",
   "data.restore.hint":
     "Une inspection (dry-run) affiche les compteurs et conflits avant toute écriture. Les bundles sont chiffrés avec age (phrase secrète) ; les anciens ZIP non chiffrés restent acceptés.",

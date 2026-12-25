@@ -94,7 +94,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "code_index".into(),
-                description: "Indexe syntaxiquement un dépôt avec Tree-sitter (Rust, Python, JavaScript/TypeScript/TSX, Go) : symboles (fonctions, méthodes, classes, structs, traits, types, constantes), imports et appels stockés dans SQLite. Indexation incrémentale (mtime/taille) ; force=true pour tout réindexer. Permet ensuite code_search de naviguer par symbole sans relire les fichiers entiers.".into(),
+                description: "Indexe syntaxiquement un dépôt avec Tree-sitter (Rust, Python, JavaScript/TypeScript/TSX, Go, Java, Ruby, C, C++, Bash) : symboles (fonctions, méthodes, classes, structs, traits, types, constantes), imports et appels stockés dans SQLite. Indexation incrémentale (mtime/taille) ; force=true pour tout réindexer. Permet ensuite code_search de naviguer par symbole sans relire les fichiers entiers.".into(),
                 parameters: schema(
                     json!({
                         "path": {

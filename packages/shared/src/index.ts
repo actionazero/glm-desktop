@@ -790,6 +790,15 @@ export interface MissionCost {
   orchestrationCalls: number;
 }
 
+export interface MissionLesson {
+  id: number;
+  repo: string;
+  signature: string;
+  lesson: string;
+  sourceMission: string | null;
+  createdAt: number;
+}
+
 export interface MissionSummary {
   id: string;
   goal: string;

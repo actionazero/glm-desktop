@@ -31,3 +31,18 @@ pub fn mission_cancel(state: State<'_, AppState>, id: String) -> Result<MissionD
     let mission = state.missions.cancel(&state, &id)?;
     Ok(mission.detail(&state.db))
 }
+
+#[tauri::command(async)]
+pub fn mission_lessons_list(
+    state: State<'_, AppState>,
+    repo: Option<String>,
+    limit: Option<u32>,
+) -> Result<Vec<glm_memory::MissionLesson>, String> {
+    state
+        .db
+        .mission_lessons_for_repo(
+            repo.as_deref().unwrap_or(""),
+            limit.unwrap_or(50).clamp(1, 100),
+        )
+        .map_err(|error| error.to_string())
+}

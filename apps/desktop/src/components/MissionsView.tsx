@@ -1,8 +1,9 @@
 import "../styles/missions.css";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { RefreshCw } from "lucide-react";
-import type { MissionDetail, MissionTaskView } from "@glm/shared";
+import type { MissionDetail, MissionLesson, MissionTaskView } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useMissionsStore } from "../store/missions";
 import { inTauri } from "../lib/tauri";
@@ -49,8 +50,24 @@ function taskDuration(task: MissionTaskView): string {
 
 function DetailView({ detail, onCancel }: { detail: MissionDetail; onCancel?: () => void }) {
   const locale = useAppStore((state) => state.locale);
+  const [lessons, setLessons] = useState<MissionLesson[]>([]);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
+
+  useEffect(() => {
+    if (!inTauri()) return;
+    let cancelled = false;
+    void invoke<MissionLesson[]>("mission_lessons_list", { repo: detail.repo, limit: 10 })
+      .then((list) => {
+        if (!cancelled) setLessons(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        if (!cancelled) setLessons([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [detail.repo]);
   const date = new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-US", {
     dateStyle: "medium",
     timeStyle: "short",
@@ -220,6 +237,17 @@ function DetailView({ detail, onCancel }: { detail: MissionDetail; onCancel?: ()
           <p className="missions-footnote">{t("missions.noTest")}</p>
         )}
       </section>
+
+      {lessons.length > 0 && (
+        <section>
+          <h4>{t("missions.lessons")}</h4>
+          <ul className="mission-lessons">
+            {lessons.map((lesson) => (
+              <li key={lesson.id}>{lesson.lesson}</li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {detail.verification && (
         <section>

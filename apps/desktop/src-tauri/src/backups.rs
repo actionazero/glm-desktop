@@ -29,6 +29,13 @@ pub const BACKUP_FORMAT: &str = "glm-desktop-backup";
 pub const BACKUP_FORMAT_VERSION: u32 = 2;
 pub const BACKUP_EXTENSION: &str = "glmbackup";
 pub const MIN_BACKUP_PASSPHRASE_CHARS: usize = 8;
+pub const SETTING_AUTO_ENABLED: &str = "backup.autoEnabled";
+pub const SETTING_AUTO_INTERVAL_HOURS: &str = "backup.autoIntervalHours";
+pub const SETTING_AUTO_DIR: &str = "backup.autoDirectory";
+pub const SETTING_AUTO_KEEP: &str = "backup.autoKeep";
+pub const SETTING_AUTO_LAST_AT: &str = "backup.autoLastAt";
+const AUTO_BACKUP_PREFIX: &str = "glm-auto-backup-";
+const AUTO_PASSPHRASE_ACCOUNT: &str = "backup/auto-passphrase";
 const AGE_HEADER_MAGIC: &[u8] = b"age-encryption.org/v1";
 const MAX_BUNDLE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
@@ -129,6 +136,158 @@ fn validate_passphrase(passphrase: &str) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// Réglages de sauvegarde automatique chiffrée.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AutoBackupSettings {
+    pub enabled: bool,
+    pub interval_hours: u64,
+    pub directory: PathBuf,
+    pub keep: usize,
+}
+
+fn auto_backup_settings(db: &Db, data_dir: &Path) -> AutoBackupSettings {
+    let enabled = db
+        .get_setting(SETTING_AUTO_ENABLED)
+        .ok()
+        .flatten()
+        .map(|value| value.trim() == "true")
+        .unwrap_or(false);
+    let interval_hours = db
+        .get_setting(SETTING_AUTO_INTERVAL_HOURS)
+        .ok()
+        .flatten()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .unwrap_or(24)
+        .clamp(1, 168);
+    let directory = db
+        .get_setting(SETTING_AUTO_DIR)
+        .ok()
+        .flatten()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| data_dir.join("backups").join("auto"));
+    let keep = db
+        .get_setting(SETTING_AUTO_KEEP)
+        .ok()
+        .flatten()
+        .and_then(|value| value.trim().parse::<usize>().ok())
+        .unwrap_or(7)
+        .clamp(1, 60);
+    AutoBackupSettings {
+        enabled,
+        interval_hours,
+        directory,
+        keep,
+    }
+}
+
+fn auto_passphrase() -> Option<String> {
+    secrets::load(AUTO_PASSPHRASE_ACCOUNT)
+        .ok()
+        .flatten()
+        .filter(|value| value.chars().count() >= MIN_BACKUP_PASSPHRASE_CHARS)
+}
+
+fn ensure_auto_passphrase() -> Result<String, String> {
+    if let Some(passphrase) = auto_passphrase() {
+        return Ok(passphrase);
+    }
+    let generated = format!(
+        "{}{}",
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple()
+    );
+    secrets::store(
+        AUTO_PASSPHRASE_ACCOUNT,
+        "GLM Desktop — phrase de secours des sauvegardes automatiques",
+        &generated,
+    )?;
+    Ok(generated)
+}
+
+fn is_auto_backup_path(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with(AUTO_BACKUP_PREFIX))
+}
+
+fn rotate_auto_backups(directory: &Path, keep: usize) -> Result<usize, String> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(directory)
+        .map_err(|error| error.to_string())?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.is_file()
+                && path.extension().and_then(|ext| ext.to_str()) == Some(BACKUP_EXTENSION)
+                && is_auto_backup_path(path)
+        })
+        .collect();
+    files.sort();
+    let mut removed = 0usize;
+    if files.len() > keep {
+        for path in files.drain(..files.len() - keep) {
+            if std::fs::remove_file(path).is_ok() {
+                removed += 1;
+            }
+        }
+    }
+    Ok(removed)
+}
+
+fn run_auto_backup_with_passphrase(
+    db: &Db,
+    settings: &AutoBackupSettings,
+    passphrase: &str,
+) -> Result<BackupExportResult, String> {
+    std::fs::create_dir_all(&settings.directory).map_err(|error| error.to_string())?;
+    let target = settings.directory.join(format!(
+        "{AUTO_BACKUP_PREFIX}{}.{BACKUP_EXTENSION}",
+        now_ms()
+    ));
+    let result = write_bundle_with_entries(db, &target, false, passphrase, None)?;
+    let _ = rotate_auto_backups(&settings.directory, settings.keep);
+    let _ = db.set_setting(SETTING_AUTO_LAST_AT, &now_ms().to_string());
+    let _ = db.set_setting("backup.autoLastPath", &target.to_string_lossy());
+    Ok(result)
+}
+
+/// Exécute immédiatement une sauvegarde automatique chiffrée (si activée).
+pub fn run_auto_backup(db: &Db, data_dir: &Path) -> Result<Option<BackupExportResult>, String> {
+    let settings = auto_backup_settings(db, data_dir);
+    if !settings.enabled {
+        return Ok(None);
+    }
+    let passphrase = ensure_auto_passphrase()?;
+    run_auto_backup_with_passphrase(db, &settings, &passphrase).map(Some)
+}
+
+/// Exécute une sauvegarde automatique si l'intervalle configuré est écoulé.
+pub fn maybe_run_auto_backup(
+    db: &Db,
+    data_dir: &Path,
+) -> Result<Option<BackupExportResult>, String> {
+    let settings = auto_backup_settings(db, data_dir);
+    if !settings.enabled {
+        return Ok(None);
+    }
+    let interval_ms = settings
+        .interval_hours
+        .saturating_mul(3_600_000)
+        .min(i64::MAX as u64) as i64;
+    let last = db
+        .get_setting(SETTING_AUTO_LAST_AT)
+        .ok()
+        .flatten()
+        .and_then(|value| value.trim().parse::<i64>().ok());
+    if let Some(last) = last {
+        if now_ms().saturating_sub(last) < interval_ms {
+            return Ok(None);
+        }
+    }
+    run_auto_backup(db, data_dir)
 }
 
 fn is_age_encrypted_file(path: &Path) -> Result<bool, String> {
@@ -393,11 +552,18 @@ fn extract_bundle(path: &Path, passphrase: Option<&str>) -> Result<ExtractedBund
     let encrypted = is_age_encrypted_file(path)?;
     let temp_dir = tempfile::tempdir().map_err(|error| error.to_string())?;
     let archive_path = if encrypted {
-        let passphrase = passphrase
-            .filter(|value| !value.is_empty())
+        let explicit = passphrase.filter(|value| !value.is_empty());
+        let auto_fallback = if explicit.is_none() && is_auto_backup_path(path) {
+            auto_passphrase()
+        } else {
+            None
+        };
+        let passphrase = explicit
+            .map(str::to_string)
+            .or(auto_fallback)
             .ok_or_else(|| "Sauvegarde chiffrée avec age : phrase secrète requise.".to_string())?;
         let decrypted = temp_dir.path().join("bundle.zip");
-        decrypt_age_file(path, &decrypted, passphrase)?;
+        decrypt_age_file(path, &decrypted, &passphrase)?;
         decrypted
     } else {
         path.to_path_buf()
@@ -1141,6 +1307,42 @@ mod tests {
             .warnings
             .iter()
             .any(|warning| warning.contains("Secret inconnu ignoré : inconnu")));
+    }
+
+    #[test]
+    fn auto_backup_rotation_keeps_newest_and_stays_encrypted() {
+        let dir = tempfile::tempdir().expect("dir");
+        let db = Db::open(dir.path().join("source.db")).expect("db");
+        seed(&db);
+        let settings = AutoBackupSettings {
+            enabled: true,
+            interval_hours: 24,
+            directory: dir.path().join("auto"),
+            keep: 2,
+        };
+        let passphrase = "phrase-auto-test-solide";
+        let mut last_path = PathBuf::new();
+        for _ in 0..3 {
+            let result =
+                run_auto_backup_with_passphrase(&db, &settings, passphrase).expect("auto backup");
+            last_path = PathBuf::from(&result.path);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let files: Vec<String> = std::fs::read_dir(&settings.directory)
+            .expect("dir")
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(files.len(), 2, "rotation keep=2 : {files:?}");
+        assert!(last_path.is_file());
+        let raw = std::fs::read(&last_path).expect("bundle");
+        assert!(raw.starts_with(b"age-encryption.org/v1"));
+        let inspected = inspect_bundle(&db, &last_path, Some(passphrase)).expect("inspect");
+        assert!(inspected.encrypted);
+        assert_eq!(inspected.manifest.counts.sessions, 1);
+        // Sans phrase explicite, la phrase de secours du trousseau est tentée
+        // uniquement pour les fichiers glm-auto-backup-*.
+        assert!(is_auto_backup_path(&last_path));
     }
 
     #[test]

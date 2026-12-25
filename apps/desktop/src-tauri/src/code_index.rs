@@ -65,6 +65,11 @@ pub fn ts_language(language: &str) -> Option<Language> {
         "typescript" => Some(tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into()),
         "tsx" => Some(tree_sitter_typescript::LANGUAGE_TSX.into()),
         "go" => Some(tree_sitter_go::LANGUAGE.into()),
+        "java" => Some(tree_sitter_java::LANGUAGE.into()),
+        "ruby" => Some(tree_sitter_ruby::LANGUAGE.into()),
+        "c" => Some(tree_sitter_c::LANGUAGE.into()),
+        "cpp" => Some(tree_sitter_cpp::LANGUAGE.into()),
+        "bash" => Some(tree_sitter_bash::LANGUAGE.into()),
         _ => None,
     }
 }
@@ -79,6 +84,11 @@ pub fn language_for_path(path: &Path) -> Option<&'static str> {
         "ts" | "mts" | "cts" => Some("typescript"),
         "tsx" => Some("tsx"),
         "go" => Some("go"),
+        "java" => Some("java"),
+        "rb" | "rake" | "gemspec" => Some("ruby"),
+        "c" | "h" => Some("c"),
+        "cc" | "cpp" | "cxx" | "hh" | "hpp" | "hxx" => Some("cpp"),
+        "sh" | "bash" => Some("bash"),
         _ => None,
     }
 }
@@ -151,6 +161,34 @@ fn symbol_kind(language: &str, node: Node<'_>) -> Option<&'static str> {
             }
             _ => return None,
         },
+        "java" => match kind {
+            "class_declaration" | "record_declaration" => "class",
+            "interface_declaration" | "annotation_type_declaration" => "interface",
+            "enum_declaration" => "enum",
+            "method_declaration" | "constructor_declaration" => "method",
+            _ => return None,
+        },
+        "ruby" => match kind {
+            "method" | "singleton_method" => "method",
+            "class" => "class",
+            "module" => "module",
+            _ => return None,
+        },
+        "c" | "cpp" => match kind {
+            "function_definition" => "function",
+            "struct_specifier" => "struct",
+            "union_specifier" => "struct",
+            "enum_specifier" => "enum",
+            "type_definition" => "type",
+            "class_specifier" if language == "cpp" => "class",
+            "namespace_definition" if language == "cpp" => "module",
+            "alias_declaration" if language == "cpp" => "type",
+            _ => return None,
+        },
+        "bash" => match kind {
+            "function_definition" => "function",
+            _ => return None,
+        },
         _ => return None,
     };
     Some(mapped)
@@ -165,11 +203,25 @@ fn is_container(language: &str, node: Node<'_>) -> bool {
             matches!(kind, "class_declaration" | "class")
         }
         "go" => false,
+        "java" => matches!(
+            kind,
+            "class_declaration"
+                | "interface_declaration"
+                | "enum_declaration"
+                | "record_declaration"
+                | "annotation_type_declaration"
+        ),
+        "ruby" => matches!(kind, "class" | "module"),
+        "cpp" => matches!(
+            kind,
+            "class_specifier" | "struct_specifier" | "namespace_definition"
+        ),
         _ => false,
     }
 }
 
 fn container_name(language: &str, node: Node<'_>, source: &str) -> Option<String> {
+    let kind = node.kind();
     let name = match language {
         "rust" if node.kind() == "impl_item" => node
             .child_by_field_name("type")
@@ -177,9 +229,18 @@ fn container_name(language: &str, node: Node<'_>, source: &str) -> Option<String
         "rust" => node
             .child_by_field_name("name")
             .map(|value| node_text(value, source)),
-        "python" | "javascript" | "typescript" | "tsx" => node
+        "python" | "javascript" | "typescript" | "tsx" | "java" | "ruby" | "bash" => node
             .child_by_field_name("name")
             .map(|value| node_text(value, source)),
+        "cpp"
+            if matches!(
+                kind,
+                "class_specifier" | "struct_specifier" | "namespace_definition"
+            ) =>
+        {
+            node.child_by_field_name("name")
+                .map(|value| node_text(value, source))
+        }
         _ => None,
     }?;
     let cleaned: String = name
@@ -190,10 +251,45 @@ fn container_name(language: &str, node: Node<'_>, source: &str) -> Option<String
     (!cleaned.is_empty()).then_some(cleaned)
 }
 
-fn symbol_name(node: Node<'_>, source: &str) -> Option<String> {
-    let raw = node.child_by_field_name("name")?;
-    let name = node_text(raw, source).trim();
-    (!name.is_empty()).then(|| name.to_string())
+fn declarator_name(node: Node<'_>, source: &str) -> Option<String> {
+    let kind = node.kind();
+    if matches!(
+        kind,
+        "identifier" | "field_identifier" | "type_identifier" | "destructor_name" | "operator_name"
+    ) {
+        let name = node_text(node, source).trim();
+        return (!name.is_empty()).then(|| name.to_string());
+    }
+    if let Some(inner) = node.child_by_field_name("declarator") {
+        if let Some(name) = declarator_name(inner, source) {
+            return Some(name);
+        }
+    }
+    if let Some(name_node) = node.child_by_field_name("name") {
+        if let Some(name) = declarator_name(name_node, source) {
+            return Some(name);
+        }
+    }
+    let mut cursor = node.walk();
+    for child in node.named_children(&mut cursor) {
+        if let Some(name) = declarator_name(child, source) {
+            return Some(name);
+        }
+    }
+    None
+}
+
+fn symbol_name(node: Node<'_>, source: &str, language: &str) -> Option<String> {
+    if let Some(raw) = node.child_by_field_name("name") {
+        let name = node_text(raw, source).trim();
+        return (!name.is_empty()).then(|| name.to_string());
+    }
+    if matches!(language, "c" | "cpp") {
+        if let Some(declarator) = node.child_by_field_name("declarator") {
+            return declarator_name(declarator, source);
+        }
+    }
+    None
 }
 
 fn method_receiver(node: Node<'_>, source: &str) -> Option<String> {
@@ -209,9 +305,14 @@ fn method_receiver(node: Node<'_>, source: &str) -> Option<String> {
     (!cleaned.is_empty()).then_some(cleaned)
 }
 
-fn signature(node: Node<'_>, source: &str) -> String {
+fn signature(node: Node<'_>, source: &str, language: &str) -> String {
     let raw = node_text(node, source);
     let head = raw.split('{').next().unwrap_or(raw);
+    let head = if matches!(language, "python" | "ruby" | "bash") {
+        head.lines().next().unwrap_or(head)
+    } else {
+        head
+    };
     compact(head, 180)
 }
 
@@ -230,7 +331,7 @@ fn collect_symbols(
         }
     }
     if let Some(kind) = symbol_kind(language, node) {
-        if let Some(name) = symbol_name(node, source) {
+        if let Some(name) = symbol_name(node, source, language) {
             let parent = if language == "go" && node.kind() == "method_declaration" {
                 method_receiver(node, source)
             } else {
@@ -248,7 +349,7 @@ fn collect_symbols(
                 qualified_name,
                 line: node.start_position().row as u32 + 1,
                 end_line: node.end_position().row as u32 + 1,
-                signature: signature(node, source),
+                signature: signature(node, source, language),
             });
         }
     }
@@ -271,9 +372,15 @@ fn collect_imports(
         "python" => matches!(kind, "import_statement" | "import_from_statement"),
         "javascript" | "typescript" | "tsx" => kind == "import_statement",
         "go" => kind == "import_spec",
+        "java" => matches!(kind, "import_declaration" | "package_declaration"),
+        "c" | "cpp" => kind == "preproc_include",
         _ => false,
     };
-    if is_import {
+    let ruby_require = language == "ruby" && node.kind() == "call" && {
+        let text = node_text(node, source).trim_start();
+        text.starts_with("require") || text.starts_with("load ")
+    };
+    if is_import || ruby_require {
         let module = compact(node_text(node, source), 240);
         if !module.is_empty() {
             out.push(CodeImportRecord {
@@ -314,6 +421,9 @@ fn callee_name(raw: &str) -> Option<String> {
 
 fn call_function_node<'a>(language: &str, node: Node<'a>) -> Option<Node<'a>> {
     match (language, node.kind()) {
+        ("java", "method_invocation") => node.child_by_field_name("name"),
+        ("java", "object_creation_expression") => node.child_by_field_name("type"),
+        ("ruby", "call") => node.child_by_field_name("method"),
         (_, "call_expression" | "call" | "new_expression") => node
             .child_by_field_name("function")
             .or_else(|| node.child_by_field_name("constructor")),
@@ -331,9 +441,14 @@ fn collect_calls(
     out: &mut Vec<CodeCallRecord>,
 ) {
     let is_call = match (language, node.kind()) {
-        (_, "call_expression" | "call") => true,
+        (_, "call_expression") => matches!(
+            language,
+            "rust" | "c" | "cpp" | "javascript" | "typescript" | "tsx" | "go"
+        ),
+        ("ruby", "call") | ("python", "call") => true,
         ("javascript" | "typescript" | "tsx", "new_expression") => true,
-        (_, "macro_invocation") => language == "rust",
+        ("java", "method_invocation" | "object_creation_expression") => true,
+        ("rust", "macro_invocation") => true,
         _ => false,
     };
     if is_call {
@@ -531,14 +646,43 @@ pub fn format_imports(imports: &[CodeImportRecord]) -> String {
     out
 }
 
-pub fn format_calls(calls: &[CodeCallRecord], direction: &str) -> String {
+/// Formate les appels et tente de résoudre le symbole appelé vers une
+/// définition unique de l'index (fichier:ligne).
+pub fn format_calls_resolved(
+    db: &Db,
+    root: Option<&str>,
+    calls: &[CodeCallRecord],
+    direction: &str,
+) -> String {
     if calls.is_empty() {
         return "Aucun appel trouvé.".to_string();
     }
+    let mut cache: HashMap<String, Option<String>> = HashMap::new();
     let mut out = format!("{} appel(s) ({direction}) :\n", calls.len());
     for call in calls {
+        let resolution = if let Some(cached) = cache.get(&call.callee) {
+            cached.clone()
+        } else {
+            let symbols = db
+                .code_search_symbols(root, &call.callee, None, 12)
+                .unwrap_or_default();
+            let exact: Vec<_> = symbols
+                .into_iter()
+                .filter(|symbol| {
+                    symbol.name.eq_ignore_ascii_case(&call.callee)
+                        && matches!(symbol.kind.as_str(), "function" | "method")
+                })
+                .collect();
+            let resolved =
+                (exact.len() == 1).then(|| format!("{}:{}", exact[0].file_path, exact[0].line));
+            cache.insert(call.callee.clone(), resolved.clone());
+            resolved
+        };
+        let target = resolution
+            .map(|location| format!(" (défini dans {location})"))
+            .unwrap_or_default();
         out.push_str(&format!(
-            "- {}:{} [{}] {} → {}\n",
+            "- {}:{} [{}] {} → {}{target}\n",
             call.file_path, call.line, call.language, call.caller, call.callee
         ));
     }
@@ -649,6 +793,105 @@ fn helper(value: usize) -> usize {
     }
 
     #[test]
+    fn parses_java_ruby_c_cpp_and_bash_symbols() {
+        let java = parse_source(
+            "java",
+            "src/Service.java",
+            "package demo;\nimport java.util.List;\nclass Service {\n  public void run(int x) { helper(x); }\n  void helper(int x) {}\n}\n",
+        )
+        .expect("parse java");
+        let java_names: Vec<&str> = java
+            .symbols
+            .iter()
+            .map(|symbol| symbol.qualified_name.as_str())
+            .collect();
+        assert!(java_names.contains(&"Service"), "{java_names:?}");
+        assert!(java_names.contains(&"Service::run"), "{java_names:?}");
+        assert!(java_names.contains(&"Service::helper"), "{java_names:?}");
+        assert!(java
+            .imports
+            .iter()
+            .any(|import| import.module.contains("java.util.List")));
+        assert!(java
+            .calls
+            .iter()
+            .any(|call| call.callee == "helper" && call.caller == "Service::run"));
+
+        let ruby = parse_source(
+            "ruby",
+            "app.rb",
+            "require 'json'\nclass Service\n  def run(x)\n    helper(x)\n  end\n  def helper(x)\n    x\n  end\nend\n",
+        )
+        .expect("parse ruby");
+        let ruby_names: Vec<&str> = ruby
+            .symbols
+            .iter()
+            .map(|symbol| symbol.qualified_name.as_str())
+            .collect();
+        assert!(ruby_names.contains(&"Service"), "{ruby_names:?}");
+        assert!(ruby_names.contains(&"Service::run"), "{ruby_names:?}");
+        assert!(ruby
+            .imports
+            .iter()
+            .any(|import| import.module.contains("require")));
+        assert!(ruby.calls.iter().any(|call| call.callee == "helper"));
+
+        let c = parse_source(
+            "c",
+            "main.c",
+            "#include <stdio.h>\nstruct Point { int x; };\nint helper(int x) { return x + 1; }\nint main(void) { return helper(1); }\n",
+        )
+        .expect("parse c");
+        let c_names: Vec<&str> = c
+            .symbols
+            .iter()
+            .map(|symbol| symbol.name.as_str())
+            .collect();
+        assert!(c_names.contains(&"Point"), "{c_names:?}");
+        assert!(c_names.contains(&"helper"), "{c_names:?}");
+        assert!(c_names.contains(&"main"), "{c_names:?}");
+        assert!(c
+            .imports
+            .iter()
+            .any(|import| import.module.contains("stdio.h")));
+        assert!(c
+            .calls
+            .iter()
+            .any(|call| call.callee == "helper" && call.caller == "main"));
+
+        let cpp = parse_source(
+            "cpp",
+            "app.cpp",
+            "#include <vector>\nclass Engine {\n public:\n  void run() { helper(); }\n  void helper() {}\n};\nnamespace ns {\nint compute(int x) { return x; }\n}\n",
+        )
+        .expect("parse cpp");
+        let cpp_names: Vec<&str> = cpp
+            .symbols
+            .iter()
+            .map(|symbol| symbol.qualified_name.as_str())
+            .collect();
+        assert!(cpp_names.contains(&"Engine"), "{cpp_names:?}");
+        assert!(cpp_names.contains(&"Engine::run"), "{cpp_names:?}");
+        assert!(cpp_names.contains(&"ns::compute"), "{cpp_names:?}");
+        assert!(cpp
+            .imports
+            .iter()
+            .any(|import| import.module.contains("vector")));
+        assert!(cpp.calls.iter().any(|call| call.callee == "helper"));
+
+        let bash = parse_source(
+            "bash",
+            "deploy.sh",
+            "#!/bin/bash\nfunction deploy() {\n  echo ok\n}\ndeploy\n",
+        )
+        .expect("parse bash");
+        assert!(bash
+            .symbols
+            .iter()
+            .any(|symbol| symbol.name == "deploy" && symbol.kind == "function"));
+    }
+
+    #[test]
     fn indexes_a_repository_incrementally_and_searches_symbols() {
         let directory = tempfile::tempdir().expect("dir");
         let root = directory.path();
@@ -680,6 +923,11 @@ fn helper(value: usize) -> usize {
             .code_search_calls(Some(&root_key), "beta", "callers", 10)
             .expect("callers");
         assert!(callers.iter().any(|call| call.caller == "alpha"));
+        let formatted = format_calls_resolved(&db, Some(&root_key), &callers, "callers");
+        assert!(
+            formatted.contains("défini dans src/lib.rs:2"),
+            "{formatted}"
+        );
         std::fs::remove_file(root.join("src/lib.rs")).expect("remove");
         let third = index_repository(&db, root, false).expect("index 3");
         assert_eq!(third.files_removed, 1);
