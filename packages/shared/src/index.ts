@@ -862,6 +862,12 @@ export interface PluginUiBundle {
   css: string | null;
 }
 
+export interface MissionEvent {
+  at: number;
+  kind: string;
+  message: string;
+}
+
 export interface MissionDetail {
   id: string;
   parentSession: string;
@@ -889,6 +895,7 @@ export interface MissionDetail {
   error: string | null;
   replans: number;
   cost: MissionCost;
+  events?: MissionEvent[];
 }
 
 export interface MergeReviewFinding {
@@ -956,6 +963,18 @@ export interface AuditChainReport {
   events: number;
   brokenAt: string | null;
   message: string;
+}
+
+export interface ObservabilityMetrics {
+  databaseBytes: number;
+  schemaVersion: number;
+  counts: DataCounts;
+  codeFiles: number;
+  codeSymbols: number;
+  codeImports: number;
+  codeCalls: number;
+  auditEvents: number;
+  auditChainOk: boolean;
 }
 
 export interface AuditToolCallItem {

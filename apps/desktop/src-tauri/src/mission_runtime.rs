@@ -475,6 +475,28 @@ pub struct MissionFailureLessonContext {
     pub previous_task_ids: Vec<String>,
 }
 
+/// Étape horodatée de la timeline d'une mission (création, tâche, intégration,
+/// vérification, fin…).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MissionEvent {
+    pub at: i64,
+    pub kind: String,
+    pub message: String,
+}
+
+fn push_mission_event(mission: &mut MissionState, kind: &str, message: impl Into<String>) {
+    mission.events.push(MissionEvent {
+        at: now_ms(),
+        kind: kind.to_string(),
+        message: message.into(),
+    });
+    if mission.events.len() > 200 {
+        let excess = mission.events.len() - 200;
+        mission.events.drain(..excess);
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct MissionState {
@@ -519,6 +541,9 @@ pub struct MissionState {
     pub replans: u32,
     #[serde(default)]
     pub failure_lesson: Option<MissionFailureLessonContext>,
+    /// Timeline ordonnée des événements de la mission.
+    #[serde(default)]
+    pub events: Vec<MissionEvent>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -632,6 +657,7 @@ pub struct MissionDetail {
     pub error: Option<String>,
     pub replans: u32,
     pub cost: MissionCost,
+    pub events: Vec<MissionEvent>,
 }
 
 fn mission_duration_ms(mission: &MissionState) -> i64 {
@@ -725,6 +751,7 @@ impl MissionState {
             error: self.error.clone(),
             replans: self.replans,
             cost: mission_cost(db, self).unwrap_or_default(),
+            events: self.events.clone(),
         }
     }
 }
@@ -1187,6 +1214,7 @@ impl MissionManager {
                 resumes: 0,
             })
             .collect::<Vec<_>>();
+        let task_count = tasks.len();
         let mission = MissionState {
             id: mission_id.clone(),
             parent_session,
@@ -1214,6 +1242,11 @@ impl MissionManager {
             error: None,
             replans: 0,
             failure_lesson: None,
+            events: vec![MissionEvent {
+                at: now,
+                kind: "created".to_string(),
+                message: format!("Mission créée avec {task_count} tâche(s)."),
+            }],
         };
         self.lock_missions()
             .insert(mission.id.clone(), mission.clone());
@@ -1252,6 +1285,7 @@ impl MissionManager {
             mission.status = "canceled".to_string();
             mission.finished_at = Some(now_ms());
             mission.error = Some("Mission annulée par l'utilisateur.".to_string());
+            push_mission_event(mission, "canceled", "Mission annulée par l'utilisateur.");
         })?;
         if let Some(app) = state
             .app_handle
@@ -1532,6 +1566,11 @@ impl MissionManager {
                 task.finished_at = None;
                 task.error = None;
             }
+            push_mission_event(
+                mission,
+                "task_started",
+                format!("Tâche {task_id} démarrée."),
+            );
         })?;
         self.publish(app, state, &updated);
 
@@ -1744,6 +1783,17 @@ impl MissionManager {
                         task.subagent_ids.push(view.id.clone());
                     }
                 }
+                push_mission_event(
+                    mission,
+                    "task_done",
+                    format!(
+                        "Tâche {task_id} intégrée{}.",
+                        commit
+                            .as_deref()
+                            .map(|value| format!(" (commit {})", &value[..value.len().min(12)]))
+                            .unwrap_or_default()
+                    ),
+                );
             })?;
             self.publish(app, state, &updated);
             if cleanup_task_worktrees_enabled(&state.db) {
@@ -1767,8 +1817,13 @@ impl MissionManager {
             if let Some(task) = mission.tasks.iter_mut().find(|task| task.id == task_id) {
                 task.status = "failed".to_string();
                 task.finished_at = Some(now_ms());
-                task.error = Some(error);
+                task.error = Some(error.clone());
             }
+            push_mission_event(
+                mission,
+                "task_failed",
+                format!("Tâche {task_id} en échec : {error}"),
+            );
         })
     }
 
@@ -1884,6 +1939,11 @@ impl MissionManager {
             }
             mission.tasks.extend(new_tasks);
             mission.replans += 1;
+            push_mission_event(
+                mission,
+                "replan",
+                format!("Replanification #{} lancée.", mission.replans),
+            );
             mission.status = "running".to_string();
             mission.error = None;
             mission.finished_at = None;
@@ -2003,6 +2063,19 @@ impl MissionManager {
         let verification = verify_with_mission_target(state, &mission, &evidence).await?;
         let updated = self.update(id, |mission| {
             mission.verification = Some(verification.clone());
+            push_mission_event(
+                mission,
+                "verification",
+                format!(
+                    "Vérification {} : {}",
+                    if verification.passed {
+                        "réussie"
+                    } else {
+                        "échouée"
+                    },
+                    truncate_chars(&verification.summary, 300)
+                ),
+            );
         })?;
         self.publish(app, state, &updated);
         let status = if verification.passed {
@@ -2030,6 +2103,11 @@ impl MissionManager {
             } else if status == "done" {
                 mission.error = None;
             }
+            push_mission_event(
+                mission,
+                "finished",
+                format!("Mission terminée avec le statut {status}."),
+            );
         })?;
         let cost = mission_cost(&state.db, &updated).ok();
         let report = glm_core::secrets::redact_sensitive(&build_report(&updated, cost.as_ref()));
@@ -2317,6 +2395,7 @@ mod tests {
             error: None,
             replans: 0,
             failure_lesson: None,
+            events: Vec::new(),
         }
     }
 

@@ -341,6 +341,24 @@ impl Db {
         Ok(imports)
     }
 
+    /// Compteurs globaux de l'index de code (fichiers, symboles, imports, appels).
+    pub fn code_index_stats(&self) -> Result<(i64, i64, i64, i64), MemoryError> {
+        let connection = self.lock()?;
+        let count = |table: &str| -> Result<i64, MemoryError> {
+            Ok(
+                connection.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+                    row.get(0)
+                })?,
+            )
+        };
+        Ok((
+            count("code_files")?,
+            count("code_symbols")?,
+            count("code_imports")?,
+            count("code_calls")?,
+        ))
+    }
+
     /// Enregistre (ou remplace) une leçon courte pour un dépôt et une signature
     /// d'échec donnés.
     pub fn save_mission_lesson(

@@ -31,6 +31,8 @@
 > BM25 + embeddings `nomic-embed-text`, décodage spéculatif Ollama et serveur
 > headless systemd.
 
+> **Nouveautés 2.26.0** : timeline d'exécution et export HTML des missions, politique d'outils par projet (`.glm/tool-policy.json`), contexte de symbole `code_search relation=context`, mise à jour des plugins et squelette CLI `glm plugins new`, export JSON du journal d'audit, métriques d'observabilité dans Réglages → Audit.
+>
 > **Nouveautés 2.25.0** : budget et nettoyage automatique des worktrees de mission, analyse d'impact transitive du code (`code_search` relation `impact`), reranker local RAG, gestionnaire de plugins UI avec bundles signés Minisign, chaîne d'audit scellée vérifiable, rédaction automatique des secrets, synchronisation chiffrée des sauvegardes via dossier partagé.
 >
 > **Nouveautés 2.24.0** : annulation de mission et créneaux réservés au chat, sauvegardes age par destinataire et sauvegardes automatiques, index de code étendu (Java, Ruby, C, C++, Bash), leçons de missions reformulées par LLM et éditables, serveur headless multi-jetons/TLS, parallélisme adaptatif à la VRAM, persistance SQLite des missions sans contention et **Galerie réellement extraite en plugin UI dynamique**.
@@ -173,7 +175,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,0 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.25.0 · 35 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.26.0 · 35 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -215,13 +217,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.25.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.25.0
+pkexec pacman -U glm-desktop-2.26.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.26.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.25.0_amd64.AppImage
-./GLM-Desktop_2.25.0_amd64.AppImage
+chmod +x GLM-Desktop_2.26.0_amd64.AppImage
+./GLM-Desktop_2.26.0_amd64.AppImage
 ```
 
 ### Prérequis
@@ -251,8 +253,8 @@ Clé de signature : `80BFCF2C57ECCA6EC728531552DB0B50708621F0`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.25.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.25.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.26.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.26.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé

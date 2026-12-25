@@ -2,6 +2,38 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.26.0] — 2026-12-25
+
+### Ajouté
+- **Timeline de mission** : chaque mission enregistre ses événements horodatés
+  (création, démarrage/fin/échec de tâche, intégration, vérification, replan,
+  annulation, fin) et les affiche en direct dans la vue Missions.
+- **Export HTML de mission** : bouton « Exporter HTML » et commande
+  `mission_export_html` produisant un rapport autonome (rapport, timeline,
+  tâches, vérification, diff) avec échappement HTML.
+- **Politique d'outils par projet** : `.glm/tool-policy.json` (outils interdits,
+  motifs shell interdits, chemins autorisés) appliquée à l'exécution des outils ;
+  la politique elle-même est protégée en écriture.
+- **Contexte de symbole** : `code_search relation=context` retourne définitions,
+  appelants, appelés et imports correspondants.
+- **Cycle de vie des plugins** : `update_plugin`, commande CLI
+  `glm plugins update`, `glm plugins new` (squelette manifeste + compétence),
+  commande Tauri et bouton « Mettre à jour » dans Réglages → Plugins.
+- **Export d'audit et observabilité** : `audit_export` (JSON avec chaîne
+  vérifiée), `observability_metrics` (compteurs base, index de code, audit,
+  schéma) et affichage des métriques + bouton d'export dans Réglages → Audit.
+
+### Vérifié
+- `cargo test --workspace` : **731 passés / 0 échec / 26 ignorés** ; clippy/fmt OK.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (**353 tests**), `pnpm build`,
+  `pnpm e2e` (**40 tests**) : OK.
+
+### Assets
+ASSETS_PLACEHOLDER
+
+### Installation
+INSTALL_PLACEHOLDER
+
 ## [2.25.0] — 2026-12-25
 
 ### Ajouté

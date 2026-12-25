@@ -1,6 +1,7 @@
 import "../styles/missions.css";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { save } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import { Pencil, RefreshCw, Trash2 } from "lucide-react";
 import type { MissionDetail, MissionLesson, MissionTaskView } from "@glm/shared";
@@ -57,6 +58,9 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
   const [lessonError, setLessonError] = useState<string | null>(null);
   const [lessonBusy, setLessonBusy] = useState(false);
   const [lessonToDelete, setLessonToDelete] = useState<MissionLesson | null>(null);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
 
@@ -74,6 +78,30 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
       cancelled = true;
     };
   }, [detail.repo]);
+
+  async function exportMissionHtml() {
+    setExportBusy(true);
+    setExportError(null);
+    setExportNotice(null);
+    try {
+      if (!inTauri()) {
+        setExportError("Export HTML disponible dans l'application desktop.");
+        return;
+      }
+      const path = await save({
+        title: t("missions.exportHtml"),
+        defaultPath: `mission-${detail.id.slice(0, 8)}.html`,
+        filters: [{ name: "HTML", extensions: ["html"] }],
+      });
+      if (!path) return;
+      const written = await invoke<string>("mission_export_html", { id: detail.id, path });
+      setExportNotice(t("missions.exported", { path: written }));
+    } catch (cause) {
+      setExportError(errorMessage(cause));
+    } finally {
+      setExportBusy(false);
+    }
+  }
 
   async function saveLesson(id: number) {
     const text = lessonDraft.trim();
@@ -129,6 +157,14 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
           <h3>{detail.goal}</h3>
         </div>
         <div className="mission-detail-actions">
+          <button
+            type="button"
+            className="cta-button"
+            disabled={exportBusy}
+            onClick={() => void exportMissionHtml()}
+          >
+            {exportBusy ? t("missions.exporting") : t("missions.exportHtml")}
+          </button>
           {onCancel && (
             <button type="button" className="cta-button" onClick={onCancel}>
               {t("missions.cancel")}
@@ -145,6 +181,16 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
       {detail.error && (
         <p className="mission-error" role="alert">
           {detail.error}
+        </p>
+      )}
+      {exportNotice && (
+        <p className="missions-footnote" role="status">
+          {exportNotice}
+        </p>
+      )}
+      {exportError && (
+        <p className="mission-error" role="alert">
+          {exportError}
         </p>
       )}
 
@@ -234,6 +280,23 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
           </>
         )}
       </dl>
+
+      {(detail.events?.length ?? 0) > 0 && (
+        <section>
+          <h4>{t("missions.timeline")}</h4>
+          <ol className="mission-timeline">
+            {detail.events?.map((event, index) => (
+              <li key={`${event.at}-${index}`} className={`mission-event is-${event.kind}`}>
+                <time dateTime={new Date(event.at).toISOString()}>
+                  {date.format(new Date(event.at))}
+                </time>
+                <strong>{event.kind}</strong>
+                <span>{event.message}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
 
       <section>
         <h4>{t("missions.tasks")}</h4>

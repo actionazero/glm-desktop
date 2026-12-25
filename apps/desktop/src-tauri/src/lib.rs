@@ -102,7 +102,9 @@ use commands::{
 use commands_approvals::{
     approvals_list, approvals_revoke, approvals_revoke_all, approvals_set_blacklist,
 };
-use commands_audit::{audit_events, audit_tool_calls, audit_verify};
+use commands_audit::{
+    audit_events, audit_export, audit_tool_calls, audit_verify, observability_metrics,
+};
 use commands_automations::{
     automation_cancel_run, automation_delete, automation_get, automation_preview_cron,
     automation_run_now, automation_runs_list, automation_save, automation_set_enabled,
@@ -152,12 +154,12 @@ use commands_memory::{
     user_memory_set_enabled, user_memory_toggle_pin, user_memory_upsert,
 };
 use commands_missions::{
-    mission_cancel, mission_detail, mission_lesson_delete, mission_lesson_update,
-    mission_lessons_list, missions_list,
+    mission_cancel, mission_detail, mission_export_html, mission_lesson_delete,
+    mission_lesson_update, mission_lessons_list, missions_list,
 };
 use commands_palette::palette_search;
 use commands_plugins::{
-    plugin_install, plugin_remove, plugin_ui_bundle, plugin_ui_views, plugins_list,
+    plugin_install, plugin_remove, plugin_ui_bundle, plugin_ui_views, plugin_update, plugins_list,
 };
 use commands_profiles::{
     subagent_profile_delete, subagent_profile_save, subagent_profiles_list, tools_catalog,
@@ -433,6 +435,7 @@ pub fn run() {
             missions_list,
             mission_detail,
             mission_cancel,
+            mission_export_html,
             mission_lessons_list,
             mission_lesson_update,
             mission_lesson_delete,
@@ -440,6 +443,7 @@ pub fn run() {
             plugin_ui_bundle,
             plugins_list,
             plugin_install,
+            plugin_update,
             plugin_remove,
             list_agent_runs,
             list_fleet_tasks,
@@ -556,6 +560,8 @@ pub fn run() {
             approvals_set_blacklist,
             audit_events,
             audit_verify,
+            audit_export,
+            observability_metrics,
             audit_tool_calls,
             user_memory_list,
             user_memory_upsert,

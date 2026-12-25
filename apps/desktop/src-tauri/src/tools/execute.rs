@@ -1,4 +1,6 @@
 use super::*;
+use serde::Deserialize;
+use std::path::Path;
 use std::process::Command;
 
 /// Refuse les fichiers sensibles, y compris lorsqu'ils sont atteints par un
@@ -56,6 +58,137 @@ fn ensure_not_sensitive(
     }
 }
 
+/// Politique d'outils par projet, lue dans `.glm/tool-policy.json` à la racine
+/// du dossier de travail (ou du worktree de sous-agent courant).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectToolPolicy {
+    #[serde(default)]
+    pub deny_tools: Vec<String>,
+    #[serde(default)]
+    pub deny_shell_patterns: Vec<String>,
+    #[serde(default)]
+    pub allowed_paths: Vec<String>,
+}
+
+fn policy_root(state: &AppState) -> Option<PathBuf> {
+    super::task_worktree()
+        .or_else(|| super::working_directory(state))
+        .map(PathBuf::from)
+}
+
+fn load_project_policy(root: &Path) -> Result<Option<ProjectToolPolicy>, String> {
+    let path = root.join(".glm").join("tool-policy.json");
+    let raw = match std::fs::read_to_string(&path) {
+        Ok(raw) => raw,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => {
+            return Err(format!(
+                "Politique d'outils illisible ({}): {error}",
+                path.display()
+            ))
+        }
+    };
+    serde_json::from_str::<ProjectToolPolicy>(&raw)
+        .map(Some)
+        .map_err(|error| format!("Politique d'outils invalide ({}): {error}", path.display()))
+}
+
+fn normalize_policy_path(path: &str) -> Result<PathBuf, String> {
+    let mut normalized = PathBuf::new();
+    for component in Path::new(path).components() {
+        match component {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                return Err("Chemin interdit par la politique du projet (..).".into())
+            }
+            std::path::Component::RootDir | std::path::Component::Prefix(_) => {}
+            std::path::Component::Normal(part) => normalized.push(part),
+        }
+    }
+    if normalized.as_os_str().is_empty() {
+        return Err("Chemin vide interdit par la politique du projet.".into());
+    }
+    Ok(normalized)
+}
+
+pub(crate) fn validate_tool_policy(
+    policy: &ProjectToolPolicy,
+    tool: &str,
+    arguments: &Value,
+    root: &Path,
+) -> Result<(), String> {
+    if policy
+        .deny_tools
+        .iter()
+        .any(|denied| denied.trim().eq_ignore_ascii_case(tool))
+    {
+        return Err(format!(
+            "Outil interdit par la politique du projet (.glm/tool-policy.json) : {tool}."
+        ));
+    }
+    if matches!(tool, "run_shell" | "run_command") {
+        if let Some(command) = arguments.get("command").and_then(Value::as_str) {
+            let lowered = command.to_lowercase();
+            for pattern in &policy.deny_shell_patterns {
+                let pattern = pattern.trim();
+                if !pattern.is_empty() && lowered.contains(&pattern.to_lowercase()) {
+                    return Err(format!(
+                        "Commande refusée par la politique du projet : motif interdit « {pattern} »."
+                    ));
+                }
+            }
+        }
+    }
+    if matches!(
+        tool,
+        "read_file" | "read_file_range" | "edit_file" | "write_file" | "append_file"
+    ) {
+        let Some(raw_path) = arguments.get("path").and_then(Value::as_str) else {
+            return Ok(());
+        };
+        let normalized = normalize_policy_path(raw_path)?;
+        if matches!(tool, "edit_file" | "write_file" | "append_file")
+            && normalized
+                .to_string_lossy()
+                .replace('\\', "/")
+                .ends_with(".glm/tool-policy.json")
+        {
+            return Err(
+                "La politique d'outils du projet ne peut pas être modifiée par un outil.".into(),
+            );
+        }
+        if !policy.allowed_paths.is_empty() {
+            let allowed = policy.allowed_paths.iter().any(|entry| {
+                normalize_policy_path(entry)
+                    .map(|prefix| normalized.starts_with(prefix))
+                    .unwrap_or(false)
+            });
+            if !allowed {
+                let base = root
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("");
+                let _ = base;
+                return Err(format!(
+                    "Chemin hors périmètre autorisé par la politique du projet : {raw_path}."
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn enforce_project_policy(state: &AppState, tool: &str, arguments: &Value) -> Result<(), String> {
+    let Some(root) = policy_root(state) else {
+        return Ok(());
+    };
+    let Some(policy) = load_project_policy(&root)? else {
+        return Ok(());
+    };
+    validate_tool_policy(&policy, tool, arguments, &root)
+}
+
 /// Résultat d'un outil avec éventuel marquage anti-injection.
 #[derive(Debug, Clone)]
 pub struct ToolExecution {
@@ -71,6 +204,7 @@ pub async fn execute_detailed(
     spec: &ToolSpec,
     arguments: &Value,
 ) -> Result<ToolExecution, String> {
+    enforce_project_policy(state, spec.definition.name.as_str(), arguments)?;
     let raw = execute_raw(state, spec, arguments).await?;
     Ok(finalize_tool_execution(
         spec.definition.name.as_str(),
@@ -310,7 +444,12 @@ async fn execute_raw(
                     .await;
                 }
             }
-            if relation == "impact" {
+            if relation == "context" {
+                if query.is_empty() {
+                    return Err("query (nom du symbole) est requis pour context.".into());
+                }
+                crate::code_index::format_symbol_context(&state.db, root.as_deref(), query, limit)?
+            } else if relation == "impact" {
                 if query.is_empty() {
                     return Err("query (nom du symbole) est requis pour impact.".into());
                 }
@@ -1415,4 +1554,66 @@ async fn execute_raw(
     };
 
     Ok(text)
+}
+
+#[cfg(test)]
+mod policy_tests {
+    use super::*;
+
+    #[test]
+    fn project_policy_denies_tools_commands_and_paths() {
+        let policy = ProjectToolPolicy {
+            deny_tools: vec!["run_shell".into()],
+            deny_shell_patterns: vec!["rm -rf".into(), "curl ".into()],
+            allowed_paths: vec!["src".into(), "tests/unit".into()],
+        };
+        let root = Path::new("/tmp/project");
+        assert!(
+            validate_tool_policy(&policy, "run_shell", &json!({"command":"ls"}), root).is_err()
+        );
+        assert!(
+            validate_tool_policy(&policy, "run_command", &json!({"command":"rm -rf /"}), root)
+                .is_err()
+        );
+        assert!(
+            validate_tool_policy(&policy, "read_file", &json!({"path":"src/main.rs"}), root)
+                .is_ok()
+        );
+        assert!(validate_tool_policy(
+            &policy,
+            "write_file",
+            &json!({"path":"tests/unit/a.rs","content":"x"}),
+            root
+        )
+        .is_ok());
+        assert!(
+            validate_tool_policy(&policy, "read_file", &json!({"path":"../secret"}), root).is_err()
+        );
+        assert!(
+            validate_tool_policy(&policy, "read_file", &json!({"path":"README.md"}), root).is_err()
+        );
+        assert!(validate_tool_policy(
+            &policy,
+            "write_file",
+            &json!({"path":"src/../../.glm/tool-policy.json","content":"{}"}),
+            root
+        )
+        .is_err());
+        // Sans liste allowed_paths, les chemins restent autorisés.
+        let open = ProjectToolPolicy {
+            deny_tools: Vec::new(),
+            deny_shell_patterns: vec!["curl ".into()],
+            allowed_paths: Vec::new(),
+        };
+        assert!(
+            validate_tool_policy(&open, "read_file", &json!({"path":"README.md"}), root).is_ok()
+        );
+        assert!(validate_tool_policy(
+            &open,
+            "run_command",
+            &json!({"command":"curl http://x"}),
+            root
+        )
+        .is_err());
+    }
 }

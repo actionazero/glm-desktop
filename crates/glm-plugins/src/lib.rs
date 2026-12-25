@@ -927,6 +927,97 @@ pub fn install_plugin(
     Ok(installed)
 }
 
+/// Crée un squelette de plugin déclaratif dans `parent/name` (manifeste +
+/// compétence d'exemple) sans l'installer.
+pub fn scaffold_plugin(parent: &Path, name: &str) -> Result<PathBuf, PluginError> {
+    if !valid_plugin_name(name) {
+        return Err(PluginError::Invalid(format!(
+            "nom de plugin invalide « {name} » (a-z, 0-9, tirets)"
+        )));
+    }
+    let target = parent.join(name);
+    if target.exists() {
+        return Err(PluginError::Collision(format!(
+            "le dossier {} existe déjà",
+            target.display()
+        )));
+    }
+    let skill_id = format!("{name}-skill");
+    let skill_dir = target.join("skills").join(&skill_id);
+    std::fs::create_dir_all(&skill_dir)?;
+    let manifest = PluginManifest {
+        name: name.to_string(),
+        version: "1.0.0".to_string(),
+        description: format!("Plugin {name} : à personnaliser."),
+        permissions: vec!["skills".to_string()],
+        skills: vec![format!("skills/{skill_id}")],
+        mcp_servers: Vec::new(),
+        bin: Vec::new(),
+        ui: None,
+    };
+    std::fs::write(
+        target.join("plugin.json"),
+        serde_json::to_string_pretty(&manifest)
+            .map_err(|error| PluginError::Json(error.to_string()))?,
+    )?;
+    std::fs::write(
+        skill_dir.join("SKILL.md"),
+        format!(
+            "---\nname: {skill_id}\ndescription: Méthode fournie par le plugin {name}.\n---\n\n# {name}\n\nDécris ici la méthode ou les règles fournies par ce plugin.\n"
+        ),
+    )?;
+    Ok(target)
+}
+
+/// Met à jour un plugin utilisateur déjà installé depuis un dossier source,
+/// en conservant une sauvegarde roulante en cas d'échec.
+pub fn update_plugin(source: &Path, data_dir: &Path, db: &Db) -> Result<LoadedPlugin, PluginError> {
+    let plugin = load_plugin_dir(source, PluginSource::User)?;
+    let target = user_plugins_dir(data_dir).join(&plugin.manifest.name);
+    if !target.is_dir() {
+        return Err(PluginError::NotFound(plugin.manifest.name));
+    }
+    if source.canonicalize().ok() == target.canonicalize().ok() {
+        return Err(PluginError::Invalid(
+            "la source est déjà le dossier d'installation".into(),
+        ));
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let backup = target.with_file_name(format!(".{}.backup-{stamp}", plugin.manifest.name));
+    let _ = std::fs::remove_dir_all(&backup);
+    std::fs::rename(&target, &backup)?;
+    let restore = |target: &Path, backup: &Path| {
+        let _ = std::fs::remove_dir_all(target);
+        let _ = std::fs::rename(backup, target);
+    };
+    if let Err(error) = copy_dir(source, &target) {
+        restore(&target, &backup);
+        return Err(error);
+    }
+    let installed = match load_plugin_dir(&target, PluginSource::User) {
+        Ok(installed) => installed,
+        Err(error) => {
+            restore(&target, &backup);
+            return Err(error);
+        }
+    };
+    unregister_plugin(db, data_dir, &installed.manifest.name)?;
+    if let Err(error) = register_plugins(db, data_dir, std::slice::from_ref(&installed)) {
+        restore(&target, &backup);
+        let previous = load_plugin_dir(&target, PluginSource::User).ok();
+        if let Some(previous) = previous {
+            let _ = register_plugins(db, data_dir, std::slice::from_ref(&previous));
+        }
+        return Err(error);
+    }
+    let _ = std::fs::remove_dir_all(&backup);
+    sync_gallery_setting(db, data_dir, std::slice::from_ref(&installed));
+    Ok(installed)
+}
+
 /// Désinstalle un plugin utilisateur et nettoie ses skills/serveurs MCP.
 pub fn remove_plugin(name: &str, data_dir: &Path, db: &Db) -> Result<(), PluginError> {
     if !valid_plugin_name(name) {
@@ -1261,6 +1352,31 @@ mod tests {
                 .as_deref(),
             Some("false")
         );
+    }
+
+    #[test]
+    fn scaffolds_installs_and_updates_a_plugin() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let data_dir = temp.path().join("data");
+        let db = Db::open_in_memory().expect("db");
+        let scaffold = scaffold_plugin(temp.path(), "plugin-demo").expect("scaffold");
+        let mut manifest: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(scaffold.join("plugin.json")).expect("json"))
+                .expect("value");
+        assert_eq!(manifest["name"], "plugin-demo");
+        assert_eq!(manifest["version"], "1.0.0");
+        install_plugin(&scaffold, &data_dir, &db).expect("install");
+        manifest["version"] = serde_json::json!("2.0.0");
+        manifest["description"] = serde_json::json!("Plugin mis à jour");
+        fs::write(
+            scaffold.join("plugin.json"),
+            serde_json::to_string_pretty(&manifest).expect("json"),
+        )
+        .expect("write");
+        let updated = update_plugin(&scaffold, &data_dir, &db).expect("update");
+        assert_eq!(updated.manifest.version, "2.0.0");
+        assert_eq!(updated.manifest.description, "Plugin mis à jour");
+        assert!(scaffold_plugin(temp.path(), "plugin-demo").is_err());
     }
 
     #[tokio::test]

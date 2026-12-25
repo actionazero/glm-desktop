@@ -71,6 +71,23 @@ export function SettingsPlugins() {
     }
   }
 
+  async function update() {
+    if (!path.trim()) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await invoke<PluginView>("plugin_update", { path: path.trim() });
+      setNotice(t("settings.plugins.updatedNotice", { name: updated.name }));
+      await load();
+      await refreshPluginViews();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function remove(plugin: PluginView) {
     setPendingRemove(null);
     setBusy(true);
@@ -122,6 +139,14 @@ export function SettingsPlugins() {
           >
             <Puzzle size={13} />
             {t("settings.plugins.install")}
+          </button>
+          <button
+            type="button"
+            className="cta-button"
+            disabled={busy || !path.trim()}
+            onClick={() => void update()}
+          >
+            {t("settings.plugins.update")}
           </button>
         </div>
       </div>

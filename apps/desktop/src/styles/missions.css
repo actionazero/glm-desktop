@@ -624,3 +624,45 @@
   min-height: 52px;
   resize: vertical;
 }
+
+.mission-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mission-event {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  font-size: var(--text-xs);
+  color: var(--text-2);
+}
+
+.mission-event time {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-3);
+}
+
+.mission-event strong {
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.mission-event.is-task_failed strong,
+.mission-event.is-canceled strong {
+  color: var(--danger);
+}
+
+.mission-event.is-task_done strong,
+.mission-event.is-verification strong {
+  color: var(--success);
+}

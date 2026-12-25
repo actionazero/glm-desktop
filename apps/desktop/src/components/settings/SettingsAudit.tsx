@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { save } from "@tauri-apps/plugin-dialog";
 import { RefreshCw, ShieldAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
@@ -6,6 +7,7 @@ import type {
   AuditEventItem,
   AuditToolCallItem,
   ConnectionEventItem,
+  ObservabilityMetrics,
 } from "@glm/shared";
 import { translate, type MessageKey } from "../../i18n";
 import { errorMessage } from "../../lib/tauri";
@@ -125,6 +127,9 @@ export function SettingsAudit() {
   const [toolCalls, setToolCalls] = useState<AuditToolCallItem[]>([]);
   const [connectionEvents, setConnectionEvents] = useState<ConnectionEventItem[]>([]);
   const [chain, setChain] = useState<AuditChainReport | null>(null);
+  const [metrics, setMetrics] = useState<ObservabilityMetrics | null>(null);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [filter, setFilter] = useState<JournalFilter>("all");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -133,18 +138,27 @@ export function SettingsAudit() {
     setLoading(true);
     setError(null);
     try {
-      const [eventsResult, callsResult, connectionsResult, chainResult] = await Promise.allSettled([
-        invoke<AuditEventItem[]>("audit_events", { limit: 100 }),
-        invoke<AuditToolCallItem[]>("audit_tool_calls", { limit: 200 }),
-        invoke<ConnectionEventItem[]>("connection_events", { limit: 50 }),
-        invoke<AuditChainReport>("audit_verify"),
-      ]);
+      const [eventsResult, callsResult, connectionsResult, chainResult, metricsResult] =
+        await Promise.allSettled([
+          invoke<AuditEventItem[]>("audit_events", { limit: 100 }),
+          invoke<AuditToolCallItem[]>("audit_tool_calls", { limit: 200 }),
+          invoke<ConnectionEventItem[]>("connection_events", { limit: 50 }),
+          invoke<AuditChainReport>("audit_verify"),
+          invoke<ObservabilityMetrics>("observability_metrics"),
+        ]);
       if (eventsResult.status === "fulfilled") setEvents(eventsResult.value);
       if (callsResult.status === "fulfilled") setToolCalls(callsResult.value);
       if (connectionsResult.status === "fulfilled") {
         setConnectionEvents(connectionsResult.value);
       }
       if (chainResult.status === "fulfilled") setChain(chainResult.value);
+      if (
+        metricsResult.status === "fulfilled" &&
+        metricsResult.value &&
+        metricsResult.value.counts
+      ) {
+        setMetrics(metricsResult.value);
+      }
       const firstError = [eventsResult, callsResult, connectionsResult].find(
         (result) => result.status === "rejected",
       );
@@ -170,6 +184,26 @@ export function SettingsAudit() {
       dateStyle: "short",
       timeStyle: "medium",
     });
+  async function exportAudit() {
+    setExportBusy(true);
+    setError(null);
+    setExportNotice(null);
+    try {
+      const path = await save({
+        title: t("settings.audit.export"),
+        defaultPath: `glm-audit-${new Date().toISOString().slice(0, 10)}.json`,
+        filters: [{ name: "JSON", extensions: ["json"] }],
+      });
+      if (!path) return;
+      const written = await invoke<string>("audit_export", { path });
+      setExportNotice(t("settings.audit.exported", { path: written }));
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setExportBusy(false);
+    }
+  }
+
   const formatStatus = (status: string) => {
     if (status === "done") return t("settings.audit.status.done");
     if (status === "denied") return t("settings.audit.status.denied");
@@ -184,11 +218,64 @@ export function SettingsAudit() {
           <h3>{t("settings.section.audit")}</h3>
           <p className="settings-footnote">{t("settings.audit.intro")}</p>
         </div>
-        <button type="button" className="cta-button" disabled={loading} onClick={() => void load()}>
-          <RefreshCw size={13} />
-          {t("settings.audit.refresh")}
-        </button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button
+            type="button"
+            className="cta-button"
+            disabled={exportBusy}
+            onClick={() => void exportAudit()}
+          >
+            {exportBusy ? t("settings.audit.exporting") : t("settings.audit.export")}
+          </button>
+          <button
+            type="button"
+            className="cta-button"
+            disabled={loading}
+            onClick={() => void load()}
+          >
+            <RefreshCw size={13} />
+            {t("settings.audit.refresh")}
+          </button>
+        </div>
       </div>
+
+      {exportNotice && (
+        <p className="settings-footnote" role="status">
+          {exportNotice}
+        </p>
+      )}
+      {metrics && (
+        <div className="stats-grid">
+          <div>
+            <span>{t("data.count.sessions")}</span>
+            <strong>{metrics.counts.sessions}</strong>
+          </div>
+          <div>
+            <span>{t("data.count.messages")}</span>
+            <strong>{metrics.counts.messages}</strong>
+          </div>
+          <div>
+            <span>{t("data.count.documents")}</span>
+            <strong>{metrics.counts.documents}</strong>
+          </div>
+          <div>
+            <span>{t("settings.audit.metricsCodeFiles")}</span>
+            <strong>{metrics.codeFiles}</strong>
+          </div>
+          <div>
+            <span>{t("settings.audit.metricsCodeSymbols")}</span>
+            <strong>{metrics.codeSymbols}</strong>
+          </div>
+          <div>
+            <span>{t("settings.audit.metricsAuditEvents")}</span>
+            <strong>{metrics.auditEvents}</strong>
+          </div>
+          <div>
+            <span>{t("settings.audit.metricsSchema")}</span>
+            <strong>v{metrics.schemaVersion}</strong>
+          </div>
+        </div>
+      )}
 
       <div className="settings-audit-filters">
         <label>

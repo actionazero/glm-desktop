@@ -98,6 +98,17 @@ pub fn plugin_install(state: State<'_, AppState>, path: String) -> Result<Plugin
 }
 
 #[tauri::command(async)]
+pub fn plugin_update(state: State<'_, AppState>, path: String) -> Result<PluginView, String> {
+    let source = std::path::Path::new(path.trim());
+    if path.trim().is_empty() {
+        return Err("Chemin du plugin vide.".into());
+    }
+    let updated = glm_plugins::update_plugin(source, &data_dir(), &state.db)
+        .map_err(|error| error.to_string())?;
+    Ok(plugin_view(&updated))
+}
+
+#[tauri::command(async)]
 pub fn plugin_remove(state: State<'_, AppState>, name: String) -> Result<(), String> {
     glm_plugins::remove_plugin(&name, &data_dir(), &state.db).map_err(|error| error.to_string())
 }

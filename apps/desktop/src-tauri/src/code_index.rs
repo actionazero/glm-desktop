@@ -666,6 +666,43 @@ pub fn format_impact(
     ))
 }
 
+/// Contexte complet d'un symbole : définitions, appelants, appelés et imports
+/// correspondants (briques « Ask the repo » sans lecture de fichiers entiers).
+pub fn format_symbol_context(
+    db: &Db,
+    root: Option<&str>,
+    symbol: &str,
+    limit: u32,
+) -> Result<String, String> {
+    let symbol = symbol.trim();
+    if symbol.is_empty() {
+        return Err("Nom du symbole requis pour relation=context.".into());
+    }
+    let limit = limit.clamp(1, 100);
+    let symbols = db
+        .code_search_symbols(root, symbol, None, limit)
+        .map_err(|error| error.to_string())?;
+    let callers = db
+        .code_search_calls(root, symbol, "callers", limit)
+        .map_err(|error| error.to_string())?;
+    let callees = db
+        .code_search_calls(root, symbol, "callees", limit)
+        .map_err(|error| error.to_string())?;
+    let imports = db
+        .code_search_imports(root, symbol, limit)
+        .map_err(|error| error.to_string())?;
+    let mut out = format!("Contexte du symbole `{symbol}` :\n");
+    out.push_str("\n## Définitions\n");
+    out.push_str(&format_symbols(&symbols));
+    out.push_str("\n## Appelants\n");
+    out.push_str(&format_calls_resolved(db, root, &callers, "callers"));
+    out.push_str("\n## Appelés\n");
+    out.push_str(&format_calls_resolved(db, root, &callees, "callees"));
+    out.push_str("\n## Imports\n");
+    out.push_str(&format_imports(&imports));
+    Ok(out)
+}
+
 /// Formate un résultat de recherche de symboles pour l'agent.
 pub fn format_symbols(symbols: &[CodeSymbolRecord]) -> String {
     if symbols.is_empty() {
@@ -988,6 +1025,11 @@ fn helper(value: usize) -> usize {
         assert!(format_impact(&db, Some(&root_key), "inconnu", 3)
             .expect("impact vide")
             .contains("Aucun appelant"));
+        let context = format_symbol_context(&db, Some(&root_key), "alpha", 10).expect("context");
+        assert!(context.contains("Définitions"), "{context}");
+        assert!(context.contains("alpha"), "{context}");
+        assert!(context.contains("gamma → alpha"), "{context}");
+        assert!(context.contains("alpha → beta"), "{context}");
         std::fs::remove_file(root.join("src/lib.rs")).expect("remove");
         let third = index_repository(&db, root, false).expect("index 3");
         assert_eq!(third.files_removed, 1);

@@ -85,6 +85,16 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.26.0" date="2026-12-25">
+      <description>
+        <ul>
+          <li>Mission execution timeline and shareable HTML report export</li>
+          <li>Per-project tool policies and symbol context for code intelligence</li>
+          <li>Plugin update manager and CLI scaffold command</li>
+          <li>Audit JSON export and observability metrics dashboard</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.25.0" date="2026-12-25">
       <description>
         <ul>

@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use glm_plugins::{
     default_examples_dir, install_plugin, load_plugin_dir, load_plugins, remove_plugin,
-    PluginError, PluginSource,
+    scaffold_plugin, update_plugin, PluginError, PluginSource,
 };
 
 use crate::args::{unknown, Global};
@@ -16,6 +16,8 @@ pub enum PluginsCommand {
     List,
     Check(PathBuf),
     Install(PathBuf),
+    Update(PathBuf),
+    New(String),
     Remove(String),
     Help,
 }
@@ -49,6 +51,24 @@ pub fn parse_plugins(args: &[String]) -> Result<PluginsCommand, String> {
             }
             Ok(PluginsCommand::Install(PathBuf::from(path)))
         }
+        "update" => {
+            let path = args
+                .get(1)
+                .ok_or_else(|| "Usage : glm plugins update <dossier-plugin>".to_string())?;
+            if args.len() > 2 {
+                return Err(unknown(&args[2]));
+            }
+            Ok(PluginsCommand::Update(PathBuf::from(path)))
+        }
+        "new" | "scaffold" => {
+            let name = args
+                .get(1)
+                .ok_or_else(|| "Usage : glm plugins new <nom-plugin>".to_string())?;
+            if args.len() > 2 {
+                return Err(unknown(&args[2]));
+            }
+            Ok(PluginsCommand::New(name.clone()))
+        }
         "remove" => {
             let name = args
                 .get(1)
@@ -60,7 +80,7 @@ pub fn parse_plugins(args: &[String]) -> Result<PluginsCommand, String> {
         }
         "help" | "--help" | "-h" => Ok(PluginsCommand::Help),
         other => Err(format!(
-            "Commande plugins inconnue : {other}\nUtilisez `glm plugins list|check|install|remove`."
+            "Commande plugins inconnue : {other}\nUtilisez `glm plugins list|check|install|update|new|remove`."
         )),
     }
 }
@@ -73,6 +93,8 @@ Usage :
   glm plugins list                 Liste les plugins utilisateur et exemples
   glm plugins check <dossier>      Valide un manifeste plugin.json et ses fichiers
   glm plugins install <dossier>    Installe et enregistre skills + serveurs MCP
+  glm plugins update <dossier>     Met à jour un plugin installé (sauvegarde roulante)
+  glm plugins new <nom>            Crée un squelette de plugin dans ./<nom>
   glm plugins remove <nom>         Désinstalle un plugin et nettoie skills/MCP
 
 Répertoires scannés : ~/.local/share/glm-desktop/plugins/ et examples/ du dépôt.
@@ -204,6 +226,42 @@ pub fn run(global: &Global, args: &[String]) -> ExitCode {
                 }
             }
         }
+        PluginsCommand::Update(path) => {
+            let db = match open_db(global) {
+                Ok(db) => db,
+                Err(error) => {
+                    eprintln!("{error}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let data_dir = glm_core::data_dir();
+            match update_plugin(&path, &data_dir, &db) {
+                Ok(plugin) => {
+                    println!("{}", render_plugin(&plugin));
+                    println!(
+                        "Plugin mis à jour. Redémarrez GLM Desktop pour recharger ses composants."
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    eprintln!("Mise à jour plugin impossible : {error}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        PluginsCommand::New(name) => {
+            match scaffold_plugin(std::path::Path::new("."), &name) {
+                Ok(path) => {
+                    println!("Squelette créé : {}", path.display());
+                    println!("Complétez plugin.json et SKILL.md, puis validez avec `glm plugins check {}`.", path.display());
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    eprintln!("Création du plugin impossible : {error}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         PluginsCommand::Remove(name) => {
             let db = match open_db(global) {
                 Ok(db) => db,
@@ -252,6 +310,14 @@ mod tests {
         assert_eq!(
             parse_plugins(&["remove".into(), "plugin-hello".into()]).expect("remove"),
             PluginsCommand::Remove("plugin-hello".into())
+        );
+        assert_eq!(
+            parse_plugins(&["update".into(), "/tmp/p".into()]).expect("update"),
+            PluginsCommand::Update(PathBuf::from("/tmp/p"))
+        );
+        assert_eq!(
+            parse_plugins(&["new".into(), "mon-plugin".into()]).expect("new"),
+            PluginsCommand::New("mon-plugin".into())
         );
         assert!(parse_plugins(&["check".into()]).is_err());
         assert!(parse_plugins(&["remove".into()]).is_err());

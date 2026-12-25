@@ -1050,3 +1050,21 @@ la flotte) sont désormais câblés côté UI.
 - **Synchronisation** : `backup.syncDirectory` copie atomiquement le dernier
   bundle automatique chiffré vers `glm-sync-latest.glmbackup` (dossier
   Nextcloud/WebDAV/partagé), réglable dans Réglages → Données.
+
+
+## 2.26.0 — Timeline, politique projet et observabilité
+
+- **Missions** : `MissionState.events` horodaté (création, tâches, intégration,
+  vérification, replan, annulation, fin), affiché dans la vue Missions ;
+  `mission_export_html` génère un rapport HTML autonome échappé.
+- **Sécurité** : `.glm/tool-policy.json` (`deny_tools`, `deny_shell_patterns`,
+  `allowed_paths`) vérifié dans `execute_detailed` avant chaque outil ; le
+  fichier de politique ne peut pas être modifié par un outil.
+- **Code** : `code_search relation=context` agrège définitions, appelants,
+  appelés et imports d'un symbole.
+- **Plugins** : `scaffold_plugin` (`glm plugins new`), `update_plugin`
+  (`glm plugins update`, sauvegarde roulante), commande `plugin_update` et
+  bouton UI ; gestionnaire SettingsPlugins complété.
+- **Audit & métriques** : `audit_export` (JSON avec chaîne vérifiée),
+  `observability_metrics` (compteurs, index de code, audit, schéma) et affichage
+  dans Réglages → Audit.
