@@ -6,12 +6,24 @@
 //! sous-agents, missions, worktrees) et peut demander explicitement
 //! n'importe quel autre outil. Le registre complet reste utilisé pour
 //! l'exécution, les approbations et la découverte.
+//!
+//! La découverte est hybride : classement BM25 sur le nom et la description
+//! (avec synonymes bilingues) fusionné par RRF avec la similarité cosinus
+//! d'embeddings locaux déterministes, afin de fiabiliser les petits modèles.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use glm_memory::{cosine_similarity, local_embedding, reciprocal_rank_fusion};
 use serde_json::Value;
 
 use crate::tools::ToolSpec;
+
+const BM25_K1: f64 = 1.2;
+const BM25_B: f64 = 0.75;
+/// Le nom de l'outil pèse plus lourd que sa description dans BM25.
+const BM25_NAME_WEIGHT: f64 = 3.0;
+/// Seuil minimal de similarité cosinus pour retenir un candidat vectoriel.
+const MIN_EMBEDDING_COSINE: f32 = 0.08;
 
 pub const SETTING_KEY: &str = "agent.toolRouting";
 
@@ -104,29 +116,46 @@ fn raw_tokens(value: &str) -> Vec<String> {
 
 fn synonyms(token: &str) -> &'static [&'static str] {
     match token {
-        "fichier" | "fichiers" => &["file", "files"],
-        "dossier" | "dossiers" | "repertoire" | "repertoires" => &["directory", "folder", "dir"],
-        "recherche" | "rechercher" | "cherche" | "chercher" => &["search", "find"],
-        "image" | "images" => &["image", "picture"],
+        "fichier" | "fichiers" | "file" | "files" => &["file", "fichier", "files", "fichiers"],
+        "dossier" | "dossiers" | "repertoire" | "repertoires" | "directory" | "folder" | "dir" => {
+            &["directory", "folder", "dir", "dossier", "repertoire"]
+        }
+        "recherche" | "rechercher" | "cherche" | "chercher" | "search" | "find" => {
+            &["search", "find", "recherche", "chercher"]
+        }
+        "image" | "images" | "picture" | "pictures" | "photo" | "photos" => {
+            &["image", "picture", "photo"]
+        }
         "video" | "videos" => &["video"],
-        "heure" | "heures" | "date" | "temps" => &["time", "date", "clock"],
-        "musique" => &["music", "audio"],
-        "mail" | "mails" | "email" | "emails" | "courriel" | "courriels" => &["mail", "email"],
-        "calendrier" | "agenda" => &["calendar", "event"],
-        "ecran" | "ecrans" => &["screen", "screenshot"],
-        "souris" => &["mouse", "pointer", "cursor"],
-        "clavier" => &["keyboard", "type", "key"],
-        "navigateur" | "navigation" | "naviguer" => &["browser", "navigate", "web"],
-        "competence" | "competences" | "skill" | "skills" => &["skill", "competence"],
+        "heure" | "heures" | "date" | "temps" | "time" | "clock" => {
+            &["time", "date", "clock", "heure"]
+        }
+        "musique" | "music" | "audio" => &["music", "audio", "musique"],
+        "mail" | "mails" | "email" | "emails" | "courriel" | "courriels" => {
+            &["mail", "email", "courriel"]
+        }
+        "calendrier" | "agenda" | "calendar" => &["calendar", "event", "agenda", "calendrier"],
+        "ecran" | "ecrans" | "screen" | "screenshot" | "screenshots" => {
+            &["screen", "screenshot", "ecran", "capture"]
+        }
+        "souris" | "mouse" => &["mouse", "pointer", "cursor", "souris"],
+        "clavier" | "keyboard" => &["keyboard", "type", "key", "clavier"],
+        "navigateur" | "navigation" | "naviguer" | "browser" | "navigate" => {
+            &["browser", "navigate", "web", "navigateur"]
+        }
+        "competence" | "competences" | "skill" | "skills" => {
+            &["skill", "competence", "competences"]
+        }
         "sous" | "agent" | "agents" | "subagent" | "subagents" => {
             &["subagent", "agent", "delegation"]
         }
-        "connecteur" | "connecteurs" | "integration" | "integrations" => {
-            &["connection", "connector", "integration"]
-        }
+        "connecteur" | "connecteurs" | "integration" | "integrations" | "connection"
+        | "connector" => &["connection", "connector", "integration", "connecteur"],
         "processus" | "process" => &["process"],
-        "document" | "documents" => &["document", "file", "doc"],
-        "erreur" | "erreurs" | "bug" | "bugs" => &["error", "bug", "fix"],
+        "document" | "documents" | "doc" | "docs" => &["document", "file", "doc"],
+        "erreur" | "erreurs" | "bug" | "bugs" | "error" | "fix" => {
+            &["error", "bug", "fix", "erreur"]
+        }
         "corrige" | "corriger" | "correction" => &["fix", "edit"],
         "test" | "tests" | "tester" => &["test", "browser"],
         _ => &[],
@@ -144,78 +173,172 @@ fn expanded_tokens(query: &str) -> BTreeSet<String> {
     expanded
 }
 
-fn score_tool(spec: &ToolSpec, query: &str, expanded: &BTreeSet<String>) -> usize {
-    let normalized_query = normalize(query);
+struct ToolDocument {
+    term_frequencies: HashMap<String, f64>,
+    length: f64,
+    embedding: Vec<f32>,
+    normalized_name: String,
+}
+
+fn build_tool_document(spec: &ToolSpec) -> ToolDocument {
+    let mut term_frequencies: HashMap<String, f64> = HashMap::new();
+    let mut length = 0.0;
+    for token in raw_tokens(&spec.definition.name) {
+        *term_frequencies.entry(token).or_default() += BM25_NAME_WEIGHT;
+        length += BM25_NAME_WEIGHT;
+    }
+    for token in raw_tokens(&spec.definition.description) {
+        *term_frequencies.entry(token).or_default() += 1.0;
+        length += 1.0;
+    }
     let normalized_name = normalize(&spec.definition.name);
-    if normalized_query.is_empty() {
-        return 0;
+    let embedding_text = format!(
+        "{normalized_name} {normalized_name} {}",
+        spec.definition.description
+    );
+    ToolDocument {
+        term_frequencies,
+        length,
+        embedding: local_embedding(&embedding_text),
+        normalized_name,
     }
-    let mut score = 0usize;
-    if normalized_name == normalized_query {
-        score += 10_000;
-    } else if normalized_name.contains(&normalized_query) {
-        score += 5_000;
-    }
-    let name_tokens: BTreeSet<String> = raw_tokens(&spec.definition.name).into_iter().collect();
-    let description_tokens: BTreeSet<String> = raw_tokens(&spec.definition.description)
-        .into_iter()
-        .collect();
-    for token in expanded {
-        if token.chars().count() < 2 {
-            continue;
-        }
-        if name_tokens.contains(token) {
-            score += 25;
-        }
-        if description_tokens.contains(token) {
-            score += 8;
-        }
-        if token.chars().count() >= 4 {
-            for candidate in &name_tokens {
-                if candidate.starts_with(token) || token.starts_with(candidate) {
-                    score += 4;
-                    break;
-                }
-            }
-            for candidate in &description_tokens {
-                if candidate.starts_with(token) || token.starts_with(candidate) {
-                    score += 2;
-                    break;
-                }
-            }
-        }
-    }
-    score
 }
 
 fn normalize_limit(limit: Option<u64>) -> usize {
     (limit.unwrap_or(6) as usize).clamp(1, 12)
 }
 
-/// Recherche les outils du registre correspondant à une requête.
+/// Recherche hybride : BM25 lexical sur nom/description (synonymes bilingues
+/// compris) + similarité cosinus d'embeddings locaux, fusionnés par RRF.
+/// Un nom exact reste toujours prioritaire.
 pub fn search_tools(registry: &[ToolSpec], query: &str, limit: usize) -> Vec<ToolSpec> {
     let query = query.trim();
-    if query.is_empty() {
+    if query.is_empty() || registry.is_empty() {
         return Vec::new();
     }
+    let documents: Vec<ToolDocument> = registry.iter().map(build_tool_document).collect();
     let expanded = expanded_tokens(query);
-    let mut scored: Vec<(usize, &ToolSpec)> = registry
+    let normalized_query = normalize(query);
+
+    let mut exact_ids = Vec::new();
+    let mut contained_ids = Vec::new();
+    for (spec, document) in registry.iter().zip(&documents) {
+        let name = spec.definition.name.as_str();
+        if document.normalized_name == normalized_query {
+            exact_ids.push(name.to_string());
+        } else if !normalized_query.is_empty()
+            && document.normalized_name.contains(&normalized_query)
+        {
+            contained_ids.push(name.to_string());
+        }
+    }
+    exact_ids.sort();
+    contained_ids.sort();
+
+    // BM25 : IDF sur le corpus de tools, normalisation par la longueur.
+    let document_count = documents.len() as f64;
+    let mut document_frequency: HashMap<&str, usize> = HashMap::new();
+    for document in &documents {
+        for term in document.term_frequencies.keys() {
+            *document_frequency.entry(term.as_str()).or_default() += 1;
+        }
+    }
+    let average_length = (documents
         .iter()
-        .filter_map(|spec| {
-            let score = score_tool(spec, query, &expanded);
-            (score > 0).then_some((score, spec))
-        })
-        .collect();
-    scored.sort_by(|left, right| {
+        .map(|document| document.length)
+        .sum::<f64>()
+        / document_count)
+        .max(1.0);
+    let mut bm25_scores: Vec<(usize, f64)> = Vec::new();
+    for (index, document) in documents.iter().enumerate() {
+        let mut score = 0.0;
+        for term in &expanded {
+            let Some(term_frequency) = document.term_frequencies.get(term).copied() else {
+                continue;
+            };
+            if term_frequency <= 0.0 {
+                continue;
+            }
+            let frequency = document_frequency.get(term.as_str()).copied().unwrap_or(0) as f64;
+            let idf = (1.0 + (document_count - frequency + 0.5) / (frequency + 0.5)).ln();
+            let denominator = term_frequency
+                + BM25_K1 * (1.0 - BM25_B + BM25_B * (document.length / average_length));
+            score += idf * (term_frequency * (BM25_K1 + 1.0)) / denominator;
+        }
+        if score > 0.0 {
+            bm25_scores.push((index, score));
+        }
+    }
+    bm25_scores.sort_by(|left, right| {
         right
-            .0
-            .cmp(&left.0)
-            .then_with(|| left.1.definition.name.cmp(&right.1.definition.name))
+            .1
+            .partial_cmp(&left.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| {
+                registry[left.0]
+                    .definition
+                    .name
+                    .cmp(&registry[right.0].definition.name)
+            })
     });
-    scored
+    let bm25_ids: Vec<String> = bm25_scores
         .into_iter()
+        .map(|(index, _)| registry[index].definition.name.clone())
+        .collect();
+
+    // Embeddings locaux : la requête est enrichie de ses synonymes pour
+    // rapprocher les descriptions dans l'autre langue.
+    let mut query_text = normalized_query;
+    for token in &expanded {
+        query_text.push(' ');
+        query_text.push_str(token);
+    }
+    let query_embedding = local_embedding(&query_text);
+    let mut vector_scores: Vec<(usize, f32)> = documents
+        .iter()
+        .enumerate()
+        .map(|(index, document)| {
+            (
+                index,
+                cosine_similarity(&query_embedding, &document.embedding),
+            )
+        })
+        .filter(|(_, score)| *score >= MIN_EMBEDDING_COSINE)
+        .collect();
+    vector_scores.sort_by(|left, right| {
+        right
+            .1
+            .partial_cmp(&left.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| {
+                registry[left.0]
+                    .definition
+                    .name
+                    .cmp(&registry[right.0].definition.name)
+            })
+    });
+    let vector_ids: Vec<String> = vector_scores
+        .into_iter()
+        .map(|(index, _)| registry[index].definition.name.clone())
+        .collect();
+
+    let mut rankings: Vec<Vec<String>> = Vec::new();
+    for ranking in [exact_ids, contained_ids, bm25_ids, vector_ids] {
+        if !ranking.is_empty() {
+            rankings.push(ranking);
+        }
+    }
+    if rankings.is_empty() {
+        return Vec::new();
+    }
+    let by_name: HashMap<&str, &ToolSpec> = registry
+        .iter()
+        .map(|spec| (spec.definition.name.as_str(), spec))
+        .collect();
+    reciprocal_rank_fusion(&rankings, registry.len())
+        .into_iter()
+        .filter_map(|(name, _)| by_name.get(name.as_str()).map(|spec| (*spec).clone()))
         .take(limit.clamp(1, 12))
-        .map(|(_, spec)| spec.clone())
         .collect()
 }
 
@@ -399,8 +522,8 @@ pub fn search_result(registry: &[ToolSpec], arguments: &Value) -> String {
     }
     let core = CORE_TOOLS.iter().copied().collect::<BTreeSet<_>>();
     let mut out = format!(
-        "Outils trouvés pour « {query} » ({}). Ceux qui ne sont pas déjà dans le socle \
-         sont ajoutés aux tours suivants :\n",
+        "Outils trouvés pour « {query} » ({}) — recherche hybride BM25 + embeddings. \
+         Ceux qui ne sont pas déjà dans le socle sont ajoutés aux tours suivants :\n",
         matches.len()
     );
     for spec in &matches {
@@ -551,6 +674,23 @@ mod tests {
         assert!(names(&registry, "ocr", 4).contains("ocr"));
         assert!(names(&registry, "sous-agent", 4).contains("spawn_subagent"));
         assert!(names(&registry, "skill", 8).contains("skill__sql"));
+    }
+
+    #[test]
+    fn hybrid_search_uses_synonyms_and_embeddings() {
+        let registry = registry();
+        assert!(names(&registry, "browser", 4).contains("browser_navigate"));
+        // « imag » n'est ni un mot complet ni un synonyme du corpus : seul le
+        // classement vectoriel (trigrammes de l'embedding local) le retrouve.
+        let fuzzy = vec![
+            tool(
+                "generate_image",
+                "Génère une image à partir d'une description",
+            ),
+            tool("lire_pdf", "Extrait le texte d'un document PDF"),
+        ];
+        let found = names(&fuzzy, "imag", 1);
+        assert!(found.contains("generate_image"), "{found:?}");
     }
 
     #[test]

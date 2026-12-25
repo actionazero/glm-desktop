@@ -1,16 +1,21 @@
 //! Sauvegarde/restauration complète des données (bundle `.glmbackup`).
 //!
-//! Le bundle est une archive ZIP contenant :
+//! Chaque nouveau bundle est un fichier chiffré **age** (phrase secrète,
+//! scrypt) contenant une archive ZIP avec :
 //! - `manifest.json` (version, schéma, compteurs, empreinte SHA256 de la base) ;
 //! - `glm.db` (instantané cohérent produit par l'API backup de SQLite) ;
 //! - `secrets.json` uniquement si l'utilisateur a explicitement demandé
-//!   l'inclusion des secrets (désactivé par défaut, valeurs en clair dans le
-//!   ZIP : l'UI affiche un avertissement et demande confirmation).
+//!   l'inclusion des secrets (désactivé par défaut ; l'UI affiche un
+//!   avertissement et demande confirmation).
+//!
+//! Les anciens bundles ZIP non chiffrés (format v1) restent lisibles à la
+//! restauration ; la détection se fait par l'en-tête du fichier.
 
 use std::collections::BTreeSet;
-use std::io::{Read, Write};
+use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 
+use age::secrecy::SecretString;
 use glm_memory::backup::{DataCounts, RestoreMode, SnapshotInspection};
 use glm_memory::{now_ms, Db};
 use serde::{Deserialize, Serialize};
@@ -21,8 +26,10 @@ use zip::{ZipArchive, ZipWriter};
 use crate::secrets;
 
 pub const BACKUP_FORMAT: &str = "glm-desktop-backup";
-pub const BACKUP_FORMAT_VERSION: u32 = 1;
+pub const BACKUP_FORMAT_VERSION: u32 = 2;
 pub const BACKUP_EXTENSION: &str = "glmbackup";
+pub const MIN_BACKUP_PASSPHRASE_CHARS: usize = 8;
+const AGE_HEADER_MAGIC: &[u8] = b"age-encryption.org/v1";
 const MAX_BUNDLE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
 const MAX_SECRETS_BYTES: u64 = 4 * 1024 * 1024;
@@ -36,6 +43,8 @@ pub struct BackupManifest {
     pub schema_version: i64,
     pub created_at: i64,
     pub includes_secrets: bool,
+    #[serde(default)]
+    pub encrypted: bool,
     pub counts: DataCounts,
     pub database_sha256: String,
     #[serde(default)]
@@ -57,6 +66,7 @@ pub struct BackupExportResult {
     pub counts: DataCounts,
     pub includes_secrets: bool,
     pub secrets_exported: usize,
+    pub encrypted: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -68,6 +78,7 @@ pub struct BackupInspectResult {
     pub inspection: SnapshotInspection,
     pub current_counts: DataCounts,
     pub warnings: Vec<String>,
+    pub encrypted: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -107,7 +118,80 @@ pub struct DataDoctorReport {
     pub last_export_at: Option<i64>,
     pub last_export_path: Option<String>,
     pub last_bundle_integrity: Option<bool>,
+    pub last_bundle_encrypted: Option<bool>,
     pub last_restore_at: Option<i64>,
+}
+
+fn validate_passphrase(passphrase: &str) -> Result<(), String> {
+    if passphrase.chars().count() < MIN_BACKUP_PASSPHRASE_CHARS {
+        return Err(format!(
+            "La phrase secrète de chiffrement doit contenir au moins {MIN_BACKUP_PASSPHRASE_CHARS} caractères (age)."
+        ));
+    }
+    Ok(())
+}
+
+fn is_age_encrypted_file(path: &Path) -> Result<bool, String> {
+    let mut file = std::fs::File::open(path).map_err(|error| error.to_string())?;
+    let mut probe = [0u8; 32];
+    let read = file.read(&mut probe).map_err(|error| error.to_string())?;
+    Ok(probe[..read].starts_with(AGE_HEADER_MAGIC))
+}
+
+fn encrypt_age_file(source: &Path, target: &Path, passphrase: &str) -> Result<(), String> {
+    let encryptor =
+        age::Encryptor::with_user_passphrase(SecretString::from(passphrase.to_string()));
+    let output = std::fs::File::create(target)
+        .map_err(|error| format!("Création de la sauvegarde chiffrée impossible : {error}"))?;
+    let mut writer = encryptor
+        .wrap_output(BufWriter::new(output))
+        .map_err(|error| format!("Chiffrement age impossible : {error}"))?;
+    let mut input = std::fs::File::open(source).map_err(|error| error.to_string())?;
+    std::io::copy(&mut input, &mut writer)
+        .map_err(|error| format!("Chiffrement age impossible : {error}"))?;
+    let mut buffered = writer
+        .finish()
+        .map_err(|error| format!("Finalisation du chiffrement age impossible : {error}"))?;
+    buffered
+        .flush()
+        .map_err(|error| format!("Écriture de la sauvegarde chiffrée impossible : {error}"))
+}
+
+fn decrypt_age_file(source: &Path, target: &Path, passphrase: &str) -> Result<(), String> {
+    let input = std::fs::File::open(source).map_err(|error| error.to_string())?;
+    let decryptor = age::Decryptor::new(BufReader::new(input))
+        .map_err(|error| format!("Archive age invalide : {error}"))?;
+    let identity = age::scrypt::Identity::new(SecretString::from(passphrase.to_string()));
+    let mut reader = decryptor
+        .decrypt(std::iter::once(&identity as &dyn age::Identity))
+        .map_err(|error| match error {
+            age::DecryptError::NoMatchingKeys
+            | age::DecryptError::KeyDecryptionFailed
+            | age::DecryptError::DecryptionFailed => {
+                "Phrase secrète incorrecte pour cette sauvegarde chiffrée.".to_string()
+            }
+            other => format!("Déchiffrement age impossible : {other}"),
+        })?;
+    let mut output = std::fs::File::create(target)
+        .map_err(|error| format!("Écriture de l'archive déchiffrée impossible : {error}"))?;
+    let mut total: u64 = 0;
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let read = reader.read(&mut buffer).map_err(|error| {
+            format!("Archive chiffrée corrompue ou phrase secrète incorrecte : {error}")
+        })?;
+        if read == 0 {
+            break;
+        }
+        total += read as u64;
+        if total > MAX_BUNDLE_BYTES {
+            return Err("Archive déchiffrée trop volumineuse.".into());
+        }
+        output
+            .write_all(&buffer[..read])
+            .map_err(|error| format!("Écriture de l'archive déchiffrée impossible : {error}"))?;
+    }
+    Ok(())
 }
 
 fn sha256_file(path: &Path) -> Result<String, String> {
@@ -166,16 +250,19 @@ fn write_bundle(
     db: &Db,
     target: &Path,
     include_secrets: bool,
+    passphrase: &str,
 ) -> Result<BackupExportResult, String> {
-    write_bundle_with_entries(db, target, include_secrets, None)
+    write_bundle_with_entries(db, target, include_secrets, passphrase, None)
 }
 
 fn write_bundle_with_entries(
     db: &Db,
     target: &Path,
     include_secrets: bool,
+    passphrase: &str,
     secrets_override: Option<Vec<SecretEntry>>,
 ) -> Result<BackupExportResult, String> {
+    validate_passphrase(passphrase)?;
     if target.as_os_str().is_empty() {
         return Err("Chemin d'export vide.".into());
     }
@@ -202,16 +289,16 @@ fn write_bundle_with_entries(
         schema_version,
         created_at: now_ms(),
         includes_secrets: include_secrets,
+        encrypted: true,
         counts: counts.clone(),
         database_sha256,
         secrets_accounts: entries.iter().map(|entry| entry.account.clone()).collect(),
     };
     let manifest_json =
         serde_json::to_string_pretty(&manifest).map_err(|error| error.to_string())?;
-    let temporary = target.with_extension(format!("{BACKUP_EXTENSION}.part"));
-    let _ = std::fs::remove_file(&temporary);
+    let archive_path = temp_dir.path().join("bundle.zip");
     {
-        let file = std::fs::File::create(&temporary).map_err(|error| error.to_string())?;
+        let file = std::fs::File::create(&archive_path).map_err(|error| error.to_string())?;
         let mut writer = ZipWriter::new(file);
         let options =
             SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
@@ -247,18 +334,31 @@ fn write_bundle_with_entries(
         }
         writer.finish().map_err(|error| error.to_string())?;
     }
-    std::fs::rename(&temporary, target).map_err(|error| error.to_string())?;
+    let temporary = target.with_extension(format!("{BACKUP_EXTENSION}.part"));
+    let _ = std::fs::remove_file(&temporary);
+    if let Err(error) = encrypt_age_file(&archive_path, &temporary, passphrase) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error);
+    }
+    if let Err(error) = std::fs::rename(&temporary, target) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(format!("Écriture de la sauvegarde impossible : {error}"));
+    }
     let bytes = std::fs::metadata(target)
         .map_err(|error| error.to_string())?
         .len();
+    let bundle_sha256 = sha256_file(target)?;
     let _ = db.set_setting("backup.lastExportAt", &now_ms().to_string());
     let _ = db.set_setting("backup.lastExportPath", &target.to_string_lossy());
+    let _ = db.set_setting("backup.lastExportSha256", &bundle_sha256);
+    let _ = db.set_setting("backup.lastExportEncrypted", "true");
     Ok(BackupExportResult {
         path: target.to_string_lossy().into_owned(),
         bytes,
         counts,
         includes_secrets: include_secrets,
         secrets_exported: entries.len(),
+        encrypted: true,
     })
 }
 
@@ -278,18 +378,33 @@ struct ExtractedBundle {
     manifest: BackupManifest,
     database_path: PathBuf,
     secrets: Vec<SecretEntry>,
+    encrypted: bool,
     _temp_dir: tempfile::TempDir,
 }
 
-fn extract_bundle(path: &Path) -> Result<ExtractedBundle, String> {
+fn extract_bundle(path: &Path, passphrase: Option<&str>) -> Result<ExtractedBundle, String> {
     let file =
         std::fs::File::open(path).map_err(|error| format!("Fichier introuvable : {error}"))?;
     let metadata = file.metadata().map_err(|error| error.to_string())?;
     if metadata.len() > MAX_BUNDLE_BYTES {
         return Err("Sauvegarde trop volumineuse.".into());
     }
+    drop(file);
+    let encrypted = is_age_encrypted_file(path)?;
+    let temp_dir = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let archive_path = if encrypted {
+        let passphrase = passphrase
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| "Sauvegarde chiffrée avec age : phrase secrète requise.".to_string())?;
+        let decrypted = temp_dir.path().join("bundle.zip");
+        decrypt_age_file(path, &decrypted, passphrase)?;
+        decrypted
+    } else {
+        path.to_path_buf()
+    };
+    let archive_file = std::fs::File::open(&archive_path).map_err(|error| error.to_string())?;
     let mut archive =
-        ZipArchive::new(file).map_err(|error| format!("Archive invalide : {error}"))?;
+        ZipArchive::new(archive_file).map_err(|error| format!("Archive invalide : {error}"))?;
     let manifest_bytes = {
         let mut entry = archive
             .by_name("manifest.json")
@@ -310,10 +425,12 @@ fn extract_bundle(path: &Path) -> Result<ExtractedBundle, String> {
             manifest.format_version
         ));
     }
+    if manifest.encrypted != encrypted {
+        return Err("Manifeste incohérent : état de chiffrement age inattendu.".into());
+    }
     if !manifest.includes_secrets && !manifest.secrets_accounts.is_empty() {
         return Err("Manifeste incohérent : secrets annoncés sans option active.".into());
     }
-    let temp_dir = tempfile::tempdir().map_err(|error| error.to_string())?;
     let database_path = temp_dir.path().join("glm.db");
     {
         let mut entry = archive
@@ -358,15 +475,20 @@ fn extract_bundle(path: &Path) -> Result<ExtractedBundle, String> {
         manifest,
         database_path,
         secrets: secrets_entries,
+        encrypted,
         _temp_dir: temp_dir,
     })
 }
 
-fn inspect_bundle(db: &Db, path: &Path) -> Result<BackupInspectResult, String> {
+fn inspect_bundle(
+    db: &Db,
+    path: &Path,
+    passphrase: Option<&str>,
+) -> Result<BackupInspectResult, String> {
     let bytes = std::fs::metadata(path)
         .map_err(|error| format!("Fichier introuvable : {error}"))?
         .len();
-    let bundle = extract_bundle(path)?;
+    let bundle = extract_bundle(path, passphrase)?;
     let inspection = db
         .inspect_snapshot(&bundle.database_path)
         .map_err(|error| error.to_string())?;
@@ -393,11 +515,23 @@ fn inspect_bundle(db: &Db, path: &Path) -> Result<BackupInspectResult, String> {
             inspection.conflicts.total()
         ));
     }
-    if bundle.manifest.includes_secrets {
+    if !bundle.encrypted {
         warnings.push(
-            "Ce bundle contient des secrets en clair : ne le partagez pas et confirmez leur restauration."
-                .into(),
+            "Ce bundle n'est pas chiffré (ancien format ZIP) : réexportez-le avec age.".into(),
         );
+    }
+    if bundle.manifest.includes_secrets {
+        if bundle.encrypted {
+            warnings.push(
+                "Ce bundle contient des secrets chiffrés avec age : ne partagez ni le fichier ni sa phrase secrète, et confirmez leur restauration."
+                    .into(),
+            );
+        } else {
+            warnings.push(
+                "Ce bundle contient des secrets en clair : ne le partagez pas et confirmez leur restauration."
+                    .into(),
+            );
+        }
     }
     Ok(BackupInspectResult {
         path: path.to_string_lossy().into_owned(),
@@ -406,6 +540,7 @@ fn inspect_bundle(db: &Db, path: &Path) -> Result<BackupInspectResult, String> {
         inspection,
         current_counts,
         warnings,
+        encrypted: bundle.encrypted,
     })
 }
 
@@ -415,6 +550,7 @@ fn restore_bundle(
     path: &Path,
     mode: RestoreMode,
     restore_secrets: bool,
+    passphrase: Option<&str>,
 ) -> Result<BackupRestoreResult, String> {
     restore_bundle_with_store(
         db,
@@ -422,6 +558,7 @@ fn restore_bundle(
         path,
         mode,
         restore_secrets,
+        passphrase,
         &|account, value| {
             secrets::store(
                 account,
@@ -438,9 +575,10 @@ fn restore_bundle_with_store(
     path: &Path,
     mode: RestoreMode,
     restore_secrets: bool,
+    passphrase: Option<&str>,
     store_secret: &dyn Fn(&str, &str) -> Result<(), String>,
 ) -> Result<BackupRestoreResult, String> {
-    let bundle = extract_bundle(path)?;
+    let bundle = extract_bundle(path, passphrase)?;
     let inspection = db
         .inspect_snapshot(&bundle.database_path)
         .map_err(|error| error.to_string())?;
@@ -561,12 +699,30 @@ fn collect_data_doctor(db: &Db, data_dir: &Path) -> Result<DataDoctorReport, Str
         .flatten()
         .and_then(|value| value.parse::<i64>().ok());
     let last_export_path = db.get_setting("backup.lastExportPath").ok().flatten();
+    let last_export_sha256 = db.get_setting("backup.lastExportSha256").ok().flatten();
+    let last_bundle_encrypted = last_export_path.as_ref().map(|path| {
+        let path = Path::new(path);
+        path.is_file() && is_age_encrypted_file(path).unwrap_or(false)
+    });
     let last_bundle_integrity = last_export_path.as_ref().map(|path| {
         let path = Path::new(path);
-        if path.is_file() {
-            extract_bundle(path).is_ok()
-        } else {
-            false
+        if !path.is_file() {
+            return false;
+        }
+        match is_age_encrypted_file(path) {
+            // Un bundle chiffré ne peut pas être déchiffré sans la phrase
+            // secrète : on vérifie au moins qu'il est inchangé depuis
+            // l'export grâce à son empreinte SHA256 enregistrée.
+            Ok(true) => last_export_sha256
+                .as_deref()
+                .map(|expected| {
+                    sha256_file(path)
+                        .map(|actual| actual.eq_ignore_ascii_case(expected))
+                        .unwrap_or(false)
+                })
+                .unwrap_or(false),
+            Ok(false) => extract_bundle(path, None).is_ok(),
+            Err(_) => false,
         }
     });
     let last_restore_at = db
@@ -586,6 +742,7 @@ fn collect_data_doctor(db: &Db, data_dir: &Path) -> Result<DataDoctorReport, Str
         last_export_at,
         last_export_path,
         last_bundle_integrity,
+        last_bundle_encrypted,
         last_restore_at,
     })
 }
@@ -595,11 +752,16 @@ pub fn export_backup(
     state: tauri::State<'_, crate::state::AppState>,
     path: String,
     include_secrets: Option<bool>,
+    passphrase: Option<String>,
 ) -> Result<BackupExportResult, String> {
+    let passphrase = passphrase
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "Phrase secrète de chiffrement requise (age).".to_string())?;
     write_bundle(
         &state.db,
         Path::new(&path),
         include_secrets.unwrap_or(false),
+        &passphrase,
     )
 }
 
@@ -607,8 +769,9 @@ pub fn export_backup(
 pub fn backup_inspect(
     state: tauri::State<'_, crate::state::AppState>,
     path: String,
+    passphrase: Option<String>,
 ) -> Result<BackupInspectResult, String> {
-    inspect_bundle(&state.db, Path::new(&path))
+    inspect_bundle(&state.db, Path::new(&path), passphrase.as_deref())
 }
 
 #[tauri::command(async)]
@@ -617,6 +780,7 @@ pub fn backup_restore(
     path: String,
     mode: String,
     restore_secrets: Option<bool>,
+    passphrase: Option<String>,
 ) -> Result<BackupRestoreResult, String> {
     let mode = RestoreMode::parse(&mode)
         .ok_or_else(|| "Mode de restauration inconnu (overwrite, merge, duplicate).".to_string())?;
@@ -627,6 +791,7 @@ pub fn backup_restore(
         Path::new(&path),
         mode,
         restore_secrets.unwrap_or(false),
+        passphrase.as_deref(),
     )?;
     Ok(result)
 }
@@ -638,6 +803,9 @@ pub fn data_doctor(
     collect_data_doctor(&state.db, &glm_core::data_dir())
 }
 
+#[cfg(test)]
+const TEST_PASSPHRASE: &str = "phrase-de-passe-test";
+
 /// Testabilité sans Tauri : export/import dans un répertoire donné.
 #[cfg(test)]
 pub fn roundtrip_for_tests(
@@ -645,12 +813,31 @@ pub fn roundtrip_for_tests(
     target: &Path,
     include_secrets: bool,
 ) -> Result<BackupExportResult, String> {
-    write_bundle(db, target, include_secrets)
+    write_bundle(db, target, include_secrets, TEST_PASSPHRASE)
+}
+
+#[cfg(test)]
+pub fn roundtrip_with_passphrase_for_tests(
+    db: &Db,
+    target: &Path,
+    include_secrets: bool,
+    passphrase: &str,
+) -> Result<BackupExportResult, String> {
+    write_bundle(db, target, include_secrets, passphrase)
 }
 
 #[cfg(test)]
 pub fn inspect_for_tests(db: &Db, path: &Path) -> Result<BackupInspectResult, String> {
-    inspect_bundle(db, path)
+    inspect_bundle(db, path, Some(TEST_PASSPHRASE))
+}
+
+#[cfg(test)]
+pub fn inspect_with_passphrase_for_tests(
+    db: &Db,
+    path: &Path,
+    passphrase: Option<&str>,
+) -> Result<BackupInspectResult, String> {
+    inspect_bundle(db, path, passphrase)
 }
 
 #[cfg(test)]
@@ -661,7 +848,26 @@ pub fn restore_for_tests(
     mode: RestoreMode,
     restore_secrets: bool,
 ) -> Result<BackupRestoreResult, String> {
-    restore_bundle(db, data_dir, path, mode, restore_secrets)
+    restore_bundle(
+        db,
+        data_dir,
+        path,
+        mode,
+        restore_secrets,
+        Some(TEST_PASSPHRASE),
+    )
+}
+
+#[cfg(test)]
+pub fn restore_with_passphrase_for_tests(
+    db: &Db,
+    data_dir: &Path,
+    path: &Path,
+    mode: RestoreMode,
+    restore_secrets: bool,
+    passphrase: Option<&str>,
+) -> Result<BackupRestoreResult, String> {
+    restore_bundle(db, data_dir, path, mode, restore_secrets, passphrase)
 }
 
 #[cfg(test)]
@@ -670,7 +876,7 @@ pub fn roundtrip_with_secrets_for_tests(
     target: &Path,
     entries: Vec<SecretEntry>,
 ) -> Result<BackupExportResult, String> {
-    write_bundle_with_entries(db, target, true, Some(entries))
+    write_bundle_with_entries(db, target, true, TEST_PASSPHRASE, Some(entries))
 }
 
 #[cfg(test)]
@@ -688,6 +894,7 @@ pub fn restore_collecting_secrets_for_tests(
         path,
         mode,
         restore_secrets,
+        Some(TEST_PASSPHRASE),
         &|account, value| {
             stored
                 .borrow_mut()
@@ -753,11 +960,13 @@ mod tests {
         let exported = roundtrip_for_tests(&source, &bundle, false).expect("export");
         assert!(!exported.includes_secrets);
         assert_eq!(exported.secrets_exported, 0);
+        assert!(exported.encrypted);
         assert_eq!(exported.counts.sessions, 1);
         assert_eq!(exported.counts.prompts, 1);
         assert_eq!(exported.counts.automations, 1);
         let raw = std::fs::read(&bundle).expect("bundle");
-        assert!(raw.starts_with(b"PK"));
+        assert!(!raw.starts_with(b"PK"));
+        assert!(raw.starts_with(b"age-encryption.org/v1"));
 
         // Dry-run sur une base neuve : compteurs et conflits lus sans écrire.
         let target_dir = dir.path().join("target");
@@ -765,6 +974,9 @@ mod tests {
         let target_path = target_dir.join("glm.db");
         let target = Db::open(&target_path).expect("target");
         let inspected = inspect_for_tests(&target, &bundle).expect("inspect");
+        assert!(inspected.encrypted);
+        assert!(inspected.manifest.encrypted);
+        assert_eq!(inspected.manifest.format_version, BACKUP_FORMAT_VERSION);
         assert!(inspected.inspection.integrity_ok);
         assert_eq!(inspected.manifest.counts.sessions, 1);
         assert_eq!(inspected.manifest.counts.prompts, 1);
@@ -855,8 +1067,11 @@ mod tests {
         let exported = roundtrip_with_secrets_for_tests(&source, &bundle, entries)
             .expect("export avec secrets");
         assert!(exported.includes_secrets);
+        assert!(exported.encrypted);
         assert_eq!(exported.secrets_exported, 4);
-        let extracted = extract_bundle(&bundle).expect("extraction");
+        let extracted = extract_bundle(&bundle, Some(TEST_PASSPHRASE)).expect("extraction");
+        assert!(extracted.encrypted);
+        assert!(extracted.manifest.encrypted);
         assert!(extracted.manifest.includes_secrets);
         assert_eq!(extracted.manifest.secrets_accounts.len(), 4);
         assert_eq!(extracted.secrets.len(), 4);
@@ -864,7 +1079,7 @@ mod tests {
         assert!(inspected
             .warnings
             .iter()
-            .any(|warning| warning.contains("secrets en clair")));
+            .any(|warning| warning.contains("secrets chiffrés avec age")));
 
         // Sans option : aucun secrets.json, aucun secret exporté.
         let plain = dir.path().join("sans-secrets.glmbackup");
@@ -872,7 +1087,8 @@ mod tests {
             roundtrip_for_tests(&source, &plain, false).expect("export sans secrets");
         assert!(!exported_plain.includes_secrets);
         assert_eq!(exported_plain.secrets_exported, 0);
-        let extracted_plain = extract_bundle(&plain).expect("extraction sans secrets");
+        let extracted_plain =
+            extract_bundle(&plain, Some(TEST_PASSPHRASE)).expect("extraction sans secrets");
         assert!(extracted_plain.secrets.is_empty());
         assert!(!extracted_plain.manifest.includes_secrets);
 
@@ -971,6 +1187,70 @@ mod tests {
         assert_eq!(db.list_sessions().expect("sessions").len(), 2);
         assert!(db.list_fleet_tasks(None).expect("fleet_tasks").is_empty());
         assert!(db.list_subagent_runs().expect("subagent_runs").is_empty());
+    }
+
+    #[test]
+    fn encrypts_bundles_with_age_and_validates_passphrase() {
+        let dir = tempfile::tempdir().expect("dir");
+        let source = Db::open(dir.path().join("source.db")).expect("source");
+        seed(&source);
+        let bundle = dir.path().join("chiffre.glmbackup");
+
+        // Phrase trop courte : refus, aucun fichier créé.
+        assert!(roundtrip_with_passphrase_for_tests(&source, &bundle, false, "court").is_err());
+        assert!(!bundle.exists());
+
+        let passphrase = "phrase-tres-solide-de-test";
+        let exported = roundtrip_with_passphrase_for_tests(&source, &bundle, true, passphrase)
+            .expect("export chiffré");
+        assert!(exported.encrypted);
+        let raw = std::fs::read(&bundle).expect("bundle");
+        assert!(raw.starts_with(b"age-encryption.org/v1"));
+        assert!(!raw.starts_with(b"PK"));
+        let manifest_marker = b"manifest.json";
+        assert!(!raw
+            .windows(manifest_marker.len())
+            .any(|window| window == manifest_marker));
+        assert!(!raw.windows(16).any(|window| window == b"SQLite format 3\0"));
+
+        // Sans phrase ou avec une mauvaise phrase : erreurs explicites.
+        let missing =
+            inspect_with_passphrase_for_tests(&source, &bundle, None).expect_err("phrase requise");
+        assert!(missing.contains("phrase secrète requise"), "{missing}");
+        let wrong = inspect_with_passphrase_for_tests(&source, &bundle, Some("mauvaise-phrase"))
+            .expect_err("mauvaise phrase");
+        assert!(wrong.contains("Phrase secrète incorrecte"), "{wrong}");
+
+        let inspected = inspect_with_passphrase_for_tests(&source, &bundle, Some(passphrase))
+            .expect("inspect chiffré");
+        assert!(inspected.encrypted);
+        assert!(inspected.manifest.encrypted);
+        assert_eq!(inspected.manifest.format_version, BACKUP_FORMAT_VERSION);
+        assert_eq!(inspected.manifest.counts.sessions, 1);
+
+        let target_dir = dir.path().join("target");
+        std::fs::create_dir_all(&target_dir).expect("target dir");
+        let target = Db::open(target_dir.join("glm.db")).expect("target");
+        assert!(restore_with_passphrase_for_tests(
+            &target,
+            &target_dir,
+            &bundle,
+            RestoreMode::Overwrite,
+            false,
+            None,
+        )
+        .is_err());
+        let restored = restore_with_passphrase_for_tests(
+            &target,
+            &target_dir,
+            &bundle,
+            RestoreMode::Overwrite,
+            false,
+            Some(passphrase),
+        )
+        .expect("restauration chiffrée");
+        assert_eq!(restored.counts_match, Some(true));
+        assert_eq!(restored.counts.sessions, 1);
     }
 }
 

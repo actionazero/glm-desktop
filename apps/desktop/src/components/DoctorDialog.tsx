@@ -83,6 +83,14 @@ export function DoctorDialog() {
               ? t("doctor.data.ok")
               : t("doctor.data.corrupted"),
         ],
+        [
+          t("doctor.data.encryption"),
+          data.lastBundleEncrypted == null
+            ? "—"
+            : data.lastBundleEncrypted
+              ? t("doctor.data.encryptedAge")
+              : t("doctor.data.unencrypted"),
+        ],
         [t("doctor.data.backups"), t("doctor.data.backupsCount", { count: data.backups.length })],
       ]
     : [];

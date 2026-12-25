@@ -832,3 +832,61 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
   compte **17 adaptateurs**, tous routables et mesurés par le proxy `glm-meter`
   (plus aucune exception Hermes). Les 14 agents compatibles OpenAI restent
   configurés sur Deploy Portal / `deepseek-ai/deepseek-v4.1-flash-1214`.
+
+## D075 — Scheduler DAG parallèle borné
+
+- **Parallélisme** : les tâches prêtes (dépendances `done`) sont lancées
+  simultanément par `MissionManager::run_mission_inner` via un `JoinSet`,
+  dans la limite du réglage `subagents.maxParallel` (1–8, défaut 4). Chaque
+  tâche garde son propre worktree isolé créé depuis le HEAD de la branche
+  d'intégration.
+- **Sérialisation** : un verrou par mission (`integration_locks`) sérialise la
+  création des worktrees de tâche, l'application `git apply --3way` + commit
+  sur le worktree d'intégration, et `MissionManager::update` persiste l'état
+  sous le même verrou pour éviter les écritures hors ordre. Le comptage et la
+  réservation de créneau dans `SubagentManager::spawn_with_target` sont
+  atomiques.
+- **Échecs et reprise** : les tâches en vol se terminent avant l'unique replan
+  (les tâches en échec/pending sont remplacées) ; après redémarrage, les tâches
+  `running` restaurées sont pilotées en parallèle dans la limite réglée.
+- **Tests** : `ready_tasks_respects_dependencies_and_returns_independent_tasks`,
+  `parallel_tasks_integrate_without_losing_updates` (intégration concurrente
+  de deux diffs + vérification de l'état persisté).
+
+## D076 — Routeur d'outils hybride BM25 + embeddings locaux
+
+- **Recherche** : `tool_router::search_tools` combine un classement **BM25**
+  (nom pondéré ×3, description, synonymes bilingues FR/EN, IDF et
+  normalisation de longueur) et un classement par **cosinus d'embeddings
+  locaux déterministes** (`glm_memory::local_embedding`, seuil 0,08), fusionnés
+  par RRF (`glm_memory::reciprocal_rank_fusion`). Le nom exact reste prioritaire
+  (listes exacte puis sous-chaîne) et le mode reste synchrone, sans réseau.
+- **Fiabilité petits modèles** : synonymes symétriques (fr→en et en→fr),
+  requête enrichie avant embedding ; un seuil évite les faux positifs
+  vectoriels quand aucun terme lexical ne correspond.
+- **Tests** : `hybrid_search_uses_synonyms_and_embeddings` (synonyme anglais
+  `browser`, rappel flou `imag` → `generate_image` par trigrammes) en plus des
+  tests existants de noms exacts, catégories, catalogue et désactivation.
+
+## D077 — Sauvegardes `.glmbackup` chiffrées avec age
+
+- **Format** : chaque nouvel export est chiffré en flux avec `age` (crate
+  `age 0.13`, `default-features = false`, destinataire `scrypt` à phrase
+  secrète). Le ZIP interne (manifeste v2 `encrypted: true`, `glm.db`,
+  `secrets.json` optionnel) n'est jamais écrit en clair sur disque utilisateur ;
+  le fichier final est écrit atomiquement `.part` puis renommé, avec empreinte
+  SHA256 du bundle stockée (`backup.lastExportSha256`).
+- **Phrase secrète** : 8 caractères minimum à l'export, jamais persistée ni
+  journalisée ; erreurs explicites si absente ou incorrecte. UI : champs
+  masqués avec confirmation à l'export, champ dédié + « Réessayer l'inspection »
+  à la restauration.
+- **Rétrocompatibilité** : détection par l'en-tête `age-encryption.org/v1` ;
+  les anciens bundles ZIP v1 restent inspectables et restaurables sans phrase
+  secrète, avec un avertissement invitant à réexporter.
+- **Doctor** : `lastBundleIntegrity` compare le SHA256 du bundle chiffré à
+  l'empreinte enregistrée ; `lastBundleEncrypted` expose le chiffrement dans
+  l'UI/le rapport.
+- **Tests** : `encrypts_bundles_with_age_and_validates_passphrase` (en-tête
+  age, absence de manifeste/SQLite en clair, phrase absente/erronée/courte,
+  inspection et restauration valides), anciens tests de round-trip et fixture
+  legacy v24 conservés.

@@ -70,18 +70,18 @@
 
 | | |
 |---|---|
-| **🧭 Missions internes** | Le cœur de GLM Desktop : `run_mission` planifie un DAG, crée un worktree par tâche, intègre les dépendances sur une branche de mission, reprend après redémarrage et vérifie le résultat avec une commande déterministe. Replan adaptatif unique, vérificateur LLM fail-closed, vue Missions (statut, durée, coût, jetons, diff, rapport), guide de première mission avec exemples préremplis. |
+| **🧭 Missions internes** | Le cœur de GLM Desktop : `run_mission` planifie un DAG, exécute en parallèle les tâches indépendantes dans des worktrees isolés (borné par le réglage de parallélisme des sous-agents), intègre les dépendances sur une branche de mission, reprend après redémarrage et vérifie le résultat avec une commande déterministe. Replan adaptatif unique, vérificateur LLM fail-closed, vue Missions (statut, durée, coût, jetons, diff, rapport), guide de première mission avec exemples préremplis. |
 | **🧠 Planificateur & benchmark** | Planificateur distinct du worker (provider, modèle, option sans *thinking*, plafond 4 096 tokens) et validation de capacité sur les 5 objectifs (seuil 3/5). Benchmark agentique : 5 tâches réelles, cibles multiples (`--target`), runs répétés (`--repeat`), dépôts Git réels (`--repo`), planificateur seul (`--planner-only`). |
 | **💬 Chat multi-providers** | Ollama local, OpenAI-compatible, Anthropic, Google Gemini : streaming, raisonnement, Markdown/GFM, code Shiki, Mermaid, pièces jointes, budget d'historique adaptatif, modes d'effort (5/15/50 itérations), contexte Ollama réglable avec auto-expansion, export Markdown/HTML/PDF. |
 | **🤖 Flotte & sous-agents** | 17 adaptateurs headless, tous routables et validés par la sonde réelle, coût réel des agents CLI via proxy local (`glm-meter`) et benchmark reproductible (`glm benchmark agents`), routage provider/modèle, worktrees Git isolés, Mission Control, templates et profils de sous-agents, budgets stricts, bots compagnons délégables (`delegate_to_bot`), recommandation par fiabilité sur 30 jours. |
-| **🔌 MCP & 52 outils** | 9 serveurs MCP prédéfinis (Context7, Sequential Thinking, Memory, Fetch, Git, Time, Filesystem, Playwright, GLM intégré), MCP stdio/HTTP/SSE, passerelle locale `glm-desktop --mcp` en lecture seule (mémoire, sessions, bots, prompts, documents, missions, web), routage sûr des outils (socle permanent + chargement à la demande via `search_tools`), Computer Use Wayland (ydotool + `press_key` sous KDE, wtype/wlrctl sous wlroots), approbations révocables. |
+| **🔌 MCP & 52 outils** | 9 serveurs MCP prédéfinis (Context7, Sequential Thinking, Memory, Fetch, Git, Time, Filesystem, Playwright, GLM intégré), MCP stdio/HTTP/SSE, passerelle locale `glm-desktop --mcp` en lecture seule (mémoire, sessions, bots, prompts, documents, missions, web), routage sûr des outils (socle permanent + chargement à la demande via `search_tools`, recherche hybride BM25 + embeddings locaux), Computer Use Wayland (ydotool + `press_key` sous KDE, wtype/wlrctl sous wlroots), approbations révocables. |
 | **📚 36 compétences intégrées** | SQL, regex, performance web, API REST, Docker, SEO, accessibilité, veille, formation, maths, automatisation CLI… jusqu'à deux méthodes pertinentes injectées automatiquement selon la demande, plus vos compétences personnalisées et les plugins déclaratifs. |
 | **📄 Documents & RAG local** | PDF, DOCX, PPTX, XLSX/ODS, EPUB, HTML, Markdown, CSV et code : recherche hybride BM25 + embeddings (RRF), auto-RAG avec sources citées, OCR Tesseract, glisser-déposer, purge contrôlée. |
 | **🎙️ Voix & images** | Synthèse Piper locale, dictée Whisper / Superwhisper, conversation continue (VAD, barge-in), génération ComfyUI/A1111 ou cloud opt-in (OpenAI, Gemini, OpenRouter) avec découverte des modèles, provider de vision de repli. |
 | **🖼️ Galerie réseaux sociaux** | 24 formats officiels avec zones sûres, recadrage exact, déclinaisons multi-réseaux en file d'arrière-plan, enrichissement du prompt, guides et exports PNG/JPEG/ZIP. |
 | **🧠 Mémoire, coûts & fiabilité** | Mémoire utilisateur, mémoire d'agent (projet, préférences, leçons) et mémoire des Dots ; rappel sémantique hybride (RRF) ; tableau de bord 30 jours ; registre d'orchestration ; budgets quotidiens et mensuels par provider. |
 | **🧩 Mode Essentiel/Avancé, Studio Git & plugins** | Interface allégée par défaut (5 vues étendues masquées, badge « Étendu » en mode Avancé) ; Studio fichiers/Git (CodeMirror 6, diffs, branches, blame, stash, checkpoints) ; plugins déclaratifs ; palette Ctrl+K à 9 sources. |
-| **🛡️ Sécurité & confiance** | Approbations une fois/session/persistantes révocables, liste noire prioritaire, sandbox `bwrap`, défense anti prompt-injection (`log`/`strict`), journal d'audit local filtrable, cloud désactivable, zéro télémétrie, releases signées GPG et Minisign. |
+| **🛡️ Sécurité & confiance** | Approbations une fois/session/persistantes révocables, liste noire prioritaire, sandbox `bwrap`, défense anti prompt-injection (`log`/`strict`), journal d'audit local filtrable, sauvegardes `.glmbackup` chiffrées avec age (phrase secrète), cloud désactivable, zéro télémétrie, releases signées GPG et Minisign. |
 | **🌐 Serveur local & CLI `glm`** | API compatible OpenAI sur `127.0.0.1` (`/health`, `/v1/models`, `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`, outils relayés jamais exécutés) et CLI `glm doctor`, `models`, `chat`, `serve`, `conversations`, `automations`, `prompts`, `plugins`. |
 
 ## 🎯 Périmètre et niveaux de support
@@ -367,14 +367,16 @@ Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
 ## 📌 Limites connues
 
 - **Canaux pris en charge** : paquet Arch local et AppImage uniquement.
-- **Missions** : les tâches d'une même mission s'exécutent séquentiellement ; le
-  parallélisme intra-mission n'est pas activé ; une preuve déterministe
-  (`verify_command` ou `fleet.testCommand`) est obligatoire dès qu'une mission
-  modifie des fichiers.
-- **Routage d'outils** : la découverte via `search_tools` est lexicale (nom,
-  description, synonymes) ; une sélection sémantique par embeddings n'est pas
-  encore branchée. Le réglage `agent.toolRouting` et `GLM_DISABLE_TOOL_ROUTER`
-  permettent de revenir au catalogue complet.
+- **Missions** : les tâches indépendantes d'une même mission s'exécutent en
+  parallèle dans leurs worktrees isolés (borné par le réglage de parallélisme
+  des sous-agents, 1–8, défaut 4) ; l'intégration sur la branche de mission et
+  la persistance restent sérialisées. Une preuve déterministe (`verify_command`
+  ou `fleet.testCommand`) est obligatoire dès qu'une mission modifie des
+  fichiers.
+- **Routage d'outils** : la découverte via `search_tools` est hybride (BM25 sur
+  le nom/la description avec synonymes bilingues + embeddings locaux
+  déterministes, fusion RRF). Le réglage `agent.toolRouting` et
+  `GLM_DISABLE_TOOL_ROUTER` permettent de revenir au catalogue complet.
 - **Modèles locaux** : les planificateurs `gemma4:e2b` (5/5, 33,4 s) et
   `lfm3:1.7b` (5/5, 122,2 s avec `think:false`) sont les deux modèles locaux
   retenus.
@@ -387,9 +389,12 @@ Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
 - **Retiré** : YouTube, Studio vidéo et suite ArtCraft (2.18.1) ; les
   adaptateurs non validés et les connecteurs à dépendance manquante restent à
   revérifier.
-- **Secrets des bundles** : inclus uniquement sur demande explicite, stockés en
-  clair dans le ZIP (avertissement et confirmation), non chiffrés ; restauration
-  sur second opt-in.
+- **Sauvegardes chiffrées age** : chaque nouveau bundle `.glmbackup` est chiffré
+  avec age (phrase secrète scrypt, 8 caractères minimum, jamais enregistrée) ;
+  les secrets restent exclus par défaut et, s'ils sont inclus, ne sont lisibles
+  qu'avec la phrase secrète ; restauration sur second opt-in. Les anciens
+  bundles ZIP non chiffrés restent lisibles. Une phrase secrète perdue rend le
+  bundle définitivement irrécupérable.
 - **API locale** : le serveur relaie `tools`/`tool_choice` mais n’exécute
   jamais d’outil ; `parallel_tool_calls` n’est pas interprété ; l’embedding
   local est lexical, pas un modèle neuronal ; Anthropic refuse

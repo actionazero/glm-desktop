@@ -1,11 +1,12 @@
 //! Exécution persistante des missions multi-étapes du chat.
 //!
-//! Le planificateur DAG (`missions::plan`) produit les tâches. Ce module les
-//! ordonnance séquentiellement dans l'ordre topologique, crée un worktree par
-//! tâche à partir de la branche d'intégration, applique et commite chaque diff
-//! dans le worktree d'intégration, puis vérifie le résultat. L'état JSON de
-//! chaque mission est conservé dans la table `missions` et repris au démarrage
-//! de l'application.
+//! Le planificateur DAG (`missions::plan`) produit les tâches. Ce module
+//! exécute en parallèle les tâches prêtes (borné par le réglage de
+//! parallélisme des sous-agents), crée un worktree isolé par tâche à partir de
+//! la branche d'intégration, applique et commite chaque diff dans le worktree
+//! d'intégration sous verrou, puis vérifie le résultat. L'état JSON de chaque
+//! mission est conservé dans la table `missions` et repris au démarrage de
+//! l'application.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
@@ -18,6 +19,7 @@ use glm_agents::{prepare_worktree, prepare_worktree_from, run_tests, TestReport}
 use glm_memory::{now_ms, Db};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Runtime};
+use tokio::task::JoinSet;
 use uuid::Uuid;
 
 use crate::fleet_planner::{FleetPlan, PlannedTask, ReplanRequest};
@@ -59,16 +61,22 @@ fn task_finished(task: &MissionTaskState) -> bool {
     matches!(task.status.as_str(), "done" | "failed" | "replaced")
 }
 
-fn ready_task(mission: &MissionState) -> Option<&MissionTaskState> {
-    mission.tasks.iter().find(|task| {
-        task.status == "pending"
-            && task.depends_on.iter().all(|dependency| {
-                mission
-                    .tasks
-                    .iter()
-                    .any(|candidate| candidate.id == *dependency && candidate.status == "done")
-            })
-    })
+/// Toutes les tâches prêtes dans l'ordre du plan : indépendantes entre elles,
+/// leurs dépendances sont déjà intégrées (`done`).
+fn ready_tasks(mission: &MissionState) -> Vec<&MissionTaskState> {
+    mission
+        .tasks
+        .iter()
+        .filter(|task| {
+            task.status == "pending"
+                && task.depends_on.iter().all(|dependency| {
+                    mission
+                        .tasks
+                        .iter()
+                        .any(|candidate| candidate.id == *dependency && candidate.status == "done")
+                })
+        })
+        .collect()
 }
 
 fn build_task_prompt(mission: &MissionState, task: &MissionTaskState) -> String {
@@ -869,6 +877,10 @@ pub struct MissionManager {
     db: Arc<Db>,
     missions: Mutex<HashMap<String, MissionState>>,
     running: Mutex<HashSet<String>>,
+    /// Un verrou par mission pour sérialiser les opérations Git sur le
+    /// worktree d'intégration (création des worktrees de tâche, application
+    /// des diffs et commits) quand plusieurs tâches s'exécutent en parallèle.
+    integration_locks: Mutex<HashMap<String, Arc<std::sync::Mutex<()>>>>,
 }
 
 impl MissionManager {
@@ -888,6 +900,7 @@ impl MissionManager {
             db,
             missions: Mutex::new(missions),
             running: Mutex::new(HashSet::new()),
+            integration_locks: Mutex::new(HashMap::new()),
         }
     }
 
@@ -895,6 +908,44 @@ impl MissionManager {
         self.missions
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn integration_lock(&self, mission_id: &str) -> Arc<std::sync::Mutex<()>> {
+        self.integration_locks
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .entry(mission_id.to_string())
+            .or_insert_with(|| Arc::new(std::sync::Mutex::new(())))
+            .clone()
+    }
+
+    fn prepare_task_worktree(
+        &self,
+        mission: &MissionState,
+        run_id: &str,
+    ) -> Result<glm_agents::Worktree, String> {
+        let lock = self.integration_lock(&mission.id);
+        let _guard = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let integration = Path::new(&mission.integration_worktree);
+        let base = git_output(integration, &["rev-parse", "HEAD"])?;
+        prepare_worktree_from(Path::new(&mission.repo), run_id, &base)
+            .map_err(|error| error.to_string())
+    }
+
+    fn integrate_task_diff(
+        &self,
+        mission: &MissionState,
+        task_id: &str,
+        diff: &str,
+    ) -> Result<Option<String>, String> {
+        let lock = self.integration_lock(&mission.id);
+        let _guard = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        apply_diff_to_integration(
+            Path::new(&mission.integration_worktree),
+            &mission.id,
+            task_id,
+            diff,
+        )
     }
 
     fn persist(&self, mission: &MissionState) -> Result<(), String> {
@@ -908,17 +959,17 @@ impl MissionManager {
     where
         F: FnOnce(&mut MissionState),
     {
-        let mission = {
-            let mut guard = self.lock_missions();
-            let mission = guard
-                .get_mut(id)
-                .ok_or_else(|| "Mission introuvable.".to_string())?;
-            mutate(mission);
-            mission.updated_at = now_ms();
-            mission.clone()
-        };
-        self.persist(&mission)?;
-        Ok(mission)
+        // La mutation et sa persistance restent dans le même verrou : deux
+        // tâches parallèles ne peuvent pas écrire un état plus ancien après
+        // un état plus récent.
+        let mut guard = self.lock_missions();
+        let mission = guard
+            .get_mut(id)
+            .ok_or_else(|| "Mission introuvable.".to_string())?;
+        mutate(mission);
+        mission.updated_at = now_ms();
+        self.persist(mission)?;
+        Ok(mission.clone())
     }
 
     pub fn list(&self) -> Vec<MissionState> {
@@ -1127,13 +1178,85 @@ impl MissionManager {
         }
     }
 
-    async fn run_mission_inner<R: Runtime>(
+    fn record_task_outcome(
         &self,
+        mission_id: &str,
+        task_id: &str,
+        outcome: Result<(), String>,
+        first_error: &mut Option<String>,
+    ) -> Result<(), String> {
+        if let Err(error) = outcome {
+            if first_error.is_none() {
+                *first_error = Some(error.clone());
+            }
+            let mission = self
+                .get(mission_id)
+                .ok_or_else(|| "Mission introuvable.".to_string())?;
+            let already_failed = mission
+                .tasks
+                .iter()
+                .any(|task| task.id == task_id && task.status == "failed");
+            if !already_failed {
+                self.mark_task_failed(mission_id, task_id, error)?;
+            }
+        }
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn spawn_mission_subagent<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        state: &AppState,
+        mission: &MissionState,
+        prompt: String,
+        worktree: String,
+        template_id: Option<String>,
+        profile_id: Option<String>,
+    ) -> Result<SubagentView, String> {
+        let started = Instant::now();
+        loop {
+            match state.subagents.spawn_with_target(
+                app.clone(),
+                state.clone(),
+                mission.parent_session.clone(),
+                prompt.clone(),
+                worktree.clone(),
+                template_id.clone(),
+                profile_id.clone(),
+                mission_target(mission),
+            ) {
+                Ok(view) => return Ok(view),
+                Err(error)
+                    if (error.contains("Limite de") || error.contains("Sous-agents occupés"))
+                        && started.elapsed() < SPAWN_RETRY_TIMEOUT =>
+                {
+                    tokio::time::sleep(Duration::from_secs(3)).await;
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
+    async fn run_mission_inner<R: Runtime>(
+        self: &Arc<Self>,
         app: &AppHandle<R>,
         state: &AppState,
         id: &str,
     ) -> Result<(), String> {
+        let mut running: JoinSet<(String, Result<(), String>)> = JoinSet::new();
+        let mut in_flight: HashSet<String> = HashSet::new();
+        let mut first_error: Option<String> = None;
+
         loop {
+            // Recolte les tâches parallèles déjà terminées sans attendre.
+            while let Some(joined) = running.try_join_next() {
+                let (task_id, outcome) =
+                    joined.map_err(|error| format!("Tâche planifiée interrompue : {error}"))?;
+                in_flight.remove(&task_id);
+                self.record_task_outcome(id, &task_id, outcome, &mut first_error)?;
+            }
+
             let mission = self
                 .get(id)
                 .ok_or_else(|| "Mission introuvable.".to_string())?;
@@ -1141,48 +1264,103 @@ impl MissionManager {
                 return Ok(());
             }
             if mission.status == "verifying" {
-                self.run_verification(app, state, id).await?;
-                continue;
-            }
-            if let Some(task) = mission.tasks.iter().find(|task| task.status == "running") {
-                if let Err(error) = self.drive_task(app, state, id, &task.id).await {
-                    if self.try_replan(app, state, id).await? {
-                        continue;
-                    }
-                    return Err(error);
-                }
-                continue;
-            }
-            if let Some(task) = ready_task(&mission) {
-                if let Err(error) = self.start_task(app, state, id, &task.id).await {
-                    if self.try_replan(app, state, id).await? {
-                        continue;
-                    }
-                    return Err(error);
-                }
-                continue;
-            }
-            if let Some(task) = mission.tasks.iter().find(|task| task.status == "failed") {
-                if self.try_replan(app, state, id).await? {
+                if running.is_empty() {
+                    self.run_verification(app, state, id).await?;
                     continue;
                 }
-                return Err(format!(
-                    "La tâche {} a échoué : {}",
-                    task.id,
-                    task.error.as_deref().unwrap_or("erreur inconnue")
-                ));
+            } else {
+                let limit = crate::subagents::max_parallel(&state.db).max(1);
+                // Tâches restaurées après redémarrage : elles sont déjà
+                // `running` mais n'ont pas encore de pilote dans ce processus.
+                for task in mission.tasks.iter().filter(|task| task.status == "running") {
+                    if in_flight.len() >= limit {
+                        break;
+                    }
+                    if in_flight.contains(&task.id) {
+                        continue;
+                    }
+                    let manager = self.clone();
+                    let app_handle = app.clone();
+                    let app_state = state.clone();
+                    let mission_id = id.to_string();
+                    let task_id = task.id.clone();
+                    in_flight.insert(task_id.clone());
+                    running.spawn(async move {
+                        let outcome = manager
+                            .drive_task(&app_handle, &app_state, &mission_id, &task_id)
+                            .await;
+                        (task_id, outcome)
+                    });
+                }
+                let has_failed = mission.tasks.iter().any(|task| task.status == "failed");
+                if !has_failed && in_flight.len() < limit {
+                    for task in ready_tasks(&mission) {
+                        if in_flight.len() >= limit {
+                            break;
+                        }
+                        if in_flight.contains(&task.id) {
+                            continue;
+                        }
+                        let manager = self.clone();
+                        let app_handle = app.clone();
+                        let app_state = state.clone();
+                        let mission_id = id.to_string();
+                        let task_id = task.id.clone();
+                        in_flight.insert(task_id.clone());
+                        running.spawn(async move {
+                            let outcome = async {
+                                manager
+                                    .start_task(&app_handle, &app_state, &mission_id, &task_id)
+                                    .await?;
+                                manager
+                                    .drive_task(&app_handle, &app_state, &mission_id, &task_id)
+                                    .await
+                            }
+                            .await;
+                            (task_id, outcome)
+                        });
+                    }
+                }
             }
-            if mission.tasks.iter().all(task_finished) {
-                let updated = self.update(id, |mission| {
-                    mission.status = "verifying".to_string();
-                })?;
-                self.publish(app, state, &updated);
-                self.run_verification(app, state, id).await?;
-                continue;
+
+            if running.is_empty() {
+                let mission = self
+                    .get(id)
+                    .ok_or_else(|| "Mission introuvable.".to_string())?;
+                if let Some(task) = mission.tasks.iter().find(|task| task.status == "failed") {
+                    if self.try_replan(app, state, id).await? {
+                        first_error = None;
+                        continue;
+                    }
+                    return Err(first_error.unwrap_or_else(|| {
+                        format!(
+                            "La tâche {} a échoué : {}",
+                            task.id,
+                            task.error.as_deref().unwrap_or("erreur inconnue")
+                        )
+                    }));
+                }
+                if mission.tasks.iter().all(task_finished) {
+                    let updated = self.update(id, |mission| {
+                        mission.status = "verifying".to_string();
+                    })?;
+                    self.publish(app, state, &updated);
+                    self.run_verification(app, state, id).await?;
+                    continue;
+                }
+                return Err(
+                    "Aucune tâche prête : le plan contient des dépendances bloquées.".to_string(),
+                );
             }
-            return Err(
-                "Aucune tâche prête : le plan contient des dépendances bloquées.".to_string(),
-            );
+
+            let joined = running
+                .join_next()
+                .await
+                .ok_or_else(|| "Scheduler de mission vide.".to_string())?;
+            let (task_id, outcome) =
+                joined.map_err(|error| format!("Tâche planifiée interrompue : {error}"))?;
+            in_flight.remove(&task_id);
+            self.record_task_outcome(id, &task_id, outcome, &mut first_error)?;
         }
     }
 
@@ -1202,11 +1380,8 @@ impl MissionManager {
             .find(|task| task.id == task_id)
             .cloned()
             .ok_or_else(|| "Tâche introuvable.".to_string())?;
-        let integration = Path::new(&mission.integration_worktree);
-        let base = git_output(integration, &["rev-parse", "HEAD"])?;
         let run_id = Uuid::new_v4().to_string();
-        let worktree = prepare_worktree_from(Path::new(&mission.repo), &run_id, &base)
-            .map_err(|error| error.to_string())?;
+        let worktree = self.prepare_task_worktree(&mission, &run_id)?;
         let prompt = build_task_prompt(&mission, &task);
         let worktree_path = worktree.path.to_string_lossy().into_owned();
         let branch = worktree.branch.clone();
@@ -1223,40 +1398,33 @@ impl MissionManager {
         })?;
         self.publish(app, state, &updated);
 
-        let started = Instant::now();
-        loop {
-            match state.subagents.spawn_with_target(
-                app.clone(),
-                state.clone(),
-                mission.parent_session.clone(),
-                prompt.clone(),
-                worktree_path.clone(),
+        match self
+            .spawn_mission_subagent(
+                app,
+                state,
+                &mission,
+                prompt,
+                worktree_path,
                 Some(task.agent_id.clone()),
                 None,
-                mission_target(&mission),
-            ) {
-                Ok(view) => {
-                    let updated = self.update(mission_id, |mission| {
-                        if let Some(task) = mission.tasks.iter_mut().find(|task| task.id == task_id)
-                        {
-                            task.subagent_id = Some(view.id.clone());
-                            if !task.subagent_ids.contains(&view.id) {
-                                task.subagent_ids.push(view.id.clone());
-                            }
+            )
+            .await
+        {
+            Ok(view) => {
+                let updated = self.update(mission_id, |mission| {
+                    if let Some(task) = mission.tasks.iter_mut().find(|task| task.id == task_id) {
+                        task.subagent_id = Some(view.id.clone());
+                        if !task.subagent_ids.contains(&view.id) {
+                            task.subagent_ids.push(view.id.clone());
                         }
-                    })?;
-                    self.publish(app, state, &updated);
-                    return Ok(());
-                }
+                    }
+                })?;
+                self.publish(app, state, &updated);
+                Ok(())
+            }
+            Err(error) => {
+                self.mark_task_failed(mission_id, task_id, error.clone())?;
                 Err(error)
-                    if error.contains("Limite de") && started.elapsed() < SPAWN_RETRY_TIMEOUT =>
-                {
-                    tokio::time::sleep(Duration::from_secs(3)).await;
-                }
-                Err(error) => {
-                    self.mark_task_failed(mission_id, task_id, error.clone())?;
-                    return Err(error);
-                }
             }
         }
     }
@@ -1306,18 +1474,17 @@ impl MissionManager {
                 .clone()
                 .ok_or_else(|| "Worktree de tâche manquant.".to_string())?;
             let prompt = build_task_prompt(&mission, &task);
-            let view = state
-                .subagents
-                .spawn_with_target(
-                    app.clone(),
-                    state.clone(),
-                    mission.parent_session.clone(),
+            let view = self
+                .spawn_mission_subagent(
+                    app,
+                    state,
+                    &mission,
                     prompt,
                     worktree,
                     Some(task.agent_id.clone()),
                     None,
-                    mission_target(&mission),
                 )
+                .await
                 .inspect_err(|error| {
                     let _ = self.mark_task_failed(mission_id, task_id, error.clone());
                 })?;
@@ -1363,18 +1530,17 @@ impl MissionManager {
                     return Err(error);
                 }
                 let prompt = crate::subagents::resume_task_text(&view);
-                let resumed = state
-                    .subagents
-                    .spawn_with_target(
-                        app.clone(),
-                        state.clone(),
-                        view.parent_session.clone(),
+                let resumed = self
+                    .spawn_mission_subagent(
+                        app,
+                        state,
+                        &mission,
                         prompt,
                         view.worktree.clone(),
                         view.template_id.clone(),
                         view.profile_id.clone(),
-                        mission_target(&mission),
                     )
+                    .await
                     .inspect_err(|error| {
                         let _ = self.mark_task_failed(mission_id, task_id, error.clone());
                     })?;
@@ -1420,12 +1586,7 @@ impl MissionManager {
                 .filter(|path| Path::new(path).is_dir())
                 .and_then(|path| full_task_diff(Path::new(path)).ok())
                 .unwrap_or_else(|| view.diff.clone());
-            let commit = match apply_diff_to_integration(
-                Path::new(&mission.integration_worktree),
-                mission_id,
-                task_id,
-                &task_diff,
-            ) {
+            let commit = match self.integrate_task_diff(&mission, task_id, &task_diff) {
                 Ok(commit) => commit,
                 Err(error) => {
                     let _ = self.mark_task_failed(mission_id, task_id, error.clone());
@@ -1856,17 +2017,35 @@ mod tests {
     }
 
     #[test]
-    fn ready_task_respects_dependencies_and_failures() {
+    fn ready_tasks_respects_dependencies_and_returns_independent_tasks() {
         let mut first = task("t1", &[]);
         let second = task("t2", &["t1"]);
-        let state = mission(vec![first.clone(), second.clone()]);
-        assert_eq!(ready_task(&state).expect("ready").id, "t1");
+        let independent = task("t3", &[]);
+        let state = mission(vec![first.clone(), second.clone(), independent.clone()]);
+        let ids: Vec<&str> = ready_tasks(&state)
+            .into_iter()
+            .map(|task| task.id.as_str())
+            .collect();
+        assert_eq!(ids, vec!["t1", "t3"]);
         first.status = "running".to_string();
-        let state = mission(vec![first.clone(), second.clone()]);
-        assert!(ready_task(&state).is_none());
+        let state = mission(vec![first.clone(), second.clone(), independent.clone()]);
+        let ids: Vec<&str> = ready_tasks(&state)
+            .into_iter()
+            .map(|task| task.id.as_str())
+            .collect();
+        assert_eq!(ids, vec!["t3"]);
         first.status = "done".to_string();
-        let state = mission(vec![first, second]);
-        assert_eq!(ready_task(&state).expect("ready").id, "t2");
+        let state = mission(vec![first, second, independent]);
+        let ids: Vec<&str> = ready_tasks(&state)
+            .into_iter()
+            .map(|task| task.id.as_str())
+            .collect();
+        assert_eq!(ids, vec!["t2", "t3"]);
+        // Une dépendance en échec ne débloque jamais la tâche suivante.
+        let mut blocked_first = task("t1", &[]);
+        blocked_first.status = "failed".to_string();
+        let second = task("t2", &["t1"]);
+        assert!(ready_tasks(&mission(vec![blocked_first, second])).is_empty());
     }
 
     #[test]
@@ -2200,6 +2379,95 @@ mod tests {
             "ligne 1\nligne 2\n"
         );
         glm_agents::remove_worktree(repo, &task_worktree.path, &task_worktree.branch);
+        glm_agents::remove_worktree(repo, &integration.path, &integration.branch);
+    }
+
+    #[tokio::test]
+    async fn parallel_tasks_integrate_without_losing_updates() {
+        let directory = repository();
+        let repo = directory.path();
+        let integration =
+            prepare_worktree(repo, &uuid::Uuid::new_v4().to_string()).expect("integration");
+        let first_worktree =
+            prepare_worktree_from(repo, &uuid::Uuid::new_v4().to_string(), &integration.branch)
+                .expect("first worktree");
+        let second_worktree =
+            prepare_worktree_from(repo, &uuid::Uuid::new_v4().to_string(), &integration.branch)
+                .expect("second worktree");
+        std::fs::write(first_worktree.path.join("app.txt"), "ligne 1\nligne 2\n")
+            .expect("first change");
+        std::fs::write(second_worktree.path.join("other.txt"), "autre fichier\n")
+            .expect("second change");
+        let first_diff = glm_agents::compute_diff(&first_worktree.path)
+            .expect("first diff")
+            .text;
+        let second_diff = glm_agents::compute_diff(&second_worktree.path)
+            .expect("second diff")
+            .text;
+        let db = glm_memory::Db::open_in_memory().expect("db");
+        let first_subagent = uuid::Uuid::new_v4().to_string();
+        let second_subagent = uuid::Uuid::new_v4().to_string();
+        db.save_subagent_run(&done_subagent(
+            &first_subagent,
+            &first_worktree.path,
+            &first_worktree.branch,
+            "première tâche terminée",
+            &first_diff,
+        ))
+        .expect("first subagent");
+        db.save_subagent_run(&done_subagent(
+            &second_subagent,
+            &second_worktree.path,
+            &second_worktree.branch,
+            "seconde tâche terminée",
+            &second_diff,
+        ))
+        .expect("second subagent");
+        let mut state = mission(vec![task("t1", &[]), task("t2", &[])]);
+        state.repo = repo.to_string_lossy().into_owned();
+        state.base_commit = git_output(repo, &["rev-parse", "HEAD"]).expect("base");
+        state.integration_worktree = integration.path.to_string_lossy().into_owned();
+        state.integration_branch = integration.branch.clone();
+        let assignments = [
+            (0usize, &first_subagent, &first_worktree),
+            (1usize, &second_subagent, &second_worktree),
+        ];
+        for (index, subagent_id, worktree) in assignments {
+            let task = &mut state.tasks[index];
+            task.status = "running".to_string();
+            task.worktree = Some(worktree.path.to_string_lossy().into_owned());
+            task.branch = Some(worktree.branch.clone());
+            task.subagent_id = Some(subagent_id.clone());
+        }
+        db.save_mission_state(&state.id, &serde_json::to_string(&state).expect("json"))
+            .expect("mission");
+
+        let app = tauri::test::mock_app();
+        let app_state = AppState::new(db);
+        let manager = app_state.missions.clone();
+        let (first, second) = tokio::join!(
+            manager.drive_task(app.handle(), &app_state, &state.id, "t1"),
+            manager.drive_task(app.handle(), &app_state, &state.id, "t2"),
+        );
+        first.expect("drive t1");
+        second.expect("drive t2");
+        let after = manager.get(&state.id).expect("mission");
+        assert!(after.tasks.iter().all(|task| task.status == "done"));
+        assert!(after.tasks.iter().all(|task| task.commit.is_some()));
+        assert_eq!(
+            std::fs::read_to_string(integration.path.join("app.txt")).expect("app"),
+            "ligne 1\nligne 2\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(integration.path.join("other.txt")).expect("other"),
+            "autre fichier\n"
+        );
+        // L'état persisté contient bien les deux tâches (pas d'écrasement).
+        let persisted = MissionManager::restore(app_state.db.clone());
+        let persisted = persisted.get(&state.id).expect("mission persistée");
+        assert!(persisted.tasks.iter().all(|task| task.status == "done"));
+        glm_agents::remove_worktree(repo, &first_worktree.path, &first_worktree.branch);
+        glm_agents::remove_worktree(repo, &second_worktree.path, &second_worktree.branch);
         glm_agents::remove_worktree(repo, &integration.path, &integration.branch);
     }
 

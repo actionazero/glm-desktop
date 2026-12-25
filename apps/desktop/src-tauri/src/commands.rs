@@ -324,12 +324,12 @@ fn append_agentic_prompt(db: &glm_memory::Db, prompt: &mut String) {
     );
     if crate::tool_router::routing_enabled(db) {
         prompt.push_str(
-            "- Tous les outils ne sont pas envoyés à chaque tour : le socle (fichiers, shell, web, RAG, mémoire, sous-agents, missions, worktrees) reste toujours exposé. Pour les autres capacités (navigateur/Playwright, Computer Use, images, OCR, MCP, connecteurs, compétences), appelle `search_tools` avec des mots-clés ou un nom exact ; les outils trouvés sont ajoutés au tour suivant. Ne conclus jamais qu'une capacité manque avant d'avoir cherché.\n",
+            "- Tous les outils ne sont pas envoyés à chaque tour : le socle (fichiers, shell, web, RAG, mémoire, sous-agents, missions, worktrees) reste toujours exposé. Pour les autres capacités (navigateur/Playwright, Computer Use, images, OCR, MCP, connecteurs, compétences), appelle `search_tools` avec des mots-clés ou un nom exact (recherche hybride BM25 + embeddings locaux) ; les outils trouvés sont ajoutés au tour suivant. Ne conclus jamais qu'une capacité manque avant d'avoir cherché.\n",
         );
     }
     if crate::chat::Effort::load(db).allows_tool("run_mission") {
         prompt.push_str(
-            "- Mission complexe (plusieurs étapes, rôles ou dépendances) : utilise d'abord `run_mission` (mission + acceptance, et `verify_command` si un test/build/lint déterministe existe) : le scheduler interne planifie, exécute chaque tâche dans des worktrees, intègre les dépendances, reprend après redémarrage et vérifie. Suis la mission avec `mission_status` ou `wait_mission` ; si l'utilisateur attend le résultat, attends jusqu'au verdict final. Pour un contrôle manuel étape par étape, `plan_mission` + `spawn_subagent` (template = agent_id) + `verify_mission` restent disponibles.\n",
+            "- Mission complexe (plusieurs étapes, rôles ou dépendances) : utilise d'abord `run_mission` (mission + acceptance, et `verify_command` si un test/build/lint déterministe existe) : le scheduler interne planifie, exécute en parallèle les tâches indépendantes dans leurs worktrees isolés, intègre les dépendances, reprend après redémarrage et vérifie. Suis la mission avec `mission_status` ou `wait_mission` ; si l'utilisateur attend le résultat, attends jusqu'au verdict final. Pour un contrôle manuel étape par étape, `plan_mission` + `spawn_subagent` (template = agent_id) + `verify_mission` restent disponibles.\n",
         );
     }
 }

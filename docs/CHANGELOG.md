@@ -2,6 +2,44 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [Unreleased]
+
+### Ajouté
+- **Scheduler DAG parallèle** : `MissionManager::run_mission_inner` lance en
+  parallèle toutes les tâches prêtes (dépendances `done`) via un `JoinSet`,
+  borné par le réglage de parallélisme des sous-agents (1–8, défaut 4). Chaque
+  tâche garde son worktree isolé ; la création des worktrees, l'application des
+  diffs et les commits sur le worktree d'intégration sont sérialisés par un
+  verrou par mission, et `update` persiste sous le même verrou. Reprise
+  parallèle des tâches `running` après redémarrage ; comptage/réservation des
+  sous-agents atomique ; `ready_tasks` remplace `ready_task`.
+- **Routeur d'outils hybride** : `search_tools` combine BM25 (nom pondéré ×3,
+  description, synonymes bilingues FR/EN, IDF et normalisation de longueur) et
+  embeddings locaux déterministes (`local_embedding`, cosinus, seuil 0,08),
+  fusionnés par RRF avec priorité au nom exact. Requête enrichie de ses
+  synonymes pour l'embedding ; mode synchrone sans réseau.
+- **Sauvegardes `.glmbackup` chiffrées avec age** : chiffrement en flux par
+  phrase secrète (crate `age 0.13`, destinataire scrypt, 8 caractères minimum,
+  jamais persistée), manifeste v2 (`encrypted: true`), écriture atomique
+  `.part` puis renommage, empreinte SHA256 du bundle enregistrée pour le
+  Doctor. UI Réglages → Données : champs de phrase secrète (confirmation à
+  l'export, champ dédié + « Réessayer l'inspection » à la restauration),
+  affichage du chiffrement dans l'aperçu et le Doctor. Les anciens bundles ZIP
+  v1 restent inspectables et restaurables sans phrase secrète.
+
+### Modifié
+- Avertissements et libellés de sauvegarde (fr/en) : secrets chiffrés age,
+  mention explicite de la phrase secrète ; documentation README,
+  ARCHITECTURE, MODULES et DECISIONS (D075–D077) mise à jour.
+
+### Vérifié
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  et `cargo clippy -p glm-desktop --features benchmark --all-targets -- -D warnings` :
+  OK.
+- `cargo test --workspace` : **695 passés / 0 échec / 24 ignorés**.
+- `pnpm lint`, `pnpm typecheck`, `pnpm test` (**350 tests / 78 fichiers**),
+  `pnpm build` et `pnpm e2e` (**40 tests**) : OK.
+
 ## [2.22.24] — 2026-12-24
 
 ### Ajouté

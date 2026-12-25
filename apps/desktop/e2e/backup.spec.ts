@@ -78,6 +78,7 @@ async function openDataSettings(page: Page) {
           lastExportAt: null,
           lastExportPath: null,
           lastBundleIntegrity: null,
+          lastBundleEncrypted: null,
           lastRestoreAt: null,
         },
         exportResult: {
@@ -86,17 +87,19 @@ async function openDataSettings(page: Page) {
           counts,
           includesSecrets: false,
           secretsExported: 0,
+          encrypted: true,
         },
         inspect: {
           path: "/tmp/e2e-restore.glmbackup",
           bytes: 512_000,
           manifest: {
             format: "glm-desktop-backup",
-            formatVersion: 1,
+            formatVersion: 2,
             appVersion: "2.8.0",
             schemaVersion: 23,
             createdAt: Date.now() - 86_400_000,
             includesSecrets: true,
+            encrypted: true,
             counts,
             databaseSha256: "a".repeat(64),
             secretsAccounts: ["provider/demo"],
@@ -113,8 +116,9 @@ async function openDataSettings(page: Page) {
           currentCounts: counts,
           warnings: [
             "3 identifiant(s) en conflit avec les données actuelles.",
-            "Ce bundle contient des secrets en clair : ne le partagez pas et confirmez leur restauration.",
+            "Ce bundle contient des secrets chiffrés avec age : ne partagez ni le fichier ni sa phrase secrète, et confirmez leur restauration.",
           ],
+          encrypted: true,
         },
         restoreResult: {
           path: "/tmp/e2e-restore.glmbackup",
@@ -145,9 +149,20 @@ test("exporte un bundle, secrets exclus par défaut et confirmés si activés", 
   await expect(page.getByTestId("data-doctor")).toContainText("246 ko");
   await expect(page.getByTestId("data-doctor")).toContainText("glm-pre-migration-v21-1.db");
 
+  // Phrase secrète obligatoire pour le chiffrement age.
+  await page.getByRole("button", { name: "Exporter le bundle" }).click();
+  await expect(page.getByRole("alert")).toContainText("au moins 8 caractères");
+  const passphrase = page.getByTestId("export-passphrase");
+  const passphraseConfirm = page.getByTestId("export-passphrase-confirm");
+  await passphrase.fill("phrase-e2e-solide");
+  await passphraseConfirm.fill("autre-phrase-e2e");
+  await page.getByRole("button", { name: "Exporter le bundle" }).click();
+  await expect(page.getByRole("alert")).toContainText("ne correspondent pas");
+  await passphraseConfirm.fill("phrase-e2e-solide");
+
   // Export par défaut : includeSecrets=false, aucune confirmation supplémentaire.
   await page.getByRole("button", { name: "Exporter le bundle" }).click();
-  await expect(page.getByRole("status")).toContainText("Bundle exporté");
+  await expect(page.getByRole("status")).toContainText("Bundle chiffré exporté");
   let calls = await page.evaluate(
     () =>
       (window as unknown as { __glmE2E: { backup: { calls: string[] } } }).__glmE2E.backup.calls,
@@ -159,7 +174,11 @@ test("exporte un bundle, secrets exclus par défaut et confirmés si activés", 
   await expect(secretSwitch).toHaveAttribute("aria-checked", "false");
   await secretSwitch.click();
   await expect(secretSwitch).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByText(/lisible par quiconque possède le fichier/)).toBeVisible();
+  await expect(
+    page.getByText(/restent lisibles par toute personne connaissant la phrase secrète/),
+  ).toBeVisible();
+  await passphrase.fill("phrase-e2e-solide");
+  await passphraseConfirm.fill("phrase-e2e-solide");
   await page.getByRole("button", { name: "Exporter le bundle" }).click();
   const confirm = page.locator(".modal");
   await expect(confirm).toContainText("Inclure les secrets dans le bundle ?");
@@ -187,14 +206,16 @@ test("restaure après dry-run, conflits et confirmation", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 900 });
   await openDataSettings(page);
 
+  await page.getByTestId("restore-passphrase").fill("phrase-e2e-solide");
   await page.getByRole("button", { name: "Choisir un bundle" }).click();
   const inspect = page.getByTestId("backup-inspect");
   await expect(inspect).toBeVisible();
   await expect(inspect).toContainText("Aperçu du bundle · 2.8.0");
+  await expect(inspect).toContainText("Chiffré avec age (phrase secrète)");
   await expect(inspect).toContainText("Sessions : 3");
   await expect(inspect).toContainText("Prompts : 5");
   await expect(inspect).toContainText("3 conflit(s) d’identifiants");
-  await expect(inspect).toContainText("secrets en clair");
+  await expect(inspect).toContainText("secrets chiffrés avec age");
   const calls = await page.evaluate(
     () =>
       (window as unknown as { __glmE2E: { backup: { calls: string[] } } }).__glmE2E.backup.calls,
@@ -257,11 +278,14 @@ test("round-trip stateful : export, dry-run, restauration et compteurs vérifié
   }, COUNTS);
 
   // Export : l'état du Doctor reflète immédiatement le bundle exporté.
+  await page.getByTestId("export-passphrase").fill("phrase-e2e-solide");
+  await page.getByTestId("export-passphrase-confirm").fill("phrase-e2e-solide");
   await page.getByRole("button", { name: "Exporter le bundle" }).click();
   await page.getByRole("button", { name: /Actualiser/ }).click();
   await expect(page.getByTestId("doctor-sessions")).toHaveText("3");
 
   // Dry-run puis restauration en écrasement avec compteurs vérifiés.
+  await page.getByTestId("restore-passphrase").fill("phrase-e2e-solide");
   await page.getByRole("button", { name: "Choisir un bundle" }).click();
   const inspect = page.getByTestId("backup-inspect");
   await expect(inspect).toBeVisible();

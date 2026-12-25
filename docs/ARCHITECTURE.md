@@ -396,13 +396,18 @@ Le mode automatique et persistant est fourni par `mission_runtime` :
 - `run_mission(mission, acceptance, verify_command?, constraints?)` lance le
   même planificateur DAG, crée un worktree d'intégration et enregistre l'état
   JSON de la mission dans la table `missions` (schéma SQLite v34). Le scheduler
-  exécute les tâches séquentiellement dans l'ordre topologique ;
+  exécute en parallèle toutes les tâches prêtes dont les dépendances sont
+  intégrées, dans la limite du réglage de parallélisme des sous-agents (1–8,
+  défaut 4). Un `JoinSet` pilote les tâches en vol et recolte leurs résultats ;
 - chaque tâche reçoit son propre worktree, créé depuis le HEAD courant de la
   branche d'intégration. Le sous-agent travaille dans ce worktree avec le rôle
   du plan. À la fin, le diff complet est appliqué au worktree d'intégration
-  (`git apply --3way`) puis commité avec un marqueur mission/tâche stable ; les
-  tâches dépendantes voient donc les changements des tâches précédentes. Le
-  worktree de tâche reste disponible pour inspection ;
+  (`git apply --3way`) puis commité avec un marqueur mission/tâche stable sous
+  un verrou par mission qui sérialise aussi la création des worktrees et la
+  persistance des états ; les tâches dépendantes ne démarrent qu'une fois leurs
+  dépendances intégrées et voient donc leurs changements. Le worktree de tâche
+  reste disponible pour inspection. En cas d'échec, les tâches déjà en vol se
+  terminent avant l'unique replan ;
 - l'état est persisté à chaque transition. Au démarrage,
   `MissionManager::restore` recharge `missions` puis `resume_pending` relance
   les missions actives. Un sous-agent `queued`/`running` est restauré comme
@@ -427,9 +432,9 @@ Le mode automatique et persistant est fourni par `mission_runtime` :
   d'intégration n'est jamais fusionnée automatiquement dans la branche de
   l'utilisateur : le rapport indique le worktree et la branche à inspecter ;
 - la persistance `missions` est incluse dans les sauvegardes et les fusions de
-  restauration. Le scheduler est volontairement séquentiel pour cette première
-  version : l'exécution parallèle intra-mission des tâches indépendantes reste
-  une extension possible.
+  restauration. La reprise après redémarrage relance en parallèle les tâches
+  `running` restaurées (sous-agents `interrupted` repris dans leur worktree),
+  puis les tâches prêtes suivantes à mesure que des créneaux se libèrent.
 - les appels du planificateur, du vérificateur et du replan sont enregistrés
   dans `orchestration_calls` (schéma v34) et les coûts par mission sont
   exposés dans `mission_cost`, la vue Missions et le tableau de bord ;
@@ -444,9 +449,12 @@ Tous les outils de mission (`run_mission`, `mission_status`, `wait_mission`,
 
 Le registre d'outils applique un socle toujours exposé (fichiers, shell, web,
 RAG, mémoire, sous-agents, missions, worktrees) et charge le reste à
-la demande via `search_tools` (recherche lexicale nom/description/synonyms,
-schémas retournés, outils ajoutés aux tours suivants). Le filtrage par rôle et
-par effort reste appliqué avant la recherche ; `agent.toolRouting` et
+la demande via `search_tools` : recherche hybride **BM25** (nom pondéré ×3,
+description, synonymes bilingues, IDF et normalisation de longueur) +
+**embeddings locaux déterministes** (`glm_memory::local_embedding`, cosinus,
+seuil 0,08), fusionnés par RRF avec priorité absolue au nom exact ; schémas
+retournés, outils ajoutés aux tours suivants. Le filtrage par rôle et par
+effort reste appliqué avant la recherche ; `agent.toolRouting` et
 `GLM_DISABLE_TOOL_ROUTER` permettent de revenir au catalogue complet.
 
 ## Virtualisation (M8)
@@ -771,10 +779,13 @@ absent), puis passent sur le code 2.1.0. `pnpm e2e` est la dernière commande de
 
 ```
 Réglages → Données
-  ├─ Exporter : Db::backup_to (API backup SQLite) → glm.db
-  │    manifest.json (format/version, schema, counts, sha256, includesSecrets)
-  │    [+ secrets.json si option explicite confirmée] → ZIP .glmbackup
-  ├─ Inspecter (dry-run) : vérifie ZIP/manifeste/SHA256, ouvre la copie
+  ├─ Exporter (phrase secrète age ≥ 8 caractères requise) :
+  │    Db::backup_to (API backup SQLite) → glm.db
+  │    manifest.json (format/version 2, schema, counts, sha256, includesSecrets, encrypted)
+  │    [+ secrets.json si option explicite confirmée] → ZIP interne
+  │    → chiffrement age (scrypt, flux) → .glmbackup (en-tête age-encryption.org/v1)
+  ├─ Inspecter (dry-run) : détecte age vs ancien ZIP, déchiffre en mémoire/temp,
+  │    vérifie manifeste/SHA256, ouvre la copie
   │    (PRAGMA integrity_check, user_version, compteurs, conflits d'ID)
   └─ Restaurer : sauvegarde préalable backups/glm-pre-restore-*.db (rotation 3)
        ├─ overwrite : Backup SQLite source → connexion vivante + migration
@@ -788,11 +799,17 @@ Réglages → Données
 `crates/glm-memory/src/backup.rs` porte la logique SQLite testable (snapshot
 `rusqlite::backup::Backup`, inspection, restauration, rotation des 3
 sauvegardes pré-migration déclenchée dans `Db::open` avant toute migration).
-`apps/desktop/src-tauri/src/backups.rs` gère l’archive ZIP, le manifeste, les
-comptes de secrets connus (jamais `signing/*`), les commandes
+`apps/desktop/src-tauri/src/backups.rs` gère l’archive ZIP interne, le
+chiffrement/déchiffrement **age** (phrase secrète, `age = 0.13` sans features
+par défaut, flux `Encryptor`/`Decryptor`, refus des phrases trop courtes, erreurs
+distinctes phrase manquante/incorrecte), le manifeste (v2), les comptes de
+secrets connus (jamais `signing/*`), les commandes
 `export_backup`/`backup_inspect`/`backup_restore`/`data_doctor` et les tailles
-maximales. Les secrets ne sont inclus que sur demande explicite et restent hors
-SQLite ; aucune clé privée n’est exportée.
+maximales. Les anciens bundles ZIP v1 non chiffrés restent inspectables et
+restaurables ; le Doctor vérifie l’intégrité d’un bundle chiffré par l’empreinte
+SHA256 du fichier enregistrée à l’export (`backup.lastExportSha256`). Les
+secrets ne sont inclus que sur demande explicite, chiffrés avec le reste de
+l’archive, et restent hors SQLite ; aucune clé privée n’est exportée.
 
 ## Palette globale Ctrl+K (2.9)
 

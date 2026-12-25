@@ -193,6 +193,8 @@ test("clavier — les modales se ferment avec Échap et gardent un focus utile",
   await page.locator(".sidebar-nav").getByRole("button", { name: "Réglages" }).click();
   await page.locator(".settings-nav").getByRole("button", { name: "Données", exact: true }).click();
   await page.getByRole("switch").first().click();
+  await page.getByTestId("export-passphrase").fill("phrase-e2e-solide");
+  await page.getByTestId("export-passphrase-confirm").fill("phrase-e2e-solide");
   await page.getByRole("button", { name: "Exporter le bundle" }).click();
   const confirm = page.locator('[role="alertdialog"]');
   await expect(confirm).toBeVisible();

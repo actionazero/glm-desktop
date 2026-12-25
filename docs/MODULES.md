@@ -18,16 +18,16 @@ sans centre de gravité.
 | Module | Niveau | Preuve / statut | Notes |
 |---|---|---|---|
 | Chat multi-provider | Cœur validé | Tests Rust/Vitest, streaming, tool-calling, budgets | Ollama, OpenAI-compatible, Anthropic, Gemini |
-| Missions internes | Cœur validé | Suite Rust complète, benchmark 5/5 sur DeepSeek (mono-modèle), runner multi-modèles, runs répétés et dépôts réels, reprise, worktrees, vérification | Le différenciateur principal |
+| Missions internes | Cœur validé | Suite Rust complète, benchmark 5/5 sur DeepSeek (mono-modèle), runner multi-modèles, runs répétés et dépôts réels, reprise, worktrees, vérification | Le différenciateur principal ; tâches indépendantes en parallèle bornées par le parallélisme des sous-agents |
 | Flotte d'agents | Cœur validé | 17 adaptateurs, 17 validés par la sonde réelle | Amp, Cursor, Kiro et Plandex retirés en 2.22.4, Aider en 2.22.5, Hermes en 2.22.9 |
 | Studio Git/fichiers | Cœur validé | Tests Rust, E2E, axe 0 | Éditeur, diffs, branches, blame, stash |
-| MCP | Cœur validé | 9 serveurs par défaut, stdio/HTTP/SSE | Client générique conservé |
+| MCP | Cœur validé | 9 serveurs par défaut, stdio/HTTP/SSE ; `search_tools` hybride BM25 + embeddings locaux (RRF) | Client générique conservé |
 | Compétences | Cœur validé | 36 compétences builtin, import, plugins | Correspondance lexicale |
 | Documents & RAG | Cœur validé | Tests Rust, FTS5 + vecteurs, RRF | Ingestion multi-formats |
 | Mémoire | Cœur validé | Tests Rust, embeddings, rappel hybride | — |
 | Coûts & budgets | Cœur validé | Registre d'orchestration, tests, `glm doctor` | Budgets quotidiens et coûts par mission |
 | Approbations & sécurité | Cœur validé | Sandbox, approbations, détection d'injection, journal d'audit filtrable | Fail-closed |
-| Sauvegardes & restauration | Cœur validé | `.glmbackup`, vérification, round-trip | — |
+| Sauvegardes & restauration | Cœur validé | `.glmbackup` chiffrés age (phrase secrète), vérification, round-trip, anciens ZIP v1 lisibles | — |
 | Computer Use | Cœur validé | Wayland/KDE, ydotool, `glm doctor` | Surface à haut risque, appels approuvés |
 | CLI `glm` & doctor | Cœur validé | Tests CLI, `glm doctor` | Diagnostic, benchmark, plugins, conversations |
 | Plugins déclaratifs | Cœur validé | Tests, guide, exemple | Le moteur est cœur ; les exemples sont à revérifier |

@@ -674,16 +674,29 @@ impl SubagentManager {
             created_at: now_ms(),
             updated_at: now_ms(),
         };
+        let manager = self.clone();
+        // Comptage et réservation atomiques : plusieurs tâches de mission
+        // peuvent démarrer en parallèle sans dépasser le plafond réglé.
+        let mut entries = manager
+            .entries
+            .try_lock()
+            .map_err(|_| "Sous-agents occupés, réessayez.".to_string())?;
+        let limit = max_parallel(&state.db);
+        let running = entries
+            .values()
+            .filter(|view| view.status == "running" || view.status == "queued")
+            .count();
+        if running >= limit {
+            return Err(format!(
+                "Limite de {limit} sous-agents simultanés atteinte (réglage 1–8)."
+            ));
+        }
         let token = CancellationToken::new();
         if let Ok(mut cancels) = self.cancels.lock() {
             cancels.insert(id.clone(), token.clone());
         }
-        let manager = self.clone();
-        if let Ok(mut entries) = manager.entries.try_lock() {
-            entries.insert(id.clone(), view.clone());
-        } else {
-            return Err("Sous-agents occupés, réessayez.".into());
-        }
+        entries.insert(id.clone(), view.clone());
+        drop(entries);
         persist_view(&state.db, &view);
         emit(&app, &view);
 

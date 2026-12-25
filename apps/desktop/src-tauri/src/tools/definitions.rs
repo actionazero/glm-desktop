@@ -16,7 +16,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "search_tools".into(),
-                description: "Recherche et charge un outil au-delà du socle toujours exposé (fichiers, shell, web, RAG, mémoire, sous-agents, missions, worktrees). Utilise-le pour navigateur/Playwright, Computer Use, images, OCR, MCP, connecteurs, compétences et outils intégrés optionnels. Les outils trouvés sont ajoutés aux tours suivants ; query vide affiche le catalogue compact complet.".into(),
+                description: "Recherche et charge un outil au-delà du socle toujours exposé (fichiers, shell, web, RAG, mémoire, sous-agents, missions, worktrees). Utilise-le pour navigateur/Playwright, Computer Use, images, OCR, MCP, connecteurs, compétences et outils intégrés optionnels. Recherche hybride BM25 + embeddings locaux sur le nom, la description et les synonymes bilingues. Les outils trouvés sont ajoutés aux tours suivants ; query vide affiche le catalogue compact complet.".into(),
                 parameters: schema(
                     json!({
                         "query": {
@@ -350,7 +350,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "run_mission".into(),
-                description: "Planifie et exécute une mission multi-étapes en arrière-plan avec le scheduler interne : DAG, rôles de sous-agents, un worktree par tâche, intégration des dépendances sur une branche de mission, persistance et reprise après redémarrage. Retourne immédiatement un mission_id ; suis-la avec mission_status ou wait_mission. La vérification est fail-closed : une commande de test déterministe (verify_command ou le réglage fleet.testCommand) est exécutée dans le worktree d'intégration avant le verdict LLM. Préfère cet outil à plan_mission + spawn_subagent pour une exécution automatique.".into(),
+                description: "Planifie et exécute une mission multi-étapes en arrière-plan avec le scheduler interne : DAG, tâches indépendantes exécutées en parallèle dans des worktrees isolés (bornées par le parallélisme des sous-agents), rôles de sous-agents, intégration sérialisée des dépendances sur une branche de mission, persistance et reprise après redémarrage. Retourne immédiatement un mission_id ; suis-la avec mission_status ou wait_mission. La vérification est fail-closed : une commande de test déterministe (verify_command ou le réglage fleet.testCommand) est exécutée dans le worktree d'intégration avant le verdict LLM. Préfère cet outil à plan_mission + spawn_subagent pour une exécution automatique.".into(),
                 parameters: schema(
                     json!({
                         "mission": {

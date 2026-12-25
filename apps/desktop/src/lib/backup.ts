@@ -59,23 +59,28 @@ function demoDoctor(): DataDoctorReport {
     lastExportAt: null,
     lastExportPath: null,
     lastBundleIntegrity: null,
+    lastBundleEncrypted: null,
     lastRestoreAt: null,
   };
 }
 
-export async function inspectBackup(path: string): Promise<BackupInspectResult> {
+export async function inspectBackup(
+  path: string,
+  passphrase: string,
+): Promise<BackupInspectResult> {
   if (!inTauri()) {
     const mock = backupMock();
     mock?.calls?.push(`inspect:${path}`);
     if (mock?.inspectError) throw new Error(mock.inspectError);
     if (mock?.inspect) return { ...mock.inspect, path };
   }
-  return invoke<BackupInspectResult>("backup_inspect", { path });
+  return invoke<BackupInspectResult>("backup_inspect", { path, passphrase });
 }
 
 export async function exportBackup(
   path: string,
   includeSecrets: boolean,
+  passphrase: string,
 ): Promise<BackupExportResult> {
   if (!inTauri()) {
     const mock = backupMock();
@@ -88,6 +93,7 @@ export async function exportBackup(
           counts: emptyCounts(),
           includesSecrets: includeSecrets,
           secretsExported: 0,
+          encrypted: true,
         };
     if (mock?.doctor) {
       mock.doctor = {
@@ -96,6 +102,7 @@ export async function exportBackup(
         lastExportAt: Date.now(),
         lastExportPath: path,
         lastBundleIntegrity: true,
+        lastBundleEncrypted: result.encrypted,
       };
     }
     return result;
@@ -103,6 +110,7 @@ export async function exportBackup(
   return invoke<BackupExportResult>("export_backup", {
     path,
     includeSecrets,
+    passphrase,
   });
 }
 
@@ -110,6 +118,7 @@ export async function restoreBackup(
   path: string,
   mode: RestoreMode,
   restoreSecrets: boolean,
+  passphrase: string,
 ): Promise<BackupRestoreResult> {
   if (!inTauri()) {
     const mock = backupMock();
@@ -138,6 +147,7 @@ export async function restoreBackup(
     path,
     mode,
     restoreSecrets,
+    passphrase,
   });
 }
 

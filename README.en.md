@@ -10,8 +10,9 @@ local model VRAM tiers and a signed supply chain.
 
 ## Why GLM Desktop
 
-- **Supervised missions**: a planner builds a DAG, each task runs in its own Git worktree,
-  dependencies are integrated on a mission branch, missions resume after restart and a
+- **Supervised missions**: a planner builds a DAG, independent tasks run in parallel in
+  isolated Git worktrees (bounded by the subagent parallelism setting), dependencies are
+  integrated on a mission branch under a per-mission lock, missions resume after restart and a
   deterministic verification command is required before the LLM verifier (fail-closed).
 - **Agent fleet**: 17 headless CLI agent adapters with provider/model routing, isolated
   worktrees, per-run cost metering through a local proxy (`glm-meter`) and a reproducible
@@ -21,8 +22,9 @@ local model VRAM tiers and a signed supply chain.
   `gemma4:e2b` and `lfm3:1.7b` both pass the 5-goal planner benchmark on a 16 GB RAM / 6 GB VRAM
   test machine (GTX 1660 Ti).
 - **Rich local toolbox**: 36 skills, 52 tools, 9 MCP servers, a read-only MCP gateway
-  (`glm-desktop --mcp`), 15 service connectors, hybrid RAG, Piper/Whisper voice, Wayland
-  Computer Use, gallery presets and `.glmbackup` backups.
+  (`glm-desktop --mcp`), hybrid tool routing (BM25 + local embeddings, RRF), 15 service
+  connectors, hybrid RAG, Piper/Whisper voice, Wayland Computer Use, gallery presets and
+  age-encrypted `.glmbackup` backups (passphrase).
 - **Verified ecosystem**: signed local catalog for MCP servers, skills and bots with declared
   permissions, signed releases (GPG + Minisign) and a deterministic CycloneDX 1.5 SBOM
   published with each release.
@@ -84,7 +86,7 @@ Or download the latest AppImage from the releases page.
 
 ## Quality
 
-- **692 Rust tests** (24 ignored), **350 frontend tests / 78 files**, **40 Playwright E2E tests**.
+- **695 Rust tests** (24 ignored), **350 frontend tests / 78 files**, **40 Playwright E2E tests**.
 - `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, ESLint, Prettier,
   TypeScript typecheck, `cargo audit`, `cargo deny` and `pnpm audit` in CI.
 - Releases signed with GPG and Minisign, with updater signature verification.

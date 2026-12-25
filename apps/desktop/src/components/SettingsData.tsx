@@ -71,8 +71,11 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
   const [exportConfirmOpen, setExportConfirmOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [exportPassphrase, setExportPassphrase] = useState("");
+  const [exportPassphraseConfirm, setExportPassphraseConfirm] = useState("");
 
   const [restorePath, setRestorePath] = useState<string | null>(null);
+  const [restorePassphrase, setRestorePassphrase] = useState("");
   const [inspect, setInspect] = useState<BackupInspectResult | null>(null);
   const [inspectBusy, setInspectBusy] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
@@ -105,7 +108,9 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
       const defaultName = `glm-desktop-backup-${new Date().toISOString().slice(0, 10)}.glmbackup`;
       const path = await pickExportPath(defaultName);
       if (!path) return;
-      const result = await exportBackup(path, withSecrets);
+      const result = await exportBackup(path, withSecrets, exportPassphrase);
+      setExportPassphrase("");
+      setExportPassphraseConfirm("");
       onNotice(
         t("data.export.done", {
           path: result.path.split("/").pop() ?? result.path,
@@ -121,6 +126,15 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
   }
 
   function requestExport() {
+    if (exportPassphrase.trim().length < 8) {
+      setExportError(t("data.export.passphraseTooShort"));
+      return;
+    }
+    if (exportPassphrase !== exportPassphraseConfirm) {
+      setExportError(t("data.export.passphraseMismatch"));
+      return;
+    }
+    setExportError(null);
     if (includeSecrets) {
       setExportConfirmOpen(true);
     } else {
@@ -128,16 +142,13 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
     }
   }
 
-  async function chooseRestoreBundle() {
+  async function inspectRestorePath(path: string) {
     setInspectBusy(true);
     setRestoreError(null);
     setInspect(null);
     setLastRestore(null);
     try {
-      const path = await pickRestoreFile();
-      if (!path) return;
-      setRestorePath(path);
-      const result = await inspectBackup(path);
+      const result = await inspectBackup(path, restorePassphrase);
       setInspect(result);
       setRestoreSecrets(false);
     } catch (cause) {
@@ -147,14 +158,34 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
     }
   }
 
+  async function chooseRestoreBundle() {
+    setRestoreError(null);
+    let path: string | null;
+    try {
+      path = await pickRestoreFile();
+    } catch (cause) {
+      setRestoreError(errorMessage(cause));
+      return;
+    }
+    if (!path) return;
+    setRestorePath(path);
+    await inspectRestorePath(path);
+  }
+
+  async function retryRestoreInspection() {
+    if (!restorePath) return;
+    await inspectRestorePath(restorePath);
+  }
+
   async function runRestore() {
     if (!restorePath) return;
     setRestoreConfirmOpen(false);
     setRestoreBusy(true);
     setRestoreError(null);
     try {
-      const result = await restoreBackup(restorePath, mode, restoreSecrets);
+      const result = await restoreBackup(restorePath, mode, restoreSecrets, restorePassphrase);
       setLastRestore(result);
+      setRestorePassphrase("");
       onNotice(t("data.restore.done", { mode: t(`data.mode.${mode}` as MessageKey) }));
       await refreshDoctor();
     } catch (cause) {
@@ -220,6 +251,16 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
                 </strong>
               </div>
               <div>
+                <span>{t("data.doctor.encryption")}</span>
+                <strong data-testid="doctor-bundle-encryption">
+                  {doctor.lastBundleEncrypted == null
+                    ? "—"
+                    : doctor.lastBundleEncrypted
+                      ? t("data.doctor.encryptedAge")
+                      : t("data.doctor.unencrypted")}
+                </strong>
+              </div>
+              <div>
                 <span>{t("data.count.sessions")}</span>
                 <strong data-testid="doctor-sessions">{doctor.counts.sessions}</strong>
               </div>
@@ -272,6 +313,29 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
             <ShieldAlert size={14} strokeWidth={1.5} /> {t("data.export.secretsWarning")}
           </p>
         )}
+        <div className="data-passphrase">
+          <label className="field">
+            <span>{t("data.export.passphrase")}</span>
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={exportPassphrase}
+              onChange={(event) => setExportPassphrase(event.target.value)}
+              data-testid="export-passphrase"
+            />
+            <span className="field-hint">{t("data.export.passphraseHint")}</span>
+          </label>
+          <label className="field">
+            <span>{t("data.export.passphraseConfirm")}</span>
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={exportPassphraseConfirm}
+              onChange={(event) => setExportPassphraseConfirm(event.target.value)}
+              data-testid="export-passphrase-confirm"
+            />
+          </label>
+        </div>
         <div className="setting-row">
           <div>
             <strong>{t("data.export.action")}</strong>
@@ -299,6 +363,18 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
           <Upload size={15} strokeWidth={1.5} /> {t("data.restore.title")}
         </h4>
         <p className="settings-footnote">{t("data.restore.hint")}</p>
+        <label className="field">
+          <span>{t("data.restore.passphrase")}</span>
+          <input
+            type="password"
+            autoComplete="current-password"
+            value={restorePassphrase}
+            onChange={(event) => setRestorePassphrase(event.target.value)}
+            placeholder={t("data.restore.passphrasePlaceholder")}
+            data-testid="restore-passphrase"
+          />
+          <span className="field-hint">{t("data.restore.passphraseHint")}</span>
+        </label>
         <div className="setting-row">
           <div>
             <strong>{t("data.restore.choose")}</strong>
@@ -314,6 +390,22 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
             {inspectBusy ? t("data.restore.inspecting") : t("data.restore.chooseAction")}
           </button>
         </div>
+        {restorePath && !inspect && (
+          <div className="setting-row">
+            <div>
+              <strong>{t("data.restore.retryInspect")}</strong>
+            </div>
+            <button
+              type="button"
+              className="cta-button"
+              onClick={() => void retryRestoreInspection()}
+              disabled={inspectBusy}
+            >
+              <Database size={13} />
+              {inspectBusy ? t("data.restore.inspecting") : t("data.restore.retryInspect")}
+            </button>
+          </div>
+        )}
 
         {inspect && (
           <div className="data-inspect" data-testid="backup-inspect">
@@ -332,7 +424,8 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
                 schema: inspect.manifest.schemaVersion,
                 current: inspect.inspection.currentSchemaVersion,
               })}{" "}
-              · {formatBytes(inspect.bytes)}
+              · {formatBytes(inspect.bytes)} ·{" "}
+              {inspect.encrypted ? t("data.inspect.encrypted") : t("data.inspect.unencrypted")}
             </p>
             {inspect.warnings.length > 0 && (
               <ul className="data-warnings">

@@ -1583,6 +1583,7 @@ export interface BackupManifest {
   schemaVersion: number;
   createdAt: number;
   includesSecrets: boolean;
+  encrypted: boolean;
   counts: DataCounts;
   databaseSha256: string;
   secretsAccounts: string[];
@@ -1596,6 +1597,7 @@ export interface BackupExportResult {
   counts: DataCounts;
   includesSecrets: boolean;
   secretsExported: number;
+  encrypted: boolean;
 }
 
 export interface BackupInspectResult {
@@ -1605,6 +1607,7 @@ export interface BackupInspectResult {
   inspection: SnapshotInspection;
   currentCounts: DataCounts;
   warnings: string[];
+  encrypted: boolean;
 }
 
 export interface BackupRestoreResult {
@@ -1638,6 +1641,7 @@ export interface DataDoctorReport {
   lastExportAt: number | null;
   lastExportPath: string | null;
   lastBundleIntegrity: boolean | null;
+  lastBundleEncrypted: boolean | null;
   lastRestoreAt: number | null;
 }
 

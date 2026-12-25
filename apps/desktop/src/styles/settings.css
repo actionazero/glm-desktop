@@ -98,6 +98,12 @@
   margin-top: var(--space-5);
 }
 
+.data-passphrase {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+}
+
 .setting-row {
   display: flex;
   align-items: center;

@@ -57,6 +57,7 @@ tempfile = "3"
 minisign-verify = "0.2"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 url = "2"
+age = { version = "0.13", default-features = false }
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }
