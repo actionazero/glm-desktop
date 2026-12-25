@@ -1055,3 +1055,15 @@ sont pas copiées. Les deux modes sont combinables avec `--target`.
   suppression avec `ConfirmDialog`.
 - **Réglage** : interrupteur « Extraction LLM des leçons de mission » dans
   Réglages → Général (`missions.lessonLlm`).
+
+
+## D088 — Parallélisme de mission adaptatif à la VRAM
+
+- **Détection** : `commands::detected_gpu_total_mib()` met en cache la VRAM
+  totale du premier GPU NVIDIA via `nvidia-smi` (un seul sous-processus).
+- **Plafond automatique** : `mission_vram_cap` retourne 1 tâche sous 6 Go,
+  2 jusqu’à 12 Go, 3 jusqu’à 24 Go, aucun plafond supplémentaire au-delà ou
+  sans GPU. `mission_parallel` combine ce plafond avec la règle existante
+  (plafond global des sous-agents moins `subagents.missionReserve`, minimum 1).
+- **Surcharge manuelle** : `missions.maxParallel` (1–8) reste prioritaire,
+  borné par le plafond global des sous-agents.

@@ -11,7 +11,8 @@ local model VRAM tiers and a signed supply chain.
 ## Why GLM Desktop
 
 - **Supervised missions**: a planner builds a DAG, independent tasks run in parallel in
-  isolated Git worktrees (bounded by the subagent parallelism setting), dependencies are
+  isolated Git worktrees (bounded by the subagent parallelism setting and, in automatic mode,
+  capped by detected VRAM: 1 task below 6 GB, 2 up to 12 GB, 3 up to 24 GB), dependencies are
   integrated on a mission branch under a per-mission lock, missions resume after restart and a
   deterministic verification command is required before the LLM verifier (fail-closed).
   Failed verification commands corrected by a replan store short per-repository lessons that
@@ -96,7 +97,7 @@ Or download the latest AppImage from the releases page.
 
 ## Quality
 
-- **716 Rust tests** (26 ignored), **352 frontend tests / 78 files**, **40 Playwright E2E tests**.
+- **717 Rust tests** (26 ignored), **352 frontend tests / 78 files**, **40 Playwright E2E tests**.
 - `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, ESLint, Prettier,
   TypeScript typecheck, `cargo audit`, `cargo deny` and `pnpm audit` in CI.
 - Releases signed with GPG and Minisign, with updater signature verification.

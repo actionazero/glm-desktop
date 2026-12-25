@@ -405,7 +405,11 @@ Le mode automatique et persistant est fourni par `mission_runtime` :
   exécute en parallèle toutes les tâches prêtes dont les dépendances sont
   intégrées, dans la limite de `subagents::mission_parallel` : plafond global
   des sous-agents (1–8, défaut 4) moins `subagents.missionReserve` (défaut 1,
-  au moins un créneau pour la mission) pour ne pas affamer le chat. Un `JoinSet`
+  au moins un créneau pour la mission) pour ne pas affamer le chat ; en mode
+  automatique (`missions.maxParallel` absent/0), `mission_vram_cap` plafonne en
+  plus selon la VRAM NVIDIA mise en cache (`nvidia-smi`) : 1 tâche < 6 Go,
+  2 jusqu’à 12 Go, 3 jusqu’à 24 Go, aucun plafond au-delà ou sans GPU. Une
+  valeur explicite `missions.maxParallel` reste prioritaire. Un `JoinSet`
   pilote les tâches en vol et recolte leurs résultats ; `mission_cancel` passe
   une mission active en `canceled`, annule ses sous-agents et notifie l'UI ;
 - chaque tâche reçoit son propre worktree, créé depuis le HEAD courant de la

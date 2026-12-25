@@ -107,9 +107,26 @@ pub fn max_parallel(db: &Db) -> usize {
 /// qu'une mission parallèle n'affame le reste de l'application.
 pub const MISSION_RESERVE_KEY: &str = "subagents.missionReserve";
 
-/// Parallélisme effectif d'une mission : plafond global moins les créneaux
-/// réservés (1 par défaut), avec au moins un créneau pour la mission.
-pub fn mission_parallel(db: &Db) -> usize {
+/// Plafond automatique de parallélisme selon la VRAM totale détectée :
+/// 1 tâche sous 6 Go, 2 jusqu'à 12 Go, 3 jusqu'à 24 Go, aucun plafond
+/// supplémentaire au-delà ou sans GPU détecté.
+pub fn mission_vram_cap(vram_mib: Option<u64>) -> Option<usize> {
+    let vram_mib = vram_mib?;
+    if vram_mib == 0 {
+        return None;
+    }
+    if vram_mib < 6_144 {
+        Some(1)
+    } else if vram_mib < 12_288 {
+        Some(2)
+    } else if vram_mib < 24_576 {
+        Some(3)
+    } else {
+        None
+    }
+}
+
+fn mission_parallel_with_vram(db: &Db, vram_mib: Option<u64>) -> usize {
     let total = max_parallel(db);
     let explicit = db
         .get_setting("missions.maxParallel")
@@ -128,7 +145,19 @@ pub fn mission_parallel(db: &Db) -> usize {
         .and_then(|value| value.trim().parse::<u32>().ok())
         .unwrap_or(1)
         .min(MAX_SUBAGENTS as u32) as usize;
-    total.saturating_sub(reserve).max(1)
+    let base = total.saturating_sub(reserve).max(1);
+    match mission_vram_cap(vram_mib) {
+        Some(cap) => base.min(cap).max(1),
+        None => base,
+    }
+}
+
+/// Parallélisme effectif d'une mission : plafond global moins les créneaux
+/// réservés (1 par défaut), avec au moins un créneau pour la mission, et
+/// plafonné automatiquement selon la VRAM détectée sauf surcharge explicite
+/// `missions.maxParallel`.
+pub fn mission_parallel(db: &Db) -> usize {
+    mission_parallel_with_vram(db, crate::commands::detected_gpu_total_mib())
 }
 
 /// Enregistre le parallélisme maximal (1–8) et retourne la valeur validée.
@@ -1526,30 +1555,52 @@ mod tests {
         let db = Db::open_in_memory().expect("db");
         // Défaut : 4 sous-agents au total, 1 réservé → 3 pour une mission.
         assert_eq!(max_parallel(&db), 4);
-        assert_eq!(mission_parallel(&db), 3);
+        assert_eq!(mission_parallel_with_vram(&db, None), 3);
         db.set_setting(MISSION_RESERVE_KEY, "2").expect("réserve");
-        assert_eq!(mission_parallel(&db), 2);
+        assert_eq!(mission_parallel_with_vram(&db, None), 2);
         db.set_setting(MISSION_RESERVE_KEY, "99").expect("réserve");
         assert_eq!(
-            mission_parallel(&db),
+            mission_parallel_with_vram(&db, None),
             1,
             "au moins un créneau pour la mission"
         );
         set_max_parallel(&db, 1).expect("max 1");
-        assert_eq!(mission_parallel(&db), 1);
+        assert_eq!(mission_parallel_with_vram(&db, None), 1);
         // Surcharge explicite (adaptation VRAM) prioritaire, bornée par le plafond global.
         db.set_setting(MISSION_RESERVE_KEY, "1").expect("réserve");
         set_max_parallel(&db, 8).expect("max 8");
         db.set_setting("missions.maxParallel", "2")
             .expect("override");
-        assert_eq!(mission_parallel(&db), 2);
+        assert_eq!(mission_parallel_with_vram(&db, Some(4_096)), 2);
         db.set_setting("missions.maxParallel", "99")
             .expect("override");
         assert_eq!(
-            mission_parallel(&db),
+            mission_parallel_with_vram(&db, None),
             7,
             "valeur invalide ignorée → réserve"
         );
+    }
+
+    #[test]
+    fn mission_parallel_caps_automatically_according_to_vram() {
+        assert_eq!(mission_vram_cap(None), None);
+        assert_eq!(mission_vram_cap(Some(0)), None);
+        assert_eq!(mission_vram_cap(Some(4_096)), Some(1));
+        assert_eq!(mission_vram_cap(Some(6_144)), Some(2));
+        assert_eq!(mission_vram_cap(Some(12_288)), Some(3));
+        assert_eq!(mission_vram_cap(Some(24_576)), None);
+
+        let db = Db::open_in_memory().expect("db");
+        // 4 sous-agents - 1 réservé = 3, plafonné par la VRAM.
+        assert_eq!(mission_parallel_with_vram(&db, Some(4_096)), 1);
+        assert_eq!(mission_parallel_with_vram(&db, Some(6_144)), 2);
+        assert_eq!(mission_parallel_with_vram(&db, Some(8_192)), 2);
+        assert_eq!(mission_parallel_with_vram(&db, Some(16_384)), 3);
+        assert_eq!(mission_parallel_with_vram(&db, Some(32_768)), 3);
+        // Le plafond explicite reste prioritaire même sur petite VRAM.
+        db.set_setting("missions.maxParallel", "4")
+            .expect("override");
+        assert_eq!(mission_parallel_with_vram(&db, Some(4_096)), 4);
     }
 
     #[test]

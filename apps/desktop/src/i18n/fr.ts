@@ -467,7 +467,7 @@ export const fr = {
     "Durée de rétention du modèle et du cache KV/prompt (ex. 30m, 2h, -1) ; 0 ou vide pour le défaut Ollama.",
   "settings.general.missionParallel": "Tâches de mission simultanées",
   "settings.general.missionParallelHint":
-    "0 = automatique (plafond des sous-agents moins 1 créneau réservé au chat). Réduire sur petite VRAM (ex. 2).",
+    "0 = automatique : plafond des sous-agents moins 1 créneau réservé au chat, plafonné selon la VRAM détectée (1 tâche < 6 Go, 2 jusqu’à 12 Go, 3 jusqu’à 24 Go). Une valeur explicite force le plafond.",
   "settings.general.lessonLlm": "Extraction LLM des leçons de mission",
   "settings.general.lessonLlmHint":
     "Après un échec corrigé, reformule la leçon avec le modèle de la mission (JSON validé) ; repli déterministe si le modèle est indisponible ou invalide.",

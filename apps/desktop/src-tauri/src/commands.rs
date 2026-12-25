@@ -1767,6 +1767,24 @@ pub async fn hardware_info() -> HardwareInfo {
         })
 }
 
+static GPU_TOTAL_MIB_CACHE: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+
+/// VRAM totale du premier GPU NVIDIA, mise en cache (sous-processus unique).
+pub(crate) fn detected_gpu_total_mib() -> Option<u64> {
+    *GPU_TOTAL_MIB_CACHE.get_or_init(|| {
+        std::process::Command::new("nvidia-smi")
+            .args([
+                "--query-gpu=name,memory.total,memory.free",
+                "--format=csv,noheader,nounits",
+            ])
+            .output()
+            .ok()
+            .filter(|output| output.status.success())
+            .and_then(|output| parse_nvidia_smi(&String::from_utf8_lossy(&output.stdout)))
+            .map(|gpu| gpu.total_mib)
+    })
+}
+
 fn hardware_info_blocking() -> HardwareInfo {
     let gpu = std::process::Command::new("nvidia-smi")
         .args([

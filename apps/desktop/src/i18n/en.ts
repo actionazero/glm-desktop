@@ -457,7 +457,7 @@ export const en: Record<MessageKey, string> = {
     "How long Ollama keeps the model and KV/prompt cache warm (e.g. 30m, 2h, -1); 0 or empty for Ollama default.",
   "settings.general.missionParallel": "Concurrent mission tasks",
   "settings.general.missionParallelHint":
-    "0 = automatic (subagent limit minus 1 slot reserved for chat). Lower on small VRAM (e.g. 2).",
+    "0 = automatic: subagent limit minus 1 slot reserved for chat, capped by detected VRAM (1 task < 6 GB, 2 up to 12 GB, 3 up to 24 GB). An explicit value overrides the cap.",
   "settings.general.lessonLlm": "LLM extraction of mission lessons",
   "settings.general.lessonLlmHint":
     "After a corrected failure, rewrite the lesson with the mission model (validated JSON); deterministic fallback when the model is unavailable or invalid.",

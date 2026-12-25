@@ -376,14 +376,15 @@ Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
 - **Missions** : les tâches indépendantes d'une même mission s'exécutent en
   parallèle dans leurs worktrees isolés, avec un créneau réservé au chat
   (`subagents.missionReserve`, défaut 1 : 3 tâches simultanées pour un plafond
-  de 4) ou un plafond explicite (`missions.maxParallel`, exposé dans Réglages →
-  Général) ; les leçons de missions sont reformulées par le modèle
-  (`missions.lessonLlm`, JSON validé, repli déterministe si indisponible ou
-  invalide) puis consultables, modifiables et supprimables dans le détail d'une
-  mission ; l'intégration sur la branche de mission et la persistance restent
-  sérialisées. Une mission active peut être annulée depuis la vue Missions ;
-  une preuve déterministe (`verify_command` ou `fleet.testCommand`) est
-  obligatoire dès qu'une mission modifie des fichiers.
+  de 4) et un plafond automatique selon la VRAM détectée (1 tâche sous 6 Go,
+  2 jusqu’à 12 Go, 3 jusqu’à 24 Go), surchargeable par `missions.maxParallel`
+  dans Réglages → Général ; les leçons de missions sont reformulées par le
+  modèle (`missions.lessonLlm`, JSON validé, repli déterministe si indisponible
+  ou invalide) puis consultables, modifiables et supprimables dans le détail
+  d'une mission ; l'intégration sur la branche de mission et la persistance
+  restent sérialisées. Une mission active peut être annulée depuis la vue
+  Missions ; une preuve déterministe (`verify_command` ou `fleet.testCommand`)
+  est obligatoire dès qu'une mission modifie des fichiers.
 - **Routage d'outils** : la découverte via `search_tools` est hybride (BM25 sur
   le nom/la description avec synonymes bilingues + embeddings sémantiques
   `nomic-embed-text` via Ollama, cache SQLite partagé avec les documents ;
