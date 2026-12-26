@@ -85,6 +85,14 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.29.0" date="2026-12-26">
+      <description>
+        <ul>
+          <li>Opaque-origin iframe sandbox for signed plugin UI bundles with permission allowlist</li>
+          <li>Local age vault (.glmvault export/import, vault.glmvault 0600, value-free inspection)</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.28.0" date="2026-12-26">
       <description>
         <ul>

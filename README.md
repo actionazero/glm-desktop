@@ -31,6 +31,8 @@
 > BM25 + embeddings `nomic-embed-text`, décodage spéculatif Ollama et serveur
 > headless systemd.
 
+> **Nouveautés 2.29.0** : **sandbox iframe des plugins UI** (origine opaque, pont `postMessage`, shim Tauri limité par allowlist de permissions, styles et thème réinjectés) et **coffre age local** (`.glmvault` chiffré age par phrase secrète ou destinataire `age1…`, coffre local `vault.glmvault` en 0600, inspection sans valeurs, import filtré dans le Secret Service depuis Réglages → Données).
+>
 > **Nouveautés 2.28.0** : synchronisation multi-machines (snapshot chiffré par machine, index partagé, détection de conflits et fusion/écrasement depuis Réglages → Données), Code/RAG 3.0 (embeddings locaux persistés en SQLite v39 et `code_search relation=ask` « Ask the repo »), observabilité avancée (latences/échecs des outils, coût et tokens 30 jours), Pull Request de mission enrichie (tâches, vérification, diff stat, tests impactés), boucle auto-fix configurable et marqueur `{impacted_tests}` dans la vérification.
 >
 > **Nouveautés 2.27.0** : profil portable `.glmprofile` (réglages, bots, prompts, rôles), recherche sémantique de code (`relation=semantic`), suggestions de tests impactés par mission et création de Pull Request GitHub depuis la vue Missions.
@@ -91,11 +93,11 @@
 | **📚 36 compétences intégrées** | SQL, regex, performance web, API REST, Docker, SEO, accessibilité, veille, formation, maths, automatisation CLI… jusqu'à deux méthodes pertinentes injectées automatiquement selon la demande, plus vos compétences personnalisées et les plugins déclaratifs. |
 | **📄 Documents & RAG local** | PDF, DOCX, PPTX, XLSX/ODS, EPUB, HTML, Markdown, CSV et code : recherche hybride BM25 + embeddings (RRF) avec reranker local déterministe (couverture des termes, titre, phrase exacte), auto-RAG avec sources citées, OCR Tesseract, glisser-déposer, purge contrôlée. |
 | **🎙️ Voix & images** | Synthèse Piper locale, dictée Whisper / Superwhisper, conversation continue (VAD, barge-in), génération ComfyUI/A1111 ou cloud opt-in (OpenAI, Gemini, OpenRouter) avec découverte des modèles, provider de vision de repli. |
-| **🖼️ Galerie réseaux sociaux (plugin)** | 24 formats officiels avec zones sûres, recadrage exact, déclinaisons multi-réseaux en file d'arrière-plan, enrichissement du prompt, guides et exports PNG/JPEG/ZIP ; UI et réglages fournis par le plugin optionnel `gallery` (bundle chargé dynamiquement). |
+| **🖼️ Galerie réseaux sociaux (plugin)** | 24 formats officiels avec zones sûres, recadrage exact, déclinaisons multi-réseaux en file d'arrière-plan, enrichissement du prompt, guides et exports PNG/JPEG/ZIP ; UI et réglages fournis par le plugin optionnel `gallery`, bundle signé Minisign exécuté dans un **sandbox iframe** à origine opaque avec allowlist de permissions. |
 | **🧠 Mémoire, coûts & fiabilité** | Mémoire utilisateur, mémoire d'agent (projet, préférences, leçons) et mémoire des Dots ; rappel sémantique hybride (RRF) ; leçons de mission par dépôt apprises automatiquement après un échec `verify_command` corrigé (reformulation LLM validée, repli déterministe) et réinjectées dans le planificateur, éditables dans la vue Missions ; budget par mission (`budget_usd`) et budgets quotidiens/mensuels par provider ; tableau de bord 30 jours ; registre d'orchestration. |
 | **⚡ Performance locale** | Décodage spéculatif Ollama : modèle brouillon séparé (`lfm3:1.7b` par défaut, alias dérivé `glm-spec-*` via `DRAFT`) et `draft_num_predict` ; `keep_alive` 30 min par défaut pour conserver modèle et cache KV/prompt entre les tours d'une mission ; repli silencieux sur le modèle de base si indisponible. |
 | **🧩 Mode Essentiel/Avancé, Studio Git & plugins** | Interface allégée par défaut (5 vues étendues masquées, badge « Étendu » en mode Avancé) ; Studio fichiers/Git (CodeMirror 6, diffs, branches, blame, stash, checkpoints) ; plugins déclaratifs avec UI dynamique signée Minisign, gestionnaire dans Réglages → Plugins ; palette Ctrl+K à 9 sources. |
-| **🛡️ Sécurité & confiance** | Approbations une fois/session/persistantes révocables, liste noire prioritaire, sandbox `bwrap`, défense anti prompt-injection (`log`/`strict`), journal d'audit scellé par chaîne SHA-256 vérifiable, rédaction automatique des secrets dans rapports/audit/appels d'outils, sauvegardes `.glmbackup` chiffrées age (phrase secrète, destinataire `age1…`, automatiques avec rotation et dossier de synchronisation chiffrée), cloud désactivable, zéro télémétrie, releases signées GPG et Minisign. |
+| **🛡️ Sécurité & confiance** | Approbations une fois/session/persistantes révocables, liste noire prioritaire, sandbox `bwrap`, défense anti prompt-injection (`log`/`strict`), **sandbox iframe des UI de plugins** (origine opaque, allowlist de commandes par permission), journal d'audit scellé par chaîne SHA-256 vérifiable, rédaction automatique des secrets dans rapports/audit/appels d'outils, sauvegardes `.glmbackup` chiffrées age (phrase secrète, destinataire `age1…`, automatiques avec rotation et dossier de synchronisation chiffrée), **coffre age local `.glmvault`** (inspection sans valeurs, import filtré), cloud désactivable, zéro télémétrie, releases signées GPG et Minisign. |
 | **🌐 Serveur local & CLI `glm`** | API compatible OpenAI sur `127.0.0.1` (`/health`, `/v1/models`, `/v1/chat/completions`, `/v1/completions`, `/v1/embeddings`, outils relayés jamais exécutés), multi-jetons Bearer et TLS PEM optionnel pour `glm serve` ; CLI `glm doctor`, `models`, `chat`, `serve`, `conversations`, `automations`, `prompts`, `plugins`. |
 
 ## 🎯 Périmètre et niveaux de support
@@ -180,7 +182,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,0 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.28.0 · 35 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.29.0 · 35 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -222,13 +224,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.28.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.28.0
+pkexec pacman -U glm-desktop-2.29.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.29.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.28.0_amd64.AppImage
-./GLM-Desktop_2.28.0_amd64.AppImage
+chmod +x GLM-Desktop_2.29.0_amd64.AppImage
+./GLM-Desktop_2.29.0_amd64.AppImage
 ```
 
 ### Prérequis
@@ -258,8 +260,8 @@ Clé de signature : `80BFCF2C57ECCA6EC728531552DB0B50708621F0`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.28.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.28.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.29.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.29.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé
@@ -463,6 +465,12 @@ Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
   uniquement pour les fichiers `glm-auto-backup-*`. Un dossier de
   synchronisation (`backup.syncDirectory`) copie atomiquement le dernier bundle
   chiffré vers `glm-sync-latest.glmbackup` (Nextcloud/WebDAV/dossier partagé).
+- **Coffre age local** : Réglages → Données exporte/importe les secrets
+  applicatifs (clés providers, jetons de connexions, jeton serveur — jamais les
+  clés de signature) vers un fichier `.glmvault` chiffré age (phrase secrète
+  ≥ 8 caractères ou destinataire `age1…`), avec coffre local `vault.glmvault`
+  en permissions 0600. L'inspection n'affiche que les noms de comptes ;
+  l'import ignore `signing/*`, `backup/*` et les comptes inconnus.
 - **Profil portable `.glmprofile`** : Réglages → Données exporte/importe les
   réglages non sensibles, bots personnalisés, prompts et rôles de sous-agents
   (sans secrets ni conversations) via `profile_export`/`profile_import`.

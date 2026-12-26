@@ -8,7 +8,18 @@ GLM Desktop is an MIT-licensed Linux desktop application built with **Tauri 2, R
 It goes beyond chat: persistent missions, a fleet of headless CLI agents, supervised approvals,
 local model VRAM tiers and a signed supply chain.
 
-## What's new in 2.28.0
+## What's new in 2.29.0
+
+- **Plugin UI iframe sandbox**: signed UI bundles run in an opaque-origin
+  `sandbox="allow-scripts allow-forms"` iframe (`/plugin-sandbox.html`), with a validated
+  `postMessage` host bridge, host theme/CSS injection, auto-sized settings frame and a
+  permission allowlist (`gallery`: `images_*`, `get_settings`, `list_providers`, `app_info`,
+  `set_setting` restricted to `images.*`/`vision.*`, `plugin:dialog|save`; `read`: read-only).
+- **Local age vault**: `.glmvault` age-encrypted exports (passphrase scrypt ≥ 8 chars or `age1…`
+  recipient), local `vault.glmvault` with 0600 permissions, value-free inspection, filtered import
+  into Secret Service (skips `signing/*`, `backup/*` and unknown accounts) from Settings → Data.
+
+### 2.28.0
 
 - **Multi-machine sync**: each machine publishes its own encrypted snapshot (`glm-sync-<machine>.glmbackup`)
   and a shared `glm-sync-index.json` index in the sync folder, with conflict state
@@ -50,10 +61,11 @@ local model VRAM tiers and a signed supply chain.
   Ollama with local deterministic fallback, RRF), Tree-sitter code index, 15 service
   connectors, hybrid RAG, Piper/Whisper voice, Wayland Computer Use, optional gallery plugin
   (`plugins-optionnels/gallery`, with its gallery UI/settings shipped as a Minisign-signed
-  dynamically loaded ES bundle from `plugins-ui/gallery` and managed from Settings → Plugins)
-  and age-encrypted `.glmbackup` backups (passphrase or `age1…` recipient, automatic scheduled
-  with rotation, optional encrypted sync folder and multi-machine snapshots with conflict
-  detection and merge/overwrite). The document search adds a deterministic
+  dynamically loaded ES bundle from `plugins-ui/gallery`, sandboxed in an opaque-origin iframe
+  with a permission allowlist and managed from Settings → Plugins) and age-encrypted `.glmbackup`
+  backups (passphrase or `age1…` recipient, automatic scheduled with rotation, optional encrypted
+  sync folder and multi-machine snapshots with conflict detection and merge/overwrite) plus a
+  local age vault (`.glmvault` export/import, `vault.glmvault` 0600). The document search adds a deterministic
   local reranker.
 - **Local performance**: Ollama speculative decoding (separate `lfm3:1.7b` draft model via a
   cached `glm-spec-*` derived model, `draft_num_predict`) and 30-minute `keep_alive` to keep
@@ -102,7 +114,7 @@ with a local Flatpak build.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.28.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.29.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor
 ```
