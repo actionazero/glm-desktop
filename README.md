@@ -320,12 +320,12 @@ publique embarquée avant d’accepter un paquet.
 
 ## 🧪 Qualité et sécurité
 
-- **Frontend** : ESLint strict + Prettier, typecheck TypeScript, **353 tests
-  Vitest / 79 fichiers**, **40 tests E2E Playwright / 11 fichiers**, axe-core
-  WCAG 2/2.1 A/AA (**0 violation** sur les vues auditées).
-- **Rust** : `cargo fmt --check`, clippy workspace `-D warnings`, **733 tests**
+- **Frontend** : ESLint strict + Prettier, typecheck TypeScript, **360 tests
+  Vitest / 82 fichiers**, **41 tests E2E Playwright / 12 fichiers**, axe-core
+  WCAG 2/2.1 A/AA (**0 violation** sur les vues auditées, Galerie sandboxée incluse).
+- **Rust** : `cargo fmt --check`, clippy workspace `-D warnings`, **742 tests**
   unitaires et d'intégration (plateforme, missions, Computer Use, updater
-  Minisign, réglages, images, backup, benchmark…).
+  Minisign, sandbox plugins, coffre age local, réglages, images, backup, benchmark…).
 - **Audits** : `cargo audit` sans vulnérabilité (3 avertissements `unmaintained`
   sans vulnérabilité bloquante), `cargo deny check` OK, `pnpm audit --prod --audit-level=high` OK.
 - **Sécurité** : politique complète dans [SECURITY.md](SECURITY.md)

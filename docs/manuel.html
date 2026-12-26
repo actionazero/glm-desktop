@@ -2596,7 +2596,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
             <div class="card">
               <h3>Galerie réseaux sociaux · plugin optionnel</h3>
               <ul class="compact">
-                <li><strong>Activation</strong> : Réglages → Plugins (ou <code>glm plugins install plugins-optionnels/gallery</code>) puis redémarrage ; la vue et ses réglages sont masqués sans la permission <code>gallery</code>. Le bundle UI est signé Minisign et vérifié avant chargement.</li>
+                <li><strong>Activation</strong> : Réglages → Plugins (ou <code>glm plugins install plugins-optionnels/gallery</code>) puis redémarrage ; la vue et ses réglages sont masqués sans la permission <code>gallery</code>. Le bundle UI est signé Minisign, vérifié avant chargement puis exécuté dans un <strong>sandbox iframe</strong> à origine opaque avec allowlist de commandes Tauri par permission.</li>
                 <li><strong>24 formats officiels</strong> : zones sûres, dimensions exactes, recadrage et aperçu.</li>
                 <li><strong>Déclinaisons</strong> : générez plusieurs formats en file d'arrière-plan depuis une image ou un prompt enrichi.</li>
                 <li><strong>Exports</strong> : PNG, JPEG ou ZIP, image par image ou lot complet.</li>
