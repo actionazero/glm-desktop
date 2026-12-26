@@ -318,6 +318,8 @@ mod tests {
     fn repository() -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("dir");
         git(dir.path(), &["init", "-q"]);
+        git(dir.path(), &["config", "user.name", "Test GLM"]);
+        git(dir.path(), &["config", "user.email", "test@glm.local"]);
         std::fs::write(dir.path().join("a.txt"), "un\ndeux\n").expect("write a");
         git(dir.path(), &["add", "a.txt"]);
         git(dir.path(), &["commit", "-q", "-m", "initial"]);
