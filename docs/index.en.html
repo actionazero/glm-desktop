@@ -6,7 +6,7 @@
     <title>GLM Desktop — Local-first AI workspace for Linux (Omarchy &amp; BigLinux)</title>
     <meta
       name="description"
-      content="GLM Desktop 2.29.0: local-first AI workspace for Linux. Budgeted missions with auto-fix and enriched GitHub PRs, encrypted multi-machine sync with merge, local age vault, iframe-sandboxed Minisign plugin UI, persisted code embeddings and Ask the repo, tool observability, local RAG reranker, portable .glmprofile, sealed audit chain, speculative local decoding, 17-agent CLI fleet, 15 connectors, MCP gateway, RAG, voice, Computer Use and signed releases."
+      content="GLM Desktop 2.30.0: local-first AI workspace for Linux. Budgeted missions with auto-fix and enriched GitHub PRs, encrypted multi-machine sync with merge, multi-recipient age encryption and local vault, iframe-sandboxed Minisign plugin UI, read-only Git tools, Code/RAG 3.1 (source excerpts, file outlines, Ask the repo), tool observability, local RAG reranker, portable .glmprofile, sealed audit chain, speculative local decoding, 17-agent CLI fleet, 15 connectors, MCP gateway, RAG, voice, Computer Use and signed releases."
     />
     <meta name="theme-color" content="#07090c" />
     <link
@@ -331,13 +331,14 @@
     <main>
       <section class="hero" id="top">
         <div class="container">
-          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.29.0</span>
+          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.30.0</span>
           <h1>Your local AI workspace,<br /><span class="grad">private by default.</span></h1>
           <p class="lead">
             Supervised missions with per-mission budgets, configurable auto-fix, cancellation,
             isolated Git worktrees, deterministic verification and enriched GitHub PRs. Encrypted
-            multi-machine sync with conflict detection and merge/overwrite, persisted code embeddings
-            and « Ask the repo » synthesis, tool latency/error and 30-day cost observability, local
+            multi-machine sync with conflict detection and merge/overwrite, multi-recipient age
+            encryption, read-only Git tools, persisted code embeddings, bounded source excerpts and
+            file outlines, « Ask the repo » synthesis, tool latency/error and 30-day cost observability, local
             RAG reranker, hybrid semantic tool routing, extended Tree-sitter code index,
             iframe-sandboxed Minisign plugin UI with a permission allowlist, local age vault
             (value-free inspection, filtered import), sealed hash-chained audit log, secret redaction,
@@ -368,13 +369,14 @@
             <span class="chip">Portable .glmprofile · semantic code search</span>
             <span class="chip">Multi-machine sync · Ask the repo · observability</span>
             <span class="chip">Iframe-sandboxed plugin UI · local age vault</span>
+            <span class="chip">Read-only Git tools · code snippets · multi-recipient age</span>
             <span class="chip">Zero telemetry</span>
           </div>
           <div class="stats" aria-label="Key numbers">
             <div class="stat"><strong>36</strong><span>built-in skills</span></div>
             <div class="stat"><strong>9</strong><span>MCP servers</span></div>
             <div class="stat"><strong>18</strong><span>preset bots</span></div>
-            <div class="stat"><strong>54</strong><span>agent tools</span></div>
+            <div class="stat"><strong>57</strong><span>agent tools</span></div>
             <div class="stat"><strong>17</strong><span>fleet adapters</span></div>
           </div>
           <figure class="shot">
@@ -435,10 +437,11 @@
             <article class="card">
               <h3>Tools, routing, code &amp; RAG</h3>
               <p>
-                54 agent tools with hybrid BM25 + <code>nomic-embed-text</code> semantic routing
+                57 agent tools (including read-only <code>git_status</code>/<code>git_diff</code>/<code>git_log</code>) with hybrid BM25 + <code>nomic-embed-text</code> semantic routing
                 (local fallback, RRF), Tree-sitter code index (<code>code_index</code>/<code>code_search</code>
-                including transitive impact analysis for Rust, Python, JS/TS/TSX, Go, Java, Ruby, C,
-                C++, Bash), local RAG reranker, 9 MCP servers, 36 skills, Piper TTS, Whisper
+                including transitive impact analysis, <code>snippet</code> source excerpts and
+                <code>file</code> outlines for Rust, Python, JS/TS/TSX, Go, Java, Ruby, C, C++, Bash),
+                local RAG reranker, 9 MCP servers, 36 skills, Piper TTS, Whisper
                 dictation, image generation (local ComfyUI/A1111 or opt-in cloud) and a signed
                 dynamic-UI gallery plugin managed from Settings → Plugins and sandboxed in an
                 opaque-origin iframe with a permission allowlist.
@@ -449,7 +452,8 @@
               <p>
                 Revocable approvals, blacklist priority, <code>bwrap</code> sandbox, prompt
                 injection defenses, local age vault (<code>.glmvault</code>, value-free inspection,
-                filtered import), sealed SHA-256 hash-chained audit log with verification, automatic
+                filtered import) with multi-recipient <code>age1…</code> encryption, sealed SHA-256
+                hash-chained audit log with verification, automatic
                 secret redaction in reports/audit/tool calls, cloud disabled by default,
                 age-encrypted <code>.glmbackup</code> archives (passphrase, <code>age1…</code>
                 recipient, automatic rotation and encrypted sync folder), GPG + Minisign signed
@@ -543,7 +547,7 @@
               <pre><code>git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.29.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.30.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor</code></pre>
             </article>
@@ -576,7 +580,7 @@ glm doctor</code></pre>
       <div class="container footer-row">
         <span>
           <img src="assets/logo.png" alt="" width="20" height="20" style="display: inline; vertical-align: middle; border-radius: 6px" />
-          GLM Desktop 2.29.0 — Action Azero · MIT
+          GLM Desktop 2.30.0 — Action Azero · MIT
         </span>
         <div class="footer-links">
           <a href="index.html" hreflang="fr">Français</a>

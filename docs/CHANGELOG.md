@@ -2,7 +2,7 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
-## [Unreleased]
+## [2.30.0] — 2026-12-26
 
 ### Ajouté
 - **Outils Git en lecture seule pour les agents** : `git_status` (branche,
@@ -24,6 +24,24 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   ou espaces (doublons ignorés) ; chaque destinataire peut déchiffrer les
   sauvegardes manuelles/automatiques, les snapshots de synchronisation et les
   coffres `.glmvault`. Aides mises à jour dans Réglages → Données.
+
+### Vérifié
+- `cargo test --workspace` : **745 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (360 tests) OK ;
+  `pnpm e2e` (41 tests) OK ; audits `cargo audit`, `cargo deny check`,
+  `pnpm audit --prod --audit-level=high` OK.
+- SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
+
+### Assets
+- `glm-desktop-2.30.0-1-x86_64.pkg.tar.zst` (SHA256 à compléter) ;
+- `GLM-Desktop_2.30.0_amd64.AppImage` (SHA256 à compléter) ;
+- `glm-desktop-2.30.0.cdx.json` (SBOM CycloneDX 1.5), inclus dans
+  `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.30.0-1-x86_64.pkg.tar.zst.minisig`, `SHA256SUMS` et
+  signatures GPG `.asc`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.30.0-1 (à compléter).
 
 ## [2.29.0] — 2026-12-26
 

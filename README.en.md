@@ -8,7 +8,19 @@ GLM Desktop is an MIT-licensed Linux desktop application built with **Tauri 2, R
 It goes beyond chat: persistent missions, a fleet of headless CLI agents, supervised approvals,
 local model VRAM tiers and a signed supply chain.
 
-## What's new in 2.29.0
+## What's new in 2.30.0
+
+- **Read-only Git tools for agents**: `git_status`, `git_diff` (staged, stat, validated ref range,
+  path filter, bounded output) and `git_log` (limit, ref, path), 57 tools total. Direct `git`
+  invocation without shell, option-injection-proof refs, `--no-ext-diff`/`--no-textconv`.
+- **Code/RAG 3.1**: `code_search relation=snippet` returns bounded numbered source excerpts for the
+  top symbols; `relation=file` returns a file outline (symbols, imports, calls) via
+  `code_files_matching`, `code_file_symbols`, `code_file_imports` and `code_file_calls`.
+- **Multi-recipient age encryption**: `backup.recipient` and vault exports accept several `age1…`
+  keys (comma/semicolon/whitespace separated); every recipient can decrypt manual/automatic
+  backups, sync snapshots and `.glmvault` vaults.
+
+### 2.29.0
 
 - **Plugin UI iframe sandbox**: signed UI bundles run in an opaque-origin
   `sandbox="allow-scripts allow-forms"` iframe (`/plugin-sandbox.html`), with a validated
@@ -47,8 +59,9 @@ local model VRAM tiers and a signed supply chain.
   request creation, configurable auto-fix replans, `{impacted_tests}` verification expansion and
   VRAM-adaptive parallelism. Agents index repositories with Tree-sitter
   (`code_index`/`code_search`: symbols, imports, callers/callees, transitive `impact`,
-  `context`, persisted-embedding `semantic` symbol search and `ask` repo synthesis for Rust,
-  Python, JS/TS/TSX, Go, Java, Ruby, C, C++, Bash).
+  `context`, persisted-embedding `semantic` symbol search, `ask` repo synthesis, `snippet`
+  bounded source excerpts and `file` outlines for Rust, Python, JS/TS/TSX, Go, Java, Ruby, C,
+  C++, Bash) plus read-only `git_status`, `git_diff` and `git_log` agent tools.
 - **Agent fleet**: 17 headless CLI agent adapters with provider/model routing, isolated
   worktrees, per-run cost metering through a local proxy (`glm-meter`) and a reproducible
   benchmark (`glm benchmark agents`).
@@ -56,7 +69,7 @@ local model VRAM tiers and a signed supply chain.
   planner capability is tracked per model; thinking can be set to Auto / Disabled / Enabled.
   `gemma4:e2b` and `lfm3:1.7b` both pass the 5-goal planner benchmark on a 16 GB RAM / 6 GB VRAM
   test machine (GTX 1660 Ti).
-- **Rich local toolbox**: 36 skills, 54 tools, 9 MCP servers, a read-only MCP gateway
+- **Rich local toolbox**: 36 skills, 57 tools, 9 MCP servers, a read-only MCP gateway
   (`glm-desktop --mcp`), hybrid tool routing (BM25 + `nomic-embed-text` embeddings through
   Ollama with local deterministic fallback, RRF), Tree-sitter code index, 15 service
   connectors, hybrid RAG, Piper/Whisper voice, Wayland Computer Use, optional gallery plugin
@@ -65,7 +78,8 @@ local model VRAM tiers and a signed supply chain.
   with a permission allowlist and managed from Settings → Plugins) and age-encrypted `.glmbackup`
   backups (passphrase or `age1…` recipient, automatic scheduled with rotation, optional encrypted
   sync folder and multi-machine snapshots with conflict detection and merge/overwrite) plus a
-  local age vault (`.glmvault` export/import, `vault.glmvault` 0600). The document search adds a deterministic
+  local age vault (`.glmvault` export/import, `vault.glmvault` 0600) and multi-recipient age
+  encryption (comma-separated `age1…` keys). The document search adds a deterministic
   local reranker.
 - **Local performance**: Ollama speculative decoding (separate `lfm3:1.7b` draft model via a
   cached `glm-spec-*` derived model, `draft_num_predict`) and 30-minute `keep_alive` to keep
@@ -114,7 +128,7 @@ with a local Flatpak build.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.29.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.30.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor
 ```

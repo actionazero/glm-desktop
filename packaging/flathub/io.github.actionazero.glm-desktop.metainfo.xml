@@ -85,6 +85,15 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.30.0" date="2026-12-26">
+      <description>
+        <ul>
+          <li>Read-only git_status, git_diff and git_log tools for agents (57 tools total)</li>
+          <li>code_search snippet and file relations for bounded source excerpts and file outlines</li>
+          <li>Multi-recipient age encryption for backups, sync snapshots and local vaults</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.29.0" date="2026-12-26">
       <description>
         <ul>

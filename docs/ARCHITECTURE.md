@@ -1176,7 +1176,7 @@ la flotte) sont désormais câblés côté UI.
   `lib/vault.ts` avec mocks E2E et tests unitaires/E2E.
 
 
-## Unreleased — Outils Git en lecture seule
+## 2.30.0 — Outils Git en lecture seule
 
 - `tools/git.rs` : `git_status`, `git_diff`, `git_log` avec `Command::new("git")`
   sans shell (`--no-pager`, `-C`, `core.quotepath=false`,
@@ -1187,7 +1187,7 @@ la flotte) sont désormais câblés côté UI.
   caractères). Outils dans `CORE_TOOLS`, `parallel_safe` et le registre
   (`requires_approval: false`).
 
-## Unreleased — Code/RAG 3.1
+## 2.30.0 — Code/RAG 3.1
 
 - `Db::code_files_matching(root, query, limit)` (recherche par chemin exact,
   suffixe ou fragment, échappement LIKE), `code_file_symbols`,
@@ -1197,7 +1197,7 @@ la flotte) sont désormais câblés côté UI.
   `format_file_outline` (symboles/imports/appels d'un fichier) exposés par
   `code_search relation=snippet|file` avec le paramètre `max_lines`.
 
-## Unreleased — age multi-destinataires
+## 2.30.0 — age multi-destinataires
 
 - `parse_age_recipients(raw)` découpe virgules/points-virgules/espaces,
   déduplique et valide chaque clé `age1…` ; `encrypt_age_file_to_recipients`

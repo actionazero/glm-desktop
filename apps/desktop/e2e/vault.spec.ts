@@ -22,7 +22,7 @@ const INSPECT = {
   mode: "passphrase",
   format: "glm-desktop-vault",
   version: 1,
-  appVersion: "2.29.0",
+  appVersion: "2.30.0",
   createdAt: Date.now() - 60_000,
   accounts: ["deepseek", "server-token"],
   sha256: "b".repeat(64),
