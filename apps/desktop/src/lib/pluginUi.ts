@@ -16,6 +16,12 @@ export interface PluginUiModule {
   mount(container: HTMLElement, host: PluginMountHost): PluginHandle;
 }
 
+export interface PluginBundleData {
+  js: string;
+  css: string | null;
+  permissions: string[];
+}
+
 export const PLUGIN_GALLERY_VIEW: PluginUiViewInfo = {
   plugin: "plugin-gallery",
   id: "images",
@@ -25,12 +31,14 @@ export const PLUGIN_GALLERY_VIEW: PluginUiViewInfo = {
   settings: true,
 };
 
-const moduleCache = new Map<string, Promise<PluginUiModule>>();
 const testModules = new Map<string, PluginUiModule>();
-const injectedCss = new Set<string>();
 
 export function registerPluginModuleForTests(plugin: string, view: string, module: PluginUiModule) {
   testModules.set(`${plugin}:${view}`, module);
+}
+
+export function getRegisteredPluginModule(plugin: string, view: string): PluginUiModule | null {
+  return testModules.get(`${plugin}:${view}`) ?? null;
 }
 
 export async function loadPluginViews(): Promise<PluginUiViewInfo[]> {
@@ -48,11 +56,18 @@ export async function loadPluginViews(): Promise<PluginUiViewInfo[]> {
   return [];
 }
 
-async function fetchBundle(plugin: string, view: string): Promise<PluginUiBundle> {
+/** Récupère le bundle signé d'une vue de plugin et ses permissions déclarées. */
+export async function fetchPluginBundle(plugin: string, view: string): Promise<PluginBundleData> {
   if (inTauri()) {
     try {
       const bundle = await invoke<PluginUiBundle | null>("plugin_ui_bundle", { plugin, view });
-      if (bundle && typeof bundle.js === "string") return bundle;
+      if (bundle && typeof bundle.js === "string") {
+        return {
+          js: bundle.js,
+          css: bundle.css ?? null,
+          permissions: Array.isArray(bundle.permissions) ? bundle.permissions : [],
+        };
+      }
     } catch (error) {
       if (!(import.meta.env.DEV || import.meta.env.MODE === "test")) throw error;
     }
@@ -64,50 +79,15 @@ async function fetchBundle(plugin: string, view: string): Promise<PluginUiBundle
     ]);
     if (!jsResponse.ok) throw new Error("Bundle UI du plugin indisponible.");
     const css = cssResponse?.ok ? await cssResponse.text() : null;
-    return { js: await jsResponse.text(), css };
+    return {
+      js: await jsResponse.text(),
+      css,
+      permissions: view === "images" ? ["skills", "gallery"] : [],
+    };
   }
   throw new Error("Bundle UI du plugin indisponible.");
 }
 
-function injectCss(plugin: string, css: string | null) {
-  if (!css || injectedCss.has(plugin)) return;
-  const style = document.createElement("style");
-  style.dataset.plugin = plugin;
-  style.textContent = css;
-  document.head.appendChild(style);
-  injectedCss.add(plugin);
-}
-
-export async function loadPluginModule(plugin: string, view: string): Promise<PluginUiModule> {
-  const key = `${plugin}:${view}`;
-  const registered = testModules.get(key);
-  if (registered) return registered;
-  const cached = moduleCache.get(key);
-  if (cached) return cached;
-  const promise = (async () => {
-    const bundle = await fetchBundle(plugin, view);
-    injectCss(plugin, bundle.css);
-    if (import.meta.env.MODE === "test") {
-      throw new Error("Module UI du plugin non enregistré pour les tests.");
-    }
-    const url = URL.createObjectURL(new Blob([bundle.js], { type: "text/javascript" }));
-    try {
-      const loaded = (await import(/* @vite-ignore */ url)) as PluginUiModule;
-      if (typeof loaded.mount !== "function") {
-        throw new Error("Bundle UI du plugin invalide.");
-      }
-      return loaded;
-    } finally {
-      URL.revokeObjectURL(url);
-    }
-  })();
-  moduleCache.set(key, promise);
-  promise.catch(() => moduleCache.delete(key));
-  return promise;
-}
-
 export function clearPluginUiCacheForTests() {
-  moduleCache.clear();
   testModules.clear();
-  injectedCss.clear();
 }

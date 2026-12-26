@@ -281,7 +281,10 @@ test("round-trip stateful : export, dry-run, restauration et compteurs vérifié
   await page.getByTestId("export-passphrase").fill("phrase-e2e-solide");
   await page.getByTestId("export-passphrase-confirm").fill("phrase-e2e-solide");
   await page.getByRole("button", { name: "Exporter le bundle" }).click();
-  await page.getByRole("button", { name: /Actualiser/ }).click();
+  await page
+    .getByTestId("data-doctor")
+    .getByRole("button", { name: /Actualiser/ })
+    .click();
   await expect(page.getByTestId("doctor-sessions")).toHaveText("3");
 
   // Dry-run puis restauration en écrasement avec compteurs vérifiés.

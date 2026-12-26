@@ -7,6 +7,7 @@ import {
   HardDrive,
   KeyRound,
   Laptop,
+  Lock,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
@@ -20,6 +21,8 @@ import type {
   RestoreMode,
   SyncMachine,
   SyncStatus,
+  VaultInspectResult,
+  VaultStatus,
 } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { translate, type MessageKey } from "../i18n";
@@ -39,6 +42,16 @@ import {
   syncPublish,
   syncStatus,
 } from "../lib/backup";
+import {
+  vaultExport,
+  vaultImport,
+  vaultInspect,
+  vaultLocalImport,
+  vaultLocalSave,
+  vaultStatus,
+  pickVaultExportPath,
+  pickVaultImportPath,
+} from "../lib/vault";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { useSettingsContext } from "./settings/context";
 
@@ -117,11 +130,26 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
   } | null>(null);
   const [lastSyncApply, setLastSyncApply] = useState<BackupRestoreResult | null>(null);
 
+  const [vault, setVault] = useState<VaultStatus | null>(null);
+  const [vaultBusy, setVaultBusy] = useState(false);
+  const [vaultError, setVaultError] = useState<string | null>(null);
+  const [vaultPassphrase, setVaultPassphrase] = useState("");
+  const [vaultPreview, setVaultPreview] = useState<VaultInspectResult | null>(null);
+  const [vaultPath, setVaultPath] = useState<string | null>(null);
+
   const refreshSync = useCallback(async () => {
     try {
       setSync(await syncStatus());
     } catch (cause) {
       setSyncError(errorMessage(cause));
+    }
+  }, []);
+
+  const refreshVault = useCallback(async () => {
+    try {
+      setVault(await vaultStatus());
+    } catch (cause) {
+      setVaultError(errorMessage(cause));
     }
   }, []);
 
@@ -139,7 +167,8 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
   useEffect(() => {
     void refreshDoctor();
     void refreshSync();
-  }, [refreshDoctor, refreshSync]);
+    void refreshVault();
+  }, [refreshDoctor, refreshSync, refreshVault]);
 
   useEffect(() => {
     let cancelled = false;
@@ -332,6 +361,110 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
       setSyncError(errorMessage(cause));
     } finally {
       setSyncBusy(false);
+    }
+  }
+
+  function vaultRecipientValue(): string {
+    return get("backup.recipient", "").trim();
+  }
+
+  async function runVaultLocalSave() {
+    setVaultBusy(true);
+    setVaultError(null);
+    try {
+      const result = await vaultLocalSave(vaultPassphrase, vaultRecipientValue());
+      onNotice(
+        t("data.vault.savedLocal", {
+          accounts: result.accounts,
+          size: formatBytes(result.bytes),
+        }),
+      );
+      await Promise.all([refreshVault(), refreshDoctor()]);
+    } catch (cause) {
+      setVaultError(errorMessage(cause));
+    } finally {
+      setVaultBusy(false);
+    }
+  }
+
+  async function runVaultExport() {
+    setVaultBusy(true);
+    setVaultError(null);
+    try {
+      const path = await pickVaultExportPath("glm-desktop-vault.glmvault");
+      if (!path) return;
+      const result = await vaultExport(path, vaultPassphrase, vaultRecipientValue());
+      onNotice(
+        t("data.vault.exported", {
+          path: result.path.split("/").pop() ?? result.path,
+          accounts: result.accounts,
+          size: formatBytes(result.bytes),
+        }),
+      );
+      await refreshVault();
+    } catch (cause) {
+      setVaultError(errorMessage(cause));
+    } finally {
+      setVaultBusy(false);
+    }
+  }
+
+  async function chooseVaultImport() {
+    setVaultError(null);
+    try {
+      const path = await pickVaultImportPath();
+      if (!path) return;
+      setVaultPreview(null);
+      setVaultPath(null);
+      setVaultBusy(true);
+      const inspected = await vaultInspect(path, vaultPassphrase);
+      setVaultPreview(inspected);
+      setVaultPath(path);
+    } catch (cause) {
+      setVaultError(errorMessage(cause));
+    } finally {
+      setVaultBusy(false);
+    }
+  }
+
+  async function runVaultImport() {
+    if (!vaultPath) return;
+    setVaultBusy(true);
+    setVaultError(null);
+    try {
+      const result = await vaultImport(vaultPath, vaultPassphrase);
+      onNotice(
+        t("data.vault.imported", {
+          imported: result.imported,
+          skipped: result.skipped.length,
+        }),
+      );
+      setVaultPreview(null);
+      setVaultPath(null);
+      await Promise.all([refreshVault(), refreshDoctor()]);
+    } catch (cause) {
+      setVaultError(errorMessage(cause));
+    } finally {
+      setVaultBusy(false);
+    }
+  }
+
+  async function runVaultLocalImport() {
+    setVaultBusy(true);
+    setVaultError(null);
+    try {
+      const result = await vaultLocalImport(vaultPassphrase);
+      onNotice(
+        t("data.vault.imported", {
+          imported: result.imported,
+          skipped: result.skipped.length,
+        }),
+      );
+      await Promise.all([refreshVault(), refreshDoctor()]);
+    } catch (cause) {
+      setVaultError(errorMessage(cause));
+    } finally {
+      setVaultBusy(false);
     }
   }
 
@@ -933,6 +1066,157 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
         {ageError && (
           <p className="settings-warning" role="alert">
             {ageError}
+          </p>
+        )}
+      </div>
+
+      <div className="settings-subsection" data-testid="vault-age">
+        <h4>
+          <Lock size={15} strokeWidth={1.5} /> {t("data.vault.title")}
+        </h4>
+        <p className="settings-footnote">{t("data.vault.hint")}</p>
+        {vault && (
+          <div className="setting-row">
+            <div>
+              <strong>{t("data.vault.localTitle")}</strong>
+              <p className="settings-mono">{vault.path}</p>
+              <p className="settings-footnote">
+                {vault.exists
+                  ? t("data.vault.localState", {
+                      mode: t(`data.vault.mode.${vault.mode}` as MessageKey),
+                      size: formatBytes(vault.bytes),
+                      date: formatDate(vault.modifiedAt, locale),
+                    })
+                  : t("data.vault.empty")}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="cta-button"
+              onClick={() => void refreshVault()}
+              disabled={vaultBusy}
+            >
+              <RefreshCw size={13} strokeWidth={1.5} />
+              {t("data.sync.refresh")}
+            </button>
+          </div>
+        )}
+        <label className="field">
+          <span>{t("data.vault.passphrase")}</span>
+          <input
+            type="password"
+            autoComplete="current-password"
+            value={vaultPassphrase}
+            onChange={(event) => setVaultPassphrase(event.target.value)}
+            data-testid="vault-passphrase"
+          />
+          <span className="field-hint">
+            {vaultRecipientValue()
+              ? t("data.vault.passphraseRecipientHint")
+              : t("data.vault.passphraseHint")}
+          </span>
+        </label>
+        <div className="setting-row">
+          <div>
+            <strong>{t("data.vault.saveLocal")}</strong>
+            <p>{t("data.vault.saveLocalHint")}</p>
+          </div>
+          <button
+            type="button"
+            className="cta-button cta-primary"
+            onClick={() => void runVaultLocalSave()}
+            disabled={vaultBusy}
+            data-testid="vault-save-local"
+          >
+            <Lock size={13} />
+            {t("data.vault.saveLocal")}
+          </button>
+        </div>
+        <div className="setting-row">
+          <div>
+            <strong>{t("data.vault.exportAction")}</strong>
+            <p>{t("data.vault.exportHint")}</p>
+          </div>
+          <button
+            type="button"
+            className="cta-button"
+            onClick={() => void runVaultExport()}
+            disabled={vaultBusy}
+            data-testid="vault-export"
+          >
+            <Download size={13} />
+            {t("data.vault.exportAction")}
+          </button>
+        </div>
+        <div className="setting-row">
+          <div>
+            <strong>{t("data.vault.importAction")}</strong>
+            <p>{t("data.vault.importHint")}</p>
+          </div>
+          <button
+            type="button"
+            className="cta-button"
+            onClick={() => void chooseVaultImport()}
+            disabled={vaultBusy}
+            data-testid="vault-choose-import"
+          >
+            <Upload size={13} />
+            {t("data.vault.importAction")}
+          </button>
+        </div>
+        <div className="setting-row">
+          <div>
+            <strong>{t("data.vault.restoreLocal")}</strong>
+            <p>{t("data.vault.restoreLocalHint")}</p>
+          </div>
+          <button
+            type="button"
+            className="cta-button"
+            onClick={() => void runVaultLocalImport()}
+            disabled={vaultBusy || !vault?.exists}
+            data-testid="vault-restore-local"
+          >
+            <RotateCcw size={13} />
+            {t("data.vault.restoreLocal")}
+          </button>
+        </div>
+        {vaultPreview && (
+          <div className="data-inspect" data-testid="vault-inspect">
+            <div className="data-inspect-head">
+              <strong>
+                {t("data.vault.inspectTitle")} · {vaultPreview.format} v{vaultPreview.version}
+              </strong>
+              <span>{formatDate(vaultPreview.createdAt, locale)}</span>
+            </div>
+            <p className="settings-footnote">
+              {formatBytes(vaultPreview.bytes)} ·{" "}
+              {t(`data.vault.mode.${vaultPreview.mode}` as MessageKey)} ·{" "}
+              {t("data.vault.accountsCount", { count: vaultPreview.accounts.length })}
+            </p>
+            {vaultPreview.accounts.length > 0 && (
+              <p className="settings-mono">{vaultPreview.accounts.join(", ")}</p>
+            )}
+            <div className="setting-row">
+              <div>
+                <strong>{t("data.vault.importConfirm")}</strong>
+                <p className="settings-footnote">{t("data.vault.importConfirmHint")}</p>
+              </div>
+              <button
+                type="button"
+                className="cta-button cta-primary"
+                onClick={() => void runVaultImport()}
+                disabled={vaultBusy}
+                data-testid="vault-import"
+              >
+                <Upload size={13} />
+                {t("data.vault.importConfirm")}
+              </button>
+            </div>
+          </div>
+        )}
+        {vaultError && (
+          <p className="settings-warning" role="alert">
+            {t("data.vault.errorLabel")} : {vaultError}
           </p>
         )}
       </div>

@@ -287,12 +287,13 @@ test("galerie — preset, génération mockée, déclinaison 2 presets et export
   const galleryNav = page.locator(".sidebar-nav").getByRole("button", { name: "Galerie" });
   await galleryNav.scrollIntoViewIfNeeded();
   await galleryNav.click();
-  await expect(page.locator(".gallery-view")).toBeVisible();
-  await expect(page.getByText("Un renard dans la neige")).toBeVisible();
+  const gallery = page.frameLocator("iframe.plugin-sandbox-frame");
+  await expect(gallery.locator(".gallery-view")).toBeVisible();
+  await expect(gallery.getByText("Un renard dans la neige")).toBeVisible();
 
   // Choix du provider et du modèle de génération directement dans la Galerie.
-  const generationProvider = page.getByLabel("Provider de génération");
-  const generationModel = page.getByLabel("Modèle / checkpoint");
+  const generationProvider = gallery.getByLabel("Provider de génération");
+  const generationModel = gallery.getByLabel("Modèle / checkpoint");
   await expect(generationProvider).toHaveValue("openrouter");
   await expect(generationModel).toHaveValue("google/gemini-nano-banana-3");
   await expect(
@@ -311,11 +312,11 @@ test("galerie — preset, génération mockée, déclinaison 2 presets et export
     .toBe(true);
 
   // Sélection d'un preset réseau et génération avec provider mocké.
-  await page.getByRole("button", { name: /Choisir un format/ }).click();
-  await page.getByRole("button", { name: /Miniature/ }).click();
-  await page.getByLabel("Prompt de génération").fill("Une affiche de randonnée");
-  await page.getByRole("button", { name: /Générer/ }).click();
-  await expect(page.getByText("Une affiche de randonnée")).toBeVisible();
+  await gallery.getByRole("button", { name: /Choisir un format/ }).click();
+  await gallery.getByRole("button", { name: /Miniature/ }).click();
+  await gallery.getByLabel("Prompt de génération").fill("Une affiche de randonnée");
+  await gallery.getByRole("button", { name: /Générer/ }).click();
+  await expect(gallery.getByText("Une affiche de randonnée")).toBeVisible();
   const generateCalls = await callsFor(page, "images_generate");
   expect(generateCalls).toHaveLength(1);
   expect(generateCalls[0].args).toMatchObject({
@@ -324,18 +325,18 @@ test("galerie — preset, génération mockée, déclinaison 2 presets et export
     anchor: "center",
   });
   await expect(
-    page.locator(".gallery-card").filter({ hasText: "Une affiche de randonnée" }),
+    gallery.locator(".gallery-card").filter({ hasText: "Une affiche de randonnée" }),
   ).toContainText("1280 × 720");
 
   // Déclinaison sur 2 presets depuis l'image source.
-  await page.getByRole("button", { name: "Décliner pour…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Décliner l'image sur plusieurs réseaux" });
+  await gallery.getByRole("button", { name: "Décliner pour…" }).click();
+  const dialog = gallery.getByRole("dialog", { name: "Décliner l'image sur plusieurs réseaux" });
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Image source").selectOption("img-source");
   await dialog.getByRole("checkbox", { name: /Post carré/ }).check();
   await dialog.getByRole("checkbox", { name: /Bannière/ }).check();
   await dialog.getByRole("button", { name: "Lancer la déclinaison" }).click();
-  const jobSection = page.getByRole("region", { name: "Déclinaisons en cours" });
+  const jobSection = gallery.getByRole("region", { name: "Déclinaisons en cours" });
   await expect(jobSection).toBeVisible();
   await expect(jobSection.getByText("2/2 terminé(s)")).toBeVisible();
   const declineCalls = await callsFor(page, "images_decline");
@@ -348,10 +349,10 @@ test("galerie — preset, génération mockée, déclinaison 2 presets et export
     { presetId: "instagram-post", strategy: "derive", anchor: "center" },
     { presetId: "youtube-banner", strategy: "regenerate", anchor: "center" },
   ]);
-  await expect(page.locator(".gallery-group-meta")).toHaveCount(2);
+  await expect(gallery.locator(".gallery-group-meta")).toHaveCount(2);
 
   // Export unitaire PNG via le dialogue de sauvegarde mocké.
-  const generatedCard = page
+  const generatedCard = gallery
     .locator(".gallery-card")
     .filter({ hasText: "Une affiche de randonnée" });
   await generatedCard.getByRole("button", { name: "Exporter" }).click();
@@ -397,7 +398,11 @@ test("galerie — preset, génération mockée, déclinaison 2 presets et export
       }));
   };
   expect(await auditGallery()).toEqual([]);
-  await page.getByRole("button", { name: "Décliner pour…" }).click();
+  // Réouverture de la modale après les exports (clic DOM direct : le cadre
+  // sandboxé a défilé, Playwright peut viser hors du bouton dans l'iframe).
+  await gallery
+    .getByRole("button", { name: "Décliner pour…" })
+    .evaluate((el) => (el as HTMLElement).click());
   await expect(dialog).toBeVisible();
   expect(await auditGallery()).toEqual([]);
 });

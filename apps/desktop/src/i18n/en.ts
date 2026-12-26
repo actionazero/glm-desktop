@@ -2317,6 +2317,40 @@ export const en: Record<MessageKey, string> = {
     'Merge the snapshot from "{name}" with your local data? Existing identifiers are kept, new items are added and your local settings take precedence.',
   "data.sync.confirmMessage.overwrite":
     'Overwrite your local data with the snapshot from "{name}"? A prior backup is created; this machine\'s identity and sync folder are preserved.',
+  "data.vault.title": "Local age vault",
+  "data.vault.hint":
+    "Exports or restores application secrets (provider keys, connection tokens, server token — never signing keys) to an age-encrypted .glmvault file, using an age1… recipient or a passphrase. The local vault lives in the data directory with 0600 permissions.",
+  "data.vault.localTitle": "Local vault (vault.glmvault)",
+  "data.vault.localState": "{mode} · {size} · {date}",
+  "data.vault.empty": "No local vault saved.",
+  "data.vault.mode.passphrase": "Passphrase (scrypt)",
+  "data.vault.mode.recipient": "age recipient",
+  "data.vault.mode.none": "Missing",
+  "data.vault.mode.unknown": "Unknown format",
+  "data.vault.passphrase": "Vault passphrase",
+  "data.vault.passphraseHint": "Required to encrypt/decrypt a scrypt vault (≥ 8 characters).",
+  "data.vault.passphraseRecipientHint":
+    "An age recipient is configured: the vault is encrypted to its public key; leave empty to decrypt with the local age identity.",
+  "data.vault.saveLocal": "Save to local vault",
+  "data.vault.saveLocalHint":
+    "Replaces vault.glmvault in the data directory with an up-to-date vault of your secrets.",
+  "data.vault.exportAction": "Export a vault (.glmvault)",
+  "data.vault.exportHint": "Choose where to save the encrypted vault for archiving or transfer.",
+  "data.vault.importAction": "Inspect a vault to import",
+  "data.vault.importHint":
+    "First verifies the vault (decryption, format, accounts) before importing secrets into the Secret Service.",
+  "data.vault.restoreLocal": "Restore local vault",
+  "data.vault.restoreLocalHint":
+    "Imports secrets from vault.glmvault into the Secret Service (existing accounts are updated).",
+  "data.vault.inspectTitle": "Vault preview",
+  "data.vault.accountsCount": "{count} account(s) (values hidden)",
+  "data.vault.importConfirm": "Import into Secret Service",
+  "data.vault.importConfirmHint":
+    "Signing keys and unknown accounts are skipped; other secrets are written to the keyring.",
+  "data.vault.errorLabel": "Vault",
+  "data.vault.savedLocal": "Local vault saved: {accounts} secret(s), {size}.",
+  "data.vault.exported": "Vault {path} exported: {accounts} secret(s), {size}.",
+  "data.vault.imported": "{imported} secret(s) imported, {skipped} skipped.",
   "data.age.title": "age identity (recipient encryption)",
   "data.age.hint":
     "Generate or import an age identity to encrypt backups to an age1… public key without a passphrase. The private key stays in the Secret Service and is only revealed on explicit request.",

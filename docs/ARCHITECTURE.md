@@ -1136,3 +1136,41 @@ la flotte) sont désormais câblés côté UI.
   extrait de sortie 1 500 caractères), `git diff --stat base..commit` et tests
   probablement impactés. `mission_impacted_tests_for` mutualise le calcul des
   tests impactés entre la commande `mission_impacted_tests` et la création de PR.
+
+
+## Unreleased — Sandbox iframe des plugins UI
+
+- `apps/desktop/public/plugin-sandbox.html` + `plugin-sandbox.js` : hôte
+  statique chargé dans une iframe `sandbox="allow-scripts allow-forms"`
+  (origine opaque). Le bundle signé est importé via un Blob URL créé dans
+  l'iframe (autorisé par `script-src 'self' blob:`), avec CSS de l'hôte et du
+  plugin injectés, thème/classe/zoom recopiés et `ResizeObserver` pour la
+  hauteur des réglages.
+- Pont `postMessage` (`glm-sandbox-init`, `glm-host-update`, `glm-rpc`,
+  `glm-rpc-result`, `glm-sandbox-error`, `glm-sandbox-resize`) validé par
+  `event.source === iframe.contentWindow`. Shim `__TAURI_INTERNALS__`
+  (`invoke`, `convertFileSrc`, `transformCallback` refusé) relayé à l'hôte.
+- `pluginSandbox.ts` : `checkPluginInvoke` applique l'allowlist par permission
+  (`gallery` : `images_*`, `get_settings`, `list_providers`, `app_info`,
+  `set_setting` préfixes `images.`/`vision.`, `plugin:dialog|save` ; `read` :
+  lecture seule) ; `buildHostSnapshot`, `collectAppCss`, `collectAppearance`.
+- `plugin_ui_bundle` renvoie désormais `permissions` (manifeste du plugin) ;
+  `PluginSlot.tsx` conserve un chemin direct pour les tests unitaires
+  (`registerPluginModuleForTests`) et utilise le sandbox sinon.
+- `plugins-ui/gallery` : contraste AA des badges provider (`color-mix`),
+  bundle `gallery.js` inchangé et signature Minisign régénérée.
+
+## Unreleased — Coffre age local
+
+- `vault.rs` : format `glm-desktop-vault` v1 (`format`, `version`,
+  `appVersion`, `createdAt`, `accounts`) chiffré age (scrypt ou destinataire
+  `age1…`), taille limitée à 4 Mo, écriture atomique 0600.
+- `export_vault` / `save_local_vault` collectent les secrets via
+  `backups::collect_secrets` (mêmes comptes que la sauvegarde, sans clés de
+  signature) ; `inspect_vault` ne renvoie que les noms de comptes ;
+  `import_vault_with_store` filtre `valid_account_syntax` +
+  `allowed_import_account` (`secret_accounts`, `integration-*`,
+  `connection/*`) et ignore valeurs vides, `signing/*`, `backup/*` et noms
+  invalides.
+- Commandes Tauri `vault_*`, UI Réglages → Données (`vault-age`), API
+  `lib/vault.ts` avec mocks E2E et tests unitaires/E2E.

@@ -860,6 +860,7 @@ export interface PluginUiViewInfo {
 export interface PluginUiBundle {
   js: string;
   css: string | null;
+  permissions: string[];
 }
 
 export interface MissionEvent {
@@ -1727,6 +1728,47 @@ export interface SyncStatus {
   lastAppliedAt: number | null;
   lastAppliedMachine: string | null;
   machines: SyncMachine[];
+}
+
+export interface VaultStatus {
+  path: string;
+  exists: boolean;
+  bytes: number;
+  modifiedAt: number | null;
+  encrypted: boolean;
+  mode: "passphrase" | "recipient" | "none" | "unknown";
+  lastExportAt: number | null;
+  lastImportAt: number | null;
+  lastPath: string | null;
+}
+
+export interface VaultExportResult {
+  path: string;
+  bytes: number;
+  accounts: number;
+  encrypted: boolean;
+  mode: string;
+  sha256: string;
+}
+
+export interface VaultInspectResult {
+  path: string;
+  bytes: number;
+  encrypted: boolean;
+  mode: string;
+  format: string;
+  version: number;
+  appVersion: string;
+  createdAt: number;
+  accounts: string[];
+  sha256: string;
+}
+
+export interface VaultImportResult {
+  path: string;
+  imported: number;
+  skipped: string[];
+  accounts: string[];
 }
 
 export interface DataDoctorReport {

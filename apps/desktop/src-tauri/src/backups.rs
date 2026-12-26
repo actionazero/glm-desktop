@@ -207,7 +207,7 @@ pub struct DataDoctorReport {
     pub last_restore_at: Option<i64>,
 }
 
-fn validate_passphrase(passphrase: &str) -> Result<(), String> {
+pub(crate) fn validate_passphrase(passphrase: &str) -> Result<(), String> {
     if passphrase.chars().count() < MIN_BACKUP_PASSPHRASE_CHARS {
         return Err(format!(
             "La phrase secrète de chiffrement doit contenir au moins {MIN_BACKUP_PASSPHRASE_CHARS} caractères (age)."
@@ -217,7 +217,7 @@ fn validate_passphrase(passphrase: &str) -> Result<(), String> {
 }
 
 #[allow(deprecated)]
-fn parse_age_recipient(recipient: &str) -> Result<age::x25519::Recipient, String> {
+pub(crate) fn parse_age_recipient(recipient: &str) -> Result<age::x25519::Recipient, String> {
     recipient
         .trim()
         .parse::<age::x25519::Recipient>()
@@ -235,7 +235,7 @@ fn parse_age_identity(identity: &str) -> Result<age::x25519::Identity, String> {
 }
 
 #[allow(deprecated)]
-fn generate_age_identity() -> Result<age::x25519::Identity, String> {
+pub(crate) fn generate_age_identity() -> Result<age::x25519::Identity, String> {
     Ok(age::x25519::Identity::generate())
 }
 
@@ -858,14 +858,14 @@ pub fn maybe_run_auto_backup(
     run_auto_backup(db, data_dir)
 }
 
-fn age_file_is_scrypt(path: &Path) -> Result<bool, String> {
+pub(crate) fn age_file_is_scrypt(path: &Path) -> Result<bool, String> {
     let input = std::fs::File::open(path).map_err(|error| error.to_string())?;
     let decryptor = age::Decryptor::new(BufReader::new(input))
         .map_err(|error| format!("Archive age invalide : {error}"))?;
     Ok(decryptor.is_scrypt())
 }
 
-fn is_age_encrypted_file(path: &Path) -> Result<bool, String> {
+pub(crate) fn is_age_encrypted_file(path: &Path) -> Result<bool, String> {
     let mut file = std::fs::File::open(path).map_err(|error| error.to_string())?;
     let mut probe = [0u8; 32];
     let read = file.read(&mut probe).map_err(|error| error.to_string())?;
@@ -889,14 +889,18 @@ fn encrypt_age_with(source: &Path, target: &Path, encryptor: age::Encryptor) -> 
         .map_err(|error| format!("Écriture de la sauvegarde chiffrée impossible : {error}"))
 }
 
-fn encrypt_age_file(source: &Path, target: &Path, passphrase: &str) -> Result<(), String> {
+pub(crate) fn encrypt_age_file(
+    source: &Path,
+    target: &Path,
+    passphrase: &str,
+) -> Result<(), String> {
     let encryptor =
         age::Encryptor::with_user_passphrase(SecretString::from(passphrase.to_string()));
     encrypt_age_with(source, target, encryptor)
 }
 
 #[allow(deprecated)]
-fn encrypt_age_file_to_recipient(
+pub(crate) fn encrypt_age_file_to_recipient(
     source: &Path,
     target: &Path,
     recipient: &age::x25519::Recipient,
@@ -907,7 +911,11 @@ fn encrypt_age_file_to_recipient(
     encrypt_age_with(source, target, encryptor)
 }
 
-fn decrypt_age_file(source: &Path, target: &Path, credential: Option<&str>) -> Result<(), String> {
+pub(crate) fn decrypt_age_file(
+    source: &Path,
+    target: &Path,
+    credential: Option<&str>,
+) -> Result<(), String> {
     let credential = credential.map(str::trim).filter(|value| !value.is_empty());
     let input = std::fs::File::open(source).map_err(|error| error.to_string())?;
     let decryptor = age::Decryptor::new(BufReader::new(input))
@@ -972,7 +980,7 @@ fn decrypt_age_file(source: &Path, target: &Path, credential: Option<&str>) -> R
     Ok(())
 }
 
-fn sha256_file(path: &Path) -> Result<String, String> {
+pub(crate) fn sha256_file(path: &Path) -> Result<String, String> {
     let mut file = std::fs::File::open(path).map_err(|error| error.to_string())?;
     let mut hasher = Sha256::new();
     let mut buffer = [0u8; 64 * 1024];
@@ -987,7 +995,7 @@ fn sha256_file(path: &Path) -> Result<String, String> {
 }
 
 /// Comptes de secrets connus de l'application (jamais la clé de signature).
-fn secret_accounts(db: &Db) -> Vec<String> {
+pub(crate) fn secret_accounts(db: &Db) -> Vec<String> {
     let mut accounts: BTreeSet<String> = [
         "server-token",
         "deepseek",
@@ -1012,7 +1020,7 @@ fn secret_accounts(db: &Db) -> Vec<String> {
     accounts.into_iter().collect()
 }
 
-fn collect_secrets(db: &Db) -> Vec<SecretEntry> {
+pub(crate) fn collect_secrets(db: &Db) -> Vec<SecretEntry> {
     secret_accounts(db)
         .into_iter()
         .filter_map(|account| {

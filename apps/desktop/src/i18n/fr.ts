@@ -2350,6 +2350,41 @@ export const fr = {
     "Fusionner le snapshot de « {name} » avec vos données locales ? Les identifiants existants sont conservés, les nouveautés sont ajoutées et vos réglages locaux restent prioritaires.",
   "data.sync.confirmMessage.overwrite":
     "Écraser vos données locales par le snapshot de « {name} » ? Une sauvegarde préalable est créée ; l’identité et le dossier de synchronisation de cette machine sont préservés.",
+  "data.vault.title": "Coffre age local",
+  "data.vault.hint":
+    "Exporte ou restaure les secrets applicatifs (clés providers, jetons de connexions, jeton serveur — jamais les clés de signature) dans un fichier .glmvault chiffré age, par destinataire age1… ou phrase secrète. Le coffre local est stocké dans le dossier de données avec des permissions 0600.",
+  "data.vault.localTitle": "Coffre local (vault.glmvault)",
+  "data.vault.localState": "{mode} · {size} · {date}",
+  "data.vault.empty": "Aucun coffre local enregistré.",
+  "data.vault.mode.passphrase": "Phrase secrète (scrypt)",
+  "data.vault.mode.recipient": "Destinataire age",
+  "data.vault.mode.none": "Absent",
+  "data.vault.mode.unknown": "Format inconnu",
+  "data.vault.passphrase": "Phrase secrète du coffre",
+  "data.vault.passphraseHint":
+    "Requise pour chiffrer/déchiffrer un coffre scrypt (≥ 8 caractères).",
+  "data.vault.passphraseRecipientHint":
+    "Un destinataire age est configuré : le coffre sera chiffré vers sa clé publique ; laissez vide pour déchiffrer avec l’identité age locale.",
+  "data.vault.saveLocal": "Enregistrer dans le coffre local",
+  "data.vault.saveLocalHint":
+    "Remplace vault.glmvault dans le dossier de données par un coffre à jour de vos secrets.",
+  "data.vault.exportAction": "Exporter un coffre (.glmvault)",
+  "data.vault.exportHint": "Choisissez où enregistrer le coffre chiffré à conserver ou transférer.",
+  "data.vault.importAction": "Inspecter un coffre à importer",
+  "data.vault.importHint":
+    "Vérifie d’abord le coffre (déchiffrement, format, comptes) avant d’importer les secrets dans le Secret Service.",
+  "data.vault.restoreLocal": "Restaurer le coffre local",
+  "data.vault.restoreLocalHint":
+    "Importe les secrets de vault.glmvault dans le Secret Service (les comptes existants sont mis à jour).",
+  "data.vault.inspectTitle": "Aperçu du coffre",
+  "data.vault.accountsCount": "{count} compte(s) (valeurs masquées)",
+  "data.vault.importConfirm": "Importer dans le Secret Service",
+  "data.vault.importConfirmHint":
+    "Les clés de signature et comptes inconnus sont ignorés ; les autres secrets sont écrits dans le trousseau.",
+  "data.vault.errorLabel": "Coffre",
+  "data.vault.savedLocal": "Coffre local enregistré : {accounts} secret(s), {size}.",
+  "data.vault.exported": "Coffre {path} exporté : {accounts} secret(s), {size}.",
+  "data.vault.imported": "{imported} secret(s) importé(s), {skipped} ignoré(s).",
   "data.age.title": "Identité age (chiffrement par destinataire)",
   "data.age.hint":
     "Générez ou importez une identité age pour chiffrer vos sauvegardes vers une clé publique age1… sans phrase secrète. La clé privée reste dans le Secret Service et n’est affichée que sur demande explicite.",

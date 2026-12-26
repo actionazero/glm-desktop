@@ -2,6 +2,32 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [Unreleased]
+
+### Ajouté
+- **Sandbox iframe des plugins UI** : les bundles UI signés (Minisign) sont
+  exécutés dans une iframe `sandbox="allow-scripts allow-forms"` à origine
+  opaque (`/plugin-sandbox.html` + `/plugin-sandbox.js`), sans accès au DOM
+  parent, au stockage ni aux API Tauri réelles. Un pont `postMessage` fournit
+  l’API hôte (locale, messages, `setView`, `attachFile`, réglages, `get`/`update`)
+  et un shim `__TAURI_INTERNALS__` restreint par allowlist de permissions
+  (`gallery` : commandes `images_*`, `get_settings`, `list_providers`,
+  `app_info`, `set_setting` limité à `images.*`/`vision.*`,
+  `plugin:dialog|save` ; `read` : lecture seule). Les styles de l’hôte et les
+  variables de thème sont réinjectés dans l’iframe, la hauteur des réglages est
+  synchronisée par `ResizeObserver`, et la Galerie a été recompilée/re-signée
+  (contraste AA des badges provider). Tests unitaires d’allowlist et E2E
+  Galerie/accessibilité passés dans le sandbox.
+- **Coffre age local** : commandes `vault_status`, `vault_export`,
+  `vault_inspect`, `vault_import`, `vault_local_save` et `vault_local_import`
+  (format `glm-desktop-vault` v1 dans une enveloppe age `.glmvault`, phrase
+  secrète scrypt ≥ 8 caractères ou destinataire `age1…`, permissions 0600 pour
+  `vault.glmvault` dans le dossier de données). L’inspection n’expose que les
+  noms de comptes (jamais les valeurs) ; l’import ignore les clés de signature
+  (`signing/*`), les noms invalides et les comptes inconnus. Section Réglages →
+  Données (`vault-age`) : statut du coffre local, enregistrement, export,
+  inspection puis import dans le Secret Service et restauration locale.
+
 ## [2.28.0] — 2026-12-26
 
 ### Ajouté

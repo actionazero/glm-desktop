@@ -76,6 +76,7 @@ mod terminal;
 mod tool_router;
 mod tools;
 mod updater;
+mod vault;
 mod voice;
 mod web;
 
@@ -209,6 +210,9 @@ use commands_web::{web_fetch, web_search};
 use profile::{profile_export, profile_import};
 use state::AppState;
 use updater::{check_update, download_update, install_update, polkit_agent_available, restart_app};
+use vault::{
+    vault_export, vault_import, vault_inspect, vault_local_import, vault_local_save, vault_status,
+};
 
 static STARTED: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 static STARTUP_LOGGED: AtomicBool = AtomicBool::new(false);
@@ -603,6 +607,12 @@ pub fn run() {
             backup_sync_status,
             backup_sync_publish,
             backup_sync_apply,
+            vault_status,
+            vault_export,
+            vault_inspect,
+            vault_import,
+            vault_local_save,
+            vault_local_import,
             backup_age_identity_get,
             backup_age_identity_generate,
             backup_age_identity_export,

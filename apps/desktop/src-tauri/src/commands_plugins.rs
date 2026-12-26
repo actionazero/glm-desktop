@@ -64,6 +64,9 @@ pub fn plugin_ui_views() -> Result<Vec<glm_plugins::PluginUiViewInfo>, String> {
 pub struct PluginUiBundle {
     pub js: String,
     pub css: Option<String>,
+    /// Permissions déclarées par le manifeste du plugin (allowlist de
+    /// commandes côté hôte pour le sandbox iframe).
+    pub permissions: Vec<String>,
 }
 
 #[tauri::command(async)]
@@ -76,7 +79,11 @@ pub fn plugin_ui_bundle(plugin: String, view: String) -> Result<PluginUiBundle, 
     let (js, css) = loaded
         .read_ui_bundle(&view)
         .map_err(|error| error.to_string())?;
-    Ok(PluginUiBundle { js, css })
+    Ok(PluginUiBundle {
+        js,
+        css,
+        permissions: loaded.manifest.permissions.clone(),
+    })
 }
 
 #[tauri::command(async)]
