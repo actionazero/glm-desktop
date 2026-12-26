@@ -3124,10 +3124,10 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
               <ul class="compact">
                 <li><strong>Exporter</strong> : Réglages → Données crée un bundle <code>.glmbackup</code> chiffré en flux avec <strong>age</strong> (phrase secrète scrypt ≥ 8 caractères ou destinataire <code>age1…</code>, identité exportable dans le Secret Service) ; manifeste v2, SHA256, base SQLite, bots, mémoire.</li>
                 <li><strong>Profil portable</strong> : <code>.glmprofile</code> (Réglages → Données) exporte/importe réglages non sensibles, bots personnalisés, prompts et rôles de sous-agents, sans secrets ni conversations.</li>
-                <li><strong>Automatique &amp; synchronisation</strong> : sauvegardes planifiées avec rotation et destinataire configuré, phrase de secours dans le Secret Service ; dossier de synchronisation chiffrée (<code>glm-sync-latest.glmbackup</code>) pour Nextcloud/WebDAV/dossier partagé.</li>
+                <li><strong>Automatique &amp; synchronisation multi-machines</strong> : sauvegardes planifiées avec rotation et destinataire configuré, phrase de secours dans le Secret Service ; chaque machine publie <code>glm-sync-&lt;machine&gt;.glmbackup</code> et l'index <code>glm-sync-index.json</code> dans le dossier partagé (Nextcloud/WebDAV), avec état des conflits et fusion ou écrasement depuis Réglages → Données.</li>
                 <li><strong>Secrets</strong> : inclus uniquement sur demande explicite et confirmation, à l'intérieur de l'archive chiffrée ; jamais les clés de signature.</li>
                 <li><strong>Inspecter / restaurer</strong> : dry-run (déchiffrement, intégrité, compteurs, conflits), stratégies écraser/fusionner/dupliquer, second opt-in pour les secrets, sauvegarde préalable. Les anciens ZIP v1 non chiffrés restent lisibles.</li>
-                <li><strong>Migrations</strong> : sauvegarde automatique <code>glm-premigration-vN-*.db</code> avant chaque montée de schéma (v38 actuelle).</li>
+                <li><strong>Migrations</strong> : sauvegarde automatique <code>glm-premigration-vN-*.db</code> avant chaque montée de schéma (v39 actuelle).</li>
               </ul>
             </div>
           </div>
@@ -3141,7 +3141,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
               </tr>
             </thead>
             <tbody>
-              <tr><td><strong>Schéma SQLite</strong></td><td>v38 ; index de code (<code>code_files</code>, <code>code_symbols</code>, <code>code_imports</code>, <code>code_calls</code>), <code>mission_lessons</code> et chaînage d'audit (<code>prev_hash</code>/<code>hash</code>) ajoutés.</td></tr>
+              <tr><td><strong>Schéma SQLite</strong></td><td>v39 ; index de code (<code>code_files</code>, <code>code_symbols</code> avec embeddings persistés, <code>code_imports</code>, <code>code_calls</code>), <code>mission_lessons</code> et chaînage d'audit (<code>prev_hash</code>/<code>hash</code>) ajoutés.</td></tr>
               <tr><td><strong>Modèles locaux</strong></td><td><code>gemma4:e2b</code> et <code>lfm3:1.7b</code> retenus ; les anciens modèles 9B/4B/2,5B/0,8B sont retirés.</td></tr>
               <tr><td><strong>YouTube / Studio vidéo</strong></td><td>Retirés en 2.18.1 : crates, commandes CLI, serveurs MCP, compétences, tables et réglages supprimés par migration.</td></tr>
               <tr><td><strong>Suite ArtCraft</strong></td><td>Retirée en 2.18.1 ; le client MCP générique reste disponible pour tout serveur tiers.</td></tr>

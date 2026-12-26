@@ -2,7 +2,7 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
-## [Unreleased]
+## [2.28.0] — 2026-12-26
 
 ### Ajouté
 - **PR de mission enrichie** : `mission_create_pr` construit un corps Markdown
@@ -35,6 +35,33 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   `verify_command`, remplacé par les tests probablement impactés par le diff
   (échappés shell) ; sans candidat, la commande est laissée sans argument de
   tests.
+
+### Vérifié
+- `cargo test --workspace` : **739 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (355 tests) OK ;
+  audits `cargo audit`, `cargo deny check`, `pnpm audit --prod --audit-level=high`
+  OK (3 avertissements `unmaintained` autorisés).
+- `cargo fmt --all -- --check`, SBOM déterministe (deux exécutions identiques)
+  et validation CycloneDX 1.5.
+
+### Assets
+- `glm-desktop-2.28.0-1-x86_64.pkg.tar.zst` (`23 075 100` octets, SHA256
+  `d5c18b8714ff2daf23d3e25c15c2f684c0628ff559f387ffe1c2666b80e761d2`) ;
+- `GLM-Desktop_2.28.0_amd64.AppImage` (`124 922 360` octets, SHA256
+  `36231faf52e61e0d7792803beb049c776c705c9ed52427bca5854cb4059da405`) ;
+- `glm-desktop-2.28.0.cdx.json` (SBOM CycloneDX 1.5, **1367 composants** :
+  652 Rust, 715 npm, SHA256
+  `a6ce00ff4326fafb4f55a95fd42a9e77b84f11c038030b48c6cdb044e0ed7915`),
+  inclus dans `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.28.0-1-x86_64.pkg.tar.zst.minisig`, `SHA256SUMS` et signatures
+  GPG `.asc` (clé `80BFCF2C57ECCA6EC728531552DB0B50708621F0`).
+
+### Installation
+- `pkexec pacman -U` du paquet 2.28.0-1 OK : `pacman -Q glm-desktop` =
+  `2.28.0-1`, `glm --version` = `glm 2.28.0`, `pacman -Qkk` = 27 fichiers /
+  0 fichier modifié, `glm doctor` = diagnostic OK (exit 0) ; signatures GPG,
+  `SHA256SUMS`, SBOM déterministe (deux exécutions identiques) et AppImage ELF
+  vérifiés.
 
 ## [2.27.0] — 2026-12-26
 

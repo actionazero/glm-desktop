@@ -405,12 +405,15 @@ Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
   ou au routage lexical local.
 - **Index de code Tree-sitter** : `code_index` analyse de façon incrémentale
   les fichiers Rust, Python, JavaScript/TypeScript/TSX, Go, Java, Ruby, C, C++
-  et Bash (≤ 512 Ko/fichier, 2 000 fichiers max) pour stocker symboles, imports
-  et appels dans SQLite (schéma v38, audit chaîné) ; `code_search` interroge
-  symboles, imports, appelants et appelés (avec résolution des appels vers une
-  définition unique) et calcule l'impact transitif (`relation=impact`) ; dans un dépôt Git non encore indexé, la première recherche
-  déclenche l'indexation automatique. Les autres langages restent couverts par
-  le RAG texte classique.
+  et Bash (≤ 512 Ko/fichier, 2 000 fichiers max) pour stocker symboles, imports,
+  appels et embeddings locaux persistés dans SQLite (schéma v39, audit chaîné) ;
+  `code_search` interroge symboles, imports, appelants et appelés (avec
+  résolution des appels vers une définition unique), calcule l'impact transitif
+  (`relation=impact`), le contexte de symbole (`relation=context`), la
+  recherche sémantique sur embeddings stockés (`relation=semantic`) et la
+  synthèse « Ask the repo » (`relation=ask`) ; dans un dépôt Git non encore
+  indexé, la première recherche déclenche l'indexation automatique. Les autres
+  langages restent couverts par le RAG texte classique.
 - **Décodage spéculatif & cache KV Ollama** : activé par défaut quand un modèle
   brouillon est disponible (`ollama.speculativeEnabled`, défaut
   `lfm3:1.7b`, `draft_num_predict` 4) ; un Modelfile dérivé `glm-spec-<base>-<draft>`
