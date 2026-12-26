@@ -34,6 +34,9 @@ function resetStore() {
     gitStash: null,
     blame: null,
     blameLoading: false,
+    pendingFile: null,
+    pendingGitAction: null,
+    gitFocus: null,
   });
 }
 
@@ -211,6 +214,62 @@ describe("store Studio", () => {
     expect(vi.mocked(invoke)).toHaveBeenCalledWith("studio_git_stash_push", {
       message: "essai",
       approved: true,
+    });
+  });
+
+  it("ouvre un fichier à une ligne cible et se souvient de la navigation en attente", async () => {
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === "studio_read_file") {
+        return {
+          path: "src/lib.rs",
+          name: "lib.rs",
+          kind: "text",
+          text: "fn a() {}\nfn b() {}\n",
+          language: "rs",
+          mtime: 5,
+          size: 20,
+          truncated: false,
+        };
+      }
+      return null;
+    });
+    await useStudioStore.getState().selectFile("src/lib.rs", 2);
+    expect(useStudioStore.getState().editor?.line).toBe(2);
+    expect(useStudioStore.getState().file?.path).toBe("src/lib.rs");
+
+    useStudioStore.setState({
+      root: null,
+      pendingFile: { path: "src/lib.rs", line: 1 },
+    });
+    await useStudioStore.getState().consumePendingNavigation();
+    expect(useStudioStore.getState().pendingFile).toBeNull();
+    expect(useStudioStore.getState().editor?.line).toBe(1);
+  });
+
+  it("exécute les actions Git de la palette sur l'onglet et la section demandés", async () => {
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === "studio_git_available") return true;
+      if (command === "studio_git_status") {
+        return { branch: "main", ahead: 0, behind: 0, clean: true, files: [] };
+      }
+      if (command === "studio_git_log") return { graph: "", commits: [] };
+      if (command === "studio_git_branches") return { branches: [] };
+      if (command === "studio_git_stash_list") return { entries: [] };
+      if (command === "studio_git_diff") {
+        return { isRepo: true, staged: false, path: null, text: "", files: [] };
+      }
+      return null;
+    });
+    await useStudioStore.getState().applyGitAction("log");
+    expect(useStudioStore.getState().tab).toBe("git");
+    expect(useStudioStore.getState().gitFocus).toBe("log");
+    expect(useStudioStore.getState().gitAvailable).toBe(true);
+
+    await useStudioStore.getState().applyGitAction("diff");
+    expect(useStudioStore.getState().tab).toBe("diff");
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("studio_git_diff", {
+      staged: false,
+      path: null,
     });
   });
 });

@@ -373,6 +373,11 @@ export default function App() {
           void useChatStore.getState().newChat();
           document.getElementById("composer-input")?.focus();
         }
+      } else if (key === "s" && event.shiftKey) {
+        event.preventDefault();
+        const store = useAppStore.getState();
+        if (store.sidebarCollapsed) store.toggleSidebar();
+        window.dispatchEvent(new Event("glm:focus-search"));
       } else if (key === "m") {
         event.preventDefault();
         const store = useAppStore.getState();

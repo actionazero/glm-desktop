@@ -26,6 +26,7 @@ import type {
   AutomationTriggerKind,
   ConnectionView,
   WebhookInfo,
+  WebhookStatus,
 } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useAutomationsStore } from "../store/automations";
@@ -171,6 +172,7 @@ function AutomationForm({
   const [saving, setSaving] = useState(false);
   const [webhook, setWebhook] = useState<WebhookInfo | null>(null);
   const [webhookBusy, setWebhookBusy] = useState(false);
+  const [portInput, setPortInput] = useState("");
 
   useEffect(() => {
     void invoke<ConnectionView[]>("connections_list")
@@ -184,7 +186,10 @@ function AutomationForm({
       return;
     }
     void invoke<WebhookInfo>("automation_webhook_info", { id: initial.id })
-      .then(setWebhook)
+      .then((info) => {
+        setWebhook(info);
+        setPortInput(String(info.port));
+      })
       .catch(() => setWebhook(null));
   }, [initial]);
 
@@ -196,6 +201,28 @@ function AutomationForm({
         id: initial.id,
       });
       setWebhook(info);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setWebhookBusy(false);
+    }
+  }
+
+  async function applyWebhookPort() {
+    if (!initial || !portInput.trim()) return;
+    const port = Number(portInput);
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+      setError(t("automations.form.webhookPortInvalid"));
+      return;
+    }
+    setWebhookBusy(true);
+    setError(null);
+    try {
+      const status = await invoke<WebhookStatus>("automation_webhook_restart", { port });
+      const info = await invoke<WebhookInfo>("automation_webhook_info", { id: initial.id });
+      setWebhook(info);
+      setPortInput(String(info.port));
+      if (status.error) setError(status.error);
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -572,6 +599,45 @@ function AutomationForm({
                 <>
                   <p className="settings-mono">{webhook.url}</p>
                   <p className="field-hint">{t("automations.form.webhookHint")}</p>
+                  <p
+                    className={`field-hint webhook-runtime-status ${
+                      webhook.running ? "is-running" : "is-stopped"
+                    }`}
+                    data-testid="webhook-runtime-status"
+                  >
+                    {webhook.running
+                      ? t("automations.form.webhookRunning", {
+                          port: webhook.activePort ?? webhook.port,
+                        })
+                      : t("automations.form.webhookStopped", { port: webhook.port })}
+                  </p>
+                  {webhook.error && (
+                    <p className="mission-error" role="alert" data-testid="webhook-runtime-error">
+                      {webhook.error}
+                    </p>
+                  )}
+                  <div className="automation-webhook-port">
+                    <label className="field">
+                      <span>{t("automations.form.webhookPort")}</span>
+                      <input
+                        type="number"
+                        min={1024}
+                        max={65535}
+                        value={portInput}
+                        onChange={(event) => setPortInput(event.target.value)}
+                        data-testid="webhook-port"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="cta-button"
+                      disabled={webhookBusy}
+                      onClick={() => void applyWebhookPort()}
+                      data-testid="webhook-apply-port"
+                    >
+                      {t("automations.form.webhookApplyPort")}
+                    </button>
+                  </div>
                   {webhook.token && (
                     <input readOnly value={webhook.token} data-testid="webhook-token" />
                   )}
@@ -843,6 +909,7 @@ export function AutomationsView() {
   const [pendingDelete, setPendingDelete] = useState<AutomationRecord | null>(null);
   const [profilesOpen, setProfilesOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [webhookStatus, setWebhookStatus] = useState<WebhookStatus | null>(null);
 
   const t = useCallback(
     (key: MessageKey, vars?: Record<string, string | number>) => translate(locale, key, vars),
@@ -852,6 +919,12 @@ export function AutomationsView() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    void invoke<WebhookStatus>("automation_webhook_status")
+      .then(setWebhookStatus)
+      .catch(() => setWebhookStatus(null));
+  }, [automations.length, editor]);
 
   useEffect(() => {
     if (!notice) return;
@@ -926,6 +999,40 @@ export function AutomationsView() {
             {t("automations.tab.prompts")}
           </button>
         </div>
+
+        {webhookStatus && (
+          <div
+            className={`automations-webhook-status ${
+              webhookStatus.running ? "is-running" : "is-stopped"
+            }`}
+            data-testid="webhook-server-status"
+          >
+            <Plug size={13} aria-hidden="true" />
+            <span>
+              {webhookStatus.running
+                ? t("automations.webhook.running", {
+                    port: webhookStatus.activePort ?? webhookStatus.configuredPort,
+                  })
+                : t("automations.webhook.stopped", {
+                    port: webhookStatus.configuredPort,
+                  })}
+            </span>
+            {webhookStatus.error && <strong>{webhookStatus.error}</strong>}
+            {!webhookStatus.running && (
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => {
+                  void invoke<WebhookStatus>("automation_webhook_restart", {})
+                    .then(setWebhookStatus)
+                    .catch(() => undefined);
+                }}
+              >
+                {t("automations.webhook.retry")}
+              </button>
+            )}
+          </div>
+        )}
 
         {error && (
           <div className="fleet-error" role="alert">

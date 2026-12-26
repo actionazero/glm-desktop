@@ -197,6 +197,15 @@
     installTauriShim();
     window.glmPlugin = Object.freeze({
       version: "1",
+      invoke: function (command, args) {
+        if (typeof command !== "string" || !command) {
+          return Promise.reject(new Error("Commande Tauri invalide."));
+        }
+        return rpc("invoke", {
+          command: command,
+          args: args && typeof args === "object" ? args : {},
+        });
+      },
       storage: Object.freeze({
         get: function (key) {
           return rpc("hostCall", { method: "storage.get", args: [key] });

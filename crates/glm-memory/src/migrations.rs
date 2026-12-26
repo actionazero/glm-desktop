@@ -790,6 +790,9 @@ impl Db {
         if version < 40 {
             Self::migrate_v40(connection)?;
         }
+        if version < 41 {
+            Self::migrate_v41(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1165,6 +1168,19 @@ impl Db {
              );
              CREATE INDEX IF NOT EXISTS idx_mission_lessons_repo
                 ON mission_lessons(repo, created_at DESC);",
+        )?;
+        Ok(())
+    }
+
+    /// Migration v41 : version d'index par racine (`code_index_meta`) pour ne
+    /// réindexer les dépôts qu'une seule fois lors des évolutions de format.
+    pub(crate) fn migrate_v41(connection: &Connection) -> Result<(), MemoryError> {
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS code_index_meta (
+                root               TEXT PRIMARY KEY,
+                index_version      INTEGER NOT NULL DEFAULT 0,
+                updated_at         INTEGER NOT NULL
+             );",
         )?;
         Ok(())
     }

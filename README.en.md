@@ -8,7 +8,23 @@ GLM Desktop is an MIT-licensed Linux desktop application built with **Tauri 2, R
 It goes beyond chat: persistent missions, a fleet of headless CLI agents, supervised approvals,
 local model VRAM tiers and a signed supply chain.
 
-## What's new in 2.31.0
+## What's new in 2.32.0
+
+- **Complete Plugin UI API v1**: `window.glmPlugin.invoke` with the same permission allowlist,
+  automatic purge of namespaced plugin storage on uninstall.
+- **Missions 4.0 polish**: UI toggles for LLM plan critique and pre-merge diff review, accessible
+  DAG legend and node focus, selective per-task resume (`mission_resume` with `taskId`).
+- **Hardened webhooks**: 30 req/min sliding rate limit, 64 KiB body cap, server status banner,
+  runtime error reporting and hot listen-port changes from the automation form.
+- **Headless API**: `glm serve` runs prompt automations via `POST /v1/automations/{id}/run`,
+  explicit `501 not_implemented` for mission creation/mission actions, per-token endpoint usage in
+  `GET /v1/usage`, OpenAPI 3.1 spec (`docs/openapi.yaml`) and curl examples.
+- **Code index schema v41**: per-root index format marker avoiding repeated forced reindexing of
+  repositories with zero references.
+- **Palette & search**: Git palette actions open the matching Studio section/diff, code symbols
+  jump to `file:line`, message search filters persist and `Ctrl+Shift+S` focuses search.
+
+### 2.31.0
 
 - **Missions 4.0**: fail-open LLM plan critique before execution (single re-plan on rejection,
   `missions.planCritique` toggle), pre-merge diff review with blocking findings and manual re-run,
@@ -27,7 +43,7 @@ local model VRAM tiers and a signed supply chain.
 - **Chat, vault and plugins**: session/period-filtered message search; age key rotation for
   `.glmbackup` bundles and local/exported vaults; Plugin UI API v1 (`window.glmPlugin` namespaced
   storage and explicit `commands:<name>` permissions); 11-group Ctrl+K palette with code symbols
-  and Git actions. SQLite schema v40.
+  and Git actions. SQLite schema v41.
 
 ### 2.30.0
 
@@ -149,7 +165,7 @@ with a local Flatpak build.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.31.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.32.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor
 ```

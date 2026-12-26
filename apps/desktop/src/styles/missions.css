@@ -775,3 +775,50 @@
 .mission-split-row.is-change .mission-split-cell.is-old {
   background: rgba(255, 107, 107, 0.12);
 }
+
+.mission-dag-node.is-focused {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mission-dag-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.mission-dag-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.mission-dag-legend-item i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-2);
+}
+.mission-dag-legend-item.is-done i {
+  border-color: var(--success);
+  background: var(--success);
+}
+.mission-dag-legend-item.is-failed i {
+  border-color: var(--danger);
+  background: var(--danger);
+}
+.mission-dag-legend-item.is-running i,
+.mission-dag-legend-item.is-verifying i {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.mission-task.is-focused {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mission-task-resume {
+  margin-left: auto;
+  padding: 3px 8px;
+  font-size: 11px;
+}

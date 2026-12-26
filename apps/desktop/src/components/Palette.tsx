@@ -17,6 +17,7 @@ import {
 import type { PaletteItem, PaletteGroupKind, PaletteResponse } from "@glm/shared";
 import { EXTENDED_VIEWS, useAppStore, type AppView } from "../store/app";
 import { useChatStore } from "../store/chat";
+import { useStudioStore, type GitPaletteAction } from "../store/studio";
 import { translate, type MessageKey } from "../i18n";
 import { searchPalette, PALETTE_GROUPS } from "../lib/palette";
 import { inTauri } from "../lib/tauri";
@@ -173,6 +174,30 @@ export function Palette() {
       }
       if (target === "settings") {
         setView("settings");
+        return;
+      }
+      if (item.group === "git") {
+        setView("studio");
+        const action = item.id.startsWith("git:") ? item.id.slice(4) : "status";
+        const gitAction: GitPaletteAction =
+          action === "diff" || action === "log" || action === "branches" ? action : "status";
+        const studio = useStudioStore.getState();
+        if (studio.root) {
+          void studio.applyGitAction(gitAction);
+        } else {
+          useStudioStore.setState({ pendingGitAction: gitAction });
+        }
+        return;
+      }
+      if (item.group === "symbols" && item.filePath) {
+        setView("studio");
+        const studio = useStudioStore.getState();
+        const line = item.line ?? null;
+        if (studio.root) {
+          void studio.selectFile(item.filePath, line);
+        } else {
+          useStudioStore.setState({ pendingFile: { path: item.filePath, line } });
+        }
         return;
       }
       const views: AppView[] = [

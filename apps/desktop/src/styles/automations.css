@@ -456,3 +456,40 @@
     flex-wrap: wrap;
   }
 }
+
+.automations-webhook-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-2);
+  font-size: 12px;
+  color: var(--text-2);
+}
+.automations-webhook-status.is-running svg {
+  color: var(--success);
+}
+.automations-webhook-status.is-stopped {
+  border-color: var(--warning);
+}
+.automations-webhook-status strong {
+  color: var(--danger);
+  font-weight: 500;
+}
+.automation-webhook-port {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.automation-webhook-port .field {
+  flex: 1;
+}
+.webhook-runtime-status.is-running {
+  color: var(--success);
+}
+.webhook-runtime-status.is-stopped {
+  color: var(--warning);
+}

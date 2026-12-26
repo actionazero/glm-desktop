@@ -59,6 +59,7 @@ export function CodeEditor({
           language,
           readOnly: buffer.readOnly,
           onChange: (value) => changeRef.current(value),
+          line: buffer.line ?? null,
         });
         setReady(true);
       } catch (editorError) {
@@ -81,6 +82,7 @@ export function CodeEditor({
     buffer.readOnly,
     buffer.fromChat,
     buffer.revision,
+    buffer.line,
   ]);
 
   function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {

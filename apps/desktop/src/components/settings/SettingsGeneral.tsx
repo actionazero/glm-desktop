@@ -136,6 +136,18 @@ export function SettingsGeneral() {
           label={t("settings.general.lessonLlm")}
           hint={t("settings.general.lessonLlmHint")}
         />
+        <Toggle
+          checked={get("missions.planCritique", "true") !== "false"}
+          onChange={(value) => update("missions.planCritique", value ? "true" : "false")}
+          label={t("settings.general.missionPlanCritique")}
+          hint={t("settings.general.missionPlanCritiqueHint")}
+        />
+        <Toggle
+          checked={get("missions.diffReview", "true") !== "false"}
+          onChange={(value) => update("missions.diffReview", value ? "true" : "false")}
+          label={t("settings.general.missionDiffReview")}
+          hint={t("settings.general.missionDiffReviewHint")}
+        />
       </div>
       <div className="settings-subsection">
         <h4>{t("settings.general.budgetTitle")}</h4>

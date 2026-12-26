@@ -1289,3 +1289,10 @@ input.studio-editor-path:focus {
     flex-direction: column;
   }
 }
+
+.studio-git-status.is-focused,
+.studio-git-graph-card.is-focused,
+.studio-git-branches.is-focused {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}

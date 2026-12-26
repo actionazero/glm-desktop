@@ -33,8 +33,49 @@ glm serve --port 8765
   `GET|POST /v1/missions`, `GET /v1/automations`,
   `POST /v1/automations/{id}/run` et `GET /v1/usage` (consommation par
   jeton, sans exposer les jetons).
+- `GET /v1/usage` détaille par jeton les requêtes, erreurs, endpoints appelés
+  et dernière utilisation (jamais les jetons complets).
 - `tools`/`tool_choice` ne sont jamais exécutés par le serveur ; l'allowlist
   d'outils est lue au démarrage (`server.toolsAllowlist`).
+- Spécification complète : [`docs/openapi.yaml`](openapi.yaml).
+
+### Exemples `curl`
+
+```bash
+# Sans jeton (loopback uniquement) ou avec un jeton plein / à portées
+curl -s http://127.0.0.1:8765/health
+curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8765/v1/models
+
+# Chat (portée write)
+curl -s -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"model":"ollama-local/gemma4:e2b","messages":[{"role":"user","content":"Bonjour"}]}' \
+  http://127.0.0.1:8765/v1/chat/completions
+
+# Recherche code / RAG et listes (portée read)
+curl -s -H "Authorization: Bearer $READ_TOKEN" \
+  "http://127.0.0.1:8765/v1/code/search?q=index_repository&relation=references"
+curl -s -H "Authorization: Bearer $READ_TOKEN" \
+  "http://127.0.0.1:8765/v1/rag/search?q=migrations"
+curl -s -H "Authorization: Bearer $READ_TOKEN" http://127.0.0.1:8765/v1/missions
+curl -s -H "Authorization: Bearer $READ_TOKEN" http://127.0.0.1:8765/v1/automations
+curl -s -H "Authorization: Bearer $READ_TOKEN" http://127.0.0.1:8765/v1/usage
+
+# Déclencher une automatisation (portée missions)
+curl -s -X POST -H "Authorization: Bearer $MISSION_TOKEN" \
+  http://127.0.0.1:8765/v1/automations/<id>/run
+```
+
+### Portées et backend `glm serve`
+
+- `read` : `GET /health`, `/v1/models`, `/v1/code/search`, `/v1/rag/search`,
+  `/v1/missions`, `/v1/automations`, `/v1/usage`.
+- `write` : `POST /v1/chat/completions`, `/v1/completions`, `/v1/embeddings`.
+- `missions` : `POST /v1/missions`, `POST /v1/automations/{id}/run`.
+- `glm serve` exécute réellement les automatisations d'action `prompt` via
+  `POST /v1/automations/{id}/run`. La création de mission et l'action
+  `mission` répondent `501 not_implemented` avec un message explicite : elles
+  nécessitent l'application desktop (planificateur, worktrees, sous-agents).
+  Dans l'application desktop, ces routes sont pleinement actives.
 
 ### HTTPS local avec un certificat auto-signé
 

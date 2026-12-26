@@ -168,7 +168,8 @@ L'API v1 ajoute :
   stockage clé/valeur persistant namespacé par plugin (valeurs ≤ 10 000
   caractères), disponible uniquement avec la permission `storage`.
 - `window.glmPlugin.invoke(command, args)` : commande Tauri soumise à
-  l'allowlist de l'hôte.
+  l'allowlist de l'hôte (mêmes règles que `@tauri-apps/api/core:invoke`). Le
+  stockage namespacé est purgé automatiquement à la désinstallation du plugin.
 - Permissions de manifeste : `storage` et `commands:<nom>` (par exemple
   `commands:images_list`). Seules les commandes `gallery`, `read` (lecture
   seule) et les commandes explicitement déclarées par `commands:<nom>` sont

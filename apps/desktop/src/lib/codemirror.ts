@@ -114,6 +114,8 @@ export interface EditorOptions {
   language?: Extension | null;
   readOnly?: boolean;
   onChange?: (content: string) => void;
+  /** Ligne à révéler et sélectionner à l'ouverture (1-based). */
+  line?: number | null;
 }
 
 export interface EditorHandle {
@@ -156,6 +158,14 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
   }
   const state = EditorState.create({ doc: options.doc, extensions });
   const view = new EditorView({ state, parent });
+  if (options.line && options.line > 0) {
+    const lineNumber = Math.min(Math.max(1, Math.floor(options.line)), view.state.doc.lines);
+    const position = view.state.doc.line(lineNumber).from;
+    view.dispatch({
+      selection: { anchor: position },
+      effects: EditorView.scrollIntoView(position, { y: "center" }),
+    });
+  }
   return {
     getContent: () => view.state.doc.toString(),
     focus: () => view.focus(),

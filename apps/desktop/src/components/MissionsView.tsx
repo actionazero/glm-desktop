@@ -70,7 +70,19 @@ function taskLayers(tasks: MissionTaskView[]): Map<string, number> {
   return memo;
 }
 
-function MissionDag({ tasks }: { tasks: MissionTaskView[] }) {
+const DAG_STATUSES = ["pending", "running", "verifying", "done", "failed"] as const;
+
+function MissionDag({
+  tasks,
+  focusedTaskId,
+  onSelect,
+}: {
+  tasks: MissionTaskView[];
+  focusedTaskId: string | null;
+  onSelect: (taskId: string) => void;
+}) {
+  const locale = useAppStore((state) => state.locale);
+  const t = (key: MessageKey) => translate(locale, key);
   if (tasks.length === 0) return null;
   const layers = taskLayers(tasks);
   const columns = new Map<number, MissionTaskView[]>();
@@ -97,54 +109,68 @@ function MissionDag({ tasks }: { tasks: MissionTaskView[] }) {
     ...[...columns.keys()].map((level) => level * (nodeWidth + colGap) + nodeWidth + 16),
   );
   return (
-    <div className="mission-dag" data-testid="mission-dag">
-      <svg width={width} height={height} aria-hidden="true">
-        {tasks.flatMap((task) =>
-          task.dependsOn.map((dep) => {
-            const from = positions.get(dep);
-            const to = positions.get(task.id);
-            if (!from || !to) return null;
-            const x1 = from.x + nodeWidth;
-            const y1 = from.y + nodeHeight / 2;
-            const x2 = to.x;
-            const y2 = to.y + nodeHeight / 2;
-            const mid = (x1 + x2) / 2;
-            return (
-              <path
-                key={`${dep}-${task.id}`}
-                d={`M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`}
-                className="mission-dag-edge"
-              />
-            );
-          }),
-        )}
-      </svg>
-      {tasks.map((task) => {
-        const position = positions.get(task.id) ?? { x: 8, y: 8 };
-        return (
-          <button
-            key={task.id}
-            type="button"
-            className={`mission-dag-node is-${task.status}`}
-            style={{
-              left: position.x,
-              top: position.y,
-              width: nodeWidth,
-              height: nodeHeight,
-            }}
-            title={task.prompt}
-            onClick={() =>
-              document
-                .getElementById(`mission-task-${task.id}`)
-                ?.scrollIntoView({ behavior: "smooth", block: "center" })
-            }
-          >
-            <strong>{task.id}</strong>
-            <span>{task.agentId}</span>
-          </button>
-        );
-      })}
-    </div>
+    <>
+      <div
+        className="mission-dag"
+        data-testid="mission-dag"
+        role="group"
+        aria-label={t("missions.dag")}
+      >
+        <svg width={width} height={height} aria-hidden="true">
+          {tasks.flatMap((task) =>
+            task.dependsOn.map((dep) => {
+              const from = positions.get(dep);
+              const to = positions.get(task.id);
+              if (!from || !to) return null;
+              const x1 = from.x + nodeWidth;
+              const y1 = from.y + nodeHeight / 2;
+              const x2 = to.x;
+              const y2 = to.y + nodeHeight / 2;
+              const mid = (x1 + x2) / 2;
+              return (
+                <path
+                  key={`${dep}-${task.id}`}
+                  d={`M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`}
+                  className="mission-dag-edge"
+                />
+              );
+            }),
+          )}
+        </svg>
+        {tasks.map((task) => {
+          const position = positions.get(task.id) ?? { x: 8, y: 8 };
+          const focused = focusedTaskId === task.id;
+          return (
+            <button
+              key={task.id}
+              type="button"
+              className={`mission-dag-node is-${task.status} ${focused ? "is-focused" : ""}`}
+              style={{
+                left: position.x,
+                top: position.y,
+                width: nodeWidth,
+                height: nodeHeight,
+              }}
+              title={task.prompt}
+              aria-label={`${task.id} — ${task.agentId} — ${t(statusKey(task.status))}`}
+              aria-current={focused ? "true" : undefined}
+              onClick={() => onSelect(task.id)}
+            >
+              <strong>{task.id}</strong>
+              <span>{task.agentId}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="mission-dag-legend" aria-label={t("missions.dagLegend")}>
+        {DAG_STATUSES.map((status) => (
+          <span key={status} className={`mission-dag-legend-item is-${status}`}>
+            <i aria-hidden="true" />
+            {t(statusKey(status))}
+          </span>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -193,7 +219,9 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
   const [reviewBusy, setReviewBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [resumeBusy, setResumeBusy] = useState(false);
+  const [resumeTaskId, setResumeTaskId] = useState<string | null>(null);
   const [diffMode, setDiffMode] = useState<"unified" | "split">("unified");
+  const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null);
   const refreshMissions = useMissionsStore((state) => state.refresh);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
@@ -293,6 +321,28 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
     } finally {
       setResumeBusy(false);
     }
+  }
+
+  async function resumeTask(taskId: string) {
+    setResumeBusy(true);
+    setResumeTaskId(taskId);
+    setActionError(null);
+    try {
+      await invoke("mission_resume", { id: detail.id, taskId });
+      await refreshMissions();
+    } catch (cause) {
+      setActionError(errorMessage(cause));
+    } finally {
+      setResumeBusy(false);
+      setResumeTaskId(null);
+    }
+  }
+
+  function selectTask(taskId: string) {
+    setFocusedTaskId(taskId);
+    const node = document.getElementById(`mission-task-${taskId}`);
+    node?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    node?.focus?.({ preventScroll: true });
   }
 
   async function saveLesson(id: number) {
@@ -599,7 +649,7 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
       {detail.tasks.length > 0 && (
         <section>
           <h4>{t("missions.dag")}</h4>
-          <MissionDag tasks={detail.tasks} />
+          <MissionDag tasks={detail.tasks} focusedTaskId={focusedTaskId} onSelect={selectTask} />
         </section>
       )}
 
@@ -628,9 +678,12 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
           <div className="mission-tasks">
             {detail.tasks.map((task) => (
               <article
-                className={`mission-task is-${task.status}`}
+                className={`mission-task is-${task.status} ${
+                  focusedTaskId === task.id ? "is-focused" : ""
+                }`}
                 key={task.id}
                 id={`mission-task-${task.id}`}
+                tabIndex={-1}
               >
                 <header className="mission-task-head">
                   <span className={`mission-status is-${task.status}`}>
@@ -639,6 +692,20 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
                   <strong>{task.id}</strong>
                   <span className="mission-task-role">{task.agentId}</span>
                   <span className="mission-task-time">{taskDuration(task)}</span>
+                  {task.status === "failed" && (
+                    <button
+                      type="button"
+                      className="cta-button mission-task-resume"
+                      disabled={resumeBusy}
+                      onClick={() => void resumeTask(task.id)}
+                      data-testid={`mission-task-resume-${task.id}`}
+                    >
+                      <Play size={11} />
+                      {resumeTaskId === task.id
+                        ? t("missions.resumingTask")
+                        : t("missions.resumeTask")}
+                    </button>
+                  )}
                 </header>
                 {task.error && <p className="mission-task-error">{task.error}</p>}
                 <details>

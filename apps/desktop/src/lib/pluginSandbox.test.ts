@@ -3,6 +3,7 @@ import {
   allowedCommandsFor,
   buildHostSnapshot,
   checkPluginInvoke,
+  clearPluginStorage,
   declaredCommandFromPermission,
   isSandboxMessage,
   pluginStorageKey,
@@ -49,6 +50,19 @@ describe("plugin sandbox allowlist", () => {
     expect(validateStorageKey("theme.mode")).toBeNull();
     expect(validateStorageKey("../secret")).toContain("invalide");
     expect(pluginStorageKey("plugin-a", "k")).toBe("glm-plugin-storage:plugin-a:k");
+  });
+
+  it("purge uniquement le stockage namespacé du plugin désinstallé", () => {
+    window.localStorage.clear();
+    window.localStorage.setItem(pluginStorageKey("plugin-a", "theme"), "dark");
+    window.localStorage.setItem(pluginStorageKey("plugin-a", "mode"), "compact");
+    window.localStorage.setItem(pluginStorageKey("plugin-b", "theme"), "light");
+    window.localStorage.setItem("autre-reglage", "x");
+    expect(clearPluginStorage("plugin-a")).toBe(2);
+    expect(window.localStorage.getItem(pluginStorageKey("plugin-a", "theme"))).toBeNull();
+    expect(window.localStorage.getItem(pluginStorageKey("plugin-b", "theme"))).toBe("light");
+    expect(window.localStorage.getItem("autre-reglage")).toBe("x");
+    window.localStorage.clear();
   });
 
   it("construit un snapshot sérialisable sans fonctions de l'hôte", () => {

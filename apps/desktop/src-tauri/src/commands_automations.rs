@@ -5,7 +5,8 @@ use tauri::{AppHandle, State};
 
 use crate::automations::{
     self, clear_webhook_token, generate_webhook_token, next_scheduled_run, parse_trigger,
-    webhook_port, webhook_token_configured, webhook_url, TriggerSpec,
+    webhook_port, webhook_token_configured, webhook_url, TriggerSpec, WebhookStatus,
+    WEBHOOK_PORT_KEY,
 };
 use crate::state::AppState;
 
@@ -129,18 +130,54 @@ pub struct WebhookInfo {
     pub url: String,
     pub configured: bool,
     pub port: u16,
+    pub running: bool,
+    pub active_port: Option<u16>,
+    pub error: Option<String>,
     /// Renseigné uniquement lors d'une génération/régénération explicite.
     pub token: Option<String>,
 }
 
 fn webhook_info(state: &AppState, id: &str, token: Option<String>) -> WebhookInfo {
     let port = webhook_port(&state.db);
+    let status = state.automation.webhook_status(&state.db);
     WebhookInfo {
         url: webhook_url(port, id),
         configured: webhook_token_configured(id),
         port,
+        running: status.running,
+        active_port: status.active_port,
+        error: status.error,
         token,
     }
+}
+
+#[tauri::command(async)]
+pub fn automation_webhook_status(state: State<'_, AppState>) -> WebhookStatus {
+    state.automation.webhook_status(&state.db)
+}
+
+/// Applique à chaud un port webhook (ou relance sur le port configuré) et
+/// renvoie le statut résultant (conflit de port compris).
+#[tauri::command(async)]
+pub async fn automation_webhook_restart(
+    state: State<'_, AppState>,
+    app: AppHandle,
+    port: Option<u16>,
+) -> Result<WebhookStatus, String> {
+    let target = match port {
+        Some(port) => {
+            if port < 1024 {
+                return Err("Le port webhook doit être compris entre 1024 et 65535.".into());
+            }
+            state
+                .db
+                .set_setting(WEBHOOK_PORT_KEY, &port.to_string())
+                .map_err(|error| error.to_string())?;
+            port
+        }
+        None => webhook_port(&state.db),
+    };
+    Ok(state.automation.start_webhook(&state, &app, target).await)
 }
 
 #[tauri::command(async)]

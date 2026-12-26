@@ -163,6 +163,11 @@ impl Backend for MockBackend {
         if payload.get("goal").and_then(Value::as_str).is_none() {
             return Err(ChatError::InvalidRequest("goal requis".into()));
         }
+        if payload.get("goal").and_then(Value::as_str) == Some("not-implemented") {
+            return Err(ChatError::NotImplemented(
+                "création de mission non prise en charge".into(),
+            ));
+        }
         Ok(json!({ "id": "m-new", "status": "running" }))
     }
 
@@ -1687,6 +1692,44 @@ async fn scoped_tokens_restrict_routes_and_usage_is_per_token() {
             .unwrap_or(0)
             >= 1
     );
+    assert!(writer.get("requests").and_then(Value::as_u64).unwrap_or(0) >= 1);
+    assert!(
+        writer
+            .get("endpoints")
+            .and_then(|value| value.get("/v1/chat/completions"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0)
+            >= 1
+    );
+    let reader = tokens
+        .iter()
+        .find(|entry| entry.get("label").and_then(Value::as_str) == Some("token-1"))
+        .expect("reader token");
+    assert!(
+        reader
+            .get("endpoints")
+            .and_then(|value| value.get("/v1/models"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0)
+            >= 1
+    );
     assert!(tokens.iter().all(|entry| entry.get("token").is_none()));
+
+    let not_implemented = client
+        .post(server.url("/v1/missions"))
+        .bearer_auth("mission-token")
+        .json(&json!({"goal": "not-implemented", "repo": "/repo"}))
+        .send()
+        .await
+        .expect("mission 501");
+    assert_eq!(not_implemented.status(), StatusCode::NOT_IMPLEMENTED);
+    let payload: Value = not_implemented.json().await.expect("json 501");
+    assert_eq!(
+        payload
+            .get("error")
+            .and_then(|value| value.get("code"))
+            .and_then(Value::as_str),
+        Some("not_implemented")
+    );
     server.stop().await;
 }

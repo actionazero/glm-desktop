@@ -46,11 +46,15 @@ describe("SettingsPlugins", () => {
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("plugin_install", { path: "/tmp/plugin-example" }),
     );
+    window.localStorage.setItem("glm-plugin-storage:plugin-gallery:theme", "dark");
     fireEvent.click(screen.getByRole("button", { name: "settings.plugins.remove" }));
     const buttons = screen.getAllByRole("button", { name: "settings.plugins.remove" });
     fireEvent.click(buttons[buttons.length - 1]);
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("plugin_remove", { name: "plugin-gallery" }),
+    );
+    await waitFor(() =>
+      expect(window.localStorage.getItem("glm-plugin-storage:plugin-gallery:theme")).toBeNull(),
     );
   });
 });

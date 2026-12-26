@@ -305,6 +305,83 @@ impl Backend for CliBackend {
             .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
         Ok(serde_json::json!({ "automations": automations }))
     }
+
+    async fn create_mission(
+        &self,
+        _payload: serde_json::Value,
+    ) -> Result<serde_json::Value, ChatError> {
+        Err(ChatError::NotImplemented(
+            "Création de mission non prise en charge par glm serve : le planificateur et les \
+             worktrees nécessitent l'application desktop. Utilisez POST /v1/missions depuis \
+             l'application ou déclenchez une automatisation prompt via POST \
+             /v1/automations/{id}/run."
+                .into(),
+        ))
+    }
+
+    async fn run_automation(&self, id: &str) -> Result<serde_json::Value, ChatError> {
+        let automation = self
+            .db
+            .get_automation(id)
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?
+            .ok_or_else(|| {
+                ChatError::InvalidRequest(format!("Automatisation introuvable : {id}"))
+            })?;
+        if automation.action_kind == "mission" {
+            return Err(ChatError::NotImplemented(
+                "Action « mission » non prise en charge par glm serve : utilisez l'application \
+                 desktop ou une automatisation d'action prompt."
+                    .into(),
+            ));
+        }
+        let profile = match automation.profile_id.as_deref() {
+            Some(profile_id) => match self.db.get_subagent_profile(profile_id) {
+                Ok(Some(profile)) if profile.active => Some(profile),
+                Ok(Some(profile)) => {
+                    return Err(ChatError::InvalidRequest(format!(
+                        "Le profil « {} » est désactivé.",
+                        profile.name
+                    )))
+                }
+                _ => {
+                    return Err(ChatError::InvalidRequest(format!(
+                        "Profil de sous-agent introuvable : {profile_id}"
+                    )))
+                }
+            },
+            None => None,
+        };
+        let provider_id = profile
+            .as_ref()
+            .and_then(|profile| profile.provider_id.as_deref());
+        let model = profile
+            .as_ref()
+            .and_then(|profile| profile.model.as_deref());
+        let target = resolve_target(&self.db, model, provider_id)
+            .await
+            .map_err(ChatError::InvalidRequest)?;
+        let system_prompt = profile.map(|profile| profile.system_prompt);
+        let (run_id, content) = crate::library::run_with_provider_trigger(
+            &self.db,
+            &automation,
+            system_prompt,
+            target.client,
+            &target.model,
+            false,
+            "api",
+            None,
+        )
+        .await
+        .map_err(ChatError::Provider)?;
+        Ok(serde_json::json!({
+            "automationId": automation.id,
+            "runId": run_id,
+            "queued": false,
+            "provider": target.provider_id,
+            "model": target.model,
+            "content": content,
+        }))
+    }
 }
 
 fn runtime() -> Result<tokio::runtime::Runtime, String> {
@@ -496,5 +573,41 @@ mod tests {
             resolve_tokens(Vec::new(), None, Some("single".into())),
             vec!["single"]
         );
+    }
+
+    #[tokio::test]
+    async fn cli_backend_returns_explicit_not_implemented_for_missions_and_mission_actions() {
+        let db = Arc::new(Db::open_in_memory().expect("db"));
+        db.save_automation(&glm_memory::AutomationInput {
+            id: None,
+            name: "Mission auto".into(),
+            description: String::new(),
+            prompt: "But".into(),
+            profile_id: None,
+            trigger_kind: "cron".into(),
+            trigger_config: serde_json::json!({"expression": "0 8 * * *"}),
+            enabled: true,
+            next_run_at: None,
+            action_kind: "mission".into(),
+            action_config: serde_json::json!({"repo": "/repo", "goal": "But"}),
+        })
+        .expect("automation");
+        let backend = CliBackend::new(db.clone());
+        let error = backend
+            .create_mission(serde_json::json!({"goal": "But", "repo": "/repo"}))
+            .await
+            .expect_err("501");
+        assert!(matches!(error, ChatError::NotImplemented(_)), "{error}");
+        let id = db.list_automations().expect("list")[0].id.clone();
+        let error = backend
+            .run_automation(&id)
+            .await
+            .expect_err("action mission");
+        assert!(matches!(error, ChatError::NotImplemented(_)), "{error}");
+        let error = backend
+            .run_automation("inconnu")
+            .await
+            .expect_err("inconnue");
+        assert!(matches!(error, ChatError::InvalidRequest(_)), "{error}");
     }
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Archive,
   ArrowDownToLine,
@@ -45,7 +45,19 @@ export function GitPanel({
   const blame = useStudioStore((state) => state.blame);
   const clearBlame = useStudioStore((state) => state.clearBlame);
   const blameLoading = useStudioStore((state) => state.blameLoading);
+  const gitFocus = useStudioStore((state) => state.gitFocus);
   const [stashMessage, setStashMessage] = useState("");
+
+  useEffect(() => {
+    if (!gitFocus) return;
+    const targetId =
+      gitFocus === "status"
+        ? "studio-git-status"
+        : gitFocus === "log"
+          ? "studio-git-log"
+          : "studio-git-branches";
+    document.getElementById(targetId)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }, [gitFocus]);
 
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
@@ -92,7 +104,11 @@ export function GitPanel({
 
       {gitAvailable !== false && (
         <>
-          <section className="studio-git-status">
+          <section
+            className={`studio-git-status ${gitFocus === "status" ? "is-focused" : ""}`}
+            id="studio-git-status"
+            data-git-focused={gitFocus === "status" || undefined}
+          >
             <h4 className="studio-git-subtitle">
               <GitCommitHorizontal size={14} /> {t("studio.git.status")}
             </h4>
@@ -161,7 +177,11 @@ export function GitPanel({
             </ul>
           </section>
 
-          <section className="studio-git-graph-card">
+          <section
+            className={`studio-git-graph-card ${gitFocus === "log" ? "is-focused" : ""}`}
+            id="studio-git-log"
+            data-git-focused={gitFocus === "log" || undefined}
+          >
             <h4 className="studio-git-subtitle">
               <History size={14} /> {t("studio.git.graph")}
             </h4>
@@ -182,7 +202,11 @@ export function GitPanel({
             </ul>
           </section>
 
-          <section className="studio-git-branches">
+          <section
+            className={`studio-git-branches ${gitFocus === "branches" ? "is-focused" : ""}`}
+            id="studio-git-branches"
+            data-git-focused={gitFocus === "branches" || undefined}
+          >
             <h4 className="studio-git-subtitle">
               <GitBranch size={14} /> {t("studio.git.branches")}
             </h4>

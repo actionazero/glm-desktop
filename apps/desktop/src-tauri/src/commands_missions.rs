@@ -39,8 +39,12 @@ pub async fn mission_resume(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     id: String,
+    task_id: Option<String>,
 ) -> Result<MissionDetail, String> {
-    let mission = state.missions.resume_failed(&app, &state, &id).await?;
+    let mission = state
+        .missions
+        .resume_failed(&app, &state, &id, task_id.as_deref())
+        .await?;
     Ok(mission.detail(&state.db))
 }
 

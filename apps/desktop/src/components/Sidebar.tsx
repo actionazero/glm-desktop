@@ -195,8 +195,22 @@ export function Sidebar() {
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [searchRange, setSearchRange] = useState<"all" | "7d" | "30d">("all");
-  const [currentSessionOnly, setCurrentSessionOnly] = useState(false);
+  const [searchRange, setSearchRange] = useState<"all" | "7d" | "30d">(() => {
+    try {
+      const stored = window.localStorage.getItem("glm.sidebar.searchRange");
+      return stored === "7d" || stored === "30d" ? stored : "all";
+    } catch {
+      return "all";
+    }
+  });
+  const [currentSessionOnly, setCurrentSessionOnly] = useState(() => {
+    try {
+      return window.localStorage.getItem("glm.sidebar.searchCurrentSession") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [pendingDelete, setPendingDelete] = useState<Session | null>(null);
   const [navOverflow, setNavOverflow] = useState(false);
   const navRef = useRef<HTMLElement>(null);
@@ -252,6 +266,27 @@ export function Sidebar() {
   useEffect(() => {
     search(query, searchFilters);
   }, [query, searchFilters, search]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("glm.sidebar.searchRange", searchRange);
+      window.localStorage.setItem(
+        "glm.sidebar.searchCurrentSession",
+        currentSessionOnly ? "true" : "false",
+      );
+    } catch {
+      // Stockage indisponible : les filtres restent valables pour la session.
+    }
+  }, [searchRange, currentSessionOnly]);
+
+  useEffect(() => {
+    function onFocusSearch() {
+      setSearchOpen(true);
+      window.setTimeout(() => searchInputRef.current?.focus(), 30);
+    }
+    window.addEventListener("glm:focus-search", onFocusSearch);
+    return () => window.removeEventListener("glm:focus-search", onFocusSearch);
+  }, []);
 
   useEffect(() => () => clearSearch(), [clearSearch]);
 
@@ -356,6 +391,7 @@ export function Sidebar() {
           <div className="sidebar-search">
             <Search size={14} strokeWidth={1.5} aria-hidden="true" />
             <input
+              ref={searchInputRef}
               autoFocus
               value={query}
               onChange={(event) => setQuery(event.target.value)}

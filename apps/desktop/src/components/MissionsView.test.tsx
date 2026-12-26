@@ -144,3 +144,119 @@ describe("DetailView — leçons de mission", () => {
     });
   });
 });
+
+function reviewedDetail(): MissionDetail {
+  const base = lessonDetail();
+  return {
+    ...base,
+    id: "mission-4",
+    status: "failed",
+    integrationCommit: "abc123",
+    integrationDiff:
+      "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-ancien\n+nouveau\n",
+    planCritique: {
+      verdict: "approve",
+      summary: "Plan cohérent",
+      issues: ["Surveiller les dépendances"],
+    },
+    review: {
+      findings: [
+        {
+          severity: "blocking",
+          file: "src/lib.rs",
+          line: 12,
+          justification: "Régression potentielle",
+        },
+      ],
+      summary: "Une régression à corriger",
+      model: "test-model",
+      error: null,
+    },
+    tasks: [
+      {
+        id: "t1",
+        agentId: "codex",
+        prompt: "Tâche un",
+        dependsOn: [],
+        filesScope: [],
+        acceptance: "ok",
+        status: "done",
+        worktree: null,
+        branch: null,
+        subagentId: null,
+        startedAt: 1,
+        finishedAt: 2,
+        report: "terminé",
+        commit: "aaa",
+        error: null,
+        resumes: 0,
+      },
+      {
+        id: "t2",
+        agentId: "opencode",
+        prompt: "Tâche deux",
+        dependsOn: ["t1"],
+        filesScope: [],
+        acceptance: "ok",
+        status: "failed",
+        worktree: null,
+        branch: null,
+        subagentId: null,
+        startedAt: 1,
+        finishedAt: 2,
+        report: null,
+        commit: null,
+        error: "échec de test",
+        resumes: 0,
+      },
+    ],
+  };
+}
+
+describe("DetailView — Missions 4.0", () => {
+  it("affiche critique, revue, DAG cliquable et reprend une tâche ciblée", async () => {
+    const calls: Array<{ command: string; args: unknown }> = [];
+    vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+      calls.push({ command, args });
+      if (command === "mission_lessons_list") return [];
+      if (command === "mission_review_diff") return reviewedDetail().review;
+      if (command === "mission_resume") return reviewedDetail();
+      if (command === "missions_list") return [];
+      return null;
+    });
+    const { container } = render(<DetailView detail={reviewedDetail()} />);
+    expect(screen.getByTestId("mission-plan-critique").textContent).toContain("Plan cohérent");
+    expect(screen.getByTestId("mission-diff-review").textContent).toContain(
+      "Régression potentielle",
+    );
+    const legend = container.querySelector(".mission-dag-legend") as HTMLElement;
+    expect(legend.getAttribute("aria-label")).toBe("Légende des statuts");
+    expect(legend.textContent).toContain("En attente");
+    expect(legend.textContent).toContain("En cours");
+    expect(legend.textContent).toContain("Terminé");
+    expect(legend.textContent).toContain("Échoué");
+
+    // Clic sur le nœud t1 : la carte correspondante reçoit le focus.
+    const node = container.querySelector(
+      '.mission-dag-node[aria-label^="t1"]',
+    ) as HTMLButtonElement;
+    fireEvent.click(node);
+    expect(container.querySelector("#mission-task-t1")?.className).toContain("is-focused");
+
+    // Relance de la revue puis reprise ciblée t2.
+    fireEvent.click(screen.getByTestId("mission-review-rerun"));
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        command: "mission_review_diff",
+        args: { id: "mission-4" },
+      }),
+    );
+    fireEvent.click(screen.getByTestId("mission-task-resume-t2"));
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        command: "mission_resume",
+        args: { id: "mission-4", taskId: "t2" },
+      }),
+    );
+  });
+});

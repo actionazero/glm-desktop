@@ -85,6 +85,17 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.32.0" date="2026-12-27">
+      <description>
+        <ul>
+          <li>Plugin UI API v1 complete: glmPlugin.invoke and namespaced storage purge on uninstall</li>
+          <li>Missions 4.0 polish: UI toggles for plan critique/diff review, DAG legend and per-task resume</li>
+          <li>Webhooks: rate limiting, body limit, runtime status and hot port change</li>
+          <li>Headless API: prompt automation execution in glm serve, enriched /v1/usage, OpenAPI spec</li>
+          <li>Per-root code index format marker (schema v41), real palette Git actions and line jumps, persisted search filters</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.31.0" date="2026-12-26">
       <description>
         <ul>

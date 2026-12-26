@@ -26,6 +26,7 @@ export function SettingsShortcuts() {
             ["Ctrl + Shift + T", t("panel.tasks")],
             ["Ctrl + Shift + U", t("panel.preview")],
             ["Ctrl + Shift + N", t("settings.shortcuts.newChat")],
+            ["Ctrl + Shift + S", t("nav.search")],
           ].map(([keys, action]) => (
             <tr key={keys}>
               <td>

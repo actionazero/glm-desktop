@@ -25,6 +25,8 @@ import type { HunkPayload } from "../lib/diff";
 
 export type StudioTab = "files" | "git" | "diff";
 export type DiffSource = "working" | "fleet" | "subagent" | "chat";
+export type GitFocusSection = "status" | "log" | "branches";
+export type GitPaletteAction = "status" | "diff" | "log" | "branches";
 
 export interface EditorBuffer {
   /** Chemin relatif au dossier de travail, `null` pour un extrait du chat. */
@@ -36,6 +38,8 @@ export interface EditorBuffer {
   mtime: number;
   fromChat: boolean;
   readOnly: boolean;
+  /** Ligne cible à révéler dans l'éditeur (navigation palette). */
+  line?: number | null;
   /** Change à chaque ouverture : force la recréation de l'éditeur. */
   revision?: number;
 }
@@ -82,12 +86,19 @@ interface StudioState {
   blame: GitBlameView | null;
   blameLoading: boolean;
 
+  /** Navigation demandée par la palette (appliquée après chargement du root). */
+  pendingFile: { path: string; line: number | null } | null;
+  pendingGitAction: GitPaletteAction | null;
+  gitFocus: GitFocusSection | null;
+
   setTab: (tab: StudioTab) => void;
+  applyGitAction: (action: GitPaletteAction) => Promise<void>;
+  consumePendingNavigation: () => Promise<void>;
   resetForRoot: () => void;
   loadRoot: () => Promise<void>;
   loadDir: (path: string) => Promise<void>;
   toggleDir: (path: string) => Promise<void>;
-  selectFile: (path: string) => Promise<void>;
+  selectFile: (path: string, line?: number | null) => Promise<void>;
   search: (query: string) => Promise<void>;
   clearSearch: () => void;
   openFromChat: (code: string, language: string) => void;
@@ -139,7 +150,39 @@ export const useStudioStore = create<StudioState>()((set, get) => ({
   blame: null,
   blameLoading: false,
 
+  pendingFile: null,
+  pendingGitAction: null,
+  gitFocus: null,
+
   setTab: (tab) => set({ tab }),
+
+  applyGitAction: async (action) => {
+    if (action === "diff") {
+      if (!get().root) await get().loadRoot();
+      set({ error: null });
+      await get().openWorktreeDiff(false, null);
+      return;
+    }
+    set({
+      tab: "git",
+      gitFocus: action,
+      error: null,
+    });
+    await get().refreshGit();
+  },
+
+  consumePendingNavigation: async () => {
+    const pendingFile = get().pendingFile;
+    if (pendingFile) {
+      set({ pendingFile: null });
+      await get().selectFile(pendingFile.path, pendingFile.line);
+    }
+    const pendingGit = get().pendingGitAction;
+    if (pendingGit) {
+      set({ pendingGitAction: null });
+      await get().applyGitAction(pendingGit);
+    }
+  },
 
   resetForRoot: () =>
     set({
@@ -207,7 +250,7 @@ export const useStudioStore = create<StudioState>()((set, get) => ({
     }
   },
 
-  selectFile: async (path) => {
+  selectFile: async (path, line) => {
     if (!inTauri()) return;
     set({ fileLoading: true, error: null });
     try {
@@ -223,6 +266,7 @@ export const useStudioStore = create<StudioState>()((set, get) => ({
               mtime: file.mtime,
               fromChat: false,
               readOnly: file.truncated,
+              line: line ?? null,
               revision: Date.now(),
             }
           : null;

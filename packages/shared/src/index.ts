@@ -1416,7 +1416,17 @@ export interface WebhookInfo {
   url: string;
   configured: boolean;
   port: number;
+  running?: boolean;
+  activePort?: number | null;
+  error?: string | null;
   token?: string | null;
+}
+
+export interface WebhookStatus {
+  configuredPort: number;
+  activePort: number | null;
+  running: boolean;
+  error: string | null;
 }
 
 /** Automatisation planifiée. */
@@ -1841,6 +1851,8 @@ export interface PaletteItem {
   sessionId: string | null;
   messageId: string | null;
   target: string | null;
+  filePath?: string | null;
+  line?: number | null;
 }
 
 export interface PaletteGroup {

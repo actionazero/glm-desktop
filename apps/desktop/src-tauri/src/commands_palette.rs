@@ -24,6 +24,9 @@ pub struct PaletteItem {
     pub session_id: Option<String>,
     pub message_id: Option<String>,
     pub target: Option<String>,
+    /// Chemin relatif et ligne pour les symboles de code (navigation Studio).
+    pub file_path: Option<String>,
+    pub line: Option<u32>,
 }
 
 impl PaletteItem {
@@ -41,6 +44,8 @@ impl PaletteItem {
             session_id: None,
             message_id: None,
             target: None,
+            file_path: None,
+            line: None,
         }
     }
 }
@@ -400,6 +405,8 @@ pub fn build_palette(db: &Db, query: &str, locale: &str) -> Result<PaletteRespon
                     "symbols",
                 );
                 item.target = Some("studio".into());
+                item.file_path = Some(symbol.file_path.clone());
+                item.line = Some(symbol.line);
                 item
             })
             .collect()

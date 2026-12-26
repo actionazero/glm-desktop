@@ -196,8 +196,7 @@ impl Db {
         Ok(())
     }
 
-    /// Nombre de références indexées pour une racine (sert à déclencher une
-    /// réindexation unique après migration vers le schéma v40).
+    /// Nombre de références indexées pour une racine.
     pub fn code_reference_count(&self, root: &str) -> Result<i64, MemoryError> {
         let connection = self.lock()?;
         Ok(connection.query_row(
@@ -205,6 +204,34 @@ impl Db {
             [root],
             |row| row.get(0),
         )?)
+    }
+
+    /// Version de format d'index enregistrée pour une racine (0 si absente).
+    pub fn code_index_version(&self, root: &str) -> Result<i64, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT index_version FROM code_index_meta WHERE root = ?1",
+                [root],
+                |row| row.get(0),
+            )
+            .optional()?
+            .unwrap_or(0))
+    }
+
+    /// Enregistre la version de format d'index d'une racine après un indexage
+    /// complet.
+    pub fn mark_code_index_version(&self, root: &str, version: i64) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO code_index_meta (root, index_version, updated_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(root) DO UPDATE SET
+                index_version = excluded.index_version,
+                updated_at = excluded.updated_at",
+            params![root, version, now_ms()],
+        )?;
+        Ok(())
     }
 
     /// Occurrences d'un identifiant dans l'index (usages et définitions).

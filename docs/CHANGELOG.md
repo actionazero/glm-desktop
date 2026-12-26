@@ -2,6 +2,61 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.32.0] — 2026-12-27
+
+### Ajouté
+- **API plugins UI v1 complète** : `window.glmPlugin.invoke(command, args)`
+  soumis à la même allowlist que le shim Tauri, purge automatique du stockage
+  namespacé (`clearPluginStorage`) à la désinstallation d'un plugin.
+- **Missions 4.0 — finitions** : interrupteurs `missions.planCritique` et
+  `missions.diffReview` dans Réglages → Général, légende accessible des
+  statuts du graphe DAG, focus clavier DAG → carte de tâche et reprise ciblée
+  d'une seule tâche échouée (`mission_resume` avec `taskId`, champ
+  `MissionState::selective_resume` sans replan automatique).
+- **Webhooks locaux durcis** : limite de débit glissante (30 requêtes/min par
+  automatisation, HTTP 429), corps limité à 64 Kio, état du serveur
+  (`WebhookStatus` : port actif, erreur de conflit), commandes
+  `automation_webhook_status` et `automation_webhook_restart` avec changement
+  de port à chaud depuis la fiche d'automatisation, bandeau de statut global
+  et bouton Relancer dans la vue Automatisations.
+- **API headless** : `glm serve` exécute réellement les automatisations
+  d'action `prompt` via `POST /v1/automations/{id}/run` (origine `api`,
+  historique SQLite) ; `POST /v1/missions` et l'action `mission` répondent
+  `501 not_implemented` avec message explicite ; `GET /v1/usage` expose les
+  requêtes, erreurs, la ventilation `endpoints` par jeton et la dernière
+  utilisation ; spécification OpenAPI 3.1 `docs/openapi.yaml` et exemples
+  `curl` dans `docs/HEADLESS.md`.
+- **Palette et recherche** : les actions Git de la palette exécutent l'action
+  réelle dans le Studio (onglet/section Statut, Diff, Historique, Branches) ;
+  les symboles de code ouvrent le fichier à la ligne ciblée (révélation et
+  sélection CodeMirror) ; filtres de recherche période/session persistés dans
+  `localStorage` et raccourci global `Ctrl+Shift+S` pour ouvrir la recherche.
+
+### Modifié
+- **Schéma SQLite v41** : table `code_index_meta` (version de format d'index
+  par racine) ; `index_repository` ne réindexe plus à chaque passe les dépôts
+  légitimement dépourvus de références et marque la racine comme à jour.
+- `docs/ARCHITECTURE.md`, `docs/HEADLESS.md`, `docs/PLUGIN_GUIDE.md`, README,
+  manuel/PDF et pages `.io` mis à jour.
+
+### Vérifié
+- `cargo test --workspace` : **762 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (367 tests) OK ;
+  `pnpm e2e` (44 tests) OK ; audits `cargo audit`, `cargo deny check`,
+  `pnpm audit --prod --audit-level=high` OK.
+- SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
+
+### Assets
+- `glm-desktop-2.32.0-1-x86_64.pkg.tar.zst` (SHA256 à compléter) ;
+- `GLM-Desktop_2.32.0_amd64.AppImage` (SHA256 à compléter) ;
+- `glm-desktop-2.32.0.cdx.json` (SBOM CycloneDX 1.5), inclus dans
+  `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.32.0-1-x86_64.pkg.tar.zst.minisig`, `SHA256SUMS` et
+  signatures GPG `.asc`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.32.0-1 (à compléter).
+
 ## [2.31.0] — 2026-12-26
 
 ### Ajouté

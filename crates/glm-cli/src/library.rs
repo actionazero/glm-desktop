@@ -297,18 +297,45 @@ pub async fn run_with_provider(
     model: &str,
     stream_to_stdout: bool,
 ) -> Result<(String, String), String> {
+    run_with_provider_trigger(
+        db,
+        automation,
+        system_prompt,
+        client,
+        model,
+        stream_to_stdout,
+        "manual",
+        None,
+    )
+    .await
+}
+
+/// Variante avec origine (`manual`, `api`, `webhook`…) et contexte optionnel
+/// injecté avant le prompt de l'automatisation.
+#[allow(clippy::too_many_arguments)]
+pub async fn run_with_provider_trigger(
+    db: &Db,
+    automation: &Automation,
+    system_prompt: Option<String>,
+    client: Arc<dyn Provider>,
+    model: &str,
+    stream_to_stdout: bool,
+    trigger: &str,
+    context: Option<&str>,
+) -> Result<(String, String), String> {
     let run = db
-        .create_automation_run(&automation.id, "manual")
+        .create_automation_run(&automation.id, trigger)
         .map_err(|error| format!("Historique : {error}"))?;
     db.start_automation_run(&run.id, glm_memory::now_ms())
         .map_err(|error| format!("Historique : {error}"))?;
     let system = system_prompt
         .filter(|prompt| !prompt.trim().is_empty())
         .unwrap_or_else(|| glm_core::DEFAULT_SYSTEM_PROMPT.to_string());
-    let messages = vec![
-        Message::system(system),
-        Message::user(automation.prompt.clone()),
-    ];
+    let user_prompt = match context.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(context) => format!("{context}\n\n{}", automation.prompt),
+        None => automation.prompt.clone(),
+    };
+    let messages = vec![Message::system(system), Message::user(user_prompt)];
     let cancel = CancellationToken::new();
     let mut receiver = match client.chat(model, messages, Vec::new(), cancel).await {
         Ok(receiver) => receiver,

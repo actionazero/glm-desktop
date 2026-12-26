@@ -628,6 +628,11 @@ pub struct MissionState {
     /// Revue de diff LLM pré-merge (fail-open, findings bloquants/non bloquants).
     #[serde(default)]
     pub review: Option<glm_agents::MergeReview>,
+    /// Reprise ciblée d'une tâche échouée en cours : autorise le scheduler à
+    /// relancer les tâches en attente même si d'autres tâches restent en échec,
+    /// sans déclencher de replan automatique.
+    #[serde(default)]
+    pub selective_resume: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -1352,6 +1357,7 @@ impl MissionManager {
             },
             plan_critique: plan_critique.clone(),
             review: None,
+            selective_resume: false,
         };
         self.lock_missions()
             .insert(mission.id.clone(), mission.clone());
@@ -1569,7 +1575,7 @@ impl MissionManager {
                     });
                 }
                 let has_failed = mission.tasks.iter().any(|task| task.status == "failed");
-                if !has_failed && in_flight.len() < limit {
+                if (!has_failed || mission.selective_resume) && in_flight.len() < limit {
                     for task in ready_tasks(&mission) {
                         if in_flight.len() >= limit {
                             break;
@@ -1941,7 +1947,7 @@ impl MissionManager {
         let mission = self
             .get(mission_id)
             .ok_or_else(|| "Mission introuvable.".to_string())?;
-        if mission.replans >= max_replans(&state.db) {
+        if mission.selective_resume || mission.replans >= max_replans(&state.db) {
             return Ok(false);
         }
         let Some(failed) = mission
@@ -2276,13 +2282,14 @@ impl MissionManager {
     }
 
     /// Reprise ciblée : remet en attente les tâches échouées (hors tâches
-    /// synthétiques de vérification), retire ces dernières et relance le
-    /// scheduler en conservant les tâches déjà terminées.
+    /// synthétiques de vérification), ou uniquement `task_id` si fourni, puis
+    /// relance le scheduler en conservant les tâches déjà terminées.
     pub async fn resume_failed<R: Runtime>(
         self: &Arc<Self>,
         app: &AppHandle<R>,
         state: &AppState,
         id: &str,
+        task_id: Option<&str>,
     ) -> Result<MissionState, String> {
         let mission = self
             .get(id)
@@ -2290,13 +2297,29 @@ impl MissionManager {
         if is_active_status(&mission.status) {
             return Err("La mission est encore active.".into());
         }
+        let target = task_id.map(str::trim).filter(|value| !value.is_empty());
+        if let Some(target) = target {
+            if target.starts_with("__verification__") {
+                return Err("La tâche de vérification ne peut pas être reprise.".into());
+            }
+            let Some(task) = mission.tasks.iter().find(|task| task.id == target) else {
+                return Err(format!("Tâche introuvable : {target}."));
+            };
+            if task.status != "failed" {
+                return Err(format!(
+                    "Seules les tâches en échec peuvent être reprises (statut actuel : {}).",
+                    task.status
+                ));
+            }
+        }
         let mut reset = 0usize;
         let updated = self.update(id, |mission| {
             mission
                 .tasks
                 .retain(|task| !task.id.starts_with("__verification__"));
             for task in &mut mission.tasks {
-                if task.status == "failed" {
+                let selected = target.is_none_or(|value| task.id == value);
+                if task.status == "failed" && selected {
                     task.status = "pending".to_string();
                     task.error = None;
                     task.report = None;
@@ -2316,11 +2339,16 @@ impl MissionManager {
             mission.verification = None;
             mission.review = None;
             mission.failure_lesson = None;
-            push_mission_event(
-                mission,
-                "resumed",
-                format!("Reprise ciblée : {reset} tâche(s) échouée(s) remise(s) en attente."),
-            );
+            mission.selective_resume = target.is_some();
+            let message = match target {
+                Some(task_id) => {
+                    format!("Reprise ciblée de la tâche {task_id} ({reset} remise(s) en attente).")
+                }
+                None => {
+                    format!("Reprise ciblée : {reset} tâche(s) échouée(s) remise(s) en attente.")
+                }
+            };
+            push_mission_event(mission, "resumed", message);
         })?;
         if reset == 0 && updated.tasks.iter().all(task_finished) {
             let verifying = self.update(id, |mission| {
@@ -2344,6 +2372,7 @@ impl MissionManager {
         let updated = self.update(id, |mission| {
             mission.status = status.to_string();
             mission.finished_at = Some(now_ms());
+            mission.selective_resume = false;
             if let Some(error) = error {
                 mission.error = Some(error);
             } else if status == "done" {
@@ -2647,6 +2676,7 @@ mod tests {
             events: Vec::new(),
             plan_critique: None,
             review: None,
+            selective_resume: false,
         }
     }
 

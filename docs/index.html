@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GLM Desktop 2.31.0 — Assistant IA local, missions et agents pour Linux (Omarchy &amp; BigLinux)</title>
+    <title>GLM Desktop 2.32.0 — Assistant IA local, missions et agents pour Linux (Omarchy &amp; BigLinux)</title>
     <meta
       name="description"
-      content="GLM Desktop 2.31.0 : assistant IA local-first pour Linux, Omarchy et BigLinux/KDE Plasma. Missions 4.0 (critique du plan, revue de diff pré-merge, reprise ciblée, DAG et diff côte à côte), automatisations 2.0 (webhooks locaux sécurisés, déclencheurs fin de mission, action mission), API headless à portées, outils agents (git_commit, git_branch, git_stash, apply_patch, run_tests — 62 outils), Code/RAG avec références et docstrings, recherche filtrée, rotation de clé age, API plugins UI v1, palette 11 groupes, plugins UI en sandbox iframe, coffre age local et multi-destinataires, audit scellé, flotte de 17 agents, MCP, voix, images, Computer Use et Studio Git."
+      content="GLM Desktop 2.32.0 : assistant IA local-first pour Linux, Omarchy et BigLinux/KDE Plasma. Missions 4.0 (critique du plan, revue de diff pré-merge, reprise ciblée par tâche, DAG accessible, diff côte à côte), webhooks durcis (débit, statut serveur, port à chaud), API headless (glm serve exécute les automatisations prompt, usage par endpoint, OpenAPI), API plugins UI v1 complète (invoke + purge), index de code v41, palette Git/symboles, recherche persistante, 62 outils agents, Code/RAG, rotation de clé age, plugins UI en sandbox iframe, coffre age local et multi-destinataires, audit scellé, flotte de 17 agents, MCP, voix, images, Computer Use et Studio Git."
     />
     <meta name="theme-color" content="#07090c" />
     <meta property="og:title" content="GLM Desktop — Assistant IA local pour Linux" />
@@ -1144,13 +1144,15 @@
     <main id="main">
       <section class="hero" id="top">
         <div class="container">
-          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.31.0</span>
+          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.32.0</span>
           <h1>Ton assistant IA local,<br /><span class="grad">privé par défaut.</span></h1>
           <p class="lead">
             <strong>Missions internes persistantes</strong> avec budget, auto-fix configurable et PR
             GitHub enrichie, <strong>Missions 4.0</strong> (critique du plan, revue de diff pré-merge,
-            reprise ciblée, DAG et diff côte à côte), <strong>automatisations 2.0</strong> (webhook
-            local sécurisé, fin de mission, action mission), <strong>API headless à portées</strong>,
+            reprise ciblée par tâche, DAG accessible et diff côte à côte), <strong>webhooks
+            durcis</strong> (limite de débit, statut serveur, port à chaud), <strong>API headless</strong>
+            (<code>glm serve</code> exécute les automatisations prompt, usage par endpoint, OpenAPI),
+            <strong>API plugins UI v1</strong> complète et <strong>index de code v41</strong>,
             <strong>Code/RAG</strong> avec références de symboles et docstrings, outils agents Git
             écriture, <code>apply_patch</code> et <code>run_tests</code> (62 outils), recherche de
             messages filtrée, <strong>rotation de clé age</strong>, plugins UI v1 en
@@ -1172,7 +1174,12 @@
           </div>
           <p class="hero-note">Paquet Arch / BigLinux &amp; Omarchy · AppImage — releases signées GPG et Minisign</p>
 
-          <div class="news-strip" aria-label="Nouveautés 2.31.0">
+          <div class="news-strip" aria-label="Nouveautés 2.32.0">
+            <span class="news-pill"><strong>2.32.0</strong> Plugins UI v1 : invoke &amp; purge du stockage</span>
+            <span class="news-pill"><strong>2.32.0</strong> Missions 4.0 : reprise par tâche &amp; DAG accessible</span>
+            <span class="news-pill"><strong>2.32.0</strong> Webhooks durcis : débit, statut, port à chaud</span>
+            <span class="news-pill"><strong>2.32.0</strong> glm serve : automatisations, usage, OpenAPI</span>
+            <span class="news-pill"><strong>2.32.0</strong> Index v41, palette Git/symboles, recherche persistante</span>
             <span class="news-pill"><strong>2.31.0</strong> Missions 4.0 : critique du plan &amp; revue de diff</span>
             <span class="news-pill"><strong>2.31.0</strong> Reprise ciblée, DAG &amp; diff côte à côte</span>
             <span class="news-pill"><strong>2.31.0</strong> Automatisations : webhook local &amp; action mission</span>
@@ -1492,7 +1499,7 @@
                 <span class="flow-num">4</span>
                 <div>
                   <h3>Reprendre &amp; replanifier</h3>
-                  <p>L'état est persisté dans SQLite v40 : reprise après redémarrage et reprise ciblée des tâches échouées (<code>mission_resume</code>), critique du plan avant exécution, revue de diff pré-merge avec constats bloquants, jusqu'à deux reprises par tâche, un replan adaptatif unique et des leçons courtes par dépôt. La branche d'intégration n'est jamais fusionnée automatiquement.</p>
+                  <p>L'état est persisté dans SQLite v41 : reprise après redémarrage et reprise ciblée des tâches échouées (<code>mission_resume</code>), critique du plan avant exécution, revue de diff pré-merge avec constats bloquants, jusqu'à deux reprises par tâche, un replan adaptatif unique et des leçons courtes par dépôt. La branche d'intégration n'est jamais fusionnée automatiquement.</p>
                 </div>
               </div>
             </div>
@@ -1597,7 +1604,7 @@
               <div class="manual-meta">
                 <span class="chip">PDF · 35 pages · 3,2 Mo</span>
                 <span class="chip">Édition décembre 2026</span>
-                <span class="chip">Version du guide : 2.31.0</span>
+                <span class="chip">Version du guide : 2.32.0</span>
                 <span class="chip">Français</span>
               </div>
               <ul class="chapters">
@@ -1657,8 +1664,8 @@
               <pre><button class="copy-btn" type="button">Copier</button><code>git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.31.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.31.0
+pkexec pacman -U glm-desktop-2.32.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.32.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils</code></pre>
               <p class="install-note">
                 Prérequis : <code>gtk3</code>, <code>webkit2gtk-4.1</code>, <code>libsoup3</code> ;
@@ -1672,8 +1679,8 @@ glm doctor           # diagnostic matériel, Ollama, agents, outils</code></pre>
             <article class="install-card">
               <h3><span class="tag teal">AppImage</span> x86_64</h3>
               <p>À télécharger depuis la dernière release GitHub, puis lancer directement.</p>
-              <pre><button class="copy-btn" type="button">Copier</button><code>chmod +x GLM-Desktop_2.31.0_amd64.AppImage
-./GLM-Desktop_2.31.0_amd64.AppImage</code></pre>
+              <pre><button class="copy-btn" type="button">Copier</button><code>chmod +x GLM-Desktop_2.32.0_amd64.AppImage
+./GLM-Desktop_2.32.0_amd64.AppImage</code></pre>
               <p class="install-note">
                 Compatible Omarchy/Hyprland et BigLinux/KDE Plasma (Wayland natif). Nécessite
                 glibc ≥ 2.39 (Ubuntu 24.04+, Debian 13+, Fedora 40+) et les dépendances
@@ -1706,8 +1713,8 @@ glm doctor           # diagnostic matériel, Ollama, agents, outils</code></pre>
               <pre><button class="copy-btn" type="button">Copier</button><code>gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.31.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.31.0-1-x86_64.pkg.tar.zst</code></pre>
+gpg --verify glm-desktop-2.32.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.32.0-1-x86_64.pkg.tar.zst</code></pre>
               <p class="install-note">
                 L'updater intégré vérifie en plus une signature Minisign avec la clé publique
                 embarquée avant d'accepter un paquet.
@@ -1747,7 +1754,7 @@ gpg --verify glm-desktop-2.31.0-1-x86_64.pkg.tar.zst.asc \
       <div class="container footer-row">
         <span class="footer-brand">
           <img src="assets/logo.png" alt="" width="24" height="24" />
-          GLM Desktop 2.31.0 — Action Azero · MIT
+          GLM Desktop 2.32.0 — Action Azero · MIT
         </span>
         <div class="footer-links">
           <a href="https://github.com/actionazero/glm-desktop" rel="noopener">GitHub</a>

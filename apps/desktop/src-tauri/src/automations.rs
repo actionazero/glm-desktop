@@ -11,15 +11,17 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use axum::extract::{Path as AxumPath, State as AxumState};
+use axum::body::Bytes;
+use axum::extract::{DefaultBodyLimit, Path as AxumPath, State as AxumState};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::post;
 use axum::{Json, Router};
 use glm_llm::provider::Provider;
 use glm_llm::{ChatEvent, Message, ToolCall};
+use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 use tokio_util::sync::CancellationToken;
@@ -73,10 +75,28 @@ pub enum TriggerSpec {
 }
 
 #[derive(Default)]
+struct WebhookRuntime {
+    port: Option<u16>,
+    cancel: Option<CancellationToken>,
+    error: Option<String>,
+}
+
+#[derive(Default)]
 pub struct AutomationManager {
     runs: Mutex<HashMap<String, CancellationToken>>,
     started: AtomicBool,
     ticking: AtomicBool,
+    webhook: Mutex<WebhookRuntime>,
+}
+
+/// État du serveur webhook local (exposé à l'UI et aux tests).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookStatus {
+    pub configured_port: u16,
+    pub active_port: Option<u16>,
+    pub running: bool,
+    pub error: Option<String>,
 }
 
 fn field_string(config: &Value, key: &str) -> Option<String> {
@@ -406,25 +426,88 @@ impl AutomationManager {
         let webhook_app = app;
         tauri::async_runtime::spawn(async move {
             let port = webhook_port(&webhook_state.db);
-            let listener = match tokio::net::TcpListener::bind((glm_server::BIND_ADDR, port)).await
-            {
-                Ok(listener) => listener,
-                Err(error) => {
-                    eprintln!("WEBHOOK_BIND_ERROR={port} {error}");
-                    return;
+            webhook_manager
+                .start_webhook(&webhook_state, &webhook_app, port)
+                .await;
+        });
+    }
+
+    /// Démarre (ou redémarre) le serveur webhook local sur `port`. En cas de
+    /// conflit de port, l'erreur est conservée dans le statut sans faire
+    /// échouer l'application.
+    pub async fn start_webhook(
+        self: &Arc<Self>,
+        state: &AppState,
+        app: &AppHandle,
+        port: u16,
+    ) -> WebhookStatus {
+        if let Ok(mut runtime) = self.webhook.lock() {
+            if let Some(cancel) = runtime.cancel.take() {
+                cancel.cancel();
+            }
+            runtime.port = None;
+            runtime.error = None;
+        }
+        // Laisse le temps à l'ancien listener de se libérer avant de rebinder.
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        let listener = match tokio::net::TcpListener::bind((glm_server::BIND_ADDR, port)).await {
+            Ok(listener) => listener,
+            Err(error) => {
+                let message = format!("Impossible d'écouter sur 127.0.0.1:{port} : {error}");
+                eprintln!("WEBHOOK_BIND_ERROR={port} {error}");
+                if let Ok(mut runtime) = self.webhook.lock() {
+                    runtime.error = Some(message);
                 }
-            };
-            let router = Router::new()
-                .route("/webhook/{id}", post(webhook_handler))
-                .with_state(WebhookState {
-                    manager: webhook_manager,
-                    state: webhook_state,
-                    app: webhook_app,
-                });
-            if let Err(error) = axum::serve(listener, router).await {
+                return self.webhook_status(&state.db);
+            }
+        };
+        let cancel = CancellationToken::new();
+        if let Ok(mut runtime) = self.webhook.lock() {
+            runtime.port = Some(port);
+            runtime.cancel = Some(cancel.clone());
+            runtime.error = None;
+        }
+        let router = Router::new()
+            .route("/webhook/{id}", post(webhook_handler))
+            .layer(DefaultBodyLimit::max(WEBHOOK_MAX_BODY_BYTES))
+            .with_state(WebhookState {
+                manager: self.clone(),
+                state: state.clone(),
+                app: app.clone(),
+                rate: Arc::new(WebhookRateLimiter::new(
+                    WEBHOOK_RATE_LIMIT,
+                    WEBHOOK_RATE_WINDOW,
+                )),
+            });
+        let manager = self.clone();
+        tauri::async_runtime::spawn(async move {
+            let shutdown = cancel.cancelled_owned();
+            if let Err(error) = axum::serve(listener, router)
+                .with_graceful_shutdown(shutdown)
+                .await
+            {
                 eprintln!("WEBHOOK_SERVE_ERROR={error}");
+                if let Ok(mut runtime) = manager.webhook.lock() {
+                    if runtime.port == Some(port) {
+                        runtime.port = None;
+                        runtime.error = Some(format!("Serveur webhook arrêté : {error}"));
+                    }
+                }
             }
         });
+        self.webhook_status(&state.db)
+    }
+
+    /// Statut courant du serveur webhook, comparé au port configuré.
+    pub fn webhook_status(&self, db: &glm_memory::Db) -> WebhookStatus {
+        let configured_port = webhook_port(db);
+        let runtime = self.webhook.lock().unwrap_or_else(|p| p.into_inner());
+        WebhookStatus {
+            configured_port,
+            active_port: runtime.port,
+            running: runtime.port.is_some(),
+            error: runtime.error.clone(),
+        }
     }
 
     /// Un tour de planification : calcule les échéances, remplit la file puis
@@ -1082,18 +1165,72 @@ impl AutomationManager {
     }
 }
 
+pub const WEBHOOK_MAX_BODY_BYTES: usize = 64 * 1024;
+pub const WEBHOOK_RATE_LIMIT: usize = 30;
+pub const WEBHOOK_RATE_WINDOW: Duration = Duration::from_secs(60);
+
+/// Limiteur de débit fenêtré par identifiant d'automatisation (protège contre
+/// les rafales locales et les boucles de webhook mal configurées).
+struct WebhookRateLimiter {
+    max: usize,
+    window: Duration,
+    buckets: Mutex<HashMap<String, (Instant, u32)>>,
+}
+
+impl WebhookRateLimiter {
+    fn new(max: usize, window: Duration) -> Self {
+        Self {
+            max: max.max(1),
+            window,
+            buckets: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn allow_at(&self, key: &str, now: Instant) -> bool {
+        let mut buckets = self.buckets.lock().unwrap_or_else(|p| p.into_inner());
+        if buckets.len() > 1024 {
+            buckets.retain(|_, (start, _)| now.duration_since(*start) < self.window);
+        }
+        let entry = buckets.entry(key.to_string()).or_insert_with(|| (now, 0));
+        if now.duration_since(entry.0) >= self.window {
+            *entry = (now, 0);
+        }
+        if entry.1 as usize >= self.max {
+            return false;
+        }
+        entry.1 = entry.1.saturating_add(1);
+        true
+    }
+
+    fn allow(&self, key: &str) -> bool {
+        self.allow_at(key, Instant::now())
+    }
+}
+
 #[derive(Clone)]
 struct WebhookState {
     manager: Arc<AutomationManager>,
     state: AppState,
     app: AppHandle,
+    rate: Arc<WebhookRateLimiter>,
 }
 
 async fn webhook_handler(
     AxumState(ctx): AxumState<WebhookState>,
     AxumPath(id): AxumPath<String>,
     headers: HeaderMap,
+    _body: Bytes,
 ) -> impl IntoResponse {
+    if !ctx.rate.allow(&id) {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(json!({
+                "error": "trop de requêtes webhook : réessayez dans une minute",
+                "limit": WEBHOOK_RATE_LIMIT,
+                "windowSeconds": WEBHOOK_RATE_WINDOW.as_secs(),
+            })),
+        );
+    }
     let Ok(Some(automation)) = ctx.state.db.get_automation(&id) else {
         return (
             StatusCode::NOT_FOUND,
@@ -1509,5 +1646,16 @@ mod tests {
             webhook_url(38761, "auto-1"),
             "http://127.0.0.1:38761/webhook/auto-1"
         );
+    }
+
+    #[test]
+    fn webhook_rate_limiter_enforces_window_and_resets_after_expiry() {
+        let limiter = WebhookRateLimiter::new(2, Duration::from_secs(60));
+        let now = Instant::now();
+        assert!(limiter.allow_at("auto-1", now));
+        assert!(limiter.allow_at("auto-1", now));
+        assert!(!limiter.allow_at("auto-1", now));
+        assert!(limiter.allow_at("auto-2", now));
+        assert!(limiter.allow_at("auto-1", now + Duration::from_secs(61)));
     }
 }

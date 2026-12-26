@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 // @ts-expect-error les types Node ne sont pas inclus dans le tsconfig de l'UI
 import { readFileSync } from "node:fs";
 // @ts-expect-error types Node absents du tsconfig UI
@@ -59,6 +59,7 @@ const NAV_LABELS = [
 const SECTIONS = ["Assistant", "Outils", "Travail", "Données", "Système"];
 
 beforeEach(() => {
+  window.localStorage.clear();
   useAppStore.setState({
     locale: "fr",
     view: "chat",
@@ -217,5 +218,28 @@ describe("Intégrité du shell — 1024×680 et 1920×1080", () => {
     ]) {
       expect(within(nav).getByRole("button", { name: label })).toBeTruthy();
     }
+  });
+
+  it("persiste les filtres de recherche et ouvre la recherche via Ctrl+Shift+S", () => {
+    window.localStorage.setItem("glm.sidebar.searchRange", "7d");
+    window.localStorage.setItem("glm.sidebar.searchCurrentSession", "true");
+    render(<Sidebar />);
+    fireEvent.click(screen.getByRole("button", { name: "Rechercher" }));
+    const select = screen.getByLabelText("Période de recherche") as HTMLSelectElement;
+    expect(select.value).toBe("7d");
+    const checkbox = screen.getByLabelText("Session active uniquement") as HTMLInputElement;
+    expect(checkbox.checked).toBe(true);
+    fireEvent.change(select, { target: { value: "30d" } });
+    fireEvent.click(checkbox);
+    expect(window.localStorage.getItem("glm.sidebar.searchRange")).toBe("30d");
+    expect(window.localStorage.getItem("glm.sidebar.searchCurrentSession")).toBe("false");
+
+    // Ferme puis rouvre via l'événement global (raccourci Ctrl+Shift+S).
+    fireEvent.click(screen.getByRole("button", { name: "Rechercher" }));
+    expect(screen.queryByLabelText("Période de recherche")).toBeNull();
+    act(() => {
+      window.dispatchEvent(new Event("glm:focus-search"));
+    });
+    expect(screen.getByLabelText("Période de recherche")).toBeTruthy();
   });
 });

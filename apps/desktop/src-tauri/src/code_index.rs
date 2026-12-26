@@ -679,10 +679,12 @@ pub fn index_repository(db: &Db, root: &Path, force: bool) -> Result<IndexOutcom
         .into_iter()
         .map(|file| (file.path.clone(), file))
         .collect();
-    // Migration v40 : les index antérieurs n'ont pas de références ; on force
-    // une réindexation unique pour les remplir et enrichir les embeddings.
-    let force =
-        force || (!existing.is_empty() && db.code_reference_count(&root_key).unwrap_or(0) == 0);
+    // Une racine indexée avec un format antérieur (références, docstrings,
+    // embeddings) est réindexée une seule fois, même si elle ne contient
+    // légitimement aucune référence.
+    let force = force
+        || (!existing.is_empty()
+            && db.code_index_version(&root_key).unwrap_or(0) < CODE_INDEX_VERSION);
     let mut candidates = Vec::new();
     collect_repo_files(&root, &mut candidates)?;
     let mut seen: HashSet<String> = HashSet::new();
@@ -746,6 +748,8 @@ pub fn index_repository(db: &Db, root: &Path, force: bool) -> Result<IndexOutcom
             outcome.files_removed += 1;
         }
     }
+    db.mark_code_index_version(&root_key, CODE_INDEX_VERSION)
+        .map_err(|error| error.to_string())?;
     Ok(outcome)
 }
 
@@ -798,6 +802,9 @@ pub fn format_impact(
         impacted.len()
     ))
 }
+
+/// Version du format d'index de code (références, docstrings, embeddings).
+pub const CODE_INDEX_VERSION: i64 = 1;
 
 pub fn is_test_path(path: &str) -> bool {
     let lower = path.to_lowercase();
@@ -1646,6 +1653,35 @@ fn helper(value: usize) -> usize {
             .code_search_symbols(Some(&root_key), "alpha", None, 10)
             .expect("search")
             .is_empty());
+        assert_eq!(
+            db.code_index_version(&root_key).expect("version"),
+            CODE_INDEX_VERSION
+        );
+    }
+
+    #[test]
+    fn repository_without_references_is_not_reindexed_every_time() {
+        let db = Db::open_in_memory().expect("db");
+        let dir = tempfile::tempdir().expect("repo");
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("src")).expect("src");
+        // Fichier de code contenant uniquement une déclaration isolée : zéro
+        // référence, mais l'index reste à jour grâce au marqueur de version.
+        std::fs::write(root.join("src/consts.rs"), "const VERSION: u32 = 1;\n").expect("write");
+        let root_key = std::fs::canonicalize(root)
+            .expect("canonical")
+            .to_string_lossy()
+            .into_owned();
+        let first = index_repository(&db, root, false).expect("index 1");
+        assert_eq!(first.files_indexed, 1, "{first:?}");
+        let second = index_repository(&db, root, false).expect("index 2");
+        assert_eq!(second.files_indexed, 0, "{second:?}");
+        assert_eq!(second.files_unchanged, 1, "{second:?}");
+        db.mark_code_index_version(&root_key, 0).expect("reset");
+        let forced = index_repository(&db, root, false).expect("index après migration");
+        assert_eq!(forced.files_indexed, 1, "{forced:?}");
+        let after = index_repository(&db, root, false).expect("index stable");
+        assert_eq!(after.files_indexed, 0, "{after:?}");
     }
 
     #[test]

@@ -47,6 +47,7 @@ describe("Réglages — Raccourcis", () => {
       ["Ctrl + Shift + T", "Tâches"],
       ["Ctrl + Shift + U", "Aperçu"],
       ["Ctrl + Shift + N", "Nouvelle conversation (ou mission en Flotte)"],
+      ["Ctrl + Shift + S", "Rechercher"],
       ["Entrée / Maj + Entrée", "Envoyer / nouvelle ligne"],
     ];
     const table = await screen.findByRole("table");

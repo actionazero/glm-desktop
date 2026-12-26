@@ -513,6 +513,12 @@ export const en: Record<MessageKey, string> = {
   "settings.general.missionParallel": "Concurrent mission tasks",
   "settings.general.missionParallelHint":
     "0 = automatic: subagent limit minus 1 slot reserved for chat, capped by detected VRAM (1 task < 6 GB, 2 up to 12 GB, 3 up to 24 GB). An explicit value overrides the cap.",
+  "settings.general.missionPlanCritique": "LLM plan critique",
+  "settings.general.missionPlanCritiqueHint":
+    "A second pass reviews the plan before execution and triggers a single re-plan on rejection (fail-open).",
+  "settings.general.missionDiffReview": "Pre-merge diff review",
+  "settings.general.missionDiffReviewHint":
+    "Reviews the integration diff before final verification and lists blocking findings in the Missions view (fail-open).",
   "settings.general.lessonLlm": "LLM extraction of mission lessons",
   "settings.general.lessonLlmHint":
     "After a corrected failure, rewrite the lesson with the mission model (validated JSON); deterministic fallback when the model is unavailable or invalid.",
@@ -971,6 +977,9 @@ export const en: Record<MessageKey, string> = {
   "missions.dag": "Dependency graph",
   "missions.diffUnified": "Unified",
   "missions.diffSplit": "Side by side",
+  "missions.resumeTask": "Resume this task",
+  "missions.resumingTask": "Resuming…",
+  "missions.dagLegend": "Status legend",
   "missions.title": "Internal missions",
   "missions.subtitle": "Persistent chat scheduler: steps, worktrees, costs and verification.",
   "missions.lessons": "Lessons learned for this repository",
@@ -2033,6 +2042,14 @@ export const en: Record<MessageKey, string> = {
   "automations.form.missionStatus": "Trigger mission end status",
   "automations.form.missionStatusAny": "Any status",
   "automations.form.missionStatusCanceled": "Canceled",
+  "automations.form.webhookRunning": "Webhook server listening on 127.0.0.1:{port}.",
+  "automations.form.webhookStopped": "Webhook server stopped (configured port: {port}).",
+  "automations.form.webhookPort": "Webhook listen port (1024–65535)",
+  "automations.form.webhookApplyPort": "Apply port",
+  "automations.form.webhookPortInvalid": "Invalid webhook port (1024 to 65535).",
+  "automations.webhook.running": "Local webhook: listening on 127.0.0.1:{port}",
+  "automations.webhook.stopped": "Local webhook stopped (port {port})",
+  "automations.webhook.retry": "Restart",
   "automations.form.webhookTitle": "Secure local webhook",
   "automations.form.webhookHint":
     "POST to this URL with X-GLM-Token (or Authorization: Bearer <token>) to trigger the automation. Listens on 127.0.0.1 only.",

@@ -145,6 +145,8 @@ beforeEach(() => {
       case "prompt_delete":
       case "prompt_duplicate":
         return prompt({ id: "prompt-copy", title: "Revue de PR (copie)" });
+      case "automation_webhook_status":
+        return { configuredPort: 38761, activePort: 38761, running: true, error: null };
       case "connections_list":
         return [];
       case "list_providers":
@@ -250,6 +252,87 @@ describe("AutomationsView", () => {
           prompt: expect.objectContaining({ title: "Résumé de réunion" }),
         }),
       ),
+    );
+  });
+
+  it("affiche le statut du webhook local et applique un nouveau port à chaud", async () => {
+    automations = [
+      automation({
+        id: "auto-webhook",
+        name: "Hook local",
+        triggerKind: "webhook",
+        triggerConfig: {},
+        actionKind: "mission",
+        actionConfig: { repo: "/repo", goal: "Vérifier", verifyCommand: "cargo test" },
+      }),
+    ];
+    let currentPort = 38761;
+    vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+      switch (command) {
+        case "automations_list":
+          return automations;
+        case "automation_webhook_status":
+          return {
+            configuredPort: currentPort,
+            activePort: currentPort,
+            running: true,
+            error: null,
+          };
+        case "automation_webhook_info":
+          return {
+            url: `http://127.0.0.1:${currentPort}/webhook/auto-webhook`,
+            configured: true,
+            port: currentPort,
+            running: true,
+            activePort: currentPort,
+            error: null,
+            token: null,
+          };
+        case "automation_webhook_restart": {
+          currentPort = Number((args as { port?: number }).port ?? currentPort);
+          return {
+            configuredPort: currentPort,
+            activePort: currentPort,
+            running: true,
+            error: null,
+          };
+        }
+        case "automation_webhook_token_reset":
+          return {
+            url: `http://127.0.0.1:${currentPort}/webhook/auto-webhook`,
+            configured: true,
+            port: currentPort,
+            running: true,
+            activePort: currentPort,
+            error: null,
+            token: "sk-glm-test",
+          };
+        case "automation_runs_list":
+          return [];
+        default:
+          return [];
+      }
+    });
+    const { container } = render(<AutomationsView />);
+    await waitFor(() =>
+      expect(screen.getByTestId("webhook-server-status").textContent).toContain("38761"),
+    );
+    const editButtons = container.querySelectorAll(".automation-card-actions .icon-button");
+    // Le bouton Modifier est l'avant-dernier icône de la carte.
+    fireEvent.click(editButtons[editButtons.length - 2]);
+    await waitFor(() =>
+      expect(screen.getByTestId("webhook-runtime-status").textContent).toContain("actif"),
+    );
+    const portInput = screen.getByTestId("webhook-port");
+    fireEvent.change(portInput, { target: { value: "39000" } });
+    fireEvent.click(screen.getByTestId("webhook-apply-port"));
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("automation_webhook_restart", {
+        port: 39000,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("webhook-runtime-status").textContent).toContain("39000"),
     );
   });
 });

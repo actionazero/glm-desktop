@@ -1,0 +1,218 @@
+openapi: 3.1.0
+info:
+  title: GLM Desktop — API locale headless
+  version: 2.32.0
+  description: |
+    API locale compatible OpenAI exposée sur 127.0.0.1 par l'application desktop
+    (Réglages → Serveur local) et par `glm serve`. Sans jeton, seules les
+    connexions loopback sont acceptées. Les jetons à portées (`--scoped-token`)
+    limitent l'accès à `read`, `write` et/ou `missions`.
+servers:
+  - url: http://127.0.0.1:8765
+    description: Boucle locale uniquement (HTTP ou HTTPS avec --tls-cert/--tls-key)
+security:
+  - bearerAuth: []
+  - {}
+paths:
+  /health:
+    get:
+      summary: État du serveur
+      security: []
+      responses:
+        "200":
+          description: Serveur prêt
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  service: { type: string, example: glm-desktop }
+                  version: { type: string }
+  /v1/models:
+    get:
+      summary: Modèles disponibles (portée read)
+      responses:
+        "200":
+          description: Liste OpenAI `object: list`
+          content:
+            application/json:
+              schema: { type: object }
+        "401": { description: Jeton requis ou invalide }
+        "403": { description: Portée read requise }
+  /v1/chat/completions:
+    post:
+      summary: Génération de chat (portée write)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, messages]
+              properties:
+                model: { type: string, example: ollama-local/gemma4:e2b }
+                messages:
+                  type: array
+                  items: { type: object }
+                stream: { type: boolean }
+                tools: { type: array, items: { type: object } }
+      responses:
+        "200":
+          description: Réponse JSON ou flux SSE
+          content:
+            application/json:
+              schema: { type: object }
+            text/event-stream:
+              schema: { type: string }
+        "400": { description: Requête invalide ou paramètre non supporté }
+        "403": { description: Portée write requise }
+  /v1/completions:
+    post:
+      summary: Génération texte (portée write)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                model: { type: string }
+                prompt: { type: string }
+      responses:
+        "200": { description: Réponse OpenAI `text_completion` }
+  /v1/embeddings:
+    post:
+      summary: Embeddings locaux ou provider (portée write)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [input]
+              properties:
+                model: { type: string }
+                input:
+                  oneOf:
+                    - { type: string }
+                    - { type: array, items: { type: string } }
+      responses:
+        "200": { description: Vecteurs et consommation }
+  /v1/code/search:
+    get:
+      summary: Recherche dans l'index de code (portée read)
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema: { type: string }
+        - in: query
+          name: relation
+          schema:
+            type: string
+            enum: [symbols, semantic, file, references, snippet, ask, impact, context]
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          description: Résultats selon la relation demandée
+          content:
+            application/json:
+              schema: { type: object }
+  /v1/rag/search:
+    get:
+      summary: Recherche RAG plein texte sur les documents (portée read)
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema: { type: string }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 50 }
+      responses:
+        "200":
+          description: Extraits classés
+          content:
+            application/json:
+              schema: { type: object }
+  /v1/missions:
+    get:
+      summary: Liste des missions persistées (portée read)
+      responses:
+        "200":
+          description: Missions
+          content:
+            application/json:
+              schema: { type: object, properties: { missions: { type: array, items: { type: object } } } }
+    post:
+      summary: Crée une mission interne (portée missions)
+      description: |
+        Disponible dans l'application desktop (état applicatif requis). `glm serve`
+        répond explicitement 501 `not_implemented` (planificateur, worktrees et
+        sous-agents nécessitent l'application).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [goal, repo]
+              properties:
+                goal: { type: string }
+                repo: { type: string }
+                acceptance: { type: string }
+                verifyCommand: { type: string }
+                budgetUsd: { type: number }
+      responses:
+        "200": { description: Mission créée (détail) }
+        "400": { description: Payload invalide }
+        "403": { description: Portée missions requise }
+        "501": { description: Non pris en charge par ce backend (glm serve) }
+  /v1/automations:
+    get:
+      summary: Liste des automatisations (portée read)
+      responses:
+        "200":
+          description: Automatisations
+          content:
+            application/json:
+              schema: { type: object, properties: { automations: { type: array, items: { type: object } } } }
+  /v1/automations/{id}/run:
+    post:
+      summary: Déclenche une automatisation (portée missions)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Exécution créée ou mise en file
+          content:
+            application/json:
+              schema: { type: object, properties: { automationId: { type: string }, runId: { type: string }, queued: { type: boolean } } }
+        "400": { description: Automatisation introuvable ou invalide }
+        "501": { description: Action mission non prise en charge par glm serve }
+  /v1/usage:
+    get:
+      summary: Consommation par jeton (portée read)
+      description: |
+        Retourne par jeton un libellé, un indice (4 derniers caractères), les
+        portées, le nombre de requêtes, de requêtes de chat, d'erreurs, la
+        ventilation par endpoint (`endpoints`) et la dernière utilisation. Les
+        jetons complets ne sont jamais exposés.
+      responses:
+        "200":
+          description: Statistiques d'usage
+          content:
+            application/json:
+              schema: { type: object }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Jeton plein (--token) ou à portées (--scoped-token read,write,missions:secret)

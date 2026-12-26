@@ -106,6 +106,23 @@ export function pluginStorageKey(plugin: string, key: string): string {
   return `glm-plugin-storage:${plugin}:${key}`;
 }
 
+/** Supprime tout le stockage local namespacé d'un plugin (désinstallation). */
+export function clearPluginStorage(plugin: string): number {
+  if (typeof window === "undefined") return 0;
+  const prefix = `glm-plugin-storage:${plugin}:`;
+  const keys: string[] = [];
+  try {
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const key = window.localStorage.key(index);
+      if (key?.startsWith(prefix)) keys.push(key);
+    }
+    for (const key of keys) window.localStorage.removeItem(key);
+  } catch {
+    return 0;
+  }
+  return keys.length;
+}
+
 export function validateStorageKey(key: unknown): string | null {
   if (typeof key !== "string" || !/^[A-Za-z0-9._-]{1,80}$/.test(key)) {
     return "Clé de stockage invalide (1–80 caractères alphanumériques, . _ -).";

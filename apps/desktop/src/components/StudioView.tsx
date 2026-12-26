@@ -72,7 +72,10 @@ export function StudioView() {
     // Le changement de dossier de travail réinitialise l'arbre, l'éditeur et
     // les diffs : rien ne doit survivre d'un dépôt à l'autre.
     useStudioStore.getState().resetForRoot();
-    void loadRoot();
+    void (async () => {
+      await loadRoot();
+      await useStudioStore.getState().consumePendingNavigation();
+    })();
   }, [loadRoot, workingDir]);
 
   useEffect(() => {

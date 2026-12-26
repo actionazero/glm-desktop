@@ -23,7 +23,7 @@ pub use tool_policy::{
     is_tool_blocked, parse_tool_allowlist, serialize_tool_allowlist, TOOL_ALLOWLIST_KEY,
 };
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -31,8 +31,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
 use axum::body::Bytes;
-use axum::extract::{ConnectInfo, Path as AxumPath, Query, State};
+use axum::extract::{ConnectInfo, Path as AxumPath, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -93,6 +94,8 @@ pub enum ChatError {
     /// Limite de débit amont (429 OpenAI).
     #[error("{0}")]
     RateLimited(String),
+    #[error("{0}")]
+    NotImplemented(String),
     #[error("provider indisponible : {0}")]
     Provider(String),
 }
@@ -587,7 +590,58 @@ fn router(backend: Arc<dyn Backend>, config: ServerConfig, bind: String) -> Rout
         .route("/v1/automations", get(automations_list))
         .route("/v1/automations/{id}/run", post(run_automation))
         .route("/v1/usage", get(usage))
+        .layer(middleware::from_fn_with_state(state.clone(), track_request))
         .with_state(state)
+}
+
+/// Trace d'usage par jeton : requêtes, endpoints et dernière activité.
+async fn track_request(
+    State(state): State<Arc<ServerState>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let path = request.uri().path().to_string();
+    let label = match token_label(&state, request.headers()) {
+        Some(label) => Some(label),
+        None if state.tokens.is_empty() => Some("local".to_string()),
+        None => None,
+    };
+    let response = next.run(request).await;
+    if path != "/health" {
+        if let Some(label) = label {
+            if let Ok(mut usage) = state.usage.lock() {
+                let scopes: HashSet<String> = state
+                    .tokens
+                    .iter()
+                    .find(|entry| entry.label == label)
+                    .map(|entry| entry.scopes.clone())
+                    .unwrap_or_else(|| SCOPES.iter().map(|scope| scope.to_string()).collect());
+                let entry = usage.entry(label).or_insert_with(|| TokenUsage {
+                    scopes: {
+                        let mut list = scopes.iter().cloned().collect::<Vec<_>>();
+                        list.sort();
+                        list
+                    },
+                    ..TokenUsage::default()
+                });
+                entry.requests = entry.requests.saturating_add(1);
+                *entry.endpoints.entry(path).or_default() += 1;
+                entry.last_used_at = Some(epoch_seconds());
+            }
+        }
+    }
+    response
+}
+
+/// Retrouve le libellé du jeton Bearer porté par la requête (sans journaliser
+/// le secret).
+fn token_label(state: &ServerState, headers: &HeaderMap) -> Option<String> {
+    let provided = bearer_token(headers)?;
+    state
+        .tokens
+        .iter()
+        .find(|entry| secure_eq(provided, &entry.token))
+        .map(|entry| entry.label.clone())
 }
 
 /// Jeton aléatoire (v4) destiné au trousseau système.
@@ -619,6 +673,7 @@ struct TokenUsage {
     requests: u64,
     chat_requests: u64,
     errors: u64,
+    endpoints: BTreeMap<String, u64>,
     last_used_at: Option<i64>,
 }
 
@@ -791,6 +846,13 @@ impl ApiError {
                 Self::unsupported_parameter(&param, message)
             }
             ChatError::RateLimited(message) => Self::rate_limited(message),
+            ChatError::NotImplemented(message) => Self {
+                status: StatusCode::NOT_IMPLEMENTED,
+                message,
+                error_type: "invalid_request_error",
+                param: None,
+                code: Some("not_implemented"),
+            },
             ChatError::Provider(message) => Self {
                 status: StatusCode::BAD_GATEWAY,
                 message,
@@ -836,22 +898,25 @@ fn is_loopback(peer: IpAddr) -> bool {
     }
 }
 
+fn bearer_token(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+}
+
 /// Vérifie le jeton et l'origine. Sans jeton, seule la boucle locale passe.
 fn authorize(state: &ServerState, headers: &HeaderMap, peer: IpAddr) -> Result<AuthInfo, ApiError> {
     if !state.tokens.is_empty() {
-        let provided = headers
-            .get(axum::http::header::AUTHORIZATION)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.strip_prefix("Bearer "))
-            .map(str::trim)
-            .unwrap_or("");
+        let provided = bearer_token(headers).unwrap_or("");
         for expected in &state.tokens {
             if secure_eq(provided, &expected.token) {
                 let auth = AuthInfo {
                     label: expected.label.clone(),
                     scopes: expected.scopes.clone(),
                 };
-                record_usage(state, &auth.label, &auth.scopes, false, false);
                 return Ok(auth);
             }
         }
@@ -866,7 +931,6 @@ fn authorize(state: &ServerState, headers: &HeaderMap, peer: IpAddr) -> Result<A
         label: "local".into(),
         scopes: SCOPES.iter().map(|scope| scope.to_string()).collect(),
     };
-    record_usage(state, &auth.label, &auth.scopes, false, false);
     Ok(auth)
 }
 
@@ -2509,6 +2573,7 @@ async fn usage(
                 "requests": usage.requests,
                 "chatRequests": usage.chat_requests,
                 "errors": usage.errors,
+                "endpoints": usage.endpoints,
                 "lastUsedAt": usage.last_used_at,
             })
         })

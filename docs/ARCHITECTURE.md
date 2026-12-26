@@ -1176,6 +1176,59 @@ la flotte) sont désormais câblés côté UI.
   `lib/vault.ts` avec mocks E2E et tests unitaires/E2E.
 
 
+## 2.32.0 — Missions 4.0 (réglages, reprise par tâche) et webhooks durcis
+
+- Réglages → Général exposent `missions.planCritique` et `missions.diffReview`
+  (Toggles persistés).
+- `MissionManager::resume_failed(..., task_id: Option<&str>)` accepte une tâche
+  ciblée ; `MissionState::selective_resume` autorise le scheduler à relancer
+  les tâches en attente sans replan automatique tant que d'autres tâches
+  restent en échec, et est remis à `false` à la fin de mission. La commande
+  `mission_resume` accepte `taskId` optionnel ; l'UI Missions ajoute le bouton
+  « Reprendre cette tâche », une légende de statuts et le focus clavier
+  DAG → carte de tâche.
+- Webhook local : limite de débit glissante `WebhookRateLimiter`
+  (`WEBHOOK_RATE_LIMIT = 30` requêtes / 60 s, réponse 429), corps limité à
+  64 Kio (`DefaultBodyLimit`), état `WebhookRuntime` (port actif, jeton
+  d'annulation, erreur) exposé par `WebhookStatus` et les commandes
+  `automation_webhook_status` / `automation_webhook_restart` (changement de
+  port à chaud, erreur de conflit conservée sans arrêter l'application).
+  L'UI Automatisations affiche le statut global, le statut dans la fiche et un
+  champ de port avec application immédiate.
+
+## 2.32.0 — API headless : glm serve, usage et OpenAPI
+
+- `ChatError::NotImplemented` mappe une réponse HTTP 501 `not_implemented`.
+  `CliBackend::create_mission` et l'action `mission` répondent explicitement
+  501 ; `CliBackend::run_automation` exécute les automatisations d'action
+  `prompt` via `library::run_with_provider_trigger` (origine `api`, journal
+  d'exécution SQLite).
+- `GET /v1/usage` expose par jeton `requests`, `chatRequests`, `errors`, la
+  ventilation `endpoints` et `lastUsedAt` (sans jeton complet). Un middleware
+  `track_request` alimente les compteurs à partir du jeton Bearer et du chemin.
+- Spécification OpenAPI 3.1 dans `docs/openapi.yaml` et exemples `curl` dans
+  `docs/HEADLESS.md`.
+
+## 2.32.0 — Index de code v41, plugins UI v1 et navigation
+
+- Schéma **v41** : table `code_index_meta(root, index_version, updated_at)`
+  (`code_index_version`, `mark_code_index_version`). `index_repository` force
+  une réindexation unique si la version enregistrée est antérieure à
+  `CODE_INDEX_VERSION` (1), puis marque la racine — un dépôt sans référence
+  n'est plus réindexé à chaque passe.
+- Plugins UI v1 : `window.glmPlugin.invoke(command, args)` passe par la même
+  allowlist `checkPluginInvoke` ; `clearPluginStorage(plugin)` purge le
+  stockage namespacé à la désinstallation (`SettingsPlugins`).
+- Palette Ctrl+K : les actions `git:*` pilotent réellement le Studio
+  (`applyGitAction` : onglet/section Git focalisée ou diff worktree) ; les
+  symboles ouvrent le fichier à la ligne cible
+  (`EditorBuffer.line`, `createEditor({ line })` révèle et sélectionne la
+  ligne dans CodeMirror). `pendingFile`/`pendingGitAction` sont consommés par
+  `StudioView` après chargement du dossier courant.
+- Recherche de la barre latérale : filtres période/session persistés dans
+  `localStorage` (`glm.sidebar.searchRange`, `glm.sidebar.searchCurrentSession`),
+  raccourci global `Ctrl+Shift+S` (`glm:focus-search`).
+
 ## 2.31.0 — Missions 4.0 (critique du plan, revue de diff, reprise ciblée)
 
 - `fleet_planner::PlanCritique`, `parse_plan_critique` et

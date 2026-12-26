@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Puzzle, RefreshCw, Trash2 } from "lucide-react";
 import { useAppStore } from "../../store/app";
 import { errorMessage } from "../../lib/tauri";
+import { clearPluginStorage } from "../../lib/pluginSandbox";
 import { loadPluginViews } from "../../lib/pluginUi";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { useSettingsContext } from "./context";
@@ -95,6 +96,7 @@ export function SettingsPlugins() {
     setNotice(null);
     try {
       await invoke("plugin_remove", { name: plugin.name });
+      clearPluginStorage(plugin.name);
       setNotice(t("settings.plugins.removedNotice", { name: plugin.name }));
       await load();
       await refreshPluginViews();

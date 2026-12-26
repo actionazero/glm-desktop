@@ -111,8 +111,8 @@ use commands_audit::{
 use commands_automations::{
     automation_cancel_run, automation_delete, automation_get, automation_preview_cron,
     automation_run_now, automation_runs_list, automation_save, automation_set_enabled,
-    automation_webhook_info, automation_webhook_token_clear, automation_webhook_token_reset,
-    automations_list,
+    automation_webhook_info, automation_webhook_restart, automation_webhook_status,
+    automation_webhook_token_clear, automation_webhook_token_reset, automations_list,
 };
 use commands_background::{
     background_cancel, background_cancel_all, background_list, background_running,
@@ -557,6 +557,8 @@ pub fn run() {
             automation_get,
             automation_save,
             automation_webhook_info,
+            automation_webhook_status,
+            automation_webhook_restart,
             automation_webhook_token_reset,
             automation_webhook_token_clear,
             automation_delete,

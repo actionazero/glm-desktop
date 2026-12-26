@@ -184,6 +184,8 @@ const PALETTE_GROUPS = [
         sessionId: null,
         messageId: null,
         target: "studio",
+        filePath: "src/lib.rs",
+        line: 3,
       },
     ],
   },
