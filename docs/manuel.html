@@ -731,7 +731,7 @@
         </div>
         <div class="cover-foot" style="margin-top: 2.5mm">
           <span>Assistant IA local · Tauri 2 + Rust + React 19</span>
-          <span>Version du guide : 2.27.0 · 25 décembre 2026</span>
+          <span>Version du guide : 2.27.0 · 26 décembre 2026</span>
         </div>
       </div>
     </section>
@@ -819,11 +819,11 @@
           <p class="kicker">Avant-propos</p>
           <h1>Nouveautés 2.27.0</h1>
           <p class="lead">
-            GLM Desktop 2.27.0 ajoute la timeline et l'export HTML des missions, la politique
-            d'outils par projet, le contexte de symbole pour l'analyse de code, la mise à jour et
-            le squelette de plugins, l'export JSON du journal d'audit et un tableau de métriques
-            d'observabilité — en consolidant les budgets, plugins signés, audit scellé et
-            sauvegardes synchronisées de la 2.25.0.
+            GLM Desktop 2.27.0 ajoute le profil portable <code>.glmprofile</code>, la recherche
+            sémantique de code, les suggestions de tests impactés et la création de Pull Request
+            GitHub depuis les missions, en consolidant la timeline/export HTML, la politique
+            d'outils par projet, les plugins signés, l'audit scellé et les sauvegardes
+            synchronisées.
           </p>
 
           <div class="grid-2">
@@ -2265,6 +2265,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
               <h3>Sous-agents</h3>
               <ul class="compact">
                 <li><strong>Worktrees isolés</strong> : chaque sous-agent travaille sur sa branche ; les diffs reviennent pour relecture.</li>
+                <li><strong>Salle de contrôle</strong> : timeline horodatée, export HTML, tests probablement impactés (<code>mission_impacted_tests</code>) et Pull Request GitHub (<code>mission_create_pr</code>).</li>
                 <li><strong>Modèles et profils</strong> : templates prédéfinis, profils personnalisés, budgets d'itérations et d'outils stricts.</li>
                 <li><strong>Mission Control</strong> : rail des sous-agents actifs, journal, diff, arrêt et relance.</li>
                 <li><strong>Délégation</strong> : <code>spawn_subagent</code>, <code>delegate_to_bot</code>, <code>wait_subagent</code>, statut et annulation.</li>
@@ -3115,6 +3116,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
               <h3>Sauvegardes .glmbackup</h3>
               <ul class="compact">
                 <li><strong>Exporter</strong> : Réglages → Données crée un bundle <code>.glmbackup</code> chiffré en flux avec <strong>age</strong> (phrase secrète scrypt ≥ 8 caractères ou destinataire <code>age1…</code>, identité exportable dans le Secret Service) ; manifeste v2, SHA256, base SQLite, bots, mémoire.</li>
+                <li><strong>Profil portable</strong> : <code>.glmprofile</code> (Réglages → Données) exporte/importe réglages non sensibles, bots personnalisés, prompts et rôles de sous-agents, sans secrets ni conversations.</li>
                 <li><strong>Automatique &amp; synchronisation</strong> : sauvegardes planifiées avec rotation et destinataire configuré, phrase de secours dans le Secret Service ; dossier de synchronisation chiffrée (<code>glm-sync-latest.glmbackup</code>) pour Nextcloud/WebDAV/dossier partagé.</li>
                 <li><strong>Secrets</strong> : inclus uniquement sur demande explicite et confirmation, à l'intérieur de l'archive chiffrée ; jamais les clés de signature.</li>
                 <li><strong>Inspecter / restaurer</strong> : dry-run (déchiffrement, intégrité, compteurs, conflits), stratégies écraser/fusionner/dupliquer, second opt-in pour les secrets, sauvegarde préalable. Les anciens ZIP v1 non chiffrés restent lisibles.</li>

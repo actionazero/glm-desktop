@@ -6,7 +6,7 @@
     <title>GLM Desktop — Local-first AI workspace for Linux (Omarchy &amp; BigLinux)</title>
     <meta
       name="description"
-      content="GLM Desktop 2.27.0: local-first AI workspace for Linux. Budgeted mission DAG scheduler with worktree cleanup, transitive code impact analysis, local RAG reranker, Minisign-signed plugin UI, sealed audit chain, encrypted backup sync, speculative local decoding, 17-agent CLI fleet, 15 connectors, MCP gateway, RAG, voice, Computer Use and signed releases."
+      content="GLM Desktop 2.27.0: local-first AI workspace for Linux. Budgeted missions with timeline, HTML export and GitHub PRs, semantic code search, local RAG reranker, Minisign-signed plugin UI, portable .glmprofile, sealed audit chain, encrypted backup sync, speculative local decoding, 17-agent CLI fleet, 15 connectors, MCP gateway, RAG, voice, Computer Use and signed releases."
     />
     <meta name="theme-color" content="#07090c" />
     <link
@@ -363,6 +363,7 @@
             <span class="chip">Dynamic plugin UI · signed</span>
             <span class="chip">Sealed audit · secret redaction</span>
             <span class="chip">Budgeted missions · impact analysis</span>
+            <span class="chip">Portable .glmprofile · semantic code search</span>
             <span class="chip">Zero telemetry</span>
           </div>
           <div class="stats" aria-label="Key numbers">
@@ -396,8 +397,9 @@
                 in parallel inside isolated Git worktrees, integrates dependencies under a per-mission
                 lock, resumes after restart and requires a deterministic test command before the
                 fail-closed LLM verdict. Missions support USD budgets, clean cancellation, automatic
-                task worktree cleanup and corrected verification failures store editable
-                per-repository lessons fed back to later planners.
+                task worktree cleanup, a timestamped timeline, HTML report export, impacted-test
+                suggestions and GitHub pull request creation; corrected verification failures store
+                editable per-repository lessons fed back to later planners.
               </p>
             </article>
             <article class="card">

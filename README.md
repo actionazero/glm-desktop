@@ -31,6 +31,8 @@
 > BM25 + embeddings `nomic-embed-text`, décodage spéculatif Ollama et serveur
 > headless systemd.
 
+> **Nouveautés 2.27.0** : profil portable `.glmprofile` (réglages, bots, prompts, rôles), recherche sémantique de code (`relation=semantic`), suggestions de tests impactés par mission et création de Pull Request GitHub depuis la vue Missions.
+>
 > **Nouveautés 2.26.0** : timeline d'exécution et export HTML des missions, politique d'outils par projet (`.glm/tool-policy.json`), contexte de symbole `code_search relation=context`, mise à jour des plugins et squelette CLI `glm plugins new`, export JSON du journal d'audit, métriques d'observabilité dans Réglages → Audit.
 >
 > **Nouveautés 2.25.0** : budget et nettoyage automatique des worktrees de mission, analyse d'impact transitive du code (`code_search` relation `impact`), reranker local RAG, gestionnaire de plugins UI avec bundles signés Minisign, chaîne d'audit scellée vérifiable, rédaction automatique des secrets, synchronisation chiffrée des sauvegardes via dossier partagé.
@@ -79,11 +81,11 @@
 
 | | |
 |---|---|
-| **🧭 Missions internes** | Le cœur de GLM Desktop : `run_mission` planifie un DAG, exécute en parallèle les tâches indépendantes dans des worktrees isolés (parallélisme adaptatif à la VRAM et créneau réservé au chat), intègre les dépendances sur une branche de mission, reprend après redémarrage et vérifie le résultat avec une commande déterministe. Budget par mission (`budget_usd`), annulation propre, nettoyage automatique des worktrees de tâches, replan adaptatif, vérificateur LLM fail-closed, leçons par dépôt reformulées par LLM et éditables, vue Missions (statut, durée, coût, jetons, diff, rapport). |
+| **🧭 Missions internes** | Le cœur de GLM Desktop : `run_mission` planifie un DAG, exécute en parallèle les tâches indépendantes dans des worktrees isolés (parallélisme adaptatif à la VRAM et créneau réservé au chat), intègre les dépendances sur une branche de mission, reprend après redémarrage et vérifie le résultat avec une commande déterministe. Budget par mission (`budget_usd`), annulation propre, nettoyage automatique des worktrees de tâches, replan adaptatif, vérificateur LLM fail-closed, leçons par dépôt reformulées par LLM et éditables, vue Missions (statut, durée, coût, jetons, diff, rapport, timeline horodatée, tests probablement impactés, export HTML et création de Pull Request GitHub). |
 | **🧠 Planificateur & benchmark** | Planificateur distinct du worker (provider, modèle, option sans *thinking*, plafond 4 096 tokens) et validation de capacité sur les 5 objectifs (seuil 3/5). Benchmark agentique : 5 tâches réelles, cibles multiples (`--target`), runs répétés (`--repeat`), dépôts Git réels (`--repo`), planificateur seul (`--planner-only`). |
 | **💬 Chat multi-providers** | Ollama local, OpenAI-compatible, Anthropic, Google Gemini : streaming, raisonnement, Markdown/GFM, code Shiki, Mermaid, pièces jointes, budget d'historique adaptatif, modes d'effort (5/15/50 itérations), contexte Ollama réglable avec auto-expansion, export Markdown/HTML/PDF. |
 | **🤖 Flotte & sous-agents** | 17 adaptateurs headless, tous routables et validés par la sonde réelle, coût réel des agents CLI via proxy local (`glm-meter`) et benchmark reproductible (`glm benchmark agents`), routage provider/modèle, worktrees Git isolés, Mission Control, templates et profils de sous-agents, budgets stricts, bots compagnons délégables (`delegate_to_bot`), recommandation par fiabilité sur 30 jours. |
-| **🔌 MCP & 54 outils** | 9 serveurs MCP prédéfinis (Context7, Sequential Thinking, Memory, Fetch, Git, Time, Filesystem, Playwright, GLM intégré), MCP stdio/HTTP/SSE, passerelle locale `glm-desktop --mcp` en lecture seule (mémoire, sessions, bots, prompts, documents, missions, web), routage sûr des outils (socle permanent + `search_tools` hybride BM25 + embeddings `nomic-embed-text`, repli local, RRF), index de code `code_index`/`code_search` (Tree-sitter : Rust, Python, JS/TS/TSX, Go, Java, Ruby, C, C++, Bash — symboles, imports, appelants/appelés et analyse d'impact transitive `relation=impact`), Computer Use Wayland (ydotool + `press_key` sous KDE, wtype/wlrctl sous wlroots), approbations révocables. |
+| **🔌 MCP & 54 outils** | 9 serveurs MCP prédéfinis (Context7, Sequential Thinking, Memory, Fetch, Git, Time, Filesystem, Playwright, GLM intégré), MCP stdio/HTTP/SSE, passerelle locale `glm-desktop --mcp` en lecture seule (mémoire, sessions, bots, prompts, documents, missions, web), routage sûr des outils (socle permanent + `search_tools` hybride BM25 + embeddings `nomic-embed-text`, repli local, RRF), index de code `code_index`/`code_search` (Tree-sitter : Rust, Python, JS/TS/TSX, Go, Java, Ruby, C, C++, Bash — symboles, imports, appelants/appelés, analyse d'impact `relation=impact`, contexte complet `relation=context` et recherche sémantique locale `relation=semantic`), Computer Use Wayland (ydotool + `press_key` sous KDE, wtype/wlrctl sous wlroots), approbations révocables. |
 | **📚 36 compétences intégrées** | SQL, regex, performance web, API REST, Docker, SEO, accessibilité, veille, formation, maths, automatisation CLI… jusqu'à deux méthodes pertinentes injectées automatiquement selon la demande, plus vos compétences personnalisées et les plugins déclaratifs. |
 | **📄 Documents & RAG local** | PDF, DOCX, PPTX, XLSX/ODS, EPUB, HTML, Markdown, CSV et code : recherche hybride BM25 + embeddings (RRF) avec reranker local déterministe (couverture des termes, titre, phrase exacte), auto-RAG avec sources citées, OCR Tesseract, glisser-déposer, purge contrôlée. |
 | **🎙️ Voix & images** | Synthèse Piper locale, dictée Whisper / Superwhisper, conversation continue (VAD, barge-in), génération ComfyUI/A1111 ou cloud opt-in (OpenAI, Gemini, OpenRouter) avec découverte des modèles, provider de vision de repli. |
@@ -316,7 +318,7 @@ publique embarquée avant d’accepter un paquet.
 - **Frontend** : ESLint strict + Prettier, typecheck TypeScript, **353 tests
   Vitest / 79 fichiers**, **40 tests E2E Playwright / 11 fichiers**, axe-core
   WCAG 2/2.1 A/AA (**0 violation** sur les vues auditées).
-- **Rust** : `cargo fmt --check`, clippy workspace `-D warnings`, **728 tests**
+- **Rust** : `cargo fmt --check`, clippy workspace `-D warnings`, **733 tests**
   unitaires et d'intégration (plateforme, missions, Computer Use, updater
   Minisign, réglages, images, backup, benchmark…).
 - **Audits** : `cargo audit` sans vulnérabilité (3 avertissements `unmaintained`
@@ -455,6 +457,9 @@ Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
   uniquement pour les fichiers `glm-auto-backup-*`. Un dossier de
   synchronisation (`backup.syncDirectory`) copie atomiquement le dernier bundle
   chiffré vers `glm-sync-latest.glmbackup` (Nextcloud/WebDAV/dossier partagé).
+- **Profil portable `.glmprofile`** : Réglages → Données exporte/importe les
+  réglages non sensibles, bots personnalisés, prompts et rôles de sous-agents
+  (sans secrets ni conversations) via `profile_export`/`profile_import`.
 - **API locale** : le serveur relaie `tools`/`tool_choice` mais n’exécute
   jamais d’outil ; `parallel_tool_calls` n’est pas interprété ; l’embedding
   local est lexical, pas un modèle neuronal ; Anthropic refuse

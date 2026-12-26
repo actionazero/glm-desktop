@@ -17,10 +17,12 @@ local model VRAM tiers and a signed supply chain.
   deterministic verification command is required before the LLM verifier (fail-closed).
   Failed verification commands corrected by a replan store short per-repository lessons that
   are fed back to later planners (LLM-refined, validated and editable); missions also support
-  per-mission USD budgets, clean cancellation, automatic task worktree cleanup and VRAM-adaptive
-  parallelism. Agents index repositories with Tree-sitter (`code_index`/`code_search`: symbols,
-  imports, callers/callees and transitive `impact` analysis for Rust, Python, JS/TS/TSX, Go,
-  Java, Ruby, C, C++, Bash).
+  per-mission USD budgets, clean cancellation, automatic task worktree cleanup, a timestamped
+  execution timeline, shareable HTML reports, likely impacted-test suggestions, GitHub pull
+  request creation and VRAM-adaptive parallelism. Agents index repositories with Tree-sitter
+  (`code_index`/`code_search`: symbols, imports, callers/callees, transitive `impact`,
+  `context` and local `semantic` symbol search for Rust, Python, JS/TS/TSX, Go, Java, Ruby, C,
+  C++, Bash).
 - **Agent fleet**: 17 headless CLI agent adapters with provider/model routing, isolated
   worktrees, per-run cost metering through a local proxy (`glm-meter`) and a reproducible
   benchmark (`glm benchmark agents`).
@@ -51,6 +53,10 @@ local model VRAM tiers and a signed supply chain.
   connector events, sealed by a verifiable SHA-256 hash chain (`audit_verify`), with automatic
   redaction of API keys, tokens, age identities and Bearer headers in reports and audit data
   (Settings → Audit log).
+- **Portable profiles**: `.glmprofile` export/import for non-sensitive settings, custom bots,
+  prompts and subagent roles (never secrets or conversations) from Settings → Data.
+- **Per-project tool policy**: `.glm/tool-policy.json` (`deny_tools`,
+  `deny_shell_patterns`, `allowed_paths`) enforced before every tool call.
 - **Privacy**: no telemetry, secrets in Secret Service, cloud disabled unless explicitly
   configured, approval-gated tools and sandboxes (`bwrap`).
 
@@ -107,7 +113,7 @@ Or download the latest AppImage from the releases page.
 
 ## Quality
 
-- **728 Rust tests** (26 ignored), **353 frontend tests / 79 files**, **40 Playwright E2E tests**.
+- **733 Rust tests** (26 ignored), **353 frontend tests / 79 files**, **40 Playwright E2E tests**.
 - `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, ESLint, Prettier,
   TypeScript typecheck, `cargo audit`, `cargo deny` and `pnpm audit` in CI.
 - Releases signed with GPG and Minisign, with updater signature verification.
