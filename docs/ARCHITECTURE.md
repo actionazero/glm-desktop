@@ -1077,3 +1077,12 @@ la flotte) sont désormais câblés côté UI.
   rôles de sous-agents non prédéfinis) via `profile_export`/`profile_import`.
 - **Code** : `format_semantic_symbols` + `Db::code_symbols_for_root` alimentent
   `code_search(relation="semantic")` avec `local_embedding`/`cosine_similarity`.
+
+
+## Unreleased — Boucle auto-fix et tests impactés
+
+- `max_replans` lit `missions.maxReplans` (défaut 2, max 5) dans `try_replan`.
+- `expand_impacted_tests_placeholder` remplace `{impacted_tests}` dans
+  `verify_command` par les candidats de `code_index::impacted_test_candidates`
+  (issus du diff `base..HEAD`), cités pour le shell. Réglage UI dans
+  Réglages → Général.

@@ -110,6 +110,20 @@ export function SettingsGeneral() {
             onChange={(event) => update("missions.maxParallel", event.target.value)}
           />
         </div>
+        <div className="setting-row">
+          <div>
+            <strong>{t("settings.general.missionAutoFix")}</strong>
+            <p>{t("settings.general.missionAutoFixHint")}</p>
+          </div>
+          <input
+            type="number"
+            aria-label={t("settings.general.missionAutoFix")}
+            min={0}
+            max={5}
+            value={get("missions.maxReplans", "2")}
+            onChange={(event) => update("missions.maxReplans", event.target.value)}
+          />
+        </div>
         <Toggle
           checked={get("missions.cleanupTaskWorktrees", "true") !== "false"}
           onChange={(value) => update("missions.cleanupTaskWorktrees", value ? "true" : "false")}

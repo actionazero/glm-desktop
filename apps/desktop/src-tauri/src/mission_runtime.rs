@@ -34,7 +34,55 @@ const TASK_DIFF_CHARS: usize = 16_000;
 const INTEGRATION_DIFF_CHARS: usize = 24_000;
 const TEST_OUTPUT_CHARS: usize = 4_000;
 const MAX_TASK_RESUMES: u32 = 2;
-const MAX_REPLANS: u32 = 1;
+fn max_replans(db: &Db) -> u32 {
+    db.get_setting("missions.maxReplans")
+        .ok()
+        .flatten()
+        .and_then(|value| value.trim().parse::<u32>().ok())
+        .unwrap_or(2)
+        .min(5)
+}
+
+pub fn shell_quote_path(path: &str) -> String {
+    format!("'{}'", path.replace('\'', "'\\''"))
+}
+
+/// Remplace `{impacted_tests}` dans la commande de vérification par les
+/// chemins de tests probablement impactés (échappés pour le shell).
+pub fn expand_impacted_tests_placeholder(command: &str, impacted: &[String]) -> String {
+    if !command.contains("{impacted_tests}") {
+        return command.to_string();
+    }
+    let replacement = impacted
+        .iter()
+        .map(|path| shell_quote_path(path))
+        .collect::<Vec<_>>()
+        .join(" ");
+    command.replace("{impacted_tests}", &replacement)
+}
+
+fn impacted_tests_for_mission(mission: &MissionState, worktree: &Path) -> Vec<String> {
+    let range = format!("{}..HEAD", mission.base_commit);
+    let changed = git_stdout(worktree, &["diff", "--name-only", &range])
+        .map(|text| {
+            text.lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let all = git_stdout(Path::new(&mission.repo), &["ls-files"])
+        .map(|text| {
+            text.lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    crate::code_index::impacted_test_candidates(&changed, &all)
+}
 const TASK_TIMEOUT: Duration = Duration::from_secs(1_800);
 const WAIT_SLICE_SECS: u64 = 30;
 const SPAWN_RETRY_TIMEOUT: Duration = Duration::from_secs(180);
@@ -1836,7 +1884,7 @@ impl MissionManager {
         let mission = self
             .get(mission_id)
             .ok_or_else(|| "Mission introuvable.".to_string())?;
-        if mission.replans >= MAX_REPLANS {
+        if mission.replans >= max_replans(&state.db) {
             return Ok(false);
         }
         let Some(failed) = mission
@@ -1996,8 +2044,14 @@ impl MissionManager {
         }
 
         let mut test_report = mission.test_report.clone();
-        if let Some(command) = mission.verify_command.clone() {
+        if let Some(configured_command) = mission.verify_command.clone() {
             let worktree = mission.integration_worktree.clone();
+            let command = if configured_command.contains("{impacted_tests}") {
+                let impacted = impacted_tests_for_mission(&mission, Path::new(&worktree));
+                expand_impacted_tests_placeholder(&configured_command, &impacted)
+            } else {
+                configured_command
+            };
             let report =
                 tokio::task::spawn_blocking(move || run_tests(Path::new(&worktree), &command))
                     .await
@@ -2896,6 +2950,31 @@ mod tests {
     }
 
     #[test]
+    fn auto_fix_replans_are_configurable_and_placeholder_expands() {
+        let db = Db::open_in_memory().expect("db");
+        assert_eq!(max_replans(&db), 2);
+        db.set_setting("missions.maxReplans", "4").expect("setting");
+        assert_eq!(max_replans(&db), 4);
+        db.set_setting("missions.maxReplans", "99")
+            .expect("setting");
+        assert_eq!(max_replans(&db), 5);
+        let command = "cargo test {impacted_tests} -- --nocapture";
+        let expanded = expand_impacted_tests_placeholder(
+            command,
+            &["tests/a_test.rs".to_string(), "tests/b test.rs".to_string()],
+        );
+        assert_eq!(
+            expanded,
+            "cargo test 'tests/a_test.rs' 'tests/b test.rs' -- --nocapture"
+        );
+        assert_eq!(
+            expand_impacted_tests_placeholder("cargo test", &["x".into()]),
+            "cargo test"
+        );
+        assert!(shell_quote_path("a'b").contains("'\\''"));
+    }
+
+    #[test]
     fn mission_budget_exceeded_compares_cost_and_cap() {
         let mut state = mission(vec![task("t1", &[])]);
         let cost = MissionCost {
@@ -3011,7 +3090,7 @@ mod tests {
         state.integration_branch = integration.branch.clone();
         state.verify_command = Some("exit 1".to_string());
         state.status = "verifying".to_string();
-        state.replans = MAX_REPLANS;
+        state.replans = 99;
         state.tasks[0].status = "done".to_string();
         db.save_mission_state(&state.id, &serde_json::to_string(&state).expect("json"))
             .expect("mission");

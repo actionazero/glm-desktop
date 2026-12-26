@@ -333,6 +333,9 @@ export const en: Record<MessageKey, string> = {
   "settings.audit.metricsSchema": "SQLite schema",
   "settings.audit.chainOk": "Sealed audit chain verified: {count} intact event(s).",
   "settings.audit.chainBroken": "Invalid audit chain: {message}",
+  "settings.general.missionAutoFix": "Auto-fix attempts per mission",
+  "settings.general.missionAutoFixHint":
+    "Maximum replans after a failed verification (0–5, default 2), bounded by the mission budget.",
   "settings.general.cleanupTaskWorktrees": "Clean task worktrees",
   "settings.general.cleanupTaskWorktreesHint":
     "Automatically removes a task worktree and branch as soon as its diff is integrated into the mission branch.",

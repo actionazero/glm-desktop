@@ -432,7 +432,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
                         },
                         "verify_command": {
                             "type": "string",
-                            "description": "Commande de test/build/lint déterministe exécutée dans le worktree d'intégration. Si absente, le réglage fleet.testCommand est utilisé."
+                            "description": "Commande de test/build/lint déterministe exécutée dans le worktree d'intégration. Le marqueur {impacted_tests} est remplacé par les tests probablement impactés par le diff (échappés shell). Si absente, le réglage fleet.testCommand est utilisé."
                         },
                         "budget_usd": {
                             "type": "number",

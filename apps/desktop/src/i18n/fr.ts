@@ -339,6 +339,9 @@ export const fr = {
   "settings.audit.metricsSchema": "Schéma SQLite",
   "settings.audit.chainOk": "Chaîne d'audit scellée vérifiée : {count} événement(s) intègre(s).",
   "settings.audit.chainBroken": "Chaîne d'audit invalide : {message}",
+  "settings.general.missionAutoFix": "Tentatives auto-fix par mission",
+  "settings.general.missionAutoFixHint":
+    "Nombre maximal de replanifications après échec de vérification (0–5, défaut 2), borné par le budget de mission.",
   "settings.general.cleanupTaskWorktrees": "Nettoyer les worktrees de tâches",
   "settings.general.cleanupTaskWorktreesHint":
     "Supprime automatiquement le worktree et la branche d'une tâche dès que son diff est intégré à la branche de mission.",

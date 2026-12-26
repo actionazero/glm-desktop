@@ -2,6 +2,17 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [Unreleased]
+
+### Ajouté
+- **Boucle auto-fix des missions** : nombre de replanifications après échec de
+  vérification configurable (`missions.maxReplans`, 0–5, défaut 2) avec réglage
+  dans Réglages → Général.
+- **Tests impactés dans la vérification** : marqueur `{impacted_tests}` dans
+  `verify_command`, remplacé par les tests probablement impactés par le diff
+  (échappés shell) ; sans candidat, la commande est laissée sans argument de
+  tests.
+
 ## [2.27.0] — 2026-12-26
 
 ### Ajouté

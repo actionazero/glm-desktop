@@ -666,6 +666,84 @@ pub fn format_impact(
     ))
 }
 
+pub fn is_test_path(path: &str) -> bool {
+    let lower = path.to_lowercase();
+    let name = lower.rsplit('/').next().unwrap_or(&lower);
+    lower.contains("/tests/")
+        || lower.starts_with("tests/")
+        || lower.contains("/test/")
+        || lower.starts_with("test/")
+        || lower.contains("/__tests__/")
+        || name.contains(".test.")
+        || name.contains(".spec.")
+        || name.contains("_test.")
+        || name.contains("_spec.")
+        || name.starts_with("test_")
+}
+
+pub fn file_stem_for_match(path: &str) -> String {
+    let name = path.rsplit('/').next().unwrap_or(path).to_lowercase();
+    let stem = name.split_once('.').map(|(stem, _)| stem).unwrap_or(&name);
+    let mut stem = stem
+        .trim_start_matches("test_")
+        .trim_start_matches("test-")
+        .strip_suffix("_test")
+        .or_else(|| stem.strip_suffix("-test"))
+        .or_else(|| stem.strip_suffix("_spec"))
+        .or_else(|| stem.strip_suffix("-spec"))
+        .unwrap_or(stem)
+        .to_string();
+    if stem.is_empty() {
+        stem = name;
+    }
+    stem
+}
+
+/// Heuristique déterministe de sélection des tests probablement impactés par
+/// une liste de fichiers modifiés (conventions de nommage et proximité).
+pub fn impacted_test_candidates(changed: &[String], all_files: &[String]) -> Vec<String> {
+    let mut changed_set: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for path in changed {
+        changed_set.insert(path.trim().trim_start_matches("./").to_string());
+    }
+    let mut out: Vec<String> = Vec::new();
+    for candidate in all_files {
+        let candidate = candidate.trim().trim_start_matches("./");
+        if !is_test_path(candidate) {
+            continue;
+        }
+        let candidate_stem = file_stem_for_match(candidate);
+        let candidate_dir = candidate.rsplit_once('/').map(|(dir, _)| dir).unwrap_or("");
+        let related = changed_set.iter().any(|changed| {
+            if changed == candidate {
+                return true;
+            }
+            let changed_stem = file_stem_for_match(changed);
+            let stem_match = changed_stem.len() >= 3
+                && (candidate_stem == changed_stem
+                    || candidate_stem.contains(&changed_stem)
+                    || changed_stem.contains(&candidate_stem));
+            if stem_match {
+                return true;
+            }
+            if let Some((module, _)) = candidate.split_once("/tests/") {
+                if !module.is_empty() && changed.starts_with(&format!("{module}/")) {
+                    return true;
+                }
+            }
+            !candidate_dir.is_empty()
+                && changed.rsplit_once('/').map(|(dir, _)| dir) == Some(candidate_dir)
+        });
+        if related {
+            out.push(candidate.to_string());
+        }
+    }
+    out.sort();
+    out.dedup();
+    out.truncate(50);
+    out
+}
+
 /// Recherche sémantique locale de symboles (embeddings lexicaux déterministes
 /// sur nom qualifié, kind et signature).
 pub fn format_semantic_symbols(
