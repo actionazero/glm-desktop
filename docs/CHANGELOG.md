@@ -33,15 +33,23 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
 
 ### Assets
-- `glm-desktop-2.30.0-1-x86_64.pkg.tar.zst` (SHA256 à compléter) ;
-- `GLM-Desktop_2.30.0_amd64.AppImage` (SHA256 à compléter) ;
-- `glm-desktop-2.30.0.cdx.json` (SBOM CycloneDX 1.5), inclus dans
-  `SHA256SUMS` et signé GPG `.asc` ;
-- `glm-desktop-2.30.0-1-x86_64.pkg.tar.zst.minisig`, `SHA256SUMS` et
-  signatures GPG `.asc`.
+- `glm-desktop-2.30.0-1-x86_64.pkg.tar.zst` (`23 133 613` octets, SHA256
+  `d2981598ab962a4634beb7c14d01cfb262f13ca3e55556fe875e12ff4a5219c3`) ;
+- `GLM-Desktop_2.30.0_amd64.AppImage` (`124 983 800` octets, SHA256
+  `0c76cc0b1b30bf2dbaae88676a066c0c429159febcde39bdf0593c6f90eb7beb`) ;
+- `glm-desktop-2.30.0.cdx.json` (SBOM CycloneDX 1.5, **1367 composants** :
+  652 Rust, 715 npm, SHA256
+  `37890cc7370e897dfaf7bca2b9b0035f6fe337d5fffb3b6f710a7fe2442a299b`),
+  inclus dans `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.30.0-1-x86_64.pkg.tar.zst.minisig`, `SHA256SUMS` et signatures
+  GPG `.asc` (clé `80BFCF2C57ECCA6EC728531552DB0B50708621F0`).
 
 ### Installation
-- `pkexec pacman -U` du paquet 2.30.0-1 (à compléter).
+- `pkexec pacman -U` du paquet 2.30.0-1 OK : `pacman -Q glm-desktop` =
+  `2.30.0-1`, `glm --version` = `glm 2.30.0`, `pacman -Qkk` = 27 fichiers /
+  0 fichier modifié, `glm doctor` = diagnostic OK (exit 0) ; signatures GPG,
+  `SHA256SUMS`, SBOM déterministe (deux exécutions identiques) et AppImage ELF
+  vérifiés.
 
 ## [2.29.0] — 2026-12-26
 
