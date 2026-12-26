@@ -22,10 +22,19 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
   clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (353 tests) OK.
 
 ### Assets
-ASSETS_PLACEHOLDER
+- `glm-desktop-2.27.0-1-x86_64.pkg.tar.zst` (`22 999 682` octets, SHA256
+  `565882156da12c313a8f9646e50a86b0277a3c447343465ca7f4d280b1ae5609`) ;
+- `GLM-Desktop_2.27.0_amd64.AppImage` (`124 873 208` octets, SHA256
+  `17182330036526bd526e9585441ac9c1bb72db05bbf5ac2570256ff0e090bad0`) ;
+- `glm-desktop-2.27.0.cdx.json` (SBOM CycloneDX 1.5, **1367 composants**),
+  inclus dans `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.27.0-1-x86_64.pkg.tar.zst.minisig`, `SHA256SUMS` et signatures
+  GPG `.asc`.
 
 ### Installation
-INSTALL_PLACEHOLDER
+- `pkexec pacman -U` du paquet 2.27.0-1 OK : `pacman -Q glm-desktop` =
+  `2.27.0-1`, `glm --version` = `glm 2.27.0`, `pacman -Qkk` = 27 fichiers /
+  0 fichier modifié ; SBOM déterministe et signatures vérifiés.
 
 ## [2.26.0] — 2026-12-25
 
