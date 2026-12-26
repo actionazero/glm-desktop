@@ -6,7 +6,7 @@
     <title>GLM Desktop — Local-first AI workspace for Linux (Omarchy &amp; BigLinux)</title>
     <meta
       name="description"
-      content="GLM Desktop 2.27.0: local-first AI workspace for Linux. Budgeted missions with timeline, HTML export and GitHub PRs, semantic code search, local RAG reranker, Minisign-signed plugin UI, portable .glmprofile, sealed audit chain, encrypted backup sync, speculative local decoding, 17-agent CLI fleet, 15 connectors, MCP gateway, RAG, voice, Computer Use and signed releases."
+      content="GLM Desktop 2.28.0: local-first AI workspace for Linux. Budgeted missions with auto-fix and enriched GitHub PRs, encrypted multi-machine sync with merge, persisted code embeddings and Ask the repo, tool observability, local RAG reranker, Minisign-signed plugin UI, portable .glmprofile, sealed audit chain, speculative local decoding, 17-agent CLI fleet, 15 connectors, MCP gateway, RAG, voice, Computer Use and signed releases."
     />
     <meta name="theme-color" content="#07090c" />
     <link
@@ -331,17 +331,18 @@
     <main>
       <section class="hero" id="top">
         <div class="container">
-          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.27.0</span>
+          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.28.0</span>
           <h1>Your local AI workspace,<br /><span class="grad">private by default.</span></h1>
           <p class="lead">
-            Supervised missions with per-mission budgets, cancellation, isolated Git worktrees,
-            automatic task worktree cleanup, deterministic verification and editable LLM-refined
-            per-repository lessons. Transitive code impact analysis, local RAG reranker, hybrid
-            semantic tool routing, extended Tree-sitter code index, Minisign-signed dynamic plugin
-            UI with a Settings plugin manager, sealed hash-chained audit log, secret redaction,
-            age recipient encryption with automatic backups and encrypted sync folder, multi-token
-            headless TLS server, speculative local decoding, a fleet of 17 headless CLI agents, MCP
-            gateway, hybrid RAG, voice, Wayland Computer Use and signed releases — built with
+            Supervised missions with per-mission budgets, configurable auto-fix, cancellation,
+            isolated Git worktrees, deterministic verification and enriched GitHub PRs. Encrypted
+            multi-machine sync with conflict detection and merge/overwrite, persisted code embeddings
+            and « Ask the repo » synthesis, tool latency/error and 30-day cost observability, local
+            RAG reranker, hybrid semantic tool routing, extended Tree-sitter code index,
+            Minisign-signed dynamic plugin UI, sealed hash-chained audit log, secret redaction,
+            age recipient encryption with automatic backups, multi-token headless TLS server,
+            speculative local decoding, a fleet of 17 headless CLI agents, MCP gateway, hybrid RAG,
+            voice, Wayland Computer Use and signed releases — built with
             <strong>Tauri 2 + Rust + React 19</strong>, MIT licensed.
           </p>
           <div class="hero-actions">
@@ -364,6 +365,7 @@
             <span class="chip">Sealed audit · secret redaction</span>
             <span class="chip">Budgeted missions · impact analysis</span>
             <span class="chip">Portable .glmprofile · semantic code search</span>
+            <span class="chip">Multi-machine sync · Ask the repo · observability</span>
             <span class="chip">Zero telemetry</span>
           </div>
           <div class="stats" aria-label="Key numbers">
@@ -398,8 +400,9 @@
                 lock, resumes after restart and requires a deterministic test command before the
                 fail-closed LLM verdict. Missions support USD budgets, clean cancellation, automatic
                 task worktree cleanup, a timestamped timeline, HTML report export, impacted-test
-                suggestions and GitHub pull request creation; corrected verification failures store
-                editable per-repository lessons fed back to later planners.
+                suggestions, configurable auto-fix replans and enriched GitHub pull request creation;
+                corrected verification failures store editable per-repository lessons fed back to
+                later planners.
               </p>
             </article>
             <article class="card">
@@ -536,7 +539,7 @@
               <pre><code>git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.27.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.28.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor</code></pre>
             </article>
@@ -569,7 +572,7 @@ glm doctor</code></pre>
       <div class="container footer-row">
         <span>
           <img src="assets/logo.png" alt="" width="20" height="20" style="display: inline; vertical-align: middle; border-radius: 6px" />
-          GLM Desktop 2.27.0 — Action Azero · MIT
+          GLM Desktop 2.28.0 — Action Azero · MIT
         </span>
         <div class="footer-links">
           <a href="index.html" hreflang="fr">Français</a>

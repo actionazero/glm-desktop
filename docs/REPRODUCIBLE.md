@@ -36,7 +36,7 @@ Propriétés de reproductibilité :
   sinon de la date du commit Git courant ;
 - composants triés par purl, sortie JSON stable (2 espaces, saut de ligne final).
 
-Vérification effectuée en 2.27.0 : deux exécutions consécutives produisent le
+Vérification effectuée en 2.28.0 : deux exécutions consécutives produisent le
 même SHA256 ; le document est validé sans erreur contre le schéma officiel
 CycloneDX 1.5 (`bom-1.5.schema.json`, `spdx.schema.json`,
 `jsf-0.82.schema.json`).
@@ -61,7 +61,7 @@ SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) scripts/build-appimage.sh
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify release/SHA256SUMS.asc release/SHA256SUMS
 (cd release && sha256sum -c SHA256SUMS)
-gpg --verify release/glm-desktop-2.27.0.cdx.json.asc release/glm-desktop-2.27.0.cdx.json
+gpg --verify release/glm-desktop-2.28.0.cdx.json.asc release/glm-desktop-2.28.0.cdx.json
 ```
 
 Pour comparer deux builds d'une même version :

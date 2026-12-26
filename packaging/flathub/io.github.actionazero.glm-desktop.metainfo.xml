@@ -85,6 +85,16 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.28.0" date="2026-12-26">
+      <description>
+        <ul>
+          <li>Multi-machine encrypted sync with conflict detection and merge/overwrite</li>
+          <li>Persisted code symbol embeddings (schema v39) and Ask the repo code_search relation</li>
+          <li>Tool latency, failure and 30-day cost observability</li>
+          <li>Enriched mission GitHub PRs, configurable auto-fix replans and impacted tests marker</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.27.0" date="2026-12-26">
       <description>
         <ul>

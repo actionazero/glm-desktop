@@ -31,6 +31,8 @@
 > BM25 + embeddings `nomic-embed-text`, décodage spéculatif Ollama et serveur
 > headless systemd.
 
+> **Nouveautés 2.28.0** : synchronisation multi-machines (snapshot chiffré par machine, index partagé, détection de conflits et fusion/écrasement depuis Réglages → Données), Code/RAG 3.0 (embeddings locaux persistés en SQLite v39 et `code_search relation=ask` « Ask the repo »), observabilité avancée (latences/échecs des outils, coût et tokens 30 jours), Pull Request de mission enrichie (tâches, vérification, diff stat, tests impactés), boucle auto-fix configurable et marqueur `{impacted_tests}` dans la vérification.
+>
 > **Nouveautés 2.27.0** : profil portable `.glmprofile` (réglages, bots, prompts, rôles), recherche sémantique de code (`relation=semantic`), suggestions de tests impactés par mission et création de Pull Request GitHub depuis la vue Missions.
 >
 > **Nouveautés 2.26.0** : timeline d'exécution et export HTML des missions, politique d'outils par projet (`.glm/tool-policy.json`), contexte de symbole `code_search relation=context`, mise à jour des plugins et squelette CLI `glm plugins new`, export JSON du journal d'audit, métriques d'observabilité dans Réglages → Audit.
@@ -168,6 +170,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 - Bots compagnons (Dots), 36 compétences intégrées, serveurs MCP et 54 outils
 - Connexions aux services, Studio Git, fichiers et checkpoints
 - **Missions internes** : scheduler DAG, worktrees, vérification, reprise et rapport
+- **Synchronisation multi-machines** : snapshots chiffrés par machine, fusion/écrasement des conflits
 - Flotte d'agents, sous-agents, planificateur séparé et benchmark
 - Automatisations, bibliothèque de prompts, documents et RAG
 - Images et Galerie, voix et conversation continue, mémoire, coûts
@@ -177,7 +180,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,0 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.27.0 · 35 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.28.0 · 35 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -219,13 +222,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.27.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.27.0
+pkexec pacman -U glm-desktop-2.28.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.28.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.27.0_amd64.AppImage
-./GLM-Desktop_2.27.0_amd64.AppImage
+chmod +x GLM-Desktop_2.28.0_amd64.AppImage
+./GLM-Desktop_2.28.0_amd64.AppImage
 ```
 
 ### Prérequis
@@ -255,8 +258,8 @@ Clé de signature : `80BFCF2C57ECCA6EC728531552DB0B50708621F0`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.27.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.27.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.28.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.28.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé

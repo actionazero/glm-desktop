@@ -1070,7 +1070,7 @@ la flotte) sont désormais câblés côté UI.
   dans Réglages → Audit.
 
 
-## Unreleased — Profil portable et recherche sémantique de code
+## 2.27.0 — Profil portable et recherche sémantique de code
 
 - **Profil** : `profile.rs` exporte/importe un JSON `.glmprofile` (réglages
   filtrés par préfixes et sans token/secret, bots non prédéfinis, prompts,
@@ -1079,7 +1079,7 @@ la flotte) sont désormais câblés côté UI.
   `code_search(relation="semantic")` avec `local_embedding`/`cosine_similarity`.
 
 
-## Unreleased — Boucle auto-fix et tests impactés
+## 2.28.0 — Boucle auto-fix et tests impactés
 
 - `max_replans` lit `missions.maxReplans` (défaut 2, max 5) dans `try_replan`.
 - `expand_impacted_tests_placeholder` remplace `{impacted_tests}` dans
@@ -1088,7 +1088,7 @@ la flotte) sont désormais câblés côté UI.
   Réglages → Général.
 
 
-## Unreleased — Synchronisation multi-machines
+## 2.28.0 — Synchronisation multi-machines
 
 - `sync_machine_identity` (identifiant stable `backup.syncMachineId`, nom
   `backup.syncMachineName`) et `sync_fingerprint` (réglages hors préfixes
@@ -1106,7 +1106,7 @@ la flotte) sont désormais câblés côté UI.
   phrase secrète optionnelle, liste des snapshots avec Fusionner / Écraser.
 
 
-## Unreleased — Code/RAG 3.0
+## 2.28.0 — Code/RAG 3.0
 
 - Schéma **v39** : colonne `code_symbols.embedding` (BLOB f32, 256 dimensions)
   remplie par `replace_code_file` et rétro-remplie par `migrate_v39`.
@@ -1118,7 +1118,7 @@ la flotte) sont désormais câblés côté UI.
   (`impacted_test_candidates` sur les fichiers des symboles trouvés).
 
 
-## Unreleased — Observabilité avancée
+## 2.28.0 — Observabilité avancée
 
 - `summarize_tool_performance` agrège `audit_tool_calls` (statuts
   `error`/`failed`/`denied` comptés en échecs, latence moyenne/p95/max, top 5
@@ -1128,7 +1128,7 @@ la flotte) sont désormais câblés côté UI.
   latences) et liste des outils les plus lents (`observability-tools`).
 
 
-## Unreleased — PR de mission enrichie
+## 2.28.0 — PR de mission enrichie
 
 - `mission_pr_body(mission, diff_stat, impacted_tests)` génère le corps
   Markdown de la PR : objectif, critères, liste de tâches `[x]`/`[ ]`, rapport

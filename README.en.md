@@ -8,6 +8,20 @@ GLM Desktop is an MIT-licensed Linux desktop application built with **Tauri 2, R
 It goes beyond chat: persistent missions, a fleet of headless CLI agents, supervised approvals,
 local model VRAM tiers and a signed supply chain.
 
+## What's new in 2.28.0
+
+- **Multi-machine sync**: each machine publishes its own encrypted snapshot (`glm-sync-<machine>.glmbackup`)
+  and a shared `glm-sync-index.json` index in the sync folder, with conflict state
+  (`up_to_date`, `local_ahead`, `remote_ahead`, `diverged`) and merge/overwrite from Settings → Data.
+- **Code/RAG 3.0**: local symbol embeddings persisted in SQLite schema v39 for fast incremental
+  `code_search relation=semantic`, plus `relation=ask` ("Ask the repo": relevant symbols, callers/callees
+  context and likely impacted tests).
+- **Advanced observability**: tool call volume, failures/denials, average/p95/max latency, slowest tools,
+  30-day cost and tokens in Settings → Audit log.
+- **Richer mission PRs and auto-fix**: `mission_create_pr` now writes goal, acceptance criteria, tasks,
+  report, verification excerpt, diff stat and impacted tests; configurable `missions.maxReplans`
+  (0–5, default 2) and `{impacted_tests}` placeholder in `verify_command`.
+
 ## Why GLM Desktop
 
 - **Supervised missions**: a planner builds a DAG, independent tasks run in parallel in
@@ -19,10 +33,11 @@ local model VRAM tiers and a signed supply chain.
   are fed back to later planners (LLM-refined, validated and editable); missions also support
   per-mission USD budgets, clean cancellation, automatic task worktree cleanup, a timestamped
   execution timeline, shareable HTML reports, likely impacted-test suggestions, GitHub pull
-  request creation and VRAM-adaptive parallelism. Agents index repositories with Tree-sitter
+  request creation, configurable auto-fix replans, `{impacted_tests}` verification expansion and
+  VRAM-adaptive parallelism. Agents index repositories with Tree-sitter
   (`code_index`/`code_search`: symbols, imports, callers/callees, transitive `impact`,
-  `context` and local `semantic` symbol search for Rust, Python, JS/TS/TSX, Go, Java, Ruby, C,
-  C++, Bash).
+  `context`, persisted-embedding `semantic` symbol search and `ask` repo synthesis for Rust,
+  Python, JS/TS/TSX, Go, Java, Ruby, C, C++, Bash).
 - **Agent fleet**: 17 headless CLI agent adapters with provider/model routing, isolated
   worktrees, per-run cost metering through a local proxy (`glm-meter`) and a reproducible
   benchmark (`glm benchmark agents`).
@@ -37,7 +52,8 @@ local model VRAM tiers and a signed supply chain.
   (`plugins-optionnels/gallery`, with its gallery UI/settings shipped as a Minisign-signed
   dynamically loaded ES bundle from `plugins-ui/gallery` and managed from Settings → Plugins)
   and age-encrypted `.glmbackup` backups (passphrase or `age1…` recipient, automatic scheduled
-  with rotation and optional encrypted sync folder). The document search adds a deterministic
+  with rotation, optional encrypted sync folder and multi-machine snapshots with conflict
+  detection and merge/overwrite). The document search adds a deterministic
   local reranker.
 - **Local performance**: Ollama speculative decoding (separate `lfm3:1.7b` draft model via a
   cached `glm-spec-*` derived model, `draft_num_predict`) and 30-minute `keep_alive` to keep
@@ -86,7 +102,7 @@ with a local Flatpak build.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.27.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.28.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor
 ```
