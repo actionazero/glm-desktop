@@ -187,6 +187,116 @@ pub fn git_log(
     }
 }
 
+pub fn git_commit(cwd: &Path, message: &str, add_all: bool) -> Result<String, String> {
+    ensure_repository(cwd)?;
+    let message = message.trim();
+    if message.is_empty() {
+        return Err("Message de commit vide.".into());
+    }
+    if message.chars().count() > 2_000 {
+        return Err("Message de commit trop long (2000 caractères max).".into());
+    }
+    if add_all {
+        run_git(cwd, &["add", "-A"])?;
+    }
+    let staged = run_git(cwd, &["diff", "--cached", "--name-only"])?;
+    if staged.trim().is_empty() {
+        return Err("Aucune modification indexée à committer.".into());
+    }
+    let output = run_git(cwd, &["commit", "-m", message])?;
+    let head = run_git(cwd, &["rev-parse", "--short", "HEAD"])?;
+    Ok(format!(
+        "Commit {} créé :\n{}",
+        head.trim(),
+        truncate_chars(output.trim(), 4_000)
+    ))
+}
+
+pub fn git_branch(cwd: &Path, action: &str, name: Option<&str>) -> Result<String, String> {
+    ensure_repository(cwd)?;
+    match action.trim().to_lowercase().as_str() {
+        "list" | "" => {
+            let output = run_git(cwd, &["branch", "-vv", "--no-color"])?;
+            if output.trim().is_empty() {
+                Ok("Aucune branche.".into())
+            } else {
+                Ok(truncate_chars(output.trim_end(), MAX_OUTPUT_CHARS))
+            }
+        }
+        "create" | "switch" => {
+            let raw = name
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| "Nom de branche requis pour create/switch.".to_string())?;
+            let branch = validate_git_ref(raw)?;
+            if branch.contains("..") || branch.starts_with('/') || branch.ends_with('/') {
+                return Err(format!("Nom de branche invalide : {raw}"));
+            }
+            if action.eq_ignore_ascii_case("create") {
+                run_git(cwd, &["branch", &branch])?;
+                Ok(format!("Branche créée : {branch}"))
+            } else {
+                run_git(cwd, &["checkout", &branch])?;
+                Ok(format!("Branche active : {branch}"))
+            }
+        }
+        other => Err(format!(
+            "Action git_branch inconnue : « {other} » (list, create, switch)."
+        )),
+    }
+}
+
+pub fn git_stash(
+    cwd: &Path,
+    action: &str,
+    message: Option<&str>,
+    include_untracked: bool,
+) -> Result<String, String> {
+    ensure_repository(cwd)?;
+    match action.trim().to_lowercase().as_str() {
+        "list" | "" => {
+            let output = run_git(cwd, &["stash", "list", "--no-color"])?;
+            if output.trim().is_empty() {
+                Ok("Aucun stash.".into())
+            } else {
+                Ok(truncate_chars(output.trim_end(), MAX_OUTPUT_CHARS))
+            }
+        }
+        "push" => {
+            let mut args: Vec<String> = vec!["stash".into(), "push".into()];
+            if include_untracked {
+                args.push("-u".into());
+            }
+            if let Some(message) = message.map(str::trim).filter(|value| !value.is_empty()) {
+                if message.chars().count() > 500 {
+                    return Err("Message de stash trop long (500 caractères max).".into());
+                }
+                args.push("-m".into());
+                args.push(message.to_string());
+            }
+            let refs = args.iter().map(String::as_str).collect::<Vec<_>>();
+            let output = run_git(cwd, &refs)?;
+            Ok(format!(
+                "{}\n{}",
+                output.trim(),
+                truncate_chars(run_git(cwd, &["stash", "list"])?.trim_end(), 2_000)
+            ))
+        }
+        "pop" | "apply" => {
+            let command = if action.eq_ignore_ascii_case("pop") {
+                "pop"
+            } else {
+                "apply"
+            };
+            let output = run_git(cwd, &["stash", command])?;
+            Ok(truncate_chars(output.trim(), 4_000))
+        }
+        other => Err(format!(
+            "Action git_stash inconnue : « {other} » (list, push, pop, apply)."
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -275,5 +385,43 @@ mod tests {
         assert!(git_status(dir.path()).is_err());
         assert!(git_diff(dir.path(), false, false, Some("-p"), None, 50).is_err());
         assert!(git_log(dir.path(), 5, None, None).is_err());
+    }
+
+    #[test]
+    fn write_tools_commit_branch_and_stash_are_controlled() {
+        let dir = repository();
+        assert!(git_commit(dir.path(), "   ", false).is_err());
+        let created = git_branch(dir.path(), "create", Some("feature/test")).expect("create");
+        assert!(created.contains("feature/test"), "{created}");
+        let list = git_branch(dir.path(), "list", None).expect("list");
+        assert!(list.contains("feature/test"), "{list}");
+        assert!(git_branch(dir.path(), "switch", Some("feature/test"))
+            .expect("switch")
+            .contains("feature/test"));
+        assert!(git_branch(dir.path(), "create", Some("-p")).is_err());
+        assert!(git_branch(dir.path(), "switch", Some("inconnue")).is_err());
+
+        std::fs::write(dir.path().join("b.txt"), "nouveau\n").expect("write");
+        assert!(git_commit(dir.path(), "ajout b", false).is_err());
+        let committed = git_commit(dir.path(), "ajout b", true).expect("commit");
+        assert!(committed.contains("ajout b"), "{committed}");
+
+        std::fs::write(dir.path().join("a.txt"), "un\ndeux\nmodifié\n").expect("write");
+        let pushed = git_stash(dir.path(), "push", Some("wip"), true).expect("stash push");
+        assert!(
+            pushed.contains("wip") || pushed.contains("stash"),
+            "{pushed}"
+        );
+        let listed = git_stash(dir.path(), "list", None, false).expect("stash list");
+        assert!(listed.contains("stash@{0}"), "{listed}");
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("a.txt")).expect("a"),
+            "un\ndeux\n"
+        );
+        git_stash(dir.path(), "pop", None, false).expect("stash pop");
+        assert!(std::fs::read_to_string(dir.path().join("a.txt"))
+            .expect("a")
+            .contains("modifié"));
+        assert!(git_stash(dir.path(), "invalide", None, false).is_err());
     }
 }

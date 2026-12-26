@@ -49,11 +49,15 @@ fn client_for(db: &Db, stored: &glm_memory::Provider) -> Result<Arc<dyn Provider
 /// Backend de l'application : base réelle + trousseau système.
 pub struct DesktopBackend {
     pub db: Arc<Db>,
+    pub state: Option<crate::state::AppState>,
 }
 
 impl DesktopBackend {
-    pub fn new(db: Arc<Db>) -> Self {
-        Self { db }
+    pub fn with_state(state: crate::state::AppState) -> Self {
+        Self {
+            db: state.db.clone(),
+            state: Some(state),
+        }
     }
 
     async fn list_provider_models(&self, stored: &glm_memory::Provider) -> Vec<ModelInfo> {
@@ -189,6 +193,228 @@ impl Backend for DesktopBackend {
             .map(|text| glm_memory::local_embedding(text))
             .collect())
     }
+
+    async fn code_search(
+        &self,
+        query: &str,
+        relation: &str,
+        limit: u32,
+    ) -> Result<serde_json::Value, ChatError> {
+        let db = &self.db;
+        match relation {
+            "semantic" => {
+                let scored = db
+                    .code_semantic_symbols(None, query, limit)
+                    .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+                Ok(serde_json::json!({
+                    "relation": "semantic",
+                    "results": scored.into_iter().map(|(score, symbol)| serde_json::json!({
+                        "filePath": symbol.file_path,
+                        "language": symbol.language,
+                        "kind": symbol.kind,
+                        "name": symbol.name,
+                        "qualifiedName": symbol.qualified_name,
+                        "line": symbol.line,
+                        "endLine": symbol.end_line,
+                        "signature": symbol.signature,
+                        "score": score,
+                    })).collect::<Vec<_>>()
+                }))
+            }
+            "file" => {
+                let files = db
+                    .code_files_matching(None, query, limit)
+                    .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+                Ok(serde_json::json!({
+                    "relation": "file",
+                    "results": files.into_iter().map(|(root, path, language)| serde_json::json!({
+                        "root": root, "path": path, "language": language
+                    })).collect::<Vec<_>>()
+                }))
+            }
+            "references" => {
+                let refs = db
+                    .code_references_for_symbol(None, query, limit)
+                    .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+                Ok(serde_json::json!({
+                    "relation": "references",
+                    "results": refs.into_iter().map(|reference| serde_json::json!({
+                        "filePath": reference.file_path,
+                        "language": reference.language,
+                        "name": reference.name,
+                        "container": reference.container,
+                        "line": reference.line,
+                    })).collect::<Vec<_>>()
+                }))
+            }
+            _ => {
+                let symbols = db
+                    .code_search_symbols(None, query, None, limit)
+                    .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+                Ok(serde_json::json!({
+                    "relation": "symbols",
+                    "results": symbols.into_iter().map(|symbol| serde_json::json!({
+                        "filePath": symbol.file_path,
+                        "language": symbol.language,
+                        "kind": symbol.kind,
+                        "name": symbol.name,
+                        "qualifiedName": symbol.qualified_name,
+                        "line": symbol.line,
+                        "endLine": symbol.end_line,
+                        "signature": symbol.signature,
+                    })).collect::<Vec<_>>()
+                }))
+            }
+        }
+    }
+
+    async fn rag_search(&self, query: &str, limit: u32) -> Result<serde_json::Value, ChatError> {
+        let hits = self
+            .db
+            .search_document_chunks_fts(query, limit)
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+        Ok(serde_json::json!({
+            "query": query,
+            "hits": hits.into_iter().map(|hit| serde_json::json!({
+                "documentId": hit.document_id,
+                "name": hit.name,
+                "path": hit.path,
+                "seq": hit.seq,
+                "section": hit.section,
+                "page": hit.page,
+                "bm25": hit.bm25,
+                "content": hit.content,
+            })).collect::<Vec<_>>()
+        }))
+    }
+
+    async fn missions_list(&self) -> Result<serde_json::Value, ChatError> {
+        let raw = self
+            .db
+            .list_mission_states()
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+        let missions = raw
+            .into_iter()
+            .filter_map(|state| serde_json::from_str::<serde_json::Value>(&state).ok())
+            .map(|state| {
+                let tasks = state
+                    .get("tasks")
+                    .and_then(serde_json::Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
+                serde_json::json!({
+                    "id": state.get("id"),
+                    "goal": state.get("goal"),
+                    "status": state.get("status"),
+                    "repo": state.get("repo"),
+                    "createdAt": state.get("createdAt"),
+                    "updatedAt": state.get("updatedAt"),
+                    "finishedAt": state.get("finishedAt"),
+                    "tasksTotal": tasks.len(),
+                    "tasksDone": tasks.iter().filter(|task| task.get("status").and_then(serde_json::Value::as_str) == Some("done")).count(),
+                    "tasksFailed": tasks.iter().filter(|task| task.get("status").and_then(serde_json::Value::as_str) == Some("failed")).count(),
+                    "verifyCommand": state.get("verifyCommand"),
+                    "error": state.get("error"),
+                })
+            })
+            .collect::<Vec<_>>();
+        Ok(serde_json::json!({ "missions": missions }))
+    }
+
+    async fn create_mission(
+        &self,
+        payload: serde_json::Value,
+    ) -> Result<serde_json::Value, ChatError> {
+        let Some(state) = self.state.clone() else {
+            return Err(ChatError::InvalidRequest(
+                "Création de mission indisponible sans état applicatif.".into(),
+            ));
+        };
+        let goal = payload
+            .get("goal")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| ChatError::InvalidRequest("Champ `goal` requis.".into()))?
+            .to_string();
+        let repo = payload
+            .get("repo")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| ChatError::InvalidRequest("Champ `repo` requis.".into()))?
+            .to_string();
+        let acceptance = payload
+            .get("acceptance")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let verify_command = payload
+            .get("verifyCommand")
+            .or_else(|| payload.get("verify_command"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string);
+        let budget_usd = payload
+            .get("budgetUsd")
+            .or_else(|| payload.get("budget_usd"))
+            .and_then(serde_json::Value::as_f64);
+        let app = state
+            .app_handle
+            .lock()
+            .ok()
+            .and_then(|value| value.clone())
+            .ok_or_else(|| ChatError::InvalidRequest("Application indisponible.".into()))?;
+        let mission = state
+            .missions
+            .start(
+                app,
+                state.clone(),
+                goal,
+                acceptance,
+                verify_command,
+                repo,
+                budget_usd,
+            )
+            .await
+            .map_err(ChatError::InvalidRequest)?;
+        serde_json::to_value(mission.detail(&state.db))
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))
+    }
+
+    async fn automations_list(&self) -> Result<serde_json::Value, ChatError> {
+        let automations = self
+            .db
+            .list_automations()
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+        serde_json::to_value(serde_json::json!({ "automations": automations }))
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))
+    }
+
+    async fn run_automation(&self, id: &str) -> Result<serde_json::Value, ChatError> {
+        let Some(state) = self.state.clone() else {
+            return Err(ChatError::InvalidRequest(
+                "Exécution d'automatisation indisponible sans état applicatif.".into(),
+            ));
+        };
+        let app = state
+            .app_handle
+            .lock()
+            .ok()
+            .and_then(|value| value.clone())
+            .ok_or_else(|| ChatError::InvalidRequest("Application indisponible.".into()))?;
+        let run = state
+            .automation
+            .run_now(&state, &app, id)
+            .map_err(ChatError::InvalidRequest)?;
+        Ok(serde_json::json!({
+            "automationId": id,
+            "queued": run.is_none(),
+            "runId": run.map(|run| run.id),
+        }))
+    }
 }
 
 /// État exposé aux réglages.
@@ -273,9 +499,10 @@ impl ServerManager {
 
     pub async fn start(
         &self,
-        db: Arc<Db>,
+        state: crate::state::AppState,
         allowed_tools: Vec<String>,
     ) -> Result<ServerStatus, String> {
+        let db = state.db.clone();
         if let Ok(guard) = self.running.lock() {
             if guard.is_some() {
                 return Ok(self.status(&db));
@@ -296,7 +523,7 @@ impl ServerManager {
         } else {
             None
         };
-        let backend = Arc::new(DesktopBackend::new(db.clone()));
+        let backend = Arc::new(DesktopBackend::with_state(state.clone()));
         let server = glm_server::start(
             backend,
             ServerConfig {
@@ -304,6 +531,7 @@ impl ServerManager {
                 tokens: token.clone().into_iter().collect(),
                 allowed_tools,
                 tls: None,
+                scoped_tokens: Vec::new(),
             },
         )
         .await

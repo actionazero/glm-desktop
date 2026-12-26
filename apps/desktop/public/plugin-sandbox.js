@@ -195,6 +195,20 @@
     }
     applyStyles(message.appCss, message.bundleCss, slot);
     installTauriShim();
+    window.glmPlugin = Object.freeze({
+      version: "1",
+      storage: Object.freeze({
+        get: function (key) {
+          return rpc("hostCall", { method: "storage.get", args: [key] });
+        },
+        set: function (key, value) {
+          return rpc("hostCall", { method: "storage.set", args: [key, value] });
+        },
+        remove: function (key) {
+          return rpc("hostCall", { method: "storage.delete", args: [key] });
+        },
+      }),
+    });
     current = { handle: null, hostState: message.host, slot: slot };
     try {
       const blob = new Blob([String(message.bundleJs || "")], {

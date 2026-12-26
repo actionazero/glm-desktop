@@ -666,3 +666,112 @@
 .mission-event.is-verification strong {
   color: var(--success);
 }
+
+.mission-dag {
+  position: relative;
+  overflow-x: auto;
+  padding: 8px 0;
+  margin-top: 8px;
+}
+.mission-dag svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.mission-dag-edge {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+.mission-dag-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-m);
+  background: var(--bg-2);
+  color: var(--text-1);
+  text-align: left;
+  font-size: 11px;
+  cursor: pointer;
+}
+.mission-dag-node span {
+  color: var(--text-3);
+  font-size: 10px;
+}
+.mission-dag-node.is-done {
+  border-color: var(--success);
+}
+.mission-dag-node.is-failed {
+  border-color: var(--danger);
+}
+.mission-dag-node.is-running,
+.mission-dag-node.is-verifying {
+  border-color: var(--accent);
+}
+.mission-review-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
+.mission-plan-critique,
+.mission-diff-review {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  background: var(--bg-2);
+}
+.mission-review-findings {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+.mission-review-findings .is-blocking {
+  color: var(--danger);
+}
+.mission-diff-toolbar {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+.mission-split-diff {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.mission-split-file {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  overflow: hidden;
+}
+.mission-split-hunk p {
+  margin: 4px 8px;
+}
+.mission-split-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.mission-split-cell {
+  padding: 2px 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  border-top: 1px solid var(--border);
+}
+.mission-split-row.is-add .mission-split-cell.is-new,
+.mission-split-row.is-change .mission-split-cell.is-new {
+  background: rgba(61, 220, 151, 0.12);
+}
+.mission-split-row.is-del .mission-split-cell.is-old,
+.mission-split-row.is-change .mission-split-cell.is-old {
+  background: rgba(255, 107, 107, 0.12);
+}

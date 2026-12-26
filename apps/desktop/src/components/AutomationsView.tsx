@@ -20,9 +20,12 @@ import type {
   AutomationInput,
   AutomationRecord,
   AutomationRun,
+  AutomationActionConfig,
+  AutomationActionKind,
   AutomationTriggerConfig,
   AutomationTriggerKind,
   ConnectionView,
+  WebhookInfo,
 } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useAutomationsStore } from "../store/automations";
@@ -63,6 +66,10 @@ function triggerLabel(automation: AutomationRecord, never: string): string {
       return `${config.connectionId ?? "?"}${config.eventKind ? ` · ${config.eventKind}` : ""}`;
     case "file":
       return config.path ?? ".";
+    case "mission":
+      return config.status ?? "any";
+    case "webhook":
+      return "POST /webhook";
     default:
       return never;
   }
@@ -78,6 +85,8 @@ function emptyAutomation(): AutomationInput {
     triggerKind: "cron",
     triggerConfig: { expression: "*/15 * * * *" },
     enabled: true,
+    actionKind: "prompt",
+    actionConfig: {},
   };
 }
 
@@ -88,6 +97,7 @@ interface TriggerFields {
   eventKind: string;
   path: string;
   events: string[];
+  missionStatus: "done" | "failed" | "canceled" | "any";
 }
 
 function fieldsFrom(config: AutomationTriggerConfig): TriggerFields {
@@ -98,6 +108,7 @@ function fieldsFrom(config: AutomationTriggerConfig): TriggerFields {
     eventKind: config.eventKind ?? "",
     path: config.path ?? ".",
     events: config.events ?? ["create", "modify", "delete"],
+    missionStatus: config.status ?? "any",
   };
 }
 
@@ -114,6 +125,10 @@ function configFrom(kind: AutomationTriggerKind, fields: TriggerFields): Automat
       };
     case "file":
       return { path: fields.path.trim() || ".", events: fields.events };
+    case "mission":
+      return { status: fields.missionStatus };
+    case "webhook":
+      return {};
   }
 }
 
@@ -143,6 +158,8 @@ function AutomationForm({
           triggerKind: initial.triggerKind,
           triggerConfig: initial.triggerConfig,
           enabled: initial.enabled,
+          actionKind: initial.actionKind ?? "prompt",
+          actionConfig: initial.actionConfig ?? {},
         }
       : emptyAutomation(),
   );
@@ -152,12 +169,49 @@ function AutomationForm({
   const [cronError, setCronError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [webhook, setWebhook] = useState<WebhookInfo | null>(null);
+  const [webhookBusy, setWebhookBusy] = useState(false);
 
   useEffect(() => {
     void invoke<ConnectionView[]>("connections_list")
       .then(setConnectors)
       .catch(() => setConnectors([]));
   }, []);
+
+  useEffect(() => {
+    if (!initial || initial.triggerKind !== "webhook") {
+      setWebhook(null);
+      return;
+    }
+    void invoke<WebhookInfo>("automation_webhook_info", { id: initial.id })
+      .then(setWebhook)
+      .catch(() => setWebhook(null));
+  }, [initial]);
+
+  async function rotateWebhookToken() {
+    if (!initial) return;
+    setWebhookBusy(true);
+    try {
+      const info = await invoke<WebhookInfo>("automation_webhook_token_reset", {
+        id: initial.id,
+      });
+      setWebhook(info);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setWebhookBusy(false);
+    }
+  }
+
+  function updateActionConfig(patch: Partial<AutomationActionConfig>) {
+    setDraft((current) => ({
+      ...current,
+      actionConfig: { ...(current.actionConfig ?? {}), ...patch },
+    }));
+  }
+
+  const actionKind: AutomationActionKind = draft.actionKind ?? "prompt";
+  const actionConfig = draft.actionConfig ?? {};
 
   useEffect(() => {
     if (draft.triggerKind !== "cron") return;
@@ -204,7 +258,9 @@ function AutomationForm({
   }
 
   async function submit() {
-    if (!draft.name.trim() || !draft.prompt.trim() || saving) return;
+    const hasGoal =
+      actionKind === "mission" ? (actionConfig.goal ?? draft.prompt).trim() : draft.prompt.trim();
+    if (!draft.name.trim() || !hasGoal || saving) return;
     setSaving(true);
     setError(null);
     try {
@@ -308,20 +364,90 @@ function AutomationForm({
           </label>
 
           <div className="field">
-            <span>{t("automations.form.trigger")}</span>
+            <span>{t("automations.form.action")}</span>
             <div className="automation-triggers" role="tablist">
-              {(["cron", "interval", "connector", "file"] as const).map((kind) => (
+              {(["prompt", "mission"] as const).map((kind) => (
                 <button
                   key={kind}
                   type="button"
                   role="tab"
-                  aria-selected={draft.triggerKind === kind}
-                  className={`skill-filter ${draft.triggerKind === kind ? "is-active" : ""}`}
-                  onClick={() => setKind(kind)}
+                  aria-selected={actionKind === kind}
+                  className={`skill-filter ${actionKind === kind ? "is-active" : ""}`}
+                  onClick={() => setDraft({ ...draft, actionKind: kind })}
                 >
-                  {t(triggerKey(kind))}
+                  {t(`automations.action.${kind}` as MessageKey)}
                 </button>
               ))}
+            </div>
+          </div>
+
+          {actionKind === "mission" && (
+            <div className="profile-editor-grid">
+              <label className="field">
+                <span>{t("automations.form.missionRepo")}</span>
+                <input
+                  value={actionConfig.repo ?? ""}
+                  placeholder="/chemin/du/depot"
+                  onChange={(event) => updateActionConfig({ repo: event.target.value })}
+                />
+              </label>
+              <label className="field">
+                <span>{t("automations.form.missionGoal")}</span>
+                <input
+                  value={actionConfig.goal ?? ""}
+                  placeholder={t("automations.form.missionGoalHint")}
+                  onChange={(event) => updateActionConfig({ goal: event.target.value })}
+                />
+              </label>
+              <label className="field">
+                <span>{t("automations.form.missionAcceptance")}</span>
+                <input
+                  value={actionConfig.acceptance ?? ""}
+                  onChange={(event) => updateActionConfig({ acceptance: event.target.value })}
+                />
+              </label>
+              <label className="field">
+                <span>{t("automations.form.missionVerify")}</span>
+                <input
+                  value={actionConfig.verifyCommand ?? ""}
+                  placeholder="cargo test"
+                  onChange={(event) => updateActionConfig({ verifyCommand: event.target.value })}
+                />
+              </label>
+              <label className="field">
+                <span>{t("automations.form.missionBudget")}</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={actionConfig.budgetUsd ?? ""}
+                  onChange={(event) =>
+                    updateActionConfig({
+                      budgetUsd: event.target.value ? Number(event.target.value) : undefined,
+                    })
+                  }
+                />
+              </label>
+            </div>
+          )}
+
+          <div className="field">
+            <span>{t("automations.form.trigger")}</span>
+            <div className="automation-triggers" role="tablist">
+              {(["cron", "interval", "connector", "file", "mission", "webhook"] as const).map(
+                (kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    role="tab"
+                    aria-selected={draft.triggerKind === kind}
+                    className={`skill-filter ${draft.triggerKind === kind ? "is-active" : ""}`}
+                    onClick={() => setKind(kind)}
+                  >
+                    {t(triggerKey(kind))}
+                  </button>
+                ),
+              )}
             </div>
           </div>
 
@@ -419,6 +545,51 @@ function AutomationForm({
             </>
           )}
 
+          {draft.triggerKind === "mission" && (
+            <label className="field">
+              <span>{t("automations.form.missionStatus")}</span>
+              <select
+                value={fields.missionStatus}
+                onChange={(event) =>
+                  setFields({
+                    ...fields,
+                    missionStatus: event.target.value as TriggerFields["missionStatus"],
+                  })
+                }
+              >
+                <option value="any">{t("automations.form.missionStatusAny")}</option>
+                <option value="done">{t("missions.status.done")}</option>
+                <option value="failed">{t("missions.status.failed")}</option>
+                <option value="canceled">{t("automations.form.missionStatusCanceled")}</option>
+              </select>
+            </label>
+          )}
+
+          {draft.triggerKind === "webhook" && (
+            <div className="field">
+              <span>{t("automations.form.webhookTitle")}</span>
+              {webhook ? (
+                <>
+                  <p className="settings-mono">{webhook.url}</p>
+                  <p className="field-hint">{t("automations.form.webhookHint")}</p>
+                  {webhook.token && (
+                    <input readOnly value={webhook.token} data-testid="webhook-token" />
+                  )}
+                  <button
+                    type="button"
+                    className="cta-button"
+                    disabled={webhookBusy}
+                    onClick={() => void rotateWebhookToken()}
+                  >
+                    {t("automations.form.webhookRotate")}
+                  </button>
+                </>
+              ) : (
+                <p className="field-hint">{t("automations.form.webhookSaveFirst")}</p>
+              )}
+            </div>
+          )}
+
           <label className="profile-tool profile-tool--switch">
             <input
               type="checkbox"
@@ -443,7 +614,13 @@ function AutomationForm({
             type="button"
             className="cta-button cta-primary"
             onClick={() => void submit()}
-            disabled={!draft.name.trim() || !draft.prompt.trim() || saving}
+            disabled={
+              !draft.name.trim() ||
+              !(actionKind === "mission"
+                ? (actionConfig.goal ?? draft.prompt).trim()
+                : draft.prompt.trim()) ||
+              saving
+            }
           >
             {saving ? t("automations.form.saving") : t("automations.form.save")}
           </button>

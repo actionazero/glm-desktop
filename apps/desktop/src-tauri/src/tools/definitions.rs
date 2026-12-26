@@ -139,6 +139,87 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         },
         ToolSpec {
             definition: ToolDefinition {
+                name: "git_commit".into(),
+                description: "Crée un commit Git dans le dossier de travail (message obligatoire ; add_all=true indexe toutes les modifications avant commit). Approbation requise.".into(),
+                parameters: schema(
+                    json!({
+                        "message": { "type": "string", "description": "Message de commit." },
+                        "add_all": { "type": "boolean", "description": "Indexer toutes les modifications avant le commit (défaut true)." }
+                    }),
+                    vec!["message"],
+                ),
+            },
+            requires_approval: true,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "git_branch".into(),
+                description: "Gère les branches Git : action=list (défaut, lecture seule), create (name requis) ou switch (name requis). Approbation requise.".into(),
+                parameters: schema(
+                    json!({
+                        "action": { "type": "string", "enum": ["list", "create", "switch"], "description": "Action sur les branches (défaut list)." },
+                        "name": { "type": "string", "description": "Nom de branche pour create/switch." }
+                    }),
+                    vec![],
+                ),
+            },
+            requires_approval: true,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "git_stash".into(),
+                description: "Gère le stash Git : action=list (défaut), push (message et include_untracked optionnels), pop ou apply. Approbation requise.".into(),
+                parameters: schema(
+                    json!({
+                        "action": { "type": "string", "enum": ["list", "push", "pop", "apply"], "description": "Action stash (défaut list)." },
+                        "message": { "type": "string", "description": "Message du stash pour push." },
+                        "include_untracked": { "type": "boolean", "description": "Inclure les fichiers non suivis (-u) pour push." }
+                    }),
+                    vec![],
+                ),
+            },
+            requires_approval: true,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "apply_patch".into(),
+                description: "Applique un patch unifié multi-fichiers de façon atomique (modifications, ajouts /dev/null, suppressions /dev/null) dans le dossier de travail : dry_run=true pour valider sans écrire, rollback automatique en cas d'échec d'écriture. Approbation requise.".into(),
+                parameters: schema(
+                    json!({
+                        "patch": { "type": "string", "description": "Diff unifié (format git standard avec hunks @@)." },
+                        "dry_run": { "type": "boolean", "description": "Valider et planifier sans écrire les fichiers." }
+                    }),
+                    vec!["patch"],
+                ),
+            },
+            requires_approval: true,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "run_tests".into(),
+                description: "Détecte la commande de test du projet (Cargo, pnpm/npm/yarn, pytest, go test) ou utilise command, l'exécute dans le bac à sable et renvoie un résumé structuré (réussite/échec, compteurs, code de sortie, extrait). Approbation requise.".into(),
+                parameters: schema(
+                    json!({
+                        "command": { "type": "string", "description": "Commande de test explicite (sinon détection automatique)." },
+                        "timeout": { "type": "number", "description": "Délai maximal en secondes (5–600, défaut 120)." }
+                    }),
+                    vec![],
+                ),
+            },
+            requires_approval: true,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
                 name: "code_index".into(),
                 description: "Indexe syntaxiquement un dépôt avec Tree-sitter (Rust, Python, JavaScript/TypeScript/TSX, Go, Java, Ruby, C, C++, Bash) : symboles (fonctions, méthodes, classes, structs, traits, types, constantes), imports et appels stockés dans SQLite. Indexation incrémentale (mtime/taille) ; force=true pour tout réindexer. Permet ensuite code_search de naviguer par symbole sans relire les fichiers entiers.".into(),
                 parameters: schema(
@@ -162,7 +243,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "code_search".into(),
-                description: "Recherche dans l'index syntaxique Tree-sitter : symboles par nom/qualifié/signature (kind optionnel : function, method, class, struct, trait, interface, enum, type, constant, module, macro), ou relations (relation=callers|callees pour le graphe d'appels, relation=impact pour les appelants transitifs avec profondeur, relation=context pour définitions + appelants + appelés + imports, relation=semantic pour une recherche sémantique locale (embeddings persistés), relation=ask pour une synthèse « Ask the repo » (symboles pertinents + appelants/appelés + tests probablement impactés), relation=imports, relation=snippet pour extraire le code source borné des meilleurs symboles sans relire le fichier, relation=file pour le plan d'un fichier indexé : symboles, imports et appels). Si le dépôt Git courant n'est pas encore indexé, il est indexé automatiquement avant la recherche. Renvoie fichier:ligne, kind et signature pour éviter de lire des fichiers entiers.".into(),
+                description: "Recherche dans l'index syntaxique Tree-sitter : symboles par nom/qualifié/signature (kind optionnel : function, method, class, struct, trait, interface, enum, type, constant, module, macro), ou relations (relation=callers|callees pour le graphe d'appels, relation=impact pour les appelants transitifs avec profondeur, relation=context pour définitions + appelants + appelés + imports, relation=semantic pour une recherche sémantique locale (embeddings persistés), relation=ask pour une synthèse « Ask the repo » (symboles pertinents + appelants/appelés + tests probablement impactés), relation=imports, relation=snippet pour extraire le code source borné des meilleurs symboles sans relire le fichier, relation=file pour le plan d'un fichier indexé : symboles, imports et appels, relation=references pour les usages et définitions d'un identifiant avec leur symbole englobant). Si le dépôt Git courant n'est pas encore indexé, il est indexé automatiquement avant la recherche. Renvoie fichier:ligne, kind et signature pour éviter de lire des fichiers entiers.".into(),
                 parameters: schema(
                     json!({
                         "query": {
@@ -175,8 +256,8 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
                         },
                         "relation": {
                             "type": "string",
-                            "enum": ["symbols", "callers", "callees", "impact", "context", "semantic", "ask", "imports", "snippet", "file"],
-                            "description": "symbols par défaut ; callers/callees pour les appels ; impact pour les appelants transitifs (analyse d'impact) ; context pour le contexte complet d'un symbole ; semantic pour la recherche sémantique locale ; ask pour la synthèse « Ask the repo » ; imports pour les imports ; snippet pour le code source borné des symboles ; file pour le plan d'un fichier (symboles, imports, appels)."
+                            "enum": ["symbols", "callers", "callees", "impact", "context", "semantic", "ask", "imports", "snippet", "file", "references"],
+                            "description": "symbols par défaut ; callers/callees pour les appels ; impact pour les appelants transitifs (analyse d'impact) ; context pour le contexte complet d'un symbole ; semantic pour la recherche sémantique locale ; ask pour la synthèse « Ask the repo » ; imports pour les imports ; snippet pour le code source borné des symboles ; file pour le plan d'un fichier (symboles, imports, appels) ; references pour les usages/définitions d'un identifiant."
                         },
                         "depth": {
                             "type": "integer",

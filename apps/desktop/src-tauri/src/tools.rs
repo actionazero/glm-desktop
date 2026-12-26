@@ -46,6 +46,8 @@ pub struct ToolSpec {
 mod definitions;
 mod execute;
 mod git;
+mod patch;
+mod test_runner;
 pub use definitions::definitions;
 #[cfg(test)]
 pub(crate) use execute::finalize_tool_execution;

@@ -8,7 +8,28 @@ GLM Desktop is an MIT-licensed Linux desktop application built with **Tauri 2, R
 It goes beyond chat: persistent missions, a fleet of headless CLI agents, supervised approvals,
 local model VRAM tiers and a signed supply chain.
 
-## What's new in 2.30.0
+## What's new in 2.31.0
+
+- **Missions 4.0**: fail-open LLM plan critique before execution (single re-plan on rejection,
+  `missions.planCritique` toggle), pre-merge diff review with blocking findings and manual re-run,
+  targeted resume of failed tasks (`mission_resume`), dependency DAG graph, side-by-side diff and
+  review panels in the Missions view.
+- **Automations 2.0**: mission-end triggers (status filter, context injected into the prompt),
+  secure local webhook trigger (`POST /webhook/<id>` on `127.0.0.1`, Secret Service token,
+  `X-GLM-Token`/Bearer, configurable port) and mission action (repo, goal, acceptance, verify
+  command, USD budget).
+- **Scoped headless API**: `--scoped-token <scopes>:<token>` with `read`/`write`/`missions`
+  scopes, per-token usage metrics, plus `/v1/code/search`, `/v1/rag/search`, `/v1/missions`,
+  `/v1/automations`, `/v1/automations/{id}/run` and `/v1/usage`.
+- **Agent tools (62 total)**: `git_commit`, `git_branch`, `git_stash`, multi-file `apply_patch`
+  (dry-run/rollback) and `run_tests` (Cargo/go/npm/pytest detection and counter parsing),
+  `code_search relation=references`, docstrings in embeddings and line-numbered code RAG chunks.
+- **Chat, vault and plugins**: session/period-filtered message search; age key rotation for
+  `.glmbackup` bundles and local/exported vaults; Plugin UI API v1 (`window.glmPlugin` namespaced
+  storage and explicit `commands:<name>` permissions); 11-group Ctrl+K palette with code symbols
+  and Git actions. SQLite schema v40.
+
+### 2.30.0
 
 - **Read-only Git tools for agents**: `git_status`, `git_diff` (staged, stat, validated ref range,
   path filter, bounded output) and `git_log` (limit, ref, path), 57 tools total. Direct `git`
@@ -69,7 +90,7 @@ local model VRAM tiers and a signed supply chain.
   planner capability is tracked per model; thinking can be set to Auto / Disabled / Enabled.
   `gemma4:e2b` and `lfm3:1.7b` both pass the 5-goal planner benchmark on a 16 GB RAM / 6 GB VRAM
   test machine (GTX 1660 Ti).
-- **Rich local toolbox**: 36 skills, 57 tools, 9 MCP servers, a read-only MCP gateway
+- **Rich local toolbox**: 36 skills, 62 tools, 9 MCP servers, a read-only MCP gateway
   (`glm-desktop --mcp`), hybrid tool routing (BM25 + `nomic-embed-text` embeddings through
   Ollama with local deterministic fallback, RRF), Tree-sitter code index, 15 service
   connectors, hybrid RAG, Piper/Whisper voice, Wayland Computer Use, optional gallery plugin
@@ -128,7 +149,7 @@ with a local Flatpak build.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.30.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.31.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor
 ```

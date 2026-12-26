@@ -133,6 +133,46 @@ impl Backend for MockBackend {
             })
             .collect())
     }
+
+    async fn code_search(
+        &self,
+        query: &str,
+        relation: &str,
+        limit: u32,
+    ) -> Result<Value, ChatError> {
+        Ok(json!({
+            "relation": relation,
+            "limit": limit,
+            "results": [{ "name": query, "qualifiedName": query }]
+        }))
+    }
+
+    async fn rag_search(&self, query: &str, limit: u32) -> Result<Value, ChatError> {
+        Ok(json!({
+            "query": query,
+            "limit": limit,
+            "hits": [{ "name": "doc.txt", "content": query }]
+        }))
+    }
+
+    async fn missions_list(&self) -> Result<Value, ChatError> {
+        Ok(json!({ "missions": [{ "id": "m1", "status": "done" }] }))
+    }
+
+    async fn create_mission(&self, payload: Value) -> Result<Value, ChatError> {
+        if payload.get("goal").and_then(Value::as_str).is_none() {
+            return Err(ChatError::InvalidRequest("goal requis".into()));
+        }
+        Ok(json!({ "id": "m-new", "status": "running" }))
+    }
+
+    async fn automations_list(&self) -> Result<Value, ChatError> {
+        Ok(json!({ "automations": [{ "id": "auto-1", "name": "Veille" }] }))
+    }
+
+    async fn run_automation(&self, id: &str) -> Result<Value, ChatError> {
+        Ok(json!({ "automationId": id, "queued": false, "runId": "run-1" }))
+    }
 }
 
 struct TestServer {
@@ -163,6 +203,22 @@ impl TestServer {
         .await
     }
 
+    async fn start_with_scoped(scoped: Vec<ScopedToken>) -> Self {
+        let backend = Arc::new(MockBackend::default());
+        let listener = bind(0).await.expect("écoute");
+        let config = ServerConfig {
+            port: 0,
+            tokens: Vec::new(),
+            allowed_tools: Vec::new(),
+            tls: None,
+            scoped_tokens: scoped,
+        };
+        let running = start_with_listener(listener, backend.clone(), config)
+            .await
+            .expect("démarrage");
+        Self { running, backend }
+    }
+
     async fn start_with_config(
         tokens: Vec<String>,
         allowlist: &[&str],
@@ -175,6 +231,7 @@ impl TestServer {
             tokens,
             allowed_tools: allowlist.iter().map(|name| name.to_string()).collect(),
             tls,
+            scoped_tokens: Vec::new(),
         };
         let running = start_with_listener(listener, backend.clone(), config)
             .await
@@ -333,6 +390,7 @@ async fn non_local_clients_are_refused_without_a_token() {
         tokens: Vec::new(),
         allowed_tools: HashSet::new(),
         bind: "127.0.0.1:0".into(),
+        usage: Mutex::new(HashMap::new()),
     };
     let remote = SocketAddr::from(([203, 0, 113, 7], 4242));
     let error = authorize(&state, &HeaderMap::new(), remote.ip()).expect_err("refus");
@@ -340,9 +398,14 @@ async fn non_local_clients_are_refused_without_a_token() {
 
     let state = ServerState {
         backend,
-        tokens: vec!["secret".into()],
+        tokens: vec![TokenEntry {
+            token: "secret".into(),
+            label: "token-1".into(),
+            scopes: SCOPES.iter().map(|scope| scope.to_string()).collect(),
+        }],
         allowed_tools: HashSet::new(),
         bind: "127.0.0.1:0".into(),
+        usage: Mutex::new(HashMap::new()),
     };
     let mut headers = HeaderMap::new();
     headers.insert("authorization", "Bearer secret".parse().expect("entête"));
@@ -877,6 +940,7 @@ async fn an_occupied_port_is_reported_and_the_server_can_stop() {
             tokens: Vec::new(),
             allowed_tools: Vec::new(),
             tls: None,
+            scoped_tokens: Vec::new(),
         },
     )
     .await
@@ -1473,6 +1537,7 @@ async fn invalid_tls_material_is_rejected_before_starting() {
             port: 0,
             tokens: Vec::new(),
             allowed_tools: Vec::new(),
+            scoped_tokens: Vec::new(),
             tls: Some(TlsConfig {
                 cert_pem: b"pas un certificat".to_vec(),
                 key_pem: b"pas une cle".to_vec(),
@@ -1482,4 +1547,146 @@ async fn invalid_tls_material_is_rejected_before_starting() {
     .await
     .expect_err("TLS invalide");
     assert!(matches!(error, ServerError::Tls(_)), "{error}");
+}
+
+#[test]
+fn scoped_token_parser_validates_scopes_and_token() {
+    let parsed = parse_scoped_token("read,write:secret").expect("parse");
+    assert_eq!(parsed.token, "secret");
+    assert_eq!(parsed.scopes, vec!["read", "write"]);
+    assert!(parse_scoped_token("read,telepathie:secret").is_err());
+    assert!(parse_scoped_token("read:").is_err());
+    assert!(parse_scoped_token("secret").is_err());
+    assert!(parse_scoped_token(":secret").is_err());
+}
+
+#[tokio::test]
+async fn scoped_tokens_restrict_routes_and_usage_is_per_token() {
+    let server = TestServer::start_with_scoped(vec![
+        ScopedToken {
+            token: "read-only-token".into(),
+            scopes: vec!["read".into()],
+        },
+        ScopedToken {
+            token: "writer-token".into(),
+            scopes: vec!["write".into()],
+        },
+        ScopedToken {
+            token: "mission-token".into(),
+            scopes: vec!["read".into(), "missions".into()],
+        },
+    ])
+    .await;
+    let client = TestServer::client();
+
+    // read peut lister les modèles et les endpoints étendus.
+    let models = client
+        .get(server.url("/v1/models"))
+        .bearer_auth("read-only-token")
+        .send()
+        .await
+        .expect("models");
+    assert_eq!(models.status(), StatusCode::OK);
+
+    // read ne peut pas lancer de génération.
+    let forbidden = client
+        .post(server.url("/v1/chat/completions"))
+        .bearer_auth("read-only-token")
+        .json(&json!({"model": "mock/echo", "messages": [{"role": "user", "content": "x"}]}))
+        .send()
+        .await
+        .expect("chat");
+    assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+
+    // write peut générer mais pas lire les missions.
+    let chat = client
+        .post(server.url("/v1/chat/completions"))
+        .bearer_auth("writer-token")
+        .json(&json!({"model": "mock/echo", "messages": [{"role": "user", "content": "x"}]}))
+        .send()
+        .await
+        .expect("chat write");
+    assert_eq!(chat.status(), StatusCode::OK);
+    let missions_forbidden = client
+        .get(server.url("/v1/missions"))
+        .bearer_auth("writer-token")
+        .send()
+        .await
+        .expect("missions");
+    assert_eq!(missions_forbidden.status(), StatusCode::FORBIDDEN);
+
+    // Endpoints étendus avec scope read / missions.
+    for path in [
+        "/v1/missions",
+        "/v1/automations",
+        "/v1/code/search?q=alpha",
+        "/v1/rag/search?q=test",
+    ] {
+        let response = client
+            .get(server.url(path))
+            .bearer_auth("mission-token")
+            .send()
+            .await
+            .expect(path);
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        let payload: Value = response.json().await.expect("json");
+        assert!(payload.is_object(), "{path} : {payload}");
+    }
+    let created = client
+        .post(server.url("/v1/missions"))
+        .bearer_auth("mission-token")
+        .json(&json!({"goal": "But", "repo": "/repo"}))
+        .send()
+        .await
+        .expect("create mission");
+    assert_eq!(created.status(), StatusCode::OK);
+    let created_read = client
+        .post(server.url("/v1/missions"))
+        .bearer_auth("read-only-token")
+        .json(&json!({"goal": "But", "repo": "/repo"}))
+        .send()
+        .await
+        .expect("create mission read");
+    assert_eq!(created_read.status(), StatusCode::FORBIDDEN);
+
+    let run = client
+        .post(server.url("/v1/automations/auto-1/run"))
+        .bearer_auth("mission-token")
+        .send()
+        .await
+        .expect("run automation");
+    assert_eq!(run.status(), StatusCode::OK);
+    let run_forbidden = client
+        .post(server.url("/v1/automations/auto-1/run"))
+        .bearer_auth("read-only-token")
+        .send()
+        .await
+        .expect("run forbidden");
+    assert_eq!(run_forbidden.status(), StatusCode::FORBIDDEN);
+
+    let usage = client
+        .get(server.url("/v1/usage"))
+        .bearer_auth("read-only-token")
+        .send()
+        .await
+        .expect("usage");
+    assert_eq!(usage.status(), StatusCode::OK);
+    let usage: Value = usage.json().await.expect("usage json");
+    let tokens = usage
+        .get("tokens")
+        .and_then(Value::as_array)
+        .expect("tokens");
+    let writer = tokens
+        .iter()
+        .find(|entry| entry.get("label").and_then(Value::as_str) == Some("token-2"))
+        .expect("writer token");
+    assert!(
+        writer
+            .get("chatRequests")
+            .and_then(Value::as_u64)
+            .unwrap_or(0)
+            >= 1
+    );
+    assert!(tokens.iter().all(|entry| entry.get("token").is_none()));
+    server.stop().await;
 }

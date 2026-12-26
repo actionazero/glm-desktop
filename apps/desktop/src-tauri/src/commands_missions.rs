@@ -35,6 +35,24 @@ pub fn mission_cancel(state: State<'_, AppState>, id: String) -> Result<MissionD
 }
 
 #[tauri::command(async)]
+pub async fn mission_resume(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<MissionDetail, String> {
+    let mission = state.missions.resume_failed(&app, &state, &id).await?;
+    Ok(mission.detail(&state.db))
+}
+
+#[tauri::command(async)]
+pub async fn mission_review_diff(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<glm_agents::MergeReview, String> {
+    state.missions.review_mission_diff(&state, &id).await
+}
+
+#[tauri::command(async)]
 pub fn mission_lessons_list(
     state: State<'_, AppState>,
     repo: Option<String>,
@@ -699,6 +717,8 @@ mod tests {
                 kind: "created".into(),
                 message: "Créée & prête".into(),
             }],
+            plan_critique: None,
+            review: None,
         };
         let html = build_mission_html(&detail);
         assert!(

@@ -23,6 +23,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["protocol-asset"] }
+axum = "0.8"
 async-trait = "0.1.92"
 serde.workspace = true
 serde_json.workspace = true
@@ -42,7 +43,7 @@ chrono = "0.4"
 base64 = "0.22"
 tauri-plugin-dialog = "2"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
-tokio = { version = "1", features = ["rt-multi-thread", "time", "macros", "process"] }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "macros", "process", "net"] }
 scraper = "0.29.0"
 pdf-extract = "0.12.1"
 calamine = "0.40.0"

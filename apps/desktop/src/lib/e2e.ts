@@ -174,6 +174,34 @@ const PALETTE_GROUPS = [
     ],
   },
   {
+    kind: "symbols",
+    items: [
+      {
+        id: "symbol:src/lib.rs:3:gamma",
+        title: "gamma",
+        subtitle: "src/lib.rs:3 · function · rust",
+        group: "symbols",
+        sessionId: null,
+        messageId: null,
+        target: "studio",
+      },
+    ],
+  },
+  {
+    kind: "git",
+    items: [
+      {
+        id: "git:status",
+        title: "Git : état du dépôt",
+        subtitle: "git status · modifications en cours",
+        group: "git",
+        sessionId: null,
+        messageId: null,
+        target: "studio",
+      },
+    ],
+  },
+  {
     kind: "settings",
     items: [
       {

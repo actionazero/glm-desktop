@@ -85,6 +85,16 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.31.0" date="2026-12-26">
+      <description>
+        <ul>
+          <li>Missions 4.0: LLM plan critique, pre-merge diff review, targeted resume, DAG and side-by-side diff</li>
+          <li>Automations 2.0: secure local webhooks, mission-end triggers, mission action</li>
+          <li>Scoped headless API, git_commit/git_branch/git_stash/apply_patch/run_tests tools (62 total)</li>
+          <li>Code references and docstrings, age key rotation, Plugin UI API v1, 11-group palette</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.30.0" date="2026-12-26">
       <description>
         <ul>

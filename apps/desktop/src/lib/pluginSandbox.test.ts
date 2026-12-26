@@ -3,7 +3,10 @@ import {
   allowedCommandsFor,
   buildHostSnapshot,
   checkPluginInvoke,
+  declaredCommandFromPermission,
   isSandboxMessage,
+  pluginStorageKey,
+  validateStorageKey,
 } from "./pluginSandbox";
 
 describe("plugin sandbox allowlist", () => {
@@ -35,6 +38,17 @@ describe("plugin sandbox allowlist", () => {
     expect(checkPluginInvoke("images_list", {}, ["read"])).toContain("non autorisée");
     expect(checkPluginInvoke("get_settings", {}, ["read"])).toBeNull();
     expect(checkPluginInvoke("", {}, permissions)).toBe("Commande Tauri invalide.");
+    expect(checkPluginInvoke("custom_action", {}, ["commands:custom_action"])).toBeNull();
+    expect(checkPluginInvoke("custom_action", {}, ["commands:Custom!"])).toContain("non autorisée");
+    expect(checkPluginInvoke("plugin_ui_views", {}, ["commands:plugin_ui_views"])).toContain(
+      "non autorisée",
+    );
+    expect(declaredCommandFromPermission("commands:images_list")).toBe("images_list");
+    expect(declaredCommandFromPermission("commands:-mauvais")).toBeNull();
+    expect(declaredCommandFromPermission("gallery")).toBeNull();
+    expect(validateStorageKey("theme.mode")).toBeNull();
+    expect(validateStorageKey("../secret")).toContain("invalide");
+    expect(pluginStorageKey("plugin-a", "k")).toBe("glm-plugin-storage:plugin-a:k");
   });
 
   it("construit un snapshot sérialisable sans fonctions de l'hôte", () => {

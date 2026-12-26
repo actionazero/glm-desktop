@@ -897,6 +897,14 @@ export interface MissionDetail {
   replans: number;
   cost: MissionCost;
   events?: MissionEvent[];
+  planCritique?: PlanCritique | null;
+  review?: MergeReview | null;
+}
+
+export interface PlanCritique {
+  verdict: string;
+  summary: string;
+  issues: string[];
 }
 
 export interface MergeReviewFinding {
@@ -1388,9 +1396,28 @@ export interface AutomationTriggerConfig {
   eventKind?: string;
   path?: string;
   events?: string[];
+  status?: "done" | "failed" | "canceled" | "any";
 }
 
-export type AutomationTriggerKind = "cron" | "interval" | "connector" | "file";
+export type AutomationTriggerKind =
+  "cron" | "interval" | "connector" | "file" | "mission" | "webhook";
+
+export interface AutomationActionConfig {
+  repo?: string;
+  goal?: string;
+  acceptance?: string;
+  verifyCommand?: string;
+  budgetUsd?: number;
+}
+
+export type AutomationActionKind = "prompt" | "mission";
+
+export interface WebhookInfo {
+  url: string;
+  configured: boolean;
+  port: number;
+  token?: string | null;
+}
 
 /** Automatisation planifiée. */
 export interface AutomationRecord {
@@ -1407,6 +1434,8 @@ export interface AutomationRecord {
   lastRunAt: number | null;
   createdAt: number;
   updatedAt: number;
+  actionKind?: AutomationActionKind;
+  actionConfig?: AutomationActionConfig;
 }
 
 export interface AutomationInput {
@@ -1418,6 +1447,8 @@ export interface AutomationInput {
   triggerKind: AutomationTriggerKind;
   triggerConfig: AutomationTriggerConfig;
   enabled: boolean;
+  actionKind?: AutomationActionKind;
+  actionConfig?: AutomationActionConfig;
 }
 
 export type AutomationRunStatus = "queued" | "running" | "done" | "failed" | "stopped";
@@ -1798,6 +1829,8 @@ export type PaletteGroupKind =
   | "connections"
   | "automations"
   | "prompts"
+  | "symbols"
+  | "git"
   | "settings";
 
 export interface PaletteItem {

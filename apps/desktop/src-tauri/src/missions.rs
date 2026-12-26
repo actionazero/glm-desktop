@@ -287,6 +287,23 @@ pub async fn plan_for_mission(
     repo: &str,
     mission_id: Option<&str>,
 ) -> Result<FleetPlan, String> {
+    Ok(
+        plan_for_mission_with_critique(state, mission, repo, mission_id)
+            .await?
+            .0,
+    )
+}
+
+/// Planifie puis critique le plan (second passage LLM). Si le critique rejette
+/// le plan et que `missions.planCritique` n'est pas `"false"`, un unique
+/// re-plan est demandé en intégrant les problèmes signalés. La critique est
+/// fail-open : une erreur du critique n'empêche jamais de planifier.
+pub async fn plan_for_mission_with_critique(
+    state: &AppState,
+    mission: &str,
+    repo: &str,
+    mission_id: Option<&str>,
+) -> Result<(FleetPlan, Option<fleet_planner::PlanCritique>), String> {
     crate::commands::ensure_budget(&state.db, false)?;
     let (provider, provider_id, model) = fleet_planner::resolve_planner_target(state, None, None)
         .await
@@ -306,15 +323,67 @@ pub async fn plan_for_mission(
         current_session(state),
         provider_id.clone(),
     );
-    plan_with_provider(
+    let roles = available_roles(state);
+    let lessons = repo_lessons(state, repo);
+    let options =
+        fleet_planner::planner_sampling_options(provider.as_ref(), &state.db, &provider_id, &model);
+    let plan = fleet_planner::plan_mission_with_provider_with_lessons(
         provider.as_ref(),
-        &provider_id,
         &model,
-        state,
         mission,
         repo,
+        &roles,
+        &lessons,
+        options.clone(),
+    )
+    .await?;
+    let critique_enabled = state
+        .db
+        .get_setting("missions.planCritique")
+        .ok()
+        .flatten()
+        .map(|value| value.trim() != "false")
+        .unwrap_or(true);
+    if !critique_enabled {
+        return Ok((plan, None));
+    }
+    let critique = match fleet_planner::critique_plan_with_provider(
+        provider.as_ref(),
+        &model,
+        mission,
+        repo,
+        &plan,
+        options.clone(),
     )
     .await
+    {
+        Ok(critique) => critique,
+        Err(_) => return Ok((plan, None)),
+    };
+    if critique.verdict != "reject" || critique.issues.is_empty() {
+        return Ok((plan, Some(critique)));
+    }
+    let mut revised_mission = format!(
+        "{mission}\n\nUn critique a rejeté le plan précédent. Corrige impérativement ces points dans le nouveau plan :\n- {}",
+        critique.issues.join("\n- ")
+    );
+    if revised_mission.chars().count() > 10_000 {
+        revised_mission = revised_mission.chars().take(10_000).collect();
+    }
+    match fleet_planner::plan_mission_with_provider_with_lessons(
+        provider.as_ref(),
+        &model,
+        &revised_mission,
+        repo,
+        &roles,
+        &lessons,
+        options,
+    )
+    .await
+    {
+        Ok(revised) => Ok((revised, Some(critique))),
+        Err(_) => Ok((plan, Some(critique))),
+    }
 }
 
 fn current_session(state: &AppState) -> Option<String> {
@@ -325,6 +394,7 @@ fn current_session(state: &AppState) -> Option<String> {
         .and_then(|session| session.clone())
 }
 
+#[cfg(test)]
 pub async fn plan_with_provider(
     provider: &dyn Provider,
     provider_id: &str,

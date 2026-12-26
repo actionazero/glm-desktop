@@ -556,6 +556,8 @@ mod tests {
             trigger_config: serde_json::json!({ "minutes": 60 }),
             enabled: true,
             next_run_at: None,
+            action_kind: "prompt".into(),
+            action_config: serde_json::json!({}),
         })
         .expect("automatisation");
         db.save_prompt(&PromptInput {
@@ -586,6 +588,8 @@ mod tests {
                 trigger_config: serde_json::json!({ "expression": "0 8 * * *" }),
                 enabled: true,
                 next_run_at: None,
+                action_kind: "prompt".into(),
+                action_config: serde_json::json!({}),
             })
             .expect("automatisation");
         let (run_id, content) = run_with_provider(

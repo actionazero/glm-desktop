@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use glm_llm::provider::ChatStream;
 use glm_llm::{Message, SamplingOptions, ToolDefinition};
 use glm_memory::Db;
-use glm_server::{Backend, ChatError, ModelEntry, ServerConfig, ServerError};
+use glm_server::{Backend, ChatError, ModelEntry, ScopedToken, ServerConfig, ServerError};
 use tokio_util::sync::CancellationToken;
 
 use crate::args::{take_value, unknown, Global};
@@ -17,6 +17,7 @@ use crate::provider::{list_all_models, open_db, resolve_target};
 pub struct ServeArgs {
     pub port: u16,
     pub tokens: Vec<String>,
+    pub scoped_tokens: Vec<ScopedToken>,
     pub tls_cert: Option<String>,
     pub tls_key: Option<String>,
 }
@@ -26,6 +27,7 @@ impl Default for ServeArgs {
         Self {
             port: glm_server::DEFAULT_PORT,
             tokens: Vec::new(),
+            scoped_tokens: Vec::new(),
             tls_cert: None,
             tls_key: None,
         }
@@ -48,6 +50,19 @@ pub fn parse_serve(args: &[String]) -> Result<ServeArgs, String> {
                 let token = value.trim();
                 if !token.is_empty() && !parsed.tokens.iter().any(|existing| existing == token) {
                     parsed.tokens.push(token.to_string());
+                }
+            }
+            "--scoped-token" => {
+                let value = take_value(args, &mut index, "--scoped-token")?;
+                let parsed_token = glm_server::parse_scoped_token(&value)?;
+                if !parsed_token.token.is_empty()
+                    && !parsed
+                        .scoped_tokens
+                        .iter()
+                        .any(|existing| existing.token == parsed_token.token)
+                    && !parsed.tokens.contains(&parsed_token.token)
+                {
+                    parsed.scoped_tokens.push(parsed_token);
                 }
             }
             "--tls-cert" => {
@@ -185,6 +200,111 @@ impl Backend for CliBackend {
             .map(|text| glm_memory::local_embedding(text))
             .collect())
     }
+
+    async fn code_search(
+        &self,
+        query: &str,
+        relation: &str,
+        limit: u32,
+    ) -> Result<serde_json::Value, ChatError> {
+        let db = &self.db;
+        match relation {
+            "semantic" => {
+                let scored = db
+                    .code_semantic_symbols(None, query, limit)
+                    .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+                Ok(serde_json::json!({
+                    "relation": "semantic",
+                    "results": scored.into_iter().map(|(score, symbol)| serde_json::json!({
+                        "filePath": symbol.file_path, "language": symbol.language,
+                        "kind": symbol.kind, "name": symbol.name,
+                        "qualifiedName": symbol.qualified_name, "line": symbol.line,
+                        "endLine": symbol.end_line, "signature": symbol.signature, "score": score,
+                    })).collect::<Vec<_>>()
+                }))
+            }
+            "file" => {
+                let files = db
+                    .code_files_matching(None, query, limit)
+                    .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+                Ok(serde_json::json!({
+                    "relation": "file",
+                    "results": files.into_iter().map(|(root, path, language)| serde_json::json!({
+                        "root": root, "path": path, "language": language
+                    })).collect::<Vec<_>>()
+                }))
+            }
+            "references" => {
+                let refs = db
+                    .code_references_for_symbol(None, query, limit)
+                    .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+                Ok(serde_json::json!({
+                    "relation": "references",
+                    "results": refs.into_iter().map(|reference| serde_json::json!({
+                        "filePath": reference.file_path, "language": reference.language,
+                        "name": reference.name, "container": reference.container,
+                        "line": reference.line,
+                    })).collect::<Vec<_>>()
+                }))
+            }
+            _ => {
+                let symbols = db
+                    .code_search_symbols(None, query, None, limit)
+                    .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+                Ok(serde_json::json!({
+                    "relation": "symbols",
+                    "results": symbols.into_iter().map(|symbol| serde_json::json!({
+                        "filePath": symbol.file_path, "language": symbol.language,
+                        "kind": symbol.kind, "name": symbol.name,
+                        "qualifiedName": symbol.qualified_name, "line": symbol.line,
+                        "endLine": symbol.end_line, "signature": symbol.signature,
+                    })).collect::<Vec<_>>()
+                }))
+            }
+        }
+    }
+
+    async fn rag_search(&self, query: &str, limit: u32) -> Result<serde_json::Value, ChatError> {
+        let hits = self
+            .db
+            .search_document_chunks_fts(query, limit)
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+        Ok(serde_json::json!({
+            "query": query,
+            "hits": hits.into_iter().map(|hit| serde_json::json!({
+                "documentId": hit.document_id, "name": hit.name, "path": hit.path,
+                "seq": hit.seq, "section": hit.section, "page": hit.page,
+                "bm25": hit.bm25, "content": hit.content,
+            })).collect::<Vec<_>>()
+        }))
+    }
+
+    async fn missions_list(&self) -> Result<serde_json::Value, ChatError> {
+        let raw = self
+            .db
+            .list_mission_states()
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+        let missions = raw
+            .into_iter()
+            .filter_map(|state| serde_json::from_str::<serde_json::Value>(&state).ok())
+            .map(|state| {
+                serde_json::json!({
+                    "id": state.get("id"), "goal": state.get("goal"),
+                    "status": state.get("status"), "repo": state.get("repo"),
+                    "createdAt": state.get("createdAt"), "updatedAt": state.get("updatedAt"),
+                })
+            })
+            .collect::<Vec<_>>();
+        Ok(serde_json::json!({ "missions": missions }))
+    }
+
+    async fn automations_list(&self) -> Result<serde_json::Value, ChatError> {
+        let automations = self
+            .db
+            .list_automations()
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+        Ok(serde_json::json!({ "automations": automations }))
+    }
 }
 
 fn runtime() -> Result<tokio::runtime::Runtime, String> {
@@ -199,10 +319,12 @@ pub fn run(global: &Global, args: &[String]) -> ExitCode {
         Ok(parsed) => parsed,
         Err(error) if error == "help" => {
             println!(
-                "Usage : glm serve [--port 8765] [--token <jeton>]... [--tls-cert <pem> --tls-key <pem>]\n\
+                "Usage : glm serve [--port 8765] [--token <jeton>]... [--scoped-token <portées>:<jeton>]...\n\
+                 [--tls-cert <pem> --tls-key <pem>]\n\
                  Écoute 127.0.0.1 uniquement. Sans jeton, seules les connexions locales \
-                 sont acceptées. --token est répétable ; les jetons peuvent aussi venir de \
-                 GLM_SERVER_TOKENS (séparés par des virgules) ou GLM_SERVER_TOKEN. \
+                 sont acceptées. --token est répétable (accès complet) ; --scoped-token limite \
+                 un jeton à read, write et/ou missions (ex. --scoped-token read:sk-…). \
+                 Les jetons pleins peuvent aussi venir de GLM_SERVER_TOKENS ou GLM_SERVER_TOKEN. \
                  TLS active HTTPS avec le certificat et la clé PEM fournis."
             );
             return ExitCode::SUCCESS;
@@ -253,6 +375,7 @@ pub fn run(global: &Global, args: &[String]) -> ExitCode {
             tokens: tokens.clone(),
             allowed_tools: allowlist,
             tls,
+            scoped_tokens: parsed.scoped_tokens.clone(),
         };
         let server = match glm_server::start(backend, config).await {
             Ok(server) => server,
@@ -280,7 +403,7 @@ pub fn run(global: &Global, args: &[String]) -> ExitCode {
             println!("TLS : actif (HTTPS, certificat PEM fourni)");
         }
         println!(
-            "Endpoints : /health · /v1/models · /v1/chat/completions · /v1/completions · /v1/embeddings"
+            "Endpoints : /health · /v1/models · /v1/chat/completions · /v1/completions · /v1/embeddings · /v1/code/search · /v1/rag/search · /v1/missions · /v1/automations · /v1/usage"
         );
         println!(
             "Outils exposés : {} (allowlist lue au démarrage)",
@@ -322,6 +445,24 @@ mod tests {
     fn empty_tokens_mean_no_authentication() {
         let parsed = parse_serve(&args(&["--token", ""])).expect("analyse");
         assert!(parsed.tokens.is_empty());
+    }
+
+    #[test]
+    fn parses_scoped_tokens_and_rejects_invalid_scopes() {
+        let parsed = parse_serve(&args(&[
+            "--scoped-token",
+            "read,missions:lecteur-secret",
+            "--token",
+            "complet",
+        ]))
+        .expect("analyse");
+        assert_eq!(parsed.scoped_tokens.len(), 1);
+        assert_eq!(parsed.scoped_tokens[0].token, "lecteur-secret");
+        assert_eq!(parsed.scoped_tokens[0].scopes, vec!["read", "missions"]);
+        assert_eq!(parsed.tokens, vec!["complet"]);
+        assert!(parse_serve(&args(&["--scoped-token", "read:complet"])).is_ok());
+        assert!(parse_serve(&args(&["--scoped-token", "admin:secret"])).is_err());
+        assert!(parse_serve(&args(&["--scoped-token", "sans-deux-points"])).is_err());
     }
 
     #[test]

@@ -815,6 +815,8 @@ fn automatisations_crud_file_et_historique_persistes() {
                 trigger_config: serde_json::json!({ "expression": "0 9 * * *" }),
                 enabled: true,
                 next_run_at: Some(1_000),
+                action_kind: "prompt".into(),
+                action_config: serde_json::json!({}),
             })
             .expect("création");
         automation_id = saved.id.clone();
@@ -884,6 +886,8 @@ fn automatisations_valident_le_profil_et_le_declencheur() {
         trigger_config: serde_json::json!({}),
         enabled: true,
         next_run_at: None,
+        action_kind: "prompt".into(),
+        action_config: serde_json::json!({}),
     };
     assert!(db.save_automation(&input).is_err());
     input.trigger_kind = "interval".into();
@@ -908,6 +912,8 @@ fn recuperation_marque_les_executions_interrompues() {
             trigger_config: serde_json::json!({ "minutes": 5 }),
             enabled: true,
             next_run_at: Some(0),
+            action_kind: "prompt".into(),
+            action_config: serde_json::json!({}),
         })
         .expect("création");
     let run = db

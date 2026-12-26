@@ -124,7 +124,10 @@ pub fn server_status(state: State<'_, AppState>) -> ServerStatus {
 #[tauri::command]
 pub async fn server_start(state: State<'_, AppState>) -> Result<ServerStatus, String> {
     let allowed_tools = effective_allowlist(&state);
-    state.server.start(state.db.clone(), allowed_tools).await
+    state
+        .server
+        .start(state.inner().clone(), allowed_tools)
+        .await
 }
 
 #[tauri::command]

@@ -8,7 +8,7 @@ impl Db {
         let mut statement = connection.prepare(
             "SELECT id, name, description, prompt, profile_id, trigger_kind,
                     trigger_config, enabled, cursor, next_run_at, last_run_at,
-                    created_at, updated_at
+                    created_at, updated_at, action_kind, action_config
              FROM automations ORDER BY enabled DESC, updated_at DESC",
         )?;
         let rows = statement.query_map([], map_automation)?;
@@ -25,7 +25,7 @@ impl Db {
             .query_row(
                 "SELECT id, name, description, prompt, profile_id, trigger_kind,
                         trigger_config, enabled, cursor, next_run_at, last_run_at,
-                        created_at, updated_at
+                        created_at, updated_at, action_kind, action_config
                  FROM automations WHERE id = ?1",
                 [id],
                 map_automation,
@@ -36,7 +36,17 @@ impl Db {
     pub fn save_automation(&self, input: &AutomationInput) -> Result<Automation, MemoryError> {
         let name = input.name.trim();
         let prompt = input.prompt.trim();
-        if name.is_empty() || prompt.is_empty() {
+        let action_kind = if input.action_kind.trim().is_empty() {
+            "prompt"
+        } else {
+            input.action_kind.trim()
+        };
+        if !matches!(action_kind, "prompt" | "mission") {
+            return Err(MemoryError::Invalid(
+                "Action inconnue (prompt ou mission).".into(),
+            ));
+        }
+        if name.is_empty() || (prompt.is_empty() && action_kind != "mission") {
             return Err(MemoryError::Invalid(
                 "Le nom et le prompt de l'automatisation sont obligatoires.".into(),
             ));
@@ -48,10 +58,10 @@ impl Db {
         }
         if !matches!(
             input.trigger_kind.as_str(),
-            "cron" | "interval" | "connector" | "file"
+            "cron" | "interval" | "connector" | "file" | "mission" | "webhook"
         ) {
             return Err(MemoryError::Invalid(
-                "Déclencheur inconnu (cron, interval, connector ou file).".into(),
+                "Déclencheur inconnu (cron, interval, connector, file, mission ou webhook).".into(),
             ));
         }
         if input.profile_id.is_some()
@@ -64,6 +74,8 @@ impl Db {
             ));
         }
         let trigger_config = serde_json::to_string(&input.trigger_config)
+            .map_err(|error| MemoryError::Invalid(error.to_string()))?;
+        let action_config = serde_json::to_string(&input.action_config)
             .map_err(|error| MemoryError::Invalid(error.to_string()))?;
         let now = now_ms();
         let connection = self.lock()?;
@@ -86,8 +98,8 @@ impl Db {
             "INSERT INTO automations
                 (id, name, description, prompt, profile_id, trigger_kind,
                  trigger_config, enabled, cursor, next_run_at, last_run_at,
-                 created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, NULL, ?10, ?11)
+                 created_at, updated_at, action_kind, action_config)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, NULL, ?10, ?11, ?12, ?13)
              ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name,
                 description = excluded.description,
@@ -97,7 +109,9 @@ impl Db {
                 trigger_config = excluded.trigger_config,
                 enabled = excluded.enabled,
                 next_run_at = excluded.next_run_at,
-                updated_at = excluded.updated_at",
+                updated_at = excluded.updated_at,
+                action_kind = excluded.action_kind,
+                action_config = excluded.action_config",
             params![
                 id,
                 name,
@@ -109,7 +123,9 @@ impl Db {
                 input.enabled as i64,
                 input.next_run_at,
                 created_at,
-                now
+                now,
+                action_kind,
+                action_config
             ],
         )?;
         drop(connection);

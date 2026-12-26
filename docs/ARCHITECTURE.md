@@ -1176,6 +1176,94 @@ la flotte) sont désormais câblés côté UI.
   `lib/vault.ts` avec mocks E2E et tests unitaires/E2E.
 
 
+## 2.31.0 — Missions 4.0 (critique du plan, revue de diff, reprise ciblée)
+
+- `fleet_planner::PlanCritique`, `parse_plan_critique` et
+  `critique_plan_with_provider` évaluent le plan avant exécution ;
+  `missions::plan_for_mission_with_critique` applique la critique en fail-open,
+  re-planifie une seule fois en cas de rejet (`verdict == reject`) et respecte
+  l'interrupteur `missions.planCritique` (défaut activé). La critique est
+  persistée dans `MissionState::plan_critique` et exposée par `MissionDetail`.
+- `mission_runtime::run_verification` lance la revue de diff pré-merge
+  (`missions.diffReview`, défaut activé) via `sample_merge_review` et stocke
+  `MergeReview` dans `MissionState::review` avec un événement dédié ;
+  `review_mission_diff` relance la revue à la demande.
+- `resume_failed` remet en file uniquement les tâches en échec/annulées, retire
+  les tâches `__verification__`, réinitialise le statut et poursuit le DAG sans
+  ré-exécuter les tâches réussies (commande `mission_resume`).
+- UI Missions : graphe DAG SVG des dépendances (`MissionDag`), bascule diff
+  unifié/côte à côte (`parseUnifiedDiff`/`sideBySideRows`), critique du plan,
+  constats de revue et boutons Reprendre / Relancer la revue.
+
+## 2.31.0 — Automatisations 2.0 et webhook local
+
+- `TriggerSpec::Mission { status }` (statuts `done`/`failed`/`canceled`/`any`)
+  et `TriggerSpec::Webhook` ; `notify_mission_finished` appelé en fin de mission
+  par `finish_mission` avec un contexte de déclencheur injecté dans le prompt.
+- Action `mission` (`execute_mission_action`) : `action_kind`/`action_config`
+  stockent dépôt, objectif, critères d'acceptation, commande de vérification et
+  budget ; la mission créée réutilise le moteur interne.
+- Serveur webhook local axum lié à `glm_server::BIND_ADDR` (`127.0.0.1`) sur
+  `automations.webhookPort` (défaut 38761), route `POST /webhook/{id}` ; jeton
+  aléatoire stocké dans le Secret Service (`webhook/<id>`), vérifié en temps
+  constant via `X-GLM-Token` ou `Authorization: Bearer`, rotation/révocation
+  par `automation_webhook_token_reset`/`_clear` et URL via
+  `automation_webhook_info`.
+- UI Automatisations : déclencheurs `mission`/`webhook`, sélection d'action
+  `prompt`/`mission` et champs de configuration de mission, affichage de l'URL
+  et du jeton webhook.
+
+## 2.31.0 — API headless à portées et endpoints étendus
+
+- `ServerConfig::scoped_tokens` (`ScopedToken { token, scopes }`), validation
+  `parse_scoped_token` (`read`, `write`, `missions`), `require_scope` par route,
+  suivi `TokenUsage` par jeton (`/v1/usage` sans exposer les secrets). Les
+  jetons classiques `--token` conservent tous les droits.
+- Routes ajoutées : `GET /v1/code/search`, `GET /v1/rag/search`,
+  `GET|POST /v1/missions`, `GET /v1/automations`,
+  `POST /v1/automations/{id}/run`, `GET /v1/usage` ; le trait `Backend`
+  (`DesktopBackend` côté Tauri, backend SQLite côté `glm serve`) les implémente.
+- `glm serve` accepte `--scoped-token <portées>:<jeton>` et
+  `GLM_SERVER_SCOPED_TOKENS`.
+
+## 2.31.0 — Outils agents, références et RAG code
+
+- `tools/git.rs` : `git_commit`, `git_branch` (lister/créer/changer) et
+  `git_stash` (lister/pousser/appliquer/retirer) via `Command::new("git")`
+  sans shell, validations de noms de branche et de chemins.
+- `tools/patch.rs` : parseur/applicateur de diff unifié multi-fichiers
+  (`add`/`modify`/`delete`), `--dry-run`, contrôle des chemins et rollback en
+  cas d'échec de l'application ; outil `apply_patch` soumis à approbation.
+- `tools/test_runner.rs` : détection de la commande de test (Cargo, `go test`,
+  `package.json`, `pytest`) et parsing des compteurs (Rust, Node/Vitest, Go,
+  pytest) ; outil `run_tests` soumis à approbation et à la politique shell.
+- Schéma **v40** : table `code_references` (racine, fichier, langue, nom,
+  conteneur, ligne) + index, colonnes `automations.action_kind`/`action_config`
+  ; `replace_code_file` remplace les références et `code_references_for_symbol`
+  alimente `code_search relation=references`. Les docstrings (`code_symbols.doc`)
+  sont incluses dans les embeddings. Une réindexation unique est forcée pour
+  les dépôts antérieurs au schéma v40 (absence de références).
+- Chunks RAG de code : chaque section indique `ligne X` / `lignes X-Y`.
+- Recherche de messages : `search_messages_scoped`/`search_messages_hybrid_scoped`
+  filtrent par `session_id`, `since_ms` et `until_ms` (période 7/30 jours et
+  session active dans la barre latérale).
+
+## 2.31.0 — Rotation age, plugins UI v1 et palette
+
+- `backups::reencrypt_bundle` (commande `backup_reencrypt`),
+  `vault::reencrypt_vault`/`reencrypt_local_vault` (commandes
+  `vault_reencrypt`/`vault_local_reencrypt`) rechiffrent vers une nouvelle
+  phrase secrète ou les destinataires age configurés sans altérer les données ;
+  section « Rotation de clé age » dans Réglages → Données.
+- API plugins UI v1 : `window.glmPlugin = { version, storage, invoke }` dans
+  l'iframe sandbox ; `storage.get/set/remove` namespacé
+  `glm-plugin-storage:<plugin>:<clé>` (clé validée, valeur ≤ 10 000 caractères,
+  permission `storage`), permissions `commands:<nom>` validées côté
+  `glm-plugins` et `pluginSandbox.ts` (commandes `plugin_*` non délégables).
+- Palette Ctrl+K : groupes `symbols` (recherche de symboles indexés via
+  `db.code_search_symbols`) et `git` (actions statiques vers le Studio), portés
+  à 11 groupes et masqués en mode Essentiel.
+
 ## 2.30.0 — Outils Git en lecture seule
 
 - `tools/git.rs` : `git_status`, `git_diff`, `git_log` avec `Command::new("git")`

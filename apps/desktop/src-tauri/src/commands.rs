@@ -1716,23 +1716,41 @@ pub fn search_messages(
     state: State<'_, AppState>,
     query: String,
     limit: Option<u32>,
+    session_id: Option<String>,
+    since_ms: Option<i64>,
+    until_ms: Option<i64>,
 ) -> Result<Vec<StoredMessage>, String> {
     state
         .db
-        .search_messages(&query, limit.unwrap_or(20))
+        .search_messages_scoped(
+            &query,
+            limit.unwrap_or(20),
+            session_id.as_deref(),
+            since_ms,
+            until_ms,
+        )
         .map_err(failure)
 }
 
-/// Variante hybride (BM25 + rerank cosinus local) sans changer `search_messages`.
+/// Variante hybride (BM25 + rerank cosinus local), avec filtres session/date.
 #[tauri::command(async)]
 pub fn search_messages_hybrid(
     state: State<'_, AppState>,
     query: String,
     limit: Option<u32>,
+    session_id: Option<String>,
+    since_ms: Option<i64>,
+    until_ms: Option<i64>,
 ) -> Result<Vec<StoredMessage>, String> {
     state
         .db
-        .search_messages_hybrid(&query, limit.unwrap_or(20))
+        .search_messages_hybrid_scoped(
+            &query,
+            limit.unwrap_or(20),
+            session_id.as_deref(),
+            since_ms,
+            until_ms,
+        )
         .map_err(failure)
 }
 

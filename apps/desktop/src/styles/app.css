@@ -2166,3 +2166,28 @@ body.dots-talk .dot--speaking .dot-mouth {
   color: var(--text-1);
   border-radius: 2px;
 }
+
+.sidebar-search-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 8px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.sidebar-search-filters select {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-2);
+  color: var(--text-2);
+  font-size: 11px;
+}
+.sidebar-search-filters label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}

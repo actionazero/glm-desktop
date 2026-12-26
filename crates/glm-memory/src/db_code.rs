@@ -16,6 +16,9 @@ pub struct CodeSymbolRecord {
     pub line: u32,
     pub end_line: u32,
     pub signature: String,
+    /// Commentaire/docstring associé au symbole (utilisé pour l'embedding).
+    #[serde(default)]
+    pub doc: String,
 }
 
 /// Import extrait d'un fichier de code.
@@ -37,6 +40,18 @@ pub struct CodeCallRecord {
     pub language: String,
     pub caller: String,
     pub callee: String,
+    pub line: u32,
+}
+
+/// Occurrence d'un identifiant extraite par Tree-sitter (usage ou définition).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodeReferenceRecord {
+    pub file_path: String,
+    pub language: String,
+    pub name: String,
+    /// Symbole englobant (qualifié) ou vide au niveau du fichier.
+    pub container: String,
     pub line: u32,
 }
 
@@ -65,8 +80,8 @@ pub struct MissionLesson {
 
 fn symbol_embedding_haystack(symbol: &CodeSymbolRecord) -> String {
     format!(
-        "{} {} {} {}",
-        symbol.qualified_name, symbol.name, symbol.kind, symbol.signature
+        "{} {} {} {} {}",
+        symbol.qualified_name, symbol.name, symbol.kind, symbol.signature, symbol.doc
     )
 }
 
@@ -87,6 +102,7 @@ impl Db {
         symbols: &[CodeSymbolRecord],
         imports: &[CodeImportRecord],
         calls: &[CodeCallRecord],
+        references: &[CodeReferenceRecord],
     ) -> Result<(), MemoryError> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction()?;
@@ -160,8 +176,71 @@ impl Db {
                 ],
             )?;
         }
+        for reference in references {
+            transaction.execute(
+                "INSERT INTO code_references
+                    (file_id, root, file_path, language, name, container, line)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    file_id,
+                    root,
+                    path,
+                    language,
+                    reference.name,
+                    reference.container,
+                    reference.line
+                ],
+            )?;
+        }
         transaction.commit()?;
         Ok(())
+    }
+
+    /// Nombre de références indexées pour une racine (sert à déclencher une
+    /// réindexation unique après migration vers le schéma v40).
+    pub fn code_reference_count(&self, root: &str) -> Result<i64, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection.query_row(
+            "SELECT COUNT(*) FROM code_references WHERE root = ?1",
+            [root],
+            |row| row.get(0),
+        )?)
+    }
+
+    /// Occurrences d'un identifiant dans l'index (usages et définitions).
+    pub fn code_references_for_symbol(
+        &self,
+        root: Option<&str>,
+        symbol: &str,
+        limit: u32,
+    ) -> Result<Vec<CodeReferenceRecord>, MemoryError> {
+        let needle = symbol.trim().to_lowercase();
+        if needle.is_empty() {
+            return Ok(Vec::new());
+        }
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT file_path, language, name, container, line
+             FROM code_references
+             WHERE (?1 IS NULL OR root = ?1) AND lower(name) = ?2
+             ORDER BY file_path, line, container
+             LIMIT ?3",
+        )?;
+        let rows =
+            statement.query_map(params![root, needle, limit.clamp(1, 500) as i64], |row| {
+                Ok(CodeReferenceRecord {
+                    file_path: row.get(0)?,
+                    language: row.get(1)?,
+                    name: row.get(2)?,
+                    container: row.get(3)?,
+                    line: row.get(4)?,
+                })
+            })?;
+        let mut references = Vec::new();
+        for row in rows {
+            references.push(row?);
+        }
+        Ok(references)
     }
 
     pub fn code_files_for_root(&self, root: &str) -> Result<Vec<CodeFileRecord>, MemoryError> {
@@ -232,6 +311,7 @@ impl Db {
                     line: row.get(5)?,
                     end_line: row.get(6)?,
                     signature: row.get(7)?,
+                    doc: String::new(),
                 })
             },
         )?;
@@ -321,6 +401,7 @@ impl Db {
                     line: row.get(5)?,
                     end_line: row.get(6)?,
                     signature: row.get(7)?,
+                    doc: String::new(),
                 })
             },
         )?;
@@ -535,6 +616,7 @@ impl Db {
                 signature: row.get(5)?,
                 line: row.get(6)?,
                 end_line: row.get(7)?,
+                doc: String::new(),
             })
         })?;
         let mut symbols = Vec::new();
@@ -573,6 +655,7 @@ impl Db {
                 line: row.get(5)?,
                 end_line: row.get(6)?,
                 signature: row.get(7)?,
+                doc: String::new(),
             };
             let blob: Option<Vec<u8>> = row.get(8)?;
             Ok((symbol, blob))

@@ -36,7 +36,8 @@ mod db_automations;
 mod db_bots;
 mod db_code;
 pub use db_code::{
-    CodeCallRecord, CodeFileRecord, CodeImportRecord, CodeSymbolRecord, MissionLesson,
+    CodeCallRecord, CodeFileRecord, CodeImportRecord, CodeReferenceRecord, CodeSymbolRecord,
+    MissionLesson,
 };
 mod db_connections;
 mod db_costs;
@@ -57,7 +58,7 @@ use migrations::*;
 mod models;
 pub use models::*;
 
-pub const SCHEMA_VERSION: i64 = 39;
+pub const SCHEMA_VERSION: i64 = 40;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Préfixe de `template_id` identifiant un bot compagnon délégué comme sous-agent.
 pub const SUBAGENT_BOT_PREFIX: &str = "bot:";
@@ -676,6 +677,7 @@ fn map_prompt(row: &rusqlite::Row<'_>) -> rusqlite::Result<Prompt> {
 
 fn map_automation(row: &rusqlite::Row<'_>) -> rusqlite::Result<Automation> {
     let raw: String = row.get(6)?;
+    let action_raw: Option<String> = row.get(14)?;
     Ok(Automation {
         id: row.get(0)?,
         name: row.get(1)?,
@@ -690,6 +692,13 @@ fn map_automation(row: &rusqlite::Row<'_>) -> rusqlite::Result<Automation> {
         last_run_at: row.get(10)?,
         created_at: row.get(11)?,
         updated_at: row.get(12)?,
+        action_kind: row
+            .get::<_, Option<String>>(13)?
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| "prompt".to_string()),
+        action_config: action_raw
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_else(|| serde_json::json!({})),
     })
 }
 

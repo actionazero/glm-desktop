@@ -31,6 +31,16 @@ pub struct PlannedTask {
     pub acceptance: String,
 }
 
+/// Verdict structuré de la critique d'un plan de mission par un second passage LLM.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanCritique {
+    /// `approve` ou `reject`.
+    pub verdict: String,
+    pub summary: String,
+    #[serde(default)]
+    pub issues: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FleetPlan {
     pub tasks: Vec<PlannedTask>,
@@ -428,6 +438,92 @@ Corrige-la et réponds uniquement avec le JSON strict conforme au schéma, sans 
     Err(format!(
         "planificateur invalide après 2 tentatives : {last_error}"
     ))
+}
+
+/// Analyse la réponse JSON du critique de plan (tolère fences et texte autour).
+pub fn parse_plan_critique(raw: &str) -> Result<PlanCritique, String> {
+    let json = extract_json_object(raw)?;
+    let value: serde_json::Value = serde_json::from_str(json)
+        .map_err(|error| format!("JSON de critique invalide : {error}"))?;
+    let verdict_raw = value
+        .get("verdict")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_lowercase();
+    let verdict = match verdict_raw.as_str() {
+        "approve" | "approved" | "ok" | "valide" | "accepted" => "approve",
+        "reject" | "rejected" | "refusé" | "refuse" | "invalid" => "reject",
+        other => return Err(format!("verdict de critique inconnu : {other}")),
+    };
+    let summary = value
+        .get("summary")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(if verdict == "approve" {
+            "Plan jugé cohérent."
+        } else {
+            "Plan jugé incomplet."
+        })
+        .to_string();
+    let issues = value
+        .get("issues")
+        .and_then(serde_json::Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| match item {
+                    serde_json::Value::String(text) => {
+                        let trimmed = text.trim();
+                        (!trimmed.is_empty()).then(|| trimmed.to_string())
+                    }
+                    serde_json::Value::Object(object) => object
+                        .get("message")
+                        .or_else(|| object.get("issue"))
+                        .or_else(|| object.get("justification"))
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::trim)
+                        .filter(|value| !value.is_empty())
+                        .map(str::to_string),
+                    _ => None,
+                })
+                .take(12)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    Ok(PlanCritique {
+        verdict: verdict.to_string(),
+        summary,
+        issues,
+    })
+}
+
+/// Critique un plan de mission avec un second passage LLM (fail-open côté appelant).
+pub async fn critique_plan_with_provider(
+    provider: &dyn Provider,
+    model: &str,
+    mission: &str,
+    repo: &str,
+    plan: &FleetPlan,
+    options: SamplingOptions,
+) -> Result<PlanCritique, String> {
+    let plan_json = serde_json::to_string(plan).map_err(|error| error.to_string())?;
+    let messages = vec![
+        Message::system(
+            "Tu es le critique de plan de missions de GLM Desktop. Vérifie que le DAG couvre l'objectif, \
+que les tâches sont atomiques et vérifiables, que les dépendances et agents sont pertinents et qu'aucune \
+étape critique (tests, livrable, nettoyage) ne manque. Réponds uniquement par un objet JSON strict, sans \
+markdown ni texte autour : {\"verdict\":\"approve|reject\",\"summary\":\"...\",\"issues\":[\"...\"]}. \
+Rejette uniquement si le plan risque fortement d'échouer ou manque une exigence majeure.",
+        ),
+        Message::user(format!(
+            "Objectif : {mission}\nDépôt : {repo}\nPlan proposé :\n{}",
+            truncate_chars(&plan_json, 6000)
+        )),
+    ];
+    let raw = collect_provider_text(provider, model, messages, options).await?;
+    parse_plan_critique(&raw)
 }
 
 /// État remis au provider courant pour replanifier après un échec de tâche.
@@ -1800,5 +1896,51 @@ mod tests {
                 .await
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn parse_plan_critique_accepts_approve_and_reject_variants() {
+        let ok = parse_plan_critique(
+            r#"```json
+{"verdict":"approved","summary":"Plan clair","issues":[]}
+```"#,
+        )
+        .expect("approve");
+        assert_eq!(ok.verdict, "approve");
+        assert!(ok.issues.is_empty());
+        let ko = parse_plan_critique(
+            r#"{"verdict":"reject","summary":"Il manque les tests","issues":["Ajouter une tâche de tests",{"message":"Vérifier la migration"}]}"#,
+        )
+        .expect("reject");
+        assert_eq!(ko.verdict, "reject");
+        assert_eq!(ko.summary, "Il manque les tests");
+        assert_eq!(ko.issues.len(), 2);
+        assert!(parse_plan_critique(r#"{"verdict":"peut-etre"}"#).is_err());
+        assert!(parse_plan_critique("pas de json").is_err());
+    }
+
+    #[tokio::test]
+    async fn critique_plan_calls_provider_and_parses_verdict() {
+        let provider = FakeProvider::new(&[
+            r#"{"verdict":"reject","summary":"Tests absents","issues":["Ajouter une tâche de tests"]}"#,
+        ]);
+        let plan = parse_plan_response(
+            &valid_plan_json(),
+            &["opencode".to_string(), "codex".to_string()],
+        )
+        .expect("plan");
+        let critique = critique_plan_with_provider(
+            &provider,
+            "fake-model",
+            "Objectif",
+            "/repo",
+            &plan,
+            SamplingOptions::default(),
+        )
+        .await
+        .expect("critique");
+        assert_eq!(critique.verdict, "reject");
+        assert_eq!(critique.issues, vec!["Ajouter une tâche de tests"]);
+        assert_eq!(provider.calls(), 1);
     }
 }

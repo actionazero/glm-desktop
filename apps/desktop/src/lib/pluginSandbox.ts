@@ -86,7 +86,32 @@ const PERMISSION_RULES: Record<string, PermissionRule> = {
   read: {
     commands: READ_COMMANDS,
   },
+  // `storage` ouvre l'API hôte window.glmPlugin.storage (namespacée par plugin).
+  storage: {
+    commands: [],
+  },
 };
+
+/// Vérifie une permission déclarative `commands:<nom>` du manifeste.
+export function declaredCommandFromPermission(permission: string): string | null {
+  const trimmed = permission.trim();
+  const command = trimmed.startsWith("commands:") ? trimmed.slice("commands:".length) : "";
+  if (!command || command.length > 64) return null;
+  if (!/^[a-z][a-z0-9_]*$/.test(command)) return null;
+  return command;
+}
+
+/// Clé de stockage locale namespacée par plugin (API hôte v1).
+export function pluginStorageKey(plugin: string, key: string): string {
+  return `glm-plugin-storage:${plugin}:${key}`;
+}
+
+export function validateStorageKey(key: unknown): string | null {
+  if (typeof key !== "string" || !/^[A-Za-z0-9._-]{1,80}$/.test(key)) {
+    return "Clé de stockage invalide (1–80 caractères alphanumériques, . _ -).";
+  }
+  return null;
+}
 
 export function allowedCommandsFor(permissions: string[]): string[] {
   const commands = new Set<string>();
@@ -115,9 +140,14 @@ export function checkPluginInvoke(
   const settingsPrefixes = new Set<string>();
   for (const permission of permissions) {
     const rule = PERMISSION_RULES[permission];
-    if (!rule) continue;
-    for (const entry of rule.commands) allowed.add(entry);
-    for (const prefix of rule.settingsPrefixes ?? []) settingsPrefixes.add(prefix);
+    if (rule) {
+      for (const entry of rule.commands) allowed.add(entry);
+      for (const prefix of rule.settingsPrefixes ?? []) settingsPrefixes.add(prefix);
+    }
+    const declared = declaredCommandFromPermission(permission);
+    if (declared && !declared.startsWith("plugin_")) {
+      allowed.add(declared);
+    }
   }
   if (!allowed.has(command)) {
     return `Commande Tauri non autorisée pour le plugin : ${command}`;

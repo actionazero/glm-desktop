@@ -6,7 +6,7 @@
     <title>GLM Desktop — Local-first AI workspace for Linux (Omarchy &amp; BigLinux)</title>
     <meta
       name="description"
-      content="GLM Desktop 2.30.0: local-first AI workspace for Linux. Budgeted missions with auto-fix and enriched GitHub PRs, encrypted multi-machine sync with merge, multi-recipient age encryption and local vault, iframe-sandboxed Minisign plugin UI, read-only Git tools, Code/RAG 3.1 (source excerpts, file outlines, Ask the repo), tool observability, local RAG reranker, portable .glmprofile, sealed audit chain, speculative local decoding, 17-agent CLI fleet, 15 connectors, MCP gateway, RAG, voice, Computer Use and signed releases."
+      content="GLM Desktop 2.31.0: local-first AI workspace for Linux. Missions 4.0 (LLM plan critique, pre-merge diff review, targeted resume, DAG and side-by-side diff), Automations 2.0 (secure local webhooks, mission-end triggers and mission action), scoped headless API, agent tools (git_commit, git_branch, git_stash, apply_patch, run_tests — 62 tools), Code/RAG references and docstrings, filtered chat search, age key rotation, Plugin UI API v1, 11-group palette, iframe-sandboxed Minisign plugin UI, local and multi-recipient age vault, sealed audit chain, 17-agent CLI fleet, 15 connectors, MCP gateway, voice, Computer Use and signed releases."
     />
     <meta name="theme-color" content="#07090c" />
     <link
@@ -331,7 +331,7 @@
     <main>
       <section class="hero" id="top">
         <div class="container">
-          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.30.0</span>
+          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.31.0</span>
           <h1>Your local AI workspace,<br /><span class="grad">private by default.</span></h1>
           <p class="lead">
             Supervised missions with per-mission budgets, configurable auto-fix, cancellation,
@@ -370,13 +370,15 @@
             <span class="chip">Multi-machine sync · Ask the repo · observability</span>
             <span class="chip">Iframe-sandboxed plugin UI · local age vault</span>
             <span class="chip">Read-only Git tools · code snippets · multi-recipient age</span>
+            <span class="chip">Missions 4.0 · webhooks &amp; mission actions · scoped API</span>
+            <span class="chip">Git write tools · apply_patch · run_tests · age rotation</span>
             <span class="chip">Zero telemetry</span>
           </div>
           <div class="stats" aria-label="Key numbers">
             <div class="stat"><strong>36</strong><span>built-in skills</span></div>
             <div class="stat"><strong>9</strong><span>MCP servers</span></div>
             <div class="stat"><strong>18</strong><span>preset bots</span></div>
-            <div class="stat"><strong>57</strong><span>agent tools</span></div>
+            <div class="stat"><strong>62</strong><span>agent tools</span></div>
             <div class="stat"><strong>17</strong><span>fleet adapters</span></div>
           </div>
           <figure class="shot">
@@ -437,7 +439,7 @@
             <article class="card">
               <h3>Tools, routing, code &amp; RAG</h3>
               <p>
-                57 agent tools (including read-only <code>git_status</code>/<code>git_diff</code>/<code>git_log</code>) with hybrid BM25 + <code>nomic-embed-text</code> semantic routing
+                62 agent tools (read-only and write Git tools, multi-file <code>apply_patch</code>, <code>run_tests</code>) with hybrid BM25 + <code>nomic-embed-text</code> semantic routing
                 (local fallback, RRF), Tree-sitter code index (<code>code_index</code>/<code>code_search</code>
                 including transitive impact analysis, <code>snippet</code> source excerpts and
                 <code>file</code> outlines for Rust, Python, JS/TS/TSX, Go, Java, Ruby, C, C++, Bash),
@@ -466,7 +468,8 @@
                 Ollama speculative decoding with <code>lfm3:1.7b</code> as draft model, 30-minute
                 <code>keep_alive</code> for warm KV/prompt cache across mission turns, VRAM-adaptive
                 mission parallelism, and a headless <code>glm serve</code> daemon (multi-token,
-                optional TLS) with a systemd user unit for SSH/CI workflows.
+                optional TLS, scoped tokens <code>read</code>/<code>write</code>/<code>missions</code>,
+                mission/automation/code/RAG/usage endpoints) with a systemd user unit for SSH/CI workflows.
               </p>
             </article>
           </div>
@@ -481,6 +484,8 @@
               A persistent scheduler turns a request into a traceable mission: task DAG with parallel
               independent tasks in isolated worktrees, dependency integration under a per-mission lock,
               per-repository lessons, restart recovery and deterministic proof before any verdict.
+              Missions 4.0 adds LLM plan critique, pre-merge diff review, targeted resume of failed
+              tasks, a dependency DAG view and side-by-side diff in the desktop UI.
             </p>
           </div>
           <figure class="shot">
@@ -547,7 +552,7 @@
               <pre><code>git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.30.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.31.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor</code></pre>
             </article>
@@ -580,7 +585,7 @@ glm doctor</code></pre>
       <div class="container footer-row">
         <span>
           <img src="assets/logo.png" alt="" width="20" height="20" style="display: inline; vertical-align: middle; border-radius: 6px" />
-          GLM Desktop 2.30.0 — Action Azero · MIT
+          GLM Desktop 2.31.0 — Action Azero · MIT
         </span>
         <div class="footer-links">
           <a href="index.html" hreflang="fr">Français</a>

@@ -13,9 +13,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use axum::extract::{Path as AxumPath, State as AxumState};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::IntoResponse;
+use axum::routing::post;
+use axum::{Json, Router};
 use glm_llm::provider::Provider;
 use glm_llm::{ChatEvent, Message, ToolCall};
-use serde_json::Value;
+use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 use tokio_util::sync::CancellationToken;
 
@@ -58,6 +63,12 @@ pub enum TriggerSpec {
     File {
         path: String,
         events: Vec<String>,
+    },
+    /// Déclenchement HTTP local (`POST /webhook/<id>` avec jeton Secret Service).
+    Webhook,
+    /// Fin de mission interne (`done`, `failed` ou `any`).
+    Mission {
+        status: String,
     },
 }
 
@@ -129,8 +140,16 @@ pub fn parse_trigger(kind: &str, config: &Value) -> Result<TriggerSpec, String> 
             }
             Ok(TriggerSpec::File { path, events })
         }
+        "webhook" => Ok(TriggerSpec::Webhook),
+        "mission" => {
+            let status = field_string(config, "status").unwrap_or_else(|| "any".to_string());
+            if !matches!(status.as_str(), "done" | "failed" | "canceled" | "any") {
+                return Err("Statut de mission attendu : done, failed, canceled ou any.".into());
+            }
+            Ok(TriggerSpec::Mission { status })
+        }
         other => Err(format!(
-            "Déclencheur inconnu : « {other} » (cron, interval, connector ou file)."
+            "Déclencheur inconnu : « {other} » (cron, interval, connector, file, mission ou webhook)."
         )),
     }
 }
@@ -368,16 +387,42 @@ impl AutomationManager {
             return;
         }
         let manager = self.clone();
+        let tick_state = state.clone();
+        let tick_app = app.clone();
         tauri::async_runtime::spawn(async move {
-            match state.db.recover_automation_runs() {
+            match tick_state.db.recover_automation_runs() {
                 Ok(0) => {}
                 Ok(count) => eprintln!("AUTOMATIONS_RECOVERED={count}"),
                 Err(error) => eprintln!("AUTOMATIONS_RECOVER_ERROR={error}"),
             }
-            manager.schedule_tick(&state, &app).await;
+            manager.schedule_tick(&tick_state, &tick_app).await;
             loop {
                 tokio::time::sleep(Duration::from_secs(TICK_SECONDS)).await;
-                manager.schedule_tick(&state, &app).await;
+                manager.schedule_tick(&tick_state, &tick_app).await;
+            }
+        });
+        let webhook_manager = self.clone();
+        let webhook_state = state;
+        let webhook_app = app;
+        tauri::async_runtime::spawn(async move {
+            let port = webhook_port(&webhook_state.db);
+            let listener = match tokio::net::TcpListener::bind((glm_server::BIND_ADDR, port)).await
+            {
+                Ok(listener) => listener,
+                Err(error) => {
+                    eprintln!("WEBHOOK_BIND_ERROR={port} {error}");
+                    return;
+                }
+            };
+            let router = Router::new()
+                .route("/webhook/{id}", post(webhook_handler))
+                .with_state(WebhookState {
+                    manager: webhook_manager,
+                    state: webhook_state,
+                    app: webhook_app,
+                });
+            if let Err(error) = axum::serve(listener, router).await {
+                eprintln!("WEBHOOK_SERVE_ERROR={error}");
             }
         });
     }
@@ -499,6 +544,7 @@ impl AutomationManager {
                             .map_err(|error| error.to_string())?;
                     }
                 }
+                TriggerSpec::Webhook | TriggerSpec::Mission { .. } => {}
                 TriggerSpec::File { path, events } => {
                     let Some(root) = working_root(state) else {
                         continue;
@@ -560,7 +606,7 @@ impl AutomationManager {
                 continue;
             };
             emit_run(app, &run);
-            self.spawn_run(app.clone(), state.clone(), automation.clone(), run.id);
+            self.spawn_run(app.clone(), state.clone(), automation.clone(), run.id, None);
         }
     }
 
@@ -572,6 +618,19 @@ impl AutomationManager {
         state: &AppState,
         app: &AppHandle,
         automation_id: &str,
+    ) -> Result<Option<glm_memory::AutomationRun>, String> {
+        self.run_now_with_trigger(state, app, automation_id, "manual", None)
+    }
+
+    /// Lance une exécution avec une origine (`manual`, `webhook`, `mission`…)
+    /// et un contexte optionnel injecté dans le prompt (déclencheur mission).
+    pub fn run_now_with_trigger(
+        self: &Arc<Self>,
+        state: &AppState,
+        app: &AppHandle,
+        automation_id: &str,
+        trigger: &str,
+        context: Option<String>,
     ) -> Result<Option<glm_memory::AutomationRun>, String> {
         let automation = state
             .db
@@ -585,16 +644,22 @@ impl AutomationManager {
         if active >= MAX_CONCURRENT_RUNS {
             state
                 .db
-                .enqueue_automation(&automation.id, "manual", now_ms())
+                .enqueue_automation(&automation.id, trigger, now_ms())
                 .map_err(|error| error.to_string())?;
             return Ok(None);
         }
         let run = state
             .db
-            .create_automation_run(&automation.id, "manual")
+            .create_automation_run(&automation.id, trigger)
             .map_err(|error| error.to_string())?;
         emit_run(app, &run);
-        self.spawn_run(app.clone(), state.clone(), automation, run.id.clone());
+        self.spawn_run(
+            app.clone(),
+            state.clone(),
+            automation,
+            run.id.clone(),
+            context,
+        );
         Ok(Some(run))
     }
 
@@ -604,6 +669,7 @@ impl AutomationManager {
         state: AppState,
         automation: glm_memory::Automation,
         run_id: String,
+        context: Option<String>,
     ) {
         let token = CancellationToken::new();
         if let Ok(mut runs) = self.runs.lock() {
@@ -612,7 +678,7 @@ impl AutomationManager {
         let manager = self.clone();
         tauri::async_runtime::spawn(async move {
             manager
-                .execute(app, state, automation, run_id.clone(), token)
+                .execute(app, state, automation, run_id.clone(), token, context)
                 .await;
             if let Ok(mut runs) = manager.runs.lock() {
                 runs.remove(&run_id);
@@ -627,11 +693,17 @@ impl AutomationManager {
         automation: glm_memory::Automation,
         run_id: String,
         cancel: CancellationToken,
+        context: Option<String>,
     ) {
         let started = now_ms();
         let _ = state.db.start_automation_run(&run_id, started);
         if let Ok(Some(run)) = state.db.get_automation_run(&run_id) {
             emit_run(&app, &run);
+        }
+        if automation.action_kind == "mission" {
+            self.execute_mission_action(&app, &state, &automation, &run_id)
+                .await;
+            return;
         }
         let profile = match automation.profile_id.as_deref() {
             Some(id) => match state.db.get_subagent_profile(id) {
@@ -728,7 +800,15 @@ impl AutomationManager {
                     tools_json.join(", ")
                 }
             )),
-            Message::user(automation.prompt.clone()),
+            Message::user(match context.as_deref() {
+                Some(context) if !context.trim().is_empty() => {
+                    format!(
+                        "{}\n\nContexte du déclencheur :\n{context}",
+                        automation.prompt
+                    )
+                }
+                _ => automation.prompt.clone(),
+            }),
         ];
         let tool_definitions: Vec<_> = definitions
             .iter()
@@ -906,6 +986,166 @@ impl AutomationManager {
     }
 }
 
+impl AutomationManager {
+    async fn execute_mission_action(
+        &self,
+        app: &AppHandle,
+        state: &AppState,
+        automation: &glm_memory::Automation,
+        run_id: &str,
+    ) {
+        let config = &automation.action_config;
+        let Some(repo) = config
+            .get("repo")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        else {
+            finish(
+                state,
+                app,
+                run_id,
+                &automation.id,
+                "failed",
+                "",
+                Some("Action mission : champ actionConfig.repo manquant."),
+            );
+            return;
+        };
+        let goal = config
+            .get("goal")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| automation.prompt.clone());
+        if goal.trim().is_empty() {
+            finish(
+                state,
+                app,
+                run_id,
+                &automation.id,
+                "failed",
+                "",
+                Some("Action mission : objectif (goal ou prompt) manquant."),
+            );
+            return;
+        }
+        let acceptance = config
+            .get("acceptance")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let verify_command = config
+            .get("verifyCommand")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string);
+        let budget = config
+            .get("budgetUsd")
+            .and_then(Value::as_f64)
+            .filter(|value| value.is_finite() && *value > 0.0);
+        match state
+            .missions
+            .start(
+                app.clone(),
+                state.clone(),
+                goal.clone(),
+                acceptance,
+                verify_command,
+                repo.to_string(),
+                budget,
+            )
+            .await
+        {
+            Ok(mission) => finish(
+                state,
+                app,
+                run_id,
+                &automation.id,
+                "done",
+                &format!("Mission {} lancée : {}", mission.id, truncate_output(&goal)),
+                None,
+            ),
+            Err(error) => finish(
+                state,
+                app,
+                run_id,
+                &automation.id,
+                "failed",
+                "",
+                Some(&error),
+            ),
+        }
+    }
+}
+
+#[derive(Clone)]
+struct WebhookState {
+    manager: Arc<AutomationManager>,
+    state: AppState,
+    app: AppHandle,
+}
+
+async fn webhook_handler(
+    AxumState(ctx): AxumState<WebhookState>,
+    AxumPath(id): AxumPath<String>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let Ok(Some(automation)) = ctx.state.db.get_automation(&id) else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": "automatisation introuvable" })),
+        );
+    };
+    if !automation.enabled || automation.trigger_kind != "webhook" {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "cette automatisation n'est pas un webhook actif" })),
+        );
+    }
+    let expected = match crate::secrets::load(&webhook_token_account(&id)) {
+        Ok(Some(token)) if !token.trim().is_empty() => token,
+        _ => {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({ "error": "jeton webhook non configuré" })),
+            )
+        }
+    };
+    let Some(provided) = header_token(&headers) else {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "en-tête X-GLM-Token ou Authorization requis" })),
+        );
+    };
+    if !verify_webhook_token(&expected, &provided) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "jeton webhook invalide" })),
+        );
+    }
+    match ctx
+        .manager
+        .run_now_with_trigger(&ctx.state, &ctx.app, &id, "webhook", None)
+    {
+        Ok(run) => {
+            let queued = run.is_none();
+            let run_id = run.map(|run| run.id);
+            (
+                StatusCode::ACCEPTED,
+                Json(json!({ "queued": queued, "runId": run_id, "automationId": id })),
+            )
+        }
+        Err(error) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": error })),
+        ),
+    }
+}
+
 fn parse_connector_cursor(raw: &str) -> Option<i64> {
     serde_json::from_str::<serde_json::Value>(raw)
         .ok()
@@ -919,6 +1159,133 @@ fn encode_connector_cursor(at: i64) -> String {
 /// Curseur initial d'un déclencheur : un connecteur démarre « maintenant »
 /// (pas de rattrapage de l'historique), un fichier sera photographié au
 /// premier tour du démon.
+pub const WEBHOOK_PORT_KEY: &str = "automations.webhookPort";
+pub const DEFAULT_WEBHOOK_PORT: u16 = 38761;
+
+pub fn webhook_port(db: &glm_memory::Db) -> u16 {
+    db.get_setting(WEBHOOK_PORT_KEY)
+        .ok()
+        .flatten()
+        .and_then(|value| value.trim().parse::<u16>().ok())
+        .filter(|port| *port >= 1024)
+        .unwrap_or(DEFAULT_WEBHOOK_PORT)
+}
+
+pub fn webhook_url(port: u16, automation_id: &str) -> String {
+    format!(
+        "http://{}:{port}/webhook/{automation_id}",
+        glm_server::BIND_ADDR
+    )
+}
+
+pub fn webhook_token_account(automation_id: &str) -> String {
+    format!("webhook/{automation_id}")
+}
+
+pub fn generate_webhook_token(automation_id: &str) -> Result<String, String> {
+    let token = glm_server::generate_token();
+    crate::secrets::store(
+        &webhook_token_account(automation_id),
+        &format!("GLM Desktop — jeton webhook ({automation_id})"),
+        &token,
+    )?;
+    Ok(token)
+}
+
+pub fn clear_webhook_token(automation_id: &str) -> Result<(), String> {
+    crate::secrets::delete(&webhook_token_account(automation_id))
+}
+
+pub fn webhook_token_configured(automation_id: &str) -> bool {
+    crate::secrets::load(&webhook_token_account(automation_id))
+        .ok()
+        .flatten()
+        .is_some_and(|value| !value.trim().is_empty())
+}
+
+fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    left.iter()
+        .zip(right.iter())
+        .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+        == 0
+}
+
+fn header_token(headers: &HeaderMap) -> Option<String> {
+    let raw = headers
+        .get("x-glm-token")
+        .or_else(|| headers.get("authorization"))?
+        .to_str()
+        .ok()?
+        .trim();
+    if raw.is_empty() {
+        return None;
+    }
+    Some(
+        raw.strip_prefix("Bearer ")
+            .or_else(|| raw.strip_prefix("bearer "))
+            .unwrap_or(raw)
+            .trim()
+            .to_string(),
+    )
+}
+
+/// Vérifie un jeton webhook en temps constant (exposé pour les tests).
+pub fn verify_webhook_token(expected: &str, provided: &str) -> bool {
+    !expected.trim().is_empty() && constant_time_eq(expected.as_bytes(), provided.as_bytes())
+}
+
+/// Notifie les automatisations déclenchées par la fin d'une mission.
+pub fn notify_mission_finished(
+    app: &AppHandle,
+    state: &AppState,
+    mission: &crate::mission_runtime::MissionState,
+) {
+    let Ok(automations) = state.db.list_automations() else {
+        return;
+    };
+    let mut context = format!(
+        "Mission « {} » terminée avec le statut {} (dépôt {}).\nObjectif : {}\nRapport :\n{}",
+        mission.id,
+        mission.status,
+        mission.repo,
+        mission.goal,
+        mission
+            .report
+            .as_deref()
+            .unwrap_or("(aucun rapport)")
+            .chars()
+            .take(2500)
+            .collect::<String>()
+    );
+    if context.chars().count() > 3200 {
+        context = context.chars().take(3200).collect();
+    }
+    for automation in automations
+        .into_iter()
+        .filter(|automation| automation.enabled && automation.trigger_kind == "mission")
+    {
+        let matches = match parse_trigger(&automation.trigger_kind, &automation.trigger_config) {
+            Ok(TriggerSpec::Mission { status }) => status == "any" || status == mission.status,
+            _ => false,
+        };
+        if !matches {
+            continue;
+        }
+        if let Err(error) = state.automation.run_now_with_trigger(
+            state,
+            app,
+            &automation.id,
+            "mission",
+            Some(context.clone()),
+        ) {
+            eprintln!("AUTOMATION_MISSION_TRIGGER_ERROR={error}");
+        }
+    }
+}
+
 pub fn initial_cursor(kind: &str, now: i64) -> Option<String> {
     match kind {
         "connector" => Some(encode_connector_cursor(now)),
@@ -1114,5 +1481,33 @@ mod tests {
         let long = "a".repeat(MAX_SUMMARY_CHARS + 20);
         assert_eq!(truncate_output(&long).chars().count(), MAX_SUMMARY_CHARS);
         assert_eq!(truncate_output("court"), "court");
+    }
+
+    #[test]
+    fn webhook_and_mission_triggers_validate_and_tokens_compare_safely() {
+        assert_eq!(
+            parse_trigger("webhook", &serde_json::json!({})).expect("webhook"),
+            TriggerSpec::Webhook
+        );
+        assert_eq!(
+            parse_trigger("mission", &serde_json::json!({"status": "done"})).expect("mission"),
+            TriggerSpec::Mission {
+                status: "done".into()
+            }
+        );
+        assert_eq!(
+            parse_trigger("mission", &serde_json::json!({})).expect("mission any"),
+            TriggerSpec::Mission {
+                status: "any".into()
+            }
+        );
+        assert!(parse_trigger("mission", &serde_json::json!({"status": "bizarre"})).is_err());
+        assert!(verify_webhook_token("secret", "secret"));
+        assert!(!verify_webhook_token("secret", "autre"));
+        assert!(!verify_webhook_token("", ""));
+        assert_eq!(
+            webhook_url(38761, "auto-1"),
+            "http://127.0.0.1:38761/webhook/auto-1"
+        );
     }
 }

@@ -3,12 +3,13 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
-import { Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { GitMerge, Pencil, Play, RefreshCw, Trash2 } from "lucide-react";
 import type { MissionDetail, MissionLesson, MissionTaskView } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useMissionsStore } from "../store/missions";
 import { errorMessage, inTauri } from "../lib/tauri";
 import { translate, type MessageKey } from "../i18n";
+import { filterSensitiveDiff, parseUnifiedDiff, sideBySideRows } from "../lib/diff";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { FirstMissionGuide } from "./FirstMissionGuide";
 
@@ -50,6 +51,130 @@ function taskDuration(task: MissionTaskView): string {
   return formatDuration((task.finishedAt ?? Date.now()) - task.startedAt);
 }
 
+function taskLayers(tasks: MissionTaskView[]): Map<string, number> {
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const memo = new Map<string, number>();
+  const depth = (id: string, stack: Set<string>): number => {
+    const cached = memo.get(id);
+    if (cached != null) return cached;
+    if (stack.has(id)) return 0;
+    stack.add(id);
+    const task = byId.get(id);
+    const deps = task?.dependsOn ?? [];
+    const level = deps.length === 0 ? 0 : 1 + Math.max(...deps.map((dep) => depth(dep, stack)));
+    stack.delete(id);
+    memo.set(id, level);
+    return level;
+  };
+  for (const task of tasks) depth(task.id, new Set());
+  return memo;
+}
+
+function MissionDag({ tasks }: { tasks: MissionTaskView[] }) {
+  if (tasks.length === 0) return null;
+  const layers = taskLayers(tasks);
+  const columns = new Map<number, MissionTaskView[]>();
+  for (const task of tasks) {
+    const level = layers.get(task.id) ?? 0;
+    columns.set(level, [...(columns.get(level) ?? []), task]);
+  }
+  const nodeWidth = 176;
+  const nodeHeight = 48;
+  const colGap = 56;
+  const rowGap = 16;
+  const positions = new Map<string, { x: number; y: number }>();
+  let height = 0;
+  for (const [level, column] of columns) {
+    column.forEach((task, row) => {
+      positions.set(task.id, {
+        x: level * (nodeWidth + colGap) + 8,
+        y: row * (nodeHeight + rowGap) + 8,
+      });
+    });
+    height = Math.max(height, column.length * (nodeHeight + rowGap) + 8);
+  }
+  const width = Math.max(
+    ...[...columns.keys()].map((level) => level * (nodeWidth + colGap) + nodeWidth + 16),
+  );
+  return (
+    <div className="mission-dag" data-testid="mission-dag">
+      <svg width={width} height={height} aria-hidden="true">
+        {tasks.flatMap((task) =>
+          task.dependsOn.map((dep) => {
+            const from = positions.get(dep);
+            const to = positions.get(task.id);
+            if (!from || !to) return null;
+            const x1 = from.x + nodeWidth;
+            const y1 = from.y + nodeHeight / 2;
+            const x2 = to.x;
+            const y2 = to.y + nodeHeight / 2;
+            const mid = (x1 + x2) / 2;
+            return (
+              <path
+                key={`${dep}-${task.id}`}
+                d={`M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`}
+                className="mission-dag-edge"
+              />
+            );
+          }),
+        )}
+      </svg>
+      {tasks.map((task) => {
+        const position = positions.get(task.id) ?? { x: 8, y: 8 };
+        return (
+          <button
+            key={task.id}
+            type="button"
+            className={`mission-dag-node is-${task.status}`}
+            style={{
+              left: position.x,
+              top: position.y,
+              width: nodeWidth,
+              height: nodeHeight,
+            }}
+            title={task.prompt}
+            onClick={() =>
+              document
+                .getElementById(`mission-task-${task.id}`)
+                ?.scrollIntoView({ behavior: "smooth", block: "center" })
+            }
+          >
+            <strong>{task.id}</strong>
+            <span>{task.agentId}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function MissionSplitDiff({ diff }: { diff: string }) {
+  const files = parseUnifiedDiff(filterSensitiveDiff(diff));
+  if (files.length === 0) return <pre>{diff}</pre>;
+  return (
+    <div className="mission-split-diff">
+      {files.map((file) => (
+        <div key={file.path} className="mission-split-file">
+          <p className="settings-mono">
+            {file.path} · +{file.additions} / −{file.deletions}
+          </p>
+          {file.hunks.map((hunk) => (
+            <div key={hunk.id} className="mission-split-hunk">
+              <p className="settings-mono">{hunk.header}</p>
+              {sideBySideRows(hunk).map((row, index) => (
+                <div key={`${hunk.id}-${index}`} className={`mission-split-row is-${row.kind}`}>
+                  <span className="mission-split-cell is-old">{row.left?.text ?? ""}</span>
+                  <span className="mission-split-cell is-new">{row.right?.text ?? ""}</span>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCancel?: () => void }) {
   const locale = useAppStore((state) => state.locale);
   const [lessons, setLessons] = useState<MissionLesson[]>([]);
@@ -65,6 +190,11 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
   const [exportBusy, setExportBusy] = useState(false);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [resumeBusy, setResumeBusy] = useState(false);
+  const [diffMode, setDiffMode] = useState<"unified" | "split">("unified");
+  const refreshMissions = useMissionsStore((state) => state.refresh);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
 
@@ -139,6 +269,32 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
     }
   }
 
+  async function rerunReview() {
+    setReviewBusy(true);
+    setActionError(null);
+    try {
+      await invoke("mission_review_diff", { id: detail.id });
+      await refreshMissions();
+    } catch (cause) {
+      setActionError(errorMessage(cause));
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
+  async function resumeMission() {
+    setResumeBusy(true);
+    setActionError(null);
+    try {
+      await invoke("mission_resume", { id: detail.id });
+      await refreshMissions();
+    } catch (cause) {
+      setActionError(errorMessage(cause));
+    } finally {
+      setResumeBusy(false);
+    }
+  }
+
   async function saveLesson(id: number) {
     const text = lessonDraft.trim();
     if (!text || text.length > 500) {
@@ -193,6 +349,18 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
           <h3>{detail.goal}</h3>
         </div>
         <div className="mission-detail-actions">
+          {(detail.status === "failed" || detail.status === "canceled") && (
+            <button
+              type="button"
+              className="cta-button cta-primary"
+              disabled={resumeBusy}
+              onClick={() => void resumeMission()}
+              data-testid="mission-resume"
+            >
+              <Play size={13} />
+              {resumeBusy ? t("missions.resuming") : t("missions.resume")}
+            </button>
+          )}
           <button
             type="button"
             className="cta-button"
@@ -247,6 +415,11 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
       {exportError && (
         <p className="mission-error" role="alert">
           {exportError}
+        </p>
+      )}
+      {actionError && (
+        <p className="mission-error" role="alert">
+          {actionError}
         </p>
       )}
 
@@ -351,6 +524,85 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
         </section>
       )}
 
+      {(detail.planCritique || detail.review) && (
+        <div className="mission-review-grid">
+          {detail.planCritique && (
+            <section className="mission-plan-critique" data-testid="mission-plan-critique">
+              <h4>{t("missions.planCritique")}</h4>
+              <p className="missions-footnote">
+                {t("missions.critiqueVerdict")} : <strong>{detail.planCritique.verdict}</strong> —{" "}
+                {detail.planCritique.summary}
+              </p>
+              {detail.planCritique.issues.length > 0 && (
+                <ul>
+                  {detail.planCritique.issues.map((issue, index) => (
+                    <li key={`${issue}-${index}`}>{issue}</li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+          {detail.review && (
+            <section className="mission-diff-review" data-testid="mission-diff-review">
+              <div className="data-subhead">
+                <h4>{t("missions.diffReview")}</h4>
+                <button
+                  type="button"
+                  className="cta-button"
+                  disabled={reviewBusy || !detail.integrationCommit}
+                  onClick={() => void rerunReview()}
+                  data-testid="mission-review-rerun"
+                >
+                  <GitMerge size={13} />
+                  {reviewBusy ? t("missions.reviewing") : t("missions.reviewRerun")}
+                </button>
+              </div>
+              {detail.review.error ? (
+                <p className="missions-footnote">
+                  {t("missions.reviewError")} : {detail.review.error}
+                </p>
+              ) : (
+                <>
+                  <p className="missions-footnote">
+                    {detail.review.summary || t("missions.reviewNoSummary")}{" "}
+                    {t("missions.reviewCounts", {
+                      findings: detail.review.findings.length,
+                      blocking: detail.review.findings.filter(
+                        (finding) => finding.severity === "blocking",
+                      ).length,
+                    })}
+                  </p>
+                  {detail.review.findings.length > 0 && (
+                    <ul className="mission-review-findings">
+                      {detail.review.findings.map((finding, index) => (
+                        <li
+                          key={`${finding.file}-${finding.line}-${index}`}
+                          className={finding.severity === "blocking" ? "is-blocking" : undefined}
+                        >
+                          <strong>{finding.severity}</strong>{" "}
+                          <code>
+                            {finding.file}
+                            {finding.line ? `:${finding.line}` : ""}
+                          </code>{" "}
+                          — {finding.justification}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
+            </section>
+          )}
+        </div>
+      )}
+
+      {detail.tasks.length > 0 && (
+        <section>
+          <h4>{t("missions.dag")}</h4>
+          <MissionDag tasks={detail.tasks} />
+        </section>
+      )}
+
       {(detail.events?.length ?? 0) > 0 && (
         <section>
           <h4>{t("missions.timeline")}</h4>
@@ -375,7 +627,11 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
         ) : (
           <div className="mission-tasks">
             {detail.tasks.map((task) => (
-              <article className={`mission-task is-${task.status}`} key={task.id}>
+              <article
+                className={`mission-task is-${task.status}`}
+                key={task.id}
+                id={`mission-task-${task.id}`}
+              >
                 <header className="mission-task-head">
                   <span className={`mission-status is-${task.status}`}>
                     {t(statusKey(task.status))}
@@ -552,9 +808,29 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
       )}
 
       {detail.integrationDiff && (
-        <details>
+        <details open={diffMode === "split"}>
           <summary>{t("missions.integrationDiff")}</summary>
-          <pre>{detail.integrationDiff}</pre>
+          <div className="mission-diff-toolbar">
+            <button
+              type="button"
+              className={`cta-button ${diffMode === "unified" ? "cta-primary" : ""}`}
+              onClick={() => setDiffMode("unified")}
+            >
+              {t("missions.diffUnified")}
+            </button>
+            <button
+              type="button"
+              className={`cta-button ${diffMode === "split" ? "cta-primary" : ""}`}
+              onClick={() => setDiffMode("split")}
+            >
+              {t("missions.diffSplit")}
+            </button>
+          </div>
+          {diffMode === "split" ? (
+            <MissionSplitDiff diff={detail.integrationDiff} />
+          ) : (
+            <pre>{detail.integrationDiff}</pre>
+          )}
         </details>
       )}
     </div>

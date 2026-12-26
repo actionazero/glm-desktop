@@ -26,6 +26,7 @@ pub const KNOWN_PERMISSIONS: &[&str] = &[
     "image-generation",
     "computer",
     "gallery",
+    "storage",
 ];
 
 /// Identifiants de compétences intégrées réservés (collision refusée).
@@ -480,8 +481,27 @@ fn validate_manifest(
     }
     let mut seen_permissions = HashSet::new();
     for permission in &manifest.permissions {
-        if !KNOWN_PERMISSIONS.contains(&permission.as_str()) {
-            errors.push(format!("permission inconnue : « {permission} »"));
+        let custom_command = permission.strip_prefix("commands:").map(str::trim);
+        let valid_command = custom_command.is_some_and(|command| {
+            !command.is_empty()
+                && command.len() <= 64
+                && command
+                    .chars()
+                    .next()
+                    .is_some_and(|character| character.is_ascii_lowercase())
+                && command.chars().all(|character| {
+                    character.is_ascii_lowercase() || character.is_ascii_digit() || character == '_'
+                })
+        });
+        let known = KNOWN_PERMISSIONS.contains(&permission.as_str()) || valid_command;
+        if !known {
+            if custom_command.is_some() {
+                errors.push(format!(
+                    "permission commands invalide : « {permission} » (format commands:nom_en_minuscules)"
+                ));
+            } else {
+                errors.push(format!("permission inconnue : « {permission} »"));
+            }
         } else if !seen_permissions.insert(permission.clone()) {
             errors.push(format!("permission dupliquée : « {permission} »"));
         }

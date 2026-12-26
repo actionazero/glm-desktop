@@ -21,8 +21,18 @@ glm serve --port 8765
 - TLS optionnel : `--tls-cert <cert.pem> --tls-key <key.pem>` expose HTTPS sur
   le même port loopback. Les deux options sont obligatoires ensemble ; un
   certificat ou une clé invalide refuse le démarrage.
+- Portées minimales : `--scoped-token <portées>:<jeton>` (répétable,
+  remplace `--token`) ou `GLM_SERVER_SCOPED_TOKENS` (`portées:jeton` séparés
+  par des virgules). Portées disponibles : `read` (modèles, recherche,
+  listes, usage), `write` (génération/embeddings) et `missions` (création de
+  mission, exécution d'automatisation). Un jeton agrégeable peut cumuler
+  plusieurs portées (`read,missions:secret`).
 - Endpoints : `GET /health`, `GET /v1/models`, `POST /v1/chat/completions`
-  (JSON ou SSE), `POST /v1/completions`, `POST /v1/embeddings`.
+  (JSON ou SSE), `POST /v1/completions`, `POST /v1/embeddings`,
+  `GET /v1/code/search?q=…`, `GET /v1/rag/search?q=…`,
+  `GET|POST /v1/missions`, `GET /v1/automations`,
+  `POST /v1/automations/{id}/run` et `GET /v1/usage` (consommation par
+  jeton, sans exposer les jetons).
 - `tools`/`tool_choice` ne sont jamais exécutés par le serveur ; l'allowlist
   d'outils est lue au démarrage (`server.toolsAllowlist`).
 

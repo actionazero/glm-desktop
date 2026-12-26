@@ -150,3 +150,31 @@ Après `glm plugins install examples/plugin-hello` et redémarrage de
 l'application, l'outil `mcp__plugin-hello__hello_world` est disponible dans la
 boucle d'outils (avec approbation standard) et la compétence `hello-skill`
 apparaît dans la bibliothèque avec l'origine `plugin-hello`.
+
+
+## API UI v1 (sandbox iframe)
+
+Les bundles UI signés (Minisign) sont exécutés dans une iframe
+`sandbox="allow-scripts allow-forms"` à origine opaque. Le module ES exporte
+`mount(container, host)` et retourne `{ update(host), unmount() }`. L'hôte
+fournit `locale`, `messages`, `setView`, `attachFile`, `selectedProviderId`,
+`selectedModel` et, pour une vue de réglages, `settings` (`providers`,
+`imageProviderId`, `get`, `update`, `t`, `setView`).
+
+L'API v1 ajoute :
+
+- `window.glmPlugin.version === "1"`.
+- `window.glmPlugin.storage.get(key)`, `.set(key, value)`, `.remove(key)` :
+  stockage clé/valeur persistant namespacé par plugin (valeurs ≤ 10 000
+  caractères), disponible uniquement avec la permission `storage`.
+- `window.glmPlugin.invoke(command, args)` : commande Tauri soumise à
+  l'allowlist de l'hôte.
+- Permissions de manifeste : `storage` et `commands:<nom>` (par exemple
+  `commands:images_list`). Seules les commandes `gallery`, `read` (lecture
+  seule) et les commandes explicitement déclarées par `commands:<nom>` sont
+  autorisées ; les commandes `plugin_*` ne sont jamais délégables via
+  `commands:`. `set_setting` reste limité par permission (pour `gallery` :
+  préfixes `images.` et `vision.`).
+- Les appels Tauri hérités (`@tauri-apps/api/core` `invoke`/`convertFileSrc`)
+  passent par un shim limité aux mêmes règles ; `plugin:*` et les callbacks
+  Tauri ne sont pas disponibles.

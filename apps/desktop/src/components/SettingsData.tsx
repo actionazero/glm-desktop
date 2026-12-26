@@ -136,6 +136,10 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
   const [vaultPassphrase, setVaultPassphrase] = useState("");
   const [vaultPreview, setVaultPreview] = useState<VaultInspectResult | null>(null);
   const [vaultPath, setVaultPath] = useState<string | null>(null);
+  const [rotateOld, setRotateOld] = useState("");
+  const [rotateNew, setRotateNew] = useState("");
+  const [rotateBusy, setRotateBusy] = useState(false);
+  const [rotateError, setRotateError] = useState<string | null>(null);
 
   const refreshSync = useCallback(async () => {
     try {
@@ -465,6 +469,58 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
       setVaultError(errorMessage(cause));
     } finally {
       setVaultBusy(false);
+    }
+  }
+
+  async function rotateBundle() {
+    setRotateBusy(true);
+    setRotateError(null);
+    try {
+      const path = await pickRestoreFile();
+      if (!path) return;
+      const result = await invoke<{ path: string; bytes: number }>("backup_reencrypt", {
+        path,
+        oldPassphrase: rotateOld,
+        newPassphrase: rotateNew,
+        recipient: vaultRecipientValue() || null,
+      });
+      onNotice(
+        t("data.rotate.bundleDone", {
+          path: result.path.split("/").pop() ?? result.path,
+          size: formatBytes(result.bytes),
+        }),
+      );
+      setRotateOld("");
+      setRotateNew("");
+    } catch (cause) {
+      setRotateError(errorMessage(cause));
+    } finally {
+      setRotateBusy(false);
+    }
+  }
+
+  async function rotateLocalVault() {
+    setRotateBusy(true);
+    setRotateError(null);
+    try {
+      const result = await invoke<{ accounts: number; bytes: number }>("vault_local_reencrypt", {
+        oldPassphrase: rotateOld,
+        newPassphrase: rotateNew,
+        recipient: vaultRecipientValue() || null,
+      });
+      onNotice(
+        t("data.rotate.vaultDone", {
+          accounts: result.accounts,
+          size: formatBytes(result.bytes),
+        }),
+      );
+      setRotateOld("");
+      setRotateNew("");
+      await refreshVault();
+    } catch (cause) {
+      setRotateError(errorMessage(cause));
+    } finally {
+      setRotateBusy(false);
     }
   }
 
@@ -1217,6 +1273,75 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
         {vaultError && (
           <p className="settings-warning" role="alert">
             {t("data.vault.errorLabel")} : {vaultError}
+          </p>
+        )}
+      </div>
+
+      <div className="settings-subsection" data-testid="age-rotate">
+        <h4>
+          <KeyRound size={15} strokeWidth={1.5} /> {t("data.rotate.title")}
+        </h4>
+        <p className="settings-footnote">{t("data.rotate.hint")}</p>
+        <div className="data-passphrase">
+          <label className="field">
+            <span>{t("data.rotate.old")}</span>
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={rotateOld}
+              onChange={(event) => setRotateOld(event.target.value)}
+              data-testid="rotate-old"
+            />
+          </label>
+          <label className="field">
+            <span>{t("data.rotate.new")}</span>
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={rotateNew}
+              onChange={(event) => setRotateNew(event.target.value)}
+              data-testid="rotate-new"
+            />
+            <span className="field-hint">
+              {vaultRecipientValue() ? t("data.rotate.recipientActive") : t("data.rotate.newHint")}
+            </span>
+          </label>
+        </div>
+        <div className="setting-row">
+          <div>
+            <strong>{t("data.rotate.bundle")}</strong>
+            <p>{t("data.rotate.bundleHint")}</p>
+          </div>
+          <button
+            type="button"
+            className="cta-button"
+            onClick={() => void rotateBundle()}
+            disabled={rotateBusy}
+            data-testid="rotate-bundle"
+          >
+            <RefreshCw size={13} />
+            {t("data.rotate.bundle")}
+          </button>
+        </div>
+        <div className="setting-row">
+          <div>
+            <strong>{t("data.rotate.vault")}</strong>
+            <p>{t("data.rotate.vaultHint")}</p>
+          </div>
+          <button
+            type="button"
+            className="cta-button"
+            onClick={() => void rotateLocalVault()}
+            disabled={rotateBusy || !vault?.exists}
+            data-testid="rotate-vault"
+          >
+            <RefreshCw size={13} />
+            {t("data.rotate.vault")}
+          </button>
+        </div>
+        {rotateError && (
+          <p className="settings-warning" role="alert">
+            {t("data.rotate.error")} : {rotateError}
           </p>
         )}
       </div>

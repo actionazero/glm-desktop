@@ -26,11 +26,13 @@
 > **Local-first, privé par défaut.** Rien ne quitte la machine sans un provider
 > activé ou une action approuvée. Les clés API et les jetons restent dans le
 > trousseau système (Secret Service), jamais dans la base. **36 compétences**,
-> **9 serveurs MCP**, **18 bots prédéfinis**, **57 outils d'agent** et **17
+> **9 serveurs MCP**, **18 bots prédéfinis**, **62 outils d'agent** et **17
 > adaptateurs de flotte**. Index de code Tree-sitter, routage d'outils hybride
 > BM25 + embeddings `nomic-embed-text`, décodage spéculatif Ollama et serveur
 > headless systemd.
 
+> **Nouveautés 2.31.0** : **Missions 4.0** (critique du plan par LLM, revue de diff pré-merge, reprise ciblée des tâches échouées, graphe DAG et diff côte à côte), **automatisations 2.0** (déclencheurs fin de mission et **webhook local sécurisé**, action mission), **API headless à portées** (`read`/`write`/`missions`, endpoints missions/automatisations/code/RAG/usage), **outils agents** (`git_commit`, `git_branch`, `git_stash`, `apply_patch`, `run_tests` — **62 outils**), recherche de messages filtrée (session/période), **rotation de clé age** (bundle/coffre local), **API plugins UI v1** (`window.glmPlugin` storage + `commands:<nom>`) et **palette 11 groupes** (symboles de code, actions Git).
+>
 > **Nouveautés 2.30.0** : outils Git en lecture seule pour les agents (`git_status`, `git_diff`, `git_log`, **57 outils** au total), Code/RAG 3.1 (`code_search relation=snippet` pour le code source borné et `relation=file` pour le plan d'un fichier), chiffrement age **multi-destinataires** (plusieurs clés `age1…` pour sauvegardes, snapshots de synchronisation et coffres `.glmvault`).
 >
 > **Nouveautés 2.29.0** : **sandbox iframe des plugins UI** (origine opaque, pont `postMessage`, shim Tauri limité par allowlist de permissions, styles et thème réinjectés) et **coffre age local** (`.glmvault` chiffré age par phrase secrète ou destinataire `age1…`, coffre local `vault.glmvault` en 0600, inspection sans valeurs, import filtré dans le Secret Service depuis Réglages → Données).
@@ -91,7 +93,7 @@
 | **🧠 Planificateur & benchmark** | Planificateur distinct du worker (provider, modèle, option sans *thinking*, plafond 4 096 tokens) et validation de capacité sur les 5 objectifs (seuil 3/5). Benchmark agentique : 5 tâches réelles, cibles multiples (`--target`), runs répétés (`--repeat`), dépôts Git réels (`--repo`), planificateur seul (`--planner-only`). |
 | **💬 Chat multi-providers** | Ollama local, OpenAI-compatible, Anthropic, Google Gemini : streaming, raisonnement, Markdown/GFM, code Shiki, Mermaid, pièces jointes, budget d'historique adaptatif, modes d'effort (5/15/50 itérations), contexte Ollama réglable avec auto-expansion, export Markdown/HTML/PDF. |
 | **🤖 Flotte & sous-agents** | 17 adaptateurs headless, tous routables et validés par la sonde réelle, coût réel des agents CLI via proxy local (`glm-meter`) et benchmark reproductible (`glm benchmark agents`), routage provider/modèle, worktrees Git isolés, Mission Control, templates et profils de sous-agents, budgets stricts, bots compagnons délégables (`delegate_to_bot`), recommandation par fiabilité sur 30 jours. |
-| **🔌 MCP & 57 outils** | 9 serveurs MCP prédéfinis (Context7, Sequential Thinking, Memory, Fetch, Git, Time, Filesystem, Playwright, GLM intégré), MCP stdio/HTTP/SSE, passerelle locale `glm-desktop --mcp` en lecture seule (mémoire, sessions, bots, prompts, documents, missions, web), routage sûr des outils (socle permanent + `search_tools` hybride BM25 + embeddings `nomic-embed-text`, repli local, RRF), outils Git en lecture seule (`git_status`, `git_diff`, `git_log`), index de code `code_index`/`code_search` (Tree-sitter : Rust, Python, JS/TS/TSX, Go, Java, Ruby, C, C++, Bash — symboles, imports, appelants/appelés, impact `relation=impact`, contexte `relation=context`, sémantique `relation=semantic`, « Ask the repo » `relation=ask`, extraits source bornés `relation=snippet`, plan de fichier `relation=file`), Computer Use Wayland (ydotool + `press_key` sous KDE, wtype/wlrctl sous wlroots), approbations révocables. |
+| **🔌 MCP & 62 outils** | 9 serveurs MCP prédéfinis (Context7, Sequential Thinking, Memory, Fetch, Git, Time, Filesystem, Playwright, GLM intégré), MCP stdio/HTTP/SSE, passerelle locale `glm-desktop --mcp` en lecture seule (mémoire, sessions, bots, prompts, documents, missions, web), routage sûr des outils (socle permanent + `search_tools` hybride BM25 + embeddings `nomic-embed-text`, repli local, RRF), outils Git (`git_status`, `git_diff`, `git_log`, `git_commit`, `git_branch`, `git_stash`), `apply_patch`, `run_tests`, index de code `code_index`/`code_search` (Tree-sitter : Rust, Python, JS/TS/TSX, Go, Java, Ruby, C, C++, Bash — symboles, imports, appelants/appelés, impact `relation=impact`, contexte `relation=context`, sémantique `relation=semantic`, « Ask the repo » `relation=ask`, extraits source bornés `relation=snippet`, plan de fichier `relation=file`), Computer Use Wayland (ydotool + `press_key` sous KDE, wtype/wlrctl sous wlroots), approbations révocables. |
 | **📚 36 compétences intégrées** | SQL, regex, performance web, API REST, Docker, SEO, accessibilité, veille, formation, maths, automatisation CLI… jusqu'à deux méthodes pertinentes injectées automatiquement selon la demande, plus vos compétences personnalisées et les plugins déclaratifs. |
 | **📄 Documents & RAG local** | PDF, DOCX, PPTX, XLSX/ODS, EPUB, HTML, Markdown, CSV et code : recherche hybride BM25 + embeddings (RRF) avec reranker local déterministe (couverture des termes, titre, phrase exacte), auto-RAG avec sources citées, OCR Tesseract, glisser-déposer, purge contrôlée. |
 | **🎙️ Voix & images** | Synthèse Piper locale, dictée Whisper / Superwhisper, conversation continue (VAD, barge-in), génération ComfyUI/A1111 ou cloud opt-in (OpenAI, Gemini, OpenRouter) avec découverte des modèles, provider de vision de repli. |
@@ -171,7 +173,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 - Découvrir GLM Desktop, l'interface et le mode Essentiel/Avancé
 - Converser efficacement, palette Ctrl+K et raccourcis clavier
-- Bots compagnons (Dots), 36 compétences intégrées, serveurs MCP et 57 outils
+- Bots compagnons (Dots), 36 compétences intégrées, serveurs MCP et 62 outils
 - Connexions aux services, Studio Git, fichiers et checkpoints
 - **Missions internes** : scheduler DAG, worktrees, vérification, reprise et rapport
 - **Synchronisation multi-machines** : snapshots chiffrés par machine, fusion/écrasement des conflits
@@ -184,7 +186,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,0 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.30.0 · 35 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.31.0 · 35 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -226,13 +228,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.30.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.30.0
+pkexec pacman -U glm-desktop-2.31.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.31.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.30.0_amd64.AppImage
-./GLM-Desktop_2.30.0_amd64.AppImage
+chmod +x GLM-Desktop_2.31.0_amd64.AppImage
+./GLM-Desktop_2.31.0_amd64.AppImage
 ```
 
 ### Prérequis
@@ -262,8 +264,8 @@ Clé de signature : `80BFCF2C57ECCA6EC728531552DB0B50708621F0`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.30.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.30.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.31.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.31.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé
@@ -373,7 +375,7 @@ packaging/        .desktop, clé GPG de signature
 docs/             guides, architecture, captures, mode d'emploi PDF, page HTML
 ```
 
-SQLite **schéma v35** (migrations idempotentes, FTS5, RAG, missions,
+SQLite **schéma v40** (migrations idempotentes, FTS5, RAG, missions,
 orchestration, sauvegarde pré-migration) ; secrets dans le Secret Service ;
 outils sandboxés `bwrap`. Détails : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -410,7 +412,7 @@ Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
 - **Index de code Tree-sitter** : `code_index` analyse de façon incrémentale
   les fichiers Rust, Python, JavaScript/TypeScript/TSX, Go, Java, Ruby, C, C++
   et Bash (≤ 512 Ko/fichier, 2 000 fichiers max) pour stocker symboles, imports,
-  appels et embeddings locaux persistés dans SQLite (schéma v39, audit chaîné) ;
+  appels, références (`code_references`) et embeddings locaux persistés dans SQLite (schéma v40, audit chaîné) ;
   `code_search` interroge symboles, imports, appelants et appelés (avec
   résolution des appels vers une définition unique), calcule l'impact transitif
   (`relation=impact`), le contexte de symbole (`relation=context`), la

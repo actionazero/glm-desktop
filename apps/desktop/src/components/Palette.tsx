@@ -10,7 +10,9 @@ import {
   UserRound,
   Workflow,
   BookOpen,
+  Code2,
   CornerDownLeft,
+  GitBranch,
 } from "lucide-react";
 import type { PaletteItem, PaletteGroupKind, PaletteResponse } from "@glm/shared";
 import { EXTENDED_VIEWS, useAppStore, type AppView } from "../store/app";
@@ -29,6 +31,8 @@ const GROUP_LABEL: Record<PaletteGroupKind, MessageKey> = {
   connections: "palette.group.connections",
   automations: "palette.group.automations",
   prompts: "palette.group.prompts",
+  symbols: "palette.group.symbols",
+  git: "palette.group.git",
   settings: "palette.group.settings",
 };
 
@@ -41,10 +45,18 @@ const GROUP_ICON: Record<PaletteGroupKind, typeof Search> = {
   connections: Cable,
   automations: Workflow,
   prompts: UserRound,
+  symbols: Code2,
+  git: GitBranch,
   settings: Settings,
 };
 
-const EXTENDED_PALETTE_GROUPS = new Set<PaletteGroupKind>(["bots", "connections", "automations"]);
+const EXTENDED_PALETTE_GROUPS = new Set<PaletteGroupKind>([
+  "bots",
+  "connections",
+  "automations",
+  "symbols",
+  "git",
+]);
 
 type FlatItem = { item: PaletteItem; index: number };
 

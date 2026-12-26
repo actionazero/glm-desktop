@@ -96,6 +96,19 @@ describe("useMessageSearchStore — recherche hybride débouncée", () => {
     expect(useMessageSearchStore.getState().results[0].id).toBe("m2");
   });
 
+  it("transmet les filtres session et période à la recherche", async () => {
+    vi.mocked(invoke).mockResolvedValue([]);
+    const { search } = useMessageSearchStore.getState();
+    search("filtre", { sessionId: "s1", rangeDays: 7 });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(invoke).toHaveBeenCalledWith("search_messages_hybrid", {
+      query: "filtre",
+      limit: 20,
+      sessionId: "s1",
+      sinceMs: expect.any(Number),
+    });
+  });
+
   it("annule le timer sur clear et expose l'erreur backend", async () => {
     vi.mocked(invoke).mockRejectedValueOnce(new Error("backend indisponible"));
     const { search, clear } = useMessageSearchStore.getState();

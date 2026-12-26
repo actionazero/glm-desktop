@@ -367,7 +367,75 @@ pub fn build_palette(db: &Db, query: &str, locale: &str) -> Result<PaletteRespon
         })
         .collect();
 
-    // 9. Sections de réglages
+    // 9. Symboles de code indexés (recherche par nom/qualifié)
+    let symbol_items: Vec<PaletteItem> = if needle.is_empty() {
+        Vec::new()
+    } else {
+        db.code_search_symbols(None, &cleaned_query, None, PALETTE_LIMIT)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|symbol| {
+                matches(
+                    &needle,
+                    &[
+                        &symbol.name,
+                        &symbol.qualified_name,
+                        &symbol.kind,
+                        &symbol.file_path,
+                    ],
+                )
+            })
+            .take(limit)
+            .map(|symbol| {
+                let mut item = PaletteItem::new(
+                    format!(
+                        "symbol:{}:{}:{}",
+                        symbol.file_path, symbol.line, symbol.qualified_name
+                    ),
+                    &symbol.qualified_name,
+                    format!(
+                        "{}:{} · {} · {}",
+                        symbol.file_path, symbol.line, symbol.kind, symbol.language
+                    ),
+                    "symbols",
+                );
+                item.target = Some("studio".into());
+                item
+            })
+            .collect()
+    };
+
+    // 10. Actions Git (raccourcis vers le Studio)
+    let git_actions = [
+        (
+            "git:status",
+            "Git : état du dépôt",
+            "git status · modifications en cours",
+        ),
+        (
+            "git:diff",
+            "Git : diff",
+            "git diff · comparer les changements",
+        ),
+        ("git:log", "Git : historique", "git log · derniers commits"),
+        (
+            "git:branch",
+            "Git : branches",
+            "git branch · créer ou changer de branche",
+        ),
+    ];
+    let git_items: Vec<PaletteItem> = git_actions
+        .iter()
+        .filter(|(id, label, subtitle)| matches(&needle, &[id, label, subtitle, "git"]))
+        .take(limit)
+        .map(|(id, label, subtitle)| {
+            let mut item = PaletteItem::new(*id, *label, *subtitle, "git");
+            item.target = Some("studio".into());
+            item
+        })
+        .collect();
+
+    // 11. Sections de réglages
     let setting_items: Vec<PaletteItem> = settings_sections(locale)
         .into_iter()
         .filter(|(id, label)| matches(&needle, &[id, label]))
@@ -412,6 +480,14 @@ pub fn build_palette(db: &Db, query: &str, locale: &str) -> Result<PaletteRespon
         PaletteGroup {
             kind: "prompts".into(),
             items: prompt_items,
+        },
+        PaletteGroup {
+            kind: "symbols".into(),
+            items: symbol_items,
+        },
+        PaletteGroup {
+            kind: "git".into(),
+            items: git_items,
         },
         PaletteGroup {
             kind: "settings".into(),
@@ -474,16 +550,18 @@ mod tests {
             trigger_config: serde_json::json!({"expr": "0 8 * * *"}),
             enabled: true,
             next_run_at: None,
+            action_kind: "prompt".into(),
+            action_config: serde_json::json!({}),
         })
         .expect("automation");
     }
 
     #[test]
-    fn returns_nine_grouped_sources_and_recent_first() {
+    fn returns_eleven_grouped_sources_and_recent_first() {
         let db = Db::open_in_memory().expect("db");
         seed(&db);
         let response = build_palette(&db, "", "fr").expect("palette");
-        assert_eq!(response.groups.len(), 9);
+        assert_eq!(response.groups.len(), 11);
         assert_eq!(response.groups[0].kind, "sessions");
         assert_eq!(
             response.groups[0].items[0].title,

@@ -1,4 +1,4 @@
-//! Suite E2E de la palette globale Ctrl+K : 9 sources groupées, clavier,
+//! Suite E2E de la palette globale Ctrl+K : 11 sources groupées, clavier,
 //! récent en premier et navigation, avec le jeu local `?e2e=1`.
 
 import { expect, test, type Page } from "@playwright/test";
@@ -14,7 +14,7 @@ async function openSeededApp(page: Page) {
   await expect(page.locator(".composer")).toBeVisible();
 }
 
-test("Ctrl+K ouvre la palette avec 9 groupes et navigue au clavier", async ({ page }) => {
+test("Ctrl+K ouvre la palette avec 11 groupes et navigue au clavier", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await openSeededApp(page);
 
@@ -23,7 +23,7 @@ test("Ctrl+K ouvre la palette avec 9 groupes et navigue au clavier", async ({ pa
   await expect(palette).toBeVisible();
   await expect(page.locator("#palette-input")).toBeFocused();
   const groups = page.locator(".palette-group");
-  await expect(groups).toHaveCount(9);
+  await expect(groups).toHaveCount(11);
   expect(
     await groups.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-group"))),
   ).toEqual([
@@ -35,6 +35,8 @@ test("Ctrl+K ouvre la palette avec 9 groupes et navigue au clavier", async ({ pa
     "connections",
     "automations",
     "prompts",
+    "symbols",
+    "git",
     "settings",
   ]);
 

@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use glm_memory::{CodeCallRecord, CodeImportRecord, CodeSymbolRecord, Db};
+use glm_memory::{CodeCallRecord, CodeImportRecord, CodeReferenceRecord, CodeSymbolRecord, Db};
 use tree_sitter::{Language, Node, Parser};
 
 pub const MAX_INDEX_FILE_BYTES: u64 = 512 * 1024;
@@ -43,6 +43,7 @@ pub struct ParsedFile {
     pub symbols: Vec<CodeSymbolRecord>,
     pub imports: Vec<CodeImportRecord>,
     pub calls: Vec<CodeCallRecord>,
+    pub references: Vec<CodeReferenceRecord>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -316,6 +317,40 @@ fn signature(node: Node<'_>, source: &str, language: &str) -> String {
     compact(head, 180)
 }
 
+fn symbol_doc(language: &str, node: Node<'_>, source: &str) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    let mut previous = node.prev_named_sibling();
+    let mut steps = 0;
+    while let Some(sibling) = previous {
+        if steps >= 12 {
+            break;
+        }
+        if !sibling.kind().contains("comment") {
+            break;
+        }
+        let text = node_text(sibling, source).trim();
+        if !text.is_empty() {
+            parts.push(text.to_string());
+        }
+        previous = sibling.prev_named_sibling();
+        steps += 1;
+    }
+    if language == "python" {
+        if let Some(body) = node.child_by_field_name("body") {
+            if let Some(first) = body.named_child(0) {
+                if first.kind() == "expression_statement" {
+                    let text = node_text(first, source).trim();
+                    if text.starts_with('"') || text.starts_with('\'') {
+                        parts.push(text.to_string());
+                    }
+                }
+            }
+        }
+    }
+    let joined = parts.join(" ");
+    joined.chars().take(800).collect()
+}
+
 fn collect_symbols(
     language: &str,
     node: Node<'_>,
@@ -350,6 +385,7 @@ fn collect_symbols(
                 line: node.start_position().row as u32 + 1,
                 end_line: node.end_position().row as u32 + 1,
                 signature: signature(node, source, language),
+                doc: symbol_doc(language, node, source),
             });
         }
     }
@@ -482,6 +518,95 @@ fn collect_calls(
 }
 
 /// Analyse un source et retourne symboles, imports et appels.
+fn reference_identifier_kind(kind: &str) -> bool {
+    matches!(
+        kind,
+        "identifier"
+            | "type_identifier"
+            | "field_identifier"
+            | "property_identifier"
+            | "shorthand_property_identifier"
+            | "shorthand_property_identifier_pattern"
+            | "namespace_identifier"
+            | "simple_identifier"
+            | "variable_name"
+            | "class_identifier"
+            | "method_name"
+    )
+}
+
+fn is_definition_name(node: Node<'_>) -> bool {
+    let Some(parent) = node.parent() else {
+        return false;
+    };
+    if parent
+        .child_by_field_name("name")
+        .is_some_and(|name| name.id() == node.id())
+    {
+        let kind = parent.kind();
+        return kind.contains("function")
+            || kind.contains("method")
+            || kind.contains("class")
+            || kind.contains("struct")
+            || kind.contains("enum")
+            || kind.contains("trait")
+            || kind.contains("interface")
+            || kind.contains("definition")
+            || kind.contains("declaration")
+            || kind.contains("item")
+            || kind == "variable_declarator"
+            || kind == "const_item"
+            || kind == "type_item"
+            || kind == "module";
+    }
+    false
+}
+
+fn enclosing_symbol(symbols: &[CodeSymbolRecord], line: u32) -> Option<&CodeSymbolRecord> {
+    symbols
+        .iter()
+        .filter(|symbol| symbol.line <= line && line <= symbol.end_line)
+        .min_by_key(|symbol| symbol.end_line.saturating_sub(symbol.line))
+}
+
+fn collect_references(
+    node: Node<'_>,
+    source: &str,
+    language: &str,
+    file_path: &str,
+    symbols: &[CodeSymbolRecord],
+    out: &mut Vec<CodeReferenceRecord>,
+) {
+    if out.len() >= 4_000 {
+        return;
+    }
+    if reference_identifier_kind(node.kind()) && !is_definition_name(node) {
+        let name = node_text(node, source).trim();
+        if !name.is_empty() && name.len() <= 120 && !name.chars().any(char::is_whitespace) {
+            let line = node.start_position().row as u32 + 1;
+            let container = enclosing_symbol(symbols, line)
+                .map(|symbol| symbol.qualified_name.clone())
+                .unwrap_or_default();
+            let duplicate = out.iter().any(|existing| {
+                existing.name == name && existing.line == line && existing.container == container
+            });
+            if !duplicate {
+                out.push(CodeReferenceRecord {
+                    file_path: file_path.to_string(),
+                    language: language.to_string(),
+                    name: name.to_string(),
+                    container,
+                    line,
+                });
+            }
+        }
+    }
+    let mut cursor = node.walk();
+    for child in node.named_children(&mut cursor) {
+        collect_references(child, source, language, file_path, symbols, out);
+    }
+}
+
 pub fn parse_source(language: &str, file_path: &str, source: &str) -> Option<ParsedFile> {
     let ts_lang = ts_language(language)?;
     let mut parser = Parser::new();
@@ -494,11 +619,14 @@ pub fn parse_source(language: &str, file_path: &str, source: &str) -> Option<Par
     collect_imports(language, root, source, file_path, &mut imports);
     let mut calls = Vec::new();
     collect_calls(language, root, source, file_path, &symbols, &mut calls);
+    let mut references = Vec::new();
+    collect_references(root, source, language, file_path, &symbols, &mut references);
     Some(ParsedFile {
         language: language.to_string(),
         symbols,
         imports,
         calls,
+        references,
     })
 }
 
@@ -551,6 +679,10 @@ pub fn index_repository(db: &Db, root: &Path, force: bool) -> Result<IndexOutcom
         .into_iter()
         .map(|file| (file.path.clone(), file))
         .collect();
+    // Migration v40 : les index antérieurs n'ont pas de références ; on force
+    // une réindexation unique pour les remplir et enrichir les embeddings.
+    let force =
+        force || (!existing.is_empty() && db.code_reference_count(&root_key).unwrap_or(0) == 0);
     let mut candidates = Vec::new();
     collect_repo_files(&root, &mut candidates)?;
     let mut seen: HashSet<String> = HashSet::new();
@@ -599,6 +731,7 @@ pub fn index_repository(db: &Db, root: &Path, force: bool) -> Result<IndexOutcom
             &parsed.symbols,
             &parsed.imports,
             &parsed.calls,
+            &parsed.references,
         )
         .map_err(|error| error.to_string())?;
         outcome.files_indexed += 1;
@@ -1085,7 +1218,54 @@ pub fn format_file_outline(
     Ok(out.trim_end().to_string())
 }
 
-/// Formate un résultat de recherche de symboles pour l'agent./// Formate un résultat de recherche de symboles pour l'agent.
+/// Liste les références (usages et définitions) d'un symbole extraites par
+/// Tree-sitter, avec le symbole englobant.
+pub fn format_symbol_references(
+    db: &Db,
+    root: Option<&str>,
+    symbol: &str,
+    limit: u32,
+) -> Result<String, String> {
+    let symbol = symbol.trim();
+    if symbol.is_empty() {
+        return Err("Nom du symbole requis pour relation=references.".into());
+    }
+    let limit = limit.clamp(1, 200);
+    let references = db
+        .code_references_for_symbol(root, symbol, limit)
+        .map_err(|error| error.to_string())?;
+    if references.is_empty() {
+        return Ok(format!(
+            "Aucune référence trouvée pour « {symbol} » (relancez code_index si le dépôt a changé)."
+        ));
+    }
+    let symbols = db
+        .code_search_symbols(root, symbol, None, 100)
+        .map_err(|error| error.to_string())?;
+    let definitions: HashSet<(String, u32)> = symbols
+        .into_iter()
+        .filter(|candidate| candidate.name.eq_ignore_ascii_case(symbol))
+        .map(|candidate| (candidate.file_path, candidate.line))
+        .collect();
+    let mut out = format!("{} référence(s) pour « {symbol} » :\n", references.len());
+    for reference in &references {
+        let is_definition = definitions.contains(&(reference.file_path.clone(), reference.line));
+        let role = if is_definition {
+            "définition".to_string()
+        } else if reference.container.is_empty() {
+            "usage".to_string()
+        } else {
+            format!("dans {}", reference.container)
+        };
+        out.push_str(&format!(
+            "- {}:{} [{}] {} — {}\n",
+            reference.file_path, reference.line, reference.language, reference.name, role
+        ));
+    }
+    Ok(out)
+}
+
+/// Formate un résultat de recherche de symboles pour l'agent./// Formate un résultat de recherche de symboles pour l'agent./// Formate un résultat de recherche de symboles pour l'agent.
 pub fn format_symbols(symbols: &[CodeSymbolRecord]) -> String {
     if symbols.is_empty() {
         return "Aucun symbole trouvé.".to_string();
@@ -1414,6 +1594,10 @@ fn helper(value: usize) -> usize {
         assert!(context.contains("alpha → beta"), "{context}");
         let semantic = format_semantic_symbols(&db, Some(&root_key), "gamma", 5).expect("sem");
         assert!(semantic.contains("gamma"), "{semantic}");
+        let references =
+            format_symbol_references(&db, Some(&root_key), "alpha", 20).expect("references");
+        assert!(references.contains("src/lib.rs:1"), "{references}");
+        assert!(format_symbol_references(&db, Some(&root_key), " ", 20).is_err());
         let snippet = format_symbol_snippet(&db, Some(&root_key), "gamma", 5, 20).expect("snippet");
         assert!(
             snippet.contains("pub fn gamma() -> i32 { alpha() }"),

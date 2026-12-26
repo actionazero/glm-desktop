@@ -3,16 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GLM Desktop 2.30.0 — Assistant IA local, missions et agents pour Linux (Omarchy &amp; BigLinux)</title>
+    <title>GLM Desktop 2.31.0 — Assistant IA local, missions et agents pour Linux (Omarchy &amp; BigLinux)</title>
     <meta
       name="description"
-      content="GLM Desktop 2.30.0 : assistant IA local-first pour Linux, Omarchy et BigLinux/KDE Plasma. Missions avec budget, auto-fix et PR enrichie, synchronisation multi-machines chiffrée, coffre age local et chiffrement age multi-destinataires, plugins UI signés en sandbox iframe, outils Git en lecture seule, Code/RAG 3.1 (extraits source, plans de fichiers, Ask the repo), observabilité des outils, RAG reranké, audit scellé, flotte de 17 agents, 57 outils, MCP, voix, images, Computer Use et Studio Git."
+      content="GLM Desktop 2.31.0 : assistant IA local-first pour Linux, Omarchy et BigLinux/KDE Plasma. Missions 4.0 (critique du plan, revue de diff pré-merge, reprise ciblée, DAG et diff côte à côte), automatisations 2.0 (webhooks locaux sécurisés, déclencheurs fin de mission, action mission), API headless à portées, outils agents (git_commit, git_branch, git_stash, apply_patch, run_tests — 62 outils), Code/RAG avec références et docstrings, recherche filtrée, rotation de clé age, API plugins UI v1, palette 11 groupes, plugins UI en sandbox iframe, coffre age local et multi-destinataires, audit scellé, flotte de 17 agents, MCP, voix, images, Computer Use et Studio Git."
     />
     <meta name="theme-color" content="#07090c" />
     <meta property="og:title" content="GLM Desktop — Assistant IA local pour Linux" />
     <meta
       property="og:description"
-      content="Local-first, privé par défaut : missions avec budget, scheduler DAG et worktrees nettoyés, outils Git et analyse de code Tree-sitter (impact, extraits, plans de fichiers), reranker RAG local, plugins UI signés Minisign en sandbox iframe, coffre age local et age multi-destinataires, audit scellé SHA-256, sauvegardes age synchronisées, flotte d'agents, MCP et 57 outils. Tauri 2 + React 19, licence MIT."
+      content="Local-first, privé par défaut : Missions 4.0 (critique du plan, revue de diff, reprise ciblée), automatisations avec webhooks locaux et API headless à portées, outils agents (Git écriture, apply_patch, run_tests — 62 outils), Code/RAG avec références, rotation de clé age, plugins UI v1 en sandbox iframe, coffre age local et multi-destinataires, audit scellé SHA-256, flotte d'agents, MCP. Tauri 2 + React 19, licence MIT."
     />
     <meta property="og:image" content="https://actionazero.github.io/glm-desktop/screenshots/hero.png" />
     <meta property="og:type" content="website" />
@@ -1144,17 +1144,19 @@
     <main id="main">
       <section class="hero" id="top">
         <div class="container">
-          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.30.0</span>
+          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.31.0</span>
           <h1>Ton assistant IA local,<br /><span class="grad">privé par défaut.</span></h1>
           <p class="lead">
             <strong>Missions internes persistantes</strong> avec budget, auto-fix configurable et PR
-            GitHub enrichie, <strong>synchronisation multi-machines chiffrée</strong> avec fusion de
-            conflits, <strong>Code/RAG 3.0</strong> (embeddings persistés, « Ask the repo »), analyse
-            d'impact du code, <strong>outils Git en lecture seule</strong>, extraits source et plans
-            de fichiers, observabilité des outils et coûts, reranker RAG local, plugins UI signés
-            Minisign exécutés en <strong>sandbox iframe</strong>, <strong>coffre age local</strong> et
+            GitHub enrichie, <strong>Missions 4.0</strong> (critique du plan, revue de diff pré-merge,
+            reprise ciblée, DAG et diff côte à côte), <strong>automatisations 2.0</strong> (webhook
+            local sécurisé, fin de mission, action mission), <strong>API headless à portées</strong>,
+            <strong>Code/RAG</strong> avec références de symboles et docstrings, outils agents Git
+            écriture, <code>apply_patch</code> et <code>run_tests</code> (62 outils), recherche de
+            messages filtrée, <strong>rotation de clé age</strong>, plugins UI v1 en
+            <strong>sandbox iframe</strong>, <strong>coffre age local</strong> et
             <strong>age multi-destinataires</strong>, audit scellé, flotte de 17 agents, 36 compétences,
-            57 outils, MCP, voix, images, Computer Use et Studio Git — sans compte, sans télémétrie. Interface
+            62 outils, MCP, voix, images, Computer Use et Studio Git — sans compte, sans télémétrie. Interface
             <strong>Tauri 2 + React 19</strong>, licence MIT.
           </p>
           <div class="hero-actions">
@@ -1170,7 +1172,15 @@
           </div>
           <p class="hero-note">Paquet Arch / BigLinux &amp; Omarchy · AppImage — releases signées GPG et Minisign</p>
 
-          <div class="news-strip" aria-label="Nouveautés 2.30.0">
+          <div class="news-strip" aria-label="Nouveautés 2.31.0">
+            <span class="news-pill"><strong>2.31.0</strong> Missions 4.0 : critique du plan &amp; revue de diff</span>
+            <span class="news-pill"><strong>2.31.0</strong> Reprise ciblée, DAG &amp; diff côte à côte</span>
+            <span class="news-pill"><strong>2.31.0</strong> Automatisations : webhook local &amp; action mission</span>
+            <span class="news-pill"><strong>2.31.0</strong> API headless à portées &amp; endpoints étendus</span>
+            <span class="news-pill"><strong>2.31.0</strong> Outils Git écriture, apply_patch, run_tests (62)</span>
+            <span class="news-pill"><strong>2.31.0</strong> Références, docstrings &amp; lignes RAG</span>
+            <span class="news-pill"><strong>2.31.0</strong> Recherche filtrée &amp; rotation de clé age</span>
+            <span class="news-pill"><strong>2.31.0</strong> Plugins UI v1 &amp; palette 11 groupes</span>
             <span class="news-pill"><strong>2.22</strong> Missions internes persistantes</span>
             <span class="news-pill"><strong>2.22</strong> Planificateur séparé du worker</span>
             <span class="news-pill"><strong>2.22</strong> Routage sûr des outils (<code>search_tools</code>)</span>
@@ -1227,7 +1237,7 @@
             <div class="stat"><strong>36</strong><span>compétences intégrées</span></div>
             <div class="stat"><strong>9</strong><span>serveurs MCP</span></div>
             <div class="stat"><strong>18</strong><span>bots prédéfinis</span></div>
-            <div class="stat"><strong>57</strong><span>outils d'agent</span></div>
+            <div class="stat"><strong>62</strong><span>outils d'agent</span></div>
             <div class="stat"><strong>17</strong><span>adaptateurs d'agents</span></div>
           </div>
 
@@ -1310,7 +1320,7 @@
               <span class="feature-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" /></svg>
               </span>
-              <h3>MCP, 57 outils &amp; Computer Use</h3>
+              <h3>MCP, 62 outils &amp; Computer Use</h3>
               <p>
                 9 serveurs MCP prédéfinis, stdio/HTTP/SSE, routage sûr (socle permanent + chargement
                 à la demande via <code>search_tools</code>, recherche hybride BM25 + embeddings
@@ -1482,7 +1492,7 @@
                 <span class="flow-num">4</span>
                 <div>
                   <h3>Reprendre &amp; replanifier</h3>
-                  <p>L'état est persisté dans SQLite v37 : reprise après redémarrage, jusqu'à deux reprises par tâche, un replan adaptatif unique et des leçons courtes par dépôt. La branche d'intégration n'est jamais fusionnée automatiquement.</p>
+                  <p>L'état est persisté dans SQLite v40 : reprise après redémarrage et reprise ciblée des tâches échouées (<code>mission_resume</code>), critique du plan avant exécution, revue de diff pré-merge avec constats bloquants, jusqu'à deux reprises par tâche, un replan adaptatif unique et des leçons courtes par dépôt. La branche d'intégration n'est jamais fusionnée automatiquement.</p>
                 </div>
               </div>
             </div>
@@ -1580,21 +1590,21 @@
             <div class="manual-body">
               <h3>GLM Desktop pas à pas</h3>
               <p>
-                Missions parallèles et planificateur DAG, flotte d'agents, MCP et 57 outils, 36
+                Missions parallèles et planificateur DAG, flotte d'agents, MCP et 62 outils, 36
                 compétences, RAG et index Tree-sitter, voix, images, Computer Use, réglages,
                 sécurité, sauvegardes chiffrées age, profil portable, recherche sémantique du code et mode headless : 35 pages illustrées.
               </p>
               <div class="manual-meta">
                 <span class="chip">PDF · 35 pages · 3,2 Mo</span>
                 <span class="chip">Édition décembre 2026</span>
-                <span class="chip">Version du guide : 2.30.0</span>
+                <span class="chip">Version du guide : 2.31.0</span>
                 <span class="chip">Français</span>
               </div>
               <ul class="chapters">
                 <li>Découvrir GLM Desktop &amp; interface</li>
                 <li>Mode Essentiel / Avancé, palette Ctrl+K</li>
                 <li>Bots compagnons &amp; 36 compétences</li>
-                <li>MCP, 57 outils (dont Git en lecture seule), routage hybride et approbations</li>
+                <li>MCP, 62 outils (Git lecture/écriture, <code>apply_patch</code>, <code>run_tests</code>), routage hybride et approbations</li>
                 <li>Connexions, Studio Git &amp; checkpoints</li>
                 <li>Missions parallèles : DAG, worktrees, leçons, vérification</li>
                 <li>Flotte, sous-agents, planificateur &amp; benchmark</li>
@@ -1647,8 +1657,8 @@
               <pre><button class="copy-btn" type="button">Copier</button><code>git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.30.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.30.0
+pkexec pacman -U glm-desktop-2.31.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.31.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils</code></pre>
               <p class="install-note">
                 Prérequis : <code>gtk3</code>, <code>webkit2gtk-4.1</code>, <code>libsoup3</code> ;
@@ -1662,8 +1672,8 @@ glm doctor           # diagnostic matériel, Ollama, agents, outils</code></pre>
             <article class="install-card">
               <h3><span class="tag teal">AppImage</span> x86_64</h3>
               <p>À télécharger depuis la dernière release GitHub, puis lancer directement.</p>
-              <pre><button class="copy-btn" type="button">Copier</button><code>chmod +x GLM-Desktop_2.30.0_amd64.AppImage
-./GLM-Desktop_2.30.0_amd64.AppImage</code></pre>
+              <pre><button class="copy-btn" type="button">Copier</button><code>chmod +x GLM-Desktop_2.31.0_amd64.AppImage
+./GLM-Desktop_2.31.0_amd64.AppImage</code></pre>
               <p class="install-note">
                 Compatible Omarchy/Hyprland et BigLinux/KDE Plasma (Wayland natif). Nécessite
                 glibc ≥ 2.39 (Ubuntu 24.04+, Debian 13+, Fedora 40+) et les dépendances
@@ -1696,8 +1706,8 @@ glm doctor           # diagnostic matériel, Ollama, agents, outils</code></pre>
               <pre><button class="copy-btn" type="button">Copier</button><code>gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.30.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.30.0-1-x86_64.pkg.tar.zst</code></pre>
+gpg --verify glm-desktop-2.31.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.31.0-1-x86_64.pkg.tar.zst</code></pre>
               <p class="install-note">
                 L'updater intégré vérifie en plus une signature Minisign avec la clé publique
                 embarquée avant d'accepter un paquet.
@@ -1737,7 +1747,7 @@ gpg --verify glm-desktop-2.30.0-1-x86_64.pkg.tar.zst.asc \
       <div class="container footer-row">
         <span class="footer-brand">
           <img src="assets/logo.png" alt="" width="24" height="24" />
-          GLM Desktop 2.30.0 — Action Azero · MIT
+          GLM Desktop 2.31.0 — Action Azero · MIT
         </span>
         <div class="footer-links">
           <a href="https://github.com/actionazero/glm-desktop" rel="noopener">GitHub</a>

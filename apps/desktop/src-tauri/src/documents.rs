@@ -684,18 +684,45 @@ pub async fn ingest_path(
         return Err("Embeddings incomplets : réessayez.".into());
     }
 
+    let is_code_document = crate::code_index::language_for_path(&canonical).is_some();
+    let line_at = |char_offset: usize| -> u32 {
+        extracted
+            .text
+            .chars()
+            .take(char_offset)
+            .filter(|character| *character == '\n')
+            .count() as u32
+            + 1
+    };
     let drafts: Vec<DocumentChunkDraft> = chunks
         .iter()
         .zip(embeddings.vectors.iter())
         .enumerate()
-        .map(|(index, (chunk, vector))| DocumentChunkDraft {
-            content: chunk.content.clone(),
-            section: chunk.section.clone(),
-            page: chunk.page,
-            chars: chunk.content.chars().count() as u64,
-            content_hash: items[index].0.clone(),
-            embedding: Some(vector.clone()),
-            embed_model: Some(embeddings.model.clone()),
+        .map(|(index, (chunk, vector))| {
+            let section = if is_code_document {
+                let start_line = line_at(chunk.start_char);
+                let end_line = line_at(chunk.start_char + chunk.content.chars().count());
+                let range = if start_line == end_line {
+                    format!("ligne {start_line}")
+                } else {
+                    format!("lignes {start_line}-{end_line}")
+                };
+                Some(match chunk.section.as_deref().map(str::trim) {
+                    Some(existing) if !existing.is_empty() => format!("{existing} · {range}"),
+                    _ => range,
+                })
+            } else {
+                chunk.section.clone()
+            };
+            DocumentChunkDraft {
+                content: chunk.content.clone(),
+                section,
+                page: chunk.page,
+                chars: chunk.content.chars().count() as u64,
+                content_hash: items[index].0.clone(),
+                embedding: Some(vector.clone()),
+                embed_model: Some(embeddings.model.clone()),
+            }
         })
         .collect();
     db.replace_document_chunks(&document.id, &drafts, Some(&embeddings.model))

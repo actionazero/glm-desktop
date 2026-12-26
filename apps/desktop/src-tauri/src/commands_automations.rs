@@ -1,8 +1,12 @@
 //! Commandes Tauri : automatisations et déclencheurs (M13).
 
+use serde::Serialize;
 use tauri::{AppHandle, State};
 
-use crate::automations::{self, next_scheduled_run, parse_trigger, TriggerSpec};
+use crate::automations::{
+    self, clear_webhook_token, generate_webhook_token, next_scheduled_run, parse_trigger,
+    webhook_port, webhook_token_configured, webhook_url, TriggerSpec,
+};
 use crate::state::AppState;
 
 #[tauri::command(async)]
@@ -30,6 +34,29 @@ pub fn automation_save(
     mut automation: glm_memory::AutomationInput,
 ) -> Result<glm_memory::Automation, String> {
     let spec = parse_trigger(&automation.trigger_kind, &automation.trigger_config)?;
+    if automation.action_kind.trim().is_empty() {
+        automation.action_kind = "prompt".to_string();
+    }
+    if automation.action_kind == "mission" {
+        let repo = automation
+            .action_config
+            .get("repo")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .unwrap_or("");
+        if repo.is_empty() {
+            return Err("Action mission : renseignez le dépôt (actionConfig.repo).".into());
+        }
+        let goal = automation
+            .action_config
+            .get("goal")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .unwrap_or("");
+        if goal.is_empty() && automation.prompt.trim().is_empty() {
+            return Err("Action mission : renseignez un objectif (goal ou prompt).".into());
+        }
+    }
     if automation
         .profile_id
         .as_deref()
@@ -63,6 +90,12 @@ pub fn automation_save(
         .db
         .save_automation(&automation)
         .map_err(|error| error.to_string())?;
+    if saved.trigger_kind == "webhook" && !webhook_token_configured(&saved.id) {
+        let _ = generate_webhook_token(&saved.id);
+    }
+    if saved.trigger_kind != "webhook" {
+        let _ = clear_webhook_token(&saved.id);
+    }
     let trigger_unchanged = existing
         .as_ref()
         .map(|existing| {
@@ -88,6 +121,63 @@ pub fn automation_save(
         .get_automation(&saved.id)
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "Automatisation introuvable après enregistrement.".to_string())
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookInfo {
+    pub url: String,
+    pub configured: bool,
+    pub port: u16,
+    /// Renseigné uniquement lors d'une génération/régénération explicite.
+    pub token: Option<String>,
+}
+
+fn webhook_info(state: &AppState, id: &str, token: Option<String>) -> WebhookInfo {
+    let port = webhook_port(&state.db);
+    WebhookInfo {
+        url: webhook_url(port, id),
+        configured: webhook_token_configured(id),
+        port,
+        token,
+    }
+}
+
+#[tauri::command(async)]
+pub fn automation_webhook_info(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<WebhookInfo, String> {
+    state
+        .db
+        .get_automation(&id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Automatisation introuvable.".to_string())?;
+    Ok(webhook_info(&state, &id, None))
+}
+
+/// Génère (ou régénère) le jeton webhook et le renvoie une seule fois.
+#[tauri::command(async)]
+pub fn automation_webhook_token_reset(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<WebhookInfo, String> {
+    state
+        .db
+        .get_automation(&id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Automatisation introuvable.".to_string())?;
+    let token = generate_webhook_token(&id)?;
+    Ok(webhook_info(&state, &id, Some(token)))
+}
+
+#[tauri::command(async)]
+pub fn automation_webhook_token_clear(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<WebhookInfo, String> {
+    clear_webhook_token(&id)?;
+    Ok(webhook_info(&state, &id, None))
 }
 
 #[tauri::command(async)]

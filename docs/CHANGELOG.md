@@ -2,6 +2,80 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.31.0] — 2026-12-26
+
+### Ajouté
+- **Missions 4.0** : critique du plan par le planificateur LLM avant exécution
+  (fail-open, re-plan unique en cas de rejet, interrupteur
+  `missions.planCritique`), revue de diff pré-merge fail-open
+  (`missions.diffReview`, constats bloquants/non bloquants, relance via
+  `mission_review_diff`), reprise ciblée des tâches échouées
+  (`mission_resume`, sans ré-exécuter les tâches réussies) et affichage du
+  graphe DAG des dépendances, du diff côte à côte, de la critique de plan et
+  des constats de revue dans la vue Missions.
+- **Automatisations 2.0** : déclencheurs `mission` (fin de mission selon
+  statut `done`/`failed`/`canceled`/`any`, contexte injecté au prompt) et
+  `webhook` local sécurisé (`POST /webhook/<id>` sur `127.0.0.1`, jeton Secret
+  Service `webhook/<id>` via `X-GLM-Token` ou `Authorization: Bearer`, port
+  `automations.webhookPort` par défaut 38761, rotation du jeton depuis la vue
+  Automatisations), action `mission` (dépôt, objectif, critères
+  d'acceptation, commande de vérification, budget USD).
+- **API headless étendue** : portées `read`/`write`/`missions` via
+  `--scoped-token <portées>:<jeton>` (et `GLM_SERVER_SCOPED_TOKENS`), suivi
+  de consommation par jeton (`TokenUsage`), nouveaux endpoints
+  `GET /v1/code/search`, `GET /v1/rag/search`, `GET|POST /v1/missions`,
+  `GET /v1/automations`, `POST /v1/automations/{id}/run` et `GET /v1/usage`
+  (sans exposer les jetons), implémentés côté desktop et `glm serve`.
+- **Outils agents (62 outils)** : `git_commit`, `git_branch`
+  (lister/créer/changer), `git_stash` (lister/pousser/appliquer/retirer),
+  `apply_patch` (diff unifié multi-fichiers add/modify/delete avec dry-run,
+  validation de chemins et rollback en cas d'échec) et `run_tests` (détection
+  Cargo/go/package.json/pytest, parsing des compteurs, sandbox et délai),
+  soumis aux approbations. `code_search relation=references` retrouve les
+  usages d'un symbole, les docstrings enrichissent les embeddings et
+  l'indexation force une réindexation unique des dépôts antérieurs au
+  schéma v40.
+- **Chat et RAG** : recherche de messages filtrée par session active et par
+  période (7/30 jours) dans la barre latérale ; chunks RAG de code enrichis de
+  numéros de ligne (`ligne X` / `lignes X-Y`).
+- **Rotation de clé age** : `backup_reencrypt` rechiffre un bundle
+  `.glmbackup`, `vault_reencrypt` un export `.glmvault` et
+  `vault_local_reencrypt` le coffre local `vault.glmvault` vers une nouvelle
+  phrase secrète ou les destinataires age configurés, avec section dédiée
+  dans Réglages → Données.
+- **API plugins UI v1** : `window.glmPlugin` (`version: "1"`,
+  `storage.get/set/remove` namespacé par plugin et limité à 10 000 caractères
+  sous permission `storage`), permissions `commands:<nom>` limitées aux
+  commandes explicitement déclarées (hors `plugin_*`).
+- **Palette Ctrl+K (11 groupes)** : groupes `symbols` (symboles de code
+  indexés) et `git` (actions Git vers le Studio), masqués en mode Essentiel.
+
+### Modifié
+- **Schéma SQLite v40** : colonnes `automations.action_kind` et
+  `automations.action_config`, table `code_references` (racine, fichier,
+  langue, nom, conteneur, ligne) et index ; migration idempotente avec
+  sauvegarde préalable.
+- **Voix** : streaming Piper phrase par phrase (`SentenceStream`,
+  `voice_speak_push`/`flush`) et dictée continue confirmés et documentés.
+
+### Vérifié
+- `cargo test --workspace` : **759 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (361 tests) OK ;
+  `pnpm e2e` (41 tests) OK ; audits `cargo audit`, `cargo deny check`,
+  `pnpm audit --prod --audit-level=high` OK.
+- SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
+
+### Assets
+- `glm-desktop-2.31.0-1-x86_64.pkg.tar.zst` (SHA256 à compléter) ;
+- `GLM-Desktop_2.31.0_amd64.AppImage` (SHA256 à compléter) ;
+- `glm-desktop-2.31.0.cdx.json` (SBOM CycloneDX 1.5), inclus dans
+  `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.31.0-1-x86_64.pkg.tar.zst.minisig`, `SHA256SUMS` et
+  signatures GPG `.asc`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.31.0-1 (à compléter).
+
 ## [2.30.0] — 2026-12-26
 
 ### Ajouté

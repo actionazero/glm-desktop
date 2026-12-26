@@ -17,6 +17,8 @@ import {
   collectAppCss,
   collectAppearance,
   isSandboxMessage,
+  pluginStorageKey,
+  validateStorageKey,
 } from "../lib/pluginSandbox";
 import { useSettingsContext } from "./settings/context";
 
@@ -277,6 +279,32 @@ function SandboxPluginMount({ plugin, viewId, slot, host }: PluginMountProps) {
             const liveSettings = liveHost.settings as
               { update?: (key: string, value: string) => void } | undefined;
             liveSettings?.update?.(first, value);
+          } else if (callMethod.startsWith("storage.")) {
+            if (!permissionsRef.current.includes("storage")) {
+              throw new Error("Permission « storage » requise pour le stockage du plugin.");
+            }
+            const keyError = validateStorageKey(first);
+            if (keyError) throw new Error(keyError);
+            const storageKey = pluginStorageKey(plugin, first);
+            if (callMethod === "storage.get") {
+              try {
+                result = window.localStorage.getItem(storageKey);
+              } catch {
+                result = null;
+              }
+            } else if (callMethod === "storage.set") {
+              const value = typeof args[1] === "string" ? args[1] : String(args[1] ?? "");
+              if (value.length > 10_000) {
+                throw new Error("Valeur de stockage trop volumineuse (10000 caractères max).");
+              }
+              window.localStorage.setItem(storageKey, value);
+              result = null;
+            } else if (callMethod === "storage.delete") {
+              window.localStorage.removeItem(storageKey);
+              result = null;
+            } else {
+              throw new Error(`Action de stockage inconnue : ${callMethod}`);
+            }
           } else {
             throw new Error(`Action hôte non autorisée : ${callMethod}`);
           }
@@ -290,7 +318,7 @@ function SandboxPluginMount({ plugin, viewId, slot, host }: PluginMountProps) {
     }
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [slot]);
+  }, [plugin, slot]);
 
   return (
     <>

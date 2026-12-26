@@ -1334,6 +1334,113 @@ fn extract_bundle(path: &Path, passphrase: Option<&str>) -> Result<ExtractedBund
     })
 }
 
+/// Re-chiffre un bundle `.glmbackup` existant vers une nouvelle phrase secrète
+/// ou un/plusieurs destinataires age, sans toucher aux données qu'il contient.
+/// Le remplacement du fichier est atomique ; le contenu reste chiffré age.
+pub fn reencrypt_bundle(
+    path: &Path,
+    old_passphrase: Option<&str>,
+    new_passphrase: Option<&str>,
+    recipient: Option<&str>,
+) -> Result<BackupExportResult, String> {
+    if !path.is_file() {
+        return Err(format!("Bundle introuvable : {}", path.display()));
+    }
+    let bundle = extract_bundle(path, old_passphrase)?;
+    let recipient = recipient.map(str::trim).filter(|value| !value.is_empty());
+    let new_passphrase = new_passphrase
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let recipients = match recipient {
+        Some(raw) => Some(parse_age_recipients(raw)?),
+        None => {
+            let passphrase = new_passphrase.ok_or_else(|| {
+                "Nouvelle phrase secrète ou destinataire age1… requis pour rechiffrer.".to_string()
+            })?;
+            validate_passphrase(passphrase)?;
+            None
+        }
+    };
+    let manifest = BackupManifest {
+        format: BACKUP_FORMAT.into(),
+        format_version: BACKUP_FORMAT_VERSION,
+        app_version: glm_core::APP_VERSION.into(),
+        schema_version: bundle.manifest.schema_version,
+        created_at: now_ms(),
+        includes_secrets: bundle.manifest.includes_secrets,
+        encrypted: true,
+        counts: bundle.manifest.counts.clone(),
+        database_sha256: bundle.manifest.database_sha256.clone(),
+        secrets_accounts: bundle.manifest.secrets_accounts.clone(),
+    };
+    let temp_dir = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let archive_path = temp_dir.path().join("bundle.zip");
+    {
+        let file = std::fs::File::create(&archive_path).map_err(|error| error.to_string())?;
+        let mut writer = ZipWriter::new(file);
+        let options =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        writer
+            .start_file("manifest.json", options)
+            .map_err(|error| error.to_string())?;
+        writer
+            .write_all(
+                serde_json::to_string_pretty(&manifest)
+                    .map_err(|error| error.to_string())?
+                    .as_bytes(),
+            )
+            .map_err(|error| error.to_string())?;
+        writer
+            .start_file("glm.db", options)
+            .map_err(|error| error.to_string())?;
+        let mut snapshot =
+            std::fs::File::open(&bundle.database_path).map_err(|error| error.to_string())?;
+        std::io::copy(&mut snapshot, &mut writer).map_err(|error| error.to_string())?;
+        if manifest.includes_secrets {
+            writer
+                .start_file("secrets.json", options)
+                .map_err(|error| error.to_string())?;
+            writer
+                .write_all(
+                    serde_json::to_vec_pretty(&bundle.secrets)
+                        .map_err(|error| error.to_string())?
+                        .as_slice(),
+                )
+                .map_err(|error| error.to_string())?;
+        }
+        writer.finish().map_err(|error| error.to_string())?;
+    }
+    let temporary = path.with_extension(format!("{BACKUP_EXTENSION}.rot.part"));
+    let _ = std::fs::remove_file(&temporary);
+    let encrypted = match &recipients {
+        Some(recipients) => encrypt_age_file_to_recipients(&archive_path, &temporary, recipients),
+        None => encrypt_age_file(
+            &archive_path,
+            &temporary,
+            new_passphrase.unwrap_or_default(),
+        ),
+    };
+    if let Err(error) = encrypted {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error);
+    }
+    if let Err(error) = std::fs::rename(&temporary, path) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error.to_string());
+    }
+    let bytes = std::fs::metadata(path)
+        .map_err(|error| error.to_string())?
+        .len();
+    Ok(BackupExportResult {
+        path: path.to_string_lossy().into_owned(),
+        bytes,
+        counts: manifest.counts,
+        includes_secrets: manifest.includes_secrets,
+        secrets_exported: bundle.secrets.len(),
+        encrypted: true,
+    })
+}
+
 fn inspect_bundle(
     db: &Db,
     path: &Path,
@@ -1605,6 +1712,21 @@ fn collect_data_doctor(db: &Db, data_dir: &Path) -> Result<DataDoctorReport, Str
         last_bundle_encrypted,
         last_restore_at,
     })
+}
+
+#[tauri::command(async)]
+pub fn backup_reencrypt(
+    path: String,
+    old_passphrase: Option<String>,
+    new_passphrase: Option<String>,
+    recipient: Option<String>,
+) -> Result<BackupExportResult, String> {
+    reencrypt_bundle(
+        Path::new(path.trim()),
+        old_passphrase.as_deref(),
+        new_passphrase.as_deref(),
+        recipient.as_deref(),
+    )
 }
 
 #[tauri::command(async)]
@@ -1906,6 +2028,8 @@ mod tests {
             trigger_config: serde_json::json!({"expr": "0 9 * * *"}),
             enabled: true,
             next_run_at: None,
+            action_kind: "prompt".into(),
+            action_config: serde_json::json!({}),
         })
         .expect("automation");
     }
@@ -2516,6 +2640,51 @@ mod tests {
         )
         .expect("inspect auto multi");
         assert_eq!(inspected.manifest.counts.sessions, 1);
+    }
+
+    #[test]
+    fn rotate_bundle_encryption_between_passphrase_and_recipient() {
+        let dir = tempfile::tempdir().expect("dir");
+        let db = Db::open(dir.path().join("source.db")).expect("db");
+        seed(&db);
+        let bundle = dir.path().join("bundle.glmbackup");
+        roundtrip_with_passphrase_for_tests(&db, &bundle, false, "phrase-origine-solide")
+            .expect("export");
+        assert!(reencrypt_bundle(
+            &bundle,
+            Some("mauvaise-phrase"),
+            Some("nouvelle-phrase-solide"),
+            None
+        )
+        .is_err());
+        assert!(reencrypt_bundle(&bundle, Some("phrase-origine-solide"), None, None).is_err());
+
+        let identity = generate_age_identity().expect("identity");
+        let recipient = identity.to_public().to_string();
+        let rotated = reencrypt_bundle(
+            &bundle,
+            Some("phrase-origine-solide"),
+            None,
+            Some(&recipient),
+        )
+        .expect("rotate recipient");
+        assert!(rotated.encrypted);
+        assert_eq!(rotated.counts.sessions, 1);
+        assert!(inspect_bundle(&db, &bundle, Some("phrase-origine-solide")).is_err());
+        let secret = identity.to_string();
+        let inspected =
+            inspect_bundle(&db, &bundle, Some(secret.expose_secret())).expect("inspect rotated");
+        assert_eq!(inspected.manifest.counts.sessions, 1);
+
+        reencrypt_bundle(
+            &bundle,
+            Some(secret.expose_secret()),
+            Some("phrase-finale-solide"),
+            None,
+        )
+        .expect("rotate back");
+        assert!(inspect_bundle(&db, &bundle, Some("phrase-finale-solide")).is_ok());
+        assert!(inspect_bundle(&db, &bundle, Some(secret.expose_secret())).is_err());
     }
 
     #[test]

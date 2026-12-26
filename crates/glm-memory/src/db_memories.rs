@@ -588,9 +588,22 @@ impl Db {
 
     /// Recherche plein texte dans l'historique des messages.
     pub fn search_messages(&self, query: &str, limit: u32) -> Result<Vec<Message>, MemoryError> {
+        self.search_messages_scoped(query, limit, None, None, None)
+    }
+
+    /// Recherche FTS5 filtrée par session et/ou fenêtre temporelle (`since_ms`/`until_ms`).
+    pub fn search_messages_scoped(
+        &self,
+        query: &str,
+        limit: u32,
+        session_id: Option<&str>,
+        since_ms: Option<i64>,
+        until_ms: Option<i64>,
+    ) -> Result<Vec<Message>, MemoryError> {
         let Some(fts) = fts_query(query) else {
             return Ok(Vec::new());
         };
+        let session_id = session_id.map(str::trim).filter(|value| !value.is_empty());
         let connection = self.lock()?;
         let mut statement = connection.prepare(
             "SELECT m.id, m.session_id, m.role, m.content, m.reasoning, m.model,
@@ -598,9 +611,15 @@ impl Db {
                     m.skills
              FROM messages_fts f JOIN messages m ON m.rowid = f.rowid
              WHERE messages_fts MATCH ?1
+               AND (?3 IS NULL OR m.session_id = ?3)
+               AND (?4 IS NULL OR m.created_at >= ?4)
+               AND (?5 IS NULL OR m.created_at <= ?5)
              ORDER BY bm25(messages_fts) LIMIT ?2",
         )?;
-        let rows = statement.query_map(params![fts, limit], map_message)?;
+        let rows = statement.query_map(
+            params![fts, limit.clamp(1, 200), session_id, since_ms, until_ms],
+            map_message,
+        )?;
         let mut messages = Vec::new();
         for row in rows {
             messages.push(row?);
@@ -617,7 +636,24 @@ impl Db {
         query: &str,
         limit: u32,
     ) -> Result<Vec<Message>, MemoryError> {
-        let candidates = self.search_messages(query, limit.saturating_mul(4).max(limit))?;
+        self.search_messages_hybrid_scoped(query, limit, None, None, None)
+    }
+
+    pub fn search_messages_hybrid_scoped(
+        &self,
+        query: &str,
+        limit: u32,
+        session_id: Option<&str>,
+        since_ms: Option<i64>,
+        until_ms: Option<i64>,
+    ) -> Result<Vec<Message>, MemoryError> {
+        let candidates = self.search_messages_scoped(
+            query,
+            limit.saturating_mul(4).max(limit),
+            session_id,
+            since_ms,
+            until_ms,
+        )?;
         if candidates.is_empty() {
             return Ok(Vec::new());
         }

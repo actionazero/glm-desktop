@@ -821,7 +821,11 @@ pub struct PromptInput {
     pub favorite: bool,
 }
 
-/// Automatisation planifiée (cron, intervalle, connecteur ou fichier).
+fn default_action_kind() -> String {
+    "prompt".to_string()
+}
+
+/// Automatisation planifiée (cron, intervalle, connecteur, fichier, mission ou webhook).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Automation {
@@ -830,7 +834,7 @@ pub struct Automation {
     pub description: String,
     pub prompt: String,
     pub profile_id: Option<String>,
-    /// `cron`, `interval`, `connector` ou `file`.
+    /// `cron`, `interval`, `connector`, `file`, `mission` ou `webhook`.
     pub trigger_kind: String,
     pub trigger_config: serde_json::Value,
     pub enabled: bool,
@@ -839,6 +843,11 @@ pub struct Automation {
     pub last_run_at: Option<i64>,
     pub created_at: i64,
     pub updated_at: i64,
+    /// `prompt` (exécution LLM) ou `mission` (lancement d'une mission interne).
+    #[serde(default = "default_action_kind")]
+    pub action_kind: String,
+    #[serde(default)]
+    pub action_config: serde_json::Value,
 }
 
 /// Charge utile de création/mise à jour d'une automatisation.
@@ -856,6 +865,10 @@ pub struct AutomationInput {
     /// Prochaine exécution calculée par l'appelant (cron/intervalle).
     #[serde(default)]
     pub next_run_at: Option<i64>,
+    #[serde(default = "default_action_kind")]
+    pub action_kind: String,
+    #[serde(default)]
+    pub action_config: serde_json::Value,
 }
 
 /// Exécution d'une automatisation (historique).

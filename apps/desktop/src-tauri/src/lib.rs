@@ -88,8 +88,8 @@ use tauri::{Manager, State};
 
 use backups::{
     backup_age_identity_export, backup_age_identity_generate, backup_age_identity_get,
-    backup_age_identity_import, backup_inspect, backup_restore, backup_sync_apply,
-    backup_sync_publish, backup_sync_status, data_doctor, export_backup,
+    backup_age_identity_import, backup_inspect, backup_reencrypt, backup_restore,
+    backup_sync_apply, backup_sync_publish, backup_sync_status, data_doctor, export_backup,
 };
 use catalog::{catalog_install, catalog_list, catalog_uninstall};
 use commands::{
@@ -111,6 +111,7 @@ use commands_audit::{
 use commands_automations::{
     automation_cancel_run, automation_delete, automation_get, automation_preview_cron,
     automation_run_now, automation_runs_list, automation_save, automation_set_enabled,
+    automation_webhook_info, automation_webhook_token_clear, automation_webhook_token_reset,
     automations_list,
 };
 use commands_background::{
@@ -158,7 +159,8 @@ use commands_memory::{
 };
 use commands_missions::{
     mission_cancel, mission_create_pr, mission_detail, mission_export_html, mission_impacted_tests,
-    mission_lesson_delete, mission_lesson_update, mission_lessons_list, missions_list,
+    mission_lesson_delete, mission_lesson_update, mission_lessons_list, mission_resume,
+    mission_review_diff, missions_list,
 };
 use commands_palette::palette_search;
 use commands_plugins::{
@@ -211,7 +213,8 @@ use profile::{profile_export, profile_import};
 use state::AppState;
 use updater::{check_update, download_update, install_update, polkit_agent_available, restart_app};
 use vault::{
-    vault_export, vault_import, vault_inspect, vault_local_import, vault_local_save, vault_status,
+    vault_export, vault_import, vault_inspect, vault_local_import, vault_local_reencrypt,
+    vault_local_save, vault_reencrypt, vault_status,
 };
 
 static STARTED: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
@@ -442,6 +445,8 @@ pub fn run() {
             missions_list,
             mission_detail,
             mission_cancel,
+            mission_resume,
+            mission_review_diff,
             mission_export_html,
             mission_create_pr,
             mission_impacted_tests,
@@ -551,6 +556,9 @@ pub fn run() {
             automations_list,
             automation_get,
             automation_save,
+            automation_webhook_info,
+            automation_webhook_token_reset,
+            automation_webhook_token_clear,
             automation_delete,
             automation_set_enabled,
             automation_runs_list,
@@ -607,7 +615,10 @@ pub fn run() {
             backup_sync_status,
             backup_sync_publish,
             backup_sync_apply,
+            backup_reencrypt,
             vault_status,
+            vault_reencrypt,
+            vault_local_reencrypt,
             vault_export,
             vault_inspect,
             vault_import,

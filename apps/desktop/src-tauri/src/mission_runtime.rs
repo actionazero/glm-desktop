@@ -22,7 +22,7 @@ use tauri::{AppHandle, Emitter, Runtime};
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
-use crate::fleet_planner::{FleetPlan, PlannedTask, ReplanRequest};
+use crate::fleet_planner::{FleetPlan, PlanCritique, PlannedTask, ReplanRequest};
 use crate::missions::{self, MissionVerification, VerificationFinding};
 use crate::state::AppState;
 use crate::subagents::SubagentView;
@@ -59,6 +59,36 @@ pub fn expand_impacted_tests_placeholder(command: &str, impacted: &[String]) -> 
         .collect::<Vec<_>>()
         .join(" ");
     command.replace("{impacted_tests}", &replacement)
+}
+
+fn mission_review_enabled(state: &AppState) -> bool {
+    state
+        .db
+        .get_setting("missions.diffReview")
+        .ok()
+        .flatten()
+        .map(|value| value.trim() != "false")
+        .unwrap_or(true)
+}
+
+/// Extrait les chemins modifiés d'un diff Git unifié.
+pub fn diff_files(diff: &str) -> Vec<String> {
+    let mut files = Vec::new();
+    for line in diff.lines() {
+        let Some(rest) = line.strip_prefix("diff --git ") else {
+            continue;
+        };
+        let target = rest
+            .rsplit_once(" b/")
+            .map(|(_, path)| path)
+            .or_else(|| rest.rsplit_once(" w/").map(|(_, path)| path))
+            .unwrap_or(rest);
+        let path = target.trim().to_string();
+        if !path.is_empty() && !files.contains(&path) {
+            files.push(path);
+        }
+    }
+    files
 }
 
 fn impacted_tests_for_mission(mission: &MissionState, worktree: &Path) -> Vec<String> {
@@ -592,6 +622,12 @@ pub struct MissionState {
     /// Timeline ordonnée des événements de la mission.
     #[serde(default)]
     pub events: Vec<MissionEvent>,
+    /// Critique du plan par second passage LLM (fail-open).
+    #[serde(default)]
+    pub plan_critique: Option<PlanCritique>,
+    /// Revue de diff LLM pré-merge (fail-open, findings bloquants/non bloquants).
+    #[serde(default)]
+    pub review: Option<glm_agents::MergeReview>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -706,6 +742,8 @@ pub struct MissionDetail {
     pub replans: u32,
     pub cost: MissionCost,
     pub events: Vec<MissionEvent>,
+    pub plan_critique: Option<PlanCritique>,
+    pub review: Option<glm_agents::MergeReview>,
 }
 
 fn mission_duration_ms(mission: &MissionState) -> i64 {
@@ -800,6 +838,8 @@ impl MissionState {
             replans: self.replans,
             cost: mission_cost(db, self).unwrap_or_default(),
             events: self.events.clone(),
+            plan_critique: self.plan_critique.clone(),
+            review: self.review.clone(),
         }
     }
 }
@@ -1211,8 +1251,9 @@ impl MissionManager {
             .ok()
             .and_then(|value| value.clone());
         let mission_id = Uuid::new_v4().to_string();
-        let plan: FleetPlan =
-            missions::plan_for_mission(&state, &goal, &repo, Some(&mission_id)).await?;
+        let (plan, plan_critique): (FleetPlan, Option<PlanCritique>) =
+            missions::plan_for_mission_with_critique(&state, &goal, &repo, Some(&mission_id))
+                .await?;
         let command = verify_command
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
@@ -1290,11 +1331,27 @@ impl MissionManager {
             error: None,
             replans: 0,
             failure_lesson: None,
-            events: vec![MissionEvent {
-                at: now,
-                kind: "created".to_string(),
-                message: format!("Mission créée avec {task_count} tâche(s)."),
-            }],
+            events: {
+                let mut events = vec![MissionEvent {
+                    at: now,
+                    kind: "created".to_string(),
+                    message: format!("Mission créée avec {task_count} tâche(s)."),
+                }];
+                if let Some(critique) = &plan_critique {
+                    events.push(MissionEvent {
+                        at: now,
+                        kind: "plan_critique".to_string(),
+                        message: format!(
+                            "Critique du plan : {} — {}",
+                            critique.verdict,
+                            truncate_chars(&critique.summary, 240)
+                        ),
+                    });
+                }
+                events
+            },
+            plan_critique: plan_critique.clone(),
+            review: None,
         };
         self.lock_missions()
             .insert(mission.id.clone(), mission.clone());
@@ -2137,8 +2194,143 @@ impl MissionManager {
         } else {
             "failed"
         };
+        if status == "done" && mission_review_enabled(state) {
+            let review = self.compute_mission_review(state, &updated).await;
+            let updated = self.update(id, |mission| {
+                mission.review = Some(review.clone());
+                push_mission_event(
+                    mission,
+                    "review",
+                    format!(
+                        "Revue de diff : {} constat(s), {} bloquant(s){}",
+                        review.findings.len(),
+                        review
+                            .findings
+                            .iter()
+                            .filter(|finding| finding.severity == "blocking")
+                            .count(),
+                        review
+                            .error
+                            .as_ref()
+                            .map(|error| format!(" — erreur : {}", truncate_chars(error, 160)))
+                            .unwrap_or_default()
+                    ),
+                );
+            })?;
+            self.publish(app, state, &updated);
+        }
         self.finish_mission(app, state, id, status, None).await?;
         Ok(())
+    }
+
+    async fn compute_mission_review(
+        &self,
+        state: &AppState,
+        mission: &MissionState,
+    ) -> glm_agents::MergeReview {
+        let diff = mission.integration_diff.clone().unwrap_or_default();
+        let files = diff_files(&diff);
+        let target = match mission_target(mission) {
+            Some((provider_id, model)) => crate::fleet_planner::resolve_planner_target(
+                state,
+                Some(&provider_id),
+                Some(&model),
+            )
+            .await
+            .map(|(provider, _, model)| (provider, model)),
+            None => crate::fleet_planner::resolve_planner_target(state, None, None)
+                .await
+                .map(|(provider, _, model)| (provider, model)),
+        };
+        crate::merge_review::review_merge_fail_open(
+            target,
+            &diff,
+            &files,
+            mission.test_report.as_ref(),
+        )
+        .await
+    }
+
+    /// Relance la revue de diff LLM d'une mission et l'enregistre.
+    pub async fn review_mission_diff(
+        &self,
+        state: &AppState,
+        id: &str,
+    ) -> Result<glm_agents::MergeReview, String> {
+        let mission = self
+            .get(id)
+            .ok_or_else(|| "Mission introuvable.".to_string())?;
+        let review = self.compute_mission_review(state, &mission).await;
+        self.update(id, |mission| {
+            mission.review = Some(review.clone());
+            push_mission_event(
+                mission,
+                "review",
+                format!(
+                    "Revue de diff relancée : {} constat(s).",
+                    review.findings.len()
+                ),
+            );
+        })?;
+        Ok(review)
+    }
+
+    /// Reprise ciblée : remet en attente les tâches échouées (hors tâches
+    /// synthétiques de vérification), retire ces dernières et relance le
+    /// scheduler en conservant les tâches déjà terminées.
+    pub async fn resume_failed<R: Runtime>(
+        self: &Arc<Self>,
+        app: &AppHandle<R>,
+        state: &AppState,
+        id: &str,
+    ) -> Result<MissionState, String> {
+        let mission = self
+            .get(id)
+            .ok_or_else(|| "Mission introuvable.".to_string())?;
+        if is_active_status(&mission.status) {
+            return Err("La mission est encore active.".into());
+        }
+        let mut reset = 0usize;
+        let updated = self.update(id, |mission| {
+            mission
+                .tasks
+                .retain(|task| !task.id.starts_with("__verification__"));
+            for task in &mut mission.tasks {
+                if task.status == "failed" {
+                    task.status = "pending".to_string();
+                    task.error = None;
+                    task.report = None;
+                    task.diff = None;
+                    task.commit = None;
+                    task.subagent_id = None;
+                    task.subagent_ids.clear();
+                    task.started_at = None;
+                    task.finished_at = None;
+                    task.resumes = task.resumes.saturating_add(1);
+                    reset += 1;
+                }
+            }
+            mission.status = "running".to_string();
+            mission.finished_at = None;
+            mission.error = None;
+            mission.verification = None;
+            mission.review = None;
+            mission.failure_lesson = None;
+            push_mission_event(
+                mission,
+                "resumed",
+                format!("Reprise ciblée : {reset} tâche(s) échouée(s) remise(s) en attente."),
+            );
+        })?;
+        if reset == 0 && updated.tasks.iter().all(task_finished) {
+            let verifying = self.update(id, |mission| {
+                mission.status = "verifying".to_string();
+            })?;
+            self.publish(app, state, &verifying);
+        }
+        self.persist(&updated)?;
+        self.spawn_scheduler(app.clone(), state.clone(), id.to_string());
+        Ok(updated)
     }
 
     async fn finish_mission<R: Runtime>(
@@ -2189,6 +2381,9 @@ impl MissionManager {
             }
         })?;
         self.publish(app, state, &final_state);
+        if let Some(handle) = state.app_handle.lock().ok().and_then(|value| value.clone()) {
+            crate::automations::notify_mission_finished(&handle, state, &final_state);
+        }
         Ok(final_state)
     }
 }
@@ -2450,6 +2645,8 @@ mod tests {
             replans: 0,
             failure_lesson: None,
             events: Vec::new(),
+            plan_critique: None,
+            review: None,
         }
     }
 
@@ -3120,5 +3317,12 @@ mod tests {
             Some(false)
         );
         glm_agents::remove_worktree(repo, &integration.path, &integration.branch);
+    }
+
+    #[test]
+    fn diff_files_extracts_paths_from_git_diff() {
+        let diff = "diff --git a/src/a.rs b/src/a.rs\n--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/docs/readme.md b/docs/readme.md\n";
+        assert_eq!(diff_files(diff), vec!["src/a.rs", "docs/readme.md"]);
+        assert!(diff_files("pas un diff").is_empty());
     }
 }

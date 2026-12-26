@@ -23,7 +23,7 @@ pub use tool_policy::{
     is_tool_blocked, parse_tool_allowlist, serialize_tool_allowlist, TOOL_ALLOWLIST_KEY,
 };
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -31,7 +31,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
 use axum::body::Bytes;
-use axum::extract::{ConnectInfo, State};
+use axum::extract::{ConnectInfo, Path as AxumPath, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
@@ -182,6 +182,98 @@ pub trait Backend: Send + Sync {
         model: &str,
         inputs: Vec<String>,
     ) -> Result<Vec<Vec<f32>>, ChatError>;
+
+    /// Recherche dans l'index de code (symboles, sémantique, extraits…).
+    async fn code_search(
+        &self,
+        _query: &str,
+        _relation: &str,
+        _limit: u32,
+    ) -> Result<Value, ChatError> {
+        Err(ChatError::InvalidRequest(
+            "Recherche de code non disponible dans ce backend.".into(),
+        ))
+    }
+
+    /// Recherche hybride dans les documents (RAG).
+    async fn rag_search(&self, _query: &str, _limit: u32) -> Result<Value, ChatError> {
+        Err(ChatError::InvalidRequest(
+            "Recherche RAG non disponible dans ce backend.".into(),
+        ))
+    }
+
+    /// Liste les missions internes.
+    async fn missions_list(&self) -> Result<Value, ChatError> {
+        Err(ChatError::InvalidRequest(
+            "Missions non disponibles dans ce backend.".into(),
+        ))
+    }
+
+    /// Crée une mission interne (`goal`, `acceptance`, `repo`, `verifyCommand?`, `budgetUsd?`).
+    async fn create_mission(&self, _payload: Value) -> Result<Value, ChatError> {
+        Err(ChatError::InvalidRequest(
+            "Création de mission non disponible dans ce backend.".into(),
+        ))
+    }
+
+    /// Liste les automatisations.
+    async fn automations_list(&self) -> Result<Value, ChatError> {
+        Err(ChatError::InvalidRequest(
+            "Automatisations non disponibles dans ce backend.".into(),
+        ))
+    }
+
+    /// Lance une automatisation par identifiant.
+    async fn run_automation(&self, _id: &str) -> Result<Value, ChatError> {
+        Err(ChatError::InvalidRequest(
+            "Exécution d'automatisation non disponible dans ce backend.".into(),
+        ))
+    }
+}
+
+/// Portées des jetons Bearer.
+pub const SCOPES: [&str; 3] = ["read", "write", "missions"];
+
+/// Jeton limité à un sous-ensemble de portées (`read`, `write`, `missions`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScopedToken {
+    pub token: String,
+    pub scopes: Vec<String>,
+}
+
+/// Analyse une spécification CLI `--scoped-token <portées>:<jeton>`,
+/// par exemple `read,write:sk-…`. Portées valides : `read`, `write`, `missions`.
+pub fn parse_scoped_token(spec: &str) -> Result<ScopedToken, String> {
+    let trimmed = spec.trim();
+    let (scopes_raw, token) = trimmed
+        .split_once(':')
+        .ok_or_else(|| "Format attendu : <portées>:<jeton> (ex. read,write:sk-…).".to_string())?;
+    let token = token.trim();
+    if token.is_empty() {
+        return Err("Jeton vide après les portées.".into());
+    }
+    let mut scopes = Vec::new();
+    for raw in scopes_raw.split([',', ' ', ';']) {
+        let scope = raw.trim().to_lowercase();
+        if scope.is_empty() {
+            continue;
+        }
+        if !SCOPES.contains(&scope.as_str()) {
+            return Err(format!(
+                "Portée inconnue : « {scope} » (valeurs : read, write, missions)."
+            ));
+        }
+        if !scopes.iter().any(|existing| existing == &scope) {
+            scopes.push(scope);
+        }
+    }
+    if scopes.is_empty() {
+        return Err("Au moins une portée est requise (read, write, missions).".into());
+    }
+    Ok(ScopedToken {
+        token: token.to_string(),
+        scopes,
+    })
 }
 
 /// Certificat et clé privée PEM pour exposer le serveur en HTTPS.
@@ -214,6 +306,8 @@ pub struct ServerConfig {
     pub allowed_tools: Vec<String>,
     /// Configuration TLS optionnelle (HTTPS sur le même port loopback).
     pub tls: Option<TlsConfig>,
+    /// Jetons à portées restreintes (en plus des jetons pleins accès).
+    pub scoped_tokens: Vec<ScopedToken>,
 }
 
 impl Default for ServerConfig {
@@ -223,6 +317,7 @@ impl Default for ServerConfig {
             tokens: Vec::new(),
             allowed_tools: Vec::new(),
             tls: None,
+            scoped_tokens: Vec::new(),
         }
     }
 }
@@ -445,18 +540,40 @@ fn router(backend: Arc<dyn Backend>, config: ServerConfig, bind: String) -> Rout
         .map(|name| name.trim().to_string())
         .filter(|name| !name.is_empty() && !tool_policy::is_tool_blocked(name))
         .collect();
-    let mut tokens: Vec<String> = Vec::new();
-    for token in config.tokens {
+    let mut tokens: Vec<TokenEntry> = Vec::new();
+    let mut push_token = |token: &str, scopes: Vec<String>| {
         let token = token.trim();
-        if !token.is_empty() && !tokens.iter().any(|existing| existing == token) {
-            tokens.push(token.to_string());
+        if token.is_empty() || tokens.iter().any(|existing| existing.token == token) {
+            return;
         }
+        let label = format!("token-{}", tokens.len() + 1);
+        let all_scopes = SCOPES
+            .iter()
+            .map(|scope| scope.to_string())
+            .collect::<Vec<_>>();
+        let scopes = if scopes.is_empty() {
+            all_scopes
+        } else {
+            scopes
+        };
+        tokens.push(TokenEntry {
+            token: token.to_string(),
+            label,
+            scopes: scopes.into_iter().collect(),
+        });
+    };
+    for token in config.tokens {
+        push_token(&token, Vec::new());
+    }
+    for scoped in config.scoped_tokens {
+        push_token(&scoped.token, scoped.scopes);
     }
     let state = Arc::new(ServerState {
         backend,
         tokens,
         allowed_tools,
         bind,
+        usage: std::sync::Mutex::new(HashMap::new()),
     });
     Router::new()
         .route("/health", get(health))
@@ -464,6 +581,12 @@ fn router(backend: Arc<dyn Backend>, config: ServerConfig, bind: String) -> Rout
         .route("/v1/chat/completions", post(chat_completions))
         .route("/v1/completions", post(completions))
         .route("/v1/embeddings", post(embeddings))
+        .route("/v1/code/search", get(code_search))
+        .route("/v1/rag/search", get(rag_search))
+        .route("/v1/missions", get(missions_list).post(create_mission))
+        .route("/v1/automations", get(automations_list))
+        .route("/v1/automations/{id}/run", post(run_automation))
+        .route("/v1/usage", get(usage))
         .with_state(state)
 }
 
@@ -476,12 +599,83 @@ pub fn generate_token() -> String {
     )
 }
 
+#[derive(Debug, Clone)]
+struct TokenEntry {
+    token: String,
+    label: String,
+    scopes: HashSet<String>,
+}
+
+#[derive(Debug, Clone)]
+struct AuthInfo {
+    label: String,
+    scopes: HashSet<String>,
+}
+
+#[derive(Debug, Clone, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TokenUsage {
+    scopes: Vec<String>,
+    requests: u64,
+    chat_requests: u64,
+    errors: u64,
+    last_used_at: Option<i64>,
+}
+
 struct ServerState {
     backend: Arc<dyn Backend>,
-    tokens: Vec<String>,
+    tokens: Vec<TokenEntry>,
     /// Allowlist effective (outils bloqués déjà retirés).
     allowed_tools: HashSet<String>,
     bind: String,
+    usage: std::sync::Mutex<HashMap<String, TokenUsage>>,
+}
+
+fn epoch_seconds() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+fn record_usage(
+    state: &ServerState,
+    label: &str,
+    scopes: &HashSet<String>,
+    chat: bool,
+    error: bool,
+) {
+    if let Ok(mut usage) = state.usage.lock() {
+        let entry = usage
+            .entry(label.to_string())
+            .or_insert_with(|| TokenUsage {
+                scopes: {
+                    let mut list = scopes.iter().cloned().collect::<Vec<_>>();
+                    list.sort();
+                    list
+                },
+                ..TokenUsage::default()
+            });
+        if chat {
+            entry.chat_requests = entry.chat_requests.saturating_add(1);
+        }
+        if error {
+            entry.errors = entry.errors.saturating_add(1);
+        }
+        entry.last_used_at = Some(epoch_seconds());
+    }
+}
+
+fn require_scope(auth: &AuthInfo, scope: &str) -> Result<(), ApiError> {
+    if auth.scopes.contains(scope) {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden(format!(
+            "Portée « {scope} » requise pour cette route (jeton {} : {}).",
+            auth.label,
+            auth.scopes.iter().cloned().collect::<Vec<_>>().join(", ")
+        )))
+    }
 }
 
 /// Erreur HTTP au format OpenAI.
@@ -643,7 +837,7 @@ fn is_loopback(peer: IpAddr) -> bool {
 }
 
 /// Vérifie le jeton et l'origine. Sans jeton, seule la boucle locale passe.
-fn authorize(state: &ServerState, headers: &HeaderMap, peer: IpAddr) -> Result<(), ApiError> {
+fn authorize(state: &ServerState, headers: &HeaderMap, peer: IpAddr) -> Result<AuthInfo, ApiError> {
     if !state.tokens.is_empty() {
         let provided = headers
             .get(axum::http::header::AUTHORIZATION)
@@ -651,23 +845,29 @@ fn authorize(state: &ServerState, headers: &HeaderMap, peer: IpAddr) -> Result<(
             .and_then(|value| value.strip_prefix("Bearer "))
             .map(str::trim)
             .unwrap_or("");
-        let mut authorized = false;
         for expected in &state.tokens {
-            if secure_eq(provided, expected) {
-                authorized = true;
+            if secure_eq(provided, &expected.token) {
+                let auth = AuthInfo {
+                    label: expected.label.clone(),
+                    scopes: expected.scopes.clone(),
+                };
+                record_usage(state, &auth.label, &auth.scopes, false, false);
+                return Ok(auth);
             }
         }
-        if !authorized {
-            return Err(ApiError::unauthorized());
-        }
-        return Ok(());
+        return Err(ApiError::unauthorized());
     }
     if !is_loopback(peer) {
         return Err(ApiError::forbidden(
             "Aucun jeton configuré : seules les connexions locales sont acceptées.",
         ));
     }
-    Ok(())
+    let auth = AuthInfo {
+        label: "local".into(),
+        scopes: SCOPES.iter().map(|scope| scope.to_string()).collect(),
+    };
+    record_usage(state, &auth.label, &auth.scopes, false, false);
+    Ok(auth)
 }
 
 async fn health(State(state): State<Arc<ServerState>>) -> Json<Value> {
@@ -685,7 +885,11 @@ async fn models(
     connect: ConnectInfo<PeerAddr>,
     headers: HeaderMap,
 ) -> Response {
-    if let Err(error) = authorize(&state, &headers, connect.0.ip()) {
+    let auth = match authorize(&state, &headers, connect.0.ip()) {
+        Ok(auth) => auth,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = require_scope(&auth, "read") {
         return error.into_response();
     }
     let mut entries = state.backend.models().await;
@@ -1444,9 +1648,14 @@ async fn chat_completions(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    if let Err(error) = authorize(&state, &headers, connect.0.ip()) {
+    let auth = match authorize(&state, &headers, connect.0.ip()) {
+        Ok(auth) => auth,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = require_scope(&auth, "write") {
         return error.into_response();
     }
+    record_usage(&state, &auth.label, &auth.scopes, true, false);
     if body.len() > MAX_BODY_BYTES {
         return ApiError::bad_request("Requête trop volumineuse (8 Mio maximum).").into_response();
     }
@@ -1878,7 +2087,11 @@ async fn embeddings(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    if let Err(error) = authorize(&state, &headers, connect.0.ip()) {
+    let auth = match authorize(&state, &headers, connect.0.ip()) {
+        Ok(auth) => auth,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = require_scope(&auth, "write") {
         return error.into_response();
     }
     if body.len() > MAX_BODY_BYTES {
@@ -1962,9 +2175,14 @@ async fn completions(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    if let Err(error) = authorize(&state, &headers, connect.0.ip()) {
+    let auth = match authorize(&state, &headers, connect.0.ip()) {
+        Ok(auth) => auth,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = require_scope(&auth, "write") {
         return error.into_response();
     }
+    record_usage(&state, &auth.label, &auth.scopes, true, false);
     let value: Value = match serde_json::from_slice(&body) {
         Ok(value) => value,
         Err(error) => {
@@ -2097,6 +2315,205 @@ fn text_stream_response(
         }
     });
     Sse::new(events).keep_alive(KeepAlive::default())
+}
+
+fn backend_json(
+    result: Result<Value, ChatError>,
+    state: &ServerState,
+    auth: &AuthInfo,
+) -> Response {
+    match result {
+        Ok(value) => Json(value).into_response(),
+        Err(error) => {
+            record_usage(state, &auth.label, &auth.scopes, false, true);
+            ApiError::upstream(error).into_response()
+        }
+    }
+}
+
+async fn code_search(
+    State(state): State<Arc<ServerState>>,
+    connect: ConnectInfo<PeerAddr>,
+    headers: HeaderMap,
+    Query(params): Query<HashMap<String, String>>,
+) -> Response {
+    let auth = match authorize(&state, &headers, connect.0.ip()) {
+        Ok(auth) => auth,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = require_scope(&auth, "read") {
+        return error.into_response();
+    }
+    let query = params
+        .get("q")
+        .or_else(|| params.get("query"))
+        .map(|value| value.trim())
+        .unwrap_or("");
+    if query.is_empty() {
+        return ApiError::bad_request("Paramètre `q` requis.").into_response();
+    }
+    let relation = params
+        .get("relation")
+        .map(|value| value.trim())
+        .filter(|value| !value.is_empty())
+        .unwrap_or("symbols");
+    let limit = params
+        .get("limit")
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(20)
+        .clamp(1, 100);
+    let result = state.backend.code_search(query, relation, limit).await;
+    backend_json(result, &state, &auth)
+}
+
+async fn rag_search(
+    State(state): State<Arc<ServerState>>,
+    connect: ConnectInfo<PeerAddr>,
+    headers: HeaderMap,
+    Query(params): Query<HashMap<String, String>>,
+) -> Response {
+    let auth = match authorize(&state, &headers, connect.0.ip()) {
+        Ok(auth) => auth,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = require_scope(&auth, "read") {
+        return error.into_response();
+    }
+    let query = params
+        .get("q")
+        .or_else(|| params.get("query"))
+        .map(|value| value.trim())
+        .unwrap_or("");
+    if query.is_empty() {
+        return ApiError::bad_request("Paramètre `q` requis.").into_response();
+    }
+    let limit = params
+        .get("limit")
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(8)
+        .clamp(1, 50);
+    let result = state.backend.rag_search(query, limit).await;
+    backend_json(result, &state, &auth)
+}
+
+async fn missions_list(
+    State(state): State<Arc<ServerState>>,
+    connect: ConnectInfo<PeerAddr>,
+    headers: HeaderMap,
+) -> Response {
+    let auth = match authorize(&state, &headers, connect.0.ip()) {
+        Ok(auth) => auth,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = require_scope(&auth, "read") {
+        return error.into_response();
+    }
+    let result = state.backend.missions_list().await;
+    backend_json(result, &state, &auth)
+}
+
+async fn create_mission(
+    State(state): State<Arc<ServerState>>,
+    connect: ConnectInfo<PeerAddr>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let auth = match authorize(&state, &headers, connect.0.ip()) {
+        Ok(auth) => auth,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = require_scope(&auth, "missions") {
+        return error.into_response();
+    }
+    if body.len() > MAX_BODY_BYTES {
+        return ApiError::bad_request("Requête trop volumineuse.").into_response();
+    }
+    let payload: Value = match serde_json::from_slice(&body) {
+        Ok(value) => value,
+        Err(error) => {
+            return ApiError::bad_request(format!("JSON invalide : {error}")).into_response()
+        }
+    };
+    let result = state.backend.create_mission(payload).await;
+    backend_json(result, &state, &auth)
+}
+
+async fn automations_list(
+    State(state): State<Arc<ServerState>>,
+    connect: ConnectInfo<PeerAddr>,
+    headers: HeaderMap,
+) -> Response {
+    let auth = match authorize(&state, &headers, connect.0.ip()) {
+        Ok(auth) => auth,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = require_scope(&auth, "read") {
+        return error.into_response();
+    }
+    let result = state.backend.automations_list().await;
+    backend_json(result, &state, &auth)
+}
+
+async fn run_automation(
+    State(state): State<Arc<ServerState>>,
+    connect: ConnectInfo<PeerAddr>,
+    headers: HeaderMap,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let auth = match authorize(&state, &headers, connect.0.ip()) {
+        Ok(auth) => auth,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = require_scope(&auth, "missions") {
+        return error.into_response();
+    }
+    let result = state.backend.run_automation(&id).await;
+    backend_json(result, &state, &auth)
+}
+
+async fn usage(
+    State(state): State<Arc<ServerState>>,
+    connect: ConnectInfo<PeerAddr>,
+    headers: HeaderMap,
+) -> Response {
+    let auth = match authorize(&state, &headers, connect.0.ip()) {
+        Ok(auth) => auth,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = require_scope(&auth, "read") {
+        return error.into_response();
+    }
+    let entries = state
+        .tokens
+        .iter()
+        .map(|entry| {
+            let usage = state
+                .usage
+                .lock()
+                .ok()
+                .and_then(|map| map.get(&entry.label).cloned())
+                .unwrap_or_default();
+            let hint: String = entry
+                .token
+                .chars()
+                .rev()
+                .take(4)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect();
+            json!({
+                "label": entry.label,
+                "hint": hint,
+                "scopes": usage.scopes,
+                "requests": usage.requests,
+                "chatRequests": usage.chat_requests,
+                "errors": usage.errors,
+                "lastUsedAt": usage.last_used_at,
+            })
+        })
+        .collect::<Vec<_>>();
+    Json(json!({ "authRequired": !state.tokens.is_empty(), "tokens": entries })).into_response()
 }
 
 /// Rend un modèle sans doublons (utile aux backends qui agrègent plusieurs

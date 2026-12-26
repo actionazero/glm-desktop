@@ -292,6 +292,35 @@ pub fn inspect_vault(path: &Path, passphrase: Option<&str>) -> Result<VaultInspe
     })
 }
 
+/// Re-chiffre un coffre existant vers une nouvelle phrase secrète ou de
+/// nouveaux destinataires age, en conservant exactement ses comptes.
+pub fn reencrypt_vault(
+    path: &Path,
+    old_passphrase: Option<&str>,
+    new_passphrase: Option<&str>,
+    recipient: Option<&str>,
+) -> Result<VaultExportResult, String> {
+    let extracted = extract_vault(path, old_passphrase)?;
+    write_vault_with_entries(path, extracted.envelope.accounts, new_passphrase, recipient)
+}
+
+pub fn reencrypt_local_vault(
+    db: &Db,
+    data_dir: &Path,
+    old_passphrase: Option<&str>,
+    new_passphrase: Option<&str>,
+    recipient: Option<&str>,
+) -> Result<VaultExportResult, String> {
+    let result = reencrypt_vault(
+        &local_vault_path(data_dir),
+        old_passphrase,
+        new_passphrase,
+        recipient,
+    )?;
+    let _ = db.set_setting("vault.lastLocalSaveAt", &now_ms().to_string());
+    Ok(result)
+}
+
 fn allowed_import_account(db: &Db, account: &str) -> bool {
     if !valid_account_syntax(account) {
         return false;
@@ -398,6 +427,37 @@ pub fn collect_vault_status(db: &Db, data_dir: &Path) -> Result<VaultStatus, Str
         last_import_at: setting_i64(db, "vault.lastImportAt"),
         last_path: db.get_setting("vault.lastExportPath").ok().flatten(),
     })
+}
+
+#[tauri::command(async)]
+pub fn vault_reencrypt(
+    path: String,
+    old_passphrase: Option<String>,
+    new_passphrase: Option<String>,
+    recipient: Option<String>,
+) -> Result<VaultExportResult, String> {
+    reencrypt_vault(
+        Path::new(path.trim()),
+        old_passphrase.as_deref(),
+        new_passphrase.as_deref(),
+        recipient.as_deref(),
+    )
+}
+
+#[tauri::command(async)]
+pub fn vault_local_reencrypt(
+    state: State<'_, AppState>,
+    old_passphrase: Option<String>,
+    new_passphrase: Option<String>,
+    recipient: Option<String>,
+) -> Result<VaultExportResult, String> {
+    reencrypt_local_vault(
+        &state.db,
+        &glm_core::data_dir(),
+        old_passphrase.as_deref(),
+        new_passphrase.as_deref(),
+        recipient.as_deref(),
+    )
 }
 
 #[tauri::command(async)]
@@ -635,5 +695,52 @@ mod tests {
         assert_eq!(status.mode, "passphrase");
         assert!(status.bytes > 0);
         assert!(status.modified_at.is_some());
+    }
+
+    #[test]
+    fn rotate_vault_encryption_and_recipients() {
+        let dir = tempfile::tempdir().expect("dir");
+        let target = dir.path().join("vault.glmvault");
+        write_vault_with_entries(
+            &target,
+            vec![entry("deepseek", "sk-rotate")],
+            Some("phrase-origine-solide"),
+            None,
+        )
+        .expect("export");
+        assert!(reencrypt_vault(
+            &target,
+            Some("mauvaise"),
+            Some("nouvelle-phrase-solide"),
+            None
+        )
+        .is_err());
+        let rotated = reencrypt_vault(
+            &target,
+            Some("phrase-origine-solide"),
+            Some("nouvelle-phrase-solide"),
+            None,
+        )
+        .expect("rotate passphrase");
+        assert_eq!(rotated.accounts, 1);
+        assert!(inspect_vault(&target, Some("phrase-origine-solide")).is_err());
+        assert_eq!(
+            inspect_vault(&target, Some("nouvelle-phrase-solide"))
+                .expect("inspect new")
+                .accounts,
+            vec!["deepseek"]
+        );
+        let identity = backups::generate_age_identity().expect("identity");
+        let recipient = identity.to_public().to_string();
+        reencrypt_vault(
+            &target,
+            Some("nouvelle-phrase-solide"),
+            None,
+            Some(&recipient),
+        )
+        .expect("rotate recipient");
+        let secret = identity.to_string();
+        assert!(inspect_vault(&target, Some(secret.expose_secret())).is_ok());
+        assert!(reencrypt_vault(&target, Some("mauvaise"), Some("x"), None).is_err());
     }
 }

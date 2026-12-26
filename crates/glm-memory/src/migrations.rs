@@ -787,6 +787,9 @@ impl Db {
         if version < 39 {
             Self::migrate_v39(connection)?;
         }
+        if version < 40 {
+            Self::migrate_v40(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1162,6 +1165,44 @@ impl Db {
              );
              CREATE INDEX IF NOT EXISTS idx_mission_lessons_repo
                 ON mission_lessons(repo, created_at DESC);",
+        )?;
+        Ok(())
+    }
+
+    /// Migration v40 : actions d'automatisation (`action_kind`/`action_config`)
+    /// et table `code_references` (usages de symboles extraits par Tree-sitter).
+    pub(crate) fn migrate_v40(connection: &Connection) -> Result<(), MemoryError> {
+        let add_column = |column: &str, definition: &str| -> Result<(), MemoryError> {
+            let mut statement = connection.prepare("PRAGMA table_info(automations)")?;
+            let exists = statement
+                .query_map([], |row| row.get::<_, String>(1))?
+                .filter_map(Result::ok)
+                .any(|name| name == column);
+            drop(statement);
+            if !exists {
+                connection.execute_batch(&format!(
+                    "ALTER TABLE automations ADD COLUMN {column} {definition};"
+                ))?;
+            }
+            Ok(())
+        };
+        add_column("action_kind", "TEXT NOT NULL DEFAULT 'prompt'")?;
+        add_column("action_config", "TEXT NOT NULL DEFAULT '{}'")?;
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS code_references (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                file_id   INTEGER NOT NULL REFERENCES code_files(id) ON DELETE CASCADE,
+                root      TEXT NOT NULL,
+                file_path TEXT NOT NULL,
+                language  TEXT NOT NULL,
+                name      TEXT NOT NULL,
+                container TEXT NOT NULL DEFAULT '',
+                line      INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_code_references_root_name
+                ON code_references(root, name);
+             CREATE INDEX IF NOT EXISTS idx_code_references_root_file
+                ON code_references(root, file_path);",
         )?;
         Ok(())
     }

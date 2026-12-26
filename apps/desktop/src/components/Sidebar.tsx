@@ -195,6 +195,8 @@ export function Sidebar() {
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [searchRange, setSearchRange] = useState<"all" | "7d" | "30d">("all");
+  const [currentSessionOnly, setCurrentSessionOnly] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Session | null>(null);
   const [navOverflow, setNavOverflow] = useState(false);
   const navRef = useRef<HTMLElement>(null);
@@ -239,9 +241,17 @@ export function Sidebar() {
   const searching = useMessageSearchStore((state) => state.loading);
   const clearSearch = useMessageSearchStore((state) => state.clear);
 
+  const searchFilters = useMemo(
+    () => ({
+      sessionId: currentSessionOnly ? activeSessionId : null,
+      rangeDays: searchRange === "all" ? null : searchRange === "7d" ? 7 : 30,
+    }),
+    [currentSessionOnly, activeSessionId, searchRange],
+  );
+
   useEffect(() => {
-    search(query);
-  }, [query, search]);
+    search(query, searchFilters);
+  }, [query, searchFilters, search]);
 
   useEffect(() => () => clearSearch(), [clearSearch]);
 
@@ -342,32 +352,53 @@ export function Sidebar() {
       </nav>
 
       {!collapsed && searchOpen && (
-        <div className="sidebar-search">
-          <Search size={14} strokeWidth={1.5} aria-hidden="true" />
-          <input
-            autoFocus
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("sidebar.searchPlaceholder")}
-            aria-label={t("sidebar.searchPlaceholder")}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                setSearchOpen(false);
-                setQuery("");
-              }
-            }}
-          />
-          {query && (
-            <button
-              type="button"
-              className="icon-button sidebar-search-clear"
-              onClick={() => setQuery("")}
-              aria-label="Effacer"
+        <>
+          <div className="sidebar-search">
+            <Search size={14} strokeWidth={1.5} aria-hidden="true" />
+            <input
+              autoFocus
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t("sidebar.searchPlaceholder")}
+              aria-label={t("sidebar.searchPlaceholder")}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  setSearchOpen(false);
+                  setQuery("");
+                }
+              }}
+            />
+            {query && (
+              <button
+                type="button"
+                className="icon-button sidebar-search-clear"
+                onClick={() => setQuery("")}
+                aria-label="Effacer"
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
+          <div className="sidebar-search-filters">
+            <select
+              aria-label={t("sidebar.searchPeriod")}
+              value={searchRange}
+              onChange={(event) => setSearchRange(event.target.value as "all" | "7d" | "30d")}
             >
-              <X size={13} />
-            </button>
-          )}
-        </div>
+              <option value="all">{t("sidebar.searchPeriodAll")}</option>
+              <option value="7d">{t("sidebar.searchPeriod7d")}</option>
+              <option value="30d">{t("sidebar.searchPeriod30d")}</option>
+            </select>
+            <label>
+              <input
+                type="checkbox"
+                checked={currentSessionOnly}
+                onChange={(event) => setCurrentSessionOnly(event.target.checked)}
+              />
+              {t("sidebar.searchCurrentSession")}
+            </label>
+          </div>
+        </>
       )}
 
       <div className="sidebar-sessions">

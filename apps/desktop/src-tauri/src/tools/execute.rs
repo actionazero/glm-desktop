@@ -1,6 +1,6 @@
 use super::*;
 use serde::Deserialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Refuse les fichiers sensibles, y compris lorsqu'ils sont atteints par un
@@ -127,7 +127,7 @@ pub(crate) fn validate_tool_policy(
             "Outil interdit par la politique du projet (.glm/tool-policy.json) : {tool}."
         ));
     }
-    if matches!(tool, "run_shell" | "run_command") {
+    if matches!(tool, "run_shell" | "run_command" | "run_tests") {
         if let Some(command) = arguments.get("command").and_then(Value::as_str) {
             let lowered = command.to_lowercase();
             for pattern in &policy.deny_shell_patterns {
@@ -355,6 +355,236 @@ async fn execute_raw(
             let path = arguments.get("path").and_then(Value::as_str);
             crate::tools::git::git_log(Path::new(&cwd), limit, reference, path)?
         }
+        "git_commit" => {
+            let cwd = working_directory(state).ok_or("Dossier de travail indisponible.")?;
+            let message = arguments
+                .get("message")
+                .and_then(Value::as_str)
+                .ok_or("message manquant")?;
+            let add_all = arguments
+                .get("add_all")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            crate::tools::git::git_commit(Path::new(&cwd), message, add_all)?
+        }
+        "git_branch" => {
+            let cwd = working_directory(state).ok_or("Dossier de travail indisponible.")?;
+            let action = arguments
+                .get("action")
+                .and_then(Value::as_str)
+                .unwrap_or("list");
+            let name = arguments.get("name").and_then(Value::as_str);
+            crate::tools::git::git_branch(Path::new(&cwd), action, name)?
+        }
+        "git_stash" => {
+            let cwd = working_directory(state).ok_or("Dossier de travail indisponible.")?;
+            let action = arguments
+                .get("action")
+                .and_then(Value::as_str)
+                .unwrap_or("list");
+            let message = arguments.get("message").and_then(Value::as_str);
+            let include_untracked = arguments
+                .get("include_untracked")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            crate::tools::git::git_stash(Path::new(&cwd), action, message, include_untracked)?
+        }
+        "apply_patch" => {
+            let patch_text = arguments
+                .get("patch")
+                .and_then(Value::as_str)
+                .ok_or("patch manquant")?;
+            let dry_run = arguments
+                .get("dry_run")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let patch_files = super::patch::parse_unified_patch(patch_text)?;
+            let cwd = working_directory(state).ok_or("Dossier de travail indisponible.")?;
+            let root = Path::new(&cwd);
+            let policy = load_project_policy(root).ok().flatten();
+            let sandbox = sandbox_for(state)?;
+            let mut planned: Vec<(PathBuf, Option<String>, Option<String>, String)> = Vec::new();
+            for file in &patch_files {
+                let target = file
+                    .target_path()
+                    .ok_or_else(|| "Fichier de patch sans chemin.".to_string())?;
+                super::patch::safe_patch_path(target)?;
+                let normalized = target.trim_start_matches("./").replace('\\', "/");
+                if normalized == ".glm/tool-policy.json"
+                    || normalized.ends_with("/.glm/tool-policy.json")
+                {
+                    return Err(
+                        "La politique d'outils du projet ne peut pas être modifiée par apply_patch."
+                            .into(),
+                    );
+                }
+                if let Some(policy) = &policy {
+                    if policy
+                        .deny_tools
+                        .iter()
+                        .any(|denied| denied.trim().eq_ignore_ascii_case("apply_patch"))
+                    {
+                        return Err(
+                            "Outil interdit par la politique du projet : apply_patch.".into()
+                        );
+                    }
+                    if !policy.allowed_paths.is_empty()
+                        && !policy.allowed_paths.iter().any(|prefix| {
+                            normalize_policy_path(target)
+                                .map(|path| path.starts_with(prefix))
+                                .unwrap_or(false)
+                        })
+                    {
+                        return Err(format!(
+                            "Chemin hors périmètre autorisé par la politique du projet : {target}."
+                        ));
+                    }
+                }
+                ensure_not_sensitive(
+                    Some(&sandbox),
+                    target,
+                    "Fichier sensible protégé : accès interdit.",
+                )?;
+                let resolved = sandbox.resolve(target).map_err(|error| error.to_string())?;
+                let original = if file.is_add() {
+                    if resolved.exists() {
+                        return Err(format!("Ajout de {target} : le fichier existe déjà."));
+                    }
+                    None
+                } else {
+                    Some(
+                        std::fs::read_to_string(&resolved)
+                            .map_err(|error| format!("Lecture de {target} impossible : {error}"))?,
+                    )
+                };
+                let new_content = super::patch::apply_file_patch(original.as_deref(), file)?;
+                let label = if file.is_add() {
+                    "ajout".to_string()
+                } else if file.is_delete() {
+                    "suppression".to_string()
+                } else {
+                    format!("{} hunk(s)", file.hunks.len())
+                };
+                planned.push((
+                    resolved,
+                    original,
+                    new_content,
+                    format!("{target} ({label})"),
+                ));
+            }
+            if dry_run {
+                let labels = planned
+                    .iter()
+                    .map(|(_, _, _, label)| format!("- {label}"))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                format!(
+                    "Patch valide (dry-run, aucun fichier modifié) : {}\n{labels}",
+                    planned.len()
+                )
+            } else {
+                let mut written: Vec<(PathBuf, Option<String>)> = Vec::new();
+                let result = (|| -> Result<(), String> {
+                    for (resolved, original, new_content, label) in &planned {
+                        match new_content {
+                            Some(content) => {
+                                if let Some(parent) = resolved.parent() {
+                                    std::fs::create_dir_all(parent)
+                                        .map_err(|error| format!("{label} : {error}"))?;
+                                }
+                                std::fs::write(resolved, content)
+                                    .map_err(|error| format!("Écriture {label} : {error}"))?;
+                                written.push((resolved.clone(), original.clone()));
+                            }
+                            None => {
+                                std::fs::remove_file(resolved)
+                                    .map_err(|error| format!("Suppression {label} : {error}"))?;
+                                written.push((resolved.clone(), original.clone()));
+                            }
+                        }
+                    }
+                    Ok(())
+                })();
+                if let Err(error) = result {
+                    for (resolved, original) in written.iter().rev() {
+                        match original {
+                            Some(content) => {
+                                let _ = std::fs::write(resolved, content);
+                            }
+                            None => {
+                                let _ = std::fs::remove_file(resolved);
+                            }
+                        }
+                    }
+                    return Err(format!(
+                        "Échec d'application du patch, rollback effectué : {error}"
+                    ));
+                }
+                let labels = planned
+                    .iter()
+                    .map(|(_, _, _, label)| format!("- {label}"))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                format!(
+                    "Patch appliqué atomiquement : {} fichier(s)\n{labels}",
+                    planned.len()
+                )
+            }
+        }
+        "run_tests" => {
+            let cwd = working_directory(state).ok_or("Dossier de travail indisponible.")?;
+            let cwd_path = PathBuf::from(&cwd);
+            let explicit = arguments
+                .get("command")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_string);
+            let command = match explicit {
+                Some(command) => command,
+                None => super::test_runner::detect_test_command(&cwd_path).ok_or_else(|| {
+                    "Aucune commande de test détectée (Cargo.toml, package.json, pytest, go.mod) : fournissez command.".to_string()
+                })?,
+            };
+            let timeout_secs = arguments
+                .get("timeout")
+                .and_then(Value::as_u64)
+                .unwrap_or(120)
+                .clamp(5, 600);
+            let sandbox = shell_sandbox_for(state)?;
+            let mut process =
+                tokio::process::Command::from(sandbox.sandboxed_shell(&command, false));
+            process
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .kill_on_drop(true);
+            let output = tokio::time::timeout(
+                std::time::Duration::from_secs(timeout_secs),
+                process.output(),
+            )
+            .await
+            .map_err(|_| format!("Tests interrompus après {timeout_secs} s (timeout)."))?
+            .map_err(|error| format!("Exécution des tests impossible : {error}"))?;
+            let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+            let exit_code = output.status.code().unwrap_or(-1);
+            let summary = super::test_runner::parse_test_output(
+                &command,
+                output.status.success(),
+                exit_code,
+                &stdout,
+                &stderr,
+            );
+            let excerpt = if stderr.trim().is_empty() {
+                stdout
+            } else if stdout.trim().is_empty() {
+                stderr
+            } else {
+                format!("{stdout}\n{stderr}")
+            };
+            super::test_runner::format_summary(&summary, &excerpt)
+        }
         "grep_search" => {
             let pattern = arguments
                 .get("pattern")
@@ -509,6 +739,16 @@ async fn execute_raw(
                     return Err("query (chemin ou nom de fichier) requise pour file.".into());
                 }
                 crate::code_index::format_file_outline(&state.db, root.as_deref(), query, limit)?
+            } else if relation == "references" {
+                if query.is_empty() {
+                    return Err("query (nom du symbole) requise pour references.".into());
+                }
+                crate::code_index::format_symbol_references(
+                    &state.db,
+                    root.as_deref(),
+                    query,
+                    limit,
+                )?
             } else if relation == "context" {
                 if query.is_empty() {
                     return Err("query (nom du symbole) est requis pour context.".into());
