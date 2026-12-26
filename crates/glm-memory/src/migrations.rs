@@ -784,6 +784,9 @@ impl Db {
         if version < 38 {
             Self::migrate_v38(connection)?;
         }
+        if version < 39 {
+            Self::migrate_v39(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1160,6 +1163,46 @@ impl Db {
              CREATE INDEX IF NOT EXISTS idx_mission_lessons_repo
                 ON mission_lessons(repo, created_at DESC);",
         )?;
+        Ok(())
+    }
+
+    /// Migration v39 : embeddings locaux persistés par symbole de code
+    /// (`code_symbols.embedding`), pour une recherche sémantique incrémentale
+    /// sans recalcul à chaque requête. Les symboles existants sont rétro-remplis.
+    pub(crate) fn migrate_v39(connection: &Connection) -> Result<(), MemoryError> {
+        let mut statement = connection.prepare("PRAGMA table_info(code_symbols)")?;
+        let has_column = statement
+            .query_map([], |row| row.get::<_, String>(1))?
+            .filter_map(Result::ok)
+            .any(|name| name == "embedding");
+        drop(statement);
+        if !has_column {
+            connection.execute_batch("ALTER TABLE code_symbols ADD COLUMN embedding BLOB;")?;
+        }
+        let rows: Vec<(i64, String, String, String, String)> = {
+            let mut statement = connection.prepare(
+                "SELECT id, qualified_name, name, kind, signature
+                 FROM code_symbols WHERE embedding IS NULL OR length(embedding) = 0",
+            )?;
+            let mapped = statement.query_map([], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                ))
+            })?;
+            mapped.collect::<Result<Vec<_>, _>>()?
+        };
+        for (id, qualified_name, name, kind, signature) in rows {
+            let haystack = format!("{qualified_name} {name} {kind} {signature}");
+            let blob = super::vector_to_blob(&super::local_embedding(&haystack));
+            connection.execute(
+                "UPDATE code_symbols SET embedding = ?1 WHERE id = ?2",
+                params![blob, id],
+            )?;
+        }
         Ok(())
     }
 

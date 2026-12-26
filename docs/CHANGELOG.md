@@ -5,6 +5,12 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 ## [Unreleased]
 
 ### Ajouté
+- **Code/RAG 3.0 — embeddings persistés et « Ask the repo »** : schéma
+  SQLite v39 (`code_symbols.embedding`, rétro-remplissage des index existants) ;
+  la recherche `code_search relation=semantic` lit les embeddings stockés au
+  lieu de les recalculer à chaque requête, et la nouvelle relation
+  `relation=ask` produit une synthèse « Ask the repo » (symboles pertinents,
+  appelants/appelés des trois premiers, tests probablement impactés).
 - **Synchronisation multi-machines** : chaque machine publie son propre
   instantané chiffré `glm-sync-<machine>.glmbackup` dans le dossier partagé
   (`backup.syncDirectory`) avec un index `glm-sync-index.json` (nom de machine,

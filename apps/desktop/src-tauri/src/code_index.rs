@@ -756,38 +756,14 @@ pub fn format_semantic_symbols(
     if query.is_empty() {
         return Err("Requête requise pour la recherche sémantique.".into());
     }
-    let limit = limit.clamp(1, 100) as usize;
-    let query_vector = glm_memory::local_embedding(query);
-    let symbols = db
-        .code_symbols_for_root(root, 5_000)
+    let limit = limit.clamp(1, 100);
+    let scored = db
+        .code_semantic_symbols(root, query, limit)
         .map_err(|error| error.to_string())?;
-    let mut scored: Vec<(f32, CodeSymbolRecord)> = symbols
-        .into_iter()
-        .map(|symbol| {
-            let haystack = format!(
-                "{} {} {} {}",
-                symbol.qualified_name, symbol.name, symbol.kind, symbol.signature
-            );
-            let score = glm_memory::cosine_similarity(
-                &query_vector,
-                &glm_memory::local_embedding(&haystack),
-            );
-            (score, symbol)
-        })
-        .filter(|(score, _)| *score > 0.0)
-        .collect();
-    scored.sort_by(|left, right| {
-        right
-            .0
-            .partial_cmp(&left.0)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| left.1.qualified_name.cmp(&right.1.qualified_name))
-    });
-    scored.truncate(limit);
     if scored.is_empty() {
         return Ok("Aucun symbole sémantiquement proche.".to_string());
     }
-    let mut out = format!("Symboles proches de « {query} » (embeddings locaux) :\n");
+    let mut out = format!("Symboles proches de « {query} » (embeddings locaux persistés) :\n");
     for (score, symbol) in scored {
         out.push_str(&format!(
             "- {}:{} [{}] {} ({}) — {} · score {:.3}\n",
@@ -799,6 +775,90 @@ pub fn format_semantic_symbols(
             symbol.signature,
             score
         ));
+    }
+    Ok(out)
+}
+
+/// Synthèse « Ask the repo » : meilleurs symboles sémantiques, contexte
+/// appelants/appelés des trois premiers et tests probablement impactés.
+pub fn format_repo_ask(
+    db: &Db,
+    root: Option<&str>,
+    question: &str,
+    limit: u32,
+) -> Result<String, String> {
+    let question = question.trim();
+    if question.is_empty() {
+        return Err("Question requise pour relation=ask.".into());
+    }
+    let top = db
+        .code_semantic_symbols(root, question, limit.clamp(1, 8))
+        .map_err(|error| error.to_string())?;
+    if top.is_empty() {
+        return Ok(format!(
+            "Aucun symbole pertinent pour « {question} » (indexez le dépôt avec code_index)."
+        ));
+    }
+    let mut out = format!("Contexte « Ask the repo » pour « {question} » :\n");
+    out.push_str("\n## Symboles pertinents\n");
+    for (score, symbol) in &top {
+        out.push_str(&format!(
+            "- {}:{} [{}] {} ({}) — {} · score {:.3}\n",
+            symbol.file_path,
+            symbol.line,
+            symbol.language,
+            symbol.qualified_name,
+            symbol.kind,
+            symbol.signature,
+            score
+        ));
+    }
+    out.push_str("\n## Contexte des meilleurs symboles\n");
+    let mut seen_names: HashSet<String> = HashSet::new();
+    let mut with_context = 0usize;
+    for (_, symbol) in &top {
+        if with_context >= 3 {
+            break;
+        }
+        if !seen_names.insert(symbol.name.to_lowercase()) {
+            continue;
+        }
+        with_context += 1;
+        out.push_str(&format!(
+            "\n### `{}` — {}:{}\n",
+            symbol.qualified_name, symbol.file_path, symbol.line
+        ));
+        let callers = db
+            .code_search_calls(root, &symbol.name, "callers", 5)
+            .map_err(|error| error.to_string())?;
+        let callees = db
+            .code_search_calls(root, &symbol.name, "callees", 5)
+            .map_err(|error| error.to_string())?;
+        out.push_str("Appelants :\n");
+        out.push_str(&format_calls_resolved(db, root, &callers, "callers"));
+        out.push_str("Appelés :\n");
+        out.push_str(&format_calls_resolved(db, root, &callees, "callees"));
+    }
+    out.push_str("\n## Tests probablement impactés\n");
+    if let Some(root_key) = root {
+        let files = db
+            .code_files_for_root(root_key)
+            .map_err(|error| error.to_string())?;
+        let all: Vec<String> = files.into_iter().map(|file| file.path).collect();
+        let changed: Vec<String> = top
+            .iter()
+            .map(|(_, symbol)| symbol.file_path.clone())
+            .collect();
+        let candidates = impacted_test_candidates(&changed, &all);
+        if candidates.is_empty() {
+            out.push_str("Aucun test candidat identifié.\n");
+        } else {
+            for path in candidates {
+                out.push_str(&format!("- {path}\n"));
+            }
+        }
+    } else {
+        out.push_str("Racine inconnue : tests impactés non calculés.\n");
     }
     Ok(out)
 }
@@ -1169,9 +1229,31 @@ fn helper(value: usize) -> usize {
         assert!(context.contains("alpha → beta"), "{context}");
         let semantic = format_semantic_symbols(&db, Some(&root_key), "gamma", 5).expect("sem");
         assert!(semantic.contains("gamma"), "{semantic}");
+        let scored = db
+            .code_semantic_symbols(Some(&root_key), "gamma", 5)
+            .expect("semantic scored");
+        assert_eq!(
+            scored.first().map(|(_, symbol)| symbol.name.as_str()),
+            Some("gamma")
+        );
+        std::fs::create_dir_all(root.join("tests")).expect("tests dir");
+        std::fs::write(
+            root.join("tests/lib_test.rs"),
+            "#[test]\nfn gamma_works() { assert_eq!(1, 1); }\n",
+        )
+        .expect("test file");
+        let refreshed = index_repository(&db, root, false).expect("reindex tests");
+        assert_eq!(refreshed.files_indexed, 1, "{refreshed:?}");
+        let ask = format_repo_ask(&db, Some(&root_key), "gamma appelle alpha", 5).expect("ask");
+        assert!(ask.contains("Ask the repo"), "{ask}");
+        assert!(ask.contains("Symboles pertinents"), "{ask}");
+        assert!(ask.contains("gamma"), "{ask}");
+        assert!(ask.contains("tests/lib_test.rs"), "{ask}");
+        assert!(format_repo_ask(&db, Some(&root_key), "  ", 5).is_err());
+        std::fs::remove_file(root.join("tests/lib_test.rs")).expect("remove test");
         std::fs::remove_file(root.join("src/lib.rs")).expect("remove");
         let third = index_repository(&db, root, false).expect("index 3");
-        assert_eq!(third.files_removed, 1);
+        assert_eq!(third.files_removed, 2);
         assert!(db
             .code_search_symbols(Some(&root_key), "alpha", None, 10)
             .expect("search")

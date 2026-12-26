@@ -63,6 +63,17 @@ pub struct MissionLesson {
     pub created_at: i64,
 }
 
+fn symbol_embedding_haystack(symbol: &CodeSymbolRecord) -> String {
+    format!(
+        "{} {} {} {}",
+        symbol.qualified_name, symbol.name, symbol.kind, symbol.signature
+    )
+}
+
+fn symbol_embedding_blob(symbol: &CodeSymbolRecord) -> Vec<u8> {
+    vector_to_blob(&local_embedding(&symbol_embedding_haystack(symbol)))
+}
+
 impl Db {
     /// Remplace atomiquement l'index d'un fichier de code.
     #[allow(clippy::too_many_arguments)]
@@ -100,8 +111,8 @@ impl Db {
         for symbol in symbols {
             transaction.execute(
                 "INSERT INTO code_symbols
-                    (file_id, root, file_path, language, kind, name, qualified_name, line, end_line, signature)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                    (file_id, root, file_path, language, kind, name, qualified_name, line, end_line, signature, embedding)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     file_id,
                     root,
@@ -112,7 +123,8 @@ impl Db {
                     symbol.qualified_name,
                     symbol.line,
                     symbol.end_line,
-                    symbol.signature
+                    symbol.signature,
+                    symbol_embedding_blob(symbol)
                 ],
             )?;
         }
@@ -373,6 +385,62 @@ impl Db {
             symbols.push(row?);
         }
         Ok(symbols)
+    }
+
+    /// Recherche sémantique locale sur les embeddings persistés des symboles
+    /// (repli sur un calcul à la volée si une ligne ancienne n'a pas d'embedding).
+    pub fn code_semantic_symbols(
+        &self,
+        root: Option<&str>,
+        query: &str,
+        limit: u32,
+    ) -> Result<Vec<(f32, CodeSymbolRecord)>, MemoryError> {
+        let query = query.trim();
+        if query.is_empty() {
+            return Ok(Vec::new());
+        }
+        let query_vector = local_embedding(query);
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT file_path, language, kind, name, qualified_name, line, end_line, signature, embedding
+             FROM code_symbols
+             WHERE (?1 IS NULL OR root = ?1)",
+        )?;
+        let rows = statement.query_map([root], |row| {
+            let symbol = CodeSymbolRecord {
+                file_path: row.get(0)?,
+                language: row.get(1)?,
+                kind: row.get(2)?,
+                name: row.get(3)?,
+                qualified_name: row.get(4)?,
+                line: row.get(5)?,
+                end_line: row.get(6)?,
+                signature: row.get(7)?,
+            };
+            let blob: Option<Vec<u8>> = row.get(8)?;
+            Ok((symbol, blob))
+        })?;
+        let mut scored: Vec<(f32, CodeSymbolRecord)> = Vec::new();
+        for row in rows {
+            let (symbol, blob) = row?;
+            let vector = match blob {
+                Some(bytes) if bytes.len() == LOCAL_EMBEDDING_DIM * 4 => blob_to_vector(&bytes),
+                _ => local_embedding(&symbol_embedding_haystack(&symbol)),
+            };
+            let score = cosine_similarity(&query_vector, &vector);
+            if score > 0.0 {
+                scored.push((score, symbol));
+            }
+        }
+        scored.sort_by(|left, right| {
+            right
+                .0
+                .partial_cmp(&left.0)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| left.1.qualified_name.cmp(&right.1.qualified_name))
+        });
+        scored.truncate(limit.clamp(1, 100) as usize);
+        Ok(scored)
     }
 
     /// Compteurs globaux de l'index de code (fichiers, symboles, imports, appels).

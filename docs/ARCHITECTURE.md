@@ -1104,3 +1104,15 @@ la flotte) sont désormais câblés côté UI.
   préserve l'identité locale.
 - UI Réglages → Données (`backup-sync`) : nom de machine, état, publication,
   phrase secrète optionnelle, liste des snapshots avec Fusionner / Écraser.
+
+
+## Unreleased — Code/RAG 3.0
+
+- Schéma **v39** : colonne `code_symbols.embedding` (BLOB f32, 256 dimensions)
+  remplie par `replace_code_file` et rétro-remplie par `migrate_v39`.
+- `Db::code_semantic_symbols(root, query, limit)` calcule la similarité cosinus
+  sur les vecteurs persistés (repli à la volée si absent) et alimente
+  `format_semantic_symbols` ainsi que `format_repo_ask`.
+- Outil `code_search relation=ask` : top symboles sémantiques, contexte
+  appelants/appelés des trois meilleurs et tests probablement impactés
+  (`impacted_test_candidates` sur les fichiers des symboles trouvés).

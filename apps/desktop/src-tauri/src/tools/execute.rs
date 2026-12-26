@@ -454,6 +454,11 @@ async fn execute_raw(
                     query,
                     limit,
                 )?
+            } else if relation == "ask" {
+                if query.is_empty() {
+                    return Err("query (question) requise pour ask.".into());
+                }
+                crate::code_index::format_repo_ask(&state.db, root.as_deref(), query, limit)?
             } else if relation == "context" {
                 if query.is_empty() {
                     return Err("query (nom du symbole) est requis pour context.".into());
