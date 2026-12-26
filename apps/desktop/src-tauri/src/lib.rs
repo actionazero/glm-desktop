@@ -87,7 +87,8 @@ use tauri::{Manager, State};
 
 use backups::{
     backup_age_identity_export, backup_age_identity_generate, backup_age_identity_get,
-    backup_age_identity_import, backup_inspect, backup_restore, data_doctor, export_backup,
+    backup_age_identity_import, backup_inspect, backup_restore, backup_sync_apply,
+    backup_sync_publish, backup_sync_status, data_doctor, export_backup,
 };
 use catalog::{catalog_install, catalog_list, catalog_uninstall};
 use commands::{
@@ -599,6 +600,9 @@ pub fn run() {
             export_backup,
             backup_inspect,
             backup_restore,
+            backup_sync_status,
+            backup_sync_publish,
+            backup_sync_apply,
             backup_age_identity_get,
             backup_age_identity_generate,
             backup_age_identity_export,

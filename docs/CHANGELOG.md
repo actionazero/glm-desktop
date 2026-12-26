@@ -5,6 +5,15 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 ## [Unreleased]
 
 ### Ajouté
+- **Synchronisation multi-machines** : chaque machine publie son propre
+  instantané chiffré `glm-sync-<machine>.glmbackup` dans le dossier partagé
+  (`backup.syncDirectory`) avec un index `glm-sync-index.json` (nom de machine,
+  empreinte SHA-256, compteurs, empreinte de l'état local). L'état
+  (`up_to_date`, `local_ahead`, `remote_ahead`, `diverged`) est affiché dans
+  Réglages → Données, avec publication manuelle et application d'un snapshot
+  distant en mode fusion ou écrasement après contrôle d'intégrité. L'identité
+  et le dossier de synchronisation locaux sont préservés en écrasement ;
+  `glm-sync-latest.glmbackup` reste publié pour la compatibilité 2.27.
 - **Boucle auto-fix des missions** : nombre de replanifications après échec de
   vérification configurable (`missions.maxReplans`, 0–5, défaut 2) avec réglage
   dans Réglages → Général.

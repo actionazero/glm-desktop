@@ -1681,6 +1681,38 @@ export interface BackupFileInfo {
   kind: string;
 }
 
+export type SyncState = "disabled" | "up_to_date" | "local_ahead" | "remote_ahead" | "diverged";
+
+export interface SyncMachine {
+  machineId: string;
+  machineName: string;
+  file: string;
+  path: string;
+  sha256: string;
+  bytes: number;
+  createdAt: number;
+  appVersion: string;
+  schemaVersion: number;
+  fingerprint: string;
+  counts: DataCounts;
+  isSelf: boolean;
+  available: boolean;
+  applied: boolean;
+}
+
+export interface SyncStatus {
+  configured: boolean;
+  directory: string;
+  machineId: string;
+  machineName: string;
+  state: SyncState;
+  localFingerprint: string;
+  lastPublishedAt: number | null;
+  lastAppliedAt: number | null;
+  lastAppliedMachine: string | null;
+  machines: SyncMachine[];
+}
+
 export interface DataDoctorReport {
   databaseBytes: number;
   integrityOk: boolean;

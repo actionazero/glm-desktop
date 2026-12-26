@@ -7,6 +7,7 @@ import type {
   DataCounts,
   DataDoctorReport,
   RestoreMode,
+  SyncStatus,
 } from "@glm/shared";
 import { inTauri } from "./tauri";
 
@@ -20,6 +21,9 @@ export interface BackupE2EMock {
   calls?: string[];
   exportPath?: string | null;
   restorePath?: string | null;
+  syncStatus?: SyncStatus;
+  syncPublishResult?: BackupExportResult;
+  syncApplyResult?: BackupRestoreResult;
 }
 
 function backupMock(): BackupE2EMock | undefined {
@@ -216,4 +220,87 @@ export async function pickRestoreFile(): Promise<string | null> {
     filters: [{ name: "GLM Desktop Backup", extensions: ["glmbackup"] }],
   });
   return typeof selected === "string" ? selected : null;
+}
+
+function demoCounts(): DataCounts {
+  return emptyCounts();
+}
+
+function demoBackupResult(path: string): BackupExportResult {
+  return {
+    path,
+    bytes: 0,
+    counts: demoCounts(),
+    includesSecrets: false,
+    secretsExported: 0,
+    encrypted: true,
+  };
+}
+
+function defaultSyncStatus(): SyncStatus {
+  return {
+    configured: false,
+    directory: "",
+    machineId: "e2e-machine",
+    machineName: "Machine de démonstration",
+    state: "disabled",
+    localFingerprint: "",
+    lastPublishedAt: null,
+    lastAppliedAt: null,
+    lastAppliedMachine: null,
+    machines: [],
+  };
+}
+
+export async function syncStatus(): Promise<SyncStatus> {
+  if (!inTauri()) {
+    const mock = backupMock();
+    mock?.calls?.push("sync:status");
+    return mock?.syncStatus ?? defaultSyncStatus();
+  }
+  return invoke<SyncStatus>("backup_sync_status");
+}
+
+export async function syncPublish(): Promise<BackupExportResult> {
+  if (!inTauri()) {
+    const mock = backupMock();
+    mock?.calls?.push("sync:publish");
+    const result = mock?.syncPublishResult ?? demoBackupResult("glm-sync-machine.glmbackup");
+    if (mock?.syncStatus) {
+      mock.syncStatus = {
+        ...mock.syncStatus,
+        lastPublishedAt: Date.now(),
+        state: mock.syncStatus.state === "disabled" ? "disabled" : "up_to_date",
+      };
+    }
+    return result;
+  }
+  return invoke<BackupExportResult>("backup_sync_publish");
+}
+
+export async function syncApply(
+  machineId: string,
+  mode: RestoreMode,
+  passphrase: string,
+): Promise<BackupRestoreResult> {
+  if (!inTauri()) {
+    const mock = backupMock();
+    mock?.calls?.push(`sync:apply:${machineId}:${mode}`);
+    const result = mock?.syncApplyResult ?? {
+      path: `glm-sync-${machineId}.glmbackup`,
+      mode,
+      schemaVersion: 23,
+      counts: emptyCounts(),
+      countsMatch: mode === "overwrite" ? true : null,
+      preRestoreBackup: null,
+      secretsRestored: 0,
+      warnings: [],
+    };
+    return result;
+  }
+  return invoke<BackupRestoreResult>("backup_sync_apply", {
+    machineId,
+    mode,
+    passphrase: passphrase.trim() || null,
+  });
 }

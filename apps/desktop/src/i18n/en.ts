@@ -2268,6 +2268,45 @@ export const en: Record<MessageKey, string> = {
   "data.auto.syncDirectory": "Encrypted sync folder (optional)",
   "data.auto.syncDirectoryHint":
     "Atomically copies the latest encrypted bundle to glm-sync-latest.glmbackup in this folder (Nextcloud, WebDAV or shared folder). Empty = disabled.",
+  "data.sync.title": "Multi-machine sync",
+  "data.sync.hint":
+    "One encrypted snapshot per machine (glm-sync-<machine>.glmbackup) and a glm-sync-index.json index are kept in the shared folder. Publish your changes, then merge or overwrite another machine's.",
+  "data.sync.machineName": "This machine's name",
+  "data.sync.machineNameHint": "Shown in the shared snapshot list (empty = hostname).",
+  "data.sync.refresh": "Refresh",
+  "data.sync.statusLabel": "Status",
+  "data.sync.state.disabled": "Disabled (folder not configured)",
+  "data.sync.state.up_to_date": "Up to date",
+  "data.sync.state.local_ahead": "Local changes to publish",
+  "data.sync.state.remote_ahead": "Newer remote snapshot",
+  "data.sync.state.diverged": "Conflict: local and remote changes",
+  "data.sync.publish": "Publish now",
+  "data.sync.publishHint":
+    "Creates an encrypted backup (configured age recipient or automatic fallback passphrase) and publishes it to the shared folder.",
+  "data.sync.publishing": "Publishing…",
+  "data.sync.published": "Snapshot published ({size}).",
+  "data.sync.passphrase": "Passphrase to apply a remote snapshot",
+  "data.sync.passphraseHint":
+    "Required when the remote snapshot is passphrase-encrypted (scrypt); empty = local age identity or automatic fallback passphrase.",
+  "data.sync.machines": "Shared folder snapshots",
+  "data.sync.noMachines": "No snapshot published in this folder.",
+  "data.sync.badge.self": "This machine",
+  "data.sync.badge.applied": "Applied",
+  "data.sync.badge.missing": "File missing",
+  "data.sync.merge": "Merge",
+  "data.sync.overwrite": "Overwrite",
+  "data.sync.working": "Sync in progress…",
+  "data.sync.result": "Snapshot applied: {sessions} session(s), {messages} message(s).",
+  "data.sync.appliedNote": "Restart the application to reload restored settings.",
+  "data.sync.applied": "Snapshot from {name} applied ({mode}).",
+  "data.sync.notConfigured":
+    "Set the sync folder in the automatic backups section above to enable multi-machine sync.",
+  "data.sync.errorLabel": "Sync",
+  "data.sync.confirmTitle": "Apply a remote snapshot",
+  "data.sync.confirmMessage.merge":
+    'Merge the snapshot from "{name}" with your local data? Existing identifiers are kept, new items are added and your local settings take precedence.',
+  "data.sync.confirmMessage.overwrite":
+    'Overwrite your local data with the snapshot from "{name}"? A prior backup is created; this machine\'s identity and sync folder are preserved.',
   "data.age.title": "age identity (recipient encryption)",
   "data.age.hint":
     "Generate or import an age identity to encrypt backups to an age1… public key without a passphrase. The private key stays in the Secret Service and is only revealed on explicit request.",

@@ -1086,3 +1086,21 @@ la flotte) sont désormais câblés côté UI.
   `verify_command` par les candidats de `code_index::impacted_test_candidates`
   (issus du diff `base..HEAD`), cités pour le shell. Réglage UI dans
   Réglages → Général.
+
+
+## Unreleased — Synchronisation multi-machines
+
+- `sync_machine_identity` (identifiant stable `backup.syncMachineId`, nom
+  `backup.syncMachineName`) et `sync_fingerprint` (réglages hors préfixes
+  locaux `backup.`/`sync.`/`update.` + compteurs de données hors réglages).
+- `sync_latest_backup` publie `glm-sync-<machine>.glmbackup`,
+  `glm-sync-latest.glmbackup` et l'index atomique `glm-sync-index.json`, et
+  mémorise les snapshots vus (`backup.syncSeen`).
+- `sync_status` / `backup_sync_status` calcule l'état (`disabled`,
+  `up_to_date`, `local_ahead`, `remote_ahead`, `diverged`) et liste les
+  machines ; `publish_sync_snapshot` (`backup_sync_publish`) crée un bundle
+  chiffré ; `apply_sync_snapshot` (`backup_sync_apply`) vérifie le SHA-256,
+  refuse les noms de fichiers suspects, restaure en fusion/écrasement et
+  préserve l'identité locale.
+- UI Réglages → Données (`backup-sync`) : nom de machine, état, publication,
+  phrase secrète optionnelle, liste des snapshots avec Fusionner / Écraser.

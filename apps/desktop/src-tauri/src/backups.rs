@@ -11,7 +11,7 @@
 //! Les anciens bundles ZIP non chiffrés (format v1) restent lisibles à la
 //! restauration ; la détection se fait par l'en-tête du fichier.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -36,6 +36,16 @@ pub const SETTING_AUTO_KEEP: &str = "backup.autoKeep";
 pub const SETTING_AUTO_LAST_AT: &str = "backup.autoLastAt";
 pub const SETTING_RECIPIENT: &str = "backup.recipient";
 pub const SETTING_SYNC_DIR: &str = "backup.syncDirectory";
+pub const SETTING_MACHINE_ID: &str = "backup.syncMachineId";
+pub const SETTING_MACHINE_NAME: &str = "backup.syncMachineName";
+const SETTING_SYNC_SEEN: &str = "backup.syncSeen";
+const SETTING_SYNC_LAST_APPLIED_AT: &str = "backup.syncLastAppliedAt";
+const SETTING_SYNC_LAST_APPLIED_MACHINE: &str = "backup.syncLastAppliedMachine";
+const SYNC_INDEX_FILE: &str = "glm-sync-index.json";
+const SYNC_LATEST_FILE: &str = "glm-sync-latest.glmbackup";
+const SYNC_SNAPSHOT_PREFIX: &str = "glm-sync-";
+const SYNC_INDEX_FORMAT: &str = "glm-desktop-sync-index";
+const SYNC_INDEX_VERSION: u32 = 1;
 const AUTO_BACKUP_PREFIX: &str = "glm-auto-backup-";
 const AUTO_PASSPHRASE_ACCOUNT: &str = "backup/auto-passphrase";
 const AGE_IDENTITY_ACCOUNT: &str = "backup/age-identity";
@@ -112,6 +122,71 @@ pub struct BackupFileInfo {
     pub bytes: u64,
     pub created_at: i64,
     pub kind: String,
+}
+
+/// Snapshot publié par une machine dans le dossier de synchronisation.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncMachineEntry {
+    pub machine_id: String,
+    pub machine_name: String,
+    pub file: String,
+    pub sha256: String,
+    pub bytes: u64,
+    pub created_at: i64,
+    pub app_version: String,
+    pub schema_version: i64,
+    pub fingerprint: String,
+    pub counts: DataCounts,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SyncIndex {
+    format: String,
+    version: u32,
+    updated_at: i64,
+    machines: Vec<SyncMachineEntry>,
+}
+
+impl SyncIndex {
+    fn empty() -> Self {
+        Self {
+            format: SYNC_INDEX_FORMAT.into(),
+            version: SYNC_INDEX_VERSION,
+            updated_at: 0,
+            machines: Vec::new(),
+        }
+    }
+}
+
+/// Vue d'une machine du dossier de synchronisation pour l'UI.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncMachineView {
+    #[serde(flatten)]
+    pub entry: SyncMachineEntry,
+    pub path: String,
+    pub is_self: bool,
+    pub available: bool,
+    pub applied: bool,
+}
+
+/// État de synchronisation multi-machines.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncStatus {
+    pub configured: bool,
+    pub directory: String,
+    pub machine_id: String,
+    pub machine_name: String,
+    /// `disabled`, `up_to_date`, `local_ahead`, `remote_ahead` ou `diverged`.
+    pub state: String,
+    pub local_fingerprint: String,
+    pub last_published_at: Option<i64>,
+    pub last_applied_at: Option<i64>,
+    pub last_applied_machine: Option<String>,
+    pub machines: Vec<SyncMachineView>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -309,9 +384,168 @@ fn finish_auto_backup(
     Ok(result)
 }
 
-/// Copie atomique du dernier bundle chiffré vers un dossier de synchronisation
-/// configuré (`backup.syncDirectory`), par exemple un dossier Nextcloud/WebDAV
-/// ou partagé entre machines. Le fichier reste chiffré age.
+fn is_sync_snapshot_path(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| {
+            name.starts_with(SYNC_SNAPSHOT_PREFIX)
+                && name.ends_with(&format!(".{BACKUP_EXTENSION}"))
+        })
+}
+
+fn sanitize_machine_id(machine_id: &str) -> String {
+    let sanitized: String = machine_id
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || character == '-' || character == '_' {
+                character
+            } else {
+                '-'
+            }
+        })
+        .take(40)
+        .collect();
+    if sanitized.is_empty() {
+        "machine".to_string()
+    } else {
+        sanitized
+    }
+}
+
+fn default_machine_name(machine_id: &str) -> String {
+    std::fs::read_to_string("/etc/hostname")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .or_else(|| {
+            std::env::var("HOSTNAME")
+                .ok()
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+        })
+        .unwrap_or_else(|| {
+            let short: String = machine_id.chars().take(6).collect();
+            format!("machine-{short}")
+        })
+}
+
+/// Identité stable de la machine locale pour la synchronisation
+/// multi-machines (identifiant généré une fois + nom affiché modifiable).
+pub fn sync_machine_identity(db: &Db) -> (String, String) {
+    let machine_id = db
+        .get_setting(SETTING_MACHINE_ID)
+        .ok()
+        .flatten()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| {
+            let generated = uuid::Uuid::new_v4().simple().to_string()[..12].to_string();
+            let _ = db.set_setting(SETTING_MACHINE_ID, &generated);
+            generated
+        });
+    let machine_name = db
+        .get_setting(SETTING_MACHINE_NAME)
+        .ok()
+        .flatten()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| default_machine_name(&machine_id));
+    (machine_id, machine_name)
+}
+
+/// Empreinte de l'état local pertinent pour la synchronisation : réglages
+/// (hors clés locales `backup.`/`sync.`/`update.`) et compteurs de données.
+pub fn sync_fingerprint(db: &Db) -> String {
+    let mut hasher = Sha256::new();
+    if let Ok(settings) = db.all_settings() {
+        for (key, value) in settings {
+            if key.starts_with("backup.") || key.starts_with("sync.") || key.starts_with("update.")
+            {
+                continue;
+            }
+            hasher.update(key.as_bytes());
+            hasher.update(b"=");
+            hasher.update(value.as_bytes());
+            hasher.update(b"\n");
+        }
+    }
+    let mut counts = db.data_counts().unwrap_or_default();
+    // Le nombre de réglages dépend des clés locales exclues ci-dessus.
+    counts.settings = 0;
+    hasher.update(
+        serde_json::to_string(&counts)
+            .unwrap_or_default()
+            .as_bytes(),
+    );
+    format!("{:x}", hasher.finalize())
+}
+
+fn read_sync_index(directory: &Path) -> Result<SyncIndex, String> {
+    let path = directory.join(SYNC_INDEX_FILE);
+    if !path.is_file() {
+        return Ok(SyncIndex::empty());
+    }
+    let raw = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
+    let index: SyncIndex = serde_json::from_str(&raw)
+        .map_err(|error| format!("Index de synchronisation illisible : {error}"))?;
+    if index.format != SYNC_INDEX_FORMAT {
+        return Err(format!(
+            "Format d'index de synchronisation inconnu : {}",
+            index.format
+        ));
+    }
+    Ok(index)
+}
+
+fn write_sync_index(directory: &Path, index: &SyncIndex) -> Result<(), String> {
+    let path = directory.join(SYNC_INDEX_FILE);
+    let temporary = directory.join(format!(
+        ".glm-sync-index-{}.part",
+        uuid::Uuid::new_v4().simple()
+    ));
+    let json = serde_json::to_string_pretty(index).map_err(|error| error.to_string())?;
+    std::fs::write(&temporary, json).map_err(|error| error.to_string())?;
+    if let Err(error) = std::fs::rename(&temporary, &path) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error.to_string());
+    }
+    Ok(())
+}
+
+fn copy_file_atomically(source: &Path, target: &Path) -> Result<(), String> {
+    let directory = target
+        .parent()
+        .ok_or_else(|| "Dossier cible de synchronisation invalide.".to_string())?;
+    let temporary = directory.join(format!(".glm-sync-{}.part", uuid::Uuid::new_v4().simple()));
+    if let Err(error) = std::fs::copy(source, &temporary) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error.to_string());
+    }
+    if let Err(error) = std::fs::rename(&temporary, target) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error.to_string());
+    }
+    Ok(())
+}
+
+fn sync_seen_map(db: &Db) -> BTreeMap<String, String> {
+    db.get_setting(SETTING_SYNC_SEEN)
+        .ok()
+        .flatten()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+fn save_sync_seen_map(db: &Db, seen: &BTreeMap<String, String>) -> Result<(), String> {
+    let raw = serde_json::to_string(seen).map_err(|error| error.to_string())?;
+    db.set_setting(SETTING_SYNC_SEEN, &raw)
+        .map_err(|error| error.to_string())
+}
+
+/// Publie un instantané chiffré dans le dossier de synchronisation
+/// (`backup.syncDirectory`), avec un fichier par machine, la compatibilité
+/// `glm-sync-latest.glmbackup` et un index `glm-sync-index.json` (empreintes,
+/// compteurs, horodatage). Le fichier reste chiffré age.
 pub fn sync_latest_backup(db: &Db, source: &Path) -> Result<Option<PathBuf>, String> {
     let Some(directory) = db
         .get_setting(SETTING_SYNC_DIR)
@@ -324,16 +558,237 @@ pub fn sync_latest_backup(db: &Db, source: &Path) -> Result<Option<PathBuf>, Str
     };
     let directory = PathBuf::from(directory);
     std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-    let target = directory.join("glm-sync-latest.glmbackup");
-    let temporary = directory.join(format!(".glm-sync-{}.part", now_ms()));
-    std::fs::copy(source, &temporary).map_err(|error| error.to_string())?;
-    if let Err(error) = std::fs::rename(&temporary, &target) {
-        let _ = std::fs::remove_file(&temporary);
-        return Err(error.to_string());
-    }
-    let _ = db.set_setting("backup.syncLastAt", &now_ms().to_string());
+    let (machine_id, machine_name) = sync_machine_identity(db);
+    let file_name = format!(
+        "{SYNC_SNAPSHOT_PREFIX}{}.{BACKUP_EXTENSION}",
+        sanitize_machine_id(&machine_id)
+    );
+    let target = directory.join(&file_name);
+    copy_file_atomically(source, &target)?;
+    // Compatibilité avec les clients 2.27 : dernier bundle toutes machines.
+    let latest = directory.join(SYNC_LATEST_FILE);
+    copy_file_atomically(source, &latest)?;
+
+    let sha256 = sha256_file(&target)?;
+    let bytes = std::fs::metadata(&target)
+        .map_err(|error| error.to_string())?
+        .len();
+    let counts = db.data_counts().map_err(|error| error.to_string())?;
+    let schema_version = db.schema_version().map_err(|error| error.to_string())?;
+    let created_at = now_ms();
+    let entry = SyncMachineEntry {
+        machine_id: machine_id.clone(),
+        machine_name,
+        file: file_name,
+        sha256,
+        bytes,
+        created_at,
+        app_version: glm_core::APP_VERSION.into(),
+        schema_version,
+        fingerprint: sync_fingerprint(db),
+        counts,
+    };
+    let mut index = read_sync_index(&directory)?;
+    index.format = SYNC_INDEX_FORMAT.into();
+    index.version = SYNC_INDEX_VERSION;
+    index.updated_at = created_at;
+    index
+        .machines
+        .retain(|entry| entry.machine_id != machine_id);
+    index.machines.push(entry.clone());
+    write_sync_index(&directory, &index)?;
+
+    let mut seen = sync_seen_map(db);
+    seen.retain(|id, _| index.machines.iter().any(|entry| &entry.machine_id == id));
+    seen.insert(machine_id, entry.sha256.clone());
+    save_sync_seen_map(db, &seen)?;
+
+    let _ = db.set_setting("backup.syncLastAt", &created_at.to_string());
     let _ = db.set_setting("backup.syncLastPath", &target.to_string_lossy());
+    let _ = db.set_setting("backup.syncLastSha256", &entry.sha256);
     Ok(Some(target))
+}
+
+/// État de synchronisation : différences locales/remotes depuis le dernier
+/// échange, machines présentes dans le dossier partagé et conflits.
+pub fn sync_status(db: &Db) -> Result<SyncStatus, String> {
+    let (machine_id, machine_name) = sync_machine_identity(db);
+    let local_fingerprint = sync_fingerprint(db);
+    let last_published_at = db
+        .get_setting("backup.syncLastAt")
+        .ok()
+        .flatten()
+        .and_then(|value| value.trim().parse::<i64>().ok());
+    let last_applied_at = db
+        .get_setting(SETTING_SYNC_LAST_APPLIED_AT)
+        .ok()
+        .flatten()
+        .and_then(|value| value.trim().parse::<i64>().ok());
+    let last_applied_machine = db
+        .get_setting(SETTING_SYNC_LAST_APPLIED_MACHINE)
+        .ok()
+        .flatten()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    let Some(directory) = db
+        .get_setting(SETTING_SYNC_DIR)
+        .ok()
+        .flatten()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+    else {
+        return Ok(SyncStatus {
+            configured: false,
+            directory: String::new(),
+            machine_id,
+            machine_name,
+            state: "disabled".into(),
+            local_fingerprint,
+            last_published_at,
+            last_applied_at,
+            last_applied_machine,
+            machines: Vec::new(),
+        });
+    };
+    let directory_path = PathBuf::from(&directory);
+    let index = if directory_path.is_dir() {
+        read_sync_index(&directory_path)?
+    } else {
+        SyncIndex::empty()
+    };
+    let seen = sync_seen_map(db);
+    let own = index
+        .machines
+        .iter()
+        .find(|entry| entry.machine_id == machine_id);
+    let local_pending = own.is_none_or(|entry| entry.fingerprint != local_fingerprint);
+    let remote_pending = index.machines.iter().any(|entry| {
+        entry.machine_id != machine_id
+            && entry.fingerprint != local_fingerprint
+            && seen.get(&entry.machine_id) != Some(&entry.sha256)
+    });
+    let state = match (local_pending, remote_pending) {
+        (true, true) => "diverged",
+        (false, true) => "remote_ahead",
+        (true, false) => "local_ahead",
+        (false, false) => "up_to_date",
+    };
+    let mut machines: Vec<SyncMachineView> = index
+        .machines
+        .iter()
+        .map(|entry| {
+            let path = directory_path.join(&entry.file);
+            SyncMachineView {
+                entry: entry.clone(),
+                path: path.to_string_lossy().into_owned(),
+                is_self: entry.machine_id == machine_id,
+                available: path.is_file(),
+                applied: seen.get(&entry.machine_id) == Some(&entry.sha256),
+            }
+        })
+        .collect();
+    machines.sort_by_key(|machine| std::cmp::Reverse(machine.entry.created_at));
+    Ok(SyncStatus {
+        configured: true,
+        directory,
+        machine_id,
+        machine_name,
+        state: state.into(),
+        local_fingerprint,
+        last_published_at,
+        last_applied_at,
+        last_applied_machine,
+        machines,
+    })
+}
+
+/// Crée un bundle chiffré (destinataire age configuré ou phrase de secours
+/// automatique) et le publie dans le dossier de synchronisation.
+pub fn publish_sync_snapshot(db: &Db, data_dir: &Path) -> Result<BackupExportResult, String> {
+    let configured = db
+        .get_setting(SETTING_SYNC_DIR)
+        .ok()
+        .flatten()
+        .map(|value| !value.trim().is_empty())
+        .unwrap_or(false);
+    if !configured {
+        return Err("Dossier de synchronisation non configuré.".into());
+    }
+    let settings = auto_backup_settings(db, data_dir);
+    if let Some(recipient) = resolve_auto_recipient(db)? {
+        return run_auto_backup_with_recipient(db, &settings, &recipient.to_string());
+    }
+    let passphrase = ensure_auto_passphrase()?;
+    run_auto_backup_with_passphrase(db, &settings, &passphrase)
+}
+
+/// Applique le snapshot d'une autre machine (fusion, écrasement ou
+/// duplication) après vérification de son empreinte SHA256. L'identité et le
+/// dossier de synchronisation locaux sont préservés même en écrasement.
+pub fn apply_sync_snapshot(
+    db: &Db,
+    data_dir: &Path,
+    machine_id: &str,
+    mode: RestoreMode,
+    passphrase: Option<&str>,
+) -> Result<BackupRestoreResult, String> {
+    let directory = db
+        .get_setting(SETTING_SYNC_DIR)
+        .ok()
+        .flatten()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "Dossier de synchronisation non configuré.".to_string())?;
+    let directory = PathBuf::from(directory);
+    let index = read_sync_index(&directory)?;
+    let entry = index
+        .machines
+        .iter()
+        .find(|entry| entry.machine_id == machine_id.trim())
+        .cloned()
+        .ok_or_else(|| "Machine inconnue dans l'index de synchronisation.".to_string())?;
+    if !entry.file.starts_with(SYNC_SNAPSHOT_PREFIX)
+        || entry.file.contains('/')
+        || entry.file.contains('\\')
+        || entry.file.contains("..")
+    {
+        return Err("Nom de fichier de synchronisation invalide.".into());
+    }
+    let path = directory.join(&entry.file);
+    if !path.is_file() {
+        return Err(format!(
+            "Snapshot de synchronisation introuvable : {}",
+            entry.file
+        ));
+    }
+    let actual = sha256_file(&path)?;
+    if !actual.eq_ignore_ascii_case(&entry.sha256) {
+        return Err(
+            "Empreinte SHA256 du snapshot de synchronisation invalide : fichier altéré.".into(),
+        );
+    }
+    let local_identity = [SETTING_MACHINE_ID, SETTING_MACHINE_NAME, SETTING_SYNC_DIR]
+        .into_iter()
+        .filter_map(|key| db.get_setting(key).ok().flatten().map(|value| (key, value)))
+        .collect::<Vec<_>>();
+    let passphrase = passphrase.map(str::trim).filter(|value| !value.is_empty());
+    let result = restore_bundle(db, data_dir, &path, mode, false, passphrase)?;
+    for (key, value) in local_identity {
+        let _ = db.set_setting(key, &value);
+    }
+    let local_fingerprint = sync_fingerprint(db);
+    let mut seen = sync_seen_map(db);
+    seen.retain(|id, _| index.machines.iter().any(|entry| &entry.machine_id == id));
+    for machine in &index.machines {
+        if machine.machine_id == entry.machine_id || machine.fingerprint == local_fingerprint {
+            seen.insert(machine.machine_id.clone(), machine.sha256.clone());
+        }
+    }
+    save_sync_seen_map(db, &seen)?;
+    let applied_at = now_ms();
+    let _ = db.set_setting(SETTING_SYNC_LAST_APPLIED_AT, &applied_at.to_string());
+    let _ = db.set_setting(SETTING_SYNC_LAST_APPLIED_MACHINE, &entry.machine_id);
+    Ok(result)
 }
 
 fn run_auto_backup_with_passphrase(
@@ -750,11 +1205,12 @@ fn extract_bundle(path: &Path, passphrase: Option<&str>) -> Result<ExtractedBund
     let temp_dir = tempfile::tempdir().map_err(|error| error.to_string())?;
     let archive_path = if encrypted {
         let explicit = passphrase.map(str::trim).filter(|value| !value.is_empty());
-        let auto_fallback = if explicit.is_none() && is_auto_backup_path(path) {
-            auto_passphrase()
-        } else {
-            None
-        };
+        let auto_fallback =
+            if explicit.is_none() && (is_auto_backup_path(path) || is_sync_snapshot_path(path)) {
+                auto_passphrase()
+            } else {
+                None
+            };
         let credential = explicit.map(str::to_string).or(auto_fallback);
         let decrypted = temp_dir.path().join("bundle.zip");
         decrypt_age_file(path, &decrypted, credential.as_deref())?;
@@ -1112,6 +1568,39 @@ fn collect_data_doctor(db: &Db, data_dir: &Path) -> Result<DataDoctorReport, Str
         last_bundle_encrypted,
         last_restore_at,
     })
+}
+
+#[tauri::command(async)]
+pub fn backup_sync_status(
+    state: tauri::State<'_, crate::state::AppState>,
+) -> Result<SyncStatus, String> {
+    sync_status(&state.db)
+}
+
+#[tauri::command(async)]
+pub fn backup_sync_publish(
+    state: tauri::State<'_, crate::state::AppState>,
+) -> Result<BackupExportResult, String> {
+    publish_sync_snapshot(&state.db, &glm_core::data_dir())
+}
+
+#[tauri::command(async)]
+pub fn backup_sync_apply(
+    state: tauri::State<'_, crate::state::AppState>,
+    machine_id: String,
+    mode: String,
+    passphrase: Option<String>,
+) -> Result<BackupRestoreResult, String> {
+    let mode = RestoreMode::parse(&mode)
+        .ok_or_else(|| "Mode de restauration inconnu (overwrite, merge, duplicate).".to_string())?;
+    let data_dir = glm_core::data_dir();
+    apply_sync_snapshot(
+        &state.db,
+        &data_dir,
+        &machine_id,
+        mode,
+        passphrase.as_deref(),
+    )
 }
 
 #[tauri::command(async)]
@@ -1636,6 +2125,22 @@ mod tests {
             std::fs::read(&result.path).expect("source")
         );
         assert!(is_age_encrypted_file(&synced).expect("header"));
+        let (machine_id, _) = sync_machine_identity(&db);
+        let per_machine = sync_dir.join(format!("glm-sync-{machine_id}.glmbackup"));
+        assert!(per_machine.is_file(), "snapshot par machine attendu");
+        assert_eq!(
+            std::fs::read(&per_machine).expect("per machine"),
+            std::fs::read(&result.path).expect("source")
+        );
+        let index = read_sync_index(&sync_dir).expect("index");
+        assert_eq!(index.machines.len(), 1);
+        assert_eq!(index.machines[0].machine_id, machine_id);
+        assert_eq!(index.machines[0].fingerprint, sync_fingerprint(&db));
+        assert_eq!(index.machines[0].counts.sessions, 1);
+        let status = sync_status(&db).expect("status");
+        assert_eq!(status.state, "up_to_date");
+        assert_eq!(status.machines.len(), 1);
+        assert!(status.machines[0].is_self && status.machines[0].available);
         let leftovers: Vec<_> = std::fs::read_dir(&sync_dir)
             .expect("dir")
             .flatten()
@@ -1646,13 +2151,226 @@ mod tests {
             db.get_setting("backup.syncLastPath")
                 .expect("setting")
                 .as_deref(),
-            Some(synced.to_string_lossy().as_ref())
+            Some(per_machine.to_string_lossy().as_ref())
         );
         // Sans dossier configuré : aucune copie.
         let other = Db::open(dir.path().join("other.db")).expect("other");
         assert!(sync_latest_backup(&other, Path::new(&result.path))
             .expect("sync")
             .is_none());
+    }
+
+    #[test]
+    fn sync_fingerprint_ignores_local_backup_keys_and_tracks_changes() {
+        let dir = tempfile::tempdir().expect("dir");
+        let db = Db::open(dir.path().join("source.db")).expect("db");
+        seed(&db);
+        db.set_setting(SETTING_MACHINE_ID, "machine-test")
+            .expect("id");
+        let initial = sync_fingerprint(&db);
+        db.set_setting("backup.syncLastAt", "12345").expect("sync");
+        db.set_setting("backup.syncMachineName", "Portable")
+            .expect("name");
+        db.set_setting("update.lastCheck", "999").expect("update");
+        assert_eq!(sync_fingerprint(&db), initial);
+        db.set_setting("general.theme", "sombre").expect("theme");
+        let with_setting = sync_fingerprint(&db);
+        assert_ne!(with_setting, initial);
+        db.create_session("Nouvelle session", None, "glm")
+            .expect("session");
+        assert_ne!(sync_fingerprint(&db), with_setting);
+        let (id, name) = sync_machine_identity(&db);
+        assert_eq!(id, "machine-test");
+        assert_eq!(name, "Portable");
+    }
+
+    #[test]
+    fn sync_multi_machine_publishes_tracks_and_merges() {
+        let dir = tempfile::tempdir().expect("dir");
+        let sync_dir = dir.path().join("sync");
+        let passphrase = "phrase-sync-multi-solide";
+
+        let a_dir = dir.path().join("machine-a");
+        std::fs::create_dir_all(&a_dir).expect("dir a");
+        let a = Db::open(a_dir.join("glm.db")).expect("db a");
+        seed(&a);
+        a.set_setting(SETTING_SYNC_DIR, &sync_dir.to_string_lossy())
+            .expect("sync dir");
+        a.set_setting(SETTING_MACHINE_ID, "machine-a")
+            .expect("id a");
+        a.set_setting(SETTING_MACHINE_NAME, "Portable A")
+            .expect("name a");
+        let a_bundle = dir.path().join("a.glmbackup");
+        roundtrip_with_passphrase_for_tests(&a, &a_bundle, false, passphrase).expect("export a");
+        let a_target = sync_latest_backup(&a, &a_bundle)
+            .expect("sync a")
+            .expect("target a");
+        assert_eq!(
+            a_target.file_name().and_then(|n| n.to_str()),
+            Some("glm-sync-machine-a.glmbackup")
+        );
+        assert_eq!(sync_status(&a).expect("status a").state, "up_to_date");
+
+        let b_dir = dir.path().join("machine-b");
+        std::fs::create_dir_all(&b_dir).expect("dir b");
+        let b = Db::open(b_dir.join("glm.db")).expect("db b");
+        seed(&b);
+        b.create_session("Session B", None, "glm")
+            .expect("session b");
+        b.set_setting(SETTING_SYNC_DIR, &sync_dir.to_string_lossy())
+            .expect("sync dir b");
+        b.set_setting(SETTING_MACHINE_ID, "machine-b")
+            .expect("id b");
+        b.set_setting(SETTING_MACHINE_NAME, "Fixe B")
+            .expect("name b");
+        let b_initial = sync_status(&b).expect("status b initial");
+        assert_eq!(b_initial.machines.len(), 1);
+        assert!(!b_initial.machines[0].is_self && b_initial.machines[0].available);
+        assert_eq!(b_initial.state, "diverged");
+
+        // B fusionne le snapshot de A : les données de B et A coexistent.
+        let merged = apply_sync_snapshot(
+            &b,
+            &b_dir,
+            "machine-a",
+            RestoreMode::Merge,
+            Some(passphrase),
+        )
+        .expect("merge a into b");
+        assert_eq!(merged.counts.sessions, 3);
+        let b_after_merge = sync_status(&b).expect("status b merged");
+        assert_eq!(b_after_merge.state, "local_ahead");
+        assert!(b_after_merge
+            .machines
+            .iter()
+            .find(|machine| machine.entry.machine_id == "machine-a")
+            .is_some_and(|machine| machine.applied));
+
+        // B publie son snapshot fusionné.
+        let b_bundle = dir.path().join("b.glmbackup");
+        roundtrip_with_passphrase_for_tests(&b, &b_bundle, false, passphrase).expect("export b");
+        let b_target = sync_latest_backup(&b, &b_bundle)
+            .expect("sync b")
+            .expect("target b");
+        assert_eq!(
+            b_target.file_name().and_then(|n| n.to_str()),
+            Some("glm-sync-machine-b.glmbackup")
+        );
+        assert_eq!(sync_status(&b).expect("status b").state, "up_to_date");
+        let index = read_sync_index(&sync_dir).expect("index");
+        assert_eq!(index.machines.len(), 2);
+
+        // A voit l'instantané de B plus récent et le fusionne à son tour.
+        let a_remote = sync_status(&a).expect("status a remote");
+        assert_eq!(a_remote.state, "remote_ahead");
+        let a_merged = apply_sync_snapshot(
+            &a,
+            &a_dir,
+            "machine-b",
+            RestoreMode::Merge,
+            Some(passphrase),
+        )
+        .expect("merge b into a");
+        assert_eq!(a_merged.counts.sessions, 3);
+        assert_eq!(
+            sync_status(&a).expect("status a merged").state,
+            "local_ahead"
+        );
+
+        // A republie : les deux machines sont à jour.
+        let a_bundle_2 = dir.path().join("a2.glmbackup");
+        roundtrip_with_passphrase_for_tests(&a, &a_bundle_2, false, passphrase).expect("export a2");
+        sync_latest_backup(&a, &a_bundle_2).expect("sync a2");
+        assert_eq!(sync_status(&a).expect("status a final").state, "up_to_date");
+        assert_eq!(sync_status(&b).expect("status b final").state, "up_to_date");
+
+        // Fichier altéré : l'application refuse avant restauration.
+        std::fs::write(sync_dir.join("glm-sync-machine-b.glmbackup"), b"corrompu").expect("tamper");
+        let error = apply_sync_snapshot(
+            &a,
+            &a_dir,
+            "machine-b",
+            RestoreMode::Merge,
+            Some(passphrase),
+        )
+        .expect_err("tampered snapshot must fail");
+        assert!(error.contains("Empreinte SHA256"), "{error}");
+        // Machine inconnue.
+        assert!(apply_sync_snapshot(&a, &a_dir, "inconnue", RestoreMode::Merge, None).is_err());
+    }
+
+    #[test]
+    fn sync_apply_overwrite_preserves_local_machine_identity() {
+        let dir = tempfile::tempdir().expect("dir");
+        let sync_dir = dir.path().join("sync");
+        let passphrase = "phrase-sync-ecrasement";
+        let a_dir = dir.path().join("machine-a");
+        std::fs::create_dir_all(&a_dir).expect("dir a");
+        let a = Db::open(a_dir.join("glm.db")).expect("db a");
+        seed(&a);
+        a.set_setting("general.langue", "fr").expect("setting a");
+        a.set_setting(SETTING_SYNC_DIR, &sync_dir.to_string_lossy())
+            .expect("sync a");
+        a.set_setting(SETTING_MACHINE_ID, "machine-a")
+            .expect("id a");
+        let a_bundle = dir.path().join("a.glmbackup");
+        roundtrip_with_passphrase_for_tests(&a, &a_bundle, false, passphrase).expect("export a");
+        sync_latest_backup(&a, &a_bundle).expect("sync a");
+
+        let b_dir = dir.path().join("machine-b");
+        std::fs::create_dir_all(&b_dir).expect("dir b");
+        let b = Db::open(b_dir.join("glm.db")).expect("db b");
+        b.set_setting(SETTING_SYNC_DIR, &sync_dir.to_string_lossy())
+            .expect("sync b");
+        b.set_setting(SETTING_MACHINE_ID, "machine-b")
+            .expect("id b");
+        b.set_setting(SETTING_MACHINE_NAME, "Fixe B")
+            .expect("name b");
+        let overwritten = apply_sync_snapshot(
+            &b,
+            &b_dir,
+            "machine-a",
+            RestoreMode::Overwrite,
+            Some(passphrase),
+        )
+        .expect("overwrite");
+        assert_eq!(overwritten.counts.sessions, 1);
+        let (machine_id, machine_name) = sync_machine_identity(&b);
+        assert_eq!(machine_id, "machine-b");
+        assert_eq!(machine_name, "Fixe B");
+        assert_eq!(
+            b.get_setting(SETTING_SYNC_DIR).expect("dir"),
+            Some(sync_dir.to_string_lossy().into_owned())
+        );
+        assert_eq!(
+            b.get_setting("general.langue").expect("langue"),
+            Some("fr".to_string())
+        );
+        let status = sync_status(&b).expect("status b");
+        assert_eq!(status.state, "local_ahead");
+        assert!(status.machines.iter().all(|machine| !machine.is_self));
+        assert!(status
+            .machines
+            .iter()
+            .any(|machine| machine.entry.machine_id == "machine-a" && machine.applied));
+        // Chemin de fichier malveillant dans un index falsifié refusé.
+        let mut forged = read_sync_index(&sync_dir).expect("index");
+        forged.machines.push(SyncMachineEntry {
+            machine_id: "evil".into(),
+            machine_name: "Evil".into(),
+            file: "../evil.glmbackup".into(),
+            sha256: "0".repeat(64),
+            bytes: 1,
+            created_at: now_ms(),
+            app_version: "x".into(),
+            schema_version: 1,
+            fingerprint: "x".into(),
+            counts: DataCounts::default(),
+        });
+        write_sync_index(&sync_dir, &forged).expect("write forged");
+        let error = apply_sync_snapshot(&b, &b_dir, "evil", RestoreMode::Merge, Some(passphrase))
+            .expect_err("path traversal must fail");
+        assert!(error.contains("invalide"), "{error}");
     }
 
     #[test]

@@ -2067,6 +2067,16 @@ body.dots-talk .dot--speaking .dot-mouth {
   justify-content: space-between;
   gap: 12px;
 }
+.data-sync-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.data-sync-actions .cta-button {
+  padding: 3px 8px;
+  font-size: 11px;
+}
 .data-inspect {
   margin-top: 12px;
   padding: 12px;

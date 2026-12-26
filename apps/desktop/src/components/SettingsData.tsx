@@ -6,6 +6,7 @@ import {
   Download,
   HardDrive,
   KeyRound,
+  Laptop,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
@@ -17,6 +18,8 @@ import type {
   BackupInspectResult,
   BackupRestoreResult,
   RestoreMode,
+  SyncMachine,
+  SyncStatus,
 } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { translate, type MessageKey } from "../i18n";
@@ -32,6 +35,9 @@ import {
   pickExportPath,
   pickRestoreFile,
   restoreBackup,
+  syncApply,
+  syncPublish,
+  syncStatus,
 } from "../lib/backup";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { useSettingsContext } from "./settings/context";
@@ -101,6 +107,24 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [lastRestore, setLastRestore] = useState<BackupRestoreResult | null>(null);
 
+  const [sync, setSync] = useState<SyncStatus | null>(null);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [syncPassphrase, setSyncPassphrase] = useState("");
+  const [syncConfirm, setSyncConfirm] = useState<{
+    machine: SyncMachine;
+    mode: "merge" | "overwrite";
+  } | null>(null);
+  const [lastSyncApply, setLastSyncApply] = useState<BackupRestoreResult | null>(null);
+
+  const refreshSync = useCallback(async () => {
+    try {
+      setSync(await syncStatus());
+    } catch (cause) {
+      setSyncError(errorMessage(cause));
+    }
+  }, []);
+
   const refreshDoctor = useCallback(async () => {
     setLoadingDoctor(true);
     try {
@@ -114,7 +138,8 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
 
   useEffect(() => {
     void refreshDoctor();
-  }, [refreshDoctor]);
+    void refreshSync();
+  }, [refreshDoctor, refreshSync]);
 
   useEffect(() => {
     let cancelled = false;
@@ -269,6 +294,44 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
       setRestoreError(errorMessage(cause));
     } finally {
       setRestoreBusy(false);
+    }
+  }
+
+  async function publishSync() {
+    setSyncBusy(true);
+    setSyncError(null);
+    try {
+      const result = await syncPublish();
+      onNotice(t("data.sync.published", { size: formatBytes(result.bytes) }));
+      await Promise.all([refreshSync(), refreshDoctor()]);
+    } catch (cause) {
+      setSyncError(errorMessage(cause));
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
+  async function runSyncApply() {
+    if (!syncConfirm) return;
+    const { machine, mode } = syncConfirm;
+    setSyncConfirm(null);
+    setSyncBusy(true);
+    setSyncError(null);
+    try {
+      const result = await syncApply(machine.machineId, mode, syncPassphrase);
+      setLastSyncApply(result);
+      setSyncPassphrase("");
+      onNotice(
+        t("data.sync.applied", {
+          name: machine.machineName || machine.machineId,
+          mode: t(`data.mode.${mode}` as MessageKey),
+        }),
+      );
+      await Promise.all([refreshSync(), refreshDoctor()]);
+    } catch (cause) {
+      setSyncError(errorMessage(cause));
+    } finally {
+      setSyncBusy(false);
     }
   }
 
@@ -629,6 +692,156 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
         </div>
       </div>
 
+      <div className="settings-subsection" data-testid="backup-sync">
+        <div className="data-subhead">
+          <h4>
+            <Laptop size={15} strokeWidth={1.5} /> {t("data.sync.title")}
+          </h4>
+          <button
+            type="button"
+            className="cta-button"
+            onClick={() => void refreshSync()}
+            disabled={syncBusy}
+          >
+            <RefreshCw size={13} strokeWidth={1.5} />
+            {t("data.sync.refresh")}
+          </button>
+        </div>
+        <p className="settings-footnote">{t("data.sync.hint")}</p>
+        <label className="field">
+          <span>{t("data.sync.machineName")}</span>
+          <input
+            type="text"
+            value={get("backup.syncMachineName", "")}
+            placeholder={sync?.machineName ?? ""}
+            onChange={(event) => update("backup.syncMachineName", event.target.value)}
+            data-testid="sync-machine-name"
+          />
+          <span className="field-hint">{t("data.sync.machineNameHint")}</span>
+        </label>
+        {sync && (
+          <p className="settings-footnote" data-testid="sync-state">
+            <strong>{t("data.sync.statusLabel")} :</strong>{" "}
+            {t(`data.sync.state.${sync.state}` as MessageKey)}
+            {sync.configured && sync.directory ? (
+              <>
+                {" · "}
+                <span className="settings-mono">{sync.directory}</span>
+              </>
+            ) : null}
+          </p>
+        )}
+        {sync?.configured ? (
+          <>
+            <div className="setting-row">
+              <div>
+                <strong>{t("data.sync.publish")}</strong>
+                <p>{t("data.sync.publishHint")}</p>
+              </div>
+              <button
+                type="button"
+                className="cta-button cta-primary"
+                onClick={() => void publishSync()}
+                disabled={syncBusy}
+                data-testid="sync-publish"
+              >
+                <Upload size={13} />
+                {syncBusy ? t("data.sync.publishing") : t("data.sync.publish")}
+              </button>
+            </div>
+            <label className="field">
+              <span>{t("data.sync.passphrase")}</span>
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={syncPassphrase}
+                onChange={(event) => setSyncPassphrase(event.target.value)}
+                data-testid="sync-passphrase"
+              />
+              <span className="field-hint">{t("data.sync.passphraseHint")}</span>
+            </label>
+            <h5>{t("data.sync.machines")}</h5>
+            {sync.machines.length === 0 ? (
+              <p className="settings-footnote">{t("data.sync.noMachines")}</p>
+            ) : (
+              <ul className="data-backup-list" data-testid="sync-machines">
+                {sync.machines.map((machine) => (
+                  <li key={machine.machineId}>
+                    <span>
+                      <strong>{machine.machineName || machine.machineId}</strong>{" "}
+                      <span className="settings-mono">
+                        {formatDate(machine.createdAt, locale)} · {formatBytes(machine.bytes)} ·{" "}
+                        {machine.counts.sessions} {t("data.count.sessions").toLowerCase()}
+                      </span>{" "}
+                      {machine.isSelf && (
+                        <span className="data-ok">{t("data.sync.badge.self")}</span>
+                      )}{" "}
+                      {machine.applied && (
+                        <span className="data-ok">{t("data.sync.badge.applied")}</span>
+                      )}{" "}
+                      {!machine.available && (
+                        <span className="data-error">{t("data.sync.badge.missing")}</span>
+                      )}
+                    </span>
+                    {!machine.isSelf && machine.available && (
+                      <span className="data-sync-actions">
+                        <button
+                          type="button"
+                          className="cta-button"
+                          disabled={syncBusy}
+                          onClick={() => setSyncConfirm({ machine, mode: "merge" })}
+                          data-testid={`sync-merge-${machine.machineId}`}
+                        >
+                          {t("data.sync.merge")}
+                        </button>
+                        <button
+                          type="button"
+                          className="cta-button"
+                          disabled={syncBusy}
+                          onClick={() => setSyncConfirm({ machine, mode: "overwrite" })}
+                          data-testid={`sync-overwrite-${machine.machineId}`}
+                        >
+                          {t("data.sync.overwrite")}
+                        </button>
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {syncBusy && <p className="settings-footnote">{t("data.sync.working")}</p>}
+            {lastSyncApply && (
+              <div className="data-restore-result" role="status">
+                <p>
+                  {t("data.sync.result", {
+                    sessions: lastSyncApply.counts.sessions,
+                    messages: lastSyncApply.counts.messages,
+                  })}
+                </p>
+                <p className="settings-footnote">{t("data.sync.appliedNote")}</p>
+                {lastSyncApply.preRestoreBackup && (
+                  <p className="settings-mono">
+                    {t("data.restore.preBackup", { path: lastSyncApply.preRestoreBackup })}
+                  </p>
+                )}
+                {lastSyncApply.warnings.map((warning) => (
+                  <p className="settings-warning" key={warning}>
+                    {warning}
+                  </p>
+                ))}
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="settings-footnote">{t("data.sync.notConfigured")}</p>
+        )}
+        {syncError && (
+          <p className="settings-warning" role="alert">
+            {t("data.sync.errorLabel")} : {syncError}
+          </p>
+        )}
+      </div>
+
       <div className="settings-subsection" data-testid="age-identity">
         <h4>
           <KeyRound size={15} strokeWidth={1.5} /> {t("data.age.title")}
@@ -912,6 +1125,16 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
         confirmLabel={t("data.export.includeSecretsConfirm")}
         onConfirm={() => void runExport(true)}
         onCancel={() => setExportConfirmOpen(false)}
+      />
+      <ConfirmDialog
+        open={Boolean(syncConfirm)}
+        title={t("data.sync.confirmTitle")}
+        message={t(`data.sync.confirmMessage.${syncConfirm?.mode ?? "merge"}` as MessageKey, {
+          name: syncConfirm?.machine.machineName || syncConfirm?.machine.machineId || "",
+        })}
+        confirmLabel={t(`data.sync.${syncConfirm?.mode ?? "merge"}` as MessageKey)}
+        onConfirm={() => void runSyncApply()}
+        onCancel={() => setSyncConfirm(null)}
       />
       <ConfirmDialog
         open={restoreConfirmOpen}

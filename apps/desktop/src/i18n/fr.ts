@@ -2301,6 +2301,45 @@ export const fr = {
   "data.auto.syncDirectory": "Dossier de synchronisation chiffrée (optionnel)",
   "data.auto.syncDirectoryHint":
     "Copie atomique du dernier bundle chiffré vers glm-sync-latest.glmbackup dans ce dossier (Nextcloud, WebDAV ou dossier partagé). Vide = désactivé.",
+  "data.sync.title": "Synchronisation multi-machines",
+  "data.sync.hint":
+    "Un instantané chiffré par machine (glm-sync-<machine>.glmbackup) et un index glm-sync-index.json sont tenus dans le dossier partagé. Publiez vos changements puis fusionnez ou écrasez ceux d’une autre machine.",
+  "data.sync.machineName": "Nom de cette machine",
+  "data.sync.machineNameHint": "Affiché dans la liste des snapshots partagés (vide = nom d’hôte).",
+  "data.sync.refresh": "Actualiser",
+  "data.sync.statusLabel": "État",
+  "data.sync.state.disabled": "Désactivée (dossier non configuré)",
+  "data.sync.state.up_to_date": "À jour",
+  "data.sync.state.local_ahead": "Modifications locales à publier",
+  "data.sync.state.remote_ahead": "Snapshot distant plus récent",
+  "data.sync.state.diverged": "Conflit : modifications locales et distantes",
+  "data.sync.publish": "Publier maintenant",
+  "data.sync.publishHint":
+    "Crée une sauvegarde chiffrée (destinataire age configuré ou phrase de secours automatique) et la publie dans le dossier partagé.",
+  "data.sync.publishing": "Publication…",
+  "data.sync.published": "Snapshot publié ({size}).",
+  "data.sync.passphrase": "Phrase secrète pour appliquer un snapshot distant",
+  "data.sync.passphraseHint":
+    "Nécessaire si le snapshot distant est chiffré par phrase (scrypt) ; vide = identité age locale ou phrase de secours automatique.",
+  "data.sync.machines": "Snapshots du dossier partagé",
+  "data.sync.noMachines": "Aucun snapshot publié dans ce dossier.",
+  "data.sync.badge.self": "Cette machine",
+  "data.sync.badge.applied": "Appliqué",
+  "data.sync.badge.missing": "Fichier absent",
+  "data.sync.merge": "Fusionner",
+  "data.sync.overwrite": "Écraser",
+  "data.sync.working": "Synchronisation en cours…",
+  "data.sync.result": "Snapshot appliqué : {sessions} session(s), {messages} message(s).",
+  "data.sync.appliedNote": "Redémarrez l’application pour recharger les réglages restaurés.",
+  "data.sync.applied": "Snapshot de {name} appliqué ({mode}).",
+  "data.sync.notConfigured":
+    "Renseignez le dossier de synchronisation dans les sauvegardes automatiques ci-dessus pour activer la synchronisation multi-machines.",
+  "data.sync.errorLabel": "Synchronisation",
+  "data.sync.confirmTitle": "Appliquer un snapshot distant",
+  "data.sync.confirmMessage.merge":
+    "Fusionner le snapshot de « {name} » avec vos données locales ? Les identifiants existants sont conservés, les nouveautés sont ajoutées et vos réglages locaux restent prioritaires.",
+  "data.sync.confirmMessage.overwrite":
+    "Écraser vos données locales par le snapshot de « {name} » ? Une sauvegarde préalable est créée ; l’identité et le dossier de synchronisation de cette machine sont préservés.",
   "data.age.title": "Identité age (chiffrement par destinataire)",
   "data.age.hint":
     "Générez ou importez une identité age pour chiffrer vos sauvegardes vers une clé publique age1… sans phrase secrète. La clé privée reste dans le Secret Service et n’est affichée que sur demande explicite.",
