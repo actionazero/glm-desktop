@@ -1116,3 +1116,13 @@ la flotte) sont désormais câblés côté UI.
 - Outil `code_search relation=ask` : top symboles sémantiques, contexte
   appelants/appelés des trois meilleurs et tests probablement impactés
   (`impacted_test_candidates` sur les fichiers des symboles trouvés).
+
+
+## Unreleased — Observabilité avancée
+
+- `summarize_tool_performance` agrège `audit_tool_calls` (statuts
+  `error`/`failed`/`denied` comptés en échecs, latence moyenne/p95/max, top 5
+  par latence moyenne) ; `observability_metrics` y ajoute
+  `cost_report(now, 30)` (coût et tokens 30 jours).
+- Réglages → Journal d'audit : grille étendue (coût, tokens, appels/échecs,
+  latences) et liste des outils les plus lents (`observability-tools`).

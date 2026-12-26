@@ -965,6 +965,14 @@ export interface AuditChainReport {
   message: string;
 }
 
+export interface ToolPerformanceMetric {
+  name: string;
+  calls: number;
+  failures: number;
+  avgMs: number;
+  maxMs: number;
+}
+
 export interface ObservabilityMetrics {
   databaseBytes: number;
   schemaVersion: number;
@@ -975,6 +983,14 @@ export interface ObservabilityMetrics {
   codeCalls: number;
   auditEvents: number;
   auditChainOk: boolean;
+  toolCalls: number;
+  toolFailures: number;
+  toolLatencyAvgMs: number | null;
+  toolLatencyP95Ms: number | null;
+  toolLatencyMaxMs: number | null;
+  toolPerformance: ToolPerformanceMetric[];
+  cost30dUsd: number;
+  tokens30d: number;
 }
 
 export interface AuditToolCallItem {

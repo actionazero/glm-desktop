@@ -274,6 +274,62 @@ export function SettingsAudit() {
             <span>{t("settings.audit.metricsSchema")}</span>
             <strong>v{metrics.schemaVersion}</strong>
           </div>
+          <div>
+            <span>{t("settings.audit.metricsCost30d")}</span>
+            <strong>{(metrics.cost30dUsd ?? 0).toFixed(2)} $</strong>
+          </div>
+          <div>
+            <span>{t("settings.audit.metricsTokens30d")}</span>
+            <strong>{metrics.tokens30d ?? 0}</strong>
+          </div>
+          <div>
+            <span>{t("settings.audit.metricsToolCalls")}</span>
+            <strong>{metrics.toolCalls ?? 0}</strong>
+          </div>
+          <div>
+            <span>{t("settings.audit.metricsToolFailures")}</span>
+            <strong>{metrics.toolFailures ?? 0}</strong>
+          </div>
+          <div>
+            <span>{t("settings.audit.metricsLatencyAvg")}</span>
+            <strong>
+              {metrics.toolLatencyAvgMs == null
+                ? "—"
+                : `${Math.round(metrics.toolLatencyAvgMs)} ms`}
+            </strong>
+          </div>
+          <div>
+            <span>{t("settings.audit.metricsLatencyP95")}</span>
+            <strong>
+              {metrics.toolLatencyP95Ms == null ? "—" : `${metrics.toolLatencyP95Ms} ms`}
+            </strong>
+          </div>
+          <div>
+            <span>{t("settings.audit.metricsLatencyMax")}</span>
+            <strong>
+              {metrics.toolLatencyMaxMs == null ? "—" : `${metrics.toolLatencyMaxMs} ms`}
+            </strong>
+          </div>
+        </div>
+      )}
+      {metrics && (metrics.toolPerformance?.length ?? 0) > 0 && (
+        <div className="settings-subsection" data-testid="observability-tools">
+          <h4>{t("settings.audit.toolPerformance")}</h4>
+          <ul className="data-backup-list">
+            {metrics.toolPerformance.map((tool) => (
+              <li key={tool.name}>
+                <span className="settings-mono">{tool.name}</span>
+                <span>
+                  {t("settings.audit.toolPerformanceRow", {
+                    calls: tool.calls,
+                    failures: tool.failures,
+                    avg: Math.round(tool.avgMs),
+                    max: tool.maxMs,
+                  })}
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

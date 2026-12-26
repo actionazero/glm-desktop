@@ -5,6 +5,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 ## [Unreleased]
 
 ### Ajouté
+- **Observabilité avancée** : `observability_metrics` agrège les 500 derniers
+  appels d'outils (volume, échecs/refus, latences moyenne/p95/max, top 5 des
+  outils les plus lents) ainsi que le coût et les tokens sur 30 jours, affichés
+  dans Réglages → Journal d'audit.
 - **Code/RAG 3.0 — embeddings persistés et « Ask the repo »** : schéma
   SQLite v39 (`code_symbols.embedding`, rétro-remplissage des index existants) ;
   la recherche `code_search relation=semantic` lit les embeddings stockés au
