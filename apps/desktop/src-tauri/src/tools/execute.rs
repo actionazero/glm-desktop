@@ -326,6 +326,35 @@ async fn execute_raw(
                 files.join("\n")
             }
         }
+        "git_status" => {
+            let cwd = working_directory(state).ok_or("Dossier de travail indisponible.")?;
+            crate::tools::git::git_status(Path::new(&cwd))?
+        }
+        "git_diff" => {
+            let cwd = working_directory(state).ok_or("Dossier de travail indisponible.")?;
+            let staged = arguments
+                .get("staged")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let stat = arguments
+                .get("stat")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let reference = arguments.get("ref").and_then(Value::as_str);
+            let path = arguments.get("path").and_then(Value::as_str);
+            let max_lines = arguments
+                .get("max_lines")
+                .and_then(Value::as_u64)
+                .unwrap_or(300) as usize;
+            crate::tools::git::git_diff(Path::new(&cwd), staged, stat, reference, path, max_lines)?
+        }
+        "git_log" => {
+            let cwd = working_directory(state).ok_or("Dossier de travail indisponible.")?;
+            let limit = arguments.get("limit").and_then(Value::as_u64).unwrap_or(10) as usize;
+            let reference = arguments.get("ref").and_then(Value::as_str);
+            let path = arguments.get("path").and_then(Value::as_str);
+            crate::tools::git::git_log(Path::new(&cwd), limit, reference, path)?
+        }
         "grep_search" => {
             let pattern = arguments
                 .get("pattern")
@@ -459,6 +488,27 @@ async fn execute_raw(
                     return Err("query (question) requise pour ask.".into());
                 }
                 crate::code_index::format_repo_ask(&state.db, root.as_deref(), query, limit)?
+            } else if relation == "snippet" {
+                if query.is_empty() {
+                    return Err("query (nom du symbole) requise pour snippet.".into());
+                }
+                let max_lines = arguments
+                    .get("max_lines")
+                    .and_then(Value::as_u64)
+                    .map(|value| value.clamp(5, 120) as u32)
+                    .unwrap_or(40);
+                crate::code_index::format_symbol_snippet(
+                    &state.db,
+                    root.as_deref(),
+                    query,
+                    limit,
+                    max_lines,
+                )?
+            } else if relation == "file" {
+                if query.is_empty() {
+                    return Err("query (chemin ou nom de fichier) requise pour file.".into());
+                }
+                crate::code_index::format_file_outline(&state.db, root.as_deref(), query, limit)?
             } else if relation == "context" {
                 if query.is_empty() {
                     return Err("query (nom du symbole) est requis pour context.".into());

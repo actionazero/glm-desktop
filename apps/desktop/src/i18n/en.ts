@@ -2242,7 +2242,7 @@ export const en: Record<MessageKey, string> = {
     "Versioned bundle encrypted with age (passphrase or age1… recipient): consistent SQLite snapshot (backup API) with settings, bots, templates, agents, documents, automations and prompts.",
   "data.export.recipient": "Encrypt to an age recipient (optional)",
   "data.export.recipientHint":
-    "age1… public key (yours or someone else's). Empty = passphrase encryption. This key is also used for automatic backups.",
+    "age1… public key (yours or someone else's), or several separated by commas (each can decrypt). Empty = passphrase encryption. These keys are also used for automatic backups and the vault.",
   "data.export.recipientActive":
     "An age recipient is configured: the bundle will be encrypted to its public key without a passphrase. Restoring requires its private key AGE-SECRET-KEY-1… (or the app identity if it is yours).",
   "data.export.includeSecrets": "Include secrets",
@@ -2319,7 +2319,7 @@ export const en: Record<MessageKey, string> = {
     'Overwrite your local data with the snapshot from "{name}"? A prior backup is created; this machine\'s identity and sync folder are preserved.',
   "data.vault.title": "Local age vault",
   "data.vault.hint":
-    "Exports or restores application secrets (provider keys, connection tokens, server token — never signing keys) to an age-encrypted .glmvault file, using an age1… recipient or a passphrase. The local vault lives in the data directory with 0600 permissions.",
+    "Exports or restores application secrets (provider keys, connection tokens, server token — never signing keys) to an age-encrypted .glmvault file, using age1… recipient(s) (comma-separated) or a passphrase. The local vault lives in the data directory with 0600 permissions.",
   "data.vault.localTitle": "Local vault (vault.glmvault)",
   "data.vault.localState": "{mode} · {size} · {date}",
   "data.vault.empty": "No local vault saved.",
@@ -2330,7 +2330,7 @@ export const en: Record<MessageKey, string> = {
   "data.vault.passphrase": "Vault passphrase",
   "data.vault.passphraseHint": "Required to encrypt/decrypt a scrypt vault (≥ 8 characters).",
   "data.vault.passphraseRecipientHint":
-    "An age recipient is configured: the vault is encrypted to its public key; leave empty to decrypt with the local age identity.",
+    "An age recipient is configured: the vault is encrypted to its public key(s); leave empty to decrypt with the local age identity.",
   "data.vault.saveLocal": "Save to local vault",
   "data.vault.saveLocalHint":
     "Replaces vault.glmvault in the data directory with an up-to-date vault of your secrets.",

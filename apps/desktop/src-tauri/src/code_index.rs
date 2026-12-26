@@ -900,7 +900,192 @@ pub fn format_symbol_context(
     Ok(out)
 }
 
-/// Formate un résultat de recherche de symboles pour l'agent.
+fn safe_source_path(root: &Path, relative: &str) -> Option<PathBuf> {
+    let candidate = Path::new(relative);
+    if candidate.is_absolute() || relative.contains('\\') {
+        return None;
+    }
+    let mut path = root.to_path_buf();
+    for component in candidate.components() {
+        match component {
+            std::path::Component::Normal(part) => path.push(part),
+            std::path::Component::CurDir => {}
+            _ => return None,
+        }
+    }
+    path.is_file().then_some(path)
+}
+
+/// Extrait le code source borné des meilleurs symboles correspondant à la
+/// requête (fichier:ligne + lignes numérotées), sans relire tout le fichier.
+pub fn format_symbol_snippet(
+    db: &Db,
+    root: Option<&str>,
+    symbol: &str,
+    limit: u32,
+    max_lines: u32,
+) -> Result<String, String> {
+    let symbol = symbol.trim();
+    if symbol.is_empty() {
+        return Err("Nom du symbole requis pour relation=snippet.".into());
+    }
+    let Some(root_key) = root else {
+        return Err("Racine indexée requise pour relation=snippet.".into());
+    };
+    let mut symbols = db
+        .code_search_symbols(Some(root_key), symbol, None, limit.clamp(1, 10))
+        .map_err(|error| error.to_string())?;
+    if symbols.is_empty() {
+        return Ok(format!("Aucun symbole trouvé pour « {symbol} »."));
+    }
+    symbols.sort_by_key(|candidate| {
+        if candidate.name.eq_ignore_ascii_case(symbol)
+            || candidate.qualified_name.eq_ignore_ascii_case(symbol)
+        {
+            0
+        } else {
+            1
+        }
+    });
+    let max_lines = max_lines.clamp(5, 120) as usize;
+    let root_path = Path::new(root_key);
+    let mut out = String::new();
+    let mut shown = 0usize;
+    for candidate in symbols {
+        if shown >= 3 {
+            break;
+        }
+        let Some(path) = safe_source_path(root_path, &candidate.file_path) else {
+            continue;
+        };
+        let Ok(source) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        if source.len() > MAX_INDEX_FILE_BYTES as usize {
+            continue;
+        }
+        let lines: Vec<&str> = source.lines().collect();
+        if lines.is_empty() {
+            continue;
+        }
+        let start = candidate.line.saturating_sub(1) as usize;
+        if start >= lines.len() {
+            continue;
+        }
+        let declared_end = if candidate.end_line >= candidate.line {
+            candidate.end_line as usize
+        } else {
+            candidate.line as usize
+        };
+        let end = declared_end.min(lines.len()).min(start + max_lines);
+        out.push_str(&format!(
+            "## `{}` — {}:{} [{}] ({})\n",
+            candidate.qualified_name,
+            candidate.file_path,
+            candidate.line,
+            candidate.language,
+            candidate.kind
+        ));
+        out.push_str(&format!("~~~{}\n", candidate.language));
+        for (offset, line) in lines[start..end].iter().enumerate() {
+            out.push_str(&format!("{}: {}\n", start + offset + 1, line));
+        }
+        out.push_str("~~~\n");
+        let remaining = declared_end.min(lines.len()).saturating_sub(end);
+        if remaining > 0 {
+            out.push_str(&format!(
+                "… {remaining} ligne(s) omise(s) — augmentez max_lines pour en voir davantage.\n"
+            ));
+        }
+        out.push('\n');
+        shown += 1;
+    }
+    if shown == 0 {
+        return Ok(format!(
+            "Source indisponible pour les symboles de « {symbol} » (fichier absent ou déplacé ; relancez code_index)."
+        ));
+    }
+    Ok(out.trim_end().to_string())
+}
+
+/// Plan compact d'un fichier indexé (symboles, imports et appels).
+pub fn format_file_outline(
+    db: &Db,
+    root: Option<&str>,
+    file_query: &str,
+    limit: u32,
+) -> Result<String, String> {
+    let query = file_query.trim();
+    if query.is_empty() {
+        return Err("Chemin ou nom de fichier requis pour relation=file.".into());
+    }
+    let matches = db
+        .code_files_matching(root, query, 3)
+        .map_err(|error| error.to_string())?;
+    if matches.is_empty() {
+        return Ok(format!(
+            "Aucun fichier indexé ne correspond à « {query} » (relancez code_index ou vérifiez le chemin)."
+        ));
+    }
+    let limit = limit.clamp(1, 200);
+    let mut out = String::new();
+    for (file_root, file_path, language) in matches {
+        let symbols = db
+            .code_file_symbols(Some(&file_root), &file_path, limit)
+            .map_err(|error| error.to_string())?;
+        let imports = db
+            .code_file_imports(Some(&file_root), &file_path, limit.min(80))
+            .map_err(|error| error.to_string())?;
+        let calls = db
+            .code_file_calls(Some(&file_root), &file_path, limit.min(120))
+            .map_err(|error| error.to_string())?;
+        out.push_str(&format!(
+            "## `{file_path}` [{language}] — {} symbole(s), {} import(s), {} appel(s)\n",
+            symbols.len(),
+            imports.len(),
+            calls.len()
+        ));
+        out.push_str("### Symboles\n");
+        if symbols.is_empty() {
+            out.push_str("Aucun symbole indexé pour ce fichier.\n");
+        } else {
+            for symbol in &symbols {
+                out.push_str(&format!(
+                    "- L{}-{} `[{}]` {} — {}\n",
+                    symbol.line,
+                    symbol.end_line,
+                    symbol.kind,
+                    symbol.qualified_name,
+                    symbol.signature
+                ));
+            }
+        }
+        if !imports.is_empty() {
+            out.push_str("### Imports\n");
+            for import in &imports {
+                let alias = if import.alias.is_empty() {
+                    String::new()
+                } else {
+                    format!(" (alias {})", import.alias)
+                };
+                out.push_str(&format!("- L{} {}{alias}\n", import.line, import.module));
+            }
+        }
+        if !calls.is_empty() {
+            out.push_str("### Appels\n");
+            for call in &calls {
+                out.push_str(&format!(
+                    "- L{} {} → {}\n",
+                    call.line, call.caller, call.callee
+                ));
+            }
+        }
+        out.push('\n');
+    }
+    Ok(out.trim_end().to_string())
+}
+
+/// Formate un résultat de recherche de symboles pour l'agent./// Formate un résultat de recherche de symboles pour l'agent.
 pub fn format_symbols(symbols: &[CodeSymbolRecord]) -> String {
     if symbols.is_empty() {
         return "Aucun symbole trouvé.".to_string();
@@ -1229,6 +1414,25 @@ fn helper(value: usize) -> usize {
         assert!(context.contains("alpha → beta"), "{context}");
         let semantic = format_semantic_symbols(&db, Some(&root_key), "gamma", 5).expect("sem");
         assert!(semantic.contains("gamma"), "{semantic}");
+        let snippet = format_symbol_snippet(&db, Some(&root_key), "gamma", 5, 20).expect("snippet");
+        assert!(
+            snippet.contains("pub fn gamma() -> i32 { alpha() }"),
+            "{snippet}"
+        );
+        assert!(snippet.contains("1: "), "{snippet}");
+        assert!(
+            format_symbol_snippet(&db, Some(&root_key), "inconnu", 5, 20)
+                .expect("snippet absent")
+                .contains("Aucun symbole")
+        );
+        let outline = format_file_outline(&db, Some(&root_key), "lib.rs", 50).expect("file");
+        assert!(outline.contains("## `src/lib.rs` [rust]"), "{outline}");
+        assert!(outline.contains("`[function]` gamma"), "{outline}");
+        assert!(outline.contains("gamma → alpha"), "{outline}");
+        assert!(format_file_outline(&db, Some(&root_key), "absent.rs", 50)
+            .expect("file absent")
+            .contains("Aucun fichier"));
+        assert!(format_file_outline(&db, Some(&root_key), " ", 50).is_err());
         let scored = db
             .code_semantic_symbols(Some(&root_key), "gamma", 5)
             .expect("semantic scored");

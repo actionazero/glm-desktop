@@ -45,6 +45,7 @@ pub struct ToolSpec {
 
 mod definitions;
 mod execute;
+mod git;
 pub use definitions::definitions;
 #[cfg(test)]
 pub(crate) use execute::finalize_tool_execution;
@@ -256,6 +257,9 @@ pub fn parallel_safe(name: &str) -> bool {
             | "find_file"
             | "grep_search"
             | "count_lines"
+            | "git_status"
+            | "git_diff"
+            | "git_log"
             | "web_search"
             | "rag_search"
             | "check_background_task"

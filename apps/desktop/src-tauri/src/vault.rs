@@ -154,8 +154,8 @@ fn write_vault_with_entries(
     let temporary = target.with_extension(format!("{VAULT_EXTENSION}.part"));
     let _ = std::fs::remove_file(&temporary);
     let encrypted = if let Some(recipient) = recipient {
-        let parsed = backups::parse_age_recipient(recipient)?;
-        backups::encrypt_age_file_to_recipient(&plain_path, &temporary, &parsed)
+        let recipients = backups::parse_age_recipients(recipient)?;
+        backups::encrypt_age_file_to_recipients(&plain_path, &temporary, &recipients)
     } else {
         backups::encrypt_age_file(&plain_path, &temporary, passphrase.unwrap_or_default())
     };
@@ -553,6 +553,22 @@ mod tests {
         assert_eq!(inspected.mode, "recipient");
         assert_eq!(inspected.accounts, vec!["deepseek"]);
         assert!(inspect_vault(&target, Some("mauvaise-phrase")).is_err());
+        // Plusieurs destinataires : chacun peut déchiffrer.
+        let identity_b = backups::generate_age_identity().expect("identity b");
+        let secret_b = identity_b.to_string();
+        let both = format!("{recipient}, {}", identity_b.to_public());
+        write_vault_with_entries(
+            &target,
+            vec![entry("deepseek", "sk-multi")],
+            None,
+            Some(&both),
+        )
+        .expect("export multi");
+        for secret in [identity_secret.expose_secret(), secret_b.expose_secret()] {
+            let multi = inspect_vault(&target, Some(secret)).expect("inspect multi");
+            assert_eq!(multi.accounts, vec!["deepseek"]);
+        }
+        assert!(write_vault_with_entries(&target, vec![], None, Some(&recipient)).is_ok());
         // Sans destinataire ni phrase : refus.
         assert!(write_vault_with_entries(&target, vec![], None, None).is_err());
         assert!(write_vault_with_entries(&target, vec![], Some("court"), None).is_err());

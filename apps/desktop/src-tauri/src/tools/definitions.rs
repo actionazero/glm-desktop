@@ -93,6 +93,52 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         },
         ToolSpec {
             definition: ToolDefinition {
+                name: "git_status".into(),
+                description: "Affiche l'état Git du dossier de travail (branche, fichiers modifiés, indexés et non suivis) en lecture seule.".into(),
+                parameters: schema(json!({}), vec![]),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "git_diff".into(),
+                description: "Affiche le diff Git du dossier de travail (non indexé par défaut, staged=true pour l'index), éventuellement limité à un chemin, une référence/plage (ex. HEAD~1..HEAD) ou un résumé --stat. Lecture seule, sortie bornée.".into(),
+                parameters: schema(
+                    json!({
+                        "staged": { "type": "boolean", "description": "Diff de l'index (--cached)." },
+                        "stat": { "type": "boolean", "description": "Résumé --stat au lieu du diff complet." },
+                        "ref": { "type": "string", "description": "Référence ou plage Git (ex. HEAD~1..HEAD), sans option." },
+                        "path": { "type": "string", "description": "Limite le diff à ce chemin relatif." },
+                        "max_lines": { "type": "number", "description": "Lignes maximales affichées (10–1500, défaut 300)." }
+                    }),
+                    vec![],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
+                name: "git_log".into(),
+                description: "Liste les derniers commits du dépôt Git (hash court, date, sujet), avec limite, référence et filtre de chemin optionnels. Lecture seule.".into(),
+                parameters: schema(
+                    json!({
+                        "limit": { "type": "number", "description": "Nombre de commits (1–100, défaut 10)." },
+                        "ref": { "type": "string", "description": "Référence Git à partir de laquelle remonter." },
+                        "path": { "type": "string", "description": "Limite l'historique à ce chemin relatif." }
+                    }),
+                    vec![],
+                ),
+            },
+            requires_approval: false,
+            mcp: None,
+            connection: None,
+        },
+        ToolSpec {
+            definition: ToolDefinition {
                 name: "code_index".into(),
                 description: "Indexe syntaxiquement un dépôt avec Tree-sitter (Rust, Python, JavaScript/TypeScript/TSX, Go, Java, Ruby, C, C++, Bash) : symboles (fonctions, méthodes, classes, structs, traits, types, constantes), imports et appels stockés dans SQLite. Indexation incrémentale (mtime/taille) ; force=true pour tout réindexer. Permet ensuite code_search de naviguer par symbole sans relire les fichiers entiers.".into(),
                 parameters: schema(
@@ -116,7 +162,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "code_search".into(),
-                description: "Recherche dans l'index syntaxique Tree-sitter : symboles par nom/qualifié/signature (kind optionnel : function, method, class, struct, trait, interface, enum, type, constant, module, macro), ou relations (relation=callers|callees pour le graphe d'appels, relation=impact pour les appelants transitifs avec profondeur, relation=context pour définitions + appelants + appelés + imports, relation=semantic pour une recherche sémantique locale (embeddings persistés), relation=ask pour une synthèse « Ask the repo » (symboles pertinents + appelants/appelés + tests probablement impactés), relation=imports). Si le dépôt Git courant n'est pas encore indexé, il est indexé automatiquement avant la recherche. Renvoie fichier:ligne, kind et signature pour éviter de lire des fichiers entiers.".into(),
+                description: "Recherche dans l'index syntaxique Tree-sitter : symboles par nom/qualifié/signature (kind optionnel : function, method, class, struct, trait, interface, enum, type, constant, module, macro), ou relations (relation=callers|callees pour le graphe d'appels, relation=impact pour les appelants transitifs avec profondeur, relation=context pour définitions + appelants + appelés + imports, relation=semantic pour une recherche sémantique locale (embeddings persistés), relation=ask pour une synthèse « Ask the repo » (symboles pertinents + appelants/appelés + tests probablement impactés), relation=imports, relation=snippet pour extraire le code source borné des meilleurs symboles sans relire le fichier, relation=file pour le plan d'un fichier indexé : symboles, imports et appels). Si le dépôt Git courant n'est pas encore indexé, il est indexé automatiquement avant la recherche. Renvoie fichier:ligne, kind et signature pour éviter de lire des fichiers entiers.".into(),
                 parameters: schema(
                     json!({
                         "query": {
@@ -129,14 +175,20 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
                         },
                         "relation": {
                             "type": "string",
-                            "enum": ["symbols", "callers", "callees", "impact", "context", "semantic", "ask", "imports"],
-                            "description": "symbols par défaut ; callers/callees pour les appels ; impact pour les appelants transitifs (analyse d'impact) ; context pour le contexte complet d'un symbole ; semantic pour la recherche sémantique locale ; ask pour la synthèse « Ask the repo » ; imports pour les imports."
+                            "enum": ["symbols", "callers", "callees", "impact", "context", "semantic", "ask", "imports", "snippet", "file"],
+                            "description": "symbols par défaut ; callers/callees pour les appels ; impact pour les appelants transitifs (analyse d'impact) ; context pour le contexte complet d'un symbole ; semantic pour la recherche sémantique locale ; ask pour la synthèse « Ask the repo » ; imports pour les imports ; snippet pour le code source borné des symboles ; file pour le plan d'un fichier (symboles, imports, appels)."
                         },
                         "depth": {
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 5,
                             "description": "Profondeur maximale pour relation=impact (défaut 3, max 5)."
+                        },
+                        "max_lines": {
+                            "type": "integer",
+                            "minimum": 5,
+                            "maximum": 120,
+                            "description": "Nombre maximal de lignes source par symbole pour relation=snippet (défaut 40, max 120)."
                         },
                         "root": {
                             "type": "string",

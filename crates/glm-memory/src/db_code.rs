@@ -242,6 +242,163 @@ impl Db {
         Ok(symbols)
     }
 
+    fn escape_like(value: &str) -> String {
+        value
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_")
+    }
+
+    /// Fichiers indexés dont le chemin correspond à `query` (chemin exact,
+    /// suffixe ou fragment), avec leur racine et leur langage.
+    pub fn code_files_matching(
+        &self,
+        root: Option<&str>,
+        query: &str,
+        limit: u32,
+    ) -> Result<Vec<(String, String, String)>, MemoryError> {
+        let needle = query.trim();
+        if needle.is_empty() {
+            return Ok(Vec::new());
+        }
+        let escaped = Self::escape_like(needle);
+        let exact = escaped.clone();
+        let suffix = format!("%/{escaped}");
+        let contains = format!("%{escaped}%");
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT root, path, language FROM code_files
+             WHERE (?1 IS NULL OR root = ?1)
+               AND (path = ?2 OR path LIKE ?3 ESCAPE '\\' OR path LIKE ?4 ESCAPE '\\')
+             ORDER BY CASE
+                 WHEN path = ?2 THEN 0
+                 WHEN path LIKE ?3 ESCAPE '\\' THEN 1
+                 ELSE 2
+             END, length(path), path
+             LIMIT ?5",
+        )?;
+        let rows = statement.query_map(
+            params![root, exact, suffix, contains, limit.clamp(1, 50) as i64],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            },
+        )?;
+        let mut files = Vec::new();
+        for row in rows {
+            files.push(row?);
+        }
+        Ok(files)
+    }
+
+    /// Symboles d'un fichier indexé (plan de fichier).
+    pub fn code_file_symbols(
+        &self,
+        root: Option<&str>,
+        file_path: &str,
+        limit: u32,
+    ) -> Result<Vec<CodeSymbolRecord>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT file_path, language, kind, name, qualified_name, line, end_line, signature
+             FROM code_symbols
+             WHERE (?1 IS NULL OR root = ?1) AND file_path = ?2
+             ORDER BY line, end_line
+             LIMIT ?3",
+        )?;
+        let rows = statement.query_map(
+            params![root, file_path, limit.clamp(1, 500) as i64],
+            |row| {
+                Ok(CodeSymbolRecord {
+                    file_path: row.get(0)?,
+                    language: row.get(1)?,
+                    kind: row.get(2)?,
+                    name: row.get(3)?,
+                    qualified_name: row.get(4)?,
+                    line: row.get(5)?,
+                    end_line: row.get(6)?,
+                    signature: row.get(7)?,
+                })
+            },
+        )?;
+        let mut symbols = Vec::new();
+        for row in rows {
+            symbols.push(row?);
+        }
+        Ok(symbols)
+    }
+
+    /// Imports d'un fichier indexé.
+    pub fn code_file_imports(
+        &self,
+        root: Option<&str>,
+        file_path: &str,
+        limit: u32,
+    ) -> Result<Vec<CodeImportRecord>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT file_path, language, module, alias, line
+             FROM code_imports
+             WHERE (?1 IS NULL OR root = ?1) AND file_path = ?2
+             ORDER BY line
+             LIMIT ?3",
+        )?;
+        let rows = statement.query_map(
+            params![root, file_path, limit.clamp(1, 500) as i64],
+            |row| {
+                Ok(CodeImportRecord {
+                    file_path: row.get(0)?,
+                    language: row.get(1)?,
+                    module: row.get(2)?,
+                    alias: row.get(3)?,
+                    line: row.get(4)?,
+                })
+            },
+        )?;
+        let mut imports = Vec::new();
+        for row in rows {
+            imports.push(row?);
+        }
+        Ok(imports)
+    }
+
+    /// Appels extraits d'un fichier indexé.
+    pub fn code_file_calls(
+        &self,
+        root: Option<&str>,
+        file_path: &str,
+        limit: u32,
+    ) -> Result<Vec<CodeCallRecord>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT file_path, language, caller, callee, line
+             FROM code_calls
+             WHERE (?1 IS NULL OR root = ?1) AND file_path = ?2
+             ORDER BY line
+             LIMIT ?3",
+        )?;
+        let rows = statement.query_map(
+            params![root, file_path, limit.clamp(1, 500) as i64],
+            |row| {
+                Ok(CodeCallRecord {
+                    file_path: row.get(0)?,
+                    language: row.get(1)?,
+                    caller: row.get(2)?,
+                    callee: row.get(3)?,
+                    line: row.get(4)?,
+                })
+            },
+        )?;
+        let mut calls = Vec::new();
+        for row in rows {
+            calls.push(row?);
+        }
+        Ok(calls)
+    }
+
     /// Appelants (`direction = "callers"`) ou appelés (`"callees"`) d'un symbole.
     pub fn code_search_calls(
         &self,

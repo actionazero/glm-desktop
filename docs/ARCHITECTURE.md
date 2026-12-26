@@ -1174,3 +1174,34 @@ la flotte) sont désormais câblés côté UI.
   invalides.
 - Commandes Tauri `vault_*`, UI Réglages → Données (`vault-age`), API
   `lib/vault.ts` avec mocks E2E et tests unitaires/E2E.
+
+
+## Unreleased — Outils Git en lecture seule
+
+- `tools/git.rs` : `git_status`, `git_diff`, `git_log` avec `Command::new("git")`
+  sans shell (`--no-pager`, `-C`, `core.quotepath=false`,
+  `core.fsmonitor=false`, `color.ui=false`, `log.showSignature=false`),
+  `GIT_OPTIONAL_LOCKS=0`. `validate_git_ref` refuse les références commençant
+  par `-` ou contenant espaces/contrôles ; diff avec `--no-color --no-ext-diff
+  --no-textconv` et `--` avant le chemin ; sorties tronquées (lignes puis
+  caractères). Outils dans `CORE_TOOLS`, `parallel_safe` et le registre
+  (`requires_approval: false`).
+
+## Unreleased — Code/RAG 3.1
+
+- `Db::code_files_matching(root, query, limit)` (recherche par chemin exact,
+  suffixe ou fragment, échappement LIKE), `code_file_symbols`,
+  `code_file_imports`, `code_file_calls`.
+- `format_symbol_snippet` (lecture bornée du fichier source, chemins relatifs
+  sûrs, fences `~~~`, max 3 symboles × `max_lines` 5–120) et
+  `format_file_outline` (symboles/imports/appels d'un fichier) exposés par
+  `code_search relation=snippet|file` avec le paramètre `max_lines`.
+
+## Unreleased — age multi-destinataires
+
+- `parse_age_recipients(raw)` découpe virgules/points-virgules/espaces,
+  déduplique et valide chaque clé `age1…` ; `encrypt_age_file_to_recipients`
+  chiffre pour tous les destinataires via `age::Encryptor::with_recipients`.
+- `write_bundle_for_recipient`, `resolve_auto_recipient`, les sauvegardes
+  automatiques, `publish_sync_snapshot` et `write_vault_with_entries`
+  utilisent cette liste ; chaque clé privée correspondante peut déchiffrer.

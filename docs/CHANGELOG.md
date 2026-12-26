@@ -2,6 +2,29 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [Unreleased]
+
+### Ajouté
+- **Outils Git en lecture seule pour les agents** : `git_status` (branche,
+  fichiers modifiés/indexés/non suivis), `git_diff` (non indexé ou `staged`,
+  `--stat`, référence/plage validée, filtre `path`, sortie bornée) et
+  `git_log` (hash court, date, sujet, limite, référence et chemin). Arguments
+  passés directement à `git` sans shell, références refusant toute injection
+  d'option (`-…`), `--no-ext-diff`/`--no-textconv`, `core.fsmonitor=false`,
+  `GIT_OPTIONAL_LOCKS=0` ; outils ajoutés au socle permanent et à
+  l'exécution parallèle sûre.
+- **Code/RAG 3.1 — extraits et plans de fichiers** :
+  `code_search relation=snippet` renvoie le code source borné (lignes
+  numérotées, 3 symboles max, `max_lines` 5–120) des meilleurs symboles sans
+  relire le fichier ; `relation=file` affiche le plan d'un fichier indexé
+  (symboles, imports, appels) via `code_files_matching`,
+  `code_file_symbols`, `code_file_imports` et `code_file_calls`.
+- **Chiffrement age multi-destinataires** : `backup.recipient` et l'export du
+  coffre acceptent plusieurs clés `age1…` séparées par des virgules, points-virgules
+  ou espaces (doublons ignorés) ; chaque destinataire peut déchiffrer les
+  sauvegardes manuelles/automatiques, les snapshots de synchronisation et les
+  coffres `.glmvault`. Aides mises à jour dans Réglages → Données.
+
 ## [2.29.0] — 2026-12-26
 
 ### Ajouté

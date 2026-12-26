@@ -2275,7 +2275,7 @@ export const fr = {
     "Bundle versionné chiffré avec age (phrase secrète ou destinataire age1…) : instantané SQLite cohérent (API backup) avec réglages, bots, templates, agents, documents, automatisations et prompts.",
   "data.export.recipient": "Chiffrer vers un destinataire age (optionnel)",
   "data.export.recipientHint":
-    "Clé publique age1… (la vôtre ou celle d’un tiers). Vide = chiffrement par phrase secrète. Cette clé sert aussi aux sauvegardes automatiques.",
+    "Clé publique age1… (la vôtre ou celle d’un tiers), ou plusieurs séparées par des virgules (chacune peut déchiffrer). Vide = chiffrement par phrase secrète. Ces clés servent aussi aux sauvegardes automatiques et au coffre.",
   "data.export.recipientActive":
     "Un destinataire age est configuré : le bundle sera chiffré pour sa clé publique, sans phrase secrète. Pour restaurer, il faudra sa clé privée AGE-SECRET-KEY-1… (ou l’identité de l’application si c’est la vôtre).",
   "data.export.includeSecrets": "Inclure les secrets",
@@ -2352,7 +2352,7 @@ export const fr = {
     "Écraser vos données locales par le snapshot de « {name} » ? Une sauvegarde préalable est créée ; l’identité et le dossier de synchronisation de cette machine sont préservés.",
   "data.vault.title": "Coffre age local",
   "data.vault.hint":
-    "Exporte ou restaure les secrets applicatifs (clés providers, jetons de connexions, jeton serveur — jamais les clés de signature) dans un fichier .glmvault chiffré age, par destinataire age1… ou phrase secrète. Le coffre local est stocké dans le dossier de données avec des permissions 0600.",
+    "Exporte ou restaure les secrets applicatifs (clés providers, jetons de connexions, jeton serveur — jamais les clés de signature) dans un fichier .glmvault chiffré age, par destinataire(s) age1… (séparés par des virgules) ou phrase secrète. Le coffre local est stocké dans le dossier de données avec des permissions 0600.",
   "data.vault.localTitle": "Coffre local (vault.glmvault)",
   "data.vault.localState": "{mode} · {size} · {date}",
   "data.vault.empty": "Aucun coffre local enregistré.",
@@ -2364,7 +2364,7 @@ export const fr = {
   "data.vault.passphraseHint":
     "Requise pour chiffrer/déchiffrer un coffre scrypt (≥ 8 caractères).",
   "data.vault.passphraseRecipientHint":
-    "Un destinataire age est configuré : le coffre sera chiffré vers sa clé publique ; laissez vide pour déchiffrer avec l’identité age locale.",
+    "Des destinataires age sont configurés : le coffre sera chiffré vers leurs clés publiques ; laissez vide pour déchiffrer avec l’identité age locale.",
   "data.vault.saveLocal": "Enregistrer dans le coffre local",
   "data.vault.saveLocalHint":
     "Remplace vault.glmvault dans le dossier de données par un coffre à jour de vos secrets.",

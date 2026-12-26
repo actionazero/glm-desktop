@@ -224,6 +224,28 @@ pub(crate) fn parse_age_recipient(recipient: &str) -> Result<age::x25519::Recipi
         .map_err(|error| format!("Clé publique age invalide (format age1… attendu) : {error}"))
 }
 
+/// Analyse une liste de destinataires age (`age1…`) séparés par des virgules,
+/// des points-virgules ou des espaces/retours à la ligne (doublons ignorés).
+#[allow(deprecated)]
+pub(crate) fn parse_age_recipients(raw: &str) -> Result<Vec<age::x25519::Recipient>, String> {
+    let mut seen = BTreeSet::new();
+    let mut recipients = Vec::new();
+    for token in raw
+        .split(|character: char| character == ',' || character == ';' || character.is_whitespace())
+        .map(str::trim)
+        .filter(|token| !token.is_empty())
+    {
+        if !seen.insert(token.to_string()) {
+            continue;
+        }
+        recipients.push(parse_age_recipient(token)?);
+    }
+    if recipients.is_empty() {
+        return Err("Clé publique age requise (format age1… attendu).".into());
+    }
+    Ok(recipients)
+}
+
 #[allow(deprecated)]
 fn parse_age_identity(identity: &str) -> Result<age::x25519::Identity, String> {
     identity
@@ -256,8 +278,7 @@ fn stored_identity_credential() -> Option<age::x25519::Identity> {
         .and_then(|stored| parse_age_identity(&stored).ok())
 }
 
-#[allow(deprecated)]
-fn resolve_auto_recipient(db: &Db) -> Result<Option<age::x25519::Recipient>, String> {
+fn resolve_auto_recipient(db: &Db) -> Result<Option<String>, String> {
     let Some(raw) = db
         .get_setting(SETTING_RECIPIENT)
         .ok()
@@ -267,7 +288,8 @@ fn resolve_auto_recipient(db: &Db) -> Result<Option<age::x25519::Recipient>, Str
     else {
         return Ok(None);
     };
-    parse_age_recipient(&raw).map(Some)
+    parse_age_recipients(&raw)?;
+    Ok(Some(raw))
 }
 
 /// Réglages de sauvegarde automatique chiffrée.
@@ -716,7 +738,7 @@ pub fn publish_sync_snapshot(db: &Db, data_dir: &Path) -> Result<BackupExportRes
     }
     let settings = auto_backup_settings(db, data_dir);
     if let Some(recipient) = resolve_auto_recipient(db)? {
-        return run_auto_backup_with_recipient(db, &settings, &recipient.to_string());
+        return run_auto_backup_with_recipient(db, &settings, &recipient);
     }
     let passphrase = ensure_auto_passphrase()?;
     run_auto_backup_with_passphrase(db, &settings, &passphrase)
@@ -826,7 +848,7 @@ pub fn run_auto_backup(db: &Db, data_dir: &Path) -> Result<Option<BackupExportRe
         return Ok(None);
     }
     if let Some(recipient) = resolve_auto_recipient(db)? {
-        return run_auto_backup_with_recipient(db, &settings, &recipient.to_string()).map(Some);
+        return run_auto_backup_with_recipient(db, &settings, &recipient).map(Some);
     }
     let passphrase = ensure_auto_passphrase()?;
     run_auto_backup_with_passphrase(db, &settings, &passphrase).map(Some)
@@ -899,15 +921,22 @@ pub(crate) fn encrypt_age_file(
     encrypt_age_with(source, target, encryptor)
 }
 
+/// Chiffre pour un ou plusieurs destinataires age (chacun peut déchiffrer).
 #[allow(deprecated)]
-pub(crate) fn encrypt_age_file_to_recipient(
+pub(crate) fn encrypt_age_file_to_recipients(
     source: &Path,
     target: &Path,
-    recipient: &age::x25519::Recipient,
+    recipients: &[age::x25519::Recipient],
 ) -> Result<(), String> {
-    let encryptor =
-        age::Encryptor::with_recipients(std::iter::once(recipient as &dyn age::Recipient))
-            .map_err(|error| format!("Chiffrement age impossible : {error}"))?;
+    if recipients.is_empty() {
+        return Err("Aucun destinataire age fourni.".into());
+    }
+    let encryptor = age::Encryptor::with_recipients(
+        recipients
+            .iter()
+            .map(|recipient| recipient as &dyn age::Recipient),
+    )
+    .map_err(|error| format!("Chiffrement age impossible : {error}"))?;
     encrypt_age_with(source, target, encryptor)
 }
 
@@ -1064,9 +1093,9 @@ fn write_bundle_for_recipient(
     include_secrets: bool,
     recipient: &str,
 ) -> Result<BackupExportResult, String> {
-    let recipient = parse_age_recipient(recipient)?;
+    let recipients = parse_age_recipients(recipient)?;
     write_bundle_with_cipher(db, target, include_secrets, None, |source, target| {
-        encrypt_age_file_to_recipient(source, target, &recipient)
+        encrypt_age_file_to_recipients(source, target, &recipients)
     })
 }
 
@@ -2441,6 +2470,52 @@ mod tests {
         let scheduled_inspected =
             inspect_bundle(&db, &scheduled_path, Some(identity_raw.as_str())).expect("inspect");
         assert_eq!(scheduled_inspected.manifest.counts.sessions, 1);
+    }
+
+    #[test]
+    fn multiple_age_recipients_encrypt_for_each_key() {
+        let dir = tempfile::tempdir().expect("dir");
+        let db = Db::open(dir.path().join("source.db")).expect("db");
+        seed(&db);
+        let identity_a = generate_age_identity().expect("identity a");
+        let identity_b = generate_age_identity().expect("identity b");
+        let recipient_a = identity_a.to_public().to_string();
+        let recipient_b = identity_b.to_public().to_string();
+        let raw = format!("{recipient_a}, {recipient_b}\n{recipient_a}");
+        assert_eq!(parse_age_recipients(&raw).expect("recipients").len(), 2);
+        assert!(parse_age_recipients(" , \n ").is_err());
+        assert!(parse_age_recipients(&format!("{recipient_a}, pas-une-cle")).is_err());
+
+        let bundle = dir.path().join("multi.glmbackup");
+        write_bundle_for_recipient(&db, &bundle, false, &raw).expect("export multi");
+        let secret_a = identity_a.to_string();
+        let secret_b = identity_b.to_string();
+        for secret in [secret_a.expose_secret(), secret_b.expose_secret()] {
+            let inspected = inspect_bundle(&db, &bundle, Some(secret)).expect("inspect multi");
+            assert_eq!(inspected.manifest.counts.sessions, 1);
+            assert!(inspected
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("destinataire age")));
+        }
+
+        let auto_dir = dir.path().join("auto-multi");
+        db.set_setting(SETTING_AUTO_ENABLED, "true")
+            .expect("auto enabled");
+        db.set_setting(SETTING_AUTO_DIR, &auto_dir.to_string_lossy())
+            .expect("auto dir");
+        db.set_setting(SETTING_RECIPIENT, &raw)
+            .expect("multi recipients");
+        let scheduled = run_auto_backup(&db, dir.path())
+            .expect("auto multi")
+            .expect("bundle auto");
+        let inspected = inspect_bundle(
+            &db,
+            Path::new(&scheduled.path),
+            Some(secret_a.expose_secret()),
+        )
+        .expect("inspect auto multi");
+        assert_eq!(inspected.manifest.counts.sessions, 1);
     }
 
     #[test]
