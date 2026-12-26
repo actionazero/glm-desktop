@@ -4,7 +4,7 @@ use std::process::Command;
 
 use tauri::State;
 
-use crate::mission_runtime::{MissionDetail, MissionSummary};
+use crate::mission_runtime::{MissionDetail, MissionState, MissionSummary};
 use crate::state::AppState;
 
 #[tauri::command(async)]
@@ -225,6 +225,10 @@ pub fn mission_impacted_tests(
         .missions
         .get(&id)
         .ok_or_else(|| "Mission introuvable.".to_string())?;
+    Ok(mission_impacted_tests_for(&mission))
+}
+
+fn mission_impacted_tests_for(mission: &MissionState) -> Vec<String> {
     let worktree = if std::path::Path::new(&mission.integration_worktree).is_dir() {
         mission.integration_worktree.clone()
     } else {
@@ -248,7 +252,103 @@ pub fn mission_impacted_tests(
         changed
     };
     let all = git_lines(&mission.repo, &["ls-files"]).unwrap_or_default();
-    Ok(crate::code_index::impacted_test_candidates(&changed, &all))
+    crate::code_index::impacted_test_candidates(&changed, &all)
+}
+
+/// Corps Markdown enrichi de la pull request d'une mission : objectif,
+/// critères, tâches, rapport, vérification, diff stat et tests impactés.
+pub fn mission_pr_body(
+    mission: &MissionState,
+    diff_stat: Option<&str>,
+    impacted_tests: &[String],
+) -> String {
+    let mut out = String::new();
+    out.push_str("## Objectif\n\n");
+    out.push_str(mission.goal.trim());
+    out.push_str("\n\n");
+    if !mission.acceptance.trim().is_empty() {
+        out.push_str("## Critères d'acceptation\n\n");
+        out.push_str(mission.acceptance.trim());
+        out.push_str("\n\n");
+    }
+    out.push_str("## Tâches\n\n");
+    if mission.tasks.is_empty() {
+        out.push_str("- Aucune tâche détaillée.\n");
+    } else {
+        for task in &mission.tasks {
+            let first_line = task.prompt.lines().next().unwrap_or("Tâche").trim();
+            let label: String = first_line.chars().take(100).collect();
+            let checked = if task.status == "done" { "x" } else { " " };
+            out.push_str(&format!(
+                "- [{checked}] `{}` ({}) — {label}\n",
+                task.id, task.status
+            ));
+        }
+    }
+    out.push('\n');
+    if let Some(report) = mission
+        .report
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        out.push_str("## Rapport\n\n");
+        let truncated: String = report.chars().take(4_000).collect();
+        out.push_str(&truncated);
+        if report.chars().count() > 4_000 {
+            out.push_str("\n…");
+        }
+        out.push_str("\n\n");
+    }
+    if let Some(report) = &mission.test_report {
+        out.push_str("## Vérification\n\n");
+        out.push_str(&format!("- Commande : `{}`\n", report.command));
+        let status = if report.success {
+            "réussite"
+        } else {
+            "échec"
+        };
+        let exit = report
+            .exit_code
+            .map(|code| format!(", code {code}"))
+            .unwrap_or_default();
+        out.push_str(&format!(
+            "- Résultat : {status}{exit} ({} ms)\n",
+            report.duration_ms
+        ));
+        let excerpt = report.output.trim();
+        if !excerpt.is_empty() {
+            let excerpt: String = excerpt.chars().take(1_500).collect();
+            out.push_str("\n```text\n");
+            out.push_str(&excerpt);
+            if !excerpt.ends_with('\n') {
+                out.push('\n');
+            }
+            out.push_str("```\n");
+        }
+        out.push('\n');
+    }
+    if let Some(stat) = diff_stat.map(str::trim).filter(|value| !value.is_empty()) {
+        out.push_str("## Fichiers modifiés\n\n```text\n");
+        out.push_str(stat);
+        if !stat.ends_with('\n') {
+            out.push('\n');
+        }
+        out.push_str("```\n\n");
+    }
+    if !impacted_tests.is_empty() {
+        out.push_str("## Tests probablement impactés\n\n");
+        for test in impacted_tests {
+            out.push_str(&format!("- `{test}`\n"));
+        }
+        out.push('\n');
+    }
+    out.push_str(&format!(
+        "---\nGénéré par GLM Desktop {} — mission `{}`.\n",
+        glm_core::APP_VERSION,
+        mission.id
+    ));
+    out
 }
 
 pub(crate) fn parse_github_remote(remote: &str) -> Option<(String, String)> {
@@ -399,10 +499,22 @@ pub async fn mission_create_pr(state: State<'_, AppState>, id: String) -> Result
             .take(110)
             .collect::<String>()
     );
-    let body = mission
-        .report
-        .clone()
-        .unwrap_or_else(|| format!("Mission {} — {}", mission.id, mission.goal));
+    let worktree = if std::path::Path::new(&mission.integration_worktree).is_dir() {
+        mission.integration_worktree.clone()
+    } else {
+        mission.repo.clone()
+    };
+    let range = format!(
+        "{}..{}",
+        mission.base_commit,
+        mission.integration_commit.as_deref().unwrap_or("HEAD")
+    );
+    let diff_stat = git_lines(&worktree, &["diff", "--stat", &range])
+        .ok()
+        .filter(|lines| !lines.is_empty())
+        .map(|lines| lines.join("\n"));
+    let impacted = mission_impacted_tests_for(&mission);
+    let body = mission_pr_body(&mission, diff_stat.as_deref(), &impacted);
     let response = client
         .post(format!("{api}/pulls"))
         .bearer_auth(&token)
@@ -460,6 +572,97 @@ mod tests {
         assert!(candidates.contains(&"tests/auth_login_test.rs".to_string()));
         assert!(candidates.contains(&"src/auth/tests/session.rs".to_string()));
         assert!(!candidates.contains(&"docs/readme.md".to_string()));
+    }
+
+    #[test]
+    fn mission_pr_body_enriches_with_tasks_tests_and_impacted_files() {
+        let mission: MissionState = serde_json::from_value(serde_json::json!({
+            "id": "m-pr",
+            "parentSession": "s1",
+            "repo": "/repo",
+            "goal": "Ajouter la recherche sémantique",
+            "acceptance": "Tests verts et aucune régression",
+            "status": "done",
+            "createdAt": 1,
+            "updatedAt": 2,
+            "baseCommit": "aaa",
+            "integrationWorktree": "/tmp/wt",
+            "integrationBranch": "glm/m-pr",
+            "tasks": [
+                {
+                    "id": "t1",
+                    "agentId": "dev",
+                    "prompt": "Implémenter la recherche\nDétails inutiles",
+                    "status": "done"
+                },
+                {
+                    "id": "t2",
+                    "agentId": "dev",
+                    "prompt": "Écrire les tests",
+                    "status": "failed"
+                }
+            ],
+            "report": "Rapport final de la mission",
+            "testReport": {
+                "command": "cargo test",
+                "success": true,
+                "exitCode": 0,
+                "output": "test result: ok. 12 passed",
+                "durationMs": 1234
+            }
+        }))
+        .expect("mission");
+        let body = mission_pr_body(
+            &mission,
+            Some("src/lib.rs | 12 +++++++++--\ntests/lib_test.rs | 8 ++++"),
+            &["tests/lib_test.rs".to_string()],
+        );
+        assert!(body.contains("## Objectif"), "{body}");
+        assert!(body.contains("Ajouter la recherche sémantique"), "{body}");
+        assert!(body.contains("Tests verts et aucune régression"), "{body}");
+        assert!(
+            body.contains("- [x] `t1` (done) — Implémenter la recherche"),
+            "{body}"
+        );
+        assert!(!body.contains("Détails inutiles"), "{body}");
+        assert!(
+            body.contains("- [ ] `t2` (failed) — Écrire les tests"),
+            "{body}"
+        );
+        assert!(body.contains("Rapport final de la mission"), "{body}");
+        assert!(body.contains("cargo test"), "{body}");
+        assert!(body.contains("réussite, code 0 (1234 ms)"), "{body}");
+        assert!(body.contains("test result: ok. 12 passed"), "{body}");
+        assert!(body.contains("src/lib.rs | 12 +++++++++--"), "{body}");
+        assert!(body.contains("- `tests/lib_test.rs`"), "{body}");
+        assert!(body.contains("Généré par GLM Desktop"), "{body}");
+        let minimal = mission_pr_body(
+            &serde_json::from_value(serde_json::json!({
+                "id": "m-min",
+                "parentSession": "s1",
+                "repo": "/repo",
+                "goal": "But",
+                "acceptance": "",
+                "status": "done",
+                "createdAt": 1,
+                "updatedAt": 2,
+                "baseCommit": "aaa",
+                "integrationWorktree": "/tmp/wt",
+                "integrationBranch": "glm/m-min",
+                "tasks": []
+            }))
+            .expect("minimal"),
+            None,
+            &[],
+        );
+        assert!(minimal.contains("Aucune tâche détaillée"), "{minimal}");
+        assert!(!minimal.contains("## Rapport"), "{minimal}");
+        assert!(!minimal.contains("## Vérification"), "{minimal}");
+        assert!(!minimal.contains("## Fichiers modifiés"), "{minimal}");
+        assert!(
+            !minimal.contains("## Tests probablement impactés"),
+            "{minimal}"
+        );
     }
 
     #[test]

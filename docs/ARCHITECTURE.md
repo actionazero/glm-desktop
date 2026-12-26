@@ -1126,3 +1126,13 @@ la flotte) sont désormais câblés côté UI.
   `cost_report(now, 30)` (coût et tokens 30 jours).
 - Réglages → Journal d'audit : grille étendue (coût, tokens, appels/échecs,
   latences) et liste des outils les plus lents (`observability-tools`).
+
+
+## Unreleased — PR de mission enrichie
+
+- `mission_pr_body(mission, diff_stat, impacted_tests)` génère le corps
+  Markdown de la PR : objectif, critères, liste de tâches `[x]`/`[ ]`, rapport
+  (tronqué à 4 000 caractères), vérification (commande, résultat, code, durée,
+  extrait de sortie 1 500 caractères), `git diff --stat base..commit` et tests
+  probablement impactés. `mission_impacted_tests_for` mutualise le calcul des
+  tests impactés entre la commande `mission_impacted_tests` et la création de PR.

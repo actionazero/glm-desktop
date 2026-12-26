@@ -5,6 +5,10 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 ## [Unreleased]
 
 ### Ajouté
+- **PR de mission enrichie** : `mission_create_pr` construit un corps Markdown
+  complet (objectif, critères d'acceptation, tâches cochées, rapport, résultat
+  de `verify_command` avec extrait de sortie, `git diff --stat` et tests
+  probablement impactés) au lieu du seul rapport brut.
 - **Observabilité avancée** : `observability_metrics` agrège les 500 derniers
   appels d'outils (volume, échecs/refus, latences moyenne/p95/max, top 5 des
   outils les plus lents) ainsi que le coût et les tokens sur 30 jours, affichés
