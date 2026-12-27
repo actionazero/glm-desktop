@@ -63,6 +63,8 @@ export function MessageList({ scrollRef }: { scrollRef: RefObject<HTMLDivElement
   const stream = useChatStore((state) => state.stream);
   const loading = useChatStore((state) => state.status === "loading");
   const bot = useChatStore((state) => state.activeBot);
+  const pendingMessage = useChatStore((state) => state.pendingMessage);
+  const clearPendingMessage = useChatStore((state) => state.clearPendingMessage);
 
   const virtualizer = useVirtualizer({
     count: messages.length,
@@ -291,6 +293,25 @@ export function MessageList({ scrollRef }: { scrollRef: RefObject<HTMLDivElement
       observer.disconnect();
     };
   }, [messages.length, loading, virtualizer, scrollRef]);
+
+  // Navigation depuis la recherche : révèle le message ciblé et le surligne.
+  useEffect(() => {
+    if (!pendingMessage || pendingMessage.sessionId !== sessionId) return;
+    const index = messages.findIndex((message) => message.id === pendingMessage.messageId);
+    if (index < 0) return;
+    stickRef.current = false;
+    pendingBottom.current = false;
+    setHighlightId(pendingMessage.messageId);
+    const scrollTimer = window.setTimeout(() => {
+      virtualizer.scrollToIndex(index, { align: "center", behavior: "smooth" });
+    }, 40);
+    if (highlightTimer.current) window.clearTimeout(highlightTimer.current);
+    highlightTimer.current = window.setTimeout(() => {
+      setHighlightId(null);
+    }, 2400);
+    clearPendingMessage();
+    return () => window.clearTimeout(scrollTimer);
+  }, [pendingMessage, messages, sessionId, virtualizer, clearPendingMessage]);
 
   const items = virtualizer.getVirtualItems();
 

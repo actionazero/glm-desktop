@@ -793,6 +793,9 @@ impl Db {
         if version < 41 {
             Self::migrate_v41(connection)?;
         }
+        if version < 42 {
+            Self::migrate_v42(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1168,6 +1171,38 @@ impl Db {
              );
              CREATE INDEX IF NOT EXISTS idx_mission_lessons_repo
                 ON mission_lessons(repo, created_at DESC);",
+        )?;
+        Ok(())
+    }
+
+    /// Migration v42 : docstrings persistées dans `code_symbols.doc` et
+    /// journal des livraisons webhook (`webhook_deliveries`).
+    pub(crate) fn migrate_v42(connection: &Connection) -> Result<(), MemoryError> {
+        let mut statement = connection.prepare("PRAGMA table_info(code_symbols)")?;
+        let has_doc = statement
+            .query_map([], |row| row.get::<_, String>(1))?
+            .filter_map(Result::ok)
+            .any(|name| name == "doc");
+        drop(statement);
+        if !has_doc {
+            connection.execute_batch(
+                "ALTER TABLE code_symbols ADD COLUMN doc TEXT NOT NULL DEFAULT '';",
+            )?;
+        }
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS webhook_deliveries (
+                id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                automation_id TEXT NOT NULL,
+                status_code   INTEGER NOT NULL,
+                ok            INTEGER NOT NULL,
+                run_id        TEXT,
+                error         TEXT,
+                duration_ms   INTEGER NOT NULL,
+                payload_bytes INTEGER NOT NULL DEFAULT 0,
+                created_at    INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_automation
+                ON webhook_deliveries(automation_id, created_at DESC);",
         )?;
         Ok(())
     }

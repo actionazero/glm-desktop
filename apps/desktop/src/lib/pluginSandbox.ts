@@ -92,6 +92,25 @@ const PERMISSION_RULES: Record<string, PermissionRule> = {
   },
 };
 
+/** Quota total de stockage namespacé par plugin (toutes clés confondues). */
+export const PLUGIN_STORAGE_TOTAL_LIMIT = 50_000;
+
+/** Taille totale (caractères) du stockage local namespacé d'un plugin. */
+export function pluginStorageTotal(plugin: string): number {
+  if (typeof window === "undefined") return 0;
+  const prefix = `glm-plugin-storage:${plugin}:`;
+  let total = 0;
+  try {
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const key = window.localStorage.key(index);
+      if (key?.startsWith(prefix)) total += window.localStorage.getItem(key)?.length ?? 0;
+    }
+  } catch {
+    return 0;
+  }
+  return total;
+}
+
 /// Vérifie une permission déclarative `commands:<nom>` du manifeste.
 export function declaredCommandFromPermission(permission: string): string | null {
   const trimmed = permission.trim();

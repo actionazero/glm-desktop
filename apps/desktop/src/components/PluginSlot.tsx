@@ -16,9 +16,12 @@ import {
   checkPluginInvoke,
   collectAppCss,
   collectAppearance,
+  clearPluginStorage,
   isSandboxMessage,
   pluginStorageKey,
+  pluginStorageTotal,
   validateStorageKey,
+  PLUGIN_STORAGE_TOTAL_LIMIT,
 } from "../lib/pluginSandbox";
 import { useSettingsContext } from "./settings/context";
 
@@ -283,27 +286,40 @@ function SandboxPluginMount({ plugin, viewId, slot, host }: PluginMountProps) {
             if (!permissionsRef.current.includes("storage")) {
               throw new Error("Permission « storage » requise pour le stockage du plugin.");
             }
-            const keyError = validateStorageKey(first);
-            if (keyError) throw new Error(keyError);
-            const storageKey = pluginStorageKey(plugin, first);
-            if (callMethod === "storage.get") {
-              try {
-                result = window.localStorage.getItem(storageKey);
-              } catch {
-                result = null;
-              }
-            } else if (callMethod === "storage.set") {
-              const value = typeof args[1] === "string" ? args[1] : String(args[1] ?? "");
-              if (value.length > 10_000) {
-                throw new Error("Valeur de stockage trop volumineuse (10000 caractères max).");
-              }
-              window.localStorage.setItem(storageKey, value);
-              result = null;
-            } else if (callMethod === "storage.delete") {
-              window.localStorage.removeItem(storageKey);
-              result = null;
+            if (callMethod === "storage.clear") {
+              result = clearPluginStorage(plugin);
             } else {
-              throw new Error(`Action de stockage inconnue : ${callMethod}`);
+              const keyError = validateStorageKey(first);
+              if (keyError) throw new Error(keyError);
+              const storageKey = pluginStorageKey(plugin, first);
+              if (callMethod === "storage.get") {
+                try {
+                  result = window.localStorage.getItem(storageKey);
+                } catch {
+                  result = null;
+                }
+              } else if (callMethod === "storage.set") {
+                const value = typeof args[1] === "string" ? args[1] : String(args[1] ?? "");
+                if (value.length > 10_000) {
+                  throw new Error("Valeur de stockage trop volumineuse (10000 caractères max).");
+                }
+                const previous = window.localStorage.getItem(storageKey)?.length ?? 0;
+                if (
+                  pluginStorageTotal(plugin) - previous + value.length >
+                  PLUGIN_STORAGE_TOTAL_LIMIT
+                ) {
+                  throw new Error(
+                    "Quota de stockage du plugin dépassé (50000 caractères au total).",
+                  );
+                }
+                window.localStorage.setItem(storageKey, value);
+                result = null;
+              } else if (callMethod === "storage.delete") {
+                window.localStorage.removeItem(storageKey);
+                result = null;
+              } else {
+                throw new Error(`Action de stockage inconnue : ${callMethod}`);
+              }
             }
           } else {
             throw new Error(`Action hôte non autorisée : ${callMethod}`);

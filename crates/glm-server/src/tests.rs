@@ -21,6 +21,7 @@ struct MockBackend {
     last_options: Mutex<Option<SamplingOptions>>,
     last_messages: Mutex<Option<Vec<Message>>>,
     last_tools: Mutex<Option<Vec<ToolDefinition>>>,
+    persisted_usage: Mutex<HashMap<String, TokenUsage>>,
 }
 
 #[async_trait]
@@ -139,10 +140,12 @@ impl Backend for MockBackend {
         query: &str,
         relation: &str,
         limit: u32,
+        max_lines: Option<u32>,
     ) -> Result<Value, ChatError> {
         Ok(json!({
             "relation": relation,
             "limit": limit,
+            "maxLines": max_lines,
             "results": [{ "name": query, "qualifiedName": query }]
         }))
     }
@@ -171,12 +174,45 @@ impl Backend for MockBackend {
         Ok(json!({ "id": "m-new", "status": "running" }))
     }
 
+    async fn mission_detail(&self, id: &str) -> Result<Value, ChatError> {
+        if id == "inconnue" {
+            return Err(ChatError::NotFound(format!("mission introuvable : {id}")));
+        }
+        Ok(json!({ "id": id, "status": "done", "goal": "But" }))
+    }
+
+    async fn mission_cancel(&self, id: &str) -> Result<Value, ChatError> {
+        Ok(json!({ "id": id, "status": "canceled" }))
+    }
+
     async fn automations_list(&self) -> Result<Value, ChatError> {
         Ok(json!({ "automations": [{ "id": "auto-1", "name": "Veille" }] }))
     }
 
+    async fn automation_get(&self, id: &str) -> Result<Value, ChatError> {
+        if id == "inconnue" {
+            return Err(ChatError::NotFound(format!(
+                "automatisation introuvable : {id}"
+            )));
+        }
+        Ok(json!({ "id": id, "name": "Veille" }))
+    }
+
     async fn run_automation(&self, id: &str) -> Result<Value, ChatError> {
         Ok(json!({ "automationId": id, "queued": false, "runId": "run-1" }))
+    }
+
+    fn load_usage(&self) -> HashMap<String, TokenUsage> {
+        self.persisted_usage
+            .lock()
+            .map(|usage| usage.clone())
+            .unwrap_or_default()
+    }
+
+    fn save_usage(&self, usage: &HashMap<String, TokenUsage>) {
+        if let Ok(mut persisted) = self.persisted_usage.lock() {
+            *persisted = usage.clone();
+        }
     }
 }
 
@@ -236,6 +272,21 @@ impl TestServer {
             tokens,
             allowed_tools: allowlist.iter().map(|name| name.to_string()).collect(),
             tls,
+            scoped_tokens: Vec::new(),
+        };
+        let running = start_with_listener(listener, backend.clone(), config)
+            .await
+            .expect("démarrage");
+        Self { running, backend }
+    }
+
+    async fn start_with_backend(backend: Arc<MockBackend>, tokens: Vec<String>) -> Self {
+        let listener = bind(0).await.expect("écoute");
+        let config = ServerConfig {
+            port: 0,
+            tokens,
+            allowed_tools: Vec::new(),
+            tls: None,
             scoped_tokens: Vec::new(),
         };
         let running = start_with_listener(listener, backend.clone(), config)
@@ -1731,5 +1782,78 @@ async fn scoped_tokens_restrict_routes_and_usage_is_per_token() {
             .and_then(Value::as_str),
         Some("not_implemented")
     );
+
+    // Nouveaux endpoints de détail/annulation/automatisation.
+    for path in ["/v1/missions/m1", "/v1/automations/auto-1"] {
+        let detail = client
+            .get(server.url(path))
+            .bearer_auth("read-only-token")
+            .send()
+            .await
+            .expect(path);
+        assert_eq!(detail.status(), StatusCode::OK, "{path}");
+        let missing = client
+            .get(server.url(&path.replace("m1", "inconnue").replace("auto-1", "inconnue")))
+            .bearer_auth("read-only-token")
+            .send()
+            .await
+            .expect("absent");
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    }
+    let cancel_forbidden = client
+        .post(server.url("/v1/missions/m1/cancel"))
+        .bearer_auth("read-only-token")
+        .send()
+        .await
+        .expect("cancel read");
+    assert_eq!(cancel_forbidden.status(), StatusCode::FORBIDDEN);
+    let cancel = client
+        .post(server.url("/v1/missions/m1/cancel"))
+        .bearer_auth("mission-token")
+        .send()
+        .await
+        .expect("cancel");
+    assert_eq!(cancel.status(), StatusCode::OK);
+    let snippet = client
+        .get(server.url("/v1/code/search?q=alpha&relation=snippet&max_lines=12"))
+        .bearer_auth("read-only-token")
+        .send()
+        .await
+        .expect("snippet");
+    assert_eq!(snippet.status(), StatusCode::OK);
+    let snippet: Value = snippet.json().await.expect("snippet json");
+    assert_eq!(snippet.get("maxLines").and_then(Value::as_u64), Some(12));
     server.stop().await;
+}
+
+#[tokio::test]
+async fn usage_counters_are_persisted_across_restarts() {
+    let backend = Arc::new(MockBackend::default());
+    let server = TestServer::start_with_backend(backend.clone(), vec!["secret".into()]).await;
+    let client = TestServer::client();
+    let models = client
+        .get(server.url("/v1/models"))
+        .bearer_auth("secret")
+        .send()
+        .await
+        .expect("models");
+    assert_eq!(models.status(), StatusCode::OK);
+    server.stop().await;
+
+    let restarted = TestServer::start_with_backend(backend, vec!["secret".into()]).await;
+    let usage = client
+        .get(restarted.url("/v1/usage"))
+        .bearer_auth("secret")
+        .send()
+        .await
+        .expect("usage");
+    assert_eq!(usage.status(), StatusCode::OK);
+    let usage: Value = usage.json().await.expect("usage json");
+    let token = &usage["tokens"][0];
+    assert!(token["requests"].as_u64().unwrap_or(0) >= 1, "{usage}");
+    assert!(
+        token["endpoints"]["/v1/models"].as_u64().unwrap_or(0) >= 1,
+        "{usage}"
+    );
+    restarted.stop().await;
 }

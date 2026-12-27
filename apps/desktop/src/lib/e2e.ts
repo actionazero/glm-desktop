@@ -53,6 +53,29 @@ function seed() {
 
 const PALETTE_GROUPS = [
   {
+    kind: "actions",
+    items: [
+      {
+        id: "action:new-chat",
+        title: "Nouvelle conversation",
+        subtitle: "Ouvrir une conversation vierge",
+        group: "actions",
+        sessionId: null,
+        messageId: null,
+        target: "chat",
+      },
+      {
+        id: "action:settings-server",
+        title: "Réglages : Serveur local",
+        subtitle: "Ouvrir les réglages du serveur local",
+        group: "actions",
+        sessionId: null,
+        messageId: null,
+        target: "settings:server",
+      },
+    ],
+  },
+  {
     kind: "sessions",
     items: [
       {

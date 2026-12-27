@@ -68,7 +68,10 @@ export function buildJournal(
       securityClass: null,
       injectionSeverity: null,
       errorClass: null,
-      securityRelevant: event.category === "security" || event.category === "approval",
+      securityRelevant:
+        event.category === "security" ||
+        event.category === "approval" ||
+        event.category === "webhook",
     });
   }
   for (const call of toolCalls) {

@@ -1429,6 +1429,18 @@ export interface WebhookStatus {
   error: string | null;
 }
 
+export interface WebhookDelivery {
+  id: number;
+  automationId: string;
+  statusCode: number;
+  ok: boolean;
+  runId: string | null;
+  error: string | null;
+  durationMs: number;
+  payloadBytes: number;
+  createdAt: number;
+}
+
 /** Automatisation planifiée. */
 export interface AutomationRecord {
   id: string;
@@ -1831,6 +1843,7 @@ export interface DataDoctorReport {
 // ---- Palette globale Ctrl+K (2.9.0) ---------------------------------------
 
 export type PaletteGroupKind =
+  | "actions"
   | "sessions"
   | "messages"
   | "documents"

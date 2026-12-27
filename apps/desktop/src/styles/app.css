@@ -2191,3 +2191,9 @@ body.dots-talk .dot--speaking .dot-mouth {
   gap: 4px;
   white-space: nowrap;
 }
+
+.sidebar-search-reset {
+  margin-left: auto;
+  font-size: 10px;
+  white-space: nowrap;
+}

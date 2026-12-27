@@ -1176,6 +1176,59 @@ la flotte) sont désormais câblés côté UI.
   `lib/vault.ts` avec mocks E2E et tests unitaires/E2E.
 
 
+## 2.33.0 — Recherche actionnable, missions et webhooks
+
+- Recherche de messages : `useChatStore.pendingMessage` + `jumpToMessage`
+  (session + message) ; `MessageList` révèle l'index via le virtualiseur,
+  applique `is-nav-target` et efface la cible après 2,4 s. La barre latérale
+  ajoute un bouton « Effacer les filtres ».
+- Missions : les constats de revue et de vérification sont cliquables et
+  ouvrent le Studio au `fichier:ligne` (`selectFile(path, line)` ou
+  `pendingFile`) ; un encart « Échecs restants » liste les tâches en échec avec
+  reprise individuelle (`mission_resume` + `taskId`).
+- Webhooks : le corps JSON est validé, assaini (contrôles retirés), expurgé
+  par `redact_sensitive`, borné à 4 000 caractères et injecté dans le contexte
+  du prompt ou de l'acceptation de mission. Chaque requête est enregistrée
+  dans `webhook_deliveries` (statut HTTP, durée, run lié, erreur, taille) et
+  dans le journal d'audit (`category = "webhook"`, action `delivered`/
+  `rejected`). L'UI liste les 5 dernières livraisons dans la fiche webhook.
+
+## 2.33.0 — API headless : parité de recherche, détails et usage persisté
+
+- `glm_memory::code_query` (nouveau module) regroupe les formatages
+  (`format_impact`, `format_semantic_symbols`, `format_repo_ask`,
+  `format_symbol_context`, `format_symbol_snippet`, `format_file_outline`,
+  `format_symbol_references`, `format_calls_resolved`…) et
+  `code_search_json` utilisés à la fois par `DesktopBackend` et `CliBackend`.
+  Toutes les relations (`symbols`, `semantic`, `file`, `references`,
+  `snippet`, `ask`, `impact`, `context`) et `max_lines` sont donc alignées.
+- Nouvelles routes : `GET /v1/missions/{id}` (portée read),
+  `POST /v1/missions/{id}/cancel` (portée missions ; annulation réelle côté
+  desktop, passage SQLite en `canceled` côté `glm serve`),
+  `GET /v1/automations/{id}` (portée read). `ChatError::NotFound` renvoie 404
+  `not_found`.
+- Usage persisté : `Backend::load_usage`/`save_usage` sauvegardent la map
+  `TokenUsage` (scopes, requêtes, chat, erreurs, endpoints, dernière
+  utilisation) dans le réglage SQLite `server.usage` ; les compteurs
+  survivent aux redémarrages. `docs/openapi.yaml` couvre les nouvelles routes.
+
+## 2.33.0 — Plugins (quota), schéma v42, palette et actions rapides
+
+- Plugins UI v1 : quota global de 50 000 caractères par plugin
+  (`PLUGIN_STORAGE_TOTAL_LIMIT`, `pluginStorageTotal`) en plus de la limite de
+  10 000 caractères par valeur ; `storage.clear()` via `hostCall`
+  (`clearPluginStorage`) et exemple complet dans
+  `docs/examples/plugin-ui-v1/` + `docs/PLUGIN_GUIDE.md`.
+- Schéma **v42** : colonne `code_symbols.doc` (docstrings persistées et
+  relues par `code_search_symbols`, `code_file_symbols`,
+  `code_symbols_for_root`, `code_semantic_symbols`, formatées dans
+  `format_symbols`/`format_symbol_snippet`/`format_file_outline`) et table
+  `webhook_deliveries` ; `CODE_INDEX_VERSION = 2` déclenche une réindexation
+  unique des index existants.
+- Palette : groupe `actions` (12 groupes) avec actions rapides « Nouvelle
+  conversation », « Lancer une automatisation », « Serveur local » et
+  « Journal d'audit » ; toujours visible en mode Essentiel.
+
 ## 2.32.0 — Missions 4.0 (réglages, reprise par tâche) et webhooks durcis
 
 - Réglages → Général exposent `missions.planCritique` et `missions.diffReview`

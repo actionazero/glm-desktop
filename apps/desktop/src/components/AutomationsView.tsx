@@ -25,6 +25,7 @@ import type {
   AutomationTriggerConfig,
   AutomationTriggerKind,
   ConnectionView,
+  WebhookDelivery,
   WebhookInfo,
   WebhookStatus,
 } from "@glm/shared";
@@ -173,6 +174,7 @@ function AutomationForm({
   const [webhook, setWebhook] = useState<WebhookInfo | null>(null);
   const [webhookBusy, setWebhookBusy] = useState(false);
   const [portInput, setPortInput] = useState("");
+  const [deliveries, setDeliveries] = useState<WebhookDelivery[]>([]);
 
   useEffect(() => {
     void invoke<ConnectionView[]>("connections_list")
@@ -191,6 +193,12 @@ function AutomationForm({
         setPortInput(String(info.port));
       })
       .catch(() => setWebhook(null));
+    void invoke<WebhookDelivery[]>("automation_webhook_deliveries", {
+      id: initial.id,
+      limit: 5,
+    })
+      .then((list) => setDeliveries(Array.isArray(list) ? list : []))
+      .catch(() => setDeliveries([]));
   }, [initial]);
 
   async function rotateWebhookToken() {
@@ -223,6 +231,11 @@ function AutomationForm({
       setWebhook(info);
       setPortInput(String(info.port));
       if (status.error) setError(status.error);
+      const recent = await invoke<WebhookDelivery[]>("automation_webhook_deliveries", {
+        id: initial.id,
+        limit: 5,
+      });
+      setDeliveries(Array.isArray(recent) ? recent : []);
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -649,6 +662,28 @@ function AutomationForm({
                   >
                     {t("automations.form.webhookRotate")}
                   </button>
+                  <div className="webhook-deliveries" data-testid="webhook-deliveries">
+                    <span className="field-hint">{t("automations.form.webhookDeliveries")}</span>
+                    {deliveries.length === 0 ? (
+                      <p className="field-hint">{t("automations.form.webhookNoDeliveries")}</p>
+                    ) : (
+                      <ul>
+                        {deliveries.map((delivery) => (
+                          <li
+                            key={delivery.id}
+                            className={delivery.ok ? "is-ok" : "is-error"}
+                            data-testid={`webhook-delivery-${delivery.id}`}
+                          >
+                            <strong>HTTP {delivery.statusCode}</strong>
+                            <span>{delivery.durationMs} ms</span>
+                            {delivery.runId && <code>{delivery.runId}</code>}
+                            <span>{formatDate(delivery.createdAt, t("automations.never"))}</span>
+                            {delivery.error && <em>{delivery.error}</em>}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 </>
               ) : (
                 <p className="field-hint">{t("automations.form.webhookSaveFirst")}</p>

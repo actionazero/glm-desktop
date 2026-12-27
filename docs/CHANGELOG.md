@@ -2,6 +2,69 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.33.0] — 2026-12-27
+
+### Ajouté
+- **Recherche de messages actionnable** : un clic sur un résultat de la barre
+  latérale ouvre la session, défile jusqu'au message ciblé via le virtualiseur
+  et le surligne (`useChatStore.pendingMessage`/`jumpToMessage`,
+  `is-nav-target` 2,4 s) ; bouton « Effacer les filtres » pour réinitialiser
+  période et session.
+- **Missions 4.0** : les constats de revue de diff et de vérification sont
+  cliquables et ouvrent le Studio au `fichier:ligne` ; encart « Échecs
+  restants » listant les tâches en échec avec reprise individuelle
+  (`mission_resume` + `taskId`).
+- **Webhooks utiles** : corps JSON validé, assaini (contrôles retirés), expurgé
+  par `redact_sensitive`, borné à 4 000 caractères puis injecté dans le
+  contexte du prompt ou de l'acceptation de mission ; chaque requête est
+  enregistrée dans `webhook_deliveries` (statut HTTP, durée, run lié, erreur,
+  taille), exposée par `automation_webhook_deliveries`, affichée dans la fiche
+  (5 dernières livraisons) et tracée dans le journal d'audit
+  (`category = "webhook"`, filtre Sécurité).
+- **API headless** : `code_search` aligné sur toutes les relations
+  (`symbols`, `semantic`, `file`, `references`, `snippet`, `ask`, `impact`,
+  `context`) et `max_lines` via le module partagé `glm_memory::code_query` ;
+  nouveaux endpoints `GET /v1/missions/{id}`,
+  `POST /v1/missions/{id}/cancel` (annulation réelle desktop, passage SQLite
+  `canceled` côté `glm serve`) et `GET /v1/automations/{id}` ;
+  `ChatError::NotFound` mappe 404 `not_found` ; compteurs `/v1/usage`
+  persistés dans SQLite (`server.usage`) et restaurés au redémarrage ;
+  OpenAPI et exemples `curl` mis à jour.
+- **Plugins UI v1** : quota total de 50 000 caractères par plugin
+  (`PLUGIN_STORAGE_TOTAL_LIMIT`, `pluginStorageTotal`), commande
+  `window.glmPlugin.storage.clear()` et exemple documenté
+  (`docs/examples/plugin-ui-v1/`, `docs/PLUGIN_GUIDE.md`).
+- **Palette 12 groupes** : groupe `actions` avec actions rapides « Nouvelle
+  conversation », « Lancer une automatisation », « Réglages : Serveur local »
+  et « Journal d'audit », toujours visible en mode Essentiel.
+
+### Modifié
+- **Schéma SQLite v42** : colonne `code_symbols.doc` persistant les docstrings
+  (relues par `code_search_symbols`, `code_file_symbols`,
+  `code_symbols_for_root`, `code_semantic_symbols` et formatées dans les
+  résultats `code_search`) et table `webhook_deliveries` ; `CODE_INDEX_VERSION`
+  passe à 2 pour une réindexation unique des index existants.
+- `docs/ARCHITECTURE.md`, `docs/HEADLESS.md`, `docs/openapi.yaml`,
+  `docs/PLUGIN_GUIDE.md`, README, manuel/PDF et pages `.io` mis à jour.
+
+### Vérifié
+- `cargo test --workspace` : **766 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (368 tests) OK ;
+  `pnpm e2e` (46 tests) OK ; audits `cargo audit`, `cargo deny check`,
+  `pnpm audit --prod --audit-level=high` OK.
+- SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
+
+### Assets
+- `glm-desktop-2.33.0-1-x86_64.pkg.tar.zst` (SHA256 à compléter) ;
+- `GLM-Desktop_2.33.0_amd64.AppImage` (SHA256 à compléter) ;
+- `glm-desktop-2.33.0.cdx.json` (SBOM CycloneDX 1.5), inclus dans
+  `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.33.0-1-x86_64.pkg.tar.zst.minisig`, `SHA256SUMS` et
+  signatures GPG `.asc`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.33.0-1 (à compléter).
+
 ## [2.32.0] — 2026-12-27
 
 ### Ajouté

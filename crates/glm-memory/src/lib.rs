@@ -39,6 +39,7 @@ pub use db_code::{
     CodeCallRecord, CodeFileRecord, CodeImportRecord, CodeReferenceRecord, CodeSymbolRecord,
     MissionLesson,
 };
+mod code_query;
 mod db_connections;
 mod db_costs;
 mod db_documents;
@@ -52,13 +53,16 @@ mod db_sessions;
 mod db_settings;
 mod db_subagents;
 mod db_tools;
+mod db_webhooks;
 mod migrations;
 #[cfg(test)]
 use migrations::*;
 mod models;
+pub use code_query::*;
+pub use db_webhooks::*;
 pub use models::*;
 
-pub const SCHEMA_VERSION: i64 = 41;
+pub const SCHEMA_VERSION: i64 = 42;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Préfixe de `template_id` identifiant un bot compagnon délégué comme sous-agent.
 pub const SUBAGENT_BOT_PREFIX: &str = "bot:";

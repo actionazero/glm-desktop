@@ -147,6 +147,8 @@ beforeEach(() => {
         return prompt({ id: "prompt-copy", title: "Revue de PR (copie)" });
       case "automation_webhook_status":
         return { configuredPort: 38761, activePort: 38761, running: true, error: null };
+      case "automation_webhook_deliveries":
+        return [];
       case "connections_list":
         return [];
       case "list_providers":
@@ -307,6 +309,20 @@ describe("AutomationsView", () => {
             error: null,
             token: "sk-glm-test",
           };
+        case "automation_webhook_deliveries":
+          return [
+            {
+              id: 9,
+              automationId: "auto-webhook",
+              statusCode: 202,
+              ok: true,
+              runId: "run-e2e-1",
+              error: null,
+              durationMs: 12,
+              payloadBytes: 18,
+              createdAt: 1_800_000_000_000,
+            },
+          ];
         case "automation_runs_list":
           return [];
         default:
@@ -334,5 +350,7 @@ describe("AutomationsView", () => {
     await waitFor(() =>
       expect(screen.getByTestId("webhook-runtime-status").textContent).toContain("39000"),
     );
+    expect(screen.getByTestId("webhook-deliveries").textContent).toContain("HTTP 202");
+    expect(screen.getByTestId("webhook-deliveries").textContent).toContain("run-e2e-1");
   });
 });

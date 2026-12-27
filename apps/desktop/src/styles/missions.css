@@ -822,3 +822,31 @@
   padding: 3px 8px;
   font-size: 11px;
 }
+
+.mission-finding-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+}
+.mission-finding-link:hover code {
+  text-decoration: underline;
+}
+.mission-failed-remaining {
+  margin: 16px 0;
+  padding: 12px;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-l);
+  background: var(--bg-2);
+}
+.mission-failed-remaining h4 {
+  margin: 0 0 4px;
+}
+.mission-failed-remaining-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}

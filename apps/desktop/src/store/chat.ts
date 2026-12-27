@@ -50,6 +50,8 @@ interface ChatState {
   sessions: Session[];
   activeSessionId: string | null;
   messages: ChatMessage[];
+  /** Message à révéler après navigation depuis la recherche (id + jeton). */
+  pendingMessage: { sessionId: string; messageId: string; token: number } | null;
   stream: StreamState | null;
   status: ChatStatus;
   error: string | null;
@@ -86,6 +88,8 @@ interface ChatState {
   refreshProviders: () => Promise<void>;
   togglePin: (providerId: string, model: string) => Promise<void>;
   openSession: (id: string) => Promise<void>;
+  jumpToMessage: (sessionId: string, messageId: string) => Promise<void>;
+  clearPendingMessage: () => void;
   newChat: (botId?: string) => Promise<void>;
   startChatWithBot: (botId: string) => Promise<void>;
   deleteSession: (id: string) => Promise<void>;
@@ -311,6 +315,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   sessions: [],
   activeSessionId: null,
   messages: [],
+  pendingMessage: null,
   stream: null,
   status: "idle",
   error: null,
@@ -667,6 +672,17 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       set({ status: "idle", error: errorMessage(error) });
     }
   },
+
+  jumpToMessage: async (sessionId, messageId) => {
+    set({
+      pendingMessage: { sessionId, messageId, token: Date.now() + Math.random() },
+    });
+    if (get().activeSessionId !== sessionId) {
+      await get().openSession(sessionId);
+    }
+  },
+
+  clearPendingMessage: () => set({ pendingMessage: null }),
 
   newChat: async (botId) => {
     if (!inTauri()) return;

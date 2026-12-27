@@ -8,6 +8,7 @@
 //! Les embeddings utilisent le repli local déterministe du RAG M9
 //! (`glm_memory::local_embedding`, 256 dimensions), sans réseau.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -15,7 +16,7 @@ use async_trait::async_trait;
 use glm_llm::provider::{self, ChatStream, ModelInfo, Provider};
 use glm_llm::{Message, SamplingOptions, ToolDefinition};
 use glm_memory::Db;
-use glm_server::{Backend, ChatError, ModelEntry, ServerConfig, ServerError};
+use glm_server::{Backend, ChatError, ModelEntry, ServerConfig, ServerError, TokenUsage};
 use serde::Serialize;
 use tokio_util::sync::CancellationToken;
 
@@ -199,73 +200,10 @@ impl Backend for DesktopBackend {
         query: &str,
         relation: &str,
         limit: u32,
+        max_lines: Option<u32>,
     ) -> Result<serde_json::Value, ChatError> {
-        let db = &self.db;
-        match relation {
-            "semantic" => {
-                let scored = db
-                    .code_semantic_symbols(None, query, limit)
-                    .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
-                Ok(serde_json::json!({
-                    "relation": "semantic",
-                    "results": scored.into_iter().map(|(score, symbol)| serde_json::json!({
-                        "filePath": symbol.file_path,
-                        "language": symbol.language,
-                        "kind": symbol.kind,
-                        "name": symbol.name,
-                        "qualifiedName": symbol.qualified_name,
-                        "line": symbol.line,
-                        "endLine": symbol.end_line,
-                        "signature": symbol.signature,
-                        "score": score,
-                    })).collect::<Vec<_>>()
-                }))
-            }
-            "file" => {
-                let files = db
-                    .code_files_matching(None, query, limit)
-                    .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
-                Ok(serde_json::json!({
-                    "relation": "file",
-                    "results": files.into_iter().map(|(root, path, language)| serde_json::json!({
-                        "root": root, "path": path, "language": language
-                    })).collect::<Vec<_>>()
-                }))
-            }
-            "references" => {
-                let refs = db
-                    .code_references_for_symbol(None, query, limit)
-                    .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
-                Ok(serde_json::json!({
-                    "relation": "references",
-                    "results": refs.into_iter().map(|reference| serde_json::json!({
-                        "filePath": reference.file_path,
-                        "language": reference.language,
-                        "name": reference.name,
-                        "container": reference.container,
-                        "line": reference.line,
-                    })).collect::<Vec<_>>()
-                }))
-            }
-            _ => {
-                let symbols = db
-                    .code_search_symbols(None, query, None, limit)
-                    .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
-                Ok(serde_json::json!({
-                    "relation": "symbols",
-                    "results": symbols.into_iter().map(|symbol| serde_json::json!({
-                        "filePath": symbol.file_path,
-                        "language": symbol.language,
-                        "kind": symbol.kind,
-                        "name": symbol.name,
-                        "qualifiedName": symbol.qualified_name,
-                        "line": symbol.line,
-                        "endLine": symbol.end_line,
-                        "signature": symbol.signature,
-                    })).collect::<Vec<_>>()
-                }))
-            }
-        }
+        glm_memory::code_search_json(&self.db, query, relation, limit, max_lines)
+            .map_err(ChatError::InvalidRequest)
     }
 
     async fn rag_search(&self, query: &str, limit: u32) -> Result<serde_json::Value, ChatError> {
@@ -414,6 +352,62 @@ impl Backend for DesktopBackend {
             "queued": run.is_none(),
             "runId": run.map(|run| run.id),
         }))
+    }
+
+    async fn mission_detail(&self, id: &str) -> Result<serde_json::Value, ChatError> {
+        if let Some(state) = &self.state {
+            let mission = state
+                .missions
+                .get(id)
+                .ok_or_else(|| ChatError::NotFound(format!("Mission introuvable : {id}")))?;
+            return serde_json::to_value(mission.detail(&state.db))
+                .map_err(|error| ChatError::InvalidRequest(error.to_string()));
+        }
+        let raw = self
+            .db
+            .get_mission_state(id)
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?
+            .ok_or_else(|| ChatError::NotFound(format!("Mission introuvable : {id}")))?;
+        serde_json::from_str(&raw).map_err(|error| ChatError::InvalidRequest(error.to_string()))
+    }
+
+    async fn mission_cancel(&self, id: &str) -> Result<serde_json::Value, ChatError> {
+        let state = self.state.as_ref().ok_or_else(|| {
+            ChatError::NotImplemented(
+                "Annulation de mission indisponible sans état applicatif.".into(),
+            )
+        })?;
+        let mission = state
+            .missions
+            .cancel(state, id)
+            .map_err(ChatError::InvalidRequest)?;
+        serde_json::to_value(mission.detail(&state.db))
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))
+    }
+
+    async fn automation_get(&self, id: &str) -> Result<serde_json::Value, ChatError> {
+        let automation = self
+            .db
+            .get_automation(id)
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?
+            .ok_or_else(|| ChatError::NotFound(format!("Automatisation introuvable : {id}")))?;
+        serde_json::to_value(automation)
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))
+    }
+
+    fn load_usage(&self) -> HashMap<String, TokenUsage> {
+        self.db
+            .get_setting("server.usage")
+            .ok()
+            .flatten()
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_default()
+    }
+
+    fn save_usage(&self, usage: &HashMap<String, TokenUsage>) {
+        if let Ok(raw) = serde_json::to_string(usage) {
+            let _ = self.db.set_setting("server.usage", &raw);
+        }
     }
 }
 

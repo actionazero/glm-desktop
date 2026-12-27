@@ -164,9 +164,11 @@ fournit `locale`, `messages`, `setView`, `attachFile`, `selectedProviderId`,
 L'API v1 ajoute :
 
 - `window.glmPlugin.version === "1"`.
-- `window.glmPlugin.storage.get(key)`, `.set(key, value)`, `.remove(key)` :
-  stockage clé/valeur persistant namespacé par plugin (valeurs ≤ 10 000
-  caractères), disponible uniquement avec la permission `storage`.
+- `window.glmPlugin.storage.get(key)`, `.set(key, value)`, `.remove(key)`,
+  `.clear()` : stockage clé/valeur persistant namespacé par plugin (valeurs
+  ≤ 10 000 caractères, quota total ≤ 50 000 caractères par plugin ; `.clear()`
+  purge tout le namespace et renvoie le nombre de clés supprimées), disponible
+  uniquement avec la permission `storage`.
 - `window.glmPlugin.invoke(command, args)` : commande Tauri soumise à
   l'allowlist de l'hôte (mêmes règles que `@tauri-apps/api/core:invoke`). Le
   stockage namespacé est purgé automatiquement à la désinstallation du plugin.
@@ -179,3 +181,62 @@ L'API v1 ajoute :
 - Les appels Tauri hérités (`@tauri-apps/api/core` `invoke`/`convertFileSrc`)
   passent par un shim limité aux mêmes règles ; `plugin:*` et les callbacks
   Tauri ne sont pas disponibles.
+
+
+## Exemple complet : plugin UI avec `storage` et `invoke`
+
+Le dossier [`docs/examples/plugin-ui-v1/`](examples/plugin-ui-v1/) fournit un
+manifeste et un bundle ES minimal :
+
+```json
+{
+  "name": "plugin-ui-v1-example",
+  "version": "1.0.0",
+  "description": "Exemple UI v1 : stockage namespacé et invocation get_settings.",
+  "permissions": ["read", "storage"],
+  "skills": [],
+  "mcp_servers": [],
+  "bin": [],
+  "ui": {
+    "entry": "ui/build/example.js",
+    "css": "ui/build/example.css",
+    "signature": "ui/build/example.js.sig",
+    "views": [
+      { "id": "example", "title": "Exemple", "title_en": "Example", "icon": "puzzle", "settings": true }
+    ]
+  }
+}
+```
+
+```js
+// ui/build/example.js — à compiler depuis ui.js puis à signer avec
+// scripts/sign-plugin-ui.sh ui/build/example.js
+export function mount(container, host) {
+  let count = 0;
+  const render = async () => {
+    const saved = Number((await window.glmPlugin.storage.get("count")) ?? 0);
+    count = Number.isFinite(saved) ? saved : 0;
+    const settings = await window.glmPlugin.invoke("get_settings");
+    container.textContent = `Compteur : ${count} · réglages : ${Object.keys(settings).length}`;
+  };
+  const button = document.createElement("button");
+  button.textContent = "Incrémenter";
+  button.addEventListener("click", async () => {
+    count += 1;
+    await window.glmPlugin.storage.set("count", String(count));
+    await render();
+  });
+  container.append(button);
+  void render();
+  return { update: () => void render(), unmount: () => button.remove() };
+}
+```
+
+- `window.glmPlugin.invoke("get_settings")` est autorisé par la permission
+  `read` ; pour une commande hors de l'allowlist standard, déclarez
+  `commands:<nom>` dans le manifeste (les commandes `plugin_*` restent
+  interdites).
+- `storage.set("count", …)` est limité à 10 000 caractères par valeur et
+  50 000 caractères au total pour ce plugin ; `.clear()` purge le namespace.
+- La désinstallation du plugin supprime automatiquement toutes ses clés
+  `glm-plugin-storage:<plugin>:*`.

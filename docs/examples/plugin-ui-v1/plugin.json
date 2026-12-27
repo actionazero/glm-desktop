@@ -1,0 +1,23 @@
+{
+  "name": "plugin-ui-v1-example",
+  "version": "1.0.0",
+  "description": "Exemple UI v1 : stockage namespacé et invocation get_settings.",
+  "permissions": ["read", "storage"],
+  "skills": [],
+  "mcp_servers": [],
+  "bin": [],
+  "ui": {
+    "entry": "ui/build/example.js",
+    "css": "ui/build/example.css",
+    "signature": "ui/build/example.js.sig",
+    "views": [
+      {
+        "id": "example",
+        "title": "Exemple",
+        "title_en": "Example",
+        "icon": "puzzle",
+        "settings": true
+      }
+    ]
+  }
+}

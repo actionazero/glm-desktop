@@ -1,0 +1,161 @@
+//! Journal des livraisons webhook locales.
+
+use serde::{Deserialize, Serialize};
+
+use super::*;
+
+/// Résultat d'une requête HTTP reçue par le serveur webhook local.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookDelivery {
+    pub id: i64,
+    pub automation_id: String,
+    pub status_code: u16,
+    pub ok: bool,
+    pub run_id: Option<String>,
+    pub error: Option<String>,
+    pub duration_ms: i64,
+    pub payload_bytes: i64,
+    pub created_at: i64,
+}
+
+const WEBHOOK_DELIVERIES_KEEP: i64 = 200;
+
+impl Db {
+    /// Enregistre une livraison webhook et conserve les 200 dernières par
+    /// automatisation.
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_webhook_delivery(
+        &self,
+        automation_id: &str,
+        status_code: u16,
+        ok: bool,
+        run_id: Option<&str>,
+        error: Option<&str>,
+        duration_ms: i64,
+        payload_bytes: i64,
+    ) -> Result<WebhookDelivery, MemoryError> {
+        let connection = self.lock()?;
+        let created_at = now_ms();
+        let error = error.map(glm_core::secrets::redact_sensitive);
+        connection.execute(
+            "INSERT INTO webhook_deliveries
+                (automation_id, status_code, ok, run_id, error, duration_ms, payload_bytes, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                automation_id,
+                status_code as i64,
+                if ok { 1i64 } else { 0i64 },
+                run_id,
+                error,
+                duration_ms.max(0),
+                payload_bytes.max(0),
+                created_at
+            ],
+        )?;
+        let id = connection.last_insert_rowid();
+        connection.execute(
+            "DELETE FROM webhook_deliveries WHERE automation_id = ?1 AND id NOT IN (
+                SELECT id FROM webhook_deliveries WHERE automation_id = ?1
+                ORDER BY created_at DESC, id DESC LIMIT ?2
+             )",
+            params![automation_id, WEBHOOK_DELIVERIES_KEEP],
+        )?;
+        Ok(WebhookDelivery {
+            id,
+            automation_id: automation_id.to_string(),
+            status_code,
+            ok,
+            run_id: run_id.map(str::to_string),
+            error,
+            duration_ms: duration_ms.max(0),
+            payload_bytes: payload_bytes.max(0),
+            created_at,
+        })
+    }
+
+    /// Dernières livraisons webhook d'une automatisation, plus récentes d'abord.
+    pub fn list_webhook_deliveries(
+        &self,
+        automation_id: &str,
+        limit: u32,
+    ) -> Result<Vec<WebhookDelivery>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT id, automation_id, status_code, ok, run_id, error, duration_ms, payload_bytes, created_at
+             FROM webhook_deliveries
+             WHERE automation_id = ?1
+             ORDER BY created_at DESC, id DESC
+             LIMIT ?2",
+        )?;
+        let rows =
+            statement.query_map(params![automation_id, limit.clamp(1, 200) as i64], |row| {
+                Ok(WebhookDelivery {
+                    id: row.get(0)?,
+                    automation_id: row.get(1)?,
+                    status_code: row.get::<_, i64>(2)? as u16,
+                    ok: row.get::<_, i64>(3)? != 0,
+                    run_id: row.get(4)?,
+                    error: row.get(5)?,
+                    duration_ms: row.get(6)?,
+                    payload_bytes: row.get(7)?,
+                    created_at: row.get(8)?,
+                })
+            })?;
+        let mut deliveries = Vec::new();
+        for row in rows {
+            deliveries.push(row?);
+        }
+        Ok(deliveries)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn webhook_deliveries_are_recorded_pruned_and_redacted() {
+        let db = Db::open_in_memory().expect("db");
+        let first = db
+            .record_webhook_delivery("auto-1", 202, true, Some("run-1"), None, 12, 42)
+            .expect("delivery");
+        assert_eq!(first.status_code, 202);
+        assert!(first.ok);
+        let failed = db
+            .record_webhook_delivery(
+                "auto-1",
+                401,
+                false,
+                None,
+                Some("jeton sk-secret-1234567890 invalide"),
+                3,
+                10,
+            )
+            .expect("failed");
+        assert!(!failed.ok);
+        assert!(!failed
+            .error
+            .as_deref()
+            .unwrap_or("")
+            .contains("sk-secret-1234567890"));
+        db.record_webhook_delivery("auto-2", 202, true, Some("run-2"), None, 5, 1)
+            .expect("autre");
+        let list = db.list_webhook_deliveries("auto-1", 10).expect("liste");
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].status_code, 401);
+        assert_eq!(list[1].run_id.as_deref(), Some("run-1"));
+        for index in 0..210 {
+            db.record_webhook_delivery("auto-1", 202, true, Some(&format!("r{index}")), None, 1, 1)
+                .expect("rafale");
+        }
+        let list = db.list_webhook_deliveries("auto-1", 500).expect("liste");
+        assert_eq!(list.len(), 200);
+        assert_eq!(
+            db.list_webhook_deliveries("auto-2", 10)
+                .expect("autre")
+                .len(),
+            1
+        );
+    }
+}

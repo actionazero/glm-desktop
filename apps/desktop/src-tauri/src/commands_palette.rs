@@ -1,4 +1,4 @@
-//! Palette globale Ctrl+K : 9 sources groupées, sans nouvel index.
+//! Palette globale Ctrl+K : 12 sources groupées, sans nouvel index.
 //!
 //! Les requêtes SQLite réutilisent les tables/FTS existantes ; les compétences
 //! proviennent du dossier `skills/` déjà lu par l'application.
@@ -455,7 +455,86 @@ pub fn build_palette(db: &Db, query: &str, locale: &str) -> Result<PaletteRespon
         })
         .collect();
 
+    // 0. Actions rapides (toujours disponibles, même en mode Essentiel)
+    let english = locale == "en";
+    let quick_actions = [
+        (
+            "action:new-chat",
+            if english {
+                "New chat"
+            } else {
+                "Nouvelle conversation"
+            },
+            if english {
+                "Open an empty conversation"
+            } else {
+                "Ouvrir une conversation vierge"
+            },
+            "chat",
+            "new chat conversation",
+        ),
+        (
+            "action:run-automation",
+            if english {
+                "Run an automation"
+            } else {
+                "Lancer une automatisation"
+            },
+            if english {
+                "Open the Automations view"
+            } else {
+                "Ouvrir la vue Automatisations"
+            },
+            "automations",
+            "automation run",
+        ),
+        (
+            "action:settings-server",
+            if english {
+                "Settings: Local server"
+            } else {
+                "Réglages : Serveur local"
+            },
+            if english {
+                "Open local API server settings"
+            } else {
+                "Ouvrir les réglages du serveur local"
+            },
+            "settings:server",
+            "settings server api",
+        ),
+        (
+            "action:audit",
+            if english {
+                "Audit log"
+            } else {
+                "Journal d'audit"
+            },
+            if english {
+                "Open the audit log"
+            } else {
+                "Ouvrir le journal d'audit"
+            },
+            "settings:audit",
+            "audit log journal",
+        ),
+    ];
+    let action_items: Vec<PaletteItem> = quick_actions
+        .iter()
+        .filter(|(id, title, subtitle, _, _)| matches(&needle, &[id, title, subtitle]))
+        .take(limit)
+        .map(|(id, title, subtitle, target, _)| {
+            let mut item = PaletteItem::new(*id, *title, *subtitle, "actions");
+            item.target = Some((*target).into());
+            item
+        })
+        .collect();
+
     let groups = vec![
+        PaletteGroup {
+            kind: "actions".into(),
+            items: action_items,
+        },
         PaletteGroup {
             kind: "sessions".into(),
             items: session_items,
@@ -564,14 +643,19 @@ mod tests {
     }
 
     #[test]
-    fn returns_eleven_grouped_sources_and_recent_first() {
+    fn returns_twelve_grouped_sources_and_recent_first() {
         let db = Db::open_in_memory().expect("db");
         seed(&db);
         let response = build_palette(&db, "", "fr").expect("palette");
-        assert_eq!(response.groups.len(), 11);
-        assert_eq!(response.groups[0].kind, "sessions");
+        assert_eq!(response.groups.len(), 12);
+        assert_eq!(response.groups[0].kind, "actions");
+        assert!(response.groups[0]
+            .items
+            .iter()
+            .any(|item| item.id == "action:new-chat"));
+        assert_eq!(response.groups[1].kind, "sessions");
         assert_eq!(
-            response.groups[0].items[0].title,
+            response.groups[1].items[0].title,
             "Recette tarte aux pommes"
         );
         assert!(response.groups.iter().all(|group| !group.kind.is_empty()));

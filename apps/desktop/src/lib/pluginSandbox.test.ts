@@ -7,7 +7,9 @@ import {
   declaredCommandFromPermission,
   isSandboxMessage,
   pluginStorageKey,
+  pluginStorageTotal,
   validateStorageKey,
+  PLUGIN_STORAGE_TOTAL_LIMIT,
 } from "./pluginSandbox";
 
 describe("plugin sandbox allowlist", () => {
@@ -58,7 +60,10 @@ describe("plugin sandbox allowlist", () => {
     window.localStorage.setItem(pluginStorageKey("plugin-a", "mode"), "compact");
     window.localStorage.setItem(pluginStorageKey("plugin-b", "theme"), "light");
     window.localStorage.setItem("autre-reglage", "x");
+    expect(pluginStorageTotal("plugin-a")).toBe(11);
+    expect(PLUGIN_STORAGE_TOTAL_LIMIT).toBe(50_000);
     expect(clearPluginStorage("plugin-a")).toBe(2);
+    expect(pluginStorageTotal("plugin-a")).toBe(0);
     expect(window.localStorage.getItem(pluginStorageKey("plugin-a", "theme"))).toBeNull();
     expect(window.localStorage.getItem(pluginStorageKey("plugin-b", "theme"))).toBe("light");
     expect(window.localStorage.getItem("autre-reglage")).toBe("x");

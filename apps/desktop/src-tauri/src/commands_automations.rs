@@ -218,6 +218,18 @@ pub fn automation_webhook_token_clear(
 }
 
 #[tauri::command(async)]
+pub fn automation_webhook_deliveries(
+    state: State<'_, AppState>,
+    id: String,
+    limit: Option<u32>,
+) -> Result<Vec<glm_memory::WebhookDelivery>, String> {
+    state
+        .db
+        .list_webhook_deliveries(&id, limit.unwrap_or(10))
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
 pub fn automation_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
     state
         .db

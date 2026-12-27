@@ -216,6 +216,9 @@
         remove: function (key) {
           return rpc("hostCall", { method: "storage.delete", args: [key] });
         },
+        clear: function () {
+          return rpc("hostCall", { method: "storage.clear", args: [] });
+        },
       }),
     });
     current = { handle: null, hostState: message.host, slot: slot };

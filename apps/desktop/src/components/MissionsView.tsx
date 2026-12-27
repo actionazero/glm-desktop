@@ -7,6 +7,7 @@ import { GitMerge, Pencil, Play, RefreshCw, Trash2 } from "lucide-react";
 import type { MissionDetail, MissionLesson, MissionTaskView } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useMissionsStore } from "../store/missions";
+import { useStudioStore } from "../store/studio";
 import { errorMessage, inTauri } from "../lib/tauri";
 import { translate, type MessageKey } from "../i18n";
 import { filterSensitiveDiff, parseUnifiedDiff, sideBySideRows } from "../lib/diff";
@@ -203,6 +204,7 @@ function MissionSplitDiff({ diff }: { diff: string }) {
 
 export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCancel?: () => void }) {
   const locale = useAppStore((state) => state.locale);
+  const setView = useAppStore((state) => state.setView);
   const [lessons, setLessons] = useState<MissionLesson[]>([]);
   const [editingLessonId, setEditingLessonId] = useState<number | null>(null);
   const [lessonDraft, setLessonDraft] = useState("");
@@ -335,6 +337,17 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
     } finally {
       setResumeBusy(false);
       setResumeTaskId(null);
+    }
+  }
+
+  function openInStudio(file: string, line: number | null) {
+    const targetLine = line && line > 0 ? line : null;
+    setView("studio");
+    const studio = useStudioStore.getState();
+    if (studio.root) {
+      void studio.selectFile(file, targetLine);
+    } else {
+      useStudioStore.setState({ pendingFile: { path: file, line: targetLine } });
     }
   }
 
@@ -630,10 +643,17 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
                           className={finding.severity === "blocking" ? "is-blocking" : undefined}
                         >
                           <strong>{finding.severity}</strong>{" "}
-                          <code>
-                            {finding.file}
-                            {finding.line ? `:${finding.line}` : ""}
-                          </code>{" "}
+                          <button
+                            type="button"
+                            className="mission-finding-link"
+                            onClick={() => openInStudio(finding.file, finding.line)}
+                            title={t("missions.openInStudio")}
+                          >
+                            <code>
+                              {finding.file}
+                              {finding.line ? `:${finding.line}` : ""}
+                            </code>
+                          </button>{" "}
                           — {finding.justification}
                         </li>
                       ))}
@@ -669,6 +689,35 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
           </ol>
         </section>
       )}
+
+      {(detail.status === "failed" || detail.status === "canceled") &&
+        detail.tasks.some((task) => task.status === "failed") && (
+          <section className="mission-failed-remaining" data-testid="mission-failed-remaining">
+            <h4>
+              {t("missions.remainingFailuresTitle", {
+                count: detail.tasks.filter((task) => task.status === "failed").length,
+              })}
+            </h4>
+            <p className="missions-footnote">{t("missions.remainingFailuresHint")}</p>
+            <div className="mission-failed-remaining-list">
+              {detail.tasks
+                .filter((task) => task.status === "failed")
+                .map((task) => (
+                  <button
+                    key={task.id}
+                    type="button"
+                    className="cta-button"
+                    disabled={resumeBusy}
+                    onClick={() => void resumeTask(task.id)}
+                    data-testid={`mission-remaining-resume-${task.id}`}
+                  >
+                    <Play size={11} />
+                    {t("missions.resumeTask")} · {task.id}
+                  </button>
+                ))}
+            </div>
+          </section>
+        )}
 
       <section>
         <h4>{t("missions.tasks")}</h4>
@@ -853,7 +902,24 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
               <ul>
                 {detail.verification.findings.map((finding, index) => (
                   <li key={`${finding.justification}-${index}`}>
-                    <strong>{finding.severity}</strong> — {finding.justification}
+                    <strong>{finding.severity}</strong>
+                    {finding.file && (
+                      <>
+                        {" "}
+                        <button
+                          type="button"
+                          className="mission-finding-link"
+                          onClick={() => openInStudio(finding.file ?? "", finding.line)}
+                          title={t("missions.openInStudio")}
+                        >
+                          <code>
+                            {finding.file}
+                            {finding.line ? `:${finding.line}` : ""}
+                          </code>
+                        </button>
+                      </>
+                    )}{" "}
+                    — {finding.justification}
                   </li>
                 ))}
               </ul>

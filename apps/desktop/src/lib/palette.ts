@@ -3,6 +3,7 @@ import type { PaletteGroup, PaletteGroupKind, PaletteItem, PaletteResponse } fro
 import { inTauri } from "./tauri";
 
 export const PALETTE_GROUPS: PaletteGroupKind[] = [
+  "actions",
   "sessions",
   "messages",
   "documents",
@@ -28,6 +29,7 @@ const SETTINGS_LABELS: Record<"fr" | "en", Array<[string, string]>> = {
     ["server", "Serveur local"],
     ["import", "Importer des conversations"],
     ["privacy", "Confidentialité"],
+    ["audit", "Audit"],
     ["integrations", "Intégrations"],
     ["plugins", "Plugins"],
     ["fleet", "Flotte"],
@@ -48,6 +50,7 @@ const SETTINGS_LABELS: Record<"fr" | "en", Array<[string, string]>> = {
     ["server", "Local server"],
     ["import", "Import conversations"],
     ["privacy", "Privacy"],
+    ["audit", "Audit log"],
     ["integrations", "Integrations"],
     ["plugins", "Plugins"],
     ["fleet", "Fleet"],

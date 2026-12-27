@@ -29,10 +29,14 @@ glm serve --port 8765
   plusieurs portées (`read,missions:secret`).
 - Endpoints : `GET /health`, `GET /v1/models`, `POST /v1/chat/completions`
   (JSON ou SSE), `POST /v1/completions`, `POST /v1/embeddings`,
-  `GET /v1/code/search?q=…`, `GET /v1/rag/search?q=…`,
-  `GET|POST /v1/missions`, `GET /v1/automations`,
+  `GET /v1/code/search?q=…` (relations `symbols`, `semantic`, `file`,
+  `references`, `snippet`, `ask`, `impact`, `context` ; `max_lines` pour
+  `snippet`), `GET /v1/rag/search?q=…`, `GET|POST /v1/missions`,
+  `GET /v1/missions/{id}`, `POST /v1/missions/{id}/cancel`,
+  `GET /v1/automations`, `GET /v1/automations/{id}`,
   `POST /v1/automations/{id}/run` et `GET /v1/usage` (consommation par
-  jeton, sans exposer les jetons).
+  jeton, sans exposer les jetons ; compteurs persistés dans SQLite sous
+  `server.usage` et conservés entre les redémarrages).
 - `GET /v1/usage` détaille par jeton les requêtes, erreurs, endpoints appelés
   et dernière utilisation (jamais les jetons complets).
 - `tools`/`tool_choice` ne sont jamais exécutés par le serveur ; l'allowlist
@@ -58,7 +62,13 @@ curl -s -H "Authorization: Bearer $READ_TOKEN" \
   "http://127.0.0.1:8765/v1/rag/search?q=migrations"
 curl -s -H "Authorization: Bearer $READ_TOKEN" http://127.0.0.1:8765/v1/missions
 curl -s -H "Authorization: Bearer $READ_TOKEN" http://127.0.0.1:8765/v1/automations
+curl -s -H "Authorization: Bearer $READ_TOKEN" \
+  "http://127.0.0.1:8765/v1/code/search?q=alpha&relation=snippet&max_lines=40"
+curl -s -H "Authorization: Bearer $READ_TOKEN" http://127.0.0.1:8765/v1/missions/<id>
+curl -s -H "Authorization: Bearer $READ_TOKEN" http://127.0.0.1:8765/v1/automations/<id>
 curl -s -H "Authorization: Bearer $READ_TOKEN" http://127.0.0.1:8765/v1/usage
+curl -s -X POST -H "Authorization: Bearer $MISSION_TOKEN" \
+  http://127.0.0.1:8765/v1/missions/<id>/cancel
 
 # Déclencher une automatisation (portée missions)
 curl -s -X POST -H "Authorization: Bearer $MISSION_TOKEN" \
@@ -68,14 +78,20 @@ curl -s -X POST -H "Authorization: Bearer $MISSION_TOKEN" \
 ### Portées et backend `glm serve`
 
 - `read` : `GET /health`, `/v1/models`, `/v1/code/search`, `/v1/rag/search`,
-  `/v1/missions`, `/v1/automations`, `/v1/usage`.
+  `/v1/missions`, `/v1/missions/{id}`, `/v1/automations`,
+  `/v1/automations/{id}`, `/v1/usage`.
 - `write` : `POST /v1/chat/completions`, `/v1/completions`, `/v1/embeddings`.
-- `missions` : `POST /v1/missions`, `POST /v1/automations/{id}/run`.
+- `missions` : `POST /v1/missions`, `POST /v1/missions/{id}/cancel`,
+  `POST /v1/automations/{id}/run`.
 - `glm serve` exécute réellement les automatisations d'action `prompt` via
-  `POST /v1/automations/{id}/run`. La création de mission et l'action
-  `mission` répondent `501 not_implemented` avec un message explicite : elles
-  nécessitent l'application desktop (planificateur, worktrees, sous-agents).
-  Dans l'application desktop, ces routes sont pleinement actives.
+  `POST /v1/automations/{id}/run`, expose le détail des missions persistées et
+  met à jour l'état SQLite en `canceled` sur `POST /v1/missions/{id}/cancel`.
+  La création de mission et l'action `mission` répondent `501 not_implemented`
+  avec un message explicite : elles nécessitent l'application desktop
+  (planificateur, worktrees, sous-agents). Dans l'application desktop, ces
+  routes sont pleinement actives.
+- Persistance d'usage : `server.usage` stocke les compteurs par libellé de
+  jeton dans la table des réglages SQLite (redémarrage sans perte).
 
 ### HTTPS local avec un certificat auto-signé
 

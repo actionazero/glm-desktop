@@ -11,6 +11,7 @@ import {
   Workflow,
   BookOpen,
   Code2,
+  Command,
   CornerDownLeft,
   GitBranch,
 } from "lucide-react";
@@ -24,6 +25,7 @@ import { inTauri } from "../lib/tauri";
 import { trapFocus } from "../lib/focusTrap";
 
 const GROUP_LABEL: Record<PaletteGroupKind, MessageKey> = {
+  actions: "palette.group.actions",
   sessions: "palette.group.sessions",
   messages: "palette.group.messages",
   documents: "palette.group.documents",
@@ -38,6 +40,7 @@ const GROUP_LABEL: Record<PaletteGroupKind, MessageKey> = {
 };
 
 const GROUP_ICON: Record<PaletteGroupKind, typeof Search> = {
+  actions: Command,
   sessions: MessageSquare,
   messages: Sparkles,
   documents: FileText,
@@ -167,6 +170,21 @@ export function Palette() {
         return;
       }
       const target = item.target ?? "";
+      if (item.group === "actions") {
+        if (item.id === "action:new-chat") {
+          await useChatStore
+            .getState()
+            .newChat()
+            .catch(() => undefined);
+          setView("chat");
+          window.setTimeout(() => document.getElementById("composer-input")?.focus(), 40);
+          return;
+        }
+        if (item.id === "action:run-automation") {
+          setView("automations");
+          return;
+        }
+      }
       if (target.startsWith("settings:")) {
         setSettingsSection(target.slice("settings:".length));
         setView("settings");

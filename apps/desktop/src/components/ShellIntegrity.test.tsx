@@ -233,6 +233,9 @@ describe("Intégrité du shell — 1024×680 et 1920×1080", () => {
     fireEvent.click(checkbox);
     expect(window.localStorage.getItem("glm.sidebar.searchRange")).toBe("30d");
     expect(window.localStorage.getItem("glm.sidebar.searchCurrentSession")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "Effacer les filtres" }));
+    expect((screen.getByLabelText("Période de recherche") as HTMLSelectElement).value).toBe("all");
+    expect(window.localStorage.getItem("glm.sidebar.searchRange")).toBe("all");
 
     // Ferme puis rouvre via l'événement global (raccourci Ctrl+Shift+S).
     fireEvent.click(screen.getByRole("button", { name: "Rechercher" }));

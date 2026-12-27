@@ -784,7 +784,7 @@ impl AutomationManager {
             emit_run(&app, &run);
         }
         if automation.action_kind == "mission" {
-            self.execute_mission_action(&app, &state, &automation, &run_id)
+            self.execute_mission_action(&app, &state, &automation, &run_id, context.as_deref())
                 .await;
             return;
         }
@@ -1076,6 +1076,7 @@ impl AutomationManager {
         state: &AppState,
         automation: &glm_memory::Automation,
         run_id: &str,
+        context: Option<&str>,
     ) {
         let config = &automation.action_config;
         let Some(repo) = config
@@ -1114,12 +1115,20 @@ impl AutomationManager {
             );
             return;
         }
-        let acceptance = config
+        let mut acceptance = config
             .get("acceptance")
             .and_then(Value::as_str)
             .unwrap_or("")
             .trim()
             .to_string();
+        if let Some(context) = context.map(str::trim).filter(|value| !value.is_empty()) {
+            if !acceptance.is_empty() {
+                acceptance.push_str("\n\n");
+            }
+            acceptance.push_str("Contexte du déclencheur :\n");
+            acceptance.push_str(context);
+            acceptance = acceptance.chars().take(6_000).collect();
+        }
         let verify_command = config
             .get("verifyCommand")
             .and_then(Value::as_str)
@@ -1215,70 +1224,191 @@ struct WebhookState {
     rate: Arc<WebhookRateLimiter>,
 }
 
+pub const WEBHOOK_PAYLOAD_CONTEXT_CHARS: usize = 4_000;
+
+fn parse_webhook_payload(body: &Bytes) -> Result<Option<String>, String> {
+    if body.is_empty() {
+        return Ok(None);
+    }
+    let value: Value =
+        serde_json::from_slice(body).map_err(|error| format!("Corps JSON invalide : {error}"))?;
+    let compact = serde_json::to_string(&value)
+        .map_err(|error| format!("Payload non sérialisable : {error}"))?;
+    let redacted = glm_core::secrets::redact_sensitive(&compact);
+    let sanitized: String = redacted
+        .chars()
+        .filter(|character| !character.is_control() || matches!(character, '\n' | '\t'))
+        .collect();
+    let bounded: String = sanitized
+        .chars()
+        .take(WEBHOOK_PAYLOAD_CONTEXT_CHARS)
+        .collect();
+    if bounded.trim().is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(bounded))
+    }
+}
+
+type WebhookResponse = (StatusCode, Json<Value>);
+
 async fn webhook_handler(
     AxumState(ctx): AxumState<WebhookState>,
     AxumPath(id): AxumPath<String>,
     headers: HeaderMap,
-    _body: Bytes,
+    body: Bytes,
 ) -> impl IntoResponse {
-    if !ctx.rate.allow(&id) {
+    let started = Instant::now();
+    let payload_bytes = body.len() as i64;
+    let ((status, payload), run_id, explicit_error) =
+        handle_webhook(&ctx, &id, &headers, &body).await;
+    let ok = status.is_success();
+    let error_text = explicit_error.or_else(|| {
+        payload
+            .0
+            .get("error")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    });
+    let _ = ctx.state.db.record_webhook_delivery(
+        &id,
+        status.as_u16(),
+        ok,
+        run_id.as_deref(),
+        error_text.as_deref(),
+        started.elapsed().as_millis() as i64,
+        payload_bytes,
+    );
+    let audit_detail = match (&run_id, &error_text) {
+        (Some(run_id), _) => format!(
+            "automatisation {id} · HTTP {} · run {run_id}",
+            status.as_u16()
+        ),
+        (None, Some(error)) => format!("automatisation {id} · HTTP {} · {error}", status.as_u16()),
+        (None, None) => format!("automatisation {id} · HTTP {}", status.as_u16()),
+    };
+    let _ = ctx.state.db.record_audit_event(
+        "webhook",
+        if ok { "delivered" } else { "rejected" },
+        &audit_detail,
+    );
+    (status, payload)
+}
+
+async fn handle_webhook(
+    ctx: &WebhookState,
+    id: &str,
+    headers: &HeaderMap,
+    body: &Bytes,
+) -> (WebhookResponse, Option<String>, Option<String>) {
+    if !ctx.rate.allow(id) {
         return (
-            StatusCode::TOO_MANY_REQUESTS,
-            Json(json!({
-                "error": "trop de requêtes webhook : réessayez dans une minute",
-                "limit": WEBHOOK_RATE_LIMIT,
-                "windowSeconds": WEBHOOK_RATE_WINDOW.as_secs(),
-            })),
+            (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(json!({
+                    "error": "trop de requêtes webhook : réessayez dans une minute",
+                    "limit": WEBHOOK_RATE_LIMIT,
+                    "windowSeconds": WEBHOOK_RATE_WINDOW.as_secs(),
+                })),
+            ),
+            None,
+            Some("trop de requêtes webhook".into()),
         );
     }
-    let Ok(Some(automation)) = ctx.state.db.get_automation(&id) else {
+    let Ok(Some(automation)) = ctx.state.db.get_automation(id) else {
         return (
-            StatusCode::NOT_FOUND,
-            Json(json!({ "error": "automatisation introuvable" })),
+            (
+                StatusCode::NOT_FOUND,
+                Json(json!({ "error": "automatisation introuvable" })),
+            ),
+            None,
+            Some("automatisation introuvable".into()),
         );
     };
     if !automation.enabled || automation.trigger_kind != "webhook" {
         return (
-            StatusCode::BAD_REQUEST,
-            Json(json!({ "error": "cette automatisation n'est pas un webhook actif" })),
+            (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": "cette automatisation n'est pas un webhook actif" })),
+            ),
+            None,
+            Some("automatisation non webhook ou désactivée".into()),
         );
     }
-    let expected = match crate::secrets::load(&webhook_token_account(&id)) {
+    let expected = match crate::secrets::load(&webhook_token_account(id)) {
         Ok(Some(token)) if !token.trim().is_empty() => token,
         _ => {
             return (
-                StatusCode::FORBIDDEN,
-                Json(json!({ "error": "jeton webhook non configuré" })),
+                (
+                    StatusCode::FORBIDDEN,
+                    Json(json!({ "error": "jeton webhook non configuré" })),
+                ),
+                None,
+                Some("jeton webhook non configuré".into()),
             )
         }
     };
-    let Some(provided) = header_token(&headers) else {
+    let Some(provided) = header_token(headers) else {
         return (
-            StatusCode::UNAUTHORIZED,
-            Json(json!({ "error": "en-tête X-GLM-Token ou Authorization requis" })),
+            (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({ "error": "en-tête X-GLM-Token ou Authorization requis" })),
+            ),
+            None,
+            Some("en-tête de jeton absent".into()),
         );
     };
     if !verify_webhook_token(&expected, &provided) {
         return (
-            StatusCode::UNAUTHORIZED,
-            Json(json!({ "error": "jeton webhook invalide" })),
+            (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({ "error": "jeton webhook invalide" })),
+            ),
+            None,
+            Some("jeton webhook invalide".into()),
         );
     }
+    let context = match parse_webhook_payload(body) {
+        Ok(Some(payload)) => Some(format!(
+            "Déclencheur webhook « {id} ».\nPayload JSON (borné) :\n{payload}"
+        )),
+        Ok(None) => None,
+        Err(error) => {
+            return (
+                (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))),
+                None,
+                Some(error),
+            )
+        }
+    };
     match ctx
         .manager
-        .run_now_with_trigger(&ctx.state, &ctx.app, &id, "webhook", None)
+        .run_now_with_trigger(&ctx.state, &ctx.app, id, "webhook", context)
     {
         Ok(run) => {
             let queued = run.is_none();
             let run_id = run.map(|run| run.id);
             (
-                StatusCode::ACCEPTED,
-                Json(json!({ "queued": queued, "runId": run_id, "automationId": id })),
+                (
+                    StatusCode::ACCEPTED,
+                    Json(json!({
+                        "queued": queued,
+                        "runId": run_id,
+                        "automationId": id,
+                        "payloadBytes": body.len(),
+                    })),
+                ),
+                run_id,
+                None,
             )
         }
         Err(error) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({ "error": error })),
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": error })),
+            ),
+            None,
+            Some(error),
         ),
     }
 }
@@ -1657,5 +1787,23 @@ mod tests {
         assert!(!limiter.allow_at("auto-1", now));
         assert!(limiter.allow_at("auto-2", now));
         assert!(limiter.allow_at("auto-1", now + Duration::from_secs(61)));
+    }
+
+    #[test]
+    fn webhook_payload_is_parsed_bounded_sanitized_and_redacted() {
+        assert_eq!(parse_webhook_payload(&Bytes::new()).expect("vide"), None);
+        let payload = parse_webhook_payload(&Bytes::from_static(
+            br#"{"event":"push","token":"sk-secret-1234567890","nested":{"a":1}}"#,
+        ))
+        .expect("payload")
+        .expect("contexte");
+        assert!(payload.contains("\"event\":\"push\""));
+        assert!(!payload.contains("sk-secret-1234567890"), "{payload}");
+        assert!(parse_webhook_payload(&Bytes::from_static(b"{pas un json")).is_err());
+        let huge = format!("{{\"data\":\"{}\"}}", "x".repeat(10_000));
+        let bounded = parse_webhook_payload(&Bytes::from(huge))
+            .expect("borné")
+            .expect("contexte");
+        assert!(bounded.chars().count() <= WEBHOOK_PAYLOAD_CONTEXT_CHARS);
     }
 }

@@ -1,12 +1,13 @@
 openapi: 3.1.0
 info:
   title: GLM Desktop — API locale headless
-  version: 2.32.0
+  version: 2.33.0
   description: |
     API locale compatible OpenAI exposée sur 127.0.0.1 par l'application desktop
     (Réglages → Serveur local) et par `glm serve`. Sans jeton, seules les
     connexions loopback sont acceptées. Les jetons à portées (`--scoped-token`)
-    limitent l'accès à `read`, `write` et/ou `missions`.
+    limitent l'accès à `read`, `write` et/ou `missions`. Les compteurs d'usage
+    sont persistés dans SQLite (`server.usage`) entre les redémarrages.
 servers:
   - url: http://127.0.0.1:8765
     description: Boucle locale uniquement (HTTP ou HTTPS avec --tls-cert/--tls-key)
@@ -33,11 +34,7 @@ paths:
     get:
       summary: Modèles disponibles (portée read)
       responses:
-        "200":
-          description: Liste OpenAI `object: list`
-          content:
-            application/json:
-              schema: { type: object }
+        "200": { description: Liste OpenAI `object: list` }
         "401": { description: Jeton requis ou invalide }
         "403": { description: Portée read requise }
   /v1/chat/completions:
@@ -52,19 +49,11 @@ paths:
               required: [model, messages]
               properties:
                 model: { type: string, example: ollama-local/gemma4:e2b }
-                messages:
-                  type: array
-                  items: { type: object }
+                messages: { type: array, items: { type: object } }
                 stream: { type: boolean }
                 tools: { type: array, items: { type: object } }
       responses:
-        "200":
-          description: Réponse JSON ou flux SSE
-          content:
-            application/json:
-              schema: { type: object }
-            text/event-stream:
-              schema: { type: string }
+        "200": { description: Réponse JSON ou flux SSE }
         "400": { description: Requête invalide ou paramètre non supporté }
         "403": { description: Portée write requise }
   /v1/completions:
@@ -112,12 +101,21 @@ paths:
           schema:
             type: string
             enum: [symbols, semantic, file, references, snippet, ask, impact, context]
+            default: symbols
         - in: query
           name: limit
           schema: { type: integer, minimum: 1, maximum: 100 }
+        - in: query
+          name: max_lines
+          schema: { type: integer, minimum: 5, maximum: 120 }
+          description: Nombre de lignes par extrait pour relation=snippet (défaut 60).
       responses:
         "200":
-          description: Résultats selon la relation demandée
+          description: |
+            Résultats selon la relation demandée. `symbols` et `semantic`
+            incluent les docstrings persistées (`doc`). `snippet`, `ask`,
+            `impact`, `context` et `file` renvoient un texte formaté dans
+            `result`.
           content:
             application/json:
               schema: { type: object }
@@ -133,20 +131,12 @@ paths:
           name: limit
           schema: { type: integer, minimum: 1, maximum: 50 }
       responses:
-        "200":
-          description: Extraits classés
-          content:
-            application/json:
-              schema: { type: object }
+        "200": { description: Extraits classés }
   /v1/missions:
     get:
       summary: Liste des missions persistées (portée read)
       responses:
-        "200":
-          description: Missions
-          content:
-            application/json:
-              schema: { type: object, properties: { missions: { type: array, items: { type: object } } } }
+        "200": { description: Missions }
     post:
       summary: Crée une mission interne (portée missions)
       description: |
@@ -171,15 +161,48 @@ paths:
         "400": { description: Payload invalide }
         "403": { description: Portée missions requise }
         "501": { description: Non pris en charge par ce backend (glm serve) }
+  /v1/missions/{id}:
+    get:
+      summary: Détail d'une mission persistée (portée read)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: État détaillé de la mission }
+        "404": { description: Mission introuvable (`not_found`) }
+  /v1/missions/{id}/cancel:
+    post:
+      summary: Annule une mission (portée missions)
+      description: |
+        Dans l'application desktop, annule la mission via le scheduler interne.
+        Dans `glm serve`, passe l'état SQLite en `canceled` (best effort).
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Mission annulée ou déjà terminale }
+        "403": { description: Portée missions requise }
+        "404": { description: Mission introuvable (`not_found`) }
   /v1/automations:
     get:
       summary: Liste des automatisations (portée read)
       responses:
-        "200":
-          description: Automatisations
-          content:
-            application/json:
-              schema: { type: object, properties: { automations: { type: array, items: { type: object } } } }
+        "200": { description: Automatisations }
+  /v1/automations/{id}:
+    get:
+      summary: Détail d'une automatisation (portée read)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Automatisation complète }
+        "404": { description: Automatisation introuvable (`not_found`) }
   /v1/automations/{id}/run:
     post:
       summary: Déclenche une automatisation (portée missions)
@@ -190,26 +213,29 @@ paths:
           schema: { type: string }
       responses:
         "200":
-          description: Exécution créée ou mise en file
+          description: Exécution créée ou mise en file (`content` pour glm serve)
           content:
             application/json:
-              schema: { type: object, properties: { automationId: { type: string }, runId: { type: string }, queued: { type: boolean } } }
+              schema:
+                type: object
+                properties:
+                  automationId: { type: string }
+                  runId: { type: string }
+                  queued: { type: boolean }
+                  content: { type: string }
         "400": { description: Automatisation introuvable ou invalide }
         "501": { description: Action mission non prise en charge par glm serve }
   /v1/usage:
     get:
-      summary: Consommation par jeton (portée read)
+      summary: Consommation par jeton (portée read, persistée)
       description: |
         Retourne par jeton un libellé, un indice (4 derniers caractères), les
         portées, le nombre de requêtes, de requêtes de chat, d'erreurs, la
         ventilation par endpoint (`endpoints`) et la dernière utilisation. Les
-        jetons complets ne sont jamais exposés.
+        compteurs sont persistés dans SQLite sous `server.usage` et restaurés
+        au redémarrage. Les jetons complets ne sont jamais exposés.
       responses:
-        "200":
-          description: Statistiques d'usage
-          content:
-            application/json:
-              schema: { type: object }
+        "200": { description: Statistiques d'usage }
 components:
   securitySchemes:
     bearerAuth:

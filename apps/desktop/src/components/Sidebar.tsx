@@ -189,6 +189,7 @@ export function Sidebar() {
   const sessionsError = useChatStore((state) => state.sessionsError);
   const activeSessionId = useChatStore((state) => state.activeSessionId);
   const openSession = useChatStore((state) => state.openSession);
+  const jumpToMessage = useChatStore((state) => state.jumpToMessage);
   const newChat = useChatStore((state) => state.newChat);
   const deleteSession = useChatStore((state) => state.deleteSession);
   const bots = useChatStore((state) => state.bots);
@@ -433,6 +434,18 @@ export function Sidebar() {
               />
               {t("sidebar.searchCurrentSession")}
             </label>
+            {(searchRange !== "all" || currentSessionOnly) && (
+              <button
+                type="button"
+                className="text-button sidebar-search-reset"
+                onClick={() => {
+                  setSearchRange("all");
+                  setCurrentSessionOnly(false);
+                }}
+              >
+                {t("sidebar.searchResetFilters")}
+              </button>
+            )}
           </div>
         </>
       )}
@@ -490,7 +503,7 @@ export function Sidebar() {
                               type="button"
                               className="session-hit"
                               onClick={() => {
-                                void openSession(session.id);
+                                void jumpToMessage(session.id, hit.id);
                                 setView("chat");
                               }}
                             >

@@ -127,8 +127,8 @@ impl Db {
         for symbol in symbols {
             transaction.execute(
                 "INSERT INTO code_symbols
-                    (file_id, root, file_path, language, kind, name, qualified_name, line, end_line, signature, embedding)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                    (file_id, root, file_path, language, kind, name, qualified_name, line, end_line, signature, doc, embedding)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
                 params![
                     file_id,
                     root,
@@ -140,6 +140,7 @@ impl Db {
                     symbol.line,
                     symbol.end_line,
                     symbol.signature,
+                    symbol.doc,
                     symbol_embedding_blob(symbol)
                 ],
             )?;
@@ -313,11 +314,11 @@ impl Db {
         let needle = query.trim().to_lowercase();
         let like = format!("%{needle}%");
         let mut statement = connection.prepare(
-            "SELECT file_path, language, kind, name, qualified_name, line, end_line, signature
+            "SELECT file_path, language, kind, name, qualified_name, line, end_line, signature, doc
              FROM code_symbols
              WHERE (?1 IS NULL OR root = ?1)
                AND (?2 = '' OR lower(name) LIKE ?3 OR lower(qualified_name) LIKE ?3
-                    OR lower(signature) LIKE ?3)
+                    OR lower(signature) LIKE ?3 OR lower(doc) LIKE ?3)
                AND (?4 IS NULL OR lower(kind) = lower(?4))
              ORDER BY CASE WHEN lower(name) = ?2 THEN 0
                            WHEN lower(qualified_name) = ?2 THEN 1
@@ -338,7 +339,7 @@ impl Db {
                     line: row.get(5)?,
                     end_line: row.get(6)?,
                     signature: row.get(7)?,
-                    doc: String::new(),
+                    doc: row.get(8)?,
                 })
             },
         )?;
@@ -347,6 +348,21 @@ impl Db {
             symbols.push(row?);
         }
         Ok(symbols)
+    }
+
+    /// Racine indexée contenant un symbole (recherche sans racine).
+    pub fn code_root_for_symbol(&self, symbol: &str) -> Result<Option<String>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT root FROM code_symbols
+                 WHERE lower(name) = lower(?1) OR lower(qualified_name) = lower(?1)
+                 ORDER BY CASE WHEN lower(qualified_name) = lower(?1) THEN 0 ELSE 1 END,
+                          file_path, line LIMIT 1",
+                [symbol.trim()],
+                |row| row.get(0),
+            )
+            .optional()?)
     }
 
     fn escape_like(value: &str) -> String {
@@ -410,7 +426,7 @@ impl Db {
     ) -> Result<Vec<CodeSymbolRecord>, MemoryError> {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
-            "SELECT file_path, language, kind, name, qualified_name, line, end_line, signature
+            "SELECT file_path, language, kind, name, qualified_name, line, end_line, signature, doc
              FROM code_symbols
              WHERE (?1 IS NULL OR root = ?1) AND file_path = ?2
              ORDER BY line, end_line
@@ -428,7 +444,7 @@ impl Db {
                     line: row.get(5)?,
                     end_line: row.get(6)?,
                     signature: row.get(7)?,
-                    doc: String::new(),
+                    doc: row.get(8)?,
                 })
             },
         )?;
@@ -627,7 +643,7 @@ impl Db {
     ) -> Result<Vec<CodeSymbolRecord>, MemoryError> {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
-            "SELECT file_path, language, name, qualified_name, kind, signature, line, end_line
+            "SELECT file_path, language, name, qualified_name, kind, signature, line, end_line, doc
              FROM code_symbols
              WHERE (?1 IS NULL OR root = ?1)
              ORDER BY file_path, line
@@ -643,7 +659,7 @@ impl Db {
                 signature: row.get(5)?,
                 line: row.get(6)?,
                 end_line: row.get(7)?,
-                doc: String::new(),
+                doc: row.get(8)?,
             })
         })?;
         let mut symbols = Vec::new();
@@ -668,7 +684,7 @@ impl Db {
         let query_vector = local_embedding(query);
         let connection = self.lock()?;
         let mut statement = connection.prepare(
-            "SELECT file_path, language, kind, name, qualified_name, line, end_line, signature, embedding
+            "SELECT file_path, language, kind, name, qualified_name, line, end_line, signature, doc, embedding
              FROM code_symbols
              WHERE (?1 IS NULL OR root = ?1)",
         )?;
@@ -682,9 +698,9 @@ impl Db {
                 line: row.get(5)?,
                 end_line: row.get(6)?,
                 signature: row.get(7)?,
-                doc: String::new(),
+                doc: row.get(8)?,
             };
-            let blob: Option<Vec<u8>> = row.get(8)?;
+            let blob: Option<Vec<u8>> = row.get(9)?;
             Ok((symbol, blob))
         })?;
         let mut scored: Vec<(f32, CodeSymbolRecord)> = Vec::new();

@@ -6,6 +6,7 @@ import { DetailView, MissionsView } from "./MissionsView";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { useMissionsStore } from "../store/missions";
+import { useStudioStore } from "../store/studio";
 import { useWorkspaceStore } from "../store/workspace";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -222,8 +223,22 @@ describe("DetailView — Missions 4.0", () => {
       if (command === "mission_review_diff") return reviewedDetail().review;
       if (command === "mission_resume") return reviewedDetail();
       if (command === "missions_list") return [];
+      if (command === "studio_read_file") {
+        return {
+          path: "src/lib.rs",
+          name: "lib.rs",
+          kind: "text",
+          text: "fn main() {}\n",
+          language: "rs",
+          mtime: 1,
+          size: 12,
+          truncated: false,
+        };
+      }
       return null;
     });
+    useStudioStore.setState({ root: "/repo/e2e", pendingFile: null });
+    useAppStore.setState({ view: "missions" });
     const { container } = render(<DetailView detail={reviewedDetail()} />);
     expect(screen.getByTestId("mission-plan-critique").textContent).toContain("Plan cohérent");
     expect(screen.getByTestId("mission-diff-review").textContent).toContain(
@@ -258,5 +273,17 @@ describe("DetailView — Missions 4.0", () => {
         args: { id: "mission-4", taskId: "t2" },
       }),
     );
+
+    // Échecs restants et ouverture d'un constat dans le Studio.
+    expect(screen.getByTestId("mission-failed-remaining").textContent).toContain("t2");
+    fireEvent.click(screen.getByTitle("Ouvrir dans le Studio"));
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        command: "studio_read_file",
+        args: { path: "src/lib.rs" },
+      }),
+    );
+    expect(useAppStore.getState().view).toBe("studio");
+    expect(useStudioStore.getState().editor?.line).toBe(12);
   });
 });

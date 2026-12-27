@@ -493,3 +493,36 @@
 .webhook-runtime-status.is-stopped {
   color: var(--warning);
 }
+
+.webhook-deliveries {
+  margin-top: 8px;
+  font-size: 12px;
+}
+.webhook-deliveries ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.webhook-deliveries li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-2);
+}
+.webhook-deliveries li.is-ok strong {
+  color: var(--success);
+}
+.webhook-deliveries li.is-error strong {
+  color: var(--danger);
+}
+.webhook-deliveries li em {
+  color: var(--text-3);
+  font-style: normal;
+}

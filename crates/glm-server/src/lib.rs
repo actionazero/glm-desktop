@@ -88,6 +88,8 @@ pub enum ChatError {
     UnknownModel(String),
     #[error("requête invalide : {0}")]
     InvalidRequest(String),
+    #[error("ressource introuvable : {0}")]
+    NotFound(String),
     /// Paramètre valide mais non supporté par le provider/modèle actif.
     #[error("{message}")]
     UnsupportedParameter { param: String, message: String },
@@ -192,6 +194,7 @@ pub trait Backend: Send + Sync {
         _query: &str,
         _relation: &str,
         _limit: u32,
+        _max_lines: Option<u32>,
     ) -> Result<Value, ChatError> {
         Err(ChatError::InvalidRequest(
             "Recherche de code non disponible dans ce backend.".into(),
@@ -219,10 +222,31 @@ pub trait Backend: Send + Sync {
         ))
     }
 
+    /// Détail d'une mission persistée.
+    async fn mission_detail(&self, _id: &str) -> Result<Value, ChatError> {
+        Err(ChatError::NotFound(
+            "Mission introuvable dans ce backend.".into(),
+        ))
+    }
+
+    /// Annule une mission (si le backend en a la capacité).
+    async fn mission_cancel(&self, _id: &str) -> Result<Value, ChatError> {
+        Err(ChatError::InvalidRequest(
+            "Annulation de mission non disponible dans ce backend.".into(),
+        ))
+    }
+
     /// Liste les automatisations.
     async fn automations_list(&self) -> Result<Value, ChatError> {
         Err(ChatError::InvalidRequest(
             "Automatisations non disponibles dans ce backend.".into(),
+        ))
+    }
+
+    /// Détail d'une automatisation.
+    async fn automation_get(&self, _id: &str) -> Result<Value, ChatError> {
+        Err(ChatError::NotFound(
+            "Automatisation introuvable dans ce backend.".into(),
         ))
     }
 
@@ -232,6 +256,14 @@ pub trait Backend: Send + Sync {
             "Exécution d'automatisation non disponible dans ce backend.".into(),
         ))
     }
+
+    /// Compteurs d'usage persistés (survivent aux redémarrages).
+    fn load_usage(&self) -> HashMap<String, TokenUsage> {
+        HashMap::new()
+    }
+
+    /// Persiste les compteurs d'usage.
+    fn save_usage(&self, _usage: &HashMap<String, TokenUsage>) {}
 }
 
 /// Portées des jetons Bearer.
@@ -571,12 +603,13 @@ fn router(backend: Arc<dyn Backend>, config: ServerConfig, bind: String) -> Rout
     for scoped in config.scoped_tokens {
         push_token(&scoped.token, scoped.scopes);
     }
+    let persisted_usage = backend.load_usage();
     let state = Arc::new(ServerState {
         backend,
         tokens,
         allowed_tools,
         bind,
-        usage: std::sync::Mutex::new(HashMap::new()),
+        usage: std::sync::Mutex::new(persisted_usage),
     });
     Router::new()
         .route("/health", get(health))
@@ -587,7 +620,10 @@ fn router(backend: Arc<dyn Backend>, config: ServerConfig, bind: String) -> Rout
         .route("/v1/code/search", get(code_search))
         .route("/v1/rag/search", get(rag_search))
         .route("/v1/missions", get(missions_list).post(create_mission))
+        .route("/v1/missions/{id}", get(mission_detail))
+        .route("/v1/missions/{id}/cancel", post(mission_cancel))
         .route("/v1/automations", get(automations_list))
+        .route("/v1/automations/{id}", get(automation_get))
         .route("/v1/automations/{id}/run", post(run_automation))
         .route("/v1/usage", get(usage))
         .layer(middleware::from_fn_with_state(state.clone(), track_request))
@@ -609,28 +645,40 @@ async fn track_request(
     let response = next.run(request).await;
     if path != "/health" {
         if let Some(label) = label {
-            if let Ok(mut usage) = state.usage.lock() {
-                let scopes: HashSet<String> = state
-                    .tokens
-                    .iter()
-                    .find(|entry| entry.label == label)
-                    .map(|entry| entry.scopes.clone())
-                    .unwrap_or_else(|| SCOPES.iter().map(|scope| scope.to_string()).collect());
-                let entry = usage.entry(label).or_insert_with(|| TokenUsage {
-                    scopes: {
-                        let mut list = scopes.iter().cloned().collect::<Vec<_>>();
-                        list.sort();
-                        list
-                    },
-                    ..TokenUsage::default()
-                });
-                entry.requests = entry.requests.saturating_add(1);
-                *entry.endpoints.entry(path).or_default() += 1;
-                entry.last_used_at = Some(epoch_seconds());
+            {
+                if let Ok(mut usage) = state.usage.lock() {
+                    let scopes: HashSet<String> = state
+                        .tokens
+                        .iter()
+                        .find(|entry| entry.label == label)
+                        .map(|entry| entry.scopes.clone())
+                        .unwrap_or_else(|| SCOPES.iter().map(|scope| scope.to_string()).collect());
+                    let entry = usage.entry(label).or_insert_with(|| TokenUsage {
+                        scopes: {
+                            let mut list = scopes.iter().cloned().collect::<Vec<_>>();
+                            list.sort();
+                            list
+                        },
+                        ..TokenUsage::default()
+                    });
+                    entry.requests = entry.requests.saturating_add(1);
+                    *entry.endpoints.entry(path).or_default() += 1;
+                    entry.last_used_at = Some(epoch_seconds());
+                }
             }
+            persist_usage(&state);
         }
     }
     response
+}
+
+fn persist_usage(state: &ServerState) {
+    let snapshot = state
+        .usage
+        .lock()
+        .map(|usage| usage.clone())
+        .unwrap_or_default();
+    state.backend.save_usage(&snapshot);
 }
 
 /// Retrouve le libellé du jeton Bearer porté par la requête (sans journaliser
@@ -666,9 +714,9 @@ struct AuthInfo {
     scopes: HashSet<String>,
 }
 
-#[derive(Debug, Clone, Default, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-struct TokenUsage {
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TokenUsage {
     scopes: Vec<String>,
     requests: u64,
     chat_requests: u64,
@@ -700,25 +748,28 @@ fn record_usage(
     chat: bool,
     error: bool,
 ) {
-    if let Ok(mut usage) = state.usage.lock() {
-        let entry = usage
-            .entry(label.to_string())
-            .or_insert_with(|| TokenUsage {
-                scopes: {
-                    let mut list = scopes.iter().cloned().collect::<Vec<_>>();
-                    list.sort();
-                    list
-                },
-                ..TokenUsage::default()
-            });
-        if chat {
-            entry.chat_requests = entry.chat_requests.saturating_add(1);
+    {
+        if let Ok(mut usage) = state.usage.lock() {
+            let entry = usage
+                .entry(label.to_string())
+                .or_insert_with(|| TokenUsage {
+                    scopes: {
+                        let mut list = scopes.iter().cloned().collect::<Vec<_>>();
+                        list.sort();
+                        list
+                    },
+                    ..TokenUsage::default()
+                });
+            if chat {
+                entry.chat_requests = entry.chat_requests.saturating_add(1);
+            }
+            if error {
+                entry.errors = entry.errors.saturating_add(1);
+            }
+            entry.last_used_at = Some(epoch_seconds());
         }
-        if error {
-            entry.errors = entry.errors.saturating_add(1);
-        }
-        entry.last_used_at = Some(epoch_seconds());
     }
+    persist_usage(state);
 }
 
 fn require_scope(auth: &AuthInfo, scope: &str) -> Result<(), ApiError> {
@@ -842,6 +893,13 @@ impl ApiError {
         match error {
             ChatError::UnknownModel(model) => Self::not_found(format!("Modèle inconnu : {model}")),
             ChatError::InvalidRequest(message) => Self::bad_request(message),
+            ChatError::NotFound(message) => Self {
+                status: StatusCode::NOT_FOUND,
+                message,
+                error_type: "invalid_request_error",
+                param: None,
+                code: Some("not_found"),
+            },
             ChatError::UnsupportedParameter { param, message } => {
                 Self::unsupported_parameter(&param, message)
             }
@@ -2426,7 +2484,13 @@ async fn code_search(
         .and_then(|value| value.parse::<u32>().ok())
         .unwrap_or(20)
         .clamp(1, 100);
-    let result = state.backend.code_search(query, relation, limit).await;
+    let max_lines = params
+        .get("max_lines")
+        .and_then(|value| value.parse::<u32>().ok());
+    let result = state
+        .backend
+        .code_search(query, relation, limit, max_lines)
+        .await;
     backend_json(result, &state, &auth)
 }
 
@@ -2499,6 +2563,57 @@ async fn create_mission(
         }
     };
     let result = state.backend.create_mission(payload).await;
+    backend_json(result, &state, &auth)
+}
+
+async fn mission_detail(
+    State(state): State<Arc<ServerState>>,
+    connect: ConnectInfo<PeerAddr>,
+    headers: HeaderMap,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let auth = match authorize(&state, &headers, connect.0.ip()) {
+        Ok(auth) => auth,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = require_scope(&auth, "read") {
+        return error.into_response();
+    }
+    let result = state.backend.mission_detail(&id).await;
+    backend_json(result, &state, &auth)
+}
+
+async fn mission_cancel(
+    State(state): State<Arc<ServerState>>,
+    connect: ConnectInfo<PeerAddr>,
+    headers: HeaderMap,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let auth = match authorize(&state, &headers, connect.0.ip()) {
+        Ok(auth) => auth,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = require_scope(&auth, "missions") {
+        return error.into_response();
+    }
+    let result = state.backend.mission_cancel(&id).await;
+    backend_json(result, &state, &auth)
+}
+
+async fn automation_get(
+    State(state): State<Arc<ServerState>>,
+    connect: ConnectInfo<PeerAddr>,
+    headers: HeaderMap,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let auth = match authorize(&state, &headers, connect.0.ip()) {
+        Ok(auth) => auth,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = require_scope(&auth, "read") {
+        return error.into_response();
+    }
+    let result = state.backend.automation_get(&id).await;
     backend_json(result, &state, &auth)
 }
 

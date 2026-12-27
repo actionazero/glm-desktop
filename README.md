@@ -31,6 +31,8 @@
 > BM25 + embeddings `nomic-embed-text`, décodage spéculatif Ollama et serveur
 > headless systemd.
 
+> **Nouveautés 2.33.0** : **recherche de messages actionnable** (clic → session + message surligné, bouton Effacer les filtres), **Missions 4.0** (constats de revue/vérification cliquables vers Studio `fichier:ligne`, encart « Échecs restants » avec reprise individuelle), **webhooks utiles** (payload JSON assaini injecté au prompt, historique des livraisons dans la fiche et journal d'audit), **API headless** (`code_search` toutes relations, `/v1/missions/{id}`, `/v1/missions/{id}/cancel`, `/v1/automations/{id}`, compteurs `/v1/usage` persistés en SQLite, OpenAPI), **plugins UI v1** (quota 50 000 caractères, `storage.clear()`, exemple documenté), **schéma SQLite v42** (docstrings `code_symbols.doc`, `webhook_deliveries`) et **palette 12 groupes** avec actions rapides.
+>
 > **Nouveautés 2.32.0** : **API plugins UI v1 complète** (`window.glmPlugin.invoke`, purge du stockage namespacé à la désinstallation), **Missions 4.0 finitions** (réglages UI critique du plan/revue de diff, légende DAG accessible, reprise ciblée tâche par tâche), **webhooks durcis** (limite 30 req/min, corps 64 Kio, statut serveur, changement de port à chaud), **API headless** (`glm serve` exécute les automatisations prompt, `501` explicite pour les missions, `/v1/usage` ventilé par endpoint, spécification OpenAPI), **index de code v41** (marqueur de version par dépôt), **palette** (actions Git réelles, saut fichier:ligne) et **recherche** (filtres persistants, `Ctrl+Shift+S`).
 >
 > **Nouveautés 2.31.0** : **Missions 4.0** (critique du plan par LLM, revue de diff pré-merge, reprise ciblée des tâches échouées, graphe DAG et diff côte à côte), **automatisations 2.0** (déclencheurs fin de mission et **webhook local sécurisé**, action mission), **API headless à portées** (`read`/`write`/`missions`, endpoints missions/automatisations/code/RAG/usage), **outils agents** (`git_commit`, `git_branch`, `git_stash`, `apply_patch`, `run_tests` — **62 outils**), recherche de messages filtrée (session/période), **rotation de clé age** (bundle/coffre local), **API plugins UI v1** (`window.glmPlugin` storage + `commands:<nom>`) et **palette 11 groupes** (symboles de code, actions Git).
@@ -188,7 +190,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,0 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.32.0 · 35 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.33.0 · 35 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -230,13 +232,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.32.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.32.0
+pkexec pacman -U glm-desktop-2.33.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.33.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.32.0_amd64.AppImage
-./GLM-Desktop_2.32.0_amd64.AppImage
+chmod +x GLM-Desktop_2.33.0_amd64.AppImage
+./GLM-Desktop_2.33.0_amd64.AppImage
 ```
 
 ### Prérequis
@@ -266,8 +268,8 @@ Clé de signature : `80BFCF2C57ECCA6EC728531552DB0B50708621F0`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.32.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.32.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.33.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.33.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé
@@ -377,7 +379,7 @@ packaging/        .desktop, clé GPG de signature
 docs/             guides, architecture, captures, mode d'emploi PDF, page HTML
 ```
 
-SQLite **schéma v41** (migrations idempotentes, FTS5, RAG, missions,
+SQLite **schéma v42** (migrations idempotentes, FTS5, RAG, missions,
 orchestration, sauvegarde pré-migration) ; secrets dans le Secret Service ;
 outils sandboxés `bwrap`. Détails : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -414,7 +416,7 @@ Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
 - **Index de code Tree-sitter** : `code_index` analyse de façon incrémentale
   les fichiers Rust, Python, JavaScript/TypeScript/TSX, Go, Java, Ruby, C, C++
   et Bash (≤ 512 Ko/fichier, 2 000 fichiers max) pour stocker symboles, imports,
-  appels, références (`code_references`) et embeddings locaux persistés dans SQLite (schéma v41, audit chaîné) ;
+  appels, références (`code_references`) et embeddings locaux persistés dans SQLite (schéma v42, audit chaîné) ;
   `code_search` interroge symboles, imports, appelants et appelés (avec
   résolution des appels vers une définition unique), calcule l'impact transitif
   (`relation=impact`), le contexte de symbole (`relation=context`), la
