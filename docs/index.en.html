@@ -3,538 +3,224 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GLM Desktop — Local-first AI workspace for Linux (Omarchy &amp; BigLinux)</title>
-    <meta
-      name="description"
-      content="GLM Desktop 2.39.0: local-first AI workspace for Linux. Maintenance snapshots and data retention, Documents multi-selection, bulk actions, sorting, webhook trigger conditions with ignored reasons, tagged mission templates with JSON library and direct launch (schema v47), palette direct automation run and queue actions, headless API, Missions 4.0, 62 agent tools, Code/RAG, age vault, sealed audit chain, 17-agent CLI fleet, 15 connectors, MCP gateway, voice, Computer Use and signed releases."
-    />
-    <meta name="theme-color" content="#07090c" />
-    <link
-      rel="alternate"
-      hreflang="fr"
-      href="https://actionazero.github.io/glm-desktop/"
-    />
+    <title>GLM Desktop — Local-first AI workspace for Linux</title>
+    <meta name="description" content="GLM Desktop: local-first AI workspace for Linux. Agent missions, document RAG, automations, local API and encrypted backups." />
+    <meta name="theme-color" content="#080b10" />
+    <meta property="og:title" content="GLM Desktop — Local-first AI workspace for Linux" />
+    <meta property="og:description" content="GLM Desktop: local-first AI workspace for Linux. Agent missions, document RAG, automations, local API and encrypted backups." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://actionazero.github.io/glm-desktop/screenshots/hero.png" />
     <link rel="icon" type="image/png" href="assets/favicon.png" />
+    <link rel="alternate" hreflang="fr" href="index.html" />
+    <link rel="alternate" hreflang="en" href="index.en.html" />
     <style>
-      :root {
-        --bg: #07090c;
-        --panel: #10161d;
-        --panel-2: #161d26;
-        --line: rgba(255, 255, 255, 0.08);
-        --text: #e8eef4;
-        --muted: #9aa7b4;
-        --accent: #7c6bff;
-        --teal: #34d3c8;
-        --radius: 18px;
-        --font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-        --mono: "JetBrains Mono", ui-monospace, monospace;
-      }
-      * {
-        box-sizing: border-box;
-      }
-      html {
-        scroll-behavior: smooth;
-        scroll-padding-top: 84px;
-      }
-      body {
-        margin: 0;
-        background:
-          radial-gradient(900px 520px at 12% -8%, rgba(124, 107, 255, 0.22), transparent 62%),
-          radial-gradient(820px 500px at 92% 2%, rgba(52, 211, 200, 0.16), transparent 60%),
-          var(--bg);
-        color: var(--text);
-        font-family: var(--font);
-        line-height: 1.6;
-      }
-      a {
-        color: inherit;
-        text-decoration: none;
-      }
-      img {
-        max-width: 100%;
-        display: block;
-      }
-      code {
-        font-family: var(--mono);
-        font-size: 0.9em;
-        background: rgba(255, 255, 255, 0.06);
-        padding: 2px 6px;
-        border-radius: 6px;
-      }
-      .container {
-        width: min(1120px, calc(100% - 40px));
-        margin: 0 auto;
-      }
-      header {
-        position: sticky;
-        top: 0;
-        z-index: 20;
-        backdrop-filter: blur(14px);
-        background: rgba(7, 9, 12, 0.78);
-        border-bottom: 1px solid var(--line);
-      }
-      .nav {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        height: 68px;
-        gap: 20px;
-      }
-      .brand {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        font-weight: 800;
-        letter-spacing: 0.01em;
-      }
-      .brand img {
-        width: 32px;
-        height: 32px;
-        border-radius: 9px;
-      }
-      .nav-links {
-        display: flex;
-        gap: 22px;
-        color: var(--muted);
-        font-size: 14px;
-      }
-      .nav-links a:hover {
-        color: var(--text);
-      }
-      .btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        padding: 11px 18px;
-        border-radius: 999px;
-        border: 1px solid var(--line);
-        font-weight: 700;
-        font-size: 14px;
-      }
-      .btn.primary {
-        background: linear-gradient(135deg, var(--accent), var(--teal));
-        color: #071014;
-        border-color: transparent;
-      }
-      .btn.small {
-        padding: 8px 13px;
-        font-size: 13px;
-      }
-      .hero {
-        padding: 76px 0 48px;
-      }
-      .eyebrow {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        color: var(--muted);
-        font-size: 13px;
-        border: 1px solid var(--line);
-        background: rgba(255, 255, 255, 0.03);
-        padding: 6px 12px;
-        border-radius: 999px;
-      }
-      .dot {
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: var(--teal);
-      }
-      h1 {
-        font-size: clamp(36px, 6vw, 64px);
-        line-height: 1.04;
-        letter-spacing: -0.03em;
-        margin: 22px 0 16px;
-      }
-      .grad {
-        background: linear-gradient(135deg, #9a8fff, #55e3d6);
-        -webkit-background-clip: text;
-        background-clip: text;
-        color: transparent;
-      }
-      .lead {
-        color: #bdc9da;
-        font-size: 18px;
-        max-width: 780px;
-      }
-      .hero-actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 12px;
-        margin: 26px 0 18px;
-      }
-      .stats {
-        display: grid;
-        grid-template-columns: repeat(5, 1fr);
-        gap: 12px;
-        margin: 32px 0;
-      }
-      .stat {
-        background: var(--panel);
-        border: 1px solid var(--line);
-        border-radius: 14px;
-        padding: 14px;
-      }
-      .stat strong {
-        display: block;
-        font-size: 24px;
-        color: #a99fff;
-      }
-      .stat span {
-        color: var(--muted);
-        font-size: 12px;
-      }
-      .shot {
-        margin: 28px 0;
-      }
-      .shot img {
-        width: 100%;
-        border-radius: 16px;
-        border: 1px solid var(--line);
-        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
-      }
-      .shot figcaption {
-        color: var(--muted);
-        font-size: 12px;
-        margin-top: 8px;
-      }
-      section.block {
-        padding: 42px 0;
-      }
-      h2 {
-        font-size: clamp(26px, 3.6vw, 40px);
-        letter-spacing: -0.02em;
-        margin: 0 0 8px;
-      }
-      .section-head p {
-        color: var(--muted);
-        max-width: 760px;
-        margin: 0 0 24px;
-      }
-      .grid {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 16px;
-      }
-      .card {
-        background: var(--panel);
-        border: 1px solid var(--line);
-        border-radius: var(--radius);
-        padding: 20px;
-      }
-      .card h3 {
-        margin: 0 0 8px;
-        font-size: 17px;
-      }
-      .card p,
-      .card li {
-        color: var(--muted);
-        font-size: 14px;
-      }
-      .card ul {
-        margin: 0;
-        padding-left: 18px;
-      }
-      .card.highlight {
-        border-color: rgba(124, 107, 255, 0.5);
-        background: linear-gradient(145deg, rgba(124, 107, 255, 0.14), rgba(52, 211, 200, 0.07));
-      }
-      .install-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 16px;
-      }
-      .install {
-        background: var(--panel);
-        border: 1px solid var(--line);
-        border-radius: var(--radius);
-        padding: 20px;
-      }
-      pre {
-        margin: 12px 0 0;
-        padding: 14px;
-        border-radius: 12px;
-        background: #0b1018;
-        border: 1px solid var(--line);
-        overflow-x: auto;
-        font-family: var(--mono);
-        font-size: 12px;
-        line-height: 1.5;
-        color: #dce7f5;
-      }
-      .chips {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        margin: 14px 0;
-      }
-      .chip {
-        border: 1px solid var(--line);
-        border-radius: 999px;
-        padding: 5px 10px;
-        font-size: 12px;
-        color: #c9d6e5;
-        background: rgba(255, 255, 255, 0.03);
-      }
-      footer {
-        border-top: 1px solid var(--line);
-        padding: 26px 0 40px;
-        color: var(--muted);
-        font-size: 13px;
-      }
-      .footer-row {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        gap: 16px;
-      }
-      .footer-links {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 16px;
-      }
-      @media (max-width: 900px) {
-        .nav-links {
-          display: none;
-        }
-        .grid,
-        .install-grid {
-          grid-template-columns: 1fr;
-        }
-        .stats {
-          grid-template-columns: repeat(2, 1fr);
-        }
-      }
-    </style>
+:root {
+  --bg: #080b10;
+  --bg-2: #0e141c;
+  --card: #111925;
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text: #e9eff6;
+  --muted: #9aa8b8;
+  --accent: #8b7cff;
+  --accent-2: #35d6cb;
+  --accent-soft: rgba(139, 124, 255, 0.14);
+  --radius: 16px;
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 80px; }
+body {
+  margin: 0;
+  color: var(--text);
+  font: 16px/1.6 var(--font);
+  background:
+    radial-gradient(820px 480px at 10% -8%, rgba(139, 124, 255, 0.22), transparent 62%),
+    radial-gradient(760px 440px at 95% 0%, rgba(53, 214, 203, 0.13), transparent 60%),
+    var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; text-decoration: none; }
+img { display: block; max-width: 100%; }
+button { font: inherit; }
+:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 3px; }
+.skip {
+  position: absolute; left: -9999px; top: 8px; z-index: 100;
+  padding: 8px 14px; border-radius: 8px; background: var(--accent); color: #fff;
+}
+.skip:focus { left: 12px; }
+.container { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+header.site {
+  position: sticky; top: 0; z-index: 50;
+  border-bottom: 1px solid var(--border);
+  background: rgba(8, 11, 16, 0.82);
+  backdrop-filter: blur(16px) saturate(140%);
+}
+.nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -0.01em; }
+.brand img { width: 28px; height: 28px; border-radius: 8px; }
+.nav-links { display: flex; align-items: center; gap: 22px; font-size: 14px; color: var(--muted); }
+.nav-links a:hover { color: var(--text); }
+.lang {
+  border: 1px solid var(--border); border-radius: 999px; padding: 5px 11px;
+  color: var(--muted); font-size: 13px;
+}
+.lang:hover { color: var(--text); border-color: var(--border-strong); }
+.hero { padding: 84px 0 40px; text-align: center; }
+.eyebrow {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 12px; border-radius: 999px;
+  border: 1px solid var(--border); background: rgba(255, 255, 255, 0.03);
+  color: var(--muted); font-size: 12.5px; letter-spacing: 0.02em;
+}
+.eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-2); }
+h1 {
+  margin: 20px auto 16px; max-width: 820px;
+  font-size: clamp(34px, 6vw, 58px); line-height: 1.05; letter-spacing: -0.035em;
+}
+h1 .grad {
+  background: linear-gradient(115deg, #b9adff, #45e0d4);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.lead { margin: 0 auto 26px; max-width: 680px; color: var(--muted); font-size: 17px; }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 10px 18px; border-radius: 10px;
+  border: 1px solid var(--border-strong); color: var(--text);
+  font-size: 14px; font-weight: 600; transition: border-color .15s, background .15s;
+}
+.btn:hover { border-color: var(--accent); background: rgba(255, 255, 255, 0.03); }
+.btn.primary { border-color: transparent; background: linear-gradient(135deg, #7c6bff, #2bc9be); color: #fff; }
+.btn.primary:hover { filter: brightness(1.06); }
+.hero-note { margin: 16px 0 0; color: var(--muted); font-size: 13px; }
+.hero-shot { padding: 26px 0 20px; }
+.shot {
+  margin: 0; overflow: hidden; border-radius: var(--radius);
+  border: 1px solid var(--border); background: var(--card);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
+}
+.shot img { width: 100%; height: auto; }
+.shot figcaption { padding: 9px 14px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12.5px; }
+.gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 22px 0 20px; }
+section.block { padding: 56px 0; }
+.section-head { margin-bottom: 24px; }
+.section-head .kicker {
+  margin: 0 0 8px; color: var(--accent-2); font-size: 12px; font-weight: 700;
+  letter-spacing: 0.12em; text-transform: uppercase;
+}
+h2 { margin: 0; font-size: clamp(24px, 3.4vw, 34px); line-height: 1.15; letter-spacing: -0.025em; }
+.section-head p { margin: 8px 0 0; color: var(--muted); max-width: 640px; }
+.features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.card {
+  padding: 20px; border-radius: var(--radius);
+  border: 1px solid var(--border); background: linear-gradient(180deg, rgba(255,255,255,0.028), rgba(255,255,255,0.008));
+}
+.card h3 { margin: 0 0 8px; font-size: 15.5px; letter-spacing: -0.01em; }
+.card p { margin: 0; color: var(--muted); font-size: 14px; }
+.install { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.install .card { display: flex; flex-direction: column; gap: 12px; }
+.install h3 { margin: 0; }
+.code-wrap { position: relative; }
+pre {
+  margin: 0; padding: 12px 42px 12px 12px; overflow-x: auto;
+  border-radius: 10px; border: 1px solid var(--border);
+  background: #080d14; color: #d7e2ef;
+  font: 12px/1.55 var(--mono); white-space: pre-wrap; word-break: break-word;
+}
+.copy {
+  position: absolute; top: 7px; right: 7px;
+  padding: 3px 7px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--bg-2); color: var(--muted); font-size: 10.5px; cursor: pointer;
+}
+.copy:hover { color: var(--text); border-color: var(--border-strong); }
+.note { margin: 12px 0 0; color: var(--muted); font-size: 13px; }
+.split { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 16px; align-items: start; }
+.fingerprint { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+.fingerprint code { color: var(--text); word-break: break-all; }
+.docs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; font-size: 14px; }
+.docs a { color: var(--muted); }
+.docs a:hover { color: var(--text); }
+.docs span { color: var(--accent-2); margin-right: 6px; }
+footer.site { padding: 28px 0 40px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; }
+.footer-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.footer-links { display: flex; flex-wrap: wrap; gap: 16px; }
+.footer-links a:hover { color: var(--text); }
+@media (max-width: 900px) {
+  .features, .install { grid-template-columns: 1fr 1fr; }
+  .split { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .nav-links { gap: 12px; font-size: 13px; }
+  .nav-links a.hide-sm { display: none; }
+  .hero { padding-top: 56px; }
+  .features, .install, .gallery { grid-template-columns: 1fr; }
+  .docs { grid-template-columns: 1fr; }
+  section.block { padding: 42px 0; }
+}
+</style>
   </head>
   <body>
-    <header>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site">
       <div class="container nav">
-        <a class="brand" href="#top">
-          <img src="assets/logo.png" alt="" />
-          <span>GLM Desktop</span>
-        </a>
-        <nav class="nav-links" aria-label="Main navigation">
+        <a class="brand" href="#top"><img src="assets/logo.png" alt="" width="28" height="28" />GLM Desktop</a>
+        <nav class="nav-links" aria-label="Navigation">
           <a href="#features">Features</a>
-          <a href="#missions">Missions</a>
-          <a href="#ecosystem">Ecosystem</a>
-          <a href="#install">Install</a>
-          <a href="#docs">Docs</a>
+          <a class="hide-sm" href="#install">Install</a>
+          <a class="hide-sm" href="#docs">Docs</a>
+          <a class="lang" href="index.html" hreflang="fr">🇫🇷 FR</a>
         </nav>
-        <div style="display: flex; gap: 8px; align-items: center">
-          <a class="btn small" href="index.html" hreflang="fr">🇫🇷 FR</a>
-          <a class="btn small" href="https://github.com/actionazero/glm-desktop" rel="noopener">GitHub</a>
-        </div>
       </div>
     </header>
 
-    <main>
+    <main id="main">
       <section class="hero" id="top">
         <div class="container">
-          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.39.0</span>
+          <span class="eyebrow"><span class="dot"></span>Local-first · Linux · v2.39.0</span>
           <h1>Your local AI workspace,<br /><span class="grad">private by default.</span></h1>
-          <p class="lead">
-            Supervised missions with per-mission budgets, configurable auto-fix, cancellation,
-            isolated Git worktrees, deterministic verification and enriched GitHub PRs. Encrypted
-            multi-machine sync with conflict detection and merge/overwrite, multi-recipient age
-            encryption, read-only Git tools, persisted code embeddings, bounded source excerpts and
-            file outlines, « Ask the repo » synthesis, tool latency/error and 30-day cost observability, local
-            RAG reranker, hybrid semantic tool routing, extended Tree-sitter code index,
-            iframe-sandboxed Minisign plugin UI with a permission allowlist, local age vault
-            (value-free inspection, filtered import), sealed hash-chained audit log, secret redaction,
-            age recipient encryption with automatic backups, multi-token headless TLS server,
-            speculative local decoding, a fleet of 17 headless CLI agents, MCP gateway, hybrid RAG,
-            voice, Wayland Computer Use and signed releases — built with
-            <strong>Tauri 2 + Rust + React 19</strong>, MIT licensed.
-          </p>
-          <div class="hero-actions">
+          <p class="lead">Executable agent missions, document RAG, automations and an OpenAI-compatible local API. Everything stays on your machine.</p>
+          <div class="actions">
             <a class="btn primary" href="https://github.com/actionazero/glm-desktop/releases/latest" rel="noopener">Download latest release</a>
-            <a class="btn" href="https://github.com/actionazero/glm-desktop/blob/main/README.en.md" rel="noopener">README (English)</a>
             <a class="btn" href="GLM-Desktop-Mode-d-emploi-complet.pdf">PDF manual (FR)</a>
+            <a class="btn" href="https://github.com/actionazero/glm-desktop" rel="noopener">Source code</a>
           </div>
-          <div class="chips">
-            <span class="chip">17 fleet adapters</span>
-            <span class="chip">Missions · DAG · worktrees</span>
-            <span class="chip">Local models · VRAM tiers</span>
-            <span class="chip">Signed catalog &amp; releases</span>
-            <span class="chip">Audit log</span>
-            <span class="chip">Tree-sitter code index</span>
-            <span class="chip">Semantic tool routing</span>
-            <span class="chip">age-encrypted backups</span>
-            <span class="chip">Speculative decoding</span>
-            <span class="chip">Headless systemd · multi-token TLS</span>
-            <span class="chip">Dynamic plugin UI · signed</span>
-            <span class="chip">Sealed audit · secret redaction</span>
-            <span class="chip">Budgeted missions · impact analysis</span>
-            <span class="chip">Portable .glmprofile · semantic code search</span>
-            <span class="chip">Multi-machine sync · Ask the repo · observability</span>
-            <span class="chip">Iframe-sandboxed plugin UI · local age vault</span>
-            <span class="chip">Read-only Git tools · code snippets · multi-recipient age</span>
-            <span class="chip">Missions 4.0 · webhooks &amp; mission actions · scoped API</span>
-            <span class="chip">Git write tools · apply_patch · run_tests · age rotation</span>
-            <span class="chip">Plugin UI invoke · webhooks hardened · OpenAPI · index v42</span>
-            <span class="chip">Actionable search jump · webhook payloads &amp; deliveries · mission details API</span>
-            <span class="chip">Dry-run plan preview · API audit · plugin storage purge · RAG citation jump</span>
-            <span class="chip">Exact plan launch · webhook replay · installed voices · audit verify · search keyboard nav</span>
-            <span class="chip">Headless mission queue · plan editing · SQLite compact · per-key plugin storage</span>
-            <span class="chip">Request control · plan templates · safe compaction · Documents scope</span>
-            <span class="chip">Request retry · plan diff · webhook replay · Documents kinds · storage JSON · palette favorites</span>
-            <span class="chip">Snapshots · retention · Documents bulk · webhook conditions · tagged templates · palette actions</span>
-            <span class="chip">Zero telemetry</span>
-          </div>
-          <div class="stats" aria-label="Key numbers">
-            <div class="stat"><strong>36</strong><span>built-in skills</span></div>
-            <div class="stat"><strong>9</strong><span>MCP servers</span></div>
-            <div class="stat"><strong>18</strong><span>preset bots</span></div>
-            <div class="stat"><strong>62</strong><span>agent tools</span></div>
-            <div class="stat"><strong>17</strong><span>fleet adapters</span></div>
-          </div>
-          <figure class="shot">
-            <img src="screenshots/hero.png" alt="GLM Desktop home screen, Graphite Aurora theme" width="1600" height="900" />
-            <figcaption>GLM Desktop — Graphite Aurora home screen</figcaption>
-          </figure>
+          <p class="hero-note">Tauri 2 · Rust · React 19 · MIT license · zero telemetry</p>
         </div>
       </section>
+
+      <div class="container">
+        <figure class="shot hero-shot">
+          <img src="screenshots/hero.png" alt="GLM Desktop home screen" width="1600" height="900" />
+          <figcaption>Local workspace: chat, missions, documents and settings.</figcaption>
+        </figure>
+        <div class="gallery">
+          <figure class="shot">
+            <img src="screenshots/missions.png" alt="Missions view with DAG tracking" width="1600" height="900" loading="lazy" />
+            <figcaption>Missions: plan, isolated worktrees and verification.</figcaption>
+          </figure>
+          <figure class="shot">
+            <img src="screenshots/chat.png" alt="Chat with Markdown and tools" width="1600" height="900" loading="lazy" />
+            <figcaption>Multi-model chat with supervised tools.</figcaption>
+          </figure>
+        </div>
+      </div>
 
       <section class="block" id="features">
         <div class="container">
           <div class="section-head">
-            <h2>Everything local, in one supervised workspace</h2>
-            <p>
-              Nothing leaves your machine without an enabled provider or an approved action.
-              API keys and tokens stay in the system keyring (Secret Service), never in SQLite.
-            </p>
+            <p class="kicker">Features</p>
+            <h2>Everything essential, nothing noisy</h2>
+            <p>A complete desktop app designed to work offline.</p>
           </div>
-          <div class="grid">
-            <article class="card highlight">
-              <h3>Supervised missions &amp; lessons</h3>
-              <p>
-                <code>run_mission</code> splits an objective into a DAG and runs independent tasks
-                in parallel inside isolated Git worktrees, integrates dependencies under a per-mission
-                lock, resumes after restart and requires a deterministic test command before the
-                fail-closed LLM verdict. Missions support USD budgets, clean cancellation, automatic
-                task worktree cleanup, a timestamped timeline, HTML report export, impacted-test
-                suggestions, configurable auto-fix replans and enriched GitHub pull request creation;
-                corrected verification failures store editable per-repository lessons fed back to
-                later planners.
-              </p>
-            </article>
-            <article class="card">
-              <h3>Planner &amp; local models</h3>
-              <p>
-                Separate planner and worker, capability validation on five goals, VRAM-tier model
-                presets and per-model thinking mode (Auto / Disabled / Enabled). On a 16 GB RAM /
-                6 GB VRAM machine, <code>gemma4:e2b</code> and <code>lfm3:1.7b</code> both pass
-                the planner benchmark 5/5.
-              </p>
-            </article>
-            <article class="card">
-              <h3>Agent fleet</h3>
-              <p>
-                17 headless CLI adapters with provider/model routing, isolated worktrees, local
-                per-run cost metering via <code>glm-meter</code>, Mission Control and a reproducible
-                benchmark (<code>glm benchmark agents</code>).
-              </p>
-            </article>
-            <article class="card">
-              <h3>Verified ecosystem</h3>
-              <ul>
-                <li>Signed local catalog for MCP servers, skills and bots with declared permissions.</li>
-                <li>15 connectors: Telegram, WhatsApp, Discord, Matrix, Gmail, Calendar, IMAP, Outlook, Notion, GitHub, Slack, Forgejo, GitLab, Linear, Nextcloud.</li>
-                <li>Read-only MCP gateway: <code>glm-desktop --mcp</code>.</li>
-              </ul>
-            </article>
-            <article class="card">
-              <h3>Tools, routing, code &amp; RAG</h3>
-              <p>
-                62 agent tools (read-only and write Git tools, multi-file <code>apply_patch</code>, <code>run_tests</code>) with hybrid BM25 + <code>nomic-embed-text</code> semantic routing
-                (local fallback, RRF), Tree-sitter code index (<code>code_index</code>/<code>code_search</code>
-                including transitive impact analysis, <code>snippet</code> source excerpts and
-                <code>file</code> outlines for Rust, Python, JS/TS/TSX, Go, Java, Ruby, C, C++, Bash),
-                local RAG reranker, 9 MCP servers, 36 skills, Piper TTS, Whisper
-                dictation, image generation (local ComfyUI/A1111 or opt-in cloud) and a signed
-                dynamic-UI gallery plugin managed from Settings → Plugins and sandboxed in an
-                opaque-origin iframe with a permission allowlist.
-              </p>
-            </article>
-            <article class="card">
-              <h3>Security &amp; trust</h3>
-              <p>
-                Revocable approvals, blacklist priority, <code>bwrap</code> sandbox, prompt
-                injection defenses, local age vault (<code>.glmvault</code>, value-free inspection,
-                filtered import) with multi-recipient <code>age1…</code> encryption, sealed SHA-256
-                hash-chained audit log with verification, automatic
-                secret redaction in reports/audit/tool calls, cloud disabled by default,
-                age-encrypted <code>.glmbackup</code> archives (passphrase, <code>age1…</code>
-                recipient, automatic rotation and encrypted sync folder), GPG + Minisign signed
-                releases and zero telemetry. <code>glm doctor</code> verifies real system prerequisites.
-              </p>
-            </article>
-            <article class="card">
-              <h3>Local performance &amp; headless</h3>
-              <p>
-                Ollama speculative decoding with <code>lfm3:1.7b</code> as draft model, 30-minute
-                <code>keep_alive</code> for warm KV/prompt cache across mission turns, VRAM-adaptive
-                mission parallelism, and a headless <code>glm serve</code> daemon (multi-token,
-                optional TLS, scoped tokens <code>read</code>/<code>write</code>/<code>missions</code>,
-                mission/automation/code/RAG/usage endpoints) with a systemd user unit for SSH/CI workflows.
-              </p>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <section class="block" id="missions">
-        <div class="container">
-          <div class="section-head">
-            <h2>Plan, execute, verify — without losing the thread</h2>
-            <p>
-              A persistent scheduler turns a request into a traceable mission: task DAG with parallel
-              independent tasks in isolated worktrees, dependency integration under a per-mission lock,
-              per-repository lessons, restart recovery and deterministic proof before any verdict.
-              Missions 4.0 adds LLM plan critique, pre-merge diff review, targeted resume of failed
-              tasks, a dependency DAG view and side-by-side diff in the desktop UI.
-            </p>
-          </div>
-          <figure class="shot">
-            <img src="screenshots/missions.png" alt="GLM Desktop missions view" width="1600" height="900" loading="lazy" />
-            <figcaption>Work → Missions: first-mission guide and prefilled examples</figcaption>
-          </figure>
-        </div>
-      </section>
-
-      <section class="block" id="ecosystem">
-        <div class="container">
-          <div class="section-head">
-            <h2>An ecosystem built for trust</h2>
-            <p>
-              The local catalog embeds signed MCP servers, skills and bots; each entry declares its
-              permissions and is rejected if its Minisign signature or permissions are invalid.
-            </p>
-          </div>
-          <div class="grid">
-            <article class="card">
-              <h3>Signed catalog</h3>
-              <p>
-                Context7, Fetch and Memory MCP servers; REST API review and incident post-mortem
-                skills; Security and System Architect bots — install/uninstall in one click from
-                Settings → Integrations.
-              </p>
-            </article>
-            <article class="card">
-              <h3>MCP gateway</h3>
-              <p>
-                Other agents can use GLM Desktop as a read-only MCP server: web search/fetch,
-                memory, sessions, bots, prompts, indexed documents and persisted missions.
-              </p>
-            </article>
-            <article class="card">
-              <h3>Providers &amp; connectors</h3>
-              <p>
-                Ollama, OpenAI-compatible, Anthropic, Google Gemini, plus 15 service connectors
-                with read-only defaults and explicit approval before every send.
-              </p>
-            </article>
+          <div class="features">
+        <article class="card"><h3>Missions & agents</h3><p>Task DAGs, isolated Git worktrees, plan critique, deterministic verification and failure recovery.</p></article>
+        <article class="card"><h3>Assistant local</h3><p>Ollama or compatible providers, 62 tools, streaming, Markdown/GFM and Mermaid.</p></article>
+        <article class="card"><h3>Documents & RAG</h3><p>Hybrid search, cited sources, OCR, type filters and Markdown export.</p></article>
+        <article class="card"><h3>Automatisations & API</h3><p>Cron, conditional webhooks, local OpenAI-compatible API and headless mission queue.</p></article>
+        <article class="card"><h3>Données & sécurité</h3><p>SQLite WAL, age-encrypted backups, local vault, sealed audit, snapshots and retention.</p></article>
+        <article class="card"><h3>Interface</h3><p>Ctrl+K palette with favorites, themes, Git Studio, Piper/Whisper voice and image gallery.</p></article>
           </div>
         </div>
       </section>
@@ -542,68 +228,85 @@
       <section class="block" id="install">
         <div class="container">
           <div class="section-head">
-            <h2>Install GLM Desktop</h2>
-            <p>Official channels: local Arch package and x86_64 AppImage (glibc ≥ 2.39). Releases are signed with GPG and Minisign.</p>
+            <p class="kicker">Install</p>
+            <h2>Up and running in a minute</h2>
+            <p>Choose the automatic script or a manual package.</p>
           </div>
-          <div class="install-grid">
-            <article class="install">
-              <h3>One command (Arch / Omarchy / BigLinux)</h3>
-              <pre><code>curl -fsSL https://raw.githubusercontent.com/actionazero/glm-desktop/main/scripts/install.sh | bash</code></pre>
-              <p class="section-head" style="margin: 12px 0 0">
-                Installs dependencies, Ollama, <code>gemma4:e2b</code> (default planner/worker),
-                <code>lfm3:1.7b</code>, <code>nomic-embed-text</code>, GLM Desktop, OpenCode,
-                Whisper/Piper and initial configuration.
-              </p>
-            </article>
-            <article class="install">
-              <h3>Manual package</h3>
-              <pre><code>git clone https://github.com/actionazero/glm-desktop.git
+          <div class="install">
+        <article class="card">
+          <h3>Automatic script</h3>
+          <div class="code-wrap"><pre><code>curl -fsSL https://raw.githubusercontent.com/actionazero/glm-desktop/main/scripts/install.sh | bash</code></pre><button class="copy" type="button" data-copied="Copied">Copy</button></div>
+          <p class="note">Installs dependencies, Ollama, local models and GLM Desktop.</p>
+        </article>
+        <article class="card">
+          <h3>Arch package</h3>
+          <div class="code-wrap"><pre><code>git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.39.0-1-x86_64.pkg.tar.zst
-glm --version
-glm doctor</code></pre>
-            </article>
+pkexec pacman -U glm-desktop-2.39.0-1-x86_64.pkg.tar.zst</code></pre><button class="copy" type="button" data-copied="Copied">Copy</button></div>
+        </article>
+        <article class="card">
+          <h3>x86_64 AppImage</h3>
+          <div class="code-wrap"><pre><code>chmod +x GLM-Desktop_2.39.0_amd64.AppImage
+./GLM-Desktop_2.39.0_amd64.AppImage</code></pre><button class="copy" type="button" data-copied="Copied">Copy</button></div>
+        </article>
           </div>
+          <p class="note">Linux x86_64 · AppImage: glibc ≥ 2.39 · Ollama for local models.</p>
         </div>
       </section>
 
       <section class="block" id="docs">
         <div class="container">
           <div class="section-head">
-            <h2>Documentation</h2>
-            <p>Detailed documentation is maintained in French in the repository; an English README is available for a quick overview.</p>
+            <p class="kicker">Verification & documentation</p>
+            <h2>Trustworthy and verifiable</h2>
           </div>
-          <div class="chips">
-            <a class="chip" href="https://github.com/actionazero/glm-desktop/blob/main/README.en.md" rel="noopener">README English</a>
-            <a class="chip" href="https://github.com/actionazero/glm-desktop/blob/main/docs/MODULES.md" rel="noopener">Scope &amp; modules</a>
-            <a class="chip" href="https://github.com/actionazero/glm-desktop/blob/main/docs/BENCHMARK.md" rel="noopener">Benchmarks</a>
-            <a class="chip" href="https://github.com/actionazero/glm-desktop/blob/main/docs/ADAPTERS.md" rel="noopener">17 adapters</a>
-            <a class="chip" href="https://github.com/actionazero/glm-desktop/blob/main/docs/PROVIDERS.md" rel="noopener">Providers &amp; connectors</a>
-            <a class="chip" href="https://github.com/actionazero/glm-desktop/blob/main/docs/ARCHITECTURE.md" rel="noopener">Architecture</a>
-            <a class="chip" href="https://github.com/actionazero/glm-desktop/blob/main/docs/HEADLESS.md" rel="noopener">Headless &amp; systemd</a>
-            <a class="chip" href="https://github.com/actionazero/glm-desktop/blob/main/docs/CHANGELOG.md" rel="noopener">Changelog</a>
-            <a class="chip" href="https://github.com/actionazero/glm-desktop/blob/main/SECURITY.md" rel="noopener">Security</a>
+          <div class="split">
+            <div class="card">
+              <p class="note" style="margin-top:0">Every release is signed with GPG and Minisign, with SHA256 sums and a CycloneDX SBOM.</p>
+              <p class="fingerprint">Signing key: <code>80BFCF2C57ECCA6EC728531552DB0B50708621F0</code></p>
+              <div class="code-wrap"><pre><code>gpg --import packaging/glm-desktop-signing.asc
+sha256sum -c SHA256SUMS</code></pre><button class="copy" type="button" data-copied="Copied">Copy</button></div>
+              <p class="note"><a href="https://github.com/actionazero/glm-desktop/blob/main/docs/RELEASE.md" rel="noopener" style="color:var(--accent-2)">Verification and release guide →</a></p>
+            </div>
+            <ul class="docs">
+          <li><a href="docs/GLM-Desktop-Mode-d-emploi-complet.pdf"><span>→</span>Full manual (FR, PDF)</a></li>
+          <li><a href="https://github.com/actionazero/glm-desktop/blob/main/README.en.md"><span>→</span>README</a></li>
+          <li><a href="https://github.com/actionazero/glm-desktop/blob/main/docs/ARCHITECTURE.md"><span>→</span>Architecture</a></li>
+          <li><a href="https://github.com/actionazero/glm-desktop/blob/main/docs/HEADLESS.md"><span>→</span>API headless</a></li>
+          <li><a href="https://github.com/actionazero/glm-desktop/blob/main/docs/PLUGIN_GUIDE.md"><span>→</span>Plugins</a></li>
+          <li><a href="https://github.com/actionazero/glm-desktop/blob/main/docs/CHANGELOG.md"><span>→</span>Changelog</a></li>
+            </ul>
           </div>
         </div>
       </section>
     </main>
 
-    <footer>
+    <footer class="site">
       <div class="container footer-row">
-        <span>
-          <img src="assets/logo.png" alt="" width="20" height="20" style="display: inline; vertical-align: middle; border-radius: 6px" />
-          GLM Desktop 2.39.0 — Action Azero · MIT
-        </span>
+        <span>GLM Desktop 2.39.0 — Action Azero · MIT</span>
         <div class="footer-links">
-          <a href="index.html" hreflang="fr">Français</a>
           <a href="https://github.com/actionazero/glm-desktop" rel="noopener">GitHub</a>
           <a href="https://github.com/actionazero/glm-desktop/releases/latest" rel="noopener">Releases</a>
-          <a href="https://github.com/actionazero/glm-desktop/blob/main/README.en.md" rel="noopener">README EN</a>
-          <a href="GLM-Desktop-Mode-d-emploi-complet.pdf">Manual (FR)</a>
-          <a href="https://github.com/actionazero/glm-desktop/blob/main/LICENSE" rel="noopener">License</a>
+          <a href="https://github.com/actionazero/glm-desktop/blob/main/SECURITY.md" rel="noopener">Security</a>
+          <a href="index.html" hreflang="fr">Français</a>
         </div>
       </div>
     </footer>
+
+<script>
+document.querySelectorAll(".copy").forEach((button) => {
+  button.addEventListener("click", async () => {
+    const code = button.parentElement?.querySelector("code");
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code.textContent || "");
+      const label = button.textContent;
+      button.textContent = button.dataset.copied || "OK";
+      setTimeout(() => { button.textContent = label; }, 1500);
+    } catch (_) { /* presse-papiers indisponible */ }
+  });
+});
+</script>
   </body>
 </html>
