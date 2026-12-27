@@ -209,7 +209,130 @@ pub struct DataDoctorReport {
 
 /// Préfixe et rétention des instantanés créés avant `VACUUM`/`ANALYZE`.
 pub const PRECOMPACT_PREFIX: &str = "glm-precompact-";
+pub const PREMIGRATION_PREFIX: &str = "glm-pre-migration-";
 pub const PRECOMPACT_KEEP: usize = 5;
+pub const SNAPSHOT_KEEP_SETTING: &str = "backup.snapshotKeep";
+pub const SNAPSHOT_KEEP_MAX: usize = 20;
+
+fn snapshot_keep(db: &Db) -> usize {
+    db.get_setting(SNAPSHOT_KEEP_SETTING)
+        .ok()
+        .flatten()
+        .and_then(|value| value.trim().parse::<usize>().ok())
+        .map(|value| value.clamp(1, SNAPSHOT_KEEP_MAX))
+        .unwrap_or(PRECOMPACT_KEEP)
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MaintenanceSnapshotInfo {
+    pub name: String,
+    pub kind: String,
+    pub bytes: u64,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MaintenanceSnapshotInspection {
+    pub info: MaintenanceSnapshotInfo,
+    pub inspection: SnapshotInspection,
+}
+
+fn snapshot_created_at(metadata: &std::fs::Metadata) -> i64 {
+    metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn snapshot_kind(name: &str) -> Option<&'static str> {
+    if name.starts_with(PRECOMPACT_PREFIX) && name.ends_with(".db") {
+        Some("precompact")
+    } else if name.starts_with(PREMIGRATION_PREFIX) && name.ends_with(".db") {
+        Some("premigration")
+    } else {
+        None
+    }
+}
+
+fn maintenance_snapshots_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("backups")
+}
+
+/// Liste les snapshots de maintenance et applique la rétention configurée.
+pub(crate) fn list_maintenance_snapshots_at(
+    data_dir: &Path,
+    keep: usize,
+) -> Result<Vec<MaintenanceSnapshotInfo>, String> {
+    let directory = maintenance_snapshots_dir(data_dir);
+    std::fs::create_dir_all(&directory)
+        .map_err(|error| format!("Dossier de sauvegarde inaccessible : {error}"))?;
+    let keep = keep.clamp(1, SNAPSHOT_KEEP_MAX);
+    let _ = glm_memory::backup::rotate_backups(&directory, PRECOMPACT_PREFIX, keep);
+    let _ = glm_memory::backup::rotate_backups(&directory, PREMIGRATION_PREFIX, keep);
+    let mut snapshots = Vec::new();
+    let entries = std::fs::read_dir(&directory)
+        .map_err(|error| format!("Lecture des snapshots impossible : {error}"))?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|value| value.to_str()) else {
+            continue;
+        };
+        let Some(kind) = snapshot_kind(name) else {
+            continue;
+        };
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        snapshots.push(MaintenanceSnapshotInfo {
+            name: name.to_string(),
+            kind: kind.to_string(),
+            bytes: metadata.len(),
+            created_at: snapshot_created_at(&metadata),
+        });
+    }
+    snapshots.sort_by(|left, right| {
+        right
+            .created_at
+            .cmp(&left.created_at)
+            .then_with(|| right.name.cmp(&left.name))
+    });
+    Ok(snapshots)
+}
+
+fn resolve_maintenance_snapshot(data_dir: &Path, name: &str) -> Result<PathBuf, String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty()
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed == "."
+        || trimmed == ".."
+        || snapshot_kind(trimmed).is_none()
+    {
+        return Err("Nom de snapshot invalide.".into());
+    }
+    let path = maintenance_snapshots_dir(data_dir).join(trimmed);
+    if !path.is_file() {
+        return Err("Snapshot introuvable.".into());
+    }
+    Ok(path)
+}
+
+fn snapshot_info(path: &Path, name: &str, kind: &str) -> Result<MaintenanceSnapshotInfo, String> {
+    let metadata = std::fs::metadata(path).map_err(|error| error.to_string())?;
+    Ok(MaintenanceSnapshotInfo {
+        name: name.to_string(),
+        kind: kind.to_string(),
+        bytes: metadata.len(),
+        created_at: snapshot_created_at(&metadata),
+    })
+}
 
 /// Crée un instantané SQLite cohérent avant compaction dans
 /// `<data_dir>/backups/` et applique la rotation des 5 derniers fichiers.
@@ -219,7 +342,8 @@ pub(crate) fn create_precompact_backup(db: &Db, data_dir: &Path) -> Result<(Path
         .map_err(|error| format!("Dossier de sauvegarde inaccessible : {error}"))?;
     let target = directory.join(format!("{PRECOMPACT_PREFIX}{}.db", now_ms()));
     db.backup_to(&target).map_err(|error| error.to_string())?;
-    let _ = glm_memory::backup::rotate_backups(&directory, PRECOMPACT_PREFIX, PRECOMPACT_KEEP);
+    let keep = snapshot_keep(db);
+    let _ = glm_memory::backup::rotate_backups(&directory, PRECOMPACT_PREFIX, keep);
     let bytes = std::fs::metadata(&target)
         .map_err(|error| format!("Sauvegarde pré-compaction illisible : {error}"))?
         .len();
@@ -1921,6 +2045,78 @@ pub fn backup_compact(
     Ok(report)
 }
 
+/// Liste les snapshots de maintenance (`glm-precompact-*`, `glm-pre-migration-*`).
+#[tauri::command(async)]
+pub fn maintenance_snapshots_list(
+    state: tauri::State<'_, crate::state::AppState>,
+) -> Result<Vec<MaintenanceSnapshotInfo>, String> {
+    let data_dir = glm_core::data_dir();
+    let keep = snapshot_keep(&state.db);
+    list_maintenance_snapshots_at(&data_dir, keep)
+}
+
+/// Inspecte un snapshot (intégrité, schéma, compteurs, conflits).
+#[tauri::command(async)]
+pub fn maintenance_snapshot_inspect(
+    state: tauri::State<'_, crate::state::AppState>,
+    name: String,
+) -> Result<MaintenanceSnapshotInspection, String> {
+    let data_dir = glm_core::data_dir();
+    let path = resolve_maintenance_snapshot(&data_dir, &name)?;
+    let kind = snapshot_kind(name.trim()).unwrap_or("precompact");
+    let info = snapshot_info(&path, name.trim(), kind)?;
+    let inspection = state
+        .db
+        .inspect_snapshot(&path)
+        .map_err(|error| error.to_string())?;
+    Ok(MaintenanceSnapshotInspection { info, inspection })
+}
+
+/// Restaure un snapshot dans la base vivante (écrasement avec migration si besoin).
+#[tauri::command(async)]
+pub fn maintenance_snapshot_restore(
+    state: tauri::State<'_, crate::state::AppState>,
+    name: String,
+) -> Result<glm_memory::backup::RestoreSummary, String> {
+    let data_dir = glm_core::data_dir();
+    let path = resolve_maintenance_snapshot(&data_dir, &name)?;
+    state
+        .db
+        .restore_snapshot(&path, glm_memory::backup::RestoreMode::Overwrite)
+        .map_err(|error| error.to_string())
+}
+
+/// Copie un snapshot vers un fichier choisi par l'utilisateur.
+#[tauri::command(async)]
+pub fn maintenance_snapshot_export(name: String, target: String) -> Result<String, String> {
+    let data_dir = glm_core::data_dir();
+    let source = resolve_maintenance_snapshot(&data_dir, &name)?;
+    let target = target.trim();
+    if target.is_empty() {
+        return Err("Chemin d'export requis.".into());
+    }
+    let target_path = PathBuf::from(target);
+    if let Some(parent) = target_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| format!("Dossier d'export inaccessible : {error}"))?;
+        }
+    }
+    std::fs::copy(&source, &target_path)
+        .map_err(|error| format!("Export du snapshot impossible : {error}"))?;
+    Ok(target_path.to_string_lossy().into_owned())
+}
+
+/// Supprime un snapshot de maintenance.
+#[tauri::command(async)]
+pub fn maintenance_snapshot_delete(name: String) -> Result<bool, String> {
+    let data_dir = glm_core::data_dir();
+    let path = resolve_maintenance_snapshot(&data_dir, &name)?;
+    std::fs::remove_file(path)
+        .map(|_| true)
+        .map_err(|error| format!("Suppression du snapshot impossible : {error}"))
+}
+
 #[cfg(test)]
 const TEST_PASSPHRASE: &str = "phrase-de-passe-test";
 
@@ -2923,5 +3119,50 @@ mod real_db_proof {
         let latest_name = latest.file_name().unwrap().to_string_lossy().into_owned();
         assert!(names.last().is_some());
         assert!(latest_name.starts_with(PRECOMPACT_PREFIX));
+    }
+
+    #[test]
+    fn maintenance_snapshot_helpers_list_rotate_export_and_delete() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let db = Db::open(dir.path().join("glm.db")).expect("db");
+        let (compact, _) = create_precompact_backup(&db, dir.path()).expect("compact");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        let backups = dir.path().join("backups");
+        let migration = backups.join("glm-pre-migration-v45-1700000000000.db");
+        db.backup_to(&migration).expect("migration snapshot");
+        for _ in 0..4 {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            create_precompact_backup(&db, dir.path()).expect("backup");
+        }
+        let listed = list_maintenance_snapshots_at(dir.path(), 3).expect("list");
+        assert_eq!(
+            listed
+                .iter()
+                .filter(|item| item.kind == "precompact")
+                .count(),
+            3
+        );
+        assert_eq!(
+            listed
+                .iter()
+                .filter(|item| item.kind == "premigration")
+                .count(),
+            1
+        );
+        let survivor = listed
+            .iter()
+            .find(|item| item.kind == "precompact")
+            .expect("survivor");
+        let resolved = resolve_maintenance_snapshot(dir.path(), &survivor.name).expect("resolve");
+        assert!(resolved.exists());
+        assert!(resolve_maintenance_snapshot(dir.path(), "../glm.db").is_err());
+        let export_target = dir.path().join("export").join("snapshot.db");
+        std::fs::create_dir_all(export_target.parent().unwrap()).expect("export dir");
+        std::fs::copy(&resolved, &export_target).expect("copy");
+        assert!(export_target.exists());
+        std::fs::remove_file(&resolved).expect("delete");
+        assert!(resolve_maintenance_snapshot(dir.path(), &survivor.name).is_err());
+        let _ = compact;
+        let _ = snapshot_kind("glm-precompact-1.db");
     }
 }

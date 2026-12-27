@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GLM Desktop 2.38.0 — Mode d'emploi complet</title>
+    <title>GLM Desktop 2.39.0 — Mode d'emploi complet</title>
     <style>
       @page {
         size: A4;
@@ -268,7 +268,7 @@
       }
 
       .palette-page .shot.narrow img {
-        width: 42%;
+        width: 34%;
       }
       .palette-page .lead {
         font-size: 9pt;
@@ -297,9 +297,9 @@
         line-height: 1.32;
       }
       .palette-page .callout {
-        padding: 1.8mm 2.8mm;
-        margin: 1.6mm 0;
-        font-size: 8pt;
+        padding: 1.4mm 2.6mm;
+        margin: 1mm 0;
+        font-size: 7.8pt;
       }
       .dense .shot.narrow img {
         width: 56%;
@@ -368,6 +368,28 @@
         padding: 2mm 3mm;
         margin: 1.5mm 0;
         font-size: 7.8pt;
+      }
+
+      .documents-guide-page .card p,
+      .documents-guide-page .card li {
+        font-size: 8pt;
+        line-height: 1.3;
+      }
+      .documents-guide-page .table-compact {
+        font-size: 7.6pt;
+        line-height: 1.25;
+      }
+      .security-page .card p,
+      .security-page .card li {
+        font-size: 7.2pt;
+        line-height: 1.2;
+      }
+      .security-page .table-compact {
+        font-size: 7pt;
+        line-height: 1.2;
+      }
+      .security-page .card {
+        padding: 2.2mm 2.8mm;
       }
 
       .card.dark {
@@ -853,7 +875,7 @@
         </div>
 
         <p class="kicker">Mode d'emploi complet</p>
-        <h1>GLM Desktop <span class="version">2.38.0</span><br />pas à pas</h1>
+        <h1>GLM Desktop <span class="version">2.39.0</span><br />pas à pas</h1>
         <p class="cover-lead">
           Missions internes, planificateur DAG, flotte d'agents, MCP et outils, 36 compétences
           intégrées, RAG, mémoire, voix, images et sauvegardes — le guide illustré de toutes les
@@ -874,11 +896,11 @@
         </div>
         <div class="cover-foot">
           <span><strong>Interface d'accueil</strong> — thème Graphite Aurora</span>
-          <span>Captures réalisées avec GLM Desktop 2.38.0</span>
+          <span>Captures réalisées avec GLM Desktop 2.39.0</span>
         </div>
         <div class="cover-foot" style="margin-top: 2.5mm">
           <span>Assistant IA local · Tauri 2 + Rust + React 19</span>
-          <span>Version du guide : 2.38.0 · 27 décembre 2026</span>
+          <span>Version du guide : 2.39.0 · 27 décembre 2026</span>
         </div>
       </div>
     </section>
@@ -887,14 +909,14 @@
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Mode d'emploi · Navigation</span>
         </div>
         <div class="content">
           <p class="kicker">Navigation</p>
           <h1>Sommaire</h1>
           <p class="lead">
-            Tout le mode d'emploi de GLM Desktop 2.38.0, du premier lancement aux missions
+            Tout le mode d'emploi de GLM Desktop 2.39.0, du premier lancement aux missions
             d'agents et à la sauvegarde.
           </p>
 
@@ -906,7 +928,7 @@
           </div>
 
           <div class="toc-grid">
-            <div class="toc-item"><span class="toc-num">—</span><div class="toc-text"><strong>Avant-propos — Nouveautés 2.38.0</strong><span>Changements récents et parcours du guide</span></div><span class="toc-page">03</span></div>
+            <div class="toc-item"><span class="toc-num">—</span><div class="toc-text"><strong>Avant-propos — Nouveautés 2.39.0</strong><span>Changements récents et parcours du guide</span></div><span class="toc-page">03</span></div>
             <div class="toc-item"><span class="toc-num">01</span><div class="toc-text"><strong>Découvrir GLM Desktop</strong><span>Local-first, missions et agents supervisés</span></div><span class="toc-page">05</span></div>
             <div class="toc-item"><span class="toc-num">02</span><div class="toc-text"><strong>L'interface en un coup d'œil</strong><span>Navigation, barre supérieure, composeur</span></div><span class="toc-page">06</span></div>
             <div class="toc-item"><span class="toc-num">02+</span><div class="toc-text"><strong>Mode Essentiel / Avancé et navigation</strong><span>Vues étendues, palette et raccourcis</span></div><span class="toc-page">07</span></div>
@@ -944,12 +966,12 @@
             <strong>Comment lire ce guide.</strong> Les chapitres suivent le parcours utilisateur, de
             l'interface aux missions et à la sauvegarde. Les encadrés verts donnent un raccourci ou
             une bonne pratique ; les orange signalent un prérequis ; les rouges rappellent un
-            garde-fou de sécurité. Les captures montrent GLM Desktop 2.38.0 avec des données de
+            garde-fou de sécurité. Les captures montrent GLM Desktop 2.39.0 avec des données de
             démonstration.
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 2 / 36</span>
         </div>
       </div>
@@ -959,23 +981,24 @@
     <section class="page avant-propos-main">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Avant-propos · Nouveautés</span>
         </div>
         <div class="content">
           <p class="kicker">Avant-propos</p>
-          <h1>Nouveautés 2.38.0</h1>
+          <h1>Nouveautés 2.39.0</h1>
           <p class="lead">
-            GLM Desktop 2.38.0 ajoute la <strong>relance et le suivi de la file headless</strong>
-            (<code>POST /v1/mission-requests/{id}/retry</code>, filtre par statut, lien vers la
-            mission liée), le <strong>comparateur de plan édité</strong> et la <strong>gestion des
-            modèles</strong> (mise à jour/renommage, duplication, compteur d'utilisation, schéma
-            SQLite v46), le <strong>journal webhook filtrable</strong> (statut, période, rejeu
-            groupé des échecs, purge &gt; 30 jours, copie ID/payload), les <strong>Documents par
-            type</strong> (filtre <code>kind</code>, regroupement, export Markdown, effacement de
-            l'historique), le <strong>stockage plugins portable</strong> (export/import JSON en
-            fusion ou remplacement) et la <strong>palette</strong> (favoris épinglés, filtre
-            favoris, section Récents).
+            GLM Desktop 2.39.0 ajoute la <strong>gestion des snapshots de maintenance</strong>
+            (inspecter, restaurer, exporter, supprimer, rétention configurable), la
+            <strong>rétention des données</strong> (sessions/messages, audit, webhooks, demandes
+            API, images ; aperçu, purge confirmée et purge automatique au démarrage), la
+            <strong>sélection multiple et le tri des Documents</strong> (réindexation/suppression
+            groupées, filtre statut), les <strong>conditions de déclenchement webhook</strong>
+            (règles sur le payload JSON, motif « ignoré par condition »), les <strong>modèles de
+            missions étiquetés</strong> (recherche/filtre par tag, bibliothèque JSON
+            export/import, lancement direct, schéma SQLite v47) et les <strong>actions directes
+            de la palette</strong> (lancer une automatisation, compteurs file headless, effacer
+            l'historique Documents).
           </p>
 
           <div class="grid-2">
@@ -1007,7 +1030,9 @@
                 duplication et compteur d'utilisation des modèles (<code>mission_templates</code>,
                 schéma v46), relance des demandes <code>failed</code>/<code>canceled</code>
                 (<code>POST /v1/mission-requests/{id}/retry</code>), filtre par statut et lien vers
-                la mission liée. Côté agents :
+                la mission liée. Nouveautés 2.39 : étiquettes de modèles (schéma v47), recherche et
+                filtre par tag, export/import de toute la bibliothèque JSON et lancement direct
+                d'un modèle depuis l'aperçu. Côté agents :
                 <code>git_commit</code>, <code>git_branch</code>, <code>git_stash</code>,
                 <code>apply_patch</code> et <code>run_tests</code> — 62 outils au total.
               </p>
@@ -1017,10 +1042,10 @@
               <p>
                 L'index Tree-sitter (Rust, Python, JS/TS/TSX, Go, Java, Ruby, C, C++, Bash) stocke
                 les embeddings locaux de chaque symbole, la table <code>code_references</code> (usages
-                et définitions) et les docstrings dans les embeddings. Schéma v46 : les tables
-                <code>mission_requests</code> (v44) et <code>mission_templates</code> (v45,
-                colonnes d'usage <code>updated_at</code>/<code>usage_count</code>/<code>last_used_at</code>
-                en v46) portent la file headless et les modèles ; la colonne <code>code_symbols.doc</code>
+                et définitions) et les docstrings dans les embeddings. Schéma v47 : les tables
+                <code>mission_requests</code> (v44) et <code>mission_templates</code> (v45–47,
+                usage et étiquettes <code>tags</code>), et <code>webhook_deliveries.skipped_reason</code>
+                (v47) ; la colonne <code>code_symbols.doc</code>
                 persiste les docstrings (relues et formatées par
                 <code>code_search</code>) et <code>code_index_meta</code> mémorise la version
                 d'index par dépôt pour une réindexation unique après changement de format ou de
@@ -1052,7 +1077,7 @@
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 3 / 36</span>
         </div>
       </div>
@@ -1062,7 +1087,7 @@
     <section class="page avant-propos-suite">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Avant-propos · Nouveautés (suite)</span>
         </div>
         <div class="content">
@@ -1105,8 +1130,10 @@
                 Réglages → Données. Nouveautés 2.36/2.37 : bouton « Optimiser la base »
                 (<code>backup_compact</code> : snapshot préalable <code>glm-precompact-*.db</code>
                 ×5, <code>VACUUM</code> + <code>ANALYZE</code>, checkpoint WAL, durée et tailles
-                base/WAL/sauvegarde, contrôles d'intégrité avant/après). Audit
-                chaîné, rédaction des secrets, observabilité,
+                base/WAL/sauvegarde, contrôles d'intégrité avant/après). Nouveautés 2.39 : gestion
+                des snapshots de maintenance (inspecter, restaurer, exporter, supprimer, rétention
+                1–20) et rétention configurable des données avec aperçu, purge confirmée et purge
+                automatique au démarrage. Audit chaîné, rédaction des secrets, observabilité,
                 <code>glm serve</code> multi-jetons/TLS et <strong>jetons à portées</strong>
                 (<code>read</code>/<code>write</code>/<code>missions</code>) ; releases signées GPG
                 et Minisign.
@@ -1153,7 +1180,10 @@
                 <code>failed</code>/<code>canceled</code> → <code>queued</code>), et journal
                 webhook filtrable par statut HTTP et période (24 h/7 j/30 j) avec rejeu groupé des
                 échecs (<code>automation_webhook_replay_failures</code>), purge des livraisons de
-                plus de 30 jours et copie de l'ID ou du payload.
+                plus de 30 jours et copie de l'ID ou du payload. Nouveautés 2.39 : conditions de
+                déclenchement sur le payload JSON (chemin, égal/contient/commence par/existe, 20
+                règles max) évaluées avant exécution, avec motif « ignoré par condition » dans le
+                journal et sans rejeu automatique.
               </p>
             </div>
           <div class="grid-2 mt-3">
@@ -1163,7 +1193,7 @@
 curl -fsSL https://raw.githubusercontent.com/actionazero/glm-desktop/main/scripts/install.sh | bash
 
 # Vérifier l'installation
-glm --version   # glm 2.38.0
+glm --version   # glm 2.39.0
 glm doctor      # matériel, Ollama, agents, outils</pre>
               <p class="muted" style="font-size:8pt;margin-top:1.8mm">
                 Options : <code>--dry-run</code>, <code>--skip-models</code>,
@@ -1203,12 +1233,12 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
 
           <div class="callout tip" style="margin-top:2mm">
-            <strong>Qualité 2.38.0 :</strong> 773 tests Rust, 393 tests front, 61 tests E2E,
+            <strong>Qualité 2.39.0 :</strong> 776 tests Rust, 399 tests front, 66 tests E2E,
             lint/clippy et audits OK. Releases signées GPG et Minisign.
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 4 / 36</span>
         </div>
       </div>
@@ -1218,7 +1248,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 01 · Découvrir GLM Desktop</span>
         </div>
         <div class="content">
@@ -1226,7 +1256,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           <h1>Découvrir GLM Desktop</h1>
           <p class="lead">
             GLM Desktop est un assistant IA local pour Linux, pensé pour Omarchy et BigLinux (KDE
-            Plasma) : interface Tauri 2 + React 19, cœur Rust, base SQLite v46, aucun compte et
+            Plasma) : interface Tauri 2 + React 19, cœur Rust, base SQLite v47, aucun compte et
             aucune télémétrie. Rien ne quitte votre machine sans un provider configuré ou une
             action approuvée.
           </p>
@@ -1312,7 +1342,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
               <div class="card" style="padding:2.4mm">
                 <h4>Données</h4>
                 <p style="font-size:7.9pt">
-                  SQLite v46 · Secret Service · <code>~/.local/share/glm-desktop</code>
+                  SQLite v47 · Secret Service · <code>~/.local/share/glm-desktop</code>
                 </p>
               </div>
               <div class="card" style="padding:2.4mm">
@@ -1331,7 +1361,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 5 / 36</span>
         </div>
       </div>
@@ -1341,7 +1371,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 02 · L'interface en un coup d'œil</span>
         </div>
         <div class="content">
@@ -1413,7 +1443,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 6 / 36</span>
         </div>
       </div>
@@ -1423,7 +1453,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 02 · Suite — Mode Essentiel / Avancé</span>
         </div>
         <div class="content">
@@ -1502,7 +1532,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 7 / 36</span>
         </div>
       </div>
@@ -1512,7 +1542,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 03 · Converser efficacement</span>
         </div>
         <div class="content">
@@ -1589,7 +1619,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 8 / 36</span>
         </div>
       </div>
@@ -1599,7 +1629,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page palette-page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 04 · Palette Ctrl+K et raccourcis</span>
         </div>
         <div class="content">
@@ -1633,7 +1663,10 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
             immédiatement et « Réglages : Voix » ouvre la section Voix. Depuis 2.38, une étoile
             épingle/désépingle les actions rapides (favoris persistants, filtre « Favoris
             uniquement ») et une section « Récents » liste les 5 dernières actions exécutées.
-            Les groupes des vues étendues (symboles, Git) sont masqués.
+            Depuis 2.39, un bouton « Lancer » exécute directement une automatisation activée,
+            l'action « File headless » affiche les compteurs en file/échecs et ouvre le panneau
+            « Demandes API » dans Missions, et « Effacer l'historique des recherches Documents »
+            vide l'historique local. Les groupes des vues étendues (symboles, Git) sont masqués.
           </p>
 
           <table class="table-compact">
@@ -1694,7 +1727,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 9 / 36</span>
         </div>
       </div>
@@ -1704,7 +1737,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 05 · Bots compagnons (Dots)</span>
         </div>
         <div class="content">
@@ -1806,7 +1839,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 10 / 36</span>
         </div>
       </div>
@@ -1816,7 +1849,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 06 · Compétences intégrées</span>
         </div>
         <div class="content">
@@ -1906,7 +1939,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 11 / 36</span>
         </div>
       </div>
@@ -1916,7 +1949,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 07 · Serveurs MCP et outils d'agent</span>
         </div>
         <div class="content">
@@ -2025,7 +2058,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 12 / 36</span>
         </div>
       </div>
@@ -2035,7 +2068,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page dense">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 07 · Suite — Routage sûr et approbations</span>
         </div>
         <div class="content">
@@ -2111,7 +2144,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 13 / 36</span>
         </div>
       </div>
@@ -2121,7 +2154,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page dense">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 08 · Connexions aux services</span>
         </div>
         <div class="content">
@@ -2214,7 +2247,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 14 / 36</span>
         </div>
       </div>
@@ -2224,7 +2257,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 09 · Studio Git, fichiers et checkpoints</span>
         </div>
         <div class="content">
@@ -2321,7 +2354,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 15 / 36</span>
         </div>
       </div>
@@ -2331,7 +2364,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page dense">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 10 · Missions internes</span>
         </div>
         <div class="content">
@@ -2404,7 +2437,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 16 / 36</span>
         </div>
       </div>
@@ -2414,7 +2447,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 10 · Suite — Lancer et suivre une mission</span>
         </div>
         <div class="content">
@@ -2462,22 +2495,21 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
             <div>
               <h3>Reprise après redémarrage</h3>
               <p>
-                L'état JSON est persisté dans la table <code>missions</code> (schéma SQLite v46).
+                L'état JSON est persisté dans la table <code>missions</code> (schéma SQLite v47).
                 Au démarrage, les missions actives sont rechargées, les sous-agents interrompus
                 sont repris dans leur worktree avec leur journal, et des marqueurs de commit
                 rendent l'intégration idempotente. Jusqu'à deux reprises par tâche sont tolérées ;
                 le provider et le modèle du lancement sont conservés.
               </p>
               <p>
-                <strong>Modèles, diff et demandes API (2.37/2.38)</strong> : l'aperçu enregistre le
-                plan édité comme modèle réutilisable (<code>mission_templates</code>, schéma v46),
-                l'exporte ou l'importe en JSON, édite le périmètre fichiers, duplique/réinitialise
-                les tâches et valide le DAG localement. Il affiche le diff avec le plan d'origine
-                (tâches ajoutées/supprimées/modifiées, champs et périmètre fichiers) ; les modèles
-                se mettent à jour, se renomment, se dupliquent et comptent leurs utilisations. Le
-                panneau « Demandes API » filtre par statut, ouvre la mission liée, annule les
-                demandes en file et relance les demandes échouées ou annulées ; les demandes
-                traitées sont purgées au-delà de 200 entrées ou 30 jours.
+                <strong>Modèles, diff et demandes API</strong> : l'aperçu enregistre le plan édité
+                comme modèle (<code>mission_templates</code>, schéma v47) avec étiquettes,
+                recherche/filtre par tag, bibliothèque JSON, lancement direct, périmètre fichiers,
+                duplication/réinitialisation et validation DAG locale. Il affiche le diff avec le
+                plan d'origine ; les modèles se mettent à jour, se renomment, se dupliquent et
+                comptent leurs utilisations. Le panneau « Demandes API » filtre par statut, ouvre
+                la mission liée, annule ou relance les demandes et purge les traitées au-delà de
+                200 entrées ou 30 jours.
               </p>
               <h3 class="mt-3">Réglages de la Flotte</h3>
               <table class="table-compact">
@@ -2503,7 +2535,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 17 / 36</span>
         </div>
       </div>
@@ -2513,7 +2545,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 11 · Flotte d'agents et sous-agents</span>
         </div>
         <div class="content">
@@ -2568,7 +2600,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
               </ul>
             </div>
             <div class="card">
-              <h3>Registre 2.38.0</h3>
+              <h3>Registre 2.39.0</h3>
               <p>
                 Les 17 adaptateurs intégrés sont tous routables et validés par une mission réelle
                 dans le registre. Les agents exigeant un compte éditeur (Amp, Cursor CLI, Kiro
@@ -2591,7 +2623,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 18 / 36</span>
         </div>
       </div>
@@ -2601,7 +2633,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page dense">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 12 · Planificateur, benchmark et modèles locaux</span>
         </div>
         <div class="content">
@@ -2687,7 +2719,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 19 / 36</span>
         </div>
       </div>
@@ -2697,7 +2729,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 13 · Automatisations et bibliothèque de prompts</span>
         </div>
         <div class="content">
@@ -2716,7 +2748,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
                 <li><strong>Créneau</strong> : choisissez la planification, le modèle, le prompt et les éventuelles pièces jointes.</li>
                 <li><strong>Exécution</strong> : le scheduler lance la tâche, historise le résultat, les dates et les erreurs.</li>
                 <li><strong>Suivi</strong> : la vue Automatisations affiche le prochain passage, le dernier run et son statut ; les événements arrivent en direct.</li>
-                <li><strong>Déclencheurs</strong> : cron, intervalle, connexion, fichier, fin de mission (<code>done</code>/<code>failed</code>/<code>canceled</code>/<code>any</code>) et webhook local sécurisé (jeton Secret Service, payload JSON assaini injecté au contexte, historique des livraisons filtrable par statut HTTP et période, rejeu groupé des échecs, purge &gt; 30 jours, copie ID/payload, rotation depuis la fiche et journal d'audit).</li>
+                <li><strong>Déclencheurs</strong> : cron, intervalle, connexion, fichier, fin de mission (<code>done</code>/<code>failed</code>/<code>canceled</code>/<code>any</code>) et webhook local sécurisé (jeton Secret Service, payload JSON assaini injecté au contexte, conditions de déclenchement JSON avec motif « ignoré par condition », historique des livraisons filtrable par statut HTTP et période, rejeu groupé des échecs, purge &gt; 30 jours, copie ID/payload, rotation depuis la fiche et journal d'audit).</li>
                 <li><strong>Actions</strong> : prompt LLM ou lancement d'une mission interne (dépôt, objectif, acceptation, vérification, budget USD).</li>
                 <li><strong>CLI</strong> : <code>glm automations list</code> et <code>glm automations run &lt;id&gt;</code> exécutent une automatisation sans outils.</li>
                 <li><strong>Vue étendue</strong> : masquée en mode Essentiel.</li>
@@ -2761,17 +2793,17 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 20 / 36</span>
         </div>
       </div>
     </section>
 
     <!-- 20 · Chapitre 14 -->
-    <section class="page">
+    <section class="page documents-guide-page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 14 · Documents et RAG local</span>
         </div>
         <div class="content">
@@ -2811,6 +2843,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
                 <li><strong>Recherche lisible (2.36)</strong> : les termes de la requête sont surlignés dans les extraits (<code>&lt;mark&gt;</code>), chaque carte de résultat est cliquable et accessible au clavier pour citer l'extrait, et un bouton « Copier l'extrait » copie chaque résultat ; l'icône d'ouverture externe est conservée.</li>
                 <li><strong>Recherche ciblée (2.37)</strong> : case « Ce document uniquement » dès qu'une citation est active (filtre <code>documentId</code> côté backend), choix du nombre de résultats (5/8/20), historique des 5 dernières recherches, extrait cité surligné et bouton « Copier la référence » (<code>fichier · page · section · chunk #n</code>).</li>
                 <li><strong>Recherche par type (2.38)</strong> : filtre de type de document (<code>kind</code>), résultats regroupés par document avec compteur, export des résultats en Markdown et effacement de l'historique des recherches.</li>
+                <li><strong>Bibliothèque (2.39)</strong> : cases de sélection, actions groupées « Réindexer la sélection » et « Supprimer la sélection », tri par nom/date/taille/type et filtre par statut, compatibles avec la virtualisation.</li>
                 <li><strong>RAG explicite</strong> : l'outil <code>rag_search</code> reste toujours disponible.</li>
               </ul>
             </div>
@@ -2847,7 +2880,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 21 / 36</span>
         </div>
       </div>
@@ -2857,7 +2890,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 15 · Images et Galerie</span>
         </div>
         <div class="content">
@@ -2924,7 +2957,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 22 / 36</span>
         </div>
       </div>
@@ -2934,7 +2967,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 16 · Voix et conversation continue</span>
         </div>
         <div class="content">
@@ -3008,7 +3041,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 23 / 36</span>
         </div>
       </div>
@@ -3018,7 +3051,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 17 · Mémoire et données</span>
         </div>
         <div class="content">
@@ -3068,7 +3101,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
               <h3>Vos données sur la machine</h3>
               <table class="table-compact">
                 <tbody>
-                  <tr><td><strong>Base SQLite v46</strong></td><td><code>~/.local/share/glm-desktop/glm.db</code> — sessions, documents, missions, index de code, leçons, coûts, réglages.</td></tr>
+                  <tr><td><strong>Base SQLite v47</strong></td><td><code>~/.local/share/glm-desktop/glm.db</code> — sessions, documents, missions, index de code, leçons, coûts, réglages.</td></tr>
                   <tr><td><strong>Secrets</strong></td><td>Secret Service (<code>gnome-keyring</code>) : clés API, jetons OAuth, clé de mise à jour. Jamais dans la base.</td></tr>
                   <tr><td><strong>Documents et index</strong></td><td>Stockage local et index FTS5/vecteurs ; purge via Réglages → Mémoire &amp; données.</td></tr>
                   <tr><td><strong>Images et captures</strong></td><td><code>~/.local/share/glm-desktop/images/</code> et <code>screenshots/</code>.</td></tr>
@@ -3091,7 +3124,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 24 / 36</span>
         </div>
       </div>
@@ -3101,7 +3134,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 18 · Coûts et budgets</span>
         </div>
         <div class="content">
@@ -3173,7 +3206,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 25 / 36</span>
         </div>
       </div>
@@ -3183,7 +3216,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 19 · Réglages : Général, Apparence et Providers</span>
         </div>
         <div class="content">
@@ -3239,7 +3272,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 26 / 36</span>
         </div>
       </div>
@@ -3249,7 +3282,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 19 · Suite — Les 18 sections de réglages</span>
         </div>
         <div class="content">
@@ -3278,7 +3311,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
               <tr><td><strong>Images</strong></td><td>Provider local/cloud, URL, modèle, taille, étapes, délai, prompt négatif, provider de vision de repli.</td></tr>
               <tr><td><strong>Serveur local</strong></td><td>Démarrage/arrêt, port 1024–65535, jeton Bearer, allowlist d'outils relayés, exemples curl.</td></tr>
               <tr><td><strong>Importer des conversations</strong></td><td>ChatGPT, Claude ou GLM Desktop en JSON, aperçu avant import et saut des doublons.</td></tr>
-              <tr><td><strong>Confidentialité</strong></td><td>Approbations persistantes révocables, liste noire, politique d'injection, purge des secrets.</td></tr>
+              <tr><td><strong>Confidentialité</strong></td><td>Approbations persistantes révocables, liste noire, politique d'injection, purge des secrets, rétention des données (sessions/messages, audit, webhooks, demandes API, images) avec aperçu et purge.</td></tr>
               <tr><td><strong>Intégrations</strong></td><td>Chargement automatique des compétences, réglages d'intégration, plugins et catalogue signé MCP / compétences / bots.</td></tr>
               <tr><td><strong>Flotte</strong></td><td>Parallélisme, replan, planificateur séparé, thinking, capacité, commande de test, nettoyage des worktrees.</td></tr>
               <tr><td><strong>Connexions</strong></td><td>Intervalle de synchronisation et accès à la vue Connexions.</td></tr>
@@ -3301,7 +3334,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 27 / 36</span>
         </div>
       </div>
@@ -3311,7 +3344,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 20 · Computer Use sur Wayland</span>
         </div>
         <div class="content">
@@ -3380,7 +3413,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 28 / 36</span>
         </div>
       </div>
@@ -3390,7 +3423,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page security-page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 21 · Sécurité, confidentialité et sauvegardes</span>
         </div>
         <div class="content">
@@ -3426,7 +3459,8 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
                 <li><strong>Secrets</strong> : inclus uniquement sur demande explicite et confirmation, à l'intérieur de l'archive chiffrée ; jamais les clés de signature.</li>
                 <li><strong>Inspecter / restaurer</strong> : dry-run (déchiffrement, intégrité, compteurs, conflits), stratégies écraser/fusionner/dupliquer, second opt-in pour les secrets, sauvegarde préalable. Les anciens ZIP v1 non chiffrés restent lisibles.</li>
                 <li><strong>Optimisation de la base</strong> : Réglages → Données → « Optimiser la base » crée d'abord un instantané cohérent <code>backups/glm-precompact-*.db</code> (5 derniers conservés), exécute <code>VACUUM</code> + <code>ANALYZE</code> et <code>PRAGMA wal_checkpoint(TRUNCATE)</code> (<code>backup_compact</code>), vérifie l'intégrité avant/après, puis affiche la taille avant/après, le WAL, la durée, la sauvegarde créée et l'espace libéré.</li>
-                <li><strong>Migrations</strong> : sauvegarde automatique <code>glm-premigration-vN-*.db</code> avant chaque montée de schéma (v46 actuelle).</li>
+                <li><strong>Snapshots de maintenance et rétention (2.39)</strong> : Réglages → Données liste les snapshots <code>glm-precompact-*</code> et <code>glm-pre-migration-*</code> (inspecter, restaurer, exporter, supprimer, rétention 1–20) ; Réglages → Confidentialité configure la rétention des sessions/messages, de l'audit, des livraisons webhook, des demandes API traitées et des images (0 = illimité, aperçu, purge confirmée, purge automatique au démarrage).</li>
+                <li><strong>Migrations</strong> : sauvegarde automatique <code>glm-premigration-vN-*.db</code> avant chaque montée de schéma (v47 actuelle).</li>
               </ul>
             </div>
           </div>
@@ -3436,11 +3470,11 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
             <thead>
               <tr>
                 <th style="width: 22%">Élément</th>
-                <th>Statut en 2.38.0</th>
+                <th>Statut en 2.39.0</th>
               </tr>
             </thead>
             <tbody>
-              <tr><td><strong>Schéma SQLite</strong></td><td>v46 ; file des demandes de mission headless (<code>mission_requests</code>, v44) et modèles de plans (<code>mission_templates</code>, v45 + métadonnées d’usage en v46), index de code (<code>code_files</code>, <code>code_symbols</code> avec embeddings et docstrings persistées <code>doc</code>, <code>code_imports</code>, <code>code_calls</code>, <code>code_references</code>) et marqueur de version par dépôt (<code>code_index_meta</code>), colonnes d'action des automatisations (<code>action_kind</code>, <code>action_config</code>), journal des livraisons webhook (<code>webhook_deliveries</code>, payload expurgé en v43), <code>mission_lessons</code> et chaînage d'audit (<code>prev_hash</code>/<code>hash</code>).</td></tr>
+              <tr><td><strong>Schéma SQLite</strong></td><td>v47 ; file des demandes de mission headless (<code>mission_requests</code>, v44), modèles de plans (<code>mission_templates</code>, v45–47 avec métadonnées d’usage et étiquettes <code>tags</code>), motif d’ignorance webhook (<code>webhook_deliveries.skipped_reason</code>, v47), index de code (<code>code_files</code>, <code>code_symbols</code> avec embeddings et docstrings persistées <code>doc</code>, <code>code_imports</code>, <code>code_calls</code>, <code>code_references</code>) et marqueur de version par dépôt (<code>code_index_meta</code>), colonnes d'action des automatisations (<code>action_kind</code>, <code>action_config</code>), journal des livraisons webhook (<code>webhook_deliveries</code>, payload expurgé en v43), <code>mission_lessons</code> et chaînage d'audit (<code>prev_hash</code>/<code>hash</code>).</td></tr>
               <tr><td><strong>Modèles locaux</strong></td><td><code>gemma4:e2b</code> et <code>lfm3:1.7b</code> retenus ; les anciens modèles 9B/4B/2,5B/0,8B sont retirés.</td></tr>
               <tr><td><strong>YouTube / Studio vidéo</strong></td><td>Retirés en 2.18.1 : crates, commandes CLI, serveurs MCP, compétences, tables et réglages supprimés par migration.</td></tr>
               <tr><td><strong>Suite ArtCraft</strong></td><td>Retirée en 2.18.1 ; le client MCP générique reste disponible pour tout serveur tiers.</td></tr>
@@ -3455,7 +3489,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 29 / 36</span>
         </div>
       </div>
@@ -3465,7 +3499,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 22 · Import, export, CLI glm et serveur local</span>
         </div>
         <div class="content">
@@ -3533,7 +3567,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 30 / 36</span>
         </div>
       </div>
@@ -3543,7 +3577,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Chapitre 23 · Dépannage et diagnostic</span>
         </div>
         <div class="content">
@@ -3609,7 +3643,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 31 / 36</span>
         </div>
       </div>
@@ -3619,7 +3653,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Annexe A · 1/2 — Les 36 compétences intégrées</span>
         </div>
         <div class="content">
@@ -3653,7 +3687,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 32 / 36</span>
         </div>
       </div>
@@ -3663,7 +3697,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Annexe A · 2/2 — Les 36 compétences intégrées</span>
         </div>
         <div class="content">
@@ -3697,7 +3731,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 33 / 36</span>
         </div>
       </div>
@@ -3707,7 +3741,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Annexe B · Bots prédéfinis</span>
         </div>
         <div class="content">
@@ -3762,7 +3796,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 34 / 36</span>
         </div>
       </div>
@@ -3772,7 +3806,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Annexe B · Suite — Les 17 adaptateurs de la flotte</span>
         </div>
         <div class="content">
@@ -3848,7 +3882,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 35 / 36</span>
         </div>
       </div>
@@ -3858,7 +3892,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
     <section class="page">
       <div class="page-inner">
         <div class="topbar">
-          <span class="brand">GLM Desktop 2.38.0</span>
+          <span class="brand">GLM Desktop 2.39.0</span>
           <span>Annexe C · Checklist de démarrage et glossaire</span>
         </div>
         <div class="content">
@@ -3873,7 +3907,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
             <div class="card">
               <h3>Checklist de démarrage</h3>
               <p style="font-size:8.5pt">
-                ✓ <code>glm --version</code> répond <code>glm 2.38.0</code> et
+                ✓ <code>glm --version</code> répond <code>glm 2.39.0</code> et
                 <code>glm doctor</code> est OK.
               </p>
               <p style="font-size:8.5pt">
@@ -3953,7 +3987,7 @@ glm doctor      # matériel, Ollama, agents, outils</pre>
           </div>
         </div>
         <div class="footer">
-          <span>GLM Desktop 2.38.0 — Mode d'emploi</span>
+          <span>GLM Desktop 2.39.0 — Mode d'emploi</span>
           <span>Page 36 / 36</span>
         </div>
       </div>

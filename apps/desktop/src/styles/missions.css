@@ -1032,3 +1032,17 @@
   align-self: flex-start;
   font-size: 11px;
 }
+
+.mission-template-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+.mission-template-tag {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--text-1);
+}

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   diffPlanTasks,
+  parseMissionLibrary,
   parseMissionPlanFile,
+  serializeMissionLibrary,
   serializeMissionPlanFile,
   validatePlanTasks,
 } from "./missionPlan";
-import type { MissionPlanTaskPreview } from "@glm/shared";
+import type { MissionPlanTaskPreview, MissionTemplate } from "@glm/shared";
 
 function task(overrides: Partial<MissionPlanTaskPreview> = {}): MissionPlanTaskPreview {
   return {
@@ -96,5 +98,41 @@ describe("missionPlan — validation et import/export", () => {
     const removed = diffPlanTasks(edited, [edited[0]]);
     expect(removed.removed.map((entry) => entry.id)).toEqual(["t2", "t3"]);
     expect(removed.changed).toEqual([]);
+  });
+
+  it("exporte, analyse et valide une bibliothèque complète de modèles", () => {
+    const template: MissionTemplate = {
+      id: "tpl-1",
+      name: "Correctif",
+      goal: "Corriger",
+      acceptance: "tests verts",
+      requiresVerification: true,
+      plan: { tasks: [task()], integrationStrategy: "séquentiel" },
+      critique: { verdict: "approve", summary: "OK", issues: [] },
+      tags: ["rust", "bug"],
+      createdAt: 1,
+      updatedAt: 1,
+      usageCount: 0,
+      lastUsedAt: null,
+    };
+    const exported = serializeMissionLibrary([template]);
+    const parsed = parseMissionLibrary(exported);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.templates).toHaveLength(1);
+      expect(parsed.templates[0].name).toBe("Correctif");
+      expect(parsed.templates[0].tags).toEqual(["rust", "bug"]);
+      expect(parsed.templates[0].plan.tasks[0].id).toBe("t1");
+    }
+    expect(parseMissionLibrary("x").ok).toBe(false);
+    expect(parseMissionLibrary('{"templates":[{"name":"","plan":{"tasks":[]}}]}').ok).toBe(false);
+    expect(
+      parseMissionLibrary(
+        JSON.stringify({
+          format: "autre",
+          templates: [],
+        }),
+      ).ok,
+    ).toBe(false);
   });
 });

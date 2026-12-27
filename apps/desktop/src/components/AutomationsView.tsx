@@ -25,6 +25,7 @@ import type {
   AutomationTriggerConfig,
   AutomationTriggerKind,
   ConnectionView,
+  WebhookCondition,
   WebhookDelivery,
   WebhookInfo,
   WebhookReplaySummary,
@@ -125,6 +126,20 @@ interface TriggerFields {
   path: string;
   events: string[];
   missionStatus: "done" | "failed" | "canceled" | "any";
+  conditions: WebhookCondition[];
+}
+
+function parseConditions(raw: unknown): WebhookCondition[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(
+      (entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object",
+    )
+    .map((entry) => ({
+      path: typeof entry.path === "string" ? entry.path : "",
+      op: typeof entry.op === "string" ? entry.op : "equals",
+      value: typeof entry.value === "string" ? entry.value : "",
+    }));
 }
 
 function fieldsFrom(config: AutomationTriggerConfig): TriggerFields {
@@ -136,6 +151,7 @@ function fieldsFrom(config: AutomationTriggerConfig): TriggerFields {
     path: config.path ?? ".",
     events: config.events ?? ["create", "modify", "delete"],
     missionStatus: config.status ?? "any",
+    conditions: parseConditions(config.conditions),
   };
 }
 
@@ -154,8 +170,16 @@ function configFrom(kind: AutomationTriggerKind, fields: TriggerFields): Automat
       return { path: fields.path.trim() || ".", events: fields.events };
     case "mission":
       return { status: fields.missionStatus };
-    case "webhook":
-      return {};
+    case "webhook": {
+      const conditions = fields.conditions
+        .map((condition) => ({
+          path: condition.path.trim(),
+          op: condition.op,
+          ...(condition.op === "exists" ? {} : { value: (condition.value ?? "").trim() }),
+        }))
+        .filter((condition) => condition.path.length > 0);
+      return conditions.length > 0 ? { conditions } : {};
+    }
   }
 }
 
@@ -448,6 +472,29 @@ function AutomationForm({
     setDraft((current) => ({ ...current, triggerKind: kind }));
   }
 
+  function addWebhookCondition() {
+    setFields((current) => ({
+      ...current,
+      conditions: [...current.conditions, { path: "", op: "equals", value: "" }],
+    }));
+  }
+
+  function updateWebhookCondition(index: number, patch: Partial<WebhookCondition>) {
+    setFields((current) => ({
+      ...current,
+      conditions: current.conditions.map((condition, position) =>
+        position === index ? { ...condition, ...patch } : condition,
+      ),
+    }));
+  }
+
+  function removeWebhookCondition(index: number) {
+    setFields((current) => ({
+      ...current,
+      conditions: current.conditions.filter((_, position) => position !== index),
+    }));
+  }
+
   function toggleEvent(event: string) {
     setFields((current) => ({
       ...current,
@@ -461,6 +508,16 @@ function AutomationForm({
     const hasGoal =
       actionKind === "mission" ? (actionConfig.goal ?? draft.prompt).trim() : draft.prompt.trim();
     if (!draft.name.trim() || !hasGoal || saving) return;
+    if (
+      draft.triggerKind === "webhook" &&
+      fields.conditions.some(
+        (condition) =>
+          !condition.path.trim() || (condition.op !== "exists" && !(condition.value ?? "").trim()),
+      )
+    ) {
+      setError(t("automations.form.webhookConditionInvalid"));
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -840,6 +897,68 @@ function AutomationForm({
                   >
                     {t("automations.form.webhookRotate")}
                   </button>
+                  <div className="webhook-conditions" data-testid="webhook-conditions">
+                    <span className="field-hint">{t("automations.form.webhookConditions")}</span>
+                    {fields.conditions.map((condition, index) => (
+                      <div className="webhook-condition-row" key={index}>
+                        <input
+                          value={condition.path}
+                          placeholder="event"
+                          aria-label={t("automations.form.webhookConditionPath")}
+                          onChange={(event) =>
+                            updateWebhookCondition(index, { path: event.target.value })
+                          }
+                          data-testid={`webhook-condition-path-${index}`}
+                        />
+                        <select
+                          value={condition.op}
+                          aria-label={t("automations.form.webhookConditionOp")}
+                          onChange={(event) =>
+                            updateWebhookCondition(index, { op: event.target.value })
+                          }
+                          data-testid={`webhook-condition-op-${index}`}
+                        >
+                          <option value="equals">{t("automations.form.webhookOp.equals")}</option>
+                          <option value="contains">
+                            {t("automations.form.webhookOp.contains")}
+                          </option>
+                          <option value="startsWith">
+                            {t("automations.form.webhookOp.startsWith")}
+                          </option>
+                          <option value="exists">{t("automations.form.webhookOp.exists")}</option>
+                        </select>
+                        {condition.op !== "exists" && (
+                          <input
+                            value={condition.value ?? ""}
+                            placeholder="push"
+                            aria-label={t("automations.form.webhookConditionValue")}
+                            onChange={(event) =>
+                              updateWebhookCondition(index, { value: event.target.value })
+                            }
+                            data-testid={`webhook-condition-value-${index}`}
+                          />
+                        )}
+                        <button
+                          type="button"
+                          className="icon-button"
+                          aria-label={t("automations.form.webhookConditionRemove")}
+                          title={t("automations.form.webhookConditionRemove")}
+                          onClick={() => removeWebhookCondition(index)}
+                          data-testid={`webhook-condition-remove-${index}`}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      className="cta-button"
+                      onClick={addWebhookCondition}
+                      data-testid="webhook-condition-add"
+                    >
+                      {t("automations.form.webhookConditionAdd")}
+                    </button>
+                  </div>
                   <div className="webhook-deliveries" data-testid="webhook-deliveries">
                     <span className="field-hint">{t("automations.form.webhookDeliveries")}</span>
                     <div className="webhook-deliveries-toolbar">
@@ -899,7 +1018,13 @@ function AutomationForm({
                         {deliveries.map((delivery) => (
                           <li
                             key={delivery.id}
-                            className={delivery.ok ? "is-ok" : "is-error"}
+                            className={
+                              delivery.skippedReason
+                                ? "is-skipped"
+                                : delivery.ok
+                                  ? "is-ok"
+                                  : "is-error"
+                            }
                             data-testid={`webhook-delivery-${delivery.id}`}
                           >
                             <strong>HTTP {delivery.statusCode}</strong>
@@ -908,6 +1033,14 @@ function AutomationForm({
                             <code>#{delivery.id}</code>
                             <span>{formatDate(delivery.createdAt, t("automations.never"))}</span>
                             {delivery.error && <em>{delivery.error}</em>}
+                            {delivery.skippedReason && (
+                              <span
+                                className="webhook-skipped"
+                                data-testid={`webhook-skipped-${delivery.id}`}
+                              >
+                                {delivery.skippedReason}
+                              </span>
+                            )}
                             <div className="webhook-delivery-copy">
                               <button
                                 type="button"
@@ -940,7 +1073,7 @@ function AutomationForm({
                                 </button>
                               )}
                             </div>
-                            {delivery.payload && (
+                            {delivery.payload && !delivery.skippedReason && (
                               <>
                                 <details className="webhook-delivery-payload">
                                   <summary>{t("automations.form.webhookPayload")}</summary>
@@ -993,6 +1126,7 @@ function AutomationForm({
             type="button"
             className="cta-button cta-primary"
             onClick={() => void submit()}
+            data-testid="automation-form-save"
             disabled={
               !draft.name.trim() ||
               !(actionKind === "mission"

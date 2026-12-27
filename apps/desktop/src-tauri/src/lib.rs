@@ -38,6 +38,7 @@ mod commands_plugins;
 mod commands_profiles;
 mod commands_prompts;
 mod commands_providers;
+mod commands_retention;
 mod commands_server;
 mod commands_settings;
 mod commands_skills;
@@ -90,6 +91,8 @@ use backups::{
     backup_age_identity_export, backup_age_identity_generate, backup_age_identity_get,
     backup_age_identity_import, backup_compact, backup_inspect, backup_reencrypt, backup_restore,
     backup_sync_apply, backup_sync_publish, backup_sync_status, data_doctor, export_backup,
+    maintenance_snapshot_delete, maintenance_snapshot_export, maintenance_snapshot_inspect,
+    maintenance_snapshot_restore, maintenance_snapshots_list,
 };
 use catalog::{catalog_install, catalog_list, catalog_uninstall};
 use commands::{
@@ -130,8 +133,8 @@ use commands_connections::{
 };
 use commands_costs::{agent_reliability, cost_report, daily_budget_status};
 use commands_documents::{
-    documents_chunk, documents_delete, documents_ingest, documents_list, documents_open_path,
-    documents_reindex, documents_search, documents_stats,
+    documents_chunk, documents_delete, documents_delete_many, documents_ingest, documents_list,
+    documents_open_path, documents_reindex, documents_search, documents_stats,
 };
 use commands_export::{export_artifact_png, export_conversation_pdf};
 use commands_files::{
@@ -182,6 +185,7 @@ use commands_providers::{
     create_provider, delete_provider, list_all_models, list_model_pins, list_provider_catalog,
     list_provider_models, list_providers, save_provider, test_provider, toggle_model_pin,
 };
+use commands_retention::{retention_preview, retention_purge};
 use commands_server::{
     server_clear_token, server_generate_token, server_set_port, server_start, server_status,
     server_stop, server_tool_allowlist_get, server_tool_allowlist_set, server_tools_catalog,
@@ -304,6 +308,10 @@ pub fn run() {
             let state = app.state::<AppState>().inner().clone();
             if let Ok(mut slot) = state.app_handle.lock() {
                 *slot = Some(handle.clone());
+            }
+            let retention_purged = commands_retention::apply_startup_retention(&state.db);
+            if retention_purged > 0 {
+                eprintln!("RETENTION_PURGED={retention_purged}");
             }
             state.missions.resume_pending(handle.clone(), &state);
             {
@@ -667,6 +675,14 @@ pub fn run() {
             backup_age_identity_import,
             data_doctor,
             backup_compact,
+            maintenance_snapshots_list,
+            maintenance_snapshot_inspect,
+            maintenance_snapshot_restore,
+            maintenance_snapshot_export,
+            maintenance_snapshot_delete,
+            retention_preview,
+            retention_purge,
+            documents_delete_many,
             palette_search,
             server_status,
             server_start,

@@ -332,7 +332,24 @@ describe("AutomationsView", () => {
               payload: '{"event":"push"}',
               createdAt: 1_800_000_000_000,
             },
+            {
+              id: 10,
+              automationId: "auto-webhook",
+              statusCode: 202,
+              ok: true,
+              runId: null,
+              error: null,
+              skippedReason: "ignoré par condition : event equals pull_request",
+              durationMs: 2,
+              payloadBytes: 18,
+              payload: '{"event":"pull_request"}',
+              createdAt: 1_800_000_000_000,
+            },
           ];
+        case "automation_save": {
+          const input = (args as { automation?: AutomationRecord }).automation;
+          return { ...(input ?? automation()), id: "auto-webhook" };
+        }
         case "automation_runs_list":
           return [];
         default:
@@ -429,6 +446,30 @@ describe("AutomationsView", () => {
     fireEvent.click(screen.getByTestId("webhook-copy-id-9"));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("9"));
     expect(screen.getByTestId("webhook-copy-id-9").textContent).toContain("Copié");
+    // Motif d'ignorance par condition affiché, sans bouton Rejouer.
+    expect(screen.getByTestId("webhook-skipped-10").textContent).toContain("ignoré par condition");
+    expect(screen.queryByTestId("webhook-replay-10")).toBeNull();
+    // Éditeur de conditions de déclenchement puis enregistrement.
+    fireEvent.click(screen.getByTestId("webhook-condition-add"));
+    fireEvent.change(screen.getByTestId("webhook-condition-path-0"), {
+      target: { value: "event" },
+    });
+    fireEvent.change(screen.getByTestId("webhook-condition-op-0"), {
+      target: { value: "contains" },
+    });
+    fireEvent.change(screen.getByTestId("webhook-condition-value-0"), {
+      target: { value: "push" },
+    });
+    fireEvent.click(screen.getByTestId("automation-form-save"));
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("automation_save", {
+        automation: expect.objectContaining({
+          triggerConfig: {
+            conditions: [{ path: "event", op: "contains", value: "push" }],
+          },
+        }),
+      }),
+    );
   });
 
   it("ouvre la mission liée depuis l'historique d'une action mission", async () => {

@@ -146,4 +146,120 @@ describe("Réglages — Données", () => {
       ).toHaveLength(2),
     );
   });
+
+  it("liste, inspecte, restaure et supprime les snapshots de maintenance", async () => {
+    let snapshots = [
+      {
+        name: "glm-precompact-1.db",
+        kind: "precompact",
+        bytes: 2048,
+        createdAt: 1_700_000_000_000,
+      },
+      {
+        name: "glm-pre-migration-v45-1.db",
+        kind: "premigration",
+        bytes: 1024,
+        createdAt: 1_700_000_000_000,
+      },
+    ];
+    vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+      switch (command) {
+        case "data_doctor":
+          return doctor;
+        case "backup_sync_status":
+          return {
+            configured: false,
+            directory: "",
+            machineId: "m",
+            machineName: "M",
+            state: "disabled",
+            localFingerprint: "",
+            lastPublishedAt: null,
+            lastAppliedAt: null,
+            lastAppliedMachine: null,
+            machines: [],
+          };
+        case "vault_status":
+          return {
+            path: "",
+            exists: false,
+            bytes: 0,
+            modifiedAt: null,
+            encrypted: false,
+            mode: "none",
+            lastExportAt: null,
+            lastImportAt: null,
+            lastPath: null,
+          };
+        case "backup_age_identity_get":
+          return null;
+        case "maintenance_snapshots_list":
+          return snapshots;
+        case "maintenance_snapshot_inspect":
+          return {
+            info: snapshots[0],
+            inspection: {
+              schemaVersion: 45,
+              currentSchemaVersion: 47,
+              integrityOk: true,
+              olderSchema: true,
+              newerSchema: false,
+              counts,
+              conflicts: {},
+            },
+          };
+        case "maintenance_snapshot_restore":
+          return { mode: "overwrite", schemaVersion: 47, counts };
+        case "maintenance_snapshot_delete": {
+          const name = (args as { name: string }).name;
+          snapshots = snapshots.filter((snapshot) => snapshot.name !== name);
+          return true;
+        }
+        default:
+          return undefined;
+      }
+    });
+    render(
+      <SettingsContext.Provider
+        value={
+          {
+            t: (key: string) => key,
+            locale: "fr",
+            get: (_key: string, fallback?: unknown) => fallback ?? "",
+            update: vi.fn(async () => undefined),
+          } as never
+        }
+      >
+        <SettingsData onNotice={vi.fn()} />
+      </SettingsContext.Provider>,
+    );
+    expect(await screen.findByTestId("snapshot-glm-precompact-1.db")).toBeTruthy();
+    expect(screen.getByTestId("snapshot-glm-pre-migration-v45-1.db").textContent).toContain(
+      "pré-migration",
+    );
+    fireEvent.click(screen.getByTestId("snapshot-inspect-glm-precompact-1.db"));
+    const report = await screen.findByTestId("snapshot-inspect-report");
+    expect(report.textContent).toContain("glm-precompact-1.db");
+    expect(report.textContent).toContain("Intégrité : OK");
+    expect(report.textContent).toContain("schéma v45 (actuel v47)");
+    fireEvent.click(screen.getByTestId("snapshot-restore-glm-precompact-1.db"));
+    const restoreButtons = screen.getAllByRole("button", { name: "Restaurer" });
+    fireEvent.click(restoreButtons[restoreButtons.length - 1]);
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("maintenance_snapshot_restore", {
+        name: "glm-precompact-1.db",
+      }),
+    );
+    fireEvent.click(await screen.findByTestId("snapshot-delete-glm-pre-migration-v45-1.db"));
+    const deleteButtons = screen.getAllByRole("button", { name: "Supprimer" });
+    fireEvent.click(deleteButtons[deleteButtons.length - 1]);
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("maintenance_snapshot_delete", {
+        name: "glm-pre-migration-v45-1.db",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByTestId("snapshot-glm-pre-migration-v45-1.db")).toBeNull(),
+    );
+  });
 });

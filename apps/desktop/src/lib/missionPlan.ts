@@ -1,4 +1,9 @@
-import type { MissionPlanTaskPreview, MissionTemplatePlan, PlanCritique } from "@glm/shared";
+import type {
+  MissionPlanTaskPreview,
+  MissionTemplate,
+  MissionTemplatePlan,
+  PlanCritique,
+} from "@glm/shared";
 
 export type PlanIssue =
   | { kind: "empty" }
@@ -235,4 +240,109 @@ export function diffPlanTasks(
     if (fields.length > 0) changed.push({ id, fields, before, after: task });
   }
   return { added, removed, changed };
+}
+
+export interface MissionLibraryTemplateInput {
+  name: string;
+  goal: string;
+  acceptance: string;
+  requiresVerification: boolean;
+  plan: MissionTemplatePlan;
+  critique: PlanCritique | null;
+  tags: string[];
+}
+
+/** Sérialise toute la bibliothèque de modèles de plans en JSON portable. */
+export function serializeMissionLibrary(templates: MissionTemplate[]): string {
+  return JSON.stringify(
+    {
+      format: "glm-mission-templates",
+      version: 1,
+      templates: templates.map((template) => ({
+        name: template.name,
+        goal: template.goal,
+        acceptance: template.acceptance,
+        requiresVerification: template.requiresVerification,
+        plan: {
+          tasks: template.plan.tasks,
+          integrationStrategy: template.plan.integrationStrategy || "séquentiel",
+        },
+        critique: template.critique,
+        tags: template.tags ?? [],
+      })),
+    },
+    null,
+    2,
+  );
+}
+
+/** Analyse et valide un fichier JSON de bibliothèque de modèles. */
+export function parseMissionLibrary(
+  text: string,
+): { ok: true; templates: MissionLibraryTemplateInput[] } | { ok: false; error: string } {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { ok: false, error: "JSON invalide." };
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, error: "Objet JSON attendu." };
+  }
+  const record = raw as Record<string, unknown>;
+  if (record.format !== undefined && record.format !== "glm-mission-templates") {
+    return { ok: false, error: "Format de bibliothèque de modèles invalide." };
+  }
+  if (!Array.isArray(record.templates)) {
+    return { ok: false, error: "Liste `templates` requise." };
+  }
+  if (record.templates.length > 100) {
+    return { ok: false, error: "Bibliothèque limitée à 100 modèles." };
+  }
+  const templates: MissionLibraryTemplateInput[] = [];
+  for (const entry of record.templates) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      return { ok: false, error: "Modèle invalide dans la bibliothèque." };
+    }
+    const item = entry as Record<string, unknown>;
+    const name = typeof item.name === "string" ? item.name.trim() : "";
+    if (!name) return { ok: false, error: "Modèle sans nom." };
+    const goal = typeof item.goal === "string" ? item.goal : "";
+    const acceptance = typeof item.acceptance === "string" ? item.acceptance : "";
+    const planRecord =
+      item.plan && typeof item.plan === "object" && !Array.isArray(item.plan)
+        ? (item.plan as Record<string, unknown>)
+        : {};
+    const tasks = normalizeTasks(planRecord.tasks);
+    if (tasks.length === 0 || validatePlanTasks(tasks).length > 0) {
+      return { ok: false, error: `Plan invalide pour le modèle « ${name} ».` };
+    }
+    const tags = Array.isArray(item.tags)
+      ? item.tags
+          .filter((tag): tag is string => typeof tag === "string")
+          .map((tag) => tag.trim())
+          .filter(Boolean)
+          .slice(0, 8)
+      : [];
+    templates.push({
+      name,
+      goal,
+      acceptance,
+      requiresVerification:
+        typeof item.requiresVerification === "boolean"
+          ? item.requiresVerification
+          : tasks.some((task) => task.filesScope.length > 0),
+      plan: {
+        tasks,
+        integrationStrategy:
+          typeof planRecord.integrationStrategy === "string" &&
+          planRecord.integrationStrategy.trim()
+            ? planRecord.integrationStrategy
+            : "séquentiel",
+      },
+      critique: normalizeCritique(item.critique),
+      tags,
+    });
+  }
+  return { ok: true, templates };
 }

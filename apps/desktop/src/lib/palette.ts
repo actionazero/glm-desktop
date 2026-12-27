@@ -107,7 +107,7 @@ export async function searchPalette(query: string, locale: string): Promise<Pale
           normalize(item.title).includes(needle) ||
           normalize(item.subtitle).includes(needle),
       )
-      .slice(0, 8),
+      .slice(0, group.kind === "actions" ? 20 : 8),
   }));
   return {
     query: query.trim(),

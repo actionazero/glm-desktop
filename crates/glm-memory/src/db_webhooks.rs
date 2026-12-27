@@ -19,6 +19,9 @@ pub struct WebhookDelivery {
     /// Payload JSON assaini et borné (absent pour les requêtes rejetées avant lecture).
     #[serde(default)]
     pub payload: Option<String>,
+    /// Motif d'ignorance par condition de déclenchement (`None` si traité).
+    #[serde(default)]
+    pub skipped_reason: Option<String>,
     pub created_at: i64,
 }
 
@@ -38,14 +41,15 @@ impl Db {
         duration_ms: i64,
         payload_bytes: i64,
         payload: Option<&str>,
+        skipped_reason: Option<&str>,
     ) -> Result<WebhookDelivery, MemoryError> {
         let connection = self.lock()?;
         let created_at = now_ms();
         let error = error.map(glm_core::secrets::redact_sensitive);
         connection.execute(
             "INSERT INTO webhook_deliveries
-                (automation_id, status_code, ok, run_id, error, duration_ms, payload_bytes, payload, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                (automation_id, status_code, ok, run_id, error, duration_ms, payload_bytes, payload, skipped_reason, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
                 automation_id,
                 status_code as i64,
@@ -55,6 +59,7 @@ impl Db {
                 duration_ms.max(0),
                 payload_bytes.max(0),
                 payload.map(glm_core::secrets::redact_sensitive),
+                skipped_reason,
                 created_at
             ],
         )?;
@@ -76,6 +81,7 @@ impl Db {
             duration_ms: duration_ms.max(0),
             payload_bytes: payload_bytes.max(0),
             payload: payload.map(glm_core::secrets::redact_sensitive),
+            skipped_reason: skipped_reason.map(str::to_string),
             created_at,
         })
     }
@@ -85,7 +91,7 @@ impl Db {
         let connection = self.lock()?;
         Ok(connection
             .query_row(
-                "SELECT id, automation_id, status_code, ok, run_id, error, duration_ms, payload_bytes, payload, created_at
+                "SELECT id, automation_id, status_code, ok, run_id, error, duration_ms, payload_bytes, payload, skipped_reason, created_at
                  FROM webhook_deliveries WHERE id = ?1",
                 [id],
                 |row| {
@@ -99,7 +105,8 @@ impl Db {
                         duration_ms: row.get(6)?,
                         payload_bytes: row.get(7)?,
                         payload: row.get(8)?,
-                        created_at: row.get(9)?,
+                        skipped_reason: row.get(9)?,
+                        created_at: row.get(10)?,
                     })
                 },
             )
@@ -126,7 +133,7 @@ impl Db {
         let connection = self.lock()?;
         let ok_value = ok.map(|value| if value { 1i64 } else { 0i64 });
         let mut statement = connection.prepare(
-            "SELECT id, automation_id, status_code, ok, run_id, error, duration_ms, payload_bytes, payload, created_at
+            "SELECT id, automation_id, status_code, ok, run_id, error, duration_ms, payload_bytes, payload, skipped_reason, created_at
              FROM webhook_deliveries
              WHERE automation_id = ?1
                AND (?3 IS NULL OR ok = ?3)
@@ -152,7 +159,8 @@ impl Db {
                     duration_ms: row.get(6)?,
                     payload_bytes: row.get(7)?,
                     payload: row.get(8)?,
-                    created_at: row.get(9)?,
+                    skipped_reason: row.get(9)?,
+                    created_at: row.get(10)?,
                 })
             },
         )?;
@@ -202,6 +210,7 @@ mod tests {
                 12,
                 42,
                 Some("{\"event\":\"push\"}"),
+                None,
             )
             .expect("delivery");
         assert_eq!(first.status_code, 202);
@@ -216,6 +225,7 @@ mod tests {
                 3,
                 10,
                 None,
+                None,
             )
             .expect("failed");
         assert!(!failed.ok);
@@ -224,7 +234,7 @@ mod tests {
             .as_deref()
             .unwrap_or("")
             .contains("sk-secret-1234567890"));
-        db.record_webhook_delivery("auto-2", 202, true, Some("run-2"), None, 5, 1, None)
+        db.record_webhook_delivery("auto-2", 202, true, Some("run-2"), None, 5, 1, None, None)
             .expect("autre");
         let list = db.list_webhook_deliveries("auto-1", 10).expect("liste");
         assert_eq!(list.len(), 2);
@@ -245,6 +255,7 @@ mod tests {
                 None,
                 1,
                 1,
+                None,
                 None,
             )
             .expect("rafale");
@@ -267,6 +278,7 @@ mod tests {
             2,
             1,
             Some("{\"event\":\"fail\"}"),
+            None,
         )
         .expect("échec");
         let ok_only = db

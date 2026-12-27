@@ -15,15 +15,18 @@ import {
   CornerDownLeft,
   GitBranch,
   History,
+  Play,
   Star,
 } from "lucide-react";
-import type { PaletteItem, PaletteGroupKind, PaletteResponse } from "@glm/shared";
+import { invoke } from "@tauri-apps/api/core";
+import type { AutomationRecord, PaletteItem, PaletteGroupKind, PaletteResponse } from "@glm/shared";
 import { EXTENDED_VIEWS, useAppStore, type AppView } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { useStudioStore, type GitPaletteAction } from "../store/studio";
+import { useAutomationsStore } from "../store/automations";
 import { translate, type MessageKey } from "../i18n";
 import { searchPalette, PALETTE_GROUPS } from "../lib/palette";
-import { inTauri } from "../lib/tauri";
+import { errorMessage, inTauri } from "../lib/tauri";
 import { trapFocus } from "../lib/focusTrap";
 import {
   loadPaletteFavorites,
@@ -87,6 +90,8 @@ export function Palette() {
   const [favorites, setFavorites] = useState<string[]>(() => loadPaletteFavorites());
   const [recent, setRecent] = useState<string[]>(() => loadPaletteRecent());
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [enabledAutomations, setEnabledAutomations] = useState<Record<string, boolean>>({});
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -102,11 +107,30 @@ export function Palette() {
     setQuery("");
     setResponse(null);
     setActiveIndex(0);
+    setActionMessage(null);
     const focusTimer = window.setTimeout(() => inputRef.current?.focus(), 20);
     return () => {
       window.clearTimeout(focusTimer);
       const previous = previousFocus.current;
       if (previous?.isConnected) previous.focus();
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !inTauri()) return;
+    let cancelled = false;
+    void invoke<AutomationRecord[]>("automations_list")
+      .then((list) => {
+        if (cancelled) return;
+        const map: Record<string, boolean> = {};
+        for (const automation of Array.isArray(list) ? list : []) {
+          map[automation.id] = automation.enabled;
+        }
+        setEnabledAutomations(map);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
     };
   }, [open]);
 
@@ -268,6 +292,22 @@ export function Palette() {
           useAppStore.getState().toggleLocale();
           return;
         }
+        if (item.id === "action:mission-requests") {
+          setView("missions");
+          window.setTimeout(() => {
+            window.dispatchEvent(new Event("glm:open-mission-requests"));
+          }, 60);
+          return;
+        }
+        if (item.id === "action:clear-documents-history") {
+          try {
+            window.localStorage.removeItem("glm-documents-search-history");
+          } catch {
+            // stockage indisponible
+          }
+          window.dispatchEvent(new Event("glm:documents-history-cleared"));
+          return;
+        }
       }
       if (target.startsWith("settings:")) {
         setSettingsSection(target.slice("settings:".length));
@@ -374,6 +414,21 @@ export function Palette() {
     setFavorites((current) => togglePaletteFavorite(current, id));
   }
 
+  async function runAutomation(item: PaletteItem) {
+    const automationId = item.id.startsWith("automation:")
+      ? item.id.slice("automation:".length)
+      : "";
+    if (!automationId) return;
+    setActionMessage(null);
+    try {
+      await invoke("automation_run_now", { id: automationId });
+      await useAutomationsStore.getState().load();
+      setActionMessage(t("palette.automationStarted", { name: item.title }));
+    } catch (cause) {
+      setActionMessage(t("palette.automationFailed", { message: errorMessage(cause) }));
+    }
+  }
+
   const groupOffsets: number[] = [];
   let offset = 0;
   for (const group of renderGroups) {
@@ -430,6 +485,11 @@ export function Palette() {
           />
           <kbd className="palette-kbd">Échap</kbd>
         </div>
+        {actionMessage && (
+          <p className="palette-action-message" role="status" data-testid="palette-action-message">
+            {actionMessage}
+          </p>
+        )}
 
         <div
           className="palette-results"
@@ -482,6 +542,20 @@ export function Palette() {
                         <span className="palette-item-title">{item.title}</span>
                         <span className="palette-item-subtitle">{item.subtitle}</span>
                       </button>
+                      {item.group === "automations" &&
+                        item.id.startsWith("automation:") &&
+                        enabledAutomations[item.id.slice("automation:".length)] === true && (
+                          <button
+                            type="button"
+                            className="icon-button palette-run-automation"
+                            aria-label={t("palette.runAutomation")}
+                            title={t("palette.runAutomation")}
+                            onClick={() => void runAutomation(item)}
+                            data-testid={`palette-run-${item.id}`}
+                          >
+                            <Play size={13} strokeWidth={1.6} />
+                          </button>
+                        )}
                       {item.group === "actions" && (
                         <button
                           type="button"

@@ -808,6 +808,9 @@ impl Db {
         if version < 46 {
             Self::migrate_v46(connection)?;
         }
+        if version < 47 {
+            Self::migrate_v47(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1184,6 +1187,31 @@ impl Db {
              CREATE INDEX IF NOT EXISTS idx_mission_lessons_repo
                 ON mission_lessons(repo, created_at DESC);",
         )?;
+        Ok(())
+    }
+
+    /// Migration v47 : tags des modèles de plans et motif d'ignorance des
+    /// livraisons webhook (conditions de déclenchement).
+    pub(crate) fn migrate_v47(connection: &Connection) -> Result<(), MemoryError> {
+        let has_column = |table: &str, column: &str| -> Result<bool, MemoryError> {
+            let mut statement = connection.prepare(&format!("PRAGMA table_info({table})"))?;
+            let rows = statement.query_map([], |row| row.get::<_, String>(1))?;
+            for row in rows {
+                if row? == column {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        };
+        if !has_column("mission_templates", "tags")? {
+            connection.execute_batch(
+                "ALTER TABLE mission_templates ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'",
+            )?;
+        }
+        if !has_column("webhook_deliveries", "skipped_reason")? {
+            connection
+                .execute_batch("ALTER TABLE webhook_deliveries ADD COLUMN skipped_reason TEXT")?;
+        }
         Ok(())
     }
 

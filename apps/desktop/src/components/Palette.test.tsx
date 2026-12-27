@@ -72,6 +72,24 @@ const ACTIONS = [
     messageId: null,
     target: "locale",
   },
+  {
+    id: "action:mission-requests",
+    title: "File headless : 0 en file, 0 en échec",
+    subtitle: "Ouvrir le panneau Demandes API dans Missions",
+    group: "actions",
+    sessionId: null,
+    messageId: null,
+    target: "missions-requests",
+  },
+  {
+    id: "action:clear-documents-history",
+    title: "Effacer l'historique des recherches Documents",
+    subtitle: "Supprimer les recherches récentes de documents stockées localement",
+    group: "actions",
+    sessionId: null,
+    messageId: null,
+    target: "clear-documents-history",
+  },
 ];
 
 beforeEach(() => {
@@ -160,5 +178,29 @@ describe("Palette — actions rapides", () => {
     fireEvent.click(favoriteOption);
     await waitFor(() => expect(useAppStore.getState().view).toBe("settings"));
     expect(useAppStore.getState().settingsSection).toBe("plugins");
+  });
+
+  it("déclenche les actions directes file headless et effacement de l'historique", async () => {
+    window.localStorage.setItem("glm-documents-search-history", JSON.stringify(["marsupial"]));
+    const requestsListener = vi.fn();
+    const historyListener = vi.fn();
+    window.addEventListener("glm:open-mission-requests", requestsListener);
+    window.addEventListener("glm:documents-history-cleared", historyListener);
+    try {
+      render(<Palette />);
+      fireEvent.click(await screen.findByRole("option", { name: /File headless/ }));
+      await waitFor(() => expect(useAppStore.getState().view).toBe("missions"));
+      await waitFor(() => expect(requestsListener).toHaveBeenCalledTimes(1));
+
+      act(() => useAppStore.setState({ paletteOpen: true }));
+      fireEvent.click(
+        await screen.findByRole("option", { name: /Effacer l'historique des recherches/ }),
+      );
+      expect(window.localStorage.getItem("glm-documents-search-history")).toBeNull();
+      expect(historyListener).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener("glm:open-mission-requests", requestsListener);
+      window.removeEventListener("glm:documents-history-cleared", historyListener);
+    }
   });
 });

@@ -1176,6 +1176,43 @@ la flotte) sont désormais câblés côté UI.
   `lib/vault.ts` avec mocks E2E et tests unitaires/E2E.
 
 
+## 2.39.0 — Snapshots de maintenance, rétention, Documents groupés, conditions webhook, modèles étiquetés
+
+- Snapshots de maintenance : `list_maintenance_snapshots_at` applique la
+  rétention `backup.snapshotKeep` (1–20, défaut 5) aux préfixes
+  `glm-precompact-` et `glm-pre-migration-` et liste tailles/dates ;
+  résolution sûre par nom (`resolve_maintenance_snapshot`). Commandes
+  `maintenance_snapshots_list`, `maintenance_snapshot_inspect`
+  (`Db::inspect_snapshot`), `maintenance_snapshot_restore`
+  (`Db::restore_snapshot` Overwrite), `maintenance_snapshot_export`,
+  `maintenance_snapshot_delete` et section Réglages → Données.
+- Rétention des données : `RetentionPolicy`/`RetentionCounts`,
+  `Db::retention_preview` et `Db::apply_retention` (sessions/messages,
+  audit, livraisons webhook, demandes API traitées, images et fichiers
+  associés sous le dossier de données) ; commandes `retention_preview`,
+  `retention_purge`, purge automatique au démarrage
+  (`apply_startup_retention`, réglages `privacy.retention.*Days`) et UI
+  Réglages → Confidentialité avec aperçu et confirmation.
+- Documents : `documents_reindex` accepte `document_ids` et
+  `documents_delete_many` supprime une sélection ; l'UI ajoute sélection
+  multiple, barre d'actions groupées, tri (nom/date/taille/type) et filtre
+  par statut tout en conservant la virtualisation.
+- Webhooks : `WebhookCondition` + `parse_webhook_conditions` /
+  `evaluate_webhook_conditions` (chemins JSON, opérateurs equals, contains,
+  startsWith, exists, 20 règles max) évalués avant `run_now_with_trigger` ;
+  une condition non satisfaite renvoie 202 `{ignored:true, reason}` et
+  enregistre `webhook_deliveries.skipped_reason` (schéma **v47**) ; UI
+  d'édition des conditions et affichage du motif sans bouton Rejouer.
+- Missions/modèles : schéma **v47** (`mission_templates.tags` JSON) ;
+  commandes de sauvegarde/mise à jour avec tags normalisés (8 max, 32
+  caractères), duplication conservant les tags ; filtre recherche/étiquette
+  et import/export JSON de toute la bibliothèque (`lib/missionPlan.ts`),
+  lancement direct d'un modèle (`template-launch`) depuis l'aperçu.
+- Palette : quick action dynamique `action:mission-requests` (compteurs
+  file/échecs), `action:clear-documents-history`, bouton Lancer sur les
+  automatisations activées (`automation_run_now` + rechargement du store),
+  événements `glm:open-mission-requests` et `glm:documents-history-cleared`.
+
 ## 2.38.0 — Relance headless, diff et modèles de plans, webhooks filtrables, Documents par type, plugins portables
 
 - File headless : `Db::requeue_mission_request` (demandes `failed`/`canceled`

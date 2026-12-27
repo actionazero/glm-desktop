@@ -2316,3 +2316,55 @@ body.dots-talk .dot--speaking .dot-mouth {
   opacity: 0;
   cursor: pointer;
 }
+
+.data-snapshot-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.data-snapshot-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-2);
+  font-size: 11px;
+}
+.data-snapshot-list li > div:first-child {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.data-snapshot-list li code,
+.data-snapshot-list li strong {
+  font-size: 11px;
+}
+.data-snapshot-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.retention-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+  margin: 8px 0;
+}
+.palette-action-message {
+  margin: 0;
+  padding: 6px 14px;
+  font-size: 11px;
+  color: var(--text-2);
+  border-bottom: 1px solid var(--border);
+}
+.palette-run-automation {
+  flex: 0 0 auto;
+  color: var(--accent);
+}

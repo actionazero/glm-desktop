@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import type { MissionDetail, MissionRequest } from "@glm/shared";
+import type { MissionDetail, MissionRequest, MissionTemplate } from "@glm/shared";
 import { DetailView, MissionsView } from "./MissionsView";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
@@ -726,6 +726,180 @@ describe("DetailView — Missions 4.0", () => {
           args: { id: "mission-9" },
         }),
       );
+    });
+
+    it("gère étiquettes, filtre, bibliothèque JSON et lancement direct d'un modèle", async () => {
+      const calls: Array<{ command: string; args: unknown }> = [];
+      const preview = {
+        goal: "Corriger le bug",
+        repo: "/repo/e2e",
+        acceptance: "tests verts",
+        integrationStrategy: "séquentiel",
+        tasks: [
+          {
+            id: "t1",
+            agentId: "codex",
+            prompt: "Analyser",
+            dependsOn: [],
+            filesScope: ["src/lib.rs"],
+            acceptance: "diagnostic",
+          },
+        ],
+        critique: { verdict: "approve", summary: "Plan solide", issues: [] },
+        requiresVerification: true,
+      };
+      const baseTemplate = {
+        id: "tpl-1",
+        name: "Alpha",
+        goal: "But A",
+        acceptance: "",
+        requiresVerification: false,
+        plan: { tasks: preview.tasks, integrationStrategy: "séquentiel" },
+        critique: preview.critique,
+        tags: ["rust"],
+        createdAt: 1,
+        updatedAt: 1,
+        usageCount: 0,
+        lastUsedAt: null,
+      };
+      let templates: MissionTemplate[] = [baseTemplate];
+      vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+        calls.push({ command, args });
+        if (command === "missions_list") return [];
+        if (command === "mission_requests_list") return [];
+        if (command === "mission_template_list") return templates;
+        if (command === "mission_plan_preview") return preview;
+        if (command === "mission_template_save") {
+          const input = args as Record<string, unknown>;
+          const saved: MissionTemplate = {
+            ...baseTemplate,
+            id: `tpl-${templates.length + 1}`,
+            name: String(input.name ?? ""),
+            goal: String(input.goal ?? ""),
+            acceptance: String(input.acceptance ?? ""),
+            requiresVerification: Boolean(input.requiresVerification),
+            plan: input.plan as MissionTemplate["plan"],
+            critique: (input.critique as MissionTemplate["critique"]) ?? null,
+            tags: (input.tags as string[] | undefined) ?? [],
+          };
+          templates = [saved, ...templates];
+          return saved;
+        }
+        if (command === "mission_template_mark_used") {
+          const input = args as Record<string, unknown>;
+          const used: MissionTemplate = {
+            ...baseTemplate,
+            id: String(input.id),
+            usageCount: 1,
+            lastUsedAt: 1_700_000_000_000,
+          };
+          templates = templates.map((item) => (item.id === input.id ? used : item));
+          return used;
+        }
+        if (command === "mission_start_with_plan") {
+          return { ...lessonDetail(), id: "mission-direct", goal: preview.goal };
+        }
+        return null;
+      });
+      render(<MissionsView />);
+      fireEvent.click(screen.getByTestId("mission-plan-preview-open"));
+      const dialog = screen.getByTestId("mission-plan-preview");
+      fireEvent.change(within(dialog).getByTestId("plan-preview-goal"), {
+        target: { value: "Corriger le bug" },
+      });
+      fireEvent.change(within(dialog).getByTestId("plan-preview-repo"), {
+        target: { value: "/repo/e2e" },
+      });
+      fireEvent.change(within(dialog).getByTestId("plan-preview-acceptance"), {
+        target: { value: "tests verts" },
+      });
+      fireEvent.change(within(dialog).getByTestId("plan-preview-verify"), {
+        target: { value: "cargo test" },
+      });
+      fireEvent.click(within(dialog).getByTestId("plan-preview-run"));
+      await waitFor(() => expect(screen.getByTestId("plan-preview-result")).toBeTruthy());
+      expect(screen.getByTestId("mission-template-tpl-1").textContent).toContain("rust");
+      // Filtre par étiquette puis recherche texte.
+      fireEvent.change(screen.getByTestId("template-tag-filter"), {
+        target: { value: "rust" },
+      });
+      expect(screen.getByTestId("mission-template-tpl-1")).toBeTruthy();
+      fireEvent.change(screen.getByTestId("template-search"), {
+        target: { value: "introuvable" },
+      });
+      expect(screen.queryByTestId("mission-template-tpl-1")).toBeNull();
+      fireEvent.change(screen.getByTestId("template-search"), { target: { value: "" } });
+      fireEvent.change(screen.getByTestId("template-tag-filter"), { target: { value: "all" } });
+      // Enregistrement avec étiquettes.
+      fireEvent.change(screen.getByTestId("plan-preview-template-name"), {
+        target: { value: "Beta" },
+      });
+      fireEvent.change(screen.getByTestId("plan-preview-template-tags"), {
+        target: { value: "bug, hotfix, bug" },
+      });
+      fireEvent.click(screen.getByTestId("plan-preview-template-save"));
+      await waitFor(() =>
+        expect(calls).toContainEqual(
+          expect.objectContaining({
+            command: "mission_template_save",
+            args: expect.objectContaining({ name: "Beta", tags: ["bug", "hotfix"] }),
+          }),
+        ),
+      );
+      const beta = await screen.findByTestId("mission-template-tpl-2");
+      expect(beta.textContent).toContain("hotfix");
+      // Lancement direct du modèle (dépôt et vérification renseignés).
+      fireEvent.click(screen.getByTestId("template-launch-tpl-2"));
+      await waitFor(() =>
+        expect(calls).toContainEqual(
+          expect.objectContaining({
+            command: "mission_start_with_plan",
+            args: expect.objectContaining({
+              goal: "Corriger le bug",
+              repo: "/repo/e2e",
+              verifyCommand: "cargo test",
+              plan: expect.objectContaining({
+                tasks: [expect.objectContaining({ id: "t1" })],
+              }),
+            }),
+          }),
+        ),
+      );
+
+      // Import d'une bibliothèque JSON (rouvre l'aperçu si fermé).
+      if (!screen.queryByTestId("mission-plan-preview")) {
+        fireEvent.click(screen.getByTestId("mission-plan-preview-open"));
+      }
+      const libraryFile = {
+        text: async () =>
+          JSON.stringify({
+            format: "glm-mission-templates",
+            version: 1,
+            templates: [
+              {
+                name: "Importé",
+                goal: "But import",
+                acceptance: "",
+                requiresVerification: false,
+                plan: { tasks: preview.tasks, integrationStrategy: "séquentiel" },
+                critique: null,
+                tags: ["io"],
+              },
+            ],
+          }),
+      };
+      fireEvent.change(screen.getByTestId("template-library-import"), {
+        target: { files: [libraryFile] },
+      });
+      await waitFor(() =>
+        expect(calls).toContainEqual(
+          expect.objectContaining({
+            command: "mission_template_save",
+            args: expect.objectContaining({ name: "Importé", tags: ["io"] }),
+          }),
+        ),
+      );
+      await waitFor(() => expect(screen.getByText(/1 modèle\(s\) importé\(s\)/)).toBeTruthy());
     });
   });
 });

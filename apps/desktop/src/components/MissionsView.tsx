@@ -1,5 +1,5 @@
 import "../styles/missions.css";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -36,7 +36,9 @@ import { translate, type MessageKey } from "../i18n";
 import { filterSensitiveDiff, parseUnifiedDiff, sideBySideRows } from "../lib/diff";
 import {
   diffPlanTasks,
+  parseMissionLibrary,
   parseMissionPlanFile,
+  serializeMissionLibrary,
   serializeMissionPlanFile,
   validatePlanTasks,
   type PlanIssue,
@@ -1049,6 +1051,9 @@ function PlanPreviewDialog({
   const [templates, setTemplates] = useState<MissionTemplate[]>([]);
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const [templateName, setTemplateName] = useState("");
+  const [tagsInput, setTagsInput] = useState("");
+  const [templateSearch, setTemplateSearch] = useState("");
+  const [templateTagFilter, setTemplateTagFilter] = useState("all");
   const [templateBusy, setTemplateBusy] = useState(false);
   const [templateNotice, setTemplateNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -1136,6 +1141,19 @@ function PlanPreviewDialog({
       default:
         return t("missions.planIssue.cycle");
     }
+  }
+
+  function parseTagsInput(value: string): string[] {
+    const unique: string[] = [];
+    for (const raw of value.split(",")) {
+      const tag = raw.trim().slice(0, 32);
+      if (!tag) continue;
+      if (!unique.some((existing) => existing.toLowerCase() === tag.toLowerCase())) {
+        unique.push(tag);
+      }
+      if (unique.length >= 8) break;
+    }
+    return unique;
   }
 
   function updateTask(index: number, patch: Partial<MissionPlanTaskPreview>) {
@@ -1274,6 +1292,7 @@ function PlanPreviewDialog({
         requiresVerification:
           preview.requiresVerification ||
           preview.tasks.some((task) => task.filesScope.some((entry) => entry.trim())),
+        tags: parseTagsInput(tagsInput),
         plan: {
           tasks: preview.tasks,
           integrationStrategy: preview.integrationStrategy,
@@ -1307,6 +1326,7 @@ function PlanPreviewDialog({
         requiresVerification:
           preview.requiresVerification ||
           preview.tasks.some((task) => task.filesScope.some((entry) => entry.trim())),
+        tags: parseTagsInput(tagsInput),
         plan: {
           tasks: preview.tasks,
           integrationStrategy: preview.integrationStrategy,
@@ -1350,6 +1370,7 @@ function PlanPreviewDialog({
     });
     setActiveTemplateId(template.id);
     setTemplateName(template.name);
+    setTagsInput((template.tags ?? []).join(", "));
     setError(null);
     setTemplateNotice(t("missions.templateLoaded", { name: template.name }));
     void invoke<MissionTemplate>("mission_template_mark_used", { id: template.id })
@@ -1361,6 +1382,99 @@ function PlanPreviewDialog({
         }
       })
       .catch(() => undefined);
+  }
+
+  async function launchTemplate(template: MissionTemplate) {
+    setError(null);
+    if (!repo.trim()) {
+      loadTemplate(template);
+      setError(t("missions.templateRepoRequired"));
+      return;
+    }
+    const templateNeedsVerify = Boolean(template.requiresVerification && !verifyCommand.trim());
+    loadTemplate(template);
+    if (templateNeedsVerify) return;
+    setLaunching(true);
+    try {
+      const created = await invoke<MissionDetail>("mission_start_with_plan", {
+        goal: template.goal,
+        repo: repo.trim(),
+        acceptance: template.acceptance.trim() || null,
+        verifyCommand: verifyCommand.trim() || null,
+        budgetUsd: null,
+        plan: {
+          tasks: template.plan.tasks,
+          integrationStrategy: template.plan.integrationStrategy,
+        },
+        critique: template.critique,
+      });
+      onStarted(created);
+      onClose();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setLaunching(false);
+    }
+  }
+
+  function exportLibrary() {
+    if (templates.length === 0) return;
+    try {
+      const content = serializeMissionLibrary(templates);
+      if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+        const url = URL.createObjectURL(new Blob([content], { type: "application/json" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `glm-mission-templates-${Date.now()}.json`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+      } else {
+        void navigator.clipboard?.writeText(content);
+      }
+      setTemplateNotice(t("missions.libraryExported"));
+      setError(null);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+  }
+
+  async function importLibrary(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setTemplateBusy(true);
+    setError(null);
+    try {
+      const parsed = parseMissionLibrary(await file.text());
+      if (!parsed.ok) {
+        setError(parsed.error);
+        return;
+      }
+      const imported: MissionTemplate[] = [];
+      for (const item of parsed.templates) {
+        const saved = await invoke<MissionTemplate>("mission_template_save", {
+          name: item.name,
+          goal: item.goal,
+          acceptance: item.acceptance || null,
+          requiresVerification: item.requiresVerification,
+          tags: item.tags,
+          plan: item.plan,
+          critique: item.critique,
+        });
+        imported.push(saved);
+      }
+      setTemplates((current) => {
+        const importedIds = new Set(imported.map((item) => item.id));
+        return [...imported, ...current.filter((item) => !importedIds.has(item.id))];
+      });
+      setTemplateNotice(t("missions.libraryImported", { count: imported.length }));
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      event.target.value = "";
+      setTemplateBusy(false);
+    }
   }
 
   async function deleteTemplate(id: string) {
@@ -1466,6 +1580,21 @@ function PlanPreviewDialog({
       setLaunching(false);
     }
   }
+
+  const allTemplateTags = Array.from(
+    new Set(templates.flatMap((template) => template.tags ?? [])),
+  ).sort();
+  const filteredTemplates = templates.filter((template) => {
+    const tags = template.tags ?? [];
+    if (templateTagFilter !== "all" && !tags.includes(templateTagFilter)) return false;
+    const needle = templateSearch.trim().toLowerCase();
+    if (!needle) return true;
+    return (
+      template.name.toLowerCase().includes(needle) ||
+      template.goal.toLowerCase().includes(needle) ||
+      tags.some((tag) => tag.toLowerCase().includes(needle))
+    );
+  });
 
   return (
     <div
@@ -1600,6 +1729,13 @@ function PlanPreviewDialog({
                 aria-label={t("missions.templateName")}
                 data-testid="plan-preview-template-name"
               />
+              <input
+                value={tagsInput}
+                onChange={(event) => setTagsInput(event.target.value)}
+                placeholder={t("missions.templateTagsPlaceholder")}
+                aria-label={t("missions.templateTags")}
+                data-testid="plan-preview-template-tags"
+              />
               <button
                 type="button"
                 className="cta-button"
@@ -1632,13 +1768,68 @@ function PlanPreviewDialog({
                 {templateNotice}
               </p>
             )}
+            <div className="mission-plan-preview-actions">
+              <button
+                type="button"
+                className="cta-button"
+                disabled={templateBusy || templates.length === 0}
+                onClick={exportLibrary}
+                data-testid="template-library-export"
+              >
+                <Download size={13} strokeWidth={1.6} />
+                {t("missions.libraryExport")}
+              </button>
+              <label className="cta-button plan-preview-import">
+                <Upload size={13} strokeWidth={1.6} />
+                {t("missions.libraryImport")}
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={(event) => void importLibrary(event)}
+                  data-testid="template-library-import"
+                />
+              </label>
+            </div>
+            {templates.length > 0 && (
+              <div className="mission-plan-preview-actions">
+                <input
+                  value={templateSearch}
+                  onChange={(event) => setTemplateSearch(event.target.value)}
+                  placeholder={t("missions.templateSearch")}
+                  aria-label={t("missions.templateSearch")}
+                  data-testid="template-search"
+                />
+                <select
+                  value={templateTagFilter}
+                  aria-label={t("missions.templateTagFilter")}
+                  onChange={(event) => setTemplateTagFilter(event.target.value)}
+                  data-testid="template-tag-filter"
+                >
+                  <option value="all">{t("missions.templateAllTags")}</option>
+                  {allTemplateTags.map((tag) => (
+                    <option key={tag} value={tag}>
+                      {tag}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             {templates.length > 0 && (
               <ul className="mission-plan-preview-template-list">
-                {templates.map((template) => (
+                {filteredTemplates.map((template) => (
                   <li key={template.id} data-testid={`mission-template-${template.id}`}>
                     <div>
                       <strong>{template.name}</strong>
                       <span className="missions-footnote">{template.goal}</span>
+                      {(template.tags ?? []).length > 0 && (
+                        <span className="mission-template-tags">
+                          {(template.tags ?? []).map((tag) => (
+                            <span className="mission-template-tag" key={tag}>
+                              {tag}
+                            </span>
+                          ))}
+                        </span>
+                      )}
                       {template.usageCount > 0 && (
                         <span
                           className="missions-footnote"
@@ -1653,6 +1844,17 @@ function PlanPreviewDialog({
                         </span>
                       )}
                     </div>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={t("missions.templateLaunch")}
+                      title={t("missions.templateLaunch")}
+                      disabled={launching || templateBusy}
+                      onClick={() => void launchTemplate(template)}
+                      data-testid={`template-launch-${template.id}`}
+                    >
+                      <Play size={13} strokeWidth={1.6} />
+                    </button>
                     <button
                       type="button"
                       className="cta-button"
@@ -1892,6 +2094,7 @@ export function MissionsView() {
   const refresh = useMissionsStore((state) => state.refresh);
   const cancel = useMissionsStore((state) => state.cancel);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const requestPanelRef = useRef<HTMLElement | null>(null);
   const [requests, setRequests] = useState<MissionRequest[]>([]);
   const [requestsLoading, setRequestsLoading] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
@@ -1965,6 +2168,14 @@ export function MissionsView() {
   }, []);
 
   useEffect(() => {
+    function onOpenRequests() {
+      requestPanelRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    }
+    window.addEventListener("glm:open-mission-requests", onOpenRequests);
+    return () => window.removeEventListener("glm:open-mission-requests", onOpenRequests);
+  }, []);
+
+  useEffect(() => {
     if (!inTauri()) return;
     let cancelled = false;
     let unlisten: (() => void) | undefined;
@@ -2012,7 +2223,11 @@ export function MissionsView() {
         </div>
       </header>
 
-      <section className="mission-api-requests" data-testid="mission-api-requests">
+      <section
+        className="mission-api-requests"
+        data-testid="mission-api-requests"
+        ref={requestPanelRef}
+      >
         <div className="data-subhead">
           <h3>{t("missions.apiRequestsTitle")}</h3>
           <div className="mission-api-requests-actions">

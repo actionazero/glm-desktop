@@ -21,7 +21,7 @@ use axum::routing::post;
 use axum::{Json, Router};
 use glm_llm::provider::Provider;
 use glm_llm::{ChatEvent, Message, ToolCall};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 use tokio_util::sync::CancellationToken;
@@ -1256,6 +1256,134 @@ fn parse_webhook_payload(body: &Bytes) -> Result<Option<String>, String> {
 
 type WebhookResponse = (StatusCode, Json<Value>);
 
+/// Condition de déclenchement évaluée sur le payload JSON d'un webhook.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookCondition {
+    pub path: String,
+    /// `equals`, `contains`, `startsWith` ou `exists`.
+    pub op: String,
+    #[serde(default)]
+    pub value: Option<String>,
+}
+
+/// Analyse et valide les conditions déclarées dans `trigger_config.conditions`.
+pub fn parse_webhook_conditions(config: &Value) -> Result<Vec<WebhookCondition>, String> {
+    let Some(raw) = config.get("conditions") else {
+        return Ok(Vec::new());
+    };
+    if raw.is_null() {
+        return Ok(Vec::new());
+    }
+    let Some(entries) = raw.as_array() else {
+        return Err("Conditions webhook invalides : liste attendue.".into());
+    };
+    if entries.len() > 20 {
+        return Err("Conditions webhook limitées à 20 règles.".into());
+    }
+    let mut conditions = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let Some(object) = entry.as_object() else {
+            return Err("Condition webhook invalide : objet attendu.".into());
+        };
+        let path = object
+            .get("path")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty() && value.chars().count() <= 160)
+            .ok_or_else(|| "Condition webhook invalide : chemin requis.".to_string())?
+            .to_string();
+        let op = object
+            .get("op")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| matches!(*value, "equals" | "contains" | "startsWith" | "exists"))
+            .ok_or_else(|| format!("Condition webhook invalide : opérateur inconnu pour {path}."))?
+            .to_string();
+        let value = object
+            .get("value")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        if op != "exists" && value.as_deref().unwrap_or("").is_empty() {
+            return Err(format!(
+                "Condition webhook invalide : valeur requise pour {path} ({op})."
+            ));
+        }
+        conditions.push(WebhookCondition { path, op, value });
+    }
+    Ok(conditions)
+}
+
+fn json_path<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
+    let mut current = value;
+    for segment in path.split('.') {
+        if let Some(object) = current.as_object() {
+            current = object.get(segment)?;
+        } else {
+            let array = current.as_array()?;
+            let index = segment.parse::<usize>().ok()?;
+            current = array.get(index)?;
+        }
+    }
+    Some(current)
+}
+
+fn scalar_string(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) => Some(text.clone()),
+        Value::Number(number) => Some(number.to_string()),
+        Value::Bool(boolean) => Some(boolean.to_string()),
+        _ => None,
+    }
+}
+
+/// Retourne `Ok(None)` si le payload satisfait les conditions, sinon
+/// `Ok(Some(motif))` avec le motif d'ignorance.
+pub fn evaluate_webhook_conditions(
+    config: &Value,
+    payload: Option<&Value>,
+) -> Result<Option<String>, String> {
+    let conditions = parse_webhook_conditions(config)?;
+    if conditions.is_empty() {
+        return Ok(None);
+    }
+    let Some(payload) = payload else {
+        return Ok(Some(
+            "ignoré par condition : payload JSON absent".to_string(),
+        ));
+    };
+    for condition in &conditions {
+        let actual = json_path(payload, &condition.path);
+        let satisfied = match condition.op.as_str() {
+            "exists" => actual.is_some_and(|value| !value.is_null()),
+            "equals" => {
+                actual.and_then(scalar_string).as_deref()
+                    == Some(condition.value.as_deref().unwrap_or(""))
+            }
+            "contains" => actual
+                .and_then(scalar_string)
+                .is_some_and(|value| value.contains(condition.value.as_deref().unwrap_or(""))),
+            "startsWith" => actual
+                .and_then(scalar_string)
+                .is_some_and(|value| value.starts_with(condition.value.as_deref().unwrap_or(""))),
+            _ => false,
+        };
+        if !satisfied {
+            return Ok(Some(
+                format!(
+                    "ignoré par condition : {} {} {}",
+                    condition.path,
+                    condition.op,
+                    condition.value.as_deref().unwrap_or("")
+                )
+                .trim()
+                .to_string(),
+            ));
+        }
+    }
+    Ok(None)
+}
+
 async fn webhook_handler(
     AxumState(ctx): AxumState<WebhookState>,
     AxumPath(id): AxumPath<String>,
@@ -1264,7 +1392,7 @@ async fn webhook_handler(
 ) -> impl IntoResponse {
     let started = Instant::now();
     let payload_bytes = body.len() as i64;
-    let ((status, payload), run_id, explicit_error, stored_payload) =
+    let ((status, payload), run_id, explicit_error, stored_payload, skipped_reason) =
         handle_webhook(&ctx, &id, &headers, &body).await;
     let ok = status.is_success();
     let error_text = explicit_error.or_else(|| {
@@ -1283,23 +1411,36 @@ async fn webhook_handler(
         started.elapsed().as_millis() as i64,
         payload_bytes,
         stored_payload.as_deref(),
+        skipped_reason.as_deref(),
     );
-    let audit_detail = match (&run_id, &error_text) {
-        (Some(run_id), _) => format!(
+    let audit_detail = match (&run_id, &error_text, &skipped_reason) {
+        (Some(run_id), _, _) => format!(
             "automatisation {id} · HTTP {} · run {run_id}",
             status.as_u16()
         ),
-        (None, Some(error)) => format!("automatisation {id} · HTTP {} · {error}", status.as_u16()),
-        (None, None) => format!("automatisation {id} · HTTP {}", status.as_u16()),
+        (None, Some(error), _) => {
+            format!("automatisation {id} · HTTP {} · {error}", status.as_u16())
+        }
+        (None, None, Some(reason)) => {
+            format!("automatisation {id} · HTTP {} · {reason}", status.as_u16())
+        }
+        (None, None, None) => format!("automatisation {id} · HTTP {}", status.as_u16()),
     };
     let _ = ctx.state.db.record_audit_event(
         "webhook",
-        if ok { "delivered" } else { "rejected" },
+        if skipped_reason.is_some() {
+            "ignored"
+        } else if ok {
+            "delivered"
+        } else {
+            "rejected"
+        },
         &audit_detail,
     );
     (status, payload)
 }
 
+#[allow(clippy::type_complexity)]
 async fn handle_webhook(
     ctx: &WebhookState,
     id: &str,
@@ -1307,6 +1448,7 @@ async fn handle_webhook(
     body: &Bytes,
 ) -> (
     WebhookResponse,
+    Option<String>,
     Option<String>,
     Option<String>,
     Option<String>,
@@ -1324,6 +1466,7 @@ async fn handle_webhook(
             None,
             Some("trop de requêtes webhook".into()),
             None,
+            None,
         );
     }
     let Ok(Some(automation)) = ctx.state.db.get_automation(id) else {
@@ -1335,6 +1478,7 @@ async fn handle_webhook(
             None,
             Some("automatisation introuvable".into()),
             None,
+            None,
         );
     };
     if !automation.enabled || automation.trigger_kind != "webhook" {
@@ -1345,6 +1489,7 @@ async fn handle_webhook(
             ),
             None,
             Some("automatisation non webhook ou désactivée".into()),
+            None,
             None,
         );
     }
@@ -1359,6 +1504,7 @@ async fn handle_webhook(
                 None,
                 Some("jeton webhook non configuré".into()),
                 None,
+                None,
             )
         }
     };
@@ -1371,6 +1517,7 @@ async fn handle_webhook(
             None,
             Some("en-tête de jeton absent".into()),
             None,
+            None,
         );
     };
     if !verify_webhook_token(&expected, &provided) {
@@ -1382,12 +1529,16 @@ async fn handle_webhook(
             None,
             Some("jeton webhook invalide".into()),
             None,
+            None,
         );
     }
+    let parsed_payload = serde_json::from_slice::<Value>(body).ok();
     let (context, stored_payload) = match parse_webhook_payload(body) {
         Ok(Some(payload)) => (
             Some(format!(
-                "Déclencheur webhook « {id} ».\nPayload JSON (borné) :\n{payload}"
+                "Déclencheur webhook « {id} ».
+Payload JSON (borné) :
+{payload}"
             )),
             Some(payload),
         ),
@@ -1398,9 +1549,38 @@ async fn handle_webhook(
                 None,
                 Some(error),
                 None,
+                None,
             )
         }
     };
+    match evaluate_webhook_conditions(&automation.trigger_config, parsed_payload.as_ref()) {
+        Ok(Some(reason)) => {
+            return (
+                (
+                    StatusCode::ACCEPTED,
+                    Json(json!({
+                        "ignored": true,
+                        "reason": reason,
+                        "automationId": id,
+                    })),
+                ),
+                None,
+                None,
+                stored_payload,
+                Some(reason),
+            );
+        }
+        Ok(None) => {}
+        Err(error) => {
+            return (
+                (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))),
+                None,
+                Some(error),
+                stored_payload,
+                None,
+            );
+        }
+    }
     match ctx
         .manager
         .run_now_with_trigger(&ctx.state, &ctx.app, id, "webhook", context)
@@ -1421,6 +1601,7 @@ async fn handle_webhook(
                 run_id,
                 None,
                 stored_payload,
+                None,
             )
         }
         Err(error) => (
@@ -1431,6 +1612,7 @@ async fn handle_webhook(
             None,
             Some(error),
             stored_payload,
+            None,
         ),
     }
 }
@@ -1827,5 +2009,45 @@ mod tests {
             .expect("borné")
             .expect("contexte");
         assert!(bounded.chars().count() <= WEBHOOK_PAYLOAD_CONTEXT_CHARS);
+    }
+
+    #[test]
+    fn webhook_conditions_are_evaluated_on_json_payload() {
+        let config = serde_json::json!({
+            "conditions": [
+                { "path": "event", "op": "equals", "value": "push" },
+                { "path": "repository.full_name", "op": "startsWith", "value": "actionazero/" },
+                { "path": "ref", "op": "contains", "value": "main" },
+                { "path": "pusher", "op": "exists" }
+            ]
+        });
+        let matching = serde_json::json!({
+            "event": "push",
+            "repository": { "full_name": "actionazero/glm-desktop" },
+            "ref": "refs/heads/main",
+            "pusher": "azero"
+        });
+        assert_eq!(
+            evaluate_webhook_conditions(&config, Some(&matching)).expect("eval"),
+            None
+        );
+        let mismatch = serde_json::json!({
+            "event": "pull_request",
+            "repository": { "full_name": "actionazero/glm-desktop" },
+            "ref": "refs/heads/main",
+            "pusher": "azero"
+        });
+        let reason = evaluate_webhook_conditions(&config, Some(&mismatch))
+            .expect("eval")
+            .expect("ignored");
+        assert!(reason.contains("event equals push"));
+        assert!(evaluate_webhook_conditions(&config, None)
+            .expect("eval")
+            .expect("ignored")
+            .contains("payload"));
+        assert!(parse_webhook_conditions(&serde_json::json!({
+            "conditions": [{ "path": "event", "op": "inconnu", "value": "x" }]
+        }))
+        .is_err());
     }
 }

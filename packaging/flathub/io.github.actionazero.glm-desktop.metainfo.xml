@@ -85,6 +85,18 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.39.0" date="2026-12-27">
+      <description>
+        <ul>
+          <li>Maintenance snapshots management (inspect, restore, export, delete, configurable retention)</li>
+          <li>Data retention policy with preview, manual purge and startup auto-purge</li>
+          <li>Documents multi-selection, bulk reindex/delete, sorting and status filter</li>
+          <li>Webhook trigger conditions on JSON payload with ignored-delivery reasons</li>
+          <li>Mission template tags, search/tag filter, library JSON export/import and direct launch (schema v47)</li>
+          <li>Palette direct automation run, headless queue counter action and Documents history clearing</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.38.0" date="2026-12-27">
       <description>
         <ul>

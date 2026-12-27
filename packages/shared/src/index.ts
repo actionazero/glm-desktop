@@ -933,6 +933,7 @@ export interface MissionTemplate {
   requiresVerification: boolean;
   plan: MissionTemplatePlan;
   critique: PlanCritique | null;
+  tags: string[];
   createdAt: number;
   updatedAt: number;
   usageCount: number;
@@ -1441,6 +1442,12 @@ export interface PromptInput {
 }
 
 /** Configuration d'un déclencheur d'automatisation (M13). */
+export interface WebhookCondition {
+  path: string;
+  op: "equals" | "contains" | "startsWith" | "exists" | string;
+  value?: string;
+}
+
 export interface AutomationTriggerConfig {
   expression?: string;
   minutes?: number;
@@ -1449,6 +1456,7 @@ export interface AutomationTriggerConfig {
   path?: string;
   events?: string[];
   status?: "done" | "failed" | "canceled" | "any";
+  conditions?: WebhookCondition[];
 }
 
 export type AutomationTriggerKind =
@@ -1504,6 +1512,7 @@ export interface WebhookDelivery {
   durationMs: number;
   payloadBytes: number;
   payload?: string | null;
+  skippedReason?: string | null;
   createdAt: number;
 }
 

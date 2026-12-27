@@ -129,6 +129,10 @@ export function DocumentsView() {
   const [notice, setNotice] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<DocumentRecord | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [sortBy, setSortBy] = useState<"name" | "date" | "size" | "type">("name");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [pendingBulkDelete, setPendingBulkDelete] = useState(false);
   const [progress, setProgress] = useState<Record<string, DocumentProgress>>({});
   const citation = useDocumentsStore((state) => state.citation);
   const setCitation = useDocumentsStore((state) => state.setCitation);
@@ -158,29 +162,62 @@ export function DocumentsView() {
     void refresh();
   }, [refresh]);
 
-  const virtualizeList = documents.length > VIRTUALIZE_THRESHOLD;
+  const displayedDocuments = useMemo(() => {
+    const filtered = documents.filter(
+      (document) => statusFilter === "all" || document.status === statusFilter,
+    );
+    return [...filtered].sort((left, right) => {
+      switch (sortBy) {
+        case "date":
+          return (right.updatedAt ?? right.createdAt) - (left.updatedAt ?? left.createdAt);
+        case "size":
+          return right.size - left.size;
+        case "type":
+          return left.kind.localeCompare(right.kind) || left.name.localeCompare(right.name);
+        default:
+          return left.name.localeCompare(right.name);
+      }
+    });
+  }, [documents, sortBy, statusFilter]);
+
+  useEffect(() => {
+    setSelectedIds((current) => {
+      const next = new Set([...current].filter((id) => documents.some((doc) => doc.id === id)));
+      return next.size === current.size ? current : next;
+    });
+  }, [documents]);
+
+  useEffect(() => {
+    function onHistoryCleared() {
+      setHistory([]);
+    }
+    window.addEventListener("glm:documents-history-cleared", onHistoryCleared);
+    return () => window.removeEventListener("glm:documents-history-cleared", onHistoryCleared);
+  }, []);
+
+  const virtualizeList = displayedDocuments.length > VIRTUALIZE_THRESHOLD;
   const scrollRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const scrollMargin = useScrollMargin(
     scrollRef,
     listRef,
     virtualizeList,
-    `${documents.length}:${loading}:${results.length}`,
+    `${displayedDocuments.length}:${loading}:${results.length}`,
   );
   const virtualizer = useVirtualizer({
     enabled: virtualizeList,
-    count: documents.length,
+    count: displayedDocuments.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => 70,
     overscan: 6,
     scrollMargin,
-    getItemKey: (index) => documents[index]?.id ?? index,
+    getItemKey: (index) => displayedDocuments[index]?.id ?? index,
     initialRect: { width: 1000, height: 720 },
   });
 
   useEffect(() => {
     if (!citation) return;
-    const index = documents.findIndex(
+    const index = displayedDocuments.findIndex(
       (document) =>
         (citation.documentId && document.id === citation.documentId) ||
         document.path === citation.path,
@@ -197,7 +234,7 @@ export function DocumentsView() {
       }
     }, 60);
     return () => window.clearTimeout(timer);
-  }, [citation, documents, virtualizeList, virtualizer]);
+  }, [citation, displayedDocuments, virtualizeList, virtualizer]);
 
   useEffect(() => {
     if (!citation || !citation.documentId) {
@@ -480,22 +517,58 @@ export function DocumentsView() {
     return [...groups.values()];
   }, [results]);
 
-  async function reindex(documentId?: string) {
+  async function reindex(documentId?: string, documentIds?: string[]) {
     setBusy(true);
     setError(null);
     setNotice(t("documents.busy"));
     try {
       const report = await invoke<DocumentIngestReport>("documents_reindex", {
         documentId: documentId ?? null,
+        documentIds: documentIds ?? null,
       });
       if (report.failed.length > 0) {
         setError(t("documents.failedList", { list: report.failed.join(" ; ") }));
       } else {
         setNotice(t("documents.reindexed"));
       }
+      if (documentIds && documentIds.length > 0) setSelectedIds(new Set());
       await refresh();
     } catch (reindexError) {
       setError(errorMessage(reindexError));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function toggleSelect(id: string) {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleSelectAll() {
+    const visibleIds = displayedDocuments.map((document) => document.id);
+    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
+    setSelectedIds(allSelected ? new Set() : new Set(visibleIds));
+  }
+
+  async function removeSelected() {
+    setPendingBulkDelete(false);
+    if (selectedIds.size === 0) return;
+    const ids = [...selectedIds];
+    setBusy(true);
+    setError(null);
+    try {
+      const deleted = await invoke<number>("documents_delete_many", { documentIds: ids });
+      setSelectedIds(new Set());
+      setResults((current) => current.filter((hit) => !ids.includes(hit.documentId)));
+      setNotice(t("documents.bulkDeleted", { count: deleted ?? ids.length }));
+      await refresh();
+    } catch (deleteError) {
+      setError(errorMessage(deleteError));
     } finally {
       setBusy(false);
     }
@@ -550,6 +623,14 @@ export function DocumentsView() {
         ref={virtual ? virtualizer.measureElement : undefined}
         style={virtual?.style}
       >
+        <input
+          type="checkbox"
+          className="document-select"
+          checked={selectedIds.has(document.id)}
+          onChange={() => toggleSelect(document.id)}
+          aria-label={t("documents.selectDocument", { name: document.name })}
+          data-testid={`documents-select-${document.id}`}
+        />
         <span className="document-icon" aria-hidden="true">
           <FileText size={17} strokeWidth={1.5} />
         </span>
@@ -954,16 +1035,88 @@ export function DocumentsView() {
         <section className="documents-list">
           <header className="documents-list-head">
             <h3>{t("documents.addHint")}</h3>
-            <button
-              type="button"
-              className="icon-button"
-              onClick={() => void refresh()}
-              title={t("common.retry")}
-              aria-label={t("common.retry")}
-            >
-              <RefreshCw size={15} strokeWidth={1.6} />
-            </button>
+            <div className="documents-list-tools">
+              <label className="documents-inline-filter">
+                <span>{t("documents.statusFilter")}</span>
+                <select
+                  value={statusFilter}
+                  onChange={(event) => setStatusFilter(event.target.value)}
+                  data-testid="documents-status-filter"
+                >
+                  <option value="all">{t("documents.allStatuses")}</option>
+                  <option value="ready">{t("documents.status.ready")}</option>
+                  <option value="indexing">{t("documents.status.indexing")}</option>
+                  <option value="failed">{t("documents.status.failed")}</option>
+                </select>
+              </label>
+              <label className="documents-inline-filter">
+                <span>{t("documents.sortLabel")}</span>
+                <select
+                  value={sortBy}
+                  onChange={(event) =>
+                    setSortBy(event.target.value as "name" | "date" | "size" | "type")
+                  }
+                  data-testid="documents-sort"
+                >
+                  <option value="name">{t("documents.sort.name")}</option>
+                  <option value="date">{t("documents.sort.date")}</option>
+                  <option value="size">{t("documents.sort.size")}</option>
+                  <option value="type">{t("documents.sort.type")}</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => void refresh()}
+                title={t("common.retry")}
+                aria-label={t("common.retry")}
+              >
+                <RefreshCw size={15} strokeWidth={1.6} />
+              </button>
+            </div>
           </header>
+
+          {displayedDocuments.length > 0 && (
+            <div className="documents-bulk-bar">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={
+                    displayedDocuments.length > 0 &&
+                    displayedDocuments.every((document) => selectedIds.has(document.id))
+                  }
+                  onChange={toggleSelectAll}
+                  data-testid="documents-select-all"
+                />
+                <span>{t("documents.selectAll")}</span>
+              </label>
+              {selectedIds.size > 0 && (
+                <span className="documents-selected-count">
+                  {t("documents.selectedCount", { count: selectedIds.size })}
+                </span>
+              )}
+              <button
+                type="button"
+                className="cta-button"
+                disabled={busy || selectedIds.size === 0}
+                onClick={() => void reindex(undefined, [...selectedIds])}
+                data-testid="documents-reindex-selected"
+              >
+                <RefreshCw size={13} strokeWidth={1.5} />
+                {t("documents.reindexSelected")}
+              </button>
+              <button
+                type="button"
+                className="cta-button"
+                disabled={busy || selectedIds.size === 0}
+                onClick={() => setPendingBulkDelete(true)}
+                data-testid="documents-delete-selected"
+              >
+                <Trash2 size={13} strokeWidth={1.5} />
+                {t("documents.deleteSelected")}
+              </button>
+            </div>
+          )}
 
           {loading ? (
             <p className="documents-empty">{t("documents.loading")}</p>
@@ -976,6 +1129,8 @@ export function DocumentsView() {
                 {t("documents.add")}
               </button>
             </div>
+          ) : displayedDocuments.length === 0 ? (
+            <p className="documents-empty">{t("documents.noFilterMatch")}</p>
           ) : virtualizeList ? (
             <ul
               ref={listRef}
@@ -983,7 +1138,7 @@ export function DocumentsView() {
               style={{ height: virtualizer.getTotalSize() }}
             >
               {virtualizer.getVirtualItems().map((item) => {
-                const document = documents[item.index];
+                const document = displayedDocuments[item.index];
                 if (!document) return null;
                 return renderDocumentRow(document, item.index, {
                   style: {
@@ -998,7 +1153,7 @@ export function DocumentsView() {
             </ul>
           ) : (
             <ul ref={listRef} className="document-rows">
-              {documents.map((document, index) => renderDocumentRow(document, index))}
+              {displayedDocuments.map((document, index) => renderDocumentRow(document, index))}
             </ul>
           )}
         </section>
@@ -1025,6 +1180,14 @@ export function DocumentsView() {
           setPendingDelete(null);
           if (target) void remove(target);
         }}
+      />
+      <ConfirmDialog
+        open={pendingBulkDelete}
+        title={t("documents.bulkDeleteTitle")}
+        message={t("documents.bulkDeleteMessage", { count: selectedIds.size })}
+        confirmLabel={t("documents.deleteSelected")}
+        onCancel={() => setPendingBulkDelete(false)}
+        onConfirm={() => void removeSelected()}
       />
     </div>
   );

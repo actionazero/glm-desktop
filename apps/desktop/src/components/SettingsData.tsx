@@ -2,8 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import {
+  Archive,
   Database,
   Download,
+  Eye,
+  FileDown,
   HardDrive,
   KeyRound,
   Laptop,
@@ -11,6 +14,7 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldAlert,
+  Trash2,
   Upload,
 } from "lucide-react";
 import type {
@@ -54,6 +58,26 @@ import {
 } from "../lib/vault";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { useSettingsContext } from "./settings/context";
+
+interface MaintenanceSnapshotInfo {
+  name: string;
+  kind: string;
+  bytes: number;
+  createdAt: number;
+}
+
+interface MaintenanceSnapshotInspection {
+  info: MaintenanceSnapshotInfo;
+  inspection: {
+    schemaVersion: number;
+    currentSchemaVersion: number;
+    integrityOk: boolean;
+    olderSchema: boolean;
+    newerSchema: boolean;
+    counts: DataCounts;
+    conflicts: Record<string, number>;
+  };
+}
 
 const RESTORE_MODES: RestoreMode[] = ["overwrite", "merge", "duplicate"];
 
@@ -161,6 +185,34 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
     backupBytes: number;
   } | null>(null);
 
+  const [snapshots, setSnapshots] = useState<MaintenanceSnapshotInfo[]>([]);
+  const [snapshotsLoading, setSnapshotsLoading] = useState(false);
+  const [snapshotsError, setSnapshotsError] = useState<string | null>(null);
+  const [snapshotInspect, setSnapshotInspect] = useState<MaintenanceSnapshotInspection | null>(
+    null,
+  );
+  const [snapshotBusy, setSnapshotBusy] = useState<string | null>(null);
+  const [pendingSnapshotDelete, setPendingSnapshotDelete] = useState<string | null>(null);
+  const [pendingSnapshotRestore, setPendingSnapshotRestore] = useState<string | null>(null);
+  const [snapshotKeep, setSnapshotKeep] = useState(() => get("backup.snapshotKeep", "5"));
+
+  const refreshSnapshots = useCallback(async () => {
+    if (!inTauri()) {
+      setSnapshots([]);
+      return;
+    }
+    setSnapshotsLoading(true);
+    try {
+      const list = await invoke<MaintenanceSnapshotInfo[]>("maintenance_snapshots_list");
+      setSnapshots(Array.isArray(list) ? list : []);
+      setSnapshotsError(null);
+    } catch (cause) {
+      setSnapshotsError(errorMessage(cause));
+    } finally {
+      setSnapshotsLoading(false);
+    }
+  }, []);
+
   const refreshSync = useCallback(async () => {
     try {
       setSync(await syncStatus());
@@ -192,7 +244,8 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
     void refreshDoctor();
     void refreshSync();
     void refreshVault();
-  }, [refreshDoctor, refreshSync, refreshVault]);
+    void refreshSnapshots();
+  }, [refreshDoctor, refreshSync, refreshVault, refreshSnapshots]);
 
   useEffect(() => {
     let cancelled = false;
@@ -525,6 +578,78 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
     }
   }
 
+  async function saveSnapshotKeep(value: string) {
+    const cleaned = value.replace(/[^0-9]/g, "").slice(0, 2);
+    setSnapshotKeep(cleaned);
+    const numeric = Math.min(20, Math.max(1, Number(cleaned) || 1));
+    void Promise.resolve(update("backup.snapshotKeep", String(numeric))).then(() =>
+      refreshSnapshots(),
+    );
+  }
+
+  async function inspectSnapshot(name: string) {
+    setSnapshotBusy(name);
+    setSnapshotsError(null);
+    try {
+      const report = await invoke<MaintenanceSnapshotInspection>("maintenance_snapshot_inspect", {
+        name,
+      });
+      setSnapshotInspect(report);
+    } catch (cause) {
+      setSnapshotsError(errorMessage(cause));
+    } finally {
+      setSnapshotBusy(null);
+    }
+  }
+
+  async function exportSnapshot(name: string) {
+    try {
+      const target = await save({
+        title: name,
+        defaultPath: name,
+        filters: [{ name: "SQLite snapshot", extensions: ["db"] }],
+      });
+      if (!target) return;
+      await invoke<string>("maintenance_snapshot_export", { name, target });
+      onNotice(t("data.snapshots.exported", { path: target }));
+    } catch (cause) {
+      setSnapshotsError(errorMessage(cause));
+    }
+  }
+
+  async function restoreSnapshot(name: string) {
+    setPendingSnapshotRestore(null);
+    setSnapshotBusy(name);
+    setSnapshotsError(null);
+    try {
+      await invoke("maintenance_snapshot_restore", { name });
+      onNotice(t("data.snapshots.restored", { name }));
+      setSnapshotInspect(null);
+      await refreshSnapshots();
+      await refreshDoctor();
+    } catch (cause) {
+      setSnapshotsError(errorMessage(cause));
+    } finally {
+      setSnapshotBusy(null);
+    }
+  }
+
+  async function deleteSnapshot(name: string) {
+    setPendingSnapshotDelete(null);
+    setSnapshotBusy(name);
+    setSnapshotsError(null);
+    try {
+      await invoke<boolean>("maintenance_snapshot_delete", { name });
+      if (snapshotInspect?.info.name === name) setSnapshotInspect(null);
+      onNotice(t("data.snapshots.deleted", { name }));
+      await refreshSnapshots();
+    } catch (cause) {
+      setSnapshotsError(errorMessage(cause));
+    } finally {
+      setSnapshotBusy(null);
+    }
+  }
+
   async function rotateBundle() {
     setRotateBusy(true);
     setRotateError(null);
@@ -759,6 +884,130 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
           </>
         ) : (
           <p className="settings-footnote">{t("data.doctor.loading")}</p>
+        )}
+      </div>
+
+      <div className="settings-subsection" data-testid="maintenance-snapshots">
+        <div className="data-subhead">
+          <h4>
+            <Archive size={15} strokeWidth={1.5} /> {t("data.snapshots.title")}
+          </h4>
+          <button
+            type="button"
+            className="cta-button"
+            disabled={snapshotsLoading}
+            onClick={() => void refreshSnapshots()}
+            data-testid="snapshots-refresh"
+          >
+            <RefreshCw size={13} className={snapshotsLoading ? "spin" : undefined} />
+            {t("data.snapshots.refresh")}
+          </button>
+        </div>
+        <p className="settings-footnote">{t("data.snapshots.hint")}</p>
+        <div className="setting-row">
+          <div>
+            <strong>{t("data.snapshots.keep")}</strong>
+            <p>{t("data.snapshots.keepHint")}</p>
+          </div>
+          <input
+            type="number"
+            min={1}
+            max={20}
+            value={snapshotKeep}
+            aria-label={t("data.snapshots.keep")}
+            onChange={(event) => void saveSnapshotKeep(event.target.value)}
+            data-testid="snapshots-keep"
+          />
+        </div>
+        {snapshotsError && (
+          <p className="settings-warning" role="alert">
+            {snapshotsError}
+          </p>
+        )}
+        {snapshots.length === 0 ? (
+          <p className="settings-footnote">{t("data.snapshots.empty")}</p>
+        ) : (
+          <ul className="data-snapshot-list">
+            {snapshots.map((snapshot) => (
+              <li key={snapshot.name} data-testid={`snapshot-${snapshot.name}`}>
+                <div>
+                  <strong>{snapshot.name}</strong>
+                  <span>
+                    {t(`data.snapshots.kind.${snapshot.kind}` as MessageKey)} ·{" "}
+                    {formatBytes(snapshot.bytes)} · {formatDate(snapshot.createdAt, locale)}
+                  </span>
+                </div>
+                <div className="data-snapshot-actions">
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={t("data.snapshots.inspect")}
+                    title={t("data.snapshots.inspect")}
+                    disabled={snapshotBusy === snapshot.name}
+                    onClick={() => void inspectSnapshot(snapshot.name)}
+                    data-testid={`snapshot-inspect-${snapshot.name}`}
+                  >
+                    <Eye size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={t("data.snapshots.export")}
+                    title={t("data.snapshots.export")}
+                    onClick={() => void exportSnapshot(snapshot.name)}
+                    data-testid={`snapshot-export-${snapshot.name}`}
+                  >
+                    <FileDown size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={t("data.snapshots.restore")}
+                    title={t("data.snapshots.restore")}
+                    disabled={snapshotBusy === snapshot.name}
+                    onClick={() => setPendingSnapshotRestore(snapshot.name)}
+                    data-testid={`snapshot-restore-${snapshot.name}`}
+                  >
+                    <RotateCcw size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={t("data.snapshots.delete")}
+                    title={t("data.snapshots.delete")}
+                    disabled={snapshotBusy === snapshot.name}
+                    onClick={() => setPendingSnapshotDelete(snapshot.name)}
+                    data-testid={`snapshot-delete-${snapshot.name}`}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {snapshotInspect && (
+          <div className="callout info" data-testid="snapshot-inspect-report">
+            <strong>{snapshotInspect.info.name}</strong>
+            <p>
+              {t("data.snapshots.inspectReport", {
+                integrity: snapshotInspect.inspection.integrityOk
+                  ? t("data.doctor.ok")
+                  : t("data.doctor.corrupted"),
+                schema: snapshotInspect.inspection.schemaVersion,
+                current: snapshotInspect.inspection.currentSchemaVersion,
+                sessions: snapshotInspect.inspection.counts.sessions,
+                messages: snapshotInspect.inspection.counts.messages,
+                documents: snapshotInspect.inspection.counts.documents,
+              })}
+              {snapshotInspect.inspection.newerSchema
+                ? ` · ${t("data.snapshots.newerSchema")}`
+                : ""}
+            </p>
+            <button type="button" className="text-button" onClick={() => setSnapshotInspect(null)}>
+              {t("common.close")}
+            </button>
+          </div>
         )}
       </div>
 
@@ -1667,6 +1916,26 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
         confirmLabel={t("data.restore.action")}
         onConfirm={() => void runRestore()}
         onCancel={() => setRestoreConfirmOpen(false)}
+      />
+      <ConfirmDialog
+        open={pendingSnapshotRestore !== null}
+        title={t("data.snapshots.restoreTitle")}
+        message={t("data.snapshots.restoreConfirm", { name: pendingSnapshotRestore ?? "" })}
+        confirmLabel={t("data.snapshots.restore")}
+        onConfirm={() => {
+          if (pendingSnapshotRestore) void restoreSnapshot(pendingSnapshotRestore);
+        }}
+        onCancel={() => setPendingSnapshotRestore(null)}
+      />
+      <ConfirmDialog
+        open={pendingSnapshotDelete !== null}
+        title={t("data.snapshots.deleteTitle")}
+        message={t("data.snapshots.deleteConfirm", { name: pendingSnapshotDelete ?? "" })}
+        confirmLabel={t("data.snapshots.delete")}
+        onConfirm={() => {
+          if (pendingSnapshotDelete) void deleteSnapshot(pendingSnapshotDelete);
+        }}
+        onCancel={() => setPendingSnapshotDelete(null)}
       />
     </>
   );

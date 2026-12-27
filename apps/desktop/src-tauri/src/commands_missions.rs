@@ -186,6 +186,7 @@ pub struct MissionTemplateView {
     pub requires_verification: bool,
     pub plan: MissionTemplatePlan,
     pub critique: Option<crate::fleet_planner::PlanCritique>,
+    pub tags: Vec<String>,
     pub created_at: i64,
     pub updated_at: i64,
     pub usage_count: i64,
@@ -230,11 +231,33 @@ fn mission_template_view(
         requires_verification: record.requires_verification,
         plan,
         critique,
+        tags: record.tags,
         created_at: record.created_at,
         updated_at: record.updated_at,
         usage_count: record.usage_count,
         last_used_at: record.last_used_at,
     })
+}
+
+fn normalize_template_tags(tags: Option<Vec<String>>) -> Vec<String> {
+    let mut result = Vec::new();
+    for raw in tags.unwrap_or_default() {
+        let tag = raw.trim().chars().take(32).collect::<String>();
+        if tag.is_empty() {
+            continue;
+        }
+        let lower = tag.to_lowercase();
+        if !result
+            .iter()
+            .any(|existing: &String| existing.to_lowercase() == lower)
+        {
+            result.push(tag);
+        }
+        if result.len() >= 8 {
+            break;
+        }
+    }
+    result
 }
 
 fn validate_template_fields(
@@ -279,18 +302,21 @@ fn validate_template_fields(
 
 /// Enregistre le plan édité de l'aperçu comme modèle réutilisable.
 #[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
 pub fn mission_template_save(
     state: State<'_, AppState>,
     name: String,
     goal: String,
     acceptance: Option<String>,
     requires_verification: Option<bool>,
+    tags: Option<Vec<String>>,
     plan: MissionPlanInput,
     critique: Option<crate::fleet_planner::PlanCritique>,
 ) -> Result<MissionTemplateView, String> {
     let acceptance = acceptance.unwrap_or_default().trim().to_string();
     let (name, goal, requires_verification, plan_json, critique_json) =
         validate_template_fields(&state, &name, &goal, requires_verification, plan, critique)?;
+    let tags = normalize_template_tags(tags);
     let record = state
         .db
         .save_mission_template(
@@ -300,6 +326,7 @@ pub fn mission_template_save(
             requires_verification,
             &plan_json,
             critique_json.as_deref(),
+            &tags,
         )
         .map_err(|error| error.to_string())?;
     mission_template_view(record)
@@ -327,12 +354,14 @@ pub fn mission_template_update(
     goal: String,
     acceptance: Option<String>,
     requires_verification: Option<bool>,
+    tags: Option<Vec<String>>,
     plan: MissionPlanInput,
     critique: Option<crate::fleet_planner::PlanCritique>,
 ) -> Result<MissionTemplateView, String> {
     let acceptance = acceptance.unwrap_or_default().trim().to_string();
     let (name, goal, requires_verification, plan_json, critique_json) =
         validate_template_fields(&state, &name, &goal, requires_verification, plan, critique)?;
+    let tags = normalize_template_tags(tags);
     let record = state
         .db
         .update_mission_template(
@@ -343,6 +372,7 @@ pub fn mission_template_update(
             requires_verification,
             &plan_json,
             critique_json.as_deref(),
+            &tags,
         )
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "Modèle de plan introuvable.".to_string())?;
@@ -370,6 +400,7 @@ pub fn mission_template_duplicate(
             source.requires_verification,
             &source.plan_json,
             source.critique_json.as_deref(),
+            &source.tags,
         )
         .map_err(|error| error.to_string())?;
     mission_template_view(record)

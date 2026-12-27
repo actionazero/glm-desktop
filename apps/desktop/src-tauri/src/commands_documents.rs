@@ -78,13 +78,19 @@ pub async fn documents_reindex(
     app: AppHandle,
     state: State<'_, AppState>,
     document_id: Option<String>,
+    document_ids: Option<Vec<String>>,
 ) -> Result<DocumentIngestReport, String> {
     let guard = state.documents_lock.lock().await;
     let config = EmbeddingConfig::load(&state.db);
     let all = state.db.list_documents().map_err(failure)?;
+    let selected_ids: Option<std::collections::HashSet<String>> =
+        document_ids.map(|ids| ids.into_iter().collect());
     let selected: Vec<Document> = all
         .into_iter()
-        .filter(|document| document_id.as_deref().is_none_or(|id| id == document.id))
+        .filter(|document| match &selected_ids {
+            Some(ids) => ids.contains(&document.id),
+            None => document_id.as_deref().is_none_or(|id| id == document.id),
+        })
         .collect();
     let total = selected.len();
     let mut documents = Vec::new();
@@ -123,6 +129,27 @@ pub fn documents_delete(state: State<'_, AppState>, document_id: String) -> Resu
         return Err("Document introuvable.".into());
     }
     state.db.delete_document(&document_id).map_err(failure)
+}
+
+/// Supprime plusieurs documents et leurs index en une seule opération.
+#[tauri::command(async)]
+pub fn documents_delete_many(
+    state: State<'_, AppState>,
+    document_ids: Vec<String>,
+) -> Result<usize, String> {
+    let mut deleted = 0usize;
+    for id in document_ids {
+        let id = id.trim();
+        if id.is_empty() {
+            continue;
+        }
+        if state.db.get_document(id).map_err(failure)?.is_none() {
+            continue;
+        }
+        state.db.delete_document(id).map_err(failure)?;
+        deleted += 1;
+    }
+    Ok(deleted)
 }
 
 #[tauri::command]

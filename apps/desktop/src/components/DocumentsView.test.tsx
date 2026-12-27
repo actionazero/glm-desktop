@@ -125,7 +125,7 @@ describe("Documents — bibliothèque RAG", () => {
   it("liste les documents avec statut, chunks et quota", async () => {
     render(<DocumentsView />);
     expect(await screen.findByText("guide.pdf")).toBeTruthy();
-    expect(screen.getByText("Indexé")).toBeTruthy();
+    expect(screen.getByText("Indexé", { selector: ".document-status" })).toBeTruthy();
     expect(screen.getByText("7 extrait(s)")).toBeTruthy();
     expect(screen.getByText("12 page(s)")).toBeTruthy();
     expect(screen.getByText(/Corpus :/)).toBeTruthy();
@@ -211,7 +211,9 @@ describe("Documents — bibliothèque RAG", () => {
         },
       });
     });
-    await waitFor(() => expect(screen.getByText("Indexé")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText("Indexé", { selector: ".document-status" })).toBeTruthy(),
+    );
     expect(screen.getByText("4 extrait(s)")).toBeTruthy();
   });
 
@@ -431,6 +433,76 @@ describe("Documents — bibliothèque RAG", () => {
     fireEvent.click(screen.getByTestId("documents-history-clear"));
     expect(screen.queryByTestId("documents-search-history")).toBeNull();
     expect(window.localStorage.getItem("glm-documents-search-history")).toBeNull();
+  });
+
+  it("trie, filtre par statut et applique les actions groupées", async () => {
+    documents = [
+      documentRecord({ id: "doc-1", name: "a.pdf", kind: "pdf", status: "ready", size: 120_000 }),
+      documentRecord({
+        id: "doc-2",
+        name: "b.md",
+        kind: "md",
+        status: "failed",
+        size: 2_000,
+        error: "OCR impossible",
+      }),
+    ];
+    const calls: Array<{ command: string; args: unknown }> = [];
+    vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+      calls.push({ command, args });
+      switch (command) {
+        case "documents_list":
+          return documents;
+        case "documents_stats":
+          return stats({ documents: documents.length });
+        case "documents_reindex":
+          return { documents, failed: [] };
+        case "documents_delete_many": {
+          const input = args as { documentIds: string[] };
+          documents = documents.filter((doc) => !input.documentIds.includes(doc.id));
+          return input.documentIds.length;
+        }
+        default:
+          return undefined;
+      }
+    });
+    render(<DocumentsView />);
+    await screen.findByText("b.md");
+    fireEvent.change(screen.getByTestId("documents-sort"), { target: { value: "size" } });
+    const rows = document.querySelectorAll(".document-row .document-name");
+    expect(rows[0]?.textContent).toBe("a.pdf");
+    fireEvent.change(screen.getByTestId("documents-sort"), { target: { value: "name" } });
+    fireEvent.change(screen.getByTestId("documents-status-filter"), {
+      target: { value: "failed" },
+    });
+    await waitFor(() => expect(screen.queryByText("a.pdf")).toBeNull());
+    expect(screen.getByText("b.md")).toBeTruthy();
+    // Sélection groupée sur le document filtré, puis réindexation.
+    fireEvent.click(screen.getByTestId("documents-select-all"));
+    expect(screen.getByText("1 sélectionné(s)")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("documents-reindex-selected"));
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        command: "documents_reindex",
+        args: { documentId: null, documentIds: ["doc-2"] },
+      }),
+    );
+    // Retour à tous les statuts et suppression groupée confirmée.
+    fireEvent.change(screen.getByTestId("documents-status-filter"), {
+      target: { value: "all" },
+    });
+    fireEvent.click(screen.getByTestId("documents-select-doc-1"));
+    fireEvent.click(screen.getByTestId("documents-delete-selected"));
+    const confirmButtons = screen.getAllByRole("button", { name: "Supprimer la sélection" });
+    fireEvent.click(confirmButtons[confirmButtons.length - 1]);
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        command: "documents_delete_many",
+        args: { documentIds: ["doc-1"] },
+      }),
+    );
+    await waitFor(() => expect(screen.queryByText("a.pdf")).toBeNull());
+    expect(screen.getByText("1 document(s) supprimé(s).")).toBeTruthy();
   });
 
   describe("DocumentsView — citation", () => {

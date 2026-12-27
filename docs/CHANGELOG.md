@@ -2,6 +2,66 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.39.0] — 2026-12-27
+
+### Ajouté
+- **Snapshots de maintenance** : `list_maintenance_snapshots_at` (rétention
+  `backup.snapshotKeep` 1–20, défaut 5, préfixes `glm-precompact-` et
+  `glm-pre-migration-`), résolution sûre par nom, commandes
+  `maintenance_snapshots_list`, `maintenance_snapshot_inspect`,
+  `maintenance_snapshot_restore` (`Db::restore_snapshot` Overwrite),
+  `maintenance_snapshot_export`, `maintenance_snapshot_delete` et section
+  Réglages → Données (inspecter, restaurer, exporter, supprimer, rétention).
+- **Rétention des données** : `RetentionPolicy`/`RetentionCounts`,
+  `Db::retention_preview`, `Db::apply_retention` (sessions/messages, audit,
+  livraisons webhook, demandes API traitées, images et fichiers associés),
+  commandes `retention_preview`/`retention_purge`, purge automatique au
+  démarrage et UI Réglages → Confidentialité (durées en jours, aperçu,
+  purge confirmée).
+- **Documents — sélection multiple et tri** : `documents_reindex` accepte
+  `document_ids`, `documents_delete_many` supprime une sélection ; UI avec
+  cases à cocher, barre d'actions groupées (réindexer/supprimer), tri
+  nom/date/taille/type et filtre par statut, virtualisation conservée.
+- **Webhooks — conditions de déclenchement** : `WebhookCondition`,
+  `parse_webhook_conditions`, `evaluate_webhook_conditions` (chemins JSON,
+  opérateurs equals/contains/startsWith/exists, 20 règles max) évaluées
+  avant exécution ; réponse 202 `{ignored:true, reason}`, colonne
+  `webhook_deliveries.skipped_reason` (schéma **v47**), éditeur de
+  conditions dans la fiche et motif « ignoré par condition » dans le journal.
+- **Missions — modèles étiquetés et bibliothèque** : colonne
+  `mission_templates.tags` (schéma **v47**), normalisation 8 tags max,
+  recherche/filtre par étiquette, export/import JSON de toute la
+  bibliothèque (`lib/missionPlan.ts`), lancement direct d'un modèle chargé
+  (`template-launch`) et copie des tags à la duplication.
+- **Palette — actions directes** : action rapide dynamique
+  `action:mission-requests` (compteurs file/échecs, ouverture du panneau
+  Missions), `action:clear-documents-history`, bouton « Lancer » sur les
+  automatisations activées (`automation_run_now` + rechargement du store)
+  et événements `glm:open-mission-requests` / `glm:documents-history-cleared`.
+
+### Modifié
+- OpenAPI 3.1 (`2.39.0`, schéma 47), `docs/HEADLESS.md`,
+  `docs/ARCHITECTURE.md`, README FR/EN, manuel/PDF (36 pages) et pages `.io`
+  mis à jour ; tests Rust/Vitest/E2E 2.39 ajoutés.
+
+### Vérifié
+- `cargo test --workspace` : **776 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (399 tests) OK ;
+  `pnpm e2e` (66 tests) OK ; audits `cargo audit`, `cargo deny check`,
+  `pnpm audit --prod --audit-level=high` OK.
+- SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
+
+### Assets
+- `glm-desktop-2.39.0-1-x86_64.pkg.tar.zst` (SHA256 à compléter) ;
+- `GLM-Desktop_2.39.0_amd64.AppImage` (SHA256 à compléter) ;
+- `glm-desktop-2.39.0.cdx.json` (SBOM CycloneDX 1.5), inclus dans
+  `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.39.0-1-x86_64.pkg.tar.zst.minisig`, `SHA256SUMS` et
+  signatures GPG `.asc`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.39.0-1 (à compléter).
+
 ## [2.38.0] — 2026-12-27
 
 ### Ajouté

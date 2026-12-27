@@ -115,7 +115,7 @@ curl -s -X POST -H "Authorization: Bearer $MISSION_TOKEN" \
   met à jour l'état SQLite en `canceled` sur `POST /v1/missions/{id}/cancel`
   et vérifie la chaîne d'audit (`GET /v1/audit/verify`). Depuis 2.36,
   `POST /v1/missions` n'est plus un 501 : la demande est validée et mise en
-  file dans la table SQLite `mission_requests` (schéma v44, complété par `mission_templates` en v45), avec une réponse
+  file dans la table SQLite `mission_requests` (schéma courant v47 (file `mission_requests` v44, modèles `mission_templates` v45+47)), avec une réponse
   `202 Accepted` `{ "queued": true, "requestId": "…", "status": "queued" }`.
   L'application desktop ouverte consomme la file au démarrage puis à chaque
   tick du planificateur (jusqu'à 5 demandes), lance chaque mission et la marque

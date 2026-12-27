@@ -1,8 +1,81 @@
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Trash2 } from "lucide-react";
 import type { MessageKey } from "../../i18n";
+import { ConfirmDialog } from "../ConfirmDialog";
 import { Toggle } from "./Toggle";
 import { useSettingsContext } from "./context";
+
+interface RetentionPolicy {
+  sessionsDays: number;
+  auditDays: number;
+  webhookDays: number;
+  requestsDays: number;
+  imagesDays: number;
+}
+
+interface RetentionCounts {
+  sessions: number;
+  messages: number;
+  auditEvents: number;
+  webhookDeliveries: number;
+  missionRequests: number;
+  images: number;
+}
+
+const RETENTION_FIELDS: Array<{
+  field: keyof RetentionPolicy;
+  key: string;
+  label: MessageKey;
+  testId: string;
+}> = [
+  {
+    field: "sessionsDays",
+    key: "privacy.retention.sessionsDays",
+    label: "settings.privacy.retention.sessions",
+    testId: "retention-sessions",
+  },
+  {
+    field: "auditDays",
+    key: "privacy.retention.auditDays",
+    label: "settings.privacy.retention.audit",
+    testId: "retention-audit",
+  },
+  {
+    field: "webhookDays",
+    key: "privacy.retention.webhookDays",
+    label: "settings.privacy.retention.webhook",
+    testId: "retention-webhook",
+  },
+  {
+    field: "requestsDays",
+    key: "privacy.retention.requestsDays",
+    label: "settings.privacy.retention.requests",
+    testId: "retention-requests",
+  },
+  {
+    field: "imagesDays",
+    key: "privacy.retention.imagesDays",
+    label: "settings.privacy.retention.images",
+    testId: "retention-images",
+  },
+];
+
+function totalCounts(counts: RetentionCounts | null): number {
+  if (!counts) return 0;
+  return (
+    counts.sessions +
+    counts.messages +
+    counts.auditEvents +
+    counts.webhookDeliveries +
+    counts.missionRequests +
+    counts.images
+  );
+}
+
+function errorText(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
+}
 
 export function SettingsPrivacy() {
   const {
@@ -18,6 +91,60 @@ export function SettingsPrivacy() {
     refreshApprovals,
   } = useSettingsContext();
 
+  const [policy, setPolicy] = useState<RetentionPolicy>(() => ({
+    sessionsDays: Number(get("privacy.retention.sessionsDays", "0")) || 0,
+    auditDays: Number(get("privacy.retention.auditDays", "0")) || 0,
+    webhookDays: Number(get("privacy.retention.webhookDays", "0")) || 0,
+    requestsDays: Number(get("privacy.retention.requestsDays", "0")) || 0,
+    imagesDays: Number(get("privacy.retention.imagesDays", "0")) || 0,
+  }));
+  const [preview, setPreview] = useState<RetentionCounts | null>(null);
+  const [retentionBusy, setRetentionBusy] = useState(false);
+  const [retentionError, setRetentionError] = useState<string | null>(null);
+  const [confirmPurgeOpen, setConfirmPurgeOpen] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setRetentionBusy(true);
+    void invoke<RetentionCounts>("retention_preview", { policy })
+      .then((counts) => {
+        if (cancelled) return;
+        setPreview(counts);
+        setRetentionError(null);
+      })
+      .catch((cause) => {
+        if (!cancelled) setRetentionError(errorText(cause));
+      })
+      .finally(() => {
+        if (!cancelled) setRetentionBusy(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [policy]);
+
+  function changeRetention(field: keyof RetentionPolicy, key: string, raw: string) {
+    const value = Math.min(3650, Math.max(0, Number(raw.replace(/[^0-9]/g, "")) || 0));
+    setPolicy((current) => ({ ...current, [field]: value }));
+    void update(key, String(value));
+  }
+
+  async function purgeNow() {
+    setConfirmPurgeOpen(false);
+    setRetentionBusy(true);
+    setRetentionError(null);
+    try {
+      const result = await invoke<RetentionCounts>("retention_purge", { policy });
+      setNotice(t("settings.privacy.retention.purged", { total: totalCounts(result) }));
+      setPolicy((current) => ({ ...current }));
+      await refresh();
+    } catch (cause) {
+      setRetentionError(errorText(cause));
+    } finally {
+      setRetentionBusy(false);
+    }
+  }
+
   return (
     <>
       <h3>{t("settings.section.privacy")}</h3>
@@ -28,6 +155,59 @@ export function SettingsPrivacy() {
         label={t("settings.privacy.cloud")}
         hint={t("settings.privacy.cloudHint")}
       />
+
+      <div className="settings-subsection" data-testid="privacy-retention">
+        <h4>{t("settings.privacy.retention.title")}</h4>
+        <p className="settings-footnote">{t("settings.privacy.retention.hint")}</p>
+        <div className="retention-grid">
+          {RETENTION_FIELDS.map((entry) => (
+            <label className="field" key={entry.field}>
+              <span>{t(entry.label)}</span>
+              <input
+                type="number"
+                min={0}
+                max={3650}
+                value={policy[entry.field]}
+                onChange={(event) => changeRetention(entry.field, entry.key, event.target.value)}
+                data-testid={entry.testId}
+              />
+            </label>
+          ))}
+        </div>
+        <p className="settings-footnote" data-testid="retention-preview">
+          {preview
+            ? t("settings.privacy.retention.preview", {
+                sessions: preview.sessions,
+                messages: preview.messages,
+                audit: preview.auditEvents,
+                webhooks: preview.webhookDeliveries,
+                requests: preview.missionRequests,
+                images: preview.images,
+              })
+            : t("settings.privacy.retention.loading")}
+        </p>
+        {retentionError && (
+          <p className="settings-warning" role="alert">
+            {retentionError}
+          </p>
+        )}
+        <div className="setting-row">
+          <div>
+            <strong>{t("settings.privacy.retention.purge")}</strong>
+            <p>{t("settings.privacy.retention.purgeHint")}</p>
+          </div>
+          <button
+            type="button"
+            className="cta-button"
+            disabled={retentionBusy || totalCounts(preview) === 0}
+            onClick={() => setConfirmPurgeOpen(true)}
+            data-testid="retention-purge"
+          >
+            <Trash2 size={13} />
+            {t("settings.privacy.retention.purge")}
+          </button>
+        </div>
+      </div>
 
       <div className="settings-subsection settings-subsection--tools">
         <h4>{t("settings.tools.title")}</h4>
@@ -188,6 +368,21 @@ export function SettingsPrivacy() {
       </div>
       <p className="settings-mono">{stats?.dataDir}</p>
       <p className="settings-footnote">{t("settings.privacy.local")}</p>
+      <ConfirmDialog
+        open={confirmPurgeOpen}
+        title={t("settings.privacy.retention.confirmTitle")}
+        message={t("settings.privacy.retention.confirmMessage", {
+          sessions: preview?.sessions ?? 0,
+          messages: preview?.messages ?? 0,
+          audit: preview?.auditEvents ?? 0,
+          webhooks: preview?.webhookDeliveries ?? 0,
+          requests: preview?.missionRequests ?? 0,
+          images: preview?.images ?? 0,
+        })}
+        confirmLabel={t("settings.privacy.retention.purge")}
+        onConfirm={() => void purgeNow()}
+        onCancel={() => setConfirmPurgeOpen(false)}
+      />
     </>
   );
 }

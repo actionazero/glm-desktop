@@ -52,6 +52,7 @@ mod db_mission_requests;
 mod db_mission_templates;
 mod db_prompts;
 mod db_providers;
+mod db_retention;
 mod db_sessions;
 mod db_settings;
 mod db_subagents;
@@ -65,10 +66,11 @@ pub use code_query::*;
 pub use db_maintenance::*;
 pub use db_mission_requests::*;
 pub use db_mission_templates::*;
+pub use db_retention::*;
 pub use db_webhooks::*;
 pub use models::*;
 
-pub const SCHEMA_VERSION: i64 = 46;
+pub const SCHEMA_VERSION: i64 = 47;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Préfixe de `template_id` identifiant un bot compagnon délégué comme sous-agent.
 pub const SUBAGENT_BOT_PREFIX: &str = "bot:";

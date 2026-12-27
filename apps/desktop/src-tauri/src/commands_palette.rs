@@ -623,8 +623,23 @@ pub fn build_palette(db: &Db, query: &str, locale: &str) -> Result<PaletteRespon
             "locale",
             "language langue francais english",
         ),
+        (
+            "action:clear-documents-history",
+            if english {
+                "Clear Documents search history"
+            } else {
+                "Effacer l'historique des recherches Documents"
+            },
+            if english {
+                "Remove recent document searches stored locally"
+            } else {
+                "Supprimer les recherches récentes de documents stockées localement"
+            },
+            "clear-documents-history",
+            "documents history historique recherches effacer",
+        ),
     ];
-    let action_items: Vec<PaletteItem> = quick_actions
+    let mut action_items: Vec<PaletteItem> = quick_actions
         .iter()
         .filter(|(id, title, subtitle, _, _)| matches(&needle, &[id, title, subtitle]))
         .map(|(id, title, subtitle, target, _)| {
@@ -633,6 +648,42 @@ pub fn build_palette(db: &Db, query: &str, locale: &str) -> Result<PaletteRespon
             item
         })
         .collect();
+    let queued_requests = db
+        .list_mission_requests(Some("queued"), 200)
+        .map(|requests| requests.len())
+        .unwrap_or(0);
+    let failed_requests = db
+        .list_mission_requests(Some("failed"), 200)
+        .map(|requests| requests.len())
+        .unwrap_or(0);
+    let requests_title = if english {
+        format!("Headless queue: {queued_requests} queued, {failed_requests} failed")
+    } else {
+        format!("File headless : {queued_requests} en file, {failed_requests} en échec")
+    };
+    let requests_subtitle = if english {
+        "Open the API requests panel in Missions"
+    } else {
+        "Ouvrir le panneau Demandes API dans Missions"
+    };
+    if matches(
+        &needle,
+        &[
+            "action:mission-requests",
+            &requests_title,
+            requests_subtitle,
+            "queue headless file demandes requests",
+        ],
+    ) {
+        let mut item = PaletteItem::new(
+            "action:mission-requests",
+            requests_title,
+            requests_subtitle,
+            "actions",
+        );
+        item.target = Some("missions-requests".into());
+        action_items.push(item);
+    }
 
     let groups = vec![
         PaletteGroup {
@@ -766,6 +817,8 @@ mod tests {
             "action:toggle-locale",
             "action:settings-voice",
             "action:settings-server",
+            "action:clear-documents-history",
+            "action:mission-requests",
         ] {
             assert!(
                 response.groups[0]

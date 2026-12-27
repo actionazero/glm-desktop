@@ -6,7 +6,7 @@
     <title>GLM Desktop — Local-first AI workspace for Linux (Omarchy &amp; BigLinux)</title>
     <meta
       name="description"
-      content="GLM Desktop 2.38.0: local-first AI workspace for Linux. Headless request retry and tracking, original/edited plan diff with template management (schema v46), filterable webhook journal with bulk failure replay and pruning, Documents search by kind with grouping and Markdown export, portable plugin storage JSON export/import, palette favorites and recent actions, headless API, Missions 4.0, 62 agent tools, Code/RAG, age vault, sealed audit chain, 17-agent CLI fleet, 15 connectors, MCP gateway, voice, Computer Use and signed releases."
+      content="GLM Desktop 2.39.0: local-first AI workspace for Linux. Maintenance snapshots and data retention, Documents multi-selection, bulk actions, sorting, webhook trigger conditions with ignored reasons, tagged mission templates with JSON library and direct launch (schema v47), palette direct automation run and queue actions, headless API, Missions 4.0, 62 agent tools, Code/RAG, age vault, sealed audit chain, 17-agent CLI fleet, 15 connectors, MCP gateway, voice, Computer Use and signed releases."
     />
     <meta name="theme-color" content="#07090c" />
     <link
@@ -331,7 +331,7 @@
     <main>
       <section class="hero" id="top">
         <div class="container">
-          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.38.0</span>
+          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.39.0</span>
           <h1>Your local AI workspace,<br /><span class="grad">private by default.</span></h1>
           <p class="lead">
             Supervised missions with per-mission budgets, configurable auto-fix, cancellation,
@@ -379,6 +379,7 @@
             <span class="chip">Headless mission queue · plan editing · SQLite compact · per-key plugin storage</span>
             <span class="chip">Request control · plan templates · safe compaction · Documents scope</span>
             <span class="chip">Request retry · plan diff · webhook replay · Documents kinds · storage JSON · palette favorites</span>
+            <span class="chip">Snapshots · retention · Documents bulk · webhook conditions · tagged templates · palette actions</span>
             <span class="chip">Zero telemetry</span>
           </div>
           <div class="stats" aria-label="Key numbers">
@@ -559,7 +560,7 @@
               <pre><code>git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.38.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.39.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor</code></pre>
             </article>
@@ -592,7 +593,7 @@ glm doctor</code></pre>
       <div class="container footer-row">
         <span>
           <img src="assets/logo.png" alt="" width="20" height="20" style="display: inline; vertical-align: middle; border-radius: 6px" />
-          GLM Desktop 2.38.0 — Action Azero · MIT
+          GLM Desktop 2.39.0 — Action Azero · MIT
         </span>
         <div class="footer-links">
           <a href="index.html" hreflang="fr">Français</a>

@@ -560,3 +560,30 @@
   display: flex;
   gap: 6px;
 }
+
+.webhook-conditions {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 8px;
+}
+.webhook-condition-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.webhook-condition-row input,
+.webhook-condition-row select {
+  padding: 3px 6px;
+  font-size: 11px;
+  min-width: 110px;
+}
+.webhook-deliveries li.is-skipped strong {
+  color: var(--warning);
+}
+.webhook-skipped {
+  flex-basis: 100%;
+  font-size: 11px;
+  color: var(--warning);
+}
