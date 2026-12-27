@@ -31,6 +31,8 @@
 > BM25 + embeddings `nomic-embed-text`, décodage spéculatif Ollama et serveur
 > headless systemd.
 
+> **Nouveautés 2.38.0** : **relance et suivi de la file headless** (`POST /v1/mission-requests/{id}/retry`, filtre par statut, lien vers la mission liée), **comparateur de plan édité** et **modèles gérables** (mise à jour/renommage, duplication, compteur d'utilisation, schéma SQLite v46), **journal webhook filtrable** (statut HTTP, période, rejeu groupé des échecs, purge > 30 jours, copie ID/payload), **Documents par type** (filtre `kind`, regroupement par document, export Markdown, effacement de l'historique), **stockage plugins portable** (export/import JSON en fusion ou remplacement) et **palette** (favoris épinglés, filtre favoris, section Récents).
+>
 > **Nouveautés 2.37.0** : **pilotage de la file headless** (`GET /v1/mission-requests?status=&limit=`, annulation `POST /v1/mission-requests/{id}/cancel`, purge automatique 200/30 jours, panneau « Demandes API » dans Missions), **modèles de plans réutilisables** (schéma SQLite v45, import/export JSON, édition du périmètre fichiers, duplication, validation DAG locale, réinitialisation), **compaction sûre** (snapshot `glm-precompact-*.db` ×5, checkpoint WAL, durée et tailles détaillées), **stockage plugins éditable** (modifier/ajouter des clés, purge des namespaces orphelins), **Documents** (recherche limitée au document cité, topK 5/8/20, historique des 5 recherches, extrait cité surligné, copie de référence) et **palette** (mode Essentiel/Avancé, langue FR/EN, Réglages Voix).
 >
 > **Nouveautés 2.36.0** : **file de missions headless** (`glm serve` `POST /v1/missions` → `202` + `requestId`, table `mission_requests` en schéma v44, consommation au démarrage et au tick par l'application desktop, suivi via `GET /v1/mission-requests/{id}`), **édition du plan dans l'aperçu** (tâches, agents, prompts, acceptation, dépendances ; validation DAG/agents avant lancement), **optimisation de la base SQLite** (`VACUUM` + `ANALYZE` avec tailles avant/après et contrôles d'intégrité), **stockage des plugins clé par clé** (liste, taille, suppression individuelle), **recherche Documents** (termes surlignés, résultat cliquable, copie par extrait) et **actions rapides palette** (aperçu de plan, Réglages Plugins/Données, bascule du thème).
@@ -198,7 +200,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,3 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.37.0 · 36 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.38.0 · 36 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -240,13 +242,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.37.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.37.0
+pkexec pacman -U glm-desktop-2.38.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.38.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.37.0_amd64.AppImage
-./GLM-Desktop_2.37.0_amd64.AppImage
+chmod +x GLM-Desktop_2.38.0_amd64.AppImage
+./GLM-Desktop_2.38.0_amd64.AppImage
 ```
 
 ### Prérequis
@@ -276,8 +278,8 @@ Clé de signature : `80BFCF2C57ECCA6EC728531552DB0B50708621F0`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.37.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.37.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.38.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.38.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé
@@ -387,7 +389,7 @@ packaging/        .desktop, clé GPG de signature
 docs/             guides, architecture, captures, mode d'emploi PDF, page HTML
 ```
 
-SQLite **schéma v45** (migrations idempotentes, FTS5, RAG, missions,
+SQLite **schéma v46** (migrations idempotentes, FTS5, RAG, missions,
 orchestration, sauvegarde pré-migration) ; secrets dans le Secret Service ;
 outils sandboxés `bwrap`. Détails : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -424,7 +426,7 @@ Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
 - **Index de code Tree-sitter** : `code_index` analyse de façon incrémentale
   les fichiers Rust, Python, JavaScript/TypeScript/TSX, Go, Java, Ruby, C, C++
   et Bash (≤ 512 Ko/fichier, 2 000 fichiers max) pour stocker symboles, imports,
-  appels, références (`code_references`) et embeddings locaux persistés dans SQLite (schéma v45, audit chaîné) ;
+  appels, références (`code_references`) et embeddings locaux persistés dans SQLite (schéma v46, audit chaîné) ;
   `code_search` interroge symboles, imports, appelants et appelés (avec
   résolution des appels vers une définition unique), calcule l'impact transitif
   (`relation=impact`), le contexte de symbole (`relation=context`), la

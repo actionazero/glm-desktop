@@ -27,6 +27,7 @@ import type {
   ConnectionView,
   WebhookDelivery,
   WebhookInfo,
+  WebhookReplaySummary,
   WebhookStatus,
   WebhookTestResult,
 } from "@glm/shared";
@@ -51,6 +52,28 @@ function formatDate(value: number | null, never: string): string {
   });
 }
 
+type DeliveryFilter = "all" | "ok" | "errors";
+type DeliveryPeriod = "all" | "24h" | "7d" | "30d";
+
+function webhookFilterArgs(
+  filter: DeliveryFilter,
+  period: DeliveryPeriod,
+): {
+  ok: boolean | null;
+  sinceMs: number | null;
+} {
+  const ok = filter === "ok" ? true : filter === "errors" ? false : null;
+  const now = Date.now();
+  const sinceMs =
+    period === "24h"
+      ? now - 86_400_000
+      : period === "7d"
+        ? now - 7 * 86_400_000
+        : period === "30d"
+          ? now - 30 * 86_400_000
+          : null;
+  return { ok, sinceMs };
+}
 function triggerKey(kind: AutomationTriggerKind): MessageKey {
   return `automations.trigger.${kind}` as MessageKey;
 }
@@ -178,6 +201,10 @@ function AutomationForm({
   const [portInput, setPortInput] = useState("");
   const [deliveries, setDeliveries] = useState<WebhookDelivery[]>([]);
   const [webhookTest, setWebhookTest] = useState<string | null>(null);
+  const [webhookNotice, setWebhookNotice] = useState<string | null>(null);
+  const [deliveryFilter, setDeliveryFilter] = useState<DeliveryFilter>("all");
+  const [deliveryPeriod, setDeliveryPeriod] = useState<DeliveryPeriod>("all");
+  const [copiedDelivery, setCopiedDelivery] = useState<string | null>(null);
 
   useEffect(() => {
     void invoke<ConnectionView[]>("connections_list")
@@ -196,13 +223,98 @@ function AutomationForm({
         setPortInput(String(info.port));
       })
       .catch(() => setWebhook(null));
+  }, [initial]);
+
+  useEffect(() => {
+    if (!initial || initial.triggerKind !== "webhook") return;
+    let cancelled = false;
+    const { ok, sinceMs } = webhookFilterArgs(deliveryFilter, deliveryPeriod);
     void invoke<WebhookDelivery[]>("automation_webhook_deliveries", {
       id: initial.id,
-      limit: 5,
+      limit: 50,
+      ok,
+      sinceMs,
     })
-      .then((list) => setDeliveries(Array.isArray(list) ? list : []))
-      .catch(() => setDeliveries([]));
-  }, [initial]);
+      .then((list) => {
+        if (!cancelled) setDeliveries(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        if (!cancelled) setDeliveries([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initial, deliveryFilter, deliveryPeriod]);
+
+  async function refreshDeliveries() {
+    if (!initial) return;
+    const { ok, sinceMs } = webhookFilterArgs(deliveryFilter, deliveryPeriod);
+    const recent = await invoke<WebhookDelivery[]>("automation_webhook_deliveries", {
+      id: initial.id,
+      limit: 50,
+      ok,
+      sinceMs,
+    });
+    setDeliveries(Array.isArray(recent) ? recent : []);
+  }
+
+  async function replayFailures() {
+    if (!initial) return;
+    setWebhookBusy(true);
+    setError(null);
+    setWebhookNotice(null);
+    setWebhookTest(null);
+    try {
+      const summary = await invoke<WebhookReplaySummary>("automation_webhook_replay_failures", {
+        id: initial.id,
+      });
+      setWebhookTest(
+        t("automations.form.webhookReplaySummary", {
+          attempted: summary.attempted,
+          succeeded: summary.succeeded,
+          failed: summary.failed,
+        }),
+      );
+      await refreshDeliveries();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setWebhookBusy(false);
+    }
+  }
+
+  async function pruneDeliveries() {
+    if (!initial) return;
+    setWebhookBusy(true);
+    setError(null);
+    setWebhookNotice(null);
+    try {
+      const removed = await invoke<number>("automation_webhook_deliveries_prune", {
+        id: initial.id,
+        olderThanDays: 30,
+      });
+      setWebhookNotice(t("automations.form.webhookPruned", { count: removed ?? 0 }));
+      await refreshDeliveries();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setWebhookBusy(false);
+    }
+  }
+
+  async function copyDeliveryValue(id: number, field: "id" | "payload", value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      const token = `${id}:${field}`;
+      setCopiedDelivery(token);
+      window.setTimeout(
+        () => setCopiedDelivery((current) => (current === token ? null : current)),
+        1600,
+      );
+    } catch {
+      setCopiedDelivery(null);
+    }
+  }
 
   async function rotateWebhookToken() {
     if (!initial) return;
@@ -234,11 +346,7 @@ function AutomationForm({
       setWebhook(info);
       setPortInput(String(info.port));
       if (status.error) setError(status.error);
-      const recent = await invoke<WebhookDelivery[]>("automation_webhook_deliveries", {
-        id: initial.id,
-        limit: 5,
-      });
-      setDeliveries(Array.isArray(recent) ? recent : []);
+      await refreshDeliveries();
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -256,11 +364,7 @@ function AutomationForm({
         id: initial.id,
       });
       setWebhookTest(webhookResultMessage(result));
-      const recent = await invoke<WebhookDelivery[]>("automation_webhook_deliveries", {
-        id: initial.id,
-        limit: 5,
-      });
-      setDeliveries(Array.isArray(recent) ? recent : []);
+      await refreshDeliveries();
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -291,11 +395,7 @@ function AutomationForm({
         deliveryId,
       });
       setWebhookTest(webhookResultMessage(result));
-      const recent = await invoke<WebhookDelivery[]>("automation_webhook_deliveries", {
-        id: initial.id,
-        limit: 5,
-      });
-      setDeliveries(Array.isArray(recent) ? recent : []);
+      await refreshDeliveries();
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -742,6 +842,56 @@ function AutomationForm({
                   </button>
                   <div className="webhook-deliveries" data-testid="webhook-deliveries">
                     <span className="field-hint">{t("automations.form.webhookDeliveries")}</span>
+                    <div className="webhook-deliveries-toolbar">
+                      <select
+                        value={deliveryFilter}
+                        aria-label={t("automations.form.webhookFilterAll")}
+                        onChange={(event) =>
+                          setDeliveryFilter(event.target.value as DeliveryFilter)
+                        }
+                        data-testid="webhook-filter-status"
+                      >
+                        <option value="all">{t("automations.form.webhookFilterAll")}</option>
+                        <option value="ok">{t("automations.form.webhookFilterOk")}</option>
+                        <option value="errors">{t("automations.form.webhookFilterErrors")}</option>
+                      </select>
+                      <select
+                        value={deliveryPeriod}
+                        aria-label={t("automations.form.webhookPeriodAll")}
+                        onChange={(event) =>
+                          setDeliveryPeriod(event.target.value as DeliveryPeriod)
+                        }
+                        data-testid="webhook-filter-period"
+                      >
+                        <option value="all">{t("automations.form.webhookPeriodAll")}</option>
+                        <option value="24h">{t("automations.form.webhookPeriod24h")}</option>
+                        <option value="7d">{t("automations.form.webhookPeriod7d")}</option>
+                        <option value="30d">{t("automations.form.webhookPeriod30d")}</option>
+                      </select>
+                      <button
+                        type="button"
+                        className="cta-button"
+                        disabled={webhookBusy}
+                        onClick={() => void replayFailures()}
+                        data-testid="webhook-replay-failures"
+                      >
+                        {t("automations.form.webhookReplayFailures")}
+                      </button>
+                      <button
+                        type="button"
+                        className="cta-button"
+                        disabled={webhookBusy}
+                        onClick={() => void pruneDeliveries()}
+                        data-testid="webhook-prune"
+                      >
+                        {t("automations.form.webhookPrune")}
+                      </button>
+                    </div>
+                    {webhookNotice && (
+                      <p className="field-hint" role="status" data-testid="webhook-notice">
+                        {webhookNotice}
+                      </p>
+                    )}
                     {deliveries.length === 0 ? (
                       <p className="field-hint">{t("automations.form.webhookNoDeliveries")}</p>
                     ) : (
@@ -755,8 +905,41 @@ function AutomationForm({
                             <strong>HTTP {delivery.statusCode}</strong>
                             <span>{delivery.durationMs} ms</span>
                             {delivery.runId && <code>{delivery.runId}</code>}
+                            <code>#{delivery.id}</code>
                             <span>{formatDate(delivery.createdAt, t("automations.never"))}</span>
                             {delivery.error && <em>{delivery.error}</em>}
+                            <div className="webhook-delivery-copy">
+                              <button
+                                type="button"
+                                className="text-button"
+                                onClick={() =>
+                                  void copyDeliveryValue(delivery.id, "id", String(delivery.id))
+                                }
+                                data-testid={`webhook-copy-id-${delivery.id}`}
+                              >
+                                {copiedDelivery === `${delivery.id}:id`
+                                  ? t("automations.form.webhookCopied")
+                                  : t("automations.form.webhookCopyId")}
+                              </button>
+                              {delivery.payload && (
+                                <button
+                                  type="button"
+                                  className="text-button"
+                                  onClick={() =>
+                                    void copyDeliveryValue(
+                                      delivery.id,
+                                      "payload",
+                                      delivery.payload ?? "",
+                                    )
+                                  }
+                                  data-testid={`webhook-copy-payload-${delivery.id}`}
+                                >
+                                  {copiedDelivery === `${delivery.id}:payload`
+                                    ? t("automations.form.webhookCopied")
+                                    : t("automations.form.webhookCopyPayload")}
+                                </button>
+                              )}
+                            </div>
                             {delivery.payload && (
                               <>
                                 <details className="webhook-delivery-payload">

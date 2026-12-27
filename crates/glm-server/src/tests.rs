@@ -224,6 +224,16 @@ impl Backend for MockBackend {
         }
     }
 
+    async fn mission_request_retry(&self, id: &str) -> Result<Value, ChatError> {
+        match id {
+            "inconnue" => Err(ChatError::NotFound(format!("demande introuvable : {id}"))),
+            "processed" => Err(ChatError::InvalidRequest(
+                "Demande non relançable (accepted).".into(),
+            )),
+            other => Ok(json!({ "id": other, "status": "queued", "error": null })),
+        }
+    }
+
     async fn mission_resume(&self, id: &str) -> Result<Value, ChatError> {
         if id == "inconnue" {
             return Err(ChatError::NotFound(format!("mission introuvable : {id}")));
@@ -1962,6 +1972,32 @@ async fn scoped_tokens_restrict_routes_and_usage_is_per_token() {
         .await
         .expect("cancel request processed");
     assert_eq!(request_cancel_processed.status(), StatusCode::BAD_REQUEST);
+    let request_retry = client
+        .post(server.url("/v1/mission-requests/req-1/retry"))
+        .bearer_auth("mission-token")
+        .send()
+        .await
+        .expect("retry request");
+    assert_eq!(request_retry.status(), StatusCode::OK);
+    let request_retry: Value = request_retry.json().await.expect("retry json");
+    assert_eq!(
+        request_retry.get("status").and_then(Value::as_str),
+        Some("queued")
+    );
+    let request_retry_read = client
+        .post(server.url("/v1/mission-requests/req-1/retry"))
+        .bearer_auth("read-only-token")
+        .send()
+        .await
+        .expect("retry request read");
+    assert_eq!(request_retry_read.status(), StatusCode::FORBIDDEN);
+    let request_retry_processed = client
+        .post(server.url("/v1/mission-requests/processed/retry"))
+        .bearer_auth("mission-token")
+        .send()
+        .await
+        .expect("retry processed");
+    assert_eq!(request_retry_processed.status(), StatusCode::BAD_REQUEST);
     let cancel_forbidden = client
         .post(server.url("/v1/missions/m1/cancel"))
         .bearer_auth("read-only-token")

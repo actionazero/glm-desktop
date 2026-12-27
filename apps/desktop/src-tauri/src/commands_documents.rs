@@ -131,6 +131,7 @@ pub async fn documents_search(
     query: String,
     top_k: Option<u32>,
     document_id: Option<String>,
+    kind: Option<String>,
 ) -> Result<Vec<DocumentHit>, String> {
     if query.trim().is_empty() {
         return Ok(Vec::new());
@@ -143,7 +144,11 @@ pub async fn documents_search(
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty());
-    documents::search_filtered(&state.db, &query, limit, &config, document_id).await
+    let kind = kind
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    documents::search_filtered(&state.db, &query, limit, &config, document_id, kind).await
 }
 
 /// Contenu d'un chunk cité (document + seq).

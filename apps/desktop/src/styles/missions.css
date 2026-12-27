@@ -1005,3 +1005,30 @@
 .mission-status.is-failed {
   color: var(--danger);
 }
+
+.mission-api-requests-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mission-api-request-filter select {
+  padding: 4px 6px;
+  font-size: 11px;
+}
+.mission-plan-preview-diff {
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-2);
+  font-size: 12px;
+}
+.mission-plan-preview-diff ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.mission-api-request-open {
+  align-self: flex-start;
+  font-size: 11px;
+}

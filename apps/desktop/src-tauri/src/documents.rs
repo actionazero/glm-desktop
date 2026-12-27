@@ -775,16 +775,17 @@ pub async fn search(
     top_k: u32,
     config: &EmbeddingConfig,
 ) -> Result<Vec<DocumentHit>, String> {
-    search_filtered(db, query, top_k, config, None).await
+    search_filtered(db, query, top_k, config, None, None).await
 }
 
-/// Recherche hybride, éventuellement limitée à un document (`document_id`).
+/// Recherche hybride, limitée à un document (`document_id`) et/ou un type (`kind`).
 pub async fn search_filtered(
     db: &Db,
     query: &str,
     top_k: u32,
     config: &EmbeddingConfig,
     document_id: Option<&str>,
+    kind: Option<&str>,
 ) -> Result<Vec<DocumentHit>, String> {
     let query = query.trim();
     if query.is_empty() {
@@ -801,10 +802,10 @@ pub async fn search_filtered(
 
     let candidates = (top_k.saturating_mul(4)).max(24);
     let fts = db
-        .search_document_chunks_fts_filtered(query, candidates, document_id)
+        .search_document_chunks_fts_scoped(query, candidates, document_id, kind)
         .map_err(|error| error.to_string())?;
     let mut vectors = db
-        .document_chunk_vectors_filtered(Some(&vector_model), document_id)
+        .document_chunk_vectors_scoped(Some(&vector_model), document_id, kind)
         .map_err(|error| error.to_string())?;
     // Le corpus peut avoir été indexé avec un autre modèle (repli local après
     // une panne, ou provider nouvellement disponible). On retente avec le
@@ -815,7 +816,7 @@ pub async fn search_filtered(
             query_vector = vector.clone();
             vector_model = local.model.clone();
             vectors = db
-                .document_chunk_vectors_filtered(Some(&vector_model), document_id)
+                .document_chunk_vectors_scoped(Some(&vector_model), document_id, kind)
                 .map_err(|error| error.to_string())?;
         }
     }

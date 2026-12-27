@@ -516,6 +516,17 @@ impl Db {
         limit: u32,
         document_id: Option<&str>,
     ) -> Result<Vec<DocumentChunkRow>, MemoryError> {
+        self.search_document_chunks_fts_scoped(query, limit, document_id, None)
+    }
+
+    /// Recherche plein texte (BM25), filtrée par document et/ou type (`kind`).
+    pub fn search_document_chunks_fts_scoped(
+        &self,
+        query: &str,
+        limit: u32,
+        document_id: Option<&str>,
+        kind: Option<&str>,
+    ) -> Result<Vec<DocumentChunkRow>, MemoryError> {
         let Some(fts) = fts_query(query) else {
             return Ok(Vec::new());
         };
@@ -528,9 +539,10 @@ impl Db {
              JOIN documents d ON d.id = c.document_id
              WHERE document_chunks_fts MATCH ?1
                AND (?3 IS NULL OR c.document_id = ?3)
+               AND (?4 IS NULL OR d.kind = ?4)
              ORDER BY bm25(document_chunks_fts) LIMIT ?2",
         )?;
-        let rows = statement.query_map(params![fts, limit, document_id], |row| {
+        let rows = statement.query_map(params![fts, limit, document_id, kind], |row| {
             Ok(DocumentChunkRow {
                 chunk_id: row.get(0)?,
                 document_id: row.get(1)?,
@@ -564,6 +576,16 @@ impl Db {
         model: Option<&str>,
         document_id: Option<&str>,
     ) -> Result<Vec<DocumentVectorRow>, MemoryError> {
+        self.document_chunk_vectors_scoped(model, document_id, None)
+    }
+
+    /// Charge les extraits vectorisés, filtrés par document et/ou type (`kind`).
+    pub fn document_chunk_vectors_scoped(
+        &self,
+        model: Option<&str>,
+        document_id: Option<&str>,
+        kind: Option<&str>,
+    ) -> Result<Vec<DocumentVectorRow>, MemoryError> {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
             "SELECT c.id, d.id, d.name, d.path, c.seq, c.content, c.section, c.page,
@@ -573,9 +595,10 @@ impl Db {
              WHERE c.embedding IS NOT NULL
                AND (?1 IS NULL OR c.embed_model = ?1)
                AND (?2 IS NULL OR c.document_id = ?2)
+               AND (?3 IS NULL OR d.kind = ?3)
              ORDER BY c.document_id, c.seq",
         )?;
-        let rows = statement.query_map(params![model, document_id], |row| {
+        let rows = statement.query_map(params![model, document_id, kind], |row| {
             let blob: Vec<u8> = row.get(8)?;
             Ok(DocumentVectorRow {
                 chunk_id: row.get(0)?,

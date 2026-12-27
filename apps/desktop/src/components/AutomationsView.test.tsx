@@ -304,6 +304,10 @@ describe("AutomationsView", () => {
           return { statusCode: 202, ok: true, durationMs: 8, body: "{}" };
         case "automation_webhook_delivery_replay":
           return { statusCode: 202, ok: true, durationMs: 6, body: "{}" };
+        case "automation_webhook_replay_failures":
+          return { attempted: 2, succeeded: 1, failed: 1 };
+        case "automation_webhook_deliveries_prune":
+          return 3;
         case "automation_webhook_token_reset":
           return {
             url: `http://127.0.0.1:${currentPort}/webhook/auto-webhook`,
@@ -375,6 +379,56 @@ describe("AutomationsView", () => {
         deliveryId: 9,
       }),
     );
+    // Filtres statut/période.
+    fireEvent.change(screen.getByTestId("webhook-filter-status"), {
+      target: { value: "errors" },
+    });
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("automation_webhook_deliveries", {
+        id: "auto-webhook",
+        limit: 50,
+        ok: false,
+        sinceMs: null,
+      }),
+    );
+    fireEvent.change(screen.getByTestId("webhook-filter-period"), {
+      target: { value: "7d" },
+    });
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("automation_webhook_deliveries", {
+        id: "auto-webhook",
+        limit: 50,
+        ok: false,
+        sinceMs: expect.any(Number),
+      }),
+    );
+    // Rejeu groupé des échecs, purge et copie de l'identifiant.
+    fireEvent.click(screen.getByTestId("webhook-replay-failures"));
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("automation_webhook_replay_failures", {
+        id: "auto-webhook",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("webhook-test-result").textContent).toContain("1/2 réussis"),
+    );
+    fireEvent.click(screen.getByTestId("webhook-prune"));
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("automation_webhook_deliveries_prune", {
+        id: "auto-webhook",
+        olderThanDays: 30,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("webhook-notice").textContent).toContain(
+        "3 livraison(s) purgée(s)",
+      ),
+    );
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    fireEvent.click(screen.getByTestId("webhook-copy-id-9"));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("9"));
+    expect(screen.getByTestId("webhook-copy-id-9").textContent).toContain("Copié");
   });
 
   it("ouvre la mission liée depuis l'historique d'une action mission", async () => {

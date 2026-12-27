@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseMissionPlanFile, serializeMissionPlanFile, validatePlanTasks } from "./missionPlan";
+import {
+  diffPlanTasks,
+  parseMissionPlanFile,
+  serializeMissionPlanFile,
+  validatePlanTasks,
+} from "./missionPlan";
 import type { MissionPlanTaskPreview } from "@glm/shared";
 
 function task(overrides: Partial<MissionPlanTaskPreview> = {}): MissionPlanTaskPreview {
@@ -64,5 +69,32 @@ describe("missionPlan — validation et import/export", () => {
         JSON.stringify({ plan: { tasks: [task(), task()], integrationStrategy: "séquentiel" } }),
       ).ok,
     ).toBe(false);
+  });
+
+  it("calcule les différences entre plan original et plan édité", () => {
+    const original = [
+      task(),
+      task({ id: "t2", agentId: "codex", prompt: "Corriger", acceptance: "tests" }),
+    ];
+    const edited = [
+      task({ filesScope: ["src/a.rs"], prompt: "Analyser modifié", dependsOn: [] }),
+      task({
+        id: "t2",
+        agentId: "codex",
+        prompt: "Corriger",
+        acceptance: "tests",
+        dependsOn: ["t1"],
+      }),
+      task({ id: "t3", prompt: "Vérifier" }),
+    ];
+    const diff = diffPlanTasks(original, edited);
+    expect(diff.added.map((entry) => entry.id)).toEqual(["t3"]);
+    expect(diff.removed).toEqual([]);
+    expect(diff.changed).toHaveLength(2);
+    expect(diff.changed[0].fields).toEqual(["prompt", "files"]);
+    expect(diff.changed[1].fields).toEqual(["depends"]);
+    const removed = diffPlanTasks(edited, [edited[0]]);
+    expect(removed.removed.map((entry) => entry.id)).toEqual(["t2", "t3"]);
+    expect(removed.changed).toEqual([]);
   });
 });

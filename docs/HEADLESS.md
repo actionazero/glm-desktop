@@ -34,7 +34,8 @@ glm serve --port 8765
   `snippet`), `GET /v1/rag/search?q=…`, `GET|POST /v1/missions`,
   `GET /v1/mission-requests` (filtre `status`, `limit`),
   `GET /v1/mission-requests/{id}`, `POST /v1/mission-requests/{id}/cancel`,
-  `GET /v1/missions/{id}`, `POST /v1/missions/{id}/cancel`,
+  `POST /v1/mission-requests/{id}/retry`, `GET /v1/missions/{id}`,
+  `POST /v1/missions/{id}/cancel`,
   `POST /v1/missions/{id}/resume`, `GET /v1/automations`,
   `GET /v1/automations/{id}`, `POST /v1/automations/{id}/run`,
   `GET /v1/usage` (consommation par jeton, sans exposer les jetons ; compteurs
@@ -87,6 +88,8 @@ curl -s -H "Authorization: Bearer $READ_TOKEN" \
 curl -s -X POST -H "Authorization: Bearer $MISSION_TOKEN" \
   http://127.0.0.1:8765/v1/mission-requests/<requestId>/cancel
 curl -s -X POST -H "Authorization: Bearer $MISSION_TOKEN" \
+  http://127.0.0.1:8765/v1/mission-requests/<requestId>/retry
+curl -s -X POST -H "Authorization: Bearer $MISSION_TOKEN" \
   http://127.0.0.1:8765/v1/missions/<id>/cancel
 curl -s -X POST -H "Authorization: Bearer $MISSION_TOKEN" \
   http://127.0.0.1:8765/v1/missions/<id>/resume
@@ -104,7 +107,8 @@ curl -s -X POST -H "Authorization: Bearer $MISSION_TOKEN" \
   `/v1/automations/{id}`, `/v1/usage`, `/v1/audit`, `/v1/audit/verify`.
 - `write` : `POST /v1/chat/completions`, `/v1/completions`, `/v1/embeddings`.
 - `missions` : `POST /v1/missions`, `POST /v1/mission-requests/{id}/cancel`,
-  `POST /v1/missions/{id}/cancel`, `POST /v1/missions/{id}/resume`,
+  `POST /v1/mission-requests/{id}/retry`, `POST /v1/missions/{id}/cancel`,
+  `POST /v1/missions/{id}/resume`,
   `POST /v1/automations/{id}/run`.
 - `glm serve` exécute réellement les automatisations d'action `prompt` via
   `POST /v1/automations/{id}/run`, expose le détail des missions persistées,
@@ -119,8 +123,11 @@ curl -s -X POST -H "Authorization: Bearer $MISSION_TOKEN" \
   `GET /v1/mission-requests/{requestId}` (portée `read`) ou la liste filtrée
   `GET /v1/mission-requests?status=queued&limit=20`. Une demande encore
   `queued` peut être annulée via `POST /v1/mission-requests/{id}/cancel`
-  (passage en `canceled`, 400 si déjà traitée) ; les demandes traitées sont
-  purgées automatiquement (200 dernières ou 30 jours). La reprise
+  (passage en `canceled`, 400 si déjà traitée) et une demande `failed` ou
+  `canceled` peut être remise en file via
+  `POST /v1/mission-requests/{id}/retry` (efface erreur/mission liée, 400 pour
+  un autre statut) ; les demandes traitées sont purgées automatiquement
+  (200 dernières ou 30 jours). La reprise
   (`POST /v1/missions/{id}/resume`) et l'action `mission` répondent toujours
   `501 not_implemented` dans `glm serve` : elles nécessitent l'application
   desktop (planificateur, worktrees, sous-agents). Dans l'application desktop,

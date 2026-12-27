@@ -492,12 +492,50 @@ describe("DetailView — Missions 4.0", () => {
             plan: input.plan,
             critique: input.critique,
             createdAt: 1,
+            updatedAt: 1,
+            usageCount: 0,
+            lastUsedAt: null,
           };
           templates = [saved];
           return saved;
         }
+        if (command === "mission_template_update") {
+          const input = args as Record<string, unknown>;
+          const updated = {
+            ...(templates.find((item) => item.id === input.id) ?? templates[0]),
+            name: input.name,
+            goal: input.goal,
+            plan: input.plan,
+            updatedAt: 2,
+          };
+          templates = templates.map((item) =>
+            item.id === (updated as { id?: unknown }).id ? updated : item,
+          );
+          return updated;
+        }
+        if (command === "mission_template_duplicate") {
+          const input = args as Record<string, unknown>;
+          const source = templates.find((item) => item.id === input.id);
+          const copy = {
+            ...source,
+            id: "tpl-2",
+            name: `${String(source?.name ?? "Modèle")} (copie)`,
+            usageCount: 0,
+            lastUsedAt: null,
+          };
+          templates = [copy, ...templates];
+          return copy;
+        }
+        if (command === "mission_template_mark_used") {
+          const input = args as Record<string, unknown>;
+          const source = templates.find((item) => item.id === input.id);
+          const used = { ...source, usageCount: 1, lastUsedAt: 1_700_000_000_000 };
+          templates = templates.map((item) => (item.id === input.id ? used : item));
+          return used;
+        }
         if (command === "mission_template_delete") {
-          templates = templates.filter((item) => item.id !== "tpl-1");
+          const input = args as Record<string, unknown>;
+          templates = templates.filter((item) => item.id !== input.id);
           return true;
         }
         return null;
@@ -521,8 +559,10 @@ describe("DetailView — Missions 4.0", () => {
       expect((screen.getByTestId("plan-preview-files-t1") as HTMLInputElement).value).toBe(
         "src/a.rs, README.md",
       );
+      expect(screen.getByTestId("plan-preview-diff").textContent).toContain("périmètre fichiers");
       fireEvent.click(screen.getByTestId("plan-preview-duplicate-t1"));
       expect(screen.getByTestId("plan-preview-task-t2")).toBeTruthy();
+      expect(screen.getByTestId("plan-diff-added-t2")).toBeTruthy();
       // Cycle local : t1 -> t2 -> t1.
       fireEvent.change(screen.getByTestId("plan-preview-depends-t1"), {
         target: { value: "t2" },
@@ -538,6 +578,7 @@ describe("DetailView — Missions 4.0", () => {
       expect((screen.getByTestId("plan-preview-files-t1") as HTMLInputElement).value).toBe(
         "src/lib.rs",
       );
+      expect(screen.getByTestId("plan-preview-diff").textContent).toContain("Aucune modification");
 
       fireEvent.change(screen.getByTestId("plan-preview-template-name"), {
         target: { value: "Modèle A" },
@@ -554,8 +595,33 @@ describe("DetailView — Missions 4.0", () => {
       });
       const templateRow = await screen.findByTestId("mission-template-tpl-1");
       expect(templateRow.textContent).toContain("Modèle A");
+      // Mise à jour (renommage) du modèle actif.
+      fireEvent.change(screen.getByTestId("plan-preview-template-name"), {
+        target: { value: "Modèle B" },
+      });
+      fireEvent.click(screen.getByTestId("plan-preview-template-update"));
+      await waitFor(() =>
+        expect(calls).toContainEqual(
+          expect.objectContaining({
+            command: "mission_template_update",
+            args: expect.objectContaining({ id: "tpl-1", name: "Modèle B" }),
+          }),
+        ),
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId("mission-template-tpl-1").textContent).toContain("Modèle B"),
+      );
+      // Duplication puis chargement (compteur d'utilisation).
+      fireEvent.click(screen.getByTestId("template-duplicate-tpl-1"));
+      expect(await screen.findByTestId("mission-template-tpl-2")).toBeTruthy();
       fireEvent.click(screen.getByTestId("template-load-tpl-1"));
       expect(screen.getByTestId("plan-preview-template-notice").textContent).toContain("chargé");
+      await waitFor(() =>
+        expect(screen.getByTestId("template-usage-tpl-1").textContent).toContain("1 utilisation"),
+      );
+      expect(calls.some((call) => call.command === "mission_template_mark_used")).toBe(true);
+      fireEvent.click(screen.getByTestId("template-delete-tpl-2"));
+      await waitFor(() => expect(screen.queryByTestId("mission-template-tpl-2")).toBeNull());
       fireEvent.click(screen.getByTestId("template-delete-tpl-1"));
       await waitFor(() => expect(screen.queryByTestId("mission-template-tpl-1")).toBeNull());
     });
@@ -600,6 +666,17 @@ describe("DetailView — Missions 4.0", () => {
           );
           return requests[0];
         }
+        if (command === "mission_request_retry") {
+          requests = requests.map((request) =>
+            request.id === "req-1"
+              ? { ...request, status: "queued", error: null, processedAt: null }
+              : request,
+          );
+          return requests[0];
+        }
+        if (command === "mission_detail") {
+          return { ...lessonDetail(), id: "mission-9", goal: "Mission API" };
+        }
         return null;
       });
       render(<MissionsView />);
@@ -619,6 +696,36 @@ describe("DetailView — Missions 4.0", () => {
       );
       expect(screen.queryByTestId("mission-api-cancel-req-1")).toBeNull();
       expect(screen.getByText("Demande annulée.")).toBeTruthy();
+      // Relance d'une demande annulée.
+      fireEvent.click(screen.getByTestId("mission-api-retry-req-1"));
+      await waitFor(() =>
+        expect(calls).toContainEqual({
+          command: "mission_request_retry",
+          args: { id: "req-1" },
+        }),
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId("mission-api-request-req-1").textContent).toContain("En file"),
+      );
+      expect(screen.getByText("Demande remise en file.")).toBeTruthy();
+      // Filtre par statut.
+      fireEvent.change(screen.getByTestId("mission-api-status-filter"), {
+        target: { value: "failed" },
+      });
+      await waitFor(() =>
+        expect(calls).toContainEqual({
+          command: "mission_requests_list",
+          args: { status: "failed", limit: 20 },
+        }),
+      );
+      // Lien vers la mission liée.
+      fireEvent.click(screen.getByTestId("mission-api-open-req-2"));
+      await waitFor(() =>
+        expect(calls).toContainEqual({
+          command: "mission_detail",
+          args: { id: "mission-9" },
+        }),
+      );
     });
   });
 });

@@ -128,4 +128,50 @@ describe("SettingsPlugins", () => {
     await waitFor(() => expect(screen.getByText(/settings\.plugins\.orphansPurged/)).toBeTruthy());
     window.localStorage.clear();
   });
+
+  it("exporte et importe le stockage d'un plugin en JSON", async () => {
+    window.localStorage.clear();
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === "plugins_list") return [plugin];
+      if (command === "plugin_ui_views") return [];
+      return undefined;
+    });
+    window.localStorage.setItem("glm-plugin-storage:plugin-gallery:theme", "dark");
+    const writeText = vi.fn(async (_text: string) => undefined);
+    Object.defineProperty(URL, "createObjectURL", { value: undefined, configurable: true });
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(
+      <SettingsContext.Provider value={{ t: (key: string) => key, locale: "fr" } as never}>
+        <SettingsPlugins />
+      </SettingsContext.Provider>,
+    );
+    await screen.findByTestId("plugin-storage-keys-plugin-gallery");
+    fireEvent.click(screen.getByTestId("plugin-export-storage-plugin-gallery"));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(expect.stringContaining('"glm-plugin-storage"')),
+    );
+    await waitFor(() =>
+      expect(screen.getByText(/settings\.plugins\.storageExported/)).toBeTruthy(),
+    );
+    const file = {
+      text: async () =>
+        JSON.stringify({
+          format: "glm-plugin-storage",
+          version: 1,
+          plugin: "plugin-gallery",
+          entries: { lang: "fr", theme: "light" },
+        }),
+    };
+    fireEvent.change(screen.getByTestId("plugin-import-storage-plugin-gallery"), {
+      target: { files: [file] },
+    });
+    await waitFor(() =>
+      expect(window.localStorage.getItem("glm-plugin-storage:plugin-gallery:lang")).toBe("fr"),
+    );
+    expect(window.localStorage.getItem("glm-plugin-storage:plugin-gallery:theme")).toBe("light");
+    await waitFor(() =>
+      expect(screen.getByText(/settings\.plugins\.storageImported/)).toBeTruthy(),
+    );
+    window.localStorage.clear();
+  });
 });

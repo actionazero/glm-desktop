@@ -934,6 +934,9 @@ export interface MissionTemplate {
   plan: MissionTemplatePlan;
   critique: PlanCritique | null;
   createdAt: number;
+  updatedAt: number;
+  usageCount: number;
+  lastUsedAt: number | null;
 }
 
 export interface MissionRequest {
@@ -1483,6 +1486,12 @@ export interface WebhookTestResult {
   ok: boolean;
   durationMs: number;
   body: string;
+}
+
+export interface WebhookReplaySummary {
+  attempted: number;
+  succeeded: number;
+  failed: number;
 }
 
 export interface WebhookDelivery {

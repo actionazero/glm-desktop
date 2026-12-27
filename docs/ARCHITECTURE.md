@@ -1176,6 +1176,41 @@ la flotte) sont désormais câblés côté UI.
   `lib/vault.ts` avec mocks E2E et tests unitaires/E2E.
 
 
+## 2.38.0 — Relance headless, diff et modèles de plans, webhooks filtrables, Documents par type, plugins portables
+
+- File headless : `Db::requeue_mission_request` (demandes `failed`/`canceled`
+  → `queued`, erreur et mission effacées) ; `POST /v1/mission-requests/{id}/retry`
+  (portée missions), trait `Backend::mission_request_retry`, commande Tauri
+  `mission_request_retry`. Le panneau « Demandes API » filtre par statut
+  (`mission_requests_list(status, limit)`), ouvre la mission liée via
+  `missionId` et propose « Relancer » pour les échecs/annulations.
+- Missions : `lib/missionPlan.ts::diffPlanTasks` compare le plan original et
+  le plan édité (tâches ajoutées/supprimées/modifiées, champs agent, prompt,
+  acceptation, dépendances, périmètre fichiers, objectif/acceptation). Schéma
+  **v46** ajoutant `mission_templates.updated_at`, `usage_count` et
+  `last_used_at` ; `Db::get_mission_template`, `update_mission_template`,
+  `mark_mission_template_used` ; commandes `mission_template_update`,
+  `mission_template_duplicate`, `mission_template_mark_used`.
+- Webhooks : `Db::list_webhook_deliveries_filtered(automation_id, limit, ok,
+  since_ms)` et `prune_webhook_deliveries(automation_id, before_ms)` ;
+  commandes `automation_webhook_deliveries` (filtres statut HTTP/période),
+  `automation_webhook_replay_failures` (rejeu séquentiel des livraisons en
+  échec avec payload stocké, résumé `attempted/succeeded/failed`) et
+  `automation_webhook_deliveries_prune` ; UI filtres, rejeu groupé, purge
+  (> 30 jours) et copie ID/payload.
+- Documents/RAG : `search_document_chunks_fts_scoped` et
+  `document_chunk_vectors_scoped` acceptent un filtre `kind` en plus de
+  `document_id` ; `documents_search` transmet `kind`. L'UI filtre par type,
+  regroupe les résultats par document (`documents-result-group`), exporte en
+  Markdown (`lib/documentsExport.ts`) et efface l'historique des recherches.
+- Plugins : `serializePluginStorage`, `parsePluginStorageFile` et
+  `importPluginStorage(plugin, entries, "merge"|"replace")` (validation
+  clés/valeurs, quota 50 000, atomique) ; boutons Exporter/Importer JSON et
+  choix du mode dans Réglages → Plugins.
+- Palette : `lib/palettePrefs.ts` (favoris et 5 derniers actions exécutées
+  persistés en localStorage) ; étoile d'épinglage sur les actions rapides,
+  filtre « Favoris uniquement » et section « Récents » en tête des résultats.
+
 ## 2.37.0 — Pilotage de la file headless, modèles de plans, compaction sûre, Documents enrichis
 
 - File headless : `Db::list_mission_requests(status, limit)` (plus récentes

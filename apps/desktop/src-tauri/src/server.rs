@@ -429,6 +429,33 @@ impl Backend for DesktopBackend {
         serde_json::to_value(updated).map_err(|error| ChatError::InvalidRequest(error.to_string()))
     }
 
+    async fn mission_request_retry(&self, id: &str) -> Result<serde_json::Value, ChatError> {
+        let request = self
+            .db
+            .get_mission_request(id)
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?
+            .ok_or_else(|| ChatError::NotFound(format!("Demande de mission introuvable : {id}")))?;
+        if request.status != "failed" && request.status != "canceled" {
+            return Err(ChatError::InvalidRequest(format!(
+                "Demande non relançable ({}) : seules les demandes échouées ou annulées peuvent être relancées.",
+                request.status
+            )));
+        }
+        if !self
+            .db
+            .requeue_mission_request(id)
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?
+        {
+            return Err(ChatError::InvalidRequest("Demande non relançable.".into()));
+        }
+        let updated = self
+            .db
+            .get_mission_request(id)
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?
+            .ok_or_else(|| ChatError::NotFound(format!("Demande de mission introuvable : {id}")))?;
+        serde_json::to_value(updated).map_err(|error| ChatError::InvalidRequest(error.to_string()))
+    }
+
     async fn mission_resume(&self, id: &str) -> Result<serde_json::Value, ChatError> {
         let state = self.state.as_ref().ok_or_else(|| {
             ChatError::NotImplemented(

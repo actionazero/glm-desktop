@@ -75,6 +75,7 @@ const ACTIONS = [
 ];
 
 beforeEach(() => {
+  window.localStorage.clear();
   Element.prototype.scrollIntoView = vi.fn();
   (window as unknown as { __glmE2E?: unknown }).__glmE2E = {
     paletteGroups: [{ kind: "actions", items: ACTIONS }],
@@ -132,5 +133,32 @@ describe("Palette — actions rapides", () => {
     } finally {
       window.removeEventListener("glm:open-mission-plan-preview", previewListener);
     }
+  });
+
+  it("épingle un favori, filtre les favoris et affiche la section Récents", async () => {
+    render(<Palette />);
+    fireEvent.click(await screen.findByRole("option", { name: /Basculer le thème/ }));
+    await waitFor(() => expect(useAppStore.getState().theme).toBe("light"));
+
+    act(() => useAppStore.setState({ paletteOpen: true }));
+    await waitFor(() =>
+      expect(document.querySelector('.palette-group[data-group="recent"]')).toBeTruthy(),
+    );
+    expect(document.querySelector('.palette-group[data-group="recent"]')?.textContent).toContain(
+      "Basculer le thème",
+    );
+
+    fireEvent.click(await screen.findByTestId("palette-favorite-action:settings-plugins"));
+    expect(useAppStore.getState().paletteOpen).toBe(true);
+    expect(window.localStorage.getItem("glm-palette-favorites")).toContain(
+      "action:settings-plugins",
+    );
+    fireEvent.click(screen.getByTestId("palette-favorites-filter"));
+    const favoriteOption = await screen.findByRole("option", { name: /Réglages : Plugins/ });
+    expect(favoriteOption).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /Aperçu de plan de mission/ })).toBeNull();
+    fireEvent.click(favoriteOption);
+    await waitFor(() => expect(useAppStore.getState().view).toBe("settings"));
+    expect(useAppStore.getState().settingsSection).toBe("plugins");
   });
 });

@@ -146,6 +146,20 @@ impl Db {
         prune_mission_requests_on(&connection, keep, max_age_ms)
     }
 
+    /// Remet en file une demande `failed` ou `canceled` (efface l'erreur et
+    /// la mission liée, replace la demande en fin de file).
+    pub fn requeue_mission_request(&self, id: &str) -> Result<bool, MemoryError> {
+        let connection = self.lock()?;
+        let updated = connection.execute(
+            "UPDATE mission_requests
+             SET status = 'queued', mission_id = NULL, error = NULL, processed_at = NULL,
+                 created_at = ?2
+             WHERE id = ?1 AND status IN ('failed', 'canceled')",
+            params![id, now_ms()],
+        )?;
+        Ok(updated > 0)
+    }
+
     /// Clôture une demande (`accepted` avec mission_id, `failed` avec erreur
     /// ou `canceled`).
     pub fn finish_mission_request(
@@ -296,5 +310,20 @@ mod tests {
         let remaining = db.list_mission_requests(None, 50).expect("list remaining");
         assert_eq!(remaining.len(), 4); // 1 queued + 3 traitées conservées
         assert!(remaining.iter().any(|request| request.id == queued.id));
+        // Relance d'une demande échouée : statut queued, erreur effacée.
+        let retry = db
+            .enqueue_mission_request("/repo/c", "À relancer", "", None, None)
+            .expect("retry enqueue");
+        db.finish_mission_request(&retry.id, "failed", None, Some("panne"))
+            .expect("fail retry");
+        assert!(db.requeue_mission_request(&retry.id).expect("requeue"));
+        let requeued = db
+            .get_mission_request(&retry.id)
+            .expect("get retry")
+            .expect("present");
+        assert_eq!(requeued.status, "queued");
+        assert!(requeued.error.is_none());
+        assert!(requeued.processed_at.is_none());
+        assert!(!db.requeue_mission_request(&queued.id).expect("no-op"));
     }
 }

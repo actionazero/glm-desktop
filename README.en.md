@@ -8,7 +8,23 @@ GLM Desktop is an MIT-licensed Linux desktop application built with **Tauri 2, R
 It goes beyond chat: persistent missions, a fleet of headless CLI agents, supervised approvals,
 local model VRAM tiers and a signed supply chain.
 
-## What's new in 2.37.0
+## What's new in 2.38.0
+
+- **Headless request retry & tracking**: `POST /v1/mission-requests/{id}/retry` (missions scope,
+  failed/canceled → queued), status filter and mission link in the API requests panel.
+- **Plan comparison & template management**: diff between original and edited plans (added, removed,
+  changed tasks and fields), template update/rename/duplicate, usage count and last-used timestamp
+  (SQLite schema v46).
+- **Filterable webhook journal**: filter deliveries by HTTP status and period, bulk replay of failed
+  deliveries with a summary, manual pruning (> 30 days) and copy ID/payload actions.
+- **Documents by kind**: search filter by document type, results grouped by document, Markdown export
+  and search history clearing.
+- **Portable plugin storage**: export namespaced storage as JSON and import with merge or replace
+  mode (key/value validation, 50,000-character quota).
+- **Palette favorites & history**: pin/unpin quick actions, Favorites-only filter and Recent actions
+  section, persisted locally.
+
+### 2.37.0
 
 - **Headless request control**: `GET /v1/mission-requests?status=&limit=` (read scope),
   `POST /v1/mission-requests/{id}/cancel` (missions scope, queued → canceled), automatic pruning of
@@ -127,7 +143,7 @@ local model VRAM tiers and a signed supply chain.
 - **Chat, vault and plugins**: session/period-filtered message search; age key rotation for
   `.glmbackup` bundles and local/exported vaults; Plugin UI API v1 (`window.glmPlugin` namespaced
   storage and explicit `commands:<name>` permissions); 11-group Ctrl+K palette with code symbols
-  and Git actions. SQLite schema v45.
+  and Git actions. SQLite schema v46.
 
 ### 2.30.0
 
@@ -249,7 +265,7 @@ with a local Flatpak build.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.37.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.38.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor
 ```

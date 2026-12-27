@@ -361,6 +361,33 @@ impl Backend for CliBackend {
         serde_json::to_value(updated).map_err(|error| ChatError::InvalidRequest(error.to_string()))
     }
 
+    async fn mission_request_retry(&self, id: &str) -> Result<serde_json::Value, ChatError> {
+        let request = self
+            .db
+            .get_mission_request(id)
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?
+            .ok_or_else(|| ChatError::NotFound(format!("Demande de mission introuvable : {id}")))?;
+        if request.status != "failed" && request.status != "canceled" {
+            return Err(ChatError::InvalidRequest(format!(
+                "Demande non relançable ({}) : seules les demandes échouées ou annulées peuvent être relancées.",
+                request.status
+            )));
+        }
+        if !self
+            .db
+            .requeue_mission_request(id)
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?
+        {
+            return Err(ChatError::InvalidRequest("Demande non relançable.".into()));
+        }
+        let updated = self
+            .db
+            .get_mission_request(id)
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?
+            .ok_or_else(|| ChatError::NotFound(format!("Demande de mission introuvable : {id}")))?;
+        serde_json::to_value(updated).map_err(|error| ChatError::InvalidRequest(error.to_string()))
+    }
+
     async fn run_automation(&self, id: &str) -> Result<serde_json::Value, ChatError> {
         let automation = self
             .db
@@ -782,6 +809,44 @@ mod tests {
                 .expect_err("404"),
             ChatError::NotFound(_)
         ));
+        let listed = backend
+            .mission_requests_list(Some("queued"), 10)
+            .await
+            .expect("liste");
+        let rows = listed
+            .get("requests")
+            .and_then(|value| value.as_array())
+            .expect("requests");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            rows[0].get("id").and_then(|value| value.as_str()),
+            Some(request_id.as_str())
+        );
+        let canceled = backend
+            .mission_request_cancel(&request_id)
+            .await
+            .expect("cancel");
+        assert_eq!(
+            canceled.get("status").and_then(|value| value.as_str()),
+            Some("canceled")
+        );
+        assert!(backend.mission_request_cancel(&request_id).await.is_err());
+        let retried = backend
+            .mission_request_retry(&request_id)
+            .await
+            .expect("retry");
+        assert_eq!(
+            retried.get("status").and_then(|value| value.as_str()),
+            Some("queued")
+        );
+        assert!(backend.mission_request_retry(&request_id).await.is_err());
+        assert!(matches!(
+            backend
+                .mission_request_retry("inconnue")
+                .await
+                .expect_err("404"),
+            ChatError::NotFound(_)
+        ));
         assert!(backend
             .create_mission(serde_json::json!({"goal": "But"}))
             .await
@@ -802,7 +867,7 @@ mod tests {
         let health = backend.health().await;
         assert_eq!(
             health.get("schemaVersion").and_then(|v| v.as_u64()),
-            Some(45)
+            Some(46)
         );
         let verify = backend.audit_verify().await.expect("verify");
         assert_eq!(verify.get("ok").and_then(|v| v.as_bool()), Some(true));

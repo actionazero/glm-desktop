@@ -35,10 +35,12 @@ import { errorMessage, inTauri } from "../lib/tauri";
 import { translate, type MessageKey } from "../i18n";
 import { filterSensitiveDiff, parseUnifiedDiff, sideBySideRows } from "../lib/diff";
 import {
+  diffPlanTasks,
   parseMissionPlanFile,
   serializeMissionPlanFile,
   validatePlanTasks,
   type PlanIssue,
+  type PlanTaskField,
 } from "../lib/missionPlan";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { FirstMissionGuide } from "./FirstMissionGuide";
@@ -1045,6 +1047,7 @@ function PlanPreviewDialog({
   const [preview, setPreview] = useState<MissionPlanPreview | null>(null);
   const [originalPreview, setOriginalPreview] = useState<MissionPlanPreview | null>(null);
   const [templates, setTemplates] = useState<MissionTemplate[]>([]);
+  const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const [templateName, setTemplateName] = useState("");
   const [templateBusy, setTemplateBusy] = useState(false);
   const [templateNotice, setTemplateNotice] = useState<string | null>(null);
@@ -1069,6 +1072,39 @@ function PlanPreviewDialog({
 
   const planIssues: PlanIssue[] = preview ? validatePlanTasks(preview.tasks) : [];
   const planInvalid = !preview || planIssues.length > 0;
+  const planDiff =
+    preview && originalPreview ? diffPlanTasks(originalPreview.tasks, preview.tasks) : null;
+  const goalChanged = Boolean(originalPreview && originalPreview.goal.trim() !== goal.trim());
+  const acceptanceChanged = Boolean(
+    originalPreview && originalPreview.acceptance.trim() !== acceptance.trim(),
+  );
+  const diffEmpty = Boolean(
+    planDiff &&
+    planDiff.added.length === 0 &&
+    planDiff.removed.length === 0 &&
+    planDiff.changed.length === 0 &&
+    !goalChanged &&
+    !acceptanceChanged,
+  );
+  const templateDate = new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-US", {
+    dateStyle: "short",
+    timeStyle: "short",
+  });
+
+  function fieldLabel(field: PlanTaskField): MessageKey {
+    switch (field) {
+      case "agent":
+        return "missions.diff.field.agent";
+      case "prompt":
+        return "missions.diff.field.prompt";
+      case "acceptance":
+        return "missions.diff.field.acceptance";
+      case "depends":
+        return "missions.diff.field.depends";
+      default:
+        return "missions.diff.field.files";
+    }
+  }
   const needsVerify = Boolean(
     preview &&
     (preview.requiresVerification ||
@@ -1245,12 +1281,57 @@ function PlanPreviewDialog({
         critique: preview.critique,
       });
       setTemplates((current) => [saved, ...current.filter((item) => item.id !== saved.id)]);
-      setTemplateName("");
+      setActiveTemplateId(saved.id);
+      setTemplateName(saved.name);
       setTemplateNotice(t("missions.templateSaved", { name: saved.name }));
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
       setTemplateBusy(false);
+    }
+  }
+
+  async function updateTemplate() {
+    if (!preview || !activeTemplateId || !templateName.trim() || planInvalid || templateBusy) {
+      return;
+    }
+    setTemplateBusy(true);
+    setError(null);
+    setTemplateNotice(null);
+    try {
+      const updated = await invoke<MissionTemplate>("mission_template_update", {
+        id: activeTemplateId,
+        name: templateName.trim(),
+        goal: goal.trim(),
+        acceptance: acceptance.trim() || null,
+        requiresVerification:
+          preview.requiresVerification ||
+          preview.tasks.some((task) => task.filesScope.some((entry) => entry.trim())),
+        plan: {
+          tasks: preview.tasks,
+          integrationStrategy: preview.integrationStrategy,
+        },
+        critique: preview.critique,
+      });
+      setTemplates((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      setTemplateNotice(t("missions.templateUpdated", { name: updated.name }));
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setTemplateBusy(false);
+    }
+  }
+
+  async function duplicateTemplate(template: MissionTemplate) {
+    setError(null);
+    try {
+      const copy = await invoke<MissionTemplate>("mission_template_duplicate", {
+        id: template.id,
+      });
+      setTemplates((current) => [copy, ...current.filter((item) => item.id !== copy.id)]);
+      setTemplateNotice(t("missions.templateDuplicated", { name: copy.name }));
+    } catch (cause) {
+      setError(errorMessage(cause));
     }
   }
 
@@ -1267,8 +1348,19 @@ function PlanPreviewDialog({
       critique: template.critique,
       requiresVerification: template.requiresVerification,
     });
+    setActiveTemplateId(template.id);
+    setTemplateName(template.name);
     setError(null);
     setTemplateNotice(t("missions.templateLoaded", { name: template.name }));
+    void invoke<MissionTemplate>("mission_template_mark_used", { id: template.id })
+      .then((updated) => {
+        if (updated && typeof updated === "object" && "id" in updated) {
+          setTemplates((current) =>
+            current.map((item) => (item.id === updated.id ? updated : item)),
+          );
+        }
+      })
+      .catch(() => undefined);
   }
 
   async function deleteTemplate(id: string) {
@@ -1277,6 +1369,10 @@ function PlanPreviewDialog({
       const removed = await invoke<boolean>("mission_template_delete", { id });
       if (removed !== false) {
         setTemplates((current) => current.filter((item) => item.id !== id));
+        if (activeTemplateId === id) {
+          setActiveTemplateId(null);
+          setTemplateName("");
+        }
       }
     } catch (cause) {
       setError(errorMessage(cause));
@@ -1514,6 +1610,18 @@ function PlanPreviewDialog({
                 <Save size={13} strokeWidth={1.6} />
                 {t("missions.templateSave")}
               </button>
+              {activeTemplateId && (
+                <button
+                  type="button"
+                  className="cta-button"
+                  disabled={!preview || planInvalid || templateBusy || !templateName.trim()}
+                  onClick={() => void updateTemplate()}
+                  data-testid="plan-preview-template-update"
+                >
+                  <Save size={13} strokeWidth={1.6} />
+                  {t("missions.templateUpdate")}
+                </button>
+              )}
             </div>
             {templateNotice && (
               <p
@@ -1531,6 +1639,19 @@ function PlanPreviewDialog({
                     <div>
                       <strong>{template.name}</strong>
                       <span className="missions-footnote">{template.goal}</span>
+                      {template.usageCount > 0 && (
+                        <span
+                          className="missions-footnote"
+                          data-testid={`template-usage-${template.id}`}
+                        >
+                          {t("missions.templateUsage", {
+                            count: template.usageCount,
+                            date: template.lastUsedAt
+                              ? templateDate.format(new Date(template.lastUsedAt))
+                              : "—",
+                          })}
+                        </span>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -1539,6 +1660,16 @@ function PlanPreviewDialog({
                       data-testid={`template-load-${template.id}`}
                     >
                       {t("missions.templateLoad")}
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={t("missions.templateDuplicated", { name: template.name })}
+                      title={t("missions.templateDuplicated", { name: template.name })}
+                      onClick={() => void duplicateTemplate(template)}
+                      data-testid={`template-duplicate-${template.id}`}
+                    >
+                      <Copy size={13} strokeWidth={1.6} />
                     </button>
                     <button
                       type="button"
@@ -1573,6 +1704,40 @@ function PlanPreviewDialog({
           )}
           {preview && (
             <div className="mission-plan-preview-result" data-testid="plan-preview-result">
+              {originalPreview && planDiff && (
+                <div className="mission-plan-preview-diff" data-testid="plan-preview-diff">
+                  <h4>{t("missions.previewDiff")}</h4>
+                  {diffEmpty ? (
+                    <p className="missions-footnote">{t("missions.previewNoDiff")}</p>
+                  ) : (
+                    <ul>
+                      {goalChanged && <li>{t("missions.diffGoal")}</li>}
+                      {acceptanceChanged && <li>{t("missions.diffAcceptance")}</li>}
+                      {planDiff.added.map((task) => (
+                        <li key={`added-${task.id}`} data-testid={`plan-diff-added-${task.id}`}>
+                          {t("missions.diffAdded", { id: task.id })}
+                        </li>
+                      ))}
+                      {planDiff.removed.map((task) => (
+                        <li key={`removed-${task.id}`} data-testid={`plan-diff-removed-${task.id}`}>
+                          {t("missions.diffRemoved", { id: task.id })}
+                        </li>
+                      ))}
+                      {planDiff.changed.map((change) => (
+                        <li
+                          key={`changed-${change.id}`}
+                          data-testid={`plan-diff-changed-${change.id}`}
+                        >
+                          {t("missions.diffChanged", {
+                            id: change.id,
+                            fields: change.fields.map((field) => t(fieldLabel(field))).join(", "),
+                          })}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
               <h4>{t("missions.previewTasks", { count: preview.tasks.length })}</h4>
               {preview.integrationStrategy && (
                 <p className="missions-footnote">{preview.integrationStrategy}</p>
@@ -1731,6 +1896,7 @@ export function MissionsView() {
   const [requestsLoading, setRequestsLoading] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
   const [requestNotice, setRequestNotice] = useState<string | null>(null);
+  const [requestStatusFilter, setRequestStatusFilter] = useState("all");
   const firstMissionGuideDismissed = useAppStore((state) => state.firstMissionGuideDismissed);
   const dismissFirstMissionGuide = useAppStore((state) => state.dismissFirstMissionGuide);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
@@ -1748,7 +1914,7 @@ export function MissionsView() {
     setRequestsLoading(true);
     try {
       const list = await invoke<MissionRequest[]>("mission_requests_list", {
-        status: null,
+        status: requestStatusFilter === "all" ? null : requestStatusFilter,
         limit: 20,
       });
       setRequests(Array.isArray(list) ? list : []);
@@ -1758,7 +1924,7 @@ export function MissionsView() {
     } finally {
       setRequestsLoading(false);
     }
-  }, []);
+  }, [requestStatusFilter]);
 
   useEffect(() => {
     void refreshRequests();
@@ -1772,6 +1938,18 @@ export function MissionsView() {
     try {
       await invoke<MissionRequest>("mission_request_cancel", { id });
       setRequestNotice(t("missions.apiRequestCanceled"));
+      await refreshRequests();
+    } catch (cause) {
+      setRequestError(errorMessage(cause));
+    }
+  }
+
+  async function retryRequest(id: string) {
+    setRequestError(null);
+    setRequestNotice(null);
+    try {
+      await invoke<MissionRequest>("mission_request_retry", { id });
+      setRequestNotice(t("missions.apiRequestRetried"));
       await refreshRequests();
     } catch (cause) {
       setRequestError(errorMessage(cause));
@@ -1837,20 +2015,37 @@ export function MissionsView() {
       <section className="mission-api-requests" data-testid="mission-api-requests">
         <div className="data-subhead">
           <h3>{t("missions.apiRequestsTitle")}</h3>
-          <button
-            type="button"
-            className="cta-button"
-            disabled={requestsLoading}
-            onClick={() => void refreshRequests()}
-            data-testid="mission-api-requests-refresh"
-          >
-            <RefreshCw
-              size={13}
-              strokeWidth={1.5}
-              className={requestsLoading ? "spin" : undefined}
-            />
-            {t("missions.refresh")}
-          </button>
+          <div className="mission-api-requests-actions">
+            <label className="field mission-api-request-filter">
+              <span className="sr-only">{t("missions.apiRequestStatusFilter")}</span>
+              <select
+                value={requestStatusFilter}
+                aria-label={t("missions.apiRequestStatusFilter")}
+                onChange={(event) => setRequestStatusFilter(event.target.value)}
+                data-testid="mission-api-status-filter"
+              >
+                <option value="all">{t("missions.apiRequestAll")}</option>
+                <option value="queued">{t("missions.apiRequestStatus.queued")}</option>
+                <option value="accepted">{t("missions.apiRequestStatus.accepted")}</option>
+                <option value="failed">{t("missions.apiRequestStatus.failed")}</option>
+                <option value="canceled">{t("missions.apiRequestStatus.canceled")}</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              className="cta-button"
+              disabled={requestsLoading}
+              onClick={() => void refreshRequests()}
+              data-testid="mission-api-requests-refresh"
+            >
+              <RefreshCw
+                size={13}
+                strokeWidth={1.5}
+                className={requestsLoading ? "spin" : undefined}
+              />
+              {t("missions.refresh")}
+            </button>
+          </div>
         </div>
         <p className="missions-footnote">{t("missions.apiRequestsHint")}</p>
         {requestError && (
@@ -1879,9 +2074,16 @@ export function MissionsView() {
                   </span>
                   {request.error && <span className="mission-error">{request.error}</span>}
                   {request.missionId && (
-                    <span className="missions-footnote">
-                      {t("missions.apiRequestMission", { id: request.missionId })}
-                    </span>
+                    <button
+                      type="button"
+                      className="text-button mission-api-request-open"
+                      onClick={() => {
+                        if (request.missionId) void select(request.missionId);
+                      }}
+                      data-testid={`mission-api-open-${request.id}`}
+                    >
+                      {t("missions.apiRequestOpen")} · {request.missionId}
+                    </button>
                   )}
                 </div>
                 {request.status === "queued" && (
@@ -1892,6 +2094,16 @@ export function MissionsView() {
                     data-testid={`mission-api-cancel-${request.id}`}
                   >
                     {t("missions.apiRequestCancel")}
+                  </button>
+                )}
+                {(request.status === "failed" || request.status === "canceled") && (
+                  <button
+                    type="button"
+                    className="cta-button"
+                    onClick={() => void retryRequest(request.id)}
+                    data-testid={`mission-api-retry-${request.id}`}
+                  >
+                    {t("missions.apiRequestRetry")}
                   </button>
                 )}
               </li>

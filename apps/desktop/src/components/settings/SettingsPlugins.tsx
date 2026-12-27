@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { ChangeEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Pencil, Plus, Puzzle, RefreshCw, Trash2 } from "lucide-react";
 import { useAppStore } from "../../store/app";
@@ -6,11 +7,14 @@ import { errorMessage } from "../../lib/tauri";
 import {
   clearPluginStorage,
   getPluginStorageValue,
+  importPluginStorage,
+  parsePluginStorageFile,
   pluginStorageKeys,
   pluginStorageNamespaces,
   pluginStorageTotal,
   purgeOrphanPluginStorage,
   removePluginStorageKey,
+  serializePluginStorage,
   setPluginStorageValue,
   PLUGIN_STORAGE_TOTAL_LIMIT,
   type PluginStorageWriteError,
@@ -46,6 +50,7 @@ export function SettingsPlugins() {
   const [editingKey, setEditingKey] = useState<{ plugin: string; key: string } | null>(null);
   const [editValue, setEditValue] = useState("");
   const [draftKeys, setDraftKeys] = useState<Record<string, { key: string; value: string }>>({});
+  const [importModes, setImportModes] = useState<Record<string, "merge" | "replace">>({});
 
   const refreshPluginViews = useCallback(async () => {
     const views = await loadPluginViews();
@@ -182,6 +187,58 @@ export function SettingsPlugins() {
         keys: counts.keys,
       }),
     );
+  }
+
+  async function exportStorage(plugin: PluginView) {
+    setError(null);
+    try {
+      const content = serializePluginStorage(plugin.name);
+      if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+        const url = URL.createObjectURL(new Blob([content], { type: "application/json" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `plugin-storage-${plugin.name}.json`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+      } else {
+        await navigator.clipboard.writeText(content);
+      }
+      setNotice(t("settings.plugins.storageExported", { name: plugin.name }));
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+  }
+
+  async function importStorage(plugin: PluginView, event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    try {
+      const parsed = parsePluginStorageFile(await file.text());
+      if (!parsed.ok) {
+        setError(t(`settings.plugins.storageImportError.${parsed.error}` as MessageKey));
+        return;
+      }
+      const mode = importModes[plugin.name] ?? "merge";
+      const result = importPluginStorage(plugin.name, parsed.data.entries, mode);
+      if (!result.ok) {
+        setError(t(`settings.plugins.storageImportError.${result.error}` as MessageKey));
+        return;
+      }
+      setStorageVersion((version) => version + 1);
+      setNotice(
+        t("settings.plugins.storageImported", {
+          name: plugin.name,
+          count: result.imported,
+        }),
+      );
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      event.target.value = "";
+    }
   }
 
   function deleteStorageKey(plugin: PluginView, key: string) {
@@ -354,6 +411,41 @@ export function SettingsPlugins() {
                   >
                     {t("settings.plugins.clearStorage")}
                   </button>
+                </div>
+                <div className="plugin-storage-portability">
+                  <button
+                    type="button"
+                    className="cta-button"
+                    disabled={busy}
+                    onClick={() => void exportStorage(plugin)}
+                    data-testid={`plugin-export-storage-${plugin.name}`}
+                  >
+                    {t("settings.plugins.exportStorage")}
+                  </button>
+                  <select
+                    value={importModes[plugin.name] ?? "merge"}
+                    aria-label={t("settings.plugins.importMode")}
+                    onChange={(event) =>
+                      setImportModes((current) => ({
+                        ...current,
+                        [plugin.name]: event.target.value as "merge" | "replace",
+                      }))
+                    }
+                    data-testid={`plugin-import-mode-${plugin.name}`}
+                  >
+                    <option value="merge">{t("settings.plugins.importModeMerge")}</option>
+                    <option value="replace">{t("settings.plugins.importModeReplace")}</option>
+                  </select>
+                  <label className="cta-button plugin-storage-import">
+                    {t("settings.plugins.importStorage")}
+                    <input
+                      type="file"
+                      accept="application/json,.json"
+                      aria-label={t("settings.plugins.importStorage")}
+                      onChange={(event) => void importStorage(plugin, event)}
+                      data-testid={`plugin-import-storage-${plugin.name}`}
+                    />
+                  </label>
                 </div>
                 {storageKeys.length > 0 && (
                   <ul

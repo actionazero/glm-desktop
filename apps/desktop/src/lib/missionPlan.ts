@@ -196,3 +196,43 @@ export function parseMissionPlanFile(
     },
   };
 }
+
+export type PlanTaskField = "agent" | "prompt" | "acceptance" | "depends" | "files";
+
+export interface PlanTaskChange {
+  id: string;
+  fields: PlanTaskField[];
+  before: MissionPlanTaskPreview;
+  after: MissionPlanTaskPreview;
+}
+
+export interface PlanDiff {
+  added: MissionPlanTaskPreview[];
+  removed: MissionPlanTaskPreview[];
+  changed: PlanTaskChange[];
+}
+
+/** Compare le plan original et le plan édité (tâches ajoutées, supprimées, modifiées). */
+export function diffPlanTasks(
+  original: MissionPlanTaskPreview[],
+  edited: MissionPlanTaskPreview[],
+): PlanDiff {
+  const originalById = new Map(original.map((task) => [task.id.trim(), task]));
+  const editedById = new Map(edited.map((task) => [task.id.trim(), task]));
+  const added = edited.filter((task) => !originalById.has(task.id.trim()));
+  const removed = original.filter((task) => !editedById.has(task.id.trim()));
+  const changed: PlanTaskChange[] = [];
+  for (const task of edited) {
+    const id = task.id.trim();
+    const before = originalById.get(id);
+    if (!before) continue;
+    const fields: PlanTaskField[] = [];
+    if (before.agentId.trim() !== task.agentId.trim()) fields.push("agent");
+    if (before.prompt.trim() !== task.prompt.trim()) fields.push("prompt");
+    if (before.acceptance.trim() !== task.acceptance.trim()) fields.push("acceptance");
+    if (before.dependsOn.join("\u0000") !== task.dependsOn.join("\u0000")) fields.push("depends");
+    if (before.filesScope.join("\u0000") !== task.filesScope.join("\u0000")) fields.push("files");
+    if (fields.length > 0) changed.push({ id, fields, before, after: task });
+  }
+  return { added, removed, changed };
+}

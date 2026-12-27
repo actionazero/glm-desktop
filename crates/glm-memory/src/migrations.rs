@@ -805,6 +805,9 @@ impl Db {
         if version < 45 {
             Self::migrate_v45(connection)?;
         }
+        if version < 46 {
+            Self::migrate_v46(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1180,6 +1183,35 @@ impl Db {
              );
              CREATE INDEX IF NOT EXISTS idx_mission_lessons_repo
                 ON mission_lessons(repo, created_at DESC);",
+        )?;
+        Ok(())
+    }
+
+    /// Migration v46 : métadonnées d'usage des modèles de plans
+    /// (`updated_at`, `usage_count`, `last_used_at`).
+    pub(crate) fn migrate_v46(connection: &Connection) -> Result<(), MemoryError> {
+        let columns = {
+            let mut statement = connection.prepare("PRAGMA table_info(mission_templates)")?;
+            let rows = statement.query_map([], |row| row.get::<_, String>(1))?;
+            let mut columns = Vec::new();
+            for row in rows {
+                columns.push(row?);
+            }
+            columns
+        };
+        for (column, ddl) in [
+            ("updated_at", "updated_at INTEGER NOT NULL DEFAULT 0"),
+            ("usage_count", "usage_count INTEGER NOT NULL DEFAULT 0"),
+            ("last_used_at", "last_used_at INTEGER"),
+        ] {
+            if !columns.iter().any(|existing| existing == column) {
+                connection
+                    .execute_batch(&format!("ALTER TABLE mission_templates ADD COLUMN {ddl}"))?;
+            }
+        }
+        connection.execute(
+            "UPDATE mission_templates SET updated_at = created_at WHERE updated_at = 0",
+            [],
         )?;
         Ok(())
     }

@@ -34,6 +34,7 @@ import { useDocumentsStore } from "../store/documents";
 import { VIRTUALIZE_THRESHOLD, useScrollMargin } from "../lib/virtualList";
 import { translate, type MessageKey } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { searchResultsMarkdown } from "../lib/documentsExport";
 
 const FILE_FILTERS = [
   {
@@ -118,6 +119,7 @@ export function DocumentsView() {
   const [searched, setSearched] = useState(false);
   const [searchedQuery, setSearchedQuery] = useState("");
   const [topK, setTopK] = useState(8);
+  const [kindFilter, setKindFilter] = useState("all");
   const [scopeToCitation, setScopeToCitation] = useState(false);
   const [history, setHistory] = useState<string[]>(() => loadSearchHistory());
   const [loading, setLoading] = useState(true);
@@ -399,6 +401,7 @@ export function DocumentsView() {
         query: term,
         topK,
         documentId,
+        kind: kindFilter === "all" ? null : kindFilter,
       });
       setResults(hits);
       setHistory((current) => {
@@ -417,6 +420,65 @@ export function DocumentsView() {
     event?.preventDefault();
     void executeSearch(query);
   }
+
+  function clearHistory() {
+    setHistory([]);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem(SEARCH_HISTORY_KEY);
+      } catch {
+        // Stockage indisponible.
+      }
+    }
+  }
+
+  async function exportResultsMarkdown() {
+    if (results.length === 0) return;
+    const content = searchResultsMarkdown(searchedQuery || query, results);
+    try {
+      if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+        const url = URL.createObjectURL(new Blob([content], { type: "text/markdown" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "glm-documents-recherche.md";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+      } else {
+        await navigator.clipboard.writeText(content);
+      }
+      setNotice(t("documents.exported"));
+      setError(null);
+    } catch (exportError) {
+      setError(errorMessage(exportError));
+    }
+  }
+
+  const kinds = useMemo(
+    () => Array.from(new Set(documents.map((document) => document.kind))).sort(),
+    [documents],
+  );
+  const groupedResults = useMemo(() => {
+    const groups = new Map<
+      string,
+      { documentId: string; name: string; path: string; hits: DocumentHit[] }
+    >();
+    for (const hit of results) {
+      const key = hit.documentId || hit.path;
+      const existing = groups.get(key);
+      if (existing) existing.hits.push(hit);
+      else {
+        groups.set(key, {
+          documentId: hit.documentId,
+          name: hit.name,
+          path: hit.path,
+          hits: [hit],
+        });
+      }
+    }
+    return [...groups.values()];
+  }, [results]);
 
   async function reindex(documentId?: string) {
     setBusy(true);
@@ -717,6 +779,21 @@ export function DocumentsView() {
               ))}
             </select>
           </label>
+          <label className="documents-topk">
+            <span>{t("documents.kindFilter")}</span>
+            <select
+              value={kindFilter}
+              onChange={(event) => setKindFilter(event.target.value)}
+              data-testid="documents-kind-filter"
+            >
+              <option value="all">{t("documents.allKinds")}</option>
+              {kinds.map((kind) => (
+                <option key={kind} value={kind}>
+                  {kind}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="documents-scope">
             <input
               type="checkbox"
@@ -751,6 +828,14 @@ export function DocumentsView() {
                 {term}
               </button>
             ))}
+            <button
+              type="button"
+              className="text-button documents-history-clear"
+              onClick={clearHistory}
+              data-testid="documents-history-clear"
+            >
+              {t("documents.clearHistory")}
+            </button>
           </div>
         )}
 
@@ -758,82 +843,106 @@ export function DocumentsView() {
           <section className="documents-results">
             <header>
               <h3>{t("documents.results")}</h3>
-              <button
-                type="button"
-                className="icon-button"
-                onClick={() => {
-                  setResults([]);
-                  setSearched(false);
-                }}
-                title={t("common.close")}
-                aria-label={t("common.close")}
-              >
-                <X size={15} strokeWidth={1.6} />
-              </button>
+              <div className="documents-results-actions">
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => void exportResultsMarkdown()}
+                  data-testid="documents-export-markdown"
+                >
+                  {t("documents.exportMarkdown")}
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  onClick={() => {
+                    setResults([]);
+                    setSearched(false);
+                  }}
+                  title={t("common.close")}
+                  aria-label={t("common.close")}
+                >
+                  <X size={15} strokeWidth={1.6} />
+                </button>
+              </div>
             </header>
-            <div className="documents-result-list">
-              {results.map((hit) => {
-                const location = locationLabel(hit.page, hit.section);
-                return (
-                  <article className="documents-result" key={hit.chunkId}>
-                    <header>
-                      <button
-                        type="button"
-                        className="documents-source"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          citeHit(hit);
-                        }}
-                        title={t("documents.citeResult")}
-                      >
-                        <FileText size={14} strokeWidth={1.6} />
-                        {hit.name}
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-button"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          void openDocument(hit.path);
-                        }}
-                        title={t("documents.open")}
-                        aria-label={t("documents.open")}
-                      >
-                        <FolderOpen size={14} strokeWidth={1.6} />
-                      </button>
-                      {location && <span className="documents-location">{location}</span>}
-                      <span className={`documents-origin is-${hit.origin}`}>
-                        {t(`documents.origin.${hit.origin}` as MessageKey)}
-                      </span>
-                      <span className="documents-score">
-                        {t("documents.score", { score: hit.score.toFixed(3) })}
-                      </span>
-                      <button
-                        type="button"
-                        className="text-button documents-copy-hit"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          void copyHit(hit);
-                        }}
-                        data-testid={`documents-result-copy-${hit.chunkId}`}
-                      >
-                        {copiedHit === hit.chunkId
-                          ? t("documents.excerptCopied")
-                          : t("documents.copyExcerpt")}
-                      </button>
-                    </header>
-                    <button
-                      type="button"
-                      className="documents-result-body"
-                      aria-label={t("documents.citeResult")}
-                      onClick={() => citeHit(hit)}
-                      data-testid={`documents-result-${hit.chunkId}`}
-                    >
-                      <p>{highlightContent(hit.content)}</p>
-                    </button>
-                  </article>
-                );
-              })}
+            <div className="documents-result-groups">
+              {groupedResults.map((group) => (
+                <section
+                  className="documents-result-group"
+                  key={group.documentId || group.path}
+                  data-testid={`documents-result-group-${group.documentId}`}
+                >
+                  <header className="documents-result-group-head">
+                    <strong>{group.name}</strong>
+                    <span>{t("documents.groupCount", { count: group.hits.length })}</span>
+                  </header>
+                  <div className="documents-result-list">
+                    {group.hits.map((hit) => {
+                      const location = locationLabel(hit.page, hit.section);
+                      return (
+                        <article className="documents-result" key={hit.chunkId}>
+                          <header>
+                            <button
+                              type="button"
+                              className="documents-source"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                citeHit(hit);
+                              }}
+                              title={t("documents.citeResult")}
+                            >
+                              <FileText size={14} strokeWidth={1.6} />
+                              {hit.name}
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                void openDocument(hit.path);
+                              }}
+                              title={t("documents.open")}
+                              aria-label={t("documents.open")}
+                            >
+                              <FolderOpen size={14} strokeWidth={1.6} />
+                            </button>
+                            {location && <span className="documents-location">{location}</span>}
+                            <span className={`documents-origin is-${hit.origin}`}>
+                              {t(`documents.origin.${hit.origin}` as MessageKey)}
+                            </span>
+                            <span className="documents-score">
+                              {t("documents.score", { score: hit.score.toFixed(3) })}
+                            </span>
+                            <button
+                              type="button"
+                              className="text-button documents-copy-hit"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                void copyHit(hit);
+                              }}
+                              data-testid={`documents-result-copy-${hit.chunkId}`}
+                            >
+                              {copiedHit === hit.chunkId
+                                ? t("documents.excerptCopied")
+                                : t("documents.copyExcerpt")}
+                            </button>
+                          </header>
+                          <button
+                            type="button"
+                            className="documents-result-body"
+                            aria-label={t("documents.citeResult")}
+                            onClick={() => citeHit(hit)}
+                            data-testid={`documents-result-${hit.chunkId}`}
+                          >
+                            <p>{highlightContent(hit.content)}</p>
+                          </button>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
             </div>
           </section>
         )}

@@ -16,6 +16,9 @@ pub struct MissionTemplateRecord {
     pub plan_json: String,
     pub critique_json: Option<String>,
     pub created_at: i64,
+    pub updated_at: i64,
+    pub usage_count: i64,
+    pub last_used_at: Option<i64>,
 }
 
 impl Db {
@@ -34,8 +37,8 @@ impl Db {
         connection.execute(
             "INSERT INTO mission_templates
                 (id, name, goal, acceptance, requires_verification, plan_json, critique_json,
-                 created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                 created_at, updated_at, usage_count, last_used_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, 0, NULL)",
             params![
                 id,
                 name,
@@ -56,6 +59,9 @@ impl Db {
             plan_json: plan_json.to_string(),
             critique_json: critique_json.map(str::to_string),
             created_at,
+            updated_at: created_at,
+            usage_count: 0,
+            last_used_at: None,
         })
     }
 
@@ -63,9 +69,9 @@ impl Db {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
             "SELECT id, name, goal, acceptance, requires_verification, plan_json,
-                    critique_json, created_at
+                    critique_json, created_at, updated_at, usage_count, last_used_at
              FROM mission_templates
-             ORDER BY created_at DESC, rowid DESC",
+             ORDER BY updated_at DESC, created_at DESC, rowid DESC",
         )?;
         let rows = statement.query_map([], map_mission_template)?;
         let mut templates = Vec::new();
@@ -73,6 +79,76 @@ impl Db {
             templates.push(row?);
         }
         Ok(templates)
+    }
+
+    pub fn get_mission_template(
+        &self,
+        id: &str,
+    ) -> Result<Option<MissionTemplateRecord>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT id, name, goal, acceptance, requires_verification, plan_json,
+                        critique_json, created_at, updated_at, usage_count, last_used_at
+                 FROM mission_templates WHERE id = ?1",
+                [id],
+                map_mission_template,
+            )
+            .optional()?)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_mission_template(
+        &self,
+        id: &str,
+        name: &str,
+        goal: &str,
+        acceptance: &str,
+        requires_verification: bool,
+        plan_json: &str,
+        critique_json: Option<&str>,
+    ) -> Result<Option<MissionTemplateRecord>, MemoryError> {
+        let connection = self.lock()?;
+        let updated = connection.execute(
+            "UPDATE mission_templates
+             SET name = ?2, goal = ?3, acceptance = ?4, requires_verification = ?5,
+                 plan_json = ?6, critique_json = ?7, updated_at = ?8
+             WHERE id = ?1",
+            params![
+                id,
+                name,
+                goal,
+                acceptance,
+                requires_verification as i64,
+                plan_json,
+                critique_json,
+                now_ms()
+            ],
+        )?;
+        if updated == 0 {
+            return Ok(None);
+        }
+        drop(connection);
+        self.get_mission_template(id)
+    }
+
+    /// Incrémente le compteur d'utilisation et met à jour la dernière utilisation.
+    pub fn mark_mission_template_used(
+        &self,
+        id: &str,
+    ) -> Result<Option<MissionTemplateRecord>, MemoryError> {
+        let connection = self.lock()?;
+        let updated = connection.execute(
+            "UPDATE mission_templates
+             SET usage_count = usage_count + 1, last_used_at = ?2
+             WHERE id = ?1",
+            params![id, now_ms()],
+        )?;
+        if updated == 0 {
+            return Ok(None);
+        }
+        drop(connection);
+        self.get_mission_template(id)
     }
 
     pub fn delete_mission_template(&self, id: &str) -> Result<bool, MemoryError> {
@@ -92,6 +168,9 @@ fn map_mission_template(row: &rusqlite::Row<'_>) -> rusqlite::Result<MissionTemp
         plan_json: row.get(5)?,
         critique_json: row.get(6)?,
         created_at: row.get(7)?,
+        updated_at: row.get(8)?,
+        usage_count: row.get(9)?,
+        last_used_at: row.get(10)?,
     })
 }
 

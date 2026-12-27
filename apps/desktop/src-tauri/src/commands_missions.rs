@@ -187,6 +187,9 @@ pub struct MissionTemplateView {
     pub plan: MissionTemplatePlan,
     pub critique: Option<crate::fleet_planner::PlanCritique>,
     pub created_at: i64,
+    pub updated_at: i64,
+    pub usage_count: i64,
+    pub last_used_at: Option<i64>,
 }
 
 fn template_plan_from_fleet(plan: crate::fleet_planner::FleetPlan) -> MissionTemplatePlan {
@@ -228,7 +231,50 @@ fn mission_template_view(
         plan,
         critique,
         created_at: record.created_at,
+        updated_at: record.updated_at,
+        usage_count: record.usage_count,
+        last_used_at: record.last_used_at,
     })
+}
+
+fn validate_template_fields(
+    state: &State<'_, AppState>,
+    name: &str,
+    goal: &str,
+    requires_verification: Option<bool>,
+    plan: MissionPlanInput,
+    critique: Option<crate::fleet_planner::PlanCritique>,
+) -> Result<(String, String, bool, String, Option<String>), String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("Nom du modèle requis.".into());
+    }
+    if name.chars().count() > 120 {
+        return Err("Le nom du modèle dépasse 120 caractères.".into());
+    }
+    let goal = goal.trim();
+    if goal.is_empty() {
+        return Err("Objectif requis pour enregistrer le modèle.".into());
+    }
+    let plan = plan.into_plan();
+    let roles = crate::missions::available_roles(state);
+    crate::fleet_planner::validate_plan(&plan, &roles)?;
+    let computed_requires = crate::mission_runtime::plan_changes_code(state, &plan);
+    let requires_verification = computed_requires || requires_verification.unwrap_or(false);
+    let plan_json = serde_json::to_string(&template_plan_from_fleet(plan))
+        .map_err(|error| error.to_string())?;
+    let critique_json = critique
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(|error| error.to_string())?;
+    Ok((
+        name.to_string(),
+        goal.to_string(),
+        requires_verification,
+        plan_json,
+        critique_json,
+    ))
 }
 
 /// Enregistre le plan édité de l'aperçu comme modèle réutilisable.
@@ -242,35 +288,14 @@ pub fn mission_template_save(
     plan: MissionPlanInput,
     critique: Option<crate::fleet_planner::PlanCritique>,
 ) -> Result<MissionTemplateView, String> {
-    let name = name.trim();
-    if name.is_empty() {
-        return Err("Nom du modèle requis.".into());
-    }
-    if name.chars().count() > 120 {
-        return Err("Le nom du modèle dépasse 120 caractères.".into());
-    }
-    let goal = goal.trim();
-    if goal.is_empty() {
-        return Err("Objectif requis pour enregistrer le modèle.".into());
-    }
-    let plan = plan.into_plan();
-    let roles = crate::missions::available_roles(&state);
-    crate::fleet_planner::validate_plan(&plan, &roles)?;
-    let computed_requires = crate::mission_runtime::plan_changes_code(&state, &plan);
-    let requires_verification = computed_requires || requires_verification.unwrap_or(false);
-    let plan_json = serde_json::to_string(&template_plan_from_fleet(plan))
-        .map_err(|error| error.to_string())?;
-    let critique_json = critique
-        .as_ref()
-        .map(serde_json::to_string)
-        .transpose()
-        .map_err(|error| error.to_string())?;
     let acceptance = acceptance.unwrap_or_default().trim().to_string();
+    let (name, goal, requires_verification, plan_json, critique_json) =
+        validate_template_fields(&state, &name, &goal, requires_verification, plan, critique)?;
     let record = state
         .db
         .save_mission_template(
-            name,
-            goal,
+            &name,
+            &goal,
             &acceptance,
             requires_verification,
             &plan_json,
@@ -290,6 +315,78 @@ pub fn mission_template_list(
         .list_mission_templates()
         .map_err(|error| error.to_string())?;
     records.into_iter().map(mission_template_view).collect()
+}
+
+/// Met à jour (renomme et/ou remplace le contenu) un modèle existant.
+#[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
+pub fn mission_template_update(
+    state: State<'_, AppState>,
+    id: String,
+    name: String,
+    goal: String,
+    acceptance: Option<String>,
+    requires_verification: Option<bool>,
+    plan: MissionPlanInput,
+    critique: Option<crate::fleet_planner::PlanCritique>,
+) -> Result<MissionTemplateView, String> {
+    let acceptance = acceptance.unwrap_or_default().trim().to_string();
+    let (name, goal, requires_verification, plan_json, critique_json) =
+        validate_template_fields(&state, &name, &goal, requires_verification, plan, critique)?;
+    let record = state
+        .db
+        .update_mission_template(
+            &id,
+            &name,
+            &goal,
+            &acceptance,
+            requires_verification,
+            &plan_json,
+            critique_json.as_deref(),
+        )
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Modèle de plan introuvable.".to_string())?;
+    mission_template_view(record)
+}
+
+/// Duplique un modèle existant sous un nouveau nom.
+#[tauri::command(async)]
+pub fn mission_template_duplicate(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<MissionTemplateView, String> {
+    let source = state
+        .db
+        .get_mission_template(&id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Modèle de plan introuvable.".to_string())?;
+    let copy_name = format!("{} (copie)", source.name);
+    let record = state
+        .db
+        .save_mission_template(
+            &copy_name,
+            &source.goal,
+            &source.acceptance,
+            source.requires_verification,
+            &source.plan_json,
+            source.critique_json.as_deref(),
+        )
+        .map_err(|error| error.to_string())?;
+    mission_template_view(record)
+}
+
+/// Marque un modèle comme utilisé (compteur et dernière utilisation).
+#[tauri::command(async)]
+pub fn mission_template_mark_used(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<MissionTemplateView, String> {
+    let record = state
+        .db
+        .mark_mission_template_used(&id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Modèle de plan introuvable.".to_string())?;
+    mission_template_view(record)
 }
 
 /// Supprime un modèle de plan de mission.
@@ -335,6 +432,37 @@ pub fn mission_request_cancel(
         .db
         .finish_mission_request(&id, "canceled", None, None)
         .map_err(|error| error.to_string())?;
+    state
+        .db
+        .get_mission_request(&id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Demande de mission introuvable.".to_string())
+}
+
+/// Remet en file une demande `failed` ou `canceled`.
+#[tauri::command(async)]
+pub fn mission_request_retry(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<glm_memory::MissionRequest, String> {
+    let request = state
+        .db
+        .get_mission_request(&id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Demande de mission introuvable.".to_string())?;
+    if request.status != "failed" && request.status != "canceled" {
+        return Err(format!(
+            "Demande non relançable ({}) : seules les demandes échouées ou annulées peuvent être relancées.",
+            request.status
+        ));
+    }
+    if !state
+        .db
+        .requeue_mission_request(&id)
+        .map_err(|error| error.to_string())?
+    {
+        return Err("Demande non relançable.".into());
+    }
     state
         .db
         .get_mission_request(&id)

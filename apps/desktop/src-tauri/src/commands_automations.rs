@@ -222,10 +222,12 @@ pub fn automation_webhook_deliveries(
     state: State<'_, AppState>,
     id: String,
     limit: Option<u32>,
+    ok: Option<bool>,
+    since_ms: Option<i64>,
 ) -> Result<Vec<glm_memory::WebhookDelivery>, String> {
     state
         .db
-        .list_webhook_deliveries(&id, limit.unwrap_or(10))
+        .list_webhook_deliveries_filtered(&id, limit.unwrap_or(10), ok, since_ms)
         .map_err(|error| error.to_string())
 }
 
@@ -303,6 +305,60 @@ pub async fn automation_webhook_test(
     }))
     .map_err(|error| format!("Payload de test : {error}"))?;
     send_webhook_payload(&state, &id, payload).await
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookReplaySummary {
+    pub attempted: u32,
+    pub succeeded: u32,
+    pub failed: u32,
+}
+
+/// Rejoue toutes les livraisons en échec disposant d'un payload stocké.
+#[tauri::command(async)]
+pub async fn automation_webhook_replay_failures(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<WebhookReplaySummary, String> {
+    let deliveries = state
+        .db
+        .list_webhook_deliveries_filtered(&id, 200, Some(false), None)
+        .map_err(|error| error.to_string())?;
+    let mut summary = WebhookReplaySummary {
+        attempted: 0,
+        succeeded: 0,
+        failed: 0,
+    };
+    for delivery in deliveries {
+        let Some(payload) = delivery.payload.filter(|value| !value.trim().is_empty()) else {
+            continue;
+        };
+        summary.attempted += 1;
+        match send_webhook_payload(&state, &id, payload).await {
+            Ok(result) if result.ok => summary.succeeded += 1,
+            _ => summary.failed += 1,
+        }
+    }
+    Ok(summary)
+}
+
+/// Purge les livraisons webhook plus anciennes que `older_than_days` jours
+/// (ou toutes si `None`).
+#[tauri::command(async)]
+pub fn automation_webhook_deliveries_prune(
+    state: State<'_, AppState>,
+    id: String,
+    older_than_days: Option<u32>,
+) -> Result<usize, String> {
+    let cutoff = older_than_days.map(|days| {
+        let days = i64::from(days.clamp(1, 3650));
+        glm_memory::now_ms() - days * 86_400_000
+    });
+    state
+        .db
+        .prune_webhook_deliveries(&id, cutoff)
+        .map_err(|error| error.to_string())
 }
 
 /// Rejoue une livraison webhook avec son payload stocké (borné et expurgé).

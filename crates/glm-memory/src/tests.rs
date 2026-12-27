@@ -348,6 +348,27 @@ fn stores_documents_chunks_vectors_and_stats() {
         .document_chunk_vectors_filtered(Some("test-model"), Some("autre-doc"))
         .expect("vecteurs autre")
         .is_empty());
+    // Filtre par type de document (`kind`).
+    assert_eq!(
+        db.search_document_chunks_fts_scoped("RAG", 5, None, Some("text"))
+            .expect("fts kind")
+            .len(),
+        1
+    );
+    assert!(db
+        .search_document_chunks_fts_scoped("RAG", 5, None, Some("pdf"))
+        .expect("fts kind autre")
+        .is_empty());
+    assert_eq!(
+        db.document_chunk_vectors_scoped(Some("test-model"), None, Some("text"))
+            .expect("vecteurs kind")
+            .len(),
+        1
+    );
+    assert!(db
+        .document_chunk_vectors_scoped(Some("test-model"), None, Some("pdf"))
+        .expect("vecteurs kind autre")
+        .is_empty());
 
     let stats = db.document_stats(1_000).expect("stats");
     assert_eq!(stats.documents, 1);

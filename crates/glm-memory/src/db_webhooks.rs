@@ -106,22 +106,42 @@ impl Db {
             .optional()?)
     }
 
-    /// Dernières livraisons webhook d'une automatisation, plus récentes d'abord.    /// Dernières livraisons webhook d'une automatisation, plus récentes d'abord.
+    /// Dernières livraisons webhook d'une automatisation, plus récentes d'abord.
     pub fn list_webhook_deliveries(
         &self,
         automation_id: &str,
         limit: u32,
     ) -> Result<Vec<WebhookDelivery>, MemoryError> {
+        self.list_webhook_deliveries_filtered(automation_id, limit, None, None)
+    }
+
+    /// Livraisons filtrées par succès/échec et date minimale (`since_ms`).
+    pub fn list_webhook_deliveries_filtered(
+        &self,
+        automation_id: &str,
+        limit: u32,
+        ok: Option<bool>,
+        since_ms: Option<i64>,
+    ) -> Result<Vec<WebhookDelivery>, MemoryError> {
         let connection = self.lock()?;
+        let ok_value = ok.map(|value| if value { 1i64 } else { 0i64 });
         let mut statement = connection.prepare(
             "SELECT id, automation_id, status_code, ok, run_id, error, duration_ms, payload_bytes, payload, created_at
              FROM webhook_deliveries
              WHERE automation_id = ?1
+               AND (?3 IS NULL OR ok = ?3)
+               AND (?4 IS NULL OR created_at >= ?4)
              ORDER BY created_at DESC, id DESC
              LIMIT ?2",
         )?;
-        let rows =
-            statement.query_map(params![automation_id, limit.clamp(1, 200) as i64], |row| {
+        let rows = statement.query_map(
+            params![
+                automation_id,
+                limit.clamp(1, 200) as i64,
+                ok_value,
+                since_ms
+            ],
+            |row| {
                 Ok(WebhookDelivery {
                     id: row.get(0)?,
                     automation_id: row.get(1)?,
@@ -134,12 +154,34 @@ impl Db {
                     payload: row.get(8)?,
                     created_at: row.get(9)?,
                 })
-            })?;
+            },
+        )?;
         let mut deliveries = Vec::new();
         for row in rows {
             deliveries.push(row?);
         }
         Ok(deliveries)
+    }
+
+    /// Purge les livraisons d'une automatisation avant `before_ms` (ou toutes
+    /// si `None`).
+    pub fn prune_webhook_deliveries(
+        &self,
+        automation_id: &str,
+        before_ms: Option<i64>,
+    ) -> Result<usize, MemoryError> {
+        let connection = self.lock()?;
+        let removed = match before_ms {
+            Some(cutoff) => connection.execute(
+                "DELETE FROM webhook_deliveries WHERE automation_id = ?1 AND created_at < ?2",
+                params![automation_id, cutoff],
+            )?,
+            None => connection.execute(
+                "DELETE FROM webhook_deliveries WHERE automation_id = ?1",
+                [automation_id],
+            )?,
+        };
+        Ok(removed)
     }
 }
 
@@ -212,6 +254,45 @@ mod tests {
         assert_eq!(
             db.list_webhook_deliveries("auto-2", 10)
                 .expect("autre")
+                .len(),
+            1
+        );
+        // Filtres succès/échec et date, puis purge ciblée.
+        db.record_webhook_delivery(
+            "auto-1",
+            500,
+            false,
+            None,
+            Some("panne test"),
+            2,
+            1,
+            Some("{\"event\":\"fail\"}"),
+        )
+        .expect("échec");
+        let ok_only = db
+            .list_webhook_deliveries_filtered("auto-1", 200, Some(true), None)
+            .expect("ok");
+        assert!(ok_only.iter().all(|delivery| delivery.ok));
+        let errors = db
+            .list_webhook_deliveries_filtered("auto-1", 200, Some(false), None)
+            .expect("errors");
+        assert!(!errors.is_empty());
+        let future = now_ms() + 60_000;
+        assert!(db
+            .list_webhook_deliveries_filtered("auto-1", 200, None, Some(future))
+            .expect("future")
+            .is_empty());
+        let removed = db
+            .prune_webhook_deliveries("auto-1", Some(future))
+            .expect("prune");
+        assert_eq!(removed, 200);
+        assert!(db
+            .list_webhook_deliveries("auto-1", 10)
+            .expect("empty")
+            .is_empty());
+        assert_eq!(
+            db.list_webhook_deliveries("auto-2", 10)
+                .expect("autre conservé")
                 .len(),
             1
         );

@@ -248,6 +248,13 @@ pub trait Backend: Send + Sync {
         ))
     }
 
+    /// Remet en file une demande `failed` ou `canceled`.
+    async fn mission_request_retry(&self, _id: &str) -> Result<Value, ChatError> {
+        Err(ChatError::InvalidRequest(
+            "Relance de demande de mission non disponible dans ce backend.".into(),
+        ))
+    }
+
     /// Détail d'une mission persistée.
     async fn mission_detail(&self, _id: &str) -> Result<Value, ChatError> {
         Err(ChatError::NotFound(
@@ -681,6 +688,10 @@ fn router(backend: Arc<dyn Backend>, config: ServerConfig, bind: String) -> Rout
         .route(
             "/v1/mission-requests/{id}/cancel",
             post(mission_request_cancel),
+        )
+        .route(
+            "/v1/mission-requests/{id}/retry",
+            post(mission_request_retry),
         )
         .route("/v1/missions/{id}", get(mission_detail))
         .route("/v1/missions/{id}/cancel", post(mission_cancel))
@@ -2740,6 +2751,23 @@ async fn mission_request_cancel(
         return error.into_response();
     }
     let result = state.backend.mission_request_cancel(&id).await;
+    backend_json(result, &state, &auth)
+}
+
+async fn mission_request_retry(
+    State(state): State<Arc<ServerState>>,
+    connect: ConnectInfo<PeerAddr>,
+    headers: HeaderMap,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let auth = match authorize(&state, &headers, connect.0.ip()) {
+        Ok(auth) => auth,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = require_scope(&auth, "missions") {
+        return error.into_response();
+    }
+    let result = state.backend.mission_request_retry(&id).await;
     backend_json(result, &state, &auth)
 }
 

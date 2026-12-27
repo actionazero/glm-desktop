@@ -151,6 +151,7 @@ describe("Documents — bibliothèque RAG", () => {
       query: "marsupial",
       topK: 8,
       documentId: null,
+      kind: null,
     });
     fireEvent.click(screen.getByTestId("documents-result-copy-chunk-1"));
     await waitFor(() =>
@@ -324,6 +325,7 @@ describe("Documents — bibliothèque RAG", () => {
         query: "marsupial",
         topK: 20,
         documentId: "doc-1",
+        kind: null,
       }),
     );
     const history = await screen.findByTestId("documents-search-history");
@@ -361,6 +363,74 @@ describe("Documents — bibliothèque RAG", () => {
     expect(screen.getByTestId("document-citation-copy-ref").textContent).toContain(
       "Référence copiée",
     );
+  });
+
+  it("filtre par type, regroupe par document, exporte en Markdown et efface l'historique", async () => {
+    window.localStorage.clear();
+    documents = [
+      documentRecord(),
+      documentRecord({
+        id: "doc-2",
+        name: "notes.md",
+        path: "/home/azero/Documents/notes.md",
+        kind: "md",
+      }),
+    ];
+    const writeText = vi.fn(async (_text: string) => undefined);
+    Object.defineProperty(URL, "createObjectURL", { value: undefined, configurable: true });
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "documents_list") return documents;
+      if (command === "documents_stats") return stats({ documents: documents.length });
+      if (command === "documents_search")
+        return [
+          hit(),
+          hit({
+            chunkId: "chunk-2",
+            documentId: "doc-2",
+            name: "notes.md",
+            path: "/home/azero/Documents/notes.md",
+            seq: 0,
+            page: null,
+            section: null,
+          }),
+        ];
+      if (command === "documents_chunk") return "Le marsupial bondit dans la forêt.";
+      if (command === "documents_open_path" || command === "documents_reindex") return undefined;
+      if (command === "documents_search_args") return args;
+      return undefined;
+    });
+    render(<DocumentsView />);
+    await screen.findByText("notes.md");
+    fireEvent.change(screen.getByTestId("documents-kind-filter"), { target: { value: "md" } });
+    fireEvent.change(screen.getByPlaceholderText("Rechercher dans les documents…"), {
+      target: { value: "marsupial" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Rechercher/ }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("documents_search", {
+        query: "marsupial",
+        topK: 8,
+        documentId: null,
+        kind: "md",
+      }),
+    );
+    expect(await screen.findByTestId("documents-result-group-doc-1")).toBeTruthy();
+    expect(screen.getByTestId("documents-result-group-doc-2").textContent).toContain("notes.md");
+    expect(screen.getByTestId("documents-result-group-doc-2").textContent).toContain(
+      "1 résultat(s)",
+    );
+    fireEvent.click(screen.getByTestId("documents-export-markdown"));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        expect.stringContaining("# Résultats de recherche — marsupial"),
+      ),
+    );
+    expect(writeText.mock.calls[0]?.[0]).toContain("## notes.md (1)");
+    await waitFor(() => expect(screen.getByText("Résultats exportés en Markdown.")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("documents-history-clear"));
+    expect(screen.queryByTestId("documents-search-history")).toBeNull();
+    expect(window.localStorage.getItem("glm-documents-search-history")).toBeNull();
   });
 
   describe("DocumentsView — citation", () => {

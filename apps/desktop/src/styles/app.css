@@ -2275,3 +2275,44 @@ body.dots-talk .dot--speaking .dot-mouth {
   padding: 3px 6px;
   font-size: 11px;
 }
+
+.palette-item-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 8px;
+}
+.palette-item-row .palette-item {
+  flex: 1;
+  min-width: 0;
+}
+.palette-favorite {
+  flex: 0 0 auto;
+  opacity: 0.55;
+}
+.palette-favorite.is-active,
+.palette-favorite:hover {
+  opacity: 1;
+  color: var(--accent);
+}
+.palette-favorites-toggle.is-active {
+  color: var(--accent);
+}
+.plugin-storage-portability {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.plugin-storage-import {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+.plugin-storage-import input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}

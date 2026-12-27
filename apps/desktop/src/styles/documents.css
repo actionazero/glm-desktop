@@ -580,3 +580,36 @@
 .documents-search-history .text-button {
   font-size: 11px;
 }
+
+.documents-result-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.documents-result-group {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  padding: 8px;
+  background: var(--bg-1);
+}
+.documents-result-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  margin-bottom: 6px;
+  color: var(--text-2);
+}
+.documents-result-group-head strong {
+  color: var(--text-1);
+}
+.documents-results-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.documents-history-clear {
+  margin-left: auto;
+  font-size: 11px;
+}

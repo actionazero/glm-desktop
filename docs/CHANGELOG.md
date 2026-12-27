@@ -2,6 +2,66 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.38.0] — 2026-12-27
+
+### Ajouté
+- **File headless — relance et suivi** : `Db::requeue_mission_request`
+  (`failed`/`canceled` → `queued`, erreur et mission effacées),
+  `POST /v1/mission-requests/{id}/retry` (portée `missions`), commande Tauri
+  `mission_request_retry` ; le panneau « Demandes API » filtre par statut,
+  ouvre la mission liée (`missionId`) et propose « Relancer ».
+- **Missions — comparateur de plans et modèles gérables** :
+  `diffPlanTasks` (tâches ajoutées/supprimées/modifiées, champs agent, prompt,
+  acceptation, dépendances, périmètre fichiers, objectif/acceptation) affiché
+  dans l'aperçu ; schéma SQLite **v46** (`mission_templates.updated_at`,
+  `usage_count`, `last_used_at`), `Db::get_mission_template`,
+  `update_mission_template`, `mark_mission_template_used` et commandes
+  `mission_template_update`, `mission_template_duplicate`,
+  `mission_template_mark_used` (renommage/mise à jour, duplication, compteur
+  et dernière utilisation).
+- **Webhooks — journal filtrable et rejeu groupé** :
+  `list_webhook_deliveries_filtered` (statut succès/échec, date),
+  `prune_webhook_deliveries` ; commandes `automation_webhook_deliveries`
+  (filtres statut HTTP et période), `automation_webhook_replay_failures`
+  (rejeu séquentiel des échecs avec payload, résumé
+  `attempted/succeeded/failed`) et `automation_webhook_deliveries_prune`
+  (> 30 jours) ; copie de l'ID et du payload dans l'historique.
+- **Documents/RAG — par type et export** : filtre `kind` dans
+  `documents_search` (`search_document_chunks_fts_scoped`,
+  `document_chunk_vectors_scoped`), résultats regroupés par document avec
+  compteurs, export Markdown (`lib/documentsExport.ts`) et effacement de
+  l'historique des recherches.
+- **Plugins — portabilité du stockage** : `serializePluginStorage`,
+  `parsePluginStorageFile` et `importPluginStorage` (modes fusion/remplacement,
+  validation clés/valeurs, quota 50 000 atomique) ; boutons Exporter/Importer
+  JSON dans Réglages → Plugins.
+- **Palette — favoris et historique** : étoile d'épinglage des actions rapides,
+  filtre « Favoris uniquement », section « Récents » (5 dernières actions),
+  préférences persistées (`lib/palettePrefs.ts`).
+
+### Modifié
+- OpenAPI 3.1 (`2.38.0`, `POST /v1/mission-requests/{id}/retry`, schéma 46),
+  `docs/HEADLESS.md`, `docs/ARCHITECTURE.md`, README FR/EN, manuel/PDF
+  (36 pages) et pages `.io` mis à jour ; tests Rust/Vitest/E2E 2.38 ajoutés.
+
+### Vérifié
+- `cargo test --workspace` : **773 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (393 tests) OK ;
+  `pnpm e2e` (61 tests) OK ; audits `cargo audit`, `cargo deny check`,
+  `pnpm audit --prod --audit-level=high` OK.
+- SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
+
+### Assets
+- `glm-desktop-2.38.0-1-x86_64.pkg.tar.zst` (SHA256 à compléter) ;
+- `GLM-Desktop_2.38.0_amd64.AppImage` (SHA256 à compléter) ;
+- `glm-desktop-2.38.0.cdx.json` (SBOM CycloneDX 1.5), inclus dans
+  `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.38.0-1-x86_64.pkg.tar.zst.minisig`, `SHA256SUMS` et
+  signatures GPG `.asc`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.38.0-1 (à compléter).
+
 ## [2.37.0] — 2026-12-27
 
 ### Ajouté

@@ -14,6 +14,8 @@ import {
   Command,
   CornerDownLeft,
   GitBranch,
+  History,
+  Star,
 } from "lucide-react";
 import type { PaletteItem, PaletteGroupKind, PaletteResponse } from "@glm/shared";
 import { EXTENDED_VIEWS, useAppStore, type AppView } from "../store/app";
@@ -23,6 +25,12 @@ import { translate, type MessageKey } from "../i18n";
 import { searchPalette, PALETTE_GROUPS } from "../lib/palette";
 import { inTauri } from "../lib/tauri";
 import { trapFocus } from "../lib/focusTrap";
+import {
+  loadPaletteFavorites,
+  loadPaletteRecent,
+  recordPaletteRecent,
+  togglePaletteFavorite,
+} from "../lib/palettePrefs";
 
 const GROUP_LABEL: Record<PaletteGroupKind, MessageKey> = {
   actions: "palette.group.actions",
@@ -76,6 +84,9 @@ export function Palette() {
   const [response, setResponse] = useState<PaletteResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [favorites, setFavorites] = useState<string[]>(() => loadPaletteFavorites());
+  const [recent, setRecent] = useState<string[]>(() => loadPaletteRecent());
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -129,27 +140,78 @@ export function Palette() {
     return () => window.clearTimeout(timer);
   }, [open, query, locale]);
 
-  const visibleGroups = useMemo(
+  type RenderGroup = {
+    key: string;
+    kind: PaletteGroupKind;
+    labelKey: MessageKey;
+    items: PaletteItem[];
+  };
+
+  const actionItems = useMemo(
+    () => response?.groups.find((group) => group.kind === "actions")?.items ?? [],
+    [response],
+  );
+  const recentItems = useMemo(
     () =>
-      (response?.groups ?? []).filter(
+      recent
+        .map((id) => actionItems.find((item) => item.id === id))
+        .filter((item): item is PaletteItem => Boolean(item)),
+    [recent, actionItems],
+  );
+  const renderGroups = useMemo<RenderGroup[]>(() => {
+    const groups = (response?.groups ?? [])
+      .filter(
         (group) =>
           group.items.length > 0 &&
           (interfaceMode === "advanced" || !EXTENDED_PALETTE_GROUPS.has(group.kind)),
-      ),
-    [response, interfaceMode],
-  );
+      )
+      .map((group) => {
+        if (group.kind === "actions") {
+          const filtered = favoritesOnly
+            ? group.items.filter((item) => favorites.includes(item.id))
+            : group.items;
+          const ordered = [...filtered].sort(
+            (left, right) =>
+              Number(favorites.includes(right.id)) - Number(favorites.includes(left.id)),
+          );
+          return { ...group, items: ordered };
+        }
+        return favoritesOnly
+          ? { ...group, items: group.items.filter((item) => favorites.includes(item.id)) }
+          : group;
+      })
+      .filter((group) => group.items.length > 0);
+    const list: RenderGroup[] = [];
+    if (!favoritesOnly && query.trim() === "" && recentItems.length > 0) {
+      list.push({
+        key: "recent",
+        kind: "actions",
+        labelKey: "palette.group.recent",
+        items: recentItems,
+      });
+    }
+    for (const group of groups) {
+      list.push({
+        key: group.kind,
+        kind: group.kind,
+        labelKey: GROUP_LABEL[group.kind],
+        items: group.items,
+      });
+    }
+    return list;
+  }, [response, interfaceMode, favoritesOnly, favorites, query, recentItems]);
 
   const flat = useMemo<FlatItem[]>(() => {
     let index = 0;
     const items: FlatItem[] = [];
-    for (const group of visibleGroups) {
+    for (const group of renderGroups) {
       for (const item of group.items) {
         items.push({ item, index });
         index += 1;
       }
     }
     return items;
-  }, [visibleGroups]);
+  }, [renderGroups]);
 
   useEffect(() => {
     setActiveIndex((current) => {
@@ -161,6 +223,9 @@ export function Palette() {
   const activate = useCallback(
     async (item: PaletteItem) => {
       setOpen(false);
+      if (item.group === "actions") {
+        setRecent((current) => recordPaletteRecent(current, item.id));
+      }
       if (item.sessionId) {
         await openSession(item.sessionId).catch(() => undefined);
         if (!inTauri()) {
@@ -305,9 +370,13 @@ export function Palette() {
     }
   }
 
+  function toggleFavorite(id: string) {
+    setFavorites((current) => togglePaletteFavorite(current, id));
+  }
+
   const groupOffsets: number[] = [];
   let offset = 0;
-  for (const group of visibleGroups) {
+  for (const group of renderGroups) {
     groupOffsets.push(offset);
     offset += group.items.length;
   }
@@ -370,41 +439,63 @@ export function Palette() {
           ref={listRef}
         >
           {loading && !response && <p className="palette-empty">{t("palette.loading")}</p>}
-          {response && flat.length === 0 && <p className="palette-empty">{t("palette.empty")}</p>}
-          {visibleGroups.map((group, groupIndex) => {
-            const Icon = GROUP_ICON[group.kind];
+          {response && flat.length === 0 && (
+            <p className="palette-empty">
+              {favoritesOnly ? t("palette.noFavorites") : t("palette.empty")}
+            </p>
+          )}
+          {renderGroups.map((group, groupIndex) => {
+            const Icon = group.key === "recent" ? History : GROUP_ICON[group.kind];
             const groupStart = groupOffsets[groupIndex] ?? 0;
             return (
               <div
                 className="palette-group"
-                key={group.kind}
+                key={group.key}
                 role="group"
-                aria-label={t(GROUP_LABEL[group.kind])}
-                data-group={group.kind}
+                aria-label={t(group.labelKey)}
+                data-group={group.key}
               >
                 <div className="palette-group-label">
                   <Icon size={13} strokeWidth={1.5} aria-hidden="true" />
-                  <span>{t(GROUP_LABEL[group.kind])}</span>
+                  <span>{t(group.labelKey)}</span>
                   <span className="palette-group-count">{group.items.length}</span>
                 </div>
                 {group.items.map((item, itemIndex) => {
                   const runningIndex = groupStart + itemIndex;
                   const domId = `palette-item-${runningIndex}`;
                   const selected = runningIndex === activeIndex;
+                  const favorite = favorites.includes(item.id);
                   return (
-                    <button
-                      key={item.id}
-                      id={domId}
-                      type="button"
-                      role="option"
-                      aria-selected={selected}
-                      className={`palette-item ${selected ? "is-active" : ""}`}
-                      onMouseEnter={() => setActiveIndex(runningIndex)}
-                      onClick={() => void activate(item)}
+                    <div
+                      className={`palette-item-row ${selected ? "is-active" : ""}`}
+                      key={`${group.key}-${item.id}`}
                     >
-                      <span className="palette-item-title">{item.title}</span>
-                      <span className="palette-item-subtitle">{item.subtitle}</span>
-                    </button>
+                      <button
+                        id={domId}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        className={`palette-item ${selected ? "is-active" : ""}`}
+                        onMouseEnter={() => setActiveIndex(runningIndex)}
+                        onClick={() => void activate(item)}
+                      >
+                        <span className="palette-item-title">{item.title}</span>
+                        <span className="palette-item-subtitle">{item.subtitle}</span>
+                      </button>
+                      {item.group === "actions" && (
+                        <button
+                          type="button"
+                          className={`icon-button palette-favorite ${favorite ? "is-active" : ""}`}
+                          aria-label={t(favorite ? "palette.unfavorite" : "palette.favorite")}
+                          title={t(favorite ? "palette.unfavorite" : "palette.favorite")}
+                          aria-pressed={favorite}
+                          onClick={() => toggleFavorite(item.id)}
+                          data-testid={`palette-favorite-${item.id}`}
+                        >
+                          <Star size={13} fill={favorite ? "currentColor" : "none"} />
+                        </button>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -423,6 +514,15 @@ export function Palette() {
             </kbd>{" "}
             {t("palette.open")}
           </span>
+          <button
+            type="button"
+            className={`text-button palette-favorites-toggle ${favoritesOnly ? "is-active" : ""}`}
+            aria-pressed={favoritesOnly}
+            onClick={() => setFavoritesOnly((current) => !current)}
+            data-testid="palette-favorites-filter"
+          >
+            {t("palette.favoritesOnly")}
+          </button>
           <span className="palette-footer-meta">
             {response ? t("palette.results", { count: response.total }) : ""}
           </span>

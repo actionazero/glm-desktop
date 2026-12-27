@@ -7,12 +7,15 @@ import {
   declaredCommandFromPermission,
   isSandboxMessage,
   getPluginStorageValue,
+  importPluginStorage,
+  parsePluginStorageFile,
   pluginStorageKey,
   pluginStorageKeys,
   pluginStorageNamespaces,
   pluginStorageTotal,
   purgeOrphanPluginStorage,
   removePluginStorageKey,
+  serializePluginStorage,
   setPluginStorageValue,
   validateStorageKey,
   PLUGIN_STORAGE_TOTAL_LIMIT,
@@ -152,5 +155,60 @@ describe("plugin sandbox allowlist", () => {
     expect(isSandboxMessage({ type: "autre" })).toBe(false);
     expect(isSandboxMessage(null)).toBe(false);
     expect(isSandboxMessage("glm-rpc")).toBe(false);
+  });
+
+  it("exporte, analyse et importe un stockage plugin en fusion ou remplacement", () => {
+    window.localStorage.clear();
+    window.localStorage.setItem(pluginStorageKey("plugin-a", "theme"), "dark");
+    window.localStorage.setItem(pluginStorageKey("plugin-a", "mode"), "compact");
+    const exported = serializePluginStorage("plugin-a");
+    const parsed = parsePluginStorageFile(exported);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.data.plugin).toBe("plugin-a");
+    expect(parsed.data.entries).toEqual({ mode: "compact", theme: "dark" });
+
+    window.localStorage.setItem(pluginStorageKey("plugin-a", "extra"), "x");
+    const merged = importPluginStorage("plugin-a", { theme: "light", lang: "fr" }, "merge");
+    expect(merged).toEqual({ ok: true, imported: 2 });
+    expect(getPluginStorageValue("plugin-a", "theme")).toBe("light");
+    expect(getPluginStorageValue("plugin-a", "lang")).toBe("fr");
+    expect(getPluginStorageValue("plugin-a", "extra")).toBe("x");
+
+    const replaced = importPluginStorage("plugin-a", { only: "1" }, "replace");
+    expect(replaced).toEqual({ ok: true, imported: 1 });
+    expect(pluginStorageKeys("plugin-a")).toEqual([{ key: "only", size: 1 }]);
+
+    expect(parsePluginStorageFile("{")).toEqual({ ok: false, error: "invalid-json" });
+    expect(parsePluginStorageFile('{"format":"autre","entries":{}}')).toEqual({
+      ok: false,
+      error: "invalid-format",
+    });
+    expect(parsePluginStorageFile('{"entries":{"bad key":"x"}}')).toEqual({
+      ok: false,
+      error: "invalid-key",
+    });
+    expect(
+      parsePluginStorageFile(
+        JSON.stringify({ entries: { big: "x".repeat(PLUGIN_STORAGE_VALUE_LIMIT + 1) } }),
+      ),
+    ).toEqual({ ok: false, error: "value-too-large" });
+    // Import atomique : un dépassement de quota ne modifie rien.
+    expect(
+      importPluginStorage(
+        "plugin-a",
+        {
+          big: "x".repeat(PLUGIN_STORAGE_VALUE_LIMIT),
+          big2: "y".repeat(PLUGIN_STORAGE_VALUE_LIMIT),
+          big3: "z".repeat(PLUGIN_STORAGE_VALUE_LIMIT),
+          big4: "w".repeat(PLUGIN_STORAGE_VALUE_LIMIT),
+          big5: "v".repeat(PLUGIN_STORAGE_VALUE_LIMIT),
+          extra: "a",
+        },
+        "merge",
+      ),
+    ).toEqual({ ok: false, error: "quota" });
+    expect(pluginStorageKeys("plugin-a")).toEqual([{ key: "only", size: 1 }]);
+    window.localStorage.clear();
   });
 });

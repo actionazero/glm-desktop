@@ -251,6 +251,107 @@ export function purgeOrphanPluginStorage(installed: string[]): {
   return { namespaces: orphans.length, keys };
 }
 
+export type PluginStorageFileError =
+  "invalid-json" | "invalid-format" | "invalid-key" | "value-too-large";
+
+export interface PluginStorageFile {
+  plugin: string | null;
+  entries: Record<string, string>;
+}
+
+/** Sérialise le stockage namespacé d'un plugin en JSON portable. */
+export function serializePluginStorage(plugin: string): string {
+  const entries: Record<string, string> = {};
+  for (const entry of pluginStorageKeys(plugin)) {
+    entries[entry.key] = getPluginStorageValue(plugin, entry.key) ?? "";
+  }
+  return JSON.stringify(
+    {
+      format: "glm-plugin-storage",
+      version: 1,
+      plugin,
+      entries,
+    },
+    null,
+    2,
+  );
+}
+
+/** Valide et analyse un fichier JSON de stockage plugin. */
+export function parsePluginStorageFile(
+  text: string,
+): { ok: true; data: PluginStorageFile } | { ok: false; error: PluginStorageFileError } {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { ok: false, error: "invalid-json" };
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, error: "invalid-format" };
+  }
+  const record = raw as Record<string, unknown>;
+  if (record.format !== undefined && record.format !== "glm-plugin-storage") {
+    return { ok: false, error: "invalid-format" };
+  }
+  const rawEntries = record.entries;
+  if (!rawEntries || typeof rawEntries !== "object" || Array.isArray(rawEntries)) {
+    return { ok: false, error: "invalid-format" };
+  }
+  const entries: Record<string, string> = {};
+  for (const [key, value] of Object.entries(rawEntries as Record<string, unknown>)) {
+    if (validateStorageKey(key) !== null) return { ok: false, error: "invalid-key" };
+    if (typeof value !== "string" || value.length > PLUGIN_STORAGE_VALUE_LIMIT) {
+      return { ok: false, error: "value-too-large" };
+    }
+    entries[key] = value;
+  }
+  return {
+    ok: true,
+    data: {
+      plugin: typeof record.plugin === "string" ? record.plugin : null,
+      entries,
+    },
+  };
+}
+
+/** Importe un stockage dans un namespace plugin (`merge` ou `replace`), atomique. */
+export function importPluginStorage(
+  plugin: string,
+  entries: Record<string, string>,
+  mode: "merge" | "replace",
+):
+  | { ok: true; imported: number }
+  | { ok: false; error: "invalid-key" | "value-too-large" | "quota" } {
+  if (typeof window === "undefined") return { ok: false, error: "quota" };
+  const target: Record<string, string> = {};
+  if (mode === "merge") {
+    for (const entry of pluginStorageKeys(plugin)) {
+      target[entry.key] = getPluginStorageValue(plugin, entry.key) ?? "";
+    }
+  }
+  let imported = 0;
+  for (const [key, value] of Object.entries(entries)) {
+    if (validateStorageKey(key) !== null) return { ok: false, error: "invalid-key" };
+    if (typeof value !== "string" || value.length > PLUGIN_STORAGE_VALUE_LIMIT) {
+      return { ok: false, error: "value-too-large" };
+    }
+    target[key] = value;
+    imported += 1;
+  }
+  const total = Object.values(target).reduce((sum, value) => sum + value.length, 0);
+  if (total > PLUGIN_STORAGE_TOTAL_LIMIT) return { ok: false, error: "quota" };
+  try {
+    if (mode === "replace") clearPluginStorage(plugin);
+    for (const [key, value] of Object.entries(target)) {
+      window.localStorage.setItem(pluginStorageKey(plugin, key), value);
+    }
+    return { ok: true, imported };
+  } catch {
+    return { ok: false, error: "quota" };
+  }
+}
+
 export function validateStorageKey(key: unknown): string | null {
   if (typeof key !== "string" || !/^[A-Za-z0-9._-]{1,80}$/.test(key)) {
     return "Clé de stockage invalide (1–80 caractères alphanumériques, . _ -).";

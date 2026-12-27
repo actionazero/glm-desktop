@@ -545,3 +545,18 @@
   background: var(--bg-3);
   border-radius: var(--radius-s);
 }
+
+.webhook-deliveries-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.webhook-deliveries-toolbar select {
+  padding: 4px 6px;
+  font-size: 11px;
+}
+.webhook-delivery-copy {
+  display: flex;
+  gap: 6px;
+}
