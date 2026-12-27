@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import type { MissionDetail } from "@glm/shared";
 import { DetailView, MissionsView } from "./MissionsView";
@@ -351,7 +351,10 @@ describe("DetailView — Missions 4.0", () => {
         command: "mission_plan_preview",
         args: { goal: "Corriger le bug", repo: "/repo/e2e", acceptance: "tests verts" },
       });
-      expect(screen.getByTestId("plan-preview-task-t2").textContent).toContain("Dépend de : t1");
+      expect((screen.getByTestId("plan-preview-depends-t2") as HTMLInputElement).value).toBe("t1");
+      expect((screen.getByTestId("plan-preview-prompt-t1") as HTMLTextAreaElement).value).toBe(
+        "Analyser le bug",
+      );
       expect(screen.getByTestId("plan-preview-critique").textContent).toContain("Plan solide");
       fireEvent.click(screen.getByTestId("plan-preview-rerun-critique"));
       await waitFor(() =>
@@ -372,6 +375,30 @@ describe("DetailView — Missions 4.0", () => {
       );
       expect(screen.getByTestId("plan-preview-verify-warning")).toBeTruthy();
       expect(screen.getByTestId("plan-preview-launch").hasAttribute("disabled")).toBe(true);
+      // Édition du plan : prompt/agent/acceptation/dépendances, ajout puis suppression.
+      fireEvent.change(screen.getByTestId("plan-preview-agent-t1"), {
+        target: { value: "opencode" },
+      });
+      fireEvent.change(screen.getByTestId("plan-preview-prompt-t1"), {
+        target: { value: "Analyser modifié" },
+      });
+      fireEvent.change(screen.getByTestId("plan-preview-acceptance-t1"), {
+        target: { value: "diagnostic modifié" },
+      });
+      fireEvent.change(screen.getByTestId("plan-preview-depends-t2"), {
+        target: { value: "" },
+      });
+      fireEvent.change(screen.getByTestId("plan-preview-acceptance-t2"), {
+        target: { value: "tests verts modifiés" },
+      });
+      fireEvent.click(screen.getByTestId("plan-preview-add-task"));
+      expect(screen.getByTestId("plan-preview-task-t3")).toBeTruthy();
+      expect(screen.getByTestId("plan-preview-launch").hasAttribute("disabled")).toBe(true);
+      fireEvent.change(screen.getByTestId("plan-preview-prompt-t3"), {
+        target: { value: "Vérifier le correctif" },
+      });
+      fireEvent.click(screen.getByTestId("plan-preview-remove-t1"));
+      expect(screen.queryByTestId("plan-preview-task-t1")).toBeNull();
       fireEvent.change(within(dialog).getByTestId("plan-preview-verify"), {
         target: { value: "cargo test" },
       });
@@ -386,12 +413,45 @@ describe("DetailView — Missions 4.0", () => {
             acceptance: "tests verts",
             verifyCommand: "cargo test",
             budgetUsd: null,
-            plan: { tasks: preview.tasks, integrationStrategy: "séquentiel" },
+            plan: {
+              tasks: [
+                {
+                  id: "t2",
+                  agentId: "opencode",
+                  prompt: "Corriger le bug",
+                  dependsOn: [],
+                  filesScope: ["src/lib.rs"],
+                  acceptance: "tests verts modifiés",
+                },
+                {
+                  id: "t3",
+                  agentId: "opencode",
+                  prompt: "Vérifier le correctif",
+                  dependsOn: [],
+                  filesScope: [],
+                  acceptance: "",
+                },
+              ],
+              integrationStrategy: "séquentiel",
+            },
             critique: { verdict: "approve", summary: "Critique relancée", issues: ["Point relu"] },
           },
         }),
       );
       await waitFor(() => expect(screen.queryByTestId("mission-plan-preview")).toBeNull());
+    });
+
+    it("ouvre l'aperçu de plan depuis l'action rapide de la palette", async () => {
+      vi.mocked(invoke).mockImplementation(async (command: string) => {
+        if (command === "missions_list") return [];
+        return null;
+      });
+      render(<MissionsView />);
+      expect(screen.queryByTestId("mission-plan-preview")).toBeNull();
+      act(() => {
+        window.dispatchEvent(new Event("glm:open-mission-plan-preview"));
+      });
+      expect(screen.getByTestId("mission-plan-preview")).toBeTruthy();
     });
   });
 });

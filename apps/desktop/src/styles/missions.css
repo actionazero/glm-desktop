@@ -902,3 +902,12 @@
 .mission-plan-preview-critique h4 {
   margin: 0 0 4px;
 }
+
+.plan-preview-agent {
+  width: 130px;
+  padding: 3px 6px;
+  font-size: 11px;
+}
+.mission-plan-preview-tasks li .field {
+  margin-top: 4px;
+}

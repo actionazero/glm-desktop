@@ -998,6 +998,55 @@ function PlanPreviewDialog({
     translate(locale, key, vars);
 
   const needsVerify = Boolean(preview?.requiresVerification && !verifyCommand.trim());
+  const planInvalid =
+    !preview ||
+    preview.tasks.length === 0 ||
+    preview.tasks.some((task) => !task.id.trim() || !task.agentId.trim() || !task.prompt.trim());
+
+  function updateTask(index: number, patch: Partial<MissionPlanPreview["tasks"][number]>) {
+    setPreview((current) =>
+      current
+        ? {
+            ...current,
+            tasks: current.tasks.map((task, position) =>
+              position === index ? { ...task, ...patch } : task,
+            ),
+          }
+        : current,
+    );
+  }
+
+  function removeTask(index: number) {
+    setPreview((current) =>
+      current
+        ? { ...current, tasks: current.tasks.filter((_, position) => position !== index) }
+        : current,
+    );
+  }
+
+  function addTask() {
+    setPreview((current) => {
+      if (!current) return current;
+      const used = new Set(current.tasks.map((task) => task.id));
+      let index = current.tasks.length + 1;
+      while (used.has(`t${index}`)) index += 1;
+      const fallbackAgent = current.tasks[0]?.agentId ?? "";
+      return {
+        ...current,
+        tasks: [
+          ...current.tasks,
+          {
+            id: `t${index}`,
+            agentId: fallbackAgent,
+            prompt: "",
+            dependsOn: [],
+            filesScope: [],
+            acceptance: "",
+          },
+        ],
+      };
+    });
+  }
 
   async function runPreview() {
     if (!goal.trim() || !repo.trim() || busy) return;
@@ -1044,7 +1093,7 @@ function PlanPreviewDialog({
   }
 
   async function launch() {
-    if (!preview || !goal.trim() || !repo.trim() || launching || needsVerify) return;
+    if (!preview || !goal.trim() || !repo.trim() || launching || needsVerify || planInvalid) return;
     setLaunching(true);
     setError(null);
     try {
@@ -1153,7 +1202,7 @@ function PlanPreviewDialog({
             <button
               type="button"
               className="cta-button cta-primary"
-              disabled={launching || !preview || needsVerify}
+              disabled={launching || !preview || needsVerify || planInvalid}
               onClick={() => void launch()}
               data-testid="plan-preview-launch"
             >
@@ -1170,6 +1219,11 @@ function PlanPreviewDialog({
               {t("missions.previewVerifyRequired")}
             </p>
           )}
+          {preview && planInvalid && (
+            <p className="settings-warning" role="note" data-testid="plan-preview-invalid">
+              {t("missions.previewPlanInvalid")}
+            </p>
+          )}
           {preview && (
             <div className="mission-plan-preview-result" data-testid="plan-preview-result">
               <h4>{t("missions.previewTasks", { count: preview.tasks.length })}</h4>
@@ -1177,22 +1231,76 @@ function PlanPreviewDialog({
                 <p className="missions-footnote">{preview.integrationStrategy}</p>
               )}
               <ol className="mission-plan-preview-tasks">
-                {preview.tasks.map((task) => (
-                  <li key={task.id} data-testid={`plan-preview-task-${task.id}`}>
+                {preview.tasks.map((task, index) => (
+                  <li key={`${task.id}-${index}`} data-testid={`plan-preview-task-${task.id}`}>
                     <header>
                       <strong>{task.id}</strong>
-                      <span className="mission-task-role">{task.agentId}</span>
-                      {task.dependsOn.length > 0 && (
-                        <span className="missions-footnote">
-                          {t("missions.previewDepends", { deps: task.dependsOn.join(", ") })}
-                        </span>
-                      )}
+                      <input
+                        className="plan-preview-agent"
+                        aria-label={t("missions.previewAgent")}
+                        value={task.agentId}
+                        onChange={(event) => updateTask(index, { agentId: event.target.value })}
+                        data-testid={`plan-preview-agent-${task.id}`}
+                      />
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={t("missions.previewRemoveTask")}
+                        title={t("missions.previewRemoveTask")}
+                        onClick={() => removeTask(index)}
+                        data-testid={`plan-preview-remove-${task.id}`}
+                      >
+                        <Trash2 size={12} />
+                      </button>
                     </header>
-                    <p>{task.prompt}</p>
-                    {task.acceptance && <p className="missions-footnote">{task.acceptance}</p>}
+                    <label className="field">
+                      <span>{t("missions.previewTaskPrompt")}</span>
+                      <textarea
+                        rows={2}
+                        value={task.prompt}
+                        onChange={(event) => updateTask(index, { prompt: event.target.value })}
+                        data-testid={`plan-preview-prompt-${task.id}`}
+                      />
+                    </label>
+                    <div className="profile-editor-grid">
+                      <label className="field">
+                        <span>{t("missions.previewTaskAcceptance")}</span>
+                        <input
+                          value={task.acceptance}
+                          onChange={(event) =>
+                            updateTask(index, { acceptance: event.target.value })
+                          }
+                          data-testid={`plan-preview-acceptance-${task.id}`}
+                        />
+                      </label>
+                      <label className="field">
+                        <span>{t("missions.previewTaskDepends")}</span>
+                        <input
+                          value={task.dependsOn.join(", ")}
+                          onChange={(event) =>
+                            updateTask(index, {
+                              dependsOn: event.target.value
+                                .split(",")
+                                .map((value) => value.trim())
+                                .filter(Boolean),
+                            })
+                          }
+                          placeholder="t1, t2"
+                          data-testid={`plan-preview-depends-${task.id}`}
+                        />
+                      </label>
+                    </div>
                   </li>
                 ))}
               </ol>
+              <button
+                type="button"
+                className="cta-button"
+                onClick={addTask}
+                data-testid="plan-preview-add-task"
+              >
+                {t("missions.previewAddTask")}
+              </button>
               <div className="mission-plan-preview-critique" data-testid="plan-preview-critique">
                 <div className="data-subhead">
                   <h4>{t("missions.planCritique")}</h4>
@@ -1258,6 +1366,14 @@ export function MissionsView() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    function onOpenPlanPreview() {
+      setPreviewOpen(true);
+    }
+    window.addEventListener("glm:open-mission-plan-preview", onOpenPlanPreview);
+    return () => window.removeEventListener("glm:open-mission-plan-preview", onOpenPlanPreview);
+  }, []);
 
   useEffect(() => {
     if (!inTauri()) return;

@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GLM Desktop 2.35.0 — Assistant IA local, missions et agents pour Linux (Omarchy &amp; BigLinux)</title>
+    <title>GLM Desktop 2.36.0 — Assistant IA local, missions et agents pour Linux (Omarchy &amp; BigLinux)</title>
     <meta
       name="description"
-      content="GLM Desktop 2.35.0 : assistant IA local-first pour Linux, Omarchy et BigLinux/KDE Plasma. Aperçu de plan exécuté à l'identique et critique relançable, rejeu des livraisons webhook avec payload expurgé (schéma v43), extrait cité RAG avec copie, résultats Documents cliquables, voix Piper installées, recherche au clavier, API headless (reprise mission, /v1/audit/verify, /health enrichi), audit API, stockage plugins, aperçu de plan, Missions 4.0, 62 outils agents, Code/RAG, coffre age local et multi-destinataires, audit scellé, flotte de 17 agents, MCP, voix, images, Computer Use et Studio Git."
+      content="GLM Desktop 2.36.0 : assistant IA local-first pour Linux, Omarchy et BigLinux/KDE Plasma. File de missions headless (202 + requestId, schéma v44) consommée par le desktop, édition du plan dans l'aperçu, optimisation SQLite VACUUM/ANALYZE, stockage plugins clé par clé, recherche Documents surlignée et copiable, actions rapides palette, API headless (reprise mission, /v1/audit/verify, /health enrichi), Missions 4.0, 62 outils agents, Code/RAG, coffre age local et multi-destinataires, audit scellé, flotte de 17 agents, MCP, voix, images, Computer Use et Studio Git."
     />
     <meta name="theme-color" content="#07090c" />
     <meta property="og:title" content="GLM Desktop — Assistant IA local pour Linux" />
@@ -1144,7 +1144,7 @@
     <main id="main">
       <section class="hero" id="top">
         <div class="container">
-          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.35.0</span>
+          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.36.0</span>
           <h1>Ton assistant IA local,<br /><span class="grad">privé par défaut.</span></h1>
           <p class="lead">
             <strong>Missions internes persistantes</strong> avec budget, auto-fix configurable et PR
@@ -1174,7 +1174,13 @@
           </div>
           <p class="hero-note">Paquet Arch / BigLinux &amp; Omarchy · AppImage — releases signées GPG et Minisign</p>
 
-          <div class="news-strip" aria-label="Nouveautés 2.35.0">
+          <div class="news-strip" aria-label="Nouveautés 2.36.0">
+            <span class="news-pill"><strong>2.36.0</strong> Missions headless : file 202 + requestId (schéma v44)</span>
+            <span class="news-pill"><strong>2.36.0</strong> Aperçu de plan : édition des tâches puis lancement</span>
+            <span class="news-pill"><strong>2.36.0</strong> Base SQLite : optimisation VACUUM + ANALYZE</span>
+            <span class="news-pill"><strong>2.36.0</strong> Stockage plugins : suppression clé par clé</span>
+            <span class="news-pill"><strong>2.36.0</strong> Documents : termes surlignés, extraits copiables</span>
+            <span class="news-pill"><strong>2.36.0</strong> Palette : aperçu de plan, Réglages Plugins/Données, thème</span>
             <span class="news-pill"><strong>2.35.0</strong> Aperçu de plan exécuté à l'identique &amp; critique relançable</span>
             <span class="news-pill"><strong>2.35.0</strong> Rejeu des livraisons webhook &amp; payload expurgé</span>
             <span class="news-pill"><strong>2.35.0</strong> Extrait cité RAG &amp; résultats Documents cliquables</span>
@@ -1301,7 +1307,9 @@
                 courtes par dépôt après un échec corrigé, éditables et reformulées par LLM, dans
                 <strong>Travail → Missions</strong>. Budgets <code>budget_usd</code>, annulation propre,
                 nettoyage automatique des worktrees, timeline horodatée, export HTML, tests
-                probablement impactés et création de Pull Request GitHub.
+                probablement impactés et création de Pull Request GitHub. L'aperçu de plan permet
+                d'éditer les tâches (agent, prompt, acceptation, dépendances), d'en ajouter ou d'en
+                supprimer avant de lancer exactement le plan validé (DAG et agents contrôlés).
               </p>
             </article>
             <article class="feature">
@@ -1375,7 +1383,9 @@
               <p>
                 PDF, Office, EPUB, HTML, Markdown, CSV et code : recherche hybride BM25 + embeddings
                 (RRF) avec reranker local déterministe, auto-RAG avec sources citées, OCR Tesseract,
-                index de symboles Tree-sitter et purge contrôlée.
+                index de symboles Tree-sitter et purge contrôlée. Les résultats de recherche
+                surlignent les termes, sélectionnent la citation au clic et proposent la copie de
+                chaque extrait.
               </p>
             </article>
             <article class="feature">
@@ -1447,7 +1457,8 @@
               <p>
                 Interface allégée par défaut, vues étendues à la demande avec badge « Étendu » ;
                 explorateur et éditeur CodeMirror 6, diffs, branches, blame, stash et checkpoints ;
-                palette globale Ctrl+K à 9 sources en moins de 100 ms.
+                palette globale Ctrl+K à 12 sources en moins de 100 ms, avec actions rapides
+                (aperçu de plan de mission, Réglages Plugins/Données, bascule du thème).
               </p>
             </article>
             <article class="feature">
@@ -1459,7 +1470,9 @@
                 API compatible OpenAI sur <code>127.0.0.1</code> et CLI <code>glm doctor</code>,
                 <code>models</code>, <code>chat</code>, <code>serve</code> (mode headless + unité
                 systemd utilisateur <code>glm-desktop-server.service</code>, multi-jetons et TLS PEM
-                optionnel), <code>conversations</code>, <code>prompts</code>, <code>plugins</code>.
+                optionnel, file de missions <code>POST /v1/missions</code> → <code>202</code> +
+                <code>GET /v1/mission-requests/{id}</code>), <code>conversations</code>,
+                <code>prompts</code>, <code>plugins</code>.
               </p>
             </article>
           </div>
@@ -1514,7 +1527,7 @@
                 <span class="flow-num">4</span>
                 <div>
                   <h3>Reprendre &amp; replanifier</h3>
-                  <p>L'état est persisté dans SQLite v43 : reprise après redémarrage et reprise ciblée des tâches échouées (<code>mission_resume</code>), critique du plan avant exécution, revue de diff pré-merge avec constats bloquants, jusqu'à deux reprises par tâche, un replan adaptatif unique et des leçons courtes par dépôt. La branche d'intégration n'est jamais fusionnée automatiquement.</p>
+                  <p>L'état est persisté dans SQLite v44 : reprise après redémarrage et reprise ciblée des tâches échouées (<code>mission_resume</code>), critique du plan avant exécution, revue de diff pré-merge avec constats bloquants, jusqu'à deux reprises par tâche, un replan adaptatif unique et des leçons courtes par dépôt. La branche d'intégration n'est jamais fusionnée automatiquement.</p>
                 </div>
               </div>
             </div>
@@ -1614,12 +1627,12 @@
               <p>
                 Missions parallèles et planificateur DAG, flotte d'agents, MCP et 62 outils, 36
                 compétences, RAG et index Tree-sitter, voix, images, Computer Use, réglages,
-                sécurité, sauvegardes chiffrées age, profil portable, recherche sémantique du code et mode headless : 35 pages illustrées.
+                sécurité, sauvegardes chiffrées age, profil portable, recherche sémantique du code et mode headless : 36 pages illustrées.
               </p>
               <div class="manual-meta">
-                <span class="chip">PDF · 35 pages · 3,2 Mo</span>
+                <span class="chip">PDF · 36 pages · 3,3 Mo</span>
                 <span class="chip">Édition décembre 2026</span>
-                <span class="chip">Version du guide : 2.35.0</span>
+                <span class="chip">Version du guide : 2.36.0</span>
                 <span class="chip">Français</span>
               </div>
               <ul class="chapters">
@@ -1679,8 +1692,8 @@
               <pre><button class="copy-btn" type="button">Copier</button><code>git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.35.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.35.0
+pkexec pacman -U glm-desktop-2.36.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.36.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils</code></pre>
               <p class="install-note">
                 Prérequis : <code>gtk3</code>, <code>webkit2gtk-4.1</code>, <code>libsoup3</code> ;
@@ -1694,8 +1707,8 @@ glm doctor           # diagnostic matériel, Ollama, agents, outils</code></pre>
             <article class="install-card">
               <h3><span class="tag teal">AppImage</span> x86_64</h3>
               <p>À télécharger depuis la dernière release GitHub, puis lancer directement.</p>
-              <pre><button class="copy-btn" type="button">Copier</button><code>chmod +x GLM-Desktop_2.35.0_amd64.AppImage
-./GLM-Desktop_2.35.0_amd64.AppImage</code></pre>
+              <pre><button class="copy-btn" type="button">Copier</button><code>chmod +x GLM-Desktop_2.36.0_amd64.AppImage
+./GLM-Desktop_2.36.0_amd64.AppImage</code></pre>
               <p class="install-note">
                 Compatible Omarchy/Hyprland et BigLinux/KDE Plasma (Wayland natif). Nécessite
                 glibc ≥ 2.39 (Ubuntu 24.04+, Debian 13+, Fedora 40+) et les dépendances
@@ -1728,8 +1741,8 @@ glm doctor           # diagnostic matériel, Ollama, agents, outils</code></pre>
               <pre><button class="copy-btn" type="button">Copier</button><code>gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.35.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.35.0-1-x86_64.pkg.tar.zst</code></pre>
+gpg --verify glm-desktop-2.36.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.36.0-1-x86_64.pkg.tar.zst</code></pre>
               <p class="install-note">
                 L'updater intégré vérifie en plus une signature Minisign avec la clé publique
                 embarquée avant d'accepter un paquet.
@@ -1769,7 +1782,7 @@ gpg --verify glm-desktop-2.35.0-1-x86_64.pkg.tar.zst.asc \
       <div class="container footer-row">
         <span class="footer-brand">
           <img src="assets/logo.png" alt="" width="24" height="24" />
-          GLM Desktop 2.35.0 — Action Azero · MIT
+          GLM Desktop 2.36.0 — Action Azero · MIT
         </span>
         <div class="footer-links">
           <a href="https://github.com/actionazero/glm-desktop" rel="noopener">GitHub</a>

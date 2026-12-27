@@ -184,6 +184,17 @@ export function Palette() {
           setView("automations");
           return;
         }
+        if (item.id === "action:plan-preview") {
+          setView("missions");
+          window.setTimeout(() => {
+            window.dispatchEvent(new Event("glm:open-mission-plan-preview"));
+          }, 60);
+          return;
+        }
+        if (item.id === "action:toggle-theme") {
+          useAppStore.getState().cycleTheme();
+          return;
+        }
       }
       if (target.startsWith("settings:")) {
         setSettingsSection(target.slice("settings:".length));

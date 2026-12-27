@@ -88,7 +88,7 @@ use tauri::{Manager, State};
 
 use backups::{
     backup_age_identity_export, backup_age_identity_generate, backup_age_identity_get,
-    backup_age_identity_import, backup_inspect, backup_reencrypt, backup_restore,
+    backup_age_identity_import, backup_compact, backup_inspect, backup_reencrypt, backup_restore,
     backup_sync_apply, backup_sync_publish, backup_sync_status, data_doctor, export_backup,
 };
 use catalog::{catalog_install, catalog_list, catalog_uninstall};
@@ -302,6 +302,16 @@ pub fn run() {
                 *slot = Some(handle.clone());
             }
             state.missions.resume_pending(handle.clone(), &state);
+            {
+                let mission_queue = state.missions.clone();
+                let queue_state = state.clone();
+                let queue_handle = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    mission_queue
+                        .process_queued_requests(queue_handle, &queue_state)
+                        .await;
+                });
+            }
             commands_images::resume_image_jobs(&handle, &state);
             state.automation.spawn_daemon(state.clone(), handle.clone());
             memory::spawn_backfill(state.db.clone());
@@ -641,6 +651,7 @@ pub fn run() {
             backup_age_identity_export,
             backup_age_identity_import,
             data_doctor,
+            backup_compact,
             palette_search,
             server_status,
             server_start,

@@ -140,6 +140,15 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
   const [rotateNew, setRotateNew] = useState("");
   const [rotateBusy, setRotateBusy] = useState(false);
   const [rotateError, setRotateError] = useState<string | null>(null);
+  const [compactBusy, setCompactBusy] = useState(false);
+  const [compactError, setCompactError] = useState<string | null>(null);
+  const [compactResult, setCompactResult] = useState<{
+    beforeBytes: number;
+    afterBytes: number;
+    savedBytes: number;
+    integrityBeforeOk: boolean;
+    integrityAfterOk: boolean;
+  } | null>(null);
 
   const refreshSync = useCallback(async () => {
     try {
@@ -472,6 +481,33 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
     }
   }
 
+  async function optimizeDatabase() {
+    setCompactBusy(true);
+    setCompactError(null);
+    try {
+      const result = await invoke<{
+        beforeBytes: number;
+        afterBytes: number;
+        savedBytes: number;
+        integrityBeforeOk: boolean;
+        integrityAfterOk: boolean;
+      }>("backup_compact");
+      setCompactResult(result);
+      onNotice(
+        t("data.compact.done", {
+          before: formatBytes(result.beforeBytes),
+          after: formatBytes(result.afterBytes),
+          saved: formatBytes(result.savedBytes),
+        }),
+      );
+      await refreshDoctor();
+    } catch (cause) {
+      setCompactError(errorMessage(cause));
+    } finally {
+      setCompactBusy(false);
+    }
+  }
+
   async function rotateBundle() {
     setRotateBusy(true);
     setRotateError(null);
@@ -706,6 +742,44 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
           </>
         ) : (
           <p className="settings-footnote">{t("data.doctor.loading")}</p>
+        )}
+      </div>
+
+      <div className="settings-subsection" data-testid="data-compact">
+        <h4>
+          <Database size={15} strokeWidth={1.5} /> {t("data.compact.title")}
+        </h4>
+        <p className="settings-footnote">{t("data.compact.hint")}</p>
+        <div className="setting-row">
+          <div>
+            <strong>{t("data.compact.sizeLabel")}</strong>
+            <p>{doctor ? formatBytes(doctor.databaseBytes) : "—"}</p>
+          </div>
+          <button
+            type="button"
+            className="cta-button"
+            disabled={compactBusy}
+            onClick={() => void optimizeDatabase()}
+            data-testid="data-compact-button"
+          >
+            <RefreshCw size={13} strokeWidth={1.5} className={compactBusy ? "spin" : undefined} />
+            {compactBusy ? t("data.compact.running") : t("data.compact.action")}
+          </button>
+        </div>
+        {compactResult && (
+          <p className="settings-footnote" role="status" data-testid="data-compact-result">
+            {t("data.compact.done", {
+              before: formatBytes(compactResult.beforeBytes),
+              after: formatBytes(compactResult.afterBytes),
+              saved: formatBytes(compactResult.savedBytes),
+            })}
+            {!compactResult.integrityAfterOk && ` · ${t("data.compact.integrityFailed")}`}
+          </p>
+        )}
+        {compactError && (
+          <p className="settings-warning" role="alert">
+            {compactError}
+          </p>
         )}
       </div>
 

@@ -1885,6 +1885,17 @@ pub fn data_doctor(
     collect_data_doctor(&state.db, &glm_core::data_dir())
 }
 
+/// Optimise la base SQLite (`VACUUM` + `ANALYZE`) avec contrôles d'intégrité.
+#[tauri::command(async)]
+pub fn backup_compact(
+    state: tauri::State<'_, crate::state::AppState>,
+) -> Result<glm_memory::DatabaseCompactReport, String> {
+    state
+        .db
+        .compact_database()
+        .map_err(|error| error.to_string())
+}
+
 #[cfg(test)]
 const TEST_PASSPHRASE: &str = "phrase-de-passe-test";
 

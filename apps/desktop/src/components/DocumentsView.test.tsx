@@ -131,20 +131,37 @@ describe("Documents — bibliothèque RAG", () => {
     expect(screen.getByText(/Corpus :/)).toBeTruthy();
   });
 
-  it("recherche un passage et ouvre la source", async () => {
+  it("recherche un passage, surligne les termes, copie et ouvre la source", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
     render(<DocumentsView />);
     await screen.findByText("guide.pdf");
     fireEvent.change(screen.getByPlaceholderText("Rechercher dans les documents…"), {
       target: { value: "marsupial" },
     });
     fireEvent.click(screen.getByRole("button", { name: /Rechercher/ }));
-    expect(await screen.findByText("Le marsupial bondit dans la forêt.")).toBeTruthy();
+    const result = await screen.findByTestId("documents-result-chunk-1");
+    expect(result.textContent).toContain("Le marsupial bondit dans la forêt.");
+    expect(result.querySelector("mark")?.textContent).toBe("marsupial");
     expect(screen.getByText("page 3 · Faune")).toBeTruthy();
     expect(invoke).toHaveBeenCalledWith("documents_search", {
       query: "marsupial",
       topK: 8,
     });
-    fireEvent.click(screen.getAllByRole("button", { name: /guide\.pdf/ })[0]);
+    fireEvent.click(screen.getByTestId("documents-result-copy-chunk-1"));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith("Le marsupial bondit dans la forêt."),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("documents-result-copy-chunk-1").textContent).toContain(
+        "Extrait copié",
+      ),
+    );
+    // Un clic sur l'article (et non seulement le titre) sélectionne la citation.
+    fireEvent.click(result);
     await waitFor(() => expect(screen.getByTestId("document-citation")).toBeTruthy());
     expect(useDocumentsStore.getState().citation?.chunkId).toBe("chunk-1");
     await waitFor(() =>

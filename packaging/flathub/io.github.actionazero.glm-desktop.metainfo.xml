@@ -85,6 +85,18 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.36.0" date="2026-12-27">
+      <description>
+        <ul>
+          <li>Headless mission queue consumed by the desktop app with request tracking endpoint</li>
+          <li>Edit the previewed mission plan (tasks, agents, prompts, dependencies) before launch</li>
+          <li>SQLite database optimization (VACUUM + ANALYZE) with before/after sizes and integrity checks</li>
+          <li>Per-key plugin storage listing and deletion</li>
+          <li>Search term highlighting and one-click copy on Documents results</li>
+          <li>Quick palette actions: mission plan preview, Plugins/Data settings and theme toggle</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.35.0" date="2026-12-27">
       <description>
         <ul>

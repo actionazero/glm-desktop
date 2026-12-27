@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: GLM Desktop — API locale headless
-  version: 2.35.0
+  version: 2.36.0
   description: |
     API locale compatible OpenAI exposée sur 127.0.0.1 par l'application desktop
     (Réglages → Serveur local) et par `glm serve`. Sans jeton, seules les
@@ -30,14 +30,14 @@ paths:
                   status: { type: string, example: ok }
                   service: { type: string, example: glm-desktop }
                   version: { type: string }
-                  schemaVersion: { type: integer, example: 43 }
+                  schemaVersion: { type: integer, example: 44 }
                   missions: { type: integer }
                   automations: { type: integer }
   /v1/models:
     get:
       summary: Modèles disponibles (portée read)
       responses:
-        "200": { description: Liste OpenAI `object: list` }
+        "200": { description: "Liste OpenAI `object: list`" }
         "401": { description: Jeton requis ou invalide }
         "403": { description: Portée read requise }
   /v1/chat/completions:
@@ -143,9 +143,13 @@ paths:
     post:
       summary: Crée une mission interne (portée missions)
       description: |
-        Disponible dans l'application desktop (état applicatif requis). `glm serve`
-        répond explicitement 501 `not_implemented` (planificateur, worktrees et
-        sous-agents nécessitent l'application).
+        Dans l'application desktop, crée et lance immédiatement la mission (réponse
+        200 avec le détail). Dans `glm serve`, la demande est mise en file dans
+        SQLite (`mission_requests`, schéma v44) et la réponse est `202 Accepted`
+        avec `{ "queued": true, "requestId": "...", "status": "queued" }` ;
+        l'application desktop consomme la file au démarrage et périodiquement,
+        puis marque la demande `accepted` (avec `missionId`) ou `failed` (avec
+        `error`). Suivre l'avancement via `GET /v1/mission-requests/{requestId}`.
       requestBody:
         required: true
         content:
@@ -158,12 +162,51 @@ paths:
                 repo: { type: string }
                 acceptance: { type: string }
                 verifyCommand: { type: string }
-                budgetUsd: { type: number }
+                budgetUsd: { type: number, exclusiveMinimum: 0 }
       responses:
-        "200": { description: Mission créée (détail) }
-        "400": { description: Payload invalide }
+        "200": { description: Mission créée et lancée (détail) }
+        "202":
+          description: Demande mise en file par `glm serve` (`queued`, `requestId`)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  queued: { type: boolean, example: true }
+                  requestId: { type: string }
+                  status: { type: string, example: queued }
+                  request: { type: object }
+        "400": { description: Payload invalide (goal/repo requis, budget positif) }
         "403": { description: Portée missions requise }
-        "501": { description: Non pris en charge par ce backend (glm serve) }
+  /v1/mission-requests/{id}:
+    get:
+      summary: État d'une demande de mission mise en file (portée read)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Demande de mission (`queued`, `accepted` ou `failed`)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  repo: { type: string }
+                  goal: { type: string }
+                  acceptance: { type: string }
+                  verifyCommand: { type: string, nullable: true }
+                  budgetUsd: { type: number, nullable: true }
+                  status: { type: string, enum: [queued, accepted, failed] }
+                  missionId: { type: string, nullable: true }
+                  error: { type: string, nullable: true }
+                  createdAt: { type: integer }
+                  processedAt: { type: integer, nullable: true }
+        "403": { description: Portée read requise }
+        "404": { description: Demande introuvable (`not_found`) }
   /v1/missions/{id}:
     get:
       summary: Détail d'une mission persistée (portée read)

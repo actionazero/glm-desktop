@@ -216,9 +216,17 @@ pub trait Backend: Send + Sync {
     }
 
     /// Crée une mission interne (`goal`, `acceptance`, `repo`, `verifyCommand?`, `budgetUsd?`).
+    /// Un backend sans scheduler peut renvoyer `{"queued": true, "requestId": ...}`.
     async fn create_mission(&self, _payload: Value) -> Result<Value, ChatError> {
         Err(ChatError::InvalidRequest(
             "Création de mission non disponible dans ce backend.".into(),
+        ))
+    }
+
+    /// État d'une demande de mission mise en file (`queued`, `accepted`, `failed`).
+    async fn mission_request_get(&self, _id: &str) -> Result<Value, ChatError> {
+        Err(ChatError::NotFound(
+            "Demande de mission introuvable dans ce backend.".into(),
         ))
     }
 
@@ -650,6 +658,7 @@ fn router(backend: Arc<dyn Backend>, config: ServerConfig, bind: String) -> Rout
         .route("/v1/code/search", get(code_search))
         .route("/v1/rag/search", get(rag_search))
         .route("/v1/missions", get(missions_list).post(create_mission))
+        .route("/v1/mission-requests/{id}", get(mission_request_get))
         .route("/v1/missions/{id}", get(mission_detail))
         .route("/v1/missions/{id}/cancel", post(mission_cancel))
         .route("/v1/missions/{id}/resume", post(mission_resume))
@@ -2619,7 +2628,19 @@ async fn create_mission(
         }
     };
     let result = state.backend.create_mission(payload).await;
-    backend_json(result, &state, &auth)
+    match result {
+        Ok(value) => {
+            if value.get("queued").and_then(Value::as_bool) == Some(true) {
+                (StatusCode::ACCEPTED, Json(value)).into_response()
+            } else {
+                Json(value).into_response()
+            }
+        }
+        Err(error) => {
+            record_usage(&state, &auth.label, &auth.scopes, false, true);
+            ApiError::upstream(error).into_response()
+        }
+    }
 }
 
 async fn mission_detail(
@@ -2636,6 +2657,23 @@ async fn mission_detail(
         return error.into_response();
     }
     let result = state.backend.mission_detail(&id).await;
+    backend_json(result, &state, &auth)
+}
+
+async fn mission_request_get(
+    State(state): State<Arc<ServerState>>,
+    connect: ConnectInfo<PeerAddr>,
+    headers: HeaderMap,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let auth = match authorize(&state, &headers, connect.0.ip()) {
+        Ok(auth) => auth,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = require_scope(&auth, "read") {
+        return error.into_response();
+    }
+    let result = state.backend.mission_request_get(&id).await;
     backend_json(result, &state, &auth)
 }
 

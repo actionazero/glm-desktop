@@ -535,3 +535,29 @@
   font-size: 11px;
   font-family: var(--font-mono);
 }
+
+.documents-result-body {
+  display: block;
+  width: 100%;
+  margin: 6px 0 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.documents-result-body:hover p {
+  color: var(--text-1);
+}
+.documents-result mark {
+  background: var(--accent-soft);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+.documents-copy-hit {
+  margin-left: auto;
+  font-size: 11px;
+}

@@ -385,6 +385,15 @@ impl Backend for DesktopBackend {
             .map_err(|error| ChatError::InvalidRequest(error.to_string()))
     }
 
+    async fn mission_request_get(&self, id: &str) -> Result<serde_json::Value, ChatError> {
+        let request = self
+            .db
+            .get_mission_request(id)
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?
+            .ok_or_else(|| ChatError::NotFound(format!("Demande de mission introuvable : {id}")))?;
+        serde_json::to_value(request).map_err(|error| ChatError::InvalidRequest(error.to_string()))
+    }
+
     async fn mission_resume(&self, id: &str) -> Result<serde_json::Value, ChatError> {
         let state = self.state.as_ref().ok_or_else(|| {
             ChatError::NotImplemented(

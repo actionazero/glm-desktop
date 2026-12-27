@@ -1176,6 +1176,39 @@ la flotte) sont désormais câblés côté UI.
   `lib/vault.ts` avec mocks E2E et tests unitaires/E2E.
 
 
+## 2.36.0 — File de missions headless, édition du plan, optimisation base, stockage plugins
+
+- API/missions : schéma **v44** ajoutant la table `mission_requests` (`id`,
+  `repo`, `goal`, `acceptance`, `verify_command`, `budget_usd`, `status`,
+  `mission_id`, `error`, `created_at`, `processed_at`) avec index
+  `(status, created_at)`. `Db::enqueue_mission_request`,
+  `get_mission_request`, `list_pending_mission_requests`,
+  `finish_mission_request`. Dans `glm serve`, `POST /v1/missions` valide le
+  payload et renvoie `202 Accepted` avec `requestId` ; nouvel endpoint
+  `GET /v1/mission-requests/{id}` (portée read). Côté desktop,
+  `MissionManager::process_queued_requests` (garde `AtomicBool`) est lancé au
+  démarrage et à chaque tick des automatisations, lance les missions via
+  `start` et clôture chaque demande `accepted`/`failed`.
+- Missions : l'aperçu de plan permet d'éditer chaque tâche (agent, prompt,
+  acceptation, dépendances), d'en ajouter/supprimer ; le lancement envoie le
+  plan édité à `mission_start_with_plan` qui appelle
+  `fleet_planner::validate_plan` (DAG, dépendances, cycles, agents autorisés)
+  avant `start_prepared`.
+- Données : `Db::compact_database` exécute `PRAGMA integrity_check`, `VACUUM`,
+  `ANALYZE`, puis contrôle l'intégrité et renvoie `DatabaseCompactReport`
+  (`beforeBytes`, `afterBytes`, `savedBytes`, `integrityBeforeOk`,
+  `integrityAfterOk`) ; commande Tauri `backup_compact` et bloc « Optimisation
+  de la base » dans Réglages → Données.
+- Plugins : `pluginStorageKeys` / `removePluginStorageKey` listent les clés
+  namespacées avec leur taille et permettent leur suppression individuelle
+  depuis Réglages → Plugins (en complément de « Vider le stockage »).
+- Documents/RAG : les résultats de recherche sont cliquables et accessibles au
+  clavier, surlignent les termes recherchés (`<mark>`) et proposent un bouton
+  « Copier » par extrait ; la recherche conserve le bouton d'ouverture externe.
+- Palette : actions rapides « Aperçu de plan de mission » (ouvre Missions et
+  la modale d'aperçu via l'événement `glm:open-mission-plan-preview`),
+  « Réglages : Plugins », « Réglages : Données » et « Basculer le thème ».
+
 ## 2.35.0 — Plan exact, rejeu webhook, voix, recherche clavier
 
 - Missions : `MissionManager::start_prepared` factorise le lancement ;

@@ -799,6 +799,9 @@ impl Db {
         if version < 43 {
             Self::migrate_v43(connection)?;
         }
+        if version < 44 {
+            Self::migrate_v44(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1178,7 +1181,30 @@ impl Db {
         Ok(())
     }
 
-    /// Migration v43 : payload borné et expurgé des livraisons webhook.
+    /// Migration v44 : file des demandes de mission créées via l'API headless
+    /// (`POST /v1/missions` sur `glm serve`), consommée par l'application desktop.
+    pub(crate) fn migrate_v44(connection: &Connection) -> Result<(), MemoryError> {
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS mission_requests (
+                id             TEXT PRIMARY KEY,
+                repo           TEXT NOT NULL,
+                goal           TEXT NOT NULL,
+                acceptance     TEXT NOT NULL DEFAULT '',
+                verify_command TEXT,
+                budget_usd     REAL,
+                status         TEXT NOT NULL DEFAULT 'queued',
+                mission_id     TEXT,
+                error          TEXT,
+                created_at     INTEGER NOT NULL,
+                processed_at   INTEGER
+             );
+             CREATE INDEX IF NOT EXISTS idx_mission_requests_status
+                ON mission_requests(status, created_at);",
+        )?;
+        Ok(())
+    }
+
+    /// Migration v43 : payload borné et expurgé des livraisons webhook.    /// Migration v43 : payload borné et expurgé des livraisons webhook.
     pub(crate) fn migrate_v43(connection: &Connection) -> Result<(), MemoryError> {
         let mut statement = connection.prepare("PRAGMA table_info(webhook_deliveries)")?;
         let has_payload = statement

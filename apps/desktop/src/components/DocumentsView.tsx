@@ -103,6 +103,7 @@ export function DocumentsView() {
   const clearCitation = useDocumentsStore((state) => state.clearCitation);
   const [citationContent, setCitationContent] = useState<string | null>(null);
   const [citationCopied, setCitationCopied] = useState(false);
+  const [copiedHit, setCopiedHit] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -207,6 +208,28 @@ export function DocumentsView() {
       page: hit.page ?? null,
       section: hit.section ?? null,
     });
+  }
+
+  function highlightContent(content: string) {
+    const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (terms.length === 0) return content;
+    const escaped = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const pattern = new RegExp(`(${escaped.join("|")})`, "gi");
+    const parts = content.split(pattern);
+    return parts.map((part, index) => (index % 2 === 1 ? <mark key={index}>{part}</mark> : part));
+  }
+
+  async function copyHit(hit: DocumentHit) {
+    try {
+      await navigator.clipboard.writeText(hit.content);
+      setCopiedHit(hit.chunkId);
+      window.setTimeout(
+        () => setCopiedHit((current) => (current === hit.chunkId ? null : current)),
+        1600,
+      );
+    } catch {
+      setCopiedHit(null);
+    }
   }
 
   useEffect(() => {
@@ -654,7 +677,10 @@ export function DocumentsView() {
                       <button
                         type="button"
                         className="documents-source"
-                        onClick={() => citeHit(hit)}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          citeHit(hit);
+                        }}
                         title={t("documents.citeResult")}
                       >
                         <FileText size={14} strokeWidth={1.6} />
@@ -663,7 +689,10 @@ export function DocumentsView() {
                       <button
                         type="button"
                         className="icon-button"
-                        onClick={() => void openDocument(hit.path)}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void openDocument(hit.path);
+                        }}
                         title={t("documents.open")}
                         aria-label={t("documents.open")}
                       >
@@ -676,8 +705,29 @@ export function DocumentsView() {
                       <span className="documents-score">
                         {t("documents.score", { score: hit.score.toFixed(3) })}
                       </span>
+                      <button
+                        type="button"
+                        className="text-button documents-copy-hit"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void copyHit(hit);
+                        }}
+                        data-testid={`documents-result-copy-${hit.chunkId}`}
+                      >
+                        {copiedHit === hit.chunkId
+                          ? t("documents.excerptCopied")
+                          : t("documents.copyExcerpt")}
+                      </button>
                     </header>
-                    <p>{hit.content}</p>
+                    <button
+                      type="button"
+                      className="documents-result-body"
+                      aria-label={t("documents.citeResult")}
+                      onClick={() => citeHit(hit)}
+                      data-testid={`documents-result-${hit.chunkId}`}
+                    >
+                      <p>{highlightContent(hit.content)}</p>
+                    </button>
                   </article>
                 );
               })}

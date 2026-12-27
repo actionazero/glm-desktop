@@ -1,0 +1,136 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { invoke } from "@tauri-apps/api/core";
+import { SettingsData } from "./SettingsData";
+import { SettingsContext } from "./settings/context";
+import { useAppStore } from "../store/app";
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(),
+  isTauri: () => true,
+}));
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  save: vi.fn(async () => null),
+  open: vi.fn(async () => null),
+}));
+
+const counts = {
+  sessions: 2,
+  messages: 10,
+  bots: 1,
+  subagentTemplates: 0,
+  customAgents: 0,
+  documents: 3,
+  documentChunks: 8,
+  automations: 0,
+  prompts: 1,
+  settings: 5,
+  connections: 0,
+  providers: 1,
+  images: 0,
+  memories: 0,
+  userMemories: 0,
+  agentRuns: 0,
+};
+
+const doctor = {
+  databaseBytes: 3_000_000,
+  integrityOk: true,
+  schemaVersion: 44,
+  counts,
+  dataDir: "/tmp/glm",
+  backupsDir: "/tmp/glm/backups",
+  backups: [],
+  lastBackup: null,
+  lastExportAt: null,
+  lastExportPath: null,
+  lastBundleIntegrity: null,
+  lastBundleEncrypted: null,
+  lastRestoreAt: null,
+};
+
+beforeEach(() => {
+  useAppStore.setState({ locale: "fr" });
+  vi.mocked(invoke).mockReset();
+  let doctorCalls = 0;
+  vi.mocked(invoke).mockImplementation(async (command: string) => {
+    switch (command) {
+      case "data_doctor":
+        doctorCalls += 1;
+        return { ...doctor, databaseBytes: doctorCalls > 1 ? 2_000_000 : 3_000_000 };
+      case "backup_sync_status":
+        return {
+          configured: false,
+          directory: "",
+          machineId: "machine-1",
+          machineName: "Machine",
+          state: "disabled",
+          localFingerprint: "",
+          lastPublishedAt: null,
+          lastAppliedAt: null,
+          lastAppliedMachine: null,
+          machines: [],
+        };
+      case "vault_status":
+        return {
+          path: "",
+          exists: false,
+          bytes: 0,
+          modifiedAt: null,
+          encrypted: false,
+          mode: "none",
+          lastExportAt: null,
+          lastImportAt: null,
+          lastPath: null,
+        };
+      case "backup_age_identity_get":
+        return null;
+      case "backup_compact":
+        return {
+          beforeBytes: 3_000_000,
+          afterBytes: 2_000_000,
+          savedBytes: 1_000_000,
+          integrityBeforeOk: true,
+          integrityAfterOk: true,
+        };
+      default:
+        return undefined;
+    }
+  });
+});
+
+afterEach(() => cleanup());
+
+describe("Réglages — Données", () => {
+  it("optimise la base SQLite et affiche les tailles avant/après", async () => {
+    const onNotice = vi.fn();
+    render(
+      <SettingsContext.Provider
+        value={
+          {
+            t: (key: string) => key,
+            locale: "fr",
+            get: (_key: string, fallback?: unknown) => fallback ?? "",
+            update: vi.fn(async () => undefined),
+          } as never
+        }
+      >
+        <SettingsData onNotice={onNotice} />
+      </SettingsContext.Provider>,
+    );
+    const button = await screen.findByTestId("data-compact-button");
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("data_doctor"));
+    expect(button.textContent).toContain("Optimiser la base");
+    fireEvent.click(button);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("backup_compact"));
+    const result = await screen.findByTestId("data-compact-result");
+    expect(result.textContent).toContain("Base optimisée : 3.0 Mo → 2.0 Mo (1.0 Mo libérés).");
+    expect(onNotice).toHaveBeenCalledWith("Base optimisée : 3.0 Mo → 2.0 Mo (1.0 Mo libérés).");
+    await waitFor(() =>
+      expect(
+        vi.mocked(invoke).mock.calls.filter(([command]) => command === "data_doctor"),
+      ).toHaveLength(2),
+    );
+  });
+});

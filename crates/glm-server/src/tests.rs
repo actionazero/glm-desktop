@@ -172,6 +172,9 @@ impl Backend for MockBackend {
                 "création de mission non prise en charge".into(),
             ));
         }
+        if payload.get("goal").and_then(Value::as_str) == Some("queued") {
+            return Ok(json!({ "queued": true, "requestId": "req-queued", "status": "queued" }));
+        }
         Ok(json!({ "id": "m-new", "status": "running" }))
     }
 
@@ -188,6 +191,13 @@ impl Backend for MockBackend {
 
     async fn automations_list(&self) -> Result<Value, ChatError> {
         Ok(json!({ "automations": [{ "id": "auto-1", "name": "Veille" }] }))
+    }
+
+    async fn mission_request_get(&self, id: &str) -> Result<Value, ChatError> {
+        if id == "inconnue" {
+            return Err(ChatError::NotFound(format!("demande introuvable : {id}")));
+        }
+        Ok(json!({ "id": id, "status": "queued" }))
     }
 
     async fn mission_resume(&self, id: &str) -> Result<Value, ChatError> {
@@ -1737,6 +1747,20 @@ async fn scoped_tokens_restrict_routes_and_usage_is_per_token() {
         .await
         .expect("create mission");
     assert_eq!(created.status(), StatusCode::OK);
+    let queued = client
+        .post(server.url("/v1/missions"))
+        .bearer_auth("mission-token")
+        .json(&json!({"goal": "queued", "repo": "/repo"}))
+        .send()
+        .await
+        .expect("queued mission");
+    assert_eq!(queued.status(), StatusCode::ACCEPTED);
+    let queued: Value = queued.json().await.expect("queued json");
+    assert_eq!(queued.get("queued").and_then(Value::as_bool), Some(true));
+    assert_eq!(
+        queued.get("requestId").and_then(Value::as_str),
+        Some("req-queued")
+    );
     let created_read = client
         .post(server.url("/v1/missions"))
         .bearer_auth("read-only-token")
@@ -1841,6 +1865,25 @@ async fn scoped_tokens_restrict_routes_and_usage_is_per_token() {
             .expect("absent");
         assert_eq!(missing.status(), StatusCode::NOT_FOUND);
     }
+    let request = client
+        .get(server.url("/v1/mission-requests/req-1"))
+        .bearer_auth("read-only-token")
+        .send()
+        .await
+        .expect("mission request");
+    assert_eq!(request.status(), StatusCode::OK);
+    let request: Value = request.json().await.expect("request json");
+    assert_eq!(
+        request.get("status").and_then(Value::as_str),
+        Some("queued")
+    );
+    let request_forbidden = client
+        .get(server.url("/v1/mission-requests/req-1"))
+        .bearer_auth("writer-token")
+        .send()
+        .await
+        .expect("request forbidden");
+    assert_eq!(request_forbidden.status(), StatusCode::FORBIDDEN);
     let cancel_forbidden = client
         .post(server.url("/v1/missions/m1/cancel"))
         .bearer_auth("read-only-token")

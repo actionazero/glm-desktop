@@ -518,6 +518,66 @@ pub fn build_palette(db: &Db, query: &str, locale: &str) -> Result<PaletteRespon
             "settings:audit",
             "audit log journal",
         ),
+        (
+            "action:plan-preview",
+            if english {
+                "Mission plan preview"
+            } else {
+                "Aperçu de plan de mission"
+            },
+            if english {
+                "Preview a mission plan without running agents"
+            } else {
+                "Prévisualiser un plan de mission sans lancer d'agents"
+            },
+            "missions",
+            "mission plan preview",
+        ),
+        (
+            "action:settings-plugins",
+            if english {
+                "Settings: Plugins"
+            } else {
+                "Réglages : Plugins"
+            },
+            if english {
+                "Open plugin management"
+            } else {
+                "Ouvrir la gestion des plugins"
+            },
+            "settings:plugins",
+            "settings plugins",
+        ),
+        (
+            "action:settings-data",
+            if english {
+                "Settings: Data"
+            } else {
+                "Réglages : Données"
+            },
+            if english {
+                "Open backup, vault and database tools"
+            } else {
+                "Ouvrir sauvegardes, coffre et base de données"
+            },
+            "settings:data",
+            "settings data backup vault",
+        ),
+        (
+            "action:toggle-theme",
+            if english {
+                "Toggle theme"
+            } else {
+                "Basculer le thème"
+            },
+            if english {
+                "Cycle dark, light and OLED themes"
+            } else {
+                "Parcourir les thèmes sombre, clair et OLED"
+            },
+            "theme",
+            "theme dark light oled",
+        ),
     ];
     let action_items: Vec<PaletteItem> = quick_actions
         .iter()
@@ -653,6 +713,20 @@ mod tests {
             .items
             .iter()
             .any(|item| item.id == "action:new-chat"));
+        for action in [
+            "action:plan-preview",
+            "action:settings-plugins",
+            "action:settings-data",
+            "action:toggle-theme",
+        ] {
+            assert!(
+                response.groups[0]
+                    .items
+                    .iter()
+                    .any(|item| item.id == action),
+                "action manquante : {action}"
+            );
+        }
         assert_eq!(response.groups[1].kind, "sessions");
         assert_eq!(
             response.groups[1].items[0].title,

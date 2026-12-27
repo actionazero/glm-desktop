@@ -142,6 +142,44 @@ export function clearPluginStorage(plugin: string): number {
   return keys.length;
 }
 
+export interface PluginStorageEntry {
+  key: string;
+  size: number;
+}
+
+/** Liste les clés du namespace local d'un plugin avec leur taille (caractères). */
+export function pluginStorageKeys(plugin: string): PluginStorageEntry[] {
+  if (typeof window === "undefined") return [];
+  const prefix = `glm-plugin-storage:${plugin}:`;
+  const entries: PluginStorageEntry[] = [];
+  try {
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const fullKey = window.localStorage.key(index);
+      if (!fullKey?.startsWith(prefix)) continue;
+      entries.push({
+        key: fullKey.slice(prefix.length),
+        size: window.localStorage.getItem(fullKey)?.length ?? 0,
+      });
+    }
+  } catch {
+    return [];
+  }
+  return entries.sort((left, right) => left.key.localeCompare(right.key));
+}
+
+/** Supprime une clé du stockage local namespacé d'un plugin. */
+export function removePluginStorageKey(plugin: string, key: string): boolean {
+  if (typeof window === "undefined" || validateStorageKey(key) !== null) return false;
+  try {
+    const storageKey = pluginStorageKey(plugin, key);
+    const existed = window.localStorage.getItem(storageKey) !== null;
+    window.localStorage.removeItem(storageKey);
+    return existed;
+  } catch {
+    return false;
+  }
+}
+
 export function validateStorageKey(key: unknown): string | null {
   if (typeof key !== "string" || !/^[A-Za-z0-9._-]{1,80}$/.test(key)) {
     return "Clé de stockage invalide (1–80 caractères alphanumériques, . _ -).";

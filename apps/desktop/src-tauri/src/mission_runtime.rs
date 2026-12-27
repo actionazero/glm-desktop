@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -1027,6 +1028,8 @@ pub struct MissionManager {
     /// Dernière version de mutation par mission : une écriture plus ancienne
     /// qui arriverait après une mutation plus récente est ignorée.
     persist_versions: Mutex<HashMap<String, u64>>,
+    /// Sérialise le traitement de la file de demandes de mission headless.
+    queue_processing: AtomicBool,
 }
 
 impl MissionManager {
@@ -1049,6 +1052,7 @@ impl MissionManager {
             integration_locks: Mutex::new(HashMap::new()),
             persist_lock: Mutex::new(()),
             persist_versions: Mutex::new(HashMap::new()),
+            queue_processing: AtomicBool::new(false),
         }
     }
 
@@ -1196,6 +1200,60 @@ impl MissionManager {
         for id in ids {
             self.spawn_scheduler(app.clone(), state.clone(), id);
         }
+    }
+
+    /// Consomme les demandes de mission mises en file par `glm serve`
+    /// (`mission_requests`) et les lance via le scheduler interne. Retourne le
+    /// nombre de demandes traitées.
+    pub async fn process_queued_requests<R: Runtime>(
+        self: &Arc<Self>,
+        app: AppHandle<R>,
+        state: &AppState,
+    ) -> usize {
+        if self.queue_processing.swap(true, Ordering::SeqCst) {
+            return 0;
+        }
+        let pending = match state.db.list_pending_mission_requests(5) {
+            Ok(pending) => pending,
+            Err(error) => {
+                eprintln!("MISSION_QUEUE_LIST_ERROR={error}");
+                self.queue_processing.store(false, Ordering::SeqCst);
+                return 0;
+            }
+        };
+        let mut processed = 0usize;
+        for request in pending {
+            match self
+                .start(
+                    app.clone(),
+                    state.clone(),
+                    request.goal.clone(),
+                    request.acceptance.clone(),
+                    request.verify_command.clone(),
+                    request.repo.clone(),
+                    request.budget_usd,
+                )
+                .await
+            {
+                Ok(mission) => {
+                    let _ = state.db.finish_mission_request(
+                        &request.id,
+                        "accepted",
+                        Some(&mission.id),
+                        None,
+                    );
+                }
+                Err(error) => {
+                    let _ =
+                        state
+                            .db
+                            .finish_mission_request(&request.id, "failed", None, Some(&error));
+                }
+            }
+            processed += 1;
+        }
+        self.queue_processing.store(false, Ordering::SeqCst);
+        processed
     }
 
     fn spawn_scheduler<R: Runtime>(
@@ -3423,5 +3481,27 @@ mod tests {
         let diff = "diff --git a/src/a.rs b/src/a.rs\n--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/docs/readme.md b/docs/readme.md\n";
         assert_eq!(diff_files(diff), vec!["src/a.rs", "docs/readme.md"]);
         assert!(diff_files("pas un diff").is_empty());
+    }
+
+    #[tokio::test]
+    async fn queued_mission_request_failing_early_is_marked_failed() {
+        let db = glm_memory::Db::open_in_memory().expect("db");
+        let request = db
+            .enqueue_mission_request("/chemin/inexistant", "But", "", None, None)
+            .expect("enqueue");
+        let app = tauri::test::mock_app();
+        let state = AppState::new(db);
+        let manager = state.missions.clone();
+        let processed = manager
+            .process_queued_requests(app.handle().clone(), &state)
+            .await;
+        assert_eq!(processed, 1);
+        let updated = state
+            .db
+            .get_mission_request(&request.id)
+            .expect("get")
+            .expect("present");
+        assert_eq!(updated.status, "failed");
+        assert!(updated.error.is_some());
     }
 }

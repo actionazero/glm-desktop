@@ -2,6 +2,67 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.36.0] — 2026-12-27
+
+### Ajouté
+- **API headless — file de missions consommée par le desktop** : schéma SQLite
+  **v44** ajoutant `mission_requests` (`id`, `repo`, `goal`, `acceptance`,
+  `verify_command`, `budget_usd`, `status`, `mission_id`, `error`,
+  `created_at`, `processed_at`) et son index ; `Db::enqueue_mission_request`,
+  `get_mission_request`, `list_pending_mission_requests`,
+  `finish_mission_request`. Dans `glm serve`, `POST /v1/missions` valide le
+  payload et renvoie `202 Accepted` avec `requestId` au lieu de 501 ;
+  nouvel endpoint `GET /v1/mission-requests/{id}` (portée `read`).
+  `MissionManager::process_queued_requests` est exécuté au démarrage et à
+  chaque tick des automatisations, lance les missions et clôture les demandes
+  en `accepted` (`missionId`) ou `failed` (`error`).
+- **Missions — édition du plan dans l'aperçu** : chaque tâche est modifiable
+  (agent, prompt, acceptation, dépendances), ajout/suppression de tâches,
+  bouton de lancement bloqué tant que le plan est invalide ou sans commande de
+  vérification ; le backend valide le plan édité (`validate_plan` : DAG,
+  dépendances, cycles, agents autorisés) avant `start_prepared`.
+- **Données — optimisation de la base** : `Db::compact_database` exécute
+  `PRAGMA integrity_check`, `VACUUM`, `ANALYZE` puis contrôle l'intégrité et
+  renvoie `DatabaseCompactReport` ; commande Tauri `backup_compact` et bloc
+  « Optimisation de la base » dans Réglages → Données (taille avant/après,
+  espace libéré).
+- **Plugins — stockage clé par clé** : `pluginStorageKeys` et
+  `removePluginStorageKey` listent les clés namespacées avec leur taille et
+  permettent leur suppression individuelle depuis Réglages → Plugins (en plus
+  de « Vider le stockage »).
+- **Documents/RAG — recherche plus lisible** : les termes recherchés sont
+  surlignés dans les extraits (`<mark>`), chaque carte de résultat est
+  cliquable et accessible au clavier pour sélectionner la citation (bouton
+  d'ouverture externe conservé) et un bouton « Copier l'extrait » copie chaque
+  résultat.
+- **Palette — actions rapides** : « Aperçu de plan de mission » (ouvre Missions
+  et la modale via `glm:open-mission-plan-preview`), « Réglages : Plugins »,
+  « Réglages : Données » et « Basculer le thème » (cycle sombre/clair/OLED).
+
+### Modifié
+- OpenAPI 3.1 (`2.36.0`, `/v1/mission-requests/{id}`, réponse 202 de
+  `POST /v1/missions`), `docs/HEADLESS.md`, `docs/ARCHITECTURE.md`, README
+  FR/EN, manuel/PDF et pages `.io` mis à jour ; tests Rust/Vitest/E2E 2.36
+  ajoutés.
+
+### Vérifié
+- `cargo test --workspace` : **770 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (379 tests) OK ;
+  `pnpm e2e` (52 tests) OK ; audits `cargo audit`, `cargo deny check`,
+  `pnpm audit --prod --audit-level=high` OK.
+- SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
+
+### Assets
+- `glm-desktop-2.36.0-1-x86_64.pkg.tar.zst` (SHA256 à compléter) ;
+- `GLM-Desktop_2.36.0_amd64.AppImage` (SHA256 à compléter) ;
+- `glm-desktop-2.36.0.cdx.json` (SBOM CycloneDX 1.5), inclus dans
+  `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.36.0-1-x86_64.pkg.tar.zst.minisig`, `SHA256SUMS` et
+  signatures GPG `.asc`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.36.0-1 (à compléter).
+
 ## [2.35.0] — 2026-12-27
 
 ### Ajouté

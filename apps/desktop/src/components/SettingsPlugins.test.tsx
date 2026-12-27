@@ -65,6 +65,7 @@ describe("SettingsPlugins", () => {
       return undefined;
     });
     window.localStorage.setItem("glm-plugin-storage:plugin-gallery:theme", "dark");
+    window.localStorage.setItem("glm-plugin-storage:plugin-gallery:mode", "compact");
     render(
       <SettingsContext.Provider value={{ t: (key: string) => key, locale: "fr" } as never}>
         <SettingsPlugins />
@@ -72,6 +73,14 @@ describe("SettingsPlugins", () => {
     );
     const row = await screen.findByTestId("plugin-storage-plugin-gallery");
     expect(row.textContent).toContain("settings.plugins.storageUsage");
+    const keys = await screen.findByTestId("plugin-storage-keys-plugin-gallery");
+    expect(keys.textContent).toContain("theme");
+    expect(keys.textContent).toContain("mode");
+    fireEvent.click(screen.getByTestId("plugin-delete-key-plugin-gallery-mode"));
+    await waitFor(() =>
+      expect(window.localStorage.getItem("glm-plugin-storage:plugin-gallery:mode")).toBeNull(),
+    );
+    expect(window.localStorage.getItem("glm-plugin-storage:plugin-gallery:theme")).toBe("dark");
     fireEvent.click(screen.getByTestId("plugin-clear-storage-plugin-gallery"));
     expect(window.localStorage.getItem("glm-plugin-storage:plugin-gallery:theme")).toBeNull();
     await waitFor(() => expect(screen.getByText(/settings\.plugins\.storageCleared/)).toBeTruthy());

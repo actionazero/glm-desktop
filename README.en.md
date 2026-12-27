@@ -8,7 +8,24 @@ GLM Desktop is an MIT-licensed Linux desktop application built with **Tauri 2, R
 It goes beyond chat: persistent missions, a fleet of headless CLI agents, supervised approvals,
 local model VRAM tiers and a signed supply chain.
 
-## What's new in 2.35.0
+## What's new in 2.36.0
+
+- **Headless mission queue**: `glm serve` `POST /v1/missions` now queues the request in SQLite
+  schema v44 (`mission_requests`) and returns `202 Accepted` with a `requestId`; the desktop app
+  consumes queued requests at startup and on each scheduler tick, marking them `accepted` or
+  `failed`, and `GET /v1/mission-requests/{id}` (read scope) reports progress.
+- **Editable mission plan preview**: edit tasks (agent, prompt, acceptance, dependencies),
+  add or remove tasks, then launch the exact edited plan after backend DAG/agent validation.
+- **SQLite optimization**: `backup_compact` runs `VACUUM` + `ANALYZE` with integrity checks before
+  and after; Settings → Data shows before/after sizes and freed space.
+- **Per-key plugin storage**: list namespaced keys with sizes and delete individual keys from
+  Settings → Plugins, in addition to clearing the whole plugin storage.
+- **Readable Documents search**: query terms are highlighted in results, any result card selects
+  its citation (open-external button kept) and each result has a Copy excerpt button.
+- **Palette quick actions**: mission plan preview (opens Missions + preview modal), Settings:
+  Plugins, Settings: Data and Toggle theme.
+
+### 2.35.0
 
 - **Exact plan preview launch**: `mission_start_with_plan` runs the previewed DAG and critique
   without another planner call (no double planning cost); the preview can re-run only the critique.
@@ -92,7 +109,7 @@ local model VRAM tiers and a signed supply chain.
 - **Chat, vault and plugins**: session/period-filtered message search; age key rotation for
   `.glmbackup` bundles and local/exported vaults; Plugin UI API v1 (`window.glmPlugin` namespaced
   storage and explicit `commands:<name>` permissions); 11-group Ctrl+K palette with code symbols
-  and Git actions. SQLite schema v43.
+  and Git actions. SQLite schema v44.
 
 ### 2.30.0
 
@@ -214,7 +231,7 @@ with a local Flatpak build.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.35.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.36.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor
 ```

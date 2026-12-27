@@ -95,7 +95,7 @@ export async function vaultInspect(path: string, passphrase: string): Promise<Va
         mode: "passphrase",
         format: "glm-desktop-vault",
         version: 1,
-        appVersion: "2.35.0",
+        appVersion: "2.36.0",
         createdAt: Date.now(),
         accounts: ["deepseek", "server-token"],
         sha256: "0".repeat(64),

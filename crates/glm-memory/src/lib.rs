@@ -46,7 +46,9 @@ mod db_documents;
 mod db_fleet;
 mod db_images;
 mod db_import;
+mod db_maintenance;
 mod db_memories;
+mod db_mission_requests;
 mod db_prompts;
 mod db_providers;
 mod db_sessions;
@@ -59,10 +61,12 @@ mod migrations;
 use migrations::*;
 mod models;
 pub use code_query::*;
+pub use db_maintenance::*;
+pub use db_mission_requests::*;
 pub use db_webhooks::*;
 pub use models::*;
 
-pub const SCHEMA_VERSION: i64 = 43;
+pub const SCHEMA_VERSION: i64 = 44;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Préfixe de `template_id` identifiant un bot compagnon délégué comme sous-agent.
 pub const SUBAGENT_BOT_PREFIX: &str = "bot:";

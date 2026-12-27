@@ -259,15 +259,71 @@ impl Backend for CliBackend {
 
     async fn create_mission(
         &self,
-        _payload: serde_json::Value,
+        payload: serde_json::Value,
     ) -> Result<serde_json::Value, ChatError> {
-        Err(ChatError::NotImplemented(
-            "Création de mission non prise en charge par glm serve : le planificateur et les \
-             worktrees nécessitent l'application desktop. Utilisez POST /v1/missions depuis \
-             l'application ou déclenchez une automatisation prompt via POST \
-             /v1/automations/{id}/run."
-                .into(),
-        ))
+        let goal = payload
+            .get("goal")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| ChatError::InvalidRequest("Champ `goal` requis.".into()))?
+            .to_string();
+        let repo = payload
+            .get("repo")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| ChatError::InvalidRequest("Champ `repo` requis.".into()))?
+            .to_string();
+        let acceptance = payload
+            .get("acceptance")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let verify_command = payload
+            .get("verifyCommand")
+            .or_else(|| payload.get("verify_command"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string);
+        let budget_usd = payload
+            .get("budgetUsd")
+            .or_else(|| payload.get("budget_usd"))
+            .and_then(serde_json::Value::as_f64);
+        if let Some(budget) = budget_usd {
+            if !budget.is_finite() || budget <= 0.0 {
+                return Err(ChatError::InvalidRequest(
+                    "budgetUsd doit être un nombre strictement positif.".into(),
+                ));
+            }
+        }
+        let request = self
+            .db
+            .enqueue_mission_request(
+                &repo,
+                &goal,
+                &acceptance,
+                verify_command.as_deref(),
+                budget_usd,
+            )
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+        Ok(serde_json::json!({
+            "queued": true,
+            "requestId": request.id,
+            "status": request.status,
+            "request": request,
+        }))
+    }
+
+    async fn mission_request_get(&self, id: &str) -> Result<serde_json::Value, ChatError> {
+        let request = self
+            .db
+            .get_mission_request(id)
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?
+            .ok_or_else(|| ChatError::NotFound(format!("Demande de mission introuvable : {id}")))?;
+        serde_json::to_value(request).map_err(|error| ChatError::InvalidRequest(error.to_string()))
     }
 
     async fn run_automation(&self, id: &str) -> Result<serde_json::Value, ChatError> {
@@ -656,11 +712,45 @@ mod tests {
         })
         .expect("automation");
         let backend = CliBackend::new(db.clone());
-        let error = backend
-            .create_mission(serde_json::json!({"goal": "But", "repo": "/repo"}))
+        let queued = backend
+            .create_mission(serde_json::json!({
+                "goal": "But",
+                "repo": "/repo",
+                "acceptance": "tests verts",
+                "verifyCommand": "cargo test",
+                "budgetUsd": 2.0
+            }))
             .await
-            .expect_err("501");
-        assert!(matches!(error, ChatError::NotImplemented(_)), "{error}");
+            .expect("queue");
+        assert_eq!(queued.get("queued").and_then(|v| v.as_bool()), Some(true));
+        let request_id = queued
+            .get("requestId")
+            .and_then(|v| v.as_str())
+            .expect("requestId")
+            .to_string();
+        let status = backend
+            .mission_request_get(&request_id)
+            .await
+            .expect("statut");
+        assert_eq!(
+            status.get("status").and_then(|v| v.as_str()),
+            Some("queued")
+        );
+        assert_eq!(
+            status.get("verifyCommand").and_then(|v| v.as_str()),
+            Some("cargo test")
+        );
+        assert!(matches!(
+            backend
+                .mission_request_get("inconnue")
+                .await
+                .expect_err("404"),
+            ChatError::NotFound(_)
+        ));
+        assert!(backend
+            .create_mission(serde_json::json!({"goal": "But"}))
+            .await
+            .is_err());
         let id = db.list_automations().expect("list")[0].id.clone();
         let error = backend
             .run_automation(&id)
@@ -677,7 +767,7 @@ mod tests {
         let health = backend.health().await;
         assert_eq!(
             health.get("schemaVersion").and_then(|v| v.as_u64()),
-            Some(43)
+            Some(44)
         );
         let verify = backend.audit_verify().await.expect("verify");
         assert_eq!(verify.get("ok").and_then(|v| v.as_bool()), Some(true));

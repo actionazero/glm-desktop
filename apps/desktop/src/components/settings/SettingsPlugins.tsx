@@ -5,7 +5,9 @@ import { useAppStore } from "../../store/app";
 import { errorMessage } from "../../lib/tauri";
 import {
   clearPluginStorage,
+  pluginStorageKeys,
   pluginStorageTotal,
+  removePluginStorageKey,
   PLUGIN_STORAGE_TOTAL_LIMIT,
 } from "../../lib/pluginSandbox";
 import { loadPluginViews } from "../../lib/pluginUi";
@@ -114,6 +116,14 @@ export function SettingsPlugins() {
     }
   }
 
+  function deleteStorageKey(plugin: PluginView, key: string) {
+    const removed = removePluginStorageKey(plugin.name, key);
+    setStorageVersion((version) => version + 1);
+    if (removed) {
+      setNotice(t("settings.plugins.storageKeyDeleted", { name: plugin.name, key }));
+    }
+  }
+
   function clearStorage(plugin: PluginView) {
     const removed = clearPluginStorage(plugin.name);
     setStorageVersion((version) => version + 1);
@@ -190,6 +200,7 @@ export function SettingsPlugins() {
         <ul className="audit-journal">
           {plugins.map((plugin) => {
             const storageUsed = storageVersion >= 0 ? pluginStorageTotal(plugin.name) : 0;
+            const storageKeys = storageVersion >= 0 ? pluginStorageKeys(plugin.name) : [];
             return (
               <li key={plugin.name} className="audit-entry">
                 <div className="audit-entry-top">
@@ -252,6 +263,29 @@ export function SettingsPlugins() {
                     {t("settings.plugins.clearStorage")}
                   </button>
                 </div>
+                {storageKeys.length > 0 && (
+                  <ul
+                    className="plugin-storage-keys"
+                    data-testid={`plugin-storage-keys-${plugin.name}`}
+                  >
+                    {storageKeys.map((entry) => (
+                      <li key={entry.key}>
+                        <code>{entry.key}</code>
+                        <span>{t("settings.plugins.storageKeySize", { size: entry.size })}</span>
+                        <button
+                          type="button"
+                          className="icon-button"
+                          aria-label={t("settings.plugins.deleteStorageKey")}
+                          title={t("settings.plugins.deleteStorageKey")}
+                          onClick={() => deleteStorageKey(plugin, entry.key)}
+                          data-testid={`plugin-delete-key-${plugin.name}-${entry.key}`}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <code className="audit-detail">{plugin.root}</code>
               </li>
             );

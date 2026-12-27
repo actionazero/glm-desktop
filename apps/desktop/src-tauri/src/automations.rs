@@ -524,6 +524,10 @@ impl AutomationManager {
             eprintln!("AUTOMATIONS_PLAN_ERROR={error}");
         }
         self.drain_queue(state, app).await;
+        state
+            .missions
+            .process_queued_requests(app.clone(), state)
+            .await;
         self.ticking.store(false, Ordering::SeqCst);
     }
 
