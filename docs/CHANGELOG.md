@@ -49,15 +49,21 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 - SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
 
 ### Assets
-- `glm-desktop-2.37.0-1-x86_64.pkg.tar.zst` (SHA256 à compléter) ;
-- `GLM-Desktop_2.37.0_amd64.AppImage` (SHA256 à compléter) ;
-- `glm-desktop-2.37.0.cdx.json` (SBOM CycloneDX 1.5), inclus dans
-  `SHA256SUMS` et signé GPG `.asc` ;
-- `glm-desktop-2.37.0-1-x86_64.pkg.tar.zst.minisig`, `SHA256SUMS` et
-  signatures GPG `.asc`.
+- `glm-desktop-2.37.0-1-x86_64.pkg.tar.zst` (`23 754 306` octets, SHA256
+  `b4cf2ba326dd361a2ac1cc507b637287d84e826a2510e1ad333bb9d0822fbc7e`) ;
+- `GLM-Desktop_2.37.0_amd64.AppImage` (`125 360 632` octets, SHA256
+  `aecc0589791a7954401272fd6dd3cb6b1c433329d8b84ecda2c364abca85702d`) ;
+- `glm-desktop-2.37.0.cdx.json` (SBOM CycloneDX 1.5, **1367 composants** :
+  652 Rust, 715 npm ; `912 464` octets, SHA256
+  `b81574d8b266e6b3357bfe171bf86e16983d06477a31a122e983f87c205c51ed`),
+  inclus dans `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.37.0-1-x86_64.pkg.tar.zst.minisig` (updater), `SHA256SUMS` et
+  signatures GPG `.asc` ; release GitHub `v2.37.0` : 9 assets.
 
 ### Installation
-- `pkexec pacman -U` du paquet 2.37.0-1 (à compléter).
+- `pkexec pacman -U` du paquet 2.37.0-1 : installation réussie
+  (`pacman -Q glm-desktop` → `glm-desktop 2.37.0-1`, `glm --version` →
+  `glm 2.37.0`).
 
 ## [2.36.0] — 2026-12-27
 
