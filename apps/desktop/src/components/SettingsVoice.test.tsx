@@ -129,4 +129,52 @@ describe("Réglages — Voix Superwhisper", () => {
     fireEvent.click(stopButton);
     await waitFor(() => expect(vi.mocked(invoke)).toHaveBeenCalledWith("voice_speak_stop"));
   });
+
+  it("liste les voix Piper installées et utilise la voix choisie pour l'échantillon", async () => {
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === "list_piper_voices") return ["/voix/fr.onnx", "/voix/en.onnx"];
+      if (command === "voice_status") {
+        return {
+          stt: "/usr/bin/superwhisper",
+          tts: "/usr/bin/piper",
+          recorder: "/usr/bin/pw-record",
+          sttReady: true,
+          ttsReady: true,
+        };
+      }
+      if (command === "get_settings") return {};
+      if (command === "set_setting") return undefined;
+      if (command === "voice_conversation_status") {
+        return {
+          state: "idle",
+          level: 0,
+          queue: 0,
+          listening: false,
+          speaking: false,
+          lastTranscript: null,
+          bargeIn: null,
+          ttsReady: true,
+        };
+      }
+      return [];
+    });
+    render(<SettingsView />);
+    const select = await screen.findByTestId("piper-voice-select");
+    await waitFor(() => expect(screen.getByText("fr.onnx", { selector: "option" })).toBeTruthy());
+    expect(screen.getByText("en.onnx", { selector: "option" })).toBeTruthy();
+    fireEvent.change(select, { target: { value: "/voix/fr.onnx" } });
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("set_setting", {
+        key: "voice.piperVoice",
+        value: "/voix/fr.onnx",
+      }),
+    );
+    fireEvent.click(screen.getByTestId("voice-sample-play"));
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("voice_speak_text", {
+        text: "Bonjour, je suis GLM. La synthèse vocale est prête.",
+        voiceId: "/voix/fr.onnx",
+      }),
+    );
+  });
 });

@@ -511,3 +511,27 @@
   outline-offset: 2px;
   background: var(--accent-soft);
 }
+
+.documents-citation {
+  flex-wrap: wrap;
+}
+.documents-citation-excerpt {
+  flex-basis: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.documents-citation-excerpt pre {
+  flex: 1;
+  margin: 0;
+  padding: 8px;
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  font-size: 11px;
+  font-family: var(--font-mono);
+}

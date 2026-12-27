@@ -190,6 +190,13 @@ impl Backend for MockBackend {
         Ok(json!({ "automations": [{ "id": "auto-1", "name": "Veille" }] }))
     }
 
+    async fn mission_resume(&self, id: &str) -> Result<Value, ChatError> {
+        if id == "inconnue" {
+            return Err(ChatError::NotFound(format!("mission introuvable : {id}")));
+        }
+        Ok(json!({ "id": id, "status": "running" }))
+    }
+
     async fn automation_get(&self, id: &str) -> Result<Value, ChatError> {
         if id == "inconnue" {
             return Err(ChatError::NotFound(format!(
@@ -234,6 +241,19 @@ impl Backend for MockBackend {
             .unwrap_or_default();
         let events: Vec<Value> = events.into_iter().rev().take(limit as usize).collect();
         Ok(json!({ "events": events }))
+    }
+
+    async fn audit_verify(&self) -> Result<Value, ChatError> {
+        Ok(json!({
+            "ok": true,
+            "events": self.audit.lock().map(|audit| audit.len()).unwrap_or(0),
+            "brokenAt": null,
+            "message": "Chaîne d'audit valide.",
+        }))
+    }
+
+    async fn health(&self) -> Value {
+        json!({ "schemaVersion": 43, "missions": 1, "automations": 1 })
     }
 }
 
@@ -1880,6 +1900,57 @@ async fn scoped_tokens_restrict_routes_and_usage_is_per_token() {
         .and_then(Value::as_str)
         .unwrap_or("")
         .contains("read-only-token")));
+
+    let verify_forbidden = client
+        .get(server.url("/v1/audit/verify"))
+        .bearer_auth("writer-token")
+        .send()
+        .await
+        .expect("verify forbidden");
+    assert_eq!(verify_forbidden.status(), StatusCode::FORBIDDEN);
+    let verify = client
+        .get(server.url("/v1/audit/verify"))
+        .bearer_auth("read-only-token")
+        .send()
+        .await
+        .expect("verify");
+    assert_eq!(verify.status(), StatusCode::OK);
+    let verify: Value = verify.json().await.expect("verify json");
+    assert_eq!(verify.get("ok").and_then(Value::as_bool), Some(true));
+
+    let resume_forbidden = client
+        .post(server.url("/v1/missions/m1/resume"))
+        .bearer_auth("read-only-token")
+        .send()
+        .await
+        .expect("resume forbidden");
+    assert_eq!(resume_forbidden.status(), StatusCode::FORBIDDEN);
+    let resume = client
+        .post(server.url("/v1/missions/m1/resume"))
+        .bearer_auth("mission-token")
+        .send()
+        .await
+        .expect("resume");
+    assert_eq!(resume.status(), StatusCode::OK);
+    let resume_missing = client
+        .post(server.url("/v1/missions/inconnue/resume"))
+        .bearer_auth("mission-token")
+        .send()
+        .await
+        .expect("resume missing");
+    assert_eq!(resume_missing.status(), StatusCode::NOT_FOUND);
+
+    let health = client
+        .get(server.url("/health"))
+        .send()
+        .await
+        .expect("health");
+    assert_eq!(health.status(), StatusCode::OK);
+    let health: Value = health.json().await.expect("health json");
+    assert_eq!(
+        health.get("schemaVersion").and_then(Value::as_u64),
+        Some(43)
+    );
     server.stop().await;
 }
 

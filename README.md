@@ -31,6 +31,8 @@
 > BM25 + embeddings `nomic-embed-text`, décodage spéculatif Ollama et serveur
 > headless systemd.
 
+> **Nouveautés 2.35.0** : **aperçu de plan exécuté à l'identique** (lancement sans re-planification ni double coût, critique relançable), **rejeu des livraisons webhook** (payload expurgé conservé en schéma v43), **extrait cité RAG** avec copie et résultats de recherche Documents qui ouvrent la citation, **sélecteur des voix Piper installées**, **API headless** (`POST /v1/missions/{id}/resume`, `GET /v1/audit/verify`, `/health` enrichi) et **navigation clavier dans les résultats de recherche** de la barre latérale.
+>
 > **Nouveautés 2.34.0** : **aperçu de plan de mission à blanc** (planificateur + critique LLM sans worktree, puis lancement direct depuis la vue Missions), **webhook testable** (bouton Tester via requête HTTP locale réelle, historique et audit) et **lien vers la mission** depuis l'historique des runs, **stockage des plugins** affiché et purgeable dans Réglages → Plugins, **audit des appels API** (`category = "api"`, filtre Sécurité) avec `GET /v1/audit`, **échantillon vocal** avec bouton d'arrêt et **sources RAG cliquables** ouvrant la vue Documents sur le chunk cité.
 >
 > **Nouveautés 2.33.0** : **recherche de messages actionnable** (clic → session + message surligné, bouton Effacer les filtres), **Missions 4.0** (constats de revue/vérification cliquables vers Studio `fichier:ligne`, encart « Échecs restants » avec reprise individuelle), **webhooks utiles** (payload JSON assaini injecté au prompt, historique des livraisons dans la fiche et journal d'audit), **API headless** (`code_search` toutes relations, `/v1/missions/{id}`, `/v1/missions/{id}/cancel`, `/v1/automations/{id}`, compteurs `/v1/usage` persistés en SQLite, OpenAPI), **plugins UI v1** (quota 50 000 caractères, `storage.clear()`, exemple documenté), **schéma SQLite v42** (docstrings `code_symbols.doc`, `webhook_deliveries`) et **palette 12 groupes** avec actions rapides.
@@ -192,7 +194,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,0 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.34.0 · 35 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.35.0 · 35 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -234,13 +236,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.34.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.34.0
+pkexec pacman -U glm-desktop-2.35.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.35.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.34.0_amd64.AppImage
-./GLM-Desktop_2.34.0_amd64.AppImage
+chmod +x GLM-Desktop_2.35.0_amd64.AppImage
+./GLM-Desktop_2.35.0_amd64.AppImage
 ```
 
 ### Prérequis
@@ -270,8 +272,8 @@ Clé de signature : `80BFCF2C57ECCA6EC728531552DB0B50708621F0`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.34.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.34.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.35.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.35.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé
@@ -381,7 +383,7 @@ packaging/        .desktop, clé GPG de signature
 docs/             guides, architecture, captures, mode d'emploi PDF, page HTML
 ```
 
-SQLite **schéma v42** (migrations idempotentes, FTS5, RAG, missions,
+SQLite **schéma v43** (migrations idempotentes, FTS5, RAG, missions,
 orchestration, sauvegarde pré-migration) ; secrets dans le Secret Service ;
 outils sandboxés `bwrap`. Détails : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -418,7 +420,7 @@ Pages est activé sur le dépôt (branche `main`, dossier `/docs`).
 - **Index de code Tree-sitter** : `code_index` analyse de façon incrémentale
   les fichiers Rust, Python, JavaScript/TypeScript/TSX, Go, Java, Ruby, C, C++
   et Bash (≤ 512 Ko/fichier, 2 000 fichiers max) pour stocker symboles, imports,
-  appels, références (`code_references`) et embeddings locaux persistés dans SQLite (schéma v42, audit chaîné) ;
+  appels, références (`code_references`) et embeddings locaux persistés dans SQLite (schéma v43, audit chaîné) ;
   `code_search` interroge symboles, imports, appelants et appelés (avec
   résolution des appels vers une définition unique), calcule l'impact transitif
   (`relation=impact`), le contexte de symbole (`relation=context`), la

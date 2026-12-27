@@ -484,7 +484,23 @@ impl Db {
         Ok(())
     }
 
-    /// Recherche plein texte (BM25) dans les extraits, tous documents confondus.
+    /// Contenu d'un extrait précis d'un document (citation RAG).
+    pub fn document_chunk_content(
+        &self,
+        document_id: &str,
+        seq: u32,
+    ) -> Result<Option<String>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT content FROM document_chunks WHERE document_id = ?1 AND seq = ?2",
+                params![document_id, seq as i64],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    /// Recherche plein texte (BM25) dans les extraits, tous documents confondus.    /// Recherche plein texte (BM25) dans les extraits, tous documents confondus.
     pub fn search_document_chunks_fts(
         &self,
         query: &str,

@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 // @ts-expect-error les types Node ne sont pas inclus dans le tsconfig de l'UI
 import { readFileSync } from "node:fs";
 // @ts-expect-error types Node absents du tsconfig UI
 import { fileURLToPath } from "node:url";
+import { invoke } from "@tauri-apps/api/core";
 import { Sidebar } from "./Sidebar";
 import { SidePanel } from "./SidePanel";
 import { Topbar } from "./Topbar";
@@ -244,5 +245,65 @@ describe("Intégrité du shell — 1024×680 et 1920×1080", () => {
       window.dispatchEvent(new Event("glm:focus-search"));
     });
     expect(screen.getByLabelText("Période de recherche")).toBeTruthy();
+  });
+
+  it("navigue entre les résultats de recherche au clavier et ouvre le message ciblé", async () => {
+    const message = (id: string, content: string, seq: number) => ({
+      id,
+      sessionId: "s2",
+      role: "assistant",
+      content,
+      reasoning: null,
+      model: null,
+      tokensIn: null,
+      tokensOut: null,
+      providerId: null,
+      costUsd: null,
+      createdAt: seq,
+      seq,
+      skills: [],
+    });
+    const results = [
+      message("m1", "premier résultat clé", 1),
+      message("m2", "second résultat clé", 2),
+    ];
+    useChatStore.setState({
+      sessions: [
+        {
+          id: "s2",
+          title: "Session deux",
+          model: "deepseek-ai/deepseek-v4.1-flash-1017",
+          botId: "glm",
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        },
+      ],
+      activeSessionId: "s1",
+    });
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === "search_messages_hybrid") return results;
+      if (command === "list_messages") return results;
+      if (command === "session_injected_memories") return [];
+      if (command === "message_rag_sources") return [];
+      return [];
+    });
+    render(<Sidebar />);
+    fireEvent.click(screen.getByRole("button", { name: "Rechercher" }));
+    const input = screen.getByLabelText("Rechercher messages et conversations…");
+    fireEvent.change(input, { target: { value: "clé" } });
+    await waitFor(() =>
+      expect(screen.getByTestId("sidebar-search-count").textContent).toContain("2 résultat"),
+    );
+    const hits = document.querySelectorAll(".session-hit");
+    expect(hits).toHaveLength(2);
+    expect(hits[0].className).toContain("is-active");
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(document.querySelectorAll(".session-hit")[1].className).toContain("is-active");
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("list_messages", { sessionId: "s2" }),
+    );
+    expect(useChatStore.getState().activeSessionId).toBe("s2");
+    vi.mocked(invoke).mockImplementation(async () => []);
   });
 });

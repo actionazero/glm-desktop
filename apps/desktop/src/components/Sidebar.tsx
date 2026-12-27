@@ -212,11 +212,13 @@ export function Sidebar() {
     }
   });
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const [activeHitIndex, setActiveHitIndex] = useState(0);
   const [pendingDelete, setPendingDelete] = useState<Session | null>(null);
   const [navOverflow, setNavOverflow] = useState(false);
   const navRef = useRef<HTMLElement>(null);
 
-  const t = (key: MessageKey) => translate(locale, key);
+  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars);
   const itemLabel = (item: { view?: string; labelKey: MessageKey }) => {
     const pluginView = item.view ? pluginViews.find((entry) => entry.id === item.view) : undefined;
     if (pluginView) {
@@ -312,6 +314,45 @@ export function Sidebar() {
   }, [sessions, normalizedQuery, hitsBySession]);
 
   const groups = useMemo(() => groupSessions(filtered), [filtered]);
+  const flatHits = useMemo(
+    () =>
+      groups.flatMap((group) =>
+        group.items.flatMap((session) =>
+          (hitsBySession.get(session.id) ?? []).slice(0, 3).map((message) => ({
+            sessionId: session.id,
+            message,
+          })),
+        ),
+      ),
+    [groups, hitsBySession],
+  );
+  const hitIndexById = useMemo(
+    () => new Map(flatHits.map((entry, index) => [entry.message.id, index])),
+    [flatHits],
+  );
+
+  useEffect(() => {
+    setActiveHitIndex(0);
+  }, [normalizedQuery, results]);
+
+  useEffect(() => {
+    setActiveHitIndex((current) =>
+      flatHits.length === 0 ? 0 : Math.min(current, flatHits.length - 1),
+    );
+  }, [flatHits.length]);
+
+  useEffect(() => {
+    if (!searchOpen || !normalizedQuery) return;
+    const node = document.querySelector(
+      `.session-hit[data-hit-index="${activeHitIndex}"]`,
+    ) as HTMLElement | null;
+    node?.scrollIntoView?.({ block: "nearest" });
+  }, [activeHitIndex, searchOpen, normalizedQuery]);
+
+  function openHit(sessionId: string, messageId: string) {
+    void jumpToMessage(sessionId, messageId);
+    setView("chat");
+  }
 
   const searchTerms = useMemo(
     () => normalizedQuery.split(/\s+/).filter(Boolean),
@@ -402,6 +443,21 @@ export function Sidebar() {
                 if (event.key === "Escape") {
                   setSearchOpen(false);
                   setQuery("");
+                  return;
+                }
+                if (!normalizedQuery || flatHits.length === 0) return;
+                if (event.key === "ArrowDown") {
+                  event.preventDefault();
+                  setActiveHitIndex((current) => (current + 1) % flatHits.length);
+                } else if (event.key === "ArrowUp") {
+                  event.preventDefault();
+                  setActiveHitIndex((current) => (current - 1 + flatHits.length) % flatHits.length);
+                } else if (event.key === "Enter") {
+                  const hit = flatHits[activeHitIndex];
+                  if (hit) {
+                    event.preventDefault();
+                    openHit(hit.sessionId, hit.message.id);
+                  }
                 }
               }}
             />
@@ -416,6 +472,18 @@ export function Sidebar() {
               </button>
             )}
           </div>
+          {normalizedQuery && (
+            <p
+              className="sidebar-search-count"
+              role="status"
+              aria-live="polite"
+              data-testid="sidebar-search-count"
+            >
+              {searching
+                ? t("sidebar.searching")
+                : t("sidebar.searchCount", { count: flatHits.length })}
+            </p>
+          )}
           <div className="sidebar-search-filters">
             <select
               aria-label={t("sidebar.searchPeriod")}
@@ -497,20 +565,24 @@ export function Sidebar() {
                     </button>
                     {hitsBySession.get(session.id) && (
                       <ul className="session-hits">
-                        {(hitsBySession.get(session.id) ?? []).slice(0, 3).map((hit) => (
-                          <li key={hit.id}>
-                            <button
-                              type="button"
-                              className="session-hit"
-                              onClick={() => {
-                                void jumpToMessage(session.id, hit.id);
-                                setView("chat");
-                              }}
-                            >
-                              {highlighted(messageSnippet(hit.content))}
-                            </button>
-                          </li>
-                        ))}
+                        {(hitsBySession.get(session.id) ?? []).slice(0, 3).map((hit) => {
+                          const hitIndex = hitIndexById.get(hit.id) ?? -1;
+                          return (
+                            <li key={hit.id}>
+                              <button
+                                type="button"
+                                className={`session-hit ${
+                                  hitIndex === activeHitIndex ? "is-active" : ""
+                                }`}
+                                data-hit-index={hitIndex}
+                                onMouseEnter={() => setActiveHitIndex(hitIndex)}
+                                onClick={() => openHit(session.id, hit.id)}
+                              >
+                                {highlighted(messageSnippet(hit.content))}
+                              </button>
+                            </li>
+                          );
+                        })}
                       </ul>
                     )}
                     <button

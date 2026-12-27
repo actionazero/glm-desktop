@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: GLM Desktop — API locale headless
-  version: 2.34.0
+  version: 2.35.0
   description: |
     API locale compatible OpenAI exposée sur 127.0.0.1 par l'application desktop
     (Réglages → Serveur local) et par `glm serve`. Sans jeton, seules les
@@ -30,6 +30,9 @@ paths:
                   status: { type: string, example: ok }
                   service: { type: string, example: glm-desktop }
                   version: { type: string }
+                  schemaVersion: { type: integer, example: 43 }
+                  missions: { type: integer }
+                  automations: { type: integer }
   /v1/models:
     get:
       summary: Modèles disponibles (portée read)
@@ -172,6 +175,22 @@ paths:
       responses:
         "200": { description: État détaillé de la mission }
         "404": { description: Mission introuvable (`not_found`) }
+  /v1/missions/{id}/resume:
+    post:
+      summary: Reprend les tâches échouées d'une mission (portée missions)
+      description: |
+        Actif dans l'application desktop via le scheduler interne. `glm serve`
+        répond explicitement 501 `not_implemented`.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Mission relancée (détail) }
+        "403": { description: Portée missions requise }
+        "404": { description: Mission introuvable (`not_found`) }
+        "501": { description: Non pris en charge par glm serve }
   /v1/missions/{id}/cancel:
     post:
       summary: Annule une mission (portée missions)
@@ -245,6 +264,15 @@ paths:
                 type: object
                 properties:
                   events: { type: array, items: { type: object } }
+  /v1/audit/verify:
+    get:
+      summary: Vérifie l'intégrité de la chaîne d'audit scellée (portée read)
+      responses:
+        "200":
+          description: Rapport de vérification (`ok`, `events`, `brokenAt`, `message`)
+          content:
+            application/json:
+              schema: { type: object }
   /v1/usage:
     get:
       summary: Consommation par jeton (portée read, persistée)

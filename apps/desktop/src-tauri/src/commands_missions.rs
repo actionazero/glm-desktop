@@ -2,7 +2,7 @@
 
 use std::process::Command;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::mission_runtime::{MissionDetail, MissionState, MissionSummary};
@@ -48,6 +48,81 @@ fn validate_git_repo(repo: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MissionPlanTaskInput {
+    pub id: String,
+    pub agent_id: String,
+    pub prompt: String,
+    #[serde(default)]
+    pub depends_on: Vec<String>,
+    #[serde(default)]
+    pub files_scope: Vec<String>,
+    #[serde(default)]
+    pub acceptance: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MissionPlanInput {
+    pub tasks: Vec<MissionPlanTaskInput>,
+    #[serde(default)]
+    pub integration_strategy: String,
+}
+
+impl MissionPlanInput {
+    fn into_plan(self) -> crate::fleet_planner::FleetPlan {
+        crate::fleet_planner::FleetPlan {
+            tasks: self
+                .tasks
+                .into_iter()
+                .map(|task| crate::fleet_planner::PlannedTask {
+                    id: task.id,
+                    agent_id: task.agent_id,
+                    prompt: task.prompt,
+                    depends_on: task.depends_on,
+                    files_scope: task.files_scope,
+                    acceptance: task.acceptance,
+                })
+                .collect(),
+            integration_strategy: self.integration_strategy,
+        }
+    }
+}
+
+fn planning_goal(goal: &str, acceptance: &str) -> String {
+    let goal = goal.trim();
+    let acceptance = acceptance.trim();
+    if acceptance.is_empty() {
+        goal.to_string()
+    } else {
+        format!("{goal}\n\nCritères d'acceptation : {acceptance}")
+    }
+}
+
+/// Relance uniquement la critique LLM d'un plan prévisualisé.
+#[tauri::command(async)]
+pub async fn mission_preview_critique(
+    state: State<'_, AppState>,
+    goal: String,
+    repo: String,
+    acceptance: Option<String>,
+    plan: MissionPlanInput,
+) -> Result<crate::fleet_planner::PlanCritique, String> {
+    let goal = goal.trim();
+    let repo = repo.trim();
+    if goal.is_empty() {
+        return Err("Objectif requis pour critiquer le plan.".into());
+    }
+    validate_git_repo(repo)?;
+    let plan = plan.into_plan();
+    let roles = crate::missions::available_roles(&state);
+    crate::fleet_planner::validate_plan(&plan, &roles)?;
+    let acceptance = acceptance.unwrap_or_default();
+    let planning_goal = planning_goal(goal, &acceptance);
+    crate::missions::critique_plan_preview(&state, &planning_goal, repo, &plan).await
+}
+
 /// Planifie puis critique une mission sans créer de worktree ni lancer d'agents.
 #[tauri::command(async)]
 pub async fn mission_plan_preview(
@@ -66,11 +141,7 @@ pub async fn mission_plan_preview(
     }
     validate_git_repo(repo)?;
     let acceptance = acceptance.unwrap_or_default().trim().to_string();
-    let planning_goal = if acceptance.is_empty() {
-        goal.to_string()
-    } else {
-        format!("{goal}\n\nCritères d'acceptation : {acceptance}")
-    };
+    let planning_goal = planning_goal(goal, &acceptance);
     let (plan, critique) =
         crate::missions::plan_for_mission_with_critique(&state, &planning_goal, repo, None).await?;
     let requires_verification = crate::mission_runtime::plan_changes_code(&state, &plan);
@@ -140,6 +211,47 @@ pub fn missions_list(state: State<'_, AppState>) -> Result<Vec<MissionSummary>, 
         .iter()
         .map(|mission| mission.summary(&state.db))
         .collect())
+}
+
+/// Lance une mission en réutilisant exactement le plan (et la critique) de
+/// l'aperçu, sans second appel au planificateur.
+#[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
+pub async fn mission_start_with_plan(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    goal: String,
+    repo: String,
+    acceptance: Option<String>,
+    verify_command: Option<String>,
+    budget_usd: Option<f64>,
+    plan: MissionPlanInput,
+    critique: Option<crate::fleet_planner::PlanCritique>,
+) -> Result<MissionDetail, String> {
+    let goal = goal.trim();
+    let repo = repo.trim();
+    if goal.is_empty() {
+        return Err("Objectif requis.".into());
+    }
+    if repo.is_empty() {
+        return Err("Dépôt requis.".into());
+    }
+    validate_git_repo(repo)?;
+    let mission = state
+        .missions
+        .start_with_plan(
+            app,
+            state.inner().clone(),
+            goal.to_string(),
+            acceptance.unwrap_or_default().trim().to_string(),
+            verify_command.filter(|value| !value.trim().is_empty()),
+            repo.to_string(),
+            budget_usd,
+            plan.into_plan(),
+            critique,
+        )
+        .await?;
+    Ok(mission.detail(&state.db))
 }
 
 #[tauri::command(async)]

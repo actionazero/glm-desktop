@@ -1464,6 +1464,7 @@ export interface WebhookDelivery {
   error: string | null;
   durationMs: number;
   payloadBytes: number;
+  payload?: string | null;
   createdAt: number;
 }
 

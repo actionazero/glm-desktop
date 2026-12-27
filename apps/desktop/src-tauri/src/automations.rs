@@ -1260,7 +1260,7 @@ async fn webhook_handler(
 ) -> impl IntoResponse {
     let started = Instant::now();
     let payload_bytes = body.len() as i64;
-    let ((status, payload), run_id, explicit_error) =
+    let ((status, payload), run_id, explicit_error, stored_payload) =
         handle_webhook(&ctx, &id, &headers, &body).await;
     let ok = status.is_success();
     let error_text = explicit_error.or_else(|| {
@@ -1278,6 +1278,7 @@ async fn webhook_handler(
         error_text.as_deref(),
         started.elapsed().as_millis() as i64,
         payload_bytes,
+        stored_payload.as_deref(),
     );
     let audit_detail = match (&run_id, &error_text) {
         (Some(run_id), _) => format!(
@@ -1300,7 +1301,12 @@ async fn handle_webhook(
     id: &str,
     headers: &HeaderMap,
     body: &Bytes,
-) -> (WebhookResponse, Option<String>, Option<String>) {
+) -> (
+    WebhookResponse,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+) {
     if !ctx.rate.allow(id) {
         return (
             (
@@ -1313,6 +1319,7 @@ async fn handle_webhook(
             ),
             None,
             Some("trop de requêtes webhook".into()),
+            None,
         );
     }
     let Ok(Some(automation)) = ctx.state.db.get_automation(id) else {
@@ -1323,6 +1330,7 @@ async fn handle_webhook(
             ),
             None,
             Some("automatisation introuvable".into()),
+            None,
         );
     };
     if !automation.enabled || automation.trigger_kind != "webhook" {
@@ -1333,6 +1341,7 @@ async fn handle_webhook(
             ),
             None,
             Some("automatisation non webhook ou désactivée".into()),
+            None,
         );
     }
     let expected = match crate::secrets::load(&webhook_token_account(id)) {
@@ -1345,6 +1354,7 @@ async fn handle_webhook(
                 ),
                 None,
                 Some("jeton webhook non configuré".into()),
+                None,
             )
         }
     };
@@ -1356,6 +1366,7 @@ async fn handle_webhook(
             ),
             None,
             Some("en-tête de jeton absent".into()),
+            None,
         );
     };
     if !verify_webhook_token(&expected, &provided) {
@@ -1366,18 +1377,23 @@ async fn handle_webhook(
             ),
             None,
             Some("jeton webhook invalide".into()),
+            None,
         );
     }
-    let context = match parse_webhook_payload(body) {
-        Ok(Some(payload)) => Some(format!(
-            "Déclencheur webhook « {id} ».\nPayload JSON (borné) :\n{payload}"
-        )),
-        Ok(None) => None,
+    let (context, stored_payload) = match parse_webhook_payload(body) {
+        Ok(Some(payload)) => (
+            Some(format!(
+                "Déclencheur webhook « {id} ».\nPayload JSON (borné) :\n{payload}"
+            )),
+            Some(payload),
+        ),
+        Ok(None) => (None, None),
         Err(error) => {
             return (
                 (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))),
                 None,
                 Some(error),
+                None,
             )
         }
     };
@@ -1400,6 +1416,7 @@ async fn handle_webhook(
                 ),
                 run_id,
                 None,
+                stored_payload,
             )
         }
         Err(error) => (
@@ -1409,6 +1426,7 @@ async fn handle_webhook(
             ),
             None,
             Some(error),
+            stored_payload,
         ),
     }
 }

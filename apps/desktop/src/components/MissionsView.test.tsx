@@ -325,6 +325,10 @@ describe("DetailView — Missions 4.0", () => {
         calls.push({ command, args });
         if (command === "missions_list") return [];
         if (command === "mission_plan_preview") return preview;
+        if (command === "mission_preview_critique") {
+          return { verdict: "approve", summary: "Critique relancée", issues: ["Point relu"] };
+        }
+        if (command === "mission_start_with_plan") return created;
         if (command === "mission_start") return created;
         if (command === "mission_detail") return created;
         return null;
@@ -349,6 +353,23 @@ describe("DetailView — Missions 4.0", () => {
       });
       expect(screen.getByTestId("plan-preview-task-t2").textContent).toContain("Dépend de : t1");
       expect(screen.getByTestId("plan-preview-critique").textContent).toContain("Plan solide");
+      fireEvent.click(screen.getByTestId("plan-preview-rerun-critique"));
+      await waitFor(() =>
+        expect(calls).toContainEqual({
+          command: "mission_preview_critique",
+          args: {
+            goal: "Corriger le bug",
+            repo: "/repo/e2e",
+            acceptance: "tests verts",
+            plan: { tasks: preview.tasks, integrationStrategy: "séquentiel" },
+          },
+        }),
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId("plan-preview-critique").textContent).toContain(
+          "Critique relancée",
+        ),
+      );
       expect(screen.getByTestId("plan-preview-verify-warning")).toBeTruthy();
       expect(screen.getByTestId("plan-preview-launch").hasAttribute("disabled")).toBe(true);
       fireEvent.change(within(dialog).getByTestId("plan-preview-verify"), {
@@ -358,13 +379,15 @@ describe("DetailView — Missions 4.0", () => {
       fireEvent.click(screen.getByTestId("plan-preview-launch"));
       await waitFor(() =>
         expect(calls).toContainEqual({
-          command: "mission_start",
+          command: "mission_start_with_plan",
           args: {
             goal: "Corriger le bug",
             repo: "/repo/e2e",
             acceptance: "tests verts",
             verifyCommand: "cargo test",
             budgetUsd: null,
+            plan: { tasks: preview.tasks, integrationStrategy: "séquentiel" },
+            critique: { verdict: "approve", summary: "Critique relancée", issues: ["Point relu"] },
           },
         }),
       );

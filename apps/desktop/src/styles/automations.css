@@ -530,3 +530,18 @@
 .webhook-test-result {
   color: var(--success);
 }
+
+.webhook-delivery-payload {
+  flex-basis: 100%;
+  font-size: 11px;
+}
+.webhook-delivery-payload pre {
+  margin: 4px 0 0;
+  padding: 6px;
+  max-height: 140px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  background: var(--bg-3);
+  border-radius: var(--radius-s);
+}

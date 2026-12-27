@@ -16,6 +16,9 @@ pub struct WebhookDelivery {
     pub error: Option<String>,
     pub duration_ms: i64,
     pub payload_bytes: i64,
+    /// Payload JSON assaini et borné (absent pour les requêtes rejetées avant lecture).
+    #[serde(default)]
+    pub payload: Option<String>,
     pub created_at: i64,
 }
 
@@ -34,14 +37,15 @@ impl Db {
         error: Option<&str>,
         duration_ms: i64,
         payload_bytes: i64,
+        payload: Option<&str>,
     ) -> Result<WebhookDelivery, MemoryError> {
         let connection = self.lock()?;
         let created_at = now_ms();
         let error = error.map(glm_core::secrets::redact_sensitive);
         connection.execute(
             "INSERT INTO webhook_deliveries
-                (automation_id, status_code, ok, run_id, error, duration_ms, payload_bytes, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                (automation_id, status_code, ok, run_id, error, duration_ms, payload_bytes, payload, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 automation_id,
                 status_code as i64,
@@ -50,6 +54,7 @@ impl Db {
                 error,
                 duration_ms.max(0),
                 payload_bytes.max(0),
+                payload.map(glm_core::secrets::redact_sensitive),
                 created_at
             ],
         )?;
@@ -70,11 +75,38 @@ impl Db {
             error,
             duration_ms: duration_ms.max(0),
             payload_bytes: payload_bytes.max(0),
+            payload: payload.map(glm_core::secrets::redact_sensitive),
             created_at,
         })
     }
 
-    /// Dernières livraisons webhook d'une automatisation, plus récentes d'abord.
+    /// Récupère une livraison webhook par identifiant.
+    pub fn get_webhook_delivery(&self, id: i64) -> Result<Option<WebhookDelivery>, MemoryError> {
+        let connection = self.lock()?;
+        Ok(connection
+            .query_row(
+                "SELECT id, automation_id, status_code, ok, run_id, error, duration_ms, payload_bytes, payload, created_at
+                 FROM webhook_deliveries WHERE id = ?1",
+                [id],
+                |row| {
+                    Ok(WebhookDelivery {
+                        id: row.get(0)?,
+                        automation_id: row.get(1)?,
+                        status_code: row.get::<_, i64>(2)? as u16,
+                        ok: row.get::<_, i64>(3)? != 0,
+                        run_id: row.get(4)?,
+                        error: row.get(5)?,
+                        duration_ms: row.get(6)?,
+                        payload_bytes: row.get(7)?,
+                        payload: row.get(8)?,
+                        created_at: row.get(9)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    /// Dernières livraisons webhook d'une automatisation, plus récentes d'abord.    /// Dernières livraisons webhook d'une automatisation, plus récentes d'abord.
     pub fn list_webhook_deliveries(
         &self,
         automation_id: &str,
@@ -82,7 +114,7 @@ impl Db {
     ) -> Result<Vec<WebhookDelivery>, MemoryError> {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
-            "SELECT id, automation_id, status_code, ok, run_id, error, duration_ms, payload_bytes, created_at
+            "SELECT id, automation_id, status_code, ok, run_id, error, duration_ms, payload_bytes, payload, created_at
              FROM webhook_deliveries
              WHERE automation_id = ?1
              ORDER BY created_at DESC, id DESC
@@ -99,7 +131,8 @@ impl Db {
                     error: row.get(5)?,
                     duration_ms: row.get(6)?,
                     payload_bytes: row.get(7)?,
-                    created_at: row.get(8)?,
+                    payload: row.get(8)?,
+                    created_at: row.get(9)?,
                 })
             })?;
         let mut deliveries = Vec::new();
@@ -118,7 +151,16 @@ mod tests {
     fn webhook_deliveries_are_recorded_pruned_and_redacted() {
         let db = Db::open_in_memory().expect("db");
         let first = db
-            .record_webhook_delivery("auto-1", 202, true, Some("run-1"), None, 12, 42)
+            .record_webhook_delivery(
+                "auto-1",
+                202,
+                true,
+                Some("run-1"),
+                None,
+                12,
+                42,
+                Some("{\"event\":\"push\"}"),
+            )
             .expect("delivery");
         assert_eq!(first.status_code, 202);
         assert!(first.ok);
@@ -131,6 +173,7 @@ mod tests {
                 Some("jeton sk-secret-1234567890 invalide"),
                 3,
                 10,
+                None,
             )
             .expect("failed");
         assert!(!failed.ok);
@@ -139,15 +182,30 @@ mod tests {
             .as_deref()
             .unwrap_or("")
             .contains("sk-secret-1234567890"));
-        db.record_webhook_delivery("auto-2", 202, true, Some("run-2"), None, 5, 1)
+        db.record_webhook_delivery("auto-2", 202, true, Some("run-2"), None, 5, 1, None)
             .expect("autre");
         let list = db.list_webhook_deliveries("auto-1", 10).expect("liste");
         assert_eq!(list.len(), 2);
         assert_eq!(list[0].status_code, 401);
         assert_eq!(list[1].run_id.as_deref(), Some("run-1"));
+        assert_eq!(list[1].payload.as_deref(), Some("{\"event\":\"push\"}"));
+        let fetched = db
+            .get_webhook_delivery(list[1].id)
+            .expect("get")
+            .expect("present");
+        assert_eq!(fetched.payload.as_deref(), Some("{\"event\":\"push\"}"));
         for index in 0..210 {
-            db.record_webhook_delivery("auto-1", 202, true, Some(&format!("r{index}")), None, 1, 1)
-                .expect("rafale");
+            db.record_webhook_delivery(
+                "auto-1",
+                202,
+                true,
+                Some(&format!("r{index}")),
+                None,
+                1,
+                1,
+                None,
+            )
+            .expect("rafale");
         }
         let list = db.list_webhook_deliveries("auto-1", 500).expect("liste");
         assert_eq!(list.len(), 200);

@@ -71,6 +71,7 @@ export const fr = {
   "sidebar.searchPeriod7d": "7 derniers jours",
   "sidebar.searchPeriod30d": "30 derniers jours",
   "sidebar.searchCurrentSession": "Session active uniquement",
+  "sidebar.searchCount": "{count} résultat(s)",
   "sidebar.searchResetFilters": "Effacer les filtres",
   "sidebar.searchPlaceholder": "Rechercher messages et conversations…",
   "sidebar.searching": "Recherche en cours…",
@@ -644,6 +645,10 @@ export const fr = {
     "Superwhisper utilise le service Omarchy et ses modèles configurés (cloud ou hors ligne). Sur BigLinux/KDE, whisper-cli + pw-record prennent le relais.",
   "settings.voice.whisperModel": "Modèle Whisper (ggml)",
   "settings.voice.sttCommand": "Commande STT personnalisée",
+  "settings.voice.piperVoiceAuto": "Automatique (première voix détectée)",
+  "settings.voice.refreshVoices": "Rafraîchir les voix",
+  "settings.voice.piperVoiceHint":
+    "Voix .onnx détectées dans le dossier de données ; l'échantillon utilise la voix sélectionnée.",
   "settings.voice.piperVoice": "Voix Piper (.onnx)",
   "settings.voice.vadSensitivity": "Sensibilité du VAD",
   "settings.voice.vadHint":
@@ -1022,6 +1027,8 @@ export const fr = {
   "missions.previewTasks": "{count} tâche(s) planifiée(s)",
   "missions.previewDepends": "Dépend de : {deps}",
   "missions.previewNoCritique": "Aucune critique disponible.",
+  "missions.previewRerunCritique": "Relancer la critique",
+  "missions.previewCritiquing": "Critique en cours…",
   "missions.previewVerifyRequired":
     "Cette mission modifie du code : renseignez une commande de vérification avant de lancer.",
   "missions.title": "Missions internes",
@@ -1133,6 +1140,9 @@ export const fr = {
   "cost.toast.exceededTitle": "Budget mensuel dépassé",
   "cost.toast.body": "{name} : {spent} $ / {budget} $ ({percent} %)",
   "documents.citationTitle": "Source citée",
+  "documents.copyExcerpt": "Copier l'extrait",
+  "documents.excerptCopied": "Extrait copié",
+  "documents.citeResult": "Afficher le document cité dans la liste",
   "documents.title": "Documents",
   "documents.results": "Résultats",
   "documents.count": "{count} document(s)",
@@ -2115,6 +2125,8 @@ export const fr = {
   "automations.form.webhookTitle": "Webhook local sécurisé",
   "automations.form.webhookHint":
     "POST sur cette URL avec l'en-tête X-GLM-Token (ou Authorization: Bearer <jeton>) pour déclencher l'automatisation. Écoute 127.0.0.1 uniquement.",
+  "automations.form.webhookPayload": "Payload JSON",
+  "automations.form.webhookReplay": "Rejouer",
   "automations.form.webhookTest": "Tester le webhook",
   "automations.form.webhookTestOk": "Test réussi : HTTP {status} en {duration} ms.",
   "automations.form.webhookTestFailed": "Test échoué : HTTP {status} — {body}",

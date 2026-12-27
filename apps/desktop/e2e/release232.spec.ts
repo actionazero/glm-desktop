@@ -142,6 +142,9 @@ async function installMock(page: Page, scenario: Scenario) {
           if (cmd === "automation_webhook_test") {
             return { statusCode: 202, ok: true, durationMs: 9, body: "{}" };
           }
+          if (cmd === "automation_webhook_delivery_replay") {
+            return { statusCode: 202, ok: true, durationMs: 7, body: "{}" };
+          }
           if (cmd === "automation_webhook_deliveries") {
             return [
               {
@@ -153,6 +156,7 @@ async function installMock(page: Page, scenario: Scenario) {
                 error: null,
                 durationMs: 12,
                 payloadBytes: 18,
+                payload: '{"event":"push"}',
                 createdAt: Date.now() - 5000,
               },
             ];
@@ -431,6 +435,11 @@ test("webhook local — statut global, statut dans la fiche et port à chaud", a
     .poll(async () => (await callsFor(page, "automation_webhook_test"))[0]?.args)
     .toEqual({ id: "auto-hook" });
   await expect(page.getByTestId("webhook-test-result")).toContainText("HTTP 202");
+  await expect(page.getByTestId("webhook-deliveries")).toContainText("Payload JSON");
+  await page.getByTestId("webhook-replay-1").click();
+  await expect
+    .poll(async () => (await callsFor(page, "automation_webhook_delivery_replay"))[0]?.args)
+    .toEqual({ id: "auto-hook", deliveryId: 1 });
 });
 
 test("rotation de clé age — bundle .glmbackup et coffre local", async ({ page }) => {

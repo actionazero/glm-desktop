@@ -141,7 +141,20 @@ pub async fn documents_search(
     documents::search(&state.db, &query, limit, &config).await
 }
 
-/// Ouvre un document du corpus avec l'application par défaut du bureau.
+/// Contenu d'un chunk cité (document + seq).
+#[tauri::command(async)]
+pub fn documents_chunk(
+    state: State<'_, AppState>,
+    document_id: String,
+    seq: u32,
+) -> Result<Option<String>, String> {
+    state
+        .db
+        .document_chunk_content(&document_id, seq)
+        .map_err(failure)
+}
+
+/// Ouvre un document du corpus avec l'application par défaut du bureau./// Ouvre un document du corpus avec l'application par défaut du bureau.
 #[tauri::command(async)]
 pub fn documents_open_path(state: State<'_, AppState>, path: String) -> Result<(), String> {
     let canonical = documents::open_document(&state.db, &path)?;

@@ -1176,6 +1176,36 @@ la flotte) sont désormais câblés côté UI.
   `lib/vault.ts` avec mocks E2E et tests unitaires/E2E.
 
 
+## 2.35.0 — Plan exact, rejeu webhook, voix, recherche clavier
+
+- Missions : `MissionManager::start_prepared` factorise le lancement ;
+  `start_with_plan` valide le plan fourni (`fleet_planner::validate_plan` avec
+  `available_roles`) et lance sans re-planification. Commandes
+  `mission_preview_critique` (critique seule via
+  `missions::critique_plan_preview`) et `mission_start_with_plan` (payload
+  `MissionPlanInput` camelCase → `FleetPlan`). L'aperçu transmet exactement le
+  plan et la critique affichés.
+- Webhooks : schéma **v43** ajoute `webhook_deliveries.payload` (JSON assaini,
+  expurgé, borné à 4 000 caractères) ; `record_webhook_delivery` stocke le
+  payload, `get_webhook_delivery` le relit. Commande
+  `automation_webhook_delivery_replay` (POST loopback réel avec le payload
+  stocké et le jeton) et bouton « Rejouer » + détail du payload dans la fiche.
+- Documents/RAG : `Db::document_chunk_content(document_id, seq)` et commande
+  `documents_chunk` ; le bandeau de citation charge l'extrait, l'affiche avec
+  bouton Copier ; les résultats de recherche Documents sélectionnent la
+  citation (ouverture externe conservée via une icône dédiée).
+- Voix : `list_piper_voices` alimente un sélecteur des voix `.onnx` détectées
+  avec bouton Rafraîchir ; l'échantillon passe la voix sélectionnée en
+  `voiceId` à `voice_speak_text`.
+- API : `Backend::mission_resume` (desktop via `resume_failed`, 501 dans
+  `glm serve`), `Backend::audit_verify` (`verify_audit_chain`), `Backend::health`
+  (schéma SQLite, compteurs missions/automatisations fusionnés dans `/health`) ;
+  routes `POST /v1/missions/{id}/resume` (portée missions) et
+  `GET /v1/audit/verify` (portée read).
+- Recherche messages : la barre latérale aplatit les hits visibles
+  (`flatHits`), gère ↑/↓ et Entrée au clavier dans le champ, met en évidence le
+  hit actif (`is-active`, survol) et affiche un compteur de résultats.
+
 ## 2.34.0 — Aperçu de plan, audit API, citations RAG et finitions
 
 - Missions : commandes `mission_plan_preview` (validation du dépôt Git,

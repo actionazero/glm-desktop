@@ -796,6 +796,9 @@ impl Db {
         if version < 42 {
             Self::migrate_v42(connection)?;
         }
+        if version < 43 {
+            Self::migrate_v43(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1175,7 +1178,21 @@ impl Db {
         Ok(())
     }
 
-    /// Migration v42 : docstrings persistées dans `code_symbols.doc` et
+    /// Migration v43 : payload borné et expurgé des livraisons webhook.
+    pub(crate) fn migrate_v43(connection: &Connection) -> Result<(), MemoryError> {
+        let mut statement = connection.prepare("PRAGMA table_info(webhook_deliveries)")?;
+        let has_payload = statement
+            .query_map([], |row| row.get::<_, String>(1))?
+            .filter_map(Result::ok)
+            .any(|name| name == "payload");
+        drop(statement);
+        if !has_payload {
+            connection.execute_batch("ALTER TABLE webhook_deliveries ADD COLUMN payload TEXT;")?;
+        }
+        Ok(())
+    }
+
+    /// Migration v42 : docstrings persistées dans `code_symbols.doc` et    /// Migration v42 : docstrings persistées dans `code_symbols.doc` et
     /// journal des livraisons webhook (`webhook_deliveries`).
     pub(crate) fn migrate_v42(connection: &Connection) -> Result<(), MemoryError> {
         let mut statement = connection.prepare("PRAGMA table_info(code_symbols)")?;

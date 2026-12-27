@@ -255,17 +255,42 @@ function AutomationForm({
       const result = await invoke<WebhookTestResult>("automation_webhook_test", {
         id: initial.id,
       });
-      setWebhookTest(
-        result.ok
-          ? t("automations.form.webhookTestOk", {
-              status: result.statusCode,
-              duration: result.durationMs,
-            })
-          : t("automations.form.webhookTestFailed", {
-              status: result.statusCode,
-              body: result.body,
-            }),
-      );
+      setWebhookTest(webhookResultMessage(result));
+      const recent = await invoke<WebhookDelivery[]>("automation_webhook_deliveries", {
+        id: initial.id,
+        limit: 5,
+      });
+      setDeliveries(Array.isArray(recent) ? recent : []);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setWebhookBusy(false);
+    }
+  }
+
+  function webhookResultMessage(result: WebhookTestResult): string {
+    return result.ok
+      ? t("automations.form.webhookTestOk", {
+          status: result.statusCode,
+          duration: result.durationMs,
+        })
+      : t("automations.form.webhookTestFailed", {
+          status: result.statusCode,
+          body: result.body,
+        });
+  }
+
+  async function replayDelivery(deliveryId: number) {
+    if (!initial) return;
+    setWebhookBusy(true);
+    setError(null);
+    setWebhookTest(null);
+    try {
+      const result = await invoke<WebhookTestResult>("automation_webhook_delivery_replay", {
+        id: initial.id,
+        deliveryId,
+      });
+      setWebhookTest(webhookResultMessage(result));
       const recent = await invoke<WebhookDelivery[]>("automation_webhook_deliveries", {
         id: initial.id,
         limit: 5,
@@ -732,6 +757,23 @@ function AutomationForm({
                             {delivery.runId && <code>{delivery.runId}</code>}
                             <span>{formatDate(delivery.createdAt, t("automations.never"))}</span>
                             {delivery.error && <em>{delivery.error}</em>}
+                            {delivery.payload && (
+                              <>
+                                <details className="webhook-delivery-payload">
+                                  <summary>{t("automations.form.webhookPayload")}</summary>
+                                  <pre>{delivery.payload}</pre>
+                                </details>
+                                <button
+                                  type="button"
+                                  className="text-button"
+                                  disabled={webhookBusy}
+                                  onClick={() => void replayDelivery(delivery.id)}
+                                  data-testid={`webhook-replay-${delivery.id}`}
+                                >
+                                  {t("automations.form.webhookReplay")}
+                                </button>
+                              </>
+                            )}
                           </li>
                         ))}
                       </ul>

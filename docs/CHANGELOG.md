@@ -2,6 +2,58 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.35.0] — 2026-12-27
+
+### Ajouté
+- **Missions — plan prévisualisé exécuté à l'identique** :
+  `MissionManager::start_prepared`/`start_with_plan` valident et lancent le
+  plan fourni sans second appel au planificateur (aucun double coût) ; la
+  commande `mission_start_with_plan` est utilisée par la modale d'aperçu et la
+  critique peut être relancée seule via `mission_preview_critique`
+  (`missions::critique_plan_preview`, bouton « Relancer la critique »).
+- **Webhooks — rejeu des livraisons** : schéma SQLite **v43** ajoutant
+  `webhook_deliveries.payload` (JSON assaini, expurgé, borné à 4 000
+  caractères) ; `automation_webhook_delivery_replay` renvoie une requête HTTP
+  locale réelle avec le payload stocké et le jeton ; la fiche affiche le
+  payload et un bouton « Rejouer » par livraison.
+- **Documents/RAG** : commande `documents_chunk` et
+  `Db::document_chunk_content` ; le bandeau de citation charge et affiche
+  l'extrait cité avec bouton « Copier l'extrait » ; les résultats de recherche
+  Documents sélectionnent la citation (bouton d'ouverture externe conservé).
+- **Voix** : sélecteur des voix Piper installées (`list_piper_voices`) avec
+  bouton Rafraîchir ; l'échantillon transmet la voix choisie en `voiceId` à
+  `voice_speak_text`.
+- **API headless** : `POST /v1/missions/{id}/resume` (portée `missions`,
+  desktop via `resume_failed`, 501 explicite dans `glm serve`),
+  `GET /v1/audit/verify` (portée `read`, rapport `verify_audit_chain`) et
+  `/health` enrichi (`schemaVersion`, nombre de missions et d'automatisations).
+- **Recherche de messages** : navigation clavier `↑`/`↓` + `Entrée` dans les
+  résultats de la barre latérale, hit actif surligné (`is-active`), compteur
+  de résultats (`sidebar-search-count`) et fermeture/effacement par `Échap`.
+
+### Modifié
+- OpenAPI 3.1, `docs/HEADLESS.md`, `docs/ARCHITECTURE.md`, README FR/EN,
+  manuel/PDF et pages `.io` mis à jour ; tests Vitest/E2E 2.35 et validations
+  Rust ajoutés.
+
+### Vérifié
+- `cargo test --workspace` : **767 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (376 tests) OK ;
+  `pnpm e2e` (49 tests) OK ; audits `cargo audit`, `cargo deny check`,
+  `pnpm audit --prod --audit-level=high` OK.
+- SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
+
+### Assets
+- `glm-desktop-2.35.0-1-x86_64.pkg.tar.zst` (SHA256 à compléter) ;
+- `GLM-Desktop_2.35.0_amd64.AppImage` (SHA256 à compléter) ;
+- `glm-desktop-2.35.0.cdx.json` (SBOM CycloneDX 1.5), inclus dans
+  `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.35.0-1-x86_64.pkg.tar.zst.minisig`, `SHA256SUMS` et
+  signatures GPG `.asc`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.35.0-1 (à compléter).
+
 ## [2.34.0] — 2026-12-27
 
 ### Ajouté

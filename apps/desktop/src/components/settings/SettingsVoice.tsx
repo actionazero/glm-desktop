@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { errorMessage } from "../../lib/tauri";
 import { Toggle } from "./Toggle";
@@ -7,13 +7,29 @@ import { useSettingsContext } from "./context";
 export function SettingsVoice() {
   const { setView, voice, setNotice, t, update, get } = useSettingsContext();
   const [sampleBusy, setSampleBusy] = useState(false);
+  const [voices, setVoices] = useState<string[]>([]);
+
+  const loadVoices = useCallback(async () => {
+    try {
+      const list = await invoke<string[]>("list_piper_voices");
+      setVoices(Array.isArray(list) ? list : []);
+    } catch {
+      setVoices([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadVoices();
+  }, [loadVoices]);
+
+  const selectedVoice = get("voice.piperVoice", "").trim();
 
   async function playSample() {
     setSampleBusy(true);
     try {
       await invoke("voice_speak_text", {
         text: t("settings.voice.ttsSample"),
-        voiceId: null,
+        voiceId: selectedVoice || null,
       });
       setNotice(t("settings.voice.ttsPlayed"));
     } catch (error) {
@@ -79,14 +95,38 @@ export function SettingsVoice() {
           />
         </label>
       ) : null}
-      <label className="field">
+      <div className="field">
         <span>{t("settings.voice.piperVoice")}</span>
-        <input
-          value={get("voice.piperVoice", "")}
-          placeholder="/chemin/voix.onnx"
-          onChange={(event) => update("voice.piperVoice", event.target.value)}
-        />
-      </label>
+        <div className="voice-select-row">
+          <select
+            aria-label={t("settings.voice.piperVoice")}
+            value={selectedVoice}
+            onChange={(event) => update("voice.piperVoice", event.target.value)}
+            data-testid="piper-voice-select"
+          >
+            <option value="">{t("settings.voice.piperVoiceAuto")}</option>
+            {voices.map((voice) => (
+              <option key={voice} value={voice}>
+                {voice.split("/").pop() ?? voice}
+              </option>
+            ))}
+            {selectedVoice && !voices.includes(selectedVoice) && (
+              <option value={selectedVoice}>
+                {selectedVoice.split("/").pop() ?? selectedVoice}
+              </option>
+            )}
+          </select>
+          <button
+            type="button"
+            className="cta-button"
+            onClick={() => void loadVoices()}
+            data-testid="piper-voices-refresh"
+          >
+            {t("settings.voice.refreshVoices")}
+          </button>
+        </div>
+        <span className="field-hint">{t("settings.voice.piperVoiceHint")}</span>
+      </div>
 
       <div className="field field-range">
         <div className="field-range-head">

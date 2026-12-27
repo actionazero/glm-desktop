@@ -85,6 +85,18 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.35.0" date="2026-12-27">
+      <description>
+        <ul>
+          <li>Launch the exact previewed mission plan without re-planning and re-run plan critique</li>
+          <li>Webhook delivery replay with stored redacted JSON payload (schema v43)</li>
+          <li>Cited RAG excerpt with copy button and document search results opening the citation</li>
+          <li>Installed Piper voices selector in Voice settings</li>
+          <li>Headless API: mission resume, audit chain verification and enriched /health</li>
+          <li>Keyboard navigation across sidebar search results with result counter</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.34.0" date="2026-12-27">
       <description>
         <ul>

@@ -302,6 +302,8 @@ describe("AutomationsView", () => {
         }
         case "automation_webhook_test":
           return { statusCode: 202, ok: true, durationMs: 8, body: "{}" };
+        case "automation_webhook_delivery_replay":
+          return { statusCode: 202, ok: true, durationMs: 6, body: "{}" };
         case "automation_webhook_token_reset":
           return {
             url: `http://127.0.0.1:${currentPort}/webhook/auto-webhook`,
@@ -323,6 +325,7 @@ describe("AutomationsView", () => {
               error: null,
               durationMs: 12,
               payloadBytes: 18,
+              payload: '{"event":"push"}',
               createdAt: 1_800_000_000_000,
             },
           ];
@@ -363,6 +366,14 @@ describe("AutomationsView", () => {
     );
     await waitFor(() =>
       expect(screen.getByTestId("webhook-test-result").textContent).toContain("HTTP 202"),
+    );
+    expect(screen.getByTestId("webhook-deliveries").textContent).toContain("Payload JSON");
+    fireEvent.click(screen.getByTestId("webhook-replay-9"));
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("automation_webhook_delivery_replay", {
+        id: "auto-webhook",
+        deliveryId: 9,
+      }),
     );
   });
 

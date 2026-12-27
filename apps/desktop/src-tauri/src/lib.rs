@@ -111,9 +111,9 @@ use commands_audit::{
 use commands_automations::{
     automation_cancel_run, automation_delete, automation_get, automation_preview_cron,
     automation_run_now, automation_runs_list, automation_save, automation_set_enabled,
-    automation_webhook_deliveries, automation_webhook_info, automation_webhook_restart,
-    automation_webhook_status, automation_webhook_test, automation_webhook_token_clear,
-    automation_webhook_token_reset, automations_list,
+    automation_webhook_deliveries, automation_webhook_delivery_replay, automation_webhook_info,
+    automation_webhook_restart, automation_webhook_status, automation_webhook_test,
+    automation_webhook_token_clear, automation_webhook_token_reset, automations_list,
 };
 use commands_background::{
     background_cancel, background_cancel_all, background_list, background_running,
@@ -128,8 +128,8 @@ use commands_connections::{
 };
 use commands_costs::{agent_reliability, cost_report, daily_budget_status};
 use commands_documents::{
-    documents_delete, documents_ingest, documents_list, documents_open_path, documents_reindex,
-    documents_search, documents_stats,
+    documents_chunk, documents_delete, documents_ingest, documents_list, documents_open_path,
+    documents_reindex, documents_search, documents_stats,
 };
 use commands_export::{export_artifact_png, export_conversation_pdf};
 use commands_files::{
@@ -161,7 +161,8 @@ use commands_memory::{
 use commands_missions::{
     mission_cancel, mission_create_pr, mission_detail, mission_export_html, mission_impacted_tests,
     mission_lesson_delete, mission_lesson_update, mission_lessons_list, mission_plan_preview,
-    mission_resume, mission_review_diff, mission_start, missions_list,
+    mission_preview_critique, mission_resume, mission_review_diff, mission_start,
+    mission_start_with_plan, missions_list,
 };
 use commands_palette::palette_search;
 use commands_plugins::{
@@ -449,7 +450,9 @@ pub fn run() {
             mission_resume,
             mission_review_diff,
             mission_plan_preview,
+            mission_preview_critique,
             mission_start,
+            mission_start_with_plan,
             mission_export_html,
             mission_create_pr,
             mission_impacted_tests,
@@ -564,6 +567,7 @@ pub fn run() {
             automation_webhook_status,
             automation_webhook_restart,
             automation_webhook_test,
+            automation_webhook_delivery_replay,
             automation_webhook_token_reset,
             automation_webhook_token_clear,
             automation_delete,
@@ -613,6 +617,7 @@ pub fn run() {
             documents_search,
             documents_stats,
             documents_open_path,
+            documents_chunk,
             conversations_preview,
             conversations_import,
             open_external_url,

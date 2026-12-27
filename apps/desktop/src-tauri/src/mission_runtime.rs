@@ -1244,6 +1244,78 @@ impl MissionManager {
         }
         let repo_path = Path::new(&repo);
         git_output(repo_path, &["rev-parse", "--is-inside-work-tree"])?;
+        let mission_id = Uuid::new_v4().to_string();
+        let (plan, plan_critique) =
+            missions::plan_for_mission_with_critique(&state, &goal, &repo, Some(&mission_id))
+                .await?;
+        self.start_prepared(
+            app,
+            state,
+            Some(mission_id),
+            goal,
+            acceptance,
+            verify_command,
+            repo,
+            budget_usd,
+            plan,
+            plan_critique,
+        )
+        .await
+    }
+
+    /// Lance une mission à partir d'un plan déjà validé (aperçu de plan) sans
+    /// refaire appel au planificateur.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn start_with_plan<R: Runtime>(
+        self: &Arc<Self>,
+        app: AppHandle<R>,
+        state: AppState,
+        goal: String,
+        acceptance: String,
+        verify_command: Option<String>,
+        repo: String,
+        budget_usd: Option<f64>,
+        plan: FleetPlan,
+        plan_critique: Option<PlanCritique>,
+    ) -> Result<MissionState, String> {
+        let roles = missions::available_roles(&state);
+        crate::fleet_planner::validate_plan(&plan, &roles)?;
+        self.start_prepared(
+            app,
+            state,
+            None,
+            goal,
+            acceptance,
+            verify_command,
+            repo,
+            budget_usd,
+            plan,
+            plan_critique,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn start_prepared<R: Runtime>(
+        self: &Arc<Self>,
+        app: AppHandle<R>,
+        state: AppState,
+        mission_id: Option<String>,
+        goal: String,
+        acceptance: String,
+        verify_command: Option<String>,
+        repo: String,
+        budget_usd: Option<f64>,
+        plan: FleetPlan,
+        plan_critique: Option<PlanCritique>,
+    ) -> Result<MissionState, String> {
+        if let Some(budget) = budget_usd {
+            if !budget.is_finite() || budget <= 0.0 {
+                return Err("budget_usd doit être un nombre strictement positif.".into());
+            }
+        }
+        let repo_path = Path::new(&repo);
+        git_output(repo_path, &["rev-parse", "--is-inside-work-tree"])?;
         let parent_session = state
             .active_session
             .lock()
@@ -1255,10 +1327,7 @@ impl MissionManager {
             .lock()
             .ok()
             .and_then(|value| value.clone());
-        let mission_id = Uuid::new_v4().to_string();
-        let (plan, plan_critique): (FleetPlan, Option<PlanCritique>) =
-            missions::plan_for_mission_with_critique(&state, &goal, &repo, Some(&mission_id))
-                .await?;
+        let mission_id = mission_id.unwrap_or_else(|| Uuid::new_v4().to_string());
         let command = verify_command
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
@@ -1355,7 +1424,7 @@ impl MissionManager {
                 }
                 events
             },
-            plan_critique: plan_critique.clone(),
+            plan_critique,
             review: None,
             selective_resume: false,
         };

@@ -236,6 +236,13 @@ pub trait Backend: Send + Sync {
         ))
     }
 
+    /// Reprend les tâches échouées d'une mission.
+    async fn mission_resume(&self, _id: &str) -> Result<Value, ChatError> {
+        Err(ChatError::NotImplemented(
+            "Reprise de mission non disponible dans ce backend.".into(),
+        ))
+    }
+
     /// Liste les automatisations.
     async fn automations_list(&self) -> Result<Value, ChatError> {
         Err(ChatError::InvalidRequest(
@@ -274,6 +281,18 @@ pub trait Backend: Send + Sync {
         Err(ChatError::InvalidRequest(
             "Journal d'audit non disponible dans ce backend.".into(),
         ))
+    }
+
+    /// Vérifie l'intégrité de la chaîne d'audit scellée.
+    async fn audit_verify(&self) -> Result<Value, ChatError> {
+        Err(ChatError::InvalidRequest(
+            "Vérification du journal d'audit non disponible dans ce backend.".into(),
+        ))
+    }
+
+    /// Informations de santé spécifiques au backend (fusionnées dans /health).
+    async fn health(&self) -> Value {
+        json!({})
     }
 }
 
@@ -633,11 +652,13 @@ fn router(backend: Arc<dyn Backend>, config: ServerConfig, bind: String) -> Rout
         .route("/v1/missions", get(missions_list).post(create_mission))
         .route("/v1/missions/{id}", get(mission_detail))
         .route("/v1/missions/{id}/cancel", post(mission_cancel))
+        .route("/v1/missions/{id}/resume", post(mission_resume))
         .route("/v1/automations", get(automations_list))
         .route("/v1/automations/{id}", get(automation_get))
         .route("/v1/automations/{id}/run", post(run_automation))
         .route("/v1/usage", get(usage))
         .route("/v1/audit", get(audit_log))
+        .route("/v1/audit/verify", get(audit_verify))
         .layer(middleware::from_fn_with_state(state.clone(), track_request))
         .with_state(state)
 }
@@ -1021,13 +1042,20 @@ fn authorize(state: &ServerState, headers: &HeaderMap, peer: IpAddr) -> Result<A
 }
 
 async fn health(State(state): State<Arc<ServerState>>) -> Json<Value> {
-    Json(json!({
+    let mut payload = json!({
         "status": "ok",
         "object": "health",
         "service": "glm-desktop",
         "version": env!("CARGO_PKG_VERSION"),
         "bind": state.bind,
-    }))
+    });
+    let extra = state.backend.health().await;
+    if let (Some(target), Some(extra)) = (payload.as_object_mut(), extra.as_object()) {
+        for (key, value) in extra {
+            target.entry(key.clone()).or_insert_with(|| value.clone());
+        }
+    }
+    Json(payload)
 }
 
 async fn models(
@@ -2625,6 +2653,39 @@ async fn mission_cancel(
         return error.into_response();
     }
     let result = state.backend.mission_cancel(&id).await;
+    backend_json(result, &state, &auth)
+}
+
+async fn mission_resume(
+    State(state): State<Arc<ServerState>>,
+    connect: ConnectInfo<PeerAddr>,
+    headers: HeaderMap,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let auth = match authorize(&state, &headers, connect.0.ip()) {
+        Ok(auth) => auth,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = require_scope(&auth, "missions") {
+        return error.into_response();
+    }
+    let result = state.backend.mission_resume(&id).await;
+    backend_json(result, &state, &auth)
+}
+
+async fn audit_verify(
+    State(state): State<Arc<ServerState>>,
+    connect: ConnectInfo<PeerAddr>,
+    headers: HeaderMap,
+) -> Response {
+    let auth = match authorize(&state, &headers, connect.0.ip()) {
+        Ok(auth) => auth,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = require_scope(&auth, "read") {
+        return error.into_response();
+    }
+    let result = state.backend.audit_verify().await;
     backend_json(result, &state, &auth)
 }
 

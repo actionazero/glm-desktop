@@ -71,6 +71,7 @@ export const en: Record<MessageKey, string> = {
   "sidebar.searchPeriod7d": "Last 7 days",
   "sidebar.searchPeriod30d": "Last 30 days",
   "sidebar.searchCurrentSession": "Current session only",
+  "sidebar.searchCount": "{count} result(s)",
   "sidebar.searchResetFilters": "Clear filters",
   "sidebar.searchPlaceholder": "Search messages and conversations…",
   "sidebar.searching": "Searching…",
@@ -632,6 +633,10 @@ export const en: Record<MessageKey, string> = {
     "Superwhisper uses the Omarchy service and its configured models (cloud or offline). On BigLinux/KDE, whisper-cli + pw-record take over.",
   "settings.voice.whisperModel": "Whisper model (ggml)",
   "settings.voice.sttCommand": "Custom STT command",
+  "settings.voice.piperVoiceAuto": "Automatic (first detected voice)",
+  "settings.voice.refreshVoices": "Refresh voices",
+  "settings.voice.piperVoiceHint":
+    "Detected .onnx voices in the data folder; the sample uses the selected voice.",
   "settings.voice.piperVoice": "Piper voice (.onnx)",
   "settings.voice.vadSensitivity": "VAD sensitivity",
   "settings.voice.vadHint":
@@ -1005,6 +1010,8 @@ export const en: Record<MessageKey, string> = {
   "missions.previewTasks": "{count} planned task(s)",
   "missions.previewDepends": "Depends on: {deps}",
   "missions.previewNoCritique": "No critique available.",
+  "missions.previewRerunCritique": "Re-run critique",
+  "missions.previewCritiquing": "Reviewing…",
   "missions.previewVerifyRequired":
     "This mission changes code: enter a verification command before launching.",
   "missions.title": "Internal missions",
@@ -1115,6 +1122,9 @@ export const en: Record<MessageKey, string> = {
   "cost.toast.exceededTitle": "Monthly budget exceeded",
   "cost.toast.body": "{name}: {spent} $ / {budget} $ ({percent}%)",
   "documents.citationTitle": "Cited source",
+  "documents.copyExcerpt": "Copy excerpt",
+  "documents.excerptCopied": "Excerpt copied",
+  "documents.citeResult": "Show cited document in the list",
   "documents.title": "Documents",
   "documents.results": "Results",
   "documents.count": "{count} document(s)",
@@ -2083,6 +2093,8 @@ export const en: Record<MessageKey, string> = {
   "automations.form.webhookTitle": "Secure local webhook",
   "automations.form.webhookHint":
     "POST to this URL with X-GLM-Token (or Authorization: Bearer <token>) to trigger the automation. Listens on 127.0.0.1 only.",
+  "automations.form.webhookPayload": "JSON payload",
+  "automations.form.webhookReplay": "Replay",
   "automations.form.webhookTest": "Test webhook",
   "automations.form.webhookTestOk": "Test succeeded: HTTP {status} in {duration} ms.",
   "automations.form.webhookTestFailed": "Test failed: HTTP {status} — {body}",

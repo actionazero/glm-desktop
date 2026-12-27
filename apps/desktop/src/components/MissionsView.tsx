@@ -991,6 +991,7 @@ function PlanPreviewDialog({
   const [verifyCommand, setVerifyCommand] = useState("");
   const [preview, setPreview] = useState<MissionPlanPreview | null>(null);
   const [busy, setBusy] = useState(false);
+  const [critiqueBusy, setCritiqueBusy] = useState(false);
   const [launching, setLaunching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
@@ -1017,17 +1018,47 @@ function PlanPreviewDialog({
     }
   }
 
+  async function rerunCritique() {
+    if (!preview || !goal.trim() || !repo.trim() || critiqueBusy) return;
+    setCritiqueBusy(true);
+    setError(null);
+    try {
+      const critique = await invoke<NonNullable<MissionPlanPreview["critique"]>>(
+        "mission_preview_critique",
+        {
+          goal: goal.trim(),
+          repo: repo.trim(),
+          acceptance: acceptance.trim() || null,
+          plan: {
+            tasks: preview.tasks,
+            integrationStrategy: preview.integrationStrategy,
+          },
+        },
+      );
+      setPreview({ ...preview, critique });
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setCritiqueBusy(false);
+    }
+  }
+
   async function launch() {
-    if (!goal.trim() || !repo.trim() || launching || needsVerify) return;
+    if (!preview || !goal.trim() || !repo.trim() || launching || needsVerify) return;
     setLaunching(true);
     setError(null);
     try {
-      const created = await invoke<MissionDetail>("mission_start", {
+      const created = await invoke<MissionDetail>("mission_start_with_plan", {
         goal: goal.trim(),
         repo: repo.trim(),
         acceptance: acceptance.trim() || null,
         verifyCommand: verifyCommand.trim() || null,
         budgetUsd: null,
+        plan: {
+          tasks: preview.tasks,
+          integrationStrategy: preview.integrationStrategy,
+        },
+        critique: preview.critique,
       });
       onStarted(created);
       onClose();
@@ -1163,7 +1194,20 @@ function PlanPreviewDialog({
                 ))}
               </ol>
               <div className="mission-plan-preview-critique" data-testid="plan-preview-critique">
-                <h4>{t("missions.planCritique")}</h4>
+                <div className="data-subhead">
+                  <h4>{t("missions.planCritique")}</h4>
+                  <button
+                    type="button"
+                    className="cta-button"
+                    disabled={critiqueBusy}
+                    onClick={() => void rerunCritique()}
+                    data-testid="plan-preview-rerun-critique"
+                  >
+                    {critiqueBusy
+                      ? t("missions.previewCritiquing")
+                      : t("missions.previewRerunCritique")}
+                  </button>
+                </div>
                 {preview.critique ? (
                   <>
                     <p className="missions-footnote">

@@ -104,6 +104,8 @@ beforeEach(() => {
         return { documents, failed: [] };
       case "documents_open_path":
         return undefined;
+      case "documents_chunk":
+        return "Le marsupial bondit dans la forêt.";
       default:
         return undefined;
     }
@@ -143,6 +145,14 @@ describe("Documents — bibliothèque RAG", () => {
       topK: 8,
     });
     fireEvent.click(screen.getAllByRole("button", { name: /guide\.pdf/ })[0]);
+    await waitFor(() => expect(screen.getByTestId("document-citation")).toBeTruthy());
+    expect(useDocumentsStore.getState().citation?.chunkId).toBe("chunk-1");
+    await waitFor(() =>
+      expect(screen.getByTestId("document-citation-excerpt").textContent).toContain(
+        "Le marsupial bondit dans la forêt.",
+      ),
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Ouvrir le fichier" })[0]);
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("documents_open_path", {
         path: "/home/azero/Documents/guide.pdf",
@@ -281,6 +291,11 @@ describe("Documents — bibliothèque RAG", () => {
           section: "Installation",
         },
       });
+      const writeText = vi.fn(async () => undefined);
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText },
+        configurable: true,
+      });
       render(<DocumentsView />);
       const banner = await screen.findByTestId("document-citation");
       expect(banner.textContent).toContain("guide.pdf · page 4 · Installation · chunk #3");
@@ -289,6 +304,13 @@ describe("Documents — bibliothèque RAG", () => {
           "guide.pdf",
         ),
       );
+      const excerpt = await screen.findByTestId("document-citation-excerpt");
+      expect(excerpt.textContent).toContain("Le marsupial bondit dans la forêt.");
+      fireEvent.click(screen.getByTestId("document-citation-copy"));
+      await waitFor(() =>
+        expect(writeText).toHaveBeenCalledWith("Le marsupial bondit dans la forêt."),
+      );
+      expect(screen.getByTestId("document-citation-copy").textContent).toContain("Extrait copié");
       fireEvent.click(banner.querySelector('button[aria-label="Fermer"]') as HTMLButtonElement);
       expect(screen.queryByTestId("document-citation")).toBeNull();
       expect(useDocumentsStore.getState().citation).toBeNull();

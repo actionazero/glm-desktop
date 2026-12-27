@@ -385,6 +385,27 @@ impl Backend for DesktopBackend {
             .map_err(|error| ChatError::InvalidRequest(error.to_string()))
     }
 
+    async fn mission_resume(&self, id: &str) -> Result<serde_json::Value, ChatError> {
+        let state = self.state.as_ref().ok_or_else(|| {
+            ChatError::NotImplemented(
+                "Reprise de mission indisponible sans état applicatif.".into(),
+            )
+        })?;
+        let app = state
+            .app_handle
+            .lock()
+            .ok()
+            .and_then(|value| value.clone())
+            .ok_or_else(|| ChatError::InvalidRequest("Application indisponible.".into()))?;
+        let mission = state
+            .missions
+            .resume_failed(&app, state, id, None)
+            .await
+            .map_err(ChatError::InvalidRequest)?;
+        serde_json::to_value(mission.detail(&state.db))
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))
+    }
+
     async fn automation_get(&self, id: &str) -> Result<serde_json::Value, ChatError> {
         let automation = self
             .db
@@ -420,6 +441,22 @@ impl Backend for DesktopBackend {
             .list_audit_events(limit)
             .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
         Ok(serde_json::json!({ "events": events }))
+    }
+
+    async fn audit_verify(&self) -> Result<serde_json::Value, ChatError> {
+        let report = self
+            .db
+            .verify_audit_chain()
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+        serde_json::to_value(report).map_err(|error| ChatError::InvalidRequest(error.to_string()))
+    }
+
+    async fn health(&self) -> serde_json::Value {
+        serde_json::json!({
+            "schemaVersion": self.db.schema_version().ok(),
+            "missions": self.db.list_mission_states().map(|list| list.len()).unwrap_or(0),
+            "automations": self.db.list_automations().map(|list| list.len()).unwrap_or(0),
+        })
     }
 }
 

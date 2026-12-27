@@ -99,7 +99,10 @@ export function DocumentsView() {
   const [pendingDelete, setPendingDelete] = useState<DocumentRecord | null>(null);
   const [progress, setProgress] = useState<Record<string, DocumentProgress>>({});
   const citation = useDocumentsStore((state) => state.citation);
+  const setCitation = useDocumentsStore((state) => state.setCitation);
   const clearCitation = useDocumentsStore((state) => state.clearCitation);
+  const [citationContent, setCitationContent] = useState<string | null>(null);
+  const [citationCopied, setCitationCopied] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -161,6 +164,50 @@ export function DocumentsView() {
     }, 60);
     return () => window.clearTimeout(timer);
   }, [citation, documents, virtualizeList, virtualizer]);
+
+  useEffect(() => {
+    if (!citation || !citation.documentId) {
+      setCitationContent(null);
+      return;
+    }
+    let cancelled = false;
+    void invoke<string | null>("documents_chunk", {
+      documentId: citation.documentId,
+      seq: citation.seq,
+    })
+      .then((content) => {
+        if (!cancelled) setCitationContent(typeof content === "string" ? content : null);
+      })
+      .catch(() => {
+        if (!cancelled) setCitationContent(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [citation]);
+
+  async function copyCitation() {
+    if (!citationContent) return;
+    try {
+      await navigator.clipboard.writeText(citationContent);
+      setCitationCopied(true);
+      window.setTimeout(() => setCitationCopied(false), 1600);
+    } catch {
+      setCitationCopied(false);
+    }
+  }
+
+  function citeHit(hit: DocumentHit) {
+    setCitation({
+      documentId: hit.documentId,
+      path: hit.path,
+      name: hit.name,
+      chunkId: hit.chunkId,
+      seq: hit.seq,
+      page: hit.page ?? null,
+      section: hit.section ?? null,
+    });
+  }
 
   useEffect(() => {
     if (!notice) return;
@@ -506,6 +553,23 @@ export function DocumentsView() {
             >
               <X size={15} strokeWidth={1.6} />
             </button>
+            {citationContent && (
+              <div className="documents-citation-excerpt" data-testid="document-citation-excerpt">
+                <pre>
+                  {citationContent.length > 900
+                    ? `${citationContent.slice(0, 900)}…`
+                    : citationContent}
+                </pre>
+                <button
+                  type="button"
+                  className="cta-button"
+                  onClick={() => void copyCitation()}
+                  data-testid="document-citation-copy"
+                >
+                  {citationCopied ? t("documents.excerptCopied") : t("documents.copyExcerpt")}
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -590,11 +654,20 @@ export function DocumentsView() {
                       <button
                         type="button"
                         className="documents-source"
-                        onClick={() => void openDocument(hit.path)}
-                        title={hit.path}
+                        onClick={() => citeHit(hit)}
+                        title={t("documents.citeResult")}
                       >
                         <FileText size={14} strokeWidth={1.6} />
                         {hit.name}
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        onClick={() => void openDocument(hit.path)}
+                        title={t("documents.open")}
+                        aria-label={t("documents.open")}
+                      >
+                        <FolderOpen size={14} strokeWidth={1.6} />
                       </button>
                       {location && <span className="documents-location">{location}</span>}
                       <span className={`documents-origin is-${hit.origin}`}>

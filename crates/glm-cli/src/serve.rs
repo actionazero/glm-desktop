@@ -385,6 +385,14 @@ impl Backend for CliBackend {
         Ok(state)
     }
 
+    async fn mission_resume(&self, _id: &str) -> Result<serde_json::Value, ChatError> {
+        Err(ChatError::NotImplemented(
+            "Reprise de mission non prise en charge par glm serve : elle nécessite \
+             l'application desktop (scheduler et sous-agents)."
+                .into(),
+        ))
+    }
+
     async fn automation_get(&self, id: &str) -> Result<serde_json::Value, ChatError> {
         let automation = self
             .db
@@ -420,6 +428,22 @@ impl Backend for CliBackend {
             .list_audit_events(limit)
             .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
         Ok(serde_json::json!({ "events": events }))
+    }
+
+    async fn audit_verify(&self) -> Result<serde_json::Value, ChatError> {
+        let report = self
+            .db
+            .verify_audit_chain()
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+        serde_json::to_value(report).map_err(|error| ChatError::InvalidRequest(error.to_string()))
+    }
+
+    async fn health(&self) -> serde_json::Value {
+        serde_json::json!({
+            "schemaVersion": self.db.schema_version().ok(),
+            "missions": self.db.list_mission_states().map(|list| list.len()).unwrap_or(0),
+            "automations": self.db.list_automations().map(|list| list.len()).unwrap_or(0),
+        })
     }
 }
 
@@ -648,5 +672,14 @@ mod tests {
             .await
             .expect_err("inconnue");
         assert!(matches!(error, ChatError::InvalidRequest(_)), "{error}");
+        let error = backend.mission_resume("m1").await.expect_err("resume 501");
+        assert!(matches!(error, ChatError::NotImplemented(_)), "{error}");
+        let health = backend.health().await;
+        assert_eq!(
+            health.get("schemaVersion").and_then(|v| v.as_u64()),
+            Some(43)
+        );
+        let verify = backend.audit_verify().await.expect("verify");
+        assert_eq!(verify.get("ok").and_then(|v| v.as_bool()), Some(true));
     }
 }

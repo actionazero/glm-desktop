@@ -63,7 +63,10 @@ async function installMock(page: Page, scenario: Scenario) {
           }
           if (cmd === "mission_detail") return started ? scenario.created : null;
           if (cmd === "mission_plan_preview") return scenario.preview;
-          if (cmd === "mission_start") {
+          if (cmd === "mission_preview_critique") {
+            return { verdict: "approve", summary: "Critique relancée E2E", issues: [] };
+          }
+          if (cmd === "mission_start_with_plan" || cmd === "mission_start") {
             started = true;
             return scenario.created;
           }
@@ -97,6 +100,7 @@ async function installMock(page: Page, scenario: Scenario) {
               ttsReady: true,
             };
           }
+          if (cmd === "list_piper_voices") return ["/voix/fr.onnx", "/voix/en.onnx"];
           if (cmd === "voice_speak_text" || cmd === "voice_speak_stop") return null;
         }
 
@@ -224,18 +228,34 @@ test("Missions — aperçu de plan à blanc puis lancement direct", async ({ pag
   await page.getByTestId("plan-preview-run").click();
   await expect(page.getByTestId("plan-preview-result")).toContainText("Plan solide");
   await expect(page.getByTestId("plan-preview-result")).toContainText("t1");
+  await page.getByTestId("plan-preview-rerun-critique").click();
+  await expect(page.getByTestId("plan-preview-critique")).toContainText("Critique relancée E2E");
   await expect(page.getByTestId("plan-preview-verify-warning")).toBeVisible();
   await expect(page.getByTestId("plan-preview-launch")).toBeDisabled();
   await page.getByTestId("plan-preview-verify").fill("cargo test");
   await page.getByTestId("plan-preview-launch").click();
   await expect
-    .poll(async () => (await callsFor(page, "mission_start"))[0]?.args)
+    .poll(async () => (await callsFor(page, "mission_start_with_plan"))[0]?.args)
     .toEqual({
       goal: "Corriger le bug E2E",
       repo: "/repo/e2e",
       acceptance: "tests verts",
       verifyCommand: "cargo test",
       budgetUsd: null,
+      plan: {
+        tasks: [
+          {
+            id: "t1",
+            agentId: "codex",
+            prompt: "Analyser",
+            dependsOn: [],
+            filesScope: ["src/lib.rs"],
+            acceptance: "diagnostic",
+          },
+        ],
+        integrationStrategy: "séquentiel",
+      },
+      critique: { verdict: "approve", summary: "Critique relancée E2E", issues: [] },
     });
   await expect(page.getByTestId("mission-plan-preview")).toHaveCount(0);
   await expect(page.locator(".mission-detail")).toContainText("Corriger le bug E2E");
@@ -286,13 +306,23 @@ test("Voix — écouter un échantillon puis arrêter la lecture", async ({ page
   await page.waitForSelector(".app-shell");
   await page.locator(".sidebar-nav").getByRole("button", { name: "Réglages" }).click();
   await page.locator(".settings-nav").getByRole("button", { name: "Voix" }).click();
+  const voiceSelect = page.getByTestId("piper-voice-select");
+  await expect(voiceSelect.locator("option", { hasText: "fr.onnx" })).toHaveCount(1);
+  await voiceSelect.selectOption("/voix/fr.onnx");
+  await expect
+    .poll(
+      async () =>
+        (await callsFor(page, "set_setting")).find((call) => call.args.key === "voice.piperVoice")
+          ?.args,
+    )
+    .toEqual({ key: "voice.piperVoice", value: "/voix/fr.onnx" });
   await expect(page.getByTestId("voice-sample-play")).toBeEnabled();
   await page.getByTestId("voice-sample-play").click();
   await expect
     .poll(async () => (await callsFor(page, "voice_speak_text"))[0]?.args)
     .toEqual({
       text: "Bonjour, je suis GLM. La synthèse vocale est prête.",
-      voiceId: null,
+      voiceId: "/voix/fr.onnx",
     });
   await expect(page.locator(".settings-notice")).toContainText("Synthèse vocale jouée");
   await page.getByTestId("voice-sample-stop").click();

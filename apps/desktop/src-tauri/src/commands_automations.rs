@@ -238,16 +238,14 @@ pub struct WebhookTestResult {
     pub body: String,
 }
 
-/// Envoie une requête HTTP locale réelle au webhook (jeton inclus) pour
-/// vérifier de bout en bout le serveur, l'authentification et le déclenchement.
-#[tauri::command(async)]
-pub async fn automation_webhook_test(
-    state: State<'_, AppState>,
-    id: String,
+async fn send_webhook_payload(
+    state: &AppState,
+    id: &str,
+    payload_body: String,
 ) -> Result<WebhookTestResult, String> {
     let automation = state
         .db
-        .get_automation(&id)
+        .get_automation(id)
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "Automatisation introuvable.".to_string())?;
     if automation.trigger_kind != "webhook" {
@@ -256,11 +254,11 @@ pub async fn automation_webhook_test(
     if !automation.enabled {
         return Err("Activez l'automatisation avant de tester le webhook.".into());
     }
-    let token = crate::secrets::load(&webhook_token_account(&id))
+    let token = crate::secrets::load(&webhook_token_account(id))
         .map_err(|error| error.to_string())?
         .filter(|value| !value.trim().is_empty())
         .ok_or_else(|| "Jeton webhook non configuré : générez-le d'abord.".to_string())?;
-    let url = webhook_url(webhook_port(&state.db), &id);
+    let url = webhook_url(webhook_port(&state.db), id);
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
         .build()
@@ -269,12 +267,8 @@ pub async fn automation_webhook_test(
     let response = client
         .post(&url)
         .header("X-GLM-Token", token)
-        .json(&serde_json::json!({
-            "event": "test",
-            "source": "glm-desktop",
-            "automationId": id,
-            "sentAt": glm_memory::now_ms(),
-        }))
+        .header("Content-Type", "application/json")
+        .body(payload_body)
         .send()
         .await
         .map_err(|error| format!("Serveur webhook injoignable ({url}) : {error}"))?;
@@ -292,6 +286,45 @@ pub async fn automation_webhook_test(
         duration_ms: started.elapsed().as_millis() as i64,
         body,
     })
+}
+
+/// Envoie une requête HTTP locale réelle au webhook (jeton inclus) pour
+/// vérifier de bout en bout le serveur, l'authentification et le déclenchement.
+#[tauri::command(async)]
+pub async fn automation_webhook_test(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<WebhookTestResult, String> {
+    let payload = serde_json::to_string(&serde_json::json!({
+        "event": "test",
+        "source": "glm-desktop",
+        "automationId": id,
+        "sentAt": glm_memory::now_ms(),
+    }))
+    .map_err(|error| format!("Payload de test : {error}"))?;
+    send_webhook_payload(&state, &id, payload).await
+}
+
+/// Rejoue une livraison webhook avec son payload stocké (borné et expurgé).
+#[tauri::command(async)]
+pub async fn automation_webhook_delivery_replay(
+    state: State<'_, AppState>,
+    id: String,
+    delivery_id: i64,
+) -> Result<WebhookTestResult, String> {
+    let delivery = state
+        .db
+        .get_webhook_delivery(delivery_id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Livraison webhook introuvable.".to_string())?;
+    if delivery.automation_id != id {
+        return Err("Cette livraison n'appartient pas à cette automatisation.".into());
+    }
+    let payload = delivery
+        .payload
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| "Payload indisponible pour cette livraison.".to_string())?;
+    send_webhook_payload(&state, &id, payload).await
 }
 
 #[tauri::command(async)]

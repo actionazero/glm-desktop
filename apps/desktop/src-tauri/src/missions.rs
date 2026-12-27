@@ -386,6 +386,38 @@ pub async fn plan_for_mission_with_critique(
     }
 }
 
+/// Relance uniquement la critique LLM d'un plan prévisualisé (sans re-plan).
+pub async fn critique_plan_preview(
+    state: &AppState,
+    mission: &str,
+    repo: &str,
+    plan: &FleetPlan,
+) -> Result<fleet_planner::PlanCritique, String> {
+    crate::commands::ensure_budget(&state.db, false)?;
+    let (provider, provider_id, model) = fleet_planner::resolve_planner_target(state, None, None)
+        .await
+        .ok_or_else(|| "Aucun modèle disponible pour critiquer le plan.".to_string())?;
+    let provider = crate::llm_meter::metered_provider(
+        provider,
+        state.db.clone(),
+        "planner",
+        None,
+        current_session(state),
+        provider_id.clone(),
+    );
+    let options =
+        fleet_planner::planner_sampling_options(provider.as_ref(), &state.db, &provider_id, &model);
+    fleet_planner::critique_plan_with_provider(
+        provider.as_ref(),
+        &model,
+        mission,
+        repo,
+        plan,
+        options,
+    )
+    .await
+}
+
 fn current_session(state: &AppState) -> Option<String> {
     state
         .active_session
