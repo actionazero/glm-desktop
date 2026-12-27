@@ -326,6 +326,41 @@ impl Backend for CliBackend {
         serde_json::to_value(request).map_err(|error| ChatError::InvalidRequest(error.to_string()))
     }
 
+    async fn mission_requests_list(
+        &self,
+        status: Option<&str>,
+        limit: u32,
+    ) -> Result<serde_json::Value, ChatError> {
+        let requests = self
+            .db
+            .list_mission_requests(status, limit.clamp(1, 200))
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+        Ok(serde_json::json!({ "requests": requests }))
+    }
+
+    async fn mission_request_cancel(&self, id: &str) -> Result<serde_json::Value, ChatError> {
+        let request = self
+            .db
+            .get_mission_request(id)
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?
+            .ok_or_else(|| ChatError::NotFound(format!("Demande de mission introuvable : {id}")))?;
+        if request.status != "queued" {
+            return Err(ChatError::InvalidRequest(format!(
+                "Demande déjà traitée ({}) : annulation impossible.",
+                request.status
+            )));
+        }
+        self.db
+            .finish_mission_request(id, "canceled", None, None)
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+        let updated = self
+            .db
+            .get_mission_request(id)
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?
+            .ok_or_else(|| ChatError::NotFound(format!("Demande de mission introuvable : {id}")))?;
+        serde_json::to_value(updated).map_err(|error| ChatError::InvalidRequest(error.to_string()))
+    }
+
     async fn run_automation(&self, id: &str) -> Result<serde_json::Value, ChatError> {
         let automation = self
             .db
@@ -767,7 +802,7 @@ mod tests {
         let health = backend.health().await;
         assert_eq!(
             health.get("schemaVersion").and_then(|v| v.as_u64()),
-            Some(44)
+            Some(45)
         );
         let verify = backend.audit_verify().await.expect("verify");
         assert_eq!(verify.get("ok").and_then(|v| v.as_bool()), Some(true));

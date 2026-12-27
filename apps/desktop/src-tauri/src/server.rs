@@ -394,6 +394,41 @@ impl Backend for DesktopBackend {
         serde_json::to_value(request).map_err(|error| ChatError::InvalidRequest(error.to_string()))
     }
 
+    async fn mission_requests_list(
+        &self,
+        status: Option<&str>,
+        limit: u32,
+    ) -> Result<serde_json::Value, ChatError> {
+        let requests = self
+            .db
+            .list_mission_requests(status, limit.clamp(1, 200))
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+        Ok(serde_json::json!({ "requests": requests }))
+    }
+
+    async fn mission_request_cancel(&self, id: &str) -> Result<serde_json::Value, ChatError> {
+        let request = self
+            .db
+            .get_mission_request(id)
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?
+            .ok_or_else(|| ChatError::NotFound(format!("Demande de mission introuvable : {id}")))?;
+        if request.status != "queued" {
+            return Err(ChatError::InvalidRequest(format!(
+                "Demande déjà traitée ({}) : annulation impossible.",
+                request.status
+            )));
+        }
+        self.db
+            .finish_mission_request(id, "canceled", None, None)
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+        let updated = self
+            .db
+            .get_mission_request(id)
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?
+            .ok_or_else(|| ChatError::NotFound(format!("Demande de mission introuvable : {id}")))?;
+        serde_json::to_value(updated).map_err(|error| ChatError::InvalidRequest(error.to_string()))
+    }
+
     async fn mission_resume(&self, id: &str) -> Result<serde_json::Value, ChatError> {
         let state = self.state.as_ref().ok_or_else(|| {
             ChatError::NotImplemented(

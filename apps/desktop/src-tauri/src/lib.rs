@@ -161,8 +161,9 @@ use commands_memory::{
 use commands_missions::{
     mission_cancel, mission_create_pr, mission_detail, mission_export_html, mission_impacted_tests,
     mission_lesson_delete, mission_lesson_update, mission_lessons_list, mission_plan_preview,
-    mission_preview_critique, mission_resume, mission_review_diff, mission_start,
-    mission_start_with_plan, missions_list,
+    mission_preview_critique, mission_request_cancel, mission_requests_list, mission_resume,
+    mission_review_diff, mission_start, mission_start_with_plan, mission_template_delete,
+    mission_template_list, mission_template_save, missions_list,
 };
 use commands_palette::palette_search;
 use commands_plugins::{
@@ -461,6 +462,11 @@ pub fn run() {
             mission_review_diff,
             mission_plan_preview,
             mission_preview_critique,
+            mission_template_save,
+            mission_template_list,
+            mission_template_delete,
+            mission_requests_list,
+            mission_request_cancel,
             mission_start,
             mission_start_with_plan,
             mission_export_html,

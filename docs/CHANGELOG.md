@@ -2,6 +2,63 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.37.0] — 2026-12-27
+
+### Ajouté
+- **File de missions headless — pilotage** : `GET /v1/mission-requests?status=&limit=`
+  (portée `read`), `POST /v1/mission-requests/{id}/cancel` (portée `missions`,
+  uniquement `queued` → `canceled`), purge automatique des demandes traitées
+  (200 dernières / 30 jours) et panneau « Demandes API » dans la vue Missions
+  (statut, objectif, dépôt, erreur, annulation, rafraîchissement périodique).
+- **Missions — modèles de plans et édition complète** : schéma SQLite **v45**
+  (`mission_templates`), commandes `mission_template_save/list/delete` ;
+  l'aperçu édite le périmètre fichiers (`filesScope`), duplique les tâches,
+  valide localement le DAG (ids, agents, prompts, dépendances, cycles),
+  réinitialise le plan d'origine et exporte/importe le plan en JSON.
+- **Données — compaction sûre** : `backup_compact` crée un instantané
+  `backups/glm-precompact-<ms>.db` (rotation des 5 derniers) avant
+  `VACUUM` + `ANALYZE` + `PRAGMA wal_checkpoint(TRUNCATE)` et renvoie durée,
+  tailles base/WAL avant/après et sauvegarde ; affichage détaillé dans
+  Réglages → Données.
+- **Plugins — stockage éditable et purge orpheline** : `setPluginStorageValue`,
+  `getPluginStorageValue`, `pluginStorageNamespaces` et
+  `purgeOrphanPluginStorage` ; l'UI modifie/ajoute des clés (10 000
+  caractères/valeur, quota 50 000) et purge les namespaces des plugins
+  désinstallés.
+- **Documents/RAG — recherche ciblée** : filtre `documentId` dans
+  `documents_search` (`search_document_chunks_fts_filtered`,
+  `document_chunk_vectors_filtered`), case « Ce document uniquement », choix
+  topK 5/8/20, historique des 5 dernières recherches, surlignage de l'extrait
+  cité et bouton « Copier la référence » (`fichier · page · section · chunk #n`).
+- **Palette — actions rapides** : « Basculer le mode Essentiel / Avancé »
+  (`toggleInterfaceMode`), « Basculer la langue (FR / EN) » et « Réglages :
+  Voix » (en plus de « Réglages : Serveur local ») ; les actions rapides ne
+  sont plus tronquées à 8 éléments.
+
+### Modifié
+- OpenAPI 3.1 (`2.37.0`, `/v1/mission-requests`, `/v1/mission-requests/{id}/cancel`,
+  schéma 45), `docs/HEADLESS.md`, `docs/ARCHITECTURE.md`, README FR/EN,
+  manuel/PDF (36 pages) et pages `.io` mis à jour ; tests Rust/Vitest/E2E 2.37
+  ajoutés.
+
+### Vérifié
+- `cargo test --workspace` : **773 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (386 tests) OK ;
+  `pnpm e2e` (56 tests) OK ; audits `cargo audit`, `cargo deny check`,
+  `pnpm audit --prod --audit-level=high` OK.
+- SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
+
+### Assets
+- `glm-desktop-2.37.0-1-x86_64.pkg.tar.zst` (SHA256 à compléter) ;
+- `GLM-Desktop_2.37.0_amd64.AppImage` (SHA256 à compléter) ;
+- `glm-desktop-2.37.0.cdx.json` (SBOM CycloneDX 1.5), inclus dans
+  `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.37.0-1-x86_64.pkg.tar.zst.minisig`, `SHA256SUMS` et
+  signatures GPG `.asc`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.37.0-1 (à compléter).
+
 ## [2.36.0] — 2026-12-27
 
 ### Ajouté

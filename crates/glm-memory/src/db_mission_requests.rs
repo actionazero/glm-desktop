@@ -4,6 +4,11 @@ use serde::{Deserialize, Serialize};
 
 use super::*;
 
+/// Nombre de demandes traitées conservées par la purge automatique.
+pub const MISSION_REQUEST_KEEP: u32 = 200;
+/// Durée de rétention des demandes traitées (30 jours).
+pub const MISSION_REQUEST_MAX_AGE_MS: i64 = 30 * 86_400_000;
+
 /// Demande de mission mise en file par un backend sans scheduler (glm serve).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -14,7 +19,7 @@ pub struct MissionRequest {
     pub acceptance: String,
     pub verify_command: Option<String>,
     pub budget_usd: Option<f64>,
-    /// `queued`, `accepted` ou `failed`.
+    /// `queued`, `accepted`, `failed` ou `canceled`.
     pub status: String,
     pub mission_id: Option<String>,
     pub error: Option<String>,
@@ -49,6 +54,11 @@ impl Db {
                 created_at
             ],
         )?;
+        let _ = prune_mission_requests_on(
+            &connection,
+            MISSION_REQUEST_KEEP,
+            MISSION_REQUEST_MAX_AGE_MS,
+        );
         Ok(MissionRequest {
             id,
             repo: repo.to_string(),
@@ -99,7 +109,45 @@ impl Db {
         Ok(requests)
     }
 
-    /// Clôture une demande (`accepted` avec mission_id ou `failed` avec erreur).
+    /// Liste les demandes (filtre optionnel par statut), plus récentes d'abord.
+    pub fn list_mission_requests(
+        &self,
+        status: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<MissionRequest>, MemoryError> {
+        let connection = self.lock()?;
+        let status = status
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string);
+        let mut statement = connection.prepare(
+            "SELECT id, repo, goal, acceptance, verify_command, budget_usd, status,
+                    mission_id, error, created_at, processed_at
+             FROM mission_requests
+             WHERE (?1 IS NULL OR status = ?1)
+             ORDER BY created_at DESC, rowid DESC
+             LIMIT ?2",
+        )?;
+        let rows = statement.query_map(
+            params![status, limit.clamp(1, 200) as i64],
+            map_mission_request,
+        )?;
+        let mut requests = Vec::new();
+        for row in rows {
+            requests.push(row?);
+        }
+        Ok(requests)
+    }
+
+    /// Purge les demandes traitées au-delà des `keep` dernières ou plus
+    /// anciennes que `max_age_ms`.
+    pub fn prune_mission_requests(&self, keep: u32, max_age_ms: i64) -> Result<usize, MemoryError> {
+        let connection = self.lock()?;
+        prune_mission_requests_on(&connection, keep, max_age_ms)
+    }
+
+    /// Clôture une demande (`accepted` avec mission_id, `failed` avec erreur
+    /// ou `canceled`).
     pub fn finish_mission_request(
         &self,
         id: &str,
@@ -114,8 +162,33 @@ impl Db {
              WHERE id = ?1",
             params![id, status, mission_id, error, now_ms()],
         )?;
+        let _ = prune_mission_requests_on(
+            &connection,
+            MISSION_REQUEST_KEEP,
+            MISSION_REQUEST_MAX_AGE_MS,
+        );
         Ok(())
     }
+}
+
+fn prune_mission_requests_on(
+    connection: &Connection,
+    keep: u32,
+    max_age_ms: i64,
+) -> Result<usize, MemoryError> {
+    let cutoff = now_ms().saturating_sub(max_age_ms.max(0));
+    let removed = connection.execute(
+        "DELETE FROM mission_requests
+         WHERE status != 'queued'
+           AND (created_at < ?1 OR id NOT IN (
+               SELECT id FROM mission_requests
+               WHERE status != 'queued'
+               ORDER BY created_at DESC, rowid DESC
+               LIMIT ?2
+           ))",
+        params![cutoff, keep.max(1) as i64],
+    )?;
+    Ok(removed)
 }
 
 fn map_mission_request(row: &rusqlite::Row<'_>) -> rusqlite::Result<MissionRequest> {
@@ -178,5 +251,50 @@ mod tests {
             .expect("present");
         assert_eq!(failed.status, "failed");
         assert_eq!(failed.error.as_deref(), Some("dépôt introuvable"));
+    }
+
+    #[test]
+    fn mission_requests_list_filter_and_prune_processed() {
+        let db = Db::open_in_memory().expect("db");
+        let queued = db
+            .enqueue_mission_request("/repo/a", "En attente", "", None, None)
+            .expect("queued");
+        let mut processed_ids = Vec::new();
+        for index in 0..6 {
+            let request = db
+                .enqueue_mission_request("/repo/b", &format!("Terminée {index}"), "", None, None)
+                .expect("enqueue");
+            db.finish_mission_request(&request.id, "accepted", Some("m"), None)
+                .expect("finish");
+            processed_ids.push(request.id);
+        }
+        // Vieillit artificiellement la première demande traitée.
+        {
+            let connection = db.lock().expect("lock");
+            connection
+                .execute(
+                    "UPDATE mission_requests SET created_at = created_at - ?2 WHERE id = ?1",
+                    params![processed_ids[0], 31i64 * 86_400_000],
+                )
+                .expect("age");
+            connection
+                .execute(
+                    "UPDATE mission_requests SET created_at = created_at - ?2 WHERE id = ?1",
+                    params![processed_ids[1], 31i64 * 86_400_000],
+                )
+                .expect("age 2");
+        }
+        let listed = db.list_mission_requests(Some("queued"), 10).expect("list");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].id, queued.id);
+        let all = db.list_mission_requests(None, 50).expect("list all");
+        assert_eq!(all.len(), 7);
+        let removed = db
+            .prune_mission_requests(3, 30 * 86_400_000)
+            .expect("prune");
+        assert_eq!(removed, 3);
+        let remaining = db.list_mission_requests(None, 50).expect("list remaining");
+        assert_eq!(remaining.len(), 4); // 1 queued + 3 traitées conservées
+        assert!(remaining.iter().any(|request| request.id == queued.id));
     }
 }

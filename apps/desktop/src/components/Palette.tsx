@@ -195,6 +195,14 @@ export function Palette() {
           useAppStore.getState().cycleTheme();
           return;
         }
+        if (item.id === "action:toggle-interface-mode") {
+          useAppStore.getState().toggleInterfaceMode();
+          return;
+        }
+        if (item.id === "action:toggle-locale") {
+          useAppStore.getState().toggleLocale();
+          return;
+        }
       }
       if (target.startsWith("settings:")) {
         setSettingsSection(target.slice("settings:".length));

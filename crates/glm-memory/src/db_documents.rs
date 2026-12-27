@@ -500,11 +500,21 @@ impl Db {
             .optional()?)
     }
 
-    /// Recherche plein texte (BM25) dans les extraits, tous documents confondus.    /// Recherche plein texte (BM25) dans les extraits, tous documents confondus.
+    /// Recherche plein texte (BM25) dans les extraits, tous documents confondus.
     pub fn search_document_chunks_fts(
         &self,
         query: &str,
         limit: u32,
+    ) -> Result<Vec<DocumentChunkRow>, MemoryError> {
+        self.search_document_chunks_fts_filtered(query, limit, None)
+    }
+
+    /// Recherche plein texte (BM25), éventuellement limitée à un document.
+    pub fn search_document_chunks_fts_filtered(
+        &self,
+        query: &str,
+        limit: u32,
+        document_id: Option<&str>,
     ) -> Result<Vec<DocumentChunkRow>, MemoryError> {
         let Some(fts) = fts_query(query) else {
             return Ok(Vec::new());
@@ -517,9 +527,10 @@ impl Db {
              JOIN document_chunks c ON c.rowid = f.rowid
              JOIN documents d ON d.id = c.document_id
              WHERE document_chunks_fts MATCH ?1
+               AND (?3 IS NULL OR c.document_id = ?3)
              ORDER BY bm25(document_chunks_fts) LIMIT ?2",
         )?;
-        let rows = statement.query_map(params![fts, limit], |row| {
+        let rows = statement.query_map(params![fts, limit, document_id], |row| {
             Ok(DocumentChunkRow {
                 chunk_id: row.get(0)?,
                 document_id: row.get(1)?,
@@ -544,6 +555,15 @@ impl Db {
         &self,
         model: Option<&str>,
     ) -> Result<Vec<DocumentVectorRow>, MemoryError> {
+        self.document_chunk_vectors_filtered(model, None)
+    }
+
+    /// Charge les extraits vectorisés, éventuellement limités à un document.
+    pub fn document_chunk_vectors_filtered(
+        &self,
+        model: Option<&str>,
+        document_id: Option<&str>,
+    ) -> Result<Vec<DocumentVectorRow>, MemoryError> {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
             "SELECT c.id, d.id, d.name, d.path, c.seq, c.content, c.section, c.page,
@@ -552,9 +572,10 @@ impl Db {
              JOIN documents d ON d.id = c.document_id
              WHERE c.embedding IS NOT NULL
                AND (?1 IS NULL OR c.embed_model = ?1)
+               AND (?2 IS NULL OR c.document_id = ?2)
              ORDER BY c.document_id, c.seq",
         )?;
-        let rows = statement.query_map([model], |row| {
+        let rows = statement.query_map(params![model, document_id], |row| {
             let blob: Vec<u8> = row.get(8)?;
             Ok(DocumentVectorRow {
                 chunk_id: row.get(0)?,

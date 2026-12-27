@@ -8,7 +8,7 @@ use tauri::State;
 use crate::mission_runtime::{MissionDetail, MissionState, MissionSummary};
 use crate::state::AppState;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MissionPlanTaskPreview {
     pub id: String,
@@ -165,6 +165,181 @@ pub async fn mission_plan_preview(
         critique,
         requires_verification,
     })
+}
+
+/// Plan sérialisé dans un modèle de mission (format camelCase partagé UI).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MissionTemplatePlan {
+    pub tasks: Vec<MissionPlanTaskPreview>,
+    #[serde(default)]
+    pub integration_strategy: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MissionTemplateView {
+    pub id: String,
+    pub name: String,
+    pub goal: String,
+    pub acceptance: String,
+    pub requires_verification: bool,
+    pub plan: MissionTemplatePlan,
+    pub critique: Option<crate::fleet_planner::PlanCritique>,
+    pub created_at: i64,
+}
+
+fn template_plan_from_fleet(plan: crate::fleet_planner::FleetPlan) -> MissionTemplatePlan {
+    MissionTemplatePlan {
+        tasks: plan
+            .tasks
+            .into_iter()
+            .map(|task| MissionPlanTaskPreview {
+                id: task.id,
+                agent_id: task.agent_id,
+                prompt: task.prompt,
+                depends_on: task.depends_on,
+                files_scope: task.files_scope,
+                acceptance: task.acceptance,
+            })
+            .collect(),
+        integration_strategy: plan.integration_strategy,
+    }
+}
+
+fn mission_template_view(
+    record: glm_memory::MissionTemplateRecord,
+) -> Result<MissionTemplateView, String> {
+    let plan: MissionTemplatePlan = serde_json::from_str(&record.plan_json)
+        .map_err(|error| format!("Modèle de plan invalide : {error}"))?;
+    let critique = match record.critique_json.as_deref() {
+        Some(raw) if !raw.trim().is_empty() => Some(
+            serde_json::from_str::<crate::fleet_planner::PlanCritique>(raw)
+                .map_err(|error| format!("Critique du modèle invalide : {error}"))?,
+        ),
+        _ => None,
+    };
+    Ok(MissionTemplateView {
+        id: record.id,
+        name: record.name,
+        goal: record.goal,
+        acceptance: record.acceptance,
+        requires_verification: record.requires_verification,
+        plan,
+        critique,
+        created_at: record.created_at,
+    })
+}
+
+/// Enregistre le plan édité de l'aperçu comme modèle réutilisable.
+#[tauri::command(async)]
+pub fn mission_template_save(
+    state: State<'_, AppState>,
+    name: String,
+    goal: String,
+    acceptance: Option<String>,
+    requires_verification: Option<bool>,
+    plan: MissionPlanInput,
+    critique: Option<crate::fleet_planner::PlanCritique>,
+) -> Result<MissionTemplateView, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("Nom du modèle requis.".into());
+    }
+    if name.chars().count() > 120 {
+        return Err("Le nom du modèle dépasse 120 caractères.".into());
+    }
+    let goal = goal.trim();
+    if goal.is_empty() {
+        return Err("Objectif requis pour enregistrer le modèle.".into());
+    }
+    let plan = plan.into_plan();
+    let roles = crate::missions::available_roles(&state);
+    crate::fleet_planner::validate_plan(&plan, &roles)?;
+    let computed_requires = crate::mission_runtime::plan_changes_code(&state, &plan);
+    let requires_verification = computed_requires || requires_verification.unwrap_or(false);
+    let plan_json = serde_json::to_string(&template_plan_from_fleet(plan))
+        .map_err(|error| error.to_string())?;
+    let critique_json = critique
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(|error| error.to_string())?;
+    let acceptance = acceptance.unwrap_or_default().trim().to_string();
+    let record = state
+        .db
+        .save_mission_template(
+            name,
+            goal,
+            &acceptance,
+            requires_verification,
+            &plan_json,
+            critique_json.as_deref(),
+        )
+        .map_err(|error| error.to_string())?;
+    mission_template_view(record)
+}
+
+/// Liste les modèles de plans de mission enregistrés.
+#[tauri::command(async)]
+pub fn mission_template_list(
+    state: State<'_, AppState>,
+) -> Result<Vec<MissionTemplateView>, String> {
+    let records = state
+        .db
+        .list_mission_templates()
+        .map_err(|error| error.to_string())?;
+    records.into_iter().map(mission_template_view).collect()
+}
+
+/// Supprime un modèle de plan de mission.
+#[tauri::command(async)]
+pub fn mission_template_delete(state: State<'_, AppState>, id: String) -> Result<bool, String> {
+    state
+        .db
+        .delete_mission_template(&id)
+        .map_err(|error| error.to_string())
+}
+
+/// Liste les demandes de mission de la file headless (plus récentes d'abord).
+#[tauri::command(async)]
+pub fn mission_requests_list(
+    state: State<'_, AppState>,
+    status: Option<String>,
+    limit: Option<u32>,
+) -> Result<Vec<glm_memory::MissionRequest>, String> {
+    state
+        .db
+        .list_mission_requests(status.as_deref(), limit.unwrap_or(50).clamp(1, 200))
+        .map_err(|error| error.to_string())
+}
+
+/// Annule une demande encore en file (`queued` → `canceled`).
+#[tauri::command(async)]
+pub fn mission_request_cancel(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<glm_memory::MissionRequest, String> {
+    let request = state
+        .db
+        .get_mission_request(&id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Demande de mission introuvable.".to_string())?;
+    if request.status != "queued" {
+        return Err(format!(
+            "Demande déjà traitée ({}) : annulation impossible.",
+            request.status
+        ));
+    }
+    state
+        .db
+        .finish_mission_request(&id, "canceled", None, None)
+        .map_err(|error| error.to_string())?;
+    state
+        .db
+        .get_mission_request(&id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Demande de mission introuvable.".to_string())
 }
 
 /// Lance directement une mission interne depuis l'interface (aperçu de plan).

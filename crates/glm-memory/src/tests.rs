@@ -327,6 +327,28 @@ fn stores_documents_chunks_vectors_and_stats() {
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].name, "guide.md");
 
+    // Filtre par document (recherche plein texte et vecteurs).
+    assert_eq!(
+        db.search_document_chunks_fts_filtered("RAG", 5, Some(&document.id))
+            .expect("fts filtrée")
+            .len(),
+        1
+    );
+    assert!(db
+        .search_document_chunks_fts_filtered("RAG", 5, Some("autre-doc"))
+        .expect("fts autre")
+        .is_empty());
+    assert_eq!(
+        db.document_chunk_vectors_filtered(Some("test-model"), Some(&document.id))
+            .expect("vecteurs filtrés")
+            .len(),
+        1
+    );
+    assert!(db
+        .document_chunk_vectors_filtered(Some("test-model"), Some("autre-doc"))
+        .expect("vecteurs autre")
+        .is_empty());
+
     let stats = db.document_stats(1_000).expect("stats");
     assert_eq!(stats.documents, 1);
     assert_eq!(stats.chunks, 1);

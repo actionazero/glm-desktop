@@ -1,17 +1,23 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Puzzle, RefreshCw, Trash2 } from "lucide-react";
+import { Pencil, Plus, Puzzle, RefreshCw, Trash2 } from "lucide-react";
 import { useAppStore } from "../../store/app";
 import { errorMessage } from "../../lib/tauri";
 import {
   clearPluginStorage,
+  getPluginStorageValue,
   pluginStorageKeys,
+  pluginStorageNamespaces,
   pluginStorageTotal,
+  purgeOrphanPluginStorage,
   removePluginStorageKey,
+  setPluginStorageValue,
   PLUGIN_STORAGE_TOTAL_LIMIT,
+  type PluginStorageWriteError,
 } from "../../lib/pluginSandbox";
 import { loadPluginViews } from "../../lib/pluginUi";
 import { ConfirmDialog } from "../ConfirmDialog";
+import type { MessageKey } from "../../i18n";
 import { useSettingsContext } from "./context";
 
 interface PluginView {
@@ -37,6 +43,9 @@ export function SettingsPlugins() {
   const [error, setError] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<PluginView | null>(null);
   const [storageVersion, setStorageVersion] = useState(0);
+  const [editingKey, setEditingKey] = useState<{ plugin: string; key: string } | null>(null);
+  const [editValue, setEditValue] = useState("");
+  const [draftKeys, setDraftKeys] = useState<Record<string, { key: string; value: string }>>({});
 
   const refreshPluginViews = useCallback(async () => {
     const views = await loadPluginViews();
@@ -116,6 +125,65 @@ export function SettingsPlugins() {
     }
   }
 
+  function storageErrorText(error: PluginStorageWriteError): MessageKey {
+    switch (error) {
+      case "invalid-key":
+        return "settings.plugins.storageError.invalidKey";
+      case "value-too-large":
+        return "settings.plugins.storageError.valueTooLarge";
+      default:
+        return "settings.plugins.storageError.quota";
+    }
+  }
+
+  function startEditKey(plugin: PluginView, key: string) {
+    setEditingKey({ plugin: plugin.name, key });
+    setEditValue(getPluginStorageValue(plugin.name, key) ?? "");
+    setError(null);
+  }
+
+  function saveStorageKey(plugin: PluginView, key: string) {
+    const result = setPluginStorageValue(plugin.name, key, editValue);
+    if (!result.ok) {
+      setError(t(storageErrorText(result.error)));
+      return;
+    }
+    setEditingKey(null);
+    setEditValue("");
+    setStorageVersion((version) => version + 1);
+    setNotice(t("settings.plugins.storageKeySaved", { name: plugin.name, key }));
+  }
+
+  function updateDraft(plugin: string, patch: Partial<{ key: string; value: string }>) {
+    setDraftKeys((current) => {
+      const existing = current[plugin] ?? { key: "", value: "" };
+      return { ...current, [plugin]: { ...existing, ...patch } };
+    });
+  }
+
+  function addStorageKey(plugin: PluginView) {
+    const draft = draftKeys[plugin.name] ?? { key: "", value: "" };
+    const result = setPluginStorageValue(plugin.name, draft.key.trim(), draft.value);
+    if (!result.ok) {
+      setError(t(storageErrorText(result.error)));
+      return;
+    }
+    setDraftKeys((current) => ({ ...current, [plugin.name]: { key: "", value: "" } }));
+    setStorageVersion((version) => version + 1);
+    setNotice(t("settings.plugins.storageKeyAdded", { name: plugin.name, key: draft.key.trim() }));
+  }
+
+  function purgeOrphans() {
+    const counts = purgeOrphanPluginStorage(plugins.map((plugin) => plugin.name));
+    setStorageVersion((version) => version + 1);
+    setNotice(
+      t("settings.plugins.orphansPurged", {
+        namespaces: counts.namespaces,
+        keys: counts.keys,
+      }),
+    );
+  }
+
   function deleteStorageKey(plugin: PluginView, key: string) {
     const removed = removePluginStorageKey(plugin.name, key);
     setStorageVersion((version) => version + 1);
@@ -135,6 +203,12 @@ export function SettingsPlugins() {
     );
   }
 
+  const installedNames = new Set(plugins.map((plugin) => plugin.name));
+  const orphanNamespaces =
+    storageVersion >= 0
+      ? pluginStorageNamespaces().filter((namespace) => !installedNames.has(namespace))
+      : [];
+
   return (
     <>
       <div className="settings-audit-head">
@@ -142,10 +216,28 @@ export function SettingsPlugins() {
           <h3>{t("settings.section.plugins")}</h3>
           <p className="settings-footnote">{t("settings.plugins.intro")}</p>
         </div>
-        <button type="button" className="cta-button" disabled={loading} onClick={() => void load()}>
-          <RefreshCw size={13} />
-          {t("settings.plugins.refresh")}
-        </button>
+        <div className="settings-audit-actions">
+          <button
+            type="button"
+            className="cta-button"
+            disabled={loading || busy || orphanNamespaces.length === 0}
+            onClick={purgeOrphans}
+            data-testid="plugin-purge-orphans"
+            title={t("settings.plugins.purgeOrphansHint")}
+          >
+            <Trash2 size={13} />
+            {t("settings.plugins.purgeOrphans", { count: orphanNamespaces.length })}
+          </button>
+          <button
+            type="button"
+            className="cta-button"
+            disabled={loading}
+            onClick={() => void load()}
+          >
+            <RefreshCw size={13} />
+            {t("settings.plugins.refresh")}
+          </button>
+        </div>
       </div>
 
       <div className="setting-row">
@@ -268,24 +360,95 @@ export function SettingsPlugins() {
                     className="plugin-storage-keys"
                     data-testid={`plugin-storage-keys-${plugin.name}`}
                   >
-                    {storageKeys.map((entry) => (
-                      <li key={entry.key}>
-                        <code>{entry.key}</code>
-                        <span>{t("settings.plugins.storageKeySize", { size: entry.size })}</span>
-                        <button
-                          type="button"
-                          className="icon-button"
-                          aria-label={t("settings.plugins.deleteStorageKey")}
-                          title={t("settings.plugins.deleteStorageKey")}
-                          onClick={() => deleteStorageKey(plugin, entry.key)}
-                          data-testid={`plugin-delete-key-${plugin.name}-${entry.key}`}
-                        >
-                          <Trash2 size={12} />
-                        </button>
-                      </li>
-                    ))}
+                    {storageKeys.map((entry) => {
+                      const editing =
+                        editingKey?.plugin === plugin.name && editingKey.key === entry.key;
+                      return (
+                        <li key={entry.key}>
+                          <code>{entry.key}</code>
+                          {editing ? (
+                            <div className="plugin-storage-edit">
+                              <input
+                                value={editValue}
+                                aria-label={t("settings.plugins.storageKeyValue")}
+                                onChange={(event) => setEditValue(event.target.value)}
+                                data-testid={`plugin-edit-value-${plugin.name}-${entry.key}`}
+                              />
+                              <button
+                                type="button"
+                                className="cta-button"
+                                onClick={() => saveStorageKey(plugin, entry.key)}
+                                data-testid={`plugin-save-key-${plugin.name}-${entry.key}`}
+                              >
+                                {t("settings.plugins.save")}
+                              </button>
+                              <button
+                                type="button"
+                                className="text-button"
+                                onClick={() => setEditingKey(null)}
+                                data-testid={`plugin-cancel-key-${plugin.name}-${entry.key}`}
+                              >
+                                {t("common.cancel")}
+                              </button>
+                            </div>
+                          ) : (
+                            <>
+                              <span>
+                                {t("settings.plugins.storageKeySize", { size: entry.size })}
+                              </span>
+                              <button
+                                type="button"
+                                className="icon-button"
+                                aria-label={t("settings.plugins.editStorageKey")}
+                                title={t("settings.plugins.editStorageKey")}
+                                onClick={() => startEditKey(plugin, entry.key)}
+                                data-testid={`plugin-edit-key-${plugin.name}-${entry.key}`}
+                              >
+                                <Pencil size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                className="icon-button"
+                                aria-label={t("settings.plugins.deleteStorageKey")}
+                                title={t("settings.plugins.deleteStorageKey")}
+                                onClick={() => deleteStorageKey(plugin, entry.key)}
+                                data-testid={`plugin-delete-key-${plugin.name}-${entry.key}`}
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
+                <div className="plugin-storage-add">
+                  <input
+                    value={draftKeys[plugin.name]?.key ?? ""}
+                    aria-label={t("settings.plugins.newStorageKey")}
+                    placeholder={t("settings.plugins.newStorageKey")}
+                    onChange={(event) => updateDraft(plugin.name, { key: event.target.value })}
+                    data-testid={`plugin-new-key-${plugin.name}`}
+                  />
+                  <input
+                    value={draftKeys[plugin.name]?.value ?? ""}
+                    aria-label={t("settings.plugins.storageKeyValue")}
+                    placeholder={t("settings.plugins.newStorageValue")}
+                    onChange={(event) => updateDraft(plugin.name, { value: event.target.value })}
+                    data-testid={`plugin-new-value-${plugin.name}`}
+                  />
+                  <button
+                    type="button"
+                    className="cta-button"
+                    disabled={!(draftKeys[plugin.name]?.key ?? "").trim()}
+                    onClick={() => addStorageKey(plugin)}
+                    data-testid={`plugin-add-key-${plugin.name}`}
+                  >
+                    <Plus size={12} />
+                    {t("settings.plugins.addStorageKey")}
+                  </button>
+                </div>
                 <code className="audit-detail">{plugin.root}</code>
               </li>
             );

@@ -123,6 +123,12 @@ async function installMock(page: Page, scenario: Scenario) {
               savedBytes: 1_000_000,
               integrityBeforeOk: true,
               integrityAfterOk: true,
+              walBeforeBytes: 4096,
+              walAfterBytes: 0,
+              durationMs: 240,
+              walCheckpointed: true,
+              backupPath: "/tmp/glm/backups/glm-precompact-1.db",
+              backupBytes: 2_500_000,
             };
           }
           if (cmd === "backup_sync_status") {

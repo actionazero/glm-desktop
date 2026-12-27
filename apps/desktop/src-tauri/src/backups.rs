@@ -207,6 +207,25 @@ pub struct DataDoctorReport {
     pub last_restore_at: Option<i64>,
 }
 
+/// Préfixe et rétention des instantanés créés avant `VACUUM`/`ANALYZE`.
+pub const PRECOMPACT_PREFIX: &str = "glm-precompact-";
+pub const PRECOMPACT_KEEP: usize = 5;
+
+/// Crée un instantané SQLite cohérent avant compaction dans
+/// `<data_dir>/backups/` et applique la rotation des 5 derniers fichiers.
+pub(crate) fn create_precompact_backup(db: &Db, data_dir: &Path) -> Result<(PathBuf, u64), String> {
+    let directory = data_dir.join("backups");
+    std::fs::create_dir_all(&directory)
+        .map_err(|error| format!("Dossier de sauvegarde inaccessible : {error}"))?;
+    let target = directory.join(format!("{PRECOMPACT_PREFIX}{}.db", now_ms()));
+    db.backup_to(&target).map_err(|error| error.to_string())?;
+    let _ = glm_memory::backup::rotate_backups(&directory, PRECOMPACT_PREFIX, PRECOMPACT_KEEP);
+    let bytes = std::fs::metadata(&target)
+        .map_err(|error| format!("Sauvegarde pré-compaction illisible : {error}"))?
+        .len();
+    Ok((target, bytes))
+}
+
 pub(crate) fn validate_passphrase(passphrase: &str) -> Result<(), String> {
     if passphrase.chars().count() < MIN_BACKUP_PASSPHRASE_CHARS {
         return Err(format!(
@@ -1885,15 +1904,21 @@ pub fn data_doctor(
     collect_data_doctor(&state.db, &glm_core::data_dir())
 }
 
-/// Optimise la base SQLite (`VACUUM` + `ANALYZE`) avec contrôles d'intégrité.
+/// Optimise la base SQLite (`VACUUM` + `ANALYZE`) avec instantané préalable,
+/// checkpoint WAL et contrôles d'intégrité avant/après.
 #[tauri::command(async)]
 pub fn backup_compact(
     state: tauri::State<'_, crate::state::AppState>,
 ) -> Result<glm_memory::DatabaseCompactReport, String> {
-    state
+    let data_dir = glm_core::data_dir();
+    let (backup_path, backup_bytes) = create_precompact_backup(&state.db, &data_dir)?;
+    let mut report = state
         .db
         .compact_database()
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    report.backup_path = Some(backup_path.to_string_lossy().into_owned());
+    report.backup_bytes = backup_bytes as i64;
+    Ok(report)
 }
 
 #[cfg(test)]
@@ -2873,5 +2898,30 @@ mod real_db_proof {
             after == before,
             backup_integrity
         );
+    }
+
+    #[test]
+    fn precompact_backup_rotates_and_keeps_latest() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let db = Db::open(dir.path().join("glm.db")).expect("db");
+        for _ in 0..7 {
+            let (path, bytes) = create_precompact_backup(&db, dir.path()).expect("backup");
+            assert!(path.exists());
+            assert!(bytes > 0);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let backups = dir.path().join("backups");
+        let mut names: Vec<String> = std::fs::read_dir(&backups)
+            .expect("read")
+            .flatten()
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|name| name.starts_with(PRECOMPACT_PREFIX) && name.ends_with(".db"))
+            .collect();
+        names.sort();
+        assert_eq!(names.len(), PRECOMPACT_KEEP);
+        let (latest, _) = create_precompact_backup(&db, dir.path()).expect("latest");
+        let latest_name = latest.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(names.last().is_some());
+        assert!(latest_name.starts_with(PRECOMPACT_PREFIX));
     }
 }

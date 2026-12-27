@@ -45,6 +45,33 @@ const ACTIONS = [
     messageId: null,
     target: "theme",
   },
+  {
+    id: "action:toggle-interface-mode",
+    title: "Basculer le mode Essentiel / Avancé",
+    subtitle: "Passer de l'interface allégée à l'interface complète",
+    group: "actions",
+    sessionId: null,
+    messageId: null,
+    target: "interface-mode",
+  },
+  {
+    id: "action:settings-voice",
+    title: "Réglages : Voix",
+    subtitle: "Ouvrir les réglages voix, dictée et synthèse Piper",
+    group: "actions",
+    sessionId: null,
+    messageId: null,
+    target: "settings:voice",
+  },
+  {
+    id: "action:toggle-locale",
+    title: "Basculer la langue (FR / EN)",
+    subtitle: "Passer l'interface et l'assistant en français ou anglais",
+    group: "actions",
+    sessionId: null,
+    messageId: null,
+    target: "locale",
+  },
 ];
 
 beforeEach(() => {
@@ -67,7 +94,7 @@ afterEach(() => {
   delete (window as unknown as { __glmE2E?: unknown }).__glmE2E;
 });
 
-describe("Palette — actions rapides 2.36", () => {
+describe("Palette — actions rapides", () => {
   it("ouvre l'aperçu de plan, les réglages Plugins/Données et bascule le thème", async () => {
     const previewListener = vi.fn();
     window.addEventListener("glm:open-mission-plan-preview", previewListener);
@@ -90,6 +117,18 @@ describe("Palette — actions rapides 2.36", () => {
       act(() => useAppStore.setState({ paletteOpen: true }));
       fireEvent.click(await screen.findByRole("option", { name: /Basculer le thème/ }));
       await waitFor(() => expect(useAppStore.getState().theme).toBe("light"));
+
+      act(() => useAppStore.setState({ paletteOpen: true }));
+      fireEvent.click(await screen.findByRole("option", { name: /Basculer le mode Essentiel/ }));
+      await waitFor(() => expect(useAppStore.getState().interfaceMode).toBe("essential"));
+      act(() => useAppStore.setState({ paletteOpen: true }));
+      fireEvent.click(await screen.findByRole("option", { name: /Basculer la langue/ }));
+      await waitFor(() => expect(useAppStore.getState().locale).toBe("en"));
+
+      act(() => useAppStore.setState({ paletteOpen: true, locale: "fr" }));
+      fireEvent.click(await screen.findByRole("option", { name: /Réglages : Voix/ }));
+      await waitFor(() => expect(useAppStore.getState().view).toBe("settings"));
+      expect(useAppStore.getState().settingsSection).toBe("voice");
     } finally {
       window.removeEventListener("glm:open-mission-plan-preview", previewListener);
     }

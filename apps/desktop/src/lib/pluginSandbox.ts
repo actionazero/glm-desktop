@@ -94,6 +94,8 @@ const PERMISSION_RULES: Record<string, PermissionRule> = {
 
 /** Quota total de stockage namespacé par plugin (toutes clés confondues). */
 export const PLUGIN_STORAGE_TOTAL_LIMIT = 50_000;
+/** Taille maximale (caractères) d'une valeur de stockage de plugin. */
+export const PLUGIN_STORAGE_VALUE_LIMIT = 10_000;
 
 /** Taille totale (caractères) du stockage local namespacé d'un plugin. */
 export function pluginStorageTotal(plugin: string): number {
@@ -178,6 +180,75 @@ export function removePluginStorageKey(plugin: string, key: string): boolean {
   } catch {
     return false;
   }
+}
+
+export type PluginStorageWriteError = "invalid-key" | "value-too-large" | "quota";
+
+/** Lit la valeur d'une clé namespacée d'un plugin. */
+export function getPluginStorageValue(plugin: string, key: string): string | null {
+  if (typeof window === "undefined" || validateStorageKey(key) !== null) return null;
+  try {
+    return window.localStorage.getItem(pluginStorageKey(plugin, key));
+  } catch {
+    return null;
+  }
+}
+
+/** Écrit une clé namespacée en respectant la limite par valeur et le quota total. */
+export function setPluginStorageValue(
+  plugin: string,
+  key: string,
+  value: string,
+): { ok: true } | { ok: false; error: PluginStorageWriteError } {
+  if (typeof window === "undefined" || validateStorageKey(key) !== null) {
+    return { ok: false, error: "invalid-key" };
+  }
+  if (typeof value !== "string" || value.length > PLUGIN_STORAGE_VALUE_LIMIT) {
+    return { ok: false, error: "value-too-large" };
+  }
+  try {
+    const storageKey = pluginStorageKey(plugin, key);
+    const previous = window.localStorage.getItem(storageKey)?.length ?? 0;
+    const nextTotal = pluginStorageTotal(plugin) - previous + value.length;
+    if (nextTotal > PLUGIN_STORAGE_TOTAL_LIMIT) {
+      return { ok: false, error: "quota" };
+    }
+    window.localStorage.setItem(storageKey, value);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "quota" };
+  }
+}
+
+/** Liste les namespaces de plugins présents dans le localStorage. */
+export function pluginStorageNamespaces(): string[] {
+  if (typeof window === "undefined") return [];
+  const prefix = "glm-plugin-storage:";
+  const namespaces = new Set<string>();
+  try {
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const fullKey = window.localStorage.key(index);
+      if (!fullKey?.startsWith(prefix)) continue;
+      const rest = fullKey.slice(prefix.length);
+      const separator = rest.indexOf(":");
+      if (separator > 0) namespaces.add(rest.slice(0, separator));
+    }
+  } catch {
+    return [];
+  }
+  return [...namespaces].sort();
+}
+
+/** Supprime les stockages namespacés des plugins qui ne sont plus installés. */
+export function purgeOrphanPluginStorage(installed: string[]): {
+  namespaces: number;
+  keys: number;
+} {
+  const known = new Set(installed);
+  const orphans = pluginStorageNamespaces().filter((namespace) => !known.has(namespace));
+  let keys = 0;
+  for (const namespace of orphans) keys += clearPluginStorage(namespace);
+  return { namespaces: orphans.length, keys };
 }
 
 export function validateStorageKey(key: unknown): string | null {

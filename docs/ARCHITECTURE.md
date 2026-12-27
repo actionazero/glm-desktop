@@ -1176,6 +1176,42 @@ la flotte) sont désormais câblés côté UI.
   `lib/vault.ts` avec mocks E2E et tests unitaires/E2E.
 
 
+## 2.37.0 — Pilotage de la file headless, modèles de plans, compaction sûre, Documents enrichis
+
+- File headless : `Db::list_mission_requests(status, limit)` (plus récentes
+  d'abord), `Db::prune_mission_requests(keep, max_age_ms)` et purge automatique
+  (200 traitées / 30 jours) après enqueue et clôture ; statut `canceled`.
+  Trait `Backend::mission_requests_list` / `mission_request_cancel`, routes
+  `GET /v1/mission-requests` (read) et `POST /v1/mission-requests/{id}/cancel`
+  (missions) ; commandes Tauri `mission_requests_list` /
+  `mission_request_cancel` et panneau « Demandes API » dans la vue Missions
+  (rafraîchissement toutes les 8 s, annulation des demandes en file).
+- Modèles de plans : schéma **v45** ajoutant `mission_templates`
+  (`id`, `name`, `goal`, `acceptance`, `requires_verification`, `plan_json`,
+  `critique_json`, `created_at`). `Db::save_mission_template`,
+  `list_mission_templates`, `delete_mission_template` ; commandes
+  `mission_template_save/list/delete` (validation `validate_plan`, critique
+  sérialisée). L'aperçu permet d'éditer `filesScope`, de dupliquer une tâche,
+  de réinitialiser le plan d'origine, de valider localement le DAG
+  (`lib/missionPlan.ts`) et d'exporter/importer le plan en JSON.
+- Compaction : `backup_compact` crée d'abord un instantané cohérent
+  `<data_dir>/backups/glm-precompact-<ms>.db` (rotation des 5 derniers),
+  puis `Db::compact_database` exécute `VACUUM`, `ANALYZE` et
+  `PRAGMA wal_checkpoint(TRUNCATE)` en mesurant durée, tailles avant/après,
+  tailles WAL et sauvegarde (`DatabaseCompactReport` enrichi).
+- Plugins : `setPluginStorageValue` (limite 10 000 caractères/valeur et quota
+  50 000), `getPluginStorageValue`, `pluginStorageNamespaces`,
+  `purgeOrphanPluginStorage` ; l'UI permet de modifier/ajouter des clés et de
+  purger les namespaces des plugins désinstallés.
+- Documents/RAG : `search_document_chunks_fts_filtered` et
+  `document_chunk_vectors_filtered` (filtre `document_id`), commande
+  `documents_search` avec `documentId` ; l'UI ajoute la portée « ce document »,
+  choisit topK (5/8/20), garde les 5 dernières recherches, surligne l'extrait
+  cité et copie la référence (`fichier · page · section · chunk #n`).
+- Palette : actions rapides « Basculer le mode Essentiel / Avancé »
+  (`toggleInterfaceMode`), « Basculer la langue (FR / EN) », « Réglages :
+  Voix » (Serveur local déjà présent) ; aucune troncature des actions rapides.
+
 ## 2.36.0 — File de missions headless, édition du plan, optimisation base, stockage plugins
 
 - API/missions : schéma **v44** ajoutant la table `mission_requests` (`id`,

@@ -93,6 +93,12 @@ beforeEach(() => {
           savedBytes: 1_000_000,
           integrityBeforeOk: true,
           integrityAfterOk: true,
+          walBeforeBytes: 4096,
+          walAfterBytes: 0,
+          durationMs: 240,
+          walCheckpointed: true,
+          backupPath: "/tmp/glm/backups/glm-precompact-1.db",
+          backupBytes: 2_500_000,
         };
       default:
         return undefined;
@@ -126,6 +132,13 @@ describe("Réglages — Données", () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("backup_compact"));
     const result = await screen.findByTestId("data-compact-result");
     expect(result.textContent).toContain("Base optimisée : 3.0 Mo → 2.0 Mo (1.0 Mo libérés).");
+    const details = await screen.findByTestId("data-compact-details");
+    expect(details.textContent).toContain(
+      "Sauvegarde pré-compaction : /tmp/glm/backups/glm-precompact-1.db (2.5 Mo)",
+    );
+    expect(details.textContent).toContain("Durée : 240 ms");
+    expect(details.textContent).toContain("WAL : 4 ko → 0 o");
+    expect(details.textContent).toContain("checkpoint WAL effectué");
     expect(onNotice).toHaveBeenCalledWith("Base optimisée : 3.0 Mo → 2.0 Mo (1.0 Mo libérés).");
     await waitFor(() =>
       expect(

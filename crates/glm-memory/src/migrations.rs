@@ -802,6 +802,9 @@ impl Db {
         if version < 44 {
             Self::migrate_v44(connection)?;
         }
+        if version < 45 {
+            Self::migrate_v45(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1177,6 +1180,25 @@ impl Db {
              );
              CREATE INDEX IF NOT EXISTS idx_mission_lessons_repo
                 ON mission_lessons(repo, created_at DESC);",
+        )?;
+        Ok(())
+    }
+
+    /// Migration v45 : modèles de plans de mission réutilisables.
+    pub(crate) fn migrate_v45(connection: &Connection) -> Result<(), MemoryError> {
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS mission_templates (
+                id                    TEXT PRIMARY KEY,
+                name                  TEXT NOT NULL,
+                goal                  TEXT NOT NULL,
+                acceptance            TEXT NOT NULL DEFAULT '',
+                requires_verification INTEGER NOT NULL DEFAULT 1,
+                plan_json             TEXT NOT NULL,
+                critique_json         TEXT,
+                created_at            INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_mission_templates_created
+                ON mission_templates(created_at DESC);",
         )?;
         Ok(())
     }

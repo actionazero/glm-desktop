@@ -1,13 +1,30 @@
 import "../styles/missions.css";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type { ChangeEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
-import { ClipboardList, GitMerge, Pencil, Play, RefreshCw, Trash2, X } from "lucide-react";
+import {
+  ClipboardList,
+  Copy,
+  Download,
+  GitMerge,
+  Pencil,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
 import type {
   MissionDetail,
   MissionLesson,
   MissionPlanPreview,
+  MissionPlanTaskPreview,
+  MissionRequest,
+  MissionTemplate,
   MissionTaskView,
 } from "@glm/shared";
 import { useAppStore } from "../store/app";
@@ -17,6 +34,12 @@ import { useWorkspaceStore } from "../store/workspace";
 import { errorMessage, inTauri } from "../lib/tauri";
 import { translate, type MessageKey } from "../i18n";
 import { filterSensitiveDiff, parseUnifiedDiff, sideBySideRows } from "../lib/diff";
+import {
+  parseMissionPlanFile,
+  serializeMissionPlanFile,
+  validatePlanTasks,
+  type PlanIssue,
+} from "../lib/missionPlan";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { FirstMissionGuide } from "./FirstMissionGuide";
 
@@ -50,6 +73,21 @@ function statusKey(status: string): MessageKey {
       return "missions.status.replaced";
     default:
       return "missions.status.pending";
+  }
+}
+
+function apiRequestStatusKey(status: string): MessageKey {
+  switch (status) {
+    case "queued":
+      return "missions.apiRequestStatus.queued";
+    case "accepted":
+      return "missions.apiRequestStatus.accepted";
+    case "failed":
+      return "missions.apiRequestStatus.failed";
+    case "canceled":
+      return "missions.apiRequestStatus.canceled";
+    default:
+      return "missions.apiRequestStatus.unknown";
   }
 }
 
@@ -976,6 +1014,21 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
   );
 }
 
+function clonePlanTasks(tasks: MissionPlanTaskPreview[]): MissionPlanTaskPreview[] {
+  return tasks.map((task) => ({
+    ...task,
+    dependsOn: [...task.dependsOn],
+    filesScope: [...task.filesScope],
+  }));
+}
+
+function nextTaskId(tasks: MissionPlanTaskPreview[], base = tasks.length + 1): string {
+  const used = new Set(tasks.map((task) => task.id.trim()));
+  let index = Math.max(1, base);
+  while (used.has(`t${index}`)) index += 1;
+  return `t${index}`;
+}
+
 function PlanPreviewDialog({
   onClose,
   onStarted,
@@ -990,6 +1043,11 @@ function PlanPreviewDialog({
   const [acceptance, setAcceptance] = useState("");
   const [verifyCommand, setVerifyCommand] = useState("");
   const [preview, setPreview] = useState<MissionPlanPreview | null>(null);
+  const [originalPreview, setOriginalPreview] = useState<MissionPlanPreview | null>(null);
+  const [templates, setTemplates] = useState<MissionTemplate[]>([]);
+  const [templateName, setTemplateName] = useState("");
+  const [templateBusy, setTemplateBusy] = useState(false);
+  const [templateNotice, setTemplateNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [critiqueBusy, setCritiqueBusy] = useState(false);
   const [launching, setLaunching] = useState(false);
@@ -997,13 +1055,54 @@ function PlanPreviewDialog({
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
 
-  const needsVerify = Boolean(preview?.requiresVerification && !verifyCommand.trim());
-  const planInvalid =
-    !preview ||
-    preview.tasks.length === 0 ||
-    preview.tasks.some((task) => !task.id.trim() || !task.agentId.trim() || !task.prompt.trim());
+  useEffect(() => {
+    let cancelled = false;
+    void invoke<MissionTemplate[]>("mission_template_list")
+      .then((list) => {
+        if (!cancelled) setTemplates(Array.isArray(list) ? list : []);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  function updateTask(index: number, patch: Partial<MissionPlanPreview["tasks"][number]>) {
+  const planIssues: PlanIssue[] = preview ? validatePlanTasks(preview.tasks) : [];
+  const planInvalid = !preview || planIssues.length > 0;
+  const needsVerify = Boolean(
+    preview &&
+    (preview.requiresVerification ||
+      preview.tasks.some((task) => task.filesScope.some((entry) => entry.trim()))) &&
+    !verifyCommand.trim(),
+  );
+
+  function issueLabel(issue: PlanIssue): string {
+    switch (issue.kind) {
+      case "empty":
+        return t("missions.planIssue.empty");
+      case "tooMany":
+        return t("missions.planIssue.tooMany");
+      case "missingId":
+        return t("missions.planIssue.missingId", { index: issue.index + 1 });
+      case "missingAgent":
+        return t("missions.planIssue.missingAgent", { id: issue.id });
+      case "missingPrompt":
+        return t("missions.planIssue.missingPrompt", { id: issue.id });
+      case "duplicateId":
+        return t("missions.planIssue.duplicateId", { id: issue.id });
+      case "selfDependency":
+        return t("missions.planIssue.selfDependency", { id: issue.id });
+      case "unknownDependency":
+        return t("missions.planIssue.unknownDependency", {
+          id: issue.id,
+          dependency: issue.dependency,
+        });
+      default:
+        return t("missions.planIssue.cycle");
+    }
+  }
+
+  function updateTask(index: number, patch: Partial<MissionPlanTaskPreview>) {
     setPreview((current) =>
       current
         ? {
@@ -1027,16 +1126,13 @@ function PlanPreviewDialog({
   function addTask() {
     setPreview((current) => {
       if (!current) return current;
-      const used = new Set(current.tasks.map((task) => task.id));
-      let index = current.tasks.length + 1;
-      while (used.has(`t${index}`)) index += 1;
       const fallbackAgent = current.tasks[0]?.agentId ?? "";
       return {
         ...current,
         tasks: [
           ...current.tasks,
           {
-            id: `t${index}`,
+            id: nextTaskId(current.tasks),
             agentId: fallbackAgent,
             prompt: "",
             dependsOn: [],
@@ -1048,10 +1144,41 @@ function PlanPreviewDialog({
     });
   }
 
+  function duplicateTask(index: number) {
+    setPreview((current) => {
+      if (!current) return current;
+      const source = current.tasks[index];
+      if (!source) return current;
+      const copy: MissionPlanTaskPreview = {
+        ...source,
+        id: nextTaskId(current.tasks),
+        dependsOn: [...source.dependsOn],
+        filesScope: [...source.filesScope],
+      };
+      const tasks = [...current.tasks];
+      tasks.splice(index + 1, 0, copy);
+      return { ...current, tasks };
+    });
+  }
+
+  function resetPlan() {
+    if (!originalPreview) return;
+    setGoal(originalPreview.goal);
+    setAcceptance(originalPreview.acceptance);
+    setPreview({
+      ...originalPreview,
+      tasks: clonePlanTasks(originalPreview.tasks),
+      critique: originalPreview.critique ? { ...originalPreview.critique } : null,
+    });
+    setError(null);
+    setTemplateNotice(null);
+  }
+
   async function runPreview() {
     if (!goal.trim() || !repo.trim() || busy) return;
     setBusy(true);
     setError(null);
+    setTemplateNotice(null);
     try {
       const result = await invoke<MissionPlanPreview>("mission_plan_preview", {
         goal: goal.trim(),
@@ -1059,8 +1186,14 @@ function PlanPreviewDialog({
         acceptance: acceptance.trim() || null,
       });
       setPreview(result);
+      setOriginalPreview({
+        ...result,
+        tasks: clonePlanTasks(result.tasks),
+        critique: result.critique ? { ...result.critique } : null,
+      });
     } catch (cause) {
       setPreview(null);
+      setOriginalPreview(null);
       setError(errorMessage(cause));
     } finally {
       setBusy(false);
@@ -1092,8 +1225,128 @@ function PlanPreviewDialog({
     }
   }
 
+  async function saveTemplate() {
+    if (!preview || !templateName.trim() || planInvalid || templateBusy) return;
+    setTemplateBusy(true);
+    setError(null);
+    setTemplateNotice(null);
+    try {
+      const saved = await invoke<MissionTemplate>("mission_template_save", {
+        name: templateName.trim(),
+        goal: goal.trim(),
+        acceptance: acceptance.trim() || null,
+        requiresVerification:
+          preview.requiresVerification ||
+          preview.tasks.some((task) => task.filesScope.some((entry) => entry.trim())),
+        plan: {
+          tasks: preview.tasks,
+          integrationStrategy: preview.integrationStrategy,
+        },
+        critique: preview.critique,
+      });
+      setTemplates((current) => [saved, ...current.filter((item) => item.id !== saved.id)]);
+      setTemplateName("");
+      setTemplateNotice(t("missions.templateSaved", { name: saved.name }));
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setTemplateBusy(false);
+    }
+  }
+
+  function loadTemplate(template: MissionTemplate) {
+    const nextTasks = clonePlanTasks(template.plan.tasks);
+    setGoal(template.goal);
+    setAcceptance(template.acceptance);
+    setPreview({
+      goal: template.goal,
+      repo,
+      acceptance: template.acceptance,
+      integrationStrategy: template.plan.integrationStrategy || "séquentiel",
+      tasks: nextTasks,
+      critique: template.critique,
+      requiresVerification: template.requiresVerification,
+    });
+    setError(null);
+    setTemplateNotice(t("missions.templateLoaded", { name: template.name }));
+  }
+
+  async function deleteTemplate(id: string) {
+    setError(null);
+    try {
+      const removed = await invoke<boolean>("mission_template_delete", { id });
+      if (removed !== false) {
+        setTemplates((current) => current.filter((item) => item.id !== id));
+      }
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+  }
+
+  function exportPlan() {
+    if (!preview) return;
+    const content = serializeMissionPlanFile({
+      goal,
+      acceptance,
+      requiresVerification:
+        preview.requiresVerification ||
+        preview.tasks.some((task) => task.filesScope.some((entry) => entry.trim())),
+      plan: { tasks: preview.tasks, integrationStrategy: preview.integrationStrategy },
+      critique: preview.critique,
+    });
+    try {
+      if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+        const url = URL.createObjectURL(new Blob([content], { type: "application/json" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `mission-plan-${Date.now()}.json`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+      }
+      setTemplateNotice(t("missions.planExported"));
+      setError(null);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+  }
+
+  async function importPlanFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    try {
+      const parsed = parseMissionPlanFile(await file.text());
+      if (!parsed.ok) {
+        setError(parsed.error);
+        return;
+      }
+      const data = parsed.data;
+      const nextGoal = data.goal.trim() || goal;
+      setGoal(nextGoal);
+      setAcceptance(data.acceptance);
+      setPreview({
+        goal: nextGoal,
+        repo,
+        acceptance: data.acceptance,
+        integrationStrategy: data.plan.integrationStrategy,
+        tasks: clonePlanTasks(data.plan.tasks),
+        critique: data.critique,
+        requiresVerification: data.requiresVerification,
+      });
+      setTemplateNotice(t("missions.planImported"));
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      event.target.value = "";
+    }
+  }
+
   async function launch() {
-    if (!preview || !goal.trim() || !repo.trim() || launching || needsVerify || planInvalid) return;
+    if (!preview || !goal.trim() || !repo.trim() || launching || needsVerify || planInvalid) {
+      return;
+    }
     setLaunching(true);
     setError(null);
     try {
@@ -1209,6 +1462,99 @@ function PlanPreviewDialog({
               {launching ? t("missions.previewLaunching") : t("missions.previewLaunch")}
             </button>
           </div>
+          {preview && (
+            <div className="mission-plan-preview-toolbar">
+              <button
+                type="button"
+                className="cta-button"
+                disabled={!originalPreview}
+                onClick={resetPlan}
+                data-testid="plan-preview-reset"
+              >
+                <RotateCcw size={13} strokeWidth={1.6} />
+                {t("missions.previewReset")}
+              </button>
+              <button
+                type="button"
+                className="cta-button"
+                onClick={exportPlan}
+                data-testid="plan-preview-export"
+              >
+                <Download size={13} strokeWidth={1.6} />
+                {t("missions.previewExport")}
+              </button>
+              <label className="cta-button plan-preview-import">
+                <Upload size={13} strokeWidth={1.6} />
+                {t("missions.previewImport")}
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={(event) => void importPlanFile(event)}
+                  data-testid="plan-preview-import"
+                />
+              </label>
+            </div>
+          )}
+          <div className="mission-plan-preview-templates" data-testid="plan-preview-templates">
+            <div className="mission-plan-preview-actions">
+              <input
+                value={templateName}
+                onChange={(event) => setTemplateName(event.target.value)}
+                placeholder={t("missions.templateName")}
+                aria-label={t("missions.templateName")}
+                data-testid="plan-preview-template-name"
+              />
+              <button
+                type="button"
+                className="cta-button"
+                disabled={!preview || planInvalid || templateBusy || !templateName.trim()}
+                onClick={() => void saveTemplate()}
+                data-testid="plan-preview-template-save"
+              >
+                <Save size={13} strokeWidth={1.6} />
+                {t("missions.templateSave")}
+              </button>
+            </div>
+            {templateNotice && (
+              <p
+                className="missions-footnote"
+                role="status"
+                data-testid="plan-preview-template-notice"
+              >
+                {templateNotice}
+              </p>
+            )}
+            {templates.length > 0 && (
+              <ul className="mission-plan-preview-template-list">
+                {templates.map((template) => (
+                  <li key={template.id} data-testid={`mission-template-${template.id}`}>
+                    <div>
+                      <strong>{template.name}</strong>
+                      <span className="missions-footnote">{template.goal}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="cta-button"
+                      onClick={() => loadTemplate(template)}
+                      data-testid={`template-load-${template.id}`}
+                    >
+                      {t("missions.templateLoad")}
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={t("missions.templateDelete")}
+                      title={t("missions.templateDelete")}
+                      onClick={() => void deleteTemplate(template.id)}
+                      data-testid={`template-delete-${template.id}`}
+                    >
+                      <Trash2 size={13} strokeWidth={1.6} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           {error && (
             <p className="mission-error" role="alert" data-testid="plan-preview-error">
               {error}
@@ -1221,7 +1567,8 @@ function PlanPreviewDialog({
           )}
           {preview && planInvalid && (
             <p className="settings-warning" role="note" data-testid="plan-preview-invalid">
-              {t("missions.previewPlanInvalid")}
+              {t("missions.previewPlanInvalid")}{" "}
+              {planIssues.slice(0, 3).map(issueLabel).join(" · ")}
             </p>
           )}
           {preview && (
@@ -1242,6 +1589,16 @@ function PlanPreviewDialog({
                         onChange={(event) => updateTask(index, { agentId: event.target.value })}
                         data-testid={`plan-preview-agent-${task.id}`}
                       />
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={t("missions.previewDuplicateTask")}
+                        title={t("missions.previewDuplicateTask")}
+                        onClick={() => duplicateTask(index)}
+                        data-testid={`plan-preview-duplicate-${task.id}`}
+                      >
+                        <Copy size={12} />
+                      </button>
                       <button
                         type="button"
                         className="icon-button"
@@ -1290,6 +1647,22 @@ function PlanPreviewDialog({
                         />
                       </label>
                     </div>
+                    <label className="field">
+                      <span>{t("missions.previewTaskFiles")}</span>
+                      <input
+                        value={task.filesScope.join(", ")}
+                        onChange={(event) =>
+                          updateTask(index, {
+                            filesScope: event.target.value
+                              .split(",")
+                              .map((value) => value.trim())
+                              .filter(Boolean),
+                          })
+                        }
+                        placeholder="src/lib.rs, README.md"
+                        data-testid={`plan-preview-files-${task.id}`}
+                      />
+                    </label>
                   </li>
                 ))}
               </ol>
@@ -1354,6 +1727,10 @@ export function MissionsView() {
   const refresh = useMissionsStore((state) => state.refresh);
   const cancel = useMissionsStore((state) => state.cancel);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [requests, setRequests] = useState<MissionRequest[]>([]);
+  const [requestsLoading, setRequestsLoading] = useState(false);
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const [requestNotice, setRequestNotice] = useState<string | null>(null);
   const firstMissionGuideDismissed = useAppStore((state) => state.firstMissionGuideDismissed);
   const dismissFirstMissionGuide = useAppStore((state) => state.dismissFirstMissionGuide);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
@@ -1366,6 +1743,40 @@ export function MissionsView() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const refreshRequests = useCallback(async () => {
+    setRequestsLoading(true);
+    try {
+      const list = await invoke<MissionRequest[]>("mission_requests_list", {
+        status: null,
+        limit: 20,
+      });
+      setRequests(Array.isArray(list) ? list : []);
+      setRequestError(null);
+    } catch (cause) {
+      setRequestError(errorMessage(cause));
+    } finally {
+      setRequestsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshRequests();
+    const timer = window.setInterval(() => void refreshRequests(), 8000);
+    return () => window.clearInterval(timer);
+  }, [refreshRequests]);
+
+  async function cancelRequest(id: string) {
+    setRequestError(null);
+    setRequestNotice(null);
+    try {
+      await invoke<MissionRequest>("mission_request_cancel", { id });
+      setRequestNotice(t("missions.apiRequestCanceled"));
+      await refreshRequests();
+    } catch (cause) {
+      setRequestError(errorMessage(cause));
+    }
+  }
 
   useEffect(() => {
     function onOpenPlanPreview() {
@@ -1380,7 +1791,10 @@ export function MissionsView() {
     let cancelled = false;
     let unlisten: (() => void) | undefined;
     void listen("mission://update", () => {
-      if (!cancelled) void refresh();
+      if (!cancelled) {
+        void refresh();
+        void refreshRequests();
+      }
     }).then((dispose) => {
       if (cancelled) dispose();
       else unlisten = dispose;
@@ -1389,7 +1803,7 @@ export function MissionsView() {
       cancelled = true;
       unlisten?.();
     };
-  }, [refresh]);
+  }, [refresh, refreshRequests]);
 
   return (
     <div className="missions-view">
@@ -1419,6 +1833,72 @@ export function MissionsView() {
           </button>
         </div>
       </header>
+
+      <section className="mission-api-requests" data-testid="mission-api-requests">
+        <div className="data-subhead">
+          <h3>{t("missions.apiRequestsTitle")}</h3>
+          <button
+            type="button"
+            className="cta-button"
+            disabled={requestsLoading}
+            onClick={() => void refreshRequests()}
+            data-testid="mission-api-requests-refresh"
+          >
+            <RefreshCw
+              size={13}
+              strokeWidth={1.5}
+              className={requestsLoading ? "spin" : undefined}
+            />
+            {t("missions.refresh")}
+          </button>
+        </div>
+        <p className="missions-footnote">{t("missions.apiRequestsHint")}</p>
+        {requestError && (
+          <p className="missions-error" role="alert">
+            {requestError}
+          </p>
+        )}
+        {requestNotice && (
+          <p className="missions-footnote" role="status">
+            {requestNotice}
+          </p>
+        )}
+        {requests.length === 0 ? (
+          <p className="missions-footnote">{t("missions.apiRequestsEmpty")}</p>
+        ) : (
+          <ul className="mission-api-request-list">
+            {requests.map((request) => (
+              <li key={request.id} data-testid={`mission-api-request-${request.id}`}>
+                <span className={`mission-status is-${request.status}`}>
+                  {t(apiRequestStatusKey(request.status))}
+                </span>
+                <div className="mission-api-request-main">
+                  <strong>{request.goal}</strong>
+                  <span className="missions-footnote">
+                    {request.repo} · {date.format(new Date(request.createdAt))}
+                  </span>
+                  {request.error && <span className="mission-error">{request.error}</span>}
+                  {request.missionId && (
+                    <span className="missions-footnote">
+                      {t("missions.apiRequestMission", { id: request.missionId })}
+                    </span>
+                  )}
+                </div>
+                {request.status === "queued" && (
+                  <button
+                    type="button"
+                    className="cta-button"
+                    onClick={() => void cancelRequest(request.id)}
+                    data-testid={`mission-api-cancel-${request.id}`}
+                  >
+                    {t("missions.apiRequestCancel")}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       {error && (
         <p className="missions-error" role="alert">

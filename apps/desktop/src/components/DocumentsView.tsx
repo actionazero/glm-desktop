@@ -12,6 +12,7 @@ import {
   FileSearch,
   FileText,
   FolderOpen,
+  History,
   Plus,
   RefreshCw,
   Search,
@@ -70,6 +71,32 @@ function formatBytes(value: number): string {
   return `${value} o`;
 }
 
+const SEARCH_HISTORY_KEY = "glm-documents-search-history";
+
+function loadSearchHistory(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(SEARCH_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0)
+      .slice(0, 5);
+  } catch {
+    return [];
+  }
+}
+
+function persistSearchHistory(history: string[]) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(history));
+  } catch {
+    // Stockage indisponible : l'historique reste en mémoire.
+  }
+}
+
 function locationLabel(page: number | null, section: string | null): string | null {
   const parts: string[] = [];
   if (page != null) parts.push(`page ${page}`);
@@ -89,7 +116,10 @@ export function DocumentsView() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<DocumentHit[]>([]);
   const [searched, setSearched] = useState(false);
+  const [searchedQuery, setSearchedQuery] = useState("");
   const [topK, setTopK] = useState(8);
+  const [scopeToCitation, setScopeToCitation] = useState(false);
+  const [history, setHistory] = useState<string[]>(() => loadSearchHistory());
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -103,6 +133,7 @@ export function DocumentsView() {
   const clearCitation = useDocumentsStore((state) => state.clearCitation);
   const [citationContent, setCitationContent] = useState<string | null>(null);
   const [citationCopied, setCitationCopied] = useState(false);
+  const [referenceCopied, setReferenceCopied] = useState(false);
   const [copiedHit, setCopiedHit] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -198,6 +229,21 @@ export function DocumentsView() {
     }
   }
 
+  async function copyCitationReference() {
+    if (!citation) return;
+    const location = locationLabel(citation.page, citation.section);
+    const reference = [citation.name, location, `chunk #${citation.seq + 1}`]
+      .filter(Boolean)
+      .join(" · ");
+    try {
+      await navigator.clipboard.writeText(reference);
+      setReferenceCopied(true);
+      window.setTimeout(() => setReferenceCopied(false), 1600);
+    } catch {
+      setReferenceCopied(false);
+    }
+  }
+
   function citeHit(hit: DocumentHit) {
     setCitation({
       documentId: hit.documentId,
@@ -211,7 +257,7 @@ export function DocumentsView() {
   }
 
   function highlightContent(content: string) {
-    const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const terms = searchedQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (terms.length === 0) return content;
     const escaped = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
     const pattern = new RegExp(`(${escaped.join("|")})`, "gi");
@@ -340,24 +386,36 @@ export function DocumentsView() {
     }
   }
 
-  async function runSearch(event?: FormEvent) {
-    event?.preventDefault();
-    if (!query.trim() || searching) return;
+  async function executeSearch(rawTerm: string) {
+    const term = rawTerm.trim();
+    if (!term || searching) return;
     setSearching(true);
     setError(null);
     setSearched(true);
+    setSearchedQuery(term);
+    const documentId = scopeToCitation && citation?.documentId ? citation.documentId : null;
     try {
-      setResults(
-        await invoke<DocumentHit[]>("documents_search", {
-          query: query.trim(),
-          topK,
-        }),
-      );
+      const hits = await invoke<DocumentHit[]>("documents_search", {
+        query: term,
+        topK,
+        documentId,
+      });
+      setResults(hits);
+      setHistory((current) => {
+        const next = [term, ...current.filter((entry) => entry !== term)].slice(0, 5);
+        persistSearchHistory(next);
+        return next;
+      });
     } catch (searchError) {
       setError(errorMessage(searchError));
     } finally {
       setSearching(false);
     }
+  }
+
+  function runSearch(event?: FormEvent) {
+    event?.preventDefault();
+    void executeSearch(query);
   }
 
   async function reindex(documentId?: string) {
@@ -576,12 +634,23 @@ export function DocumentsView() {
             >
               <X size={15} strokeWidth={1.6} />
             </button>
+            <button
+              type="button"
+              className="cta-button"
+              onClick={() => void copyCitationReference()}
+              data-testid="document-citation-copy-ref"
+              disabled={!citation.name}
+            >
+              {referenceCopied ? t("documents.referenceCopied") : t("documents.copyReference")}
+            </button>
             {citationContent && (
               <div className="documents-citation-excerpt" data-testid="document-citation-excerpt">
                 <pre>
-                  {citationContent.length > 900
-                    ? `${citationContent.slice(0, 900)}…`
-                    : citationContent}
+                  {highlightContent(
+                    citationContent.length > 900
+                      ? `${citationContent.slice(0, 900)}…`
+                      : citationContent,
+                  )}
                 </pre>
                 <button
                   type="button"
@@ -636,13 +705,27 @@ export function DocumentsView() {
           </div>
           <label className="documents-topk">
             <span>{t("documents.topK")}</span>
-            <select value={topK} onChange={(event) => setTopK(Number(event.target.value))}>
-              {[4, 8, 12, 20].map((value) => (
+            <select
+              value={topK}
+              onChange={(event) => setTopK(Number(event.target.value))}
+              data-testid="documents-topk"
+            >
+              {[5, 8, 20].map((value) => (
                 <option key={value} value={value}>
                   {value}
                 </option>
               ))}
             </select>
+          </label>
+          <label className="documents-scope">
+            <input
+              type="checkbox"
+              checked={scopeToCitation && Boolean(citation?.documentId)}
+              disabled={!citation?.documentId}
+              onChange={(event) => setScopeToCitation(event.target.checked)}
+              data-testid="documents-scope-toggle"
+            />
+            <span>{t("documents.scopeCitation")}</span>
           </label>
           <button type="submit" className="cta-button" disabled={searching || !query.trim()}>
             <FileSearch size={15} strokeWidth={1.6} />
@@ -650,6 +733,26 @@ export function DocumentsView() {
           </button>
         </form>
         <p className="documents-hint">{t("documents.searchHint")}</p>
+        {history.length > 0 && (
+          <div className="documents-search-history" data-testid="documents-search-history">
+            <History size={13} strokeWidth={1.6} aria-hidden="true" />
+            <span>{t("documents.recentSearches")}</span>
+            {history.map((term) => (
+              <button
+                key={term}
+                type="button"
+                className="text-button"
+                onClick={() => {
+                  setQuery(term);
+                  void executeSearch(term);
+                }}
+                data-testid={`documents-history-${term}`}
+              >
+                {term}
+              </button>
+            ))}
+          </div>
+        )}
 
         {results.length > 0 && (
           <section className="documents-results">

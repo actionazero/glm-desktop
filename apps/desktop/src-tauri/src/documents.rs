@@ -775,6 +775,17 @@ pub async fn search(
     top_k: u32,
     config: &EmbeddingConfig,
 ) -> Result<Vec<DocumentHit>, String> {
+    search_filtered(db, query, top_k, config, None).await
+}
+
+/// Recherche hybride, éventuellement limitée à un document (`document_id`).
+pub async fn search_filtered(
+    db: &Db,
+    query: &str,
+    top_k: u32,
+    config: &EmbeddingConfig,
+    document_id: Option<&str>,
+) -> Result<Vec<DocumentHit>, String> {
     let query = query.trim();
     if query.is_empty() {
         return Ok(Vec::new());
@@ -790,10 +801,10 @@ pub async fn search(
 
     let candidates = (top_k.saturating_mul(4)).max(24);
     let fts = db
-        .search_document_chunks_fts(query, candidates)
+        .search_document_chunks_fts_filtered(query, candidates, document_id)
         .map_err(|error| error.to_string())?;
     let mut vectors = db
-        .document_chunk_vectors(Some(&vector_model))
+        .document_chunk_vectors_filtered(Some(&vector_model), document_id)
         .map_err(|error| error.to_string())?;
     // Le corpus peut avoir été indexé avec un autre modèle (repli local après
     // une panne, ou provider nouvellement disponible). On retente avec le
@@ -804,7 +815,7 @@ pub async fn search(
             query_vector = vector.clone();
             vector_model = local.model.clone();
             vectors = db
-                .document_chunk_vectors(Some(&vector_model))
+                .document_chunk_vectors_filtered(Some(&vector_model), document_id)
                 .map_err(|error| error.to_string())?;
         }
     }

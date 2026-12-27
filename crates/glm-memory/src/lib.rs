@@ -4,7 +4,7 @@
 //! FTS5 et sqlite-vec arrivent au jalon M2.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -49,6 +49,7 @@ mod db_import;
 mod db_maintenance;
 mod db_memories;
 mod db_mission_requests;
+mod db_mission_templates;
 mod db_prompts;
 mod db_providers;
 mod db_sessions;
@@ -63,10 +64,11 @@ mod models;
 pub use code_query::*;
 pub use db_maintenance::*;
 pub use db_mission_requests::*;
+pub use db_mission_templates::*;
 pub use db_webhooks::*;
 pub use models::*;
 
-pub const SCHEMA_VERSION: i64 = 44;
+pub const SCHEMA_VERSION: i64 = 45;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Préfixe de `template_id` identifiant un bot compagnon délégué comme sous-agent.
 pub const SUBAGENT_BOT_PREFIX: &str = "bot:";
@@ -77,6 +79,7 @@ pub const DEFAULT_SESSION_TITLE: &str = "Nouveau chat";
 /// Accès à la base SQLite locale.
 pub struct Db {
     connection: Mutex<Connection>,
+    path: Option<PathBuf>,
 }
 
 impl Db {
@@ -96,14 +99,14 @@ impl Db {
             // rotation des 3 dernières sauvegardes dans `<data_dir>/backups/`.
             let _ = Self::pre_migration_backup(&connection, path, existing_version);
         }
-        Self::prepare(connection)
+        Self::prepare(connection, Some(path.to_path_buf()))
     }
 
     pub fn open_in_memory() -> Result<Self, MemoryError> {
-        Self::prepare(Connection::open_in_memory()?)
+        Self::prepare(Connection::open_in_memory()?, None)
     }
 
-    fn prepare(connection: Connection) -> Result<Self, MemoryError> {
+    fn prepare(connection: Connection, path: Option<PathBuf>) -> Result<Self, MemoryError> {
         // Le verrou global `Mutex<Connection>` peut être tenu plusieurs
         // centaines de millisecondes quand un agent écrit sa sortie pendant que
         // le processeur est saturé : on laisse SQLite réessayer au lieu de
@@ -114,6 +117,7 @@ impl Db {
         connection.pragma_update(None, "foreign_keys", "ON")?;
         let db = Self {
             connection: Mutex::new(connection),
+            path,
         };
         db.migrate()?;
         let _ = db.seed_presets()?;

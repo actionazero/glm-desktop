@@ -200,6 +200,30 @@ impl Backend for MockBackend {
         Ok(json!({ "id": id, "status": "queued" }))
     }
 
+    async fn mission_requests_list(
+        &self,
+        status: Option<&str>,
+        limit: u32,
+    ) -> Result<Value, ChatError> {
+        Ok(json!({
+            "requests": [{
+                "id": "req-1",
+                "status": status.unwrap_or("queued"),
+                "limit": limit
+            }]
+        }))
+    }
+
+    async fn mission_request_cancel(&self, id: &str) -> Result<Value, ChatError> {
+        match id {
+            "inconnue" => Err(ChatError::NotFound(format!("demande introuvable : {id}"))),
+            "processed" => Err(ChatError::InvalidRequest(
+                "Demande déjà traitée (accepted).".into(),
+            )),
+            other => Ok(json!({ "id": other, "status": "canceled" })),
+        }
+    }
+
     async fn mission_resume(&self, id: &str) -> Result<Value, ChatError> {
         if id == "inconnue" {
             return Err(ChatError::NotFound(format!("mission introuvable : {id}")));
@@ -1884,6 +1908,60 @@ async fn scoped_tokens_restrict_routes_and_usage_is_per_token() {
         .await
         .expect("request forbidden");
     assert_eq!(request_forbidden.status(), StatusCode::FORBIDDEN);
+    let listed = client
+        .get(server.url("/v1/mission-requests?status=queued&limit=5"))
+        .bearer_auth("read-only-token")
+        .send()
+        .await
+        .expect("requests list");
+    assert_eq!(listed.status(), StatusCode::OK);
+    let listed: Value = listed.json().await.expect("list json");
+    let rows = listed
+        .get("requests")
+        .and_then(Value::as_array)
+        .expect("requests");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].get("limit").and_then(Value::as_u64), Some(5));
+    let listed_forbidden = client
+        .get(server.url("/v1/mission-requests"))
+        .bearer_auth("writer-token")
+        .send()
+        .await
+        .expect("list forbidden");
+    assert_eq!(listed_forbidden.status(), StatusCode::FORBIDDEN);
+    let request_cancel = client
+        .post(server.url("/v1/mission-requests/req-1/cancel"))
+        .bearer_auth("mission-token")
+        .send()
+        .await
+        .expect("cancel request");
+    assert_eq!(request_cancel.status(), StatusCode::OK);
+    let request_cancel: Value = request_cancel.json().await.expect("cancel json");
+    assert_eq!(
+        request_cancel.get("status").and_then(Value::as_str),
+        Some("canceled")
+    );
+    let request_cancel_read = client
+        .post(server.url("/v1/mission-requests/req-1/cancel"))
+        .bearer_auth("read-only-token")
+        .send()
+        .await
+        .expect("cancel request read");
+    assert_eq!(request_cancel_read.status(), StatusCode::FORBIDDEN);
+    let request_cancel_missing = client
+        .post(server.url("/v1/mission-requests/inconnue/cancel"))
+        .bearer_auth("mission-token")
+        .send()
+        .await
+        .expect("cancel request missing");
+    assert_eq!(request_cancel_missing.status(), StatusCode::NOT_FOUND);
+    let request_cancel_processed = client
+        .post(server.url("/v1/mission-requests/processed/cancel"))
+        .bearer_auth("mission-token")
+        .send()
+        .await
+        .expect("cancel request processed");
+    assert_eq!(request_cancel_processed.status(), StatusCode::BAD_REQUEST);
     let cancel_forbidden = client
         .post(server.url("/v1/missions/m1/cancel"))
         .bearer_auth("read-only-token")

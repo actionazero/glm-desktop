@@ -93,6 +93,7 @@ interface AppState {
   clearPendingComposerDraft: () => void;
   dismissFirstMissionGuide: () => void;
   setInterfaceMode: (mode: InterfaceMode) => void;
+  toggleInterfaceMode: () => void;
   setGalleryEnabled: (enabled: boolean) => void;
   setPluginViews: (views: PluginUiViewInfo[]) => void;
 }
@@ -249,6 +250,14 @@ export const useAppStore = create<AppState>()(
         set((state) => {
           state.interfaceMode = mode;
           if (mode === "essential" && EXTENDED_VIEWS.includes(state.view)) {
+            state.view = "chat";
+          }
+        }),
+      toggleInterfaceMode: () =>
+        set((state) => {
+          const next: InterfaceMode = state.interfaceMode === "advanced" ? "essential" : "advanced";
+          state.interfaceMode = next;
+          if (next === "essential" && EXTENDED_VIEWS.includes(state.view)) {
             state.view = "chat";
           }
         }),

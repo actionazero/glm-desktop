@@ -906,7 +906,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 3.0.10",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1374,12 +1374,11 @@ checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
 name = "field-offset"
-version = "0.3.6"
+version = "0.3.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38e2275cc4e4fc009b0669731a1e5ab7ebf11f469eaede2bab9309a5b4d6057f"
+checksum = "ad8997c5852f91b33ca373ba3682ce7bb3f17e42f92b801a138cd9ecec0b596c"
 dependencies = [
  "memoffset",
- "rustc_version",
 ]
 
 [[package]]
@@ -1842,7 +1841,7 @@ dependencies = [
 
 [[package]]
 name = "glm-agents"
-version = "2.36.0"
+version = "2.37.0"
 dependencies = [
  "glm-core",
  "serde",
@@ -1853,7 +1852,7 @@ dependencies = [
 
 [[package]]
 name = "glm-cli"
-version = "2.36.0"
+version = "2.37.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1876,7 +1875,7 @@ dependencies = [
 
 [[package]]
 name = "glm-connect"
-version = "2.36.0"
+version = "2.37.0"
 dependencies = [
  "base64 0.22.1",
  "reqwest 0.12.28",
@@ -1891,7 +1890,7 @@ dependencies = [
 
 [[package]]
 name = "glm-core"
-version = "2.36.0"
+version = "2.37.0"
 dependencies = [
  "glm-llm",
  "serde",
@@ -1900,7 +1899,7 @@ dependencies = [
 
 [[package]]
 name = "glm-desktop"
-version = "2.36.0"
+version = "2.37.0"
 dependencies = [
  "age",
  "async-trait",
@@ -1955,7 +1954,7 @@ dependencies = [
 
 [[package]]
 name = "glm-llm"
-version = "2.36.0"
+version = "2.37.0"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -1969,7 +1968,7 @@ dependencies = [
 
 [[package]]
 name = "glm-mcp"
-version = "2.36.0"
+version = "2.37.0"
 dependencies = [
  "chrono",
  "futures-util",
@@ -1986,7 +1985,7 @@ dependencies = [
 
 [[package]]
 name = "glm-memory"
-version = "2.36.0"
+version = "2.37.0"
 dependencies = [
  "glm-core",
  "rusqlite",
@@ -2000,7 +1999,7 @@ dependencies = [
 
 [[package]]
 name = "glm-meter"
-version = "2.36.0"
+version = "2.37.0"
 dependencies = [
  "glm-agents",
  "reqwest 0.12.28",
@@ -2010,7 +2009,7 @@ dependencies = [
 
 [[package]]
 name = "glm-plugins"
-version = "2.36.0"
+version = "2.37.0"
 dependencies = [
  "glm-core",
  "glm-mcp",
@@ -2025,7 +2024,7 @@ dependencies = [
 
 [[package]]
 name = "glm-server"
-version = "2.36.0"
+version = "2.37.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -2044,7 +2043,7 @@ dependencies = [
 
 [[package]]
 name = "glm-tools"
-version = "2.36.0"
+version = "2.37.0"
 dependencies = [
  "reqwest 0.12.28",
  "scraper",
@@ -2057,7 +2056,7 @@ dependencies = [
 
 [[package]]
 name = "glm-voice"
-version = "2.36.0"
+version = "2.37.0"
 dependencies = [
  "serde",
 ]

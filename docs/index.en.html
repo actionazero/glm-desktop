@@ -6,7 +6,7 @@
     <title>GLM Desktop — Local-first AI workspace for Linux (Omarchy &amp; BigLinux)</title>
     <meta
       name="description"
-      content="GLM Desktop 2.36.0: local-first AI workspace for Linux. Headless mission queue (202 + requestId, schema v44) consumed by the desktop app, editable mission plan preview, SQLite VACUUM/ANALYZE optimization, per-key plugin storage, highlighted and copyable Documents search results, palette quick actions, headless API (mission resume, audit verify, enriched /health), Missions 4.0, 62 agent tools, Code/RAG, age vault, sealed audit chain, 17-agent CLI fleet, 15 connectors, MCP gateway, voice, Computer Use and signed releases."
+      content="GLM Desktop 2.37.0: local-first AI workspace for Linux. Headless mission queue listing, cancellation, pruning and Missions API panel, reusable mission plan templates (schema v45) with JSON import/export, safer SQLite compaction with pre-snapshot and WAL checkpoint, editable plugin storage and orphan purge, scoped Documents search with history and reference copy, palette quick actions, headless API, Missions 4.0, 62 agent tools, Code/RAG, age vault, sealed audit chain, 17-agent CLI fleet, 15 connectors, MCP gateway, voice, Computer Use and signed releases."
     />
     <meta name="theme-color" content="#07090c" />
     <link
@@ -331,7 +331,7 @@
     <main>
       <section class="hero" id="top">
         <div class="container">
-          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.36.0</span>
+          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.37.0</span>
           <h1>Your local AI workspace,<br /><span class="grad">private by default.</span></h1>
           <p class="lead">
             Supervised missions with per-mission budgets, configurable auto-fix, cancellation,
@@ -377,6 +377,7 @@
             <span class="chip">Dry-run plan preview · API audit · plugin storage purge · RAG citation jump</span>
             <span class="chip">Exact plan launch · webhook replay · installed voices · audit verify · search keyboard nav</span>
             <span class="chip">Headless mission queue · plan editing · SQLite compact · per-key plugin storage</span>
+            <span class="chip">Request control · plan templates · safe compaction · Documents scope</span>
             <span class="chip">Zero telemetry</span>
           </div>
           <div class="stats" aria-label="Key numbers">
@@ -557,7 +558,7 @@
               <pre><code>git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.36.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.37.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor</code></pre>
             </article>
@@ -590,7 +591,7 @@ glm doctor</code></pre>
       <div class="container footer-row">
         <span>
           <img src="assets/logo.png" alt="" width="20" height="20" style="display: inline; vertical-align: middle; border-radius: 6px" />
-          GLM Desktop 2.36.0 — Action Azero · MIT
+          GLM Desktop 2.37.0 — Action Azero · MIT
         </span>
         <div class="footer-links">
           <a href="index.html" hreflang="fr">Français</a>

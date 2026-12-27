@@ -150,6 +150,7 @@ describe("Documents — bibliothèque RAG", () => {
     expect(invoke).toHaveBeenCalledWith("documents_search", {
       query: "marsupial",
       topK: 8,
+      documentId: null,
     });
     fireEvent.click(screen.getByTestId("documents-result-copy-chunk-1"));
     await waitFor(() =>
@@ -293,6 +294,73 @@ describe("Documents — bibliothèque RAG", () => {
     } finally {
       restore();
     }
+  });
+
+  it("limite la recherche au document cité, choisit topK et garde l'historique", async () => {
+    window.localStorage.clear();
+    useDocumentsStore.setState({
+      citation: {
+        documentId: "doc-1",
+        path: "/home/azero/Documents/guide.pdf",
+        name: "guide.pdf",
+        chunkId: "chunk-1",
+        seq: 2,
+        page: 3,
+        section: "Faune",
+      },
+    });
+    render(<DocumentsView />);
+    await screen.findByText("guide.pdf");
+    fireEvent.change(screen.getByTestId("documents-topk"), { target: { value: "20" } });
+    const toggle = screen.getByTestId("documents-scope-toggle") as HTMLInputElement;
+    expect(toggle.disabled).toBe(false);
+    fireEvent.click(toggle);
+    fireEvent.change(screen.getByPlaceholderText("Rechercher dans les documents…"), {
+      target: { value: "marsupial" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Rechercher/ }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("documents_search", {
+        query: "marsupial",
+        topK: 20,
+        documentId: "doc-1",
+      }),
+    );
+    const history = await screen.findByTestId("documents-search-history");
+    expect(history.textContent).toContain("marsupial");
+    expect(window.localStorage.getItem("glm-documents-search-history")).toContain("marsupial");
+    fireEvent.click(screen.getByTestId("documents-history-marsupial"));
+    await waitFor(() =>
+      expect(
+        vi.mocked(invoke).mock.calls.filter(([command]) => command === "documents_search"),
+      ).toHaveLength(2),
+    );
+  });
+
+  it("surligne l'extrait cité et copie sa référence", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<DocumentsView />);
+    await screen.findByText("guide.pdf");
+    fireEvent.change(screen.getByPlaceholderText("Rechercher dans les documents…"), {
+      target: { value: "marsupial" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Rechercher/ }));
+    const result = await screen.findByTestId("documents-result-chunk-1");
+    fireEvent.click(result);
+    await waitFor(() => expect(screen.getByTestId("document-citation")).toBeTruthy());
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("document-citation-excerpt").querySelector("mark")?.textContent,
+      ).toBe("marsupial"),
+    );
+    fireEvent.click(screen.getByTestId("document-citation-copy-ref"));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith("guide.pdf · page 3 · Faune · chunk #3"),
+    );
+    expect(screen.getByTestId("document-citation-copy-ref").textContent).toContain(
+      "Référence copiée",
+    );
   });
 
   describe("DocumentsView — citation", () => {

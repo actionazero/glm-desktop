@@ -920,6 +920,36 @@ export interface MissionPlanPreview {
   requiresVerification: boolean;
 }
 
+export interface MissionTemplatePlan {
+  tasks: MissionPlanTaskPreview[];
+  integrationStrategy: string;
+}
+
+export interface MissionTemplate {
+  id: string;
+  name: string;
+  goal: string;
+  acceptance: string;
+  requiresVerification: boolean;
+  plan: MissionTemplatePlan;
+  critique: PlanCritique | null;
+  createdAt: number;
+}
+
+export interface MissionRequest {
+  id: string;
+  repo: string;
+  goal: string;
+  acceptance: string;
+  verifyCommand: string | null;
+  budgetUsd: number | null;
+  status: string;
+  missionId: string | null;
+  error: string | null;
+  createdAt: number;
+  processedAt: number | null;
+}
+
 export interface PlanCritique {
   verdict: string;
   summary: string;

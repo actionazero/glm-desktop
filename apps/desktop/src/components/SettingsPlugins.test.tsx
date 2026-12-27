@@ -85,4 +85,47 @@ describe("SettingsPlugins", () => {
     expect(window.localStorage.getItem("glm-plugin-storage:plugin-gallery:theme")).toBeNull();
     await waitFor(() => expect(screen.getByText(/settings\.plugins\.storageCleared/)).toBeTruthy());
   });
+
+  it("modifie, ajoute des clés et purge les stockages orphelins", async () => {
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === "plugins_list") return [plugin];
+      if (command === "plugin_ui_views") return [];
+      return undefined;
+    });
+    window.localStorage.setItem("glm-plugin-storage:plugin-gallery:theme", "dark");
+    window.localStorage.setItem("glm-plugin-storage:plugin-gallery:mode", "compact");
+    window.localStorage.setItem("glm-plugin-storage:plugin-old:legacy", "x");
+    render(
+      <SettingsContext.Provider value={{ t: (key: string) => key, locale: "fr" } as never}>
+        <SettingsPlugins />
+      </SettingsContext.Provider>,
+    );
+    await screen.findByTestId("plugin-storage-keys-plugin-gallery");
+    fireEvent.click(screen.getByTestId("plugin-edit-key-plugin-gallery-mode"));
+    fireEvent.change(screen.getByTestId("plugin-edit-value-plugin-gallery-mode"), {
+      target: { value: "full" },
+    });
+    fireEvent.click(screen.getByTestId("plugin-save-key-plugin-gallery-mode"));
+    expect(window.localStorage.getItem("glm-plugin-storage:plugin-gallery:mode")).toBe("full");
+    await waitFor(() =>
+      expect(screen.getByText(/settings\.plugins\.storageKeySaved/)).toBeTruthy(),
+    );
+
+    fireEvent.change(screen.getByTestId("plugin-new-key-plugin-gallery"), {
+      target: { value: "lang" },
+    });
+    fireEvent.change(screen.getByTestId("plugin-new-value-plugin-gallery"), {
+      target: { value: "fr" },
+    });
+    fireEvent.click(screen.getByTestId("plugin-add-key-plugin-gallery"));
+    expect(window.localStorage.getItem("glm-plugin-storage:plugin-gallery:lang")).toBe("fr");
+
+    const purge = screen.getByTestId("plugin-purge-orphans");
+    expect(purge.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(purge);
+    expect(window.localStorage.getItem("glm-plugin-storage:plugin-old:legacy")).toBeNull();
+    expect(window.localStorage.getItem("glm-plugin-storage:plugin-gallery:theme")).toBe("dark");
+    await waitFor(() => expect(screen.getByText(/settings\.plugins\.orphansPurged/)).toBeTruthy());
+    window.localStorage.clear();
+  });
 });

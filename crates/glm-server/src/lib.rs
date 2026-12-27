@@ -223,10 +223,28 @@ pub trait Backend: Send + Sync {
         ))
     }
 
-    /// État d'une demande de mission mise en file (`queued`, `accepted`, `failed`).
+    /// État d'une demande de mission mise en file (`queued`, `accepted`, `failed`, `canceled`).
     async fn mission_request_get(&self, _id: &str) -> Result<Value, ChatError> {
         Err(ChatError::NotFound(
             "Demande de mission introuvable dans ce backend.".into(),
+        ))
+    }
+
+    /// Liste les demandes de mission (filtre optionnel par statut).
+    async fn mission_requests_list(
+        &self,
+        _status: Option<&str>,
+        _limit: u32,
+    ) -> Result<Value, ChatError> {
+        Err(ChatError::InvalidRequest(
+            "Liste des demandes de mission non disponible dans ce backend.".into(),
+        ))
+    }
+
+    /// Annule une demande de mission encore en file.
+    async fn mission_request_cancel(&self, _id: &str) -> Result<Value, ChatError> {
+        Err(ChatError::InvalidRequest(
+            "Annulation de demande de mission non disponible dans ce backend.".into(),
         ))
     }
 
@@ -658,7 +676,12 @@ fn router(backend: Arc<dyn Backend>, config: ServerConfig, bind: String) -> Rout
         .route("/v1/code/search", get(code_search))
         .route("/v1/rag/search", get(rag_search))
         .route("/v1/missions", get(missions_list).post(create_mission))
+        .route("/v1/mission-requests", get(mission_requests_list))
         .route("/v1/mission-requests/{id}", get(mission_request_get))
+        .route(
+            "/v1/mission-requests/{id}/cancel",
+            post(mission_request_cancel),
+        )
         .route("/v1/missions/{id}", get(mission_detail))
         .route("/v1/missions/{id}/cancel", post(mission_cancel))
         .route("/v1/missions/{id}/resume", post(mission_resume))
@@ -2674,6 +2697,49 @@ async fn mission_request_get(
         return error.into_response();
     }
     let result = state.backend.mission_request_get(&id).await;
+    backend_json(result, &state, &auth)
+}
+
+async fn mission_requests_list(
+    State(state): State<Arc<ServerState>>,
+    connect: ConnectInfo<PeerAddr>,
+    headers: HeaderMap,
+    Query(params): Query<HashMap<String, String>>,
+) -> Response {
+    let auth = match authorize(&state, &headers, connect.0.ip()) {
+        Ok(auth) => auth,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = require_scope(&auth, "read") {
+        return error.into_response();
+    }
+    let status = params
+        .get("status")
+        .map(|value| value.trim())
+        .filter(|value| !value.is_empty());
+    let limit = params
+        .get("limit")
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(20)
+        .clamp(1, 100);
+    let result = state.backend.mission_requests_list(status, limit).await;
+    backend_json(result, &state, &auth)
+}
+
+async fn mission_request_cancel(
+    State(state): State<Arc<ServerState>>,
+    connect: ConnectInfo<PeerAddr>,
+    headers: HeaderMap,
+    AxumPath(id): AxumPath<String>,
+) -> Response {
+    let auth = match authorize(&state, &headers, connect.0.ip()) {
+        Ok(auth) => auth,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = require_scope(&auth, "missions") {
+        return error.into_response();
+    }
+    let result = state.backend.mission_request_cancel(&id).await;
     backend_json(result, &state, &auth)
 }
 

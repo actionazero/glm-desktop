@@ -64,6 +64,11 @@ function formatBytes(value: number): string {
   return `${value} o`;
 }
 
+function formatDurationMs(ms: number): string {
+  if (ms < 1000) return `${Math.max(0, Math.round(ms))} ms`;
+  return `${(ms / 1000).toFixed(1)} s`;
+}
+
 function formatDate(ms: number | null | undefined, locale: string): string {
   if (!ms) return "—";
   return new Date(ms).toLocaleString(locale, {
@@ -148,6 +153,12 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
     savedBytes: number;
     integrityBeforeOk: boolean;
     integrityAfterOk: boolean;
+    walBeforeBytes: number;
+    walAfterBytes: number;
+    durationMs: number;
+    walCheckpointed: boolean;
+    backupPath: string | null;
+    backupBytes: number;
   } | null>(null);
 
   const refreshSync = useCallback(async () => {
@@ -491,6 +502,12 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
         savedBytes: number;
         integrityBeforeOk: boolean;
         integrityAfterOk: boolean;
+        walBeforeBytes: number;
+        walAfterBytes: number;
+        durationMs: number;
+        walCheckpointed: boolean;
+        backupPath: string | null;
+        backupBytes: number;
       }>("backup_compact");
       setCompactResult(result);
       onNotice(
@@ -774,6 +791,28 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
               saved: formatBytes(compactResult.savedBytes),
             })}
             {!compactResult.integrityAfterOk && ` · ${t("data.compact.integrityFailed")}`}
+          </p>
+        )}
+        {compactResult && (
+          <p className="settings-footnote" data-testid="data-compact-details">
+            {compactResult.backupPath &&
+              t("data.compact.backup", {
+                path: compactResult.backupPath,
+                size: formatBytes(compactResult.backupBytes ?? 0),
+              })}
+            {compactResult.backupPath ? " · " : ""}
+            {t("data.compact.duration", {
+              duration: formatDurationMs(compactResult.durationMs ?? 0),
+            })}
+            {" · "}
+            {t("data.compact.wal", {
+              before: formatBytes(compactResult.walBeforeBytes ?? 0),
+              after: formatBytes(compactResult.walAfterBytes ?? 0),
+            })}
+            {" · "}
+            {compactResult.walCheckpointed
+              ? t("data.compact.walCheckpointed")
+              : t("data.compact.walPending")}
           </p>
         )}
         {compactError && (

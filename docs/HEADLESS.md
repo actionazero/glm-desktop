@@ -32,9 +32,10 @@ glm serve --port 8765
   `GET /v1/code/search?q=…` (relations `symbols`, `semantic`, `file`,
   `references`, `snippet`, `ask`, `impact`, `context` ; `max_lines` pour
   `snippet`), `GET /v1/rag/search?q=…`, `GET|POST /v1/missions`,
-  `GET /v1/mission-requests/{id}`, `GET /v1/missions/{id}`,
-  `POST /v1/missions/{id}/cancel`, `POST /v1/missions/{id}/resume`,
-  `GET /v1/automations`,
+  `GET /v1/mission-requests` (filtre `status`, `limit`),
+  `GET /v1/mission-requests/{id}`, `POST /v1/mission-requests/{id}/cancel`,
+  `GET /v1/missions/{id}`, `POST /v1/missions/{id}/cancel`,
+  `POST /v1/missions/{id}/resume`, `GET /v1/automations`,
   `GET /v1/automations/{id}`, `POST /v1/automations/{id}/run`,
   `GET /v1/usage` (consommation par jeton, sans exposer les jetons ; compteurs
   persistés dans SQLite sous `server.usage` et conservés entre les
@@ -80,7 +81,11 @@ curl -s -X POST -H "Authorization: Bearer $MISSION_TOKEN" \
   -d '{"goal":"Corriger le bug","repo":"/chemin/depot","acceptance":"tests verts","verifyCommand":"cargo test"}' \
   http://127.0.0.1:8765/v1/missions
 curl -s -H "Authorization: Bearer $READ_TOKEN" \
+  "http://127.0.0.1:8765/v1/mission-requests?status=queued&limit=20"
+curl -s -H "Authorization: Bearer $READ_TOKEN" \
   http://127.0.0.1:8765/v1/mission-requests/<requestId>
+curl -s -X POST -H "Authorization: Bearer $MISSION_TOKEN" \
+  http://127.0.0.1:8765/v1/mission-requests/<requestId>/cancel
 curl -s -X POST -H "Authorization: Bearer $MISSION_TOKEN" \
   http://127.0.0.1:8765/v1/missions/<id>/cancel
 curl -s -X POST -H "Authorization: Bearer $MISSION_TOKEN" \
@@ -94,23 +99,28 @@ curl -s -X POST -H "Authorization: Bearer $MISSION_TOKEN" \
 ### Portées et backend `glm serve`
 
 - `read` : `GET /health`, `/v1/models`, `/v1/code/search`, `/v1/rag/search`,
-  `/v1/missions`, `/v1/mission-requests/{id}`, `/v1/missions/{id}`,
-  `/v1/automations`,
+  `/v1/missions`, `/v1/mission-requests`, `/v1/mission-requests/{id}`,
+  `/v1/missions/{id}`, `/v1/automations`,
   `/v1/automations/{id}`, `/v1/usage`, `/v1/audit`, `/v1/audit/verify`.
 - `write` : `POST /v1/chat/completions`, `/v1/completions`, `/v1/embeddings`.
-- `missions` : `POST /v1/missions`, `POST /v1/missions/{id}/cancel`,
-  `POST /v1/missions/{id}/resume`, `POST /v1/automations/{id}/run`.
+- `missions` : `POST /v1/missions`, `POST /v1/mission-requests/{id}/cancel`,
+  `POST /v1/missions/{id}/cancel`, `POST /v1/missions/{id}/resume`,
+  `POST /v1/automations/{id}/run`.
 - `glm serve` exécute réellement les automatisations d'action `prompt` via
   `POST /v1/automations/{id}/run`, expose le détail des missions persistées,
   met à jour l'état SQLite en `canceled` sur `POST /v1/missions/{id}/cancel`
   et vérifie la chaîne d'audit (`GET /v1/audit/verify`). Depuis 2.36,
   `POST /v1/missions` n'est plus un 501 : la demande est validée et mise en
-  file dans la table SQLite `mission_requests` (schéma v44), avec une réponse
+  file dans la table SQLite `mission_requests` (schéma v44, complété par `mission_templates` en v45), avec une réponse
   `202 Accepted` `{ "queued": true, "requestId": "…", "status": "queued" }`.
   L'application desktop ouverte consomme la file au démarrage puis à chaque
   tick du planificateur (jusqu'à 5 demandes), lance chaque mission et la marque
   `accepted` (`missionId`) ou `failed` (`error`). L'avancement se suit via
-  `GET /v1/mission-requests/{requestId}` (portée `read`). La reprise
+  `GET /v1/mission-requests/{requestId}` (portée `read`) ou la liste filtrée
+  `GET /v1/mission-requests?status=queued&limit=20`. Une demande encore
+  `queued` peut être annulée via `POST /v1/mission-requests/{id}/cancel`
+  (passage en `canceled`, 400 si déjà traitée) ; les demandes traitées sont
+  purgées automatiquement (200 dernières ou 30 jours). La reprise
   (`POST /v1/missions/{id}/resume`) et l'action `mission` répondent toujours
   `501 not_implemented` dans `glm serve` : elles nécessitent l'application
   desktop (planificateur, worktrees, sous-agents). Dans l'application desktop,

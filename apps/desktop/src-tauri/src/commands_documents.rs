@@ -130,6 +130,7 @@ pub async fn documents_search(
     state: State<'_, AppState>,
     query: String,
     top_k: Option<u32>,
+    document_id: Option<String>,
 ) -> Result<Vec<DocumentHit>, String> {
     if query.trim().is_empty() {
         return Ok(Vec::new());
@@ -138,7 +139,11 @@ pub async fn documents_search(
     let limit = top_k
         .unwrap_or_else(|| documents::top_k(&state.db))
         .clamp(1, 50);
-    documents::search(&state.db, &query, limit, &config).await
+    let document_id = document_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    documents::search_filtered(&state.db, &query, limit, &config, document_id).await
 }
 
 /// Contenu d'un chunk cité (document + seq).

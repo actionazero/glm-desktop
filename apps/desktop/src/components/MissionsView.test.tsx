@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import type { MissionDetail } from "@glm/shared";
+import type { MissionDetail, MissionRequest } from "@glm/shared";
 import { DetailView, MissionsView } from "./MissionsView";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
@@ -452,6 +452,173 @@ describe("DetailView — Missions 4.0", () => {
         window.dispatchEvent(new Event("glm:open-mission-plan-preview"));
       });
       expect(screen.getByTestId("mission-plan-preview")).toBeTruthy();
+    });
+
+    it("valide localement, duplique, réinitialise et gère les modèles de plan", async () => {
+      const calls: Array<{ command: string; args: unknown }> = [];
+      const preview = {
+        goal: "Corriger le bug",
+        repo: "/repo/e2e",
+        acceptance: "tests verts",
+        integrationStrategy: "séquentiel",
+        tasks: [
+          {
+            id: "t1",
+            agentId: "codex",
+            prompt: "Analyser",
+            dependsOn: [],
+            filesScope: ["src/lib.rs"],
+            acceptance: "diagnostic",
+          },
+        ],
+        critique: { verdict: "approve", summary: "Plan solide", issues: [] },
+        requiresVerification: true,
+      };
+      let templates: Array<Record<string, unknown>> = [];
+      vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+        calls.push({ command, args });
+        if (command === "missions_list") return [];
+        if (command === "mission_requests_list") return [];
+        if (command === "mission_template_list") return templates;
+        if (command === "mission_plan_preview") return preview;
+        if (command === "mission_template_save") {
+          const input = args as Record<string, unknown>;
+          const saved = {
+            id: "tpl-1",
+            name: input.name,
+            goal: input.goal,
+            acceptance: input.acceptance ?? "",
+            requiresVerification: input.requiresVerification,
+            plan: input.plan,
+            critique: input.critique,
+            createdAt: 1,
+          };
+          templates = [saved];
+          return saved;
+        }
+        if (command === "mission_template_delete") {
+          templates = templates.filter((item) => item.id !== "tpl-1");
+          return true;
+        }
+        return null;
+      });
+      render(<MissionsView />);
+      fireEvent.click(screen.getByTestId("mission-plan-preview-open"));
+      const dialog = screen.getByTestId("mission-plan-preview");
+      fireEvent.change(within(dialog).getByTestId("plan-preview-goal"), {
+        target: { value: "Corriger le bug" },
+      });
+      fireEvent.change(within(dialog).getByTestId("plan-preview-repo"), {
+        target: { value: "/repo/e2e" },
+      });
+      fireEvent.click(within(dialog).getByTestId("plan-preview-run"));
+      await waitFor(() => expect(screen.getByTestId("plan-preview-result")).toBeTruthy());
+
+      // Édition du périmètre fichiers et duplication.
+      fireEvent.change(screen.getByTestId("plan-preview-files-t1"), {
+        target: { value: "src/a.rs, README.md" },
+      });
+      expect((screen.getByTestId("plan-preview-files-t1") as HTMLInputElement).value).toBe(
+        "src/a.rs, README.md",
+      );
+      fireEvent.click(screen.getByTestId("plan-preview-duplicate-t1"));
+      expect(screen.getByTestId("plan-preview-task-t2")).toBeTruthy();
+      // Cycle local : t1 -> t2 -> t1.
+      fireEvent.change(screen.getByTestId("plan-preview-depends-t1"), {
+        target: { value: "t2" },
+      });
+      fireEvent.change(screen.getByTestId("plan-preview-depends-t2"), {
+        target: { value: "t1" },
+      });
+      expect(screen.getByTestId("plan-preview-invalid").textContent).toContain("Cycle");
+      expect(screen.getByTestId("plan-preview-launch").hasAttribute("disabled")).toBe(true);
+      // Réinitialisation au plan d'origine.
+      fireEvent.click(screen.getByTestId("plan-preview-reset"));
+      expect(screen.queryByTestId("plan-preview-task-t2")).toBeNull();
+      expect((screen.getByTestId("plan-preview-files-t1") as HTMLInputElement).value).toBe(
+        "src/lib.rs",
+      );
+
+      fireEvent.change(screen.getByTestId("plan-preview-template-name"), {
+        target: { value: "Modèle A" },
+      });
+      fireEvent.click(screen.getByTestId("plan-preview-template-save"));
+      await waitFor(() =>
+        expect(calls.some((call) => call.command === "mission_template_save")).toBe(true),
+      );
+      const saveCall = calls.find((call) => call.command === "mission_template_save");
+      expect(saveCall?.args).toMatchObject({
+        name: "Modèle A",
+        goal: "Corriger le bug",
+        requiresVerification: true,
+      });
+      const templateRow = await screen.findByTestId("mission-template-tpl-1");
+      expect(templateRow.textContent).toContain("Modèle A");
+      fireEvent.click(screen.getByTestId("template-load-tpl-1"));
+      expect(screen.getByTestId("plan-preview-template-notice").textContent).toContain("chargé");
+      fireEvent.click(screen.getByTestId("template-delete-tpl-1"));
+      await waitFor(() => expect(screen.queryByTestId("mission-template-tpl-1")).toBeNull());
+    });
+
+    it("affiche les demandes API headless et permet d'annuler une demande en file", async () => {
+      let requests: MissionRequest[] = [
+        {
+          id: "req-1",
+          repo: "/repo/api",
+          goal: "Mission API",
+          acceptance: "",
+          verifyCommand: null,
+          budgetUsd: null,
+          status: "queued",
+          missionId: null,
+          error: null,
+          createdAt: 1_700_000_000_000,
+          processedAt: null,
+        },
+        {
+          id: "req-2",
+          repo: "/repo/api",
+          goal: "Mission terminée",
+          acceptance: "",
+          verifyCommand: null,
+          budgetUsd: null,
+          status: "accepted",
+          missionId: "mission-9",
+          error: null,
+          createdAt: 1_700_000_000_000,
+          processedAt: 1_700_000_001_000,
+        },
+      ];
+      const calls: Array<{ command: string; args: unknown }> = [];
+      vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+        calls.push({ command, args });
+        if (command === "missions_list") return [];
+        if (command === "mission_requests_list") return requests;
+        if (command === "mission_request_cancel") {
+          requests = requests.map((request) =>
+            request.id === "req-1" ? { ...request, status: "canceled", processedAt: 2 } : request,
+          );
+          return requests[0];
+        }
+        return null;
+      });
+      render(<MissionsView />);
+      const row = await screen.findByTestId("mission-api-request-req-1");
+      expect(row.textContent).toContain("Mission API");
+      expect(row.textContent).toContain("En file");
+      expect(screen.getByTestId("mission-api-request-req-2").textContent).toContain("Acceptée");
+      fireEvent.click(screen.getByTestId("mission-api-cancel-req-1"));
+      await waitFor(() =>
+        expect(calls).toContainEqual({
+          command: "mission_request_cancel",
+          args: { id: "req-1" },
+        }),
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId("mission-api-request-req-1").textContent).toContain("Annulée"),
+      );
+      expect(screen.queryByTestId("mission-api-cancel-req-1")).toBeNull();
+      expect(screen.getByText("Demande annulée.")).toBeTruthy();
     });
   });
 });

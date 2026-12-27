@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: GLM Desktop — API locale headless
-  version: 2.36.0
+  version: 2.37.0
   description: |
     API locale compatible OpenAI exposée sur 127.0.0.1 par l'application desktop
     (Réglages → Serveur local) et par `glm serve`. Sans jeton, seules les
@@ -30,7 +30,7 @@ paths:
                   status: { type: string, example: ok }
                   service: { type: string, example: glm-desktop }
                   version: { type: string }
-                  schemaVersion: { type: integer, example: 44 }
+                  schemaVersion: { type: integer, example: 45 }
                   missions: { type: integer }
                   automations: { type: integer }
   /v1/models:
@@ -178,6 +178,44 @@ paths:
                   request: { type: object }
         "400": { description: Payload invalide (goal/repo requis, budget positif) }
         "403": { description: Portée missions requise }
+  /v1/mission-requests:
+    get:
+      summary: Liste les demandes de mission mises en file (portée read)
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [queued, accepted, failed, canceled]
+          description: Filtre optionnel par statut.
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Demandes de mission, plus récentes d'abord
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  requests:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        repo: { type: string }
+                        goal: { type: string }
+                        acceptance: { type: string }
+                        verifyCommand: { type: string, nullable: true }
+                        budgetUsd: { type: number, nullable: true }
+                        status: { type: string, enum: [queued, accepted, failed, canceled] }
+                        missionId: { type: string, nullable: true }
+                        error: { type: string, nullable: true }
+                        createdAt: { type: integer }
+                        processedAt: { type: integer, nullable: true }
+        "403": { description: Portée read requise }
   /v1/mission-requests/{id}:
     get:
       summary: État d'une demande de mission mise en file (portée read)
@@ -188,7 +226,7 @@ paths:
           schema: { type: string }
       responses:
         "200":
-          description: Demande de mission (`queued`, `accepted` ou `failed`)
+          description: Demande de mission (`queued`, `accepted`, `failed` ou `canceled`)
           content:
             application/json:
               schema:
@@ -200,12 +238,28 @@ paths:
                   acceptance: { type: string }
                   verifyCommand: { type: string, nullable: true }
                   budgetUsd: { type: number, nullable: true }
-                  status: { type: string, enum: [queued, accepted, failed] }
+                  status: { type: string, enum: [queued, accepted, failed, canceled] }
                   missionId: { type: string, nullable: true }
                   error: { type: string, nullable: true }
                   createdAt: { type: integer }
                   processedAt: { type: integer, nullable: true }
         "403": { description: Portée read requise }
+        "404": { description: Demande introuvable (`not_found`) }
+  /v1/mission-requests/{id}/cancel:
+    post:
+      summary: Annule une demande de mission encore en file (portée missions)
+      description: |
+        N'accepte que les demandes au statut `queued` (passage en `canceled`).
+        Une demande déjà traitée renvoie 400.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: "Demande annulée (`status: canceled`)" }
+        "400": { description: Demande déjà traitée }
+        "403": { description: Portée missions requise }
         "404": { description: Demande introuvable (`not_found`) }
   /v1/missions/{id}:
     get:

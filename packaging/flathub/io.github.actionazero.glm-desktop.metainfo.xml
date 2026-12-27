@@ -85,6 +85,18 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.37.0" date="2026-12-27">
+      <description>
+        <ul>
+          <li>Headless mission request listing, cancellation and automatic pruning with API requests panel in Missions</li>
+          <li>Reusable mission plan templates (schema v45), files scope editing, task duplication, live DAG validation, reset and JSON import/export</li>
+          <li>Pre-compaction SQLite backup rotation, WAL checkpoint and detailed compaction report</li>
+          <li>Editable/added plugin storage keys and orphan namespace purge</li>
+          <li>Documents search scoped to a document, top-K choices, recent search history, highlighted citation excerpt and reference copy</li>
+          <li>Palette quick actions: Essential/Advanced mode, language switch and Voice settings</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.36.0" date="2026-12-27">
       <description>
         <ul>

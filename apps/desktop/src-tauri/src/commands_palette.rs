@@ -578,11 +578,55 @@ pub fn build_palette(db: &Db, query: &str, locale: &str) -> Result<PaletteRespon
             "theme",
             "theme dark light oled",
         ),
+        (
+            "action:toggle-interface-mode",
+            if english {
+                "Toggle Essential / Advanced mode"
+            } else {
+                "Basculer le mode Essentiel / Avancé"
+            },
+            if english {
+                "Switch between streamlined and full interface"
+            } else {
+                "Passer de l'interface allégée à l'interface complète"
+            },
+            "interface-mode",
+            "mode essential advanced essentiel avance interface",
+        ),
+        (
+            "action:settings-voice",
+            if english {
+                "Settings: Voice"
+            } else {
+                "Réglages : Voix"
+            },
+            if english {
+                "Open voice, dictation and Piper synthesis settings"
+            } else {
+                "Ouvrir les réglages voix, dictée et synthèse Piper"
+            },
+            "settings:voice",
+            "settings voice voix piper whisper",
+        ),
+        (
+            "action:toggle-locale",
+            if english {
+                "Toggle language (FR / EN)"
+            } else {
+                "Basculer la langue (FR / EN)"
+            },
+            if english {
+                "Switch interface and assistant language"
+            } else {
+                "Passer l'interface et l'assistant en français ou anglais"
+            },
+            "locale",
+            "language langue francais english",
+        ),
     ];
     let action_items: Vec<PaletteItem> = quick_actions
         .iter()
         .filter(|(id, title, subtitle, _, _)| matches(&needle, &[id, title, subtitle]))
-        .take(limit)
         .map(|(id, title, subtitle, target, _)| {
             let mut item = PaletteItem::new(*id, *title, *subtitle, "actions");
             item.target = Some((*target).into());
@@ -718,6 +762,10 @@ mod tests {
             "action:settings-plugins",
             "action:settings-data",
             "action:toggle-theme",
+            "action:toggle-interface-mode",
+            "action:toggle-locale",
+            "action:settings-voice",
+            "action:settings-server",
         ] {
             assert!(
                 response.groups[0]

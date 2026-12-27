@@ -1,0 +1,198 @@
+import type { MissionPlanTaskPreview, MissionTemplatePlan, PlanCritique } from "@glm/shared";
+
+export type PlanIssue =
+  | { kind: "empty" }
+  | { kind: "tooMany" }
+  | { kind: "missingId"; index: number }
+  | { kind: "missingAgent"; id: string }
+  | { kind: "missingPrompt"; id: string }
+  | { kind: "duplicateId"; id: string }
+  | { kind: "selfDependency"; id: string }
+  | { kind: "unknownDependency"; id: string; dependency: string }
+  | { kind: "cycle" };
+
+export const MAX_MISSION_PLAN_TASKS = 64;
+
+/** Valide localement le DAG édité (ids, agents, prompts, dépendances, cycles). */
+export function validatePlanTasks(tasks: MissionPlanTaskPreview[]): PlanIssue[] {
+  const issues: PlanIssue[] = [];
+  if (tasks.length === 0) {
+    issues.push({ kind: "empty" });
+    return issues;
+  }
+  if (tasks.length > MAX_MISSION_PLAN_TASKS) {
+    issues.push({ kind: "tooMany" });
+  }
+  const trimmedIds = tasks.map((task) => task.id.trim());
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const id of trimmedIds) {
+    if (!id) continue;
+    if (seen.has(id)) duplicates.add(id);
+    seen.add(id);
+  }
+  tasks.forEach((task, index) => {
+    const id = trimmedIds[index];
+    if (!id) {
+      issues.push({ kind: "missingId", index });
+      return;
+    }
+    if (
+      duplicates.has(id) &&
+      issues.filter((issue) => issue.kind === "duplicateId" && issue.id === id).length === 0
+    ) {
+      issues.push({ kind: "duplicateId", id });
+    }
+    if (!task.agentId.trim()) issues.push({ kind: "missingAgent", id });
+    if (!task.prompt.trim()) issues.push({ kind: "missingPrompt", id });
+    const deps = task.dependsOn.map((dep) => dep.trim()).filter(Boolean);
+    const reported = new Set<string>();
+    for (const dep of deps) {
+      if (dep === id) {
+        issues.push({ kind: "selfDependency", id });
+      } else if (!seen.has(dep) && !reported.has(dep)) {
+        reported.add(dep);
+        issues.push({ kind: "unknownDependency", id, dependency: dep });
+      }
+    }
+  });
+  // Détection de cycle sur les identifiants uniques valides.
+  const byId = new Map<string, MissionPlanTaskPreview>();
+  for (const task of tasks) {
+    const id = task.id.trim();
+    if (id && !byId.has(id)) byId.set(id, task);
+  }
+  const state = new Map<string, 0 | 1 | 2>();
+  let cycle = false;
+  const visit = (id: string) => {
+    if (cycle) return;
+    const current = state.get(id) ?? 0;
+    if (current === 1) {
+      cycle = true;
+      return;
+    }
+    if (current === 2) return;
+    state.set(id, 1);
+    const task = byId.get(id);
+    for (const raw of task?.dependsOn ?? []) {
+      const dep = raw.trim();
+      if (dep !== id && byId.has(dep)) visit(dep);
+    }
+    state.set(id, 2);
+  };
+  for (const id of byId.keys()) visit(id);
+  if (cycle) issues.push({ kind: "cycle" });
+  return issues;
+}
+
+export interface MissionPlanFile {
+  goal: string;
+  acceptance: string;
+  requiresVerification: boolean;
+  plan: MissionTemplatePlan;
+  critique: PlanCritique | null;
+}
+
+/** Sérialise un plan édité pour l'export JSON. */
+export function serializeMissionPlanFile(input: MissionPlanFile): string {
+  return JSON.stringify(
+    {
+      format: "glm-mission-plan",
+      version: 1,
+      goal: input.goal.trim(),
+      acceptance: input.acceptance.trim(),
+      requiresVerification: input.requiresVerification,
+      plan: {
+        tasks: input.plan.tasks,
+        integrationStrategy: input.plan.integrationStrategy || "séquentiel",
+      },
+      critique: input.critique,
+    },
+    null,
+    2,
+  );
+}
+
+function normalizeTasks(raw: unknown): MissionPlanTaskPreview[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(
+      (entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object",
+    )
+    .map((entry) => ({
+      id: typeof entry.id === "string" ? entry.id : "",
+      agentId: typeof entry.agentId === "string" ? entry.agentId : "",
+      prompt: typeof entry.prompt === "string" ? entry.prompt : "",
+      dependsOn: Array.isArray(entry.dependsOn)
+        ? entry.dependsOn.filter((value): value is string => typeof value === "string")
+        : [],
+      filesScope: Array.isArray(entry.filesScope)
+        ? entry.filesScope.filter((value): value is string => typeof value === "string")
+        : [],
+      acceptance: typeof entry.acceptance === "string" ? entry.acceptance : "",
+    }));
+}
+
+function normalizeCritique(raw: unknown): PlanCritique | null {
+  if (!raw || typeof raw !== "object") return null;
+  const record = raw as Record<string, unknown>;
+  if (typeof record.verdict !== "string" || typeof record.summary !== "string") return null;
+  return {
+    verdict: record.verdict,
+    summary: record.summary,
+    issues: Array.isArray(record.issues)
+      ? record.issues.filter((value): value is string => typeof value === "string")
+      : [],
+  };
+}
+
+/** Analyse un fichier JSON de plan de mission (format exporté ou plan brut). */
+export function parseMissionPlanFile(
+  text: string,
+): { ok: true; data: MissionPlanFile } | { ok: false; error: string } {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { ok: false, error: "JSON invalide." };
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, error: "Objet JSON attendu." };
+  }
+  const record = raw as Record<string, unknown>;
+  const planRecord =
+    record.plan && typeof record.plan === "object" && !Array.isArray(record.plan)
+      ? (record.plan as Record<string, unknown>)
+      : record;
+  const tasks = normalizeTasks(planRecord.tasks);
+  if (tasks.length === 0) {
+    return { ok: false, error: "Le plan importé ne contient aucune tâche." };
+  }
+  const issues = validatePlanTasks(tasks);
+  if (issues.length > 0) {
+    return {
+      ok: false,
+      error: "Plan importé invalide (identifiants, agents, prompts, dépendances ou cycle).",
+    };
+  }
+  return {
+    ok: true,
+    data: {
+      goal: typeof record.goal === "string" ? record.goal : "",
+      acceptance: typeof record.acceptance === "string" ? record.acceptance : "",
+      requiresVerification:
+        typeof record.requiresVerification === "boolean"
+          ? record.requiresVerification
+          : tasks.some((task) => task.filesScope.length > 0),
+      plan: {
+        tasks,
+        integrationStrategy:
+          typeof planRecord.integrationStrategy === "string" &&
+          planRecord.integrationStrategy.trim()
+            ? planRecord.integrationStrategy
+            : "séquentiel",
+      },
+      critique: normalizeCritique(record.critique),
+    },
+  };
+}

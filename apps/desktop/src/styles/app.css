@@ -2250,3 +2250,28 @@ body.dots-talk .dot--speaking .dot-mouth {
   color: var(--text-3);
   margin-left: auto;
 }
+
+.settings-audit-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.plugin-storage-edit,
+.plugin-storage-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.plugin-storage-edit {
+  flex: 1;
+}
+.plugin-storage-edit input,
+.plugin-storage-add input {
+  flex: 1;
+  min-width: 90px;
+  padding: 3px 6px;
+  font-size: 11px;
+}
