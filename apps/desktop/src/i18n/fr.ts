@@ -324,6 +324,9 @@ export const fr = {
   "settings.plugins.removeTitle": "Désinstaller ce plugin ?",
   "settings.plugins.removeConfirm":
     "Le plugin {name} et ses compétences/serveurs MCP enregistrés seront supprimés.",
+  "settings.plugins.storageUsage": "Stockage du plugin : {used} / {max} caractères",
+  "settings.plugins.clearStorage": "Vider le stockage",
+  "settings.plugins.storageCleared": "Stockage de {name} vidé ({count} clé(s)).",
   "settings.plugins.installedNotice": "Plugin {name} installé.",
   "settings.plugins.removedNotice": "Plugin {name} désinstallé.",
   "settings.plugins.restartHint":
@@ -660,9 +663,11 @@ export const fr = {
   "settings.voice.test": "Tester la dictée (5 s)",
   "settings.voice.listening": "Enregistrement 5 s — parlez maintenant…",
   "settings.voice.noSpeech": "Aucune parole détectée pendant le test.",
-  "settings.voice.ttsTest": "Tester la synthèse",
+  "settings.voice.ttsTest": "Écouter un échantillon",
   "settings.voice.ttsSample": "Bonjour, je suis GLM. La synthèse vocale est prête.",
   "settings.voice.ttsPlayed": "Synthèse vocale jouée.",
+  "settings.voice.ttsStop": "Arrêter la lecture",
+  "settings.voice.ttsStopped": "Lecture arrêtée.",
   "settings.voice.result": "Transcription : {text}",
   "settings.voice.hint":
     "Superwhisper, whisper-cli, pw-record et piper sont détectés à l'exécution. Superwhisper est prioritaire en mode automatique ; Piper utilise automatiquement la voix .onnx installée dans le dossier de données.",
@@ -1001,6 +1006,24 @@ export const fr = {
   "missions.remainingFailuresTitle": "Échecs restants ({count})",
   "missions.remainingFailuresHint":
     "Reprenez une tâche individuellement ou relancez toutes les tâches échouées.",
+  "missions.previewPlan": "Aperçu du plan",
+  "missions.previewTitle": "Aperçu du plan de mission",
+  "missions.previewIntro":
+    "Le planificateur et la critique LLM s'exécutent sans créer de worktree ni lancer d'agents. Vous pouvez ensuite lancer la mission.",
+  "missions.previewGoal": "Objectif",
+  "missions.previewGoalPlaceholder": "Décrivez le résultat attendu…",
+  "missions.previewRepo": "Dépôt Git",
+  "missions.previewAcceptance": "Critères d'acceptation (optionnel)",
+  "missions.previewVerify": "Commande de vérification (optionnel)",
+  "missions.previewRun": "Prévisualiser",
+  "missions.previewRunning": "Planification…",
+  "missions.previewLaunch": "Lancer la mission",
+  "missions.previewLaunching": "Lancement…",
+  "missions.previewTasks": "{count} tâche(s) planifiée(s)",
+  "missions.previewDepends": "Dépend de : {deps}",
+  "missions.previewNoCritique": "Aucune critique disponible.",
+  "missions.previewVerifyRequired":
+    "Cette mission modifie du code : renseignez une commande de vérification avant de lancer.",
   "missions.title": "Missions internes",
   "missions.subtitle": "Scheduler persistant du chat : étapes, worktrees, coûts et vérification.",
   "missions.lessons": "Leçons apprises sur ce dépôt",
@@ -1109,6 +1132,7 @@ export const fr = {
   "cost.toast.warningTitle": "Budget mensuel bientôt atteint",
   "cost.toast.exceededTitle": "Budget mensuel dépassé",
   "cost.toast.body": "{name} : {spent} $ / {budget} $ ({percent} %)",
+  "documents.citationTitle": "Source citée",
   "documents.title": "Documents",
   "documents.results": "Résultats",
   "documents.count": "{count} document(s)",
@@ -2091,6 +2115,10 @@ export const fr = {
   "automations.form.webhookTitle": "Webhook local sécurisé",
   "automations.form.webhookHint":
     "POST sur cette URL avec l'en-tête X-GLM-Token (ou Authorization: Bearer <jeton>) pour déclencher l'automatisation. Écoute 127.0.0.1 uniquement.",
+  "automations.form.webhookTest": "Tester le webhook",
+  "automations.form.webhookTestOk": "Test réussi : HTTP {status} en {duration} ms.",
+  "automations.form.webhookTestFailed": "Test échoué : HTTP {status} — {body}",
+  "automations.openMission": "Ouvrir la mission",
   "automations.form.webhookRotate": "Générer / régénérer le jeton",
   "automations.form.webhookSaveFirst":
     "Enregistrez l'automatisation puis rouvrez-la pour obtenir l'URL et générer le jeton webhook.",

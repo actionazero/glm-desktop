@@ -1,5 +1,5 @@
 import { memo, useMemo, useState } from "react";
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import {
   BookOpen,
   Boxes,
@@ -27,7 +27,13 @@ import { useChatStore } from "../store/chat";
 import { useAppStore } from "../store/app";
 import { useSubagentsStore } from "../store/subagents";
 import { useVoiceStore } from "../store/voice";
+import { useDocumentsStore, type DocumentCitation } from "../store/documents";
 import { translate, type MessageKey } from "../i18n";
+
+function openDocumentCitation(citation: DocumentCitation) {
+  useDocumentsStore.getState().setCitation(citation);
+  useAppStore.getState().setView("documents");
+}
 
 /** Extrait le bot, la mission et l'id du sous-agent d'un appel délégué. */
 function parseDelegation(call: { arguments: string; result: string }): {
@@ -388,7 +394,17 @@ export const MessageItem = memo(function MessageItem({
                   className="message-source message-source--document"
                   key={source.chunkId}
                   title={`${source.path} · chunk ${source.seq + 1}`}
-                  onClick={() => void invoke("documents_open_path", { path: source.path })}
+                  onClick={() =>
+                    openDocumentCitation({
+                      documentId: source.documentId,
+                      path: source.path,
+                      name: source.name,
+                      chunkId: source.chunkId,
+                      seq: source.seq,
+                      page: source.page ?? null,
+                      section: source.section ?? null,
+                    })
+                  }
                 >
                   <FileText size={12} strokeWidth={1.8} />
                   {source.name}
@@ -421,7 +437,17 @@ export const MessageItem = memo(function MessageItem({
                 className="message-source message-source--document"
                 key={source.path}
                 title={source.path}
-                onClick={() => void invoke("documents_open_path", { path: source.path })}
+                onClick={() =>
+                  openDocumentCitation({
+                    documentId: "",
+                    path: source.path,
+                    name: source.name,
+                    chunkId: "",
+                    seq: 0,
+                    page: null,
+                    section: null,
+                  })
+                }
               >
                 <FileText size={12} strokeWidth={1.8} />
                 {source.name}

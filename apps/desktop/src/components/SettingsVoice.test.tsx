@@ -89,4 +89,44 @@ describe("Réglages — Voix Superwhisper", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ouvrir la Conversation" }));
     expect(useAppStore.getState().view).toBe("conversation");
   });
+
+  it("joue un échantillon vocal annulable", async () => {
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === "voice_status") {
+        return {
+          stt: "/usr/bin/superwhisper",
+          tts: "/usr/bin/piper",
+          recorder: "/usr/bin/pw-record",
+          sttReady: true,
+          ttsReady: true,
+        };
+      }
+      if (command === "voice_conversation_status") {
+        return {
+          state: "idle",
+          level: 0,
+          queue: 0,
+          listening: false,
+          speaking: false,
+          lastTranscript: null,
+          bargeIn: null,
+          ttsReady: true,
+        };
+      }
+      if (command === "get_settings") return {};
+      return [];
+    });
+    render(<SettingsView />);
+    const play = await screen.findByTestId("voice-sample-play");
+    fireEvent.click(play);
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("voice_speak_text", {
+        text: "Bonjour, je suis GLM. La synthèse vocale est prête.",
+        voiceId: null,
+      }),
+    );
+    const stopButton = screen.getByTestId("voice-sample-stop");
+    fireEvent.click(stopButton);
+    await waitFor(() => expect(vi.mocked(invoke)).toHaveBeenCalledWith("voice_speak_stop"));
+  });
 });

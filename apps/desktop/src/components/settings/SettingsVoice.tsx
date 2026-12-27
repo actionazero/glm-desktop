@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { errorMessage } from "../../lib/tauri";
 import { Toggle } from "./Toggle";
@@ -5,6 +6,33 @@ import { useSettingsContext } from "./context";
 
 export function SettingsVoice() {
   const { setView, voice, setNotice, t, update, get } = useSettingsContext();
+  const [sampleBusy, setSampleBusy] = useState(false);
+
+  async function playSample() {
+    setSampleBusy(true);
+    try {
+      await invoke("voice_speak_text", {
+        text: t("settings.voice.ttsSample"),
+        voiceId: null,
+      });
+      setNotice(t("settings.voice.ttsPlayed"));
+    } catch (error) {
+      setNotice(errorMessage(error));
+    } finally {
+      setSampleBusy(false);
+    }
+  }
+
+  async function stopSample() {
+    try {
+      await invoke("voice_speak_stop");
+      setNotice(t("settings.voice.ttsStopped"));
+    } catch (error) {
+      setNotice(errorMessage(error));
+    } finally {
+      setSampleBusy(false);
+    }
+  }
 
   return (
     <>
@@ -165,19 +193,21 @@ export function SettingsVoice() {
         type="button"
         className="cta-button"
         style={{ marginLeft: "var(--space-2)" }}
-        disabled={!voice?.ttsReady}
-        onClick={async () => {
-          try {
-            await invoke("speak", {
-              text: t("settings.voice.ttsSample"),
-            });
-            setNotice(t("settings.voice.ttsPlayed"));
-          } catch (error) {
-            setNotice(errorMessage(error));
-          }
-        }}
+        disabled={!voice?.ttsReady || sampleBusy}
+        onClick={() => void playSample()}
+        data-testid="voice-sample-play"
       >
         {t("settings.voice.ttsTest")}
+      </button>
+      <button
+        type="button"
+        className="cta-button"
+        style={{ marginLeft: "var(--space-2)" }}
+        disabled={!voice?.ttsReady}
+        onClick={() => void stopSample()}
+        data-testid="voice-sample-stop"
+      >
+        {t("settings.voice.ttsStop")}
       </button>
       <p className="settings-footnote">{t("settings.voice.hint")}</p>
     </>

@@ -2197,3 +2197,11 @@ body.dots-talk .dot--speaking .dot-mouth {
   font-size: 10px;
   white-space: nowrap;
 }
+
+.plugin-storage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}

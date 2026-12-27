@@ -57,4 +57,23 @@ describe("SettingsPlugins", () => {
       expect(window.localStorage.getItem("glm-plugin-storage:plugin-gallery:theme")).toBeNull(),
     );
   });
+
+  it("affiche l'occupation du stockage et permet de la vider", async () => {
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === "plugins_list") return [plugin];
+      if (command === "plugin_ui_views") return [];
+      return undefined;
+    });
+    window.localStorage.setItem("glm-plugin-storage:plugin-gallery:theme", "dark");
+    render(
+      <SettingsContext.Provider value={{ t: (key: string) => key, locale: "fr" } as never}>
+        <SettingsPlugins />
+      </SettingsContext.Provider>,
+    );
+    const row = await screen.findByTestId("plugin-storage-plugin-gallery");
+    expect(row.textContent).toContain("settings.plugins.storageUsage");
+    fireEvent.click(screen.getByTestId("plugin-clear-storage-plugin-gallery"));
+    expect(window.localStorage.getItem("glm-plugin-storage:plugin-gallery:theme")).toBeNull();
+    await waitFor(() => expect(screen.getByText(/settings\.plugins\.storageCleared/)).toBeTruthy());
+  });
 });

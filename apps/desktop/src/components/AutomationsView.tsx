@@ -28,9 +28,11 @@ import type {
   WebhookDelivery,
   WebhookInfo,
   WebhookStatus,
+  WebhookTestResult,
 } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useAutomationsStore } from "../store/automations";
+import { useMissionsStore } from "../store/missions";
 import { errorMessage } from "../lib/tauri";
 import { translate, type MessageKey } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -175,6 +177,7 @@ function AutomationForm({
   const [webhookBusy, setWebhookBusy] = useState(false);
   const [portInput, setPortInput] = useState("");
   const [deliveries, setDeliveries] = useState<WebhookDelivery[]>([]);
+  const [webhookTest, setWebhookTest] = useState<string | null>(null);
 
   useEffect(() => {
     void invoke<ConnectionView[]>("connections_list")
@@ -231,6 +234,38 @@ function AutomationForm({
       setWebhook(info);
       setPortInput(String(info.port));
       if (status.error) setError(status.error);
+      const recent = await invoke<WebhookDelivery[]>("automation_webhook_deliveries", {
+        id: initial.id,
+        limit: 5,
+      });
+      setDeliveries(Array.isArray(recent) ? recent : []);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setWebhookBusy(false);
+    }
+  }
+
+  async function testWebhook() {
+    if (!initial) return;
+    setWebhookBusy(true);
+    setError(null);
+    setWebhookTest(null);
+    try {
+      const result = await invoke<WebhookTestResult>("automation_webhook_test", {
+        id: initial.id,
+      });
+      setWebhookTest(
+        result.ok
+          ? t("automations.form.webhookTestOk", {
+              status: result.statusCode,
+              duration: result.durationMs,
+            })
+          : t("automations.form.webhookTestFailed", {
+              status: result.statusCode,
+              body: result.body,
+            }),
+      );
       const recent = await invoke<WebhookDelivery[]>("automation_webhook_deliveries", {
         id: initial.id,
         limit: 5,
@@ -651,6 +686,24 @@ function AutomationForm({
                       {t("automations.form.webhookApplyPort")}
                     </button>
                   </div>
+                  <button
+                    type="button"
+                    className="cta-button"
+                    disabled={webhookBusy}
+                    onClick={() => void testWebhook()}
+                    data-testid="webhook-test"
+                  >
+                    {t("automations.form.webhookTest")}
+                  </button>
+                  {webhookTest && (
+                    <p
+                      className="field-hint webhook-test-result"
+                      role="status"
+                      data-testid="webhook-test-result"
+                    >
+                      {webhookTest}
+                    </p>
+                  )}
                   {webhook.token && (
                     <input readOnly value={webhook.token} data-testid="webhook-token" />
                   )}
@@ -731,6 +784,12 @@ function AutomationForm({
   );
 }
 
+function missionIdFromSummary(summary: string | null): string | null {
+  if (!summary) return null;
+  const match = summary.match(/Mission\s+([0-9a-fA-F-]{36})/);
+  return match?.[1] ?? null;
+}
+
 function HistoryPanel({
   automation,
   onClose,
@@ -748,6 +807,13 @@ function HistoryPanel({
   useEffect(() => {
     void loadRuns(automation.id);
   }, [automation.id, loadRuns]);
+
+  function openMission(missionId: string) {
+    onClose();
+    useMissionsStore.setState({ selectedId: missionId });
+    useAppStore.getState().setView("missions");
+    void useMissionsStore.getState().load();
+  }
 
   const filtered = runs.filter((run) => run.automationId === automation.id);
 
@@ -798,6 +864,16 @@ function HistoryPanel({
                 </span>
                 <span className="field-hint">{run.trigger}</span>
                 <span className="run-actions-spacer" />
+                {missionIdFromSummary(run.summary) && (
+                  <button
+                    type="button"
+                    className="text-button"
+                    data-testid={`run-open-mission-${run.id}`}
+                    onClick={() => openMission(missionIdFromSummary(run.summary) ?? "")}
+                  >
+                    {t("automations.openMission")}
+                  </button>
+                )}
                 {(run.status === "running" || run.status === "queued") && (
                   <button
                     type="button"

@@ -483,3 +483,31 @@
   box-sizing: border-box;
   will-change: transform;
 }
+
+.documents-citation {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-m);
+  background: var(--accent-soft);
+  color: var(--text-1);
+  font-size: 12px;
+}
+.documents-citation-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.documents-citation-text span {
+  color: var(--text-2);
+}
+.document-row.is-cited {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  background: var(--accent-soft);
+}

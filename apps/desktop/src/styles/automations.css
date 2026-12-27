@@ -526,3 +526,7 @@
   color: var(--text-3);
   font-style: normal;
 }
+
+.webhook-test-result {
+  color: var(--success);
+}

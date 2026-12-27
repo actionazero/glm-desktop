@@ -139,6 +139,9 @@ async function installMock(page: Page, scenario: Scenario) {
               token: "sk-glm-e2e-token",
             };
           }
+          if (cmd === "automation_webhook_test") {
+            return { statusCode: 202, ok: true, durationMs: 9, body: "{}" };
+          }
           if (cmd === "automation_webhook_deliveries") {
             return [
               {
@@ -423,6 +426,11 @@ test("webhook local — statut global, statut dans la fiche et port à chaud", a
   await expect(page.getByTestId("webhook-runtime-status")).toContainText("39000");
   await expect(page.getByTestId("webhook-deliveries")).toContainText("HTTP 202");
   await expect(page.getByTestId("webhook-deliveries")).toContainText("run-e2e-1");
+  await page.getByTestId("webhook-test").click();
+  await expect
+    .poll(async () => (await callsFor(page, "automation_webhook_test"))[0]?.args)
+    .toEqual({ id: "auto-hook" });
+  await expect(page.getByTestId("webhook-test-result")).toContainText("HTTP 202");
 });
 
 test("rotation de clé age — bundle .glmbackup et coffre local", async ({ page }) => {

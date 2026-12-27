@@ -1176,6 +1176,36 @@ la flotte) sont désormais câblés côté UI.
   `lib/vault.ts` avec mocks E2E et tests unitaires/E2E.
 
 
+## 2.34.0 — Aperçu de plan, audit API, citations RAG et finitions
+
+- Missions : commandes `mission_plan_preview` (validation du dépôt Git,
+  planificateur + critique LLM sans worktree, calcul `requiresVerification`
+  via `plan_changes_code`) et `mission_start` (lancement direct depuis
+  l'interface). La vue Missions ouvre une modale d'aperçu (objectif, dépôt,
+  acceptation, vérification), affiche les tâches et la critique et interdit le
+  lancement sans commande de vérification lorsque le plan modifie du code.
+- Automatisations : `automation_webhook_test` envoie une requête HTTP POST
+  réelle sur la boucle locale avec `X-GLM-Token` (payload `event=test`),
+  mesurée et retournée (`WebhookTestResult`), ce qui alimente livraisons et
+  audit ; l'historique des runs extrait l'identifiant de mission du résumé
+  (`Mission <uuid> …`) et propose « Ouvrir la mission ».
+- API : `Backend::record_audit` / `audit_events` et middleware `track_request`
+  enregistrent chaque appel (hors `/health` et `/v1/audit`) dans le journal
+  d'audit scellé (`category = "api"`, méthode + route, statut, durée, libellé
+  de jeton), exposé par `GET /v1/audit?limit=` (portée read). Le filtre
+  Sécurité de l'UI Audit classe les événements `api`.
+- Plugins : Réglages → Plugins affiche `pluginStorageTotal` par plugin
+  (`N / 50000` caractères) et un bouton « Vider le stockage »
+  (`clearPluginStorage`) ; un compteur de rafraîchissement met à jour l'UI.
+- Voix : l'échantillon de Réglages → Voix passe par `voice_speak_text`
+  (lecture annulable, config voix/vitesse courante) avec bouton
+  `voice_speak_stop`.
+- RAG : `useDocumentsStore.citation` mémorise la source cliquée
+  (`documentId`, `path`, `chunkId`, page/section) ; `MessageItem` bascule sur
+  la vue Documents et `DocumentsView` affiche un bandeau de citation, surligne
+  et défile jusqu'au document cité (`is-cited`, virtualiseur ou
+  `scrollIntoView`), avec bouton d'ouverture externe.
+
 ## 2.33.0 — Recherche actionnable, missions et webhooks
 
 - Recherche de messages : `useChatStore.pendingMessage` + `jumpToMessage`

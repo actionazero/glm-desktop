@@ -264,6 +264,17 @@ pub trait Backend: Send + Sync {
 
     /// Persiste les compteurs d'usage.
     fn save_usage(&self, _usage: &HashMap<String, TokenUsage>) {}
+
+    /// Enregistre un événement d'audit applicatif (les backends sans base
+    /// ignorent l'appel).
+    fn record_audit(&self, _category: &str, _action: &str, _detail: &str) {}
+
+    /// Derniers événements d'audit (journal scellé).
+    async fn audit_events(&self, _limit: u32) -> Result<Value, ChatError> {
+        Err(ChatError::InvalidRequest(
+            "Journal d'audit non disponible dans ce backend.".into(),
+        ))
+    }
 }
 
 /// Portées des jetons Bearer.
@@ -626,6 +637,7 @@ fn router(backend: Arc<dyn Backend>, config: ServerConfig, bind: String) -> Rout
         .route("/v1/automations/{id}", get(automation_get))
         .route("/v1/automations/{id}/run", post(run_automation))
         .route("/v1/usage", get(usage))
+        .route("/v1/audit", get(audit_log))
         .layer(middleware::from_fn_with_state(state.clone(), track_request))
         .with_state(state)
 }
@@ -637,6 +649,8 @@ async fn track_request(
     next: Next,
 ) -> Response {
     let path = request.uri().path().to_string();
+    let method = request.method().as_str().to_string();
+    let started = std::time::Instant::now();
     let label = match token_label(&state, request.headers()) {
         Some(label) => Some(label),
         None if state.tokens.is_empty() => Some("local".to_string()),
@@ -644,7 +658,7 @@ async fn track_request(
     };
     let response = next.run(request).await;
     if path != "/health" {
-        if let Some(label) = label {
+        if let Some(label) = label.as_deref() {
             {
                 if let Ok(mut usage) = state.usage.lock() {
                     let scopes: HashSet<String> = state
@@ -653,20 +667,34 @@ async fn track_request(
                         .find(|entry| entry.label == label)
                         .map(|entry| entry.scopes.clone())
                         .unwrap_or_else(|| SCOPES.iter().map(|scope| scope.to_string()).collect());
-                    let entry = usage.entry(label).or_insert_with(|| TokenUsage {
-                        scopes: {
-                            let mut list = scopes.iter().cloned().collect::<Vec<_>>();
-                            list.sort();
-                            list
-                        },
-                        ..TokenUsage::default()
-                    });
+                    let entry = usage
+                        .entry(label.to_string())
+                        .or_insert_with(|| TokenUsage {
+                            scopes: {
+                                let mut list = scopes.iter().cloned().collect::<Vec<_>>();
+                                list.sort();
+                                list
+                            },
+                            ..TokenUsage::default()
+                        });
                     entry.requests = entry.requests.saturating_add(1);
-                    *entry.endpoints.entry(path).or_default() += 1;
+                    *entry.endpoints.entry(path.clone()).or_default() += 1;
                     entry.last_used_at = Some(epoch_seconds());
                 }
             }
             persist_usage(&state);
+        }
+        if path != "/v1/audit" {
+            let status = response.status().as_u16();
+            state.backend.record_audit(
+                "api",
+                &format!("{method} {path}"),
+                &format!(
+                    "HTTP {status} · {} ms · jeton {}",
+                    started.elapsed().as_millis(),
+                    label.as_deref().unwrap_or("inconnu")
+                ),
+            );
         }
     }
     response
@@ -2647,6 +2675,28 @@ async fn run_automation(
         return error.into_response();
     }
     let result = state.backend.run_automation(&id).await;
+    backend_json(result, &state, &auth)
+}
+
+async fn audit_log(
+    State(state): State<Arc<ServerState>>,
+    connect: ConnectInfo<PeerAddr>,
+    headers: HeaderMap,
+    Query(params): Query<HashMap<String, String>>,
+) -> Response {
+    let auth = match authorize(&state, &headers, connect.0.ip()) {
+        Ok(auth) => auth,
+        Err(error) => return error.into_response(),
+    };
+    if let Err(error) = require_scope(&auth, "read") {
+        return error.into_response();
+    }
+    let limit = params
+        .get("limit")
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(50)
+        .clamp(1, 500);
+    let result = state.backend.audit_events(limit).await;
     backend_json(result, &state, &auth)
 }
 

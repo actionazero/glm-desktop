@@ -2,10 +2,135 @@
 
 use std::process::Command;
 
+use serde::Serialize;
 use tauri::State;
 
 use crate::mission_runtime::{MissionDetail, MissionState, MissionSummary};
 use crate::state::AppState;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MissionPlanTaskPreview {
+    pub id: String,
+    pub agent_id: String,
+    pub prompt: String,
+    pub depends_on: Vec<String>,
+    pub files_scope: Vec<String>,
+    pub acceptance: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MissionPlanPreview {
+    pub goal: String,
+    pub repo: String,
+    pub acceptance: String,
+    pub integration_strategy: String,
+    pub tasks: Vec<MissionPlanTaskPreview>,
+    pub critique: Option<crate::fleet_planner::PlanCritique>,
+    pub requires_verification: bool,
+}
+
+fn validate_git_repo(repo: &str) -> Result<(), String> {
+    let path = std::path::Path::new(repo);
+    if !path.is_dir() {
+        return Err("Dossier de dépôt introuvable.".into());
+    }
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(path)
+        .args(["rev-parse", "--is-inside-work-tree"])
+        .output()
+        .map_err(|error| format!("Dépôt invalide : {error}"))?;
+    if !output.status.success() || String::from_utf8_lossy(&output.stdout).trim() != "true" {
+        return Err("Le dépôt cible doit être un dossier Git valide.".into());
+    }
+    Ok(())
+}
+
+/// Planifie puis critique une mission sans créer de worktree ni lancer d'agents.
+#[tauri::command(async)]
+pub async fn mission_plan_preview(
+    state: State<'_, AppState>,
+    goal: String,
+    repo: String,
+    acceptance: Option<String>,
+) -> Result<MissionPlanPreview, String> {
+    let goal = goal.trim();
+    let repo = repo.trim();
+    if goal.is_empty() {
+        return Err("Objectif requis pour prévisualiser le plan.".into());
+    }
+    if repo.is_empty() {
+        return Err("Dépôt requis pour prévisualiser le plan.".into());
+    }
+    validate_git_repo(repo)?;
+    let acceptance = acceptance.unwrap_or_default().trim().to_string();
+    let planning_goal = if acceptance.is_empty() {
+        goal.to_string()
+    } else {
+        format!("{goal}\n\nCritères d'acceptation : {acceptance}")
+    };
+    let (plan, critique) =
+        crate::missions::plan_for_mission_with_critique(&state, &planning_goal, repo, None).await?;
+    let requires_verification = crate::mission_runtime::plan_changes_code(&state, &plan);
+    Ok(MissionPlanPreview {
+        goal: goal.to_string(),
+        repo: repo.to_string(),
+        acceptance,
+        integration_strategy: plan.integration_strategy,
+        tasks: plan
+            .tasks
+            .into_iter()
+            .map(|task| MissionPlanTaskPreview {
+                id: task.id,
+                agent_id: task.agent_id,
+                prompt: task.prompt,
+                depends_on: task.depends_on,
+                files_scope: task.files_scope,
+                acceptance: task.acceptance,
+            })
+            .collect(),
+        critique,
+        requires_verification,
+    })
+}
+
+/// Lance directement une mission interne depuis l'interface (aperçu de plan).
+#[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
+pub async fn mission_start(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    goal: String,
+    repo: String,
+    acceptance: Option<String>,
+    verify_command: Option<String>,
+    budget_usd: Option<f64>,
+) -> Result<MissionDetail, String> {
+    let goal = goal.trim();
+    let repo = repo.trim();
+    if goal.is_empty() {
+        return Err("Objectif requis.".into());
+    }
+    if repo.is_empty() {
+        return Err("Dépôt requis.".into());
+    }
+    validate_git_repo(repo)?;
+    let mission = state
+        .missions
+        .start(
+            app,
+            state.inner().clone(),
+            goal.to_string(),
+            acceptance.unwrap_or_default().trim().to_string(),
+            verify_command.filter(|value| !value.trim().is_empty()),
+            repo.to_string(),
+            budget_usd,
+        )
+        .await?;
+    Ok(mission.detail(&state.db))
+}
 
 #[tauri::command(async)]
 pub fn missions_list(state: State<'_, AppState>) -> Result<Vec<MissionSummary>, String> {
@@ -733,5 +858,24 @@ mod tests {
         assert!(html.contains("Créée &amp; prête"));
         assert!(html.contains("+ligne"));
         assert!(!html.contains("<script>alert"));
+    }
+
+    #[test]
+    fn git_repo_validation_accepts_git_directory_and_rejects_others() {
+        let dir = tempfile::tempdir().expect("dir");
+        let path = dir.path().to_string_lossy().into_owned();
+        assert!(validate_git_repo(&path).is_err());
+        let status = Command::new("git")
+            .arg("-C")
+            .arg(dir.path())
+            .args(["init", "-q"])
+            .status()
+            .expect("git init");
+        assert!(status.success());
+        assert!(validate_git_repo(&path).is_ok());
+        assert!(validate_git_repo("/chemin/inexistant").is_err());
+        let empty = dir.path().join("fichier");
+        std::fs::write(&empty, "x").expect("file");
+        assert!(validate_git_repo(&empty.to_string_lossy()).is_err());
     }
 }

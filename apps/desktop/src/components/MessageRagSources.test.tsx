@@ -5,6 +5,7 @@ import type { ChatMessage } from "@glm/shared";
 import { MessageItem } from "./MessageItem";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
+import { useDocumentsStore } from "../store/documents";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async () => undefined),
@@ -25,7 +26,8 @@ const MESSAGE: ChatMessage = {
 };
 
 beforeEach(() => {
-  useAppStore.setState({ locale: "fr" });
+  useAppStore.setState({ locale: "fr", view: "chat" });
+  useDocumentsStore.setState({ citation: null });
   useChatStore.setState({
     status: "idle",
     voice: null,
@@ -53,7 +55,7 @@ afterEach(() => {
 });
 
 describe("MessageItem — sources auto-RAG", () => {
-  it("affiche le titre du document, le chunk et ouvre le fichier au clic", async () => {
+  it("affiche le titre du document, le chunk et ouvre la vue Documents sur la citation", async () => {
     render(<MessageItem message={MESSAGE} />);
     expect(screen.getByText("Sources auto-RAG")).toBeTruthy();
     const source = screen.getByRole("button", {
@@ -62,11 +64,15 @@ describe("MessageItem — sources auto-RAG", () => {
     expect(source.textContent).toContain("#3");
     expect(source.getAttribute("title")).toContain("/tmp/guide.pdf");
     fireEvent.click(source);
-    await waitFor(() =>
-      expect(vi.mocked(invoke)).toHaveBeenCalledWith("documents_open_path", {
-        path: "/tmp/guide.pdf",
-      }),
-    );
+    await waitFor(() => expect(useAppStore.getState().view).toBe("documents"));
+    expect(useDocumentsStore.getState().citation).toMatchObject({
+      documentId: "doc-1",
+      path: "/tmp/guide.pdf",
+      chunkId: "chunk-2",
+      seq: 2,
+      page: 4,
+      section: "Installation",
+    });
   });
 
   it("n'affiche aucune source sans auto-RAG", () => {

@@ -8,7 +8,21 @@ GLM Desktop is an MIT-licensed Linux desktop application built with **Tauri 2, R
 It goes beyond chat: persistent missions, a fleet of headless CLI agents, supervised approvals,
 local model VRAM tiers and a signed supply chain.
 
-## What's new in 2.33.0
+## What's new in 2.34.0
+
+- **Dry-run mission plan preview**: preview the planner output and LLM critique without creating a
+  worktree or starting agents, then launch the mission directly from the preview modal.
+- **Testable webhooks & traceable runs**: a Test webhook button sends a real loopback HTTP request
+  with the stored token (delivery + audit recorded); mission automation runs expose an Open mission
+  link in the history panel.
+- **Plugin storage management**: Settings → Plugins shows namespaced storage usage per plugin and a
+  Clear storage button.
+- **API call audit**: every non-health API request is recorded in the sealed audit log
+  (`category = "api"`, Security filter) and exposed by `GET /v1/audit?limit=` (read scope).
+- **Voice & RAG UX**: voice settings sample playback with a stop button; RAG/document citations open
+  the Documents view on the cited document and chunk with a highlighted citation banner.
+
+### 2.33.0
 
 - **Actionable message search**: clicking a result opens the session, scrolls to the matched message
   and highlights it; a Clear filters button resets period/session filters.
@@ -183,7 +197,7 @@ with a local Flatpak build.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.33.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.34.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor
 ```

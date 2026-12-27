@@ -29,6 +29,7 @@ import type {
 import { IPC_EVENTS } from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { errorMessage, inTauri } from "../lib/tauri";
+import { useDocumentsStore } from "../store/documents";
 import { VIRTUALIZE_THRESHOLD, useScrollMargin } from "../lib/virtualList";
 import { translate, type MessageKey } from "../i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -97,6 +98,8 @@ export function DocumentsView() {
   const [dragActive, setDragActive] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<DocumentRecord | null>(null);
   const [progress, setProgress] = useState<Record<string, DocumentProgress>>({});
+  const citation = useDocumentsStore((state) => state.citation);
+  const clearCitation = useDocumentsStore((state) => state.clearCitation);
 
   const refresh = useCallback(async () => {
     try {
@@ -117,6 +120,47 @@ export function DocumentsView() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  const virtualizeList = documents.length > VIRTUALIZE_THRESHOLD;
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const scrollMargin = useScrollMargin(
+    scrollRef,
+    listRef,
+    virtualizeList,
+    `${documents.length}:${loading}:${results.length}`,
+  );
+  const virtualizer = useVirtualizer({
+    enabled: virtualizeList,
+    count: documents.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 70,
+    overscan: 6,
+    scrollMargin,
+    getItemKey: (index) => documents[index]?.id ?? index,
+    initialRect: { width: 1000, height: 720 },
+  });
+
+  useEffect(() => {
+    if (!citation) return;
+    const index = documents.findIndex(
+      (document) =>
+        (citation.documentId && document.id === citation.documentId) ||
+        document.path === citation.path,
+    );
+    if (index < 0) return;
+    const timer = window.setTimeout(() => {
+      if (virtualizeList) {
+        virtualizer.scrollToIndex(index, { align: "center", behavior: "smooth" });
+      } else {
+        const row = listRef.current?.querySelector(
+          `[data-document-index="${index}"]`,
+        ) as HTMLElement | null;
+        row?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      }
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [citation, documents, virtualizeList, virtualizer]);
 
   useEffect(() => {
     if (!notice) return;
@@ -296,37 +340,23 @@ export function DocumentsView() {
     [documents],
   );
 
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
-  const virtualizeList = documents.length > VIRTUALIZE_THRESHOLD;
-  const scrollMargin = useScrollMargin(
-    scrollRef,
-    listRef,
-    virtualizeList,
-    `${documents.length}:${loading}:${results.length}`,
-  );
-  const virtualizer = useVirtualizer({
-    enabled: virtualizeList,
-    count: documents.length,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: () => 70,
-    overscan: 6,
-    scrollMargin,
-    getItemKey: (index) => documents[index]?.id ?? index,
-    initialRect: { width: 1000, height: 720 },
-  });
-
   function renderDocumentRow(
     document: DocumentRecord,
-    virtual?: { index: number; style: CSSProperties },
+    index: number,
+    virtual?: { style: CSSProperties },
   ) {
     const live = progress[document.id];
     const status = live?.status ?? document.status;
+    const cited =
+      Boolean(citation) &&
+      ((citation?.documentId && citation.documentId === document.id) ||
+        citation?.path === document.path);
     return (
       <li
-        className="document-row"
+        className={`document-row ${cited ? "is-cited" : ""}`}
         key={document.id}
-        data-index={virtual?.index}
+        data-index={virtual ? index : undefined}
+        data-document-index={index}
         ref={virtual ? virtualizer.measureElement : undefined}
         style={virtual?.style}
       >
@@ -447,6 +477,36 @@ export function DocumentsView() {
           <p className="documents-notice" role="status">
             {notice}
           </p>
+        )}
+        {citation && (
+          <div className="documents-citation" data-testid="document-citation" role="status">
+            <FileText size={15} strokeWidth={1.7} />
+            <div className="documents-citation-text">
+              <strong>{t("documents.citationTitle")}</strong>
+              <span>
+                {citation.name}
+                {locationLabel(citation.page, citation.section)
+                  ? ` · ${locationLabel(citation.page, citation.section)}`
+                  : ""}
+                {citation.chunkId || citation.seq > 0 ? ` · chunk #${citation.seq + 1}` : ""}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="cta-button"
+              onClick={() => void openDocument(citation.path)}
+            >
+              {t("documents.open")}
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={t("common.close")}
+              onClick={clearCitation}
+            >
+              <X size={15} strokeWidth={1.6} />
+            </button>
+          </div>
         )}
 
         <section className="documents-stats" aria-label={t("documents.title")}>
@@ -590,8 +650,7 @@ export function DocumentsView() {
               {virtualizer.getVirtualItems().map((item) => {
                 const document = documents[item.index];
                 if (!document) return null;
-                return renderDocumentRow(document, {
-                  index: item.index,
+                return renderDocumentRow(document, item.index, {
                   style: {
                     position: "absolute",
                     top: 0,
@@ -604,7 +663,7 @@ export function DocumentsView() {
             </ul>
           ) : (
             <ul ref={listRef} className="document-rows">
-              {documents.map((document) => renderDocumentRow(document))}
+              {documents.map((document, index) => renderDocumentRow(document, index))}
             </ul>
           )}
         </section>

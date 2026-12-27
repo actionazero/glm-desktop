@@ -5,6 +5,7 @@ import type { AutomationRecord, AutomationRun, PromptItem } from "@glm/shared";
 import { AutomationsView } from "./AutomationsView";
 import { useAppStore } from "../store/app";
 import { useAutomationsStore } from "../store/automations";
+import { useMissionsStore } from "../store/missions";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -299,6 +300,8 @@ describe("AutomationsView", () => {
             error: null,
           };
         }
+        case "automation_webhook_test":
+          return { statusCode: 202, ok: true, durationMs: 8, body: "{}" };
         case "automation_webhook_token_reset":
           return {
             url: `http://127.0.0.1:${currentPort}/webhook/auto-webhook`,
@@ -352,5 +355,56 @@ describe("AutomationsView", () => {
     );
     expect(screen.getByTestId("webhook-deliveries").textContent).toContain("HTTP 202");
     expect(screen.getByTestId("webhook-deliveries").textContent).toContain("run-e2e-1");
+    fireEvent.click(screen.getByTestId("webhook-test"));
+    await waitFor(() =>
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("automation_webhook_test", {
+        id: "auto-webhook",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("webhook-test-result").textContent).toContain("HTTP 202"),
+    );
+  });
+
+  it("ouvre la mission liée depuis l'historique d'une action mission", async () => {
+    const missionId = "12345678-1234-1234-1234-123456789abc";
+    automations = [
+      automation({
+        id: "auto-mission",
+        actionKind: "mission",
+        actionConfig: { repo: "/repo", goal: "Corriger" },
+      }),
+    ];
+    runs = [
+      run({
+        id: "run-mission",
+        automationId: "auto-mission",
+        summary: `Mission ${missionId} lancée : Corriger`,
+      }),
+    ];
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      switch (command) {
+        case "automations_list":
+          return automations;
+        case "automation_runs_list":
+          return runs;
+        case "automation_webhook_status":
+          return { configuredPort: 38761, activePort: 38761, running: true, error: null };
+        case "missions_list":
+          return [{ id: missionId }];
+        case "mission_detail":
+          return null;
+        default:
+          return [];
+      }
+    });
+    render(<AutomationsView />);
+    await waitFor(() => expect(screen.getByText("Veille quotidienne")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /Historique/ }));
+    const link = await screen.findByTestId("run-open-mission-run-mission");
+    fireEvent.click(link);
+    await waitFor(() => expect(useAppStore.getState().view).toBe("missions"));
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("missions_list");
+    expect(useMissionsStore.getState().selectedId).toBe(missionId);
   });
 });

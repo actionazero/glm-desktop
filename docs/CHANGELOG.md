@@ -2,6 +2,59 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.34.0] — 2026-12-27
+
+### Ajouté
+- **Missions — aperçu de plan à blanc** : commande `mission_plan_preview`
+  (validation du dépôt Git, planificateur + critique LLM sans créer de
+  worktree ni lancer d'agents, calcul `requiresVerification`) et commande
+  `mission_start` pour lancer directement depuis la modale « Aperçu du plan »
+  de la vue Missions (objectif, dépôt, acceptation, vérification ; garde-fou
+  de commande de vérification si le plan modifie du code).
+- **Automatisations** : bouton « Tester le webhook » (`automation_webhook_test`)
+  qui envoie une requête HTTP POST réelle sur la boucle locale avec le jeton
+  `X-GLM-Token` (livraison + audit enregistrés, résultat HTTP/durée affiché) ;
+  lien « Ouvrir la mission » dans l'historique des runs d'action mission à
+  partir de l'identifiant extrait du résumé.
+- **Plugins** : Réglages → Plugins affiche l'occupation du stockage namespacé
+  par plugin (`pluginStorageTotal`, quota 50 000 caractères) et un bouton
+  « Vider le stockage » (`clearPluginStorage`).
+- **API headless — audit des appels** : chaque appel API hors `/health` et
+  `/v1/audit` est enregistré dans le journal d'audit scellé
+  (`category = "api"`, méthode + route, statut HTTP, durée, libellé du jeton,
+  jamais le secret) ; nouvel endpoint `GET /v1/audit?limit=` (portée `read`) ;
+  le filtre Sécurité de l'UI Audit classe les événements `api`.
+- **Voix** : Réglages → Voix lit un échantillon avec la voix et la vitesse
+  configurées via `voice_speak_text` (lecture annulable) et ajoute un bouton
+  d'arrêt `voice_speak_stop`.
+- **RAG** : les sources auto-RAG et documentaires sont cliquables et ouvrent
+  la vue Documents sur le document cité (`useDocumentsStore.citation`) avec
+  bandeau de citation, chunk/page/section et ligne surlignée, bouton
+  d'ouverture externe conservé dans le bandeau.
+
+### Modifié
+- OpenAPI 3.1 (`docs/openapi.yaml`), `docs/HEADLESS.md`,
+  `docs/ARCHITECTURE.md`, README FR/EN, manuel/PDF et pages `.io` mis à jour ;
+  nouveau test Rust de validation de dépôt Git, tests Vitest et E2E 2.34.
+
+### Vérifié
+- `cargo test --workspace` : **767 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (374 tests) OK ;
+  `pnpm e2e` (49 tests) OK ; audits `cargo audit`, `cargo deny check`,
+  `pnpm audit --prod --audit-level=high` OK.
+- SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
+
+### Assets
+- `glm-desktop-2.34.0-1-x86_64.pkg.tar.zst` (SHA256 à compléter) ;
+- `GLM-Desktop_2.34.0_amd64.AppImage` (SHA256 à compléter) ;
+- `glm-desktop-2.34.0.cdx.json` (SBOM CycloneDX 1.5), inclus dans
+  `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.34.0-1-x86_64.pkg.tar.zst.minisig`, `SHA256SUMS` et
+  signatures GPG `.asc`.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.34.0-1 (à compléter).
+
 ## [2.33.0] — 2026-12-27
 
 ### Ajouté

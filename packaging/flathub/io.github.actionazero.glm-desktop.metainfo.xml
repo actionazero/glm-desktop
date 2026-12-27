@@ -85,6 +85,17 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.34.0" date="2026-12-27">
+      <description>
+        <ul>
+          <li>Mission dry-run plan preview (planner + LLM critique without worktree) and direct launch</li>
+          <li>Webhook test button over real loopback HTTP and Open mission link from automation run history</li>
+          <li>Plugin storage usage display and Clear storage button in Settings → Plugins</li>
+          <li>API server audit logging (category api, filter Security) and GET /v1/audit endpoint</li>
+          <li>Voice sample playback with stop button, clickable RAG citations opening Documents on the cited chunk</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.33.0" date="2026-12-27">
       <description>
         <ul>

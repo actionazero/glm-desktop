@@ -71,7 +71,8 @@ export function buildJournal(
       securityRelevant:
         event.category === "security" ||
         event.category === "approval" ||
-        event.category === "webhook",
+        event.category === "webhook" ||
+        event.category === "api",
     });
   }
   for (const call of toolCalls) {

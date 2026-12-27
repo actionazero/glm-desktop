@@ -901,6 +901,25 @@ export interface MissionDetail {
   review?: MergeReview | null;
 }
 
+export interface MissionPlanTaskPreview {
+  id: string;
+  agentId: string;
+  prompt: string;
+  dependsOn: string[];
+  filesScope: string[];
+  acceptance: string;
+}
+
+export interface MissionPlanPreview {
+  goal: string;
+  repo: string;
+  acceptance: string;
+  integrationStrategy: string;
+  tasks: MissionPlanTaskPreview[];
+  critique: PlanCritique | null;
+  requiresVerification: boolean;
+}
+
 export interface PlanCritique {
   verdict: string;
   summary: string;
@@ -1427,6 +1446,13 @@ export interface WebhookStatus {
   activePort: number | null;
   running: boolean;
   error: string | null;
+}
+
+export interface WebhookTestResult {
+  statusCode: number;
+  ok: boolean;
+  durationMs: number;
+  body: string;
 }
 
 export interface WebhookDelivery {

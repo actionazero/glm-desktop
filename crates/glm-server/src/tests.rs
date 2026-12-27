@@ -22,6 +22,7 @@ struct MockBackend {
     last_messages: Mutex<Option<Vec<Message>>>,
     last_tools: Mutex<Option<Vec<ToolDefinition>>>,
     persisted_usage: Mutex<HashMap<String, TokenUsage>>,
+    audit: Mutex<Vec<Value>>,
 }
 
 #[async_trait]
@@ -213,6 +214,26 @@ impl Backend for MockBackend {
         if let Ok(mut persisted) = self.persisted_usage.lock() {
             *persisted = usage.clone();
         }
+    }
+
+    fn record_audit(&self, category: &str, action: &str, detail: &str) {
+        if let Ok(mut audit) = self.audit.lock() {
+            audit.push(json!({
+                "category": category,
+                "action": action,
+                "detail": detail,
+            }));
+        }
+    }
+
+    async fn audit_events(&self, limit: u32) -> Result<Value, ChatError> {
+        let events = self
+            .audit
+            .lock()
+            .map(|audit| audit.clone())
+            .unwrap_or_default();
+        let events: Vec<Value> = events.into_iter().rev().take(limit as usize).collect();
+        Ok(json!({ "events": events }))
     }
 }
 
@@ -1823,6 +1844,42 @@ async fn scoped_tokens_restrict_routes_and_usage_is_per_token() {
     assert_eq!(snippet.status(), StatusCode::OK);
     let snippet: Value = snippet.json().await.expect("snippet json");
     assert_eq!(snippet.get("maxLines").and_then(Value::as_u64), Some(12));
+
+    let audit_forbidden = client
+        .get(server.url("/v1/audit"))
+        .bearer_auth("writer-token")
+        .send()
+        .await
+        .expect("audit forbidden");
+    assert_eq!(audit_forbidden.status(), StatusCode::FORBIDDEN);
+    let audit = client
+        .get(server.url("/v1/audit?limit=500"))
+        .bearer_auth("read-only-token")
+        .send()
+        .await
+        .expect("audit");
+    assert_eq!(audit.status(), StatusCode::OK);
+    let audit: Value = audit.json().await.expect("audit json");
+    let events = audit
+        .get("events")
+        .and_then(Value::as_array)
+        .expect("events");
+    assert!(
+        events.iter().any(|event| {
+            event.get("category").and_then(Value::as_str) == Some("api")
+                && event
+                    .get("action")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .contains("/v1/models")
+        }),
+        "événements audit : {events:?}"
+    );
+    assert!(events.iter().all(|event| !event
+        .get("detail")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .contains("read-only-token")));
     server.stop().await;
 }
 

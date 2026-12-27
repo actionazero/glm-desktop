@@ -5,8 +5,8 @@ use tauri::{AppHandle, State};
 
 use crate::automations::{
     self, clear_webhook_token, generate_webhook_token, next_scheduled_run, parse_trigger,
-    webhook_port, webhook_token_configured, webhook_url, TriggerSpec, WebhookStatus,
-    WEBHOOK_PORT_KEY,
+    webhook_port, webhook_token_account, webhook_token_configured, webhook_url, TriggerSpec,
+    WebhookStatus, WEBHOOK_PORT_KEY,
 };
 use crate::state::AppState;
 
@@ -227,6 +227,71 @@ pub fn automation_webhook_deliveries(
         .db
         .list_webhook_deliveries(&id, limit.unwrap_or(10))
         .map_err(|error| error.to_string())
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookTestResult {
+    pub status_code: u16,
+    pub ok: bool,
+    pub duration_ms: i64,
+    pub body: String,
+}
+
+/// Envoie une requête HTTP locale réelle au webhook (jeton inclus) pour
+/// vérifier de bout en bout le serveur, l'authentification et le déclenchement.
+#[tauri::command(async)]
+pub async fn automation_webhook_test(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<WebhookTestResult, String> {
+    let automation = state
+        .db
+        .get_automation(&id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Automatisation introuvable.".to_string())?;
+    if automation.trigger_kind != "webhook" {
+        return Err("Cette automatisation n'est pas un webhook.".into());
+    }
+    if !automation.enabled {
+        return Err("Activez l'automatisation avant de tester le webhook.".into());
+    }
+    let token = crate::secrets::load(&webhook_token_account(&id))
+        .map_err(|error| error.to_string())?
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| "Jeton webhook non configuré : générez-le d'abord.".to_string())?;
+    let url = webhook_url(webhook_port(&state.db), &id);
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .map_err(|error| format!("Client HTTP : {error}"))?;
+    let started = std::time::Instant::now();
+    let response = client
+        .post(&url)
+        .header("X-GLM-Token", token)
+        .json(&serde_json::json!({
+            "event": "test",
+            "source": "glm-desktop",
+            "automationId": id,
+            "sentAt": glm_memory::now_ms(),
+        }))
+        .send()
+        .await
+        .map_err(|error| format!("Serveur webhook injoignable ({url}) : {error}"))?;
+    let status = response.status();
+    let body = response
+        .text()
+        .await
+        .unwrap_or_default()
+        .chars()
+        .take(500)
+        .collect::<String>();
+    Ok(WebhookTestResult {
+        status_code: status.as_u16(),
+        ok: status.is_success(),
+        duration_ms: started.elapsed().as_millis() as i64,
+        body,
+    })
 }
 
 #[tauri::command(async)]

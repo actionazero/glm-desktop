@@ -241,7 +241,7 @@ fn write_capable_role(state: &AppState, agent_id: &str) -> bool {
         .is_some_and(|preset| preset.tools.iter().any(|tool| WRITE_TOOLS.contains(tool)))
 }
 
-fn plan_changes_code(state: &AppState, plan: &FleetPlan) -> bool {
+pub(crate) fn plan_changes_code(state: &AppState, plan: &FleetPlan) -> bool {
     plan.tasks
         .iter()
         .any(|task| !task.files_scope.is_empty() || write_capable_role(state, &task.agent_id))

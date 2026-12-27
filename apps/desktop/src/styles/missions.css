@@ -850,3 +850,55 @@
   gap: 8px;
   margin-top: 8px;
 }
+
+.missions-head-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.modal--plan-preview {
+  width: min(960px, 94vw);
+}
+.mission-plan-preview-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mission-plan-preview-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.mission-plan-preview-result {
+  margin-top: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.mission-plan-preview-tasks {
+  margin: 8px 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+}
+.mission-plan-preview-tasks li header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.mission-plan-preview-tasks li p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
+.mission-plan-preview-critique {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-2);
+}
+.mission-plan-preview-critique h4 {
+  margin: 0 0 4px;
+}

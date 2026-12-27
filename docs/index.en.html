@@ -6,7 +6,7 @@
     <title>GLM Desktop — Local-first AI workspace for Linux (Omarchy &amp; BigLinux)</title>
     <meta
       name="description"
-      content="GLM Desktop 2.33.0: local-first AI workspace for Linux. Actionable message search with highlight jump, Missions 4.0 (clickable findings to Studio, remaining failures panel, plan critique, diff review, per-task resume), useful webhooks (sanitized JSON payload context, delivery history, audit log, hot port change), headless API (full code_search relations, mission detail/cancel, automation detail, persisted usage, OpenAPI), Plugin UI API v1 (storage quota, clear command, example), SQLite schema v42 (docstrings, webhook deliveries), 12-group palette with quick actions, 62 agent tools, Code/RAG references, age key rotation, iframe-sandboxed Minisign plugin UI, local and multi-recipient age vault, 17-agent CLI fleet, 15 connectors, MCP gateway, voice, Computer Use and signed releases."
+      content="GLM Desktop 2.34.0: local-first AI workspace for Linux. Dry-run mission plan preview with direct launch, testable loopback webhooks with payload context/deliveries/audit and run-to-mission links, plugin storage usage and purge, API call audit with GET /v1/audit, voice sample with stop, clickable RAG citations opening Documents on the cited chunk, actionable message search, Missions 4.0, headless API, Plugin UI API v1, SQLite schema v42, 12-group palette with quick actions, 62 agent tools, Code/RAG, age key rotation, iframe-sandboxed Minisign plugin UI, age vault, 17-agent CLI fleet, 15 connectors, MCP gateway, voice, Computer Use and signed releases."
     />
     <meta name="theme-color" content="#07090c" />
     <link
@@ -331,7 +331,7 @@
     <main>
       <section class="hero" id="top">
         <div class="container">
-          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.33.0</span>
+          <span class="eyebrow"><span class="dot"></span> Local-first · Linux · Omarchy &amp; BigLinux (KDE Plasma) · v2.34.0</span>
           <h1>Your local AI workspace,<br /><span class="grad">private by default.</span></h1>
           <p class="lead">
             Supervised missions with per-mission budgets, configurable auto-fix, cancellation,
@@ -374,6 +374,7 @@
             <span class="chip">Git write tools · apply_patch · run_tests · age rotation</span>
             <span class="chip">Plugin UI invoke · webhooks hardened · OpenAPI · index v42</span>
             <span class="chip">Actionable search jump · webhook payloads &amp; deliveries · mission details API</span>
+            <span class="chip">Dry-run plan preview · API audit · plugin storage purge · RAG citation jump</span>
             <span class="chip">Zero telemetry</span>
           </div>
           <div class="stats" aria-label="Key numbers">
@@ -554,7 +555,7 @@
               <pre><code>git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.33.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.34.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor</code></pre>
             </article>
@@ -587,7 +588,7 @@ glm doctor</code></pre>
       <div class="container footer-row">
         <span>
           <img src="assets/logo.png" alt="" width="20" height="20" style="display: inline; vertical-align: middle; border-radius: 6px" />
-          GLM Desktop 2.33.0 — Action Azero · MIT
+          GLM Desktop 2.34.0 — Action Azero · MIT
         </span>
         <div class="footer-links">
           <a href="index.html" hreflang="fr">Français</a>

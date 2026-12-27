@@ -3,7 +3,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { Puzzle, RefreshCw, Trash2 } from "lucide-react";
 import { useAppStore } from "../../store/app";
 import { errorMessage } from "../../lib/tauri";
-import { clearPluginStorage } from "../../lib/pluginSandbox";
+import {
+  clearPluginStorage,
+  pluginStorageTotal,
+  PLUGIN_STORAGE_TOTAL_LIMIT,
+} from "../../lib/pluginSandbox";
 import { loadPluginViews } from "../../lib/pluginUi";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { useSettingsContext } from "./context";
@@ -30,6 +34,7 @@ export function SettingsPlugins() {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<PluginView | null>(null);
+  const [storageVersion, setStorageVersion] = useState(0);
 
   const refreshPluginViews = useCallback(async () => {
     const views = await loadPluginViews();
@@ -44,6 +49,7 @@ export function SettingsPlugins() {
     try {
       const list = await invoke<PluginView[]>("plugins_list");
       setPlugins(Array.isArray(list) ? list : []);
+      setStorageVersion((version) => version + 1);
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -97,6 +103,7 @@ export function SettingsPlugins() {
     try {
       await invoke("plugin_remove", { name: plugin.name });
       clearPluginStorage(plugin.name);
+      setStorageVersion((version) => version + 1);
       setNotice(t("settings.plugins.removedNotice", { name: plugin.name }));
       await load();
       await refreshPluginViews();
@@ -105,6 +112,17 @@ export function SettingsPlugins() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function clearStorage(plugin: PluginView) {
+    const removed = clearPluginStorage(plugin.name);
+    setStorageVersion((version) => version + 1);
+    setNotice(
+      t("settings.plugins.storageCleared", {
+        name: plugin.name,
+        count: removed,
+      }),
+    );
   }
 
   return (
@@ -170,54 +188,74 @@ export function SettingsPlugins() {
         <p className="settings-footnote">{t("settings.plugins.empty")}</p>
       ) : (
         <ul className="audit-journal">
-          {plugins.map((plugin) => (
-            <li key={plugin.name} className="audit-entry">
-              <div className="audit-entry-top">
-                <strong>{plugin.name}</strong>
-                <span className="audit-kind">
-                  {plugin.version} ·{" "}
-                  {plugin.installed
-                    ? t("settings.plugins.installed")
-                    : t("settings.plugins.example")}
-                </span>
-                {plugin.installed && (
+          {plugins.map((plugin) => {
+            const storageUsed = storageVersion >= 0 ? pluginStorageTotal(plugin.name) : 0;
+            return (
+              <li key={plugin.name} className="audit-entry">
+                <div className="audit-entry-top">
+                  <strong>{plugin.name}</strong>
+                  <span className="audit-kind">
+                    {plugin.version} ·{" "}
+                    {plugin.installed
+                      ? t("settings.plugins.installed")
+                      : t("settings.plugins.example")}
+                  </span>
+                  {plugin.installed && (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={t("settings.plugins.remove")}
+                      title={t("settings.plugins.remove")}
+                      disabled={busy}
+                      onClick={() => setPendingRemove(plugin)}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
+                </div>
+                <p className="settings-footnote">{plugin.description}</p>
+                <div className="audit-entry-meta">
+                  <span>
+                    {t("settings.plugins.permissions")} :{" "}
+                    {plugin.permissions.length > 0 ? plugin.permissions.join(", ") : "—"}
+                  </span>
+                  {plugin.skills.length > 0 && (
+                    <span>
+                      {t("settings.plugins.skills")} : {plugin.skills.join(", ")}
+                    </span>
+                  )}
+                  {plugin.mcpServers.length > 0 && (
+                    <span>
+                      {t("settings.plugins.mcp")} : {plugin.mcpServers.join(", ")}
+                    </span>
+                  )}
+                  {plugin.uiViews.length > 0 && (
+                    <span>
+                      {t("settings.plugins.ui")} : {plugin.uiViews.join(", ")}
+                    </span>
+                  )}
+                </div>
+                <div className="plugin-storage-row" data-testid={`plugin-storage-${plugin.name}`}>
+                  <span className="settings-footnote">
+                    {t("settings.plugins.storageUsage", {
+                      used: storageUsed,
+                      max: PLUGIN_STORAGE_TOTAL_LIMIT,
+                    })}
+                  </span>
                   <button
                     type="button"
-                    className="icon-button"
-                    aria-label={t("settings.plugins.remove")}
-                    title={t("settings.plugins.remove")}
-                    disabled={busy}
-                    onClick={() => setPendingRemove(plugin)}
+                    className="cta-button"
+                    disabled={busy || storageUsed === 0}
+                    onClick={() => clearStorage(plugin)}
+                    data-testid={`plugin-clear-storage-${plugin.name}`}
                   >
-                    <Trash2 size={13} />
+                    {t("settings.plugins.clearStorage")}
                   </button>
-                )}
-              </div>
-              <p className="settings-footnote">{plugin.description}</p>
-              <div className="audit-entry-meta">
-                <span>
-                  {t("settings.plugins.permissions")} :{" "}
-                  {plugin.permissions.length > 0 ? plugin.permissions.join(", ") : "—"}
-                </span>
-                {plugin.skills.length > 0 && (
-                  <span>
-                    {t("settings.plugins.skills")} : {plugin.skills.join(", ")}
-                  </span>
-                )}
-                {plugin.mcpServers.length > 0 && (
-                  <span>
-                    {t("settings.plugins.mcp")} : {plugin.mcpServers.join(", ")}
-                  </span>
-                )}
-                {plugin.uiViews.length > 0 && (
-                  <span>
-                    {t("settings.plugins.ui")} : {plugin.uiViews.join(", ")}
-                  </span>
-                )}
-              </div>
-              <code className="audit-detail">{plugin.root}</code>
-            </li>
-          ))}
+                </div>
+                <code className="audit-detail">{plugin.root}</code>
+              </li>
+            );
+          })}
         </ul>
       )}
 

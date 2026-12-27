@@ -148,4 +148,24 @@ describe("Journal d'audit", () => {
     render(<SettingsView />);
     expect(await screen.findByText("Aucune entrée pour ce filtre.")).toBeTruthy();
   });
+
+  it("classe les appels API dans le filtre Sécurité", () => {
+    const journal = buildJournal(
+      [
+        {
+          id: "api-1",
+          category: "api",
+          action: "POST /v1/missions",
+          detail: "HTTP 200 · 12 ms · jeton token-1",
+          createdAt: 2_000,
+        },
+      ],
+      [],
+      [],
+    );
+    expect(journal[0].securityRelevant).toBe(true);
+    expect(filterJournal(journal, "security").map((item) => item.title)).toEqual([
+      "api · POST /v1/missions",
+    ]);
+  });
 });

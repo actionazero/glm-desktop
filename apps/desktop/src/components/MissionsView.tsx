@@ -3,11 +3,17 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
-import { GitMerge, Pencil, Play, RefreshCw, Trash2 } from "lucide-react";
-import type { MissionDetail, MissionLesson, MissionTaskView } from "@glm/shared";
+import { ClipboardList, GitMerge, Pencil, Play, RefreshCw, Trash2, X } from "lucide-react";
+import type {
+  MissionDetail,
+  MissionLesson,
+  MissionPlanPreview,
+  MissionTaskView,
+} from "@glm/shared";
 import { useAppStore } from "../store/app";
 import { useMissionsStore } from "../store/missions";
 import { useStudioStore } from "../store/studio";
+import { useWorkspaceStore } from "../store/workspace";
 import { errorMessage, inTauri } from "../lib/tauri";
 import { translate, type MessageKey } from "../i18n";
 import { filterSensitiveDiff, parseUnifiedDiff, sideBySideRows } from "../lib/diff";
@@ -970,6 +976,219 @@ export function DetailView({ detail, onCancel }: { detail: MissionDetail; onCanc
   );
 }
 
+function PlanPreviewDialog({
+  onClose,
+  onStarted,
+}: {
+  onClose: () => void;
+  onStarted: (detail: MissionDetail) => void;
+}) {
+  const locale = useAppStore((state) => state.locale);
+  const workingDir = useWorkspaceStore((state) => state.workingDir);
+  const [goal, setGoal] = useState("");
+  const [repo, setRepo] = useState(workingDir ?? "");
+  const [acceptance, setAcceptance] = useState("");
+  const [verifyCommand, setVerifyCommand] = useState("");
+  const [preview, setPreview] = useState<MissionPlanPreview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [launching, setLaunching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars);
+
+  const needsVerify = Boolean(preview?.requiresVerification && !verifyCommand.trim());
+
+  async function runPreview() {
+    if (!goal.trim() || !repo.trim() || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await invoke<MissionPlanPreview>("mission_plan_preview", {
+        goal: goal.trim(),
+        repo: repo.trim(),
+        acceptance: acceptance.trim() || null,
+      });
+      setPreview(result);
+    } catch (cause) {
+      setPreview(null);
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function launch() {
+    if (!goal.trim() || !repo.trim() || launching || needsVerify) return;
+    setLaunching(true);
+    setError(null);
+    try {
+      const created = await invoke<MissionDetail>("mission_start", {
+        goal: goal.trim(),
+        repo: repo.trim(),
+        acceptance: acceptance.trim() || null,
+        verifyCommand: verifyCommand.trim() || null,
+        budgetUsd: null,
+      });
+      onStarted(created);
+      onClose();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setLaunching(false);
+    }
+  }
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        className="modal modal--plan-preview"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mission-plan-preview-title"
+        data-testid="mission-plan-preview"
+      >
+        <header className="modal-header">
+          <div className="modal-title">
+            <span className="modal-icon">
+              <ClipboardList size={18} strokeWidth={1.5} />
+            </span>
+            <h2 id="mission-plan-preview-title">{t("missions.previewTitle")}</h2>
+          </div>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onClose}
+            aria-label={t("common.close")}
+          >
+            <X size={17} strokeWidth={1.5} />
+          </button>
+        </header>
+        <div className="modal-body mission-plan-preview-body">
+          <p className="settings-footnote">{t("missions.previewIntro")}</p>
+          <label className="field">
+            <span>{t("missions.previewGoal")}</span>
+            <textarea
+              rows={3}
+              value={goal}
+              onChange={(event) => setGoal(event.target.value)}
+              placeholder={t("missions.previewGoalPlaceholder")}
+              data-testid="plan-preview-goal"
+            />
+          </label>
+          <label className="field">
+            <span>{t("missions.previewRepo")}</span>
+            <input
+              value={repo}
+              onChange={(event) => setRepo(event.target.value)}
+              placeholder="/chemin/du/depot"
+              data-testid="plan-preview-repo"
+            />
+          </label>
+          <div className="profile-editor-grid">
+            <label className="field">
+              <span>{t("missions.previewAcceptance")}</span>
+              <input
+                value={acceptance}
+                onChange={(event) => setAcceptance(event.target.value)}
+                data-testid="plan-preview-acceptance"
+              />
+            </label>
+            <label className="field">
+              <span>{t("missions.previewVerify")}</span>
+              <input
+                value={verifyCommand}
+                onChange={(event) => setVerifyCommand(event.target.value)}
+                placeholder="cargo test"
+                data-testid="plan-preview-verify"
+              />
+            </label>
+          </div>
+          <div className="mission-plan-preview-actions">
+            <button
+              type="button"
+              className="cta-button"
+              disabled={busy || !goal.trim() || !repo.trim()}
+              onClick={() => void runPreview()}
+              data-testid="plan-preview-run"
+            >
+              {busy ? t("missions.previewRunning") : t("missions.previewRun")}
+            </button>
+            <button
+              type="button"
+              className="cta-button cta-primary"
+              disabled={launching || !preview || needsVerify}
+              onClick={() => void launch()}
+              data-testid="plan-preview-launch"
+            >
+              {launching ? t("missions.previewLaunching") : t("missions.previewLaunch")}
+            </button>
+          </div>
+          {error && (
+            <p className="mission-error" role="alert" data-testid="plan-preview-error">
+              {error}
+            </p>
+          )}
+          {needsVerify && (
+            <p className="settings-warning" role="note" data-testid="plan-preview-verify-warning">
+              {t("missions.previewVerifyRequired")}
+            </p>
+          )}
+          {preview && (
+            <div className="mission-plan-preview-result" data-testid="plan-preview-result">
+              <h4>{t("missions.previewTasks", { count: preview.tasks.length })}</h4>
+              {preview.integrationStrategy && (
+                <p className="missions-footnote">{preview.integrationStrategy}</p>
+              )}
+              <ol className="mission-plan-preview-tasks">
+                {preview.tasks.map((task) => (
+                  <li key={task.id} data-testid={`plan-preview-task-${task.id}`}>
+                    <header>
+                      <strong>{task.id}</strong>
+                      <span className="mission-task-role">{task.agentId}</span>
+                      {task.dependsOn.length > 0 && (
+                        <span className="missions-footnote">
+                          {t("missions.previewDepends", { deps: task.dependsOn.join(", ") })}
+                        </span>
+                      )}
+                    </header>
+                    <p>{task.prompt}</p>
+                    {task.acceptance && <p className="missions-footnote">{task.acceptance}</p>}
+                  </li>
+                ))}
+              </ol>
+              <div className="mission-plan-preview-critique" data-testid="plan-preview-critique">
+                <h4>{t("missions.planCritique")}</h4>
+                {preview.critique ? (
+                  <>
+                    <p className="missions-footnote">
+                      <strong>{preview.critique.verdict}</strong> — {preview.critique.summary}
+                    </p>
+                    {preview.critique.issues.length > 0 && (
+                      <ul>
+                        {preview.critique.issues.map((issue, index) => (
+                          <li key={`${issue}-${index}`}>{issue}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                ) : (
+                  <p className="missions-footnote">{t("missions.previewNoCritique")}</p>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function MissionsView() {
   const locale = useAppStore((state) => state.locale);
   const missions = useMissionsStore((state) => state.missions);
@@ -982,6 +1201,7 @@ export function MissionsView() {
   const select = useMissionsStore((state) => state.select);
   const refresh = useMissionsStore((state) => state.refresh);
   const cancel = useMissionsStore((state) => state.cancel);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const firstMissionGuideDismissed = useAppStore((state) => state.firstMissionGuideDismissed);
   const dismissFirstMissionGuide = useAppStore((state) => state.dismissFirstMissionGuide);
   const t = (key: MessageKey, vars?: Record<string, string | number>) =>
@@ -1018,15 +1238,26 @@ export function MissionsView() {
           <h2>{t("missions.title")}</h2>
           <p>{t("missions.subtitle")}</p>
         </div>
-        <button
-          type="button"
-          className="cta-button"
-          disabled={loading}
-          onClick={() => void refresh()}
-        >
-          <RefreshCw size={14} strokeWidth={1.6} />
-          {t("missions.refresh")}
-        </button>
+        <div className="missions-head-actions">
+          <button
+            type="button"
+            className="cta-button"
+            onClick={() => setPreviewOpen(true)}
+            data-testid="mission-plan-preview-open"
+          >
+            <ClipboardList size={14} strokeWidth={1.6} />
+            {t("missions.previewPlan")}
+          </button>
+          <button
+            type="button"
+            className="cta-button"
+            disabled={loading}
+            onClick={() => void refresh()}
+          >
+            <RefreshCw size={14} strokeWidth={1.6} />
+            {t("missions.refresh")}
+          </button>
+        </div>
       </header>
 
       {error && (
@@ -1101,6 +1332,15 @@ export function MissionsView() {
             )}
           </section>
         </div>
+      )}
+      {previewOpen && (
+        <PlanPreviewDialog
+          onClose={() => setPreviewOpen(false)}
+          onStarted={(created) => {
+            useMissionsStore.setState({ selectedId: created.id, detail: created });
+            void load();
+          }}
+        />
       )}
     </div>
   );

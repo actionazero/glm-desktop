@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: GLM Desktop — API locale headless
-  version: 2.33.0
+  version: 2.34.0
   description: |
     API locale compatible OpenAI exposée sur 127.0.0.1 par l'application desktop
     (Réglages → Serveur local) et par `glm serve`. Sans jeton, seules les
@@ -225,6 +225,26 @@ paths:
                   content: { type: string }
         "400": { description: Automatisation introuvable ou invalide }
         "501": { description: Action mission non prise en charge par glm serve }
+  /v1/audit:
+    get:
+      summary: Derniers événements du journal d'audit scellé (portée read)
+      description: |
+        Retourne les événements d'audit les plus récents, y compris les appels
+        API (`category = "api"` : méthode, route, statut HTTP, durée et libellé
+        du jeton, jamais le secret).
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
+      responses:
+        "200":
+          description: Événements d'audit (du plus récent au plus ancien)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  events: { type: array, items: { type: object } }
   /v1/usage:
     get:
       summary: Consommation par jeton (portée read, persistée)

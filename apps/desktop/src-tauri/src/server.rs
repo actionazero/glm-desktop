@@ -409,6 +409,18 @@ impl Backend for DesktopBackend {
             let _ = self.db.set_setting("server.usage", &raw);
         }
     }
+
+    fn record_audit(&self, category: &str, action: &str, detail: &str) {
+        let _ = self.db.record_audit_event(category, action, detail);
+    }
+
+    async fn audit_events(&self, limit: u32) -> Result<serde_json::Value, ChatError> {
+        let events = self
+            .db
+            .list_audit_events(limit)
+            .map_err(|error| ChatError::InvalidRequest(error.to_string()))?;
+        Ok(serde_json::json!({ "events": events }))
+    }
 }
 
 /// État exposé aux réglages.

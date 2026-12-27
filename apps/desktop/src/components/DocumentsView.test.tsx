@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { DocumentHit, DocumentProgress, DocumentRecord, DocumentStats } from "@glm/shared";
 import { DocumentsView } from "./DocumentsView";
 import { useAppStore } from "../store/app";
+import { useDocumentsStore } from "../store/documents";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -81,6 +82,7 @@ let progressHandler: ((event: { payload: DocumentProgress }) => void) | null;
 
 beforeEach(() => {
   useAppStore.setState({ locale: "fr" });
+  useDocumentsStore.setState({ citation: null });
   documents = [documentRecord()];
   progressHandler = null;
   vi.mocked(invoke).mockReset();
@@ -264,5 +266,32 @@ describe("Documents — bibliothèque RAG", () => {
     } finally {
       restore();
     }
+  });
+
+  describe("DocumentsView — citation", () => {
+    it("affiche le bandeau de citation, surligne le document et permet de fermer", async () => {
+      useDocumentsStore.setState({
+        citation: {
+          documentId: "doc-1",
+          path: "/home/azero/Documents/guide.pdf",
+          name: "guide.pdf",
+          chunkId: "chunk-2",
+          seq: 2,
+          page: 4,
+          section: "Installation",
+        },
+      });
+      render(<DocumentsView />);
+      const banner = await screen.findByTestId("document-citation");
+      expect(banner.textContent).toContain("guide.pdf · page 4 · Installation · chunk #3");
+      await waitFor(() =>
+        expect(document.querySelector(".document-row.is-cited")?.textContent).toContain(
+          "guide.pdf",
+        ),
+      );
+      fireEvent.click(banner.querySelector('button[aria-label="Fermer"]') as HTMLButtonElement);
+      expect(screen.queryByTestId("document-citation")).toBeNull();
+      expect(useDocumentsStore.getState().citation).toBeNull();
+    });
   });
 });
