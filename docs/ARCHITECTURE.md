@@ -1179,6 +1179,35 @@ la flotte) sont désormais câblés côté UI.
   `lib/vault.ts` avec mocks E2E et tests unitaires/E2E.
 
 
+## 2.48.0 — Fast Core IV : parallélisme élargi, coût fixe réduit et écritures hors thread async
+
+- **Parallélisme et caches de lecture** : `tools::parallel_safe_spec` autorise les lectures MCP
+  `readOnlyHint` (`requires_approval=false`), les connecteurs en lecture seule, `ocr`,
+  `http_request` et `list_processes` en plus des lectures intégrées ; `read_file_range` et
+  `count_lines` partagent `file_read_cache` (mtime/taille), et `list_files`, `find_file`,
+  `directory_tree`, `git_log`, `code_search` utilisent `tool_result_cache` (TTL court + invalidation
+  par les outils mutants).
+- **Embeddings et modèles** : single-flight `EMBED_FLIGHTS` par (provider, modèle, hash) dans
+  `documents::embed_hashed` ; cache 5 min de `list_provider_models`/`list_all_models` dans
+  `AppState::model_cache` (invalidé avec le provider) ; `providers.recentPrewarm` mémorise les
+  3 derniers providers préchauffés et le démarrage en préchauffe 2 en arrière-plan.
+- **Coût fixe par tour** : descriptions des 15 outils cœur et prompt agentique compactés ;
+  `PreparedToolPayload` (glm-llm) pré-sérialise les schémas OpenAI/Anthropic/Google/Ollama une
+  fois par sélection d'outils, réutilisés via `Provider::chat_shared_prepared` /
+  `retry_llm_chat_prepared` dans le chat et le Task Engine.
+- **SQLite hors thread async** : `persist_async`, `record_tool_call` et `record_turn` passent par
+  `spawn_blocking` ; le flush final est attendu avant `done`.
+- **Streaming et cache Anthropic** : deltas `Thinking` groupés (~24 ms / 256 caractères) ;
+  `LineBuffer` à curseur avec compaction amortie ; ancres `cache_control` adaptatives
+  (`len - 3` = dernier message du tour précédent, `len - 1` = dernier message) ; TTL 1 h optionnel
+  via `GLM_ANTHROPIC_CACHE_TTL=1h` et en-tête `anthropic-beta`.
+- **Télémétrie A/B** : `perf.lastTurn` inclut `protocol` et `cacheRate` ; `PerfReport::comparison`
+  calcule les deltas A/B et `regression` ; Doctor affiche le taux de cache provider, colore
+  régressions/améliorations, propose « Rejouer en A/B » (`replayLastTurn`) et exporte JSON/CSV
+  enrichis (delta, cacheRate).
+- **Qualité et release** : 831 tests Rust, 434 tests Vitest, 93 tests E2E, SBOM CycloneDX 1.5,
+  installation et preuves reportées dans `docs/CHANGELOG.md`.
+
 ## 2.47.0 — Fast Core III : HTTP/2, parité Task Engine, caches sans coût caché et télémétrie A/B
 
 - **Réseau** : `glm-llm` active la feature `http2` de `reqwest` ; `shared_http_client()` configure

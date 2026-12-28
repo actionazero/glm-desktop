@@ -294,4 +294,20 @@ describe("sélection modèle/provider cohérente", () => {
     expect(useChatStore.getState().selectedProviderId).toBe(DEPLOY);
     expect(useChatStore.getState().selectedModel).toBe("deepseek-ai/deepseek-v4.1-flash-1214");
   });
+
+  it("rejoue le dernier message utilisateur pour une comparaison A/B", async () => {
+    const send = vi.fn(async () => undefined);
+    const originalSend = useChatStore.getState().send;
+    useChatStore.setState({
+      send,
+      status: "idle",
+      messages: [
+        { role: "assistant", content: "réponse précédente" } as never,
+        { role: "user", content: "même tâche" } as never,
+      ],
+    });
+    await useChatStore.getState().replayLastTurn();
+    expect(send).toHaveBeenCalledWith("même tâche");
+    useChatStore.setState({ send: originalSend, messages: [] });
+  });
 });

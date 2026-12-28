@@ -191,6 +191,38 @@ mod tests {
     }
 
     #[test]
+    fn prepared_tool_payload_reuses_protocol_specific_schemas() {
+        let tools = vec![
+            ToolDefinition {
+                name: "read_file".into(),
+                description: "Lit".into(),
+                parameters: serde_json::json!({ "type": "object" }),
+            },
+            ToolDefinition {
+                name: "write_file".into(),
+                description: "Écrit".into(),
+                parameters: serde_json::json!({ "type": "object" }),
+            },
+        ];
+        let prepared = crate::provider::PreparedToolPayload::default();
+        let first = prepared.openai_tools(&tools);
+        let second = prepared.openai_tools(&tools);
+        assert_eq!(first, second);
+        assert_eq!(first[0]["function"]["name"], "read_file");
+        let anthropic = prepared.anthropic_tools(&tools);
+        assert!(anthropic[0].get("cache_control").is_none());
+        assert_eq!(anthropic[1]["cache_control"]["type"], "ephemeral");
+        assert_eq!(
+            prepared.google_tools(&tools)[0]["functionDeclarations"][1]["name"],
+            "write_file"
+        );
+        assert_eq!(
+            prepared.ollama_tools(&tools).expect("ollama")[0]["function"]["name"],
+            "read_file"
+        );
+    }
+
+    #[test]
     fn line_buffer_reassembles_split_utf8_lines() {
         let mut buffer = crate::provider::LineBuffer::default();
         let payload = "data: {\"texte\":\"été\"}\n\ndata: [DONE]\nreste";

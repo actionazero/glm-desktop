@@ -2877,3 +2877,13 @@ body.dots-talk .dot--speaking .dot-mouth {
   color: var(--text-3);
   font-weight: 600;
 }
+
+.doctor-perf-table td.is-regression {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.doctor-perf-table td.is-improvement {
+  color: var(--success, #3fb950);
+  font-weight: 600;
+}

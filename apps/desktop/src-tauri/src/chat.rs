@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use glm_core::{estimate_tokens, PromptBudget};
-use glm_llm::provider::Provider;
+use glm_llm::provider::{PreparedToolPayload, Provider};
 use glm_llm::{ChatEvent, Message, Role, SamplingOptions, ToolCall, ToolDefinition, Usage};
 use glm_memory::Db;
 use glm_tools::security::SecurityClass;
@@ -438,6 +438,7 @@ pub fn start_generation<R: Runtime>(
         let mut context_tokens_est =
             conversation_tokens(&conversation) + tool_definitions.len() * 160;
         let mut last_persisted_chars = 0usize;
+        let mut prepared_tools = PreparedToolPayload::default();
         // Politique stricte : un résultat marqué impose une approbation
         // explicite pour le prochain outil d'écriture.
         let mut injection_pending = false;
@@ -465,11 +466,12 @@ pub fn start_generation<R: Runtime>(
             context_tokens_est = context_tokens_est.saturating_add(injected_tokens);
             max_context_tokens = max_context_tokens.max(context_tokens_est);
             let llm_started = Instant::now();
-            let mut receiver = match crate::resilience::retry_llm_chat_shared(
+            let mut receiver = match crate::resilience::retry_llm_chat_prepared(
                 provider.as_ref(),
                 &model,
                 conversation.clone(),
                 tool_definitions.clone(),
+                Some(&prepared_tools),
                 sampling.clone(),
                 cancel_task.clone(),
                 &crate::resilience::TokioClock,
@@ -484,7 +486,14 @@ pub fn start_generation<R: Runtime>(
                         failure.class.as_str(),
                         failure.attempts
                     );
-                    persist(&db, &assistant_id, &content, &reasoning, None);
+                    persist_async(
+                        db.clone(),
+                        assistant_id.clone(),
+                        content.clone(),
+                        reasoning.clone(),
+                        None,
+                    )
+                    .await;
                     let _ = app.emit(
                         EVENT_ERROR,
                         ErrorPayload {
@@ -506,6 +515,9 @@ pub fn start_generation<R: Runtime>(
             let mut pending_tokens = String::new();
             let mut token_flush = Instant::now();
             let mut first_token_chunk = true;
+            let mut pending_thinking = String::new();
+            let mut thinking_flush = Instant::now();
+            let mut first_thinking_chunk = true;
 
             while let Some(event) = receiver.recv().await {
                 match event {
@@ -537,7 +549,14 @@ pub fn start_generation<R: Runtime>(
                         if last_flush.elapsed() >= FLUSH_INTERVAL {
                             let chars = content.len().saturating_add(reasoning.len());
                             if chars != last_persisted_chars {
-                                persist(&db, &assistant_id, &content, &reasoning, None);
+                                persist_async(
+                                    db.clone(),
+                                    assistant_id.clone(),
+                                    content.clone(),
+                                    reasoning.clone(),
+                                    None,
+                                )
+                                .await;
                                 last_persisted_chars = chars;
                             }
                             last_flush = Instant::now();
@@ -545,14 +564,26 @@ pub fn start_generation<R: Runtime>(
                     }
                     ChatEvent::Thinking { delta } => {
                         reasoning.push_str(&delta);
-                        let _ = app.emit(
-                            EVENT_THINKING,
-                            TokenPayload {
-                                session_id: session_id.clone(),
-                                message_id: assistant_id.clone(),
-                                delta,
-                            },
-                        );
+                        pending_thinking.push_str(&delta);
+                        // Même regroupement que les tokens : première delta
+                        // immédiate puis lots ~24 ms / 256 caractères pour
+                        // éviter les rafales IPC des modèles à raisonnement.
+                        if first_thinking_chunk
+                            || pending_thinking.len() >= 256
+                            || thinking_flush.elapsed() >= Duration::from_millis(24)
+                        {
+                            let batch = std::mem::take(&mut pending_thinking);
+                            first_thinking_chunk = false;
+                            thinking_flush = Instant::now();
+                            let _ = app.emit(
+                                EVENT_THINKING,
+                                TokenPayload {
+                                    session_id: session_id.clone(),
+                                    message_id: assistant_id.clone(),
+                                    delta: batch,
+                                },
+                            );
+                        }
                     }
                     ChatEvent::ToolCall {
                         id,
@@ -582,7 +613,14 @@ pub fn start_generation<R: Runtime>(
                         break;
                     }
                     ChatEvent::Error { message } => {
-                        persist(&db, &assistant_id, &content, &reasoning, None);
+                        persist_async(
+                            db.clone(),
+                            assistant_id.clone(),
+                            content.clone(),
+                            reasoning.clone(),
+                            None,
+                        )
+                        .await;
                         let _ = app.emit(
                             EVENT_ERROR,
                             ErrorPayload {
@@ -597,6 +635,16 @@ pub fn start_generation<R: Runtime>(
                         return;
                     }
                 }
+            }
+            if !pending_thinking.is_empty() {
+                let _ = app.emit(
+                    EVENT_THINKING,
+                    TokenPayload {
+                        session_id: session_id.clone(),
+                        message_id: assistant_id.clone(),
+                        delta: std::mem::take(&mut pending_thinking),
+                    },
+                );
             }
             if !pending_tokens.is_empty() {
                 let _ = app.emit(
@@ -960,21 +1008,24 @@ pub fn start_generation<R: Runtime>(
                         }
                     }
                 };
-                context_tokens_est = context_tokens_est.saturating_add(record_tool_call(
-                    &app,
-                    &db,
-                    &assistant_id,
-                    &call,
-                    &result,
-                    status,
-                    duration,
-                    auto_approved,
-                    security.as_deref(),
-                    error_class.as_deref(),
-                    injection_severity,
-                    injection_excerpt.as_deref(),
-                    Arc::make_mut(&mut conversation),
-                ));
+                context_tokens_est = context_tokens_est.saturating_add(
+                    record_tool_call(
+                        &app,
+                        &db,
+                        &assistant_id,
+                        &call,
+                        &result,
+                        status,
+                        duration,
+                        auto_approved,
+                        security.as_deref(),
+                        error_class.as_deref(),
+                        injection_severity,
+                        injection_excerpt.as_deref(),
+                        Arc::make_mut(&mut conversation),
+                    )
+                    .await,
+                );
             }
             let discovered = match discovery_task {
                 Some(task) => task.await.unwrap_or_default(),
@@ -1000,6 +1051,7 @@ pub fn start_generation<R: Runtime>(
                         .map(|spec| spec.definition.clone())
                         .collect(),
                 );
+                prepared_tools = PreparedToolPayload::default();
                 context_tokens_est = context_tokens_est
                     .saturating_sub(previous_definition_count * 160)
                     .saturating_add(tool_definitions.len() * 160);
@@ -1069,8 +1121,24 @@ pub fn start_generation<R: Runtime>(
             );
         }
 
+        let protocol = provider.protocol();
+        let cacheable_input = if matches!(protocol, glm_llm::provider::Protocol::Anthropic) {
+            total_usage
+                .prompt_tokens
+                .saturating_add(total_usage.cached_tokens)
+                .saturating_add(total_usage.cache_creation_tokens)
+        } else {
+            total_usage.prompt_tokens.max(total_usage.cached_tokens)
+        };
+        let cache_rate = if cacheable_input > 0 {
+            total_usage.cached_tokens as f64 / cacheable_input as f64
+        } else {
+            0.0
+        };
         let perf = serde_json::json!({
             "at": glm_memory::now_ms(),
+            "protocol": format!("{protocol:?}").to_lowercase(),
+            "cacheRate": cache_rate,
             "sessionId": session_id.clone(),
             "providerId": provider_id.clone(),
             "model": model.clone(),
@@ -1091,8 +1159,22 @@ pub fn start_generation<R: Runtime>(
         });
         let perf_text = perf.to_string();
         eprintln!("GLM_PERF {perf_text}");
-        crate::commands_perf::record_turn(&db, perf);
-        persist(&db, &assistant_id, &content, &reasoning, Some(total_usage));
+        {
+            let perf_db = db.clone();
+            let perf_for_blocking = perf.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                crate::commands_perf::record_turn(&perf_db, perf_for_blocking)
+            })
+            .await;
+        }
+        persist_async(
+            db.clone(),
+            assistant_id.clone(),
+            content.clone(),
+            reasoning.clone(),
+            Some(total_usage),
+        )
+        .await;
         let cost = crate::commands_providers::effective_prices(&model, price_in, price_out).map(
             |(input, output)| {
                 (total_usage.prompt_tokens as f64 * input + total_usage.eval_tokens as f64 * output)
@@ -1480,7 +1562,7 @@ fn is_parallel_safe_call(state: &AppState, registry: &[tools::ToolSpec], call: &
     else {
         return false;
     };
-    if !tools::parallel_safe(&call.name) || crate::approvals::is_blacklisted(state, spec) {
+    if !tools::parallel_safe_spec(spec) || crate::approvals::is_blacklisted(state, spec) {
         return false;
     }
     let verdict = tools::classify(state, spec, &call.arguments);
@@ -1614,9 +1696,9 @@ async fn execute_parallel_tools(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn record_tool_call<R: Runtime>(
+async fn record_tool_call<R: Runtime>(
     app: &AppHandle<R>,
-    db: &Db,
+    db: &Arc<Db>,
     assistant_id: &str,
     call: &ToolCall,
     result: &str,
@@ -1630,19 +1712,33 @@ fn record_tool_call<R: Runtime>(
     conversation: &mut Vec<Message>,
 ) -> usize {
     let arguments = serde_json::to_string(&call.arguments).unwrap_or_default();
-    if let Ok(record) = db.add_tool_call(
-        assistant_id,
-        &call.name,
-        &arguments,
-        result,
-        status,
-        duration,
-        auto_approved,
-        security,
-        error_class,
-        injection_severity,
-        injection_excerpt,
-    ) {
+    let db_write = db.clone();
+    let assistant_id_owned = assistant_id.to_string();
+    let name = call.name.clone();
+    let result_owned = result.to_string();
+    let status_owned = status.to_string();
+    let security_owned = security.map(str::to_string);
+    let error_class_owned = error_class.map(str::to_string);
+    let injection_excerpt_owned = injection_excerpt.map(str::to_string);
+    let record = tokio::task::spawn_blocking(move || {
+        db_write.add_tool_call(
+            &assistant_id_owned,
+            &name,
+            &arguments,
+            &result_owned,
+            &status_owned,
+            duration,
+            auto_approved,
+            security_owned.as_deref(),
+            error_class_owned.as_deref(),
+            injection_severity,
+            injection_excerpt_owned.as_deref(),
+        )
+    })
+    .await
+    .ok()
+    .and_then(|result| result.ok());
+    if let Some(record) = record {
         let _ = app.emit(EVENT_TOOL, record);
     }
     let added = estimate_tokens(result);
@@ -1978,6 +2074,19 @@ fn model_label(provider_id: &str) -> &str {
         "deepseek" => "DeepSeek",
         other => other,
     }
+}
+
+async fn persist_async(
+    db: Arc<Db>,
+    message_id: String,
+    content: String,
+    reasoning: String,
+    usage: Option<Usage>,
+) {
+    let _ = tokio::task::spawn_blocking(move || {
+        persist(&db, &message_id, &content, &reasoning, usage);
+    })
+    .await;
 }
 
 fn persist(db: &Db, message_id: &str, content: &str, reasoning: &str, usage: Option<Usage>) {

@@ -2,6 +2,49 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.48.0] — 2026-12-29
+
+### Modifié
+- **Fast Core IV — parallélisme et caches de lecture** : `parallel_safe_spec` étend les lectures
+  sûres aux outils MCP `readOnlyHint`, connecteurs en lecture seule, `ocr`, `http_request` et
+  `list_processes` ; `read_file_range`/`count_lines` partagent le cache fichier (mtime/taille) ;
+  `list_files`, `find_file`, `directory_tree`, `git_log` et `code_search` sont mis en cache avec
+  TTL court et invalidation par les outils mutants.
+- **Embeddings, modèles et préchauffage** : single-flight des embeddings par (provider, modèle,
+  hash) pour mutualiser mémoire et auto-RAG ; cache 5 min des listes de modèles par provider
+  (invalidé avec le provider) ; préchauffage au démarrage des 2 providers récents.
+- **Coût fixe par tour** : descriptions des 15 outils cœur et prompt agentique compactés ;
+  `PreparedToolPayload` pré-sérialise les schémas d'outils OpenAI/Anthropic/Google/Ollama par
+  sélection, réutilisés par `chat_shared_prepared` / `retry_llm_chat_prepared` dans le chat et le
+  Task Engine.
+- **SQLite hors thread async** : persistance du streaming, insertion des appels d'outils et
+  enregistrement des métriques délégués à `spawn_blocking`.
+- **Streaming et cache Anthropic** : deltas `Thinking` groupés (~24 ms / 256 caractères) ;
+  `LineBuffer` SSE/NDJSON à curseur (compaction amortie, plus de décalage par ligne) ; ancres
+  `cache_control` adaptatives (dernier message du tour précédent + dernier message) ; TTL 1 h
+  optionnel via `GLM_ANTHROPIC_CACHE_TTL=1h`.
+- **Télémétrie A/B** : `protocol` et `cacheRate` par tour, `comparison` A/B avec détection de
+  régression dans `perf_report`, taux de cache provider et bouton « Rejouer en A/B »
+  (`replayLastTurn`) dans Doctor, coloration régression/amélioration, export JSON/CSV enrichi.
+
+### Vérifié
+- `cargo test --workspace` : **831 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (434 tests) OK ;
+  `pnpm e2e` (93 tests) OK ; audits `cargo audit`, `cargo deny check`,
+  `pnpm audit --prod --audit-level=high` OK.
+- SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
+
+### Assets
+- `glm-desktop-2.48.0-1-x86_64.pkg.tar.zst` (taille à compléter, SHA256 à compléter) ;
+- `GLM-Desktop_2.48.0_amd64.AppImage` (taille à compléter, SHA256 à compléter) ;
+- `glm-desktop-2.48.0.cdx.json` (SBOM CycloneDX 1.5, compteurs à compléter, taille et
+  SHA256 à compléter), inclus dans `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.48.0-1-x86_64.pkg.tar.zst.minisig` (updater), `SHA256SUMS` et signatures
+  GPG `.asc` ; release GitHub `v2.48.0` : 9 assets.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.48.0-1 (à compléter).
+
 ## [2.47.0] — 2026-12-28
 
 ### Modifié

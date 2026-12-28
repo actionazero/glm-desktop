@@ -99,6 +99,7 @@ interface ChatState {
   send: (content: string, skillIds?: string[]) => Promise<void>;
   stop: () => Promise<void>;
   regenerate: (messageId: string) => Promise<void>;
+  replayLastTurn: () => Promise<void>;
   edit: (messageId: string, content: string) => Promise<void>;
   branch: (messageId: string) => Promise<void>;
   resume: () => Promise<void>;
@@ -995,6 +996,14 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     } catch (error) {
       set({ error: errorMessage(error) });
     }
+  },
+
+  replayLastTurn: async () => {
+    const state = get();
+    if (state.status === "streaming") return;
+    const lastUser = [...state.messages].reverse().find((message) => message.role === "user");
+    if (!lastUser) return;
+    await get().send(lastUser.content);
   },
 
   regenerate: async (messageId) => {

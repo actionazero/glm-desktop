@@ -9,7 +9,9 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio_util::sync::CancellationToken;
 
-use crate::provider::{ChatStream, LineBuffer, ModelInfo, Protocol, Provider, ProviderHealth};
+use crate::provider::{
+    ChatStream, LineBuffer, ModelInfo, PreparedToolPayload, Protocol, Provider, ProviderHealth,
+};
 use crate::sampling::SamplingOptions;
 use crate::{ChatEvent, LlmError, Message, Role, ToolDefinition, Usage};
 
@@ -832,6 +834,30 @@ impl Provider for OllamaProvider {
     ) -> Result<ChatStream, LlmError> {
         let (effective_model, options) = self.effective_request(model, options);
         let (converted, tool_payload) = prepare_ollama_payload(&messages, &tools);
+        Ok(self.client.clone().spawn_chat_prepared(
+            effective_model,
+            converted,
+            tool_payload,
+            options,
+            cancel,
+        ))
+    }
+
+    async fn chat_shared_prepared(
+        &self,
+        model: &str,
+        messages: Arc<Vec<Message>>,
+        tools: Arc<Vec<ToolDefinition>>,
+        prepared: Option<&PreparedToolPayload>,
+        options: SamplingOptions,
+        cancel: CancellationToken,
+    ) -> Result<ChatStream, LlmError> {
+        let (effective_model, options) = self.effective_request(model, options);
+        let converted: Vec<serde_json::Value> = messages.iter().map(ollama_message).collect();
+        let tool_payload = match prepared {
+            Some(prepared) => prepared.ollama_tools(&tools),
+            None => prepare_ollama_payload(&messages, &tools).1,
+        };
         Ok(self.client.clone().spawn_chat_prepared(
             effective_model,
             converted,

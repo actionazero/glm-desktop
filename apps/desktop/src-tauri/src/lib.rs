@@ -347,6 +347,20 @@ pub fn run() {
                             crate::commands::prewarm_static_prompt(&preload_state, &session.id);
                         }
                     }
+                    let recent: Vec<String> = preload_state
+                        .db
+                        .get_setting("providers.recentPrewarm")
+                        .ok()
+                        .flatten()
+                        .and_then(|raw| serde_json::from_str(&raw).ok())
+                        .unwrap_or_default();
+                    for provider_id in recent.into_iter().take(2) {
+                        crate::commands_providers::prewarm_provider_with_state(
+                            &preload_state,
+                            &provider_id,
+                        )
+                        .await;
+                    }
                 });
             }
             {

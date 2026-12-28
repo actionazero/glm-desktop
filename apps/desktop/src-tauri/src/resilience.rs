@@ -4,7 +4,7 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
-use glm_llm::provider::{ChatStream, Provider};
+use glm_llm::provider::{ChatStream, PreparedToolPayload, Provider};
 use glm_llm::{Message, SamplingOptions, ToolDefinition};
 use tokio_util::sync::CancellationToken;
 
@@ -255,6 +255,25 @@ pub async fn retry_llm_chat_shared(
     cancel: CancellationToken,
     clock: &dyn RetryClock,
 ) -> Result<ChatStream, RetryFailure> {
+    retry_llm_chat_prepared(
+        provider, model, messages, tools, None, sampling, cancel, clock,
+    )
+    .await
+}
+
+/// Variante avec charge utile d'outils pré-sérialisée (réutilisée entre les
+/// tours et les tentatives tant que la sélection d'outils ne change pas).
+#[allow(clippy::too_many_arguments)]
+pub async fn retry_llm_chat_prepared(
+    provider: &dyn Provider,
+    model: &str,
+    messages: Arc<Vec<Message>>,
+    tools: Arc<Vec<ToolDefinition>>,
+    prepared: Option<&PreparedToolPayload>,
+    sampling: SamplingOptions,
+    cancel: CancellationToken,
+    clock: &dyn RetryClock,
+) -> Result<ChatStream, RetryFailure> {
     let max_attempts = MAX_ATTEMPTS;
     let mut attempt = 0usize;
     loop {
@@ -266,10 +285,11 @@ pub async fn retry_llm_chat_shared(
             });
         }
         let result = provider
-            .chat_shared(
+            .chat_shared_prepared(
                 model,
                 messages.clone(),
                 tools.clone(),
+                prepared,
                 sampling.clone(),
                 cancel.clone(),
             )

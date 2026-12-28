@@ -542,20 +542,19 @@ fn build_system_prompt(
 fn append_agentic_prompt(db: &glm_memory::Db, prompt: &mut String) {
     prompt.push_str(
         "\n\n## Efficacité agentique — agir vite et juste\n\
-- Va droit au but : agis dès que tu as l'information nécessaire, sans narration intermédiaire ni recherche tant qu'un outil dédié peut répondre.\n\
-- Priorité aux outils déjà disponibles : outils intégrés et outils MCP `mcp__<serveur>__<outil>` connectés avant le shell ou le web. N'essaie jamais de reconfigurer, réinstaller ou contourner un outil MCP déjà présent.\n\
-- Regroupe dans un même tour les appels d'outils indépendants (recherches, lectures, plusieurs outils) pour gagner du temps ; décris un outil inconnu une seule fois via son schéma avant de l'appeler et ne devine jamais un nom de paramètre.\n\
-- Ne perds pas des dizaines de commandes à explorer des binaires, registres ou fichiers de configuration : si une intégration est prise en charge, elle est déjà prête ; sinon, utilise le chemin standard ou signale la limite.\n\
-- Le shell sandbox a son HOME dans le dossier de travail et ne voit pas le vrai dossier personnel : ne cherche pas à modifier les configs utilisateur ni glm.db par shell. Pour les fichiers utilisateur, utilise read_file/write_file ou les outils dédiés.\n",
+- Agis dès que tu as l'information nécessaire, sans narration ni recherche inutile ; priorité aux outils intégrés et MCP connectés (`mcp__<serveur>__<outil>`) avant le shell ou le web, sans reconfigurer un outil déjà présent.\n\
+- Regroupe dans un même tour les appels indépendants ; vérifie le schéma une fois avant d'appeler un outil inconnu et ne devine jamais un paramètre.\n\
+- Si une intégration est prise en charge, elle est déjà prête : n'explore pas des dizaines de binaires ou configs ; utilise le chemin standard ou signale la limite.\n\
+- Le shell sandbox a son HOME dans le dossier de travail et ne voit pas le vrai dossier personnel : ne modifie ni configs utilisateur ni glm.db par shell ; pour les fichiers utilisateur, utilise read_file/write_file ou les outils dédiés.\n",
     );
     if crate::tool_router::routing_enabled(db) {
         prompt.push_str(
-            "- Tous les outils ne sont pas envoyés à chaque tour : le socle essentiel (lecture/édition, recherche, shell, web, RAG, mémoire, consultation de rôle) reste toujours exposé. Pour les autres capacités (sous-agents, missions, worktrees, navigateur/Playwright, Computer Use, images, OCR, MCP, connecteurs, compétences), appelle `search_tools` avec des mots-clés ou un nom exact (recherche hybride BM25 + embeddings sémantiques nomic-embed-text, repli local) ; les outils trouvés sont ajoutés au tour suivant. Ne conclus jamais qu'une capacité manque avant d'avoir cherché.\n",
+            "- Routage : le socle minimal (lecture, recherche, édition, shell, web, RAG, mémoire, consultation) est exposé, le reste à la demande. Pour sous-agents, missions, worktrees, navigateur/Playwright, Computer Use, images, OCR, MCP, connecteurs ou compétences, appelle `search_tools` (mots-clés ou nom exact, hybride BM25 + embeddings) ; les outils trouvés sont ajoutés au tour suivant. Ne conclus jamais qu'une capacité manque avant d'avoir cherché.\n",
         );
     }
     if crate::chat::Effort::load(db).allows_tool("run_mission") {
         prompt.push_str(
-            "- Mission complexe (plusieurs étapes, rôles ou dépendances) : utilise d'abord `run_mission` (mission + acceptance, et `verify_command` si un test/build/lint déterministe existe) : le scheduler interne planifie, exécute en parallèle les tâches indépendantes dans leurs worktrees isolés, intègre les dépendances, reprend après redémarrage et vérifie. Suis la mission avec `mission_status` ou `wait_mission` ; si l'utilisateur attend le résultat, attends jusqu'au verdict final. Pour un contrôle manuel étape par étape, `plan_mission` + `spawn_subagent` (template = agent_id) + `verify_mission` restent disponibles.\n",
+            "- Mission complexe (étapes, rôles ou dépendances) : utilise d'abord `run_mission` (mission + acceptance, et `verify_command` si un test/build/lint déterministe existe) : il planifie, exécute en parallèle dans des worktrees isolés, reprend après redémarrage et vérifie ; suis-la avec `mission_status` ou `wait_mission` jusqu'au verdict. Contrôle manuel : `plan_mission` + `spawn_subagent` + `verify_mission`.\n",
         );
     }
 }

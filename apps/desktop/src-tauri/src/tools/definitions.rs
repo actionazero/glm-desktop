@@ -6,7 +6,7 @@ fn build_definitions(state: &AppState) -> Vec<ToolSpec> {
             definition: ToolDefinition {
                 name: "read_file".into(),
                 description:
-                    "Lit un fichier texte du répertoire personnel ou du dossier de travail.".into(),
+                    "Lit un fichier texte (chemin relatif au dossier de travail ou absolu autorisé).".into(),
                 parameters: schema(json!({ "path": { "type": "string" } }), vec!["path"]),
             },
             requires_approval: false,
@@ -16,7 +16,7 @@ fn build_definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "search_tools".into(),
-                description: "Recherche et charge un outil au-delà du socle toujours exposé (fichiers, shell, web, RAG, mémoire, sous-agents, missions, worktrees). Utilise-le pour navigateur/Playwright, Computer Use, images, OCR, MCP, connecteurs, compétences et outils intégrés optionnels. Recherche hybride BM25 + embeddings sémantiques (nomic-embed-text via Ollama ou embeddings locaux de repli) sur le nom, la description et les synonymes bilingues. Les outils trouvés sont ajoutés aux tours suivants ; query vide affiche le catalogue compact complet.".into(),
+                description: "Recherche et charge à la demande un outil hors socle (navigateur, Computer Use, images, OCR, MCP, connecteurs, compétences, missions, sous-agents, worktrees). Recherche hybride BM25 + embeddings ; les outils trouvés sont ajoutés au tour suivant ; query vide affiche le catalogue.".into(),
                 parameters: schema(
                     json!({
                         "query": {
@@ -40,8 +40,7 @@ fn build_definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "list_directory".into(),
-                description: "Liste un dossier du répertoire personnel ou du dossier de travail."
-                    .into(),
+                description: "Liste un dossier autorisé.".into(),
                 parameters: schema(json!({ "path": { "type": "string" } }), vec!["path"]),
             },
             requires_approval: false,
@@ -51,7 +50,7 @@ fn build_definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "read_file_range".into(),
-                description: "Lit une plage de lignes d'un fichier (start_line et end_line, 1-indexés).".into(),
+                description: "Lit des lignes d'un fichier (start_line/end_line, 1-indexés).".into(),
                 parameters: schema(
                     json!({
                         "path": { "type": "string" },
@@ -78,7 +77,7 @@ fn build_definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "grep_search".into(),
-                description: "Recherche une expression régulière dans le dépôt et renvoie les lignes avec numéros.".into(),
+                description: "Recherche une regex dans le dossier et renvoie fichier:ligne.".into(),
                 parameters: schema(
                     json!({
                         "pattern": { "type": "string" },
@@ -413,7 +412,7 @@ fn build_definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "run_shell".into(),
-                description: "Exécute une commande shell sandboxée ; SAFE/WRITE direct, DESTRUCTIVE confirmée, PRIVILEGED bloquée. Important : dans ce bac à sable, HOME pointe sur le dossier de travail et le vrai dossier personnel n'est pas monté.".into(),
+                description: "Exécute une commande shell sandboxée (HOME = dossier de travail, vrai HOME non monté) ; DESTRUCTIVE confirmée, PRIVILEGED bloquée.".into(),
                 parameters: schema(json!({ "command": { "type": "string" } }), vec!["command"]),
             },
             requires_approval: true,
@@ -423,7 +422,7 @@ fn build_definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "run_command".into(),
-                description: "Exécute une commande shell dans le bac à sable bwrap (réseau coupé, racines = dossier de travail) ; SAFE/WRITE direct, DESTRUCTIVE confirmée, PRIVILEGED bloquée. unsandboxed=true exige une approbation persistante explicite et est journalisé privileged. Timeout 120 s par défaut. Important : dans ce bac à sable, HOME pointe sur le dossier de travail et le vrai dossier personnel n'est pas monté ; ne cherche pas à modifier les configs utilisateur ou glm.db par shell.".into(),
+                description: "Exécute une commande shell dans bwrap (réseau coupé, HOME = dossier de travail, vrai HOME non monté ; ne modifie pas glm.db ni les configs utilisateur par shell). DESTRUCTIVE confirmée, PRIVILEGED bloquée ; unsandboxed=true exige une approbation persistante explicite. Timeout 120 s par défaut.".into(),
                 parameters: schema(
                     json!({
                         "command": { "type": "string" },
@@ -633,7 +632,7 @@ fn build_definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "consult_bot".into(),
-                description: "Consultation rapide et optionnelle d'un rôle expert (bot compagnon / Dot) : un seul appel court au modèle actif, sans outils, sans boucle et sans sous-agent. Le rôle renvoie un avis ciblé immédiatement exploitable. À utiliser seulement pour un avis spécialisé ponctuel ; ne délègue jamais une tâche complète : fais le travail directement toi-même. N'appelle pas ce rôle pour une demande triviale ni pour te consulter toi-même.".into(),
+                description: "Avis ponctuel d'un rôle expert (Dot) : un seul appel court au modèle actif, sans outils ni boucle. Pour un point spécialisé uniquement ; ne délègue jamais une tâche complète et ne consulte pas un rôle trivial.".into(),
                 parameters: schema(
                     json!({
                         "bot": {
@@ -823,7 +822,7 @@ fn build_definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "web_search".into(),
-                description: "Cherche sur le web via l'API DeepSeek Search (/v1/tools/search) avec repli SearXNG, Tavily ou Brave. Renvoie titre, URL, date, extrait, résumé et score. Lecture seule (SAFE).".into(),
+                description: "Recherche web (DeepSeek Search, repli SearXNG/Tavily/Brave) : titre, URL, date, extrait et résumé. Lecture seule.".into(),
                 parameters: schema(
                     json!({
                         "query": { "type": "string" },
@@ -841,7 +840,7 @@ fn build_definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "web_fetch".into(),
-                description: "Lit une page web publique http(s) et renvoie titre, URL et contenu Markdown/texte tronqué (API DeepSeek Fetch, sinon extraction locale). Les adresses locales/privées sont bloquées (anti-SSRF). Approbation réseau requise.".into(),
+                description: "Lit une page web publique http(s) et renvoie son Markdown/texte tronqué ; adresses locales/privées bloquées (anti-SSRF). Approbation requise.".into(),
                 parameters: schema(
                     json!({
                         "url": { "type": "string" },
@@ -857,7 +856,7 @@ fn build_definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "rag_search".into(),
-                description: "Cherche dans la bibliothèque de documents indexés (PDF, DOCX, EPUB, HTML, texte) et renvoie les passages pertinents avec fichier, page/section et score. Lecture seule.".into(),
+                description: "Recherche dans les documents indexés (PDF, DOCX, EPUB, HTML, texte) et renvoie les passages avec fichier, page/section et score.".into(),
                 parameters: schema(
                     json!({
                         "query": { "type": "string" },

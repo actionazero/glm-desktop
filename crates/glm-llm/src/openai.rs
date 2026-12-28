@@ -11,8 +11,8 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use tokio_util::sync::CancellationToken;
 
 use crate::provider::{
-    openai_content, trim_trailing_slash, ChatStream, LineBuffer, ModelInfo, Protocol, Provider,
-    ProviderHealth,
+    openai_content, trim_trailing_slash, ChatStream, LineBuffer, ModelInfo, PreparedToolPayload,
+    Protocol, Provider, ProviderHealth,
 };
 use crate::sampling::SamplingOptions;
 use crate::{ChatEvent, LlmError, Message, Role, ToolDefinition, Usage};
@@ -133,6 +133,23 @@ impl Provider for OpenAiProvider {
         // Sérialisation synchrone : l'historique et les outils ne sont pas
         // retenus par la tâche réseau et restent sans copie côté appelant.
         let body = openai_chat_body(model, &messages, &tools, &options);
+        self.spawn_stream(model.to_string(), body, cancel)
+    }
+
+    async fn chat_shared_prepared(
+        &self,
+        model: &str,
+        messages: Arc<Vec<Message>>,
+        tools: Arc<Vec<ToolDefinition>>,
+        prepared: Option<&PreparedToolPayload>,
+        options: SamplingOptions,
+        cancel: CancellationToken,
+    ) -> Result<ChatStream, LlmError> {
+        let tools_payload = match prepared {
+            Some(prepared) if !tools.is_empty() => Some(prepared.openai_tools(&tools)),
+            _ => None,
+        };
+        let body = openai_chat_body_prepared(model, &messages, tools_payload, &options);
         self.spawn_stream(model.to_string(), body, cancel)
     }
 
@@ -313,6 +330,17 @@ fn openai_chat_body(
     tools: &[ToolDefinition],
     options: &SamplingOptions,
 ) -> Value {
+    let tools_payload =
+        (!tools.is_empty()).then(|| PreparedToolPayload::default().openai_tools(tools));
+    openai_chat_body_prepared(model, messages, tools_payload, options)
+}
+
+fn openai_chat_body_prepared(
+    model: &str,
+    messages: &[Message],
+    tools_payload: Option<Value>,
+    options: &SamplingOptions,
+) -> Value {
     let mut body = json!({
         "model": model,
         "messages": messages.iter().map(openai_message).collect::<Vec<_>>(),
@@ -340,18 +368,8 @@ fn openai_chat_body(
     if let Some(value) = options.frequency_penalty {
         body["frequency_penalty"] = json!(value);
     }
-    if !tools.is_empty() {
-        body["tools"] = json!(tools
-            .iter()
-            .map(|tool| json!({
-                "type": "function",
-                "function": {
-                    "name": tool.name,
-                    "description": tool.description,
-                    "parameters": tool.parameters,
-                }
-            }))
-            .collect::<Vec<_>>());
+    if let Some(tools_value) = tools_payload {
+        body["tools"] = tools_value;
         body["tool_choice"] = json!("auto");
     }
     body

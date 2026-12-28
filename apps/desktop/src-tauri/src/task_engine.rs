@@ -10,12 +10,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use glm_llm::provider::{ChatStream, Provider};
+use glm_llm::provider::{ChatStream, PreparedToolPayload, Provider};
 use glm_llm::{ChatEvent, Message, SamplingOptions, ToolCall, ToolDefinition};
 use glm_memory::{Bot, Db, MemoryItem};
 use tokio_util::sync::CancellationToken;
 
-use crate::resilience::{retry_llm_chat_shared, RetryFailure, TokioClock, MAX_ATTEMPTS};
+use crate::resilience::{retry_llm_chat_prepared, RetryFailure, TokioClock, MAX_ATTEMPTS};
 use crate::state::AppState;
 
 /// Budget d'itérations par défaut d'une tâche de code (réglable par rôle).
@@ -91,6 +91,7 @@ impl TaskEngine {
         &self,
         conversation: &Arc<Vec<Message>>,
         tools: Arc<Vec<ToolDefinition>>,
+        prepared: Option<&PreparedToolPayload>,
     ) -> Result<ChatStream, RetryFailure> {
         if self.cancel.is_cancelled() {
             return Err(RetryFailure {
@@ -109,11 +110,12 @@ impl TaskEngine {
         }
         match tokio::time::timeout(
             remaining,
-            retry_llm_chat_shared(
+            retry_llm_chat_prepared(
                 self.provider.as_ref(),
                 &self.model,
                 conversation.clone(),
                 tools,
+                prepared,
                 self.sampling.clone(),
                 self.cancel.clone(),
                 &TokioClock,
@@ -228,7 +230,7 @@ expertise, les points clés, les risques et une recommandation actionnable si ut
     );
     let messages = Arc::new(vec![Message::system(system), Message::user(user)]);
     let mut receiver = engine
-        .chat(&messages, Arc::new(Vec::new()))
+        .chat(&messages, Arc::new(Vec::new()), None)
         .await
         .map_err(|failure| format!("Consultation échouée : {}", failure.last_error))?;
     let mut text = String::new();
@@ -282,7 +284,7 @@ fn is_parallel_safe_call(
     else {
         return false;
     };
-    if !crate::tools::parallel_safe(&call.name) || crate::approvals::is_blacklisted(state, spec) {
+    if !crate::tools::parallel_safe_spec(spec) || crate::approvals::is_blacklisted(state, spec) {
         return false;
     }
     let verdict = crate::tools::classify(state, spec, &call.arguments);

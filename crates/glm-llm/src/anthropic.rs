@@ -11,7 +11,8 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use tokio_util::sync::CancellationToken;
 
 use crate::provider::{
-    trim_trailing_slash, ChatStream, LineBuffer, ModelInfo, Protocol, Provider, ProviderHealth,
+    trim_trailing_slash, ChatStream, LineBuffer, ModelInfo, PreparedToolPayload, Protocol,
+    Provider, ProviderHealth,
 };
 use crate::sampling::SamplingOptions;
 use crate::{ChatEvent, LlmError, Message, Role, ToolDefinition, Usage};
@@ -53,11 +54,15 @@ impl AnthropicProvider {
             .as_deref()
             .filter(|key| !key.is_empty())
             .ok_or_else(|| LlmError::Provider("Clé API Anthropic manquante.".into()))?;
-        Ok(self
+        let mut request = self
             .http
             .request(method, format!("{}{path}", self.api_root()))
             .header("x-api-key", key)
-            .header("anthropic-version", ANTHROPIC_VERSION))
+            .header("anthropic-version", ANTHROPIC_VERSION);
+        if crate::provider::anthropic_cache_ttl_1h() {
+            request = request.header("anthropic-beta", "extended-cache-ttl-2025-04-11");
+        }
+        Ok(request)
     }
 }
 
@@ -119,6 +124,23 @@ impl Provider for AnthropicProvider {
         cancel: CancellationToken,
     ) -> Result<ChatStream, LlmError> {
         let body = anthropic_chat_body(model, &messages, &tools, &options);
+        self.spawn_stream(body, cancel)
+    }
+
+    async fn chat_shared_prepared(
+        &self,
+        model: &str,
+        messages: Arc<Vec<Message>>,
+        tools: Arc<Vec<ToolDefinition>>,
+        prepared: Option<&PreparedToolPayload>,
+        options: SamplingOptions,
+        cancel: CancellationToken,
+    ) -> Result<ChatStream, LlmError> {
+        let tools_payload = match prepared {
+            Some(prepared) if !tools.is_empty() => Some(prepared.anthropic_tools(&tools)),
+            _ => None,
+        };
+        let body = anthropic_chat_body_prepared(model, &messages, tools_payload, &options);
         self.spawn_stream(body, cancel)
     }
 
@@ -313,17 +335,29 @@ fn anthropic_chat_body(
     tools: &[ToolDefinition],
     options: &SamplingOptions,
 ) -> Value {
+    let tools_payload =
+        (!tools.is_empty()).then(|| PreparedToolPayload::default().anthropic_tools(tools));
+    anthropic_chat_body_prepared(model, messages, tools_payload, options)
+}
+
+fn anthropic_chat_body_prepared(
+    model: &str,
+    messages: &[Message],
+    tools_payload: Option<Value>,
+    options: &SamplingOptions,
+) -> Value {
     let system: Vec<String> = messages
         .iter()
         .filter(|message| message.role == Role::System)
         .map(|message| message.content.clone())
         .collect();
     let mut conversation = anthropic_messages(messages);
-    // Les deux derniers messages constituent des points de cache
-    // incrémentaux : le préfixe déjà mis en cache reste réutilisable et le
-    // nouveau tour n'ajoute qu'un bloc à traiter. Avec le système et le
-    // dernier outil, on reste dans la limite Anthropic de 4 points de cache.
-    mark_conversation_cache_breakpoints(&mut conversation, 2);
+    // Points de cache incrémentaux adaptatifs : on conserve le dernier
+    // message du tour précédent (ancre len-3 après ajout de la réponse
+    // assistant + du résultat d'outil ou du nouveau message) et le dernier
+    // message courant. Avec le système et le dernier outil, on reste dans la
+    // limite Anthropic de 4 points de cache.
+    mark_conversation_cache_breakpoints(&mut conversation);
     let mut body = json!({
         "model": model,
         "max_tokens": options.max_tokens.unwrap_or(MAX_TOKENS),
@@ -343,38 +377,33 @@ fn anthropic_chat_body(
         body["system"] = json!([{
             "type": "text",
             "text": system.join("\n\n"),
-            "cache_control": { "type": "ephemeral" },
+            "cache_control": crate::provider::anthropic_cache_control(),
         }]);
     }
-    if !tools.is_empty() {
-        let last = tools.len().saturating_sub(1);
-        body["tools"] = json!(tools
-            .iter()
-            .enumerate()
-            .map(|(index, tool)| {
-                let mut value = json!({
-                    "name": tool.name,
-                    "description": tool.description,
-                    "input_schema": tool.parameters,
-                });
-                if index == last {
-                    value["cache_control"] = json!({ "type": "ephemeral" });
-                }
-                value
-            })
-            .collect::<Vec<_>>());
+    if let Some(tools_value) = tools_payload {
+        body["tools"] = tools_value;
     }
     body
 }
 
-/// Ajoute `cache_control: ephemeral` au dernier bloc des `count` derniers
-/// messages, en convertissant le contenu texte simple en bloc si nécessaire.
-fn mark_conversation_cache_breakpoints(messages: &mut [Value], count: usize) {
+/// Ajoute `cache_control: ephemeral` aux blocs de conversation servant
+/// d'ancres incrémentales : dernier message du tour précédent (`len - 3`) et
+/// dernier message courant (`len - 1`). Les messages plus courts sont tous
+/// marqués. Convertit le contenu texte simple en bloc si nécessaire.
+fn mark_conversation_cache_breakpoints(messages: &mut [Value]) {
     let length = messages.len();
-    if length == 0 || count == 0 {
+    if length == 0 {
         return;
     }
-    for message in &mut messages[length.saturating_sub(count)..] {
+    let indices: Vec<usize> = if length <= 2 {
+        (0..length).collect()
+    } else {
+        vec![length - 3, length - 1]
+    };
+    for index in indices {
+        let Some(message) = messages.get_mut(index) else {
+            continue;
+        };
         let Some(content) = message.get_mut("content") else {
             continue;
         };
@@ -385,7 +414,10 @@ fn mark_conversation_cache_breakpoints(messages: &mut [Value], count: usize) {
             continue;
         };
         if let Some(object) = block.as_object_mut() {
-            object.insert("cache_control".into(), json!({ "type": "ephemeral" }));
+            object.insert(
+                "cache_control".into(),
+                crate::provider::anthropic_cache_control(),
+            );
         }
     }
 }
@@ -495,7 +527,7 @@ mod tests {
         assert!(body.get("stop_sequences").is_none());
     }
     #[test]
-    fn last_two_messages_enable_incremental_conversation_cache() {
+    fn cache_breakpoints_anchor_previous_turn_and_latest_message() {
         let body = anthropic_chat_body(
             "claude",
             &[
@@ -509,13 +541,38 @@ mod tests {
         );
         let messages = body["messages"].as_array().expect("messages");
         assert_eq!(messages.len(), 3);
-        assert!(messages[0]["content"][0].get("cache_control").is_none());
+        // Tour précédent (index 0 = len-3) et dernier message (index 2).
         assert_eq!(
-            messages[1]["content"][0]["cache_control"]["type"],
+            messages[0]["content"][0]["cache_control"]["type"],
             "ephemeral"
         );
+        assert!(messages[1]["content"][0].get("cache_control").is_none());
         assert_eq!(
             messages[2]["content"][0]["cache_control"]["type"],
+            "ephemeral"
+        );
+    }
+
+    #[test]
+    fn cache_breakpoints_survive_tool_turns_with_intermediate_assistant() {
+        let mut conversation = vec![
+            json!({ "role": "user", "content": "demande" }),
+            json!({ "role": "assistant", "content": [{ "type": "tool_use", "id": "t1", "name": "read_file", "input": {} }] }),
+            json!({ "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "t1", "content": "ok" }] }),
+            json!({ "role": "assistant", "content": [{ "type": "tool_use", "id": "t2", "name": "read_file", "input": {} }] }),
+            json!({ "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "t2", "content": "ok" }] }),
+        ];
+        mark_conversation_cache_breakpoints(&mut conversation);
+        assert!(conversation[0]["content"][0].get("cache_control").is_none());
+        assert!(conversation[1]["content"][0].get("cache_control").is_none());
+        // Ancien dernier résultat (index 2 = len-3) conservé + nouveau dernier (index 4).
+        assert_eq!(
+            conversation[2]["content"][0]["cache_control"]["type"],
+            "ephemeral"
+        );
+        assert!(conversation[3]["content"][0].get("cache_control").is_none());
+        assert_eq!(
+            conversation[4]["content"][0]["cache_control"]["type"],
             "ephemeral"
         );
     }

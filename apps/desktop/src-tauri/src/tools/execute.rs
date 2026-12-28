@@ -61,6 +61,54 @@ fn store_tool_result(state: &AppState, key: String, fingerprint: u64, text: &str
     }
 }
 
+fn read_text_cached(
+    state: &AppState,
+    sandbox: &Sandbox,
+    path: &str,
+    sensitive_message: &str,
+) -> Result<String, String> {
+    ensure_not_sensitive(Some(sandbox), path, sensitive_message)?;
+    let resolved = sandbox.resolve(path).map_err(|error| error.to_string())?;
+    let signature = std::fs::metadata(&resolved).ok().map(|metadata| {
+        let mtime = metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|duration| duration.as_nanos() as i128)
+            .unwrap_or(0);
+        (mtime, metadata.len())
+    });
+    let cache_key = resolved.to_string_lossy().to_string();
+    if let Some((mtime, size)) = signature {
+        if let Ok(cache) = state.file_read_cache.lock() {
+            if let Some((cached_mtime, cached_size, text)) = cache.get(&cache_key) {
+                if *cached_mtime == mtime && *cached_size == size {
+                    return Ok(text.clone());
+                }
+            }
+        }
+    }
+    let text = sandbox.read_text(path).map_err(|error| error.to_string())?;
+    if let Some((mtime, size)) = signature {
+        if let Ok(mut cache) = state.file_read_cache.lock() {
+            if cache.len() >= 256 {
+                cache.clear();
+            }
+            cache.insert(cache_key, (mtime, size, text.clone()));
+        }
+    }
+    Ok(text)
+}
+
+fn directory_cache_fingerprint(arguments: &Value, root: &Path) -> u64 {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    arguments_hash(arguments).hash(&mut hasher);
+    path_mtime_ns(root).hash(&mut hasher);
+    hasher.finish()
+}
+
 fn is_mutating_tool(name: &str) -> bool {
     matches!(
         name,
@@ -77,6 +125,7 @@ fn is_mutating_tool(name: &str) -> bool {
             | "remove_file"
             | "move_file"
             | "copy_file"
+            | "code_index"
     )
 }
 
@@ -343,6 +392,42 @@ async fn execute_raw(
     if is_mutating_tool(name) {
         state.invalidate_tool_result_cache();
     }
+    if name == "code_search" {
+        let cache_key = format!("code_search:{arguments}");
+        let root = arguments
+            .get("root")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| working_directory(state).map(PathBuf::from));
+        let fingerprint = directory_cache_fingerprint(
+            arguments,
+            root.as_deref().unwrap_or_else(|| Path::new(".")),
+        );
+        if let Some(hit) = cached_tool_result(
+            state,
+            &cache_key,
+            fingerprint,
+            Some(VOLATILE_TOOL_CACHE_TTL),
+        ) {
+            return Ok(hit);
+        }
+        let result = execute_raw_inner(state, spec, arguments).await;
+        if let Ok(text) = &result {
+            store_tool_result(state, cache_key, fingerprint, text);
+        }
+        return result;
+    }
+    execute_raw_inner(state, spec, arguments).await
+}
+
+async fn execute_raw_inner(
+    state: &AppState,
+    spec: &ToolSpec,
+    arguments: &Value,
+) -> Result<String, String> {
+    let name = spec.definition.name.as_str();
     let text = match name {
         "run_command" => return run_command(state, arguments).await,
         "search_tools" => {
@@ -355,41 +440,12 @@ async fn execute_raw(
                 .and_then(Value::as_str)
                 .ok_or("path manquant")?;
             let sandbox = sandbox_for(state)?;
-            ensure_not_sensitive(
-                Some(&sandbox),
+            read_text_cached(
+                state,
+                &sandbox,
                 path,
                 "Fichier sensible protégé : accès interdit.",
-            )?;
-            let resolved = sandbox.resolve(path).map_err(|error| error.to_string())?;
-            let signature = std::fs::metadata(&resolved).ok().map(|metadata| {
-                let mtime = metadata
-                    .modified()
-                    .ok()
-                    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map(|duration| duration.as_nanos() as i128)
-                    .unwrap_or(0);
-                (mtime, metadata.len())
-            });
-            let cache_key = resolved.to_string_lossy().to_string();
-            if let Some((mtime, size)) = signature {
-                if let Ok(cache) = state.file_read_cache.lock() {
-                    if let Some((cached_mtime, cached_size, text)) = cache.get(&cache_key) {
-                        if *cached_mtime == mtime && *cached_size == size {
-                            return Ok(text.clone());
-                        }
-                    }
-                }
-            }
-            let text = sandbox.read_text(path).map_err(|error| error.to_string())?;
-            if let Some((mtime, size)) = signature {
-                if let Ok(mut cache) = state.file_read_cache.lock() {
-                    if cache.len() >= 256 {
-                        cache.clear();
-                    }
-                    cache.insert(cache_key, (mtime, size, text.clone()));
-                }
-            }
-            text
+            )?
         }
         "read_file_range" => {
             let path = arguments
@@ -397,11 +453,6 @@ async fn execute_raw(
                 .and_then(Value::as_str)
                 .ok_or("path manquant")?;
             let sandbox = sandbox_for(state)?;
-            ensure_not_sensitive(
-                Some(&sandbox),
-                path,
-                "Fichier sensible protégé : accès interdit.",
-            )?;
             let start = arguments
                 .get("start_line")
                 .and_then(Value::as_u64)
@@ -411,7 +462,12 @@ async fn execute_raw(
                 .get("end_line")
                 .and_then(Value::as_u64)
                 .unwrap_or(start as u64 + 199) as usize;
-            let text = sandbox.read_text(path).map_err(|error| error.to_string())?;
+            let text = read_text_cached(
+                state,
+                &sandbox,
+                path,
+                "Fichier sensible protégé : accès interdit.",
+            )?;
             let lines: Vec<&str> = text.lines().collect();
             let end = end.min(lines.len());
             if start > lines.len() {
@@ -427,13 +483,25 @@ async fn execute_raw(
             let root = sandbox_for(state)?
                 .resolve(path)
                 .map_err(|error| error.to_string())?;
+            let cache_key = format!("list_files:{}:{arguments}", root.display());
+            let fingerprint = directory_cache_fingerprint(arguments, &root);
+            if let Some(hit) = cached_tool_result(
+                state,
+                &cache_key,
+                fingerprint,
+                Some(VOLATILE_TOOL_CACHE_TTL),
+            ) {
+                return Ok(hit);
+            }
             let mut files = Vec::new();
             collect_files(&root, &root, &mut files, 0);
-            if files.is_empty() {
+            let text = if files.is_empty() {
                 "Aucun fichier.".to_string()
             } else {
                 files.join("\n")
-            }
+            };
+            store_tool_result(state, cache_key, fingerprint, &text);
+            text
         }
         "git_status" => {
             let cwd = working_directory(state).ok_or("Dossier de travail indisponible.")?;
@@ -493,7 +561,19 @@ async fn execute_raw(
             let limit = arguments.get("limit").and_then(Value::as_u64).unwrap_or(10) as usize;
             let reference = arguments.get("ref").and_then(Value::as_str);
             let path = arguments.get("path").and_then(Value::as_str);
-            crate::tools::git::git_log(Path::new(&cwd), limit, reference, path)?
+            let cache_key = format!("git_log:{cwd}:{arguments}");
+            let fingerprint = crate::tools::git::git_fingerprint(Path::new(&cwd));
+            if let Some(hit) = cached_tool_result(
+                state,
+                &cache_key,
+                fingerprint,
+                Some(VOLATILE_TOOL_CACHE_TTL),
+            ) {
+                return Ok(hit);
+            }
+            let text = crate::tools::git::git_log(Path::new(&cwd), limit, reference, path)?;
+            store_tool_result(state, cache_key, fingerprint, &text);
+            text
         }
         "git_commit" => {
             let cwd = working_directory(state).ok_or("Dossier de travail indisponible.")?;
@@ -1095,13 +1175,25 @@ async fn execute_raw(
             let root = sandbox_for(state)?
                 .resolve(path)
                 .map_err(|error| error.to_string())?;
+            let cache_key = format!("directory_tree:{}:{arguments}", root.display());
+            let fingerprint = directory_cache_fingerprint(arguments, &root);
+            if let Some(hit) = cached_tool_result(
+                state,
+                &cache_key,
+                fingerprint,
+                Some(VOLATILE_TOOL_CACHE_TTL),
+            ) {
+                return Ok(hit);
+            }
             let mut lines = Vec::new();
             tree_lines(&root, "", &mut lines, 0, max_depth);
-            if lines.is_empty() {
+            let text = if lines.is_empty() {
                 "Dossier vide ou introuvable.".to_string()
             } else {
                 lines.join("\n")
-            }
+            };
+            store_tool_result(state, cache_key, fingerprint, &text);
+            text
         }
         "find_file" => {
             let target = arguments
@@ -1119,6 +1211,16 @@ async fn execute_raw(
             let root = sandbox_for(state)?
                 .resolve(base)
                 .map_err(|error| error.to_string())?;
+            let cache_key = format!("find_file:{}:{arguments}", root.display());
+            let fingerprint = directory_cache_fingerprint(arguments, &root);
+            if let Some(hit) = cached_tool_result(
+                state,
+                &cache_key,
+                fingerprint,
+                Some(VOLATILE_TOOL_CACHE_TTL),
+            ) {
+                return Ok(hit);
+            }
             let mut found = Vec::new();
             find_files_by_name(
                 &root,
@@ -1128,11 +1230,13 @@ async fn execute_raw(
                 limit.min(MAX_LISTED_FILES),
                 0,
             );
-            if found.is_empty() {
+            let text = if found.is_empty() {
                 format!("Aucun fichier nommé « {target} » trouvé.")
             } else {
                 found.join("\n")
-            }
+            };
+            store_tool_result(state, cache_key, fingerprint, &text);
+            text
         }
         "count_lines" => {
             let path = arguments
@@ -1140,12 +1244,12 @@ async fn execute_raw(
                 .and_then(Value::as_str)
                 .ok_or("path manquant")?;
             let sandbox = sandbox_for(state)?;
-            ensure_not_sensitive(
-                Some(&sandbox),
+            let text = read_text_cached(
+                state,
+                &sandbox,
                 path,
                 "Fichier sensible protégé : accès interdit.",
             )?;
-            let text = sandbox.read_text(path).map_err(|error| error.to_string())?;
             let lines = text.lines().count();
             let empty = text.lines().filter(|line| line.trim().is_empty()).count();
             let chars = text.chars().count();

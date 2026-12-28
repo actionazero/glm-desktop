@@ -2783,6 +2783,8 @@ export const en: Record<MessageKey, string> = {
   "doctor.performance.historyTotal": "Total",
   "doctor.performance.historyFirstToken": "First token",
   "doctor.performance.historyCached": "Cached",
+  "doctor.performance.providerCacheRate": "Provider cache rate",
+  "doctor.performance.replayAb": "Replay A/B",
   "doctor.checks.title": "Health checks",
   "doctor.status.ok": "OK",
   "doctor.status.warning": "Warning",

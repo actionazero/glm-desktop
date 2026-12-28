@@ -1118,3 +1118,26 @@ async fn list_directory_and_grep_cache_are_invalidated_by_writes() {
         .text;
     assert!(third_list.contains("c.txt"));
 }
+
+#[test]
+fn parallel_safe_spec_extends_to_readonly_mcp_and_connectors() {
+    let read_mcp = ToolSpec {
+        definition: glm_llm::ToolDefinition {
+            name: "mcp__docs__search".into(),
+            description: "Recherche".into(),
+            parameters: json!({ "type": "object" }),
+        },
+        requires_approval: false,
+        mcp: Some(("docs".into(), "search".into())),
+        connection: None,
+    };
+    let write_mcp = ToolSpec {
+        requires_approval: true,
+        ..read_mcp.clone()
+    };
+    assert!(parallel_safe_spec(&read_mcp));
+    assert!(!parallel_safe_spec(&write_mcp));
+    assert!(parallel_safe("ocr"));
+    assert!(parallel_safe("http_request"));
+    assert!(parallel_safe("list_processes"));
+}

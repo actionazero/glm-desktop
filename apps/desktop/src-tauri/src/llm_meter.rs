@@ -10,7 +10,9 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use async_trait::async_trait;
-use glm_llm::provider::{ChatStream, ModelInfo, Protocol, Provider, ProviderHealth};
+use glm_llm::provider::{
+    ChatStream, ModelInfo, PreparedToolPayload, Protocol, Provider, ProviderHealth,
+};
 use glm_llm::{ChatEvent, LlmError, Message, SamplingOptions, ToolDefinition};
 use glm_memory::Db;
 use tokio::sync::mpsc;
@@ -142,6 +144,58 @@ impl Provider for MeteredProvider {
         let source = self
             .inner
             .chat_shared(model, messages, tools, options, cancel)
+            .await?;
+        let (sender, receiver) = mpsc::unbounded_channel();
+        let db = self.db.clone();
+        let kind = self.kind.clone();
+        let mission_id = self.mission_id.clone();
+        let session_id = self.session_id.clone();
+        let provider_id = self.provider_id.clone();
+        let model = model.to_string();
+        tauri::async_runtime::spawn(async move {
+            let mut source = source;
+            while let Some(event) = source.recv().await {
+                if let ChatEvent::Done { usage, .. } = &event {
+                    let cost = crate::commands_providers::estimate_cost(
+                        &model,
+                        usage.prompt_tokens,
+                        usage.eval_tokens,
+                    );
+                    let _ = db.record_orchestration_call(
+                        &kind,
+                        mission_id.as_deref(),
+                        session_id.as_deref(),
+                        &provider_id,
+                        &model,
+                        usage.prompt_tokens,
+                        usage.eval_tokens,
+                        cost,
+                        Some(started.elapsed().as_millis() as u64),
+                    );
+                    let _ = sender.send(event);
+                    break;
+                }
+                if sender.send(event).is_err() {
+                    continue;
+                }
+            }
+        });
+        Ok(receiver)
+    }
+
+    async fn chat_shared_prepared(
+        &self,
+        model: &str,
+        messages: Arc<Vec<Message>>,
+        tools: Arc<Vec<ToolDefinition>>,
+        prepared: Option<&PreparedToolPayload>,
+        options: SamplingOptions,
+        cancel: CancellationToken,
+    ) -> Result<ChatStream, LlmError> {
+        let started = Instant::now();
+        let source = self
+            .inner
+            .chat_shared_prepared(model, messages, tools, prepared, options, cancel)
             .await?;
         let (sender, receiver) = mpsc::unbounded_channel();
         let db = self.db.clone();

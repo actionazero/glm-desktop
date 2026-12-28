@@ -815,6 +815,7 @@ async fn run<R: Runtime>(
             .map(|spec| spec.definition.clone())
             .collect(),
     );
+    let prepared_tools = glm_llm::provider::PreparedToolPayload::default();
     let mut output = String::new();
     let mut reasoning = String::new();
     let mut logs: Vec<SubagentLog> = Vec::new();
@@ -870,7 +871,14 @@ async fn run<R: Runtime>(
                 view.active_tool = None;
             })
             .await;
-            let mut receiver = match engine.chat(&conversation, tool_definitions.clone()).await {
+            let mut receiver = match engine
+                .chat(
+                    &conversation,
+                    tool_definitions.clone(),
+                    Some(&prepared_tools),
+                )
+                .await
+            {
                 Ok(receiver) => receiver,
                 Err(failure) => {
                     failed = true;

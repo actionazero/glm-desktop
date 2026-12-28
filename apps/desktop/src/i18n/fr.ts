@@ -2826,6 +2826,8 @@ export const fr = {
   "doctor.performance.historyTotal": "Total",
   "doctor.performance.historyFirstToken": "1er token",
   "doctor.performance.historyCached": "Mis en cache",
+  "doctor.performance.providerCacheRate": "Taux de cache provider",
+  "doctor.performance.replayAb": "Rejouer en A/B",
   "doctor.checks.title": "Contrôles de santé",
   "doctor.status.ok": "OK",
   "doctor.status.warning": "Avertissement",

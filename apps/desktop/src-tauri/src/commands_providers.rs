@@ -323,6 +323,38 @@ fn resolve_provider_cached_inner(
     Ok(built)
 }
 
+const MODEL_CACHE_TTL: Duration = Duration::from_secs(300);
+
+fn cached_provider_models(
+    state: &AppState,
+    provider_id: &str,
+    fingerprint: u64,
+) -> Option<Vec<ModelInfo>> {
+    let cache = state.model_cache.lock().ok()?;
+    let (cached_fingerprint, inserted, models) = cache.get(provider_id)?;
+    if *cached_fingerprint == fingerprint && inserted.elapsed() <= MODEL_CACHE_TTL {
+        return Some(models.clone());
+    }
+    None
+}
+
+fn store_provider_models(
+    state: &AppState,
+    provider_id: &str,
+    fingerprint: u64,
+    models: &[ModelInfo],
+) {
+    if let Ok(mut cache) = state.model_cache.lock() {
+        if cache.len() >= 128 && !cache.contains_key(provider_id) {
+            cache.clear();
+        }
+        cache.insert(
+            provider_id.to_string(),
+            (fingerprint, Instant::now(), models.to_vec()),
+        );
+    }
+}
+
 fn view(provider: Provider) -> ProviderView {
     let key = if provider.protocol == "ollama" {
         None
@@ -539,34 +571,51 @@ pub async fn delete_provider(
 /// Préchauffe la connexion du provider (résolution en cache + requête légère
 /// `/models`) pour négocier TLS/HTTP/2 et remplir le pool keep-alive avant le
 /// premier message. Anti-rebond de 30 s par provider.
+pub(crate) async fn prewarm_provider_with_state(state: &AppState, provider_id: &str) -> bool {
+    const MIN_INTERVAL: Duration = Duration::from_secs(30);
+    {
+        let Ok(mut times) = state.prewarm_times.lock() else {
+            return false;
+        };
+        if let Some(previous) = times.get(provider_id) {
+            if previous.elapsed() < MIN_INTERVAL {
+                return false;
+            }
+        }
+        times.insert(provider_id.to_string(), Instant::now());
+        if times.len() > 32 {
+            times.retain(|_, at| at.elapsed() < MIN_INTERVAL);
+        }
+    }
+    let Ok(provider) = resolve_provider_cached(state, provider_id) else {
+        return false;
+    };
+    tokio::time::timeout(Duration::from_secs(6), provider.test_connection())
+        .await
+        .map(|result| result.is_ok())
+        .unwrap_or(false)
+}
+
 #[tauri::command]
 pub async fn prewarm_provider(
     state: State<'_, AppState>,
     provider_id: String,
 ) -> Result<bool, String> {
-    const MIN_INTERVAL: Duration = Duration::from_secs(30);
-    {
-        let Ok(mut times) = state.prewarm_times.lock() else {
-            return Ok(false);
-        };
-        if let Some(previous) = times.get(&provider_id) {
-            if previous.elapsed() < MIN_INTERVAL {
-                return Ok(false);
-            }
-        }
-        times.insert(provider_id.clone(), Instant::now());
-        if times.len() > 32 {
-            times.retain(|_, at| at.elapsed() < MIN_INTERVAL);
-        }
+    // Mémorise les providers récents pour les préchauffer au prochain démarrage.
+    let mut recent: Vec<String> = state
+        .db
+        .get_setting("providers.recentPrewarm")
+        .ok()
+        .flatten()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default();
+    recent.retain(|entry| entry != &provider_id);
+    recent.insert(0, provider_id.clone());
+    recent.truncate(3);
+    if let Ok(raw) = serde_json::to_string(&recent) {
+        let _ = state.db.set_setting("providers.recentPrewarm", &raw);
     }
-    let Ok(provider) = resolve_provider_cached(&state, &provider_id) else {
-        return Ok(false);
-    };
-    let warmed = tokio::time::timeout(Duration::from_secs(6), provider.test_connection())
-        .await
-        .map(|result| result.is_ok())
-        .unwrap_or(false);
-    Ok(warmed)
+    Ok(prewarm_provider_with_state(&state, &provider_id).await)
 }
 
 #[tauri::command]
@@ -609,6 +658,10 @@ pub async fn list_provider_models(
     provider_id: String,
 ) -> Result<Vec<ModelInfo>, String> {
     let provider = state.db.require_provider(&provider_id).map_err(failure)?;
+    let fingerprint = provider_fingerprint(&state.db, &provider);
+    if let Some(models) = cached_provider_models(&state, &provider_id, fingerprint) {
+        return Ok(models);
+    }
     let config = provider_config(
         &state.db,
         &provider,
@@ -623,6 +676,7 @@ pub async fn list_provider_models(
         enrich(&provider.name, model);
     }
     models.sort_by(|a, b| a.name.cmp(&b.name));
+    store_provider_models(&state, &provider_id, fingerprint, &models);
     Ok(models)
 }
 
@@ -634,6 +688,18 @@ pub async fn list_all_models(state: State<'_, AppState>) -> Result<Vec<ProviderM
 
     for provider in providers.into_iter().filter(|provider| provider.enabled) {
         let local = is_local(&provider);
+        let fingerprint = provider_fingerprint(&state.db, &provider);
+        if let Some(models) = cached_provider_models(&state, &provider.id, fingerprint) {
+            results.push(ProviderModels {
+                provider_id: provider.id,
+                provider_name: provider.name,
+                protocol: provider.protocol,
+                local,
+                models,
+                error: None,
+            });
+            continue;
+        }
         let config = match provider_config(
             &state.db,
             &provider,
@@ -667,19 +733,25 @@ pub async fn list_all_models(state: State<'_, AppState>) -> Result<Vec<ProviderM
                 enrich(&provider_name, model);
             }
             models.sort_by(|a, b| a.name.cmp(&b.name));
-            ProviderModels {
-                provider_id,
-                provider_name,
-                protocol,
-                local,
-                models,
-                error,
-            }
+            (
+                ProviderModels {
+                    provider_id,
+                    provider_name,
+                    protocol,
+                    local,
+                    models,
+                    error,
+                },
+                fingerprint,
+            )
         });
     }
 
     while let Some(joined) = set.join_next().await {
-        if let Ok(result) = joined {
+        if let Ok((result, fingerprint)) = joined {
+            if result.error.is_none() {
+                store_provider_models(&state, &result.provider_id, fingerprint, &result.models);
+            }
             results.push(result);
         }
     }
@@ -829,6 +901,20 @@ mod tests {
             .find(|entry| entry.name == "DeepSeek")
             .expect("DeepSeek");
         assert_eq!(deepseek.id.as_deref(), Some("deepseek"));
+    }
+
+    #[test]
+    fn model_cache_reuses_models_for_same_fingerprint_and_invalidates() {
+        let state = AppState::new(glm_memory::Db::open_in_memory().expect("base"));
+        let models = vec![ModelInfo::simple("deepseek-flash")];
+        store_provider_models(&state, "deepseek", 42, &models);
+        assert_eq!(
+            cached_provider_models(&state, "deepseek", 42).expect("cache"),
+            models
+        );
+        assert!(cached_provider_models(&state, "deepseek", 43).is_none());
+        state.invalidate_provider_cache("deepseek");
+        assert!(cached_provider_models(&state, "deepseek", 42).is_none());
     }
 
     #[test]

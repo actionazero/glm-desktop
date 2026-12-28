@@ -42,6 +42,8 @@ pub struct PerfReport {
     pub last_turn: Option<Value>,
     pub history: Vec<Value>,
     pub cache_stats: CacheStatsView,
+    /// Comparaison A/B des deux derniers tours (deltas et régression).
+    pub comparison: Option<Value>,
 }
 
 pub fn cache_stats(state: &AppState) -> CacheStatsView {
@@ -123,6 +125,62 @@ pub fn record_turn(db: &Db, perf: Value) {
     }
 }
 
+fn metric_ms(turn: &Value, key: &str) -> Option<f64> {
+    turn.get(key).and_then(Value::as_f64)
+}
+
+fn metric_u64(turn: &Value, key: &str) -> Option<u64> {
+    turn.get(key).and_then(Value::as_u64)
+}
+
+fn delta_ms(a: Option<f64>, b: Option<f64>) -> Option<f64> {
+    Some(b? - a?)
+}
+
+fn delta_percent(a: Option<f64>, b: Option<f64>) -> Option<f64> {
+    let before = a?;
+    let after = b?;
+    if before.abs() < f64::EPSILON {
+        None
+    } else {
+        Some((after - before) / before * 100.0)
+    }
+}
+
+/// Deltas A/B entre les deux derniers tours ; `regression` est vraie si le
+/// premier token ou le temps LLM augmente.
+pub fn compute_comparison(history: &[Value]) -> Option<Value> {
+    if history.len() < 2 {
+        return None;
+    }
+    let a = &history[history.len() - 2];
+    let b = &history[history.len() - 1];
+    let total_delta = delta_ms(metric_ms(a, "totalMs"), metric_ms(b, "totalMs"));
+    let first_delta = delta_ms(metric_ms(a, "firstTokenMs"), metric_ms(b, "firstTokenMs"));
+    let llm_delta = delta_ms(metric_ms(a, "llmMs"), metric_ms(b, "llmMs"));
+    let tools_delta = delta_ms(metric_ms(a, "toolsMs"), metric_ms(b, "toolsMs"));
+    let cached_delta = metric_u64(a, "cachedTokens")
+        .zip(metric_u64(b, "cachedTokens"))
+        .map(|(before, after)| after as i64 - before as i64);
+    let regression =
+        first_delta.is_some_and(|delta| delta > 0.0) || llm_delta.is_some_and(|delta| delta > 0.0);
+    Some(serde_json::json!({
+        "aAt": a.get("at"),
+        "bAt": b.get("at"),
+        "aModel": a.get("model"),
+        "bModel": b.get("model"),
+        "aCacheRate": a.get("cacheRate"),
+        "bCacheRate": b.get("cacheRate"),
+        "totalDeltaMs": total_delta,
+        "totalDeltaPercent": delta_percent(metric_ms(a, "totalMs"), metric_ms(b, "totalMs")),
+        "firstTokenDeltaMs": first_delta,
+        "llmDeltaMs": llm_delta,
+        "toolsDeltaMs": tools_delta,
+        "cachedDeltaTokens": cached_delta,
+        "regression": regression,
+    }))
+}
+
 pub fn build_report(state: &AppState) -> PerfReport {
     let history = read_history(&state.db);
     let last_turn = state
@@ -136,6 +194,7 @@ pub fn build_report(state: &AppState) -> PerfReport {
         generated_at: glm_memory::now_ms(),
         version: env!("CARGO_PKG_VERSION").to_string(),
         last_turn,
+        comparison: compute_comparison(&history),
         history,
         cache_stats: cache_stats(state),
     }
@@ -163,7 +222,7 @@ fn value_text(value: Option<&Value>) -> String {
 pub fn export(report: &PerfReport, format: &str) -> Result<String, String> {
     if format.eq_ignore_ascii_case("csv") {
         let mut lines = vec![
-            "at,sessionId,providerId,model,totalMs,prepMs,keyringMs,approvalMs,firstTokenMs,llmMs,toolsMs,llmCalls,contextTokens,promptTokens,evalTokens,cachedTokens,cacheCreationTokens,iterations"
+            "at,sessionId,providerId,model,protocol,totalMs,prepMs,keyringMs,approvalMs,firstTokenMs,llmMs,toolsMs,llmCalls,contextTokens,promptTokens,evalTokens,cachedTokens,cacheCreationTokens,iterations,cacheRate"
                 .to_string(),
         ];
         for turn in &report.history {
@@ -172,6 +231,7 @@ pub fn export(report: &PerfReport, format: &str) -> Result<String, String> {
                 "sessionId",
                 "providerId",
                 "model",
+                "protocol",
                 "totalMs",
                 "prepMs",
                 "keyringMs",
@@ -186,6 +246,7 @@ pub fn export(report: &PerfReport, format: &str) -> Result<String, String> {
                 "cachedTokens",
                 "cacheCreationTokens",
                 "iterations",
+                "cacheRate",
             ]
             .iter()
             .map(|key| value_text(turn.get(*key)))
@@ -260,17 +321,48 @@ mod tests {
                 "iterations": 1
             }),
         );
+        record_turn(
+            &state.db,
+            json!({
+                "at": 1_700_000_001_000_i64,
+                "sessionId": "s1",
+                "providerId": "deepseek",
+                "model": "deepseek-chat",
+                "protocol": "openaicompat",
+                "cacheRate": 0.7,
+                "totalMs": 1000,
+                "prepMs": 10,
+                "keyringMs": 0,
+                "approvalMs": 0,
+                "firstTokenMs": 300,
+                "llmMs": 700,
+                "toolsMs": 100,
+                "llmCalls": 2,
+                "contextTokens": 5000,
+                "promptTokens": 6000,
+                "evalTokens": 800,
+                "cachedTokens": 4200,
+                "cacheCreationTokens": 0,
+                "iterations": 1
+            }),
+        );
         let report = build_report(&state);
-        assert_eq!(report.history.len(), 1);
+        assert_eq!(report.history.len(), 2);
         assert_eq!(report.cache_stats.provider_hits, 2);
         assert_eq!(report.cache_stats.provider_misses, 1);
         assert!(report.last_turn.is_some());
+        let comparison = report.comparison.clone().expect("comparaison A/B");
+        assert_eq!(comparison["totalDeltaMs"], -200.0);
+        assert_eq!(comparison["cachedDeltaTokens"], 100);
+        assert_eq!(comparison["regression"], false);
         let json = export(&report, "json").expect("json");
         assert!(json.contains("\"cacheStats\""));
+        assert!(json.contains("\"comparison\""));
         assert!(json.contains("\"cachedTokens\": 4100"));
         let csv = export(&report, "csv").expect("csv");
-        assert!(csv.starts_with("at,sessionId,providerId,model,totalMs"));
-        assert!(csv.contains("1700000000000,s1,deepseek,deepseek-chat,1200"));
+        assert!(csv.starts_with("at,sessionId,providerId,model,protocol,totalMs"));
+        assert!(csv.contains("1700000000000,s1,deepseek,deepseek-chat,,1200"));
+        assert!(csv.contains("1700000001000,s1,deepseek,deepseek-chat,openaicompat,1000"));
         assert!(export(&report, "xml").is_err());
     }
 }

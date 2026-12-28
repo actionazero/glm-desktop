@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
-import { Check, Copy, Download, RefreshCw, Stethoscope, X } from "lucide-react";
+import { Check, Copy, Download, RefreshCw, RotateCcw, Stethoscope, X } from "lucide-react";
 import type { CacheStatsView, DataDoctorReport, PerfReport, SupportReport } from "@glm/shared";
 import { useAppStore } from "../store/app";
+import { useChatStore } from "../store/chat";
 import { translate, type MessageKey } from "../i18n";
 import { dataDoctor } from "../lib/backup";
 import { errorMessage } from "../lib/tauri";
@@ -47,6 +48,11 @@ export function DoctorDialog() {
   const setOpen = useAppStore((state) => state.setDoctorOpen);
   const appInfo = useAppStore((state) => state.appInfo);
   const locale = useAppStore((state) => state.locale);
+  const replayLastTurn = useChatStore((state) => state.replayLastTurn);
+  const canReplay = useChatStore(
+    (state) =>
+      state.status !== "streaming" && state.messages.some((message) => message.role === "user"),
+  );
   const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -269,6 +275,10 @@ export function DoctorDialog() {
           t("doctor.performance.cached"),
           `${perf.cachedTokens ?? 0}${perf.cacheCreationTokens ? ` (+${perf.cacheCreationTokens} ${t("doctor.performance.cacheCreation")})` : ""}`,
         ],
+        [
+          t("doctor.performance.providerCacheRate"),
+          perf.cacheRate != null ? `${Math.round(perf.cacheRate * 100)} %` : "—",
+        ],
         [t("doctor.performance.calls"), String(perf.llmCalls)],
         [t("doctor.performance.iterations"), String(perf.iterations)],
       ]
@@ -308,7 +318,12 @@ export function DoctorDialog() {
   const historyRows = perfHistory.slice(-6).reverse();
   const compareA = perfHistory.length >= 2 ? perfHistory[perfHistory.length - 2] : null;
   const compareB = perfHistory.length >= 2 ? perfHistory[perfHistory.length - 1] : null;
-  const compareRows: Array<[string, string, string, string]> =
+  const deltaTone = (before: number, after: number, lowerIsBetter = true): string => {
+    if (after === before) return "";
+    const worse = lowerIsBetter ? after > before : after < before;
+    return worse ? "is-regression" : "is-improvement";
+  };
+  const compareRows: Array<[string, string, string, string, string]> =
     compareA && compareB
       ? [
           [
@@ -316,6 +331,7 @@ export function DoctorDialog() {
             formatMs(compareA.totalMs),
             formatMs(compareB.totalMs),
             formatDeltaMs(compareA.totalMs, compareB.totalMs),
+            deltaTone(compareA.totalMs, compareB.totalMs),
           ],
           [
             t("doctor.performance.firstToken"),
@@ -324,24 +340,30 @@ export function DoctorDialog() {
             compareA.firstTokenMs != null && compareB.firstTokenMs != null
               ? formatDeltaMs(compareA.firstTokenMs, compareB.firstTokenMs)
               : "—",
+            compareA.firstTokenMs != null && compareB.firstTokenMs != null
+              ? deltaTone(compareA.firstTokenMs, compareB.firstTokenMs)
+              : "",
           ],
           [
             t("doctor.performance.llm"),
             formatMs(compareA.llmMs),
             formatMs(compareB.llmMs),
             formatDeltaMs(compareA.llmMs, compareB.llmMs),
+            deltaTone(compareA.llmMs, compareB.llmMs),
           ],
           [
             t("doctor.performance.tools"),
             formatMs(compareA.toolsMs),
             formatMs(compareB.toolsMs),
             formatDeltaMs(compareA.toolsMs, compareB.toolsMs),
+            deltaTone(compareA.toolsMs, compareB.toolsMs),
           ],
           [
             t("doctor.performance.cached"),
             String(compareA.cachedTokens ?? 0),
             String(compareB.cachedTokens ?? 0),
             formatDeltaCount(compareA.cachedTokens ?? 0, compareB.cachedTokens ?? 0),
+            deltaTone(compareA.cachedTokens ?? 0, compareB.cachedTokens ?? 0, false),
           ],
         ]
       : [];
@@ -456,6 +478,19 @@ export function DoctorDialog() {
               <button
                 type="button"
                 className="cta-button cta-ghost"
+                onClick={() => {
+                  setOpen(false);
+                  void replayLastTurn();
+                }}
+                disabled={!perf || !canReplay}
+                title={t("doctor.performance.compareHint")}
+              >
+                <RotateCcw size={13} strokeWidth={1.7} />
+                {t("doctor.performance.replayAb")}
+              </button>
+              <button
+                type="button"
+                className="cta-button cta-ghost"
                 onClick={() => void copyPerfJson()}
                 disabled={!perfReport}
               >
@@ -514,12 +549,12 @@ export function DoctorDialog() {
                   </tr>
                 </thead>
                 <tbody>
-                  {compareRows.map(([label, a, b, delta]) => (
+                  {compareRows.map(([label, a, b, delta, tone]) => (
                     <tr key={label}>
                       <th scope="row">{label}</th>
                       <td>{a}</td>
                       <td>{b}</td>
-                      <td>{delta}</td>
+                      <td className={tone}>{delta}</td>
                     </tr>
                   ))}
                 </tbody>

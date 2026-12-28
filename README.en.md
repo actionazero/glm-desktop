@@ -8,7 +8,28 @@ GLM Desktop is an MIT-licensed Linux desktop application built with **Tauri 2, R
 It goes beyond chat: persistent missions, a fleet of headless CLI agents, supervised approvals,
 local model VRAM tiers and a signed supply chain.
 
-## What's new in 2.47.0 — Fast Core III
+## What's new in 2.48.0 — Fast Core IV
+
+- **Broader safe parallelism**: read-only MCP tools (`readOnlyHint`), read-only connectors, `ocr`,
+  `http_request` and `list_processes` can run concurrently; mutations, shell and approvals stay serial.
+- **Extended read caches**: `read_file_range`/`count_lines` share the mtime/size file cache;
+  `list_files`, `find_file`, `directory_tree`, `git_log` and `code_search` are cached with short TTL and
+  mutation invalidation.
+- **Single-flight embeddings and model cache**: concurrent memory/RAG searches on the same query share one
+  embedding computation; provider model lists are cached 5 minutes; recently used providers are prewarmed
+  at startup.
+- **Lower fixed cost per turn**: compacted core tool descriptions and agentic prompt; protocol-specific
+  tool schemas are pre-serialized once per tool selection.
+- **Off-thread SQLite writes**: streaming persistence, tool-call inserts and performance metrics run via
+  blocking workers; final persistence is awaited before `done`.
+- **Streaming and cache tuning**: grouped `thinking` deltas, cursor-based `LineBuffer` without per-line
+  buffer shifting, adaptive Anthropic cache anchors (previous tool result + latest message) and optional
+  1-hour cache TTL (`GLM_ANTHROPIC_CACHE_TTL=1h`).
+- **Actionable A/B telemetry**: provider cache hit rate per turn, one-click “Replay A/B” of the last user
+  task in the same session/model, visual regression/improvement highlighting, and JSON/CSV exports
+  including deltas and cache rates.
+
+### 2.47.0 — Fast Core III
 
 - **Full Task Engine / subagent parity**: segmented parallel safe reads and grouped approvals now also apply
   to autonomous code tasks, with workspace-session scope disabled for shell, deletions and secrets.
@@ -415,7 +436,7 @@ with a local Flatpak build.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.47.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.48.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor
 ```

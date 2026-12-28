@@ -1230,7 +1230,9 @@ export interface PerfLastTurn {
   at?: number;
   sessionId?: string;
   providerId?: string;
+  protocol?: string;
   model?: string;
+  cacheRate?: number;
   totalMs: number;
   prepMs?: number;
   keyringMs?: number;
@@ -1265,12 +1267,29 @@ export interface CacheStatsView {
   hitRate: number;
 }
 
+export interface PerfComparison {
+  aAt?: number | null;
+  bAt?: number | null;
+  aModel?: string | null;
+  bModel?: string | null;
+  aCacheRate?: number | null;
+  bCacheRate?: number | null;
+  totalDeltaMs?: number | null;
+  totalDeltaPercent?: number | null;
+  firstTokenDeltaMs?: number | null;
+  llmDeltaMs?: number | null;
+  toolsDeltaMs?: number | null;
+  cachedDeltaTokens?: number | null;
+  regression?: boolean;
+}
+
 export interface PerfReport {
   generatedAt: number;
   version: string;
   lastTurn: PerfLastTurn | null;
   history: PerfLastTurn[];
   cacheStats: CacheStatsView;
+  comparison?: PerfComparison | null;
 }
 
 export interface BackgroundTaskView {

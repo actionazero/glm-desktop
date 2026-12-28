@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use glm_llm::ollama::{OllamaClient, DEFAULT_BASE_URL};
+use glm_llm::provider::ModelInfo;
 use glm_memory::{Db, RagSource, UserMemory};
 use tauri::AppHandle;
 use tokio::sync::oneshot;
@@ -67,6 +68,9 @@ pub type ToolResultCacheEntry = (u64, String, Instant);
 
 /// Cache du prompt système statique : (empreinte, texte).
 pub type StaticPromptCacheEntry = (u64, Arc<String>);
+
+/// Cache court de la liste des modèles d'un provider : (empreinte, date, modèles).
+pub type ModelCacheEntry = (u64, Instant, Vec<ModelInfo>);
 
 /// Cache du registre d'outils : (empreinte, spécifications).
 pub type ToolDefinitionsCacheEntry = (u64, Arc<Vec<crate::tools::ToolSpec>>);
@@ -185,6 +189,8 @@ pub struct AppState {
     pub rag_cache: Arc<Mutex<RagCache>>,
     /// Dernier préchauffage réseau par provider (anti-rebond).
     pub prewarm_times: Arc<Mutex<HashMap<String, Instant>>>,
+    /// Cache court des listes de modèles par provider (TTL 5 min).
+    pub model_cache: Arc<Mutex<HashMap<String, ModelCacheEntry>>>,
 }
 
 impl AppState {
@@ -235,12 +241,16 @@ impl AppState {
             recall_cache: Arc::new(Mutex::new(HashMap::new())),
             rag_cache: Arc::new(Mutex::new(HashMap::new())),
             prewarm_times: Arc::new(Mutex::new(HashMap::new())),
+            model_cache: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
     /// Retire un provider du cache (modification, suppression, clé changée).
     pub fn invalidate_provider_cache(&self, provider_id: &str) {
         if let Ok(mut cache) = self.provider_cache.lock() {
+            cache.remove(provider_id);
+        }
+        if let Ok(mut cache) = self.model_cache.lock() {
             cache.remove(provider_id);
         }
     }

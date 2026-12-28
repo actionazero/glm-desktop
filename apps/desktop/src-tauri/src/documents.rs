@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use glm_memory::{
@@ -16,6 +17,24 @@ use tauri::{AppHandle, Emitter};
 
 use crate::attachments;
 use crate::secrets;
+
+/// Verrous single-flight par (provider, modèle, hash) : deux recherches
+/// simultanées sur la même requête (mémoire + auto-RAG) ne calculent qu’un
+/// seul embedding réseau, la seconde relit le cache SQLite après le premier.
+static EMBED_FLIGHTS: OnceLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> =
+    OnceLock::new();
+
+fn embed_flight(key: String) -> Arc<tokio::sync::Mutex<()>> {
+    let map = EMBED_FLIGHTS.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut guard = map.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if guard.len() > 512 {
+        guard.retain(|_, lock| Arc::strong_count(lock) > 1);
+    }
+    guard
+        .entry(key)
+        .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
+        .clone()
+}
 
 /// Événement IPC émis pour chaque document de la file d'indexation.
 pub const EVENT_DOCUMENT_PROGRESS: &str = "documents://progress";
@@ -272,6 +291,36 @@ pub async fn embed_hashed(
     }
 
     if config.provider != "local" {
+        // Single-flight : sérialise les calculs concurrents du même embedding
+        // et relit le cache SQLite une fois le verrou obtenu.
+        let mut pending_missing: Vec<usize> = Vec::new();
+        let mut _flight_guards = Vec::new();
+        for index in missing {
+            let key = format!("{}:{}:{}", cache_provider, requested_model, items[index].0);
+            let flight = embed_flight(key);
+            let guard = flight.lock_owned().await;
+            match db.embedding_cache_get_scoped(&items[index].0, cache_provider, &requested_model) {
+                Ok(Some(vector)) => {
+                    vectors[index] = Some(vector);
+                    cached += 1;
+                }
+                _ => pending_missing.push(index),
+            }
+            _flight_guards.push(guard);
+        }
+        let missing = pending_missing;
+        if missing.is_empty() {
+            return EmbedOutcome {
+                vectors: vectors
+                    .into_iter()
+                    .map(|value| value.unwrap_or_default())
+                    .collect(),
+                model: requested_model,
+                cached,
+                computed: 0,
+                warning: None,
+            };
+        }
         let failure = match fetch_missing_vectors(config, items, &missing).await {
             Ok(provider_vectors) => {
                 for (index, vector) in missing.iter().zip(provider_vectors) {
@@ -1620,5 +1669,14 @@ mod tests {
         assert_ne!(first, other);
         assert!(first.starts_with("/tmp/glm/web-documents"));
         assert_eq!(first.extension().and_then(|v| v.to_str()), Some("md"));
+    }
+
+    #[test]
+    fn embedding_single_flight_shares_lock_per_provider_model_hash() {
+        let first = embed_flight("ollama:model-a:hash-1".into());
+        let same = embed_flight("ollama:model-a:hash-1".into());
+        let other = embed_flight("ollama:model-a:hash-2".into());
+        assert!(Arc::ptr_eq(&first, &same));
+        assert!(!Arc::ptr_eq(&first, &other));
     }
 }

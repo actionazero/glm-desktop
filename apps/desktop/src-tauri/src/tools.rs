@@ -266,9 +266,25 @@ pub fn parallel_safe(name: &str) -> bool {
             | "git_log"
             | "web_search"
             | "rag_search"
+            | "ocr"
+            | "http_request"
+            | "list_processes"
             | "check_background_task"
             | "subagent_status"
     )
+}
+
+/// Vrai si la spécification est une lecture sûre pouvant partir en parallèle :
+/// lectures intégrées, outils MCP marqués lecture seule (`readOnlyHint`) ou
+/// connecteurs en lecture seule, toujours sans approbation requise.
+pub fn parallel_safe_spec(spec: &ToolSpec) -> bool {
+    if parallel_safe(&spec.definition.name) {
+        return true;
+    }
+    if spec.requires_approval {
+        return false;
+    }
+    spec.mcp.is_some() || spec.connection.is_some()
 }
 
 /// Petit utilitaire pour mesurer une durée d'outil.

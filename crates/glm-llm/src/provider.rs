@@ -1,6 +1,8 @@
 //! Abstraction multi-providers : trait unique et catalogue de modèles normalisé.
 
 use std::sync::{Arc, OnceLock};
+
+use serde_json::{json, Value};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -42,31 +44,54 @@ pub fn shared_http_client() -> reqwest::Client {
 #[derive(Default)]
 pub struct LineBuffer {
     bytes: Vec<u8>,
+    start: usize,
 }
 
 impl LineBuffer {
     pub fn push(&mut self, chunk: &[u8]) {
+        if self.start == self.bytes.len() {
+            self.bytes.clear();
+            self.start = 0;
+        } else if self.start >= 8_192 {
+            // Compaction amortie : on ne décale les octets restants que lorsque
+            // la tête consommée devient significative.
+            self.bytes.drain(..self.start);
+            self.start = 0;
+        }
         self.bytes.extend_from_slice(chunk);
     }
 
     /// Ligne complète suivante (sans `\n` ni `\r`), ou `None` si le chunk ne
-    /// contient pas encore de fin de ligne.
+    /// contient pas encore de fin de ligne. Avance un curseur sans décaler le
+    /// buffer à chaque ligne.
     pub fn next_line(&mut self) -> Option<String> {
-        let position = self.bytes.iter().position(|byte| *byte == b'\n')?;
-        let text = String::from_utf8_lossy(&self.bytes[..position])
+        let relative = self.bytes[self.start..]
+            .iter()
+            .position(|byte| *byte == b'\n')?;
+        let end = self.start + relative;
+        let text = String::from_utf8_lossy(&self.bytes[self.start..end])
             .trim()
             .to_string();
-        self.bytes.drain(..=position);
+        self.start = end + 1;
+        if self.start == self.bytes.len() {
+            self.bytes.clear();
+            self.start = 0;
+        }
         Some(text)
     }
 
     /// Fin de flux non terminée par un saut de ligne.
     pub fn take_remainder(&mut self) -> Option<String> {
-        if self.bytes.is_empty() {
+        if self.start >= self.bytes.len() {
+            self.bytes.clear();
+            self.start = 0;
             return None;
         }
-        let text = String::from_utf8_lossy(&self.bytes).trim().to_string();
+        let text = String::from_utf8_lossy(&self.bytes[self.start..])
+            .trim()
+            .to_string();
         self.bytes.clear();
+        self.start = 0;
         (!text.is_empty()).then_some(text)
     }
 }
@@ -151,6 +176,116 @@ pub struct ProviderHealth {
     pub models: usize,
 }
 
+/// TTL long optionnel du cache Anthropic (`GLM_ANTHROPIC_CACHE_TTL=1h`).
+pub(crate) fn anthropic_cache_ttl_1h() -> bool {
+    std::env::var("GLM_ANTHROPIC_CACHE_TTL")
+        .map(|value| value.trim().eq_ignore_ascii_case("1h"))
+        .unwrap_or(false)
+}
+
+/// Bloc `cache_control` Anthropic : éphémère 5 min par défaut, 1 h en option.
+pub(crate) fn anthropic_cache_control() -> Value {
+    if anthropic_cache_ttl_1h() {
+        json!({ "type": "ephemeral", "ttl": "1h" })
+    } else {
+        json!({ "type": "ephemeral" })
+    }
+}
+
+/// Charge utile d'outils pré-sérialisée par protocole pour un même ensemble
+/// de définitions (`Arc<Vec<ToolDefinition>>`). L'appelant réinitialise cette
+/// structure dès que les outils sélectionnés changent (découverte via
+/// `search_tools`), ce qui évite de reconstruire les schémas JSON à chaque tour.
+#[derive(Default)]
+pub struct PreparedToolPayload {
+    openai: OnceLock<Value>,
+    anthropic: OnceLock<Value>,
+    google: OnceLock<Value>,
+    ollama: OnceLock<Option<Vec<Value>>>,
+}
+
+impl PreparedToolPayload {
+    pub fn openai_tools(&self, tools: &[ToolDefinition]) -> Value {
+        self.openai
+            .get_or_init(|| {
+                json!(tools
+                    .iter()
+                    .map(|tool| json!({
+                        "type": "function",
+                        "function": {
+                            "name": tool.name,
+                            "description": tool.description,
+                            "parameters": tool.parameters,
+                        }
+                    }))
+                    .collect::<Vec<_>>())
+            })
+            .clone()
+    }
+
+    pub fn anthropic_tools(&self, tools: &[ToolDefinition]) -> Value {
+        self.anthropic
+            .get_or_init(|| {
+                let last = tools.len().saturating_sub(1);
+                json!(tools
+                    .iter()
+                    .enumerate()
+                    .map(|(index, tool)| {
+                        let mut value = json!({
+                            "name": tool.name,
+                            "description": tool.description,
+                            "input_schema": tool.parameters,
+                        });
+                        if index == last {
+                            value["cache_control"] = anthropic_cache_control();
+                        }
+                        value
+                    })
+                    .collect::<Vec<_>>())
+            })
+            .clone()
+    }
+
+    pub fn google_tools(&self, tools: &[ToolDefinition]) -> Value {
+        self.google
+            .get_or_init(|| {
+                json!([{
+                    "functionDeclarations": tools
+                        .iter()
+                        .map(|tool| json!({
+                            "name": tool.name,
+                            "description": tool.description,
+                            "parameters": tool.parameters,
+                        }))
+                        .collect::<Vec<_>>()
+                }])
+            })
+            .clone()
+    }
+
+    pub fn ollama_tools(&self, tools: &[ToolDefinition]) -> Option<Vec<Value>> {
+        self.ollama
+            .get_or_init(|| {
+                (!tools.is_empty()).then(|| {
+                    tools
+                        .iter()
+                        .map(|tool| {
+                            json!({
+                                "type": "function",
+                                "function": {
+                                    "name": tool.name,
+                                    "description": tool.description,
+                                    "parameters": tool.parameters,
+                                }
+                            })
+                        })
+                        .collect()
+                })
+            })
+            .clone()
+    }
+}
+
 #[async_trait]
 pub trait Provider: Send + Sync {
     fn protocol(&self) -> Protocol;
@@ -195,6 +330,23 @@ pub trait Provider: Send + Sync {
             cancel,
         )
         .await
+    }
+
+    /// Variante utilisant une charge utile d'outils pré-sérialisée. Par défaut
+    /// retombe sur `chat_shared` (implémentations de test ou providers sans
+    /// schémas pré-sérialisés).
+    async fn chat_shared_prepared(
+        &self,
+        model: &str,
+        messages: Arc<Vec<Message>>,
+        tools: Arc<Vec<ToolDefinition>>,
+        prepared: Option<&PreparedToolPayload>,
+        options: SamplingOptions,
+        cancel: CancellationToken,
+    ) -> Result<ChatStream, LlmError> {
+        let _ = prepared;
+        self.chat_shared(model, messages, tools, options, cancel)
+            .await
     }
 
     /// Chat en transmettant explicitement les options d'échantillonnage.

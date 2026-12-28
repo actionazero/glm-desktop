@@ -85,6 +85,16 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.48.0" date="2026-12-29">
+      <description>
+        <ul>
+          <li>Fast Core IV: broader safe parallel reads, extended read caches, single-flight embeddings, model list cache and recent provider prewarming</li>
+          <li>Compacted tool descriptions and agentic prompt, pre-serialized protocol tool schemas, off-thread SQLite persistence and tool-call writes</li>
+          <li>Grouped reasoning streaming, cursor-based SSE LineBuffer, adaptive Anthropic cache anchors and optional 1h TTL</li>
+          <li>Provider cache rate and one-click A/B replay with regression highlighting in Doctor, enriched JSON/CSV telemetry exports</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.47.0" date="2026-12-28">
       <description>
         <ul>
