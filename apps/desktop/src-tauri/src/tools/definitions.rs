@@ -632,17 +632,17 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         },
         ToolSpec {
             definition: ToolDefinition {
-                name: "delegate_to_bot".into(),
-                description: "RÈGLE PRIORITAIRE : dès qu'une tâche comporte un volet spécialisé couvert par un bot compagnon (Dot), tu DOIS le déléguer avec cet outil au lieu de le faire toi-même. Lance le bot comme sous-agent en arrière-plan avec sa persona, son modèle, ses outils et son budget. Accepte l'identifiant ou le nom exact du bot et une mission claire et autonome. Retourne un identifiant à suivre avec wait_subagent ; plusieurs bots peuvent travailler en parallèle. N'utilise jamais ce bot pour te déléguer à toi-même.".into(),
+                name: "consult_bot".into(),
+                description: "Consultation rapide et optionnelle d'un rôle expert (bot compagnon / Dot) : un seul appel court au modèle actif, sans outils, sans boucle et sans sous-agent. Le rôle renvoie un avis ciblé immédiatement exploitable. À utiliser seulement pour un avis spécialisé ponctuel ; ne délègue jamais une tâche complète : fais le travail directement toi-même. N'appelle pas ce rôle pour une demande triviale ni pour te consulter toi-même.".into(),
                 parameters: schema(
                     json!({
                         "bot": {
                             "type": "string",
-                            "description": "Identifiant ou nom du bot compagnon (ex. sql, designer, securite, redacteur, devops, researcher, coder)."
+                            "description": "Identifiant ou nom du rôle expert (ex. sql, designer, securite, redacteur, devops, researcher, coder)."
                         },
                         "task": {
                             "type": "string",
-                            "description": "Mission précise et autonome confiée au bot."
+                            "description": "Question ou point précis sur lequel demander l'avis du rôle."
                         }
                     }),
                     vec!["bot", "task"],
@@ -655,7 +655,7 @@ pub fn definitions(state: &AppState) -> Vec<ToolSpec> {
         ToolSpec {
             definition: ToolDefinition {
                 name: "wait_subagent".into(),
-                description: "Attend un sous-agent ou un bot délégué et renvoie son rapport final avec son diff Git.".into(),
+                description: "Attend une tâche de code en arrière-plan et renvoie son rapport final avec son diff Git.".into(),
                 parameters: schema(
                     json!({
                         "subagent_id": { "type": "string" },

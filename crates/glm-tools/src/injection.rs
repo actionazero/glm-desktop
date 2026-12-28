@@ -222,7 +222,7 @@ const TOOL_TARGET_TOKENS: &[&str] = &[
     "rag_search",
     "save_memory",
     "spawn_subagent",
-    "delegate_to_bot",
+    "consult_bot",
     "tool",
     "outil",
     "command",

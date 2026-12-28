@@ -8,7 +8,18 @@ GLM Desktop is an MIT-licensed Linux desktop application built with **Tauri 2, R
 It goes beyond chat: persistent missions, a fleet of headless CLI agents, supervised approvals,
 local model VRAM tiers and a signed supply chain.
 
-## 2.43.1 fix
+## What's new in 2.44.0
+
+- **Unified Task Engine**: one bounded engine for background code tasks and Dots roles. Dots are no
+  longer autonomous sub-agents: `consult_bot` performs a single short tool-free call on the active
+  model (30 s cap), while the main agent does the work directly.
+- **Automatic delegation removed**: `delegate_to_bot` and forced multi-bot delegation are gone;
+  safe read-only tool batches run in parallel inside tasks, default task budget is 10 iterations
+  with a 120 s deadline and immediate cancellation.
+- **Cleaner code-task UI**: the background panel is now “Code tasks” and Botothèque presents
+  consultable expert roles.
+
+### 2.43.1 fix
 
 - The terminal shortcut (``Ctrl + ` ``) now works from every view (it switches back to chat) and on
   AZERTY keyboards through the physical Backquote key.
@@ -344,7 +355,7 @@ with a local Flatpak build.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.43.1-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.44.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor
 ```

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: GLM Desktop — API locale headless
-  version: 2.43.1
+  version: 2.44.0
   description: |
     API locale compatible OpenAI exposée sur 127.0.0.1 par l'application desktop
     (Réglages → Serveur local) et par `glm serve`. Sans jeton, seules les

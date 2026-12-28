@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import type { Bot, ChatMessage, SubagentView, ToolCallRecord } from "@glm/shared";
+import type { Bot, ChatMessage, ToolCallRecord } from "@glm/shared";
 import { MessageItem } from "./MessageItem";
 import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
-import { useSubagentsStore } from "../store/subagents";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async () => undefined),
@@ -50,52 +49,18 @@ function delegateCall(overrides: Partial<ToolCallRecord> = {}): ToolCallRecord {
   return {
     id: "call-delegate",
     messageId: MESSAGE.id,
-    name: "delegate_to_bot",
+    name: "consult_bot",
     arguments: JSON.stringify({
       bot: "coder",
-      task: "Implémente la page d'accueil responsive.",
+      task: "Quelle structure pour la page d'accueil ?",
     }),
-    result: "Bot compagnon « Coder » (coder) lancé comme sous-agent sub-123 (statut queued).",
+    result:
+      "Consultation rapide de « Coder » (cloud-model) :\nPropose une grille responsive en CSS Grid.",
     status: "done",
     durationMs: 12,
     autoApproved: false,
     security: null,
     createdAt: 1,
-    ...overrides,
-  };
-}
-
-function subagent(overrides: Partial<SubagentView> = {}): SubagentView {
-  return {
-    id: "sub-123",
-    parentSession: "session-1",
-    task: "Implémente la page d'accueil responsive.",
-    worktree: "/tmp",
-    branch: "espace de travail",
-    profileId: null,
-    profileName: null,
-    templateId: "bot:coder",
-    templateName: "Coder",
-    templateIcon: "coder",
-    status: "done",
-    reasoning: "",
-    output: "",
-    logs: [],
-    report: "Page d'accueil implémentée et testée.",
-    diff: "",
-    filesChanged: 0,
-    insertions: 0,
-    deletions: 0,
-    budgetUsed: 2,
-    budgetTotal: 20,
-    budgetExhausted: false,
-    tokensIn: 100,
-    tokensOut: 50,
-    costUsd: 0.01,
-    activeTool: null,
-    error: null,
-    createdAt: 1,
-    updatedAt: 2,
     ...overrides,
   };
 }
@@ -109,37 +74,42 @@ beforeEach(() => {
     bots: [CODER],
     ragSources: {},
   });
-  useSubagentsStore.setState({ views: [subagent()], error: null });
 });
 
 afterEach(() => cleanup());
 
-describe("MessageItem — témoin de délégation aux bots Dots", () => {
-  it("affiche une carte visible avec l'avatar, le bot, le statut et le rapport", () => {
+describe("MessageItem — consultations rapides des rôles Dots", () => {
+  it("affiche une carte visible avec l'avatar, le rôle, le statut et la réponse", () => {
     const { container } = render(<MessageItem message={MESSAGE} />);
-    expect(screen.getByText("Bots Dots mobilisés · 1")).toBeTruthy();
-    expect(screen.getByText("Délégation à Coder")).toBeTruthy();
+    expect(screen.getByText("Consultations Dots · 1")).toBeTruthy();
+    expect(screen.getByText("Consultation de Coder")).toBeTruthy();
     expect(screen.getByText("Terminé")).toBeTruthy();
-    expect(screen.getByText("Implémente la page d'accueil responsive.")).toBeTruthy();
-    expect(screen.getByText("Rapport final du bot")).toBeTruthy();
-    expect(screen.getByText("Page d'accueil implémentée et testée.")).toBeTruthy();
+    expect(screen.getByText("Quelle structure pour la page d'accueil ?")).toBeTruthy();
+    expect(screen.getByText("Réponse du rôle")).toBeTruthy();
+    expect(container.querySelector(".message-delegation-report pre")?.textContent).toContain(
+      "Propose une grille responsive en CSS Grid",
+    );
     expect(container.querySelector('.message-delegation .dot[data-seed="coder"]')).toBeTruthy();
   });
 
-  it("suit le statut en direct du sous-agent (en cours)", () => {
-    useSubagentsStore.setState({
-      views: [subagent({ status: "running", report: "" })],
-      error: null,
+  it("signale une consultation en échec sans réponse", () => {
+    useChatStore.setState({
+      toolCalls: [
+        delegateCall({
+          status: "failed",
+          result: "Consultation échouée : délai dépassé.",
+        }),
+      ],
     });
     const { container } = render(<MessageItem message={MESSAGE} />);
-    expect(screen.getByText("En cours")).toBeTruthy();
-    expect(screen.queryByText("Rapport final du bot")).toBeNull();
-    expect(container.querySelector(".message-delegation.is-running")).toBeTruthy();
+    expect(screen.getByText("Échec")).toBeTruthy();
+    expect(screen.queryByText("Réponse du rôle")).toBeNull();
+    expect(container.querySelector(".message-delegation.is-failed")).toBeTruthy();
   });
 
-  it("n'affiche aucune carte sans appel delegate_to_bot", () => {
+  it("n'affiche aucune carte sans appel consult_bot", () => {
     useChatStore.setState({ toolCalls: [] });
     render(<MessageItem message={MESSAGE} />);
-    expect(screen.queryByText(/Bots Dots mobilisés/)).toBeNull();
+    expect(screen.queryByText(/Consultations Dots/)).toBeNull();
   });
 });

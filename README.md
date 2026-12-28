@@ -31,6 +31,8 @@
 > BM25 + embeddings `nomic-embed-text`, décodage spéculatif Ollama et serveur
 > headless systemd.
 
+> **Nouveautés 2.44.0** : **Task Engine unique** — un seul moteur pour les tâches de code et les rôles Dots : les Dots ne sont plus des sous-agents autonomes mais des **rôles experts consultatifs** (`consult_bot`, un seul appel court au modèle actif, sans outils, sans boucle ni attente) ; suppression de la délégation automatique (`delegate_to_bot`), exécution parallèle des lectures sûres, budget de 10 itérations et échéance de 120 s par tâche, héritage systématique du modèle cloud actif, UI « Tâches de code » allégée.
+>
 > **Correctif 2.43.1** : le raccourci d’ouverture du terminal (``Ctrl + ` ``) fonctionne désormais depuis toutes les vues (bascule automatique sur le chat) et sur les claviers AZERTY via la touche physique Backquote.
 >
 > **Nouveautés 2.43.0** : **Studio — commit Git supervisé** (indexation/désindexation, aperçu du diff indexé, `amend`, refus des fichiers sensibles, hooks Git exécutés, aucun push automatique), **prompts à variables** (`{{nom}}`, `{{nom|défaut}}`, formulaire de remplissage, aperçu et mémorisation des dernières valeurs), **archive complète de conversation `.zip`** (transcript Markdown, JSON structuré avec raisonnement et appels d’outils, pièces jointes, réimport avec gestion des doublons), **connecteur RSS / Atom** (16e connecteur : URL, intervalle, test, déduplication, événements pour automatisations) et **profil portable `.glmprofile` v2** (compétences personnalisées, modèles de missions et automatisations, aperçu fusion/remplacement, secrets locaux conservés).
@@ -118,7 +120,7 @@
 | **🧭 Missions internes** | Le cœur de GLM Desktop : `run_mission` planifie un DAG, exécute en parallèle les tâches indépendantes dans des worktrees isolés (parallélisme adaptatif à la VRAM et créneau réservé au chat), intègre les dépendances sur une branche de mission, reprend après redémarrage et vérifie le résultat avec une commande déterministe. Budget par mission (`budget_usd`), annulation propre, nettoyage automatique des worktrees de tâches, replan adaptatif, vérificateur LLM fail-closed, leçons par dépôt reformulées par LLM et éditables, vue Missions (statut, durée, coût, jetons, diff, rapport, timeline horodatée, tests probablement impactés, export HTML et création de Pull Request GitHub). |
 | **🧠 Planificateur & benchmark** | Planificateur distinct du worker (provider, modèle, option sans *thinking*, plafond 4 096 tokens) et validation de capacité sur les 5 objectifs (seuil 3/5). Benchmark agentique : 5 tâches réelles, cibles multiples (`--target`), runs répétés (`--repeat`), dépôts Git réels (`--repo`), planificateur seul (`--planner-only`). |
 | **💬 Chat multi-providers** | Ollama local, OpenAI-compatible, Anthropic, Google Gemini : streaming, raisonnement, Markdown/GFM, code Shiki, Mermaid, pièces jointes, budget d'historique adaptatif, modes d'effort (5/15/50 itérations), contexte Ollama réglable avec auto-expansion, export Markdown/HTML/PDF et archive complète `.zip` (raisonnement, appels d’outils et pièces jointes) réimportable, conversations épinglées/archivées et instructions de projet `AGENTS.md` / `.glm/AGENTS.md` injectées dans le chat et les missions. |
-| **🤖 Flotte & sous-agents** | 17 adaptateurs headless, tous routables et validés par la sonde réelle, coût réel des agents CLI via proxy local (`glm-meter`) et benchmark reproductible (`glm benchmark agents`), routage provider/modèle, worktrees Git isolés, Mission Control, templates et profils de sous-agents, budgets stricts, bots compagnons délégables (`delegate_to_bot`), recommandation par fiabilité sur 30 jours. |
+| **🤖 Flotte & sous-agents** | 17 adaptateurs headless, tous routables et validés par la sonde réelle, coût réel des agents CLI via proxy local (`glm-meter`) et benchmark reproductible (`glm benchmark agents`), routage provider/modèle, worktrees Git isolés, Mission Control, templates et profils de sous-agents, budgets stricts, **Task Engine unique** (10 itérations et 120 s max par tâche, lectures sûres parallèles), rôles Dots consultatifs rapides (`consult_bot`, un appel sans outils), recommandation par fiabilité sur 30 jours. |
 | **🔌 MCP & 62 outils** | 9 serveurs MCP prédéfinis (Context7, Sequential Thinking, Memory, Fetch, Git, Time, Filesystem, Playwright, GLM intégré), MCP stdio/HTTP/SSE, passerelle locale `glm-desktop --mcp` en lecture seule (mémoire, sessions, bots, prompts, documents, missions, web), routage sûr des outils (socle permanent + `search_tools` hybride BM25 + embeddings `nomic-embed-text`, repli local, RRF), outils Git (`git_status`, `git_diff`, `git_log`, `git_commit`, `git_branch`, `git_stash`), `apply_patch`, `run_tests`, index de code `code_index`/`code_search` (Tree-sitter : Rust, Python, JS/TS/TSX, Go, Java, Ruby, C, C++, Bash — symboles, imports, appelants/appelés, impact `relation=impact`, contexte `relation=context`, sémantique `relation=semantic`, « Ask the repo » `relation=ask`, extraits source bornés `relation=snippet`, plan de fichier `relation=file`), Computer Use Wayland (ydotool + `press_key` sous KDE, wtype/wlrctl sous wlroots), approbations révocables. |
 | **📚 36 compétences intégrées** | SQL, regex, performance web, API REST, Docker, SEO, accessibilité, veille, formation, maths, automatisation CLI… jusqu'à deux méthodes pertinentes injectées automatiquement selon la demande, plus vos compétences personnalisées et les plugins déclaratifs. |
 | **📄 Documents & RAG local** | PDF, DOCX, PPTX, XLSX/ODS, EPUB, HTML, Markdown, CSV et code : recherche hybride BM25 + embeddings (RRF) avec reranker local déterministe (couverture des termes, titre, phrase exacte), auto-RAG avec sources citées, OCR Tesseract, glisser-déposer, purge contrôlée, sélection multiple/tri et dossiers surveillés indexés automatiquement. |
@@ -214,7 +216,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,2 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.43.1 · 36 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.44.0 · 36 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -256,13 +258,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.43.1-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.43.1
+pkexec pacman -U glm-desktop-2.44.0-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.44.0
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.43.1_amd64.AppImage
-./GLM-Desktop_2.43.1_amd64.AppImage
+chmod +x GLM-Desktop_2.44.0_amd64.AppImage
+./GLM-Desktop_2.44.0_amd64.AppImage
 ```
 
 ### Prérequis
@@ -292,8 +294,8 @@ Clé de signature : `80BFCF2C57ECCA6EC728531552DB0B50708621F0`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.43.1-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.43.1-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.44.0-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.44.0-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé

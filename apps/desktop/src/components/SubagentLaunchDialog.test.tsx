@@ -121,7 +121,7 @@ describe("SubagentLaunchDialog", () => {
     fireEvent.change(screen.getByLabelText("Mission"), {
       target: { value: "Audite le dépôt" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Lancer un sous-agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lancer une tâche de code" }));
     await waitFor(() =>
       expect(vi.mocked(invoke)).toHaveBeenCalledWith("subagent_start", {
         repo: "/tmp/projet",

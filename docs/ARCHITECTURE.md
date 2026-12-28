@@ -1179,6 +1179,24 @@ la flotte) sont désormais câblés côté UI.
   `lib/vault.ts` avec mocks E2E et tests unitaires/E2E.
 
 
+## 2.44.0 — Task Engine unique, rôles Dots consultatifs, suppression de la délégation multi-agents
+
+- `task_engine.rs` : moteur unique `TaskEngine` (provider/modèle, échantillonnage, annulation,
+  échéance `tasks.timeoutSecs` 15–600 s, budget d'itérations 10 par défaut) utilisé par les
+  tâches de code/missions et les consultations de rôles ; `consult_role` exécute un seul appel
+  sans outils (30 s max) ; `shared_session_context` transmet un contexte compact ; les lectures
+  sûres d'un même tour sont exécutées en parallèle (`can_parallelize_tool_calls` /
+  `execute_parallel_tool_calls`).
+- `subagents.rs` : la boucle d'exécution utilise `TaskEngine` et les lots parallèles ; les bots
+  `bot:*` sont refusés comme sous-agents ; budget par défaut ramené à 10, synthèse finale
+  uniquement si la réponse texte est vide ; `spawn_bot` et les rôles bots associés supprimés.
+- Outils et prompt : `delegate_to_bot` remplacé par `consult_bot` (rôle expert, un appel court
+  sur le modèle actif, sans outils ni sous-agent) ; le prompt système n'impose plus de déléguer
+  et ne liste les Dots que comme consultations facultatives ; routage, effort et passerelle
+  headless mis à jour.
+- UI : cartes de consultation Dots dans le chat (`consult_bot`), panneau « Tâches de code »,
+  Botothèque présentée comme rôles experts ; tests de régression Rust/Vitest/E2E 2.44.
+
 ## 2.43.0 — Commit Git supervisé, prompts à variables, archive complète ZIP, connecteur RSS/Atom, profil étendu
 
 - Studio Git : `Workspace`/`studio::stage_paths` et `studio::commit` (indexation/désindexation

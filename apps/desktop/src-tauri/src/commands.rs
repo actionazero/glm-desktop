@@ -309,7 +309,7 @@ fn build_system_prompt(
     crate::project_instructions::append_to_prompt(db, &mut prompt);
     // Collaboration entre bots (Dots) : placée en fin de prompt pour rester
     // la consigne la plus récente avant la génération.
-    append_bot_delegation_prompt(db, &session, bot.as_ref(), &mut prompt);
+    append_bot_consultation_prompt(db, &session, bot.as_ref(), &mut prompt);
     Ok(prompt)
 }
 
@@ -351,19 +351,20 @@ fn bot_persona_summary(persona: &str) -> String {
     }
 }
 
-/// Ajoute au prompt système le catalogue des bots compagnons utilisables
-/// comme sous-agents, avec la consigne de leur déléguer les volets adaptés.
-fn append_bot_delegation_prompt(
+/// Ajoute au prompt système la liste des rôles experts (Dots) consultables
+/// rapidement via `consult_bot`. Aucune délégation automatique n'est imposée :
+/// l'agent principal fait le travail directement et ne consulte que si utile.
+fn append_bot_consultation_prompt(
     db: &glm_memory::Db,
     session: &glm_memory::Session,
     current_bot: Option<&glm_memory::Bot>,
     prompt: &mut String,
 ) {
-    if !crate::chat::Effort::load(db).allows_tool("delegate_to_bot") {
+    if !crate::chat::Effort::load(db).allows_tool("consult_bot") {
         return;
     }
     let allowed_for_bot = current_bot
-        .map(|bot| crate::tools::tool_allowed_for_bot(bot, "delegate_to_bot"))
+        .map(|bot| crate::tools::tool_allowed_for_bot(bot, "consult_bot"))
         .unwrap_or(true);
     if !allowed_for_bot {
         return;
@@ -379,10 +380,9 @@ fn append_bot_delegation_prompt(
         return;
     }
     prompt.push_str(
-        "\n\n## Collaboration Dots — règle prioritaire\n\
-Tu travailles avec une équipe de bots compagnons (Dots) spécialisés. AVANT d'exécuter une demande toi-même, vérifie si un bot compagnon correspond à un volet de la tâche : si oui, tu DOIS le lancer comme sous-agent avec l'outil `delegate_to_bot` (paramètres : `bot` = identifiant ou nom exact, `task` = mission précise et autonome), puis récupérer son rapport avec `wait_subagent` (subagent_id fourni par delegate_to_bot) avant de poursuivre. Ne fais pas toi-même le travail spécialisé quand un bot adapté existe.\n\
-Décompose les demandes en volets et lance plusieurs bots en parallèle quand c'est utile. Exemples : page web ou application → Designer (design), Rédacteur (textes), Coder (code) ; recherche ou veille → Researcher ; données ou SQL → Analyste de données / SQL ; sécurité → Sécurité ; infrastructure → DevOps ; pédagogie → Tuteur ; traduction → Traducteur ; planning → Chef de projet ; cadrage produit → Chef de produit. Pour une simple salutation, une question triviale ou une demande de conversation, réponds directement. Ne te délègue jamais à toi-même et ne prétends jamais qu'un bot a travaillé sans avoir récupéré son rapport. Après avoir lancé un bot, attends son rapport final avec `wait_subagent` : ne le relance que si son statut est `failed` ou si son rapport est réellement inutilisable, jamais pendant qu'il est encore en cours.\n\
-Bots disponibles :\n",
+        "\n\n## Rôles experts (Dots) — consultation rapide facultative\n\
+Tu travailles seul et tu exécutes directement la demande avec tes outils : ne délègue jamais une tâche complète et n'attends aucun sous-agent. Pour un point spécialisé ponctuel (choix technique, risque sécurité, formulation, SQL délicat), tu peux demander un avis court avec `consult_bot` (paramètres : `bot` = identifiant ou nom exact, `task` = question précise). `consult_bot` effectue un seul appel rapide au modèle actif, sans outils ni boucle. N'appelle que si l'avis apporte réellement quelque chose et ne consulte jamais plusieurs rôles pour la même question triviale.\n\
+Rôles disponibles :\n",
     );
     for bot in targets {
         prompt.push_str(&format!(

@@ -121,7 +121,7 @@ describe("SubagentPanel", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("affiche un avatar Dot pour un bot compagnon délégué", () => {
+  it("affiche une ancienne vue bot comme tâche de code sans avatar Dot", () => {
     useSubagentsStore.setState({
       views: [
         view({
@@ -134,14 +134,11 @@ describe("SubagentPanel", () => {
       error: null,
     });
     const { container } = render(<SubagentPanel />);
-    expect(container.querySelector('.subagent-chip-bot .dot[data-seed="sql"]')).toBeTruthy();
+    expect(container.querySelector(".subagent-chip-bot")).toBeNull();
     const chip = screen.getByRole("button", { name: /Optimiser la requête/ });
-    expect(chip.textContent).toContain("SQL");
+    expect(chip.textContent).toContain("Optimiser la requête");
     fireEvent.click(chip);
     expect(screen.getByRole("dialog").textContent).toContain("SQL");
-    expect(
-      container.querySelector('.subagent-role-badge .subagent-chip-bot .dot[data-seed="sql"]'),
-    ).toBeTruthy();
   });
 
   it("n'affiche que les sous-agents actifs et masque les missions terminées", () => {

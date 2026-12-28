@@ -83,6 +83,7 @@ mod storage;
 mod studio;
 mod subagents;
 mod support_report;
+mod task_engine;
 mod terminal;
 mod tool_router;
 mod tools;

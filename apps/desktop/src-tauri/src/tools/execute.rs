@@ -1320,7 +1320,7 @@ async fn execute_raw(
             let missions = state.missions.list();
             crate::mission_runtime::format_mission_list(&missions)
         }
-        "delegate_to_bot" => {
+        "consult_bot" => {
             let bot_ref = arguments
                 .get("bot")
                 .and_then(Value::as_str)
@@ -1334,7 +1334,7 @@ async fn execute_raw(
                 .filter(|value| !value.is_empty())
                 .ok_or("task manquante")?;
             if task.chars().count() > 8_000 {
-                return Err("Mission limitée à 8000 caractères.".into());
+                return Err("Question de consultation limitée à 8000 caractères.".into());
             }
             let bot = crate::subagents::resolve_bot(&state.db, bot_ref)?;
             let parent = state
@@ -1347,28 +1347,49 @@ async fn execute_raw(
                 if let Ok(session) = state.db.require_session(&parent) {
                     if session.bot_id == bot.id {
                         return Err(format!(
-                            "Le bot compagnon « {} » ne peut pas se déléguer la mission à lui-même.",
+                            "Le bot compagnon « {} » ne peut pas se consulter lui-même.",
                             bot.name
                         ));
                     }
                 }
             }
-            let app = state
-                .app_handle
+            let (provider_id, model) = state
+                .active_model
                 .lock()
                 .ok()
                 .and_then(|value| value.clone())
-                .ok_or("Application indisponible.")?;
-            let view = state.subagents.spawn_bot(
-                app,
-                state.clone(),
-                parent,
-                bot.clone(),
-                task.to_string(),
-            )?;
+                .ok_or("Modèle actif introuvable pour la consultation.")?;
+            let provider = crate::commands::resolve_provider(&state.db, &provider_id)?;
+            let memories = if bot.memory_enabled {
+                state
+                    .db
+                    .search_memories(task, Some(&bot.id), 5)
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            let context = crate::task_engine::shared_session_context(&state.db, &parent, 4_000);
+            let sampling = glm_llm::SamplingOptions {
+                temperature: bot.temperature,
+                top_p: bot.top_p,
+                max_tokens: bot.max_tokens.or(Some(1_200)),
+                ..glm_llm::SamplingOptions::default()
+            };
+            let result = crate::task_engine::consult_role(
+                provider,
+                &model,
+                crate::task_engine::ConsultRequest {
+                    bot: &bot,
+                    memories: &memories,
+                    task,
+                    context: context.as_deref(),
+                    sampling,
+                },
+            )
+            .await?;
             format!(
-                "Bot compagnon « {} » ({}) lancé comme sous-agent {} (statut {}). Appelle wait_subagent avec subagent_id=\"{}\" pour récupérer son rapport final avant de synthétiser.",
-                bot.name, bot.id, view.id, view.status, view.id
+                "Consultation rapide de « {} » ({model}) :\n{}",
+                bot.name, result.text
             )
         }
         "wait_subagent" => {
@@ -1385,13 +1406,9 @@ async fn execute_raw(
                 .wait(id, timeout)
                 .await
                 .ok_or("Sous-agent introuvable.")?;
-            let label = match view.template_id.as_deref() {
-                Some(template) if crate::subagents::is_bot_template_id(template) => format!(
-                    "Bot compagnon {} ({})",
-                    view.template_name.as_deref().unwrap_or("compagnon"),
-                    id
-                ),
-                _ => format!("Sous-agent {id}"),
+            let label = match view.template_name.as_deref() {
+                Some(name) if !name.trim().is_empty() => format!("Tâche {name} ({id})"),
+                _ => format!("Tâche {id}"),
             };
             format!(
                 "{label} — {}\nBranche : {}\nFichiers : {} (+{} −{})\nRapport :\n{}\nDiff :\n{}",

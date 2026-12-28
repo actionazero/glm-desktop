@@ -720,22 +720,26 @@ fn profile_tool_allowlist_is_strict() {
 }
 
 #[test]
-fn delegate_to_bot_est_expose_sans_approbation_et_refuse_un_bot_inconnu() {
+fn consult_bot_est_expose_sans_approbation_et_sans_delegation_automatique() {
     let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
-    let spec = spec_named(&state, "delegate_to_bot");
+    let spec = spec_named(&state, "consult_bot");
     assert!(!spec.requires_approval);
-    assert!(spec.definition.description.contains("bot compagnon"));
+    assert!(spec.definition.description.contains("rôle expert"));
+    assert!(spec.definition.description.contains("sans outils"));
     assert!(spec.definition.parameters["required"]
         .as_array()
         .expect("required")
         .iter()
         .any(|value| value.as_str() == Some("bot")));
+    assert!(crate::tools::definitions(&state)
+        .iter()
+        .all(|spec| spec.definition.name != "delegate_to_bot"));
 }
 
 #[tokio::test]
-async fn delegate_to_bot_refuse_un_bot_inconnu_ou_soi_meme() {
+async fn consult_bot_refuse_un_bot_inconnu_ou_soi_meme() {
     let state = crate::state::AppState::new(glm_memory::Db::open_in_memory().expect("base"));
-    let spec = spec_named(&state, "delegate_to_bot");
+    let spec = spec_named(&state, "consult_bot");
     let error = execute(
         &state,
         &spec,
@@ -756,8 +760,17 @@ async fn delegate_to_bot_refuse_un_bot_inconnu_ou_soi_meme() {
         &json!({ "bot": "glm", "task": "fais le travail toi-même" }),
     )
     .await
-    .expect_err("auto-délégation");
+    .expect_err("auto-consultation");
     assert!(error.contains("lui-même"), "{error}");
+
+    let error = execute(
+        &state,
+        &spec,
+        &json!({ "bot": "sql", "task": "Optimise cette requête." }),
+    )
+    .await
+    .expect_err("modèle actif absent");
+    assert!(error.contains("Modèle actif introuvable"), "{error}");
 }
 
 #[tokio::test]

@@ -22,7 +22,7 @@ function syncFixture(): SyncStatus {
         sha256: "abc",
         bytes: 128,
         createdAt: 20,
-        appVersion: "2.43.1",
+        appVersion: "2.44.0",
         schemaVersion: 38,
         fingerprint: "fp-b",
         counts: emptyCounts(),

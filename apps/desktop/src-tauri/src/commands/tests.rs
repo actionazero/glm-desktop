@@ -332,22 +332,24 @@ fn prompt_agentique_respecte_le_routage_et_les_missions() {
 }
 
 #[test]
-fn prompt_liste_les_bots_compagnons_pour_delegation() {
+fn prompt_liste_les_roles_experts_pour_consultation_rapide() {
     let db = glm_memory::Db::open_in_memory().expect("db");
     let session = db.create_session("Test", None, "glm").expect("session");
     let prompt = system_prompt(&db, &session.id).expect("prompt");
-    assert!(prompt.contains("Collaboration Dots — règle prioritaire"));
-    assert!(prompt.contains("tu DOIS le lancer comme sous-agent"));
-    assert!(prompt.contains("delegate_to_bot"));
+    assert!(prompt.contains("Rôles experts (Dots) — consultation rapide facultative"));
+    assert!(prompt.contains("consult_bot"));
+    assert!(!prompt.contains("delegate_to_bot"));
+    assert!(!prompt.contains("Collaboration Dots — règle prioritaire"));
+    assert!(!prompt.contains("tu DOIS le lancer comme sous-agent"));
     assert!(prompt.contains("`sql` — SQL"));
     assert!(prompt.contains("`analyste-donnees` — Analyste de données"));
     assert!(!prompt.contains("`glm` — GLM"));
 
-    // Effort faible : délégation masquée comme les sous-agents.
+    // Effort faible : consultation masquée comme les sous-agents.
     db.set_setting("agent.effort", "low").expect("effort");
     let prompt = system_prompt(&db, &session.id).expect("prompt");
-    assert!(!prompt.contains("Collaboration Dots — règle prioritaire"));
-    assert!(!prompt.contains("delegate_to_bot"));
+    assert!(!prompt.contains("Rôles experts (Dots) — consultation rapide facultative"));
+    assert!(!prompt.contains("consult_bot"));
     db.set_setting("agent.effort", "medium").expect("effort");
 
     // Un bot dont l'allowlist exclut l'outil ne reçoit pas la consigne.
@@ -372,7 +374,7 @@ fn prompt_liste_les_bots_compagnons_pour_delegation() {
         .create_session("Test restreint", None, &restricted.id)
         .expect("session");
     let prompt = system_prompt(&db, &restricted_session.id).expect("prompt");
-    assert!(!prompt.contains("Collaboration Dots — règle prioritaire"));
+    assert!(!prompt.contains("Rôles experts (Dots) — consultation rapide facultative"));
 }
 
 #[test]

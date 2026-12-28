@@ -92,7 +92,7 @@ impl Effort {
             && matches!(
                 name,
                 "spawn_subagent"
-                    | "delegate_to_bot"
+                    | "consult_bot"
                     | "plan_mission"
                     | "verify_mission"
                     | "run_mission"
@@ -1359,7 +1359,7 @@ mod tests {
         assert_eq!(Effort::Medium.budget(), 15);
         assert_eq!(Effort::Max.budget(), 50);
         assert!(!Effort::Low.allows_tool("spawn_subagent"));
-        assert!(!Effort::Low.allows_tool("delegate_to_bot"));
+        assert!(!Effort::Low.allows_tool("consult_bot"));
         assert!(!Effort::Low.allows_tool("plan_mission"));
         assert!(!Effort::Low.allows_tool("verify_mission"));
         assert!(!Effort::Low.allows_tool("run_mission"));
@@ -1368,7 +1368,7 @@ mod tests {
         assert!(!Effort::Low.allows_tool("list_missions"));
         assert!(Effort::Low.allows_tool("read_file"));
         assert!(Effort::Medium.allows_tool("spawn_subagent"));
-        assert!(Effort::Medium.allows_tool("delegate_to_bot"));
+        assert!(Effort::Medium.allows_tool("consult_bot"));
         assert!(Effort::Medium.allows_tool("plan_mission"));
         assert!(Effort::Medium.allows_tool("verify_mission"));
         assert!(Effort::Medium.allows_tool("run_mission"));

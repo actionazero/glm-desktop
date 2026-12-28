@@ -60,7 +60,7 @@ pub const CORE_TOOLS: &[&str] = &[
     "save_memory",
     "rollback_to_checkpoint",
     "spawn_subagent",
-    "delegate_to_bot",
+    "consult_bot",
     "wait_subagent",
     "subagent_status",
     "cancel_subagent",
@@ -743,7 +743,7 @@ mod tests {
         vec![
             tool("search_tools", "Recherche les outils"),
             tool("spawn_subagent", "Lance un sous-agent"),
-            tool("delegate_to_bot", "Délègue à un bot compagnon"),
+            tool("consult_bot", "Consulte un rôle expert"),
             tool("save_memory", "Enregistre une mémoire"),
             tool("wait_subagent", "Attend un sous-agent"),
             tool("run_mission", "Lance une mission"),
@@ -769,7 +769,7 @@ mod tests {
         for name in [
             "search_tools",
             "spawn_subagent",
-            "delegate_to_bot",
+            "consult_bot",
             "wait_subagent",
             "save_memory",
             "plan_mission",

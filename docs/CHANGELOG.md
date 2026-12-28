@@ -2,6 +2,46 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.44.0] — 2026-12-28
+
+### Modifié
+- **Task Engine unique** : moteur unique `task_engine.rs` pour les tâches de
+  code en arrière-plan et les rôles Dots, avec budget par défaut de 10
+  itérations, échéance de 120 s (`tasks.timeoutSecs`, 15–600 s), annulation
+  propagée et exécution parallèle des lectures sûres (`read_file`,
+  `list_directory`, `grep_search`, `git_*`, `web_search`, `rag_search`…).
+- **Dots = rôles experts consultatifs** : `delegate_to_bot` et le lancement
+  des bots comme sous-agents sont supprimés ; `consult_bot` effectue un seul
+  appel court (30 s max) au modèle actif, sans outils, sans boucle et sans
+  attente, avec la persona et les mémoires du rôle et un contexte de
+  conversation compact. Le prompt système n’impose plus de déléguer.
+- **Tâches de code** : le panneau des sous-agents devient « Tâches de code »
+  et la Botothèque présente des rôles experts ; les cartes du chat affichent
+  les consultations Dots rapides. Le moteur des sous-agents partage désormais
+  la boucle et l’exécution d’outils du Task Engine, les tâches refusant les
+  anciens rôles `bot:*`, et la synthèse finale n’est plus appelée lorsque le
+  modèle a déjà produit une réponse.
+
+### Vérifié
+- `cargo test --workspace` : **809 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (430 tests) OK ;
+  `pnpm e2e` (89 tests) OK ; audits `cargo audit`, `cargo deny check`,
+  `pnpm audit --prod --audit-level=high` OK.
+- SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
+
+### Assets
+- `glm-desktop-2.44.0-1-x86_64.pkg.tar.zst` (taille à compléter, SHA256 à
+  compléter) ;
+- `GLM-Desktop_2.44.0_amd64.AppImage` (taille à compléter, SHA256 à
+  compléter) ;
+- `glm-desktop-2.44.0.cdx.json` (SBOM CycloneDX 1.5, compteurs à compléter,
+  taille et SHA256 à compléter), inclus dans `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.44.0-1-x86_64.pkg.tar.zst.minisig` (updater), `SHA256SUMS` et
+  signatures GPG `.asc` ; release GitHub `v2.44.0` : 9 assets.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.44.0-1 (à compléter).
+
 ## [2.43.1] — 2026-12-28
 
 ### Corrigé

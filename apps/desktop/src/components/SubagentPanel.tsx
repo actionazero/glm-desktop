@@ -8,12 +8,6 @@ import { filterSensitiveDiff } from "../lib/diff";
 import { translate, type MessageKey } from "../i18n";
 import { SubagentLaunchDialog } from "./SubagentLaunchDialog";
 import { SubagentRoleIcon } from "../lib/subagentIcons";
-import { DotAvatar } from "./DotAvatar";
-
-/** Vrai si le sous-agent est un bot compagnon (Dot) délégué par le chat. */
-function isBotView(view: { templateId: string | null }): boolean {
-  return Boolean(view.templateId?.startsWith("bot:"));
-}
 
 function statusKey(status: string): MessageKey {
   switch (status) {
@@ -46,13 +40,12 @@ function isActive(status: string): boolean {
 }
 
 /**
- * Bandeau des sous-agents : une seule ligne, collée au composer.
+ * Bandeau des tâches de code en arrière-plan : une seule ligne, collée au composer.
  * Le bandeau est strictement limité à la session de chat active : un nouveau
  * chat repart de zéro (aucune mission ni historique hérité des autres
  * conversations). Seules les missions actives (en attente ou en cours) y
- * figurent ; les missions terminées/arrêtées restent accessibles à la demande
- * via le bouton « Terminés (N) » (rapport, diff, reprise) ainsi que dans les
- * cartes de délégation du chat. Le détail d'une mission s'ouvre dans un
+ * figurent ; les tâches terminées/arrêtées restent accessibles à la demande
+ * via le bouton « Terminés (N) » (rapport, diff, reprise). Le détail d'une tâche s'ouvre dans un
  * popover flottant au-dessus du bandeau, sans jamais pousser le chat.
  */
 export function SubagentPanel() {
@@ -164,24 +157,12 @@ export function SubagentPanel() {
                   title={`${view.task}\n${roleName ?? t("subagent.noRole")} · ${status} · ${t("subagent.budget")} ${budget} · ${toolLabel} · ${cost}\n${shortWorktree(view.worktree)}`}
                 >
                   <span className={`subagent-dot is-${view.status}`} />
-                  {isBotView(view) ? (
-                    <span className="subagent-chip-bot" aria-hidden="true">
-                      <DotAvatar
-                        seed={view.templateIcon || view.templateName || "bot"}
-                        size={14}
-                        name={view.templateName ?? "Bot"}
-                      />
+                  {roleName && (
+                    <span className="subagent-chip-role" aria-hidden="true">
+                      <SubagentRoleIcon icon={view.templateIcon} size={11} />
                     </span>
-                  ) : (
-                    roleName && (
-                      <span className="subagent-chip-role" aria-hidden="true">
-                        <SubagentRoleIcon icon={view.templateIcon} size={11} />
-                      </span>
-                    )
                   )}
-                  <span className="subagent-chip-task">
-                    {isBotView(view) ? (roleName ?? view.task) : view.task}
-                  </span>
+                  <span className="subagent-chip-task">{view.task}</span>
                 </button>
               );
             })}
@@ -219,17 +200,7 @@ export function SubagentPanel() {
               <span className={`subagent-dot is-${selected.status}`} />
               {(selected.templateName ?? selected.profileName) && (
                 <span className="subagent-role-badge" title={t("subagent.role")}>
-                  {isBotView(selected) ? (
-                    <span className="subagent-chip-bot" aria-hidden="true">
-                      <DotAvatar
-                        seed={selected.templateIcon || selected.templateName || "bot"}
-                        size={12}
-                        name={selected.templateName ?? "Bot"}
-                      />
-                    </span>
-                  ) : (
-                    <SubagentRoleIcon icon={selected.templateIcon} size={11} />
-                  )}
+                  <SubagentRoleIcon icon={selected.templateIcon} size={11} />
                   {selected.templateName ?? selected.profileName}
                 </span>
               )}

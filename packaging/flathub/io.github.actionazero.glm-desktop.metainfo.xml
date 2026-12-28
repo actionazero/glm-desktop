@@ -85,6 +85,16 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.44.0" date="2026-12-28">
+      <description>
+        <ul>
+          <li>Unified Task Engine replacing multi-agent Dots delegation: single bounded engine for code tasks and expert roles</li>
+          <li>Dots become consultative roles: consult_bot runs one short tool-free call on the active cloud model with no loop or wait</li>
+          <li>Automatic delegation removed; code tasks parallelize safe reads with 10-iteration and 120-second default budgets</li>
+          <li>Cleaner UI: code tasks panel and Botothèque expert roles</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.43.1" date="2026-12-28">
       <description>
         <ul>

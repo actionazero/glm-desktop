@@ -25,7 +25,6 @@ import { ConnectorIcon } from "../lib/connectorIcons";
 import { documentSourcesFromToolCalls } from "../lib/documents";
 import { useChatStore } from "../store/chat";
 import { useAppStore } from "../store/app";
-import { useSubagentsStore } from "../store/subagents";
 import { useVoiceStore } from "../store/voice";
 import { useDocumentsStore, type DocumentCitation } from "../store/documents";
 import { translate, type MessageKey } from "../i18n";
@@ -35,11 +34,11 @@ function openDocumentCitation(citation: DocumentCitation) {
   useAppStore.getState().setView("documents");
 }
 
-/** Extrait le bot, la mission et l'id du sous-agent d'un appel délégué. */
-function parseDelegation(call: { arguments: string; result: string }): {
+/** Extrait le rôle et la question d'un appel de consultation rapide. */
+function parseConsultation(call: { arguments: string; result: string }): {
   botRef: string;
   task: string;
-  subagentId: string | null;
+  answer: string;
 } {
   let botRef = "bot";
   let task = "";
@@ -50,8 +49,7 @@ function parseDelegation(call: { arguments: string; result: string }): {
   } catch {
     // arguments non JSON : on garde le texte brut dans la carte
   }
-  const match = /sous-agent\s+([A-Za-z0-9-]+)/.exec(call.result);
-  return { botRef, task, subagentId: match?.[1] ?? null };
+  return { botRef, task, answer: call.result.trim() };
 }
 
 function resolveBot(bots: Bot[], reference: string): Bot | null {
@@ -119,13 +117,12 @@ export const MessageItem = memo(function MessageItem({
   const toggleMessageSpeech = useVoiceStore((state) => state.toggleMessageSpeech);
   const allToolCalls = useChatStore((state) => state.toolCalls);
   const bots = useChatStore((state) => state.bots);
-  const subagentViews = useSubagentsStore((state) => state.views);
   const toolCalls = useMemo(
     () => allToolCalls.filter((call) => call.messageId === message.id),
     [allToolCalls, message.id],
   );
-  const delegationCalls = useMemo(
-    () => toolCalls.filter((call) => call.name === "delegate_to_bot"),
+  const consultationCalls = useMemo(
+    () => toolCalls.filter((call) => call.name === "consult_bot"),
     [toolCalls],
   );
   const messageRagSources = useChatStore((state) => state.ragSources[message.id]);
@@ -328,24 +325,21 @@ export const MessageItem = memo(function MessageItem({
 
         <Markdown content={message.content} />
 
-        {delegationCalls.length > 0 && (
+        {consultationCalls.length > 0 && (
           <section className="message-delegations" aria-label={t("delegation.title")}>
             <header className="message-delegations-head">
               <Users size={13} strokeWidth={1.8} aria-hidden="true" />
               <span>
-                {t("delegation.title")} · {delegationCalls.length}
+                {t("delegation.title")} · {consultationCalls.length}
               </span>
             </header>
             <div className="message-delegations-list">
-              {delegationCalls.map((call) => {
-                const info = parseDelegation(call);
+              {consultationCalls.map((call) => {
+                const info = parseConsultation(call);
                 const bot = resolveBot(bots, info.botRef);
                 const name = bot?.name ?? info.botRef;
                 const seed = bot?.avatarSeed ?? info.botRef.toLowerCase();
-                const view = info.subagentId
-                  ? subagentViews.find((item) => item.id === info.subagentId)
-                  : undefined;
-                const status = view?.status ?? (call.status === "done" ? "queued" : call.status);
+                const status = call.status === "done" ? "done" : "failed";
                 const statusKey = delegationStatusKey(status);
                 return (
                   <article key={call.id} className={`message-delegation is-${status}`}>
@@ -363,11 +357,13 @@ export const MessageItem = memo(function MessageItem({
                         </span>
                       </div>
                       <p className="message-delegation-task">{info.task || call.arguments}</p>
-                      {view?.error && <p className="message-delegation-error">{view.error}</p>}
-                      {view?.report && (
+                      {status === "failed" && info.answer && (
+                        <p className="message-delegation-error">{info.answer}</p>
+                      )}
+                      {status === "done" && info.answer && (
                         <details className="message-delegation-report">
                           <summary>{t("delegation.report")}</summary>
-                          <pre>{view.report.slice(0, 4000)}</pre>
+                          <pre>{info.answer.slice(0, 4000)}</pre>
                         </details>
                       )}
                     </div>
