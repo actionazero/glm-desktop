@@ -71,7 +71,9 @@ function normalizeKey(key: string): string {
 
 /** Convertit un événement clavier en combinaison canonique (null si invalide). */
 export function comboFromEvent(
-  event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">,
+  event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey"> & {
+    code?: string;
+  },
 ): string | null {
   if (!event.key || MODIFIER_KEYS.has(event.key)) return null;
   const mod = event.ctrlKey || event.metaKey;
@@ -80,7 +82,11 @@ export function comboFromEvent(
   if (mod) parts.push("Mod");
   if (event.altKey) parts.push("Alt");
   if (event.shiftKey) parts.push("Shift");
-  parts.push(normalizeKey(event.key));
+  // Touche physique « backquote » : sur AZERTY elle produit « ² » (ou « ~ »),
+  // mais doit déclencher le raccourci Ctrl + ` par défaut comme sur QWERTY.
+  const key =
+    event.code === "Backquote" && event.key !== "`" ? "Backquote" : normalizeKey(event.key);
+  parts.push(key);
   return parts.join("+");
 }
 

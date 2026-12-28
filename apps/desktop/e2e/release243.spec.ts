@@ -283,6 +283,13 @@ async function installMock(page: Page, scenario: Scenario = {}) {
             files: ["src/main.rs"],
           };
         }
+        // Terminal intégré
+        if (cmd === "terminal_create") {
+          return { id: "term-e2e", shell: "/bin/bash", cwd: "/repo/e2e" };
+        }
+        if (cmd === "terminal_write" || cmd === "terminal_resize") return null;
+        if (cmd === "terminal_close") return null;
+        if (cmd === "terminal_cwd") return "/repo/e2e";
         // Connexions RSS
         if (cmd === "connections_list") return [rssConnection];
         if (cmd === "connection_save_config") {
@@ -547,4 +554,34 @@ test("Profil portable — aperçu détaillé, mode remplacer et confirmation", a
     path: "/tmp/profil-e2e.glmprofile",
     mode: "replace",
   });
+});
+
+test("Terminal — le raccourci par défaut ouvre le panneau depuis Réglages et depuis le chat", async ({
+  page,
+}) => {
+  await installMock(page);
+  await page.setViewportSize({ width: 1280, height: 950 });
+  await page.goto("/?e2e=1");
+  await page.waitForSelector(".app-shell");
+  await page.locator(".sidebar-nav").getByRole("button", { name: "Réglages" }).click();
+  await expect(page.locator(".settings-nav")).toBeVisible();
+  // Simule la touche physique Backquote d'un clavier AZERTY (key « ² »).
+  const pressBackquote = () =>
+    page.evaluate(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "²",
+          code: "Backquote",
+          ctrlKey: true,
+          bubbles: true,
+        }),
+      );
+    });
+  await pressBackquote();
+  const panel = page.locator(".terminal-panel");
+  await expect(panel).toHaveClass(/is-open/);
+  await expect(panel).not.toHaveClass(/is-hidden/);
+  await expect.poll(async () => (await callsFor(page, "terminal_create")).length).toBe(1);
+  await pressBackquote();
+  await expect(panel).toHaveClass(/is-closed/);
 });

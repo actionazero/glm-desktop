@@ -31,6 +31,8 @@
 > BM25 + embeddings `nomic-embed-text`, décodage spéculatif Ollama et serveur
 > headless systemd.
 
+> **Correctif 2.43.1** : le raccourci d’ouverture du terminal (``Ctrl + ` ``) fonctionne désormais depuis toutes les vues (bascule automatique sur le chat) et sur les claviers AZERTY via la touche physique Backquote.
+>
 > **Nouveautés 2.43.0** : **Studio — commit Git supervisé** (indexation/désindexation, aperçu du diff indexé, `amend`, refus des fichiers sensibles, hooks Git exécutés, aucun push automatique), **prompts à variables** (`{{nom}}`, `{{nom|défaut}}`, formulaire de remplissage, aperçu et mémorisation des dernières valeurs), **archive complète de conversation `.zip`** (transcript Markdown, JSON structuré avec raisonnement et appels d’outils, pièces jointes, réimport avec gestion des doublons), **connecteur RSS / Atom** (16e connecteur : URL, intervalle, test, déduplication, événements pour automatisations) et **profil portable `.glmprofile` v2** (compétences personnalisées, modèles de missions et automatisations, aperçu fusion/remplacement, secrets locaux conservés).
 >
 > **Nouveautés 2.42.0** : **raccourcis clavier personnalisables** (capture d’une combinaison, détection des conflits, réinitialisation, persistance), **centre de stockage** (répartition espace disque, purge sélective cache d’embeddings / index de code / pièces jointes orphelines, rapport copiable), **Studio — recherche et remplacement global** (texte ou regex, aperçu groupé, confirmation), **capture de pages web dans Documents** (snapshot Markdown local, source URL ouvrable, schéma SQLite **v50**) et **accueil « Reprendre »** (conversations, missions, documents récents, dépense du jour, actions rapides).
@@ -212,7 +214,7 @@ l'application, du premier lancement aux missions d'agents et à la sauvegarde :
 
 [**📥 Télécharger le mode d'emploi complet (PDF — 3,2 Mo)**](docs/GLM-Desktop-Mode-d-emploi-complet.pdf)
 
-<sub>Édition décembre 2026 · version du guide 2.43.0 · 36 pages illustrées.</sub>
+<sub>Édition décembre 2026 · version du guide 2.43.1 · 36 pages illustrées.</sub>
 
 <br clear="right" />
 
@@ -254,13 +256,13 @@ et Minisign.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.43.0-1-x86_64.pkg.tar.zst
-glm --version        # glm 2.43.0
+pkexec pacman -U glm-desktop-2.43.1-1-x86_64.pkg.tar.zst
+glm --version        # glm 2.43.1
 glm doctor           # diagnostic matériel, Ollama, agents, outils
 
 # AppImage (depuis la dernière release)
-chmod +x GLM-Desktop_2.43.0_amd64.AppImage
-./GLM-Desktop_2.43.0_amd64.AppImage
+chmod +x GLM-Desktop_2.43.1_amd64.AppImage
+./GLM-Desktop_2.43.1_amd64.AppImage
 ```
 
 ### Prérequis
@@ -290,8 +292,8 @@ Clé de signature : `80BFCF2C57ECCA6EC728531552DB0B50708621F0`
 gpg --import packaging/glm-desktop-signing.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum -c SHA256SUMS
-gpg --verify glm-desktop-2.43.0-1-x86_64.pkg.tar.zst.asc \
-  glm-desktop-2.43.0-1-x86_64.pkg.tar.zst
+gpg --verify glm-desktop-2.43.1-1-x86_64.pkg.tar.zst.asc \
+  glm-desktop-2.43.1-1-x86_64.pkg.tar.zst
 ```
 
 L’updater intégré vérifie en plus une signature **Minisign** avec la clé

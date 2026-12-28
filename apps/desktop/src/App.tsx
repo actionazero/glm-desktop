@@ -334,7 +334,12 @@ export default function App() {
         case "terminal": {
           prevent();
           const terminal = useTerminalStore.getState();
-          if (!terminal.open) {
+          const visible = terminal.open && !terminal.collapsed && store.view === "chat";
+          if (!visible) {
+            // Le panneau terminal n'est affiché que dans la vue chat : on y
+            // bascule si nécessaire pour que le raccourci fonctionne partout.
+            if (store.view !== "chat") store.setView("chat");
+            if (terminal.collapsed) terminal.setCollapsed(false);
             terminal.setOpen(true);
             window.setTimeout(() => {
               const id = useTerminalStore.getState().activeId;

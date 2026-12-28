@@ -85,6 +85,13 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.43.1" date="2026-12-28">
+      <description>
+        <ul>
+          <li>Fixed terminal shortcut: opens from every view (switches back to chat) and supports the physical Backquote key on AZERTY keyboards</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.43.0" date="2026-12-28">
       <description>
         <ul>

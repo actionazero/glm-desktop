@@ -18,6 +18,17 @@ describe("raccourcis clavier — normalisation et conflits", () => {
     expect(
       comboFromEvent({ key: "`", ctrlKey: true, metaKey: false, altKey: false, shiftKey: false }),
     ).toBe("Mod+Backquote");
+    // AZERTY : la touche physique Backquote produit « ² » avec Ctrl.
+    expect(
+      comboFromEvent({
+        key: "²",
+        code: "Backquote",
+        ctrlKey: true,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+      }),
+    ).toBe("Mod+Backquote");
     expect(
       comboFromEvent({
         key: "Control",

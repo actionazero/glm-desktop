@@ -2,6 +2,37 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.43.1] — 2026-12-28
+
+### Corrigé
+- **Raccourci terminal** : le raccourci global d’ouverture du terminal
+  (``Ctrl + ` `` par défaut) bascule désormais sur la vue chat si nécessaire
+  (le panneau n’est affiché que dans cette vue) et rouvre le panneau même
+  lorsqu’il était déjà ouvert mais masqué ou replié.
+- **Claviers AZERTY** : la détection du raccourci utilise aussi la touche
+  physique `Backquote` (`event.code`), ce qui permet à `Ctrl + ²` d’ouvrir le
+  terminal comme ``Ctrl + ` `` sur QWERTY.
+
+### Vérifié
+- `cargo test --workspace` : **808 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (430 tests) OK ;
+  `pnpm e2e` (87 tests) OK ; audits `cargo audit`, `cargo deny check`,
+  `pnpm audit --prod --audit-level=high` OK.
+- SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
+
+### Assets
+- `glm-desktop-2.43.1-1-x86_64.pkg.tar.zst` (taille à compléter, SHA256 à
+  compléter) ;
+- `GLM-Desktop_2.43.1_amd64.AppImage` (taille à compléter, SHA256 à
+  compléter) ;
+- `glm-desktop-2.43.1.cdx.json` (SBOM CycloneDX 1.5, compteurs à compléter,
+  taille et SHA256 à compléter), inclus dans `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.43.1-1-x86_64.pkg.tar.zst.minisig` (updater), `SHA256SUMS` et
+  signatures GPG `.asc` ; release GitHub `v2.43.1` : 9 assets.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.43.1-1 (à compléter).
+
 ## [2.43.0] — 2026-12-28
 
 ### Ajouté

@@ -8,6 +8,11 @@ GLM Desktop is an MIT-licensed Linux desktop application built with **Tauri 2, R
 It goes beyond chat: persistent missions, a fleet of headless CLI agents, supervised approvals,
 local model VRAM tiers and a signed supply chain.
 
+## 2.43.1 fix
+
+- The terminal shortcut (``Ctrl + ` ``) now works from every view (it switches back to chat) and on
+  AZERTY keyboards through the physical Backquote key.
+
 ## What's new in 2.43.0
 
 - **Supervised Studio Git commit**: stage/unstage files, staged diff preview, amend, sensitive files
@@ -339,7 +344,7 @@ with a local Flatpak build.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.43.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.43.1-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor
 ```
