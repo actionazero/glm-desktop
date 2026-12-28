@@ -5,159 +5,321 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>GLM Desktop — Local-first AI workspace for Linux</title>
     <meta name="description" content="GLM Desktop: local-first AI workspace for Linux. Agent missions, document RAG, automations, local API and encrypted backups." />
-    <meta name="theme-color" content="#080b10" />
+    <meta name="theme-color" content="#070a0f" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="canonical" href="https://actionazero.github.io/glm-desktop/index.en.html" />
     <meta property="og:title" content="GLM Desktop — Local-first AI workspace for Linux" />
     <meta property="og:description" content="GLM Desktop: local-first AI workspace for Linux. Agent missions, document RAG, automations, local API and encrypted backups." />
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://actionazero.github.io/glm-desktop/index.en.html" />
+    <meta property="og:site_name" content="GLM Desktop" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:image" content="https://actionazero.github.io/glm-desktop/screenshots/hero.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="GLM Desktop — Local-first AI workspace for Linux" />
+    <meta name="twitter:description" content="GLM Desktop: local-first AI workspace for Linux. Agent missions, document RAG, automations, local API and encrypted backups." />
+    <meta name="twitter:image" content="https://actionazero.github.io/glm-desktop/screenshots/hero.png" />
     <link rel="icon" type="image/png" href="assets/favicon.png" />
+    <link rel="preload" as="image" href="screenshots/hero.png" />
     <link rel="alternate" hreflang="fr" href="index.html" />
     <link rel="alternate" hreflang="en" href="index.en.html" />
+    <link rel="alternate" hreflang="x-default" href="index.html" />
+    <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "GLM Desktop", "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux", "softwareVersion": "2.39.0", "license": "https://opensource.org/licenses/MIT", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "downloadUrl": "https://github.com/actionazero/glm-desktop/releases/latest", "url": "https://actionazero.github.io/glm-desktop/index.en.html", "screenshot": "https://actionazero.github.io/glm-desktop/screenshots/hero.png"}</script>
     <style>
 :root {
-  --bg: #080b10;
-  --bg-2: #0e141c;
-  --card: #111925;
-  --border: rgba(255, 255, 255, 0.09);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --text: #e9eff6;
+  --bg: #070a0f;
+  --bg-2: #0d131c;
+  --card: #101822;
+  --card-2: #131c28;
+  --border: rgba(255, 255, 255, 0.085);
+  --border-strong: rgba(255, 255, 255, 0.17);
+  --text: #eaf0f7;
   --muted: #9aa8b8;
+  --muted-2: #7f8ea1;
   --accent: #8b7cff;
   --accent-2: #35d6cb;
-  --accent-soft: rgba(139, 124, 255, 0.14);
+  --accent-soft: rgba(139, 124, 255, 0.13);
   --radius: 16px;
   --font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; scroll-padding-top: 80px; }
+html { scroll-behavior: smooth; scroll-padding-top: 84px; color-scheme: dark; }
 body {
   margin: 0;
   color: var(--text);
   font: 16px/1.6 var(--font);
   background:
-    radial-gradient(820px 480px at 10% -8%, rgba(139, 124, 255, 0.22), transparent 62%),
-    radial-gradient(760px 440px at 95% 0%, rgba(53, 214, 203, 0.13), transparent 60%),
+    radial-gradient(820px 480px at 10% -8%, rgba(139, 124, 255, 0.20), transparent 62%),
+    radial-gradient(760px 440px at 95% 0%, rgba(53, 214, 203, 0.11), transparent 60%),
     var(--bg);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 a { color: inherit; text-decoration: none; }
 img { display: block; max-width: 100%; }
-button { font: inherit; }
-:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 3px; }
+button { font: inherit; color: inherit; }
+svg { display: block; }
+:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 3px; border-radius: 6px; }
 .skip {
-  position: absolute; left: -9999px; top: 8px; z-index: 100;
+  position: absolute; left: -9999px; top: 8px; z-index: 200;
   padding: 8px 14px; border-radius: 8px; background: var(--accent); color: #fff;
 }
 .skip:focus { left: 12px; }
 .container { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+
 header.site {
   position: sticky; top: 0; z-index: 50;
   border-bottom: 1px solid var(--border);
-  background: rgba(8, 11, 16, 0.82);
+  background: rgba(7, 10, 15, 0.78);
   backdrop-filter: blur(16px) saturate(140%);
 }
 .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -0.01em; }
 .brand img { width: 28px; height: 28px; border-radius: 8px; }
-.nav-links { display: flex; align-items: center; gap: 22px; font-size: 14px; color: var(--muted); }
-.nav-links a:hover { color: var(--text); }
+.nav-links { display: flex; align-items: center; gap: 4px; font-size: 14px; }
+.nav-links a:not(.lang) {
+  padding: 7px 11px; border-radius: 8px; color: var(--muted);
+  transition: color .15s ease, background .15s ease;
+}
+.nav-links a:not(.lang):hover { color: var(--text); background: rgba(255, 255, 255, 0.045); }
 .lang {
-  border: 1px solid var(--border); border-radius: 999px; padding: 5px 11px;
-  color: var(--muted); font-size: 13px;
+  display: inline-flex; align-items: center; gap: 6px;
+  margin-left: 8px; padding: 5px 11px; border-radius: 999px;
+  border: 1px solid var(--border); color: var(--muted); font-size: 13px;
+  transition: color .15s ease, border-color .15s ease;
 }
 .lang:hover { color: var(--text); border-color: var(--border-strong); }
-.hero { padding: 84px 0 40px; text-align: center; }
+
+.hero { padding: 86px 0 42px; text-align: center; }
 .eyebrow {
   display: inline-flex; align-items: center; gap: 8px;
   padding: 6px 12px; border-radius: 999px;
   border: 1px solid var(--border); background: rgba(255, 255, 255, 0.03);
   color: var(--muted); font-size: 12.5px; letter-spacing: 0.02em;
 }
-.eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-2); }
+.eyebrow .dot {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--accent-2);
+  box-shadow: 0 0 10px rgba(53, 214, 203, 0.7);
+}
 h1 {
-  margin: 20px auto 16px; max-width: 820px;
-  font-size: clamp(34px, 6vw, 58px); line-height: 1.05; letter-spacing: -0.035em;
+  margin: 22px auto 18px; max-width: 820px;
+  font-size: clamp(35px, 6vw, 60px); line-height: 1.04; letter-spacing: -0.038em;
 }
 h1 .grad {
   background: linear-gradient(115deg, #b9adff, #45e0d4);
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-.lead { margin: 0 auto 26px; max-width: 680px; color: var(--muted); font-size: 17px; }
+.lead { margin: 0 auto 28px; max-width: 650px; color: var(--muted); font-size: 17px; }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  padding: 10px 18px; border-radius: 10px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 10px 17px; border-radius: 10px;
   border: 1px solid var(--border-strong); color: var(--text);
-  font-size: 14px; font-weight: 600; transition: border-color .15s, background .15s;
+  font-size: 14px; font-weight: 600;
+  transition: border-color .15s ease, background .15s ease, transform .15s ease;
 }
-.btn:hover { border-color: var(--accent); background: rgba(255, 255, 255, 0.03); }
-.btn.primary { border-color: transparent; background: linear-gradient(135deg, #7c6bff, #2bc9be); color: #fff; }
-.btn.primary:hover { filter: brightness(1.06); }
-.hero-note { margin: 16px 0 0; color: var(--muted); font-size: 13px; }
-.hero-shot { padding: 26px 0 20px; }
+.btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.btn:hover { border-color: var(--accent); background: rgba(255, 255, 255, 0.03); transform: translateY(-1px); }
+.btn.primary {
+  border-color: transparent; color: #fff;
+  background: linear-gradient(135deg, #6a59f5, #12847d);
+  box-shadow: 0 10px 30px rgba(90, 100, 255, 0.20);
+}
+.btn.primary:hover { filter: brightness(1.05); }
+.hero-note { margin: 16px 0 0; color: var(--muted-2); font-size: 13px; }
+
+.shot-wrap { padding: 24px 0 18px; }
 .shot {
-  margin: 0; overflow: hidden; border-radius: var(--radius);
+  position: relative; margin: 0; overflow: hidden; border-radius: var(--radius);
   border: 1px solid var(--border); background: var(--card);
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
 }
-.shot img { width: 100%; height: auto; }
-.shot figcaption { padding: 9px 14px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12.5px; }
-.gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 22px 0 20px; }
-section.block { padding: 56px 0; }
+.shot-open {
+  display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in;
+  position: relative;
+}
+.shot-open img { width: 100%; height: auto; transition: transform .35s ease; }
+.shot-open:hover img, .shot-open:focus-visible img { transform: scale(1.012); }
+.shot-open:focus-visible { outline-offset: -3px; }
+.zoom-hint {
+  position: absolute; right: 12px; bottom: 12px;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 10px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(7, 10, 15, 0.72); backdrop-filter: blur(8px);
+  color: #dbe5f0; font-size: 12px; font-weight: 600;
+  opacity: 0; transform: translateY(4px);
+  transition: opacity .2s ease, transform .2s ease;
+}
+.zoom-hint svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.shot-open:hover .zoom-hint, .shot-open:focus-visible .zoom-hint { opacity: 1; transform: translateY(0); }
+.shot figcaption { padding: 10px 15px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12.5px; }
+.gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 0 0 18px; }
+
+section.block { padding: 58px 0; }
 .section-head { margin-bottom: 24px; }
 .section-head .kicker {
   margin: 0 0 8px; color: var(--accent-2); font-size: 12px; font-weight: 700;
-  letter-spacing: 0.12em; text-transform: uppercase;
+  letter-spacing: 0.13em; text-transform: uppercase;
 }
-h2 { margin: 0; font-size: clamp(24px, 3.4vw, 34px); line-height: 1.15; letter-spacing: -0.025em; }
-.section-head p { margin: 8px 0 0; color: var(--muted); max-width: 640px; }
+h2 { margin: 0; font-size: clamp(25px, 3.4vw, 35px); line-height: 1.14; letter-spacing: -0.027em; }
+.section-head p { margin: 9px 0 0; color: var(--muted); max-width: 620px; }
+
 .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .card {
   padding: 20px; border-radius: var(--radius);
-  border: 1px solid var(--border); background: linear-gradient(180deg, rgba(255,255,255,0.028), rgba(255,255,255,0.008));
+  border: 1px solid var(--border);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.008));
+  transition: border-color .18s ease, transform .18s ease;
 }
-.card h3 { margin: 0 0 8px; font-size: 15.5px; letter-spacing: -0.01em; }
+.feature:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+.feature-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; margin-bottom: 13px; border-radius: 10px;
+  border: 1px solid rgba(139, 124, 255, 0.24);
+  background: var(--accent-soft); color: #b8adff;
+}
+.feature-icon svg {
+  width: 18px; height: 18px; fill: none; stroke: currentColor;
+  stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round;
+}
+.card h3 { margin: 0 0 7px; font-size: 15.5px; letter-spacing: -0.01em; }
 .card p { margin: 0; color: var(--muted); font-size: 14px; }
-.install { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.install .card { display: flex; flex-direction: column; gap: 12px; }
-.install h3 { margin: 0; }
-.code-wrap { position: relative; }
-pre {
-  margin: 0; padding: 12px 42px 12px 12px; overflow-x: auto;
-  border-radius: 10px; border: 1px solid var(--border);
-  background: #080d14; color: #d7e2ef;
-  font: 12px/1.55 var(--mono); white-space: pre-wrap; word-break: break-word;
+
+.install-card {
+  padding: 16px; border-radius: var(--radius);
+  border: 1px solid var(--border); background: var(--card);
+  max-width: 820px;
 }
+.tabs {
+  display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px;
+  margin-bottom: 14px; border-radius: 11px;
+  border: 1px solid var(--border); background: rgba(0, 0, 0, 0.22);
+}
+.tab {
+  padding: 7px 13px; border: 0; border-radius: 8px; background: transparent;
+  color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: color .15s ease, background .15s ease;
+}
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"] {
+  color: #fff; background: linear-gradient(135deg, #6a59f5, #12847d);
+}
+.tab-panel[hidden] { display: none; }
+.tab-desc { margin: 0 0 11px; color: var(--muted); font-size: 13.5px; }
+.code-card {
+  overflow: hidden; border-radius: 12px;
+  border: 1px solid var(--border); background: #070c13;
+}
+.code-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 7px 9px 7px 13px; border-bottom: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.022);
+}
+.code-lang { color: var(--muted-2); font: 11px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; }
 .copy {
-  position: absolute; top: 7px; right: 7px;
-  padding: 3px 7px; border: 1px solid var(--border); border-radius: 6px;
-  background: var(--bg-2); color: var(--muted); font-size: 10.5px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 9px; border-radius: 7px; border: 1px solid var(--border);
+  background: var(--bg-2); color: var(--muted); font-size: 11.5px; font-weight: 600; cursor: pointer;
+  transition: color .15s ease, border-color .15s ease;
 }
 .copy:hover { color: var(--text); border-color: var(--border-strong); }
-.note { margin: 12px 0 0; color: var(--muted); font-size: 13px; }
+.copy svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.copy.done { color: var(--accent-2); border-color: rgba(53, 214, 203, 0.4); }
+pre {
+  margin: 0; padding: 13px 14px; overflow-x: auto;
+  color: #d7e2ef; font: 12.5px/1.65 var(--mono);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.note { margin: 13px 0 0; color: var(--muted-2); font-size: 13px; }
+
 .split { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 16px; align-items: start; }
-.fingerprint { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+.verify-card { padding: 20px; }
+.verify-card p { color: var(--muted); font-size: 14px; }
+.verify-card .code-card { margin: 14px 0 12px; }
+.fingerprint { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
 .fingerprint code { color: var(--text); word-break: break-all; }
+.text-link {
+  display: inline-flex; align-items: center; gap: 6px;
+  color: var(--accent-2); font-size: 13.5px; font-weight: 600;
+}
+.text-link svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s ease; }
+.text-link:hover svg { transform: translateX(2px); }
 .docs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; font-size: 14px; }
-.docs a { color: var(--muted); }
+.docs a {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 7px 2px; color: var(--muted);
+  transition: color .15s ease;
+}
 .docs a:hover { color: var(--text); }
-.docs span { color: var(--accent-2); margin-right: 6px; }
-footer.site { padding: 28px 0 40px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; }
+.docs svg { width: 14px; height: 14px; fill: none; stroke: var(--accent-2); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+footer.site { padding: 28px 0 42px; border-top: 1px solid var(--border); color: var(--muted-2); font-size: 13px; }
 .footer-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .footer-links { display: flex; flex-wrap: wrap; gap: 16px; }
 .footer-links a:hover { color: var(--text); }
+
+dialog.lightbox {
+  width: min(1180px, 94vw); max-width: none; max-height: 92vh;
+  padding: 0; border: 1px solid var(--border-strong); border-radius: 16px;
+  background: #0a1017; color: var(--text);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+dialog.lightbox::backdrop { background: rgba(3, 6, 10, 0.84); backdrop-filter: blur(6px); }
+.lightbox-inner { display: flex; flex-direction: column; max-height: 92vh; }
+.lightbox-media { position: relative; background: #05080d; overflow: auto; }
+.lightbox-media img { width: 100%; height: auto; }
+.lightbox-close {
+  position: absolute; top: 10px; right: 10px; z-index: 2;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: 999px; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(7, 10, 15, 0.78);
+  color: #e6eef7; backdrop-filter: blur(8px);
+}
+.lightbox-close:hover { background: rgba(20, 27, 38, 0.92); }
+.lightbox-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
+.lightbox-nav {
+  position: absolute; top: 50%; transform: translateY(-50%); z-index: 2;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; border-radius: 999px; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(7, 10, 15, 0.72);
+  color: #e6eef7; backdrop-filter: blur(8px);
+}
+.lightbox-nav:hover { background: rgba(20, 27, 38, 0.92); }
+.lightbox-nav.prev { left: 10px; }
+.lightbox-nav.next { right: 10px; }
+.lightbox-nav svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.lightbox-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 15px; border-top: 1px solid var(--border); }
+.lightbox-caption { margin: 0; color: var(--muted); font-size: 13px; }
+.lightbox-count { color: var(--muted-2); font: 12px/1 var(--mono); flex: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
 @media (max-width: 900px) {
-  .features, .install { grid-template-columns: 1fr 1fr; }
+  .features { grid-template-columns: 1fr 1fr; }
   .split { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
-  .nav-links { gap: 12px; font-size: 13px; }
+  .container { width: min(1120px, calc(100% - 28px)); }
+  .nav { gap: 8px; }
+  .nav-links { gap: 0; font-size: 13px; }
+  .nav-links a:not(.lang) { padding: 6px 8px; }
   .nav-links a.hide-sm { display: none; }
-  .hero { padding-top: 56px; }
-  .features, .install, .gallery { grid-template-columns: 1fr; }
+  .lang { margin-left: 4px; padding: 4px 9px; }
+  .hero { padding: 58px 0 32px; }
+  .lead { font-size: 16px; }
+  .features, .gallery { grid-template-columns: 1fr; }
   .docs { grid-template-columns: 1fr; }
-  section.block { padding: 42px 0; }
+  section.block { padding: 44px 0; }
+  .install-card { padding: 12px; }
+  .tab { padding: 7px 10px; font-size: 12.5px; }
+  .zoom-hint { opacity: 1; transform: none; }
+  .lightbox-nav { width: 34px; height: 34px; }
+  .lightbox-bar { padding: 9px 12px; }
 }
 </style>
   </head>
@@ -165,12 +327,12 @@ footer.site { padding: 28px 0 40px; border-top: 1px solid var(--border); color: 
     <a class="skip" href="#main">Skip to content</a>
     <header class="site">
       <div class="container nav">
-        <a class="brand" href="#top"><img src="assets/logo.png" alt="" width="28" height="28" />GLM Desktop</a>
-        <nav class="nav-links" aria-label="Navigation">
+        <a class="brand" href="#top" aria-label="GLM Desktop"><img src="assets/logo.png" alt="" width="28" height="28" />GLM Desktop</a>
+        <nav class="nav-links" aria-label="Main navigation">
           <a href="#features">Features</a>
           <a class="hide-sm" href="#install">Install</a>
           <a class="hide-sm" href="#docs">Docs</a>
-          <a class="lang" href="index.html" hreflang="fr">🇫🇷 FR</a>
+          <a class="lang" href="index.html" hreflang="fr" lang="fr" aria-label="Version française"><span aria-hidden="true">🇫🇷</span> FR</a>
         </nav>
       </div>
     </header>
@@ -182,29 +344,38 @@ footer.site { padding: 28px 0 40px; border-top: 1px solid var(--border); color: 
           <h1>Your local AI workspace,<br /><span class="grad">private by default.</span></h1>
           <p class="lead">Executable agent missions, document RAG, automations and an OpenAI-compatible local API. Everything stays on your machine.</p>
           <div class="actions">
-            <a class="btn primary" href="https://github.com/actionazero/glm-desktop/releases/latest" rel="noopener">Download latest release</a>
-            <a class="btn" href="GLM-Desktop-Mode-d-emploi-complet.pdf">PDF manual (FR)</a>
-            <a class="btn" href="https://github.com/actionazero/glm-desktop" rel="noopener">Source code</a>
+            <a class="btn primary" href="https://github.com/actionazero/glm-desktop/releases/latest" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg>Download latest release</a>
+            <a class="btn" href="GLM-Desktop-Mode-d-emploi-complet.pdf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5A2.5 2.5 0 0 1 7 3h12.5v15H7a2.5 2.5 0 0 0-2.5 2.5v-15ZM4.5 18.5A2.5 2.5 0 0 1 7 16h12.5M9 7.5h7M9 11h5"/></svg>PDF manual (FR)</a>
+            <a class="btn" href="https://github.com/actionazero/glm-desktop" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8.5 7.5-5 4.5 5 4.5M15.5 7.5l5 4.5-5 4.5M13.5 5.5l-3 13"/></svg>Source code</a>
           </div>
           <p class="hero-note">Tauri 2 · Rust · React 19 · MIT license · zero telemetry</p>
         </div>
       </section>
 
-      <div class="container">
-        <figure class="shot hero-shot">
-          <img src="screenshots/hero.png" alt="GLM Desktop home screen" width="1600" height="900" />
+      <div class="container shot-wrap">
+        <figure class="shot">
+          <button class="shot-open" type="button" data-shot="hero" aria-label="Enlarge : Local workspace: chat, missions, documents and settings. — GLM Desktop home screen">
+            <img src="screenshots/hero.png" alt="GLM Desktop home screen" width="1600" height="900" decoding="async" />
+            <span class="zoom-hint" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5M10.5 7.8v5.4M7.8 10.5h5.4"/></svg>Enlarge</span>
+          </button>
           <figcaption>Local workspace: chat, missions, documents and settings.</figcaption>
         </figure>
-        <div class="gallery">
-          <figure class="shot">
-            <img src="screenshots/missions.png" alt="Missions view with DAG tracking" width="1600" height="900" loading="lazy" />
-            <figcaption>Missions: plan, isolated worktrees and verification.</figcaption>
-          </figure>
-          <figure class="shot">
-            <img src="screenshots/chat.png" alt="Chat with Markdown and tools" width="1600" height="900" loading="lazy" />
-            <figcaption>Multi-model chat with supervised tools.</figcaption>
-          </figure>
-        </div>
+      </div>
+      <div class="container gallery">
+        <figure class="shot">
+          <button class="shot-open" type="button" data-shot="missions" aria-label="Enlarge : Missions: plan, isolated worktrees and verification. — Missions view with DAG tracking">
+            <img src="screenshots/missions.png" alt="Missions view with DAG tracking" width="1600" height="900" decoding="async" />
+            <span class="zoom-hint" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5M10.5 7.8v5.4M7.8 10.5h5.4"/></svg>Enlarge</span>
+          </button>
+          <figcaption>Missions: plan, isolated worktrees and verification.</figcaption>
+        </figure>
+        <figure class="shot">
+          <button class="shot-open" type="button" data-shot="chat" aria-label="Enlarge : Multi-model chat with supervised tools. — Chat with Markdown and tools">
+            <img src="screenshots/chat.png" alt="Chat with Markdown and tools" width="1600" height="900" decoding="async" />
+            <span class="zoom-hint" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5M10.5 7.8v5.4M7.8 10.5h5.4"/></svg>Enlarge</span>
+          </button>
+          <figcaption>Multi-model chat with supervised tools.</figcaption>
+        </figure>
       </div>
 
       <section class="block" id="features">
@@ -215,12 +386,36 @@ footer.site { padding: 28px 0 40px; border-top: 1px solid var(--border); color: 
             <p>A complete desktop app designed to work offline.</p>
           </div>
           <div class="features">
-        <article class="card"><h3>Missions & agents</h3><p>Task DAGs, isolated Git worktrees, plan critique, deterministic verification and failure recovery.</p></article>
-        <article class="card"><h3>Assistant local</h3><p>Ollama or compatible providers, 62 tools, streaming, Markdown/GFM and Mermaid.</p></article>
-        <article class="card"><h3>Documents & RAG</h3><p>Hybrid search, cited sources, OCR, type filters and Markdown export.</p></article>
-        <article class="card"><h3>Automatisations & API</h3><p>Cron, conditional webhooks, local OpenAI-compatible API and headless mission queue.</p></article>
-        <article class="card"><h3>Données & sécurité</h3><p>SQLite WAL, age-encrypted backups, local vault, sealed audit, snapshots and retention.</p></article>
-        <article class="card"><h3>Interface</h3><p>Ctrl+K palette with favorites, themes, Git Studio, Piper/Whisper voice and image gallery.</p></article>
+            <article class="card feature">
+              <span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.4"/><circle cx="18" cy="12" r="2.4"/><circle cx="6" cy="18" r="2.4"/><path d="M8.4 6h2.2a3 3 0 0 1 3 3v0a3 3 0 0 0 3 3h1.2M8.4 18h2.2a3 3 0 0 0 3-3v0a3 3 0 0 1 3-3"/></svg></span>
+              <h3>Missions & agents</h3>
+              <p>Task DAGs, isolated Git worktrees, plan critique, deterministic verification and failure recovery.</p>
+            </article>
+            <article class="card feature">
+              <span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 13.9 8l4.5 1.9-4.5 1.9L12 16.3l-1.9-4.5L5.6 9.9 10.1 8 12 3.5ZM18.5 15.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1ZM5.5 15.2l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6.6-1.4Z"/></svg></span>
+              <h3>Assistant local</h3>
+              <p>Ollama or compatible providers, 62 tools, streaming, Markdown/GFM and Mermaid.</p>
+            </article>
+            <article class="card feature">
+              <span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h8l4.5 4.5v12.5H6V3.5Z"/><path d="M14 3.5V8h4.5M9 12.5h6M9 16h4"/><circle cx="16.5" cy="16.5" r="1.2"/><path d="m17.4 17.4 2 2"/></svg></span>
+              <h3>Documents & RAG</h3>
+              <p>Hybrid search, cited sources, OCR, type filters and Markdown export.</p>
+            </article>
+            <article class="card feature">
+              <span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.2 2.8 5.8 13h5.1l-1.1 8.2L17.2 11h-5l1-8.2Z"/></svg></span>
+              <h3>Automatisations & API</h3>
+              <p>Cron, conditional webhooks, local OpenAI-compatible API and headless mission queue.</p>
+            </article>
+            <article class="card feature">
+              <span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 19.5 6v5.6c0 4.5-3.2 7.7-7.5 9.2-4.3-1.5-7.5-4.7-7.5-9.2V6L12 3.2Z"/><path d="m9.2 12.1 2 2 3.8-4"/></svg></span>
+              <h3>Données & sécurité</h3>
+              <p>SQLite WAL, age-encrypted backups, local vault, sealed audit, snapshots and retention.</p>
+            </article>
+            <article class="card feature">
+              <span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.6"/><path d="m7.2 9.2 2.6 2.6-2.6 2.6M12.8 14.6h4"/></svg></span>
+              <h3>Interface</h3>
+              <p>Ctrl+K palette with favorites, themes, Git Studio, Piper/Whisper voice and image gallery.</p>
+            </article>
           </div>
         </div>
       </section>
@@ -232,24 +427,46 @@ footer.site { padding: 28px 0 40px; border-top: 1px solid var(--border); color: 
             <h2>Up and running in a minute</h2>
             <p>Choose the automatic script or a manual package.</p>
           </div>
-          <div class="install">
-        <article class="card">
-          <h3>Automatic script</h3>
-          <div class="code-wrap"><pre><code>curl -fsSL https://raw.githubusercontent.com/actionazero/glm-desktop/main/scripts/install.sh | bash</code></pre><button class="copy" type="button" data-copied="Copied">Copy</button></div>
-          <p class="note">Installs dependencies, Ollama, local models and GLM Desktop.</p>
-        </article>
-        <article class="card">
-          <h3>Arch package</h3>
-          <div class="code-wrap"><pre><code>git clone https://github.com/actionazero/glm-desktop.git
+          <div class="install-card" data-tabs>
+            <div class="tabs" role="tablist" aria-label="Install methods">
+                <button class="tab" type="button" role="tab" id="tab-en-script" aria-controls="panel-en-script" aria-selected="true" tabindex="0">Automatic script</button>
+                <button class="tab" type="button" role="tab" id="tab-en-arch" aria-controls="panel-en-arch" aria-selected="false" tabindex="-1">Arch package</button>
+                <button class="tab" type="button" role="tab" id="tab-en-appimage" aria-controls="panel-en-appimage" aria-selected="false" tabindex="-1">AppImage</button>
+            </div>
+                <div class="tab-panel" role="tabpanel" id="panel-en-script" aria-labelledby="tab-en-script">
+                  <p class="tab-desc">Installs dependencies, Ollama, local models and GLM Desktop.</p>
+                  <div class="code-card">
+                    <div class="code-head">
+                      <span class="code-lang">bash</span>
+                      <button class="copy" type="button" data-copy="Copy" data-copied="Copied" aria-label="Copy — Automatic script"><span class="copy-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg></span><span class="copy-label">Copy</span></button>
+                    </div>
+                    <pre><code>curl -fsSL https://raw.githubusercontent.com/actionazero/glm-desktop/main/scripts/install.sh | bash</code></pre>
+                  </div>
+                </div>
+                <div class="tab-panel" role="tabpanel" id="panel-en-arch" aria-labelledby="tab-en-arch" hidden>
+                  <p class="tab-desc">Builds the package locally from the repository sources.</p>
+                  <div class="code-card">
+                    <div class="code-head">
+                      <span class="code-lang">bash</span>
+                      <button class="copy" type="button" data-copy="Copy" data-copied="Copied" aria-label="Copy — Arch package"><span class="copy-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg></span><span class="copy-label">Copy</span></button>
+                    </div>
+                    <pre><code>git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.39.0-1-x86_64.pkg.tar.zst</code></pre><button class="copy" type="button" data-copied="Copied">Copy</button></div>
-        </article>
-        <article class="card">
-          <h3>x86_64 AppImage</h3>
-          <div class="code-wrap"><pre><code>chmod +x GLM-Desktop_2.39.0_amd64.AppImage
-./GLM-Desktop_2.39.0_amd64.AppImage</code></pre><button class="copy" type="button" data-copied="Copied">Copy</button></div>
-        </article>
+pkexec pacman -U glm-desktop-2.39.0-1-x86_64.pkg.tar.zst</code></pre>
+                  </div>
+                </div>
+                <div class="tab-panel" role="tabpanel" id="panel-en-appimage" aria-labelledby="tab-en-appimage" hidden>
+                  <p class="tab-desc">Portable, no installation; requires glibc ≥ 2.39.</p>
+                  <div class="code-card">
+                    <div class="code-head">
+                      <span class="code-lang">bash</span>
+                      <button class="copy" type="button" data-copy="Copy" data-copied="Copied" aria-label="Copy — AppImage"><span class="copy-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg></span><span class="copy-label">Copy</span></button>
+                    </div>
+                    <pre><code>chmod +x GLM-Desktop_2.39.0_amd64.AppImage
+./GLM-Desktop_2.39.0_amd64.AppImage</code></pre>
+                  </div>
+                </div>
           </div>
           <p class="note">Linux x86_64 · AppImage: glibc ≥ 2.39 · Ollama for local models.</p>
         </div>
@@ -262,20 +479,26 @@ pkexec pacman -U glm-desktop-2.39.0-1-x86_64.pkg.tar.zst</code></pre><button cla
             <h2>Trustworthy and verifiable</h2>
           </div>
           <div class="split">
-            <div class="card">
-              <p class="note" style="margin-top:0">Every release is signed with GPG and Minisign, with SHA256 sums and a CycloneDX SBOM.</p>
+            <div class="card verify-card">
+              <p style="margin-top:0">Every release is signed with GPG and Minisign, with SHA256 sums and a CycloneDX SBOM.</p>
               <p class="fingerprint">Signing key: <code>80BFCF2C57ECCA6EC728531552DB0B50708621F0</code></p>
-              <div class="code-wrap"><pre><code>gpg --import packaging/glm-desktop-signing.asc
-sha256sum -c SHA256SUMS</code></pre><button class="copy" type="button" data-copied="Copied">Copy</button></div>
-              <p class="note"><a href="https://github.com/actionazero/glm-desktop/blob/main/docs/RELEASE.md" rel="noopener" style="color:var(--accent-2)">Verification and release guide →</a></p>
+              <div class="code-card">
+                <div class="code-head">
+                  <span class="code-lang">bash</span>
+                  <button class="copy" type="button" data-copy="Copy" data-copied="Copied" aria-label="Copy — GPG"><span class="copy-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg></span><span class="copy-label">Copy</span></button>
+                </div>
+                <pre><code>gpg --import packaging/glm-desktop-signing.asc
+sha256sum -c SHA256SUMS</code></pre>
+              </div>
+              <a class="text-link" href="https://github.com/actionazero/glm-desktop/blob/main/docs/RELEASE.md" rel="noopener">Verification and release guide<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5.5-5.5L19 12l-5.5 5.5"/></svg></a>
             </div>
             <ul class="docs">
-          <li><a href="docs/GLM-Desktop-Mode-d-emploi-complet.pdf"><span>→</span>Full manual (FR, PDF)</a></li>
-          <li><a href="https://github.com/actionazero/glm-desktop/blob/main/README.en.md"><span>→</span>README</a></li>
-          <li><a href="https://github.com/actionazero/glm-desktop/blob/main/docs/ARCHITECTURE.md"><span>→</span>Architecture</a></li>
-          <li><a href="https://github.com/actionazero/glm-desktop/blob/main/docs/HEADLESS.md"><span>→</span>API headless</a></li>
-          <li><a href="https://github.com/actionazero/glm-desktop/blob/main/docs/PLUGIN_GUIDE.md"><span>→</span>Plugins</a></li>
-          <li><a href="https://github.com/actionazero/glm-desktop/blob/main/docs/CHANGELOG.md"><span>→</span>Changelog</a></li>
+              <li><a href="GLM-Desktop-Mode-d-emploi-complet.pdf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5.5-5.5L19 12l-5.5 5.5"/></svg>Full manual (FR, PDF)</a></li>
+              <li><a href="https://github.com/actionazero/glm-desktop/blob/main/README.en.md" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5.5-5.5L19 12l-5.5 5.5"/></svg>README</a></li>
+              <li><a href="https://github.com/actionazero/glm-desktop/blob/main/docs/ARCHITECTURE.md" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5.5-5.5L19 12l-5.5 5.5"/></svg>Architecture</a></li>
+              <li><a href="https://github.com/actionazero/glm-desktop/blob/main/docs/HEADLESS.md" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5.5-5.5L19 12l-5.5 5.5"/></svg>API headless</a></li>
+              <li><a href="https://github.com/actionazero/glm-desktop/blob/main/docs/PLUGIN_GUIDE.md" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5.5-5.5L19 12l-5.5 5.5"/></svg>Plugins</a></li>
+              <li><a href="https://github.com/actionazero/glm-desktop/blob/main/docs/CHANGELOG.md" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5.5-5.5L19 12l-5.5 5.5"/></svg>Changelog</a></li>
             </ul>
           </div>
         </div>
@@ -289,24 +512,155 @@ sha256sum -c SHA256SUMS</code></pre><button class="copy" type="button" data-copi
           <a href="https://github.com/actionazero/glm-desktop" rel="noopener">GitHub</a>
           <a href="https://github.com/actionazero/glm-desktop/releases/latest" rel="noopener">Releases</a>
           <a href="https://github.com/actionazero/glm-desktop/blob/main/SECURITY.md" rel="noopener">Security</a>
-          <a href="index.html" hreflang="fr">Français</a>
+          <a href="index.html" hreflang="fr" lang="fr">Français</a>
         </div>
       </div>
     </footer>
 
+    <dialog class="lightbox" aria-label="Enlarged screenshot">
+      <div class="lightbox-inner">
+        <div class="lightbox-media">
+          <button class="lightbox-close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+          <button class="lightbox-nav prev" type="button" aria-label="Previous screenshot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5.5-6.5 6.5 6.5 6.5"/></svg></button>
+          <img class="lightbox-image" src="screenshots/hero.png" alt="" />
+          <button class="lightbox-nav next" type="button" aria-label="Next screenshot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 5.5 6.5 6.5-6.5 6.5"/></svg></button>
+        </div>
+        <div class="lightbox-bar">
+          <p class="lightbox-caption"></p>
+          <span class="lightbox-count" aria-live="polite"></span>
+        </div>
+      </div>
+    </dialog>
+
 <script>
-document.querySelectorAll(".copy").forEach((button) => {
-  button.addEventListener("click", async () => {
-    const code = button.parentElement?.querySelector("code");
-    if (!code) return;
-    try {
-      await navigator.clipboard.writeText(code.textContent || "");
-      const label = button.textContent;
-      button.textContent = button.dataset.copied || "OK";
-      setTimeout(() => { button.textContent = label; }, 1500);
-    } catch (_) { /* presse-papiers indisponible */ }
+(() => {
+  // Copie des blocs de code
+  const copyIcons = {
+    copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg>',
+    check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+  };
+  const copyButtons = Array.from(document.querySelectorAll(".copy"));
+  const copyText = async (text) => {
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return;
+      } catch (_) { /* repli ci-dessous */ }
+    }
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    if (!ok) throw new Error("copy failed");
+  };
+  copyButtons.forEach((button) => {
+    button.addEventListener("click", async () => {
+      const card = button.closest(".code-card");
+      const code = card?.querySelector("code");
+      if (!code) return;
+      try {
+        await copyText(code.textContent || "");
+        const label = button.querySelector(".copy-label");
+        const icon = button.querySelector(".copy-icon");
+        if (label) label.textContent = button.dataset.copied || "Copié";
+        if (icon) icon.innerHTML = copyIcons.check;
+        button.classList.add("done");
+        window.clearTimeout(button._copyTimer);
+        button._copyTimer = window.setTimeout(() => {
+          if (label) label.textContent = button.dataset.copy || "Copier";
+          if (icon) icon.innerHTML = copyIcons.copy;
+          button.classList.remove("done");
+        }, 1600);
+      } catch (_) { /* presse-papiers indisponible */ }
+    });
   });
-});
+
+  // Onglets d'installation
+  document.querySelectorAll("[data-tabs]").forEach((root) => {
+    const tabs = Array.from(root.querySelectorAll('[role="tab"]'));
+    const panels = Array.from(root.querySelectorAll('[role="tabpanel"]'));
+    const activate = (index, focus = true) => {
+      tabs.forEach((tab, i) => {
+        const active = i === index;
+        tab.setAttribute("aria-selected", active ? "true" : "false");
+        tab.tabIndex = active ? 0 : -1;
+        if (panels[i]) panels[i].hidden = !active;
+      });
+      if (focus && tabs[index]) tabs[index].focus();
+    };
+    tabs.forEach((tab, i) => {
+      tab.addEventListener("click", () => activate(i, false));
+      tab.addEventListener("keydown", (event) => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        let next = i;
+        if (event.key === "ArrowLeft") next = (i - 1 + tabs.length) % tabs.length;
+        if (event.key === "ArrowRight") next = (i + 1) % tabs.length;
+        if (event.key === "Home") next = 0;
+        if (event.key === "End") next = tabs.length - 1;
+        activate(next);
+      });
+    });
+  });
+
+  // Visionneuse de captures
+  const dialog = document.querySelector("dialog.lightbox");
+  if (dialog) {
+    const image = dialog.querySelector(".lightbox-image");
+    const caption = dialog.querySelector(".lightbox-caption");
+    const count = dialog.querySelector(".lightbox-count");
+    const prev = dialog.querySelector(".lightbox-nav.prev");
+    const next = dialog.querySelector(".lightbox-nav.next");
+    const closeButton = dialog.querySelector(".lightbox-close");
+    const shots = Array.from(document.querySelectorAll(".shot-open"));
+    const data = shots.map((button) => {
+      const img = button.querySelector("img");
+      const figcaption = button.closest("figure")?.querySelector("figcaption");
+      return { src: img?.getAttribute("src") || "", alt: img?.alt || "", caption: figcaption?.textContent.trim() || "" };
+    });
+    let current = 0;
+    let opener = null;
+    const render = () => {
+      const item = data[current];
+      if (!item) return;
+      image.src = item.src;
+      image.alt = item.alt;
+      caption.textContent = item.caption;
+      count.textContent = `${current + 1} / ${data.length}`;
+    };
+    const show = (index) => {
+      current = (index + data.length) % data.length;
+      render();
+    };
+    shots.forEach((button, index) => {
+      button.addEventListener("click", () => {
+        opener = button;
+        current = index;
+        render();
+        if (typeof dialog.showModal === "function") dialog.showModal();
+        else dialog.setAttribute("open", "");
+      });
+    });
+    prev?.addEventListener("click", () => show(current - 1));
+    next?.addEventListener("click", () => show(current + 1));
+    closeButton?.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowLeft") { event.preventDefault(); show(current - 1); }
+      if (event.key === "ArrowRight") { event.preventDefault(); show(current + 1); }
+    });
+    dialog.addEventListener("close", () => {
+      if (opener && typeof opener.focus === "function") opener.focus();
+    });
+  }
+})();
 </script>
   </body>
 </html>
