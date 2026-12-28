@@ -85,6 +85,17 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.42.0" date="2026-12-28">
+      <description>
+        <ul>
+          <li>Customizable global keyboard shortcuts with capture, conflict detection and reset</li>
+          <li>Storage center with disk usage breakdown and selective cache purge</li>
+          <li>Studio global content search and replace with preview and confirmation</li>
+          <li>Web page capture into Documents with local snapshot and source URL (schema v50)</li>
+          <li>Home “Pick up” dashboard with recent conversations, missions, documents and quick actions</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.41.0" date="2026-12-28">
       <description>
         <ul>

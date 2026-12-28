@@ -7,6 +7,7 @@ import {
   FileDiff,
   Loader2,
   RefreshCw,
+  Replace,
   X,
 } from "lucide-react";
 import { useAppStore } from "../store/app";
@@ -18,6 +19,7 @@ import { DiffViewer, type HunkAction } from "./DiffViewer";
 import { FilePreview } from "./FilePreview";
 import { GitPanel } from "./GitPanel";
 import { StudioTree } from "./StudioTree";
+import { StudioSearchReplaceDialog } from "./StudioSearchReplaceDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
 import type { DiffFile, DiffHunk } from "../lib/diff";
 import { translate, type MessageKey } from "../i18n";
@@ -62,6 +64,7 @@ export function StudioView() {
 
   const [confirm, setConfirm] = useState<Confirmation | null>(null);
   const [applying, setApplying] = useState(false);
+  const [replaceOpen, setReplaceOpen] = useState(false);
 
   const t = useCallback(
     (key: MessageKey, vars?: Record<string, string | number>) => translate(locale, key, vars),
@@ -132,6 +135,15 @@ export function StudioView() {
           <span className="studio-root" title={root ?? t("studio.noRoot")}>
             {root ?? t("studio.noRoot")}
           </span>
+          <button
+            type="button"
+            className="cta-button"
+            onClick={() => setReplaceOpen(true)}
+            data-testid="studio-search-replace-open"
+          >
+            <Replace size={14} strokeWidth={1.6} />
+            {t("studio.replace.open")}
+          </button>
           <button
             type="button"
             className="cta-button"
@@ -268,6 +280,7 @@ export function StudioView() {
         )}
       </div>
 
+      <StudioSearchReplaceDialog open={replaceOpen} onClose={() => setReplaceOpen(false)} />
       <ConfirmDialog
         open={confirm !== null}
         title={confirm?.title ?? ""}

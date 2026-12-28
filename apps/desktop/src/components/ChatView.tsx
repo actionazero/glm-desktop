@@ -5,6 +5,7 @@ import { useAppStore } from "../store/app";
 import { useChatStore } from "../store/chat";
 import { translate } from "../i18n";
 import { DotAvatar } from "./DotAvatar";
+import { HomeDashboard } from "./HomeDashboard";
 
 const MessageList = lazy(() =>
   import("./MessageList").then((module) => ({ default: module.MessageList })),
@@ -25,6 +26,7 @@ export function ChatView() {
   const setSettingsSection = useAppStore((state) => state.setSettingsSection);
   const hardware = useChatStore((state) => state.hardware);
   const selectedModel = useChatStore((state) => state.selectedModel);
+  const homeDashboard = useAppStore((state) => state.homeDashboard);
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
   const openSettings = (section: string) => {
     setSettingsSection(section);
@@ -162,6 +164,8 @@ export function ChatView() {
                 </button>
               </div>
             </div>
+
+            {homeDashboard && <HomeDashboard />}
 
             <span className="empty-hint">{t("empty.hint")}</span>
           </section>

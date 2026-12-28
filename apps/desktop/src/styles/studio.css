@@ -1296,3 +1296,114 @@ input.studio-editor-path:focus {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
+
+/* ---------------- Recherche / remplacement global ---------------- */
+
+.modal--replace {
+  width: min(920px, 94vw);
+}
+
+.studio-replace-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.studio-replace-options {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.studio-replace-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.studio-replace-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.studio-replace-results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 46vh;
+  overflow: auto;
+  margin-top: 4px;
+}
+
+.studio-replace-file {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-2);
+  overflow: hidden;
+}
+
+.studio-replace-file h4 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+  font-family: var(--font-mono);
+}
+
+.studio-replace-file h4 span {
+  color: var(--text-3);
+  font-family: var(--font-ui);
+  font-size: 11px;
+}
+
+.studio-replace-file ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.studio-replace-hit {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 10px;
+  text-align: left;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.studio-replace-hit:hover {
+  background: var(--hover);
+  color: var(--text-1);
+}
+
+.studio-replace-line {
+  flex: 0 0 auto;
+  color: var(--accent-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.studio-replace-preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+
+.studio-replace-notice {
+  color: var(--accent-2);
+}
+
+@media (max-width: 720px) {
+  .studio-replace-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -72,7 +72,7 @@ pub use db_retention::*;
 pub use db_webhooks::*;
 pub use models::*;
 
-pub const SCHEMA_VERSION: i64 = 49;
+pub const SCHEMA_VERSION: i64 = 50;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Préfixe de `template_id` identifiant un bot compagnon délégué comme sous-agent.
 pub const SUBAGENT_BOT_PREFIX: &str = "bot:";
@@ -373,6 +373,7 @@ fn map_document(row: &rusqlite::Row<'_>) -> rusqlite::Result<Document> {
         created_at: row.get(12)?,
         updated_at: row.get(13)?,
         indexed_at: row.get(14)?,
+        source_url: row.get(15)?,
         tags: Vec::new(),
     })
 }

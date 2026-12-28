@@ -562,6 +562,9 @@ pub struct Document {
     pub created_at: i64,
     pub updated_at: i64,
     pub indexed_at: Option<i64>,
+    /// URL d'origine pour une page web capturée dans la bibliothèque.
+    #[serde(default)]
+    pub source_url: Option<String>,
     /// Collections/étiquettes du document (table `document_tags`).
     #[serde(default)]
     pub tags: Vec<String>,

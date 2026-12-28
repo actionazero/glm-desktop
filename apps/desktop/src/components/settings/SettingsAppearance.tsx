@@ -89,6 +89,15 @@ export function SettingsAppearance() {
         onChange={(value) => update("appearance.animations", value ? "true" : "false")}
         label={t("settings.appearance.animations")}
       />
+      <Toggle
+        checked={get("appearance.homeDashboard", "true") !== "false"}
+        onChange={(value) => {
+          update("appearance.homeDashboard", value ? "true" : "false");
+          useAppStore.getState().setHomeDashboard(value);
+        }}
+        label={t("settings.appearance.homeDashboard")}
+        hint={t("settings.appearance.homeDashboardHint")}
+      />
     </>
   );
 }

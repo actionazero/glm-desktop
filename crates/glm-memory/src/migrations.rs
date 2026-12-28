@@ -817,6 +817,9 @@ impl Db {
         if version < 49 {
             Self::migrate_v49(connection)?;
         }
+        if version < 50 {
+            Self::migrate_v50(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1193,6 +1196,18 @@ impl Db {
              CREATE INDEX IF NOT EXISTS idx_mission_lessons_repo
                 ON mission_lessons(repo, created_at DESC);",
         )?;
+        Ok(())
+    }
+
+    /// Migration v50 : URL source des documents capturés depuis le web.
+    pub(crate) fn migrate_v50(connection: &Connection) -> Result<(), MemoryError> {
+        let mut statement = connection.prepare("PRAGMA table_info(documents)")?;
+        let columns: Vec<String> = statement
+            .query_map([], |row| row.get::<_, String>(1))?
+            .collect::<Result<_, _>>()?;
+        if !columns.iter().any(|column| column == "source_url") {
+            connection.execute_batch("ALTER TABLE documents ADD COLUMN source_url TEXT")?;
+        }
         Ok(())
     }
 

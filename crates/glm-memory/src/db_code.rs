@@ -744,6 +744,43 @@ impl Db {
         ))
     }
 
+    /// Estimation de l'espace occupé par les tables d'index de code.
+    pub fn code_index_storage_estimate(&self) -> Result<(i64, i64), MemoryError> {
+        let connection = self.lock()?;
+        let symbols: i64 =
+            connection.query_row("SELECT COUNT(*) FROM code_symbols", [], |row| row.get(0))?;
+        let bytes: i64 = connection.query_row(
+            "SELECT
+                (SELECT COALESCE(SUM(LENGTH(path) + LENGTH(language) + 64), 0) FROM code_files) +
+                (SELECT COALESCE(SUM(LENGTH(name) + LENGTH(qualified_name) + LENGTH(signature) + COALESCE(LENGTH(doc), 0) + 96), 0) FROM code_symbols) +
+                (SELECT COALESCE(SUM(LENGTH(module) + LENGTH(alias) + LENGTH(file_path) + 64), 0) FROM code_imports) +
+                (SELECT COALESCE(SUM(LENGTH(caller) + LENGTH(callee) + LENGTH(file_path) + 64), 0) FROM code_calls)",
+            [],
+            |row| row.get(0),
+        )?;
+        Ok((symbols, bytes.max(0)))
+    }
+
+    /// Supprime tout l'index de code (fichiers, symboles, imports, appels, références, marqueurs).
+    pub fn clear_code_index(&self) -> Result<u64, MemoryError> {
+        let mut connection = self.lock()?;
+        let files: i64 =
+            connection.query_row("SELECT COUNT(*) FROM code_files", [], |row| row.get(0))?;
+        let transaction = connection.transaction()?;
+        for table in [
+            "code_references",
+            "code_calls",
+            "code_imports",
+            "code_symbols",
+            "code_files",
+            "code_index_meta",
+        ] {
+            transaction.execute(&format!("DELETE FROM {table}"), [])?;
+        }
+        transaction.commit()?;
+        Ok(files.max(0) as u64)
+    }
+
     /// Enregistre (ou remplace) une leçon courte pour un dépôt et une signature
     /// d'échec donnés.
     pub fn save_mission_lesson(

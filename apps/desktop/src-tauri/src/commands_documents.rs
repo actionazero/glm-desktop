@@ -120,15 +120,12 @@ pub async fn documents_reindex(
 
 #[tauri::command(async)]
 pub fn documents_delete(state: State<'_, AppState>, document_id: String) -> Result<(), String> {
-    if state
-        .db
-        .get_document(&document_id)
-        .map_err(failure)?
-        .is_none()
-    {
+    let Some(document) = state.db.get_document(&document_id).map_err(failure)? else {
         return Err("Document introuvable.".into());
-    }
-    state.db.delete_document(&document_id).map_err(failure)
+    };
+    state.db.delete_document(&document_id).map_err(failure)?;
+    documents::remove_web_snapshot(&document);
+    Ok(())
 }
 
 /// Supprime plusieurs documents et leurs index en une seule opération.
@@ -143,10 +140,11 @@ pub fn documents_delete_many(
         if id.is_empty() {
             continue;
         }
-        if state.db.get_document(id).map_err(failure)?.is_none() {
+        let Some(document) = state.db.get_document(id).map_err(failure)? else {
             continue;
-        }
+        };
         state.db.delete_document(id).map_err(failure)?;
+        documents::remove_web_snapshot(&document);
         deleted += 1;
     }
     Ok(deleted)
@@ -318,4 +316,61 @@ pub async fn documents_watch_scan(
         crate::watched_folders::scan_enabled_folders(&state, Some(&app), folder_id.as_deref())
             .await,
     )
+}
+
+/// Capture une page web (texte lisible + snapshot Markdown local) et l'indexe
+/// dans la bibliothèque de documents.
+#[tauri::command]
+pub async fn documents_ingest_url(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    url: String,
+) -> Result<Document, String> {
+    let url = documents::validate_web_url(&url)?;
+    let page = crate::web::fetch_page_with_limit(&state, &url, Some(200_000)).await?;
+    let text = page.text.trim();
+    if text.is_empty() {
+        return Err("Cette page ne contient aucun texte exploitable.".into());
+    }
+    let title = page.title.trim();
+    let display_name: String = if title.is_empty() {
+        url::Url::parse(&url)
+            .ok()
+            .and_then(|parsed| parsed.host_str().map(str::to_string))
+            .unwrap_or_else(|| "Page web".to_string())
+    } else {
+        title.chars().take(140).collect()
+    };
+    let data_dir = glm_core::data_dir();
+    let snapshot = documents::web_snapshot_path(&data_dir, &url);
+    if let Some(parent) = snapshot.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("Dossier des pages web inaccessible : {error}"))?;
+    }
+    let markdown = format!(
+        "# {display_name}\n\nSource : {url}\n\n{}\n",
+        text.chars().take(390_000).collect::<String>()
+    );
+    std::fs::write(&snapshot, markdown)
+        .map_err(|error| format!("Écriture du snapshot web impossible : {error}"))?;
+    let guard = state.documents_lock.lock().await;
+    let config = EmbeddingConfig::load(&state.db);
+    let document =
+        match documents::ingest_path(&state.db, &snapshot, &config, Some(&app), 0, 1).await {
+            Ok(document) => document,
+            Err(error) => {
+                let _ = std::fs::remove_file(&snapshot);
+                return Err(error);
+            }
+        };
+    state
+        .db
+        .set_document_source_metadata(&document.id, &display_name, Some(&url))
+        .map_err(failure)?;
+    drop(guard);
+    state
+        .db
+        .get_document(&document.id)
+        .map_err(failure)?
+        .ok_or_else(|| "Document introuvable après capture.".to_string())
 }

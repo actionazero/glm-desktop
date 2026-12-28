@@ -1159,6 +1159,52 @@ pub fn format_hits(query: &str, hits: &[DocumentHit]) -> String {
     output
 }
 
+/// Valide une URL de page web à capturer dans la bibliothèque.
+pub fn validate_web_url(raw: &str) -> Result<String, String> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Err("URL vide.".into());
+    }
+    if raw.len() > 2048 {
+        return Err("URL trop longue (2048 caractères maximum).".into());
+    }
+    let parsed = url::Url::parse(raw).map_err(|error| format!("URL invalide : {error}"))?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("Seules les URL http et https peuvent être capturées.".into());
+    }
+    if parsed.host_str().unwrap_or("").is_empty() {
+        return Err("URL sans hôte.".into());
+    }
+    Ok(parsed.to_string())
+}
+
+/// Chemin local du snapshot Markdown d'une page web (nom déterministe par URL).
+pub fn web_snapshot_path(data_dir: &Path, url: &str) -> PathBuf {
+    let mut hasher = Sha256::new();
+    hasher.update(url.as_bytes());
+    let hash = format!("{:x}", hasher.finalize());
+    data_dir
+        .join("web-documents")
+        .join(format!("{}.md", &hash[..24]))
+}
+
+/// Supprime le snapshot local d'un document capturé depuis le web.
+pub fn remove_web_snapshot(document: &glm_memory::Document) {
+    if document.source_url.is_none() {
+        return;
+    }
+    let directory = glm_core::data_dir().join("web-documents");
+    let Ok(directory) = std::fs::canonicalize(&directory) else {
+        return;
+    };
+    let Ok(path) = std::fs::canonicalize(&document.path) else {
+        return;
+    };
+    if path.starts_with(&directory) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
 pub fn stats(db: &Db) -> Result<DocumentStats, String> {
     let mut stats = db
         .document_stats(quota_bytes(db))
@@ -1557,5 +1603,22 @@ mod tests {
         }
         assert!(!hits.is_empty(), "aucun passage pour « {query} »");
         assert!(hits.iter().any(|hit| hit.path == path));
+    }
+    #[test]
+    fn validates_web_capture_urls_and_snapshot_paths() {
+        assert_eq!(
+            validate_web_url(" https://example.test/article?x=1 ").expect("url"),
+            "https://example.test/article?x=1"
+        );
+        assert!(validate_web_url("file:///etc/passwd").is_err());
+        assert!(validate_web_url("javascript:alert(1)").is_err());
+        assert!(validate_web_url("").is_err());
+        let first = web_snapshot_path(Path::new("/tmp/glm"), "https://example.test/a");
+        let second = web_snapshot_path(Path::new("/tmp/glm"), "https://example.test/a");
+        let other = web_snapshot_path(Path::new("/tmp/glm"), "https://example.test/b");
+        assert_eq!(first, second);
+        assert_ne!(first, other);
+        assert!(first.starts_with("/tmp/glm/web-documents"));
+        assert_eq!(first.extension().and_then(|v| v.to_str()), Some("md"));
     }
 }

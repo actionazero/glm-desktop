@@ -58,6 +58,7 @@ interface AppState {
   modelPickerOpen: boolean;
   paletteOpen: boolean;
   compareOpen: boolean;
+  homeDashboard: boolean;
   pendingUpdate: UpdateInfo | null;
   pendingComposerDraft: string | null;
   firstMissionGuideDismissed: boolean;
@@ -89,6 +90,7 @@ interface AppState {
   setModelPickerOpen: (open: boolean) => void;
   setPaletteOpen: (open: boolean) => void;
   setCompareOpen: (open: boolean) => void;
+  setHomeDashboard: (enabled: boolean) => void;
   setPendingUpdate: (info: UpdateInfo | null) => void;
   setEffort: (effort: EffortLevel) => void;
   queueComposerDraft: (draft: string) => void;
@@ -126,6 +128,7 @@ export const useAppStore = create<AppState>()(
       modelPickerOpen: false,
       paletteOpen: false,
       compareOpen: false,
+      homeDashboard: true,
       pendingUpdate: null,
       pendingComposerDraft: null,
       firstMissionGuideDismissed: false,
@@ -236,6 +239,10 @@ export const useAppStore = create<AppState>()(
       setCompareOpen: (open) =>
         set((state) => {
           state.compareOpen = open;
+        }),
+      setHomeDashboard: (enabled) =>
+        set((state) => {
+          state.homeDashboard = enabled;
         }),
       setPendingUpdate: (info) =>
         set((state) => {

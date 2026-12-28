@@ -77,6 +77,7 @@ mod server;
 mod skills;
 mod speculative;
 mod state;
+mod storage;
 mod studio;
 mod subagents;
 mod support_report;
@@ -143,9 +144,10 @@ use commands_connections::{
 use commands_costs::{agent_reliability, cost_report, daily_budget_status};
 use commands_documents::{
     documents_bulk_tag, documents_chunk, documents_delete, documents_delete_many, documents_ingest,
-    documents_list, documents_open_path, documents_reindex, documents_search, documents_set_tags,
-    documents_stats, documents_tags_list, documents_watch_add, documents_watch_list,
-    documents_watch_remove, documents_watch_scan, documents_watch_set_enabled,
+    documents_ingest_url, documents_list, documents_open_path, documents_reindex, documents_search,
+    documents_set_tags, documents_stats, documents_tags_list, documents_watch_add,
+    documents_watch_list, documents_watch_remove, documents_watch_scan,
+    documents_watch_set_enabled,
 };
 use commands_export::{export_artifact_png, export_conversation_pdf};
 use commands_files::{
@@ -213,8 +215,8 @@ use commands_skills::{
 use commands_studio::{
     studio_apply_hunk, studio_git_available, studio_git_blame, studio_git_branches,
     studio_git_diff, studio_git_log, studio_git_stash_list, studio_git_stash_pop,
-    studio_git_stash_push, studio_git_status, studio_list_dir, studio_read_file, studio_save_file,
-    studio_search_files,
+    studio_git_stash_push, studio_git_status, studio_list_dir, studio_read_file,
+    studio_replace_content, studio_save_file, studio_search_content, studio_search_files,
 };
 use commands_subagents::{
     subagent_cancel, subagent_max_parallel_get, subagent_max_parallel_set, subagent_resume,
@@ -706,6 +708,7 @@ pub fn run() {
             documents_stats,
             documents_open_path,
             documents_chunk,
+            documents_ingest_url,
             documents_watch_list,
             documents_watch_add,
             documents_watch_remove,
@@ -738,6 +741,8 @@ pub fn run() {
             backup_age_identity_import,
             data_doctor,
             support_report::support_report,
+            storage::storage_report,
+            storage::storage_purge,
             backup_compact,
             maintenance_snapshots_list,
             maintenance_snapshot_inspect,
@@ -772,6 +777,8 @@ pub fn run() {
             images_open,
             studio_list_dir,
             studio_search_files,
+            studio_search_content,
+            studio_replace_content,
             studio_read_file,
             studio_save_file,
             studio_apply_hunk,

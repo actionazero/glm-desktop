@@ -279,6 +279,34 @@ pub async fn build_report(state: &AppState) -> Result<SupportReport, String> {
         ),
     ));
 
+    if let Ok(storage) = crate::storage::build_report_at(&state.db, &data_dir) {
+        let cache_bytes: u64 = storage
+            .entries
+            .iter()
+            .filter(|entry| entry.purgeable)
+            .map(|entry| entry.bytes)
+            .sum();
+        let status = if storage.free_bytes.is_some_and(|free| free < 1_000_000_000) {
+            "warning"
+        } else {
+            "ok"
+        };
+        checks.push(check(
+            "storage",
+            "Stockage",
+            status,
+            format!(
+                "{} utilisés · caches purgeables {} · {} libre(s)",
+                human_bytes(storage.total_bytes),
+                human_bytes(cache_bytes),
+                storage
+                    .free_bytes
+                    .map(human_bytes)
+                    .unwrap_or_else(|| "inconnu".into())
+            ),
+        ));
+    }
+
     let mcp = state.db.list_mcp_servers().unwrap_or_default();
     let mcp_enabled = mcp.iter().filter(|server| server.enabled).count();
     checks.push(check(
@@ -362,6 +390,7 @@ mod tests {
             "backup",
             "documents",
             "mcp",
+            "storage",
         ] {
             assert!(ids.contains(&expected), "contrôle manquant : {expected}");
         }

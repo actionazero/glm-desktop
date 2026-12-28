@@ -300,7 +300,7 @@ impl Db {
         let mut documents = {
             let mut statement = connection.prepare(
                 "SELECT id, name, path, kind, size, chars, pages, title, status, error,
-                        chunk_count, embed_model, created_at, updated_at, indexed_at
+                        chunk_count, embed_model, created_at, updated_at, indexed_at, source_url
                  FROM documents ORDER BY updated_at DESC, name ASC",
             )?;
             let rows = statement.query_map([], map_document)?;
@@ -319,7 +319,7 @@ impl Db {
         let mut document: Option<Document> = connection
             .query_row(
                 "SELECT id, name, path, kind, size, chars, pages, title, status, error,
-                        chunk_count, embed_model, created_at, updated_at, indexed_at
+                        chunk_count, embed_model, created_at, updated_at, indexed_at, source_url
                  FROM documents WHERE id = ?1",
                 [id],
                 map_document,
@@ -336,7 +336,7 @@ impl Db {
         let mut document: Option<Document> = connection
             .query_row(
                 "SELECT id, name, path, kind, size, chars, pages, title, status, error,
-                        chunk_count, embed_model, created_at, updated_at, indexed_at
+                        chunk_count, embed_model, created_at, updated_at, indexed_at, source_url
                  FROM documents WHERE path = ?1",
                 [path],
                 map_document,
@@ -401,6 +401,56 @@ impl Db {
         }
         transaction.commit()?;
         Ok(normalized)
+    }
+
+    /// Met à jour le nom affiché et l'URL source d'un document capturé.
+    pub fn set_document_source_metadata(
+        &self,
+        document_id: &str,
+        name: &str,
+        source_url: Option<&str>,
+    ) -> Result<(), MemoryError> {
+        let connection = self.lock()?;
+        let changed = connection.execute(
+            "UPDATE documents SET name = ?2, source_url = ?3, updated_at = ?4 WHERE id = ?1",
+            params![document_id, name.trim(), source_url, now_ms()],
+        )?;
+        if changed == 0 {
+            return Err(MemoryError::Invalid(format!(
+                "document inconnu : {document_id}"
+            )));
+        }
+        Ok(())
+    }
+
+    /// Statistiques du cache d'embeddings (nombre d'entrées, octets utiles).
+    pub fn embedding_cache_stats(&self) -> Result<(u64, u64), MemoryError> {
+        let connection = self.lock()?;
+        let (count, bytes): (i64, i64) = connection.query_row(
+            "SELECT COUNT(*), COALESCE(SUM(LENGTH(vector) + LENGTH(content_hash) + LENGTH(provider) + LENGTH(model) + 48), 0) FROM embedding_cache",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        Ok((count.max(0) as u64, bytes.max(0) as u64))
+    }
+
+    /// Vide le cache d'embeddings (documents, symboles de code, routage d'outils).
+    pub fn clear_embedding_cache(&self) -> Result<u64, MemoryError> {
+        let connection = self.lock()?;
+        let removed = connection.execute("DELETE FROM embedding_cache", [])?;
+        Ok(removed as u64)
+    }
+
+    /// Chemins de toutes les pièces jointes enregistrées (pour le nettoyage des orphelins).
+    pub fn all_attachment_paths(&self) -> Result<Vec<String>, MemoryError> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare("SELECT path FROM attachments")?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        let mut paths = Vec::new();
+        for row in rows {
+            paths.push(row?);
+        }
+        Ok(paths)
     }
 
     /// Ajoute des étiquettes à plusieurs documents (union, sans doublon).
@@ -544,6 +594,7 @@ impl Db {
             created_at,
             updated_at: now,
             indexed_at: None,
+            source_url: None,
             tags: Vec::new(),
         })
     }

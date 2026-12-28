@@ -9,9 +9,9 @@ use tauri::State;
 
 use crate::state::AppState;
 use crate::studio::{
-    self, GitBlameView, GitBranchesView, GitDiffView, GitLogView, GitStashView, GitStatusView,
-    HunkApplyResult, HunkDirection, HunkRequest, StudioFile, StudioList, StudioSaveResult,
-    StudioSearch, Workspace,
+    self, ContentSearchOptions, GitBlameView, GitBranchesView, GitDiffView, GitLogView,
+    GitStashView, GitStatusView, HunkApplyResult, HunkDirection, HunkRequest, StudioContentSearch,
+    StudioFile, StudioList, StudioReplaceResult, StudioSaveResult, StudioSearch, Workspace,
 };
 
 #[tauri::command(async)]
@@ -25,6 +25,37 @@ pub fn studio_search_files(
     query: String,
 ) -> Result<StudioSearch, String> {
     Workspace::open(&state)?.search_files(&query)
+}
+
+#[tauri::command(async)]
+pub fn studio_search_content(
+    state: State<'_, AppState>,
+    query: String,
+    case_sensitive: Option<bool>,
+    regex: Option<bool>,
+) -> Result<StudioContentSearch, String> {
+    let options = ContentSearchOptions {
+        case_sensitive: case_sensitive.unwrap_or(false),
+        regex: regex.unwrap_or(false),
+    };
+    Workspace::open(&state)?.search_content(&query, &options)
+}
+
+#[tauri::command(async)]
+pub fn studio_replace_content(
+    state: State<'_, AppState>,
+    query: String,
+    replacement: String,
+    case_sensitive: Option<bool>,
+    regex: Option<bool>,
+    paths: Vec<String>,
+    approved: bool,
+) -> Result<StudioReplaceResult, String> {
+    let options = ContentSearchOptions {
+        case_sensitive: case_sensitive.unwrap_or(false),
+        regex: regex.unwrap_or(false),
+    };
+    Workspace::open(&state)?.replace_content(&query, &replacement, &options, &paths, approved)
 }
 
 #[tauri::command(async)]

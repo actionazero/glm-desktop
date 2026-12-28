@@ -691,3 +691,22 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+
+/* ---------------- Capture de pages web ---------------- */
+
+.document-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin-top: 3px;
+  color: var(--accent-2);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.document-source:hover {
+  text-decoration: underline;
+}

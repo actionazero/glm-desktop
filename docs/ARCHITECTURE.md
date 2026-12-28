@@ -1176,6 +1176,28 @@ la flotte) sont désormais câblés côté UI.
   `lib/vault.ts` avec mocks E2E et tests unitaires/E2E.
 
 
+## 2.42.0 — Raccourcis personnalisables, centre de stockage, Studio recherche/remplacement, capture web, accueil Reprendre
+
+- Raccourcis clavier : module `lib/shortcuts.ts` (actions, combinaisons canoniques `Mod+…`,
+  capture clavier, formatage, détection de conflits), store `useShortcutsStore` persisté via
+  `shortcuts.<action>`, dispatch global unique dans `App.tsx`, éditeur dans Réglages → Raccourcis
+  et actions Verrouiller/Comparateur.
+- Centre de stockage : module `storage` (`storage_report`, `storage_purge`) avec répartition
+  base+WAL, sauvegardes, snapshots, pièces jointes, images, pages web, cache d'embeddings
+  (`embedding_cache_stats`/`clear_embedding_cache`) et index de code
+  (`code_index_storage_estimate`/`clear_code_index`) ; nettoyage des pièces jointes orphelines
+  (`all_attachment_paths`), UI Réglages → Données et contrôle `storage` dans le rapport de support.
+- Studio : `Workspace::search_content`/`replace_content` (regex ou littéral, casse, exclusions et
+  secrets, approbation obligatoire), commandes `studio_search_content`/`studio_replace_content`,
+  boîte de dialogue Rechercher/Remplacer avec résultats groupés, navigation fichier:ligne et
+  confirmation avant remplacement global.
+- Documents web : schéma **v50** (`documents.source_url`), `documents_ingest_url` (validation URL,
+  `web::fetch_page`, snapshot Markdown `data_dir/web-documents/`, indexation et métadonnées),
+  suppression du snapshot avec le document, bouton « Ajouter une URL » et lien source ouvrable.
+- Accueil « Reprendre » : composant `HomeDashboard` affiché sur le chat vide (conversations
+  récentes, missions en cours/planifiées, documents récents, dépense du jour, actions rapides),
+  désactivable via `appearance.homeDashboard`.
+
 ## 2.41.0 — Verrouillage applicatif, missions planifiées, webhooks sortants, collections Documents, comparateur
 
 - Verrouillage : module `app_lock` (phrase secrète ≥ 8 caractères dans le Secret Service, réglages

@@ -279,6 +279,7 @@ export interface DocumentRecord {
   createdAt: number;
   updatedAt: number;
   indexedAt: number | null;
+  sourceUrl?: string | null;
   tags?: string[];
 }
 
@@ -1354,6 +1355,27 @@ export interface StudioSearch {
   truncated: boolean;
 }
 
+export interface StudioContentMatch {
+  path: string;
+  line: number;
+  column: number;
+  preview: string;
+  matched: string;
+}
+
+export interface StudioContentSearch {
+  query: string;
+  matches: StudioContentMatch[];
+  filesScanned: number;
+  filesMatched: number;
+  truncated: boolean;
+}
+
+export interface StudioReplaceResult {
+  files: string[];
+  replacements: number;
+}
+
 export type StudioFileKind = "text" | "image" | "binary";
 
 /** Fichier ouvert par l'explorateur ou l'éditeur. */
@@ -1867,6 +1889,29 @@ export const IPC_EVENTS = {
 export type IpcEvent = (typeof IPC_EVENTS)[keyof typeof IPC_EVENTS];
 
 // ---- Sauvegarde / restauration des données (2.9.0) ------------------------
+
+export interface StorageEntry {
+  id: string;
+  label: string;
+  bytes: number;
+  items: number;
+  purgeable: boolean;
+}
+
+export interface StorageReport {
+  generatedAt: number;
+  dataDir: string;
+  totalBytes: number;
+  freeBytes: number | null;
+  entries: StorageEntry[];
+}
+
+export interface StoragePurgeResult {
+  kind: string;
+  removedFiles: number;
+  removedRows: number;
+  freedBytes: number;
+}
 
 export interface SupportCheck {
   id: string;

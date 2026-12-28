@@ -16,7 +16,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use base64::Engine;
 use glm_tools::security::is_sensitive_path;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::commands_settings::WORKING_DIR_KEY;
 use crate::state::AppState;
@@ -31,6 +31,10 @@ pub const MAX_ENTRIES: usize = 500;
 pub const MAX_SEARCH_HITS: usize = 200;
 /// Profondeur maximale d'exploration pour la recherche.
 pub const MAX_SEARCH_DEPTH: usize = 12;
+/// Limites de la recherche/remplacement de contenu.
+pub const MAX_CONTENT_MATCHES: usize = 500;
+pub const MAX_CONTENT_FILE_BYTES: u64 = 1_500_000;
+pub const MAX_CONTENT_FILES: usize = 3_000;
 /// Délai d'expiration de toute commande Git (15 s).
 pub const GIT_TIMEOUT: Duration = Duration::from_secs(15);
 /// Taille maximale d'un diff renvoyé à l'UI (512 Kio).
@@ -124,6 +128,42 @@ pub struct StudioSearch {
     pub query: String,
     pub hits: Vec<StudioSearchHit>,
     pub truncated: bool,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentSearchOptions {
+    #[serde(default)]
+    pub case_sensitive: bool,
+    #[serde(default)]
+    pub regex: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StudioContentMatch {
+    pub path: String,
+    pub line: u32,
+    pub column: u32,
+    pub preview: String,
+    pub matched: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StudioContentSearch {
+    pub query: String,
+    pub matches: Vec<StudioContentMatch>,
+    pub files_scanned: u32,
+    pub files_matched: u32,
+    pub truncated: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StudioReplaceResult {
+    pub files: Vec<String>,
+    pub replacements: u32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -438,7 +478,180 @@ impl Workspace {
         }
     }
 
-    /// Lit un fichier : texte, image (data URL) ou binaire.
+    fn content_matcher(
+        query: &str,
+        options: &ContentSearchOptions,
+    ) -> Result<regex::Regex, String> {
+        if query.trim().is_empty() {
+            return Err("Terme de recherche vide.".into());
+        }
+        let pattern = if options.regex {
+            query.to_string()
+        } else {
+            regex::escape(query)
+        };
+        regex::RegexBuilder::new(&pattern)
+            .case_insensitive(!options.case_sensitive)
+            .multi_line(true)
+            .build()
+            .map_err(|error| format!("Expression régulière invalide : {error}"))
+    }
+
+    fn collect_content_files(
+        &self,
+        directory: &Path,
+        files: &mut Vec<PathBuf>,
+        truncated: &mut bool,
+        depth: usize,
+    ) {
+        if depth > MAX_SEARCH_DEPTH || *truncated {
+            return;
+        }
+        let Ok(read) = std::fs::read_dir(directory) else {
+            return;
+        };
+        let mut entries: Vec<PathBuf> = read.flatten().map(|entry| entry.path()).collect();
+        entries.sort();
+        for path in entries {
+            if files.len() >= MAX_CONTENT_FILES {
+                *truncated = true;
+                return;
+            }
+            let Some(name) = path.file_name().and_then(|value| value.to_str()) else {
+                continue;
+            };
+            if name == ".git" || ignored_dir(name) || is_sensitive_path(name) {
+                continue;
+            }
+            let Ok(file_type) = std::fs::symlink_metadata(&path).map(|meta| meta.file_type())
+            else {
+                continue;
+            };
+            if file_type.is_dir() {
+                self.collect_content_files(&path, files, truncated, depth + 1);
+            } else if file_type.is_file() {
+                files.push(path);
+            }
+        }
+    }
+
+    /// Recherche le contenu des fichiers texte du dossier de travail (hors
+    /// dossiers de build et fichiers sensibles).
+    pub fn search_content(
+        &self,
+        query: &str,
+        options: &ContentSearchOptions,
+    ) -> Result<StudioContentSearch, String> {
+        let matcher = Self::content_matcher(query, options)?;
+        let mut files = Vec::new();
+        let mut truncated = false;
+        self.collect_content_files(&self.root, &mut files, &mut truncated, 0);
+        let mut matches = Vec::new();
+        let mut files_scanned = 0u32;
+        let mut matched_files: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for path in files {
+            let Ok(metadata) = std::fs::metadata(&path) else {
+                continue;
+            };
+            if metadata.len() > MAX_CONTENT_FILE_BYTES {
+                continue;
+            }
+            let Ok(bytes) = std::fs::read(&path) else {
+                continue;
+            };
+            if bytes.iter().take(BINARY_SNIFF_BYTES).any(|byte| *byte == 0) {
+                continue;
+            }
+            let Ok(text) = String::from_utf8(bytes) else {
+                continue;
+            };
+            files_scanned += 1;
+            let relative = self.relative(&path);
+            for (index, line) in text.lines().enumerate() {
+                for found in matcher.find_iter(line) {
+                    matched_files.insert(relative.clone());
+                    if matches.len() >= MAX_CONTENT_MATCHES {
+                        truncated = true;
+                        break;
+                    }
+                    let compact: String = line.trim().chars().take(240).collect();
+                    matches.push(StudioContentMatch {
+                        path: relative.clone(),
+                        line: (index + 1) as u32,
+                        column: (line[..found.start()].chars().count() + 1) as u32,
+                        preview: compact,
+                        matched: found.as_str().chars().take(120).collect(),
+                    });
+                }
+                if truncated {
+                    break;
+                }
+            }
+            if truncated {
+                break;
+            }
+        }
+        Ok(StudioContentSearch {
+            query: query.trim().to_string(),
+            matches,
+            files_scanned,
+            files_matched: matched_files.len() as u32,
+            truncated,
+        })
+    }
+
+    /// Remplace dans les fichiers indiqués (issus de la recherche), après
+    /// approbation explicite.
+    pub fn replace_content(
+        &self,
+        query: &str,
+        replacement: &str,
+        options: &ContentSearchOptions,
+        paths: &[String],
+        approved: bool,
+    ) -> Result<StudioReplaceResult, String> {
+        if !approved {
+            return Err(
+                "Approbation explicite requise pour remplacer le contenu des fichiers.".into(),
+            );
+        }
+        let matcher = Self::content_matcher(query, options)?;
+        let mut changed = Vec::new();
+        let mut replacements = 0u32;
+        let mut seen = std::collections::HashSet::new();
+        for relative in paths.iter().take(MAX_CONTENT_FILES) {
+            let relative = relative.trim();
+            if relative.is_empty() || !seen.insert(relative.to_string()) {
+                continue;
+            }
+            let path = self.resolve(relative)?;
+            let metadata = std::fs::metadata(&path)
+                .map_err(|error| format!("Fichier introuvable ({relative}) : {error}"))?;
+            if !metadata.is_file() || metadata.len() > MAX_CONTENT_FILE_BYTES {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path)
+                .map_err(|error| format!("Lecture impossible ({relative}) : {error}"))?;
+            let count = matcher.find_iter(&text).count();
+            if count == 0 {
+                continue;
+            }
+            let updated = matcher.replace_all(&text, replacement).into_owned();
+            if updated == text {
+                continue;
+            }
+            std::fs::write(&path, updated)
+                .map_err(|error| format!("Écriture impossible ({relative}) : {error}"))?;
+            replacements += count as u32;
+            changed.push(self.relative(&path));
+        }
+        Ok(StudioReplaceResult {
+            files: changed,
+            replacements,
+        })
+    }
+
+    /// Lit un fichier : texte, image (data URL) ou binaire.    /// Lit un fichier : texte, image (data URL) ou binaire.
     pub fn read_file(&self, relative: &str) -> Result<StudioFile, String> {
         let path = self.resolve(relative)?;
         let metadata =
@@ -1799,5 +2012,58 @@ mod tests {
             .expect("stash list")
             .stashes
             .is_empty());
+    }
+    #[test]
+    fn content_search_and_replace_respects_options_and_approval() {
+        let (directory, workspace) = temp_workspace();
+        std::fs::create_dir_all(directory.path().join("src")).expect("src");
+        std::fs::create_dir_all(directory.path().join("node_modules/pkg")).expect("nm");
+        std::fs::write(
+            directory.path().join("src/main.rs"),
+            "fn Hello() {}
+let hello = 1;
+",
+        )
+        .expect("main");
+        std::fs::write(directory.path().join("node_modules/pkg/x.js"), "hello").expect("nm file");
+        std::fs::write(directory.path().join(".env"), "HELLO=secret").expect("secret");
+        let insensitive = ContentSearchOptions::default();
+        let result = workspace
+            .search_content("hello", &insensitive)
+            .expect("recherche");
+        assert_eq!(result.matches.len(), 2);
+        assert_eq!(result.files_matched, 1);
+        assert_eq!(result.matches[0].path, "src/main.rs");
+        assert_eq!(result.matches[0].line, 1);
+        let sensitive = ContentSearchOptions {
+            case_sensitive: true,
+            regex: false,
+        };
+        let exact = workspace
+            .search_content("hello", &sensitive)
+            .expect("recherche");
+        assert_eq!(exact.matches.len(), 1);
+        assert_eq!(exact.matches[0].line, 2);
+        let regex = ContentSearchOptions {
+            case_sensitive: true,
+            regex: true,
+        };
+        let regex_result = workspace
+            .search_content(r"fn\s+Hello", &regex)
+            .expect("regex");
+        assert_eq!(regex_result.matches.len(), 1);
+        assert!(workspace
+            .replace_content("hello", "bye", &insensitive, &["src/main.rs".into()], false)
+            .is_err());
+        let replaced = workspace
+            .replace_content("hello", "bye", &insensitive, &["src/main.rs".into()], true)
+            .expect("remplacement");
+        assert_eq!(replaced.replacements, 2);
+        assert_eq!(replaced.files, vec!["src/main.rs".to_string()]);
+        let content = std::fs::read_to_string(directory.path().join("src/main.rs")).expect("read");
+        assert_eq!(content, "fn bye() {}\nlet bye = 1;\n");
+        assert!(workspace
+            .replace_content("bye", "x", &insensitive, &[".env".into()], true)
+            .is_err());
     }
 }

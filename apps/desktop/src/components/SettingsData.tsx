@@ -57,6 +57,7 @@ import {
   pickVaultImportPath,
 } from "../lib/vault";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { StorageCenter } from "./settings/StorageCenter";
 import { useSettingsContext } from "./settings/context";
 
 interface MaintenanceSnapshotInfo {
@@ -886,6 +887,8 @@ export function SettingsData({ onNotice }: { onNotice: (text: string) => void })
           <p className="settings-footnote">{t("data.doctor.loading")}</p>
         )}
       </div>
+
+      <StorageCenter onNotice={onNotice} />
 
       <div className="settings-subsection" data-testid="maintenance-snapshots">
         <div className="data-subhead">

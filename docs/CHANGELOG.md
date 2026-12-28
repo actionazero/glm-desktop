@@ -2,6 +2,60 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.42.0] — 2026-12-28
+
+### Ajouté
+- **Raccourcis clavier personnalisables** : module `lib/shortcuts.ts`
+  (actions, combinaisons canoniques `Mod+…`, capture clavier, formatage,
+  détection des conflits), store `useShortcutsStore` persisté via
+  `shortcuts.<action>`, dispatch global unique dans `App.tsx` (navigation,
+  palette, modèle, terminal, recherche, comparateur, verrouillage…), éditeur
+  dans Réglages → Raccourcis (capture, réinitialisation individuelle/globale).
+- **Centre de stockage** : module `storage` (`storage_report`,
+  `storage_purge`) avec répartition base SQLite + WAL, sauvegardes,
+  snapshots, pièces jointes, images, pages web, cache d’embeddings
+  (`embedding_cache_stats`/`clear_embedding_cache`) et index de code
+  (`code_index_storage_estimate`/`clear_code_index`) ; purge sélective
+  (embeddings, index de code, pièces jointes orphelines), rapport copiable,
+  UI Réglages → Données et contrôle `storage` dans le rapport de support.
+- **Studio — recherche et remplacement global** :
+  `Workspace::search_content` / `replace_content` (texte ou regex, casse,
+  exclusions et secrets filtrés, approbation explicite obligatoire),
+  commandes `studio_search_content` / `studio_replace_content`, dialogue
+  avec résultats groupés cliquables et confirmation avant remplacement.
+- **Documents — capture de pages web** : schéma SQLite **v50**
+  (`documents.source_url`), commande `documents_ingest_url` (validation URL,
+  extraction via `web::fetch_page`, snapshot Markdown local dans
+  `web-documents/`, indexation et métadonnées), suppression du snapshot avec
+  le document, bouton « Ajouter une URL » et lien source ouvrable.
+- **Accueil « Reprendre »** : composant `HomeDashboard` sur le chat vide
+  (conversations récentes, missions en cours/planifiées, documents récents,
+  dépense du jour, actions rapides), réglage `appearance.homeDashboard`
+  désactivable dans Réglages → Apparence.
+
+### Modifié
+- OpenAPI 3.1 (`2.42.0`, schéma 50), `docs/HEADLESS.md`,
+  `docs/ARCHITECTURE.md`, README FR/EN, manuel/PDF (36 pages) et pages `.io`
+  mis à jour ; tests Rust/Vitest/E2E 2.42 ajoutés.
+
+### Vérifié
+- `cargo test --workspace` : **801 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (421 tests) OK ;
+  `pnpm e2e` (81 tests) OK ; audits `cargo audit`, `cargo deny check`,
+  `pnpm audit --prod --audit-level=high` OK.
+- SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
+
+### Assets
+- `glm-desktop-2.42.0-1-x86_64.pkg.tar.zst` (SHA256 à compléter) ;
+- `GLM-Desktop_2.42.0_amd64.AppImage` (SHA256 à compléter) ;
+- `glm-desktop-2.42.0.cdx.json` (SBOM CycloneDX 1.5, détails à compléter),
+  inclus dans `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.42.0-1-x86_64.pkg.tar.zst.minisig`, `SHA256SUMS` et
+  signatures GPG `.asc` ; release GitHub `v2.42.0` : 9 assets.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.42.0-1 (à compléter).
+
 ## [2.41.0] — 2026-12-28
 
 ### Ajouté

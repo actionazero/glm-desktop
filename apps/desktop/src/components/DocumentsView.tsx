@@ -9,10 +9,12 @@ import { open } from "@tauri-apps/plugin-dialog";
 import {
   AlertTriangle,
   Database,
+  ExternalLink,
   FileSearch,
   FileText,
   FolderOpen,
   History,
+  Link2,
   Plus,
   RefreshCw,
   Search,
@@ -138,6 +140,9 @@ export function DocumentsView() {
   const [tagDialogOpen, setTagDialogOpen] = useState(false);
   const [tagDraft, setTagDraft] = useState("");
   const [tagBusy, setTagBusy] = useState(false);
+  const [urlDialogOpen, setUrlDialogOpen] = useState(false);
+  const [urlInput, setUrlInput] = useState("");
+  const [urlBusy, setUrlBusy] = useState(false);
   const [progress, setProgress] = useState<Record<string, DocumentProgress>>({});
   const citation = useDocumentsStore((state) => state.citation);
   const setCitation = useDocumentsStore((state) => state.setCitation);
@@ -429,6 +434,24 @@ export function DocumentsView() {
     }
   }
 
+  async function ingestUrl() {
+    const url = urlInput.trim();
+    if (!url || urlBusy) return;
+    setUrlBusy(true);
+    setError(null);
+    try {
+      const document = await invoke<DocumentRecord>("documents_ingest_url", { url });
+      setNotice(t("documents.urlIngested", { name: document.name }));
+      setUrlDialogOpen(false);
+      setUrlInput("");
+      await refresh();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setUrlBusy(false);
+    }
+  }
+
   async function addFiles() {
     try {
       const selected = await open({
@@ -716,6 +739,21 @@ export function DocumentsView() {
             <span>{formatBytes(document.size)}</span>
             {document.title && <span className="document-title">{document.title}</span>}
           </span>
+          {document.sourceUrl && (
+            <button
+              type="button"
+              className="document-source"
+              title={document.sourceUrl}
+              onClick={(event) => {
+                event.stopPropagation();
+                void invoke("open_external_url", { url: document.sourceUrl });
+              }}
+              data-testid={`document-source-${document.id}`}
+            >
+              <ExternalLink size={11} strokeWidth={1.6} />
+              {document.sourceUrl}
+            </button>
+          )}
           {document.error && <span className="document-error">{document.error}</span>}
           {live?.warning && <span className="document-warning">{live.warning}</span>}
           {(document.tags ?? []).length > 0 && (
@@ -799,6 +837,19 @@ export function DocumentsView() {
             >
               <RefreshCw size={15} strokeWidth={1.5} />
               {t("documents.reindexAll")}
+            </button>
+            <button
+              type="button"
+              className="cta-button cta-ghost"
+              onClick={() => {
+                setError(null);
+                setUrlDialogOpen(true);
+              }}
+              disabled={busy}
+              data-testid="documents-add-url"
+            >
+              <Link2 size={15} strokeWidth={1.6} />
+              {t("documents.addUrl")}
             </button>
             <button
               type="button"
@@ -1265,6 +1316,84 @@ export function DocumentsView() {
         </div>
       )}
 
+      {urlDialogOpen && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !urlBusy) setUrlDialogOpen(false);
+          }}
+        >
+          <div
+            className="modal modal--small"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="documents-url-title"
+            data-testid="documents-url-dialog"
+          >
+            <header className="modal-header">
+              <div className="modal-title">
+                <span className="modal-icon">
+                  <Link2 size={18} strokeWidth={1.5} />
+                </span>
+                <h2 id="documents-url-title">{t("documents.addUrl")}</h2>
+              </div>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setUrlDialogOpen(false)}
+                aria-label={t("common.close")}
+              >
+                <X size={17} strokeWidth={1.5} />
+              </button>
+            </header>
+            <div className="modal-body">
+              <p className="settings-footnote">{t("documents.urlHint")}</p>
+              <label className="field">
+                <span>{t("documents.urlLabel")}</span>
+                <input
+                  autoFocus
+                  type="url"
+                  value={urlInput}
+                  placeholder="https://example.org/article"
+                  onChange={(event) => setUrlInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      void ingestUrl();
+                    }
+                  }}
+                  data-testid="documents-url-input"
+                />
+              </label>
+              {error && (
+                <p className="settings-warning" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="button button--ghost"
+                  onClick={() => setUrlDialogOpen(false)}
+                  disabled={urlBusy}
+                >
+                  {t("common.cancel")}
+                </button>
+                <button
+                  type="button"
+                  className="button button--primary"
+                  onClick={() => void ingestUrl()}
+                  disabled={urlBusy || !urlInput.trim()}
+                  data-testid="documents-url-submit"
+                >
+                  {urlBusy ? t("documents.urlIngesting") : t("documents.urlCapture")}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       {tagDialogOpen && (
         <div
           className="modal-backdrop"

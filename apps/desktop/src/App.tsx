@@ -109,6 +109,8 @@ import { usePreviewStore } from "./store/preview";
 import { useTerminalStore } from "./store/terminal";
 import { useWorkspaceStore } from "./store/workspace";
 import { useLockStore } from "./store/lock";
+import { useShortcutsStore } from "./store/shortcuts";
+import { SHORTCUT_ACTIONS, comboFromEvent } from "./lib/shortcuts";
 import { attachVoiceStreaming, detachVoiceStreaming, useVoiceStore } from "./store/voice";
 import { fetchAppInfo, inTauri } from "./lib/tauri";
 import { translate } from "./i18n";
@@ -237,6 +239,8 @@ export default function App() {
         });
         useAppStore.getState().setEffort(normalizeEffort(settings["agent.effort"]));
         useAppStore.getState().setGalleryEnabled(settings["plugins.galleryEnabled"] !== "false");
+        useAppStore.getState().setHomeDashboard(settings["appearance.homeDashboard"] !== "false");
+        useShortcutsStore.getState().setFromSettings(settings);
         // Démarrage explicite seulement : jamais de micro ouvert par défaut.
         if (settings["voice.conversationAutostart"] === "true") {
           void useVoiceStore.getState().start();
@@ -298,96 +302,130 @@ export default function App() {
     void useCostStore.getState().refresh();
   }, []);
 
-  // Ctrl+L : ramène le focus dans le composer (comme la barre d'adresse).
+  // Raccourcis clavier globaux (remappables dans Réglages → Raccourcis).
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (!(event.ctrlKey || event.metaKey)) return;
-      const key = event.key.toLowerCase();
-      if (key === "k" && !event.shiftKey) {
-        event.preventDefault();
-        const store = useAppStore.getState();
-        store.setPaletteOpen(!store.paletteOpen);
-      } else if (key === ",") {
-        event.preventDefault();
-        useAppStore.getState().setView("settings");
-      } else if (key === "`" || event.code === "Backquote") {
-        event.preventDefault();
-        const terminal = useTerminalStore.getState();
-        if (!terminal.open) {
-          terminal.setOpen(true);
-          window.setTimeout(() => {
-            const id = useTerminalStore.getState().activeId;
-            if (id) {
-              void import("./components/TerminalPanel").then((module) => module.focusTerminal(id));
-            }
-          }, 180);
-        } else {
-          terminal.setOpen(false);
+      if (useLockStore.getState().locked || event.repeat) return;
+      const combo = comboFromEvent(event);
+      if (!combo) return;
+      const bindings = useShortcutsStore.getState().bindings;
+      const action = SHORTCUT_ACTIONS.find((entry) => bindings[entry.id] === combo)?.id;
+      if (!action) return;
+      const store = useAppStore.getState();
+      const prevent = () => event.preventDefault();
+      switch (action) {
+        case "settings":
+          prevent();
+          store.setView("settings");
+          break;
+        case "palette":
+          prevent();
+          store.setPaletteOpen(!store.paletteOpen);
+          break;
+        case "composer":
+          if (document.activeElement?.closest(".terminal-panel")) return;
+          prevent();
           document.getElementById("composer-input")?.focus();
+          break;
+        case "resume":
+          prevent();
+          void useChatStore.getState().resume();
+          break;
+        case "terminal": {
+          prevent();
+          const terminal = useTerminalStore.getState();
+          if (!terminal.open) {
+            terminal.setOpen(true);
+            window.setTimeout(() => {
+              const id = useTerminalStore.getState().activeId;
+              if (id) {
+                void import("./components/TerminalPanel").then((module) =>
+                  module.focusTerminal(id),
+                );
+              }
+            }, 180);
+          } else {
+            terminal.setOpen(false);
+            document.getElementById("composer-input")?.focus();
+          }
+          break;
         }
-      } else if (key === "enter" && event.shiftKey) {
-        event.preventDefault();
-        void useChatStore.getState().resume();
-      } else if (key === "l") {
-        if (document.activeElement?.closest(".terminal-panel")) return;
-        event.preventDefault();
-        document.getElementById("composer-input")?.focus();
-      } else if (key === "p" && event.shiftKey) {
-        event.preventDefault();
-        const store = useAppStore.getState();
-        store.setModelPickerOpen(!store.modelPickerOpen);
-      } else if (key === "b") {
-        event.preventDefault();
-        const store = useAppStore.getState();
-        store.setView(store.view === "bots" ? "chat" : "bots");
-      } else if (key === "m" && event.shiftKey) {
-        event.preventDefault();
-        useAppStore.getState().setView("mcp");
-      } else if (key === "k" && event.shiftKey) {
-        event.preventDefault();
-        useAppStore.getState().setView("skills");
-      } else if (key === "w" && event.shiftKey) {
-        event.preventDefault();
-        useAppStore.getState().setWebOpen(true);
-      } else if (key === "v" && event.shiftKey) {
-        event.preventDefault();
-        useAppStore.getState().setView("conversation");
-      } else if (key === "c" && event.shiftKey) {
-        event.preventDefault();
-        useAppStore.getState().setView("connections");
-      } else if (key === "f" && event.shiftKey) {
-        event.preventDefault();
-        useAppStore.getState().setView("fleet");
-      } else if (key === "t" && event.shiftKey) {
-        event.preventDefault();
-        useAppStore.getState().togglePanel("tasks");
-      } else if (key === "g" && event.shiftKey) {
-        event.preventDefault();
-        const store = useAppStore.getState();
-        store.setView(store.view === "studio" ? "chat" : "studio");
-      } else if (key === "a" && event.shiftKey) {
-        event.preventDefault();
-        useAppStore.getState().setView("automations");
-      } else if (key === "u" && event.shiftKey) {
-        event.preventDefault();
-        useAppStore.getState().togglePanel("preview");
-      } else if (key === "n" && event.shiftKey) {
-        event.preventDefault();
-        if (useAppStore.getState().view === "fleet") {
-          useFleetStore.getState().setMissionOpen(true);
-        } else {
-          void useChatStore.getState().newChat();
-          document.getElementById("composer-input")?.focus();
-        }
-      } else if (key === "s" && event.shiftKey) {
-        event.preventDefault();
-        const store = useAppStore.getState();
-        if (store.sidebarCollapsed) store.toggleSidebar();
-        window.dispatchEvent(new Event("glm:focus-search"));
-      } else if (key === "m") {
-        event.preventDefault();
-        const store = useAppStore.getState();
-        store.setMemoryOpen(!store.memoryOpen);
+        case "modelPicker":
+          prevent();
+          store.setModelPickerOpen(!store.modelPickerOpen);
+          break;
+        case "newChat":
+          prevent();
+          if (store.view === "fleet") {
+            useFleetStore.getState().setMissionOpen(true);
+          } else {
+            void useChatStore.getState().newChat();
+            document.getElementById("composer-input")?.focus();
+          }
+          break;
+        case "search":
+          prevent();
+          if (store.sidebarCollapsed) store.toggleSidebar();
+          window.dispatchEvent(new Event("glm:focus-search"));
+          break;
+        case "compare":
+          prevent();
+          store.setCompareOpen(true);
+          break;
+        case "lock":
+          prevent();
+          useLockStore.getState().lock();
+          break;
+        case "bots":
+          prevent();
+          store.setView(store.view === "bots" ? "chat" : "bots");
+          break;
+        case "memory":
+          prevent();
+          store.setMemoryOpen(!store.memoryOpen);
+          break;
+        case "mcp":
+          prevent();
+          store.setView("mcp");
+          break;
+        case "skills":
+          prevent();
+          store.setView("skills");
+          break;
+        case "web":
+          prevent();
+          store.setWebOpen(true);
+          break;
+        case "connections":
+          prevent();
+          store.setView("connections");
+          break;
+        case "fleet":
+          prevent();
+          store.setView("fleet");
+          break;
+        case "tasksPanel":
+          prevent();
+          store.togglePanel("tasks");
+          break;
+        case "studio":
+          prevent();
+          store.setView(store.view === "studio" ? "chat" : "studio");
+          break;
+        case "automations":
+          prevent();
+          store.setView("automations");
+          break;
+        case "previewPanel":
+          prevent();
+          store.togglePanel("preview");
+          break;
+        case "conversation":
+          prevent();
+          store.setView("conversation");
+          break;
+        default:
+          break;
       }
     }
     window.addEventListener("keydown", onKeyDown);
