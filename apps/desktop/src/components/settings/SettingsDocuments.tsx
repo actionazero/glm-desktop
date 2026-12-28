@@ -1,9 +1,143 @@
+import { useCallback, useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
+import { FolderPlus, RefreshCw, Trash2 } from "lucide-react";
+import type { WatchedFolder, WatchScanResult } from "@glm/shared";
+import { errorMessage, inTauri } from "../../lib/tauri";
+import { useAppStore } from "../../store/app";
+import { ConfirmDialog } from "../ConfirmDialog";
 import { bytes } from "./format";
 import { Toggle } from "./Toggle";
 import { useSettingsContext } from "./context";
 
+function baseName(path: string): string {
+  if (path === "/") return "/";
+  const parts = path.split("/").filter(Boolean);
+  return parts[parts.length - 1] ?? path;
+}
+
 export function SettingsDocuments() {
-  const { setView, documentStats, providers, t, update, get } = useSettingsContext();
+  const { setView, setNotice, documentStats, providers, t, update, get, load } =
+    useSettingsContext();
+  const [folders, setFolders] = useState<WatchedFolder[]>([]);
+  const [foldersError, setFoldersError] = useState<string | null>(null);
+  const [scanning, setScanning] = useState<string | null>(null);
+  const [pendingRemove, setPendingRemove] = useState<WatchedFolder | null>(null);
+  const [adding, setAdding] = useState(false);
+  const locale = useAppStore((state) => state.locale);
+
+  const refreshFolders = useCallback(async () => {
+    if (!inTauri()) return;
+    try {
+      const list = await invoke<WatchedFolder[]>("documents_watch_list");
+      setFolders(list);
+    } catch (error) {
+      setFoldersError(errorMessage(error));
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshFolders();
+  }, [refreshFolders]);
+
+  function formatDate(value: number): string {
+    try {
+      return new Date(value).toLocaleString(locale === "en" ? "en-US" : "fr-FR", {
+        day: "2-digit",
+        month: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    } catch {
+      return new Date(value).toISOString();
+    }
+  }
+
+  async function scanFolders(folder: WatchedFolder | null) {
+    if (!inTauri() || scanning) return;
+    setFoldersError(null);
+    setScanning(folder?.id ?? "all");
+    try {
+      const results = await invoke<WatchScanResult[]>("documents_watch_scan", {
+        folderId: folder?.id ?? null,
+      });
+      await refreshFolders();
+      await load();
+      const totals = results.reduce(
+        (acc, result) => ({
+          added: acc.added + result.added,
+          updated: acc.updated + result.updated,
+          removed: acc.removed + result.removed,
+          failed: acc.failed + result.failed,
+        }),
+        { added: 0, updated: 0, removed: 0, failed: 0 },
+      );
+      const errors = results.map((result) => result.error).filter(Boolean);
+      if (errors.length > 0) {
+        setFoldersError(errors.join(" · "));
+      } else {
+        setNotice(
+          t("settings.documents.watchScanDone", {
+            added: totals.added,
+            updated: totals.updated,
+            removed: totals.removed,
+            failed: totals.failed,
+          }),
+        );
+      }
+    } catch (error) {
+      setFoldersError(errorMessage(error));
+    } finally {
+      setScanning(null);
+    }
+  }
+
+  async function addFolder() {
+    if (!inTauri() || adding) return;
+    setFoldersError(null);
+    try {
+      const selected = await open({
+        directory: true,
+        multiple: false,
+        title: t("settings.documents.watchAdd"),
+      });
+      if (typeof selected !== "string") return;
+      setAdding(true);
+      const folder = await invoke<WatchedFolder>("documents_watch_add", { path: selected });
+      await refreshFolders();
+      setAdding(false);
+      await scanFolders(folder);
+    } catch (error) {
+      setFoldersError(errorMessage(error));
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  async function toggleFolder(folder: WatchedFolder) {
+    if (!inTauri()) return;
+    try {
+      const updated = await invoke<WatchedFolder>("documents_watch_set_enabled", {
+        folderId: folder.id,
+        enabled: !folder.enabled,
+      });
+      setFolders((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+    } catch (error) {
+      setFoldersError(errorMessage(error));
+    }
+  }
+
+  async function removeFolder() {
+    const target = pendingRemove;
+    setPendingRemove(null);
+    if (!target || !inTauri()) return;
+    try {
+      await invoke("documents_watch_remove", { folderId: target.id });
+      setFolders((current) => current.filter((item) => item.id !== target.id));
+    } catch (error) {
+      setFoldersError(errorMessage(error));
+    }
+  }
 
   return (
     <>
@@ -130,6 +264,130 @@ export function SettingsDocuments() {
           onChange={(event) => update("documents.autoRagThreshold", event.target.value)}
         />
       </div>
+      <div className="settings-defaults-head">
+        <div>
+          <h4 className="settings-subtitle">{t("settings.documents.watchTitle")}</h4>
+          <p className="settings-footnote settings-defaults-hint">
+            {t("settings.documents.watchHint")}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="cta-button cta-ghost"
+          onClick={() => void addFolder()}
+          disabled={adding || scanning !== null}
+        >
+          <FolderPlus size={14} strokeWidth={1.7} />
+          {t("settings.documents.watchAdd")}
+        </button>
+      </div>
+      <div className="setting-row">
+        <div>
+          <strong>{t("settings.documents.watchInterval")}</strong>
+          <p>{t("settings.documents.watchIntervalHint")}</p>
+        </div>
+        <input
+          className="setting-number"
+          type="number"
+          min={1}
+          max={1440}
+          aria-label={t("settings.documents.watchInterval")}
+          value={get("documents.watchIntervalMin", "15")}
+          onChange={(event) => update("documents.watchIntervalMin", event.target.value)}
+        />
+      </div>
+      <div className="watched-folder-list">
+        {folders.length === 0 ? (
+          <p className="settings-footnote">{t("settings.documents.watchEmpty")}</p>
+        ) : (
+          folders.map((folder) => (
+            <article className="provider-card watched-folder-card" key={folder.id}>
+              <header>
+                <div className="watched-folder-path">
+                  <strong title={folder.path}>{baseName(folder.path)}</strong>
+                  <span className="provider-meta">{folder.path}</span>
+                </div>
+                <label className="watched-folder-toggle">
+                  <input
+                    type="checkbox"
+                    checked={folder.enabled}
+                    onChange={() => void toggleFolder(folder)}
+                  />
+                  {t("settings.documents.watchEnabled")}
+                </label>
+              </header>
+              <p className="settings-footnote">
+                {folder.lastScanAt
+                  ? t("settings.documents.watchLastScan", {
+                      date: formatDate(folder.lastScanAt),
+                      added: folder.lastAdded,
+                      updated: folder.lastUpdated,
+                      removed: folder.lastRemoved,
+                      failed: folder.lastFailed,
+                    })
+                  : t("settings.documents.watchNever")}
+              </p>
+              {folder.lastError && (
+                <p className="watched-folder-error" role="status">
+                  {folder.lastError}
+                </p>
+              )}
+              <footer className="watched-folder-actions">
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => void scanFolders(folder)}
+                  disabled={scanning !== null || !folder.enabled}
+                >
+                  <RefreshCw
+                    size={13}
+                    strokeWidth={1.7}
+                    className={scanning === folder.id ? "is-spinning" : undefined}
+                  />
+                  {scanning === folder.id
+                    ? t("settings.documents.watchScanning")
+                    : t("settings.documents.watchScan")}
+                </button>
+                <span className="run-actions-spacer" />
+                <button
+                  type="button"
+                  className="text-button run-delete"
+                  onClick={() => setPendingRemove(folder)}
+                  disabled={scanning !== null}
+                >
+                  <Trash2 size={13} strokeWidth={1.7} />
+                  {t("settings.documents.watchRemove")}
+                </button>
+              </footer>
+            </article>
+          ))
+        )}
+      </div>
+      {folders.some((folder) => folder.enabled) && (
+        <div className="watched-folder-global">
+          <button
+            type="button"
+            className="cta-button cta-ghost"
+            onClick={() => void scanFolders(null)}
+            disabled={scanning !== null}
+          >
+            <RefreshCw
+              size={14}
+              strokeWidth={1.7}
+              className={scanning === "all" ? "is-spinning" : undefined}
+            />
+            {scanning === "all"
+              ? t("settings.documents.watchScanning")
+              : t("settings.documents.watchScanAll")}
+          </button>
+        </div>
+      )}
+      {foldersError && (
+        <p className="settings-defaults-error" role="alert">
+          {foldersError}
+        </p>
+      )}
+
       <div className="setting-row">
         <div>
           <strong>{t("documents.title")}</strong>
@@ -147,6 +405,16 @@ export function SettingsDocuments() {
           {t("settings.documents.openView")}
         </button>
       </div>
+      <ConfirmDialog
+        open={pendingRemove !== null}
+        title={t("settings.documents.watchRemoveTitle")}
+        message={t("settings.documents.watchRemoveMessage", {
+          path: pendingRemove?.path ?? "",
+        })}
+        confirmLabel={t("settings.documents.watchRemove")}
+        onCancel={() => setPendingRemove(null)}
+        onConfirm={() => void removeFolder()}
+      />
     </>
   );
 }

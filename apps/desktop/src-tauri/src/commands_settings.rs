@@ -65,7 +65,7 @@ fn store_working_dir(db: &glm_memory::Db, directory: &str) -> Result<(), String>
     db.set_setting(RECENT_DIRS_KEY, &recents).map_err(failure)
 }
 
-fn load_working_dir(db: &glm_memory::Db) -> Result<Option<String>, String> {
+pub(crate) fn load_working_dir(db: &glm_memory::Db) -> Result<Option<String>, String> {
     Ok(db
         .get_setting(WORKING_DIR_KEY)
         .map_err(failure)?

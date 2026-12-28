@@ -57,6 +57,7 @@ mod db_sessions;
 mod db_settings;
 mod db_subagents;
 mod db_tools;
+mod db_watched_folders;
 mod db_webhooks;
 mod migrations;
 #[cfg(test)]
@@ -70,7 +71,7 @@ pub use db_retention::*;
 pub use db_webhooks::*;
 pub use models::*;
 
-pub const SCHEMA_VERSION: i64 = 47;
+pub const SCHEMA_VERSION: i64 = 48;
 pub const DATABASE_FILE: &str = "glm.db";
 /// Préfixe de `template_id` identifiant un bot compagnon délégué comme sous-agent.
 pub const SUBAGENT_BOT_PREFIX: &str = "bot:";
@@ -180,6 +181,8 @@ fn map_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<Session> {
         bot_id: row.get(3)?,
         created_at: row.get(4)?,
         updated_at: row.get(5)?,
+        pinned_at: row.get(6)?,
+        archived_at: row.get(7)?,
     })
 }
 

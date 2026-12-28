@@ -26,6 +26,18 @@ function mockBackend() {
         return RECENTS;
       case "clear_working_dir":
         return undefined;
+      case "project_instructions_get":
+        return null;
+      case "project_instructions_save":
+        return {
+          directory: (args as { directory: string }).directory,
+          relativePath: ".glm/AGENTS.md",
+          exists: true,
+          content: (args as { content: string }).content,
+          bytes: (args as { content: string }).content.length,
+          updatedAt: null,
+          truncated: false,
+        };
       default:
         throw new Error(`commande inattendue : ${command}`);
     }
@@ -102,6 +114,50 @@ describe("WorkingDirMenu", () => {
       }),
     );
     expect(onNotice).toHaveBeenCalledWith("Dossier de travail : /home/azero/Work/nouveau");
+  });
+
+  it("affiche et enregistre les instructions de projet AGENTS.md", async () => {
+    const onNotice = vi.fn();
+    useWorkspaceStore.setState({ workingDir: "/home/azero/Work", recentDirs: RECENTS });
+    vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "project_instructions_get") {
+        return {
+          directory: "/home/azero/Work",
+          relativePath: ".glm/AGENTS.md",
+          exists: false,
+          content: "",
+          bytes: 0,
+          updatedAt: null,
+          truncated: false,
+        };
+      }
+      if (command === "project_instructions_save") {
+        const content = (args as { content: string }).content;
+        return {
+          directory: "/home/azero/Work",
+          relativePath: ".glm/AGENTS.md",
+          exists: true,
+          content,
+          bytes: content.length,
+          updatedAt: null,
+          truncated: false,
+        };
+      }
+      return null;
+    });
+    render(<WorkingDirMenu onNotice={onNotice} />);
+    fireEvent.click(screen.getByLabelText(/^Dossier de travail/));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Instructions du projet/ }));
+    const editor = await screen.findByRole("textbox");
+    fireEvent.change(editor, { target: { value: "Utiliser pnpm test." } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("project_instructions_save", {
+        directory: "/home/azero/Work",
+        content: "Utiliser pnpm test.",
+      }),
+    );
+    expect(onNotice).toHaveBeenCalledWith("Instructions du projet enregistrées.");
   });
 
   it("retire le dossier de travail", async () => {

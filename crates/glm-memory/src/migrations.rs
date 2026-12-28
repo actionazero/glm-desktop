@@ -811,6 +811,9 @@ impl Db {
         if version < 47 {
             Self::migrate_v47(connection)?;
         }
+        if version < 48 {
+            Self::migrate_v48(connection)?;
+        }
         connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
     }
@@ -1186,6 +1189,44 @@ impl Db {
              );
              CREATE INDEX IF NOT EXISTS idx_mission_lessons_repo
                 ON mission_lessons(repo, created_at DESC);",
+        )?;
+        Ok(())
+    }
+
+    /// Migration v48 : épinglage/archivage des sessions et dossiers surveillés
+    /// pour l'indexation automatique des documents.
+    pub(crate) fn migrate_v48(connection: &Connection) -> Result<(), MemoryError> {
+        let has_column = |table: &str, column: &str| -> Result<bool, MemoryError> {
+            let mut statement = connection.prepare(&format!("PRAGMA table_info({table})"))?;
+            let rows = statement.query_map([], |row| row.get::<_, String>(1))?;
+            for row in rows {
+                if row? == column {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        };
+        if !has_column("sessions", "pinned_at")? {
+            connection.execute_batch("ALTER TABLE sessions ADD COLUMN pinned_at INTEGER")?;
+        }
+        if !has_column("sessions", "archived_at")? {
+            connection.execute_batch("ALTER TABLE sessions ADD COLUMN archived_at INTEGER")?;
+        }
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS watched_folders (
+                id            TEXT PRIMARY KEY,
+                path          TEXT NOT NULL UNIQUE,
+                enabled       INTEGER NOT NULL DEFAULT 1,
+                created_at    INTEGER NOT NULL,
+                last_scan_at  INTEGER,
+                last_added    INTEGER NOT NULL DEFAULT 0,
+                last_updated  INTEGER NOT NULL DEFAULT 0,
+                last_removed  INTEGER NOT NULL DEFAULT 0,
+                last_failed   INTEGER NOT NULL DEFAULT 0,
+                last_error    TEXT
+             );
+             CREATE INDEX IF NOT EXISTS idx_watched_folders_created
+                ON watched_folders(created_at ASC);",
         )?;
         Ok(())
     }

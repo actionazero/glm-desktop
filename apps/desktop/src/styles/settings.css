@@ -955,3 +955,160 @@
   color: var(--text-2);
   font-size: 11px;
 }
+
+/* ---------------- Dossiers surveillés (Documents) ---------------- */
+
+.watched-folder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.watched-folder-card {
+  padding: 12px 14px;
+}
+
+.watched-folder-path {
+  min-width: 0;
+}
+
+.watched-folder-path .provider-meta {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.watched-folder-card .provider-meta {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.watched-folder-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.watched-folder-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.watched-folder-error {
+  margin: 6px 0 0;
+  color: var(--danger);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.watched-folder-global {
+  display: flex;
+  justify-content: flex-start;
+  margin: 4px 0 12px;
+}
+
+/* ---------------- Gestionnaire de modèles Ollama ---------------- */
+
+.model-manager {
+  margin-top: 14px;
+}
+
+.model-manager-total {
+  margin: 0 0 8px;
+}
+
+.model-pull-row {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+
+.model-pull-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.model-pull-row input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.model-pull-progress {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-2);
+}
+
+.model-pull-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.model-pull-head span {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.model-pull-bar {
+  height: 6px;
+  margin: 8px 0 6px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  overflow: hidden;
+}
+
+.model-pull-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #7c6bff, #2bc9be);
+  transition: width 0.2s ease;
+}
+
+.model-pull-progress .cta-button {
+  margin-top: 8px;
+}
+
+.model-card-badges {
+  display: inline-flex;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.model-test-result {
+  margin: 6px 0 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.model-test-result.is-ok {
+  color: var(--accent-2);
+}
+
+.model-test-result.is-error {
+  color: var(--danger);
+}
+
+.model-card .provider-actions .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}

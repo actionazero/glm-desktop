@@ -108,9 +108,11 @@
   font-size: 10px;
 }
 
+.session-pin,
+.session-archive,
 .session-delete {
   position: absolute;
-  right: 4px;
+  z-index: 1;
   display: none;
   place-items: center;
   width: 24px;
@@ -120,19 +122,94 @@
   color: var(--text-3);
 }
 
+.session-delete {
+  right: 4px;
+}
+
+.session-archive {
+  right: 28px;
+}
+
+.session-pin {
+  right: 52px;
+}
+
+.session-pin:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.session-archive:hover {
+  color: var(--text-1);
+  background: var(--hover);
+}
+
+.session-pin.is-on {
+  display: grid;
+  color: var(--accent);
+}
+
+.session-archive.is-on {
+  display: grid;
+  color: var(--text-2);
+}
+
 .session-delete:hover {
   color: var(--danger);
   background: var(--danger-soft);
 }
 
+.session-item:hover .session-pin,
+.session-item:hover .session-archive,
 .session-item:hover .session-delete,
+.session-item:focus-within .session-pin,
+.session-item:focus-within .session-archive,
 .session-item:focus-within .session-delete {
   display: grid;
 }
 
 .session-item:hover .session-time,
-.session-item:focus-within .session-time {
+.session-item:focus-within .session-time,
+.session-item.is-pinned .session-time,
+.session-item.is-archived .session-time {
   display: none;
+}
+
+.sidebar-session-filter {
+  display: flex;
+  gap: 4px;
+  padding: 2px 4px 8px;
+}
+
+.sidebar-session-filter-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.sidebar-session-filter-btn span {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.sidebar-session-filter-btn:hover {
+  background: var(--hover);
+  color: var(--text-1);
+}
+
+.sidebar-session-filter-btn.is-active {
+  background: var(--bg-3);
+  color: var(--text-1);
 }
 
 .sidebar-action.is-active {

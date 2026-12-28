@@ -32,6 +32,26 @@ pub struct Session {
     pub bot_id: String,
     pub created_at: i64,
     pub updated_at: i64,
+    /// Date d'épinglage (affichée en tête de la barre latérale).
+    pub pinned_at: Option<i64>,
+    /// Date d'archivage (masquée de la liste active, recherche conservée).
+    pub archived_at: Option<i64>,
+}
+
+/// Dossier local surveillé pour l'indexation automatique des documents.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchedFolder {
+    pub id: String,
+    pub path: String,
+    pub enabled: bool,
+    pub created_at: i64,
+    pub last_scan_at: Option<i64>,
+    pub last_added: u32,
+    pub last_updated: u32,
+    pub last_removed: u32,
+    pub last_failed: u32,
+    pub last_error: Option<String>,
 }
 
 /// Compétence injectée dans un message (instantané au moment de l'envoi).

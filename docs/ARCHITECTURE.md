@@ -1176,6 +1176,34 @@ la flotte) sont désormais câblés côté UI.
   `lib/vault.ts` avec mocks E2E et tests unitaires/E2E.
 
 
+## 2.40.0 — Modèles Ollama, instructions AGENTS.md, sessions épinglées, dossiers surveillés, Doctor enrichi
+
+- Modèles locaux : module `ollama_manager` (statut `/api/tags` avec tailles, quantification,
+  dates et espace disque total ; `ollama_pull_start` streame `/api/pull` en NDJSON et émet
+  `ollama://pull` avec annulation `ollama_pull_cancel` ; `ollama_model_delete` ;
+  `ollama_model_test` via `/api/generate`). UI de gestion dans Réglages → Modèles &
+  Providers (progression, annulation, test, suppression, recommandations VRAM).
+- Instructions de projet : `project_instructions` lit `.glm/AGENTS.md` (prioritaire) ou
+  `AGENTS.md`, tronque à 32 Ko, expose `project_instructions_get`/`project_instructions_save`
+  (édition dans le menu du dossier de travail) et injecte le bloc dans le prompt système du
+  chat (`build_system_prompt`) et le prompt utilisateur du planificateur de missions
+  (`plan_mission_with_provider_with_context`).
+- Sessions : schéma **v48** (`sessions.pinned_at`, `sessions.archived_at`), commandes
+  `session_set_pinned`/`session_set_archived`, tri épinglées en tête, filtre Actives/Archivées
+  dans la barre latérale et recherche couvrant aussi les archivées.
+- Documents : table **v48** `watched_folders` et module `watched_folders` (scan récursif
+  borné à 500 fichiers/dossier, dossiers techniques ignorés, indexation incrémentale par
+  taille/mtime, suppression des documents dont le fichier a disparu, compteurs ajout/màj/
+  suppression/échec). Commandes `documents_watch_list/add/remove/set_enabled/scan`, boucle
+  automatique au démarrage (≈ 8 s) puis toutes les `documents.watchIntervalMin` minutes
+  (défaut 15), UI Réglages → Documents.
+- Doctor : module `support_report` (contrôles application, SQLite, permissions, disque via
+  `statvfs`, Ollama, providers sans secrets, sauvegardes, documents/dossiers surveillés, MCP)
+  et rapport Markdown/JSON expurgé (`support_report`) ; `DoctorDialog` affiche les contrôles,
+  copie/exporte le rapport et relance `documents_reindex`.
+- Dépendances : actions GitHub à jour, groupes pnpm patch/minor et Cargo patch intégrés,
+  bundle UI Galerie reconstruit et re-signé Minisign.
+
 ## 2.39.0 — Snapshots de maintenance, rétention, Documents groupés, conditions webhook, modèles étiquetés
 
 - Snapshots de maintenance : `list_maintenance_snapshots_at` applique la

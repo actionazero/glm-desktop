@@ -203,3 +203,61 @@ pub fn documents_open_path(state: State<'_, AppState>, path: String) -> Result<(
         .map_err(|error| format!("Ouverture impossible : {error}"))?;
     Ok(())
 }
+
+// ---- Dossiers surveillés ---------------------------------------------------
+
+#[tauri::command(async)]
+pub fn documents_watch_list(
+    state: State<'_, AppState>,
+) -> Result<Vec<glm_memory::WatchedFolder>, String> {
+    state.db.list_watched_folders().map_err(failure)
+}
+
+#[tauri::command(async)]
+pub fn documents_watch_add(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<glm_memory::WatchedFolder, String> {
+    let raw = path.trim();
+    if raw.is_empty() {
+        return Err("Chemin vide.".into());
+    }
+    let canonical = std::fs::canonicalize(raw)
+        .map_err(|error| format!("Dossier introuvable : {raw} ({error})"))?;
+    if !canonical.is_dir() {
+        return Err(format!("Ce n'est pas un répertoire : {raw}"));
+    }
+    state
+        .db
+        .add_watched_folder(&canonical.to_string_lossy())
+        .map_err(failure)
+}
+
+#[tauri::command(async)]
+pub fn documents_watch_remove(state: State<'_, AppState>, folder_id: String) -> Result<(), String> {
+    state.db.remove_watched_folder(&folder_id).map_err(failure)
+}
+
+#[tauri::command(async)]
+pub fn documents_watch_set_enabled(
+    state: State<'_, AppState>,
+    folder_id: String,
+    enabled: bool,
+) -> Result<glm_memory::WatchedFolder, String> {
+    state
+        .db
+        .set_watched_folder_enabled(&folder_id, enabled)
+        .map_err(failure)
+}
+
+#[tauri::command]
+pub async fn documents_watch_scan(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    folder_id: Option<String>,
+) -> Result<Vec<crate::watched_folders::WatchScanResult>, String> {
+    Ok(
+        crate::watched_folders::scan_enabled_folders(&state, Some(&app), folder_id.as_deref())
+            .await,
+    )
+}

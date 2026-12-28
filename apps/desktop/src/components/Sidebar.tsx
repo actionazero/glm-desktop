@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  Archive,
   AudioLines,
   BarChart3,
   BookOpen,
@@ -13,8 +14,10 @@ import {
   MessageSquarePlus,
   PanelLeftClose,
   PanelLeftOpen,
+  Pin,
   Plug,
   Rocket,
+  RotateCcw,
   Search,
   Settings,
   Stethoscope,
@@ -192,6 +195,8 @@ export function Sidebar() {
   const jumpToMessage = useChatStore((state) => state.jumpToMessage);
   const newChat = useChatStore((state) => state.newChat);
   const deleteSession = useChatStore((state) => state.deleteSession);
+  const setSessionPinned = useChatStore((state) => state.setSessionPinned);
+  const setSessionArchived = useChatStore((state) => state.setSessionArchived);
   const bots = useChatStore((state) => state.bots);
 
   const [searchOpen, setSearchOpen] = useState(false);
@@ -214,6 +219,7 @@ export function Sidebar() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [activeHitIndex, setActiveHitIndex] = useState(0);
   const [pendingDelete, setPendingDelete] = useState<Session | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
   const [navOverflow, setNavOverflow] = useState(false);
   const navRef = useRef<HTMLElement>(null);
 
@@ -305,15 +311,40 @@ export function Sidebar() {
     return map;
   }, [results, normalizedQuery]);
 
-  const filtered = useMemo(() => {
-    if (!normalizedQuery) return sessions;
-    return sessions.filter(
-      (session) =>
-        session.title.toLowerCase().includes(normalizedQuery) || hitsBySession.has(session.id),
-    );
-  }, [sessions, normalizedQuery, hitsBySession]);
+  const activeCount = useMemo(
+    () => sessions.filter((session) => !session.archivedAt).length,
+    [sessions],
+  );
+  const archivedCount = sessions.length - activeCount;
 
-  const groups = useMemo(() => groupSessions(filtered), [filtered]);
+  const filtered = useMemo(() => {
+    if (normalizedQuery) {
+      // La recherche couvre toujours les conversations actives et archivées.
+      return sessions.filter(
+        (session) =>
+          session.title.toLowerCase().includes(normalizedQuery) || hitsBySession.has(session.id),
+      );
+    }
+    return sessions.filter((session) =>
+      showArchived ? Boolean(session.archivedAt) : !session.archivedAt,
+    );
+  }, [sessions, normalizedQuery, hitsBySession, showArchived]);
+
+  const pinnedSessions = useMemo(
+    () =>
+      normalizedQuery || showArchived
+        ? []
+        : filtered.filter((session) => session.pinnedAt != null && !session.archivedAt),
+    [filtered, normalizedQuery, showArchived],
+  );
+  const pinnedIds = useMemo(
+    () => new Set(pinnedSessions.map((session) => session.id)),
+    [pinnedSessions],
+  );
+  const groups = useMemo(
+    () => groupSessions(filtered.filter((session) => !pinnedIds.has(session.id))),
+    [filtered, pinnedIds],
+  );
   const flatHits = useMemo(
     () =>
       groups.flatMap((group) =>
@@ -376,6 +407,89 @@ export function Sidebar() {
     const start = Math.max(0, index - 35);
     const end = Math.min(flat.length, index + normalizedQuery.length + 70);
     return `${start > 0 ? "…" : ""}${flat.slice(start, end)}${end < flat.length ? "…" : ""}`;
+  }
+
+  function renderSession(session: Session) {
+    const pinned = session.pinnedAt != null;
+    const archived = session.archivedAt != null;
+    return (
+      <li
+        key={session.id}
+        className={`session-item ${session.id === activeSessionId ? "is-active" : ""} ${
+          pinned ? "is-pinned" : ""
+        } ${archived ? "is-archived" : ""}`}
+      >
+        <button
+          type="button"
+          className="session-button"
+          onClick={() => {
+            void openSession(session.id);
+            setView("chat");
+          }}
+          title={session.title}
+        >
+          <DotAvatar
+            seed={bots.find((bot) => bot.id === session.botId)?.avatarSeed ?? "glm"}
+            size={18}
+            name={session.botId}
+          />
+          <span className="session-title">{session.title}</span>
+          <span className="session-time">{formatSessionTime(session)}</span>
+        </button>
+        {hitsBySession.get(session.id) && (
+          <ul className="session-hits">
+            {(hitsBySession.get(session.id) ?? []).slice(0, 3).map((hit) => {
+              const hitIndex = hitIndexById.get(hit.id) ?? -1;
+              return (
+                <li key={hit.id}>
+                  <button
+                    type="button"
+                    className={`session-hit ${hitIndex === activeHitIndex ? "is-active" : ""}`}
+                    data-hit-index={hitIndex}
+                    onMouseEnter={() => setActiveHitIndex(hitIndex)}
+                    onClick={() => openHit(session.id, hit.id)}
+                  >
+                    {highlighted(messageSnippet(hit.content))}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <button
+          type="button"
+          className={`session-pin ${pinned ? "is-on" : ""}`}
+          onClick={() => void setSessionPinned(session.id, !pinned)}
+          title={t(pinned ? "sidebar.unpin" : "sidebar.pin")}
+          aria-label={t(pinned ? "sidebar.unpin" : "sidebar.pin")}
+          aria-pressed={pinned}
+        >
+          <Pin size={13} strokeWidth={1.5} fill={pinned ? "currentColor" : "none"} />
+        </button>
+        <button
+          type="button"
+          className={`session-archive ${archived ? "is-on" : ""}`}
+          onClick={() => void setSessionArchived(session.id, !archived)}
+          title={t(archived ? "sidebar.unarchive" : "sidebar.archive")}
+          aria-label={t(archived ? "sidebar.unarchive" : "sidebar.archive")}
+        >
+          {archived ? (
+            <RotateCcw size={13} strokeWidth={1.5} />
+          ) : (
+            <Archive size={13} strokeWidth={1.5} />
+          )}
+        </button>
+        <button
+          type="button"
+          className="session-delete"
+          onClick={() => setPendingDelete(session)}
+          title={t("sidebar.delete")}
+          aria-label={t("sidebar.delete")}
+        >
+          <Trash2 size={13} strokeWidth={1.5} />
+        </button>
+      </li>
+    );
   }
 
   return (
@@ -534,79 +648,59 @@ export function Sidebar() {
             </div>
           </div>
         )}
+        {!collapsed && !normalizedQuery && (
+          <div
+            className="sidebar-session-filter"
+            role="group"
+            aria-label={t("sidebar.filterLabel")}
+          >
+            <button
+              type="button"
+              className={`sidebar-session-filter-btn ${!showArchived ? "is-active" : ""}`}
+              aria-pressed={!showArchived}
+              onClick={() => setShowArchived(false)}
+            >
+              {t("sidebar.active")}
+              <span>{activeCount}</span>
+            </button>
+            <button
+              type="button"
+              className={`sidebar-session-filter-btn ${showArchived ? "is-active" : ""}`}
+              aria-pressed={showArchived}
+              onClick={() => setShowArchived(true)}
+            >
+              {t("sidebar.archived")}
+              <span>{archivedCount}</span>
+            </button>
+          </div>
+        )}
+        {!collapsed && pinnedSessions.length > 0 && (
+          <section key="pinned" aria-labelledby="group-pinned">
+            <h2 className="sidebar-heading" id="group-pinned">
+              {t("sidebar.pinned")}
+            </h2>
+            <ul className="session-list">{pinnedSessions.map(renderSession)}</ul>
+          </section>
+        )}
         {!collapsed &&
           groups.map((group) => (
             <section key={group.key} aria-labelledby={`group-${group.key}`}>
               <h2 className="sidebar-heading" id={`group-${group.key}`}>
                 {t(`sidebar.${group.key}` as MessageKey)}
               </h2>
-              <ul className="session-list">
-                {group.items.map((session) => (
-                  <li
-                    key={session.id}
-                    className={`session-item ${session.id === activeSessionId ? "is-active" : ""}`}
-                  >
-                    <button
-                      type="button"
-                      className="session-button"
-                      onClick={() => {
-                        void openSession(session.id);
-                        setView("chat");
-                      }}
-                      title={session.title}
-                    >
-                      <DotAvatar
-                        seed={bots.find((bot) => bot.id === session.botId)?.avatarSeed ?? "glm"}
-                        size={18}
-                        name={session.botId}
-                      />
-                      <span className="session-title">{session.title}</span>
-                      <span className="session-time">{formatSessionTime(session)}</span>
-                    </button>
-                    {hitsBySession.get(session.id) && (
-                      <ul className="session-hits">
-                        {(hitsBySession.get(session.id) ?? []).slice(0, 3).map((hit) => {
-                          const hitIndex = hitIndexById.get(hit.id) ?? -1;
-                          return (
-                            <li key={hit.id}>
-                              <button
-                                type="button"
-                                className={`session-hit ${
-                                  hitIndex === activeHitIndex ? "is-active" : ""
-                                }`}
-                                data-hit-index={hitIndex}
-                                onMouseEnter={() => setActiveHitIndex(hitIndex)}
-                                onClick={() => openHit(session.id, hit.id)}
-                              >
-                                {highlighted(messageSnippet(hit.content))}
-                              </button>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                    <button
-                      type="button"
-                      className="session-delete"
-                      onClick={() => setPendingDelete(session)}
-                      title={t("sidebar.delete")}
-                      aria-label={t("sidebar.delete")}
-                    >
-                      <Trash2 size={13} strokeWidth={1.5} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <ul className="session-list">{group.items.map(renderSession)}</ul>
             </section>
           ))}
 
-        {!collapsed && groups.length === 0 && (
+        {!collapsed && groups.length === 0 && pinnedSessions.length === 0 && (
           <p className="sidebar-empty">
             {searching
               ? t("sidebar.searching")
               : sessions.length === 0
                 ? t("sidebar.empty")
-                : t("sidebar.noResults")}
+                : showArchived && !normalizedQuery
+                  ? t("sidebar.noArchived")
+                  : t("sidebar.noResults")}
           </p>
         )}
       </div>

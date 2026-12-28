@@ -85,6 +85,17 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.40.0" date="2026-12-28">
+      <description>
+        <ul>
+          <li>Local Ollama model manager: streamed download with progress and cancel, test, deletion and disk usage</li>
+          <li>Project instructions (AGENTS.md / .glm/AGENTS.md) editable and injected into chat and mission planner</li>
+          <li>Pinned and archived conversations with active/archived filter and search kept (schema v48)</li>
+          <li>Watched document folders with automatic incremental indexing and configurable scan interval</li>
+          <li>Enhanced Doctor with health checks, redacted Markdown/JSON support report, export/copy and reindexing</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.39.0" date="2026-12-27">
       <description>
         <ul>

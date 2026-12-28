@@ -36,6 +36,7 @@ mod commands_missions;
 mod commands_palette;
 mod commands_plugins;
 mod commands_profiles;
+mod commands_project;
 mod commands_prompts;
 mod commands_providers;
 mod commands_retention;
@@ -62,9 +63,11 @@ mod merge_review;
 mod mission_runtime;
 mod missions;
 mod notifications;
+mod ollama_manager;
 mod output;
 mod planner_capability;
 mod profile;
+mod project_instructions;
 mod resilience;
 mod secrets;
 mod server;
@@ -73,12 +76,14 @@ mod speculative;
 mod state;
 mod studio;
 mod subagents;
+mod support_report;
 mod terminal;
 mod tool_router;
 mod tools;
 mod updater;
 mod vault;
 mod voice;
+mod watched_folders;
 mod web;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -102,8 +107,8 @@ use commands::{
     edit_message, export_session, get_session_summary, hardware_info, list_bots, list_memories,
     list_messages, list_sessions, list_tool_calls, message_rag_sources, ollama_models, regenerate,
     rename_session, resolve_tool_approval, restore_builtin_bots, resume_generation,
-    search_memories, search_messages, search_messages_hybrid, send_message, set_session_bot,
-    stop_generation, update_bot,
+    search_memories, search_messages, search_messages_hybrid, send_message, session_set_archived,
+    session_set_pinned, set_session_bot, stop_generation, update_bot,
 };
 use commands_approvals::{
     approvals_list, approvals_revoke, approvals_revoke_all, approvals_set_blacklist,
@@ -134,7 +139,9 @@ use commands_connections::{
 use commands_costs::{agent_reliability, cost_report, daily_budget_status};
 use commands_documents::{
     documents_chunk, documents_delete, documents_delete_many, documents_ingest, documents_list,
-    documents_open_path, documents_reindex, documents_search, documents_stats,
+    documents_open_path, documents_reindex, documents_search, documents_stats, documents_watch_add,
+    documents_watch_list, documents_watch_remove, documents_watch_scan,
+    documents_watch_set_enabled,
 };
 use commands_export::{export_artifact_png, export_conversation_pdf};
 use commands_files::{
@@ -349,6 +356,25 @@ pub fn run() {
                 });
             }
             {
+                let watch_state = state.clone();
+                let watch_handle = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    // Premier scan différé après le démarrage, puis cadence
+                    // configurable (documents.watchIntervalMin, 15 min par défaut).
+                    tokio::time::sleep(std::time::Duration::from_secs(8)).await;
+                    loop {
+                        let _ = watched_folders::scan_enabled_folders(
+                            &watch_state,
+                            Some(&watch_handle),
+                            None,
+                        )
+                        .await;
+                        let interval = watched_folders::watch_interval_secs(&watch_state.db);
+                        tokio::time::sleep(std::time::Duration::from_secs(interval)).await;
+                    }
+                });
+            }
+            {
                 let speculative_db = state.db.clone();
                 tauri::async_runtime::spawn(async move {
                     match speculative::prepare_aliases(speculative_db).await {
@@ -396,6 +422,8 @@ pub fn run() {
             get_session_summary,
             create_session,
             rename_session,
+            session_set_pinned,
+            session_set_archived,
             delete_session,
             list_messages,
             message_rag_sources,
@@ -531,11 +559,18 @@ pub fn run() {
             list_all_models,
             toggle_model_pin,
             list_model_pins,
+            ollama_manager::ollama_manager_status,
+            ollama_manager::ollama_pull_start,
+            ollama_manager::ollama_pull_cancel,
+            ollama_manager::ollama_model_delete,
+            ollama_manager::ollama_model_test,
             validate_planner_capability,
             get_settings,
             set_setting,
             get_working_dir,
             set_working_dir,
+            commands_project::project_instructions_get,
+            commands_project::project_instructions_save,
             list_recent_dirs,
             clear_working_dir,
             db_stats,
@@ -651,6 +686,11 @@ pub fn run() {
             documents_stats,
             documents_open_path,
             documents_chunk,
+            documents_watch_list,
+            documents_watch_add,
+            documents_watch_remove,
+            documents_watch_set_enabled,
+            documents_watch_scan,
             conversations_preview,
             conversations_import,
             open_external_url,
@@ -674,6 +714,7 @@ pub fn run() {
             backup_age_identity_export,
             backup_age_identity_import,
             data_doctor,
+            support_report::support_report,
             backup_compact,
             maintenance_snapshots_list,
             maintenance_snapshot_inspect,

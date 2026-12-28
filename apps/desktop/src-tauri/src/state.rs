@@ -95,6 +95,8 @@ pub struct AppState {
     pub injected_memories: Arc<Mutex<HashMap<String, Vec<UserMemory>>>>,
     /// Jetons d'annulation des jobs de déclinaison d'images en cours.
     pub image_jobs: Arc<Mutex<HashMap<String, CancellationToken>>>,
+    /// Téléchargement de modèle Ollama en cours (un seul à la fois).
+    pub model_pull: Arc<Mutex<Option<CancellationToken>>>,
 }
 
 impl AppState {
@@ -131,6 +133,7 @@ impl AppState {
             server: Arc::new(ServerManager::default()),
             injected_memories: Arc::new(Mutex::new(HashMap::new())),
             image_jobs: Arc::new(Mutex::new(HashMap::new())),
+            model_pull: Arc::new(Mutex::new(None)),
         }
     }
 

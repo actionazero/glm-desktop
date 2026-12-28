@@ -305,6 +305,8 @@ fn build_system_prompt(
     // Efficacité agentique et suites déjà connectées : consignes récentes
     // pour éviter l'exploration inutile et les contournements manuels.
     append_agentic_prompt(db, &mut prompt);
+    // Instructions du projet (AGENTS.md / .glm/AGENTS.md) du dossier courant.
+    crate::project_instructions::append_to_prompt(db, &mut prompt);
     // Collaboration entre bots (Dots) : placée en fin de prompt pour rester
     // la consigne la plus récente avant la génération.
     append_bot_delegation_prompt(db, &session, bot.as_ref(), &mut prompt);
@@ -803,6 +805,30 @@ pub fn rename_session(
         .rename_session(&session_id, &title)
         .map_err(failure)?;
     state.db.require_session(&session_id).map_err(failure)
+}
+
+#[tauri::command(async)]
+pub fn session_set_pinned(
+    state: State<'_, AppState>,
+    session_id: String,
+    pinned: bool,
+) -> Result<Session, String> {
+    state
+        .db
+        .set_session_pinned(&session_id, pinned)
+        .map_err(failure)
+}
+
+#[tauri::command(async)]
+pub fn session_set_archived(
+    state: State<'_, AppState>,
+    session_id: String,
+    archived: bool,
+) -> Result<Session, String> {
+    state
+        .db
+        .set_session_archived(&session_id, archived)
+        .map_err(failure)
 }
 
 #[tauri::command(async)]

@@ -8,7 +8,21 @@ GLM Desktop is an MIT-licensed Linux desktop application built with **Tauri 2, R
 It goes beyond chat: persistent missions, a fleet of headless CLI agents, supervised approvals,
 local model VRAM tiers and a signed supply chain.
 
-## What's new in 2.39.0
+## What's new in 2.40.0
+
+- **Local Ollama model manager**: installed models with sizes/dates, streamed download with progress and
+  cancel, quick test, deletion, disk usage and VRAM recommendations.
+- **Project instructions (`AGENTS.md`)**: read/edit from the working directory, injected into chat and
+  the mission planner.
+- **Pinned/archived conversations**: active/archived filter, pinned section, search kept across
+  archived conversations (SQLite schema **v48**).
+- **Watched document folders**: automatic indexing of added/changed/removed files, startup scan then
+  periodic scan with configurable interval.
+- **Enhanced Doctor**: health checks, redacted Markdown/JSON support report, copy/export and document
+  reindexing.
+- **Dependencies up to date** and signed 2.40.0 release.
+
+### 2.39.0
 
 - **Maintenance snapshots**: list, inspect, restore, export and delete `glm-precompact-*` and
   `glm-pre-migration-*` snapshots from Settings → Data, with configurable retention (1–20 per prefix).
@@ -19,7 +33,7 @@ local model VRAM tiers and a signed supply chain.
   (name/date/size/type) and status filter, preserving list virtualization.
 - **Webhook trigger conditions**: JSON payload rules (path, equals/contains/startsWith/exists),
   skipped-delivery reason in the journal, condition editor in the automation sheet.
-- **Tagged mission templates & shareable library**: template tags (SQLite schema v47), search and
+- **Tagged mission templates & shareable library**: template tags (SQLite schema v48), search and
   tag filter, whole-library JSON export/import and direct launch of a template.
 - **Palette direct actions**: Run button on enabled automations, dynamic headless queue counter
   action opening the Missions API panel, and Clear Documents search history action.
@@ -159,7 +173,7 @@ local model VRAM tiers and a signed supply chain.
 - **Chat, vault and plugins**: session/period-filtered message search; age key rotation for
   `.glmbackup` bundles and local/exported vaults; Plugin UI API v1 (`window.glmPlugin` namespaced
   storage and explicit `commands:<name>` permissions); 11-group Ctrl+K palette with code symbols
-  and Git actions. SQLite schema v47.
+  and Git actions. SQLite schema v48.
 
 ### 2.30.0
 
@@ -281,7 +295,7 @@ with a local Flatpak build.
 git clone https://github.com/actionazero/glm-desktop.git
 cd glm-desktop
 makepkg -f --nodeps
-pkexec pacman -U glm-desktop-2.39.0-1-x86_64.pkg.tar.zst
+pkexec pacman -U glm-desktop-2.40.0-1-x86_64.pkg.tar.zst
 glm --version
 glm doctor
 ```

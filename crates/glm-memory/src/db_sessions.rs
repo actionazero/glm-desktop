@@ -6,9 +6,9 @@ impl Db {
     pub fn list_sessions(&self) -> Result<Vec<Session>, MemoryError> {
         let connection = self.lock()?;
         let mut statement = connection.prepare(
-            "SELECT id, title, model, bot_id, created_at, updated_at
+            "SELECT id, title, model, bot_id, created_at, updated_at, pinned_at, archived_at
              FROM sessions
-             ORDER BY updated_at DESC, created_at DESC, rowid DESC",
+             ORDER BY (pinned_at IS NULL) ASC, pinned_at DESC, updated_at DESC, created_at DESC, rowid DESC",
         )?;
         let rows = statement.query_map([], map_session)?;
         let mut sessions = Vec::new();
@@ -22,7 +22,8 @@ impl Db {
         let connection = self.lock()?;
         Ok(connection
             .query_row(
-                "SELECT id, title, model, bot_id, created_at, updated_at FROM sessions WHERE id = ?1",
+                "SELECT id, title, model, bot_id, created_at, updated_at, pinned_at, archived_at
+                 FROM sessions WHERE id = ?1",
                 [id],
                 map_session,
             )
@@ -49,6 +50,8 @@ impl Db {
             bot_id: bot_id.to_string(),
             created_at: now,
             updated_at: now,
+            pinned_at: None,
+            archived_at: None,
         };
         let connection = self.lock()?;
         connection.execute(
@@ -92,6 +95,32 @@ impl Db {
             return Err(MemoryError::SessionNotFound(id.to_string()));
         }
         Ok(())
+    }
+
+    pub fn set_session_pinned(&self, id: &str, pinned: bool) -> Result<Session, MemoryError> {
+        let connection = self.lock()?;
+        let updated = connection.execute(
+            "UPDATE sessions SET pinned_at = CASE WHEN ?2 = 1 THEN ?3 ELSE NULL END WHERE id = ?1",
+            params![id, if pinned { 1 } else { 0 }, now_ms()],
+        )?;
+        if updated == 0 {
+            return Err(MemoryError::SessionNotFound(id.to_string()));
+        }
+        drop(connection);
+        self.require_session(id)
+    }
+
+    pub fn set_session_archived(&self, id: &str, archived: bool) -> Result<Session, MemoryError> {
+        let connection = self.lock()?;
+        let updated = connection.execute(
+            "UPDATE sessions SET archived_at = CASE WHEN ?2 = 1 THEN ?3 ELSE NULL END WHERE id = ?1",
+            params![id, if archived { 1 } else { 0 }, now_ms()],
+        )?;
+        if updated == 0 {
+            return Err(MemoryError::SessionNotFound(id.to_string()));
+        }
+        drop(connection);
+        self.require_session(id)
     }
 
     pub fn delete_session(&self, id: &str) -> Result<(), MemoryError> {

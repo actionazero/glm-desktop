@@ -327,13 +327,15 @@ pub async fn plan_for_mission_with_critique(
     let lessons = repo_lessons(state, repo);
     let options =
         fleet_planner::planner_sampling_options(provider.as_ref(), &state.db, &provider_id, &model);
-    let plan = fleet_planner::plan_mission_with_provider_with_lessons(
+    let instructions = repo_instructions(repo);
+    let plan = fleet_planner::plan_mission_with_provider_with_context(
         provider.as_ref(),
         &model,
         mission,
         repo,
         &roles,
         &lessons,
+        instructions.as_deref(),
         options.clone(),
     )
     .await?;
@@ -370,13 +372,14 @@ pub async fn plan_for_mission_with_critique(
     if revised_mission.chars().count() > 10_000 {
         revised_mission = revised_mission.chars().take(10_000).collect();
     }
-    match fleet_planner::plan_mission_with_provider_with_lessons(
+    match fleet_planner::plan_mission_with_provider_with_context(
         provider.as_ref(),
         &model,
         &revised_mission,
         repo,
         &roles,
         &lessons,
+        instructions.as_deref(),
         options,
     )
     .await
@@ -438,10 +441,23 @@ pub async fn plan_with_provider(
     let roles = available_roles(state);
     let lessons = repo_lessons(state, repo);
     let options = fleet_planner::planner_sampling_options(provider, &state.db, provider_id, model);
-    fleet_planner::plan_mission_with_provider_with_lessons(
-        provider, model, mission, repo, &roles, &lessons, options,
+    let instructions = repo_instructions(repo);
+    fleet_planner::plan_mission_with_provider_with_context(
+        provider,
+        model,
+        mission,
+        repo,
+        &roles,
+        &lessons,
+        instructions.as_deref(),
+        options,
     )
     .await
+}
+
+/// Bloc d'instructions de projet (`AGENTS.md`) pour le dépôt courant.
+fn repo_instructions(repo: &str) -> Option<String> {
+    crate::project_instructions::prompt_block_for_directory(std::path::Path::new(repo))
 }
 
 /// Leçons courtes enregistrées pour un dépôt après des échecs corrigés.

@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from "react";
-import { Stethoscope, X } from "lucide-react";
-import type { DataDoctorReport } from "@glm/shared";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { save } from "@tauri-apps/plugin-dialog";
+import { Check, Copy, Download, RefreshCw, Stethoscope, X } from "lucide-react";
+import type { DataDoctorReport, SupportReport } from "@glm/shared";
 import { useAppStore } from "../store/app";
-import { translate } from "../i18n";
+import { translate, type MessageKey } from "../i18n";
 import { dataDoctor } from "../lib/backup";
+import { errorMessage } from "../lib/tauri";
 import { DotAvatar } from "./DotAvatar";
 import { trapFocus } from "../lib/focusTrap";
 
@@ -24,6 +27,28 @@ export function DoctorDialog() {
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   const [data, setData] = useState<DataDoctorReport | null>(null);
+  const [support, setSupport] = useState<SupportReport | null>(null);
+  const [supportError, setSupportError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setSupportError(null);
+    const [doctorResult, supportResult] = await Promise.allSettled([
+      dataDoctor(),
+      invoke<SupportReport>("support_report"),
+    ]);
+    if (doctorResult.status === "fulfilled") setData(doctorResult.value);
+    if (supportResult.status === "fulfilled") {
+      setSupport(supportResult.value);
+      setSupportError(null);
+    } else {
+      setSupportError(errorMessage(supportResult.reason));
+    }
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -31,11 +56,22 @@ export function DoctorDialog() {
     closeRef.current?.focus();
     let cancelled = false;
     setData(null);
-    void dataDoctor()
-      .then((report) => {
-        if (!cancelled) setData(report);
-      })
-      .catch(() => undefined);
+    setSupport(null);
+    setSupportError(null);
+    setNotice(null);
+    setLoading(true);
+    void Promise.allSettled([dataDoctor(), invoke<SupportReport>("support_report")]).then(
+      ([doctorResult, supportResult]) => {
+        if (cancelled) return;
+        if (doctorResult.status === "fulfilled") setData(doctorResult.value);
+        if (supportResult.status === "fulfilled") {
+          setSupport(supportResult.value);
+        } else {
+          setSupportError(errorMessage(supportResult.reason));
+        }
+        setLoading(false);
+      },
+    );
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setOpen(false);
     };
@@ -47,6 +83,67 @@ export function DoctorDialog() {
       if (previous?.isConnected) previous.focus();
     };
   }, [open, setOpen]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  async function copyReport() {
+    if (!support) return;
+    try {
+      await navigator.clipboard.writeText(support.markdown);
+      setNotice(t("doctor.report.copied"));
+    } catch (error) {
+      setNotice(errorMessage(error));
+    }
+  }
+
+  async function exportReport() {
+    if (!support) return;
+    try {
+      const date = new Date().toISOString().slice(0, 10);
+      const target = await save({
+        defaultPath: `glm-desktop-support-${date}.md`,
+        filters: [{ name: "Markdown", extensions: ["md"] }],
+      });
+      if (!target) return;
+      await invoke("save_text_file", { path: target, content: support.markdown });
+      setNotice(t("doctor.report.exported", { path: target }));
+    } catch (error) {
+      setNotice(errorMessage(error));
+    }
+  }
+
+  async function reindexDocuments() {
+    if (busy) return;
+    setBusy(true);
+    setNotice(t("doctor.repair.reindexing"));
+    try {
+      const report = await invoke<{ documents: unknown[]; failed: string[] }>("documents_reindex", {
+        documentId: null,
+        documentIds: null,
+      });
+      setNotice(
+        t("doctor.repair.reindexed", {
+          count: report.documents.length,
+          failed: report.failed.length,
+        }),
+      );
+      await refresh();
+    } catch (error) {
+      setNotice(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const checkLabel = (id: string, fallback: string): string => {
+    const key = `doctor.check.${id}` as MessageKey;
+    const translated = t(key);
+    return translated === key ? fallback : translated;
+  };
 
   if (!open) return null;
 
@@ -138,6 +235,54 @@ export function DoctorDialog() {
             <p>{t("doctor.note")}</p>
           </div>
 
+          <div className="doctor-actions" data-testid="doctor-actions">
+            <button
+              type="button"
+              className="cta-button cta-ghost"
+              onClick={() => void refresh()}
+              disabled={loading || busy}
+            >
+              <RefreshCw
+                size={14}
+                strokeWidth={1.7}
+                className={loading ? "is-spinning" : undefined}
+              />
+              {t("doctor.refresh")}
+            </button>
+            <button
+              type="button"
+              className="cta-button cta-ghost"
+              onClick={() => void copyReport()}
+              disabled={!support}
+            >
+              <Copy size={14} strokeWidth={1.7} />
+              {t("doctor.report.copy")}
+            </button>
+            <button
+              type="button"
+              className="cta-button cta-ghost"
+              onClick={() => void exportReport()}
+              disabled={!support}
+            >
+              <Download size={14} strokeWidth={1.7} />
+              {t("doctor.report.export")}
+            </button>
+            <button
+              type="button"
+              className="cta-button cta-ghost"
+              onClick={() => void reindexDocuments()}
+              disabled={busy}
+            >
+              <Check size={14} strokeWidth={1.7} />
+              {t("doctor.repair.reindex")}
+            </button>
+          </div>
+          {notice && (
+            <p className="doctor-notice" role="status">
+              {notice}
+            </p>
+          )}
+
           {appInfo ? (
             <dl className="doctor-grid">
               {rows.map(([label, value]) => (
@@ -147,6 +292,29 @@ export function DoctorDialog() {
                 </div>
               ))}
             </dl>
+          ) : (
+            <p className="doctor-loading">{t("doctor.loading")}</p>
+          )}
+
+          <h3 className="doctor-section-title">{t("doctor.checks.title")}</h3>
+          {support ? (
+            <dl className="doctor-grid doctor-checks" data-testid="doctor-checks">
+              {support.checks.map((entry) => (
+                <div className={`doctor-row is-${entry.status}`} key={entry.id}>
+                  <dt>{checkLabel(entry.id, entry.label)}</dt>
+                  <dd title={entry.detail}>
+                    <span className={`doctor-status is-${entry.status}`}>
+                      {t(`doctor.status.${entry.status}` as MessageKey)}
+                    </span>{" "}
+                    {entry.detail}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          ) : supportError ? (
+            <p className="doctor-error" role="alert">
+              {supportError}
+            </p>
           ) : (
             <p className="doctor-loading">{t("doctor.loading")}</p>
           )}

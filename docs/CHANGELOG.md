@@ -2,6 +2,75 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) · SemVer.
 
+## [2.40.0] — 2026-12-28
+
+### Ajouté
+- **Gestionnaire de modèles locaux Ollama** : module `ollama_manager`
+  (`ollama_manager_status` : modèles installés avec taille, paramètres,
+  quantification, famille, date, capacités et espace disque total ;
+  `ollama_pull_start` streame `/api/pull` en NDJSON avec événement
+  `ollama://pull` et annulation `ollama_pull_cancel` ; `ollama_model_delete` ;
+  `ollama_model_test` via `/api/generate`). UI dans Réglages → Modèles &
+  Providers : téléchargement avec progression/annulation, test rapide,
+  suppression confirmée, recommandations VRAM et commande `ollama pull`.
+- **Instructions de projet `AGENTS.md`** : module `project_instructions`
+  (lecture `.glm/AGENTS.md` prioritaire puis `AGENTS.md`, limite 32 Ko,
+  troncature d'injection 16 000 caractères), commandes
+  `project_instructions_get`/`project_instructions_save`, éditeur dans le
+  menu du dossier de travail avec indicateur actif, injection dans le prompt
+  système du chat et dans le planificateur de missions
+  (`plan_mission_with_provider_with_context`).
+- **Conversations épinglées et archivées** : schéma SQLite **v48**
+  (`sessions.pinned_at`, `sessions.archived_at`), commandes
+  `session_set_pinned`/`session_set_archived`, section « Épinglées », filtre
+  Actives/Archivées, actions dans la barre latérale et recherche couvrant
+  aussi les conversations archivées.
+- **Documents — dossiers surveillés** : table **v48** `watched_folders` et
+  module `watched_folders` (scan récursif borné à 500 fichiers/dossier, 8
+  niveaux, dossiers techniques ignorés, indexation incrémentale par
+  taille/mtime, suppression des documents dont le fichier a disparu,
+  compteurs ajout/mise à jour/suppression/échec, erreurs enregistrées) ;
+  commandes `documents_watch_list/add/remove/set_enabled/scan`, boucle
+  automatique au démarrage (≈ 8 s) puis toutes les
+  `documents.watchIntervalMin` minutes (défaut 15) et section Réglages →
+  Documents & RAG (ajout, activation, scan manuel, retrait confirmé).
+- **Doctor enrichi et rapport de support** : module `support_report`
+  (contrôles application, base SQLite, permissions, espace disque
+  `statvfs`, Ollama, providers sans secrets, sauvegardes, documents/dossiers
+  surveillés, MCP) ; commande `support_report` renvoyant contrôles et rapport
+  Markdown/JSON expurgé ; `DoctorDialog` affiche les contrôles, copie/exporte
+  le rapport et relance la réindexation des documents.
+
+### Modifié
+- **Dépendances** : actions GitHub (`checkout@v7`, `setup-node@v7`,
+  `pnpm/action-setup@v6`), groupes pnpm patch/minor
+  (`lucide-react`, `shiki`, `@tanstack/react-virtual`, `zustand`, `jsdom`,
+  `@types/react`, `@playwright/test`, `@tauri-apps/cli`, CodeMirror,
+  `chart.js`, `immer`, `typescript-eslint`…) et patch Cargo
+  (`thiserror`, `tauri`, etc.) ; bundle UI Galerie reconstruit et re-signé
+  Minisign.
+- OpenAPI 3.1 (`2.40.0`, schéma 48), `docs/HEADLESS.md`,
+  `docs/ARCHITECTURE.md`, README FR/EN, manuel/PDF (36 pages) et pages `.io`
+  mis à jour ; tests Rust/Vitest/E2E 2.40 ajoutés.
+
+### Vérifié
+- `cargo test --workspace` : **788 passés / 0 échec / 26 ignorés** ;
+  clippy/fmt OK ; `pnpm lint`, `pnpm typecheck`, `pnpm test` (410 tests) OK ;
+  `pnpm e2e` (71 tests) OK ; audits `cargo audit`, `cargo deny check`,
+  `pnpm audit --prod --audit-level=high` OK.
+- SBOM déterministe (deux exécutions identiques) et validation CycloneDX 1.5.
+
+### Assets
+- `glm-desktop-2.40.0-1-x86_64.pkg.tar.zst` (SHA256 à compléter) ;
+- `GLM-Desktop_2.40.0_amd64.AppImage` (SHA256 à compléter) ;
+- `glm-desktop-2.40.0.cdx.json` (SBOM CycloneDX 1.5, détails à compléter),
+  inclus dans `SHA256SUMS` et signé GPG `.asc` ;
+- `glm-desktop-2.40.0-1-x86_64.pkg.tar.zst.minisig`, `SHA256SUMS` et
+  signatures GPG `.asc` ; release GitHub `v2.40.0` : 9 assets.
+
+### Installation
+- `pkexec pacman -U` du paquet 2.40.0-1 (à compléter).
+
 ## [2.39.0] — 2026-12-27
 
 ### Ajouté

@@ -94,6 +94,8 @@ interface ChatState {
   startChatWithBot: (botId: string) => Promise<void>;
   deleteSession: (id: string) => Promise<void>;
   renameSession: (id: string, title: string) => Promise<void>;
+  setSessionPinned: (id: string, pinned: boolean) => Promise<void>;
+  setSessionArchived: (id: string, archived: boolean) => Promise<void>;
   send: (content: string, skillIds?: string[]) => Promise<void>;
   stop: () => Promise<void>;
   regenerate: (messageId: string) => Promise<void>;
@@ -754,6 +756,30 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         sessionId: id,
         title: trimmed,
       });
+      set((state) => ({
+        sessions: state.sessions.map((item) => (item.id === id ? session : item)),
+      }));
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+
+  setSessionPinned: async (id, pinned) => {
+    if (!inTauri()) return;
+    try {
+      const session = await invoke<Session>("session_set_pinned", { sessionId: id, pinned });
+      set((state) => ({
+        sessions: state.sessions.map((item) => (item.id === id ? session : item)),
+      }));
+    } catch (error) {
+      set({ error: errorMessage(error) });
+    }
+  },
+
+  setSessionArchived: async (id, archived) => {
+    if (!inTauri()) return;
+    try {
+      const session = await invoke<Session>("session_set_archived", { sessionId: id, archived });
       set((state) => ({
         sessions: state.sessions.map((item) => (item.id === id ? session : item)),
       }));

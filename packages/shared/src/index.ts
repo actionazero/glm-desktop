@@ -26,6 +26,19 @@ export interface Session {
   botId: string;
   createdAt: number;
   updatedAt: number;
+  pinnedAt?: number | null;
+  archivedAt?: number | null;
+}
+
+/** Instructions de projet (`AGENTS.md` / `.glm/AGENTS.md`) lues depuis le dossier de travail. */
+export interface ProjectInstructionsView {
+  directory: string;
+  relativePath: string;
+  exists: boolean;
+  content: string;
+  bytes: number;
+  updatedAt: number | null;
+  truncated: boolean;
 }
 
 export interface MessageSkill {
@@ -266,6 +279,32 @@ export interface DocumentRecord {
   createdAt: number;
   updatedAt: number;
   indexedAt: number | null;
+}
+
+/** Dossier local surveillé pour l'indexation automatique des documents. */
+export interface WatchedFolder {
+  id: string;
+  path: string;
+  enabled: boolean;
+  createdAt: number;
+  lastScanAt: number | null;
+  lastAdded: number;
+  lastUpdated: number;
+  lastRemoved: number;
+  lastFailed: number;
+  lastError: string | null;
+}
+
+export interface WatchScanResult {
+  folderId: string;
+  path: string;
+  added: number;
+  updated: number;
+  removed: number;
+  failed: number;
+  skipped: number;
+  truncated: boolean;
+  error: string | null;
 }
 
 /** Passage trouvé par la recherche hybride, avec sa source. */
@@ -659,6 +698,43 @@ export interface OllamaModel {
   tools?: boolean;
   priceIn?: number | null;
   priceOut?: number | null;
+}
+
+export interface ManagerModel {
+  name: string;
+  size: number;
+  parameterSize: string;
+  quantization: string;
+  family: string;
+  contextLength: number | null;
+  vision: boolean;
+  tools: boolean;
+  modifiedAt: string | null;
+}
+
+export interface OllamaManagerStatus {
+  baseUrl: string;
+  reachable: boolean;
+  models: ManagerModel[];
+  totalBytes: number;
+  error: string | null;
+}
+
+export interface OllamaPullProgress {
+  model: string;
+  status: string;
+  completed: number | null;
+  total: number | null;
+  digest: string | null;
+  done: boolean;
+  error: string | null;
+}
+
+export interface OllamaModelTestResult {
+  ok: boolean;
+  latencyMs: number;
+  response: string;
+  error: string | null;
 }
 
 export interface Provider {
@@ -1732,6 +1808,21 @@ export const IPC_EVENTS = {
 export type IpcEvent = (typeof IPC_EVENTS)[keyof typeof IPC_EVENTS];
 
 // ---- Sauvegarde / restauration des données (2.9.0) ------------------------
+
+export interface SupportCheck {
+  id: string;
+  label: string;
+  status: "ok" | "warning" | "error";
+  detail: string;
+}
+
+export interface SupportReport {
+  generatedAt: number;
+  version: string;
+  checks: SupportCheck[];
+  markdown: string;
+  json: string;
+}
 
 export interface DataCounts {
   sessions: number;

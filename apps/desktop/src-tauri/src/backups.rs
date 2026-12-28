@@ -1793,7 +1793,7 @@ fn list_backup_files(directory: &Path) -> Vec<BackupFileInfo> {
     files
 }
 
-fn collect_data_doctor(db: &Db, data_dir: &Path) -> Result<DataDoctorReport, String> {
+pub(crate) fn collect_data_doctor(db: &Db, data_dir: &Path) -> Result<DataDoctorReport, String> {
     let counts = db.data_counts().map_err(|error| error.to_string())?;
     let integrity_ok = db.integrity_ok().map_err(|error| error.to_string())?;
     let schema_version = db.schema_version().map_err(|error| error.to_string())?;

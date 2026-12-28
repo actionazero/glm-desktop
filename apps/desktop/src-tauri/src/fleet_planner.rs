@@ -327,12 +327,27 @@ fn lessons_prompt_block(lessons: &[String]) -> String {
     block
 }
 
+#[cfg(test)]
 fn planner_user_prompt(mission: &str, repo: &str, agents: &[String], lessons: &[String]) -> String {
-    format!(
+    planner_user_prompt_with_instructions(mission, repo, agents, lessons, None)
+}
+
+fn planner_user_prompt_with_instructions(
+    mission: &str,
+    repo: &str,
+    agents: &[String],
+    lessons: &[String],
+    instructions: Option<&str>,
+) -> String {
+    let mut prompt = format!(
         "Mission :\n{mission}\n\nDépôt / dossier de travail : {repo}\nAgents autorisés : {}{}",
         agents.join(", "),
         lessons_prompt_block(lessons)
-    )
+    );
+    if let Some(block) = instructions {
+        prompt.push_str(block);
+    }
+    prompt
 }
 
 async fn collect_provider_text(
@@ -414,9 +429,33 @@ pub async fn plan_mission_with_provider_with_lessons(
     lessons: &[String],
     options: SamplingOptions,
 ) -> Result<FleetPlan, String> {
+    plan_mission_with_provider_with_context(
+        provider, model, mission, repo, agents, lessons, None, options,
+    )
+    .await
+}
+
+/// Variante avec le bloc d'instructions de projet (`AGENTS.md`) issu du dépôt.
+#[allow(clippy::too_many_arguments)]
+pub async fn plan_mission_with_provider_with_context(
+    provider: &dyn Provider,
+    model: &str,
+    mission: &str,
+    repo: &str,
+    agents: &[String],
+    lessons: &[String],
+    instructions: Option<&str>,
+    options: SamplingOptions,
+) -> Result<FleetPlan, String> {
     let mut messages = vec![
         Message::system(planner_system_prompt(agents)),
-        Message::user(planner_user_prompt(mission, repo, agents, lessons)),
+        Message::user(planner_user_prompt_with_instructions(
+            mission,
+            repo,
+            agents,
+            lessons,
+            instructions,
+        )),
     ];
     let mut last_error = String::new();
     for attempt in 0..2 {
@@ -1875,6 +1914,15 @@ mod tests {
         assert!(replan.contains("vérifier le module parser"));
         let without = planner_user_prompt("Corriger", "/repo/demo", &agents, &[]);
         assert!(!without.contains("Leçons apprises"));
+        let with_instructions = planner_user_prompt_with_instructions(
+            "Corriger",
+            "/repo/demo",
+            &agents,
+            &[],
+            Some("\n\n## Instructions du projet (.glm/AGENTS.md)\nUtiliser pnpm test.\n"),
+        );
+        assert!(with_instructions.contains("Instructions du projet (.glm/AGENTS.md)"));
+        assert!(with_instructions.contains("Utiliser pnpm test."));
     }
 
     #[tokio::test]
